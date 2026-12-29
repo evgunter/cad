@@ -17,7 +17,7 @@ libm = { workspace = true }
 pncad = { path = "../pncad" }
 # The box type the camera frames against, and `Aabb::from_points`. A
 # direct edge on the owning crate rather than a new re-export added to
-# `pncad`'s root — the ruling `pncad`'s own crate docs state for a type
+# `pncad`'s root — the rule `pncad`'s own crate docs state for a type
 # the façade does not carry.
 bvh = { path = "../bvh" }
 

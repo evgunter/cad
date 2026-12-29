@@ -883,7 +883,7 @@ fn a_name_written_for_the_copy_strands_nothing() {
     let (host, _) = deleted(host, own);
     let (host, other) = with_copy(host, part, "another copy");
     let (host, copy) = with_copy(host, part, "copy");
-    let aside = |x| editor_core::Frame::translation([x, 0.0, 0.0]);
+    let aside = |x| editor_core::test_support::shift([x, 0.0, 0.0]);
     let (host, stood) = fixture::in_world(host, inner, &aside(4.0));
     let (host, other) = fixture::in_world(host, other, &aside(8.0));
     let (host, union) = fixture::union_over(host, &[stood, other, copy]);
@@ -1054,7 +1054,7 @@ fn a_name_handed_over_stops_at_the_part() {
     let part = store.insert(delivering(part, whole), Tol::witness());
     let (host, tool, its_cut) = cut("handed-host");
     let (host, copy) = with_copy(host, part, "pin 1");
-    let aside = editor_core::Frame::translation([4.0, 0.0, 0.0]);
+    let aside = editor_core::test_support::shift([4.0, 0.0, 0.0]);
     let (host, stood) = fixture::in_world(host, tool, &aside);
     let (host, union) = fixture::union_over(host, &[stood, copy]);
     let opts = with_resolver(store);
@@ -1116,7 +1116,7 @@ fn a_feature_deleted_in_place_leaves_what_a_copys_name_carries() {
     assert_eq!(failure(&done, &opts, on_copy), None);
     assert!(fixture::run(&done, &opts).appearance.losses.is_empty());
     // Where a wall of the copy crosses one of the host's placed block.
-    let above = editor_core::Frame::translation([0.4, 0.4, 0.4]);
+    let above = editor_core::test_support::shift([0.4, 0.4, 0.4]);
     let (host, raised) = fixture::in_world(host, copy, &above);
     let (host, union) = fixture::union_over(host, &[stood, raised]);
     let of_the_copy = host.output(raised, 0).unwrap();

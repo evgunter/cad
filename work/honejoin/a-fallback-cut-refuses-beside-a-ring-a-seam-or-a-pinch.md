@@ -78,4 +78,12 @@ pinning row is renamed
 That PR did not measure the plug-in-a-bore pose or the pinch's `rehome`
 pose, so this item stays open for them.
 
+## The pinch cuts (BOXFINISH, 2026-12-25)
+
+`fate::rehome` reads a ring whose every vertex is on the new piece's
+boundary at the middles of its edges and of the chords it still waits
+for (PR 11167). On that head `pinch − B`, the pinched lump standing on
+the block, has nothing uncut and two faces substituted. The
+plug-in-a-bore pose is not measured, and this item stays open for it.
+
 Moved from FLUSH to HONEJOIN on 2026-11-20, by `git mv`, when FLUSH merged into HONEJOIN: FLUSH held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.

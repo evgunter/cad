@@ -1405,18 +1405,19 @@ pub enum RoleSeg {
     /// A vertex of an interior section: the section's id, and the
     /// profile vertex it lies on there.
     LoftSectionVertex(SectionId, ProfileVertexRef),
-    /// **One sub-arc piece of a loft entity**, composed AFTER the
+    /// **One sub-arc piece of a loft or screw sweep entity**, composed AFTER the
     /// segment that names the whole (`[LoftWall(..), SubArc(q)]` a face,
     /// `[RimEdge(..), SubArc(q)]` or `[LoftSectionEdge(..), SubArc(q)]`
     /// an edge): piece `q`, counting from zero along the segment, of a
     /// segment the loft cuts at its wall's sub-arc joints
     /// (`crates/sweep/README.md`, "Walls"). A segment of one piece
-    /// carries none.
+    /// carries none. A screw sweep cuts the segment that is all of its
+    /// loop, and no other, in two: its faces are `[Lateral(..), SubArc(q)]`.
     SubArc(u32),
-    /// **A sub-arc joint of a loft entity**, composed after the segment
+    /// **A sub-arc joint of a loft or screw sweep entity**, composed after the segment
     /// that names the whole, as [`RoleSeg::SubArc`]: the joint between
     /// pieces `q − 1` and `q`. After `LoftWall` it is the seam edge
-    /// between those two walls, after `RimEdge` the cap vertex, and
+    /// between those two walls (after `Lateral`, a screw's), after `RimEdge` the cap vertex, and
     /// after `LoftSectionEdge` the interior section's vertex.
     SubArcJoint(u32),
     /// **A part of a loft entity between two struts**, composed after the
@@ -1716,7 +1717,10 @@ pub enum RoleSeg {
     /// edge running off the rim (on a ladder rim, a cap meridian). Both
     /// arguments are needed, for the reason [`RoleSeg::BandSlit`]
     /// states: two rims at the two ends of one meridian segment each
-    /// cross that segment's seam, once per band.
+    /// cross that segment's seam, once per band. One band can cross one
+    /// line twice, at the two ends of the stretch it takes, so the
+    /// crossing carries the line's sense, as every crossing of a line by
+    /// a face does (N2). Crossings that share all three tie (N4).
     BandCross {
         /// The source edge the trimline crossed.
         edge: NameRef,
@@ -1727,6 +1731,9 @@ pub enum RoleSeg {
         /// carried across a cut names its face by the run alone
         /// (`sweep::blend::BlendNaming::bands`).
         band: Vec<StableName>,
+        /// The line's sense against the stretch the band takes: a
+        /// trimline cuts it, so it crosses and never touches.
+        sense: Sense,
     },
     /// The surviving piece of a source edge the band's trimline cut —
     /// on a ladder rim a cap meridian, on a ruled band a cap rim edge.
@@ -2172,8 +2179,9 @@ macro_rules! inert_seg {
 }
 
 /// The [`RoleSeg`] variants that carry a [`ProfileEdgeRef`] or a
-/// [`ProfileVertexRef`] DIRECTLY — the ones an extrude, revolve or
-/// loft emitter mints, the ones `eval::anchor` re-anchors and the ones
+/// [`ProfileVertexRef`] DIRECTLY — the ones the emitters of the swept
+/// verbs mint (an extrude, a revolve, a loft, a sweep along a path or a
+/// screw; which of them is the minting node's to say), the ones `eval::anchor` re-anchors and the ones
 /// the whole-program edit's segment map moves. The other half of
 /// [`name_free_seg`]: none of them embeds a name. A variant that
 /// begins to carry a locator has to be added here or every rewrite
@@ -2206,6 +2214,86 @@ macro_rules! strut_seg {
     () => {
         $crate::names::RoleSeg::AtStrut(_)
     };
+}
+
+impl RoleSeg {
+    /// **Whether this segment says which PIECE a name is**: a part of the
+    /// same thing that the segments before it name, of its kind and in its
+    /// role (`names/README.md`, N1). A name pattern may leave it out
+    /// ([`NamePat`](super::NamePat)'s `path`).
+    ///
+    /// - A joint, a strut's end and a turn are where a part ends, and no
+    ///   part. `names::words`' `cuts` asks the wider question, whether a
+    ///   segment is *said* of the whole before it, and so takes them in.
+    /// - Every wall and strut of a path sweep says its [`RoleSeg::Leg`], so
+    ///   there is no whole beside it, and a pattern that leaves the leg out
+    ///   finds none of them rather than some.
+    /// - [`RoleSeg::Fragment`] is relied on to tell a divided thing from a
+    ///   whole one
+    ///   (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+    ///
+    /// Exhaustive, so that a new variant answers here.
+    pub(crate) fn is_piece(&self) -> bool {
+        match self {
+            Self::SubArc(_) | Self::Between(..) => true,
+            Self::OutputBody
+            | Self::Cap(..)
+            | Self::Lateral(..)
+            | Self::RimEdge(..)
+            | Self::LateralEdge(..)
+            | Self::CapVertex(..)
+            | Self::LoftWall(..)
+            | Self::LoftSeam(..)
+            | Self::LoftSectionEdge(..)
+            | Self::LoftSectionVertex(..)
+            | Self::SubArcJoint(..)
+            | Self::AtStrut(..)
+            | Self::AtFacing(..)
+            | Self::Turn(..)
+            | Self::Leg(..)
+            | Self::LegJoint(..)
+            | Self::Band(..)
+            | Self::BandRim(..)
+            | Self::Meridian(..)
+            | Self::MeridianVertex(..)
+            | Self::RevolveCap(..)
+            | Self::Pole(..)
+            | Self::AxisEdge(..)
+            | Self::From { .. }
+            | Self::Seam { .. }
+            | Self::Crossing { .. }
+            | Self::EdgeCrossing(..)
+            | Self::Merged(..)
+            | Self::Fragment(..)
+            | Self::SplitBody
+            | Self::SectionFace
+            | Self::SectionEdge { .. }
+            | Self::SplitFragment { .. }
+            | Self::CrossingVertex { .. }
+            | Self::OnToolVertex { .. }
+            | Self::BlendFace(..)
+            | Self::CornerFace(..)
+            | Self::TrimEdge { .. }
+            | Self::FootVertex { .. }
+            | Self::EndArc { .. }
+            | Self::Mitre { .. }
+            | Self::TurnFoot { .. }
+            | Self::BandFace(..)
+            | Self::BandTrim { .. }
+            | Self::BandFoot(..)
+            | Self::BandCross { .. }
+            | Self::BandCut(..)
+            | Self::BandSection { .. }
+            | Self::BandSlit { .. }
+            | Self::Inner(..)
+            | Self::Rim(..)
+            | Self::HoleRim { .. }
+            | Self::Member { .. }
+            | Self::HostFoot { .. }
+            | Self::ConventionalVertex(..)
+            | Self::OfPart(..) => false,
+        }
+    }
 }
 
 pub(crate) use inert_seg;
@@ -2752,9 +2840,10 @@ impl RoleSeg {
                 support: *support,
             },
             R::BandFoot(n) => R::BandFoot(rewrite_ref(n, w)?),
-            R::BandCross { edge, band } => R::BandCross {
+            R::BandCross { edge, band, sense } => R::BandCross {
                 edge: rewrite_ref(edge, w)?,
                 band: rewrite_set(band, w)?,
+                sense: rewrite_sense(sense, w)?,
             },
             R::BandCut(n) => R::BandCut(rewrite_ref(n, w)?),
             R::BandSlit { edge, band } => R::BandSlit {

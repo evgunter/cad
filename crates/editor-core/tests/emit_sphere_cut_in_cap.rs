@@ -25,7 +25,7 @@ use geom_core::Tol;
 /// revolved a full turn about y.
 pub(crate) fn ball(doc: ProfileDoc, r: f64, c: f64) -> (ProfileDoc, RecipeNodeId) {
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, c - r])),
+        ProgramStep::Start(len2([0.0, c - r])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, c + r])),
             b: scl(1.0),
@@ -35,7 +35,7 @@ pub(crate) fn ball(doc: ProfileDoc, r: f64, c: f64) -> (ProfileDoc, RecipeNodeId
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![meridian],
+            loops: vec![meridian.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -79,7 +79,7 @@ pub(crate) fn brick_toward(
     s: f64,
     w: f64,
     t: f64,
-) -> (ProfileDoc, RecipeNodeId, editor_core::Frame) {
+) -> (ProfileDoc, RecipeNodeId, geom_core::RigidMotion<f64>) {
     let k = cross([0.0, 1.0, 0.0], n);
     let kn = k.iter().map(|x| x * x).sum::<f64>().sqrt();
     let k = k.map(|x| x / kn);
@@ -114,10 +114,10 @@ pub(crate) fn brick_toward(
 pub(crate) fn world_in_brick(
     doc: ProfileDoc,
     brick: RecipeNodeId,
-    stands: &editor_core::Frame,
+    stands: &geom_core::RigidMotion<f64>,
     body: editor_core::Operand,
 ) -> (ProfileDoc, RecipeNodeId) {
-    let at = editor_core::Frame::from_affine(stands.affine().inverse());
+    let at = stands.inverse().expect("a motion a suite states inverts");
     against(doc, brick, body, &at)
 }
 
@@ -236,12 +236,11 @@ pub(crate) fn circle_vertex_cites(
         "{what}: no listing hands out the vertex's name for a reference to hold"
     );
     assert!(
-        !editor_core::select(
+        !editor_core::test_support::selected(
             ev,
             out,
             &editor_core::Selector::of(editor_core::NamePat::of_kind(EntityKind::Vertex)),
         )
-        .expect("a pattern that can match here")
         .contains(name),
         "{what}: no selector hands out the vertex's name"
     );

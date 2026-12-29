@@ -28,7 +28,7 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Cmp, CurveKind, CurveKindSet, EntityKind, EvalOptions, Evaluation, GeomPred,
     NamePat, NameTable, NamingError, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, RoleSeg,
-    SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, names::Entry, select, select_where,
+    SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, names::Entry, select_where,
 };
 
 // `table` panics on a node with no value rather than answering `None`,
@@ -362,14 +362,13 @@ fn the_chords_are_reachable_one_by_one_through_the_selector_layer() {
     });
     let plain: Vec<StableName> = halves
         .iter()
-        .flat_map(|&h| select(&ev, h, &sel).expect("a pattern that can match here"))
+        .flat_map(|&h| editor_core::test_support::selected(&ev, h, &sel))
         .collect();
     assert_eq!(plain.len(), 8, "two chords a cap a side: {plain:?}");
     assert!(
         halves.iter().all(|&h| {
             let t = ev.table(h).expect("each half evaluates");
-            select(&ev, h, &sel)
-                .expect("a pattern that can match here")
+            editor_core::test_support::selected(&ev, h, &sel)
                 .iter()
                 .all(|n| !t.is_tied(n))
         }),

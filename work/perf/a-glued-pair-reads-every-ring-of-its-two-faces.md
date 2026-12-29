@@ -4,6 +4,8 @@ kind: issue
 title: the glue door reads every ring of a pair of parallel caps
 status: open
 opened: 2026-12-25
+priority: P2
+cost: M
 ---
 
 The glue door takes only the pairs of faces whose boxes meet, and then

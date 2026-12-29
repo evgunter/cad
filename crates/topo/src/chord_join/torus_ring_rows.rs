@@ -333,7 +333,8 @@ fn winds_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
                             // Every path of each, read by hand.
                             let mut needed = 0;
                             for w in references {
-                                let paths = reading.carrier.paths((w, reading.q), band()).unwrap();
+                                let paths =
+                                    reading.wall.carrier.paths((w, reading.q), band()).unwrap();
                                 let all = paths.len();
                                 let mut first = None;
                                 for (k, path) in paths.into_iter().enumerate() {
@@ -436,7 +437,7 @@ fn wall_off(
         )
         .unwrap();
     let remainder = body.get_half_edge(after).unwrap().parent_loop;
-    ChordJoiner::new(band()).rehome_rings(body, face, made.face, remainder, tol())?;
+    ChordJoiner::new(band()).rehome_rings(body, (face, remainder), made.face, &[], tol())?;
     Ok(made.face)
 }
 

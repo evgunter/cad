@@ -60,10 +60,10 @@ use pncad::document::coincide::KeptProofs;
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
     CheckId, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
-    DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
-    Halted, HeldNodes, HeldVersion, KeptResults, Label, LoopProgram, Maintenance, Node, Operand,
+    DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, Halted,
+    HeldNodes, HeldVersion, KeptResults, Label, LoopEntry, LoopProgram, Maintenance, Node, Operand,
     OperandSlot, PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording,
-    RunOf, SlotId, StepId, VarId, VarName, apply, parse_formula,
+    RunOf, SlotId, StepId, SweepMotion, VarId, VarName, apply, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -112,8 +112,8 @@ pub use author::{
 pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
-    GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, PullSense, Repicked,
-    SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
+    GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, ProbeFrame, PullSense,
+    Repicked, SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -384,9 +384,9 @@ fn variable_definition(
 fn carry_unmoved(
     doc: &Doc<ProfileProgram>,
     current: &ProfileProgram,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     ids: &[Vec<Option<StepId>>],
-) -> Vec<LoopProgram<Formula>> {
+) -> Vec<LoopEntry<Formula>> {
     let was: std::collections::HashMap<StepId, (u32, u32)> = current
         .ids
         .iter()
@@ -947,7 +947,8 @@ type JudgedAt = (Generation, Option<(Generation, usize)>);
 #[derive(Debug, Clone)]
 pub struct Stood {
     /// Placement → its space and its pose in it.
-    pub copies: std::collections::BTreeMap<RecipeNodeId, (VarId, Frame)>,
+    pub copies:
+        std::collections::BTreeMap<RecipeNodeId, (VarId, pncad::geom_core::RigidMotion<f64>)>,
     /// The scratch evaluation the poses were read off.
     pub evaluation: Arc<Evaluation<f64>>,
     /// Holds on to what that used, for the press.
@@ -961,7 +962,10 @@ impl PartialEq for Stood {
             evaluation,
             _tried: _,
         } = self;
-        *copies == other.copies && Arc::ptr_eq(evaluation, &other.evaluation)
+        copies.len() == other.copies.len()
+            && (copies.iter().zip(&other.copies))
+                .all(|((a, p), (b, q))| a == b && p.0 == q.0 && p.1.bit_eq(&q.1))
+            && Arc::ptr_eq(evaluation, &other.evaluation)
     }
 }
 
@@ -4030,7 +4034,7 @@ impl DocSession {
                 &ignored,
                 self.tol,
             )
-            .unwrap_or(Frame::IDENTITY);
+            .unwrap_or(pncad::geom_core::RigidMotion::identity());
             insert.frame = Some(frame);
             self.landed_inserts.push(insert.space);
             if !frame.is_identity_bits() {
@@ -6339,7 +6343,7 @@ impl DocSession {
     /// a degenerate loop or a non-nested pair is the profile's
     /// evaluation's to refuse, in the profile layer's own words. An
     /// empty list is the empty region, and inserts.
-    fn add_profile(&self, loops: Vec<LoopProgram<Formula>>) -> Result<Creating, Refusal> {
+    fn add_profile(&self, loops: Vec<LoopEntry<Formula>>) -> Result<Creating, Refusal> {
         Ok(creating(move |run| {
             run.insert(Node::Profile(ProfileProgram {
                 loops,
@@ -6480,7 +6484,7 @@ impl DocSession {
         &mut self,
         node: RecipeNodeId,
         base: &ProfileProgram<Formula>,
-        loops: Vec<LoopProgram<Formula>>,
+        loops: Vec<LoopEntry<Formula>>,
         ids: Vec<Vec<Option<StepId>>>,
     ) -> OpOutcome {
         match set_program_of(self.committed_doc(), node, base, loops, ids) {
@@ -6510,7 +6514,7 @@ impl DocSession {
         &self,
         node: RecipeNodeId,
         base: &ProfileProgram<Formula>,
-        loops: Vec<LoopProgram<Formula>>,
+        loops: Vec<LoopEntry<Formula>>,
         ids: Vec<Vec<Option<StepId>>>,
     ) -> Result<Vec<Maintenance>, Refusal> {
         let Some(edit) = set_program_of(self.committed_doc(), node, base, loops, ids)? else {
@@ -6590,9 +6594,11 @@ impl DocSession {
         self.require_kind(profile, NodeKindWanted::Profile)?;
         self.require_kind(path, NodeKindWanted::Path)?;
         let node = Node::Sweep {
-            profile: profile.into(),
-            path: path.into(),
-            heading,
+            section: profile.into(),
+            motion: SweepMotion::Path {
+                path: path.into(),
+                heading,
+            },
         };
         Ok(creating(move |run| run.insert(node)))
     }
@@ -6844,28 +6850,12 @@ impl DocSession {
     /// **The re-pick's write** ([`SessionOp::Repick`]).
     fn repick(&mut self, node: RecipeNodeId, slot: OperandSlot, pick: Repicked) -> OpOutcome {
         match self.repicked(slot, pick) {
-            Ok(read) if slot == OperandSlot::Frame => self.commit_written(
-                crate::combine::draw_on_write(self.committed_doc(), node, read.read),
-            ),
-            Ok(read) => {
-                let set = crate::combine::repick_write(node, slot, read.read);
-                if read.at.is_empty() {
-                    self.commit_written(set)
-                } else {
-                    // A member's indices are the seat's own Count
-                    // slots, which the read's write keeps: each is
-                    // written beside it, in the one step.
-                    let indices = read.at.into_iter().enumerate().map(|(k, expr)| {
-                        DocEdit::SetStructuralParam {
-                            node,
-                            slot: SlotId::Index { seat: slot, k },
-                            expr,
-                            fresh: Vec::new(),
-                        }
-                    });
-                    self.commit_action(core::iter::once(set).chain(indices).collect())
-                }
+            Ok(read) if slot == OperandSlot::Frame => {
+                let frame = read.parts().0.clone();
+                let doc = self.committed_doc();
+                self.commit_written(crate::combine::draw_on_write(doc, node, frame))
             }
+            Ok(read) => self.commit_written(crate::combine::repick_write(node, slot, read)),
             Err(refusal) => OpOutcome::refused(refusal),
         }
     }
@@ -6875,11 +6865,8 @@ impl DocSession {
     /// read as the body it defines and gated as a body
     /// ([`Self::require_read`]), a profile seat's as a profile, a path's
     /// as a path; a plane
-    /// as a split's ([`tool_plane`]), a plane read through a role
-    /// written as the variable it reads, which the slot door refuses by
-    /// kind; a draft's pull off that plane as its insert reads it
-    /// ([`pull_of`]), and refused in the same way where it runs along the
-    /// normal; the face a profile is drawn on as its chart
+    /// as a split's ([`tool_plane`]); a draft's pull off that plane as its
+    /// insert reads it ([`pull_of`]); the face a profile is drawn on as its chart
     /// ([`pncad::document::chart_on_face`]), a face it traces as its
     /// pick ([`pick_read`]), any other reference as an assertion seat
     /// ([`Self::asserted`]); a set of entities as its insert reads it
@@ -6888,8 +6875,8 @@ impl DocSession {
         &self,
         slot: OperandSlot,
         pick: Repicked,
-    ) -> Result<pncad::document::BodyRead<Formula>, Refusal> {
-        let plain = |read: Result<Operand, Refusal>| read.map(pncad::document::BodyRead::plain);
+    ) -> Result<pncad::document::SeatRead, Refusal> {
+        let plain = |read: Result<Operand, Refusal>| read.map(Into::into);
         let doc = self.committed_doc();
         let picked = |node: RecipeNodeId| Refusal::PickedMember {
             node: doc.spoken(node),
@@ -6898,17 +6885,17 @@ impl DocSession {
             Repicked::Read(read) => match slot.kind() {
                 pncad::document::SlotKind::Is(pncad::document::VarKind::Profile) => {
                     self.require_read(&read.read, NodeKindWanted::Profile)?;
-                    Ok(read)
+                    Ok(read.into())
                 }
                 pncad::document::SlotKind::Is(pncad::document::VarKind::Path) => {
                     self.require_read(&read.read, NodeKindWanted::Path)?;
-                    Ok(read)
+                    Ok(read.into())
                 }
                 // A member read (`xs[i]`) is gated on its read being a
                 // family, as the subtract's insert gates its `from`.
                 _ if read.is_indexed() => {
                     self.require_read(&read.read, NodeKindWanted::Instances)?;
-                    Ok(read)
+                    Ok(read.into())
                 }
                 _ => {
                     let read = as_body(doc, read.read);
@@ -6916,9 +6903,9 @@ impl DocSession {
                     plain(Ok(read))
                 }
             },
-            Repicked::Plane(plane) => plain(Ok(self.committed_plane(&plane)?.read)),
+            Repicked::Plane(plane) => Ok(self.committed_plane(&plane)?.into()),
             Repicked::Pull { plane, sense } => {
-                plain(Ok(pull_of(self.committed_plane(&plane)?, sense).read))
+                Ok(pull_of(self.committed_plane(&plane)?, sense).into())
             }
             Repicked::Seat(AssertedSeat::Face(face)) if slot == OperandSlot::Frame => {
                 let (body, name) = picked_body(doc, self.picked_in(face.node), &face)
@@ -8021,7 +8008,7 @@ impl DocSession {
             if let Relation::Move { placement, .. } = relation {
                 target_change_held(doc, *placement, PlaceTarget::space(home))?;
             }
-            if drawn(space) != drawn(home)
+            if !crate::display::drawn_alike(drawn(space).as_ref(), drawn(home).as_ref())
                 && let Some((at_home, _)) = operands
                     .iter()
                     .find(|operand| doc.operand_space(&operand.read) == Some(home))
@@ -8093,7 +8080,12 @@ impl DocSession {
         drawn
             .iter()
             .enumerate()
-            .map(|(i, at)| drawn.iter().position(|other| other == at).unwrap_or(i))
+            .map(|(i, &at)| {
+                drawn
+                    .iter()
+                    .position(|&other| crate::display::drawn_alike(other, at))
+                    .unwrap_or(i)
+            })
             .collect()
     }
 
@@ -8867,9 +8859,9 @@ impl DocSession {
                     return None;
                 };
                 match self.bundle_judgement(op).ok()? {
-                    Some(stood) => Some(stood.copies.get(placement)?.1.affine()),
+                    Some(stood) => Some(stood.copies.get(placement)?.1),
                     // The document's own bundle: the copy stays put.
-                    None => pncad::document::SolvedPoses::of(doc, ev).relative_map(*placement),
+                    None => pncad::document::SolvedPoses::of(doc, ev).relative(*placement),
                 }
             })
         })
@@ -9583,7 +9575,7 @@ fn set_program_of(
     doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
     base: &ProfileProgram<Formula>,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     ids: Vec<Vec<Option<StepId>>>,
 ) -> Result<Option<DocEdit<ProfileProgram>>, Refusal> {
     // A path is written in the same steps, and by the same door.
@@ -9605,7 +9597,7 @@ fn set_program_of(
     // The carried loops read each unmoved argument's variable, so
     // they are compared with the program re-authored.
     let authored = ProfileProgram {
-        loops: current.loops.iter().map(LoopProgram::authored).collect(),
+        loops: current.loops.iter().map(LoopEntry::authored).collect(),
         ids: current.ids.clone(),
         on: None,
     };
@@ -9681,7 +9673,7 @@ fn require_kind(
 struct Insert {
     space: VarId,
     node: RecipeNodeId,
-    frame: Option<Frame>,
+    frame: Option<pncad::geom_core::RigidMotion<f64>>,
 }
 
 /// **What one step did to the selection**: what was selected when it was
@@ -9813,7 +9805,7 @@ fn datum_in(space: VarId) -> pncad::document::AuthoredNode {
 fn add_path(chain: LoopProgram<Formula>) -> Creating {
     creating(move |run| {
         run.insert(Node::Path(ProfileProgram {
-            loops: vec![chain],
+            loops: vec![chain.into()],
             ids: Vec::new(),
             on: None,
         }))
@@ -10756,7 +10748,7 @@ pub(crate) fn retarget(
     run.apply(DocEdit::SetParam {
         node: placement,
         slot: SlotId::Operand(OperandSlot::Space),
-        value: pncad::document::SlotValue::Read(read),
+        value: read.into(),
         fresh: Vec::new(),
     })?;
     Ok(())
@@ -11052,7 +11044,7 @@ fn tool_plane(
 /// **The pull square to `plane`**, running `sense`: the plane's normal, or
 /// a frame's axis where the plane is one of its coordinate planes. Turned
 /// round it is a flip of that, read plainly.
-fn pull_of(plane: RoleRead<Operand>, sense: PullSense) -> RoleRead<Operand> {
+pub(crate) fn pull_of(plane: RoleRead<Operand>, sense: PullSense) -> RoleRead<Operand> {
     let normal = match plane.role {
         Some(PoseRole::Xy) => PoseRole::Z,
         Some(PoseRole::Yz) => PoseRole::X,
@@ -11622,7 +11614,7 @@ mod tests {
             )
             .expect("a split circle lowers");
             let _ = run.insert(Node::Profile(ProfileProgram {
-                loops: vec![one_arc],
+                loops: vec![one_arc.into()],
                 ids: Vec::new(),
                 on: None,
             }));
@@ -11650,7 +11642,7 @@ mod tests {
     fn a_gaps_note_is_the_answer_kept_for_the_tools_pair() {
         use super::{FaceSelection, PatternDirection, PatternRuleSpec, SessionOp};
         use crate::combine::{AssertionMeasure, AssertionTool, LOOK_AWAY};
-        use pncad::select::{EntityKind, NamePat, Selector, select};
+        use pncad::select::{EntityKind, NamePat, Selector};
         let tol = Tol::witness();
         for copied in [false, true] {
             let (doc, [block, _], [left, _]) = crate::test_support::two_blocks_apart(tol);
@@ -11674,12 +11666,11 @@ mod tests {
             let doc = session.committed_doc();
             let read = doc.read_of_body(node, 0).expect("a body");
             let eval = session.evaluation().expect("landed");
-            let faces = select(
+            let faces = editor_core::test_support::selected(
                 eval,
                 read,
                 &Selector::of(NamePat::of_kind(EntityKind::Face)),
-            )
-            .expect("a pattern that can match here");
+            );
             let holding = |a: usize, b: usize| {
                 let mut tool = AssertionTool::new();
                 for i in [a, b] {

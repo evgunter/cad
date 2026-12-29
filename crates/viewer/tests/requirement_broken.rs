@@ -21,7 +21,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{MM, StableName};
-use pncad::select::{CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector, select};
+use pncad::select::{CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector};
 use viewer::evalseam::{CertifyDone, CertifyRequest, CertifyService};
 use viewer::frame::{self, RequirementCount, Tone};
 use viewer::nodes::{Judged, NodeRow};
@@ -52,7 +52,7 @@ fn caps(doc: &Doc<ProfileProgram>, block: RecipeNodeId, tol: Tol) -> [SitedRef; 
         let cap = Selector::of(
             NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)),
         );
-        let [name] = &select(run, block, &cap).expect("a pattern that can match here")[..] else {
+        let [name] = &editor_core::test_support::selected(run, block, &cap)[..] else {
             panic!("one {end:?} cap");
         };
         SitedRef::new(block, name.clone())
@@ -287,8 +287,7 @@ fn patches(
     };
     let (_, run) = session.landed_pair().expect("landed");
     let faces = Selector::of(NamePat::of_kind(EntityKind::Face));
-    let ids: BTreeSet<u32> = select(run, copy, &faces)
-        .expect("a pattern that can match here")
+    let ids: BTreeSet<u32> = editor_core::test_support::selected(run, copy, &faces)
         .into_iter()
         .filter(|name| pick(copy, name))
         .flat_map(|name| {
@@ -309,19 +308,22 @@ fn wall(session: &DocSession, block: RecipeNodeId, at: f64) -> FaceSelection {
         panic!("each block is placed once");
     };
     let (_, run) = session.landed_pair().expect("landed");
-    select(run, copy, &Selector::of(NamePat::of_kind(EntityKind::Face)))
-        .expect("a pattern that can match here")
-        .into_iter()
-        .find(|name| {
-            pncad::select::face_frame(run, copy, name)
-                .is_ok_and(|pose| (pose.origin.x - at).abs() < 1e-9 && pose.axis.x.abs() > 0.5)
-        })
-        .map(|name| FaceSelection {
-            name,
-            node: copy,
-            body: 0,
-        })
-        .unwrap_or_else(|| panic!("the block has a wall at x = {at}"))
+    editor_core::test_support::selected(
+        run,
+        copy,
+        &Selector::of(NamePat::of_kind(EntityKind::Face)),
+    )
+    .into_iter()
+    .find(|name| {
+        pncad::select::face_frame(run, copy, name)
+            .is_ok_and(|pose| (pose.origin.x - at).abs() < 1e-9 && pose.axis.x.abs() > 0.5)
+    })
+    .map(|name| FaceSelection {
+        name,
+        node: copy,
+        body: 0,
+    })
+    .unwrap_or_else(|| panic!("the block has a wall at x = {at}"))
 }
 
 /// `session`'s site mark over its index.

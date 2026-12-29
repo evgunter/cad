@@ -263,7 +263,7 @@ pub fn document() -> CorpusDoc {
     let square =
         LoopProgram::polygon([(0.0, 0.0), (DIE_L, 0.0), (DIE_L, DIE_L), (0.0, DIE_L)]).unwrap();
     let cube_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square],
+        loops: vec![square.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -278,7 +278,7 @@ pub fn document() -> CorpusDoc {
     let half_disc = half_disc_program();
     // The pole axis is the meridian's own +y through (0, 0).
     let ball_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![half_disc],
+        loops: vec![half_disc.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -321,7 +321,7 @@ pub fn document() -> CorpusDoc {
     let composed = r.insert(Node::fillet(
         pipped,
         len(R),
-        editor_core::select(&ev, pipped, &selector()).expect("a pattern that can match here"),
+        editor_core::test_support::selected(&ev, pipped, &selector()),
     ));
 
     r.place_part(composed);
@@ -353,7 +353,7 @@ pub fn document() -> CorpusDoc {
 /// The half-disc loop PROGRAM (die_pips' twin).
 fn half_disc_program() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, -PIP_R])),
+        ProgramStep::Start(len2([0.0, -PIP_R])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, PIP_R])),
             b: scl(1.0),

@@ -1340,7 +1340,7 @@ mod tests {
             SitedRef,
         };
         use pncad::geom_core::Tol;
-        use pncad::select::{CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector, select};
+        use pncad::select::{CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector};
 
         use crate::test_support::{ang, inserted, len, square_profile};
 
@@ -1369,7 +1369,7 @@ mod tests {
             let sel = Selector::of(
                 NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)),
             );
-            let found = select(&box_run, solid, &sel).expect("a pattern that can match here");
+            let found = editor_core::test_support::selected(&box_run, solid, &sel);
             assert_eq!(found.len(), 1, "one {end:?} cap: {found:?}");
             SitedRef::new(solid, found[0].clone())
         };
@@ -1377,7 +1377,7 @@ mod tests {
         let side = {
             let sel =
                 Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Lateral)));
-            let found = select(&box_run, solid, &sel).expect("a pattern that can match here");
+            let found = editor_core::test_support::selected(&box_run, solid, &sel);
             SitedRef::new(solid, found[0].clone())
         };
         let measure = |doc: &Doc<_>, primitive: MeasurePrimitive| {

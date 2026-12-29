@@ -38,3 +38,9 @@ Where one still widens, name why the door does not narrow it. If none
 does, close this and correct E12's line.
 
 **2026-12-24 (tracker clean-up):** Cut to what remains, with corrected names; the original tables are in this file's history.
+
+## Read 2026-12-26 (nothing run)
+
+- `profile::Gate::ArcDiameterClearance`: where `seg.rs` builds the arc, the margin is now spelled `2r·cos²(|Δθ|/4) / (1 + sin(|Δθ|/4))`, not `2r − |a − apex|`. An even power is tight across zero at `Interval` (`powi_is_tight_across_zero`), so with `r` and the denominator positive the enclosure's lower end is likely never below zero. The recorded `[-3e-4, 1.7e-3]` is then likely from an older spelling; its width still needs the run.
+- In the current form the span appears twice and the radius once, so what sharing is left is between `cos²` and `1 + sin`, and between `r` and the span.
+- The Newell normal is still squared with no decision (`geom-brep`'s `newell.rs`, whose own allowance names `work/onehome/newell-plane-squares-its-normal-and-reference-undecided.md`). So the third bullet likely waits on that row's decided mint.

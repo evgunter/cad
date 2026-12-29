@@ -3004,7 +3004,7 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
         DocEdit::SetParam {
             value: crate::SlotValue::Read(read),
             ..
-        } => names.extend(read.selected_names().into_iter().map(sited)),
+        } => names.extend(read.parts().0.selected_names().into_iter().map(sited)),
         DocEdit::SetLoftSections { first, then, .. } => {
             names.extend(first.selected_names().into_iter().map(sited));
             for section in then {
@@ -3229,12 +3229,15 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
             // DISCRIMINATOR — it says which of the bands on that edge
             // made the entity, and the entity does not replace any of
             // the band's rim edges — so it is a partner position.
-            RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+            RoleSeg::BandCross { edge, band, .. } | RoleSeg::BandSlit { edge, band } => {
                 visit(edge, partners, f);
                 if partners != Partners::Skip {
                     for n in band {
                         visit(n, partners, f);
                     }
+                }
+                if let RoleSeg::BandCross { sense, .. } = seg {
+                    sense_partners(sense, partners, f);
                 }
             }
             RoleSeg::Seam { a, b } => {

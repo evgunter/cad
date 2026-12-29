@@ -232,7 +232,7 @@ fn the_load_door_speaks_the_nodes_of_the_file_it_refuses() {
     let doc = set_label(doc, profile, Some("outline"));
     let doc = set_label(doc, extrude, Some("base \"plate\""));
     let text = save(&doc, tol).expect("saves");
-    let (header, body) = text.split_once('\n').expect("a header line, then the body");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut v: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     let read = &mut v["snapshot"]["nodes"][extrude.0.to_string()]["Extrude"]["profile"];
     assert!(read.is_string(), "the extrude reads its profile");
@@ -350,7 +350,7 @@ fn an_edit_refusal_names_each_node_as_the_document_holds_it() {
         DocEdit::SetParam {
             node: extrude,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Profile),
-            value: editor_core::SlotValue::Read(extrude.into()),
+            value: extrude.into(),
             fresh: Vec::new(),
         },
     );
@@ -1029,7 +1029,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
     use editor_core::{
         ChecksError, Cmp, EntityKind, HitTestError, InterrogateError, NamePat, NodePick,
         NodePickError, NodeStanding, Resolution, ResolveError, RoleSeg, RunCtx, SelectRefusal,
-        Selector, SlotId, resolve::Diagnosis, select, select_where,
+        Selector, SlotId, resolve::Diagnosis, select_where,
     };
 
     let tol = Tol::witness();
@@ -1109,8 +1109,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
         "{poisoned}"
     );
 
-    let wall = select(&ev, extrude, &faces)
-        .expect("a pattern that can match here")
+    let wall = editor_core::test_support::selected(&ev, extrude, &faces)
         .into_iter()
         .next()
         .expect("the extrude names its faces");
@@ -1274,7 +1273,7 @@ fn an_edit_refusal_respoken_from_a_later_version_says_its_labels_now() {
         DocEdit::SetParam {
             node: extrude,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Profile),
-            value: editor_core::SlotValue::Read(other.into()),
+            value: other.into(),
             fresh: Vec::new(),
         },
     );

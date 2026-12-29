@@ -17,14 +17,15 @@
 //! The poses are the cone sector spec's: B4, the slab `y ∈ [0.3, 0.6]`
 //! across the widening frustum; C1, a half-space brick whose face is
 //! tilted 10° off axis-normal; T1, TANG's box turned −50° against the
-//! π/6 cone, whose two ellipses bound a ring on the cone face. C2, B1
-//! and C3 cut a hyperbola or a parabola, whose arcs the frame refuses:
-//! the Boolean has no crossing layer for their NURBS carriers.
+//! π/6 cone, whose two ellipses bound a ring on the cone face. C2, C2
+//! far, B1 and C3 cut the widening frustum in hyperbolas or a parabola,
+//! whose exact arcs the section value lists over the op's region.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::approx::band;
-use crate::common::differential::outcome;
+use crate::common::differential::outcome_of;
+use crate::common::oracles::simpson;
 use crate::revolve_common::{axis_y, validated};
 use geom::{Curve3, Surface};
 use geom_brep::EdgeDescription;
@@ -131,30 +132,19 @@ fn joined(
 fn cone_of(body: &Body<f64>) -> Surface<f64> {
     body.faces()
         .filter_map(|(fk, _)| body.face_surface(fk).ok())
-        .find(|s| matches!(s, Surface::Cone { .. }))
+        .find(|s| matches!(s, Surface::Cone(_)))
         .expect("a cone face")
         .clone()
 }
 
 fn same_cone(s: &Surface<f64>, cone: &Surface<f64>) -> bool {
     match (s, cone) {
-        (
-            Surface::Cone {
-                frame: cone_frame_2,
-                slope,
-                ..
-            },
-            Surface::Cone {
-                frame: cone_frame,
-                slope: h2,
-                ..
-            },
-        ) => {
-            let (apex, axis) = (cone_frame_2.origin(), cone_frame_2.axis());
-            let (a2, x2) = (cone_frame.origin(), cone_frame.axis());
+        (Surface::Cone(one), Surface::Cone(two)) => {
+            let (apex, axis) = (one.apex(), one.axis());
+            let (a2, x2) = (two.apex(), two.axis());
             (apex - a2).norm() < 1e-12
                 && (axis - x2).norm() < 1e-12
-                && (slope.get() - h2.get()).abs() < 1e-12
+                && (one.slope().get() - two.slope().get()).abs() < 1e-12
         }
         _ => false,
     }
@@ -210,17 +200,12 @@ fn section(
     q: Point3<f64>,
     n: Vec3<f64>,
 ) -> (Point3<f64>, Vec3<f64>, f64, f64) {
-    let &Surface::Cone {
-        frame: carrier_frame,
-        slope,
-        ..
-    } = cone
-    else {
+    let &Surface::Cone(cone) = cone else {
         panic!("a cone")
     };
-    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let (apex, axis) = (cone.apex(), cone.axis());
     let n = n.normalize();
-    let (s, c_a) = slope.sin_cos();
+    let (s, c_a) = cone.slope().sin_cos();
     let c = axis.dot(n);
     let delta = (apex - q).dot(n);
     let k = c * c - s * s;
@@ -407,10 +392,11 @@ fn ellipse_param(e: &Curve3<f64>, p: Point3<f64>) -> f64 {
 /// the axis side of the wall: off the axis and against it by the
 /// half-angle.
 fn cone_outward(cone: &Surface<f64>, p: Point3<f64>) -> Vec3<f64> {
-    let &Surface::Cone { frame, slope, .. } = cone else {
+    let &Surface::Cone(cone) = cone else {
         panic!("a cone")
     };
-    let (apex, axis) = (frame.origin(), frame.axis());
+    let slope = cone.slope();
+    let (apex, axis) = (cone.apex(), cone.axis());
     let d = p - apex;
     let radial = (d - axis * d.dot(axis)).normalize();
     radial * slope.cos() - axis * slope.sin()
@@ -581,6 +567,28 @@ struct Pose {
     points: Vec<(&'static str, Point3<f64>, (bool, bool))>,
 }
 
+/// A turn about an axis askew to all three and a step off the origin.
+fn askew() -> Affine3<f64> {
+    Affine3::translation(Vec3::new(0.7, -0.4, 1.1))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.48, 0.6, 0.64), 0.83)
+}
+
+impl Pose {
+    /// The pose with both operands and its points moved by `by`.
+    fn moved(&self, by: Affine3<f64>) -> Self {
+        let place = |body: &AtRestBody<f64>| posed("a moved operand", (**body).clone(), by);
+        Self {
+            name: self.name,
+            cone: place(&self.cone),
+            other: place(&self.other),
+            volumes: self.volumes,
+            points: (self.points.iter())
+                .map(|&(what, p, holds)| (what, by.transform_point(p), holds))
+                .collect(),
+        }
+    }
+}
+
 fn poses() -> [Pose; 3] {
     use std::f64::consts::{FRAC_PI_6, PI};
     let tol = Tol::witness();
@@ -706,143 +714,659 @@ fn front_door(
 /// its front door ([`front_door`]), in every op and member order: the
 /// body passes tiers 2 and 3′, the at-rest certificate and the
 /// legal-operand check, measures its closed-form volume
-/// (`differential::outcome`), holds each named point by the op's set
+/// (`differential::outcome_of`), holds each named point by the op's set
 /// algebra, and either meshes into a mesh `check_mesh` passes or refuses
 /// the conic trim the chart lanes have no arm for. T1's ∪ and
 /// cone ∖ box keep the lune as a ring on the cone face, which the mesh
 /// refuses typed.
 #[test]
 fn each_poses_body_is_its_closed_form_in_every_op() {
-    let tol = Tol::witness();
     for pose in poses() {
-        let (vc, vo, vab) = pose.volumes;
-        for (op, cone_first) in OPS {
-            let label = format!("{}, {op:?}, cone first: {cone_first}", pose.name);
-            let (a, b) = if cone_first {
-                (&pose.cone, &pose.other)
-            } else {
-                (&pose.other, &pose.cone)
-            };
-            let (va, vb) = if cone_first { (vc, vo) } else { (vo, vc) };
-            let (want, holds): (f64, fn(bool, bool) -> bool) = match op {
-                BooleanOp::Union => (va + vb - vab, |x, y| x || y),
-                BooleanOp::Intersect => (vab, |x, y| x && y),
-                BooleanOp::Subtract => (va - vab, |x, y| x && !y),
-            };
-            let got = front_door(op, a, b, tol);
-            let body = match &got {
-                Ok(r) => r.body().map(|bb| bb.body.clone()),
-                Err(e) => panic!("{label}: the op refused {e:?}"),
-            };
-            let body = body.unwrap_or_else(|| panic!("{label}: an empty result"));
-            match mesh::tessellate(&body, 5e-3, tol) {
-                Ok(m) => mesh::validate::check_mesh(&m)
-                    .unwrap_or_else(|e| panic!("{label}: the mesh: {e:?}")),
-                Err(e) => assert!(
-                    matches!(e, mesh::TessellateError::UnsupportedCurve { .. }),
-                    "{label}: the mesh refuses only the conic trim, got {e:?}"
-                ),
-            }
-            for (what, p, (in_cone, in_other)) in &pose.points {
-                let (in_a, in_b) = if cone_first {
-                    (*in_cone, *in_other)
-                } else {
-                    (*in_other, *in_cone)
-                };
-                let want_in = holds(in_a, in_b);
-                let at = topo::point_in_solid(&body, *p, band(), tol)
-                    .unwrap_or_else(|e| panic!("{label}: {what}: {e:?}"));
-                assert_eq!(
-                    at,
-                    if want_in {
-                        SolidContainment::In
-                    } else {
-                        SolidContainment::Out
-                    },
-                    "{label}: {what} {p:?}"
-                );
-            }
-            let line = outcome(got, want, tol);
-            assert!(line.starts_with("OK SOUND"), "{label}: {line}");
-        }
+        builds_its_closed_form(&pose, Meshes::OrRefusesTheTrim);
     }
 }
 
-/// **A parabola or a hyperbola refuses at the frame, end to end.** C2's
-/// half-space brick, whose face `x = 0.3` runs along the axis, and B1,
-/// the brick `[0.6, 2] × [0.3, 0.8] × [−0.2, 0.2]` across the widening
-/// wall, whose faces `x = 0.6` and `z = ±0.2` do too, each cut the
-/// frustum in hyperbolas; C3's, whose face through `(0.5, 0.5, 0)` lies
-/// parallel to a generator, in a parabola. In every op and member order
-/// the pipeline refuses at the germ pair's frame with the conic named,
-/// the plane×cone pair in the operands' order: the section's arcs are
-/// NURBS carriers the Boolean has no crossing layer for. Neither the
-/// missing-arm refusal nor a desync.
-#[test]
-fn a_parabola_or_a_hyperbola_refuses_at_the_frame_in_every_op() {
+/// What a pose's bodies owe the mesher.
+#[derive(Clone, Copy, PartialEq)]
+enum Meshes {
+    /// A mesh `check_mesh` passes.
+    Yes,
+    /// That, or the refusal of a conic trim.
+    OrRefusesTheTrim,
+    /// Not asked: the mesher chords the arc at its fastest span's step
+    /// throughout, thousands of times over what it needs, and refuses or
+    /// runs for minutes
+    /// (`work/tesslane/a-spline-edge-is-chorded-at-its-fastest-spans-step.md`).
+    NotAsked,
+}
+
+/// `pose` under every op in both member orders, each body held to
+/// [`each_poses_body_is_its_closed_form_in_every_op`]'s claims.
+fn builds_its_closed_form(pose: &Pose, meshes: Meshes) {
     let tol = Tol::witness();
-    let frustum = widening();
-    let alpha = 0.5_f64.atan();
-    let c3_turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), -alpha);
-    let poses = [
-        (
-            "C2",
-            finished(
-                "C2's brick",
-                brick::<f64>((0.3, 6.3), (-3.0, 3.0), (-3.0, 3.0), tol),
-                tol,
+    let (vc, vo, vab) = pose.volumes;
+    for (op, cone_first) in OPS {
+        let label = format!("{}, {op:?}, cone first: {cone_first}", pose.name);
+        let (a, b) = if cone_first {
+            (&pose.cone, &pose.other)
+        } else {
+            (&pose.other, &pose.cone)
+        };
+        let (va, vb) = if cone_first { (vc, vo) } else { (vo, vc) };
+        let (want, holds): (f64, fn(bool, bool) -> bool) = match op {
+            BooleanOp::Union => (va + vb - vab, |x, y| x || y),
+            BooleanOp::Intersect => (vab, |x, y| x && y),
+            BooleanOp::Subtract => (va - vab, |x, y| x && !y),
+        };
+        let got = front_door(op, a, b, tol);
+        let body = match &got {
+            Ok(r) => r.body().map(|bb| bb.body.clone()),
+            Err(e) => panic!("{label}: the op refused {e:?}"),
+        };
+        let body = body.unwrap_or_else(|| panic!("{label}: an empty result"));
+        let mesh = (meshes != Meshes::NotAsked).then(|| mesh::tessellate(&body, 5e-3, tol));
+        match mesh {
+            None => {}
+            Some(Ok(m)) => mesh::validate::check_mesh(&m)
+                .unwrap_or_else(|e| panic!("{label}: the mesh: {e:?}")),
+            Some(Err(e)) => assert!(
+                meshes == Meshes::OrRefusesTheTrim
+                    && matches!(e, mesh::TessellateError::UnsupportedCurve { .. }),
+                "{label}: the mesh refuses only the conic trim, got {e:?}"
             ),
-            geom_brep::OpenConic::Hyperbola,
-        ),
-        (
-            "B1",
-            finished(
-                "B1",
-                brick::<f64>((0.6, 2.0), (0.3, 0.8), (-0.2, 0.2), tol),
-                tol,
-            ),
-            geom_brep::OpenConic::Hyperbola,
-        ),
-        (
-            "C3",
-            posed(
-                "C3's brick",
-                brick((0.0, 6.0), (-3.0, 3.0), (-3.0, 3.0), tol),
-                Affine3::translation(Vec3::new(0.5, 0.5, 0.0)) * c3_turn,
-            ),
-            geom_brep::OpenConic::Parabola,
-        ),
-    ];
-    for (pose, other, conic) in &poses {
-        for (op, cone_first) in OPS {
-            let label = format!("{pose}, {op:?}, cone first: {cone_first}");
-            let (a, b, kinds) = if cone_first {
-                (
-                    &frustum,
-                    other,
-                    [geom::SurfaceKind::Cone, geom::SurfaceKind::Plane],
-                )
+        }
+        // The body it built, moved: at rest there, and meshed.
+        let moved = posed("the built body, moved", (*body).clone(), askew());
+        if meshes == Meshes::Yes {
+            let mesh = mesh::tessellate(&moved, 5e-3, tol)
+                .unwrap_or_else(|e| panic!("{label}, moved: {e:?}"));
+            mesh::validate::check_mesh(&mesh)
+                .unwrap_or_else(|e| panic!("{label}, moved: the mesh: {e:?}"));
+        }
+        for (what, p, (in_cone, in_other)) in &pose.points {
+            let (in_a, in_b) = if cone_first {
+                (*in_cone, *in_other)
             } else {
-                (
-                    other,
-                    &frustum,
-                    [geom::SurfaceKind::Plane, geom::SurfaceKind::Cone],
-                )
+                (*in_other, *in_cone)
             };
-            let got = topo::test_support::boolean_through_the_join(op, a, b, tol);
-            assert!(
-                matches!(
-                    &got,
-                    Err(BooleanError::GermSectionOpenConic {
-                        a_kind,
-                        b_kind,
-                        conic: named,
-                        ..
-                    }) if [*a_kind, *b_kind] == kinds && named == conic
-                ),
-                "{label}: the {conic:?} refuses at the germ pair's frame, got {:?}",
-                got.map(|j| j.is_some())
+            let want_in = holds(in_a, in_b);
+            let at = topo::point_in_solid(&body, *p, band(), tol)
+                .unwrap_or_else(|e| panic!("{label}: {what}: {e:?}"));
+            assert_eq!(
+                at,
+                if want_in {
+                    SolidContainment::In
+                } else {
+                    SolidContainment::Out
+                },
+                "{label}: {what} {p:?}"
             );
         }
+        let line = outcome_of(got, want, tol, (a, b));
+        assert!(line.starts_with("OK SOUND"), "{label}: {line}");
+    }
+}
+
+/// The area of the disc of radius `r` past the chord `d` from its
+/// centre.
+fn past_chord(r: f64, d: f64) -> f64 {
+    if d >= r {
+        return 0.0;
+    }
+    r * r * (d / r).acos() - d * (r * r - d * d).sqrt()
+}
+
+/// The widening frustum's radius at height `y`.
+fn wall_radius(y: f64) -> f64 {
+    0.5 + 0.5 * y
+}
+
+/// The widening frustum against `other`, their overlap `vab` integrated
+/// over the frustum's own discs with no section formula.
+fn against_the_frustum(
+    name: &'static str,
+    (other, vo): (AtRestBody<f64>, f64),
+    vab: f64,
+    points: Vec<(&'static str, Point3<f64>, (bool, bool))>,
+) -> Pose {
+    Pose {
+        name,
+        cone: widening(),
+        other,
+        volumes: (7.0 * std::f64::consts::PI / 12.0, vo, vab),
+        points,
+    }
+}
+
+fn brick_at(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    finished("the brick", brick::<f64>(x, y, z, tol), tol)
+}
+
+/// **C2: a plane parallel to the axis cuts the wall between both its
+/// rims.** The half-space brick whose face `x = 0.3` runs along the
+/// axis: a hyperbola's arc from rim to rim, clear of its vertex.
+#[test]
+fn a_cut_along_the_axis_builds_across_the_whole_wall() {
+    builds_its_closed_form(&c2(), Meshes::Yes);
+}
+
+/// [`a_cut_along_the_axis_builds_across_the_whole_wall`]'s pose.
+fn c2() -> Pose {
+    against_the_frustum(
+        "C2",
+        (brick_at((0.3, 6.3), (-3.0, 3.0), (-3.0, 3.0)), 216.0),
+        simpson(&|y| past_chord(wall_radius(y), 0.3), 0.0, 1.0),
+        vec![
+            ("past the cut", Point3::new(0.4, 0.5, 0.0), (true, true)),
+            ("before the cut", Point3::new(0.2, 0.5, 0.0), (true, false)),
+            ("off the wall", Point3::new(0.8, 0.5, 0.0), (false, true)),
+            ("off both", Point3::new(-0.8, 0.5, 0.0), (false, false)),
+        ],
+    )
+}
+
+/// **C2 far: the cut bites the wide rim alone**, so the arc runs over
+/// the hyperbola's vertex, where the frustum's own seam crosses it.
+#[test]
+fn a_cut_along_the_axis_builds_over_the_hyperbolas_vertex() {
+    builds_its_closed_form(&c2_far(), Meshes::Yes);
+}
+
+/// [`a_cut_along_the_axis_builds_over_the_hyperbolas_vertex`]'s pose.
+fn c2_far() -> Pose {
+    against_the_frustum(
+        "C2 far",
+        (brick_at((0.7, 6.7), (-3.0, 3.0), (-3.0, 3.0)), 216.0),
+        simpson(&|y| past_chord(wall_radius(y), 0.7), 0.4, 1.0),
+        vec![
+            ("past the cut", Point3::new(0.75, 0.9, 0.0), (true, true)),
+            (
+                "under the vertex",
+                Point3::new(0.75, 0.3, 0.0),
+                (false, true),
+            ),
+            ("before the cut", Point3::new(0.6, 0.9, 0.0), (true, false)),
+        ],
+    )
+}
+
+/// **B1: a brick through the wall**, its faces `x = 0.6` and `z = ±0.2`
+/// along the axis and `y = 0.3`, `y = 0.8` square to it: hyperbolas and
+/// circles bound one ring on the cone.
+#[test]
+fn a_brick_through_the_wall_builds_on_hyperbolas_and_circles() {
+    let depth = |y: f64, z: f64| (wall_radius(y).powi(2) - z * z).sqrt() - 0.6;
+    builds_its_closed_form(
+        &against_the_frustum(
+            "B1",
+            (brick_at((0.6, 2.0), (0.3, 0.8), (-0.2, 0.2)), 0.28),
+            simpson(&|y| simpson(&|z| depth(y, z), -0.2, 0.2), 0.3, 0.8),
+            vec![
+                ("in the bite", Point3::new(0.65, 0.7, 0.0), (true, true)),
+                ("inside the wall", Point3::new(0.5, 0.7, 0.0), (true, false)),
+                ("off the wall", Point3::new(1.5, 0.5, 0.0), (false, true)),
+                (
+                    "beside the brick",
+                    Point3::new(0.65, 0.7, 0.3),
+                    (true, false),
+                ),
+            ],
+        ),
+        Meshes::Yes,
+    );
+}
+
+/// **C3: a plane parallel to a generator cuts a parabola**, through
+/// `(0.5, 0.5, 0)`.
+#[test]
+fn a_cut_parallel_to_a_generator_builds_on_its_parabola() {
+    builds_its_closed_form(&c3(), Meshes::Yes);
+}
+
+/// [`a_cut_parallel_to_a_generator_builds_on_its_parabola`]'s pose.
+fn c3() -> Pose {
+    let turn =
+        Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), -0.5_f64.atan());
+    let other = posed(
+        "C3's brick",
+        brick((0.0, 6.0), (-3.0, 3.0), (-3.0, 3.0), Tol::witness()),
+        Affine3::translation(Vec3::new(0.5, 0.5, 0.0)) * turn,
+    );
+    against_the_frustum(
+        "C3",
+        (other, 216.0),
+        simpson(&|y| past_chord(wall_radius(y), 0.25 + 0.5 * y), 0.0, 1.0),
+        vec![
+            ("past the cut", Point3::new(0.6, 0.5, 0.0), (true, true)),
+            ("before the cut", Point3::new(0.4, 0.5, 0.0), (true, false)),
+            ("off the wall", Point3::new(0.9, 0.5, 0.0), (false, true)),
+        ],
+    )
+}
+
+/// **A hex nut's operands**: the blank of radius `1.35` over `y ∈ [0, 1]`
+/// under a 45° chamfer cone (radius `0.95` at `y = 1`, `1.35` at
+/// `y = 0.6`), and the hexagonal prism of apothem 1 past both its ends.
+fn nut_operands() -> (AtRestBody<f64>, AtRestBody<f64>) {
+    nut_operands_of(6, 0.0)
+}
+
+/// [`nut_operands`] with a prism of `sides` flats, its first corner `turned`
+/// radians from the blank's seam. At zero they meet, and the nut has no
+/// vertex between two corners of a flat. Turned, the seam ends inside a
+/// flat's hyperbola, at a corner of the chamfer and that one flat.
+fn nut_operands_of(sides: u32, turned: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
+    let half = std::f64::consts::PI / f64::from(sides);
+    let tol = Tol::witness();
+    // Past the prism's corners.
+    let wide = f64::max(1.35, 1.0 / half.cos() + 0.03);
+    let blank = {
+        let lp = ProfileLoop::polygon(
+            [
+                (0.0, 0.0),
+                (wide, 0.0),
+                (wide, 1.95 - wide),
+                (0.95, 1.0),
+                (0.0, 1.0),
+            ]
+            .map(|(x, y)| Point2::new(x, y)),
+        );
+        let body = revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol)
+            .unwrap()
+            .body;
+        finished("the chamfered blank", body, tol)
+    };
+    let hex = {
+        // Extruded along `z`, then turned onto `y` over `[−1, 2]`.
+        let corner = 1.0 / half.cos();
+        let lp = ProfileLoop::polygon((0..sides).map(|k| {
+            let (s, c) = (2.0 * half * f64::from(k) + turned).sin_cos();
+            Point2::new(corner * c, corner * s)
+        }));
+        let raw = sweep::test_support::extruded(profile::SketchPlane::xy(), vec![lp], 3.0, tol);
+        posed(
+            "the hexagonal prism",
+            raw,
+            Affine3::translation(Vec3::new(0.0, -1.0, 0.0))
+                * Affine3::rotation_about_axis(
+                    Point3::origin(),
+                    Vec3::new(1.0, 0.0, 0.0),
+                    -std::f64::consts::FRAC_PI_2,
+                ),
+        )
+    };
+    (blank, hex)
+}
+
+/// The volume of a chamfered nut of apothem `a` and height `h`, whose 45°
+/// chamfer meets its top at radius `top`: the hexagon's prism less, over
+/// each of the hexagon's points past `top`, the cone's drop `r − top`.
+fn nut_volume(a: f64, h: f64, top: f64) -> f64 {
+    nut_volume_of(6, a, h, top)
+}
+
+/// [`nut_volume`] of a nut with `sides` flats.
+fn nut_volume_of(sides: u32, a: f64, h: f64, top: f64) -> f64 {
+    let half = std::f64::consts::PI / f64::from(sides);
+    let polygon = f64::from(sides) * a * a * half.tan();
+    let past = |t: f64| {
+        let f = |r: f64| r.powi(3) / 3.0 - top * r * r / 2.0;
+        f(a / t.cos()) - f(top)
+    };
+    polygon * h - 2.0 * f64::from(sides) * simpson(&past, 0.0, half)
+}
+
+/// **A hex nut's chamfer.** [`nut_operands`]' intersection:
+/// each flat, a plane parallel to the axis, takes a hyperbola's arc
+/// between two corners, and the six arcs ring the cone face. The blank
+/// is the hexagon less, over each of its points past `r = 0.95`, the
+/// cone's drop `r − 0.95` there.
+#[test]
+fn a_hex_nuts_chamfer_builds_on_six_hyperbolas() {
+    use std::f64::consts::FRAC_PI_6;
+    let (blank, hex) = nut_operands();
+    let hexagon = 6.0 * FRAC_PI_6.tan();
+    // The blank: a cylinder of radius 1.35 under the chamfer's frustum.
+    let vc = std::f64::consts::PI
+        * (0.6 * 1.35 * 1.35 + 0.4 / 3.0 * (1.35 * 1.35 + 1.35 * 0.95 + 0.95 * 0.95));
+    let (s, c) = FRAC_PI_6.sin_cos();
+    let nut = Pose {
+        name: "the hex nut",
+        cone: blank,
+        other: hex,
+        volumes: (vc, 3.0 * hexagon, nut_volume(1.0, 1.0, 0.95)),
+        points: vec![
+            ("on the axis", Point3::new(0.0, 0.5, 0.0), (true, true)),
+            (
+                "at a corner over the chamfer",
+                Point3::new(1.12, 0.9, 0.0),
+                (false, true),
+            ),
+            (
+                "at a corner under the chamfer",
+                Point3::new(1.12, 0.5, 0.0),
+                (true, true),
+            ),
+            (
+                "past a flat",
+                Point3::new(1.1 * c, 0.5, 1.1 * s),
+                (true, false),
+            ),
+        ],
+    };
+    builds_its_closed_form(&nut, Meshes::Yes);
+}
+
+/// The cone of radius and height 1 on the plane `y = 0`, its apex at
+/// `(0, 1, 0)`.
+fn unit_cone() -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let lp =
+        ProfileLoop::polygon([(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)].map(|(x, y)| Point2::new(x, y)));
+    let body = revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol)
+        .unwrap()
+        .body;
+    finished("the cone", body, tol)
+}
+
+/// [`unit_cone`] against the half-space brick whose face stands `d` off
+/// its axis: past it, the integral of the section
+/// `√(1 − t²) − t²·acosh(1/t)` over `t ∈ [d, 1]`.
+fn near_axis(d: f64) -> Pose {
+    let whole = std::f64::consts::FRAC_PI_3;
+    let chord = d * (1.0 - d * d).sqrt();
+    let past = whole / 2.0 - (chord + d.asin()) / 2.0
+        + d.powi(3) / 3.0 * (1.0 / d).acosh()
+        + (d.asin() - chord) / 6.0;
+    Pose {
+        name: "near the axis",
+        cone: unit_cone(),
+        other: brick_at((d, 2.0), (-0.5, 1.5), (-2.0, 2.0)),
+        volumes: (whole, (2.0 - d) * 8.0, past),
+        points: vec![
+            ("past the cut", Point3::new(0.3, 0.3, 0.0), (true, true)),
+            ("before the cut", Point3::new(-0.3, 0.3, 0.0), (true, false)),
+            ("off the wall", Point3::new(0.9, 0.5, 0.0), (false, true)),
+        ],
+    }
+}
+
+/// [`unit_cone`] cut by the plane parallel to its generator toward `−x`,
+/// `w` inside it at every height: a parabola whose vertex stands `w/2`
+/// under the apex. The overlap is integrated over the cone's own discs,
+/// the disc of radius `r` past the chord `w − r` from its centre, in the
+/// root of the depth under the vertex, where the integrand is smooth.
+fn near_apex_parabola(w: f64) -> Pose {
+    let turn = Affine3::rotation_about_axis(
+        Point3::origin(),
+        Vec3::new(0.0, 0.0, 1.0),
+        -std::f64::consts::FRAC_PI_4,
+    );
+    let past = simpson(
+        &|u| 2.0 * u * past_chord(w / 2.0 + u * u, w / 2.0 - u * u),
+        0.0,
+        (1.0 - w / 2.0).sqrt(),
+    );
+    Pose {
+        name: "a parabola near the apex",
+        cone: unit_cone(),
+        other: posed(
+            "the brick along a generator",
+            brick((0.0, 6.0), (-3.0, 3.0), (-3.0, 3.0), Tol::witness()),
+            Affine3::translation(Vec3::new(w - 1.0, 0.0, 0.0)) * turn,
+        ),
+        volumes: (std::f64::consts::FRAC_PI_3, 216.0, past),
+        points: vec![
+            ("past the cut", Point3::new(0.0, 0.5, 0.0), (true, true)),
+            (
+                "between the cut and the generator",
+                Point3::new(w / 2.0 - 0.5, 0.5, 0.0),
+                (true, false),
+            ),
+            ("off the wall", Point3::new(0.6, 0.5, 0.0), (false, true)),
+        ],
+    }
+}
+
+/// **A cut near a cone's axis builds as one at a distance does**
+/// ([`near_axis`]), down to a tenth of a millimetre: the hyperbola turns
+/// within `d` of the apex and runs a metre down either side, its speed
+/// ranging over eight orders, and stays one smooth edge that every tier
+/// reads. A pose within a thousand times the run's ε of the apex is not
+/// asked: the band reads it. Nor is one whose distance times ε is under
+/// 1e-15 m²: once moved, its pcurve is not read to that ε
+/// (`work/pcert/a-moved-arc-beside-a-cones-axis-escalates-its-pcurve-at-a-fine-epsilon.md`).
+/// Red where the meeting walk reads a piece of
+/// the arc at the whole carrier's bounds.
+#[test]
+fn a_cut_near_a_cones_axis_builds_as_one_far_from_it_does() {
+    for (d, meshes) in [
+        (3e-2, Meshes::Yes),
+        (1e-2, Meshes::NotAsked),
+        (1e-4, Meshes::NotAsked),
+    ] {
+        if d < 1e3 * Tol::witness().eps() {
+            println!("SKIPPED d {d:e}: in reach of the band");
+            continue;
+        }
+        if d * Tol::witness().eps() < 1e-15 {
+            println!("SKIPPED d {d:e}: its pcurve is not read to this ε once moved");
+            continue;
+        }
+        builds_its_closed_form(&near_axis(d), meshes);
+    }
+}
+
+/// **A parabola turning close under the apex builds**
+/// ([`near_apex_parabola`]), its vertex from 25 mm to 1 mm under it on a
+/// cone a metre high. Red where one span turns through more than a right
+/// angle: its middle control then reaches the apex's height. The nearer
+/// two are red where an image's envelope is read in even parts alone: one
+/// of them holds the cone's axis in its box. A plane within ten thousand
+/// times the run's ε of the generator is not asked: its section owes a
+/// tube that cannot pass
+/// (`work/pcert/a-section-turning-micrometres-from-an-apex-owes-a-tube-that-cannot-pass.md`).
+#[test]
+fn a_parabola_near_the_apex_builds() {
+    for w in [0.05, 0.01, 0.002] {
+        if w < 1e4 * Tol::witness().eps() {
+            println!("SKIPPED w {w}: its section owes the tube");
+            continue;
+        }
+        builds_its_closed_form(&near_apex_parabola(w), Meshes::Yes);
+    }
+}
+
+/// **An open conic's cut builds wherever it stands**: each pose with both
+/// operands turned about an axis askew to all three and moved off the
+/// origin. Red where a certificate reads the arc's pieces in boxes along
+/// the axes without cutting them to the carrier.
+#[test]
+fn an_open_conics_cut_builds_moved_and_turned() {
+    for pose in [
+        c2(),
+        c2_far(),
+        c3(),
+        near_axis(3e-2),
+        near_apex_parabola(0.05),
+    ] {
+        builds_its_closed_form(&pose.moved(askew()), Meshes::Yes);
+    }
+}
+
+/// **A chamfered hex nut moved in on every chart is a nut again.** The
+/// general offset door moves the flats, the chamfer and both ends in
+/// together by `t`, and each edge between a flat and the chamfer, a
+/// hyperbola's arc, to another's. What stands is the nut of apothem
+/// `1 − t` and height `1 − 2t`, its chamfer meeting its top at
+/// `0.95 + t − t·√2`.
+#[test]
+fn a_chamfered_hex_nut_moves_in_to_a_smaller_nut() {
+    let tol = Tol::witness();
+    let (blank, hex) = nut_operands();
+    let mut nut = topo::intersect(&blank, &hex, tol)
+        .unwrap_or_else(|e| panic!("the nut builds: {e}"))
+        .body()
+        .expect("the nut is a body")
+        .body
+        .clone()
+        .into_body();
+    let t = 0.05;
+    let mut charts: Vec<(topo::SurfaceKey, topo::ChartMove<f64>)> = Vec::new();
+    for (key, face) in nut.faces() {
+        match charts.iter_mut().find(|(s, _)| *s == face.surface) {
+            Some((_, chart)) => chart.faces.push(key),
+            None => charts.push((
+                face.surface,
+                topo::ChartMove {
+                    faces: vec![key],
+                    distance: face.sense.signed(-t),
+                },
+            )),
+        }
+    }
+    let moves: Vec<_> = charts.into_iter().map(|(_, chart)| chart).collect();
+    let band = geom_core::Band::linear(tol).unwrap();
+    topo::offset_surfaces_together(&mut nut, &moves, band, tol, geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| {
+            panic!(
+                "the nut's charts move in together: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+    let want = nut_volume(
+        1.0 - t,
+        1.0 - 2.0 * t,
+        0.95 + t - t * std::f64::consts::SQRT_2,
+    );
+    crate::common::oracles::weighs(
+        "the smaller nut",
+        &finished("the smaller nut", nut, tol),
+        want,
+    );
+}
+
+/// **A chamfered hex nut shells**, a wall `t` thick inside every face: the nut less the nut [`a_chamfered_hex_nut_moves_in_to_a_smaller_nut`]
+/// builds. A shell of faces square to, along or about one axis moves them
+/// through the axial door, whose corner between two flats and the chamfer
+/// is where the flats' own line meets the cone. Here a corner of the hexagon
+/// stands on the blank's seam; [`a_chamfered_nut_shells_however_it_is_turned`]
+/// has the seam end on a flat.
+#[test]
+fn a_chamfered_hex_nut_shells() {
+    let tol = Tol::witness();
+    let (blank, hex) = nut_operands();
+    let nut = topo::intersect(&blank, &hex, tol)
+        .unwrap_or_else(|e| panic!("the nut builds: {e}"))
+        .body()
+        .expect("the nut is a body")
+        .body
+        .clone();
+    for t in [0.02, 0.05, 0.08] {
+        let hollow = topo::shell(&nut, t, tol, geom_core::WorkAllowance::ONE).unwrap_or_else(|e| {
+            panic!(
+                "{t}: the nut shells: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+        let inside = nut_volume(
+            1.0 - t,
+            1.0 - 2.0 * t,
+            0.95 + t - t * std::f64::consts::SQRT_2,
+        );
+        let want = nut_volume(1.0, 1.0, 0.95) - inside;
+        crate::common::oracles::weighs(&format!("the hollow nut, {t}"), &hollow.body, want);
+    }
+    // The cavity's top rim, of radius `0.95 + t − t·√2`, passes its flats
+    // at `t = 0.05/(2 − √2)`, and its chamfer is six pieces from there on.
+    let thick = topo::shell(&nut, 0.1, tol, geom_core::WorkAllowance::ONE).map(|_| ());
+    let refusal = match thick {
+        Err(topo::ShellError::Face { error, .. }) => *error,
+        other => panic!("past the flats: got {other:?}"),
+    };
+    assert!(
+        matches!(refusal, topo::ReplaceFaceError::MovedEdgesMeet { .. }),
+        "past the flats: got {refusal:?}"
+    );
+}
+
+/// **A chamfered nut shells however its flats stand against the blank's
+/// seam**: hexagons turned from it by a hair, by 5° and to the middle of a
+/// flat, and nuts of 4, 5 and 8 sides. Each has a corner of the chamfer and
+/// one flat, where the seam ends, which keeps its azimuth.
+#[test]
+fn a_chamfered_nut_shells_however_it_is_turned() {
+    let tol = Tol::witness();
+    let t = 0.05;
+    let top = 0.95 + t - t * std::f64::consts::SQRT_2;
+    for (sides, turned) in [(6, 0.1), (6, 5.0), (6, 30.0), (4, 20.0), (5, 5.0), (8, 5.0)] {
+        let what = format!("{sides} sides turned {turned} degrees");
+        let (blank, prism) = nut_operands_of(sides, f64::to_radians(turned));
+        let nut = topo::intersect(&blank, &prism, tol)
+            .unwrap_or_else(|e| panic!("{what}: {e}"))
+            .body()
+            .expect("the nut is a body")
+            .body
+            .clone();
+        let hollow = topo::shell(&nut, t, tol, geom_core::WorkAllowance::ONE).unwrap_or_else(|e| {
+            panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build))
+        });
+        let want = nut_volume_of(sides, 1.0, 1.0, 0.95)
+            - nut_volume_of(sides, 1.0 - t, 1.0 - 2.0 * t, top);
+        crate::common::oracles::weighs(&what, &hollow.body, want);
+    }
+}
+
+/// **A countersunk hole cut by a flat shells**: a bore of radius 0.3 under a
+/// 45° countersink that opens to 0.7 at the block's top, in a block whose
+/// side `x = 0.5` crosses the countersink and clears the bore. The
+/// countersink's seam ends at the hyperbola's vertex, straight across the
+/// flat.
+#[test]
+fn a_countersunk_hole_cut_by_a_flat_shells() {
+    let tol = Tol::witness();
+    let block = sweep::test_support::brick::<f64>((-1.0, 0.5), (0.0, 1.0), (-1.0, 1.0), tol);
+    let block = finished("the block", block, tol);
+    let lp = ProfileLoop::polygon(
+        [(0.0, -0.5), (0.3, -0.5), (0.3, 0.6), (1.2, 1.5), (0.0, 1.5)]
+            .map(|(x, y)| Point2::new(x, y)),
+    );
+    let tool = revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol)
+        .unwrap()
+        .body;
+    let tool = finished("the countersink's tool", tool, tol);
+    let part = topo::subtract(&block, &tool, tol)
+        .unwrap_or_else(|e| panic!("the hole builds: {e}"))
+        .body()
+        .expect("the part is a body")
+        .body
+        .clone();
+    // The block of `x ∈ (−1 + t, 0.5 − t)` over `(t, 1 − t)`, less the hole
+    // grown by `t`, slice by slice.
+    let volume = |t: f64| {
+        let side = 0.5 - t;
+        let hole = |r: f64| {
+            let disc = std::f64::consts::PI * r * r;
+            if r <= side {
+                return disc;
+            }
+            disc - r * r * (side / r).acos() + side * (r * r - side * side).sqrt()
+        };
+        // The countersink's radius is `y + sink`: it leaves the bore, and
+        // reaches the flat, at these heights.
+        let sink = t * std::f64::consts::SQRT_2 - 0.3;
+        let (leaves, reaches) = (0.3 + t - sink, side - sink);
+        (1.5 - 2.0 * t) * (2.0 - 2.0 * t) * (1.0 - 2.0 * t)
+            - hole(0.3 + t) * (leaves - t)
+            - simpson(&|y| hole(y + sink), leaves, reaches)
+            - simpson(&|y| hole(y + sink), reaches, 1.0 - t)
+    };
+    crate::common::oracles::weighs("the part", &part, volume(0.0));
+    for t in [0.02, 0.05] {
+        let hollow = topo::shell(&part, t, tol, geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| panic!("{t}: {}", e.render(geom_brep::recourse::Reading::Build)));
+        let what = format!("the part shelled {t}");
+        crate::common::oracles::weighs(&what, &hollow.body, volume(0.0) - volume(t));
     }
 }

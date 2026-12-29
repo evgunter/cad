@@ -27,3 +27,13 @@ back over the edge as it goes down, and what stands inside it stays.
 
 **What would close it**: near the vertex the band is also bounded by the other
 band, short of whose side everything there goes.
+
+## Read 2026-12-26 (nothing run)
+
+Where the bound would go: `reach::straight_reach` walks the faces at each end,
+and at a turn whose edge leaves on the wall's far side (`past`) it skips the
+wall and `continue`s. That is before the arm that adds the mitre's plane to
+`caps`, which is only for a corner that points out (`points_out`) with no
+overrun. So at an inward corner a straight band gets neither the wall nor the
+mitre's plane, only its window's end square to the edge. The plane's inputs
+(`t.meet.crossing`, `t.foot`) are on the turn there too.

@@ -1,15 +1,18 @@
-//! **Plane × sphere, sphere × sphere and plane × cylinder on the section
-//! value**: the pairs whose section is a conic or a pair of lines in
+//! **Plane × sphere, plane × spheroid, sphere × sphere and a plane × a
+//! cylinder of either kind on the section value**: the pairs whose section is a conic or a pair of lines in
 //! closed form, each pose read once through the pair's own door
-//! ([`crate::plane_sphere_section`], [`crate::sphere_sphere_section`],
-//! [`crate::plane_cylinder_section`]) and its components listed from it.
+//! ([`crate::plane_sphere_section`], [`crate::plane_spheroid_section`],
+//! [`crate::sphere_sphere_section`], [`crate::plane_cylinder_section`],
+//! [`crate::plane_elliptic_section`]) and its components listed from it.
 //!
 //! A circle or a tilted ellipse is one loop, the whole of its closed
-//! curve ([`ClassCarrier::Closed`]). A sphere side bounds its pair, so
-//! the two sphere pairs are read over a sphere's own ball and never the
+//! curve ([`ClassCarrier::Closed`]). A sphere or a spheroid side
+//! bounds its pair, so those pairs are read over that side's own ball and never the
 //! region. A plane has no bounded side, so plane × cylinder is read over
-//! the operation's region alone (C3): its tilt row is levered across the
-//! region ([`Reach::Ball`]), a loop clear of the region is not listed,
+//! the region its reader hands it alone (C3; inside the Boolean the
+//! operation's region for now, `crate::reads_its_own_region`): its tilt
+//! row is levered across the region from its foot on the wall's axis
+//! ([`Reach`]), a loop clear of the region's ball is not listed,
 //! and its rulings are cut by the region as two parallel walls' are
 //! ([`super::cylinders`]), each a line over the span the region holds.
 //! A tangency is classification data: the touch point, or the tangent
@@ -21,16 +24,18 @@
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Decided, MarginDiag, Real};
 
-use super::cylinders::{RegionPlacement, placement, region_span};
+use super::cylinders::region_span;
 use super::{
     ClassCarrier, ComponentEnds, ComponentShape, Components, NoCarrier, PairPose, PairSection,
     SectionComponent, SectionDecision, ZeroVerdict,
 };
 use crate::ExtentBall;
+use crate::elliptic_wall::{PlaneEllipticSection, plane_elliptic_classified};
 use crate::extent::Reach;
 use crate::intersect::{
-    PlaneCylinderSection, PlaneSphereSection, SectionError, SphereSphereSection,
-    plane_cylinder_classified, plane_sphere_section_read, sphere_sphere_section_read,
+    PlaneCylinderSection, PlaneSphereSection, PlaneSpheroidSection, SectionError,
+    SphereSphereSection, plane_cylinder_classified, plane_sphere_section_read,
+    plane_spheroid_section_read, sphere_sphere_section_read,
 };
 
 /// **The tangency a pose's row decided**, where it read `Zero`.
@@ -128,6 +133,65 @@ impl<T: Decide> PlaneSpherePose<T> {
     }
 }
 
+/// **A plane and a spheroid, their pose decided** by
+/// `SectionPoseRead::PlaneSpheroidGap`.
+#[derive(Clone, Debug)]
+pub struct PlaneSpheroidPose<T: Real> {
+    plane: Surface<T>,
+    spheroid: Surface<T>,
+    radii: geom::SpheroidRadii<T>,
+    plane_first: bool,
+    section: PlaneSpheroidSection<T>,
+    row: (geom_core::Predicate, Decided),
+}
+
+impl<T: Decide> PlaneSpheroidPose<T> {
+    /// **Decides the pose of `a` and `b`**, a plane and a spheroid in
+    /// either order ([`crate::plane_spheroid_section`]). `None` for any
+    /// other pair.
+    ///
+    /// # Errors
+    ///
+    /// The door's: the gap in band, or a section with no size.
+    pub fn decide(
+        a: &Surface<T>,
+        b: &Surface<T>,
+        band: Band,
+    ) -> Option<Result<Self, SectionError>> {
+        let (plane, spheroid, radii, plane_first) = match (a, b) {
+            (Surface::Plane { .. }, &Surface::Spheroid { radii, .. }) => (a, b, radii, true),
+            (&Surface::Spheroid { radii, .. }, Surface::Plane { .. }) => (b, a, radii, false),
+            _ => return None,
+        };
+        Some(
+            plane_spheroid_section_read(plane, spheroid, band).map(|(section, row)| Self {
+                plane: plane.clone(),
+                spheroid: spheroid.clone(),
+                radii,
+                plane_first,
+                section,
+                row,
+            }),
+        )
+    }
+
+    /// The two surfaces in the order the pose was asked of.
+    pub fn operands(&self) -> (&Surface<T>, &Surface<T>) {
+        let [a, b] = ordered(self.plane_first, [&self.plane, &self.spheroid]);
+        (a, b)
+    }
+
+    /// The spheroid's ball, which holds the section.
+    pub fn ball(&self) -> ExtentBall<T> {
+        super::side_ball(&self.spheroid)
+    }
+
+    /// The section as the door classified it.
+    pub fn section(&self) -> &PlaneSpheroidSection<T> {
+        &self.section
+    }
+}
+
 /// **Two spheres, their pose decided** by the door's carrier rows.
 #[derive(Clone, Debug)]
 pub struct SphereSpherePose<T: Real> {
@@ -180,8 +244,10 @@ impl<T: Decide> SphereSpherePose<T> {
     }
 }
 
-/// **A plane and a cylinder, their pose decided across the operation's
-/// region** ([`crate::plane_cylinder_section`] at [`Reach::Ball`]).
+/// **A plane and a cylinder, their pose decided across the region its
+/// reader hands** ([`crate::plane_cylinder_section`] at that [`Reach`]).
+/// Inside the Boolean that is the operation's ball: the table hands the
+/// pair no cover of its own yet ([`crate::reads_its_own_region`]).
 #[derive(Clone, Debug)]
 pub struct PlaneCylinderPose<T: Real> {
     plane: Surface<T>,
@@ -194,7 +260,9 @@ pub struct PlaneCylinderPose<T: Real> {
 
 impl<T: Decide> PlaneCylinderPose<T> {
     /// **Decides the pose of `a` and `b`**, a plane and a cylinder in
-    /// either order, across `region`. `None` for any other pair.
+    /// either order, across `reach`: its rows levered from the reach's
+    /// foot on the cylinder's axis ([`Reach::ruled_pivot_lever`]), and the
+    /// section cut by the reach's ball. `None` for any other pair.
     ///
     /// # Errors
     ///
@@ -203,7 +271,7 @@ impl<T: Decide> PlaneCylinderPose<T> {
     pub fn decide(
         a: &Surface<T>,
         b: &Surface<T>,
-        region: ExtentBall<T>,
+        reach: &Reach<T>,
         band: Band,
     ) -> Option<Result<Self, SectionError>> {
         let (plane, cylinder, plane_first) = match (a, b) {
@@ -211,18 +279,17 @@ impl<T: Decide> PlaneCylinderPose<T> {
             (Surface::Cylinder { .. }, Surface::Plane { .. }) => (b, a, false),
             _ => return None,
         };
-        Some(
-            plane_cylinder_classified(plane, cylinder, &Reach::Ball(region), band).map(
-                |(section, _, tangent)| Self {
-                    plane: plane.clone(),
-                    cylinder: cylinder.clone(),
-                    plane_first,
-                    region,
-                    section,
-                    tangent,
-                },
-            ),
-        )
+        let region = reach.ball();
+        Some(plane_cylinder_classified(plane, cylinder, reach, band).map(
+            |(section, _, tangent)| Self {
+                plane: plane.clone(),
+                cylinder: cylinder.clone(),
+                plane_first,
+                region,
+                section,
+                tangent,
+            },
+        ))
     }
 
     /// The two surfaces in the order the pose was asked of.
@@ -243,6 +310,70 @@ impl<T: Decide> PlaneCylinderPose<T> {
     }
 }
 
+/// **A plane and an elliptic cylinder, their pose decided across the
+/// region its reader hands** ([`crate::plane_elliptic_section`] at that
+/// [`Reach`]). Inside the Boolean that is the operation's ball, as for
+/// [`PlaneCylinderPose`].
+#[derive(Clone, Debug)]
+pub struct PlaneEllipticPose<T: Real> {
+    plane: Surface<T>,
+    wall: Surface<T>,
+    plane_first: bool,
+    region: ExtentBall<T>,
+    section: PlaneEllipticSection<T>,
+    tangent: Option<(geom_core::Predicate, MarginDiag)>,
+}
+
+impl<T: Decide> PlaneEllipticPose<T> {
+    /// **Decides the pose of `a` and `b`**, a plane and an elliptic
+    /// cylinder in either order, across `reach`, and cuts the section by
+    /// the reach's ball. `None` for any other pair.
+    ///
+    /// # Errors
+    ///
+    /// The door's: a pose row in band.
+    pub fn decide(
+        a: &Surface<T>,
+        b: &Surface<T>,
+        reach: &Reach<T>,
+        band: Band,
+    ) -> Option<Result<Self, SectionError>> {
+        let (plane, wall, plane_first) = match (a, b) {
+            (Surface::Plane { .. }, Surface::EllipticCylinder { .. }) => (a, b, true),
+            (Surface::EllipticCylinder { .. }, Surface::Plane { .. }) => (b, a, false),
+            _ => return None,
+        };
+        let region = reach.ball();
+        Some(
+            plane_elliptic_classified(plane, wall, reach, band).map(|(section, tangent)| Self {
+                plane: plane.clone(),
+                wall: wall.clone(),
+                plane_first,
+                region,
+                section,
+                tangent,
+            }),
+        )
+    }
+
+    /// The two surfaces in the order the pose was asked of.
+    pub fn operands(&self) -> (&Surface<T>, &Surface<T>) {
+        let [a, b] = ordered(self.plane_first, [&self.plane, &self.wall]);
+        (a, b)
+    }
+
+    /// **The region the pose was read across**, which holds every
+    /// section point the operation can use.
+    pub fn region(&self) -> ExtentBall<T> {
+        self.region
+    }
+
+    /// The section as the door classified it.
+    pub fn section(&self) -> &PlaneEllipticSection<T> {
+        &self.section
+    }
+}
+
 /// The plane × sphere arm over its decided pose.
 pub(super) fn plane_sphere<T: Decide>(pose: PlaneSpherePose<T>) -> PairSection<T> {
     let (components, decided) = match &pose.section {
@@ -256,6 +387,28 @@ pub(super) fn plane_sphere<T: Decide>(pose: PlaneSpherePose<T>) -> PairSection<T
     PairSection {
         lever: crate::uniform_curvature_arm(&pose.sphere),
         pose: PairPose::PlaneSphere(pose),
+        decided: decided.into_iter().collect(),
+        components: Components::Counted(components),
+        nodes: Vec::new(),
+        node_sets: Vec::new(),
+    }
+}
+
+/// The plane × spheroid arm over its decided pose.
+pub(super) fn plane_spheroid<T: Decide>(pose: PlaneSpheroidPose<T>) -> PairSection<T> {
+    let (components, decided) = match &pose.section {
+        PlaneSpheroidSection::Parallel(c) | PlaneSpheroidSection::Aslant(c) => {
+            (vec![ring(c.clone(), [false, false], true)], None)
+        }
+        &PlaneSpheroidSection::TangentPoint(at) => (
+            vec![touch(at)],
+            Some(tangency(pose.row.0, pose.row.1.margin)),
+        ),
+        PlaneSpheroidSection::Empty => (Vec::new(), None),
+    };
+    PairSection {
+        lever: crate::curvature_arm::least_spheroid_arm(pose.radii),
+        pose: PairPose::PlaneSpheroid(pose),
         decided: decided.into_iter().collect(),
         components: Components::Counted(components),
         nodes: Vec::new(),
@@ -293,44 +446,13 @@ pub(super) fn sphere_sphere<T: Decide>(pose: SphereSpherePose<T>) -> PairSection
 /// face by its winding (W2), never by a point read in a face's trim
 /// (`work/inside/a-seamless-bands-trim-reads-a-point-inside-it-out.md`).
 pub(super) fn plane_cylinder<T: Decide>(pose: PlaneCylinderPose<T>, band: Band) -> PairSection<T> {
-    let cut = ComponentShape::Open {
-        ends: ComponentEnds::cut(),
+    let cut = match &pose.section {
+        PlaneCylinderSection::TiltedEllipse(c) | PlaneCylinderSection::Rim(c) => WallCut::Loop(c),
+        PlaneCylinderSection::ParallelLines { l1, l2 } => WallCut::Rulings([l1, l2]),
+        PlaneCylinderSection::TangentLine(l) => WallCut::Tangent(l),
+        PlaneCylinderSection::Empty => WallCut::Nothing,
     };
-    let ruling = |line: &Curve3<T>, carrier: &dyn Fn(Curve3<T>, (T, T)) -> ClassCarrier<T>| {
-        let &Curve3::Line(l) = line else {
-            unreachable!("the plane × cylinder door's rulings are lines")
-        };
-        region_span(pose.region, l, band).map(|span| {
-            let witness = line.eval(geom::mid_param(span.0, span.1));
-            SectionComponent::closed_form(
-                cut,
-                [false, false],
-                Some(witness),
-                carrier(line.clone(), span),
-            )
-        })
-    };
-    let spanned = |curve, span| ClassCarrier::Span { curve, span };
-    let tangent = |_, _| ClassCarrier::Unminted(NoCarrier::Tangent);
-    let loop_of = |c: &Curve3<T>| {
-        (placement(
-            super::cylinders::Occupant::ball(super::cylinders::closed_form_ball(c)),
-            pose.region,
-            band,
-        ) != RegionPlacement::Outside)
-            .then(|| ring(c.clone(), ordered(pose.plane_first, [false, true]), false))
-    };
-    let components = match &pose.section {
-        PlaneCylinderSection::TiltedEllipse(c) | PlaneCylinderSection::Rim(c) => {
-            loop_of(c).into_iter().collect()
-        }
-        PlaneCylinderSection::ParallelLines { l1, l2 } => [l1, l2]
-            .into_iter()
-            .filter_map(|l| ruling(l, &spanned))
-            .collect(),
-        PlaneCylinderSection::TangentLine(l) => ruling(l, &tangent).into_iter().collect(),
-        PlaneCylinderSection::Empty => Vec::new(),
-    };
+    let components = cut.components(pose.plane_first, pose.region, band);
     // The row decides `Zero` on the tangent ruling alone, its one
     // component where the region reaches it.
     let decided = super::where_reached(
@@ -344,6 +466,90 @@ pub(super) fn plane_cylinder<T: Decide>(pose: PlaneCylinderPose<T>, band: Band) 
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+    }
+}
+
+/// The plane × elliptic cylinder arm over its decided pose, listed as
+/// [`plane_cylinder`]'s is.
+pub(super) fn plane_elliptic<T: Decide>(pose: PlaneEllipticPose<T>, band: Band) -> PairSection<T> {
+    let cut = match &pose.section {
+        PlaneEllipticSection::Ellipse(c) | PlaneEllipticSection::Circle(c) => WallCut::Loop(c),
+        PlaneEllipticSection::ParallelLines { l1, l2 } => WallCut::Rulings([l1, l2]),
+        PlaneEllipticSection::TangentLine(l) => WallCut::Tangent(l),
+        PlaneEllipticSection::Empty => WallCut::Nothing,
+    };
+    let components = cut.components(pose.plane_first, pose.region, band);
+    let decided = super::where_reached(
+        pose.tangent.map(|(row, margin)| tangency(row, margin)),
+        !components.is_empty(),
+    );
+    let Surface::EllipticCylinder { section, .. } = pose.wall else {
+        unreachable!("the pose holds an elliptic cylinder")
+    };
+    PairSection {
+        // The section has no node for the lever to be read at.
+        lever: crate::curvature_arm::section_arm(section),
+        pose: PairPose::PlaneElliptic(pose),
+        decided: decided.into_iter().collect(),
+        components: Components::Counted(components),
+        nodes: Vec::new(),
+        node_sets: Vec::new(),
+    }
+}
+
+/// **What a plane cuts from a cylinder of either kind**, as the section
+/// value lists it.
+enum WallCut<'a, T: Real> {
+    /// One closed conic, winding about the wall.
+    Loop(&'a Curve3<T>),
+    /// Two rulings.
+    Rulings([&'a Curve3<T>; 2]),
+    /// The ruling the plane touches along.
+    Tangent(&'a Curve3<T>),
+    /// Nothing.
+    Nothing,
+}
+
+impl<T: Decide> WallCut<'_, T> {
+    /// The cut's components over the region ([`plane_cylinder`]).
+    fn components(
+        &self,
+        plane_first: bool,
+        region: ExtentBall<T>,
+        band: Band,
+    ) -> Vec<SectionComponent<T>> {
+        let ruling = |line: &Curve3<T>, carrier: &dyn Fn(Curve3<T>, (T, T)) -> ClassCarrier<T>| {
+            let &Curve3::Line(l) = line else {
+                unreachable!("a plane × cylinder door's rulings are lines")
+            };
+            region_span(region, l, band).map(|span| {
+                let witness = line.eval(geom::mid_param(span.0, span.1));
+                SectionComponent::closed_form(
+                    ComponentShape::Open {
+                        ends: ComponentEnds::cut(),
+                    },
+                    [false, false],
+                    Some(witness),
+                    carrier(line.clone(), span),
+                )
+            })
+        };
+        match *self {
+            Self::Loop(c) => {
+                super::locus_listed(Some(region), super::cylinders::closed_form_ball(c), band)
+                    .then(|| ring(c.clone(), ordered(plane_first, [false, true]), false))
+                    .into_iter()
+                    .collect()
+            }
+            Self::Rulings(lines) => lines
+                .into_iter()
+                .filter_map(|l| ruling(l, &|curve, span| ClassCarrier::Span { curve, span }))
+                .collect(),
+            Self::Tangent(l) => ruling(l, &|_, _| ClassCarrier::Unminted(NoCarrier::Tangent))
+                .into_iter()
+                .collect(),
+            Self::Nothing => Vec::new(),
+        }
     }
 }
 
@@ -609,10 +815,26 @@ mod rows {
             Err(SectionError::Escalated(diag)) => {
                 assert_eq!(
                     diag.predicate,
-                    Some(crate::intersect::SectionPoseRead::PlaneCylinderParallel.erased())
+                    crate::intersect::SectionPoseRead::PlaneCylinderParallel.erased()
                 );
             }
             other => panic!("the tilt reads in band across the region: {other:?}"),
+        }
+    }
+
+    /// **A plane and an elliptic wall read a direction's angle at the
+    /// wall's shorter semi-axis**, however long the other.
+    #[test]
+    fn a_plane_and_an_elliptic_wall_lever_at_the_shorter_semi_axis() {
+        for (a, b) in [(5.0, 0.5), (0.5, 5.0)] {
+            let wall = Surface::EllipticCylinder {
+                frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                section: geom::SectionAxes::fixture(a, b, Tol::witness()),
+            };
+            let cap = plane(Point3::new(0.0, 0.0, 0.2), Vec3::new(0.1, 0.2, 1.0));
+            let region = ExtentBall::fixture(Point3::origin(), 6.0);
+            let section = read(&cap, &wall, Some(region)).expect("a section");
+            assert_eq!(section.lever.length(), 0.5, "({a}, {b})");
         }
     }
 }

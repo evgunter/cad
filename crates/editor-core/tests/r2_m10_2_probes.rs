@@ -82,12 +82,11 @@ fn faces(
 
 /// `body`'s vertices, each read at `body`.
 fn vertices(ev: &Evaluation<f64>, body: RecipeNodeId) -> Vec<(RecipeNodeId, StableName)> {
-    let mut v = editor_core::select(
+    let mut v = editor_core::test_support::selected(
         ev,
         body,
         &Selector::of(NamePat::of_kind(EntityKind::Vertex)),
-    )
-    .expect("a pattern that can match here");
+    );
     v.sort();
     v.into_iter().map(|name| (body, name)).collect()
 }
@@ -233,7 +232,7 @@ fn sphere(
     cz: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
     let half = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(-r)]),
+        ProgramStep::Start([len(0.0), len(-r)]),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point([len(0.0), len(r)]),
             b: scl(1.0),
@@ -244,7 +243,7 @@ fn sphere(
         doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![half],
+                loops: vec![half.into()],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -284,10 +283,13 @@ fn cylinder(
         doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Circle {
-                    centre: [len(cx), len(cy)],
-                    radius: len(r),
-                }],
+                loops: vec![
+                    LoopProgram::Circle {
+                        centre: [len(cx), len(cy)],
+                        radius: len(r),
+                    }
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -737,10 +739,13 @@ fn r2_a_sub_epsilon_tilt_at_ten_millimetres() {
         &d1,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Circle {
-                    centre: [len(0.0), len(0.0)],
-                    radius: len(0.001),
-                }],
+                loops: vec![
+                    LoopProgram::Circle {
+                        centre: [len(0.0), len(0.0)],
+                        radius: len(0.001),
+                    }
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             })),

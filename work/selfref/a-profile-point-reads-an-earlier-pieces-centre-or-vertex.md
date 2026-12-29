@@ -35,6 +35,11 @@ Unit U3 of `work/selfref/a-profile-cannot-refer-to-its-own-earlier-parts`, the b
 - A step in a block may read an earlier loop outside the block.
 - `Vertex` of a chain's first piece refuses only where the old seam fillet can retrim it (Q3). The refusal goes with those verbs (`work/repeat/the-four-fillet-verbs-and-their-arrival-states-retire.md`), so if they are gone first, never build it.
 
-**Not in this unit:** a read of the reader's own copy, and `Start` (`a-profile-program-refers-to-its-entry-and-its-own-copy`), and a read from another profile (`a-profile-reads-a-piece-of-another-profile-on-its-frame`). Each refuses, typed.
+**Added by Ev's ruling on `[ev]` PR 11422:**
+
+- **A read's locator carries a key**, one `Count` for each block around the step, and `[k]` is the copy being drawn. A *name* keeps its integers. `DrawnPiece` in `pose2.rs` serves as both today, so `Pose2Def::Along` changes with it. Program order is checked at the door where the key is the bare index or fixed, and at the evaluated count otherwise.
+- **`Vertex` also reads the loop's entry**, named by its `start` step. It is a place and no piece, so it gets no `PieceRole`.
+
+**Not in this unit:** closing by such a read (`a-profile-program-refers-to-its-entry-and-its-own-copy`), and a read from another profile (`a-profile-reads-a-piece-of-another-profile-on-its-frame`). Each refuses, typed.
 
 **Test first:** `Doc::line_fault` asks `partition()`, which covers only the steps that the walk accepted. So an edit that leaves the outline out of order before the piece that a revolve turns about may refuse `NoSuchPiece`, though `crates/profile/README.md` V2 says that the doors do not judge an outline. Found by reading and not run. If it is so, mend it here, by asking the step ids and the roles that a verb has, and do not copy the pattern.

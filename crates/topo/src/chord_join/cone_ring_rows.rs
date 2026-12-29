@@ -492,7 +492,7 @@ fn a_ring_on_a_cone_face_is_re_homed_by_a_path() {
                     let remainder = body.get_half_edge(after).unwrap().parent_loop;
                     let mut joiner = ChordJoiner::new(band());
                     joiner
-                        .rehome_rings(&mut body, face, made.face, remainder, tol())
+                        .rehome_rings(&mut body, (face, remainder), made.face, &[], tol())
                         .unwrap_or_else(|e| panic!("{label}: {e:?}"));
                     let face_of = |ring| body.get_loop(ring).unwrap().face;
                     assert_eq!(
@@ -559,7 +559,7 @@ fn a_path_escalating_by_a_corner_hands_the_winding_to_the_next() {
         let mut arcs = run_loop_arcs(
             &body,
             face,
-            (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
+            (&surface, &RingWall::of(&surface).unwrap()),
             &cycle[..=end],
             band(),
         )
@@ -653,7 +653,7 @@ fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
             "{label}: {side:?}"
         );
         ChordJoiner::new(band())
-            .rehome_rings(&mut body, face, newf, remainder, tol())
+            .rehome_rings(&mut body, (face, remainder), newf, &[], tol())
             .unwrap_or_else(|e| panic!("{label}: {e:?}"));
         assert_eq!(
             body.get_loop(ring).unwrap().face,
@@ -740,8 +740,8 @@ fn a_cone_ring_vertex_aligned_with_run_vertices_reads_its_side() {
                 (0.0, 2.5, RingSide::Out),
                 (0.9, 1.5, RingSide::Out),
                 (-0.9, 1.5, RingSide::Out),
-                (0.0, 1.0, RingSide::Undecided),
-                (0.6, 1.5, RingSide::Undecided),
+                (0.0, 1.0, RingSide::Unsaid),
+                (0.6, 1.5, RingSide::Unsaid),
             ] {
                 let ring = empty_ring(&mut body, face, on_nappe(f, h, t));
                 assert_eq!(
@@ -784,7 +784,7 @@ fn the_arrival_arc_reads_its_second_meeting_with_the_closing_chord() {
         let mut arcs = run_loop_arcs(
             &body,
             face,
-            (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
+            (&surface, &RingWall::of(&surface).unwrap()),
             &cycle[..=end],
             band(),
         )

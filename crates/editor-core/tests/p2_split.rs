@@ -28,7 +28,7 @@ use crate::p2_gauges::{Parts, body_of, cut, min_corner, parts, placed_pair, poin
 
 use editor_core::pose::PoseRole;
 use editor_core::{
-    CapEnd, DocEdit, DocRef, DocumentId, EvalOptions, Frame, InlineOutcome, Label, MateRef, Node,
+    CapEnd, DocEdit, DocRef, DocumentId, EvalOptions, InlineOutcome, Label, MateRef, Node,
     PartResolver, ProfileDoc, RecipeNodeId, SitedFace, SplitError, SplitOutcome, StableName, VarId,
 };
 use fixture::resolver::{PartName, PartStore, in_part, with_resolver};
@@ -69,7 +69,7 @@ pub(crate) fn pinned_at(
     at: [f64; 3],
     o: &EvalOptions,
 ) -> (ProfileDoc, RecipeNodeId) {
-    crate::p2_gauges::pinned(doc, part, Frame::translation(at), o)
+    crate::p2_gauges::pinned(doc, part, editor_core::test_support::shift(at), o)
 }
 
 /// **An instance of `part` pinned to the world turned `angle` about z
@@ -111,7 +111,12 @@ pub(crate) fn repin(
     at: [f64; 3],
     o: &EvalOptions,
 ) -> ProfileDoc {
-    crate::p2_gauges::set_pin(doc, placement, Some(Frame::translation(at)), o)
+    crate::p2_gauges::set_pin(
+        doc,
+        placement,
+        Some(editor_core::test_support::shift(at)),
+        o,
+    )
 }
 
 /// Whether `placement` solves to the identity of `doc`'s world.
@@ -779,7 +784,7 @@ fn i5_a_mate_placed_instance_over_any_part_inlines() {
     let shifted = crate::fixture::assemble_world_copies(shifted);
     // The shifted part's product is a `⊔` minted after its own edits,
     // so the host names its faces anew in the new version
-    // (`work/intent/a-name-through-a-parts-assemble-moves-with-every-earlier-part-edit.md`).
+    // (`work/refs/a-name-through-a-parts-assemble-moves-with-every-earlier-part-edit.md`).
     let shifted_bottom = in_world_of(&shifted, base_bottom(&p, shifted_base));
     let mut shifted_store = store.clone();
     let shifted_ref = shifted_store.insert(shifted, Tol::witness());
@@ -2293,7 +2298,7 @@ fn nested_copy(p: &Parts, label: &str) -> (ProfileDoc, [RecipeNodeId; 6], VarId,
 
 /// `name` given to the anonymous pick `read` mints when the product slot
 /// reads it, the slot then set back to what it read.
-fn named_pick(
+pub(crate) fn named_pick(
     doc: ProfileDoc,
     read: editor_core::Operand,
     name: &'static str,

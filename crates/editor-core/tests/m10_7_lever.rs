@@ -45,7 +45,7 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, DocEdit, DocumentId, EntityKind, EvalOptions, Evaluation, LoopProgram,
     MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, RecipeNodeId, SegPat, SegTag,
-    Selector, SitedRef, ValuePayload, apply, select,
+    Selector, SitedRef, ValuePayload, apply,
 };
 use fixture::len;
 use geom_core::Tol;
@@ -88,7 +88,7 @@ fn mint(doc: &editor_core::ProfileDoc, node: AuthoredNode) -> (ProfileDoc, Recip
 fn cap(ev: &Evaluation<f64>, site: RecipeNodeId, body: RecipeNodeId, end: CapEnd) -> SitedRef {
     let sel =
         Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)));
-    let mut found = select(ev, body, &sel).expect("a pattern that can match here");
+    let mut found = editor_core::test_support::selected(ev, body, &sel);
     assert_eq!(found.len(), 1, "one {end:?} cap on node {body:?}");
     SitedRef::new(site, found.remove(0))
 }
@@ -131,7 +131,7 @@ fn measured_between(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId, [S
         let (next, profile) = mint(
             &doc,
             Node::Profile(ProfileProgram {
-                loops: vec![square.clone()],
+                loops: vec![square.clone().into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -155,7 +155,7 @@ fn measured_between(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId, [S
     let up = editor_core::test_support::frame_on(
         &doc,
         &editor_core::Operand::from(plates[0]),
-        &editor_core::Frame::translation([0.0, 0.0, THICKNESS + SEPARATION]),
+        &editor_core::test_support::shift([0.0, 0.0, THICKNESS + SEPARATION]),
         Tol::witness(),
     );
     let tilted = editor_core::Operand::Pose(Box::new(PoseDef::Spin {
@@ -393,7 +393,7 @@ fn an_undecided_parallelism_keeps_the_measure_doors_sentence() {
     };
     assert_eq!(
         source.predicate,
-        Some(geom_brep::PoseRead::PlanesParallel.erased())
+        geom_brep::PoseRead::PlanesParallel.erased()
     );
     let shown = kind.to_string();
     assert_eq!(

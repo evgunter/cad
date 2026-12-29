@@ -135,7 +135,11 @@ use crate::blend::arms::ArmRecord;
 use crate::blend::battery::{BlendRequest, Resolved, resolve_link, run_battery};
 use crate::blend::build::Blended;
 use crate::blend::chain::{Chain, Link, walk_chains};
-pub use crate::blend::reach::band_reach_for_tests as band_reach;
+pub use crate::blend::reach::{GrownBand, grown_reach, region_reach};
+pub use crate::blend::reach::{
+    ReachDepth, band_neighbours_for_tests as band_neighbours, band_reach_for_tests as band_reach,
+    reach_depths_for_tests as reach_depths,
+};
 pub use crate::blend::surgery::ring_clearance_for_tests as ring_clearance;
 use crate::skin::{Section, segment_curve};
 use crate::{Extrusion, Lofted, SketchSegment, extrude, sweep_body};
@@ -326,8 +330,8 @@ pub fn at_rest<T: topo::AtRestPolicy>(body: &Body<T>, tol: Tol) -> T::Finished {
 /// If the profile door refuses the construction, a fixture bug.
 #[must_use]
 pub fn lune(tol: Tol) -> ProfileLoop<f64> {
-    use profile::{Open, Start};
-    Open.at(Point2::new(0.0, 4.0))
+    use profile::{Start, start};
+    start(Point2::new(0.0, 4.0))
         .angle(-core::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(2.0, tol)
@@ -610,6 +614,67 @@ pub fn try_revolved_about_y_at<T: Decide + topo::AtRestPolicy>(
     keyed::try_revolved_about_y_at(verts, rev, tol).map(|r| r.body)
 }
 
+/// **A solid of a spheroid between two planes across its axis**: the
+/// spheroid about the origin of radius `a` across y and `c` along it, from
+/// the latitude `lo` to `hi`, turned about y. A latitude at a pole is the
+/// pole, and has no plane. A sphere's where `a` is `c`.
+pub fn spheroid_zone<T: Decide + topo::AtRestPolicy>(
+    (a, c): (f64, f64),
+    (lo, hi): (f64, f64),
+    turn: crate::Revolution<f64>,
+    tol: Tol,
+) -> Body<T> {
+    use core::f64::consts::FRAC_PI_2;
+    let f = geom_core::test_support::fixture::<T>;
+    let p = |x: f64, y: f64| Point2::new(f(x), f(y));
+    let (centre, sweep) = (p(0.0, 0.0), f(hi - lo));
+    let wall = if a == c {
+        profile::Segment::Arc(geom_core::Arc2 {
+            centre,
+            radius: f(a),
+            sweep,
+        })
+    } else {
+        profile::Segment::Ellipse(geom_core::Ellipse2 {
+            centre,
+            principal: geom_core::UnitVec2::exact_x(),
+            semi_u: f(a),
+            semi_v: f(c),
+            sweep,
+        })
+    };
+    let pole = |v: f64| v.abs() == FRAC_PI_2;
+    let line = profile::Segment::Line;
+    let mut chain = Vec::new();
+    if pole(lo) {
+        chain.push((p(0.0, -c), wall));
+    } else {
+        chain.push((p(0.0, c * Real::sin(lo)), line));
+        chain.push((p(a * Real::cos(lo), c * Real::sin(lo)), wall));
+    }
+    if !pole(hi) {
+        chain.push((p(a * Real::cos(hi), c * Real::sin(hi)), line));
+    }
+    let top = if pole(hi) { c } else { c * Real::sin(hi) };
+    chain.push((p(0.0, top), line));
+    let profile = Profile::new(SketchPlane::xy(), vec![RawLoop::new(chain)])
+        .validate(tol)
+        .unwrap();
+    let axis = crate::RevolveAxis {
+        origin: centre,
+        dir: Vec2::new(T::zero(), T::one()),
+    };
+    let turn = match turn {
+        crate::Revolution::Full => crate::Revolution::Full,
+        crate::Revolution::Partial(by) => crate::Revolution::Partial(f(by)),
+    };
+    use topo::LeafBody as _;
+    crate::revolve(&profile, axis, turn, tol)
+        .unwrap()
+        .body
+        .into_body()
+}
+
 /// **A full revolve's one-face ball cut into its two lunes**, in place:
 /// a meridian from pole to pole along the azimuth opposite the face's
 /// wrap edge (`mef`), and the wrap edge, now between the two lunes,
@@ -885,7 +950,9 @@ pub fn ball_poled_z_at<T: Decide + topo::AtRestPolicy>(r: T, c: Vec3<T>, tol: To
     topo::transform_rigid(&poled, &geom_core::RigidMotion::translation(c).unwrap()).unwrap()
 }
 
-/// A radius-`r` ball centred at `c` with its POLAR AXIS along `pole`.
+/// A radius-`r` ball centred at `c` with its POLAR AXIS along `pole`, of
+/// any length, however little it is off `±y`: the turn is read off the
+/// cross product, which holds a small angle that a cosine rounds away.
 ///
 /// The axis matters: `revolve` puts the ball's poles on the sketch
 /// axis, and a plane×sphere section is polar for the ball's chart only
@@ -899,7 +966,8 @@ pub fn ball_poled(r: f64, c: Vec3<f64>, pole: Vec3<f64>, tol: Tol) -> Body<f64> 
     let ball = ball_about_origin(r, tol);
     let y = Vec3::new(0.0, 1.0, 0.0);
     let axis = y.cross(pole);
-    let placed = if axis.norm() < 1e-12 {
+    let turn = geom_core::Real::atan2(axis.norm(), y.dot(pole));
+    let placed = if axis.norm() == 0.0 {
         if y.dot(pole) > 0.0 {
             ball
         } else {
@@ -920,11 +988,7 @@ pub fn ball_poled(r: f64, c: Vec3<f64>, pole: Vec3<f64>, tol: Tol) -> Body<f64> 
         topo::transform_rigid(
             &ball,
             &geom_core::test_support::rigid(
-                &Affine3::rotation_about_axis(
-                    Point3::new(0.0, 0.0, 0.0),
-                    axis.normalize(),
-                    geom_core::Real::acos(y.dot(pole).clamp(-1.0, 1.0)),
-                ),
+                &Affine3::rotation_about_axis(Point3::new(0.0, 0.0, 0.0), axis.normalize(), turn),
                 tol,
             ),
         )
@@ -936,15 +1000,8 @@ pub fn ball_poled(r: f64, c: Vec3<f64>, pole: Vec3<f64>, tol: Tol) -> Body<f64> 
 /// **The toroidal spool**: an annular meridian whose outer wall is an
 /// off-axis 60° ARC, revolved about the sketch y-axis by `rev`.
 ///
-/// That wall is a TORUS, and a torus support is outside every analytic
-/// arm's table: the door tests KIND membership before it tests any
-/// symmetry, and no arm traces a torus. The refusal is therefore on
-/// KIND — not on the spine, whose shape the fixture does not settle.
-/// Its torus wall meets the base plane in a LATITUDE circle, so that
-/// rim's rolling ball does have a circular spine and the pair is two
-/// coaxial surfaces of revolution; the canal-surface lane owns it
-/// anyway, because the arm that would mint its torus band does not
-/// exist. It is what `FILLET3_SPINE_KIND_RECOURSE` is refused on.
+/// That wall is a ring TORUS, which meets the base plane in a latitude
+/// circle: two coaxial surfaces of revolution.
 ///
 /// The arc is 60° about `(1.5, 0)` of radius `0.5`, so it meets the base
 /// at a square corner and the top at a 30° one — neither joint tangent,
@@ -962,6 +1019,30 @@ pub fn spool(rev: crate::Revolution<f64>, tol: Tol) -> Body<f64> {
             (Point2::new(0.5, ey), 0.0),
         ],
         rev,
+        tol,
+    )
+}
+
+/// **The crowned post**: an annular meridian whose shoulder is a shallow
+/// 50° arc about a centre nearer the axis than its own radius, so the
+/// circle, revolved, crosses the axis and the wall is one sheet of a
+/// SPINDLE torus ([`geom::Surface::Spindle`]).
+///
+/// The wall meets the cone below it and the flat above it in latitude
+/// circles, so both pairs are coaxial; the blend's sheet reduction does
+/// not trace a spindle sheet, so both rims are refused on KIND. The rims
+/// are the profile's corners 2 and 3.
+pub fn crowned_post(tol: Tol) -> RevolvedBody<f64> {
+    let bulge = geom_core::Real::tan(50.0f64.to_radians() / 4.0);
+    keyed::revolved_about_y_at(
+        vec![
+            (Point2::new(0.5, 0.0), 0.0),
+            (Point2::new(2.0, 0.0), 0.0),
+            (Point2::new(1.6, 0.6), bulge),
+            (Point2::new(1.1, 1.1), 0.0),
+            (Point2::new(0.5, 1.1), 0.0),
+        ],
+        crate::Revolution::Full,
         tol,
     )
 }
@@ -1665,7 +1746,7 @@ pub fn assert_naming_totality<T: topo::AtRestPolicy>(
         .rim_feet
         .iter()
         .map(|(v, _)| *v)
-        .chain(rec.meridian_splits.iter().map(|(v, _, _)| *v))
+        .chain(rec.meridian_splits.iter().map(|(v, _, _, _)| *v))
         .chain(rec.feet.iter().map(|(v, _, _)| *v))
         .chain(rec.turn_feet.iter().map(|(v, _)| *v))
         .chain(rec.host_feet.iter().map(|(v, _, _)| *v))
@@ -1854,6 +1935,7 @@ pub fn assert_promises_either_side(sentence: &str) {
     }
 }
 
+pub mod crossed_run;
 /// What a boolean built through a sphere cut-in leaves of the cut:
 /// nothing. A check of a built body, here because the `mesh` suites
 /// read it too.
@@ -1873,6 +1955,16 @@ pub use rims::{
 /// integral of closed forms with its error stated: the lens a cut-in's
 /// rows check their volumes against, from the `sweep` and `mesh` suites.
 pub mod lens;
+
+/// A joint of two rods cut flat, the moves of its flat and its volume, for
+/// the offset's rows here and on a body read back from STEP.
+pub mod rod_joint;
+/// The upright twin of a leaned extrusion and of the planes that cut it:
+/// the oracle of a cut's volume, for the suites that cut a leaned body.
+pub mod shear;
+/// A rod drilled at a slant and its insets' volume, for the shell's rows
+/// here and on a body read back from STEP.
+pub mod slanted_hole;
 
 /// **Pappus pieces for a meridian-plane fill or cut**: `(area, ∫x dA)`
 /// of the elementary regions a fillet's cross-section decomposes into,
@@ -3240,8 +3332,8 @@ fn completed_loft<T: topo::AtRestPolicy>(
 /// whose member has `f64` values.
 ///
 /// It is NOT the loft of these sections at `T`: that one is built in
-/// `T`, and at an enclosure scalar its arc weights and chord-length
-/// parameters are enclosures, which a carrier does not hold yet
+/// `T`, and at an enclosure scalar its chord-length parameters are
+/// enclosures, and the knots averaged from them a carrier does not hold yet
 /// (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
 /// This door is for rows that hand SOME spline-walled body at an
 /// enclosure scalar to a certifier. No row about the loft may use it,

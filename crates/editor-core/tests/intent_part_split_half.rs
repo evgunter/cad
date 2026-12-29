@@ -30,14 +30,13 @@ fn a_file_holding_a_split_half_part_refuses_unreadable() {
         },
     );
     let text = save(&doc, Tol::witness()).expect("saves");
-    let at = text.find('{').expect("the JSON body follows the id header");
-    let (header, body) = text.split_at(at);
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut body: serde_json::Value = serde_json::from_str(body).expect("the body parses");
     let mut doctored = 0;
     doctor(&mut body, &mut doctored);
     assert_eq!(doctored, 1, "the block's extrude, {block:?}");
     let old = format!(
-        "{header}{}",
+        "{header}\n{}",
         serde_json::to_string_pretty(&body).expect("prints")
     );
     let refusal = load(&old, Tol::witness()).err();
@@ -86,7 +85,7 @@ fn doctor(value: &mut serde_json::Value, count: &mut usize) {
 fn a_measure_across_one_splits_two_halves_reads_each_by_its_port() {
     use editor_core::{
         CapEnd, EntityKind, MeasurePrimitive, NamePat, Operand, SegPat, SegTag, Selector,
-        SplitHalf, ValuePayload, select,
+        SplitHalf, ValuePayload,
     };
     let mut r = fixture::Recorder::new();
     let profile = r.profile(
@@ -113,14 +112,13 @@ fn a_measure_across_one_splits_two_halves_reads_each_by_its_port() {
             CapEnd::End => SplitHalf::Above,
             CapEnd::Start => SplitHalf::Below,
         };
-        let found = select(
+        let found = editor_core::test_support::selected(
             &ev,
             r.doc.output(split, half.port()).expect("a half's read"),
             &Selector::of(
                 NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)),
             ),
-        )
-        .expect("a pattern that can match here");
+        );
         let [name] = found.as_slice() else {
             panic!("one {end:?} cap on the split's {half:?} half: {found:?}")
         };

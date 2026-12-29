@@ -57,8 +57,7 @@ fn wall_at(session: &DocSession, copy: RecipeNodeId, at: f64) -> FaceSelection {
         pncad::select::NamePat::of_kind(pncad::select::EntityKind::Face)
             .seg(pncad::select::SegPat::tag(pncad::select::SegTag::Lateral)),
     );
-    pncad::select::select(eval, copy, &lateral)
-        .expect("a pattern that can match here")
+    editor_core::test_support::selected(eval, copy, &lateral)
         .into_iter()
         .find(|name| {
             pncad::select::face_frame(eval, copy, name)

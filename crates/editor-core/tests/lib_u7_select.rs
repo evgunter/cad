@@ -121,11 +121,7 @@ fn the_siblings_and_the_selector_are_empty_for_a_valueless_node() {
         assert!(editor_core::all_faces(&ev, node).is_empty());
         assert!(editor_core::all_vertices(&ev, node).is_empty());
         assert!(editor_core::all_bodies(&ev, node).is_empty());
-        assert!(
-            editor_core::select(&ev, node, &just(EntityKind::Face))
-                .expect("a pattern that can match here")
-                .is_empty()
-        );
+        assert!(editor_core::test_support::selected(&ev, node, &just(EntityKind::Face)).is_empty());
     }
 }
 
@@ -143,7 +139,7 @@ fn every_sibling_agrees_with_the_kind_only_selector() {
         (EntityKind::Body, editor_core::all_bodies(&ev, cube)),
     ] {
         assert_eq!(
-            editor_core::select(&ev, cube, &just(kind)).expect("a pattern that can match here"),
+            editor_core::test_support::selected(&ev, cube, &just(kind)),
             materialized,
             "the {kind:?} sibling and the kind-only selector must agree"
         );
@@ -167,7 +163,7 @@ fn a_rim_edge_pattern_says_the_cap_rim_of_one_end() {
         let sel = Selector::of(
             NamePat::of_kind(EntityKind::Edge).seg(SegPat::tag(SegTag::RimEdge).side(end)),
         );
-        let names = editor_core::select(&ev, cube, &sel).expect("a pattern that can match here");
+        let names = editor_core::test_support::selected(&ev, cube, &sel);
         assert_eq!(names.len(), 4, "a square has four rim edges per cap");
         for n in &names {
             assert!(
@@ -179,9 +175,7 @@ fn a_rim_edge_pattern_says_the_cap_rim_of_one_end() {
     // Unconstrained side: both caps, so eight.
     let both = Selector::of(NamePat::of_kind(EntityKind::Edge).seg(SegPat::tag(SegTag::RimEdge)));
     assert_eq!(
-        editor_core::select(&ev, cube, &both)
-            .expect("a pattern that can match here")
-            .len(),
+        editor_core::test_support::selected(&ev, cube, &both).len(),
         8
     );
 }
@@ -194,12 +188,11 @@ fn op_groups_partition_a_boxs_table() {
     let (doc, cube) = box_doc();
     let ev = eval(&doc);
     let by_group = |g: OpGroup| {
-        editor_core::select(
+        editor_core::test_support::selected(
             &ev,
             cube,
             &Selector::of(NamePat::any().seg(SegPat::group(g))),
         )
-        .expect("a pattern that can match here")
         .len()
     };
     assert_eq!(by_group(OpGroup::Shared), 1, "the output body");
@@ -207,33 +200,25 @@ fn op_groups_partition_a_boxs_table() {
     assert_eq!(by_group(OpGroup::Boolean), 0, "no boolean in this recipe");
 }
 
-/// **A constrained path is EXACT in length.** A two-segment pattern
-/// never matches a one-segment name — composition is visible in the
-/// pattern or it is not there at all, which is what keeps
-/// a piece of a `RimEdge(..)` distinguishable from the whole.
+/// **A constrained path matches segment for segment.** A two-segment
+/// pattern never matches a one-segment name. What a pattern may leave
+/// out of a longer one is
+/// `a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into`'s.
 #[test]
-fn a_path_pattern_matches_length_for_length() {
+fn a_path_pattern_matches_segment_for_segment() {
     let (doc, cube) = box_doc();
     let ev = eval(&doc);
     let two = Selector::of(NamePat::any().path([SegPat::any(), SegPat::any()]));
-    assert!(
-        editor_core::select(&ev, cube, &two)
-            .expect("a pattern that can match here")
-            .is_empty()
-    );
+    assert!(editor_core::test_support::selected(&ev, cube, &two).is_empty());
     let one = Selector::of(NamePat::any().path([SegPat::any()]));
     assert_eq!(
-        editor_core::select(&ev, cube, &one)
-            .expect("a pattern that can match here")
-            .len(),
+        editor_core::test_support::selected(&ev, cube, &one).len(),
         27
     );
     // No path constraint at all matches every row, whatever its shape.
     let free = Selector::of(NamePat::any());
     assert_eq!(
-        editor_core::select(&ev, cube, &free)
-            .expect("a pattern that can match here")
-            .len(),
+        editor_core::test_support::selected(&ev, cube, &free).len(),
         27
     );
 }
@@ -245,11 +230,7 @@ fn a_path_pattern_matches_length_for_length() {
 fn an_empty_selector_matches_nothing() {
     let (doc, cube) = box_doc();
     let ev = eval(&doc);
-    assert!(
-        editor_core::select(&ev, cube, &Selector::default())
-            .expect("a pattern that can match here")
-            .is_empty()
-    );
+    assert!(editor_core::test_support::selected(&ev, cube, &Selector::default()).is_empty());
 }
 
 // ------------------------------------------------------------------
@@ -305,8 +286,7 @@ fn the_selector_materializes_exactly_the_authored_die_composed_selection() {
     let ev = eval(&doc.doc);
     let (cube, ball, pipped) = composed_ids(&doc.doc);
 
-    let materialized = editor_core::select(&ev, pipped, &die_composed::selector())
-        .expect("a pattern that can match here");
+    let materialized = editor_core::test_support::selected(&ev, pipped, &die_composed::selector());
     let mut authored = die_composed::selection(&doc.doc, cube, ball, pipped);
     authored.sort();
     authored.dedup();
@@ -348,8 +328,7 @@ fn the_selector_excludes_the_cavity_meridians_by_shape() {
     let doc = die_composed::document();
     let ev = eval(&doc.doc);
     let (_, ball, pipped) = composed_ids(&doc.doc);
-    let selected = editor_core::select(&ev, pipped, &die_composed::selector())
-        .expect("a pattern that can match here");
+    let selected = editor_core::test_support::selected(&ev, pipped, &die_composed::selector());
     let all = editor_core::all_edges(&ev, pipped);
     assert_eq!(all.len(), 14, "the target's edge table");
     for meridian in die_composed::excluded_meridians(&doc.doc, &ev, ball, pipped) {
@@ -383,8 +362,7 @@ fn a_seam_pattern_may_constrain_either_side_in_either_order() {
     let bands = |sides: &dyn Fn(NamePat) -> Vec<NamePat>| {
         Selector::of(seam(sides(carried(SegPat::tag(SegTag::Band)))))
     };
-    let rim = editor_core::select(&ev, pipped, &bands(&|band| vec![cap(), band]))
-        .expect("a pattern that can match here");
+    let rim = editor_core::test_support::selected(&ev, pipped, &bands(&|band| vec![cap(), band]));
     assert_eq!(rim.len(), 1, "the pip rim is one circle");
     for (what, sel) in [
         ("the cap's side alone", Selector::of(seam(vec![cap()]))),
@@ -392,7 +370,7 @@ fn a_seam_pattern_may_constrain_either_side_in_either_order() {
         ("the band's side first", bands(&|band| vec![band, cap()])),
     ] {
         assert_eq!(
-            editor_core::select(&ev, pipped, &sel).expect("a pattern that can match here"),
+            editor_core::test_support::selected(&ev, pipped, &sel),
             rim,
             "{what} says the pip rim"
         );
@@ -423,7 +401,7 @@ fn two_boxes(low_first: bool) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, Recipe
                 slide: editor_core::straight(),
             },
         );
-        let (doc, placed) = fixture::in_world(doc, body, &editor_core::Frame::IDENTITY);
+        let (doc, placed) = fixture::in_world(doc, body, &geom_core::RigidMotion::identity());
         (doc, body, placed)
     };
     let doc = ProfileDoc::empty_derived("lib_u7_select_two_boxes", Tol::witness());
@@ -467,14 +445,13 @@ fn a_seam_pattern_selects_alike_in_either_order_under_either_mint_order() {
                 .seg(SegPat::tag(SegTag::Cap).side(CapEnd::End))]),
         );
         let seams = |sides: Vec<NamePat>| {
-            editor_core::select(
+            editor_core::test_support::selected(
                 &ev,
                 union,
                 &Selector::of(
                     NamePat::of_kind(EntityKind::Edge).seg(SegPat::tag(SegTag::Seam).of(sides)),
                 ),
             )
-            .expect("a pattern that can match here")
         };
         let all = seams(Vec::new());
         assert_eq!(

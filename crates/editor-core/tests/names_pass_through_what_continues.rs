@@ -22,7 +22,7 @@ use editor_core::{
     pose::{PoseRole, RoleRead},
     resolve::{Diagnosis, RecipeEditRef, ResolveError, resolve},
 };
-use geom_core::{Point3, Tol};
+use geom_core::{Point3, RigidMotion, Tol, Vec3};
 
 const L: f64 = 12.0;
 const W: f64 = 4.0;
@@ -82,10 +82,13 @@ impl Run {
     /// A round tool at `(x, y)` through the plate, standing in its space.
     fn tool(&mut self, x: f64, y: f64, r: f64) -> RecipeNodeId {
         let profile = self.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(x), len(y)],
-                radius: len(r),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(x), len(y)],
+                    radius: len(r),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));
@@ -142,7 +145,7 @@ impl Run {
         self.apply(&DocEdit::SetParam {
             node: cut,
             slot: SlotId::Operand(OperandSlot::From),
-            value: SlotValue::Read(Operand::Node(from)),
+            value: SlotValue::from(Operand::Node(from)),
             fresh: Vec::new(),
         });
     }
@@ -730,7 +733,7 @@ fn a_selection_at_a_placed_part_outlives_an_operation_put_in() {
     run.apply(&DocEdit::SetParam {
         node: fillet,
         slot: SlotId::Operand(OperandSlot::Selection),
-        value: SlotValue::Read(Operand::select(Operand::Var(read), vec![edge])),
+        value: SlotValue::from(Operand::select(Operand::Var(read), vec![edge])),
         fresh: Vec::new(),
     });
     let after = fixture::run(&run.doc, &opts);
@@ -833,7 +836,7 @@ fn an_operation_put_in_before_a_split_of_a_placed_part_renames_no_piece() {
     run.apply(&DocEdit::SetParam {
         node: split,
         slot: SlotId::Operand(OperandSlot::Target),
-        value: SlotValue::Read(Operand::Node(cut)),
+        value: SlotValue::from(Operand::Node(cut)),
         fresh: Vec::new(),
     });
     let after = fixture::run(&run.doc, &opts);
@@ -865,7 +868,7 @@ fn a_split_of_a_placed_half_that_both_documents_made_names_both_sections() {
         let (doc, split) = fixture::insert(doc, Node::Split { target, tool });
         (doc, split)
     };
-    let turned = editor_core::Frame::rotate_then_translate(
+    let turned = editor_core::rotate_then_translate(
         [0.0, 0.0, 1.0],
         std::f64::consts::PI,
         [13.0, W, 0.0],
@@ -876,7 +879,7 @@ fn a_split_of_a_placed_half_that_both_documents_made_names_both_sections() {
         (editor_core::SplitHalf::Above, turned),
         (
             editor_core::SplitHalf::Below,
-            editor_core::Frame::translation([3.0, 0.0, 0.0]),
+            RigidMotion::translation(Vec3::new(3.0, 0.0, 0.0)).unwrap(),
         ),
     ] {
         let mut store = PartStore::new();
@@ -892,7 +895,7 @@ fn a_split_of_a_placed_half_that_both_documents_made_names_both_sections() {
         let again = DocEdit::SetParam {
             node: split,
             slot: SlotId::Operand(OperandSlot::Target),
-            value: SlotValue::Read(Operand::Node(posed)),
+            value: SlotValue::from(Operand::Node(posed)),
             fresh: Vec::new(),
         };
         let doc = doc.apply(&again, Tol::witness()).expect("applies").doc;
@@ -1795,13 +1798,16 @@ fn a_seam_that_a_shell_divides_is_the_piece_that_a_cut_leaves() {
     let ring = |run: &mut Run, (r0, r1): (f64, f64), (y0, y1): (f64, f64)| {
         let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([x, y])));
         let profile = run.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(fixture::len2([r0, y0])),
-                to(r1, y0),
-                to(r1, y1),
-                to(r0, y1),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::Start(fixture::len2([r0, y0])),
+                    to(r1, y0),
+                    to(r1, y1),
+                    to(r0, y1),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));
@@ -2093,7 +2099,7 @@ fn a_picked_piece_says_which_copy_it_is_of() {
         run.apply(&DocEdit::SetParam {
             node: cut,
             slot: SlotId::Operand(OperandSlot::From),
-            value: SlotValue::Read(to),
+            value: SlotValue::from(to),
             fresh: Vec::new(),
         });
         let ev = fixture::run(&run.doc, &opts);
@@ -2202,7 +2208,7 @@ fn a_selection_past_a_family_refuses_when_its_source_is_another_copy() {
             let re_point = DocEdit::SetParam {
                 node: family,
                 slot: SlotId::Operand(OperandSlot::Source),
-                value: SlotValue::Read(source(of)),
+                value: SlotValue::from(source(of)),
                 fresh: Vec::new(),
             };
             doc.apply(&re_point, Tol::witness()).expect("applies").doc
@@ -2279,7 +2285,7 @@ fn a_split_and_an_inline_below_a_family_keep_the_selections_above_it() {
             let re_point = DocEdit::SetParam {
                 node: family,
                 slot: SlotId::Operand(OperandSlot::Source),
-                value: SlotValue::Read(Operand::source(BodyRead::plain(pick))),
+                value: SlotValue::from(Operand::source(BodyRead::plain(pick))),
                 fresh: Vec::new(),
             };
             doc = doc.apply(&re_point, Tol::witness()).expect("applies").doc;

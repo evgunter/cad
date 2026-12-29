@@ -2,10 +2,12 @@
 id: a-face-across-a-closed-spline-walls-seam-is-read-as-crossing-itself
 kind: issue
 title: A face across a closed spline wall's seam is read as crossing itself
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: H
+pr: 10576
+closed: 2026-12-28
 ---
 
 ## Finding
@@ -69,3 +71,35 @@ seam are then one patch, and no pair asks for the distance between them.
 The three tests pass with the question asked, in `u` and in `v`; a wall that
 truly crosses itself beside its seam is still not read `Embedded`; and no
 body whose splines do not close is read differently.
+
+## Read 2026-12-26 (nothing run)
+
+Do the cause and the list of what reads the stored chart still hold on main?
+
+- The cause does. `window_of` (`crates/topo/src/clearance.rs`), `Surface::Nurbs`
+  arm, takes `knot_domain` in both its branches: `Region::Whole` where the
+  face's isos run once round the domain (`iso_bounded_domain`), else
+  `superset(domain.0, domain.1)`. Neither branch reads where the face's loops
+  lift.
+- Of the `eval_at` calls outside tests in `crates/topo/src/cell_region.rs`, two
+  can meet a spline face: `cell_region_lifted` (the cell's centre) and
+  `station_region`. The third, in `witness`, cannot: `witness` returns through
+  `side_of_station` first for every surface with a `spline_chart`.
+- `geom_brep::eval_in_cover` (`chart_cover.rs`) takes a `T: Decide` surface, a
+  chart point and a band. `station_region` has all three; `cell_region_lifted`
+  has the lifted `Surface<Interval>` and the band.
+
+## Closed 2026-12-28, by PR 10576
+
+Each wall face is read in one lap of its wall's cover. The solids of the three
+tests named above are `Embedded` with every face asked, or with both wall faces
+where only the wall differs: the barrel, with a gap at its seam, with a period
+that rounds, and with its rims cut on the seam
+(`crates/topo/tests/a_face_across_its_walls_seam_is_embedded.rs`). The tests
+themselves run the finish, which asks the question on `embedgate/gate` alone,
+and were not run there with this.
+
+A wall of one face is another matter, and refused, typed: with no edge along
+the seam (`a-seamless-face-round-a-closed-spline-wall-is-refused-by-the-embedding-question`),
+and cut once off it
+(`a-face-wrapped-once-round-a-closed-spline-wall-is-refused-at-its-own-cut`).

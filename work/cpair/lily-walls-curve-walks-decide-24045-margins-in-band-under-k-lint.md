@@ -71,3 +71,5 @@ rule-2 and rule-3 twins above `Kε` are read on
 `work/instr/refinement-walks-flag-rules-2-and-3-by-construction-in-the-gated-sweep.md`.
 The rest of the lily's rule 1 is on the rows that row cites, and on
 `work/cpair/the-pose-screens-clear-and-parallel-record-minus-k-eps-and-land-in-band-under-k-lint.md`.
+
+- 2026-12-26 (DEMOS) — All the walks here are `demo/lily_walls`'s, so their count cannot be read again now: `demo/lily_walls` records nothing while it is pinned, so a zero there is not a fix. See `work/sect/the-recording-scalar-has-no-ssi-lane.md` ("What the pin hides from the k-lint rows").

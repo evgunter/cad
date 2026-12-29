@@ -754,8 +754,14 @@ impl Fnv {
     fn feed(&mut self, bytes: &[u8]) {
         self.0.feed(bytes);
     }
-    fn frame(&mut self, f: &editor_core::Frame) {
-        for x in f.columns.iter().flatten().chain(f.translation.iter()) {
+    fn frame(&mut self, f: &geom_core::RigidMotion<f64>) {
+        for x in f
+            .linear()
+            .to_cols_array()
+            .iter()
+            .flatten()
+            .chain(f.origin().to_array().iter())
+        {
             self.feed(&x.to_bits().to_le_bytes());
         }
     }
@@ -817,20 +823,13 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// the three the hosted matrix runs; any other ε has no measurement and
 /// the row fails rather than pass on nothing.
 ///
-/// RE-PINNED for binders (D10 `[repetition]`): the corpus's pattern
-/// documents carry `SetYields`, so the ids this digest feeds move; every
-/// solved pose, placement, fault and refusal kind is unchanged (the
-/// id-free rows beside it hold).
-///
-/// RE-PINNED for the one family door: the digest it feeds
-/// (`fixture::digest`) feeds a family the word `family`, where its
-/// `Instances` value fed `instances`; fed `instances` instead, the 1e-9
-/// row's old pin holds, and every solved pose, placement and fault is
-/// unchanged.
+/// To take it again: run the row at each of the three ε and copy the
+/// digest its failure prints. Where ids alone should have moved, the
+/// id-free rows beside it hold.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0x618e_da07_adb6_6ddd),
-    ("1e-6", 0x8482_337d_f80a_8ac0),
-    ("least", 0xe1b3_3ad5_900d_d106),
+    ("1e-9", 0x0318_eb3f_562a_0afe),
+    ("1e-6", 0x0f24_a7a6_382b_6db4),
+    ("least", 0x48ce_27a3_af20_5c65),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -861,7 +860,7 @@ fn each_seat_stands_on_what_it_is_seated_on() {
             poses
                 .placement(doc, instances[k])
                 .unwrap_or_else(|e| panic!("{label}'s copy {k} places: {e:?}"))
-                .affine()
+                .to_affine()
         };
         let t = (at(onto).inverse() * at(mover)).translation;
         [t.x, t.y, t.z]
@@ -880,80 +879,12 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 }
 
 /// **A3, the `f64` fence**: the corpus's solved poses, spaces, faults and
-/// evaluations hash to the pinned digest. It was first the pre-generic
-/// tree's.
+/// evaluations hash to the pinned digest ([`PINNED_CORPUS_DIGEST`]).
 ///
-/// RE-BLESSED three times for the edge curve's `Debug` the digest feeds:
-/// when check 2's turn moved from the edge's `Certificate` onto the edge
-/// (PR 5728), when `Intersection`'s witness became its selector
-/// (`selector: Witness(p)` where it spelled `witness: p`), and when
-/// `Curve3::Line` came to hold a `geom::Line` (`Line(Line { .. })` where
-/// it spelled `Line { .. }`). Each time, with
-/// that `Debug` written in main's shape, every digest here reproduced
-/// main's value at all three ε rows, so nothing else moved.
-///
-/// RE-PINNED when a copy moved into another frame came to carry its
-/// source's edge certificates rather than re-deriving them, which moves
-/// the `max_residual` the digest's edge `Debug` feeds. The solved maps
-/// themselves are main's bits: every one is composed as motions, and
-/// `m10_p_fence`'s geometry and evaluation fences hold at all three ε
-/// rows, so no point moved.
-///
-/// RE-PINNED when the sweeps' caps and walls became their sketch
-/// frames: the evaluated bodies' stored planes moved (a cap's origin is
-/// its station's frame origin, not its corners' centroid). Every solved
-/// pose and placement the digest feeds is main's bits at 1e-9, compared
-/// line by line against the base. Re-pinned again when a line wall's
-/// origin became the wall's middle from construction data, where the
-/// fitted centroid had stood to rounding: the digest hashes the stored
-/// planes' origins, so it moved; the solved poses did not.
-///
-/// RE-PINNED when the carriers held their frames as rigid motions: the
-/// digest feeds every carrier's `Debug`, and a surface variant now holds
-/// its frame. Corpus-wide the stored data is main's bits except the
-/// blends' squared frames (a chamfer plane's normal renormalized, a
-/// fillet's `u_ref` zero signed `+0`), measured by dumping every corpus
-/// body on both trees.
-///
-/// RE-PINNED when repetition became written (D10 `[repetition]`'s
-/// binders): the corpus's patterns write `SetYields`, which moves the
-/// documents the digest feeds; every solved pose, placement, fault and
-/// node refusal kind is main's bits at 1e-9, dumped corpus-wide on both
-/// trees and diffed line by line.
-///
-/// RE-PINNED when the least turn's Rodrigues arm became
-/// `v + k × v + k × (k × v)/(1 + c)` (no read of whether the pair is one
-/// direction): a generic turn's entries move by rounding (its landing
-/// defect 2.54u → 2.29u, its rigidity defect 6u → 3u over the spelling
-/// probe's draws), so the digest's bits moved; a pair one direction keeps
-/// the identity bit for bit.
-///
-/// RE-PINNED when a plane, axis or direction mate came to hold its sense:
-/// every rest the corpus writes is an opposed plane mate where it was a
-/// flip on a side, so each placement's mint preimage moved and with it
-/// every id the documents the digest feeds hold. The seats' positions
-/// are held by `each_seat_stands_on_what_it_is_seated_on`'s rows, green
-/// on the change; the solved maps were not dumped on both trees. The
-/// 1e-6 row was measured on `probe.yml`; the least row locally.
-///
-/// RE-PINNED when a frame product came to take one polar step (PR 10790):
-/// three instances of `pinned-chain` moved, their axis entries by at most
-/// 1.1e-16 and their translations by at most 4.4e-16 m. All that
-/// `solve_digest` feeds was dumped on both sides of that merge at the
-/// three ε: every other pose, and every fault, space and refusal, is the
-/// same.
-///
-/// RE-PINNED when an extrude came to hold its far end's two slides: each
-/// extrude mints two more constants, so later ids move. All that the
-/// digest feeds was dumped on both sides, at the three ε, and the
-/// evaluations' own feed at 1e-9: with the ids stripped, every line is
-/// the same. An evaluation's digest moves too, since it ranks ids of one
-/// ordinal by their digests.
-///
-/// RE-PINNED when an overconstrained fault came to carry the one mate
-/// that says what its mates say: the corpus's one such bundle has none,
-/// so its `Debug` gains `finer: None`. With that text struck out, the old
-/// pin holds at each of the three ε.
+/// RE-PINNED when a chain's first step came to be stored as `Start`, whose
+/// bytes a profile's ids are minted from. All that the digest feeds was
+/// dumped on both sides at 1e-9: with the ids struck out, every line is
+/// the same, listed in another order.
 ///
 /// RE-PINNED when an instance came to mark every name of its copy: the
 /// marks are fed, and an edit that writes one moves the ids after it. All
@@ -1203,7 +1134,10 @@ fn assert_pose_encloses_corners(
         "{what}: the solve over the box poses {instance:?}: {:?}",
         poses.fault(instance)
     );
-    let map = poses.relative_map(instance).expect("posed over the box");
+    let map = poses
+        .relative(instance)
+        .expect("posed over the box")
+        .to_affine();
     let entries = |m: &geom_core::Affine3<Boxed>| {
         [m.linear.c0, m.linear.c1, m.linear.c2, m.translation]
             .into_iter()
@@ -1216,7 +1150,7 @@ fn assert_pose_encloses_corners(
         let truth = solve(&at, opts, Tol::witness())
             .relative(instance)
             .expect("posed at f64")
-            .affine();
+            .to_affine();
         let truth = [
             truth.linear.c0,
             truth.linear.c1,
@@ -1590,9 +1524,9 @@ fn a2_a_box_on_a_value_encloses_the_mated_part() {
 /// `Interval` over a box a twentieth of a radian wide on the spin, the
 /// placement's map is a fold of a mate and values, admitted as the
 /// rigid motion it is at every point of the box, so neither the
-/// placement nor the bolt it places refuses at the rigidity door
-/// (`NodeErrorKind::Motion`), which a widened rotation's enclosure
-/// cannot pass by its seven margins alone. Over a box this wide the
+/// placement nor the bolt it places refuses its motion
+/// (`NodeErrorKind::Motion`), though a widened rotation's entries alone
+/// enclose maps that are not rigid. Over a box this wide the
 /// bolt still refuses, at the placed edge's endpoint certification
 /// (`work/shell/transform-rigid-recertifies-images-enclosed-apart.md`).
 ///
@@ -1608,7 +1542,7 @@ fn a2_a_wide_box_on_a_spin_is_no_rigidity_refusal() {
         let kind = ev.node_error(node).map(|e| &e.kind);
         assert!(
             !matches!(kind, Some(editor_core::NodeErrorKind::Motion(_))),
-            "{what} refuses at the rigidity door over a boxed spin: {kind:?}"
+            "{what} refuses its motion over a boxed spin: {kind:?}"
         );
     }
 }
@@ -1658,14 +1592,17 @@ fn a_tilted_plane_slid_within_itself_leaves_the_map_thin() {
         )
     });
     assert!(poses.fault(bolt).is_none(), "{:?}", poses.fault(bolt));
-    let map = poses
-        .relative_map(mate.placement)
-        .expect("posed over the box");
-    let widest = [map.linear.c0, map.linear.c1, map.linear.c2, map.translation]
-        .into_iter()
-        .flat_map(|c| [c.x, c.y, c.z])
-        .map(|e| e.hi() - e.lo())
-        .fold(0.0_f64, f64::max);
+    let map = poses.relative(mate.placement).expect("posed over the box");
+    let widest = [
+        map.linear().c0,
+        map.linear().c1,
+        map.linear().c2,
+        map.to_affine().translation,
+    ]
+    .into_iter()
+    .flat_map(|c| [c.x, c.y, c.z])
+    .map(|e| e.hi() - e.lo())
+    .fold(0.0_f64, f64::max);
     assert!(
         widest <= 1e-13,
         "the drift's box, {} wide, widens the placed map to {widest}",
@@ -1675,7 +1612,7 @@ fn a_tilted_plane_slid_within_itself_leaves_the_map_thin() {
         solve(&set_value(doc.clone(), drift(), v), &opts, Tol::witness())
             .relative(bolt)
             .expect("posed at f64")
-            .affine()
+            .to_affine()
     };
     let nominal = at(0.0);
     for v in [lo, hi, 1.0] {
@@ -1722,11 +1659,9 @@ fn a_box_on_a_tilted_standoff_widens_the_map_by_the_box_alone() {
         )
     });
     assert!(poses.fault(bolt).is_none(), "{:?}", poses.fault(bolt));
-    let map = poses
-        .relative_map(mate.placement)
-        .expect("posed over the box");
+    let map = poses.relative(mate.placement).expect("posed over the box");
     let width = |e: Boxed| e.hi() - e.lo();
-    let linear = [map.linear.c0, map.linear.c1, map.linear.c2]
+    let linear = [map.linear().c0, map.linear().c1, map.linear().c2]
         .into_iter()
         .flat_map(|c| [c.x, c.y, c.z])
         .map(width)
@@ -1739,7 +1674,7 @@ fn a_box_on_a_tilted_standoff_widens_the_map_by_the_box_alone() {
     let (s3, c3) = (0.3_f64.sin(), 0.3_f64.cos());
     let (st, ct) = (0.25_f64.sin(), 0.25_f64.cos());
     let d = [st * s3, -ct * s3, c3];
-    let t = map.translation;
+    let t = map.origin();
     for (k, (e, n)) in [t.x, t.y, t.z].into_iter().zip(d).enumerate() {
         let share = (hi - lo) * n.abs();
         assert!(
@@ -2081,7 +2016,7 @@ fn assert_interval_structure(
             "{label}: the escalation at {id:?} is over an enclosure, not a poisoned margin: {diag:?}"
         );
         assert!(
-            diag.predicate.is_some_and(|p| allowed.contains(&p)),
+            allowed.contains(&diag.predicate),
             "{label}: Interval escalates at {id:?} on {:?} at ε = {eps:e}, which the corpus's \
              escalations do not list ({allowed:?})",
             diag.predicate

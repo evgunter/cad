@@ -77,7 +77,7 @@ fn slab_with(nominal: f64, dist: Distribution, distance: Formula) -> ProfileDoc 
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square()],
+        loops: vec![unit_square().into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -657,11 +657,13 @@ fn a_consumer_drives_a_two_parameter_document_at_four_widths() {
         let p = r.insert(Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
-                    .expect("finite plate corners"),
+                    .expect("finite plate corners")
+                    .into(),
                 LoopProgram::Circle {
                     centre: [len(1.0), len(1.0)],
                     radius: Formula::named(name("hole_r"), Dimension::Length),
-                },
+                }
+                .into(),
             ],
             ids: Vec::new(),
             on: None,
