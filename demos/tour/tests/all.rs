@@ -62,6 +62,8 @@ mod skinned;
 mod snowman;
 #[path = "soapdish.rs"]
 mod soapdish;
+#[path = "springs.rs"]
+mod springs;
 #[path = "teapot.rs"]
 mod teapot;
 #[path = "teapot_document.rs"]

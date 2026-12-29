@@ -2508,9 +2508,8 @@ fn chord_arc<T: Decide>(
 }
 
 /// **A chord's arc of an open conic**, from `p1` to `p2`: the exact arc
-/// of the branch `p1` stands on ([`geom_brep::ConicBranch::arc`]) over
-/// its whole span. An open curve has one arc between two of its points,
-/// so no departure picks it.
+/// of the branch `p1` stands on ([`geom_brep::OpenConicSection::arc_beside`])
+/// over its whole span, so no departure picks it.
 ///
 /// # Errors
 ///
@@ -2523,13 +2522,10 @@ pub(crate) fn open_conic_arc<T: Decide>(
     (p1, p2): (Point3<T>, Point3<T>),
     band: Band,
 ) -> Result<(StatedCurve<T>, T, T), JoinError> {
-    let arc = section
-        .branch_at(p1, band)
-        .and_then(|branch| branch.arc_spline(p1, p2, band))
+    let (arc, (t0, t1)) = section
+        .arc_beside(p1, (p1, p2), band)
         .map_err(|e| open_conic_refusal(face, section, e))?;
-    let (t0, t1) = arc.knot_values().domain();
-    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(arc));
-    Ok((StatedCurve::new(carrier), t0, t1))
+    Ok((StatedCurve::new(arc), t0, t1))
 }
 
 /// The join's refusal of an open conic's branch or arc on `face`: an
@@ -6096,6 +6092,26 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
         Ok(side) => Ok(side?.unwrap_or(RingSide::Unsaid)),
         Err(refusal) => Err(refusal.at(newf)),
     }
+}
+
+/// **Whether `ring`, a loop of `oldf`, lies on `newf`'s side** of an edge
+/// that just parted the two on a curved wall ([`path_ring_side`]); `None`
+/// where no path decides.
+///
+/// # Errors
+///
+/// [`path_ring_side`]'s, and a wall it does not read.
+pub(crate) fn ring_on_the_new_side<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (oldf, newf): (FaceKey, FaceKey),
+    ring: LoopKey,
+    band: Band,
+) -> Result<Option<bool>, JoinError> {
+    Ok(match path_ring_side(body, (oldf, newf), ring, band)? {
+        RingSide::In => Some(true),
+        RingSide::Out => Some(false),
+        RingSide::Unsaid | RingSide::Tied => None,
+    })
 }
 
 /// **A ring's side by the paths from its `points` to `newf`'s edges**
