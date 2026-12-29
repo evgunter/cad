@@ -1449,7 +1449,21 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
         } else {
             Revolution::Partial(lit(1.0))
         };
-        revolve(&profile, y_axis(), r, tol()).is_ok()
+        let bracket = geom_core::k_stats::Bracket::open();
+        let ok = revolve(&profile, y_axis(), r, tol()).is_ok();
+        let got = bracket.finish();
+        let mut by = std::collections::BTreeMap::new();
+        for v in &got.verdicts {
+            *by.entry(format!("{:?}", v.predicate)).or_insert(0) += 1;
+        }
+        for e in &got.escalations {
+            *by.entry(format!("ESC {:?}", e.diag().predicate))
+                .or_insert(0) += 1;
+        }
+        for (k, n) in by {
+            eprintln!("ZZ {full} {k} {n}");
+        }
+        ok
     });
     (ok, counts.symbolic, counts.numeric)
 }
@@ -1525,8 +1539,10 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// and 896 → 928.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 309, 654), "the full washer");
+    eprintln!("ZZF {:?}", washer_counts(true));
+    eprintln!("ZZP {:?}", washer_counts(false));
     assert_eq!(washer_counts(false), (true, 595, 928), "the partial washer");
+    panic!("done");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
