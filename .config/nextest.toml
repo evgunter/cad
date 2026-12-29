@@ -1561,6 +1561,7 @@ failure-output = "immediate-final"
 #    1.1 s  sweep::all a_spline_seam_on_a_round_wall_is_cut::a_cut_seams_pieces_are_cut_again
 #    2.1 s  sweep::all a_spline_seam_on_a_round_wall_is_cut::a_mirrored_seam_states_its_image_in_its_own_turn
 #    0.25 s sweep::all a_spline_seam_on_a_round_wall_is_cut::a_turning_seam_splits_at_every_place_in_turn
+#    0.44 s sweep::all a_spline_seam_on_a_round_wall_is_cut::a_split_turning_seam_joins_back
 #    0.61 s  geom-brep pcurve_cache::carrier_image_rows::a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band
 #    0.26 s  geom-brep pcurve_cache::speed_net_rows::a_rational_quarter_of_a_parallel_is_bounded_at_every_turn
 #    0.37 s  geom-brep props::quad::trimmed::tests::q12_a_knot_inside_the_old_sliver_guard_is_still_cut
@@ -6402,6 +6403,7 @@ not (
   (binary_id(editor-core::all) & test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_mirrored_seam_states_its_image_in_its_own_turn)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_turning_seam_splits_at_every_place_in_turn)) |
+  (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_split_turning_seam_joins_back)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_bar_trimmed_twice_holds_turned_what_it_holds_upright)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_strip_past_the_band_is_never_no_area)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_run_of_a_boxed_length_answers_as_its_members)) |
