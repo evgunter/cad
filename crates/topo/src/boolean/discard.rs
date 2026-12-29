@@ -154,15 +154,23 @@ impl<T: geom_core::Real> LostRegions<T> {
         self.fused = folds.into();
     }
 
-    /// These, what fusing the tool lost left out: the record of a kernel that
-    /// lost it, which a test plants to see its reader refuse.
+    /// These, the regions that fusing the tool lost left out and its edges
+    /// kept: the record of a kernel that lost the regions, which a test plants
+    /// to see its reader refuse.
+    ///
+    /// # Panics
+    ///
+    /// Where a clone of these is held.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn without_fused(self) -> Self {
-        Self {
-            fused: Arc::from([]),
-            ..self
+    pub fn without_fused_regions(mut self) -> Self {
+        let Some(folds) = Arc::get_mut(&mut self.fused) else {
+            unreachable!("a test plants a record that it alone holds")
+        };
+        for step in folds.iter_mut().flat_map(|fold| &mut fold.steps) {
+            step.naming.discards.clear();
         }
+        self
     }
 
     /// These, each region held the other way round: a cut holds its tool's
