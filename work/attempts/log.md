@@ -918,3 +918,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11548 merged** (2398124ca17). Its one red was a time of sweep's, `reach_cone_split::a_half_splits_again_beside_its_arc` at 1.04 s; it goes on the slow list here.
 - **`attempts/held-names` is dropped**: PR 11700 covers it, and the two rows that main has no like of pass there.
 - **PR 11018 against today's main**: over 300,800 rays along edges it reads 19,861 that main refuses or marks, loses 12, and neither reads a wrong side. Main merged in at fde77e0e536; the figures are taken again before the freeze.
+
+2026-12-29, 07:16Z
+
+- **PR 12140 merged**: the rows, sentences and the P2 row (`a-lumps-bound-that-ends-in-a-kernel-fault-…`) of PR 11494's review. The rods' 163 poses build at ε 1e-10; 2e-12 is running.
+- **PR 10855 is cut to `vtxfac::cone_classes`**: 13 of 464 leaves of its drawn documents part on today's main, 50 before. Its lane first looks at the two `editor-core` rows that PR 10991 left red.
+- PR 11018: one of its two driven rows shows the cure on today's main (0 leaves, `SpanRead::On`), the other is a check of members. A row of PR 11851 changes with it, and is to be justified by the exact reference.
