@@ -11,7 +11,7 @@ use profile::ProfileLoop;
 use profile::test_support::bulge_loop;
 use sweep::test_support::{rigid_places, turn_about};
 use sweep::{
-    CapEnd, LoftEnd, LoftEnds, LoftError, LoftMatch, LoftPlaces, LoftSlab, Lofted, loft_body,
+    CapEnd, LoftEnd, LoftEnds, LoftError, LoftMatch, LoftPlaces, LoftSlab, Lofted, Seam, loft_body,
 };
 use test_utils::fuzz;
 
@@ -32,6 +32,16 @@ fn loft(
     ends: [Option<Point3<f64>>; 2],
     v_degree: usize,
 ) -> Result<Lofted<f64>, LoftError> {
+    matched(outlines, places, ends, &LoftMatch::InOrder, v_degree)
+}
+
+fn matched(
+    outlines: &[Outline],
+    places: &[Affine3<f64>],
+    ends: [Option<Point3<f64>>; 2],
+    matching: &LoftMatch<f64>,
+    v_degree: usize,
+) -> Result<Lofted<f64>, LoftError> {
     let [start, end] = ends.map(|at| at.map_or(LoftEnd::Outline, LoftEnd::Point));
     let sections: Vec<_> = outlines.iter().map(section).collect();
     let planes = rigid_places(places, tol());
@@ -39,7 +49,7 @@ fn loft(
         planes: &planes,
         ends: LoftEnds { start, end },
     };
-    loft_body::<f64>(&sections, places, &LoftMatch::InOrder, v_degree, tol())
+    loft_body::<f64>(&sections, places, matching, v_degree, tol())
 }
 
 fn volume(lofted: &Lofted<f64>) -> f64 {
@@ -48,6 +58,18 @@ fn volume(lofted: &Lofted<f64>) -> f64 {
         .expect("a loft's volume is read")
         .enclosure
         .volume
+}
+
+/// How many seams of the loft turn, and so are more than one edge.
+fn turned(lofted: &Lofted<f64>) -> usize {
+    let seams = lofted.seam_edges.iter().flatten().flatten();
+    let own = seams.filter_map(Seam::own);
+    own.filter(|run| run.is_parted()).count()
+}
+
+/// The planes `z = 0` and `z = 2`.
+fn two_levels() -> [Affine3<f64>; 2] {
+    [0.0, 2.0].map(|z| Affine3::translation(Vec3::new(0.0, 0.0, z)))
 }
 
 fn polygon(points: &[(f64, f64)]) -> Outline {
@@ -158,5 +180,67 @@ fn outlines_that_share_a_corner_go_on_from_a_start_point() {
             section: 0,
         };
         assert_eq!(moving, point);
+    }
+}
+
+/// At v-degree 1 a point adds the cone over the outline beside it, whatever
+/// the match and whether the seams between the outlines turn.
+#[test]
+fn a_point_adds_its_cone_to_a_wrapped_or_a_turning_loft() {
+    let square = polygon(&[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]);
+    let triangle = polygon(&[(-1.0, -0.6), (1.1, -0.5), (0.1, 1.2)]);
+    let five = polygon(&[
+        (1.0, 0.0),
+        (0.3, 1.0),
+        (-0.8, 0.6),
+        (-0.8, -0.6),
+        (0.3, -1.0),
+    ]);
+    let bent = polygon(&[
+        (0.5, -0.7),
+        (0.1, 0.4),
+        (-1.6, 0.4),
+        (0.0, -0.1),
+        (0.8, -1.5),
+    ]);
+    let below = Point3::new(0.1, 0.2, -1.0);
+    let above = Point3::new(0.2, 0.1, 3.5);
+    for (outlines, matching, turns) in [
+        ([square, triangle], LoftMatch::Wrap, false),
+        ([five, bent], LoftMatch::InOrder, true),
+    ] {
+        let built =
+            |ends| matched(&outlines, &two_levels(), ends, &matching, 1).expect("it builds");
+        let plain = volume(&built([None; 2]));
+        let (start, end) = (area(&outlines[0]) / 3.0, area(&outlines[1]) * 1.5 / 3.0);
+        for (ends, cones) in [
+            ([Some(below), None], start),
+            ([None, Some(above)], end),
+            ([Some(below), Some(above)], start + end),
+        ] {
+            let lofted = built(ends);
+            assert_eq!(turned(&lofted) > 0, turns, "{matching:?} {ends:?}");
+            let got = volume(&lofted);
+            assert!((got - plain - cones).abs() < 1e-11, "{got} {plain} {cones}");
+        }
+    }
+}
+
+/// At v-degree 2 a low point swells the walls below it, and every seam turns.
+/// One wall runs over both slabs, and the stack may be read from either end.
+/// The volume is an integral over the walls as the page states them.
+#[test]
+fn seams_turn_on_one_wall_to_a_low_point() {
+    let square = polygon(&[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]);
+    let outlines = [square.clone(), square];
+    for ends in [
+        [None, Some(Point3::new(0.0, 0.0, 2.1))],
+        [Some(Point3::new(0.0, 0.0, -0.1)), None],
+    ] {
+        let lofted = loft(&outlines, &two_levels(), ends, 2).expect("it builds");
+        assert_eq!(turned(&lofted), 4, "{ends:?}");
+        let got = volume(&lofted);
+        assert!((got - 10.941_016_98).abs() < 1e-7, "{got}");
+        mesh::tessellate(&lofted.body, 5e-2, tol()).expect("it meshes");
     }
 }
