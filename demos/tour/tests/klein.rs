@@ -10,7 +10,7 @@ use pncad::geom_core::{Tol, WorkAllowance};
 use pncad::prelude::{Start, start};
 use pncad::profile::End;
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{AtRestBody, OffsetAxialRead, ReplaceFaceError, ShellError, shell, shell_open};
+use pncad::topo::{AtRestBody, ShellError, Shelled, shell, shell_open};
 
 /// `body`'s volume and its half-width.
 fn volume(what: &str, body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
@@ -18,6 +18,21 @@ fn volume(what: &str, body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
         .unwrap_or_else(|e| panic!("{what} measures: {e}"))
         .enclosure;
     (m.volume, m.volume_pad)
+}
+
+/// The bulb's volume at `flare`: its wall times `∫ 2πr ds` down the wall's
+/// middle.
+fn bulb_volume(flare: f64) -> f64 {
+    let low = ZNECK - RRIM / (flare / 2.0).tan();
+    let run_out = RF * (flare / 2.0).tan();
+    let neck = R * (ZTOP - ZNECK - run_out);
+    let turn = RF * ((R + RF) * flare - RF * flare.sin());
+    let flare_run = (ZNECK - low) - run_out;
+    let foot = R + (ZNECK - low) * flare.sin();
+    let slope = flare_run * (foot + R + run_out * flare.sin()) / 2.0;
+    let rim = RRIM * ((R + RRIM) * (PI + flare) + RRIM * flare.sin());
+    let tube = R * (ZTUBE - low);
+    WALL * TAU * (neck + turn + slope + rim + tube)
 }
 
 /// The bulb is its wall's thickness times the area of the surface down
@@ -30,17 +45,7 @@ fn volume(what: &str, body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
 #[test]
 fn the_bulb_and_the_loop_are_walls_of_one_thickness() {
     let tol = Tol::witness();
-    // `∫ r ds` down the middle of the wall.
-    let low = ZNECK - RRIM / (FLARE / 2.0).tan();
-    let run_out = RF * (FLARE / 2.0).tan();
-    let neck = R * (ZTOP - ZNECK - run_out);
-    let turn = RF * ((R + RF) * FLARE - RF * FLARE.sin());
-    let flare_run = (ZNECK - low) - run_out;
-    let foot = R + (ZNECK - low) * FLARE.sin();
-    let flare = flare_run * (foot + R + run_out * FLARE.sin()) / 2.0;
-    let rim = RRIM * ((R + RRIM) * (PI + FLARE) + RRIM * FLARE.sin());
-    let tube = R * (ZTUBE - low);
-    let bulb_want = WALL * TAU * (neck + turn + flare + rim + tube);
+    let bulb_want = bulb_volume(FLARE);
     let loop_want = PI * (RO * RO - RI * RI) * TAU * RLOOP;
 
     for (what, body, faces, want) in [
@@ -118,53 +123,86 @@ fn solid_bulb(flare: f64, tol: Tol) -> AtRestBody<f64> {
     finished("the solid bulb", turned(outline.into(), tol), tol)
 }
 
-/// `shell` does not hollow the solid bulb. Where either refusal goes, the
-/// scene's `bulb` takes the shell.
-///
-/// - At the bottle's own numbers it refuses at a smooth joint
-///   (`work/shell/a-smooth-joints-corner-refuses-on-a-gap-of-one-rounding.md`).
-/// - At a flare of 24° the joints' rounding falls well, and it refuses
-///   to open the tube's end, whose wall stands outside the opened face
-///   (`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
-#[test]
-fn the_solid_bulb_does_not_shell() {
-    let tol = Tol::witness();
-    let shelled = |flare: f64, at: &[f64]| {
-        let solid = solid_bulb(flare, tol);
-        let open: Vec<_> = solid
-            .faces()
-            .filter(|&(face, _)| {
-                matches!(solid.face_surface(face), Ok(Surface::Plane { frame, .. })
-                    if at.iter().any(|z| (frame.origin().z - z).abs() < 1e-9))
-            })
-            .map(|(face, _)| face)
-            .collect();
-        assert_eq!(open.len(), at.len(), "one flat face at each of {at:?}");
-        match pncad::topo::test_support::flat(open) {
-            None => shell(&solid, WALL, tol, WorkAllowance::ONE),
-            Some(opening) => shell_open(&solid, WALL, &opening, tol, WorkAllowance::ONE),
-        }
-        .map(|_| ())
-    };
-    for open in [&[][..], &[ZTOP], &[ZTUBE], &[ZTOP, ZTUBE]] {
-        let refused = shelled(FLARE, open);
-        let corner = OffsetAxialRead::Corner.erased();
-        assert!(
-            matches!(&refused, Err(ShellError::Face { error, .. })
-                if matches!(&**error, ReplaceFaceError::Escalated { source }
-                    if source.predicate == corner)),
-            "open at {open:?}: {refused:?}"
-        );
+/// The solid bulb of flare `flare` shelled by the wall, its flat faces at
+/// the heights `at` opened.
+fn shelled(flare: f64, at: &[f64], tol: Tol) -> Result<Shelled<f64>, ShellError<f64>> {
+    let solid = solid_bulb(flare, tol);
+    let open: Vec<_> = solid
+        .faces()
+        .filter(|&(face, _)| {
+            matches!(solid.face_surface(face), Ok(Surface::Plane { frame, .. })
+                if at.iter().any(|z| (frame.origin().z - z).abs() < 1e-9))
+        })
+        .map(|(face, _)| face)
+        .collect();
+    assert_eq!(open.len(), at.len(), "one flat face at each of {at:?}");
+    match pncad::topo::test_support::flat(open) {
+        None => shell(&solid, WALL, tol, WorkAllowance::ONE),
+        Some(opening) => shell_open(&solid, WALL, &opening, tol, WorkAllowance::ONE),
     }
-    let flare = 24.0_f64.to_radians();
-    shelled(flare, &[ZTOP]).expect("the neck alone opens");
-    assert!(
-        matches!(
-            shelled(flare, &[ZTOP, ZTUBE]),
-            Err(ShellError::NotValid { .. })
-        ),
-        "the tube's end opens"
-    );
+}
+
+/// **`shell` hollows the solid bulb to the wall that the scene draws**,
+/// with a plate a wall thick over the tube's end, and over the neck's top
+/// where that is not opened.
+#[test]
+fn the_solid_bulb_shells_to_the_drawn_wall() {
+    let tol = Tol::witness();
+    let plate = |r: f64| PI * r * r * WALL;
+    for flare in [FLARE, 24.0_f64.to_radians()] {
+        let (wall, wall_pad) = volume("the drawn wall", &bulb(flare, RRIM, tol), tol);
+        let over_the_tube = plate(RI + WALL);
+        for (open, plates) in [
+            (&[][..], over_the_tube + plate(RO - WALL)),
+            (&[ZTOP], over_the_tube),
+        ] {
+            let shell = shelled(flare, open, tol)
+                .unwrap_or_else(|e| panic!("flare {flare}, open at {open:?}: {e:?}"));
+            let (v, pad) = volume("the shelled bulb", &shell.body, tol);
+            assert!(
+                (v - wall - plates).abs() <= pad + wall_pad + 1e-9,
+                "flare {flare}, open at {open:?}: {v} against {}",
+                wall + plates
+            );
+        }
+    }
+}
+
+/// **The solid bulb opened at its neck and at its tube's end is the drawn
+/// bulb**, corner for corner. The bulb's wall stands outside the face opened
+/// at the tube's end, and ends in that face's plane.
+#[test]
+fn the_solid_bulb_opens_at_both_its_ends() {
+    let tol = Tol::witness();
+    let corners = |body: &AtRestBody<f64>| {
+        let mut at: Vec<_> = body
+            .vertex_points()
+            .map(|(_, p)| [p.x.hypot(p.y), p.z].map(|c| (c * 1e6).round() as i64))
+            .collect();
+        at.sort_unstable();
+        at.dedup();
+        at
+    };
+    let plate = PI * (RO - WALL).powi(2) * WALL;
+    for flare in [FLARE, 24.0_f64.to_radians()] {
+        for (open, over_the_neck) in [(&[ZTUBE][..], plate), (&[ZTOP, ZTUBE], 0.0)] {
+            let what = format!("flare {flare}, open at {open:?}");
+            let made = shelled(flare, open, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            pncad::topo::validate_geometric(&made.body, tol).expect(&what);
+            let (got, pad) = volume(&what, &made.body, tol);
+            let want = bulb_volume(flare) + over_the_neck;
+            assert!(
+                (got - want).abs() <= pad + 1e-12 * want,
+                "{what}: volume {got} ± {pad:e}, want {want}"
+            );
+            if over_the_neck == 0.0 {
+                let drawn = bulb(flare, RRIM, tol);
+                assert_eq!(corners(&made.body), corners(&drawn), "{what}");
+            }
+            let mesh = pncad::mesh::tessellate(&made.body, 1e-2, tol).expect(&what);
+            pncad::mesh::validate::check_mesh(&mesh).expect(&what);
+        }
+    }
 }
 
 /// The bulb meshes at other flares and rims. Its tube's end is a ring

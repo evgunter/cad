@@ -3200,12 +3200,15 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
             // DISCRIMINATOR — it says which of the bands on that edge
             // made the entity, and the entity does not replace any of
             // the band's rim edges — so it is a partner position.
-            RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+            RoleSeg::BandCross { edge, band, .. } | RoleSeg::BandSlit { edge, band } => {
                 visit(edge, partners, f);
                 if partners != Partners::Skip {
                     for n in band {
                         visit(n, partners, f);
                     }
+                }
+                if let RoleSeg::BandCross { sense, .. } = seg {
+                    sense_partners(sense, partners, f);
                 }
             }
             RoleSeg::Seam { a, b } => {

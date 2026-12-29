@@ -1053,8 +1053,49 @@ fn rim_names(
                 found[2] += 1;
                 edges
             }
-            [RoleSeg::RimCrossing { .. }] => {
+            [RoleSeg::RimCrossing { edge, hollow, .. }] => {
                 found[3] += 1;
+                let EntityKey::Vertex(vertex) = at.key else {
+                    panic!("{what}: {name:?} is a vertex")
+                };
+                let of_hollow = |name: &StableName| match &name.path[..] {
+                    [RoleSeg::Inner(of)] => Some(whole(of.name().clone())),
+                    // Several twins in one stand for the set of their edges.
+                    [RoleSeg::Merged(twins)] => {
+                        let of = twins.iter().map(|twin| match &twin.path[..] {
+                            [RoleSeg::Inner(of)] => Some(of.name().clone()),
+                            _ => None,
+                        });
+                        let path = vec![RoleSeg::Merged(of.collect::<Option<_>>()?)];
+                        Some(StableName {
+                            path,
+                            ..name.clone()
+                        })
+                    }
+                    _ => None,
+                };
+                let here: Vec<StableName> = body
+                    .edges()
+                    .filter(|&(edge, _)| {
+                        let ends = body.edge_vertices(edge);
+                        ends.is_some_and(|(from, to)| from == vertex || to == vertex)
+                    })
+                    .map(|(edge, _)| {
+                        let key = editor_core::names::EntityRef {
+                            body: 0,
+                            key: EntityKey::Edge(edge),
+                        };
+                        whole(table.name_of(&key).expect("a named edge").clone())
+                    })
+                    .collect();
+                let own = whole(edge.name().clone());
+                assert!(here.contains(&own), "{what}: {own:?} ends at {name:?}");
+                let twin = whole(hollow.name().clone());
+                assert!(
+                    here.iter()
+                        .any(|name| of_hollow(name).as_ref() == Some(&twin)),
+                    "{what}: the twin of {twin:?} ends at {name:?}"
+                );
                 continue;
             }
             _ => continue,
@@ -1089,63 +1130,152 @@ fn rim_names(
     found
 }
 
+/// A block 6 by 4 by 3, bored through at each of `bores`, with a pocket down to
+/// `z = 1` over `y`, opened at the pocket's floor at 0.125.
+struct Pocket {
+    doc: ProfileDoc,
+    /// The node of the pocket's drawing.
+    drawn: RecipeNodeId,
+    floor: StableName,
+    shell: RecipeNodeId,
+}
+
+fn rect(x: (f64, f64), y: (f64, f64)) -> [(f64, f64); 4] {
+    [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]
+}
+
+fn pocket(y: (f64, f64), bores: &[[(f64, f64); 4]]) -> Pocket {
+    use editor_core::{LoopProgram, ProfileProgram};
+    let mut r = corpus::Recorder::new();
+    let prism = |r: &mut corpus::Recorder, outlines: Vec<[(f64, f64); 4]>, high| {
+        let loops = outlines.into_iter();
+        let profile = r.insert(Node::Profile(ProfileProgram {
+            loops: loops
+                .map(|outline| LoopProgram::polygon(outline).unwrap().into())
+                .collect(),
+            ids: Vec::new(),
+            on: None,
+        }));
+        let solid = r.insert(Node::Extrude {
+            profile: profile.into(),
+            distance: fixture::len(high),
+            slide: editor_core::straight(),
+        });
+        (profile, solid)
+    };
+    let outlines = core::iter::once(rect((0.0, 6.0), (0.0, 4.0))).chain(bores.iter().copied());
+    let (_, block) = prism(&mut r, outlines.collect(), 3.0);
+    let (drawn, tool) = prism(&mut r, vec![rect((2.0, 4.0), y)], 3.0);
+    let up = geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, 1.0)).unwrap();
+    let tool = r.against(block, tool, &up);
+    let cut = r.insert(Node::Subtract {
+        from: block.into(),
+        tool: tool.into(),
+    });
+    let ev = eval::<f64>(&r.doc);
+    let body = body_of(&ev, cut);
+    let on_floor = |face| {
+        matches!(body.face_surface(face), Ok(geom::Surface::Plane { frame })
+            if frame.axis().z.abs() > 0.9 && (frame.origin().z - 1.0).abs() < 1e-9)
+    };
+    let mut faces = body.faces().map(|(face, _)| face);
+    let floor = editor_core::names::EntityRef {
+        body: 0,
+        key: EntityKey::Face(faces.find(|&f| on_floor(f)).expect("the pocket's floor")),
+    };
+    let floor = ev.table_at(cut).unwrap().name_of(&floor).unwrap().clone();
+    let shell = r.insert(Node::shell(
+        cut,
+        fixture::len(0.125),
+        fixture::flat(vec![floor.clone()]),
+    ));
+    Pocket {
+        doc: r.doc,
+        drawn,
+        floor,
+        shell,
+    }
+}
+
+impl Pocket {
+    /// The document with the pocket drawn over `y`, as an edit of this one.
+    fn redrawn(&self, y: (f64, f64)) -> ProfileDoc {
+        let Some(Node::Profile(program)) = self.doc.node(self.drawn) else {
+            panic!("the pocket's drawing")
+        };
+        let edit = editor_core::DocEdit::SetProgram {
+            node: self.drawn,
+            loops: vec![
+                editor_core::LoopProgram::polygon(rect((2.0, 4.0), y))
+                    .unwrap()
+                    .into(),
+            ],
+            ids: program.kept_in_place(),
+            fresh: Vec::new(),
+        };
+        editor_core::apply(&self.doc, &edit, Tol::witness())
+            .expect("the pocket is drawn again")
+            .doc
+    }
+
+    /// The names of the rim's faces in `doc`, each with the middle of the box
+    /// round its face, in `y`.
+    fn rims(&self, what: &str, doc: &ProfileDoc) -> Vec<(StableName, f64)> {
+        let ev = eval::<f64>(doc);
+        let bad = failures(&ev);
+        assert!(bad.is_empty(), "{what}:\n{}", bad.join("\n"));
+        let body = body_of(&ev, self.shell);
+        assert_eq!(
+            topo::validate_geometric(&body, Tol::witness()),
+            Ok(()),
+            "{what}: tier 3"
+        );
+        let table = ev.table_at(self.shell).expect("evaluated");
+        let mut rims = Vec::new();
+        for (name, entry) in table.iter() {
+            if !matches!(
+                name.path[..],
+                [RoleSeg::Rim(_) | RoleSeg::HoleRim { .. } | RoleSeg::RimStrip(_)]
+            ) {
+                continue;
+            }
+            let editor_core::names::Entry::Unique(at) = entry else {
+                panic!("{what}: {name:?} is one face's, and not {entry:?}")
+            };
+            let EntityKey::Face(face) = at.key else {
+                panic!("{what}: {name:?} is a face's")
+            };
+            let mut reach = (f64::MAX, f64::MIN);
+            for (edge, data) in body.edges() {
+                let mut halves = [data.he_plus, data.he_minus].into_iter();
+                if halves.any(|he| body.face_of_half_edge(he) == Some(face)) {
+                    let (from, to) = body.edge_vertices(edge).expect("a live edge");
+                    for (vertex, at) in body.vertex_points() {
+                        if vertex == from || vertex == to {
+                            reach = (reach.0.min(at.y), reach.1.max(at.y));
+                        }
+                    }
+                }
+            }
+            rims.push((name.clone(), (reach.0 + reach.1) / 2.0));
+        }
+        rims
+    }
+}
+
 /// **An edit that breaks a pocket out through the block's side does not turn
 /// its wall's end into the face's rim**: the end is a `WallEnd` before, when
 /// it stands all of the way round and the floor has no rim, and after.
 #[test]
 fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
-    use editor_core::{LoopProgram, ProfileProgram};
-    let rect = |x: (f64, f64), y: (f64, f64)| {
-        let corners = [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
-        Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon(corners).unwrap().into()],
-            ids: Vec::new(),
-            on: None,
-        })
-    };
     for (what, from, want) in [
         ("a pocket", 1.0, [0, 0, 1, 0]),
         ("a pocket broken out", -1.0, [1, 0, 1, 2]),
     ] {
-        let mut r = corpus::Recorder::new();
-        let prism = |r: &mut corpus::Recorder, node, high| {
-            let profile = r.insert(node);
-            r.insert(Node::Extrude {
-                profile: profile.into(),
-                distance: fixture::len(high),
-                slide: editor_core::straight(),
-            })
-        };
-        let block = prism(&mut r, rect((0.0, 6.0), (0.0, 4.0)), 3.0);
-        let tool = prism(&mut r, rect((2.0, 4.0), (from, 3.0)), 1.5);
-        let down =
-            geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, -0.5)).unwrap();
-        let tool = r.against(block, tool, &down);
-        let cut = r.insert(Node::Subtract {
-            from: block.into(),
-            tool: tool.into(),
-        });
-        let ev = eval::<f64>(&r.doc);
-        let body = body_of(&ev, cut);
-        let on_floor = |face| {
-            matches!(body.face_surface(face), Ok(geom::Surface::Plane { frame })
-                if frame.axis().z.abs() > 0.9 && (frame.origin().z - 1.0).abs() < 1e-9)
-        };
-        let floor = body
-            .faces()
-            .map(|(face, _)| face)
-            .find(|&face| on_floor(face));
-        let floor = editor_core::names::EntityRef {
-            body: 0,
-            key: EntityKey::Face(floor.expect("the pocket's floor")),
-        };
-        let floor = ev.table_at(cut).unwrap().name_of(&floor).unwrap().clone();
-        let shell = r.insert(Node::shell(
-            cut,
-            fixture::len(0.125),
-            fixture::flat(vec![floor.clone()]),
-        ));
-        let ev = eval::<f64>(&r.doc);
+        let Pocket {
+            doc, floor, shell, ..
+        } = pocket((from, 3.0), &[]);
+        let ev = eval::<f64>(&doc);
         let bad = failures(&ev);
         assert!(bad.is_empty(), "{what}:\n{}", bad.join("\n"));
         let table = ev.table_at(shell).expect("evaluated");
@@ -1154,9 +1284,115 @@ fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
     }
 }
 
+/// **A rim's name says which outline it stands at, and an edit never hands it
+/// to the face at another.** A pocket with a square bore through its floor,
+/// broken out through the block's side, has a rim at the side and one round
+/// the bore. With its near wall drawn inside the block it has the bore's
+/// alone, whole, and with the wall nearer to the bore than the wall is thick
+/// the bore's cut short, which the floor's outer boundary bounds as well.
+#[test]
+fn a_rims_name_stays_at_its_outline_as_a_pocket_moves() {
+    use editor_core::resolve::{Resolution, ResolveError, RunCtx, resolve_with_prior};
+    let made = pocket((-1.0, 3.0), &[rect((2.9, 3.2), (1.05, 1.4))]);
+    let rim = RoleSeg::Rim(made.floor.clone().into());
+    let bore = RoleSeg::HoleRim {
+        of: made.floor.clone().into(),
+        hole: 0,
+    };
+    let [rim, bore] = [rim, bore].map(|seg| fixture::fname(made.shell, seg));
+    let docs = [
+        made.doc.clone(),
+        made.redrawn((0.5, 3.0)),
+        made.redrawn((1.0, 3.0)),
+    ];
+    // The bore's rim runs from y = 0.925 to 1.525, and from the wall on where
+    // that is nearer.
+    let at_side = (&rim, 0.0625);
+    let want = [
+        vec![at_side, (&bore, 1.225)],
+        vec![(&bore, 1.225)],
+        vec![(&bore, 1.2625)],
+    ];
+    for (i, (doc, want)) in docs.iter().zip(&want).enumerate() {
+        let what = format!("document {i}");
+        let found = made.rims(&what, doc);
+        assert_eq!(found.len(), want.len(), "{what}: {found:?}");
+        for &(name, y) in want {
+            let at = found.iter().find(|(n, _)| n == name);
+            let at = at
+                .unwrap_or_else(|| panic!("{what}: no {name:?} in {found:?}"))
+                .1;
+            assert!(
+                (at - y).abs() < 1e-9,
+                "{what}: {name:?} is at {at}, not {y}"
+            );
+        }
+    }
+    let evals: Vec<_> = docs.iter().map(eval::<f64>).collect();
+    let at = fixture::out(&made.doc, made.shell);
+    for (from, to, name, stays) in [
+        (0, 1, &rim, false),
+        (0, 2, &rim, false),
+        (0, 1, &bore, true),
+        (0, 2, &bore, true),
+        (1, 2, &bore, true),
+    ] {
+        let ctx = |i: usize| RunCtx {
+            doc: &docs[i],
+            eval: &evals[i],
+        };
+        let found = resolve_with_prior(ctx(to), ctx(from), at, name);
+        let what = format!("{name:?} from document {from} in {to}: {found:?}");
+        match found {
+            Ok(Resolution::Resolved(_)) => assert!(stays, "{what}"),
+            Ok(Resolution::Failed(failed)) => assert!(
+                !stays && matches!(failed.error, ResolveError::Vanished { .. }),
+                "{what}"
+            ),
+            _ => panic!("{what}"),
+        }
+    }
+}
+
+/// A face with several holes has no `HoleRim`: the rim round each is a
+/// `RimStrip`, so filling one hole does not hand its name to the other.
+#[test]
+fn the_rims_round_two_holes_are_named_for_their_edges() {
+    let bores = [2.4, 3.2].map(|x| rect((x, x + 0.3), (1.5, 1.8)));
+    let Pocket {
+        doc, floor, shell, ..
+    } = pocket((1.0, 3.0), &bores);
+    let ev = eval::<f64>(&doc);
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    let table = ev.table_at(shell).expect("evaluated");
+    let found = rim_names("two bores", &body_of(&ev, shell), table, &floor);
+    assert_eq!(found, [0, 2, 1, 0]);
+    let of_hole = |(name, _): &(&StableName, _)| matches!(name.path[..], [RoleSeg::HoleRim { .. }]);
+    assert_eq!(table.iter().filter(of_hole).count(), 0);
+}
+
+/// **A rim's name goes where its outline does**: a pocket broken out through
+/// one side of the block and then through the other has the floor's rim at
+/// the side that it is open to.
+#[test]
+fn a_rims_name_follows_the_side_a_pocket_is_open_to() {
+    let made = pocket((-1.0, 3.0), &[]);
+    let rim = fixture::fname(made.shell, RoleSeg::Rim(made.floor.clone().into()));
+    for (y, at) in [((-1.0, 3.0), 0.0625), ((1.0, 5.0), 3.9375)] {
+        let found = made.rims("open to a side", &made.redrawn(y));
+        let [(name, middle)] = &found[..] else {
+            panic!("one face at the floor's outer boundary, and not {found:?}")
+        };
+        assert_eq!(name, &rim);
+        assert!((middle - at).abs() < 1e-9, "{middle}, not {at}");
+    }
+}
+
 /// **An opening beside a wall that rises from it**, in an L, a T and a
-/// channel, whose rim is several faces. The only part of the opened side is
-/// its `Rim`, one of several is a `RimStrip` and a wall's end a `WallEnd`,
+/// channel, whose rim is several faces. The one part at the opened side's
+/// outer boundary is its `Rim`, one of several is a `RimStrip` and a wall's
+/// end a `WallEnd`,
 /// named for the edges that bound it, and so are the vertices where the two
 /// outlines cross; each answers to one entity, and so does each piece of an
 /// edge that a crossing divides.
@@ -1223,5 +1459,195 @@ fn an_opening_beside_a_risen_wall_names_each_of_its_rims_faces() {
             let first = if side == 3 || at.x > 4.0 { !low } else { low };
             assert_eq!(*enters, first, "{what}: at {at:?}");
         }
+    }
+}
+
+/// **An opening's rim is named for the edges that the inset parted**: a rod's
+/// seam that slides past a corner of its end makes two arcs of the cavity one,
+/// or one two (`sweep::test_support::slid_seam`, drawn here as a document). The
+/// one is the `Merged` set of the two arcs' twins, and the pieces are of the
+/// arc's twin, by their ends. A wall rises beside the end and crosses that arc.
+#[test]
+fn a_rim_is_named_for_the_arcs_a_seam_slid_between() {
+    use editor_core::program::DrawnOn;
+    use editor_core::test_support::{axes_at, frame_on};
+    use editor_core::{Bodies, LoopProgram, Operand, ProfileProgram};
+    use fixture::{ang, len, len2};
+    let (x, y, z) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+    let round = |r, n, phase: f64| LoopProgram::CircleSplit {
+        centre: len2([0.0, 0.0]),
+        radius: len(r),
+        n,
+        phase: ang(phase.to_radians()),
+    };
+    let block = |x, y| LoopProgram::polygon(rect(x, y)).unwrap();
+    for groove in [true, false] {
+        let what = if groove { "a groove" } else { "a bar" };
+        let mut r = corpus::Recorder::new();
+        let mut solid = |outline: LoopProgram<_>, on: Option<(RecipeNodeId, _)>, high| {
+            let on = on.map(|(body, at)| DrawnOn {
+                frame: frame_on(&r.doc, &Operand::output(body, 0), &at, Tol::witness()),
+                faces: Vec::new(),
+            });
+            let profile = r.insert(Node::Profile(ProfileProgram {
+                loops: vec![outline.into()],
+                ids: Vec::new(),
+                on,
+            }));
+            r.insert(Node::Extrude {
+                profile: profile.into(),
+                distance: len(high),
+                slide: editor_core::straight(),
+            })
+        };
+        let rod = solid(
+            round(0.010, 2, if groove { 40.1 } else { 35.45 }),
+            None,
+            0.060,
+        );
+        let up = |z| axes_at([0.0, 0.0, z], x, y);
+        let across = |half: f64| axes_at([-half, 0.0, 0.060], y, z);
+        let low = solid(
+            block((-0.020, 0.020), (-0.020, 0.0)),
+            Some((rod, up(0.057))),
+            0.020,
+        );
+        let (crossing, post) = if groove {
+            let post = block((-0.003, 0.003), (0.0075, 0.014));
+            (
+                solid(round(0.006, 2, 0.0), Some((rod, across(0.030))), 0.060),
+                Some(solid(post, Some((rod, up(0.050))), 0.020)),
+            )
+        } else {
+            let bar = round(0.006, 2, 0.0);
+            (solid(bar, Some((rod, across(0.020))), 0.040), None)
+        };
+        let cut = |from: RecipeNodeId, tool: RecipeNodeId| Node::Subtract {
+            from: from.into(),
+            tool: tool.into(),
+        };
+        let with = |a: RecipeNodeId, b: RecipeNodeId| Node::Union {
+            members: Bodies::spelled(vec![a.into(), b.into()]),
+        };
+        let lowered = r.insert(cut(rod, low));
+        let part = match post {
+            Some(post) => {
+                let grooved = r.insert(cut(lowered, crossing));
+                r.insert(with(grooved, post))
+            }
+            None => r.insert(with(lowered, crossing)),
+        };
+        // The end's face, by the name that the cuts left it.
+        let before = eval::<f64>(&r.doc);
+        let solid = body_of(&before, part);
+        let ends = solid.faces().map(|(face, _)| face).filter(|&face| {
+            topo::face_normal::face_plane(&solid, face).is_some_and(|plane| {
+                plane.normal.z > 1.0 - 1e-9 && (plane.origin.z - 0.060).abs() < 1e-9
+            })
+        });
+        let [end] = ends.collect::<Vec<_>>()[..] else {
+            panic!("{what}: one face at the end")
+        };
+        let key = editor_core::names::EntityRef {
+            body: 0,
+            key: EntityKey::Face(end),
+        };
+        let table = before.table_at(part).expect("evaluated");
+        let end = table.name_of(&key).expect("a named face").clone();
+        let shell = r.insert(Node::shell(
+            Operand::output(part, 0),
+            len(0.001),
+            fixture::flat(vec![end.clone()]),
+        ));
+        let ev = eval::<f64>(&r.doc);
+        assert!(
+            failures(&ev).is_empty(),
+            "{what}: {}",
+            failures(&ev).join("\n")
+        );
+        let (body, table) = (body_of(&ev, shell), ev.table_at(shell).expect("evaluated"));
+        let [rims, strips, ends, crossings] = rim_names(what, &body, table, &end);
+        assert_eq!(rims + strips, 1, "{what}: one part of the end");
+        assert_eq!((ends, crossings), (1, 2), "{what}");
+
+        // The arcs of the end, by the part's own names.
+        let source = ev.table_at(part).expect("evaluated");
+        let solid_part = body_of(&ev, part);
+        let arcs: Vec<StableName> = solid_part
+            .edges()
+            .filter(|&(edge, _)| {
+                let curve = solid_part.edge(edge).unwrap().certified().unwrap();
+                let (a, b) = curve.params();
+                let at = [a, (a + b) / 2.0, b].map(|t| curve.carrier().eval(t));
+                at.iter()
+                    .all(|p| (p.z - 0.060).abs() < 1e-9 && (p.x.hypot(p.y) - 0.010).abs() < 1e-9)
+            })
+            .map(|(edge, _)| {
+                let key = editor_core::names::EntityRef {
+                    body: 0,
+                    key: EntityKey::Edge(edge),
+                };
+                source.name_of(&key).expect("a named edge").clone()
+            })
+            .collect();
+        let twin = |of: &StableName| {
+            fixture::minted(EntityKind::Edge, shell, RoleSeg::Inner(of.clone().into()))
+        };
+        let crossed: Vec<&StableName> = table
+            .iter()
+            .filter_map(|(name, _)| match &name.path[..] {
+                [RoleSeg::RimCrossing { hollow, .. }] => Some(hollow.name()),
+                _ => None,
+            })
+            .collect();
+        if groove {
+            let set = |names: &[StableName]| {
+                let mut names = names.to_vec();
+                names.sort();
+                fixture::minted(EntityKind::Edge, shell, RoleSeg::Merged(names))
+            };
+            let slid: Vec<&StableName> = crossed
+                .iter()
+                .copied()
+                .filter(|name| matches!(name.path[0], RoleSeg::Merged(_)))
+                .collect();
+            let [slid] = slid[..] else {
+                panic!("one crossing is on the arc that two are: {crossed:?}")
+            };
+            let RoleSeg::Merged(of) = &slid.path[0] else {
+                unreachable!("read above")
+            };
+            assert_eq!(of.len(), 2, "{of:?}");
+            assert!(of.iter().all(|of| arcs.contains(of)), "{of:?}, {arcs:?}");
+            let twins: Vec<StableName> = of.iter().map(twin).collect();
+            let of_run = |name: &StableName| {
+                let whole = set(&twins);
+                name.path.first() == whole.path.first()
+            };
+            let pieces = table.iter().filter(|(name, _)| of_run(name)).count();
+            assert_eq!(pieces, 2, "the crossing cuts the one in two");
+            for twin in &twins {
+                assert!(table.lookup(twin).is_none(), "no edge is one arc's alone");
+            }
+        } else {
+            let [arc] = &arcs[..] else {
+                panic!("one arc, and not {arcs:?}")
+            };
+            assert_eq!(
+                crossed,
+                [arc, arc],
+                "each is on a piece of the one arc's twin"
+            );
+            let whole = twin(arc);
+            assert!(table.lookup(&whole).is_none(), "the twin is in pieces");
+            let of_twin = |name: &StableName| name.path.first() == whole.path.first();
+            let pieces = table.iter().filter(|(name, _)| of_twin(name)).count();
+            assert_eq!(pieces, 4, "cut by the seam once and the bar twice");
+        }
+        let tol = Tol::witness();
+        assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "{what}");
+        let closed = topo::test_support::finished(what, body, tol);
+        let mesh = mesh::tessellate(&closed, 1e-4, tol).expect("it meshes");
+        assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "{what}");
     }
 }

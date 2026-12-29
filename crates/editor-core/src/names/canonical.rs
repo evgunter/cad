@@ -131,9 +131,10 @@ pub(crate) fn minted_segment(seg: RoleSeg) -> RoleSeg {
         RoleSeg::BandFace(set) => RoleSeg::BandFace(sorted_set(set)),
         RoleSeg::RimStrip(set) => RoleSeg::RimStrip(sorted_set(set)),
         RoleSeg::WallEnd(set) => RoleSeg::WallEnd(sorted_set(set)),
-        RoleSeg::BandCross { edge, band } => RoleSeg::BandCross {
+        RoleSeg::BandCross { edge, band, sense } => RoleSeg::BandCross {
             edge,
             band: sorted_set(band),
+            sense: sorted_sense(sense),
         },
         RoleSeg::BandSlit { edge, band } => RoleSeg::BandSlit {
             edge,

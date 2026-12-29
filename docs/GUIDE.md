@@ -1485,8 +1485,9 @@ body.validate()
 ### Chamfering
 
 `Node.chamfer(target, distance, selection)` takes a selection as a
-fillet does. **`distance` is a setback**, measured along each face from
-the edge. So at the same number a chamfer removes more than a fillet.
+fillet does. **`distance` is a setback**: on each face the bevel starts
+that far from the edge, in a straight line square to the edge, on a round
+face too. So at the same number a chamfer removes more than a fillet.
 
 It takes an edge between two planes, a full circle where two surfaces
 about one axis meet (planes square to it, cylinders, cones, spheres and
@@ -1632,10 +1633,11 @@ opens nothing, and the hollow is sealed.
 - **A wall that stands up beside the opening keeps its thickness.** Open an
   L at an inner side, and the space inside goes on under the other leg's
   wall, whose end faces down into it. The rim is then more than one face.
-  `Rim` is what is left of the opened side, where that is one face, and
-  where it is several, each away from the outer frame is a `RimStrip`. The
-  end of the wall that stands up is a `WallEnd`, and so is the end of a
-  pocket's walls. Both are named for the edges round them.
+- **A rim's name says where it stands.** `Rim` is the face at the opened
+  side's outer boundary, and `HoleRim` the one round its hole. Where a
+  boundary has several faces, or the side several holes, each is a
+  `RimStrip`. The end of a wall that stands up is a `WallEnd`, and so is the
+  end of a pocket's walls. Both are named for the edges round them.
 - **The wall must leave some of the opening.** A side narrower than the wall
   behind it is filled, and one that the wall just reaches the edge of is
   touched. Both refuse, and a thinner wall opens them.

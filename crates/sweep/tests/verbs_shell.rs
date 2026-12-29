@@ -3391,9 +3391,12 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
         record
             .inner_edges
             .iter()
-            .map(|&(_, s)| s)
+            .map(|(_, s)| s.clone())
             .collect::<Vec<_>>(),
-        src_edges,
+        src_edges
+            .iter()
+            .map(|&e| topo::EdgeOrigin::Edge(e))
+            .collect::<Vec<_>>(),
         "{what}: inner_edges' source column is the operand's edge arena"
     );
     assert_eq!(
@@ -3402,7 +3405,10 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
             .iter()
             .map(|&(_, s)| s)
             .collect::<Vec<_>>(),
-        src_vertices,
+        src_vertices
+            .iter()
+            .map(|&v| topo::VertexOrigin::Vertex(v))
+            .collect::<Vec<_>>(),
         "{what}: inner_vertices' source column is the operand's vertex arena"
     );
     for &(twin, src) in &record.inner {
@@ -3416,19 +3422,19 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
             "{what}: inner_of disagrees with the row"
         );
     }
-    for &(twin, src) in &record.inner_edges {
+    for ((twin, _), &src) in record.inner_edges.iter().zip(&src_edges) {
         assert!(
-            source.get_edge(twin).is_none(),
+            source.get_edge(*twin).is_none(),
             "{what}: a twin edge aliases an operand key"
         );
-        assert_eq!(record.twin_edge(src), Some(twin), "{what}: twin_edge");
+        assert_eq!(record.twin_edge(src), Some(*twin), "{what}: twin_edge");
     }
-    for &(twin, src) in &record.inner_vertices {
+    for ((twin, _), &src) in record.inner_vertices.iter().zip(&src_vertices) {
         assert!(
-            source.get_vertex(twin).is_none(),
+            source.get_vertex(*twin).is_none(),
             "{what}: a twin vertex aliases an operand key"
         );
-        assert_eq!(record.twin_vertex(src), Some(twin), "{what}: twin_vertex");
+        assert_eq!(record.twin_vertex(src), Some(*twin), "{what}: twin_vertex");
     }
 
     // ---- faces: survivors, live twins, rims, promoted rims — a
@@ -3463,7 +3469,7 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
 
     // ---- edges and vertices: survivor XOR inner twin, or for an edge
     // a divided seam's minted piece, which is neither.
-    let twin_edges: Vec<topo::EdgeKey> = record.inner_edges.iter().map(|&(r, _)| r).collect();
+    let twin_edges: Vec<topo::EdgeKey> = record.inner_edges.iter().map(|row| row.0).collect();
     let pieces: Vec<topo::EdgeKey> = record
         .rims
         .iter()
@@ -3481,7 +3487,7 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
         );
     }
     let twin_vertices: Vec<topo::VertexKey> =
-        record.inner_vertices.iter().map(|&(r, _)| r).collect();
+        record.inner_vertices.iter().map(|row| row.0).collect();
     for (vertex, _) in body.vertices() {
         assert!(
             twin_vertices.contains(&vertex) != source.get_vertex(vertex).is_some(),
@@ -3661,18 +3667,20 @@ fn assert_part_rows(
     part: &topo::RimPart,
     faces: &[FaceKey],
 ) {
-    fn rows<K: Copy + PartialEq>(
+    // The operand's own cells, and the hollow's with what each is.
+    type Rows<K, O> = (Vec<(K, K)>, Vec<(K, O)>);
+    fn rows<K: Copy + PartialEq, O: Clone>(
         walk: impl Iterator<Item = K>,
-        twins: &[(K, K)],
-    ) -> [Vec<(K, K)>; 2] {
+        twins: &[(K, O)],
+    ) -> Rows<K, O> {
         let (mut own, mut hollow) = (Vec::new(), Vec::new());
         for key in walk {
-            match twins.iter().find(|&&(twin, _)| twin == key) {
-                Some(&row) => hollow.push(row),
+            match twins.iter().find(|(twin, _)| *twin == key) {
+                Some(row) => hollow.push(row.clone()),
                 None => own.push((key, key)),
             }
         }
-        [own, hollow]
+        (own, hollow)
     }
     let walked = boundary_edges(body, faces);
     let seam = |edge: &topo::EdgeKey| walked.iter().filter(|&e| e == edge).count() > 1;
@@ -3681,9 +3689,9 @@ fn assert_part_rows(
     let bounds = walked.iter().copied().filter(|edge| !seam(edge));
     let edges = rows(bounds, &record.inner_edges);
     let vertices = rows(ends.map(|(_, vertex)| vertex), &record.inner_vertices);
-    let got = [part.edges.clone(), part.hollow_edges.clone()];
+    let got = (part.edges.clone(), part.hollow_edges.clone());
     assert_eq!(got, edges, "{what}: the edge rows are not the boundary");
-    let got = [part.vertices.clone(), part.hollow_vertices.clone()];
+    let got = (part.vertices.clone(), part.hollow_vertices.clone());
     assert_eq!(
         got, vertices,
         "{what}: the vertex rows are not the boundary"
@@ -3701,13 +3709,17 @@ fn assert_part_rows(
         boundary_edges(source, chart),
         boundary_vertices(source, chart),
     );
-    for (_, at) in part.edges.iter().chain(&part.hollow_edges) {
+    let twins = part.hollow_edges.iter().flat_map(|(_, of)| of.edges());
+    for at in part.edges.iter().map(|(_, at)| at).chain(twins) {
         assert!(
             chart_e.contains(at),
             "{what}: {at:?} does not bound the chart"
         );
     }
-    for (_, at) in part.vertices.iter().chain(&part.hollow_vertices) {
+    let twins = part.hollow_vertices.iter();
+    let twins = twins.map(|(_, of)| of.vertex().expect("no wall of these is parted anew"));
+    let own = part.vertices.iter().map(|&(_, at)| at);
+    for at in &own.chain(twins).collect::<Vec<_>>() {
         assert!(
             chart_v.contains(at),
             "{what}: {at:?} is no corner of the chart"
@@ -3979,12 +3991,12 @@ fn a_designated_face_with_a_hole_records_its_promoted_rim() {
         assert_eq!(hole.place, topo::RimPlace::Hole, "{what}");
         let ring = source.get_face(chart[0]).expect("the mouth").rings[0];
         let sorted = |edges: Vec<topo::EdgeKey>| sorted_dedup(&edges).0;
-        let sources = |rows: &[(topo::EdgeKey, topo::EdgeKey)]| {
-            sorted(rows.iter().map(|&(_, source)| source).collect())
-        };
         let bore = sorted(loop_edges(&source, ring));
-        assert_eq!(sources(&hole.edges), bore, "{what}: the bore's own edges");
-        assert_eq!(sources(&hole.hollow_edges), bore, "{what}: and their twins");
+        let own = hole.edges.iter().map(|&(_, of)| of).collect();
+        let twins = hole.hollow_edges.iter().flat_map(|(_, of)| of.edges());
+        let twins = twins.copied().collect();
+        assert_eq!(sorted(own), bore, "{what}: the bore's own edges");
+        assert_eq!(sorted(twins), bore, "{what}: and their twins");
     }
 }
 

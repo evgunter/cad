@@ -1569,7 +1569,8 @@ impl ViewerBehavior<'_> {
         let standing = self.session.run_standing();
         // Held itself, or listed by a group the product holds.
         let held = read.filter(|&var| {
-            crate::group::in_product(doc, var).is_some_and(|listed| listed.shows(doc, body))
+            crate::group::in_product_for(doc, var, body)
+                .is_some_and(|listed| listed.shows(doc, body))
         });
         let Settled {
             answer: act,

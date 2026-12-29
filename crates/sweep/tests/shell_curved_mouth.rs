@@ -120,9 +120,11 @@ fn opens_to_a_seamed_band(body: &Body<f64>, cap: &[FaceKey], vessel: &CappedVess
         rim.parts[0].face, cap[0],
         "the record's rim face is the first designated"
     );
-    assert!(
-        !shelled.naming.dead.loops.is_empty(),
-        "the glue's ring is absorbed into the band's outer loop"
+    assert_eq!(
+        shelled.naming.dead.loops.len(),
+        cap.len(),
+        "the glue's ring is absorbed into the band's outer loop, and so is the counterpart's \
+         other branch, and no other loop"
     );
     assert_eq!(
         rim.parts.len(),
@@ -549,11 +551,9 @@ fn a_cone_tip_shells_through_its_apex_on_either_nappe() {
 
 /// **A hemisphere tangent to its wall shells at the tangent circle.**
 /// The cavity's sphere and cylinder, both at `r − t`, are tangent again
-/// at the equator, and the moved corner is that circle: the meridian
-/// solve's double root, whose two computed roots tie, standing on
-/// neither side of the pair's foot, which is the corner. The same body
-/// at the tangent bullet's scale, where the pair is too ill-conditioned
-/// to solve at all, takes the same foot. Each is tier-3 valid, meshes,
+/// at the equator, and the moved corner is that circle: the old corner,
+/// carried in by both. So is the same body's at the tangent bullet's
+/// scale. Each is tier-3 valid, meshes,
 /// and its volume is the closed form; opened through the floor, the
 /// cavity runs out through it.
 #[test]
@@ -908,12 +908,15 @@ fn a_tubes_wall_opens_to_two_seamed_bands() {
                 "{what}: a seamed band carries no ring"
             );
         }
-        assert!(
-            shelled.naming.dead.loops.len() >= 2,
-            "{what}: both glue rings are absorbed into the bands' outer loops"
+        assert_eq!(
+            shelled.naming.dead.loops.len(),
+            2,
+            "{what}: both glue rings and no other loop are absorbed into the bands' outer loops"
         );
-        let stands_for = |rows: &[(topo::EdgeKey, topo::EdgeKey)]| -> Vec<topo::EdgeKey> {
-            rows.iter().map(|&(_, source)| source).collect()
+        let stands_for = |rows: &[(topo::EdgeKey, topo::EdgeOrigin)]| -> Vec<topo::EdgeKey> {
+            rows.iter()
+                .map(|(_, source)| source.edge().expect("a circle's twin is one edge"))
+                .collect()
         };
         let (a, b) = (
             stands_for(&first.hollow_edges),
@@ -950,7 +953,7 @@ fn a_tubes_wall_opens_to_two_seamed_bands() {
                     .naming
                     .inner_edges
                     .iter()
-                    .any(|&(twin, _)| twin == e)
+                    .any(|(twin, _)| *twin == e)
             })
             .collect();
         assert!(

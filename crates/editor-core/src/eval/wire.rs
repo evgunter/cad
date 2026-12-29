@@ -823,7 +823,7 @@ where
             let pull_view = reads.view(O::Pull);
             let along = pose::eval_posed(doc, &pull_view, O::Pull, *pull, env.lane.params, tol)?;
             carries_datums(doc, &pull_view, *pull, body_reach, true, tol)?;
-            wire_draft(id, &walls, (plane, along), results, vals, tol)
+            wire_draft(id, &walls, (plane, along), (doc, results), vals, tol)
         }
         Node::Split { target, tool } => {
             let each = project_each(&[(O::Target, target.read)])?;
@@ -3306,7 +3306,7 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             other => verb_refused(other),
         })?;
     let table = names::continued_table(&target_table)
-        .and_then(|kept| names::name_blend(id, target, &kept, &out.body, &out.record))
+        .and_then(|kept| names::name_blend(id, target, (&kept, &body), &out.body, &out.record))
         .map_err(NodeErrorKind::Naming)?;
     let inputs = crate::coincide::RowInputs {
         a: (target_read, &target_table),
@@ -3435,7 +3435,9 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 
 /// **The draft's lowering**: the walls, the neutral plane and the pull
 /// read into the operand's frame, the verb run through the seat's draft
-/// door, and the operand's names handed on (DR5: a draft makes no cell).
+/// door, and the operand's names handed on (DR5: a draft makes no cell). What
+/// the door read of the cells it changed against the operand's other solids is
+/// kept as [`wire_shell`]'s is.
 ///
 /// # Refusals
 ///
@@ -3453,7 +3455,7 @@ fn wire_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
     walls: &Selected<topo::FaceKey>,
     (neutral, pull): (pose::Posed<T>, pose::Posed<T>),
-    results: &View<'_, T>,
+    (doc, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
     vals: &SlotValues<T>,
     tol: Tol,
 ) -> OpResult<T> {
@@ -3479,7 +3481,8 @@ fn wire_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             pull.kind()
         )
     };
-    let table = read_table(value_as(results, target, super::family::BODY)?);
+    let target_value = value_as(results, target, super::family::BODY)?;
+    let table = read_table(target_value);
     // The order the walls were picked in means nothing to a draft, so the
     // kernel reads them in key order, whose first refusal is one refusal.
     let mut faces: Vec<topo::FaceKey> = walls.ents.iter().map(|&(_, face)| face).collect();
@@ -3521,17 +3524,18 @@ fn wire_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         })?;
     let table = names::name_copy(id, &table, table.bare().cloned(), &[&out.body])
         .map_err(NodeErrorKind::Naming)?;
-    Ok(OpOut::plain(
-        ValuePayload::Body(super::Framed::in_frame(
-            Arc::new(out.body),
-            operand.frame().clone(),
-        )),
+    let groups = grouped_past(target_value, &operand, &out.made);
+    OpOut::plain(
+        ValuePayload::Body(
+            super::Framed::in_frame(Arc::new(out.body), operand.frame().clone()).grouped(groups),
+        ),
         table,
     )
     .holding(
         super::Citing::Own,
         vec![crate::coincide::CitedInput::Read(target_read)],
-    ))
+    )
+    .reading_made(doc, id, vec![out.made])
 }
 
 /// The mid-evaluation N5 refusal ladder, shared by every door that

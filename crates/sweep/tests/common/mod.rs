@@ -28,8 +28,11 @@
 //! - [`operands`] — the plain named bodies a boolean row puts
 //!   something else against: the shared boxes and the conic corpus's
 //!   rounded plate (body authoring, same routing);
-//! - [`beside`] — what a blend says of the solids beside the one it
-//!   blends: a check of what a door hands back, beside [`census`];
+//! - [`beside`] — what a blend or a draft says of the solids beside the
+//!   one it changes: a check of what a door hands back, beside [`census`];
+//! - [`draft_scene`] — the block, the cuts and the picks of a face that
+//!   the draft rows build and select with (body authoring plus the one
+//!   reader that goes with it);
 //! - [`approx`] — the `Surface::Approx` surgery vocabulary (body
 //!   authoring, so it routes to this module rather than to a suite);
 //! - [`cavity`] — the vented-cavity fixture vocabulary (body
@@ -111,6 +114,9 @@
 //! - [`crossing`] — which recorded predicates are the Boolean's
 //!   crossing pipeline: what a suite checks of a `k_stats` bracket, so
 //!   beside [`census`];
+//! - [`rolling`] — a fitted band against the ball it stands for, and the
+//!   rod cut off out of square: a check of a body that evaluates, so
+//!   beside [`orient`];
 //! - `revolve_common` — the revolve suites' own, and the place `eps`
 //!   presently lives despite belonging to no verb.
 //!
@@ -183,6 +189,7 @@ pub mod arc_seats;
 /// pcurve surgery itself. Body authoring, so it routes here.
 pub mod approx;
 pub mod beside;
+pub mod draft_scene;
 
 /// The vented-cavity fixture vocabulary the concave blend suites
 /// carve — brick, rod, prism, the vented cavity itself and the
@@ -368,6 +375,11 @@ pub mod frame_cost;
 /// past the clearance walk's depth floor: what two pinned rows check of
 /// their unions, so beside [`frame_cost`].
 pub mod departure_floor;
+
+/// A fitted band against the ball it stands for, and the rod cut off out
+/// of square whose rim no closed form takes: a check of a body, so beside
+/// [`orient`].
+pub mod rolling;
 
 use geom::NurbsCurve3;
 use geom_core::{Affine3, Band, Mat3, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
