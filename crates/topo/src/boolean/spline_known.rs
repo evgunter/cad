@@ -242,19 +242,17 @@ pub(in crate::boolean) fn add_shared<T: Decide + AtRestPolicy>(
         sides
     });
     let mut refused = None;
-    let mut from = |x: Operand, (body, face, own): (&Body<T>, FaceKey, &Surface<T>), other| {
-        let (mine, theirs) = match x {
-            Operand::A => (&rows_f, (b, rows_g.as_slice())),
-            Operand::B => (&rows_g, (a, rows_f.as_slice())),
-        };
+    // Each operand's edges, with its wall, the other's wall and the other's
+    // edges.
+    let sides = [
+        (Operand::A, (a, f, sf), &rows_f, &whole[0], (b, sg), &rows_g),
+        (Operand::B, (b, g, sg), &rows_g, &whole[1], (a, sf), &rows_f),
+    ];
+    for (x, (body, face, own), mine, covered, (across, other), theirs) in sides {
         for (he, image) in mine {
             let he = *he;
-            let covered = match x {
-                Operand::A => &whole[0],
-                Operand::B => &whole[1],
-            };
-            if geom_brep::side_row(own, image.pcurve()).is_some_and(|side| covered.contains(&side))
-            {
+            let side = geom_brep::side_row(own, image.pcurve());
+            if side.is_some_and(|side| covered.contains(&side)) {
                 continue;
             }
             let Ok((carrier, t0, t1)) = crate::pcurves::half_edge_carrier(body, he) else {
@@ -264,51 +262,38 @@ pub(in crate::boolean) fn add_shared<T: Decide + AtRestPolicy>(
             let mut asked = |span: (T, T)| {
                 // A run both faces have is one row, found from `F`'s, and one
                 // that another face pair found from this edge is held.
-                if x == Operand::B
-                    && let Some(side) = geom_brep::side_row(own, image.pcurve())
-                {
+                if x == Operand::B && side.is_some() {
                     let stretch = Stretch::of(own, image.pcurve(), span);
-                    let held = found.iter().any(|row| {
-                        row.sides[1] == Some(side) && one_run(&row.stretch, &stretch, band)
-                    });
-                    if held {
+                    if (found.iter())
+                        .any(|row| row.sides[1] == side && one_run(&row.stretch, &stretch, band))
+                    {
                         return true;
                     }
                 }
-                let images = match shared_row(
+                let row = shared_row(
                     (body, he),
                     (&carrier, span),
                     (own, image),
                     other,
                     |n| one_carrier(x, n),
                     band,
-                ) {
-                    Ok(Some([on_own, on_other])) => match x {
-                        Operand::A => [on_own, on_other],
-                        Operand::B => [on_other, on_own],
-                    },
+                );
+                match row {
                     Ok(None) => return false,
+                    Ok(Some(mut images)) => {
+                        // `A`'s wall first.
+                        if x == Operand::B {
+                            images.reverse();
+                        }
+                        let row = Found::of(x, [sf, sg], &images);
+                        hold_row((known, found), row, geom_brep::KnownRow { images }, band);
+                    }
                     Err(error) => {
                         refused.get_or_insert(BooleanError::KnownRowUncertified {
                             face,
                             half_edge: he,
                             error,
                         });
-                        return true;
-                    }
-                };
-                let row = Found::of(x, [sf, sg], &images);
-                let known_row = geom_brep::KnownRow { images };
-                // One another face pair on these walls handed in.
-                match found.iter().position(|other| row.is(other, band)) {
-                    Some(k) if found[k].of == Operand::B && x == Operand::A => {
-                        found[k] = row;
-                        known.rows[k] = known_row;
-                    }
-                    Some(_) => {}
-                    None => {
-                        found.push(row);
-                        known.rows.push(known_row);
                     }
                 }
                 true
@@ -316,17 +301,15 @@ pub(in crate::boolean) fn add_shared<T: Decide + AtRestPolicy>(
             if asked((t0, t1)) {
                 continue;
             }
-            let ends = theirs.1.iter().filter_map(|&(he, _)| {
-                let (c, s0, s1) = crate::pcurves::half_edge_carrier(theirs.0, he).ok()?;
+            let ends = theirs.iter().filter_map(|&(he, _)| {
+                let (c, s0, s1) = crate::pcurves::half_edge_carrier(across, he).ok()?;
                 Some([c.eval(s0), c.eval(s1)])
             });
             for span in stretches((&carrier, (t0, t1)), ends.flatten(), band) {
                 asked(span);
             }
         }
-    };
-    from(Operand::A, (a, f, sf), sg);
-    from(Operand::B, (b, g, sg), sf);
+    }
     let (corners_f, corners_g) = (corners(a, f, na), corners(b, g, nb));
     for &(cf, pf) in &corners_f {
         for &(cg, pg) in &corners_g {
@@ -347,6 +330,28 @@ pub(in crate::boolean) fn add_shared<T: Decide + AtRestPolicy>(
         }
     }
     refused.map_or(Ok(()), Err)
+}
+
+/// **Holds `row`, which `is` tells, among the rows two walls share**: once
+/// however many face pairs hand it in, and on `A`'s edge where both operands
+/// have it.
+fn hold_row<T: Decide>(
+    (known, found): (&mut KnownPair<T>, &mut Vec<Found<T>>),
+    is: Found<T>,
+    row: geom_brep::KnownRow<T>,
+    band: Band,
+) {
+    match found.iter().position(|other| is.is(other, band)) {
+        Some(k) if found[k].of == Operand::B && is.of == Operand::A => {
+            found[k] = is;
+            known.rows[k] = row;
+        }
+        Some(_) => {}
+        None => {
+            found.push(is);
+            known.rows.push(row);
+        }
+    }
 }
 
 /// **Adds to `known` each corner of one wall that stands on a side of the
@@ -1340,6 +1345,63 @@ mod known_row_rows {
                 said(&want.verdicts).iter().any(|v| v.0 == corner),
                 "pushed {push:e}: the walls' corners are decided"
             );
+        }
+    }
+
+    /// **The guard meets no pair of walls that the glue door did not hold**,
+    /// though their boxes part by a rounding: both ask one search of the
+    /// same operands. The second sheet stands above the first, and its foot
+    /// is moved by single roundings across the height where the two faces'
+    /// boxes stop meeting. Red where the door holds fewer pairs than the
+    /// walk meets, or more.
+    #[test]
+    fn the_guard_meets_the_walls_that_the_door_held() {
+        use crate::boolean::Glue;
+        use crate::boolean::glue::{doors_pairs, section_door};
+        use crate::boolean::ops::{Exempt, SectionPath, section_pairs};
+        use crate::face_boxes::Indexed;
+        let (a, f, _) = sheet_over((0.0, 1.0), (0.0, 1.0));
+        let read = |foot: f64| {
+            let (b, g, _) = sheet_over((foot, 2.0), (foot, 2.0));
+            let (ia, ib) = (Indexed::fresh(&a, band()), Indexed::fresh(&b, band()));
+            let [met, ..] = doors_pairs(&ia, &ib);
+            let none = Glue::none();
+            let (table, _) = section_door(&ia, &ib, (&none, &[]), None, band());
+            assert_eq!(
+                table.held((&a, f), (&b, g)).is_some(),
+                met.contains(&(f, g)),
+                "at {foot}"
+            );
+            let walked = section_pairs(
+                &ia,
+                &ib,
+                &table,
+                band(),
+                SectionPath::Fallback,
+                Exempt::Glued(&[]),
+                |_, _| false,
+                false,
+            );
+            assert!(walked.is_ok(), "at {foot}: {:?}", walked.err());
+            met.contains(&(f, g))
+        };
+        // The least foot found to part the boxes, to one rounding.
+        let (mut meets, mut parts) = (1.0_f64, 1.5_f64);
+        assert!(read(meets) && !read(parts));
+        while meets.next_up() < parts {
+            let mid = geom::mid_param(meets, parts);
+            if read(mid) {
+                meets = mid;
+            } else {
+                parts = mid;
+            }
+        }
+        assert!(
+            parts < 1.0 + 1e3 * band().zero(),
+            "the boxes part at {parts}"
+        );
+        for foot in [meets.next_down(), parts.next_up()] {
+            assert_eq!(read(foot), foot < parts);
         }
     }
 

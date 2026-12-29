@@ -465,6 +465,13 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
     /// run through the inside of a face it was not read off: it lies along
     /// a side of both charts, and no face reaches past its chart.
     ///
+    /// **The corners of one wall that stand on a side of the other come
+    /// later** ([`SectionTable::hold_landings`]), since the sweep decides
+    /// them and it runs after the door. The walls stay unread until then: the
+    /// readers of their section (the reduction's germs, the guard and the
+    /// join) all come after the sweep, which holds the table mutably while it
+    /// runs ([`super::reduce::sweep_and_settle`]), so none can read it early.
+    ///
     /// Answers how the pair was read: unread where a row it shares did not
     /// certify, and standing otherwise, never clear, since the section is
     /// read later on what was decided here.
@@ -517,15 +524,10 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     }
 
     /// **Hands every pair of spline walls the corners of one that stand on a
-    /// side of the other** ([`spline_known::add_stands`]), `landed` where
-    /// the sweep decided each vertex inside an edge ([`super::Mints::landed`]),
-    /// `a` and `b` the operands the door read. Each face pair the door held
-    /// the walls for is asked, as [`SectionReader::hold_splines`] asks it for
-    /// its rows. It is the sweep's to decide, after the door, so the sweep
-    /// hands them in as it ends ([`super::reduce::sweep_and_settle`]), and
-    /// the walls are held unread until it has: the readers of a spline
-    /// pair's section (the reduction's germs, the guard and the join) all
-    /// come after.
+    /// side of the other** ([`spline_known::add_stands`]), as the sweep of `a`
+    /// and `b` ends, `landed` where it decided each vertex inside an edge
+    /// ([`super::Mints::landed`]). Each face pair the door held the walls for
+    /// is asked. [`SectionReader::hold_splines`] says why it is apart.
     pub(super) fn hold_landings(&mut self, a: &Body<T>, b: &Body<T>, landed: &[super::Landed]) {
         if landed.is_empty() {
             return;

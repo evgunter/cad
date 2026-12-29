@@ -3405,8 +3405,10 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             })
         }),
         // A glue door holds every pair of spline walls whose faces' boxes
-        // meet, and the walk's one door with an empty table reads a sphere's
-        // pairs alone (`sphere_faces_apart`).
+        // meet, and the walk ([`section_pairs`]) asks the same boxes of the
+        // same operands, which no split has touched: the reduction cuts its
+        // own copies. The walk's one door with an empty table reads a
+        // sphere's pairs alone (`sphere_faces_apart`).
         None if spline(fa.surface) && spline(fb.surface) => {
             return Err(BooleanError::ClassificationInvariant {
                 what: "the section table holds no section for two spline walls whose faces' \

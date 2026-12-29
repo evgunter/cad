@@ -101,9 +101,9 @@ type Op =
 /// **Every operation of `a` and `b`, either first, builds** at the volume
 /// `[a, b, common]` gives it, to within `within` and its own bracket, that
 /// bracket as narrow as the resolution asked (at the least ε the reading
-/// may stop at the kernel's work first, within `1e-4`); its mesh is closed, and the two orders of a
-/// union and of an intersection have one count of faces, edges and
-/// vertices.
+/// may stop at the kernel's work first, within `1e-4`); its mesh is closed,
+/// and the two orders of a union and of an intersection have one count of
+/// faces, edges and vertices.
 fn every_op_builds(
     what: &str,
     (a, b): (&AtRestBody<f64>, &AtRestBody<f64>),
