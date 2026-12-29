@@ -439,8 +439,9 @@
 //!   side of the plane, the patch lying in the net's convex hull (its
 //!   weights are positive); a net within the zero band everywhere is
 //!   coincident (R-tan, named) and one in band escalates (R-tan). A
-//!   collapsed side not decided clear of the plane refuses at the door
-//!   (R-reach). Through the march door the boundary pass refuses a graze
+//!   collapsed side in band of the plane refuses at the door (R-reach), and
+//!   one on it by name, whatever the value lists
+//!   (`section_table::clear_of_poles`). Through the march door the boundary pass refuses a graze
 //!   or a side held tangent (R-tan, named), whatever the plane face
 //!   reaches (F1 has declined by here), and the regularity sweep reads
 //!   the surfaces loop-free: the wall's normal bounded off the

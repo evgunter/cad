@@ -307,8 +307,8 @@ fn r1_c1_straddle_at_a_crease_interval() {
 /// `v`: the inserted row certifies; a constant non-unit carrier, a
 /// proportional carrier and a refined-knot carrier refuse (the shared
 /// space is bitwise, not up to a factor); case (b) non-unit accepts any
-/// constant carrier and refuses a varying one; a both-varying net
-/// refuses at the extractor.
+/// constant carrier and refuses a varying one; a both-varying net refuses at
+/// the extractor, and certifies with its computed weights charged.
 fn c2_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(lane: &str) {
     let s = cubic_chart(Net::CaseA, 1.0);
     let u = 0.5;

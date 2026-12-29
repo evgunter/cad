@@ -22,7 +22,7 @@ whose one face holds the axis:
 - **An egg on two half walls**, cut along its edges, refuses
   `JoinDesync("a site lies on two components of its section")` in every op. Two
   lines of one wall end at the pole, and `CarriedSection::site` reads a site by
-  its place alone. The splitter asks `CarriedSection::site_leaving`, which
+  its place alone. The splitter asks `CarriedSection::left`, which
   tells them apart by the direction the germ leaves in. `join::germ_branch`,
   `join`'s seats and `join::carried_foot` hold a germ, and would ask it too.
 - **An egg on four walls**, cut along its edges, does not end inside nine

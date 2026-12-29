@@ -45,11 +45,11 @@
 
 use geom::NurbsSurface;
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
-use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
+use geom_core::k_stats::{decide, one_sided};
 use geom_core::lift::InclusionTarget;
 use geom_core::spline::KnotVector;
 use geom_core::spline::algebra::{RingRefinement, dehomogenize, split_points};
-use geom_core::{Band, Interval, Lever, Margin, Point3, Real, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Interval, Lever, Margin, Point3, Real, Sign, SizedPass, UnitVec3, Vec3};
 
 use super::{NurbsSectionRead, SplineImplicitPose, known_lines};
 use crate::intersect::SectionError;
@@ -60,9 +60,9 @@ use crate::pair_section::{
 use crate::ssi::known_line::{KnownLine, unfactored};
 use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
 
-/// The pieces that a knot span is cut into, coarsest first, until every one
-/// reads. A span of half a turn reads in quarters.
-// work-bound: cap — a cell that does not read at the last refuses the section, `Unaccounted`
+/// The pieces that a knot span is cut into, each tried. A span of half a turn
+/// reads in quarters.
+// work-bound: cap — a cell that reads at none refuses the section, `Unaccounted`
 const CUTS: [usize; 5] = [1, 2, 4, 8, 16];
 
 /// The points a span is asked at for the lines in it. Only which lines are
@@ -145,7 +145,7 @@ pub(super) fn section(
                 shape: ComponentShape::Point,
                 winds: [false, false],
                 witness: at,
-                pad: at.map_or(0.0, |p| certified_hi(wall.height(p).abs())),
+                pad: at.map_or(0.0, |p| certified_hi(wall.height(held(p)).abs())),
                 carrier: ClassCarrier::Unminted(NoCarrier::Touch),
                 cut_ends: None,
             });
@@ -166,11 +166,7 @@ struct Wall<'a> {
 }
 
 impl Wall<'_> {
-    fn height(&self, p: Point3<f64>) -> Interval {
-        self.height_of(held(p))
-    }
-
-    fn height_of(&self, p: Point3<Interval>) -> Interval {
+    fn height(&self, p: Point3<Interval>) -> Interval {
         (p - held(self.origin)).dot(self.normal.get())
     }
 
@@ -190,8 +186,10 @@ impl Wall<'_> {
             return Ok(None);
         };
         let runs: Vec<f64> = self.net.knot_values_u().breakpoints().collect();
-        // The first cut that every cell reads at is the answer, and a cell off
-        // the plane by an angle in the band is so at every cut.
+        // A coarse cell bends toward the plane's own direction and a narrow one
+        // comes near a line, so either may show less of the wall's sine than
+        // there is. The cut that shows the most is the one that is decided.
+        let mut best: Option<(Vec<Line>, f64)> = None;
         for cuts in CUTS {
             let mut at: Vec<f64> = Vec::new();
             for run in runs.windows(2) {
@@ -204,20 +202,21 @@ impl Wall<'_> {
             let Some(net) = self.refined(&at) else {
                 return Ok(None);
             };
-            let Some((lines, off)) = self.cells(&net, &tried) else {
-                continue;
-            };
-            let Some(off) = off else {
-                return Ok(Some(lines));
-            };
-            let margin = Margin::levered(Interval::point(off), extent);
-            return match decide(NurbsSectionRead::PoleClear, margin, band) {
-                Ok(Sign::Positive) => Ok(Some(lines)),
-                Ok(_) => Ok(None),
-                Err(diag) => Err(SectionError::undecided_on(diag.erased())),
-            };
+            if let Some((lines, sine)) = self.cells(&net, &tried)
+                && best.as_ref().is_none_or(|(_, most)| sine > *most)
+            {
+                best = Some((lines, sine));
+            }
         }
-        Ok(None)
+        let Some((lines, sine)) = best else {
+            return Ok(None);
+        };
+        let margin = Margin::levered(Interval::point(sine), extent);
+        match decide(NurbsSectionRead::PoleClear, margin, band) {
+            Ok(Sign::Positive) => Ok(Some(lines)),
+            Ok(_) => Ok(None),
+            Err(diag) => Err(SectionError::undecided_on(diag.erased())),
+        }
     }
 
     /// The lines worth trying: a knot's whose control points are all on the
@@ -245,18 +244,21 @@ impl Wall<'_> {
             };
             let known = KnownLine::of(self.net, (ChartAxis::U, at), end).ok()?;
             let far = (known.curve().control().iter())
-                .map(|&p| certified_hi(self.height(p).abs()))
+                .map(|&p| certified_hi(self.height(held(p)).abs()))
                 .fold(0.0, max_bound);
-            let on = decide_magnitude(
+            // The height is a bound, which shows a line on the plane and never
+            // one off it.
+            let on = one_sided(
                 NurbsSectionRead::PoleLine,
                 Margin::<f64>::at_most(far),
                 band,
+                "a knot's line that is not shown on the plane is tried by the heights beside it, and the cells decide what is there",
             );
             let mut places: Vec<(f64, bool)> = Vec::new();
             if k > 0 {
                 places.extend(split_points(runs[k - 1], at, TRIED).map(|u| (u, above(u))));
             }
-            let is_line = matches!(on, Ok(Magnitude::Zero));
+            let is_line = on.prunes(SizedPass::Zero).is_some();
             if !is_line {
                 places.push((at, above(at)));
             }
@@ -308,14 +310,14 @@ impl Wall<'_> {
     }
 
     /// Every cell of `net`, this wall refined, read as one of the two kinds:
-    /// the lines with the sine beside each, and the least sine that a cell with
-    /// none stands off the plane at; `None` where a cell is neither.
-    fn cells(&self, net: &Refined, tried: &[Line]) -> Option<(Vec<Line>, Option<f64>)> {
+    /// the lines with the sine beside each, and the least sine of all the
+    /// cells, across a line or off the plane; `None` where a cell is neither.
+    fn cells(&self, net: &Refined, tried: &[Line]) -> Option<(Vec<Line>, f64)> {
         let knots = net.ring.knots();
         let ends = knots.knots();
         let degree = knots.degree();
         let mut lines = tried.to_vec();
-        let mut off: Option<f64> = None;
+        let mut least = f64::INFINITY;
         for span in knots.first_span()..=knots.last_span() {
             if !knots.span_is_nonempty(span) {
                 continue;
@@ -324,19 +326,18 @@ impl Wall<'_> {
             let mut held_here = lines
                 .iter_mut()
                 .filter(|line| ends[span] <= line.at && line.at <= ends[span + 1]);
-            match (held_here.next(), held_here.next()) {
+            let sine = match (held_here.next(), held_here.next()) {
                 (Some(line), None) => {
                     let sine = self.rises(net, cell)?;
                     line.across = min_bound(line.across, sine);
+                    sine
                 }
-                (None, _) => {
-                    let sine = self.stands_off(net, cell)?;
-                    off = Some(off.map_or(sine, |least| min_bound(least, sine)));
-                }
+                (None, _) => self.stands_off(net, cell)?,
                 (Some(_), Some(_)) => return None,
-            }
+            };
+            least = min_bound(least, sine);
         }
-        Some((lines, off))
+        Some((lines, least))
     }
 
     /// The rows of `net` that are no pole on the plane.
@@ -348,7 +349,7 @@ impl Wall<'_> {
     /// Below the sine that the height rises across the cell of the columns
     /// `cell` at, or falls at; `None` where neither is shown.
     fn rises(&self, net: &Refined, cell: Cell) -> Option<f64> {
-        let mut sine = OneSided::default();
+        let mut sine = Leasts::default();
         for row in self.off_the_poles(net) {
             for k in cell.clone() {
                 for i in *cell.start()..k {
@@ -368,11 +369,11 @@ impl Wall<'_> {
             .filter(|(_, on)| *on)
             .map(|(&j, _)| held(self.net.control()[j]))
             .collect();
-        let mut sine = OneSided::default();
+        let mut sine = Leasts::default();
         for row in self.off_the_poles(net) {
             for &p in &row[cell.clone()] {
                 for &pole in &poles {
-                    sine.with(self.height_of(p) / (p - pole).norm());
+                    sine.with(self.height(p) / (p - pole).norm());
                 }
             }
         }
@@ -390,13 +391,13 @@ struct Refined {
 /// The columns of a refined net that one cell reads.
 type Cell = core::ops::RangeInclusive<usize>;
 
-/// The least of some numbers, and of their negations.
-struct OneSided {
+/// The least of some sines, and of their negations.
+struct Leasts {
     above: f64,
     below: f64,
 }
 
-impl Default for OneSided {
+impl Default for Leasts {
     fn default() -> Self {
         Self {
             above: f64::INFINITY,
@@ -405,7 +406,7 @@ impl Default for OneSided {
     }
 }
 
-impl OneSided {
+impl Leasts {
     fn with(&mut self, x: Interval) {
         self.above = min_bound(self.above, certified_lo(x));
         self.below = min_bound(self.below, certified_lo(-x));

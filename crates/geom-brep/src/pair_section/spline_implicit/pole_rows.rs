@@ -160,20 +160,54 @@ fn a_plane_through_the_axis_meets_the_wall_in_its_meridian() {
 #[test]
 fn a_plane_that_meets_a_pole_any_other_way_refuses() {
     let top = Point3::new(0.0, 0.0, 1.3);
-    for (what, at, normal) in [
-        ("touches the pole", top, Vec3::unit_z()),
-        ("leans through the pole", top, Vec3::new(0.6, 0.0, 0.8)),
+    let on = "the plane does not cut the wall along whole lines of its chart";
+    for (what, at, normal, why) in [
+        ("touches the pole", top, Vec3::unit_z(), on),
+        ("leans through the pole", top, Vec3::new(0.6, 0.0, 0.8), on),
         (
             "is in band of both",
             Point3::new((band().zero() * band().escalate()).sqrt(), 0.0, 0.0),
             Vec3::unit_x(),
+            "not decided clear of the plane",
         ),
     ] {
         let got = section(wall(false), at, normal);
         assert!(
-            matches!(&got, Err(SectionError::Unaccounted { cause }) if cause.contains("collapses to a point")),
+            matches!(&got, Err(SectionError::Unaccounted { cause }) if cause.contains(why)),
             "{what}: {got:?}"
         );
+    }
+}
+
+/// **A plane turned off a wall's side by an angle in the band refuses as
+/// undecided**, though it holds the poles: beside the wall nothing says that it
+/// is clear, and into it nothing says where. Red against a sine in band taken
+/// for a wall that stands off.
+#[test]
+fn a_plane_beside_a_wall_in_band_of_its_side_is_undecided() {
+    let turn = 1.5 * (band().zero() * band().escalate()).sqrt();
+    // Beside the quarter wall, whose own side is at zero.
+    let got = section(wall(false), Point3::origin(), Vec3::new(turn, 1.0, 0.0));
+    assert!(
+        matches!(&got, Err(SectionError::Escalated { .. })),
+        "{got:?}"
+    );
+}
+
+/// **A side of the wall in the plane to a rounding, or to a part of the band,
+/// is the section**, either way the plane is turned off it. Red against the
+/// first cut that reads: a quarter turn's far end runs along the plane, so a
+/// whole cell shows no more than the plane's own turn, which the band holds.
+#[test]
+fn a_plane_turned_off_a_side_within_the_band_cuts_along_it() {
+    for half in [false, true] {
+        for by in [1e-17, 1e-15, 0.01 * band().zero(), 0.05 * band().zero()] {
+            for turn in [by, -by] {
+                let got = section(wall(half), Point3::origin(), Vec3::new(-turn, 1.0, 0.0));
+                let got = got.unwrap_or_else(|e| panic!("{half} turned {turn:e}: {e:?}"));
+                assert_eq!(listed(&got).len(), if half { 2 } else { 1 }, "{turn:e}");
+            }
+        }
     }
 }
 

@@ -44,7 +44,7 @@ use geom_core::{
 };
 
 use crate::chart_cover::MEASURED_PARTS;
-use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
+use crate::ssi::ChartAxis;
 
 geom_core::decisions! {
     /// Where an iso row stands in its chart's domain.
@@ -144,6 +144,34 @@ fn collapse<T: SpanLocate, const N: usize>(
     .unwrap_or_default()
 }
 
+/// The [`collapse`] over every held weight: at each `j` the point
+/// `Σᵢ Nᵢ·wᵢⱼ·P_ij / W_j` with the weight `W_j = Σᵢ Nᵢ·wᵢⱼ`.
+fn collapse_whole<T: SpanLocate>(
+    s: &NurbsSurface<T>,
+    u: T,
+    spans: core::ops::RangeInclusive<usize>,
+    scale: impl Fn(&[[T; 4]]) -> T,
+) -> Vec<[T; 4]> {
+    let w = s.held_weights();
+    let over = |sums: &[[T; 4]], j: usize| {
+        let [x, y, z, on] = sums[j];
+        [x / on, y / on, z / on, on / scale(sums)]
+    };
+    collapse(s, u, spans, |at| w[at], over)
+}
+
+/// A row this module computed, over the chart's own `v` knots.
+fn built<T: SpanLocate>(
+    s: &NurbsSurface<T>,
+    (control, weights): (Vec<Point3<T>>, Vec<T>),
+) -> Result<NurbsCurve3<T>, IsoRowError<T>> {
+    NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(|e| {
+        IsoRowError::Structure {
+            source: Built::new(e),
+        }
+    })
+}
+
 /// **The interior iso-curve `u = u*` of a clamped surface, by de Boor
 /// collapse** — the curve `S(u*, ·)` in the surface's own `v` spline
 /// space (`knots_v`, degree `q`), with control polygon
@@ -225,11 +253,7 @@ pub fn interior_iso_u<T: SpanLocate>(
         // A poison `u*` locates no span, and the row is poison in every
         // channel `u*` carries.
         let control = vec![Point3::<T>::origin().map(|_| geom_core::spline::poison_from(u)); nv];
-        return NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(|e| {
-            IsoRowError::Structure {
-                source: Built::new(e),
-            }
-        });
+        return built(s, (control, weights));
     };
     let spans = || first.span().index()..=last.span().index();
     // `λᵢ = Nᵢ·ωᵢ / Σₖ Nₖ·ωₖ`. In the case constant along `u` `ωᵢ = 1` and
@@ -264,31 +288,19 @@ pub fn interior_iso_u<T: SpanLocate>(
         .map(|(j, (&[x, y, z], &on))| {
             let [x, y, z, on] = T::moving_as([x, y, z, on], w, || {
                 whole.get_or_init(|| {
-                    collapse(
-                        s,
-                        u,
-                        spans(),
-                        |at| w[at],
-                        |sums, j| {
-                            let [x, y, z, on] = sums[j];
-                            let scale = if along_u_constant {
-                                T::one()
-                            } else {
-                                sums[0][3]
-                            };
-                            [x / on, y / on, z / on, on / scale]
-                        },
-                    )
+                    collapse_whole(s, u, spans(), |sums| {
+                        if along_u_constant {
+                            T::one()
+                        } else {
+                            sums[0][3]
+                        }
+                    })
                 })[j]
             });
             (Point3::new(x, y, z), on)
         })
         .unzip();
-    NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(|e| {
-        IsoRowError::Structure {
-            source: Built::new(e),
-        }
-    })
+    built(s, (control, weights))
 }
 
 /// **The interior iso-curve `u = u*`, whatever the net's weights**:
@@ -296,15 +308,16 @@ pub fn interior_iso_u<T: SpanLocate>(
 /// along both parameters the same collapse with its weights
 /// `W_j = Σᵢ Nᵢ(u*)·wᵢⱼ` computed.
 ///
-/// Such a row is exact in ℝ as the other is, and its weights are a rounding off
-/// the ones it stands for. So a reader that compares another curve with it in
-/// its rational space charges what their weights differ by. An end on a
-/// collapsed side is the side's own stored point.
+/// **Which of the two a caller takes.** Such a row is exact in ℝ as the other
+/// is, and its weights are a rounding off the ones it stands for. A caller that
+/// states the row as geometry, or compares weights as stored numbers, takes
+/// [`interior_iso_u`], which refuses such a net. One that charges what computed
+/// weights may be off by takes this.
 ///
 /// # Errors
 ///
 /// [`IsoRowError::Structure`], as [`interior_iso_u`]'s.
-pub(crate) fn interior_row_u<T: SpanLocate>(
+pub(crate) fn interior_iso_u_of_any_weights<T: SpanLocate>(
     s: &NurbsSurface<T>,
     u: T,
 ) -> Result<NurbsCurve3<T>, IsoRowError<T>> {
@@ -312,44 +325,13 @@ pub(crate) fn interior_row_u<T: SpanLocate>(
         Err(IsoRowError::WeightsNotSeparable { .. }) => {}
         row => return row,
     }
-    let (_, nv) = s.control_counts();
     let Some((first, last)) = s.knot_values_u().locate(u) else {
         unreachable!("a poison parameter's row is given for any weights")
     };
-    let w = s.held_weights();
     let spans = first.span().index()..=last.span().index();
-    let rows = collapse(
-        s,
-        u,
-        spans,
-        |at| w[at],
-        |sums, j| {
-            let [x, y, z, on] = sums[j];
-            [x / on, y / on, z / on, on]
-        },
-    );
-    let ends = [(ChartEnd::Low, 0), (ChartEnd::High, nv - 1)].map(|(end, j)| {
-        let side = ChartSide {
-            fixed: ChartAxis::V,
-            end,
-        };
-        crate::chart_singularity::spline_collapsed_row(s, side).map(|_| j)
-    });
-    let (control, weights) = (rows.iter().enumerate())
-        .map(|(j, &[x, y, z, on])| {
-            let at = if ends.contains(&Some(j)) {
-                s.control()[j]
-            } else {
-                Point3::new(x, y, z)
-            };
-            (at, on)
-        })
-        .unzip();
-    NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(|e| {
-        IsoRowError::Structure {
-            source: Built::new(e),
-        }
-    })
+    let rows = collapse_whole(s, u, spans, |_| T::one());
+    let row = |[x, y, z, on]: [T; 4]| (Point3::new(x, y, z), on);
+    built(s, rows.into_iter().map(row).unzip())
 }
 
 /// Why [`iso_boundary_row`] or [`interior_iso_u`] could not hand back
@@ -997,7 +979,7 @@ mod tests {
         }
         let s = NurbsSurface::<f64>::new(knots(), knots(), control, weights).unwrap();
         assert!(interior_iso_u(&s, 0.3).is_err());
-        let c = super::interior_row_u(&s, 0.3).unwrap();
+        let c = super::interior_iso_u_of_any_weights(&s, 0.3).unwrap();
         assert!(c.control()[0].equals_exactly(pole));
         for i in 0..=8 {
             let t = f64::from(i) / 8.0;

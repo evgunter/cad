@@ -503,9 +503,10 @@ fn a_collapsed_side_bounds_no_face() {
 /// closed curve of diameter `2·tan 0.3` through the apex, inside a face
 /// the rim alone bounds; the apex is the chart's collapsed side `v = 0`,
 /// with no edge on it, so W1′'s premise fails there. Through the apex
-/// and a few tenths of a band either side, the classification's door
-/// refuses the pose, naming the pole side, before the boundary pass or
-/// the sweep: the collapsed side is not decided clear of the plane. Red
+/// and a few tenths of a band either side, the classification refuses the
+/// pose, naming the pole side, before the boundary pass or the sweep: the
+/// pole is on the plane, which cuts the wall along no whole line of its
+/// chart from there. Red
 /// against the door dropped (the pass refuses the pole as a graze
 /// instead); `a_collapsed_side_bounds_no_face` is the row that reds
 /// without the guard's own condition.

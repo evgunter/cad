@@ -255,8 +255,11 @@ fn a2_an_interior_column_of_a_separable_rational_chart_certifies_at_interval() {
 /// One weight of a row NOT live at `u*` is perturbed, so the column itself is
 /// untouched and the net now varies along both parameters. The column's
 /// weights are then computed, and it certifies to a rounding against a carrier
-/// that is it, whatever common factor their weights stand at; against one with
-/// weights of its own it is refused, by how far they part.
+/// that is it, whatever common factor their weights stand at. One whose weights
+/// part from the column's is charged for it: the envelope holds how far the
+/// two stand apart, and where the charge is past the band the envelope refuses,
+/// though every station is within it. Red against the charge dropped, which
+/// leaves one envelope for them all: the control points are the column's.
 fn a2b_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(row: &str) {
     let chart = imported_wall(Some(11)); // row 5, column 1: `u ∈ [2√3, 3√3]`, far from u*
     let u_star = 3f64.sqrt() / 2.0;
@@ -273,15 +276,32 @@ fn a2b_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(row: &str) {
             .unwrap_or_else(|e| panic!("{row}: {}", e.render(geom_brep::recourse::Reading::Build)));
         assert_certified(row, &cache);
     }
-    let refusal = certify_column::<T>(&chart, &carrier([1.0, 1.5]), u_star)
+    // A segment of length `h` whose second weight is `1 + d` stands off itself
+    // by `h·d/4` at its middle, and is charged `2h·d`.
+    let h = chart.eval(u_star, 0.0).distance(chart.eval(u_star, 1.0));
+    let apart = |charge: f64| {
+        certify_column::<T>(&chart, &carrier([1.0, 1.0 + charge / (2.0 * h)]), u_star)
+    };
+    let charge = 0.5 * band().zero();
+    let cache = apart(charge)
+        .unwrap_or_else(|e| panic!("{row}: a charge within the band certifies: {e:?}"));
+    let envelope = cache.certificate().envelope.hi();
+    assert!(
+        envelope >= charge / 8.0 && envelope <= 1.01 * charge + 1e-15,
+        "{row}: {envelope:e} for {charge:e}"
+    );
+    let refusal = apart(4.0 * band().zero())
         .err()
-        .unwrap_or_else(|| panic!("{row}: weights of its own put the carrier off the column"));
+        .unwrap_or_else(|| panic!("{row}: a charge past the zero band refuses"));
     assert!(
         matches!(
             refusal,
-            PcurveCertifyError::Escalated { .. } | PcurveCertifyError::ResidualExceeded { .. }
+            PcurveCertifyError::Escalated {
+                check: geom_brep::PcurveCheck::Envelope,
+                ..
+            }
         ),
-        "{row}: the refusal is the distance: {refusal:?}"
+        "{row}: the refusal is the envelope's: {refusal:?}"
     );
 }
 

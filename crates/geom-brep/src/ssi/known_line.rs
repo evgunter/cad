@@ -43,7 +43,7 @@ use geom_core::lift::InclusionTarget;
 use geom_core::scalar_map::Included;
 use geom_core::spline::basis::basis_funs_in;
 use geom_core::spline::{KnotVector, Knots, SplineError};
-use geom_core::{Band, Interval, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
+use geom_core::{Band, CertifiedBounds, Interval, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
 
 use super::certify::{SsiCertificate, SsiLimb, SsiTube};
 use super::{ChartAxis, ChartEnd, SsiError};
@@ -87,11 +87,12 @@ impl KnownLine {
                 .map_err(|source| SsiError::ChartRow { source })?,
             (Some(_), ChartAxis::U) => crate::nurbs_iso::boundary_iso_u(wall, high)
                 .map_err(|source| SsiError::ChartRow { source })?,
-            (None, ChartAxis::V) => crate::nurbs_iso::interior_row_u(&wall.transposed(), at)
-                .map_err(|_| Self::unbuilt())?,
-            (None, ChartAxis::U) => {
-                crate::nurbs_iso::interior_row_u(wall, at).map_err(|_| Self::unbuilt())?
+            (None, ChartAxis::V) => {
+                crate::nurbs_iso::interior_iso_u_of_any_weights(&wall.transposed(), at)
+                    .map_err(|_| Self::unbuilt())?
             }
+            (None, ChartAxis::U) => crate::nurbs_iso::interior_iso_u_of_any_weights(wall, at)
+                .map_err(|_| Self::unbuilt())?,
         };
         Ok(Self {
             line,
@@ -314,7 +315,7 @@ pub(crate) fn row_limbs(
 ) -> Result<(SsiCertificate, f64), SsiError> {
     let off_wall = held_on(row, wall)?;
     let n = plane.axis().map(Interval::point).normalize();
-    let off_partner = off_the_plane(row, plane);
+    let off_partner = off_the_plane(row, &Flat::of(plane));
     let (slope, stretch) = climb(wall, n);
     let bounds = Bounds {
         off_partner,
@@ -341,7 +342,7 @@ pub(crate) fn row_limbs(
 pub(crate) fn pole_line_limbs(
     line: &KnownLine,
     wall: &NurbsSurface<f64>,
-    (plane, across): (&Frame<f64>, f64),
+    (plane, across): (&Flat, f64),
     extent: Lever<Interval>,
     band: Band,
 ) -> Result<(SsiCertificate, f64), SsiError> {
@@ -361,12 +362,36 @@ pub(crate) fn pole_line_limbs(
     bounds.certify(extent, band, words)
 }
 
+/// A plane by a point of it and its unit normal, enclosed: all that a line
+/// from a pole is proved off, so two spellings of one plane differ by a
+/// rounding of these.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Flat {
+    at: Point3<Interval>,
+    normal: Vec3<Interval>,
+}
+
+impl Flat {
+    pub(crate) fn of<T: CertifiedBounds>(plane: &Frame<T>) -> Self {
+        Self {
+            at: plane.origin().map(Interval::from_certified),
+            normal: plane.axis().map(Interval::from_certified).normalize(),
+        }
+    }
+
+    /// The most that a sine off this plane may be more than off `other`: how
+    /// far their unit normals are apart, the nearer way round.
+    pub(crate) fn turned_from(&self, other: &Self) -> f64 {
+        let apart = |n: Vec3<Interval>| certified_hi((self.normal - n).norm());
+        min_bound(apart(other.normal), apart(-other.normal))
+    }
+}
+
 /// The most that `line` is off `plane`: its weights are positive, so its
 /// control points' greatest height bounds it.
-fn off_the_plane(line: &KnownLine, plane: &Frame<f64>) -> f64 {
-    let n = plane.axis().map(Interval::point).normalize();
+fn off_the_plane(line: &KnownLine, plane: &Flat) -> f64 {
     (line.line.control().iter())
-        .map(|&c| certified_hi((held(c) - held(plane.origin())).dot(n).abs()))
+        .map(|&c| certified_hi((held(c) - plane.at).dot(plane.normal).abs()))
         .fold(0.0, max_bound)
 }
 

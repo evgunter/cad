@@ -1006,7 +1006,9 @@ where
 ///
 /// Beside a pole the carrier's points have feet all along the collapsed side,
 /// so the foot path does not start there. The side's row is the carrier number
-/// for number, which says the image with no foot read.
+/// for number, which says the image with no foot read. The edge has no proof to
+/// read a line off (`FittedLane::proved_line`): it is one that its body was
+/// built with, asked for beside the plane for the first time.
 // bounds: edge-lane — the M7-8 / C2 precedent, retroactive Ev review: a proposal read off the
 // carrier's own numbers, at carrier_image's bound; reads the wall's domain through its middles
 fn side_from_a_pole<T: Decide + Bounds>(

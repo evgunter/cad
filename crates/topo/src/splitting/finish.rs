@@ -3280,8 +3280,8 @@ fn bounded_off_plane<T: Decide>(
 /// `side` of it**: it leaves an edge there, at the edge's middle, at an angle
 /// to the plane decided past the band over the edge's extent. The way it leaves
 /// is the face's outward normal crossed with the edge as the face walks it, at
-/// the edge's own image on the wall. The wall keeps to one side inside, so one
-/// edge says which.
+/// the edge's own image on the wall. Every edge is asked, and a wall that
+/// leaves two of them to the two sides crosses the plane, so it is on neither.
 fn leaves_on<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: crate::live::FaceView<'_, T>,
@@ -3313,18 +3313,33 @@ fn leaves_on<T: crate::props::AtRestPolicy>(
         let sine = into.dot(plane.normal.get()) / into.norm();
         let extent = geom_brep::edge_extent_inf(curve.carrier(), t0, t1);
         let margin = geom_core::Margin::levered(sine, extent);
-        crate::validate::decide_reported(SplitFinishRead::WallLeaves, margin, band).ok()
+        Some(geom_core::k_stats::one_sided(
+            SplitFinishRead::WallLeaves,
+            margin,
+            band,
+            "an edge that says no side leaves it to the others, and a wall that none says a side of is not held",
+        ))
     };
-    // A wall keeps one side inside, so every edge that says one says the same;
-    // one in band says none, and the next is asked.
-    face.boundary()
-        .filter_map(|member| match member {
-            BoundaryMember::Edge { he, edge, .. } => read(he, edge),
-            BoundaryMember::Isolated { .. } => None,
-        })
-        .map(|decided| PlaneSide::of_sign(decided.sign))
-        .find(|&says| says != PlaneSide::On)
-        .is_some_and(|says| says == side)
+    let mut says = [false; 2];
+    let mut unread = geom_core::k_stats::Wanting::default();
+    for member in face.boundary() {
+        let BoundaryMember::Edge { he, edge, .. } = member else {
+            continue;
+        };
+        let Some(leaves) = read(he, edge) else {
+            continue;
+        };
+        unread.note(&leaves);
+        // Over a box, a member's edge may say the other side.
+        if let Some(sign) = leaves.answers(geom_core::SizedPass::NonZero) {
+            says[usize::from(PlaneSide::of_sign(sign) == side)] = true;
+        }
+    }
+    let [across, here] = says;
+    if !here && !across {
+        let _ = unread.rests();
+    }
+    here && !across
 }
 
 /// [`held_in_half_space`]'s edge arm: whether an edge on `carrier` over
@@ -4766,6 +4781,45 @@ mod half_space_rows {
                 continue;
             }
             let (side, cell, reading) = the_refusal(read);
+            assert_eq!((side, cell), (PlaneSide::Below, EntityId::Face(top)));
+            assert!(matches!(reading, HalfSpaceReading::Reach), "{reading:?}");
+        }
+    }
+
+    /// **A wall that leaves one edge above the plane and another below it is on
+    /// neither side**, whichever edge its boundary names first: the cube's top
+    /// with its four edges in the plane, up beside one and down beside the edge
+    /// across. Red against the first edge that decides.
+    #[test]
+    fn a_wall_that_leaves_its_edges_both_ways_is_held_by_neither_side() {
+        use geom_core::spline::KnotVector;
+        let tol = Tol::witness();
+        let plane = split_plane(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), tol);
+        for rise in [1e-3, -1e-3] {
+            let control = (0..12_u32)
+                .map(|k| {
+                    let (i, j) = (k / 3, k % 3);
+                    let z = match (i, j) {
+                        (1, 1) => 1.0 + rise,
+                        (2, 1) => 1.0 - rise,
+                        _ => 1.0,
+                    };
+                    Point3::new(f64::from(i) / 3.0, f64::from(j) / 2.0, z)
+                })
+                .collect();
+            let bezier = |degree| KnotVector::bezier(degree, (0.0, 1.0)).unwrap();
+            let wall = geom::NurbsSurface::new(bezier(3), bezier(2), control, vec![1.0; 12]);
+            let (body, top) = cube_topped_by(wall.unwrap());
+            let sides = body
+                .vertex_points()
+                .map(|(v, p)| {
+                    let on = p.z == 1.0;
+                    (v, if on { PlaneSide::On } else { PlaneSide::Below })
+                })
+                .collect();
+            let part = (RawPart::Empty, RawPart::Body(body));
+            let (side, cell, reading) =
+                the_refusal(held_in_half_spaces(&part, &sides, &plane, tol));
             assert_eq!((side, cell), (PlaneSide::Below, EntityId::Face(top)));
             assert!(matches!(reading, HalfSpaceReading::Reach), "{reading:?}");
         }

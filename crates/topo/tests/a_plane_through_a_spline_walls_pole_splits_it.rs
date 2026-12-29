@@ -447,6 +447,121 @@ fn a_wall_cut_in_two_lines_from_one_pole_splits() {
     );
 }
 
+/// Cuts `body` by the plane at `origin` along `normal`, and holds each side to
+/// its share, `0.0` for a side with nothing on it.
+fn cut_by(
+    what: &str,
+    body: &AtRestBody<f64>,
+    (origin, normal): (Point3<f64>, Vec3<f64>),
+    shares: [f64; 2],
+) {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let normal = UnitVec3::new(normal, geom_core::test_support::StandIn::Reading, band).unwrap();
+    let cut = topo::split(body, &SplitPlane { origin, normal }, tol)
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    for (side, share) in [&cut.above, &cut.below].into_iter().zip(shares) {
+        match side.body() {
+            Some(half) => holds(what, half, share * volume(&egg())),
+            None => assert!(share == 0.0, "{what}: a side is empty"),
+        }
+    }
+}
+
+/// **A plane along an edge cuts there however it is stated**: about any point
+/// of itself, with its normal either way or with a `-0`, along either flat face
+/// of the body, and with the body and the plane moved together. Red against: a
+/// line's proof read only for the plane that has the numbers it was made with.
+#[test]
+fn a_plane_along_an_edge_cuts_however_it_is_stated() {
+    let tol = Tol::witness();
+    let body = turned(&egg(), Turn::ThreeQuarters, tol);
+    let (half, quarter) = (0.5, 0.25);
+    let at = Point3::new;
+    let along = Vec3::new;
+    for (what, plane, shares) in [
+        (
+            "up the axis",
+            (at(0.0, 0.0, 0.5), along(0.0, 1.0, 0.0)),
+            [half, quarter],
+        ),
+        (
+            "off the axis",
+            (at(0.3, 0.0, -0.7), along(-0.0, 1.0, 0.0)),
+            [half, quarter],
+        ),
+        (
+            "turned about",
+            (at(0.0, 0.0, 0.0), along(0.0, -1.0, 0.0)),
+            [quarter, half],
+        ),
+        (
+            "the other face",
+            (at(0.0, 0.25, 3.0), along(-1.0, 0.0, 0.0)),
+            [half, quarter],
+        ),
+        (
+            "its normal back",
+            (at(0.0, 0.0, 0.0), along(1.0, -0.0, 0.0)),
+            [quarter, half],
+        ),
+    ] {
+        cut_by(what, &body, plane, shares);
+    }
+    let turn = geom_core::Affine3::rotation_about_axis(
+        Point3::origin(),
+        along(1.0, 2.0, 3.0).normalize(),
+        0.7,
+    );
+    let map = geom_core::Affine3::translation(along(0.1, 0.2, 0.3)) * turn;
+    let moved = topo::transform_rigid(&body, &geom_core::test_support::rigid(&map, tol)).unwrap();
+    let moved = topo::finish(topo::Built::of(moved), tol).unwrap();
+    let plane = (
+        map.transform_point(Point3::origin()),
+        map.transform_vec(Vec3::unit_y()),
+    );
+    cut_by("moved with its body", &moved, plane, [half, quarter]);
+}
+
+/// **A plane turned off an edge by no more than a rounding, or a part of the
+/// band, cuts along it**, on four walls and beside a quarter's one. Red
+/// against: the section's cells taken at the first cut that reads, whose sine
+/// is then the turn itself.
+#[test]
+fn a_plane_turned_off_an_edge_within_the_band_cuts_along_it() {
+    let tol = Tol::witness();
+    let (whole, quarter) = (
+        turned(&egg(), Turn::Whole(4), tol),
+        turned(&egg(), Turn::Quarter, tol),
+    );
+    for by in [1e-15, 0.05 * Band::linear(tol).unwrap().zero()] {
+        for turn in [by, -by] {
+            let plane = (Point3::origin(), Vec3::new(-turn, 1.0, 0.0));
+            cut_by(&format!("whole, {turn:e}"), &whole, plane, [0.5; 2]);
+            cut_by(&format!("quarter, {turn:e}"), &quarter, plane, [0.25, 0.0]);
+        }
+    }
+}
+
+/// **A Boolean with a face through a pole refuses by name.** Red against the
+/// section handed on, whose sites the Boolean reads by their place.
+#[test]
+fn a_boolean_with_a_face_through_a_pole_refuses_by_name() {
+    let tol = Tol::witness();
+    let egg = turned(&egg(), Turn::Quarter, tol);
+    let tool = topo::test_support::brick::<f64>((0.0, 2.0), (-2.0, 0.0), (-2.0, 2.0), tol);
+    let tool = topo::finish(topo::Built::of(tool), tol).unwrap();
+    for refused in [
+        topo::union(&egg, &tool, tol).unwrap_err(),
+        topo::subtract(&egg, &tool, tol).unwrap_err(),
+    ] {
+        assert!(
+            format!("{refused:?}").contains("only a split reads the section from there yet"),
+            "{refused:?}"
+        );
+    }
+}
+
 /// **A spheroid stored as a net splits as the egg does.**
 #[test]
 fn a_spheroid_stored_as_a_net_splits_through_its_axis() {

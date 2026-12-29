@@ -35,10 +35,10 @@
 //! which changes no point of `q`, and read again ([`LADDER`]).
 
 use geom::{NurbsCurve3, NurbsSurface};
-use geom_core::k_stats::Magnitude;
+use geom_core::k_stats::{Magnitude, one_sided};
 use geom_core::ladder::{Answering, Rung, climb};
 use geom_core::spline::algebra::split_points;
-use geom_core::{Band, Decide, Lever, Margin, Point3, UnitVec3, Vec3, is_exact_zero};
+use geom_core::{Band, Decide, Lever, Margin, Point3, SizedPass, UnitVec3, Vec3, is_exact_zero};
 
 use crate::dihedral_side::{CreaseReading, SideRead};
 use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
@@ -85,10 +85,18 @@ pub(crate) fn at_corner<T: Decide>(
             ChartEnd::High => ends.1,
         };
         let off = (jet.point - pole).norm().max((own - end).abs() * speed);
-        match crate::dihedral::decide_magnitude_reported(SideRead::Regular, Margin::of(off), band) {
-            Ok((Magnitude::Zero, reading)) => Some((side, pole, reading)),
-            Ok((Magnitude::Positive, _)) | Err(_) => None,
+        let at_it = one_sided(
+            SideRead::Regular,
+            Margin::of(off),
+            band,
+            "a corner not shown to be at the side reads its own jet, which has no normal there",
+        );
+        if at_it.prunes(SizedPass::Zero).is_none() {
+            // Over a box, some corners may be at the side.
+            let _ = at_it.answers(SizedPass::Zero);
+            return None;
         }
+        (at_it.rests().ok()).map(|read| (side, pole, read.margin))
     });
     let (side, pole, reading) = at.next()?;
     if at.next().is_some() {
