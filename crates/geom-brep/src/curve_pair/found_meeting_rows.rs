@@ -688,10 +688,10 @@ fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
 /// **Beside the crossing's threshold the box's record parts from its
 /// member's**, pinned as it stands: the member answers by
 /// `EdgePairPose::FoundOne`, the box straddles the row and solves, and
-/// both read the one meeting with nothing undecided. A touch
-/// (`EdgePairPose::TouchZero`), two meetings' sides (`EdgePairPose::RootSide`)
-/// and a root past an end (`EdgePairPose::PastEnd`) part the records the same
-/// way, 22 boxes of 20,000 drawn, and no answer with them. An answering
+/// both read the one meeting with nothing undecided. Two meetings' sides
+/// (`EdgePairPose::RootSide`) and a root past an end (`EdgePairPose::PastEnd`)
+/// part the records the same way. A touch (`EdgePairPose::TouchZero`) that the box
+/// leaves open is undecided there. An answering
 /// reading that a box cannot take is
 /// `work/attempts/a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record.md`'s.
 #[test]

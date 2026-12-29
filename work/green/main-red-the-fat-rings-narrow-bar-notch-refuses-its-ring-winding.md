@@ -27,3 +27,10 @@ cost: M
   two ε.
 - **Found by** IMPORTGATE while placing PR 11639's reds. That PR's branch
   refuses in the same words.
+
+## 2026-12-29: the wide bar too, and at the least ε
+
+The landing census's run at `2a4ce41365e` reads the same refusal, word for word
+but for the band, in
+`the_fat_rings_wide_bar_differences_are_pinned_in_every_pose` of the same file,
+and in both tests at ε 1.37e-12 as at 1e-9. (EMBEDGATE)

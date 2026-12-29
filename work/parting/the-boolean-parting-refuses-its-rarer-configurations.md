@@ -56,10 +56,15 @@ rather than keep the rider form, where:
   `crates/topo/tests/three_solids_on_one_line.rs`
   (`a_contact_line_beside_a_face_holding_it_builds_in_every_op`, towards
   350°);
-- `NoNormal`: a wall has no normal at the edge's midpoint.
+- `NoNormal`: a wall that is no spline has no normal at the edge's
+  midpoint, or a spline wall is not read by its control points: the face is
+  no plane, or the edge is no side of the wall's chart;
+- `SideTurns`: a spline wall's control points beside the edge stand on both
+  sides of the face
+  (`work/sectarms/a-wall-that-keeps-to-one-side-refuses-by-its-control-points.md`).
 
 `Shared`, `Pocket` and `NoNormal` are
-reached by no test in the topo, sweep and editor-core suites at
+reached by no boolean in the topo, sweep and editor-core suites at
 default, 1e-6 or 1e-12. Each is a configuration the ratified sentence
 decides; each is a construction gap, with no lever. An arc refuses
 `Curved` (`a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs`).

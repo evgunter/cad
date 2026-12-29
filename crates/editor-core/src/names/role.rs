@@ -1717,7 +1717,10 @@ pub enum RoleSeg {
     /// edge running off the rim (on a ladder rim, a cap meridian). Both
     /// arguments are needed, for the reason [`RoleSeg::BandSlit`]
     /// states: two rims at the two ends of one meridian segment each
-    /// cross that segment's seam, once per band.
+    /// cross that segment's seam, once per band. One band can cross one
+    /// line twice, at the two ends of the stretch it takes, so the
+    /// crossing carries the line's sense, as every crossing of a line by
+    /// a face does (N2). Crossings that share all three tie (N4).
     BandCross {
         /// The source edge the trimline crossed.
         edge: NameRef,
@@ -1728,6 +1731,9 @@ pub enum RoleSeg {
         /// carried across a cut names its face by the run alone
         /// (`sweep::blend::BlendNaming::bands`).
         band: Vec<StableName>,
+        /// The line's sense against the stretch the band takes: a
+        /// trimline cuts it, so it crosses and never touches.
+        sense: Sense,
     },
     /// The surviving piece of a source edge the band's trimline cut —
     /// on a ladder rim a cap meridian, on a ruled band a cap rim edge.
@@ -1773,18 +1779,40 @@ pub enum RoleSeg {
     /// as twins of the boundary edges — a ring is a cycle of twins, not
     /// a role of its own.
     Inner(NameRef),
-    /// **The annular rim a designated chart became**, named for the
+    /// **The rim at the opened face's outer boundary**, named for the
     /// FIRST face designated on that chart — the face the chart's
     /// members merged onto, whose own name vanishes with the merge.
     /// `Rim(mouth)` is what a selector says for "the mouth's rim".
+    ///
+    /// **The rule for a rim's faces**, written here alone. A name says which
+    /// outline the face stands at, read from the far side of its walls: the
+    /// one whose walls end in it (`topo::RimPlace`).
+    ///
+    /// - The face at the outer boundary, where that is one face, is the
+    ///   `Rim`, whole or cut short by a wall that rises beside it.
+    /// - The face at a hole and not at the outer boundary, where the opened
+    ///   face has one hole and that is one face, is the [`Self::HoleRim`],
+    ///   whole or cut short.
+    /// - Any other is a [`Self::RimStrip`], by its edges.
+    /// - The end of a wall that rises from the opened face's edge is no part
+    ///   of that face, and is a [`Self::WallEnd`] by its edges, always.
+    ///
+    /// So an edit that leaves no face at an outline, or several, takes the
+    /// name away, and what stands at another outline never gets it. The
+    /// count of an outline's faces decides whether it has a name, and never
+    /// which outline's a name is.
+    /// A name goes where its outline does: where walls rise from all of the
+    /// outer boundary but one side, the `Rim` is the face at that side, and
+    /// an edit that opens another side in its place takes it there.
     Rim(NameRef),
-    /// **The promoted rim of a designated face's HOLE**: the annulus
-    /// between a hole's boundary and its cavity twin, one per hole, in
-    /// the kernel's pairing order.
+    /// **The rim at the opened face's one hole** ([`Self::Rim`] has the
+    /// rule). On a chart that wraps between two boundaries it is the band at
+    /// the second.
     HoleRim {
         /// The first designated face of the chart the hole is in.
         of: NameRef,
-        /// The hole's index in the kernel's pairing order.
+        /// Always zero, as there is one hole: the field is in the hash of
+        /// every stored name.
         hole: u32,
     },
 
@@ -1828,6 +1856,32 @@ pub enum RoleSeg {
     /// whose copy it continues, as the instance's own table holds its
     /// part's names bare; and a placement and a mirror write none.
     Copy(NameRef),
+
+    // ---- Shell (appended: a variant's index feeds a name's hash) ----
+    /// **Any other face of the rim** ([`Self::Rim`] has the rule), named for
+    /// the edges that bound it, a sorted set: an edge of the opened face by
+    /// its own name, and an edge of the hollow by its [`Self::Inner`].
+    RimStrip(Vec<StableName>),
+    /// **A vertex where the opened face's outline crosses the hollow's.**
+    RimCrossing {
+        /// The opened face's edge there.
+        edge: NameRef,
+        /// The source edge whose cavity twin crosses it. Where the inset made
+        /// one twin of several edges, their [`Self::Merged`] set, and where it
+        /// parted an edge's twin, that edge, whichever piece crosses.
+        hollow: NameRef,
+        /// Whether the opened face's outline, walked with the face on its
+        /// left, runs into the hollow's there: an arc can cross a line
+        /// twice.
+        enters: bool,
+    },
+    /// **The end of a wall that rises from the opened face's edge**, which
+    /// looks into the hollow: named as a [`Self::RimStrip`] is, for the
+    /// edges that bound it, whether the wall stands all the way round, a
+    /// pocket's, or along a part of the edge. On a void, whose hollow is round it,
+    /// the two change places: the rim is what the hollow covers past the
+    /// opened face, and this is what is left of the face itself.
+    WallEnd(Vec<StableName>),
 }
 
 /// **Where a member stands in its family** ([`RoleSeg::Member`]), or
@@ -1953,6 +2007,9 @@ pub(crate) fn read_edge(seg: &RoleSeg) -> Option<VarId> {
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
+        | RoleSeg::RimStrip(_)
+        | RoleSeg::RimCrossing { .. }
+        | RoleSeg::WallEnd(_)
         | RoleSeg::Copy(_) => None,
     }
 }
@@ -2288,6 +2345,9 @@ impl RoleSeg {
             | Self::Inner(..)
             | Self::Rim(..)
             | Self::HoleRim { .. }
+            | Self::RimStrip(..)
+            | Self::RimCrossing { .. }
+            | Self::WallEnd(_)
             | Self::Member { .. }
             | Self::HostFoot { .. }
             | Self::ConventionalVertex(..)
@@ -2815,9 +2875,10 @@ impl RoleSeg {
                 support: *support,
             },
             R::BandFoot(n) => R::BandFoot(rewrite_ref(n, w)?),
-            R::BandCross { edge, band } => R::BandCross {
+            R::BandCross { edge, band, sense } => R::BandCross {
                 edge: rewrite_ref(edge, w)?,
                 band: rewrite_set(band, w)?,
+                sense: rewrite_sense(sense, w)?,
             },
             R::BandCut(n) => R::BandCut(rewrite_ref(n, w)?),
             R::BandSlit { edge, band } => R::BandSlit {
@@ -2829,6 +2890,17 @@ impl RoleSeg {
             R::HoleRim { of, hole } => R::HoleRim {
                 of: rewrite_ref(of, w)?,
                 hole: *hole,
+            },
+            R::RimStrip(v) => R::RimStrip(rewrite_set(v, w)?),
+            R::WallEnd(v) => R::WallEnd(rewrite_set(v, w)?),
+            R::RimCrossing {
+                edge,
+                hollow,
+                enters,
+            } => R::RimCrossing {
+                edge: rewrite_ref(edge, w)?,
+                hollow: rewrite_ref(hollow, w)?,
+                enters: *enters,
             },
             R::Member { at, of } => R::Member {
                 at: {
@@ -3092,6 +3164,9 @@ impl RoleSeg {
             | R::HoleRim { .. }
             | R::Member { .. }
             | R::ConventionalVertex(_)
+            | R::RimStrip(_)
+            | R::RimCrossing { .. }
+            | R::WallEnd(_)
             | R::Copy(_) => Vec::new(),
         }
     }
@@ -3177,6 +3252,9 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::Rim(_)
             | $crate::names::RoleSeg::HoleRim { .. }
             | $crate::names::RoleSeg::Member { .. }
+            | $crate::names::RoleSeg::RimStrip(_)
+            | $crate::names::RoleSeg::RimCrossing { .. }
+            | $crate::names::RoleSeg::WallEnd(_)
             | $crate::names::RoleSeg::Copy(_)
     };
 }

@@ -2,10 +2,11 @@
 id: a-ball-with-a-small-round-hole-less-a-wedge-beside-the-axis-refuses-its-volume
 kind: issue
 title: A ball with a round hole, less a narrow wedge beside the axis, refuses: a face's share of the volume is undecided
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: borders/ring-through-a-wall
 ---
 
 

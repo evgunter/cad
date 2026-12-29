@@ -29,9 +29,17 @@ fn square(half: f64) -> ProfileLoop<f64> {
 
 /// The loft at degree 2 of `sections` standing at `zs`.
 fn loft(sections: impl IntoIterator<Item = ProfileLoop<f64>>, zs: &[f64]) -> Solid {
+    loft_of_degree(2, sections, zs)
+}
+
+fn loft_of_degree(
+    degree: usize,
+    sections: impl IntoIterator<Item = ProfileLoop<f64>>,
+    zs: &[f64],
+) -> Solid {
     let sections: Vec<Section> = sections.into_iter().map(|s| vec![s]).collect();
     let order = sweep::LoftMatch::InOrder;
-    let made = sweep::loft_body::<f64>(&sections, &stacked_at(zs), &order, 2, tol());
+    let made = sweep::loft_body::<f64>(&sections, &stacked_at(zs), &order, degree, tol());
     finished("the loft", made.unwrap().body.into_body(), tol())
 }
 
@@ -154,33 +162,25 @@ fn built(told: &str, answer: Result<topo::BooleanResult<f64>, BooleanError>) -> 
 /// Holds the four answers to finished bodies with closed meshes, each at the
 /// volume that sharing `shared` gives it.
 fn all_build(told: &str, a: &Solid, b: &Solid, shared: f64) {
-    let ((va, pa), (vb, pb)) = (volume(a), volume(b));
+    let (va, vb) = (volume(a).0, volume(b).0);
     let common = built(told, topo::boolean::intersect(a, b, tol()));
-    for (op, (got, pad), want) in [
-        ("the common part", common, shared),
-        (
-            "the union",
-            built(told, topo::boolean::union(a, b, tol())),
-            va + vb - shared,
-        ),
-        (
-            "the loft less it",
-            built(told, topo::boolean::subtract(a, b, tol())),
-            va - shared,
-        ),
-        (
-            "it less the loft",
-            built(told, topo::boolean::subtract(b, a, tol())),
-            vb - shared,
-        ),
-    ] {
-        let bar = pad + pa + pb + common.1 + 1e-8;
-        assert!(bar < 3e-4, "{told}, {op}: the bar is {bar:e}");
-        assert!(
-            (got - want).abs() <= bar,
-            "{told}, {op}: {got} for {want} ± {bar:e}"
-        );
-    }
+    holds(told, "the common part", (a, b), common, shared);
+    let union = built(told, topo::boolean::union(a, b, tol()));
+    holds(told, "the union", (a, b), union, va + vb - shared);
+    let less = built(told, topo::boolean::subtract(a, b, tol()));
+    holds(told, "the loft less it", (a, b), less, va - shared);
+    let less = built(told, topo::boolean::subtract(b, a, tol()));
+    holds(told, "it less the loft", (a, b), less, vb - shared);
+}
+
+/// Holds `op`'s volume to `want`, within the bars of the three bodies.
+fn holds(told: &str, op: &str, (a, b): (&Solid, &Solid), (got, pad): Span, want: f64) {
+    let bar = pad + volume(a).1 + volume(b).1 + 1e-8;
+    assert!(bar < 3e-4, "{told}, {op}: the bar is {bar:e}");
+    assert!(
+        (got - want).abs() <= bar,
+        "{told}, {op}: {got} for {want} ± {bar:e}"
+    );
 }
 
 /// Past the barrel's top, and past its bottom.
@@ -304,6 +304,99 @@ fn the_block_given_first_builds_the_same() {
     let (union, bar) = built("the union", topo::boolean::union(&block, &loft, tol()));
     let ((va, pa), (vb, pb)) = (volume(&loft), volume(&block));
     assert!((union - (va + vb - bitten(y, z))).abs() <= bar + pa + pb + 1e-8);
+}
+
+/// **A block that stands inside the loft, with part of the rim in its side
+/// from within, is united with it, cut from it as a pocket or a hole and
+/// kept in common with it.** The rim's piece lies in the block's side as a
+/// spline lies in a plane. All four answers build, and the union builds with
+/// the block given first.
+fn pocket(told: &str, loft: &Solid, block: &Solid, shared: f64) {
+    all_build(told, loft, block, shared);
+    let union = built(told, topo::boolean::union(block, loft, tol()));
+    let want = volume(loft).0 + volume(block).0 - shared;
+    holds(told, "the block first", (loft, block), union, want);
+}
+
+#[test]
+fn a_pocket_in_the_middle_of_the_rim() {
+    let block = block((0.0, 1.0), (-0.5, 0.5), (1.5, 3.0));
+    pocket("a pocket", &barrel(), &block, 0.5);
+}
+
+#[test]
+fn a_pocket_from_side_to_side() {
+    let block = block((-1.0, 1.0), (-0.5, 0.5), (1.5, 3.0));
+    pocket("a wide pocket", &barrel(), &block, 1.0);
+}
+
+#[test]
+fn a_pocket_past_the_barrels_middle() {
+    let block = block((0.0, 1.0), (-0.5, 0.5), (0.5, 3.0));
+    pocket("a deep pocket", &barrel(), &block, 1.5);
+}
+
+#[test]
+fn a_pocket_that_ends_at_the_rims_corner() {
+    let block = block((0.0, 1.0), (0.2, 1.0), (1.5, 3.0));
+    pocket("a pocket at a corner", &barrel(), &block, 0.4);
+}
+
+#[test]
+fn a_hole_through_both_caps() {
+    let block = block((0.0, 1.0), (-0.5, 0.5), (-1.0, 3.0));
+    pocket("a hole", &barrel(), &block, 2.0);
+}
+
+#[test]
+fn a_pocket_in_the_small_end_of_a_frustum() {
+    let frustum = loft_of_degree(1, [1.0, 1.5].map(square), &[0.0, 2.0]);
+    let block = block((0.0, 1.0), (-0.5, 0.5), (-1.0, 0.5));
+    pocket("a frustum", &frustum, &block, 0.5);
+}
+
+/// The wall leans in under the rim, so the block's side leaves the loft
+/// below it: at `z` the loft's half-width is `0.6 + 0.2 z`.
+#[test]
+fn a_notch_in_the_wide_end_of_a_frustum() {
+    let frustum = loft_of_degree(1, [0.6, 1.0].map(square), &[0.0, 2.0]);
+    let block = block((0.0, 1.0), (-0.5, 0.5), (1.5, 3.0));
+    pocket("a flared frustum", &frustum, &block, 0.475);
+}
+
+/// **A pocket whose side stands half a zero off the rim's plane is flush
+/// with it, and one from 0.99 zeros to five off it refuses by name**, on
+/// either side of the rim. At 0.99 zeros the loft's wall, which leans under
+/// the rim, or its corner is what the crossing reader leaves undecided.
+#[test]
+fn a_pocket_beside_the_rims_plane_is_flush_or_refuses() {
+    let loft = barrel();
+    let zero = geom_core::Band::linear(tol()).unwrap().zero();
+    let beside = |zeros: f64| block((0.0, 1.0 + zeros * zero), (-0.5, 0.5), (1.5, 3.0));
+    for zeros in [0.5, -0.5] {
+        // The loft is wider than the pocket below the rim, so they share the
+        // pocket's own width, up to the square of what it stands off.
+        let shared = 0.5 * (1.0 + zeros * zero);
+        all_build(&format!("{zeros} zeros off"), &loft, &beside(zeros), shared);
+    }
+    for zeros in [0.99, 1.5, 5.0, -0.99, -1.5, -5.0] {
+        let block = beside(zeros);
+        for answer in [
+            topo::boolean::union(&loft, &block, tol()),
+            topo::boolean::subtract(&loft, &block, tol()),
+        ] {
+            let refused = answer.err();
+            assert!(
+                matches!(
+                    refused,
+                    Some(
+                        BooleanError::Escalated(..) | BooleanError::SplineCrossingUnsettled { .. }
+                    )
+                ),
+                "{zeros} zeros off: {refused:?}"
+            );
+        }
+    }
 }
 
 /// **A block whose edge lies along the wall inside it still refuses**, at the
