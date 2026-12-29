@@ -51,6 +51,11 @@ step onward.
 
 The rest of `R` is off the face where a path that meets no boundary joins it to a
 point known to be off the face: from just past the vertex to `R`'s near side, and
-along that side. So `O` is asked to be off the near side, past the band, and the
-fold-back is not taken where that is not decided (`leaves_curve_as`, in the walk
-that reads which side `O` leaves to).
+along that side. So each piece of `O` in `R` is asked to rise from the near side
+or to be past the band off it, and the fold-back is not taken where that is not
+decided (`leaves_curve_as`, in the walk that reads which side `O` leaves to).
+
+That walk also has to read `O` at the vertex, and did not where `O` is stored from
+a hair outside `R`:
+`a-corners-other-edge-that-meets-the-cell-nowhere-is-read-as-leaving-onto-its-side`,
+fixed with this.

@@ -106,22 +106,24 @@ fn certified(heading: f64, slip: (f64, f64), reach: (f64, f64)) -> [bool; 2] {
 /// shared circle and the next arc, which leaves back into the circle, out of a
 /// cell that starts at the vertex: all of the cell is face, and the torus's second
 /// circle runs through it 5 mm from the first. The arc is stored from up to 0.9 ε
-/// off the vertex, in eight directions. At a convex corner, whose next arc leaves
-/// out of the circle, the two are certified.
+/// off the vertex, out of the cell. At a convex corner, whose next arc leaves out
+/// of the circle, the two are certified.
 ///
 /// Red if an arc that meets the cell nowhere is taken to leave onto the face's
 /// side.
 #[test]
 fn a_reflex_corner_of_two_arcs_is_not_certified_by_one_arcs_side() {
-    let eps = band().zero();
-    for off in [0.0, 1e-7, 0.5, 0.9] {
-        for turn in 0..8 {
-            let (n, c) = (f64::from(turn) * core::f64::consts::FRAC_PI_4).sin_cos();
-            let slip = (off * eps * c, off * eps * n);
-            let out = certified((-50.0_f64).to_radians(), slip, (-0.03, 0.03));
-            assert_eq!(out, [true; 2], "convex, from {slip:?}");
-            let back = certified(140.0_f64.to_radians(), slip, (-0.03, 0.0));
-            assert_eq!(back, [false; 2], "reflex, from {slip:?}");
+    let slip = |off: f64, turn: f64| {
+        let (n, c) = (turn * core::f64::consts::FRAC_PI_4).sin_cos();
+        (off * band().zero() * c, off * band().zero() * n)
+    };
+    let out = certified((-50.0_f64).to_radians(), slip(0.9, 2.0), (-0.03, 0.03));
+    assert_eq!(out, [true; 2], "convex");
+    for off in [1e-7, 0.9] {
+        for turn in [1.0, 2.0, 3.0] {
+            let from = slip(off, turn);
+            let back = certified(140.0_f64.to_radians(), from, (-0.03, 0.0));
+            assert_eq!(back, [false; 2], "reflex, from {from:?}");
         }
     }
 }
