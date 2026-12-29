@@ -258,13 +258,15 @@ accounting of the whole domain shows that none was missed.
   apex of a frustum's cone, is not read. *Today's means*: the region is
   the hull of where the covers of each of the pair's face pairs meet,
   padded by the band, and it is held as a cover. A cone reads it as a
-  window along its axis from its apex, and a pose levered over a ball
-  reads the cover's ball. *Not yet*: plane × cone is the one pair read
-  over its own region; every other pair is still read over one ball for
-  the whole operation
-  (`work/sectcone/the-other-region-arms-read-the-operations-region-not-the-pairs-own.md`),
-  and the cone pairs decide their apex where no face holds it
-  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`);
+  window along its axis from its apex, two cylinders read it by its
+  window along each axis, and a pose levered over a ball reads the
+  cover's ball. *Not yet*: two kinds are still read over one ball for
+  the whole operation: the cone pairs (a cone against a cylinder of
+  either kind or another cone), which decide their apex where no face
+  holds it
+  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`),
+  and a plane against a cylinder of either kind
+  (`work/sectcone/a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot.md`);
   inside the Boolean a held plane × cone pair is still read again at
   other reaches: the plane wall lane's chord, the vertex fan at a cone's
   apex and the pierce germ there, each through `chord_join` at the cone
@@ -383,6 +385,21 @@ the geometry does not say which turn it is on.
 - **At a pole or an apex** all angles are one point. The element there
   is the turn on the face's side, and an end that cannot be decided
   refuses.
+- **An edge that ends on a pole or an apex has its limit angle there.**
+  The angle near that end is read off the edge's distance from the axis
+  with the factor that vanishes at the end divided out, which gives the
+  same direction and is not zero there. The error bound pays for what the
+  division drops. *Today's means*: a circle or an ellipse that ends on a
+  sphere's pole, and a spline that ends on a sphere's pole or a cone's
+  apex, where the edge's producer has decided that it does
+  (`SingularEnds`). *Not yet*: a spline whose end there is not the end of
+  its own knots
+  (`work/sectcone/an-apex-end-inside-a-nets-domain-takes-no-reduced-radial.md`),
+  a spline of one knot span at `Interval`
+  (`work/sectarms/a-one-span-net-from-a-spheres-pole-certifies-at-f64-and-refuses-at-interval.md`),
+  and the volume of a face with a circle through its pole beside a spline
+  edge
+  (`work/sectarms/a-conic-through-a-spheres-pole-beside-a-spline-arc-has-no-azimuth-rate-in-the-volume.md`).
 - **The loop's coordinates are sums of those elements**, so nothing
   stored depends on which half-edge a loop starts from. A seam needs
   this: both of its halves are on one surface, with one image and two

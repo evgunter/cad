@@ -176,7 +176,7 @@ fn compare<T: Real>(
                         v_off: T::zero(),
                         v_sign: T::one(),
                         pole: None,
-                        apex: Default::default(),
+                        ends: Default::default(),
                     };
                     let new = image.raw(p, 0);
                     let old = old_raw(&chart, m, n, p);
