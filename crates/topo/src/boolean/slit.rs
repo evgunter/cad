@@ -4638,7 +4638,7 @@ struct Resting {
 }
 
 /// An edge's certified carrier and its span.
-fn span_of<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<(geom::Curve3<T>, (T, T))> {
+pub(super) fn span_of<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<(geom::Curve3<T>, (T, T))> {
     let curve = body.edge(e).and_then(crate::live::EdgeView::certified)?;
     Some((curve.carrier().clone(), curve.params()))
 }
@@ -4650,7 +4650,7 @@ fn span_of<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<(geom::Curve3<T>, (T
 ///
 /// `outside` as above; [`BooleanError::Escalated`] where the reading is
 /// in band.
-fn on_span<T: geom::StoresFoot>(
+pub(super) fn on_span<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     point: Point3<T>,
     band: Band,
@@ -4723,7 +4723,7 @@ fn parting_order<T: Decide>(
 /// [`divide`]'s refusal of a meeting of an edge with an edge of a
 /// face's loops: `unread` where the reader's walk or root finder does
 /// not settle it.
-fn meet_refused(fault: MeetFault, unread: BooleanError) -> BooleanError {
+pub(super) fn meet_refused(fault: MeetFault, unread: BooleanError) -> BooleanError {
     match fault.kind() {
         MeetKind::Fault { .. } => BooleanError::ClassificationInvariant {
             what: "the meeting reader contradicted itself on two edges' carriers",
@@ -4740,7 +4740,7 @@ fn run_past_desync() -> BooleanError {
 }
 
 /// A joint the parting made that no longer resolves.
-fn joint_desync(what: &'static str) -> BooleanError {
+pub(super) fn joint_desync(what: &'static str) -> BooleanError {
     BooleanError::JoinDesync { what }
 }
 
@@ -4910,7 +4910,11 @@ fn on_face_loops<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> bool
 
 /// The half-edges of `face`'s loops leaving `v`: one per pass of a loop
 /// through it.
-fn loop_leaving<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> Vec<HalfEdgeKey> {
+pub(super) fn loop_leaving<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    v: VertexKey,
+) -> Vec<HalfEdgeKey> {
     body.proven_face(face)
         .edges()
         .into_iter()
@@ -4939,7 +4943,7 @@ fn loop_leaving<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> Vec<H
 /// ([`BooleanDecision::RiderPass`]) where a sign is in band;
 /// [`BooleanError::JoinDesync`] where a half-edge does not resolve; the
 /// normal's reading otherwise ([`normal_read`]).
-fn pass_into<T: Decide>(
+pub(super) fn pass_into<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     x: VertexKey,
