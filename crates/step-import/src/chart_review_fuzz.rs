@@ -74,7 +74,7 @@ fn review_fuzz_roundtrip() {
             let us = [s.unit() * 2.0 * pi - pi, pi - 1e-9, -pi + 1e-9];
             let vs = match k {
                 1 => [s.unit() * 4.0 - 2.0, 1e-9, -1e-9],
-                2 => [0.1 + s.unit() * 2.0, 1e-6, 3.0], // cone: v>0 (import never sees mirror nappe from eval side; also test v<0)
+                2 => [0.1 + s.unit() * 2.0, 1e-6, 3.0], // cone: v>0, its own half
                 3 => [
                     s.unit() * 3.0 - 1.5,
                     core::f64::consts::FRAC_PI_2 - 1e-7,
@@ -110,23 +110,22 @@ fn review_fuzz_roundtrip() {
         }
     }
     println!("review_fuzz worst rel err: {worst:e}");
-    // Cone mirror nappe: eval at v<0 must round-trip too.
+    // A cone ends at its apex: past it, `eval` leaves the cone, and there is
+    // no preimage.
     let (axis, u_ref) = frame(&mut s);
     let cone = Surface::Cone(geom::Cone::at_apex(
         geom::Frame::new(Point3::new(0.3, -0.2, 0.9), axis, u_ref),
         geom::ConeSlope::fixture_half_angle(0.6),
     ));
-    let nappe = fuzz::scaled(25);
-    for i in 0..nappe {
-        let u = ((i as f64) / (nappe as f64)) * 2.0 * pi - pi;
+    let count = fuzz::scaled(25);
+    for i in 0..count {
+        let u = ((i as f64) / (count as f64)) * 2.0 * pi - pi;
         let v = -(0.01 + s.unit() * 2.0);
         let p = cone.eval(u, v);
-        let uv = uv_of(&cone, p, file_band(1e-9, Tol::witness())).expect("mirror nappe preimage");
-        let back = cone.eval(uv.x, uv.y);
+        let read = uv_of(&cone, p, file_band(1e-9, Tol::witness()));
         assert!(
-            (back - p).norm() <= 1e-9,
-            "nappe u={u} v={v}: {:?} — {}",
-            (back - p).norm(),
+            read.is_none(),
+            "behind the apex u={u} v={v}: {read:?} — {}",
             fuzz::replay()
         );
     }

@@ -750,7 +750,8 @@ mod tests {
     }
 
     /// The closed-form inverse is the inverse: `eval ∘ uv_of = id` on
-    /// every analytic kind the subset carries.
+    /// every analytic kind the subset carries. A cone's slant past its apex is
+    /// no point of it, and has no inverse.
     #[test]
     fn the_chart_inverse_inverts_the_kernels_own_eval() {
         let surfaces = [
@@ -791,7 +792,12 @@ mod tests {
         for s in &surfaces {
             for &(u, v) in &[(0.3, 0.7), (-1.1, 0.2), (2.5, -0.4)] {
                 let p = s.eval(u, v);
-                let uv = uv_of(s, p, file_band(1e-9, Tol::witness())).expect("a chart preimage");
+                let read = uv_of(s, p, file_band(1e-9, Tol::witness()));
+                if matches!(s, Surface::Cone(_)) && v < 0.0 {
+                    assert!(read.is_none(), "behind the apex at ({u}, {v}): {read:?}");
+                    continue;
+                }
+                let uv = read.expect("a chart preimage");
                 let back = s.eval(uv.x, uv.y);
                 assert!(
                     (back - p).norm() < 1e-12,

@@ -386,17 +386,16 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
     run_battery(&req, band()).expect("the coaxial mouth passes the battery");
 
     // Plant the tilt on the cone wall, apex and slope verbatim.
-    let (cone_face, apex, slope) = source
+    let (cone_face, wall) = source
         .faces()
         .find_map(|(k, _)| match *source.face_surface(k).ok()? {
-            Surface::Cone(cone) => {
-                let apex = cone.apex();
-                Some((k, apex, cone.slope()))
-            }
+            Surface::Cone(cone) => Some((k, cone)),
             _ => None,
         })
         .expect("the bud carries one cone wall");
-    let tilt = 0.05f64;
+    let (apex, slope) = (wall.apex(), wall.slope());
+    // The bud revolves about `y`; the tilted cone opens the wall's way.
+    let (tilt, up) = (0.05f64, wall.axis().y.signum());
     // Lifts RechartStrandsDescriptions: the planted off-axis pair is the row; no door mints one.
     source
         .set_face_surface_unvouched_for_tests(
@@ -405,7 +404,7 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
                 surface: Surface::Cone(geom::Cone::at_apex(
                     geom::Frame::new(
                         apex,
-                        Vec3::new(tilt.sin(), tilt.cos(), 0.0),
+                        Vec3::new(tilt.sin(), tilt.cos(), 0.0) * up,
                         Vec3::new(tilt.cos(), -tilt.sin(), 0.0),
                     ),
                     slope,
