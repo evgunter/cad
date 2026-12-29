@@ -18,7 +18,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::crossed_run::{BIG, Cross, REACH, Run, crossing, rod_of_arcs, tee_volume};
-use sweep::test_support::slanted_hole::{drilled_at_a_slant, drilled_at_a_slant_volume};
+use sweep::test_support::slanted_hole::SlantedHole;
 use sweep::test_support::{ball_poled_z, finished, prism_at, revolved_about_y};
 use topo::{AtRestBody, Body, BooleanResult, FaceKey};
 
@@ -1049,18 +1049,15 @@ fn a_seam_that_grazes_the_hole_refuses_with_a_way_out() {
     assert!(shell(graze, 0.0009).is_ok(), "another thickness");
 }
 
-/// [`drilled_at_a_slant`] with its seams at `spins` shelled by `t`, against the
-/// wall's closed volume.
-fn a_slanted_hole_shells(degrees: f64, hole: f64, spins: (f64, f64), t: f64) {
+/// `drilled` shelled by `t`, against the wall's closed volume.
+fn a_slanted_hole_shells(drilled: SlantedHole, t: f64) {
     let tol = Tol::witness();
-    let label = format!("{degrees}°, a hole of {hole}, by {t}");
-    let of = |inset| drilled_at_a_slant_volume(degrees, hole, inset);
-    let want = of(0.0) - of(t);
+    let want = drilled.volume(0.0) - drilled.volume(t);
     let rel = 1e-9 + 6e-3 * tol.eps() / want;
+    let label = format!("{drilled:?}, by {t}");
     // At a slant a corner runs along its wall by more the shallower it is.
-    let lean = 5.0 / degrees.to_radians().sin();
-    let body = drilled_at_a_slant(degrees, hole, spins, tol);
-    shells_as_said(&label, &body, (t, lean), &[], (want, rel));
+    let lean = 5.0 / drilled.degrees.to_radians().sin();
+    shells_as_said(&label, &drilled.body(tol), (t, lean), &[], (want, rel));
 }
 
 /// **A hole at a shallow slant shells**: its loop on the run is long and
@@ -1068,7 +1065,7 @@ fn a_slanted_hole_shells(degrees: f64, hole: f64, spins: (f64, f64), t: f64) {
 /// section is first read over, which is sized at the edge's middle.
 #[test]
 fn a_hole_whose_tips_outrun_the_edges_middle_shells() {
-    a_slanted_hole_shells(25.0, 0.003, (0.0, 0.0), 0.0005);
+    a_slanted_hole_shells(SlantedHole::crossing(25.0, 0.003, (0.0, 0.0)), 0.0005);
 }
 
 /// **A corner past the middle of the widened hole keeps its own side**: the
@@ -1076,7 +1073,7 @@ fn a_hole_whose_tips_outrun_the_edges_middle_shells() {
 /// the hole of 1.5 mm stands nearer the other crossing.
 #[test]
 fn a_corner_nearer_the_holes_far_side_keeps_its_own() {
-    a_slanted_hole_shells(45.0, 0.0015, (0.0, 0.0), 0.0025);
+    a_slanted_hole_shells(SlantedHole::crossing(45.0, 0.0015, (0.0, 0.0)), 0.0025);
 }
 
 /// **A loop's corner that slides past its old end's side of the loop is
@@ -1084,16 +1081,118 @@ fn a_corner_nearer_the_holes_far_side_keeps_its_own() {
 /// two sides, and its foot is on either.
 #[test]
 fn a_thin_hole_widened_at_a_slant_shells() {
-    a_slanted_hole_shells(25.0, 0.0015, (0.0, 0.0), 0.0025);
+    a_slanted_hole_shells(SlantedHole::crossing(25.0, 0.0015, (0.0, 0.0)), 0.0025);
+}
+
+/// **A loop's arc whose tip leaves its reading is read over a wider one.**
+/// The hole's two corners stand inside the ball that the section is first
+/// read over, and the loop's long tip between them outside it.
+#[test]
+fn a_loop_whose_tip_stands_past_its_corners_shells() {
+    let drilled = SlantedHole::crossing(18.0, 0.0015, (2.002, 1.015));
+    a_slanted_hole_shells(drilled, 0.0025);
+}
+
+/// **A loop's arcs are told by the order of its corners**, with three seams
+/// on each wall: where the walls face along the moved loop does not tell
+/// which of its arcs an old one became.
+#[test]
+fn a_loop_of_many_corners_is_told_by_their_order() {
+    let drilled = SlantedHole {
+        degrees: 38.2,
+        hole: 0.001,
+        off: -0.001,
+        seams: (3, 3),
+        spins: (PI + 0.67, PI + 0.009),
+    };
+    a_slanted_hole_shells(drilled, 0.0025);
+}
+
+/// **An arc at a loop's tip keeps its loop**: its nearest place on the
+/// moved loop is on the flank, which runs across it, and on the loop at the
+/// rod's far side there is one that runs with it.
+#[test]
+fn an_arc_at_a_loops_tip_keeps_its_loop() {
+    let drilled = SlantedHole::crossing(48.65, 0.002, (-1.05, -3.07));
+    a_slanted_hole_shells(drilled, 0.0025);
+}
+
+/// **An edge that leaves its ball, and whose second ball cuts its loop open,
+/// refuses for the first**, and builds no body off its ball. *Not yet*: the
+/// shell exists, and the refusal says "There is no way through yet"
+/// (`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
+#[test]
+fn a_loop_that_its_second_ball_cuts_open_refuses() {
+    let drilled = SlantedHole {
+        degrees: 16.936,
+        hole: 0.002_352_3,
+        off: 0.0,
+        seams: (1, 2),
+        spins: (4.4729, 0.3251),
+    };
+    let inset = 0.000_158_8;
+    assert!(
+        drilled.corners_keep_their_order(inset),
+        "the pose has a shell"
+    );
+    let tol = Tol::witness();
+    let one = geom_core::WorkAllowance::ONE;
+    let error = match topo::shell(&drilled.body(tol), inset, tol, one).map(|_| ()) {
+        Err(topo::ShellError::Face { error, .. }) => *error,
+        got => panic!("a face of it refuses: {got:?}"),
+    };
+    assert!(
+        matches!(
+            error,
+            topo::ReplaceFaceError::MovedEdgeOffRegion {
+                cause: topo::MovedEdgeCause::OffItsReading,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}
+
+/// **A loop that its second ball cuts open shells where a cut that ends on it
+/// can come off.** Its corners keep their order, so nothing has slid: the move
+/// refuses for the ball alone, and goes through with the cut off.
+#[test]
+fn a_loop_that_its_ball_cuts_open_shells_with_a_cut_off() {
+    let drilled = SlantedHole {
+        degrees: 13.247,
+        hole: 0.002_905_4,
+        off: 0.006_585_4,
+        seams: (2, 1),
+        spins: (2.8301, 0.7654),
+    };
+    let inset = 0.000_196_1;
+    assert!(
+        drilled.corners_keep_their_order(inset),
+        "no corner passes another"
+    );
+    let tol = Tol::witness();
+    let want = drilled.volume(0.0) - drilled.volume(inset);
+    let rel = 1e-9 + 6e-3 * tol.eps() / want;
+    // The hole's side stands 0.5 mm under the rod's top, where a wall that
+    // moves by 0.2 mm carries the loop's tip by 7 mm.
+    let body = drilled.body(tol);
+    shells_as_said("13.247°", &body, (inset, 40.0), &[], (want, rel));
 }
 
 /// **Two seams that pass each other on a slanted loop shell.** The hole's
 /// seam at 0.6 rad meets the loop at `y = 1.5·sin 0.6 = 0.85` mm and the
 /// run's at `10·sin 0.1 = 1.00`; on the walls moved by 0.5 mm they are at
-/// 1.13 and 0.95.
+/// 1.13 and 0.95, and by 2.5 mm at 2.26 and 0.75.
 #[test]
 fn two_seams_that_pass_on_a_slanted_loop_shell() {
-    a_slanted_hole_shells(25.0, 0.0015, (0.6, 0.1), 0.0005);
+    for (degrees, inset) in [(25.0, 0.0005), (60.0, 0.0025)] {
+        let drilled = SlantedHole::crossing(degrees, 0.0015, (0.6, 0.1));
+        assert!(
+            !drilled.corners_keep_their_order(inset),
+            "{degrees}° by {inset}: two pass"
+        );
+        a_slanted_hole_shells(drilled, inset);
+    }
 }
 
 /// **A seam that leaves the loop runs whole on the cavity.** The run's seam
