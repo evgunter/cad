@@ -247,74 +247,92 @@ fn an_island_with_a_corner_on_the_pole_stays() {
     let turn = core::f64::consts::PI;
     let (sin, cos) = (turn / 3.0).sin_cos();
     let corner = Vec3::new(0.75f64.sqrt(), 0.0, 0.5);
-    for (axis, seam, stays) in [
+    let poled = [
         (Vec3::unit_z(), -Vec3::unit_y(), true),
         (corner, Vec3::unit_y(), false),
-    ] {
+    ];
+    // The triangle is drawn both ways round, so that the pole is at either
+    // end of the edge that goes last.
+    for ((axis, seam, stays), from_the_pole) in poled
+        .into_iter()
+        .flat_map(|one| [(one, false), (one, true)])
+    {
         let (mut body, [he0, _]) = dome(axis, seam);
-        let circle = |centre, normal, radius, from| {
-            geom::Curve3::circle(centre, normal, geom_core::Size::fixture(radius), from)
+        // The fixture cuts its rim in two, and tier 3 would have it whole.
+        let rim: Vec<_> = body.vertices().map(|(k, _)| k).collect();
+        let found = |body: &Body<f64>| {
+            let mut all = topo::test_support::validate_completed(body, tol)
+                .err()
+                .unwrap_or_default();
+            all.retain(|one| {
+                !matches!(one, ValidationError::JoinableVertexAtRest { vertex } if rim.contains(vertex))
+            });
+            all
         };
-        let round = circle(
-            Point3::new(0.0, 0.0, sin),
-            Vec3::unit_z(),
-            cos,
-            Vec3::unit_x(),
-        );
-        let across = circle(Point3::origin(), Vec3::unit_x(), 1.0, Vec3::unit_y());
-        let mut strut = |at, to, curve, from, until| {
-            let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
-                geom_brep::StatedCurve::new(curve),
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let great = |normal, from| {
+            geom::Curve3::circle(
+                Point3::origin(),
+                normal,
+                geom_core::Size::fixture(1.0),
                 from,
-                until,
-            );
-            let site = MevSite::Fan { he1: at, he2: at };
-            body.mev(site, to, spec.unwrap(), tol).unwrap()
+            )
         };
-        // Up to the parallel, along it, and up to the pole.
-        let bridge = strut(
-            he0,
-            Point3::new(cos, 0.0, sin),
-            upright(),
-            turn / 6.0,
-            turn / 3.0,
-        );
-        let base = strut(
-            bridge.he_minus,
-            Point3::new(0.0, cos, sin),
-            round,
-            0.0,
-            turn / 2.0,
-        );
-        let up = strut(
-            base.he_minus,
-            Point3::new(0.0, 0.0, 1.0),
-            across,
-            turn / 3.0,
-            turn / 2.0,
-        );
+        let parallel = |normal, from| {
+            let centre = Point3::new(0.0, 0.0, sin);
+            geom::Curve3::circle(centre, normal, geom_core::Size::fixture(cos), from)
+        };
+        let spec = |curve, from, until| {
+            let curve = geom_brep::StatedCurve::new(curve);
+            geom_brep::EdgeCurveSpec::arc_of_circle(curve, from, until).unwrap()
+        };
+        let near = Point3::new(cos, 0.0, sin);
+        let far = Point3::new(0.0, cos, sin);
+        let pole = Point3::new(0.0, 0.0, 1.0);
+        let mut strut = |at, to, spec| {
+            let site = MevSite::Fan { he1: at, he2: at };
+            body.mev(site, to, spec, tol).unwrap()
+        };
+        let (bridge, at_near, at_pole);
+        if from_the_pole {
+            bridge = strut(he0, pole, spec(upright(), turn / 6.0, turn / 2.0));
+            let down = spec(great(-x, z), 0.0, turn / 6.0);
+            let first = strut(bridge.he_minus, far, down);
+            let back = spec(parallel(-z, y), 0.0, turn / 2.0);
+            let second = strut(first.he_minus, near, back);
+            (at_near, at_pole) = (second.he_minus, bridge.he_minus);
+        } else {
+            bridge = strut(he0, near, spec(upright(), turn / 6.0, turn / 3.0));
+            let across = spec(parallel(z, x), 0.0, turn / 2.0);
+            let first = strut(bridge.he_minus, far, across);
+            let up = spec(great(x, y), turn / 3.0, turn / 2.0);
+            let second = strut(first.he_minus, pole, up);
+            (at_near, at_pole) = (first.he_plus, second.he_minus);
+        }
         body.mef(
             MefSite::Chords {
-                he1: base.he_plus,
-                he2: up.he_minus,
+                he1: at_near,
+                he2: at_pole,
             },
-            geom_brep::EdgeCurveSpec::arc_of_circle(
-                geom_brep::StatedCurve::new(upright()),
-                turn / 3.0,
-                turn / 2.0,
-            )
-            .unwrap(),
+            spec(upright(), turn / 3.0, turn / 2.0),
             FaceSurface::Inherit,
             tol,
         )
         .unwrap();
         body.kemr(bridge.he_plus, bridge.he_minus).unwrap();
         let mut body = described(body);
-        assert_eq!(
-            topo::validate_geometric(&body, tol),
-            Ok(()),
-            "a finished body"
-        );
+        let before = found(&body);
+        if stays {
+            assert_eq!(before, [], "a finished body");
+        } else {
+            assert!(
+                !before.is_empty()
+                    && before
+                        .iter()
+                        .all(|one| matches!(one, ValidationError::MergeableFacesAtRest { .. })),
+                "finished, but for the island: {before:?}"
+            );
+        }
         let was = |b: &Body<f64>| (b.faces().count(), b.edges().count(), b.vertices().count());
         assert_eq!(was(&body), (3, 5, 5), "the cap, the island and the disc");
         let outcome = body.merge_coplanar_faces(tol).expect("a curved run skips");
@@ -327,15 +345,15 @@ fn an_island_with_a_corner_on_the_pole_stays() {
                     ),
                 "{outcome:?}"
             );
-            assert_eq!(was(&body), (3, 5, 5), "the island stays");
+            assert_eq!(
+                was(&body),
+                (3, 4, 4),
+                "the island stays, the rim is one edge"
+            );
         } else {
             assert!(outcome.skipped.is_empty(), "{outcome:?}");
-            assert_eq!(was(&body), (2, 2, 2), "the cap and the disc");
-            assert_eq!(
-                topo::validate_geometric(&body, tol),
-                Ok(()),
-                "finished still"
-            );
+            assert_eq!(was(&body), (2, 1, 1), "the cap, the disc and their rim");
         }
+        assert_eq!(found(&body), [], "what the merge leaves is finished");
     }
 }
