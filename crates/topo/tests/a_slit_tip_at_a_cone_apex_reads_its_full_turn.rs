@@ -671,7 +671,7 @@ fn a_boolean_through_the_apex_at_the_slits_tip_builds() {
 /// is certified at every one of these.
 #[test]
 fn a_slit_tip_past_the_apex_is_on_the_wall_only_within_eps() {
-    use geom_brep::{CertCheck, RefusedArm};
+    use geom_brep::{CertCheck, recourse::RefusedArm};
     let eps = geom_core::Band::linear(tol()).unwrap().zero();
     for past in [0.5, 0.9] {
         let body = notched_cone_tipped(past * eps)
