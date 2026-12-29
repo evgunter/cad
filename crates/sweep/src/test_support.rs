@@ -1956,6 +1956,9 @@ pub use rims::{
 /// rows check their volumes against, from the `sweep` and `mesh` suites.
 pub mod lens;
 
+/// A joint of two rods cut flat, the moves of its flat and its volume, for
+/// the offset's rows here and on a body read back from STEP.
+pub mod rod_joint;
 /// The upright twin of a leaned extrusion and of the planes that cut it:
 /// the oracle of a cut's volume, for the suites that cut a leaned body.
 pub mod shear;
