@@ -65,7 +65,7 @@ fn document(t: f64, (arcs, phase): (u32, f64), hole: f64) -> (ProfileDoc, [Recip
         from: rod.into(),
         tool: bit.into(),
     });
-    let shell = r.insert(Node::shell(Operand::output(cut, 0), len(t), Vec::new()));
+    let shell = r.insert(Node::shell(Operand::output(cut, 0), len(t), None));
     let ends = [CapEnd::Start, CapEnd::End].map(|end| {
         let cap = minted(EntityKind::Face, rod, RoleSeg::Cap(end));
         minted(EntityKind::Face, shell, RoleSeg::Inner(cap.into()))
@@ -277,7 +277,7 @@ fn a_seam_that_ends_on_a_joint_of_two_lengths_has_a_corner_named_for_both() {
     let tee = r.insert(Node::Union {
         members: Bodies::spelled(vec![run.into(), branch.into()]),
     });
-    let shell = r.insert(Node::shell(Operand::output(tee, 0), len(t), Vec::new()));
+    let shell = r.insert(Node::shell(Operand::output(tee, 0), len(t), None));
     let ev = eval::<f64>(&r.doc);
     let undecided = |kind: &NodeErrorKind| match kind {
         NodeErrorKind::Boolean { error, .. } => {
@@ -380,7 +380,7 @@ fn a_keyed_shafts_cavity_names_the_seam_that_its_keyway_cuts() {
         from: rod.into(),
         tool: bit.into(),
     });
-    let shell = r.insert(Node::shell(Operand::output(cut, 0), len(0.001), Vec::new()));
+    let shell = r.insert(Node::shell(Operand::output(cut, 0), len(0.001), None));
     let ev = eval::<f64>(&r.doc);
     let bad = failures(&ev);
     assert!(bad.is_empty(), "the shelled shaft:\n{}", bad.join("\n"));

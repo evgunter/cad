@@ -73,6 +73,10 @@ fn stations(body: &Body<f64>, edge: EdgeKey) -> Option<Vec<(Point3<f64>, geom_co
 /// corner said to start or end a cut does; no two cells are said to be one; and
 /// a cut whose old edge had a sketch record has one, which runs its curve.
 ///
+/// *It does not see* two edges of one rim, on either side of a cut and both
+/// within `reach`, each said to be the other: they lie between the same two
+/// walls, and their faces are parts of one.
+///
 /// # Errors
 ///
 /// The first origin that is not so, in words.

@@ -48,7 +48,7 @@ use crate::euler_ring::MekrSite;
 use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::moved_cells::{MovedCells, NewCorner, Trace};
-use crate::replace_face::{MayTurnOn, ReplaceFaceError};
+use crate::replace_face::{MayTurnOn, PassCause, ReplaceFaceError};
 use crate::validate::WedgeSide;
 use crate::wedge_reach::edge_faces;
 
@@ -257,17 +257,22 @@ impl<T: Decide> CutLine<T> {
     /// # Errors
     ///
     /// [`ReplaceFaceError::Escalated`] where the band does not tell whether
-    /// two cuts are on one line, or which comes first.
+    /// two cuts are on one line, or which comes first, and what `carried`
+    /// refused.
     pub(crate) fn through(
         body: &Body<T>,
         edge: EdgeKey,
-        carried: impl Fn(SurfaceKey, &Line<T>, Point3<T>) -> Option<Vec3<T>>,
+        carried: impl Fn(
+            SurfaceKey,
+            &Line<T>,
+            Point3<T>,
+        ) -> Result<Option<Vec3<T>>, ReplaceFaceError<T>>,
         band: Band,
     ) -> Result<Option<Self>, ReplaceFaceError<T>> {
         let Some((chart, line, first)) = piece(body, edge) else {
             return Ok(None);
         };
-        let Some(delta) = carried(chart, &line, on(&line, first.span.0)) else {
+        let Some(delta) = carried(chart, &line, on(&line, first.span.0))? else {
             return Ok(None);
         };
         let mut pieces = vec![first];
@@ -355,31 +360,27 @@ fn along<T: Decide>(
 }
 
 /// **The cut that a move's refusal is about**, on the `body` it refused:
-/// one that runs into another edge of its face; one that ends at a corner with
-/// no one place on the moved walls; or one that ends at a corner of an edge that
-/// is not found between its corners there, as where they pass each other.
-/// `None` for a refusal that turning a wall would not change, a face with no
-/// width left among them.
+/// one that runs into another edge of its face; one that is off its wall; one
+/// that ends at a corner with no one place on the moved walls; or one that ends
+/// at a corner of an edge that is not found between its corners there, as where
+/// they pass each other. `None` for a refusal that turning a wall would not
+/// change, and for one about corners that no cut ends at.
 pub(crate) fn refused_on<T: Decide>(
     body: &Body<T>,
     refusal: &ReplaceFaceError<T>,
 ) -> Option<EdgeKey> {
     if let MayTurnOn::Edges(edges) = refusal.may_turn_on() {
         let own = edges.into_iter().find(|&e| is_cut(body, e));
-        if own.is_none() && crate::replace_face::mutant("fix-ends") {
-            for e in edges {
+        if own.is_none() && crate::replace_face::mutant("ends") {
+            return edges.into_iter().find_map(|e| {
                 let (a, b) = crate::query::edge_ends(body, e);
-                for v in [a, b] {
-                    let cut = body
-                        .vertex_orbit_linked(v)
-                        .into_iter()
+                [a, b].into_iter().find_map(|v| {
+                    let around = body.vertex_orbit_linked(v).into_iter();
+                    around
                         .map(|he| edge_of(body, he))
-                        .find(|&e| is_cut(body, e));
-                    if cut.is_some() {
-                        return cut;
-                    }
-                }
-            }
+                        .find(|&e| is_cut(body, e))
+                })
+            });
         }
         return own;
     }
@@ -598,8 +599,15 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         body: &Body<T>,
         refusal: &ReplaceFaceError<T>,
     ) -> Option<(ReplaceFaceError<T>, VertexKey)> {
-        let mut corners = corners_named(body, refusal).into_iter();
-        let left = corners.find(|&v| self.is_left(body, v))?;
+        let corners = match refusal.may_turn_on() {
+            // The arcs at such a corner may be the two edges that meet.
+            MayTurnOn::Edges(edges) if !crate::replace_face::mutant("as-main") => {
+                let ends = edges.map(|e| crate::query::edge_ends(body, e));
+                ends.into_iter().flat_map(|(a, b)| [a, b]).collect()
+            }
+            _ => corners_named(body, refusal),
+        };
+        let left = corners.into_iter().find(|&v| self.is_left(body, v))?;
         let refusal = refused(self.beside(left), CutTrouble::ArcsUnjoined);
         Some((refusal, left))
     }
@@ -1131,7 +1139,12 @@ impl<T: geom_core::Real> From<ReplaceFaceError<T>> for NotMoved<T> {
 pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     door: (&'static str, &[FaceKey]),
-    carried: impl Fn(&Body<T>, SurfaceKey, &Line<T>, Point3<T>) -> Option<Vec3<T>>,
+    carried: impl Fn(
+        &Body<T>,
+        SurfaceKey,
+        &Line<T>,
+        Point3<T>,
+    ) -> Result<Option<Vec3<T>>, ReplaceFaceError<T>>,
     mut try_move: impl FnMut(
         &mut Body<T>,
         Option<&TakenOff<T>>,
@@ -1144,7 +1157,7 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
         Ok(joins) => return Ok((joins, MovedCells::default())),
         Err(refusal) => refusal,
     };
-    if crate::replace_face::mutant("as-main") {
+    if door.0 == "offset_charts_together" && crate::replace_face::mutant("as-main") {
         return Err(first);
     }
     let mut cut = refused_on(body, &first);
@@ -1152,6 +1165,13 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
         eprintln!("   DBG first {first:?} cut {cut:?}");
     }
     // What a move with no further cut to take off refused.
+    let used_up = matches!(
+        first,
+        ReplaceFaceError::MovedCornersPass {
+            cause: PassCause::UsedUp(_),
+            ..
+        }
+    );
     let mut last = first.clone();
     let mut lines: Vec<CutLine<T>> = Vec::new();
     // The lines that left a corner behind, laid as they were for another.
@@ -1172,24 +1192,20 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
             None => None,
         };
         let Some(line) = line else {
-            if std::env::var("DBG").is_ok() {
-                eprintln!("   DBG no new line");
-            }
-            return Err(unjoined.unwrap_or(last));
+            // The first refusal blames a cut, and the solid refuses with that
+            // cut off, so turning the wall would not help: the last one says
+            // what of the solid stands in the way. A face with no width left
+            // is named all the same, since a thinner wall is the way through
+            // whether or not a cut made it narrow.
+            let narrow = crate::replace_face::mutant("as-main")
+                || crate::replace_face::mutant("usedup-last");
+            let stands = if used_up && !narrow { first } else { last };
+            return Err(unjoined.unwrap_or(stands));
         };
         lines.push(line);
         match move_without(body, door, lines.clone(), &mut try_move, (band, tol), join) {
             Ok(moved) => return Ok(moved),
             Err(NotMoved::Move(refused)) => {
-                if std::env::var("DBG").is_ok() {
-                    eprintln!(
-                        "   DBG with {} lines off the move refused {:?}, cut {:?} left {:?}",
-                        lines.len(),
-                        refused.refusal,
-                        refused.cut,
-                        refused.left
-                    );
-                }
                 let Refused {
                     refusal,
                     cut: on,
@@ -1198,6 +1214,9 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
                 if let Some(corner) = left {
                     spent.extend(lines.extract_if(.., |line| line.ends_at(corner)));
                     unjoined.get_or_insert(refusal.clone());
+                }
+                if std::env::var("DBG").is_ok() {
+                    eprintln!("   DBG {} lines off: {refusal:?} cut {on:?} left {left:?}", lines.len());
                 }
                 (last, cut) = (refusal, on);
             }
@@ -1209,12 +1228,7 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
             }
             // The wall does not keep its faces, and what the move refused on
             // before any cut came off says so.
-            Err(NotMoved::Cuts(Unlaid::PartLost)) => {
-                if std::env::var("DBG").is_ok() {
-                    eprintln!("   DBG part lost");
-                }
-                return Err(first);
-            }
+            Err(NotMoved::Cuts(Unlaid::PartLost)) => return Err(first),
         }
     }
 }

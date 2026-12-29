@@ -36,6 +36,8 @@ struct D {
     name: String,
     /// The meridian, (r, z), counter-clockwise.
     poly: Vec<(f64, f64)>,
+    /// The bulge of each side that is an arc; empty where none is.
+    bulge: Vec<f64>,
     /// 0: revolved. n >= 2: a prism of n arcs (the poly must be a cylinder's).
     arcs: usize,
     seam: f64,
@@ -70,11 +72,40 @@ fn slot_l(j: usize, w: usize) -> L {
 /// The drawing with each surface moved in.
 struct In {
     poly: Vec<(f64, f64)>,
+    /// Centre, radius, and whether the body is on the centre's side.
+    arcs: Vec<Option<Arc>>,
     sides: Vec<((f64, f64), f64)>,
     pie: Option<[(f64, f64); 2]>,
     slots: Vec<(Slot, [f64; 2])>,
 }
+#[derive(Clone, Copy, Debug)]
+struct Arc {
+    c: (f64, f64),
+    r: f64,
+    convex: bool,
+}
 impl D {
+    fn arc(&self, k: usize) -> Option<Arc> {
+        let b = *self.bulge.get(k)?;
+        if b == 0.0 {
+            return None;
+        }
+        let n = self.poly.len();
+        let (p, q) = (self.poly[k], self.poly[(k + 1) % n]);
+        let (e, m) = (
+            (q.0 - p.0, q.1 - p.1),
+            ((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0),
+        );
+        // Counter-clockwise: the centre is left of the chord for a bulge in (0, 1).
+        let h = (1.0 - b * b) / (4.0 * b);
+        let c = (m.0 - e.1 * h, m.1 + e.0 * h);
+        let c = if c.0.abs() < 1e-12 { (0.0, c.1) } else { c };
+        Some(Arc {
+            c,
+            r: (p.0 - c.0).hypot(p.1 - c.1),
+            convex: b > 0.0,
+        })
+    }
     fn inset(&self, a: A) -> In {
         let n = self.poly.len();
         // Outward normal (nr, nz) and constant of side k from vertex k to k+1.
@@ -91,9 +122,47 @@ impl D {
                 )
             })
             .collect();
+        let arcs: Vec<Option<Arc>> = (0..n)
+            .map(|k| {
+                self.arc(k).map(|x| Arc {
+                    r: if x.convex {
+                        x.r - a((0, k))
+                    } else {
+                        x.r + a((0, k))
+                    },
+                    ..x
+                })
+            })
+            .collect();
         let poly = (0..n)
             .map(|k| {
-                let (((a1, b1), c1), ((a2, b2), c2)) = (sides[(k + n - 1) % n], sides[k]);
+                let j = (k + n - 1) % n;
+                let (((a1, b1), c1), ((a2, b2), c2)) = (sides[j], sides[k]);
+                let line_arc = |((la, lb), lc): ((f64, f64), f64), x: Arc| {
+                    let d = lc - la * x.c.0 - lb * x.c.1;
+                    let foot = (x.c.0 + la * d, x.c.1 + lb * d);
+                    let h = (x.r * x.r - d * d).max(0.0).sqrt();
+                    let at = |s: f64| (foot.0 - lb * h * s, foot.1 + la * h * s);
+                    let far = |p: (f64, f64)| (p.0 - self.poly[k].0).hypot(p.1 - self.poly[k].1);
+                    if far(at(1.0)) < far(at(-1.0)) {
+                        at(1.0)
+                    } else {
+                        at(-1.0)
+                    }
+                };
+                match (arcs[j], arcs[k]) {
+                    (None, None) => {}
+                    (Some(x), None) => return line_arc(sides[k], x),
+                    (None, Some(x)) => return line_arc(sides[j], x),
+                    (Some(x), Some(y)) => {
+                        // Their radical line.
+                        let e = (y.c.0 - x.c.0, y.c.1 - x.c.1);
+                        let l = e.0.hypot(e.1);
+                        let along = (l * l + x.r * x.r - y.r * y.r) / (2.0 * l);
+                        let m = (e.0 / l, e.1 / l);
+                        return line_arc((m, m.0 * x.c.0 + m.1 * x.c.1 + along), x);
+                    }
+                }
                 let det = a1 * b2 - a2 * b1;
                 ((c1 * b2 - c2 * b1) / det, (a1 * c2 - a2 * c1) / det)
             })
@@ -123,6 +192,7 @@ impl D {
             .map(|(p, q)| [(p.to_radians(), a((1, 0))), (q.to_radians(), a((1, 1)))]);
         In {
             poly,
+            arcs,
             sides,
             pie,
             slots,
@@ -175,7 +245,8 @@ impl D {
             let v = self
                 .poly
                 .iter()
-                .map(|&(r, z)| (Point2::new(r, z), 0.0))
+                .enumerate()
+                .map(|(k, &(r, z))| (Point2::new(r, z), self.bulge.get(k).copied().unwrap_or(0.0)))
                 .collect();
             let b = revolved_about_y(v, sweep::Revolution::Full, tol);
             let b = spun(&b, Vec3::unit_x(), PI / 2.0);
@@ -215,6 +286,17 @@ impl D {
         Ok(body)
     }
 }
+impl Arc {
+    /// The radius at the height `z`, on the side of the centre that its ends are on.
+    fn at(&self, a: (f64, f64), b: (f64, f64), z: f64) -> f64 {
+        let h = (self.r * self.r - (z - self.c.1).powi(2)).max(0.0).sqrt();
+        if (a.0 + b.0) / 2.0 >= self.c.0 {
+            self.c.0 + h
+        } else {
+            self.c.0 - h
+        }
+    }
+}
 impl In {
     /// Every surface's label and how far `p` is on its inner side.
     fn read(&self, p: Point3<f64>) -> Vec<(L, f64)> {
@@ -224,7 +306,16 @@ impl In {
             .iter()
             .enumerate()
             .filter(|(_, s)| !(s.0.1 == 0.0 && s.1 == 0.0))
-            .map(|(k, &((a, b), c))| ((0, k), c - a * rho - b * p.z))
+            .map(|(k, &((a, b), c))| {
+                let v = match self.arcs[k] {
+                    None => c - a * rho - b * p.z,
+                    Some(x) => {
+                        let v = x.r - (rho - x.c.0).hypot(p.z - x.c.1);
+                        if x.convex { v } else { -v }
+                    }
+                };
+                ((0, k), v)
+            })
             .collect();
         if let Some([(p0, t0), (p1, t1)]) = self.pie {
             out.push(((1, 0), rho * (th - p0).sin() - t0));
@@ -257,6 +348,18 @@ impl In {
         for k in 0..n {
             let (a, b) = (self.poly[k], self.poly[(k + 1) % n]);
             let e = (b.0 - a.0, b.1 - a.1);
+            if let Some(x) = self.arcs[k] {
+                // An arc that climbs all the way: the ring's part between the heights.
+                let ends = (rho - a.0).hypot(z - a.1).min((rho - b.0).hypot(z - b.1));
+                d = d.min(ends);
+                if z >= a.1.min(b.1) && z <= a.1.max(b.1) {
+                    d = d.min(((rho - x.c.0).hypot(z - x.c.1) - x.r).abs());
+                }
+                if (a.1 > z) != (b.1 > z) && rho < x.at(a, b, z) {
+                    odd = !odd;
+                }
+                continue;
+            }
             if !(a.0.abs() < 1e-15 && b.0.abs() < 1e-15) {
                 let s = (((rho - a.0) * e.0 + (z - a.1) * e.1) / (e.0 * e.0 + e.1 * e.1))
                     .clamp(0.0, 1.0);
@@ -305,7 +408,10 @@ impl In {
             let mut cut: Vec<f64> = (0..n)
                 .filter_map(|k| {
                     let (a, b) = (self.poly[k], self.poly[(k + 1) % n]);
-                    ((a.1 > z) != (b.1 > z)).then(|| a.0 + (z - a.1) / (b.1 - a.1) * (b.0 - a.0))
+                    ((a.1 > z) != (b.1 > z)).then(|| match self.arcs[k] {
+                        Some(x) => x.at(a, b, z),
+                        None => a.0 + (z - a.1) / (b.1 - a.1) * (b.0 - a.0),
+                    })
                 })
                 .collect();
             cut.sort_by(f64::total_cmp);
@@ -443,7 +549,9 @@ fn face_labels(b: &Body<f64>, d: &In, f: FaceKey, tol: f64) -> BTreeSet<L> {
             let want = match l {
                 (0, k) => {
                     let (m, _) = d.sides[k];
-                    if m.0.abs() < 1e-12 {
+                    if d.arcs[k].is_some() {
+                        3
+                    } else if m.0.abs() < 1e-12 {
                         0
                     } else if m.1.abs() < 1e-12 {
                         1
@@ -915,6 +1023,7 @@ fn d(name: String, poly: Vec<(f64, f64)>, arcs: usize, seam: f64, slots: Vec<Slo
     D {
         name,
         poly,
+        bulge: Vec::new(),
         arcs,
         seam,
         pie: None,
@@ -1207,6 +1316,211 @@ fn steps(m: usize, end: bool) {
     );
 }
 
+/// Bodies whose move uses up a face of theirs, with a seam near it or on it.
+fn used_up() {
+    let (h, t) = (0.03, 0.001);
+    let seams = [5.0, 14.0, 17.0, 19.0, 20.0, 22.0, 25.0, 30.0, 60.0, 90.0];
+    let collar = |w: f64| {
+        vec![
+            (0.0, -h),
+            (0.009, -h),
+            (0.009, 0.0),
+            (0.011, 0.0),
+            (0.011, w),
+            (0.009, w),
+            (0.009, h),
+            (0.0, h),
+        ]
+    };
+    let groove = |w: f64| {
+        vec![
+            (0.0, -h),
+            (0.011, -h),
+            (0.011, 0.0),
+            (0.009, 0.0),
+            (0.009, w),
+            (0.011, w),
+            (0.011, h),
+            (0.0, h),
+        ]
+    };
+    let cham = |c: f64| {
+        vec![
+            (0.0, -h),
+            (0.010, -h),
+            (0.010, h - c),
+            (0.010 - c, h),
+            (0.0, h),
+        ]
+    };
+    let step = |s: f64| {
+        vec![
+            (0.0, -h),
+            (0.010, -h),
+            (0.010, 0.0),
+            (0.010 - s, 0.0),
+            (0.010 - s, h),
+            (0.0, h),
+        ]
+    };
+    let bore = |a: f64| tube(a, 0.012, h);
+    let taper = |w: f64| {
+        vec![
+            (0.0, -h),
+            (0.012, -h),
+            (0.009, h - 0.01),
+            (0.0105, h - 0.01),
+            (0.0105, h - 0.01 + w),
+            (0.009, h - 0.01 + w),
+            (0.009, h),
+            (0.0, h),
+        ]
+    };
+    let across = Slot {
+        span: (-0.02, 0.06),
+        ..key(0.0)
+    };
+    let low = Slot {
+        span: (-0.02, -0.008),
+        ..key(0.0)
+    };
+    let near_end = |e: f64| Slot {
+        span: (-0.012, h - e),
+        ..key(0.0)
+    };
+    let two = |turn: f64| {
+        vec![
+            across.clone(),
+            Slot {
+                turn,
+                ..across.clone()
+            },
+        ]
+    };
+    for seam in seams {
+        let mut all: Vec<D> = Vec::new();
+        let mut add = |n: String, p: Vec<(f64, f64)>, s: Vec<Slot>| {
+            all.push(d(format!("U {n} seam={seam}"), p, 0, seam, s));
+        };
+        for w in [0.0012, 0.0019, 0.0021, 0.003] {
+            add(
+                format!("collar {w} across"),
+                collar(w),
+                vec![across.clone()],
+            );
+            add(format!("collar {w} low"), collar(w), vec![low.clone()]);
+            add(
+                format!("groove {w} across"),
+                groove(w),
+                vec![across.clone()],
+            );
+            add(format!("taper collar {w}"), taper(w), vec![key(0.0)]);
+            add(format!("near end {w}"), cyl(0.01, h), vec![near_end(w)]);
+        }
+        for c in [0.0003, 0.0008, 0.0012, 0.0013] {
+            add(format!("chamfer {c}"), cham(c), vec![across.clone()]);
+        }
+        for s in [0.0002, 0.0008, 0.0015] {
+            add(format!("step {s}"), step(s), vec![across.clone()]);
+        }
+        for a in [0.0040, 0.0044, 0.0046, 0.0048] {
+            add(format!("web {a}"), bore(a), vec![across.clone()]);
+        }
+        for turn in [38.0, 45.0, 50.0, 56.0, 60.0, 65.0] {
+            add(format!("rib {turn}"), cyl(0.01, h), two(turn));
+        }
+        for x in &all {
+            shell(x, t, &[]);
+            moved(x, "in", &|_| t);
+            moved(x, "out", &|_| -t);
+        }
+    }
+}
+/// Keyed shafts with a corner between two arcs of their meridian.
+fn arcs() {
+    let h = 0.03;
+    // A fillet and a dome that meet at (6, 26); the dome's centre is on the axis.
+    let dome = (
+        vec![
+            (0.0, -h),
+            (0.010, -h),
+            (0.010, 0.020),
+            (0.006, 0.026),
+            (0.0, h),
+        ],
+        vec![0.0, 0.0, 0.2, ((6.0f64).atan2(2.5) / 4.0).tan(), 0.0],
+    );
+    // Two hollows round the shaft that meet in a ridge.
+    let ridge = (
+        vec![
+            (0.0, -h),
+            (0.010, -h),
+            (0.010, 0.0),
+            (0.0095, 0.006),
+            (0.010, 0.012),
+            (0.010, h),
+            (0.0, h),
+        ],
+        vec![0.0, 0.0, -0.2, -0.2, 0.0, 0.0, 0.0],
+    );
+    // Two beads that meet in a valley.
+    let beads = (
+        vec![
+            (0.0, -h),
+            (0.010, -h),
+            (0.010, 0.0),
+            (0.010, 0.006),
+            (0.010, 0.012),
+            (0.010, h),
+            (0.0, h),
+        ],
+        vec![0.0, 0.0, 0.25, 0.25, 0.0, 0.0, 0.0],
+    );
+    let taper = (
+        vec![
+            (0.0, -h),
+            (0.012, -h),
+            (0.010, 0.0),
+            (0.0095, 0.006),
+            (0.010, 0.012),
+            (0.009, h),
+            (0.0, h),
+        ],
+        vec![0.0, 0.0, -0.2, -0.2, 0.0, 0.0, 0.0],
+    );
+    let span = |a: f64, b: f64| Slot {
+        span: (a, b),
+        ..key(0.0)
+    };
+    for (n, (poly, bulge)) in [
+        ("dome", dome),
+        ("ridge", ridge),
+        ("beads", beads),
+        ("taper", taper),
+    ] {
+        for (k, s) in [
+            ("low", span(-0.022, -0.006)),
+            ("out", span(-0.06, -0.006)),
+            ("high", span(0.016, 0.026)),
+            ("across", span(-0.012, 0.018)),
+            ("top", span(-0.012, 0.06)),
+        ] {
+            for seam in [10.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 60.0] {
+                let mut x = d(
+                    format!("Q {n} {k} seam={seam}"),
+                    poly.clone(),
+                    0,
+                    seam,
+                    vec![s.clone()],
+                );
+                x.bulge = bulge.clone();
+                shell(&x, 0.001, &[]);
+                moved(&x, "in", &|_| 0.001);
+                moved(&x, "out", &|_| -0.001);
+            }
+        }
+    }
+}
 fn main() {
     if std::env::var("COST").is_ok() {
         for m in [2, 4, 8, 16] {
@@ -1216,6 +1530,11 @@ fn main() {
         return;
     }
     faults();
+    if std::env::var("DELTA").is_ok() {
+        std::panic::set_hook(Box::new(|_| ()));
+        used_up();
+        return arcs();
+    }
     if std::env::var("SWEEP").is_ok() {
         return sweep_seams();
     }

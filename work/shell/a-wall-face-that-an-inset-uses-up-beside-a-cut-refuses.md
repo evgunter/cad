@@ -48,3 +48,7 @@ turns when this is built.
 A cavity whose wall has other faces needs `ShellNaming::inner` to say which
 face has no twin, which has two, or which two share one: `crates/topo/src/moved_cells.rs`
 says that for edges and vertices alone.
+
+`work/shell/a-shallow-mouth-beside-another-on-a-tight-ring-refuses-where-its-shell-exists.md`
+wants the same of the offset with no cut near: there the inset joins two loops of a
+crossing and parts them otherwise, so a wall has new edges.
