@@ -1515,11 +1515,18 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// Whether a line lies on a plane is then asked at the line's two ends,
 /// each a theorem, where limb 2 asked once at a free parameter: 24
 /// decisions for 12 on the partial washer, 497 → 509, and the full asks
-/// none.
+/// none. An edge that is a row of both its walls' charts is then stored as
+/// that row where the walls run on from it or cross, and certified by its
+/// incidence alone. Both washers read which charts it is a row of and
+/// whether its walls run on, 291 → 309 and 590 → 654 on the full one. On the
+/// partial, the four meridians between a cap and a cylinder were witnesses:
+/// their residuals and crossings at the stations leave, and the row's image
+/// comes, proved over the whole line (`geom_brep::RowChannel`), 509 → 595
+/// and 896 → 928.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 291, 590), "the full washer");
-    assert_eq!(washer_counts(false), (true, 509, 896), "the partial washer");
+    assert_eq!(washer_counts(true), (true, 309, 654), "the full washer");
+    assert_eq!(washer_counts(false), (true, 595, 928), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world

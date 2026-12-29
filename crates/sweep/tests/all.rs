@@ -65,6 +65,8 @@ mod a_ball_and_a_ring_cross_a_leaned_post;
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
 #[path = "a_ball_beside_a_lemon_unites.rs"]
 mod a_ball_beside_a_lemon_unites;
+#[path = "a_ball_cut_by_planes_keeps_and_loses_its_own_holes.rs"]
+mod a_ball_cut_by_planes_keeps_and_loses_its_own_holes;
 #[path = "a_ball_cut_from_a_cone_beside_its_apex.rs"]
 mod a_ball_cut_from_a_cone_beside_its_apex;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
@@ -209,6 +211,8 @@ mod a_grown_bands_reach;
 mod a_held_section_at_sym_is_the_one_derived_again;
 #[path = "a_join_builds_one_body_in_every_order.rs"]
 mod a_join_builds_one_body_in_every_order;
+#[path = "a_joint_typed_a_hair_off_tangent_builds.rs"]
+mod a_joint_typed_a_hair_off_tangent_builds;
 #[path = "a_keel_on_a_bores_ruling.rs"]
 mod a_keel_on_a_bores_ruling;
 #[path = "a_keel_ring_in_an_elliptic_section.rs"]
