@@ -5,7 +5,7 @@ title: A flush edge reads as a seam where its wall lies the wrong way at one end
 status: open
 opened: 2026-12-29
 priority: P3
-cost: E
+cost: M
 ---
 
 Found by a fuzz of `contact::sides_along` (`crates/geom-brep/src/contact.rs`), the only
