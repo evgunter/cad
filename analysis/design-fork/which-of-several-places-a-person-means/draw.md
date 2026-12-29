@@ -6,3 +6,7 @@ Not for Ev, nor for anyone writing to Ev about this fork, before Ev decides.
 - Mapping: three designers; A is Fable, B and C are Opus.
 - Protocol: e4f7f90fbdb. Problem statement: `brief.md` beside this file.
 - Run as local agents of the orchestrator's machine; exact versions are read from their transcripts.
+
+## First reports, all in at 2026-12-29 21:02Z
+
+Tokens as the harness reports them: A 134,108; B 194,432; C 173,091. A and B: a side of a plane beside the name. C: a point and the values of the pick, followed.
