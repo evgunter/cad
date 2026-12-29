@@ -109,7 +109,7 @@ fn open(
     t: f64,
 ) -> Result<Shelled<f64>, topo::ShellError<f64>> {
     let budget = geom_core::WorkAllowance::ONE;
-    topo::shell_open(body, t * 1e-3, faces, Tol::witness(), budget)
+    crate::common::shell_flat(body, t * 1e-3, faces, Tol::witness(), budget)
 }
 
 /// `body` opens at `faces`: valid at rest, `shells` shells of volume `want`,
@@ -1250,7 +1250,7 @@ fn an_l_under_a_spline_top_opens_at_its_inner_side() {
 fn an_end_opens_where_a_seam_slides_past_its_corner() {
     use sweep::test_support::slid_seam::{Across, slid_end, slid_seam};
     use topo::{EdgeOrigin, VertexOrigin};
-    let (tol, t) = (Tol::witness(), 1.);
+    let (tol, t) = (Tol::witness(), 10.);
     for across in [Across::Groove, Across::Bar] {
         let what = format!("{across:?}");
         let body = slid_seam(across, 0., tol);
