@@ -743,6 +743,17 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
 }
 
 impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
+    pub(crate) fn tmp_print(&self) {
+        let locus = geom_brep::EdgeLocus::of(self.carrier, self.interval);
+        for face in self.faces {
+            let of = self.reader.face_stations(face);
+            println!("TMPA {face:?} wound {:?}", self.wound_run(face));
+            for p in of.of.points().iter().take(6) {
+                let one = geom_brep::BoundaryStations::of_boundary([], [*p]);
+                println!("TMPA   at {p:?} stands {:?}", one.run_from(&locus));
+            }
+        }
+    }
     /// The reach, bounded from below and, unless the reader's faces are
     /// unfinished, from above on first ask: what every reading levered
     /// at it is decided through ([`geom_brep::decide_at_reach`]).

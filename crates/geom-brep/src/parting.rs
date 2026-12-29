@@ -123,9 +123,22 @@ pub(crate) fn station_lever<T: Decide>(
     (run, band): (Lever<T>, Band),
 ) -> Lever<Held<T>> {
     let shorter = Shorter::flat(run, band);
-    bend_across(faces, p, tangent, sin)
+    let bend = bend_across(faces, p, tangent, sin);
+    let lever = bend
         .map_or(shorter, |bend| shorter.bent(Held::read(bend)))
-        .lever()
+        .lever();
+    if crate::TMPX.load(std::sync::atomic::Ordering::Relaxed) {
+        println!(
+            "TMPS sin {sin:?} bend {bend:?} run {run:?} lever {lever:?} p {p:?} tan {tangent:?}"
+        );
+        for f in faces {
+            if let FaceJet::Implicit(s) = f {
+                let n = f.normal(p);
+                println!("TMPF {:?} n {n:?} len {:?}", s, n.norm());
+            }
+        }
+    }
+    lever
 }
 
 /// **Whether two faces at the sine `sin` part past the band** over the run

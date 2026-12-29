@@ -503,6 +503,19 @@ pub fn edge_wedge_description<T: crate::props::AtRestPolicy>(
         Some((_, Err(geom_brep::WedgeRefusal::InBand(_))))
     );
     if undecided {
+        let reach = sealed(|| crate::edge_wedge_reach(body, edge, band)).superseded();
+        if let Some(reach) = reach {
+            println!(
+                "TMPR {edge:?} carrier {:?}",
+                body.edge(edge)
+                    .and_then(|e| e.certified())
+                    .map(|c| c.carrier().clone())
+            );
+            reach.tmp_print();
+            geom_brep::TMPX.store(true, std::sync::atomic::Ordering::Relaxed);
+            let _ = sealed(|| edge_wedge_read(&points, edge, band)).superseded();
+            geom_brep::TMPX.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
         println!(
             "TMPD {edge:?} {:?} run {:?} carrier {:?}",
             demanded.look().as_ref().map(|(_, d)| d.as_ref().err()),

@@ -471,3 +471,6 @@ pub use within_band::WithinBandRead;
 pub use within_band::{
     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
 };
+
+/// Debug.
+pub static TMPX: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

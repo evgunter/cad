@@ -1016,7 +1016,7 @@ fn evidence_two_param_plate_whole_certifying_half_width() {
 fn tmp_plate_probe() {
     let doc = two_param_plate(uniform(0.16), uniform(0.16));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    for h in [0.16, 0.12, 0.05] {
+    for h in [0.16] {
         let doc = two_param_plate(uniform(h), uniform(h));
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let v = drive(
