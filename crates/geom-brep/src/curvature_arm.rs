@@ -320,6 +320,10 @@ fn section_radius_along<T: geom_core::Decide>(
 /// foot on the axis, which is no more than the centre's distance `d` from the
 /// axis and `r·|n ∓ a|` along it. So `c ≤ 3|n ∓ a| + 2d/r`, and a parallel is
 /// charged none.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
 fn across_a_cones_rim<T: Real>(cone: &geom::Cone<T>, carrier: &Curve3<T>) -> T {
     let Curve3::Circle(circle) = carrier else {
         return T::one();

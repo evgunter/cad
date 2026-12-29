@@ -2558,6 +2558,10 @@ pub use near_run::{NearRun, RunEdge, RunFrom, RunPart};
 /// The face's run from the edge's middle, which reads a disc at its
 /// diameter, is past the disc's true run, its radius, and so is no bound
 /// from below.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
 pub fn centre_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Line<T>> {
     if let Some(circle) = carrier.as_circle() {
         let (u, v) = circle.plane_basis();
