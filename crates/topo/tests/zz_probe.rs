@@ -242,6 +242,11 @@ fn confirm() {
         for _ in 0..n {
             let solid = 15.0 * (1 + next(4)) as f64;
             let hole = 15.0 * (1 + next(11)) as f64;
+            let solid = if i % 4 == 0 && cuts.len() == 1 {
+                180.0
+            } else {
+                solid
+            };
             if at + solid + hole > 345.0 {
                 break;
             }
@@ -252,27 +257,44 @@ fn confirm() {
             *tally.entry("too few".into()).or_default() += 1;
             continue;
         }
-        let mut a = prism(&boxed, (0.0, 1.0)).unwrap();
+        // The solid sectors stand under one cap, united with it one by one.
+        let mut a = prism(&boxed, (0.6, 1.0)).unwrap();
         let mut why = None;
-        for &(lo, hi) in &cuts {
-            let w: R = vec![o, ray(lo + turn, 8.0), ray(hi + turn, 8.0)];
-            match prism(&w, (-1.0, 0.6)).and_then(|w| op(BooleanOp::Subtract, &a, &w)) {
+        let mut solids: Vec<(f64, f64)> = (1..cuts.len())
+            .map(|k| (cuts[k - 1].1, cuts[k].0))
+            .collect();
+        solids.push((cuts[cuts.len() - 1].1, 360.0 + cuts[0].0));
+        'build: for &(lo, hi) in &solids {
+            // Under a half turn a piece, or the sector is its complement cut away.
+            let steps = ((hi - lo) / 90.0).ceil() as usize;
+            let mut ring: R = if hi - lo == 180.0 { vec![] } else { vec![o] };
+            for k in 0..=steps {
+                ring.push(ray(lo + turn + (hi - lo) * k as f64 / steps as f64, 2.0));
+            }
+            match prism(&ring, (0.0, 0.6)).and_then(|w| op(BooleanOp::Union, &a, &w)) {
                 Ok(c) => a = c,
                 Err(e) => {
                     why = Some(e);
-                    break;
+                    break 'build;
                 }
             }
         }
         if let Some(e) = why {
-            *tally
-                .entry(format!(
-                    "op refused {}",
-                    e.chars().take(70).collect::<String>()
-                ))
-                .or_default() += 1;
+            println!("REFUSED {cuts:?}: {e}");
+            *tally.entry("op refused".into()).or_default() += 1;
             continue;
         }
+        let half = solids.iter().filter(|(lo, hi)| hi - lo == 180.0).count();
+        *tally
+            .entry(format!("with {half} half turns of solid"))
+            .or_default() += 1;
+        *tally
+            .entry(format!(
+                "built, solids {}, own rows {}",
+                a.solids().count(),
+                a.records().rows().len()
+            ))
+            .or_default() += 1;
         let empty = |d: f64| cuts.iter().any(|&(lo, hi)| d > lo && d < hi);
         for (inside, half) in [(true, 0.4), (true, 0.9), (false, 0.0)] {
             let c = cuts[next(cuts.len() as u64) as usize];
