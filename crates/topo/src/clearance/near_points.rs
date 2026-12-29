@@ -46,7 +46,7 @@ use super::{Hull, Rect, centre, injective, mid_of, separation};
 /// **How many times the points are taken to and fro**, each to its side's
 /// place nearest the other's. A cost, and no answer turns on it: a pair with
 /// no witness is searched.
-// work-bound: cost — a pair whose near points are not found by then is searched, as it was
+// work-bound: construction — a pair whose near points are not found by then is searched for a direction instead, to the same answer
 const ROUNDS: usize = 8;
 
 /// **Whether two near points show that no direction puts the hulls apart**
@@ -97,7 +97,7 @@ pub(super) fn show_no_gap(
 }
 
 /// The steps [`settle`] takes toward a side's place at a time.
-// work-bound: cost — a guess at a near place, whatever it comes to
+// work-bound: construction — another place of the side is taken, and any of them is the support's
 const STEPS: u32 = 3;
 
 /// One side's points a support holds (the module docs).
@@ -178,8 +178,8 @@ fn in_quadrilateral(
         .filter(|(_, (off, ..))| off.is_finite())
         .min_by(|(_, x), (_, y)| x.0.total_cmp(&y.0))
         .map(|([a, b, c], (off, out, along))| {
-            // from_f64: concrete — a share of a segment, in [0, 1], as the f64 it is
             let share = |p: Point3<Interval>, q: Point3<Interval>, t: f64| {
+                // from_f64: concrete — a share of a segment, in [0, 1], as the f64 it is
                 p + (q - p) * Interval::from_f64(t)
             };
             let across = share(corners[b], corners[c], along);
