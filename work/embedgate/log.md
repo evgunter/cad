@@ -3695,3 +3695,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 12:13Z **PR 12121 isn't ready**: merged with main its fixes lose two solids over a range of sizes (a loft's finish; a pin through a cube). Where the values don't decide, the ends are to be held by tier 3's recorded distances, all in the one ε; its second reader reads that too. Its other checks hold: 11,054 fast tests at three ε, 423 of 426 slow ones with the same three reds.
 
 2026-12-29 12:13Z **PR 12098's fifth sweep red is main's**: the rounded pocket's fillets escalate on `FaceTrims` on 8e8afd57a5, just before it, too. sweep is settled; topo's last 9 slow rows are left.
+
+2026-12-29 12:18Z **`b₁` from the bend's own form, measured and ruled local** (S, after PR 12167): about 2.2 times narrower and never wider over 836 readings; no answer moves at 1e-9 or 1e-6; at 1e-12 one valid rest is certified and eight refusals name another reason. It frees the line's end 57 m from the origin. Ladder: 9 of 72 far poses freed, 11 still refused.
