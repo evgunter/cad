@@ -323,6 +323,24 @@ impl<T: Real> Curve3<T> {
             ) => false,
         }
     }
+
+    /// **Whether `other` stores this carrier's numbers, each read by
+    /// `same`**: every number that a reading of it can come from. That is
+    /// [`Self::same_content_by`] with what the content leaves out as stated
+    /// by the rest: a frame's second axis ([`Frame::same_numbers_by`]) and a
+    /// loop's openings ([`PeriodicNurbs3::same_numbers_by`]).
+    #[must_use]
+    pub fn same_numbers_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        match (self, other) {
+            (Self::Circle(c), Self::Circle(k)) => Conic::same_numbers_by(c, k, &same),
+            (Self::Ellipse(e), Self::Ellipse(k)) => Conic::same_numbers_by(e, k, &same),
+            (Self::Spiric { frame: f, .. }, Self::Spiric { frame: g, .. }) => {
+                self.same_content_by(other, &same) && f.same_numbers_by(g, same)
+            }
+            (Self::Periodic(n), Self::Periodic(m)) => n.same_numbers_by(m, same),
+            _ => self.same_content_by(other, same),
+        }
+    }
 }
 
 impl<T: Real> Curve3<T> {
