@@ -231,8 +231,7 @@ fn a_lap_of_a_few_zeros_is_no_run() {
 /// **At `Interval`, over points**, a whole edge on a net of its own runs with
 /// it: run back, with a knot of its own, raised, moved by 0.4 zeros along the
 /// chord, and a straight one with a line. A part of one is refused typed: its
-/// ends' feet are enclosures there, and a net is cut only at a point. Red
-/// where a foot by an end of its edge is not taken for that end.
+/// ends' feet are enclosures there, and a net is cut only at a point.
 #[test]
 fn a_whole_edge_on_its_own_net_runs_with_it_at_interval() {
     let point = |p: &Point3<f64>| {

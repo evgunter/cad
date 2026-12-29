@@ -3863,9 +3863,7 @@ Notes (verified honest, kept for the design conversation):
   recorded by itself, and the road that a place chooses reads its own: a
   shared run's witness reads its two places again, two spans that share none
   are walked, and a part of one is read by whether it leaves its cut
-  (`leaves`) or by where it comes back to it (`returns`). Where the place
-  names a run's end by the edge's own end, the gap between the two curves
-  over the run is decided from the ends as named (`in_step`).
+  (`leaves`) or by where it comes back to it (`returns`).
 
   **Carried as `k_stats::Sealed::dropped_under("F84")`.**
 

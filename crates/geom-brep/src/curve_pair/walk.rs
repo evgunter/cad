@@ -2812,12 +2812,14 @@ const STEP_POINTS: usize = 4096;
 ///
 /// **A run has a length**: its chord is past the band by the two meetings at
 /// its ends (`PairWalkRead::RunLength`), so two edges that cross beside an end
-/// are none. A run that closes on itself has no chord, and is not found. Its
-/// ends stand in order on both, clear of each other.
+/// are none. A run that closes on itself has no chord, and is not found. A
+/// stretch taken onto a point of the other edge, or onto one the wrong way
+/// round, needs no rule: an end of its chord is then half the chord or more
+/// from its partner, and [`in_step`]'s bound is no less.
 ///
 /// # Errors
 ///
-/// The gap in the band, where no stretch is shown. The walk may still settle
+/// The gap in the band, over the first stretch where it is. The walk may still settle
 /// the pair, and it is the refusal only where that does not.
 fn in_step_run<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
@@ -2830,15 +2832,6 @@ fn in_step_run<T: geom::StoresFoot>(
     if !(nets(a) && nets(b)) {
         return Ok(None);
     }
-    // A foot at an end of its span is that end: over an enclosure a foot is no
-    // one number, and an end is.
-    let named = |s: &Span<'_, T>, t: T| match place_choosing(s, t, band) {
-        Ok(super::Place::End(super::SpanEnd::Start)) => s.params().0,
-        Ok(super::Place::End(super::SpanEnd::Stop)) => s.params().1,
-        _ => t,
-    };
-    let ends: Vec<_> = (ends.iter().map(|&(s, t)| (named(a, s), named(b, t)))).collect();
-    let mut open = None;
     for (k, &x) in ends.iter().enumerate() {
         for &y in &ends[k + 1..] {
             let ((s0, t0), (s1, t1)) = if shown_before(x.0, y.0) {
@@ -2848,12 +2841,10 @@ fn in_step_run<T: geom::StoresFoot>(
             } else {
                 continue;
             };
-            let (on_b, sense) = if shown_before(t0, t1) {
-                ((t0, t1), super::Sense::Same)
-            } else if shown_before(t1, t0) {
+            let (on_b, sense) = if shown_before(t1, t0) {
                 ((t1, t0), super::Sense::Opposite)
             } else {
-                continue;
+                ((t0, t1), super::Sense::Same)
             };
             let on_a = (s0, s1);
             let chord = (a.carrier().eval(s1) - a.carrier().eval(s0)).norm();
@@ -2870,14 +2861,14 @@ fn in_step_run<T: geom::StoresFoot>(
             let Some(far) = in_step((a, on_a), (b, on_b), sense) else {
                 continue;
             };
-            match decide(PairWalkRead::InStep, Margin::of(far), band) {
-                Ok(Sign::Zero) => return Ok(Some(SharedRun { on_a, on_b, sense })),
-                Ok(_) => {}
-                Err(gap) => open = open.or(Some(MeetFault::Escalated(gap.erased()))),
+            let gap = decide(PairWalkRead::InStep, Margin::of(far), band)
+                .map_err(|gap| MeetFault::Escalated(gap.erased()))?;
+            if gap == Sign::Zero {
+                return Ok(Some(SharedRun { on_a, on_b, sense }));
             }
         }
     }
-    open.map_or(Ok(None), Err)
+    Ok(None)
 }
 
 /// **How far `a` over one interval and `b` over another stand apart at most,
