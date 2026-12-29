@@ -2,10 +2,11 @@
 id: a-slanted-cut-over-a-rod-some-thousand-eps-tall-refuses-as-a-kernel-fault
 kind: issue
 title: A post cut on a slant, touching a rod some thousand ε tall along a ruling, refuses as a kernel fault
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
 cost: M
+closed: 2026-12-29
 ---
 
 ## What
@@ -69,3 +70,20 @@ the pair never comes up there, so what it does to a body is not known.
 Each of the 54 builds against its volumes, or refuses in band by a name that says
 what is undecided. And `spoken`'s two *Not yet* cases name only a ray that both
 sectors hold, or are said to have no other reading.
+
+## Closed
+
+The pair of walls is recorded as a touch, and the glue's one-sided cover (C4)
+says which side of the one wall the other lies on, over the whole face. A sector
+too short to leave the other wall by ε was lumped on its senses, as a pair of one
+carrier is, against that record. It now takes the recorded side
+(`sectors::tangent_lump`), and a pair whose two sectors are both on the touch
+throughout is dropped (`recl_sectors`).
+
+Of the 54, 49 build with their volumes. The 5 of the rod from −1e-5 to 2e-5 are
+refused as `TouchEndsBesideEdge`: the slanted edge runs on a side where one of
+the two walls ends, so the touch does not decide it, and the neighbouring face's
+reading is
+`work/heldrecords/a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell.md`.
+The two cases of `spoken` are
+`work/sectarms/a-touch-off-a-ray-that-the-other-sector-does-not-hold-can-still-name-it.md`.
