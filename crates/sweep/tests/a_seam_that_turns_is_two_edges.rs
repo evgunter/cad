@@ -965,7 +965,7 @@ fn lofts_whose_seams_turn_are_embedded() {
 
 /// How many sides of its middle section a loft of three cuts where they turn, by
 /// the rims of its one loop.
-fn turned_sides(rims: &Vec<Vec<Vec<Option<EdgeRun>>>>) -> usize {
+fn turned_sides(rims: &[Vec<Vec<Option<EdgeRun>>>]) -> usize {
     parted(rims.iter().flatten().filter_map(|r| r[1].as_ref()))
 }
 
