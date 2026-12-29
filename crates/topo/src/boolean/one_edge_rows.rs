@@ -157,7 +157,9 @@ fn a_box_is_told_of_members_that_show_one_edge_where_it_answers_otherwise() {
             let own = over(lifted(nth, (lift.0 * z, lift.1 * z)), (0.0, 1.0));
             let (dir, reach) = near(1.0, lean);
             let edge = (dir, reach, Some(&own));
+            let at = std::time::Instant::now();
             let (read, open) = left(|| within_curve_signs(&face, edge, band));
+            eprintln!("TIME {what} {nth} {:?}", at.elapsed());
             let [(side, by), _] = read.unwrap().unwrap();
             let shown = what == "all";
             assert_eq!(by == ReadBy::OneEdge, shown, "{what}, {nth}");

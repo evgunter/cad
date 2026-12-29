@@ -188,18 +188,66 @@ fn two_spans_of_one_oval_meet_as_two_arcs_do() {
     at::<Interval>();
 }
 
+/// Two ovals at `offset`, `lift` apart in a box about the zero, over the spans
+/// `s` and `t`, which share a run or not: whether the walk answered them.
+fn walked(offset: f64, s: (f64, f64), t: (f64, f64), lift: (f64, f64), shares: bool) -> bool {
+    let b = band();
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let what = format!("{offset} {s:?} {t:?} {lift:?}");
+    let own = oval::<Interval>(RING, offset, 0.0, false);
+    let other = moved(RING, offset, Interval::from_bounds(lift.0, lift.1), false);
+    let log = geom_core::k_stats::Bracket::open();
+    let met = meet(
+        &Span::new(&own, (point(s.0), point(s.1))),
+        &Span::new(&other, (point(t.0), point(t.1))),
+        b,
+    );
+    let left = log.finish().escalations;
+    let open = (left.iter()).any(|e| e.predicate() == PairWalkRead::OneSpiric.erased());
+    let Ok(met) = met else {
+        assert!(open, "a refusal says what it went without: {what}");
+        return false;
+    };
+    assert!(!shares && !open, "{what}: {met:?}");
+    for lift in [lift.0, lift.1] {
+        let own = oval::<f64>(RING, offset, 0.0, false);
+        let other = oval(RING, offset, lift, false);
+        if let Ok(member) = meet(&Span::new(&own, s), &Span::new(&other, t), b) {
+            let count = member.points.len();
+            assert_eq!(count, met.points.len(), "{what} at {lift}");
+        }
+    }
+    true
+}
+
 /// **A pair whose box is not shown to be one curve is the walk's, and it says
 /// what each member's reading says**: two ovals a lift apart that is boxed about
 /// the zero, so that some members are one curve and the box is not. Where the
 /// spans share no run the walk answers, and lists as many meetings as the member
 /// that is one curve and the one that is not. Where they share one it refuses,
-/// and what was left open goes on the record. Drawn, over spans that abut, stand
-/// apart or overlap.
+/// and what was left open goes on the record.
 #[test]
 fn a_pair_not_shown_to_be_one_is_the_walks() {
-    let (b, z) = (band(), band().zero());
+    let z = band().zero();
+    let lift = (0.5 * z, 1.5 * z);
+    let s = (0.0, 1.0);
+    for (what, t, shares) in [
+        ("abutting", (1.0, 2.0), false),
+        ("apart", (1.5, 2.5), false),
+        ("overlapping", (0.9, 1.4), true),
+    ] {
+        let at = std::time::Instant::now();
+        let r = walked(0.5, s, t, lift, shares);
+        eprintln!("TIME {what} {r} {:?}", at.elapsed());
+    }
+}
+
+/// [`a_pair_not_shown_to_be_one_is_the_walks`] over drawn ovals, lifts and
+/// spans that abut, stand apart or overlap.
+#[test]
+fn a_drawn_pair_not_shown_to_be_one_is_the_walks() {
+    let z = band().zero();
     let mut rng = fuzz::start("a boxed pair of spirics");
-    let point = |x: f64| Interval::from_bounds(x, x);
     let (mut answered, mut refused) = (0, 0);
     for case in 0..fuzz::scaled(24) {
         let offset = rng.range(0.1, 0.8);
@@ -212,34 +260,10 @@ fn a_pair_not_shown_to_be_one_is_the_walks() {
         };
         let t = (t0, t0 + rng.range(0.5, 2.0));
         let lift = (rng.range(0.1, 0.8) * z, rng.range(1.2, 2.0) * z);
-        let what = format!("{offset} {s:?} {t:?} {lift:?}");
-        let own = oval::<Interval>(RING, offset, 0.0, false);
-        let other = moved(RING, offset, Interval::from_bounds(lift.0, lift.1), false);
-        let log = geom_core::k_stats::Bracket::open();
-        let met = meet(
-            &Span::new(&own, (point(s.0), point(s.1))),
-            &Span::new(&other, (point(t.0), point(t.1))),
-            b,
-        );
-        let left = log.finish().escalations;
-        let open = (left.iter()).any(|e| e.predicate() == PairWalkRead::OneSpiric.erased());
-        match met {
-            Err(_) => {
-                assert!(open, "a refusal says what it went without: {what}");
-                refused += 1;
-            }
-            Ok(met) => {
-                assert!(!shares && !open, "{what}: {met:?}");
-                for lift in [lift.0, lift.1] {
-                    let own = oval::<f64>(RING, offset, 0.0, false);
-                    let other = oval(RING, offset, lift, false);
-                    if let Ok(member) = meet(&Span::new(&own, s), &Span::new(&other, t), b) {
-                        let count = member.points.len();
-                        assert_eq!(count, met.points.len(), "{what} at {lift}");
-                    }
-                }
-                answered += 1;
-            }
+        if walked(offset, s, t, lift, shares) {
+            answered += 1;
+        } else {
+            refused += 1;
         }
     }
     assert!(
