@@ -42,7 +42,7 @@ use geom_core::{Band, NonzeroSign, Tol, Vec3};
 
 use super::ops::{ReadBack, Unspelled};
 use super::slit::{on_span, read_on_pieces, span_of};
-use super::{BooleanError, zip};
+use super::{BooleanError, BooleanNaming, LostRegions, LostStretch, zip};
 use crate::Cell;
 use crate::body::Body;
 use crate::coincidence::Cited;
@@ -83,13 +83,31 @@ pub enum CutApartGap {
     /// A record rests the vertex on the edge, and it reads off the edge's
     /// inside.
     Unplaced,
+    /// A face that the operation lost bordered an edge divided there, along a
+    /// part of it, and which of the edge's two pieces that part runs along is
+    /// not read.
+    Lost,
+}
+
+/// One edge that [`divide`] divided.
+#[derive(Debug)]
+pub(super) struct DividedEdge<T: geom_core::Real> {
+    /// The piece divided off it, and the edge, now the other piece.
+    pub(super) piece: EdgeKey,
+    pub(super) edge: EdgeKey,
+    /// The vertex between the two.
+    pub(super) at: VertexKey,
+    /// The other end of the edge, and of the piece.
+    pub(super) ends: [VertexKey; 2],
+    /// The two's carriers with their spans, the edge's first.
+    pub(super) spans: [(geom::Curve3<T>, (T, T)); 2],
 }
 
 /// What [`divide`] made of a result's faces.
 #[derive(Debug)]
-pub(super) struct Divided {
-    /// Each edge it divided, `(piece, edge)`.
-    pub(super) edges: Vec<(EdgeKey, EdgeKey)>,
+pub(super) struct Divided<T: geom_core::Real> {
+    /// Each edge it divided, in the order it did.
+    pub(super) edges: Vec<DividedEdge<T>>,
     /// Each face it divided, `(piece, face)`.
     pub(super) faces: Vec<(FaceKey, FaceKey)>,
     /// Each two vertices it joined, `(dead, kept)`.
@@ -123,7 +141,7 @@ pub(super) fn divide<T, F>(
     records: &mut ContactRecords,
     read_back: &mut ReadBack<F>,
     (band, tol): (Band, Tol),
-) -> Result<Divided, BooleanError>
+) -> Result<Divided<T>, BooleanError>
 where
     T: geom_brep::ScalarLanes + crate::props::AtRestPolicy,
     F: Fn(Cell) -> Result<super::ops::End, Unspelled>,
@@ -141,14 +159,14 @@ where
             Place::InEdges(edge, at) => {
                 let split = body.split_edge(edge, at, tol)?;
                 minted.insert(split.vertex);
-                divided_edge(body, records, (edge, &split), read_back, band)?;
-                made.edges.push((split.new_edge, edge));
+                let divided = divided_edge(body, records, (edge, &split), read_back, band)?;
+                made.edges.push(divided);
             }
             Place::OnEdge(vertex, edge, at) => {
                 let split = body.split_edge_onto(edge, at, vertex, tol)?;
                 minted.insert(split.vertex);
-                divided_edge(body, records, (edge, &split), read_back, band)?;
-                made.edges.push((split.new_edge, edge));
+                let divided = divided_edge(body, records, (edge, &split), read_back, band)?;
+                made.edges.push(divided);
             }
             Place::Vertices(passes) => {
                 let piece = join(
@@ -300,22 +318,219 @@ fn cut_at<T: geom_brep::ScalarLanes>(
 }
 
 /// Carries `records` over the split of `edge`: each record naming it is read
-/// on its two pieces and the vertex between them.
+/// on its two pieces and the vertex between them. Returns the split.
 fn divided_edge<T, F>(
     body: &Body<T>,
     records: &mut ContactRecords,
     (edge, split): (EdgeKey, &SplitEdgeCreated),
     read_back: &mut ReadBack<F>,
     band: Band,
-) -> Result<(), BooleanError>
+) -> Result<DividedEdge<T>, BooleanError>
 where
     T: geom_brep::ScalarLanes + crate::props::AtRestPolicy,
     F: Fn(Cell) -> Result<super::ops::End, Unspelled>,
 {
-    read_back.minted_edge((split.new_edge, edge))?;
-    let pieces = vec![Cell::Edge(edge), Cell::Edge(split.new_edge)];
-    let minted = vec![Cell::Vertex(split.vertex)];
-    reread(body, records, (Cell::Edge(edge), pieces, minted), band)
+    let (at, piece) = (split.vertex, split.new_edge);
+    read_back.minted_edge((piece, edge))?;
+    let pieces = vec![Cell::Edge(edge), Cell::Edge(piece)];
+    let minted = vec![Cell::Vertex(at)];
+    reread(body, records, (Cell::Edge(edge), pieces, minted), band)?;
+    let far = |e| {
+        let (v, w) = body.edge_vertices(e).ok_or_else(desync)?;
+        Ok::<_, BooleanError>(if v == at { w } else { v })
+    };
+    let span = |e| span_of(body, e).ok_or_else(desync);
+    Ok(DividedEdge {
+        piece,
+        edge,
+        at,
+        ends: [far(edge)?, far(piece)?],
+        spans: [span(edge)?, span(piece)?],
+    })
+}
+
+/// Where a point stands along a divided edge, in the order it comes there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Along {
+    /// The edge's end that the edge kept.
+    Start,
+    /// Inside what the edge kept.
+    InEdge,
+    /// The vertex it was divided at.
+    At,
+    /// Inside the piece.
+    InPiece,
+    /// The end that the piece took.
+    End,
+}
+
+impl<T: geom::StoresFoot> DividedEdge<T> {
+    /// Where `point` stands; `None` off the edge.
+    fn along(
+        &self,
+        point: geom_core::Point3<T>,
+        (face, band): (FaceKey, Band),
+    ) -> Result<Option<Along>, BooleanError> {
+        let gap = CutApartGap::Lost;
+        let on = |(carrier, (t0, t1)): &(geom::Curve3<T>, (T, T))| {
+            Span::new(carrier, (*t0, *t1))
+                .contact(point, geom::mid_param(*t0, *t1), band)
+                .map_err(|refusal| {
+                    super::AskedReading::of_division_point(&refusal).map_or(
+                        BooleanError::FaceCutApart { face, gap },
+                        super::AskedReading::raise,
+                    )
+                })
+        };
+        let [edge, piece] = &self.spans;
+        Ok(match (on(edge)?, on(piece)?) {
+            (Some(Hit::On { .. }), _) => Some(Along::InEdge),
+            (_, Some(Hit::On { .. })) => Some(Along::InPiece),
+            (Some(Hit::End(_)), Some(Hit::End(_))) => Some(Along::At),
+            (Some(Hit::End(_)), None) => Some(Along::Start),
+            (None, Some(Hit::End(_))) => Some(Along::End),
+            (None, None) => None,
+        })
+    }
+
+    /// `stretch` of a region that the operation lost, on the pieces of this
+    /// edge that it borders; `None` where it does not run along the edge.
+    /// `settled` are the cells its two ends settle on, and `far` those that
+    /// [`Self::ends`] do.
+    pub(super) fn restated(
+        &self,
+        stretch: &LostStretch,
+        (settled, far): (&[Vec<Cell>; 2], [Cell; 2]),
+        lost: &Body<T>,
+        (face, band): (FaceKey, Band),
+    ) -> Result<Option<[Option<LostStretch>; 2]>, BooleanError> {
+        // An end that the region's own edge runs to stands at that vertex. Any
+        // other lies along the edge, and is read off the region's own edge.
+        let known = |cells: &[Cell], reached: bool| {
+            if reached && cells.contains(&far[0]) {
+                Some(Some(Along::Start))
+            } else if reached && cells.contains(&far[1]) {
+                Some(Some(Along::End))
+            } else if cells.contains(&Cell::Edge(self.edge))
+                || far.iter().any(|c| cells.contains(c))
+            {
+                Some(None)
+            } else {
+                None
+            }
+        };
+        let reaches = [stretch.reaches.0, stretch.reaches.1];
+        let [Some(u), Some(w)] = [0, 1].map(|k| known(&settled[k], reaches[k])) else {
+            return Ok(None);
+        };
+        let mut ends = [Along::Start; 2];
+        if let (Some(u), Some(w)) = (u, w) {
+            ends = [u, w];
+        } else {
+            let (v0, v1) = lost.edge_vertices(stretch.edge).ok_or_else(desync)?;
+            for (end, v) in ends.iter_mut().zip([v0, v1]) {
+                let point = crate::readback::vertex_point(lost, v).map_err(|_| desync())?;
+                match self.along(point, (face, band))? {
+                    Some(along) => *end = along,
+                    None => return Ok(None),
+                }
+            }
+        }
+        ends.sort_unstable();
+        let [from, to] = ends;
+        if from == to {
+            return Ok(None);
+        }
+        let on = |ends, reaches| LostStretch {
+            edge: stretch.edge,
+            ends,
+            reaches,
+        };
+        Ok(Some([
+            (from < Along::At).then(|| {
+                on(
+                    (self.ends[0], self.at),
+                    (from == Along::Start, to >= Along::At),
+                )
+            }),
+            (to > Along::At).then(|| {
+                on(
+                    (self.at, self.ends[1]),
+                    (from <= Along::At, to == Along::End),
+                )
+            }),
+        ]))
+    }
+}
+
+/// **Reads the discard rows of `naming` on the pieces of the edges divided**
+/// ([`divide`]). A row states where a lost region bordered a kept face by the
+/// two ends of a stretch, which a reader takes for the ends of a live edge, so
+/// a stretch along a divided edge is stated anew on each piece that the region
+/// borders.
+///
+/// # Errors
+///
+/// [`BooleanError::FaceCutApart`] ([`CutApartGap::Lost`]) and
+/// [`BooleanError::Escalated`] where it is not read which pieces those are;
+/// [`BooleanError::JoinDesync`] for a row that names no cell.
+pub(super) fn restate_discards<T: geom::StoresFoot>(
+    naming: &mut BooleanNaming,
+    lost: &LostRegions<T>,
+    body: &Body<T>,
+    divided: &[DividedEdge<T>],
+    band: Band,
+) -> Result<(), BooleanError> {
+    if divided.is_empty() {
+        return Ok(());
+    }
+    let mut discards = std::mem::take(&mut naming.discards);
+    let settler = naming.settler(body);
+    let cells = |v| settler.settle_cones(v).map_err(|_| desync());
+    for edge in divided {
+        let [Ok(start), Ok(end)] = edge.ends.map(|v| settler.settle(v)) else {
+            return Err(desync());
+        };
+        for row in &mut discards {
+            let region = lost.of(row);
+            let face = row.face;
+            for stretches in [&mut row.bordered, &mut row.bordered_through] {
+                let mut read = Vec::with_capacity(stretches.len());
+                for stretch in stretches.drain(..) {
+                    let settled = [cells(stretch.ends.0)?, cells(stretch.ends.1)?];
+                    let on = (&settled, [start, end]);
+                    match edge.restated(&stretch, on, region.body(), (face, band))? {
+                        None => read.push(stretch),
+                        Some(pieces) => {
+                            // Another edge can run between the same two ends.
+                            if joined(body, &settled) {
+                                read.push(stretch);
+                            }
+                            read.extend(pieces.into_iter().flatten());
+                        }
+                    }
+                }
+                *stretches = read;
+            }
+        }
+    }
+    naming.discards = discards;
+    Ok(())
+}
+
+/// Whether an edge of `body` runs between a vertex of the one list and a
+/// vertex of the other.
+fn joined<T: geom_core::Real>(body: &Body<T>, [us, ws]: &[Vec<Cell>; 2]) -> bool {
+    us.iter().any(|u| {
+        let Cell::Vertex(v) = *u else { return false };
+        let edges = body.edges_of_vertex(v).unwrap_or_default();
+        edges.into_iter().any(|e| {
+            body.edge_vertices(e).is_some_and(|(s, t)| {
+                let other = if s == v { t } else { s };
+                ws.contains(&Cell::Vertex(other))
+            })
+        })
+    })
 }
 
 /// `records`, each that names `divided`'s cell read on its pieces.
@@ -351,7 +566,7 @@ fn join<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     records: &mut ContactRecords,
     (face, passes): (FaceKey, [HalfEdgeKey; 2]),
     minted: &BTreeSet<VertexKey>,
-    made: &mut Divided,
+    made: &mut Divided<T>,
     (band, tol): (Band, Tol),
 ) -> Result<Option<FaceKey>, BooleanError> {
     let [v, w] = passes.map(|he| proven(&body.half_edges, he, EntityId::HalfEdge).start);

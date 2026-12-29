@@ -2000,7 +2000,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
             .unwrap_or_else(|| unreachable!("each operand's clone is asked for once"))
     };
     let lost = super::LostRegions::new(op, &discards, clone_of, lines);
-    let naming = BooleanNaming {
+    let mut naming = BooleanNaming {
         a_keys: OperandKeys::Direct,
         b_keys: OperandKeys::Grafted,
         graft_vertices,
@@ -2010,7 +2010,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         seam_edges: seam_edges.listed,
         vertex_merges,
         merge_groups: merge_rows(&merged, &output)?,
-        parted: divisions_of(&parted, &apart),
+        parted: divisions_of(&parted, &apart.faces),
         substitutions: output.clone(),
         merge_skipped: merged.skipped.clone(),
         face_fragments_a,
@@ -2031,6 +2031,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         edge_joins,
         killed_lineage,
     };
+    super::cut_apart::restate_discards(&mut naming, &lost, &body, &apart.edges, band)?;
     Ok(BooleanResult::Body(BooleanBody {
         holdings: Holdings::unread(),
         lost,
@@ -2113,13 +2114,13 @@ fn name_parted(
 /// cut them apart, for the reading of what each holds.
 fn divisions_of(
     parted: &[super::slit::Parted],
-    apart: &super::cut_apart::Divided,
+    apart: &[(FaceKey, FaceKey)],
 ) -> super::PartedRegions {
     super::PartedRegions::of_divisions(
         parted
             .iter()
             .filter_map(|p| p.divided.map(|piece| (piece, p.face)))
-            .chain(apart.faces.iter().copied())
+            .chain(apart.iter().copied())
             .collect(),
     )
 }
@@ -2141,12 +2142,12 @@ fn divide_cut_apart<T: Decide + AtRestPolicy, F: Fn(Cell) -> Result<End, Unspell
     seam_edges: &mut SeamEdges,
     views: [&KeyView<'_>; 2],
     tol: Tol,
-) -> Result<super::cut_apart::Divided, BooleanError> {
+) -> Result<super::cut_apart::Divided<T>, BooleanError> {
     let band = Band::linear(tol)?;
     let apart = super::cut_apart::divide(body, contacts, read_back, (band, tol))?;
-    for &(piece, edge) in &apart.edges {
-        if seam_edges.held.contains(&edge) {
-            seam_edges.extend([piece]);
+    for divided in &apart.edges {
+        if seam_edges.held.contains(&divided.edge) {
+            seam_edges.extend([divided.piece]);
         }
     }
     if !apart.edges.is_empty() {
@@ -2159,13 +2160,15 @@ fn divide_cut_apart<T: Decide + AtRestPolicy, F: Fn(Cell) -> Result<End, Unspell
 /// apart** ([`super::cut_apart`]), as [`name_parted`] writes a parting's: the
 /// piece descends from the face it was divided off, and of the two vertices
 /// joined, one is fused into the other. Two regions that met at a point lost
-/// nothing there, so no discard row is written.
+/// nothing there, so no discard row is written. The rows that
+/// there are, of an edge divided, are read on its pieces once the naming is
+/// whole ([`super::cut_apart::restate_discards`]).
 ///
 /// # Errors
 ///
 /// [`BooleanError::LineageRow`] where a row would make a list cycle.
-fn name_cut_apart(
-    apart: &super::cut_apart::Divided,
+fn name_cut_apart<T: Real>(
+    apart: &super::cut_apart::Divided<T>,
     graft_faces: &mut Vec<(FaceKey, FaceKey)>,
     face_fragments_a: &mut crate::lineage::FaceDivisions,
     vertex_merges: &mut Fusions,
@@ -10519,7 +10522,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 &mut vertex_merges,
             )?;
             let lost = fallback_lost(op, red, &discards, lines);
-            let naming = BooleanNaming {
+            let mut naming = BooleanNaming {
                 a_keys: OperandKeys::Direct,
                 b_keys: OperandKeys::Grafted,
                 graft_vertices,
@@ -10527,7 +10530,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 graft_dead_edges,
                 graft_faces,
                 merge_groups: merge_rows(&merged, &output)?,
-                parted: divisions_of(&parted, &apart),
+                parted: divisions_of(&parted, &apart.faces),
                 substitutions: output.clone(),
                 merge_skipped: merged.skipped.clone(),
                 reduction_contacts: red.contacts.clone(),
@@ -10547,6 +10550,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 discards,
                 ..BooleanNaming::default()
             };
+            super::cut_apart::restate_discards(&mut naming, &lost, &body, &apart.edges, band)?;
             Ok(BooleanResult::Body(BooleanBody {
                 holdings: Holdings::unread(),
                 lost,

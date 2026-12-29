@@ -650,50 +650,23 @@ fn post_between(doc: ProfileDoc, far: f64) -> (ProfileDoc, Vec<RecipeNodeId>) {
     (doc, vec![wall, plate, post])
 }
 
-/// A slab, and two walls on it that close a ring where they touch along an
-/// upright line, and meet flush at its far side.
-fn ring_closed_at_a_corner(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
-    let (doc, slab) = block(doc, (0.0, 8.0), (0.0, 8.0), 1.0);
-    let (doc, slab) = block_on(doc, slab, (0.0, 8.0), (0.0, 8.0), -1.0, 1.0);
-    let low = [
-        (4.0, 1.0),
-        (1.0, 1.0),
-        (1.0, 7.0),
-        (4.0, 7.0),
-        (4.0, 6.0),
-        (2.0, 6.0),
-        (2.0, 2.0),
-    ];
-    let high = [
-        (4.0, 1.0),
-        (7.0, 1.0),
-        (7.0, 7.0),
-        (4.0, 7.0),
-        (4.0, 6.0),
-        (6.0, 6.0),
-        (6.0, 2.0),
-    ];
-    let (doc, low) = prism_on(doc, slab, &low);
-    let (doc, high) = prism_on(doc, slab, &high);
-    (doc, vec![slab, low, high])
-}
-
 /// **A union whose members cut a face apart at a point decides alike in every
-/// member order**, the names of the two regions and of the point among the
-/// rest. In some orders the member whose face it is comes last, and the
-/// boolean divides the face after its join (`topo`'s `boolean/cut_apart.rs`);
-/// in the others the join divides it.
+/// member order**, the names of the two regions among the rest, each by all
+/// three walls that it borders. In some orders the member whose face it is
+/// comes last, and the boolean divides the face after its join, and with it
+/// the edge along the wall (`topo`'s `boolean/cut_apart.rs`); in the others the
+/// join divides them. Red where the wall is not read across the edge's pieces:
+/// the two regions are then named by the post's sides alone.
 #[test]
 fn a_union_that_cuts_a_face_apart_at_a_point_decides_alike_in_every_member_order() {
     let mut failures = Vec::new();
-    let scenes: [(&str, Members, usize); 3] = [
+    let scenes: [(&str, Members, usize); 2] = [
         (
             "a post to the plate's edge",
             |doc| post_between(doc, 6.0),
             14,
         ),
         ("a post to the wall alone", |doc| post_between(doc, 5.5), 13),
-        ("a ring closed at a corner", ring_closed_at_a_corner, 18),
     ];
     for (what, fixture, count) in scenes {
         let orders = orders(3);

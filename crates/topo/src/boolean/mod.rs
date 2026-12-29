@@ -7171,9 +7171,10 @@ impl BooleanError {
                     crate::validate::self_meeting_end(why)
                         .standing(geom_brep::recourse::Reading::Build)
                 }
-                CutApartGap::Island | CutApartGap::TwoFaces | CutApartGap::Unplaced => {
-                    Ok(Refusal::Limit)
-                }
+                CutApartGap::Island
+                | CutApartGap::TwoFaces
+                | CutApartGap::Unplaced
+                | CutApartGap::Lost => Ok(Refusal::Limit),
             },
             Self::ShellWitnessExhausted {
                 open: ShellOpen::Witnesses(Some(first)),
@@ -8760,6 +8761,13 @@ impl BooleanError {
                     "a corner of the result's face {face} rests on an edge of the face, and \
                      where along the edge is not read, so whether the face is cut apart there \
                      is not decided. {}",
+                    geom_core::NOT_YET_ENDING
+                ),
+                CutApartGap::Lost => write!(
+                    f,
+                    "an edge that face {face} of an operand bordered is divided where a face \
+                     of the result is cut apart at a point, and which part of the edge the \
+                     operand's face bordered is not read. {}",
                     geom_core::NOT_YET_ENDING
                 ),
             },

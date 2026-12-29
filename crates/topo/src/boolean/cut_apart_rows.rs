@@ -6,21 +6,22 @@
 
 use geom_core::{Band, Tol};
 
-use super::cut_apart::{CutApartGap, Divided, divide};
+use super::cut_apart::{CutApartGap, Divided, DividedEdge, divide};
 use super::ops::ReadBack;
-use super::{BooleanError, Operand};
+use super::slit::span_of;
+use super::{BooleanError, LostStretch, Operand};
 use crate::coincidence::{Backing, Cited, Cites};
 use crate::contact_records::{Contact, ContactRecords};
 use crate::loop_crossing_rows::{NOTCH, holed, sheet, tip_on_a_slab};
 use crate::test_support_fixtures::prism;
-use crate::{Body, Cell, FaceKey, LoopKey};
+use crate::{Body, Cell, EdgeKey, FaceKey, LoopKey};
 
 /// [`divide`] on `body` with a record of each of `pairs`, and the records it
 /// leaves.
 fn divided(
     body: &mut Body<f64>,
     pairs: &[[Cell; 2]],
-) -> Result<(Divided, ContactRecords), BooleanError> {
+) -> Result<(Divided<f64>, ContactRecords), BooleanError> {
     let mut records = ContactRecords::default();
     for &[x, y] in pairs {
         let record = Contact::new(body, x, y).unwrap();
@@ -239,4 +240,104 @@ fn two_faces_cut_apart_at_one_meeting_refuse() {
         "{:?}",
         got.map(|_| ())
     );
+}
+
+/// **A lost region's stretch along a divided edge is stated on the pieces it
+/// borders.** The edge runs over x from 0 to 4 and is divided at 2. The
+/// region's own edge runs over all of it, over a part of one piece, and over a
+/// part of each; and up to the division from one side. Red where a stretch is
+/// put on a piece that the region does not border, or is said to run to an end
+/// that it does not reach.
+#[test]
+fn a_stretch_along_a_divided_edge_is_stated_on_the_pieces_it_borders() {
+    // The edge of a slab over x from `from` to `to` along y = z = 0.
+    let run = |from: f64, to: f64| {
+        let outline = [(from, 0.0), (to, 0.0), (to, 1.0), (from, 1.0)];
+        let body = prism::<f64>(&outline, 1.0, Tol::witness()).body.clone();
+        let at = |v| body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+        let low = |v| at(v).y.abs() + at(v).z.abs() < 1e-9;
+        let (edge, _) = (body.edges())
+            .find(|&(e, _)| {
+                let (v, w) = body.edge_vertices(e).unwrap();
+                low(v) && low(w)
+            })
+            .unwrap();
+        (body, edge)
+    };
+    let (first, second) = (run(0.0, 2.0), run(2.0, 4.0));
+    let span = |(body, edge): &(Body<f64>, EdgeKey)| span_of(body, *edge).unwrap();
+    // Keys of one body, as the reading tells them apart alone.
+    let keys: Vec<_> = first.0.vertices().map(|(v, _)| v).take(3).collect();
+    let [start, at, end] = keys[..] else {
+        panic!("three vertices")
+    };
+    let mut edges = first.0.edges().map(|(e, _)| e);
+    let (edge, piece) = (edges.next().unwrap(), edges.next().unwrap());
+    let divided = DividedEdge {
+        piece,
+        edge,
+        at,
+        ends: [start, end],
+        spans: [span(&first), span(&second)],
+    };
+    let on = |v| vec![Cell::Vertex(v)];
+    // An end that a join removed settles on the edge.
+    let inside = vec![Cell::Edge(edge)];
+    let (one, two) = ((start, at), (at, end));
+    let (none, all) = ((false, false), (true, true));
+    for (from, to, settled, reaches, want) in [
+        (
+            0.0,
+            4.0,
+            [on(start), on(end)],
+            all,
+            vec![(one, all), (two, all)],
+        ),
+        // The stretch's ends are the edge's, which the region stops short of.
+        (0.5, 1.0, [on(start), on(end)], none, vec![(one, none)]),
+        (3.0, 3.5, [on(start), on(end)], none, vec![(two, none)]),
+        (
+            0.0,
+            3.0,
+            [on(start), inside.clone()],
+            all,
+            vec![(one, all), (two, (true, false))],
+        ),
+        (
+            2.0,
+            3.0,
+            [inside.clone(), inside.clone()],
+            all,
+            vec![(two, (true, false))],
+        ),
+        (
+            0.5,
+            2.0,
+            [inside.clone(), inside.clone()],
+            all,
+            vec![(one, (false, true))],
+        ),
+    ] {
+        let (lost, own) = run(from, to);
+        let stretch = LostStretch {
+            edge: own,
+            ends: (start, end),
+            reaches,
+        };
+        let far = [Cell::Vertex(start), Cell::Vertex(end)];
+        let face = lost.faces().next().unwrap().0;
+        let got = divided
+            .restated(
+                &stretch,
+                (&settled, far),
+                &lost,
+                (face, Band::linear(Tol::witness()).unwrap()),
+            )
+            .unwrap()
+            .expect("it runs along the edge");
+        let got: Vec<_> = (got.into_iter().flatten())
+            .map(|s| (s.ends, s.reaches))
+            .collect();
+        assert_eq!(got, want, "over {from} to {to}");
+    }
 }

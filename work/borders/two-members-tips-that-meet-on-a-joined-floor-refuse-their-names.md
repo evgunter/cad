@@ -59,3 +59,13 @@ Next step: ask `said`, the member vertices that the fold's name descends from,
 across members as well. To check first: a finished vertex where two members'
 corners truly run together must still get both, so the fold's name there has to
 cite both.
+
+## Another scene (2026-12-29)
+
+Two walls, z 0 to 1, that close a ring on a slab [0, 8]² × [-1, 0]: outlines
+(4, 1), (1, 1), (1, 7), (4, 7), (4, 6), (2, 6), (2, 2) and (4, 1), (7, 1), (7, 7),
+(4, 7), (4, 6), (6, 6), (6, 2). They meet flush at x = 4 between y = 6 and 7, so their
+tops are one face, and touch along the upright line at (4, 1). The kernel builds the body
+of 18 faces in every order (`crates/sweep/tests/a_face_is_one_region.rs`), and naming
+refuses it in all six, printed: the two copies are the two vertices at (4, 1, 1), each
+with one wall's two sides and the joined top, and no discard is recorded there.
