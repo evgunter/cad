@@ -2,11 +2,10 @@
 id: the-unmet-resolution-row-has-no-body-whose-measure-stops-short
 kind: issue
 title: The Python row of an unmet resolution has no body whose measure stops short since PR 11816, and its refusal has no stop
-status: closed
+status: open
 opened: 2026-12-28
 priority: P2
 cost: E
-closed: 2026-12-29
 ---
 
 
@@ -42,14 +41,4 @@ The row has a body whose measure does stop short, or, if no uncut body does
 any more, says so and asks its question of one that does (a cut spline wall,
 say), and the pin comes off.
 
-## Closed (2026-12-29, GREEN lane A, PR 12079): the row asks a cut wall
-
-As "Done when" offers. On main `7b1271a29d6` the 64 m tapered tube meets every
-resolution a run admits, down to the tolerance itself (stop `met`, pad 7.8e-11 m³
-at the least ε), so no uncut tube of this kind stops short. The row now splits the
-same tube by a plane 20 m up its axis and measures the part above. Asked for the
-tolerance itself at the least ε, that part stops at `wall`, verdict none, with a
-bracket of [9152.14358137, 9152.14358160] m³ about its frustum of
-9152.14358148 m³, and the claim at the bracket's middle refuses `undecided` with
-stop `wall` and the same bracket. Every assertion is the row's own; the pin is off.
-It passes locally with the extension built from main.
+GREEN lane A, 2026-12-29: one body that does stop short, for LATHE to take. The same tube, split by a plane 20 m up its axis (`Node.split` with `plane_on(doc, tube, (0, 0, 20), (0, 0, 1))`), measuring the part above, asked for the tolerance itself at the least ε, stops at `wall` with a bracket about its frustum, and the claim at its middle refuses `undecided` with stop `wall`; the row's own assertions pass on it, built locally from main.
