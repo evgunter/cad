@@ -2,9 +2,10 @@
 id: an-embedding-verdict-turns-on-the-order-of-a-faces-edges
 kind: issue
 title: An embedding verdict turns on the order of a face's edges
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
+closed: 2026-12-29
 ---
 
 
@@ -33,12 +34,9 @@ carrier printed alike in full, and the pair goes from `Embedded` to refused.
 The body's own row is
 [a-drum-joined-with-a-ring-at-its-corner-lost-the-pair-that-shares-one-vertex-alone](a-drum-joined-with-a-ring-at-its-corner-lost-the-pair-that-shares-one-vertex-alone.md).
 
-## Not known yet
+## Answered
 
-- Which two edges, and which reader takes the first of them.
-- Whether trying each in turn is enough, whether every candidate is as sound as
-  the first, and what it costs in splits.
-- How often a verdict moves with the order on other bodies.
-
-**Closes when** no reader of the pair takes a verdict from the order, with a row
-that asks this pair with its edges in more than one order.
+By PR 12195, which holds the cause and the mend: `injective::seam_params` read a
+side along two arcs by the arc listed first, and asked the other's row to agree
+exactly up to whole turns, which a rounding of 4.6e-17 rad fails. Closed as that
+PR's; the rows that ask a pair in several orders are there.
