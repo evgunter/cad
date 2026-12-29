@@ -10,7 +10,7 @@ cost: M
 
 ## Finding
 
-`census::Declared::confine` asks whether a confirmed pair of faces answers for a
+`census::Declared::confine_run` asks whether a confirmed pair of faces answers for a
 run of two straight edges, and asks it at the run's middle. That takes the two
 faces' cones to be the same all along the run. They are not where another cell of
 a face holds a point of it: a corner of the face on its own edge.
@@ -32,8 +32,8 @@ Read in `crates/topo/src/census.rs`, for what a second cell at that point does.
 
 | where | the point | a second cell of a face there |
 |---|---|---|
-| `Declared::confine`, two straight edges | the run's middle | gives its cone for the whole run: this row |
-| `Declared::confine`, two curved edges | the meeting found | the same, for the run's record; its doc says that the point answers for the record alone |
+| `Declared::confine_run`, two straight edges | the run's middle | gives its cone for the whole run: this row |
+| `Declared::confine_run`, two curved edges | the meeting found | the same, for the run's record; its doc says that the point answers for the record alone |
 | `TouchSite::along_a_line` and `links`, two edges | the span's middle | is not read at all: `a-solids-material-about-an-edge-is-read-without-its-other-wall-there` |
 | `along_a_line`, `edge_in_face_finding`, `cell_held`, an edge in a planar face | the middle of a cell | is an end of the cell: the edge is cut wherever the face's boundary meets it |
 | `runs_in_curved_face` | a run's middle | the same |
