@@ -110,8 +110,7 @@ fn a_round_wall_is_a_crease_by_what_its_bend_leaves() {
 /// The blade between a wall of radius 1 and one of radius ½ inside it, which
 /// leave the origin at `lean` past tangent and are cut off `width` along; or,
 /// `slit`, the block that such a blade is cut out of.
-#[track_caller]
-fn blade(width: f64, lean: f64, slit: bool) -> Result<AtRestBody<f64>, ExtrudeError> {
+fn blade(width: f64, lean: f64, slit: bool) -> ProfileLoop<f64> {
     let p = Point2::new;
     let o = p(0.0, 0.0);
     let line = |x, y| (p(x, y), Segment::Line);
@@ -136,7 +135,7 @@ fn blade(width: f64, lean: f64, slit: bool) -> Result<AtRestBody<f64>, ExtrudeEr
     };
     let (low, out, back) = wall(1.0, 0.0);
     let (high, inner_out, inner_back) = wall(0.5, lean);
-    extruded(ProfileLoop::new(if slit {
+    ProfileLoop::new(if slit {
         vec![
             (o, inner_out),
             (high, Segment::Line),
@@ -148,14 +147,16 @@ fn blade(width: f64, lean: f64, slit: bool) -> Result<AtRestBody<f64>, ExtrudeEr
         ]
     } else {
         vec![(o, out), (low, Segment::Line), (high, inner_back)]
-    }))
+    })
 }
 
 /// **A blade stands by its thickness, and so does its slit**, `3ε` or `300ε`
 /// of angle off tangent at its edge, in the band or past it: at a
 /// tenth wide, and so narrow that it is `50ε` thick at its thickest. The turn
 /// is the material's, whether or not a class is read. (Leaned the other way
-/// the outline crosses itself beside the edge, and is no profile.)
+/// the outline crosses itself beside the edge, and is no profile.) At ε
+/// `1e-6` the profile door reads the joint's own turn, in band at `3ε`, and
+/// refuses it typed.
 #[test]
 fn a_blade_and_its_slit_stand_where_they_are_thick() {
     let eps = Tol::witness().eps();
@@ -164,7 +165,22 @@ fn a_blade_and_its_slit_stand_where_they_are_thick() {
         for lean in [3.0 * eps, 300.0 * eps] {
             for (slit, side) in [(false, Convex), (true, Concave)] {
                 let what = format!("{width} wide, {lean} off, slit {slit}");
-                let body = blade(width, lean, slit).unwrap_or_else(|e| panic!("{what}: {e}"));
+                let outline = blade(width, lean, slit);
+                if eps > 1e-7 && lean < 10.0 * eps {
+                    let profile = Profile::new(SketchPlane::xy(), vec![outline]);
+                    assert!(
+                        matches!(
+                            profile.validate(Tol::witness()),
+                            Err(profile::ProfileError::Escalated {
+                                gate: profile::Gate::PathJunctionTurn,
+                                ..
+                            })
+                        ),
+                        "{what}"
+                    );
+                    continue;
+                }
+                let body = extruded(outline).unwrap_or_else(|e| panic!("{what}: {e}"));
                 let class = class_over(&body, (0.0, 0.0));
                 let turn = class.turn().unwrap_or_else(|| panic!("{what}: {class:?}"));
                 let want = if side == Convex {

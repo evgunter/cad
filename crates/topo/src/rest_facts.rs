@@ -69,7 +69,9 @@ pub enum EdgeClass {
     /// faces meet at a crease or a tangency, which is undecided. So it is no
     /// [`Self::End`], and concedes no zero rate either. A blade turns convex
     /// and a slit concave; `None` where the faces lie so nearly flat over a
-    /// stretch that the turn is not told.
+    /// stretch that the turn is not told. A lune cut square to its wall is
+    /// one too, beside its tip, where neither face is told to stand over the
+    /// other.
     Folded(Option<geom_brep::Convexity>),
 }
 

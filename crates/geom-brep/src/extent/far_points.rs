@@ -65,7 +65,6 @@ impl<T: SpanLocate> FarPoints<T> {
     }
 
     /// The points, in the order they were placed.
-    #[cfg(any(test, feature = "test-support"))]
     pub(super) fn points(&self) -> &[Point3<T>] {
         &self.points
     }

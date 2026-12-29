@@ -308,13 +308,12 @@ pub(crate) enum EdgeAtRest {
 /// ([`geom_brep::WedgeVerdict::is_undecided`]) and the faces part along
 /// the whole edge, [`EdgeAtRest::Open`]. Two analytic faces' class that the
 /// stations read and the whole edge does not is as undecided; beside a spline
-/// face it is unread, and [`geom_brep::WedgeRung::Span`]'s. A cusp or a slit is asked besides
-/// whether what is between its faces is thick
-/// ([`geom_brep::WedgeWalk::end_is_thick`]): that they are tangent says
-/// nothing of it. A class or sign that changes along
-/// the edge is decided on both sides of the change, and refuses, whether the
-/// stations read past the change or one lands on it
-/// ([`geom_brep::WedgeWalk::stations_differ`]).
+/// face it is unread, and [`geom_brep::WedgeRung::Span`]'s. A cusp or a slit is
+/// asked besides whether what is between its faces is thick
+/// ([`geom_brep::WedgeWalk::end_is_thick`]): that they are tangent says nothing
+/// of it. A class or sign that changes along the edge is decided on both sides
+/// of the change, and refuses, whether the stations read past the change or one
+/// lands on it ([`geom_brep::WedgeWalk::stations_differ`]).
 ///
 /// Where the edge is open nothing rests on the class, so what the fold
 /// escalated is superseded.

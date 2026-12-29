@@ -1553,10 +1553,12 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// - **one face stands over the other, and what is between them is thick**
     ///   ([`FoldRead::thick`]);
     /// - **the outward normals agree**;
-    /// - **one face opens over the other, and each gets past the band from the
+    /// - **the faces open from each other, and each gets past the band from the
     ///   other's surface somewhere** ([`crate::ReadRun::stand`]). Across the
     ///   edge the faces of a sliver meet again beside its tip, at the edge's
-    ///   own far flank, though they part beyond it.
+    ///   own far flank, though they part beyond it; and beside the tip of a
+    ///   lune cut square to its wall the room is as narrow, and the normals
+    ///   neither agree nor oppose.
     ///
     /// Between two analytic faces the normals are read over a span whole
     /// ([`crate::contact::normals_over`]); beside a spline face they are
@@ -1934,8 +1936,8 @@ enum Part {
     Crease(Convexity),
     /// One face stands over the other, on this side, and is apart from it.
     Thick(Convexity),
-    /// The same, off how far each face gets from the other's surface
-    /// anywhere, and not across the edge.
+    /// The faces open from each other on this side, and each gets clear of the
+    /// other's surface somewhere, wherever along the edge that is.
     Stands(Convexity),
     /// The outward normals agree.
     Flat,
@@ -2233,7 +2235,6 @@ impl<T: Decide> FoldRead<T> {
             Part::Flat => agreed(agree, reach.below(), band),
             Part::Stands(side) => {
                 let arm = reach.below().held_read();
-                past(WedgeRead::Folded, oppose, arm)?;
                 past(WedgeRead::Wedge, self.opening(side, drift), arm)?;
                 let [between, apart] = reach.stand().ok_or(AttemptEnd::Unsettled)?;
                 let stand = match side {
@@ -3310,8 +3311,15 @@ mod tests {
         }
         let size = geom_core::Size::fixture;
         let wall = tube_up();
-        for (lean, span) in [(1e-5, (-4e-3, 4e-3)), (1e-10, (-1e-4, 1.5e-4))] {
+        // A tip's length goes with the root of its lean, and its thickness
+        // with the lean: each keeps its place against the band.
+        let scale = (band().zero() / 1e-9).sqrt();
+        for (lean, span, stands) in [
+            (1e-5 * scale, (-4e-3, 4e-3), true),
+            (1e-10 * scale, (-1e-4, 1.5e-4), false),
+        ] {
             let lean: f64 = lean;
+            let span = (span.0 * scale.sqrt(), span.1 * scale.sqrt());
             let tip = Point3::new(1.0, 0.0, 0.0);
             let n = Vec3::new(lean.cos(), 0.0, lean.sin());
             let up = Vec3::new(-lean.sin(), 0.0, lean.cos());
@@ -3340,7 +3348,7 @@ mod tests {
                 matches!(verdict, WedgeVerdict::InBand(_)),
                 "{lean}: {verdict:?}"
             );
-            let thick = (lean > 1e-9).then_some(super::Parts::Over(Some(Convexity::Convex)));
+            let thick = stands.then_some(super::Parts::Over(Some(Convexity::Convex)));
             assert_eq!(parts, thick, "{lean}");
             assert_eq!(read([0.0, lean]).0, None, "{lean}: the other side");
         }

@@ -384,10 +384,11 @@ pub fn elliptic_stand_off<T: Real>(
     form.select_le_zero(T::zero() - floor, floor)
 }
 
-/// **How far `p` stands from `s`**, positive on the side that the chart's
-/// normal points to; `None` for a surface that no closed form reads it off
-/// here.
-pub fn signed_distance<T: Real>(s: &Surface<T>, p: Point3<T>) -> Option<T> {
+/// **How far `p` stands from `s`, no more**, positive on the side that the
+/// chart's normal points to; `None` for a surface that no closed form bounds
+/// it off here. It is exact but for an elliptic cylinder
+/// ([`elliptic_distance_floor`]).
+pub fn stand_off<T: Real>(s: &Surface<T>, p: Point3<T>) -> Option<T> {
     match s {
         Surface::Plane { frame, .. } => Some(geom::plane_offset(frame.origin(), frame.axis(), p)),
         Surface::Sphere { frame, radius } => Some((p - frame.origin()).norm() - radius.get()),
@@ -395,13 +396,22 @@ pub fn signed_distance<T: Real>(s: &Surface<T>, p: Point3<T>) -> Option<T> {
             let (_, out) = axial_radial(p, frame.origin(), frame.axis());
             Some(out.norm() - radius.get())
         }
-        Surface::Cone(_)
-        | Surface::Torus { .. }
-        | Surface::Spindle { .. }
-        | Surface::Spheroid { .. }
-        | Surface::EllipticCylinder { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => None,
+        Surface::Cone(cone) => Some(cone_elevation(cone, None, p)),
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
+            let (major, minor) = s.revolved_radii();
+            let (h, out) = axial_radial(p, frame.origin(), frame.axis());
+            let rho = out.norm();
+            let off_tube = ((rho - major).powi(2) + h.powi(2)).sqrt() - minor;
+            if matches!(s, Surface::Torus { .. }) {
+                return Some(off_tube);
+            }
+            let off = geom::sheet_distance(major, minor, rho, h);
+            Some(off_tube.select_le_zero(-off, off))
+        }
+        Surface::EllipticCylinder { frame, section } => {
+            Some(elliptic_stand_off(*frame, *section, p))
+        }
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
     }
 }
 

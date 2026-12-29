@@ -782,7 +782,7 @@ impl<T: Decide> geom_brep::ReadRun<T> for EdgeReach<'_, '_, '_, T> {
             let stations = self.reader.face_stations(face);
             let mut points = stations.of.points().iter();
             points.try_fold([T::zero(); 2], |[inside, outside], &q| {
-                let out = sense.signed(geom_brep::signed_distance(surface, q)?);
+                let out = sense.signed(geom_brep::stand_off(surface, q)?);
                 Some([inside.max(-out), outside.max(out)])
             })
         };
