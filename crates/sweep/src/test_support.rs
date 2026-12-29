@@ -1746,7 +1746,7 @@ pub fn assert_naming_totality<T: topo::AtRestPolicy>(
         .rim_feet
         .iter()
         .map(|(v, _)| *v)
-        .chain(rec.meridian_splits.iter().map(|(v, _, _)| *v))
+        .chain(rec.meridian_splits.iter().map(|(v, _, _, _)| *v))
         .chain(rec.feet.iter().map(|(v, _, _)| *v))
         .chain(rec.turn_feet.iter().map(|(v, _)| *v))
         .chain(rec.host_feet.iter().map(|(v, _, _)| *v))
@@ -1935,6 +1935,7 @@ pub fn assert_promises_either_side(sentence: &str) {
     }
 }
 
+pub mod crossed_run;
 /// What a boolean built through a sphere cut-in leaves of the cut:
 /// nothing. A check of a built body, here because the `mesh` suites
 /// read it too.
@@ -1955,6 +1956,9 @@ pub use rims::{
 /// rows check their volumes against, from the `sweep` and `mesh` suites.
 pub mod lens;
 
+/// A joint of two rods cut flat, the moves of its flat and its volume, for
+/// the offset's rows here and on a body read back from STEP.
+pub mod rod_joint;
 /// The upright twin of a leaned extrusion and of the planes that cut it:
 /// the oracle of a cut's volume, for the suites that cut a leaned body.
 pub mod shear;
