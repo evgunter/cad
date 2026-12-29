@@ -3374,3 +3374,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 03:20Z **PR 12077 read whole** at a359eed66ce, after its joint list: 24 elbows with a seam cut in two are embedded besides the darts. Its row's figures are being filled, then its hosted run. The pointed wall comes next from that lane (H, dual).
 
 2026-12-29 03:28Z **PR 12091 read whole** at d19b87daebb, its review's list done; it merges on a green hosted kernel run. PR 12036's slow refusal rows are complete on main: 1,163 of 1,172 green, 9 red, all main's; none embedded wrongly.
+
+2026-12-29 03:35Z **PR 12098 reviewed twice** (H, dual), both approve with fixes: no pair past ε signed, none lost. Coded blind, then one joint list of nine sent. It concedes the whole ε where main in practice stopped near half of it; that is within the rule and goes in its body. Its author merges main once PR 12045 is in.
