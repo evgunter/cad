@@ -4738,16 +4738,18 @@ mod half_space_rows {
         );
     }
 
-    /// **A spline wall with no point of its boundary off the plane is not
-    /// passed for its kind**: the unit cube under the plane `z = 1`, its top
-    /// a net on the plane at its edges whose middle rises 1e-3 over it,
-    /// refuses at that face. One whose middle dips refuses too, since its
-    /// reach touches the plane. Red where every spline wall is passed.
+    /// **A spline wall with no point of its boundary off the plane is held by
+    /// the way it leaves its edges**, and not passed for its kind: the unit
+    /// cube under the plane `z = 1`, its top a net on the plane at its edges.
+    /// Where the middle rises 1e-3 over the plane it refuses at that face, and
+    /// where it dips it holds. One that lies in the plane leaves it at no edge,
+    /// and refuses. Red where every spline wall is passed, and where one is
+    /// asked to be clear of the plane.
     #[test]
-    fn a_spline_wall_with_its_boundary_on_the_plane_refuses() {
+    fn a_spline_wall_with_its_boundary_on_the_plane_is_held_by_the_way_it_leaves() {
         let tol = Tol::witness();
         let plane = split_plane(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), tol);
-        for rise in [1e-3, -1e-3] {
+        for rise in [1e-3, 0.0, -1e-3] {
             let (body, top) = cube_topped_by(raised_top(rise));
             let sides = body
                 .vertex_points()
@@ -4757,8 +4759,12 @@ mod half_space_rows {
                 })
                 .collect();
             let part = (RawPart::Empty, RawPart::Body(body));
-            let (side, cell, reading) =
-                the_refusal(held_in_half_spaces(&part, &sides, &plane, tol));
+            let read = held_in_half_spaces(&part, &sides, &plane, tol);
+            if rise < 0.0 {
+                assert!(read.is_ok(), "a wall that dips below: {read:?}");
+                continue;
+            }
+            let (side, cell, reading) = the_refusal(read);
             assert_eq!((side, cell), (PlaneSide::Below, EntityId::Face(top)));
             assert!(matches!(reading, HalfSpaceReading::Reach), "{reading:?}");
         }
