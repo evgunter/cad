@@ -558,8 +558,9 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
         if !in_a_section(run, centre) {
             continue;
         }
-        let out = outward(body, first.faces[on], centre)
-            .map_err(|m| surface_missed(first.faces[on], "a grown run's support", m))?;
+        // The ball's side is by the chart's normal, whatever side of the wall
+        // the material is on.
+        let out = geom_brep::implicit_outward_normal(&supports[on], FaceSense::ALONG, centre).vec();
         let foot = match sides[on] {
             SurfaceSide::Inner => centre + out * size,
             SurfaceSide::Outer => centre - out * size,
