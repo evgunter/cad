@@ -66,7 +66,7 @@ ball's seam. There:
   small ball's cell.
 - The small ball's cell is presented, its zero the curve along the shared arc.
 - The unit ball's surface leaves that cell to one side: the rate across it is
-  0.265 in every deep cell, and the corner's gaps are under 1e-15 m.
+  0.265 in every deep cell, and the corner's gaps are under 1.5e-15 m.
 - It is still not used, in any of these cells. The arc's image on the small
   ball is a row read by its enclosures (`Form::Row`), so it counts as zero under
   the unit ball's surface only by tier 3's fact that it lies there
