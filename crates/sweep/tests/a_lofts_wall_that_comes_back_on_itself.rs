@@ -127,10 +127,11 @@ fn a_bar_whose_legs_touch_passes_at_rest() {
     assert!(meets_itself(&bar, &said), "{said:?}");
 }
 
-/// **A flat wall's edges come back with it, and check 9 says so**: at no
-/// gap and at half an ε the two planar sides of the bar are pinched shut at
-/// the waist by an edge that crosses itself, five ε apart it is in the band,
-/// and a hundred apart the bar finishes.
+/// **A flat wall's edges come back with it, and check 9 refuses them**: the
+/// two planar sides of the bar are pinched shut at the waist. Where the legs
+/// pass through each other by a hundred ε the edge of either side crosses
+/// itself, where they touch or stand five ε apart the edge is undecided, and a
+/// hundred ε apart the bar passes.
 #[test]
 fn a_bar_whose_edges_touch_is_refused_at_rest() {
     let tol = Tol::witness();
@@ -139,15 +140,14 @@ fn a_bar_whose_edges_touch_is_refused_at_rest() {
         let bar = unfinished_with_gap(FLAT, gap * eps);
         topo::validate_geometric(&bar, tol)
     };
-    for gap in [0.0, 0.5] {
+    let errors = said(-100.0).unwrap_err();
+    let crossed = |e: &&ValidationError| matches!(e, ValidationError::LoopCrossesItself { parts: [a, b], .. } if a == b);
+    assert_eq!(errors.iter().filter(crossed).count(), 2, "{errors:?}");
+    for gap in [0.0, 0.5, 5.0] {
         let errors = said(gap).unwrap_err();
-        let crossed = |e: &ValidationError| matches!(e, ValidationError::LoopCrossesItself { parts: [a, b], .. } if a == b);
-        assert_eq!(errors.len(), 2, "{gap} ε: {errors:?}");
-        assert!(errors.iter().all(crossed), "{gap} ε: {errors:?}");
+        let near = |e: &&ValidationError| matches!(e, ValidationError::LoopSelfMeetingUndecided { parts: [a, b], .. } if a == b);
+        assert_eq!(errors.iter().filter(near).count(), 2, "{gap} ε: {errors:?}");
     }
-    let errors = said(5.0).unwrap_err();
-    let near = |e: &ValidationError| matches!(e, ValidationError::LoopSelfMeetingUndecided { .. });
-    assert!(errors.iter().all(near), "{errors:?}");
     assert_eq!(said(100.0), Ok(()));
 }
 

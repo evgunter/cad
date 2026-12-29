@@ -1650,8 +1650,8 @@ right. They change with this gate.
 
 Check 9 reads an edge of a loop against itself since PR 11603, and the square
 bar's two edges inside the bend come back with their wall. So tier 3 refuses
-that bar at 0 and 0.5 ε (`LoopCrossesItself`) and at 5 ε
-(`LoopSelfMeetingUndecided`), which `a_bar_whose_edges_touch_is_refused_at_rest`
+that bar from 0 to 5 ε (`LoopSelfMeetingUndecided`, and `LoopCrossesItself`
+once its legs pass through each other), which `a_bar_whose_edges_touch_is_refused_at_rest`
 holds. The two rows above take a bar whose side inside the bend has a belly, so
 that the wall alone comes back.
 
