@@ -5,6 +5,7 @@ title: A wedge of a closed spline wall refuses at the STEP import, whichever sid
 status: open
 opened: 2026-12-24
 priority: P2
+cost: M
 ---
 
 Found by the seam lane of SECTARMS (2026-12-24), on PR 10397's branch with

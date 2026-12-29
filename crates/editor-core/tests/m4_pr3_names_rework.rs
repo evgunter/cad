@@ -361,7 +361,11 @@ fn graze_split_edge_names(
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(0.0, 0.0, 1.0).expect("a finite circle")],
+            loops: vec![
+                LoopProgram::circle(0.0, 0.0, 1.0)
+                    .expect("a finite circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

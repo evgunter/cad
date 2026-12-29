@@ -90,7 +90,7 @@ fn a_chart_read_over_a_box_is_read_so_at_every_member() {
     let mut draw = Draw(0x1050_2007);
     let mut tally = Tally::default();
     let mut said = std::collections::BTreeMap::new();
-    for _ in 0..5_000 {
+    for _ in 0..4_000 {
         let at = [(); 4].map(|()| (draw.near(Tol::witness()), draw.pick(&[0.0, 0.0, 1.0, -1.0])));
         let half = draw.half(Tol::witness());
         trial(

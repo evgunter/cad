@@ -44,3 +44,24 @@ such pieces, and the cut built.
 The parting reads an edge against a face only where the two bound one
 material. An edge of one piece that lies in a face of another piece it
 overlaps stays one edge.
+
+## Read 2026-12-26 (nothing run)
+
+Where the parting could tell two pieces apart (`crates/topo/src/boolean/slit.rs`):
+
+- `riders` picks the faces an edge is asked about: from the records at its
+  two ends (`on`, through `partners`), the edge-face records, and
+  `crossed_faces`. It then drops the edge's own two faces and any face on the
+  same surface key as one of them. It never compares solids.
+- `holding` and `walls_inside` do not compare them either, and `part_riders`
+  is their caller for the whole result body (two calls, both in
+  `boolean/ops.rs`, each just after `share_recorded_points`).
+- `Body::solid_of_face` gives the solid of each face, and `census.rs` has
+  `in_one_solid(body, edge, face)`, private to that file, for the same
+  question. `riders`' `faces.retain` is the one place all candidate faces
+  pass through before a geometric reading.
+- Not read: whether every parting the operation needs today is between two
+  faces of one solid by the time `part_riders` runs. A filter by solid is
+  right only if it is.
+
+Next step: settle that last point, then run this row's three pieces.

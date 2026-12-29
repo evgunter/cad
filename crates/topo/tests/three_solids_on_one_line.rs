@@ -1640,7 +1640,7 @@ fn a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order() 
 fn escalates(e: &BooleanError) -> bool {
     matches!(
         e,
-        BooleanError::Escalated { .. }
+        BooleanError::Escalated(..)
             | BooleanError::Euler(topo::EulerOpError::DescriptionUncertified {
                 error: geom_brep::CertifyError::Escalated { .. },
                 ..

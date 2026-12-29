@@ -98,7 +98,7 @@ fn a_labelled_creation_is_the_insert_and_its_label_as_one_undo() {
     let doc: Doc<ProfileProgram> = Doc::empty_derived("viewer-node-labels-create", tol);
     let mut session = DocSession::inline(doc, tol);
     let creation = Creation::of(SessionOp::AddProfile {
-        loops: vec![common::rectangle_loop([0.0, 0.0], 0.01, 0.01)],
+        loops: vec![common::rectangle_loop([0.0, 0.0], 0.01, 0.01).into()],
     })
     .expect("adding a profile creates a node");
     let outcome = session.perform(SessionOp::CreateLabelled {
@@ -309,7 +309,7 @@ fn a_refused_creation_applies_no_label() {
             distance: common::len(0.01),
         },
         SessionOp::AddProfile {
-            loops: vec![common::one_arc_circle()],
+            loops: vec![common::one_arc_circle().into()],
         },
     ];
     for op in refused {
@@ -351,7 +351,7 @@ fn a_labelled_creation_that_takes_the_product_over_is_one_undo() {
     let doc: Doc<ProfileProgram> = Doc::empty_derived("viewer-node-labels-takeover", tol);
     let mut session = DocSession::inline(doc, tol);
     let made = session.perform(SessionOp::AddProfile {
-        loops: vec![common::rectangle_loop([0.0, 0.0], 0.02, 0.02)],
+        loops: vec![common::rectangle_loop([0.0, 0.0], 0.02, 0.02).into()],
     });
     let [profile] = made.minted[..] else {
         panic!("one profile minted: {:?}", made.minted);
@@ -413,6 +413,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
         | SessionOp::AddShell { .. }
+        | SessionOp::AddDraft { .. }
         | SessionOp::AddChamfer { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. } => true,
@@ -538,7 +539,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     let profile = run(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_loop([0.0, 0.0], 0.02, 0.02)],
+            loops: vec![common::rectangle_loop([0.0, 0.0], 0.02, 0.02).into()],
         },
         "profile",
     );
@@ -601,7 +602,11 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     let disc = run(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![pncad::document::LoopProgram::circle(0.1, 0.0, 0.01).expect("a disc")],
+            loops: vec![
+                pncad::document::LoopProgram::circle(0.1, 0.0, 0.01)
+                    .expect("a disc")
+                    .into(),
+            ],
         },
         "disc",
     );
@@ -639,7 +644,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
             }),
             traced: vec![pick(wall)],
             chains: vec![
-                pncad::trace::Chain::at(len(0.0), len(-0.005))
+                pncad::trace::Chain::start(len(0.0), len(-0.005))
                     .toward(
                         Formula::scalar(0.0).expect("finite"),
                         Formula::scalar(1.0).expect("finite"),
@@ -827,6 +832,26 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "hollowed",
     );
+    // One side leaned about the box's top.
+    let faces = pncad::select::all_faces(session.evaluation().expect("landed"), block);
+    let (caps, sides): (Vec<_>, Vec<_>) = faces
+        .into_iter()
+        .partition(|name| matches!(name.path[..], [pncad::select::RoleSeg::Cap(_)]));
+    run(
+        &mut session,
+        SessionOp::AddDraft {
+            target: block,
+            walls: vec![sides[0].clone()],
+            neutral: viewer::session::ToolPlane::Face(viewer::session::FaceSelection {
+                name: caps[0].clone(),
+                node: block,
+                body: 0,
+            }),
+            pull: viewer::session::PullSense::AgainstTheNormal,
+            angle: ang(0.03),
+        },
+        "leaned",
+    );
     run(
         &mut session,
         SessionOp::AddInstance { id: bench.post.id },
@@ -891,7 +916,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         &mut session,
         SessionOp::AddPath {
             chain: common::shape(&[
-                pncad::profile::Step::At(pncad::geom_core::Point2::origin()),
+                pncad::profile::Step::Start(pncad::geom_core::Point2::origin()),
                 pncad::profile::Step::LineTo(pncad::profile::Target::Point(
                     pncad::geom_core::Point2::new(0.03, 0.0),
                 )),

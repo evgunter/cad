@@ -95,7 +95,11 @@ fn translated(
 
 fn extruded(r: &mut Recorder, points: &[(f64, f64)], depth: f64) -> RecipeNodeId {
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(points.iter().copied()).expect("finite corners")],
+        loops: vec![
+            LoopProgram::polygon(points.iter().copied())
+                .expect("finite corners")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -418,7 +422,7 @@ fn bumped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut r = Recorder::new();
     declare(&mut r, "place", 0.0);
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.5]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 0.5]))),
@@ -430,7 +434,7 @@ fn bumped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![chain],
+        loops: vec![chain.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -544,7 +548,7 @@ fn a_partial_revolve_band_holds_on_its_quarter_turn() {
         0.4,
     );
     // The quarter joins the block's space where it is drawn.
-    let quarter = r.against(block, quarter, &editor_core::Frame::IDENTITY);
+    let quarter = r.against(block, quarter, &geom_core::RigidMotion::identity());
     let placed = translated(
         &mut r,
         block,

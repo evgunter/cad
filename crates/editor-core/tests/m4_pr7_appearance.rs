@@ -27,16 +27,6 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
     )
 }
 
-fn rerun(doc: &editor_core::ProfileDoc, prior: &Evaluation<f64>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        Some(prior),
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
-}
-
 fn red() -> Attr {
     Attr::Color(Rgba8::opaque(200, 30, 30))
 }
@@ -346,7 +336,7 @@ fn attribute_survives_no_flip_parameter_motion_on_the_die() {
             fresh: Vec::new(),
         },
     );
-    let ev2 = rerun(&doc2, &ev1);
+    let ev2 = fixture::run_with_prior(&doc2, &ev1);
     assert!(ev2.recomputed > 0, "the edit must recompute its cone");
     // The attribute rode the name: same resolution, zero losses.
     assert!(
@@ -363,7 +353,7 @@ fn appearance_only_edit_recomputes_zero_nodes() {
     let ev0 = run(&d.doc);
     let body = minted(EntityKind::Body, d.final_node, RoleSeg::OutputBody);
     let doc = set(d.doc, body.clone(), red());
-    let ev1 = rerun(&doc, &ev0);
+    let ev1 = fixture::run_with_prior(&doc, &ev0);
     // Appearance is presentation metadata: not in any content key.
     assert_eq!(ev1.recomputed, 0, "appearance edit must not recompute");
     assert!(ev1.appearance.is_lossless());

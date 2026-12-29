@@ -220,7 +220,7 @@ fn ends_within_the_band_of_each_other_are_not_paired() {
             assert!(matches!(got, Ok((2, 2))), "{n} bands: {got:?}");
         } else if n < past {
             assert!(
-                matches!(got, Err(BooleanError::Escalated { .. })),
+                matches!(got, Err(BooleanError::Escalated(..))),
                 "{n} bands: {got:?}"
             );
         } else {

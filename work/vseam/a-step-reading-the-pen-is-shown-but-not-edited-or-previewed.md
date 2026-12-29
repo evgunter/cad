@@ -14,15 +14,14 @@ Found by the lane that made the profile editor hold the authored
 program (`the-profile-editor-holds-kernel-steps-not-the-authored-program`).
 
 A step that lowers against the pen — `line_to` a trace's crossing
-(`ProgramTarget::OnTrace`), `along_trace`, or a run to a written
-coordinate (`ProgramTarget::AtX`/`AtY`) — has no view at plain
+(`ProgramTarget::OnTrace`) or `along_trace` — has no view at plain
 numbers outside an evaluation: `sketch::HeldStep::step` resolves
 through `resolve_written_loops`, which refuses it
 (`WrittenLoopFault::Trace`, `TraceStepFault::Unevaluated`). So the
 edit door (`pane::profile::edit_door_ui`) shows such a row in words
 (`HeldStep::words`, a `StepRow::Written` row): it can be removed,
-moved or have a step inserted after it, but its arguments (an
-`AtX`'s `x`, a centre beside an `OnTrace` target) have no fields, and
+moved or have a step inserted after it, but its arguments (a
+centre beside an `OnTrace` target) have no fields, and
 the rows after it have no tip state (`step_rows_ui`), so their verb
 and arc pickers grey nothing.
 
@@ -43,13 +42,12 @@ the pen step's own arguments drawn through their slot doors.
 A remove, move or insert around a pen step is checked for the order
 rules the resolution reads, before Apply (`sketch::pen_order`,
 `ProfileEdit::pen_order`): a heading along a trace directly after a
-run onto one (`OffTrace`), and a straight run to a crossing or a
-written coordinate from a pen with a position (`NoPen`) and a heading
+run onto one (`OffTrace`), and a straight run to a crossing
+from a pen with a position (`NoPen`) and a heading
 of its kind (`NoHeading`). Apply waits on them and the door says why.
 What it cannot check without an evaluation stays the evaluation's: a
-run that makes fewer crossings than it names (`NoSuchCrossing`), a
-coordinate the heading never reaches (`Unreached`), anything past an
-arc run to a crossing (its endpoint is the trace's), and any order
+run that makes fewer crossings than it names (`NoSuchCrossing`),
+anything past an arc run to a crossing (its endpoint is the trace's), and any order
 question past a prefix that does not replay at the views' numbers. An
 edit that breaks one of those still applies, and the profile then
 refuses at evaluation.
