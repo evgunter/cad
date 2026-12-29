@@ -152,6 +152,23 @@ fn a_block_flush_with_the_halfs_ovals_holds_what_is_on_its_side() {
                 held,
                 tol,
             );
+            holds(
+                &format!("in, the block first, {side} side, {what}"),
+                topo::intersect(&tool, &half, tol),
+                held,
+                tol,
+            );
+            // Past an oval on the half's own side, the block less the half
+            // has a germ along the oval, which no join reads yet:
+            // `work/sectarms/a-brick-flush-on-a-seam-cut-in-one-torus-refuses-at-the-germ-frame.md`.
+            if side == "far" || what == "inside" {
+                holds(
+                    &format!("the block less the half, {side} side, {what}"),
+                    topo::subtract(&tool, &half, tol),
+                    volume_of(at) - held,
+                    tol,
+                );
+            }
         }
     }
     let past = block(WHOLE, tol);
