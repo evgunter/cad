@@ -749,13 +749,13 @@ mod rows {
                 (most, first_order(&pair, (&cell, s), size, at).unwrap().0)
             };
             // How much wider the first order is than what it holds, over
-            // the ranges `h` either way.
-            let slack = |h: f64| {
-                let (most, whole) = read(sizes((-h, h)), sizes((r - h, r + h)));
+            // the ranges `h` and `q` either way.
+            let slack = |h: f64, q: f64| {
+                let (most, whole) = read(sizes((-h, h)), sizes((r - q, r + q)));
                 let mut seen = (f64::INFINITY, f64::NEG_INFINITY);
                 for k in 0..25 {
-                    let part = |k: i32| (f64::from(k) * 0.5 - 1.0) * h;
-                    let (s, size) = (part(k % 5), r + part(k / 5));
+                    let part = |k: i32| f64::from(k) * 0.5 - 1.0;
+                    let (s, size) = (part(k % 5) * h, r + part(k / 5) * q);
                     let (one, all) = read(Interval::point(s), Interval::point(size));
                     assert!(
                         least(most) <= greatest(one) && least(one) <= greatest(most),
@@ -768,7 +768,8 @@ mod rows {
                 }
                 whole.width() - (seen.1 - seen.0)
             };
-            let (over, under) = (slack(0.02), slack(0.005));
+            let _held = [slack(0.02, 0.0), slack(0.0, 0.02)];
+            let (over, under) = (slack(0.02, 0.02), slack(0.005, 0.005));
             assert!(under < over / 10.0, "{i}: {over} and {under}");
         }
     }
