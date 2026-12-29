@@ -327,7 +327,7 @@ impl<T: Decide> Piece<T> {
             Self {
                 span: (b, a),
                 ends: [e, s],
-                sides: [r, l],
+                sides: if mutant(33) { [l, r] } else { [r, l] },
                 forward: !self.forward,
                 ..self
             }

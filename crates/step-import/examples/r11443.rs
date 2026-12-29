@@ -24,7 +24,10 @@ impl Prim {
         let s = if self.op == '-' { -1.0 } else { 1.0 };
         let mut p = self.clone();
         if self.kind == "box" { p.r -= s * t; p.slope = self.slope * 1e-3; p.slope -= s * t; p.slope *= 1e3; } else { p.r -= s * t * self.slope.hypot(1.0); }
-        p.a += s * e; p.b -= s * e;
+        let arc = self.kind.starts_with("arc");
+        if arc { p.r = self.r - s * t; }
+        if !(arc && self.slope == 1.0) { p.a += s * e; }
+        if !(arc && self.slope == 2.0) { p.b -= s * e; }
         p
     }
     fn map(&self) -> Affine3<f64> {
@@ -224,7 +227,7 @@ fn run(line: &str) -> Result<String, String> {
             let b = finished("moved", b, tol);
             // HEAD-ONLY BEGIN
             let am = tris(&mesh::tessellate(&b, delta, tol).map_err(|e| cut(&format!("BADMESH {e:?}")))?);
-            oracle = topo::test_support::origins_stand(&body, &b, &topo::test_support::SaidOrigins::of_move(&b, &_o.moved), 12.0 * t, tol).err();
+            oracle = topo::test_support::origins_stand(&body, &b, &topo::test_support::SaidOrigins::of_move(&b, &_o.moved), 12.0 * t.abs(), tol).err();
             if _o.joins.is_empty() {
                 let vs: Vec<_> = b.vertices().map(|(k, _)| (k, _o.moved.vertex(k))).collect();
                 let es: Vec<_> = b.edges().map(|(k, _)| (k, _o.moved.edge(k))).collect();
@@ -243,7 +246,7 @@ fn run(line: &str) -> Result<String, String> {
                 // HEAD-ONLY BEGIN
                 let am = tris(&mesh::tessellate(&s.body, delta, tol).map_err(|e| cut(&format!("BADMESH {e:?}")))?);
                 let said = topo::test_support::SaidOrigins::of_shell(&s.naming);
-                oracle = topo::test_support::origins_stand(&body, &s.body, &said, 12.0 * t, tol).err();
+                oracle = topo::test_support::origins_stand(&body, &s.body, &said, 12.0 * t.abs(), tol).err();
                 let dead = &s.naming.dead.faces;
                 let fs: Vec<_> = s.naming.inner.iter().filter(|(k, _)| !dead.contains(k)).copied().collect();
                 note += &origins(&body, &bm, &s.body, &am, &s.naming.inner_vertices, &s.naming.inner_edges, &fs);
