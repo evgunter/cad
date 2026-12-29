@@ -1,11 +1,12 @@
 ---
 id: a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face
 kind: issue
-title: "A torus cut by a plane off its axis refuses its two halves' union: the cut edge, left between two faces of the one torus, is not carried as smooth"
-status: open
+title: A torus cut by a plane through its hole refuses its two halves' union at a curved pierce
+status: dispatched
 opened: 2026-12-24
 priority: P0
 cost: M
+branch: splice/torus-halves
 ---
 
 Found by the lane on `a-ball-cut-by-a-rod-combines-with-neither-again`,
@@ -57,7 +58,9 @@ same union, a circle about the torus's axis, is asked first and passes.
 
 ## Done when
 
-The union is the torus, `4π²`, in both orders at 1e-6, 1e-9 and 1e-12.
+The union of the halves cut at `x = 0.5` is the torus, `4π²`, in both orders at
+1e-6, 1e-9 and 1.37e-12, with a row. The other cuts are done or held elsewhere:
+the last section says which.
 
 ## Read 2026-12-26 (nothing run)
 
@@ -94,3 +97,20 @@ changed it.
 
 **Left:** the test's expected refusal becomes the whole torus at 1e-6 and 1e-9,
 and the union at 1.37e-12.
+
+## Read again 2026-12-29: the cut through the hole is what is left
+
+Run at `0d822e6b72e`, which has PR 10966, in both orders at 1e-6, 1e-9 and
+1.37e-12.
+
+| cut | answer |
+|---|---|
+| 1.2, 1.5, 1.7, 2, 2.6 | the torus at every ε, held by `a_torus_cut_in_two_unites_again` |
+| 2.3 | the torus at 1e-6 and 1e-9; at 1.37e-12 `SectorSide`, which is `two-copies-of-one-cut-edge-are-measured-as-sector-bounds` |
+| 0.5 | `CurvedPierceUnsupported` at every ε, in both orders |
+
+At `x = 0.5` the plane passes through the torus's hole, and both parts build
+(4 vertices, 6 edges, 4 faces each, tier 3 clean). The union's refusal names an
+edge of the first operand against a face of the first operand. The stop at
+`ConicBendRead::Bend` that near with far had is gone. Which reading refuses is
+not traced.

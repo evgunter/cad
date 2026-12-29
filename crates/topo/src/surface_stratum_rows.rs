@@ -264,66 +264,7 @@ impl Patch {
         &self,
         sides: &[Side],
     ) -> (Body<T>, [FaceKey; 2]) {
-        let f = T::from_f64;
-        let mut body = Body::<T>::new();
-        let seed = body
-            .mvfs(sides[0].ends[0].map(f), FaceSense::ALONG)
-            .unwrap();
-        let carrier = body.add_surface(self.surface());
-        body.set_face_surface(
-            seed.face,
-            FaceSurface::Shared {
-                key: carrier,
-                sense: FaceSense::ALONG,
-            },
-        )
-        .unwrap();
-        // A side's plane is minted beside the op that uses it: a surface
-        // nothing uses yet is an orphan to every op between.
-        let spec = |body: &mut Body<T>, s: &Side| {
-            let (o, n, u) = s.plane;
-            let plane = body.add_surface(Surface::Plane {
-                frame: geom::Frame::new(o.map(f), n.map(f), u.map(f)),
-            });
-            s.spec(SurfacePair::new(carrier, plane))
-        };
-        let (last, open) = sides.split_last().unwrap();
-        let (mut first, mut site) = (
-            None,
-            MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-        );
-        let mut end = None;
-        for s in open {
-            let spec = spec(&mut body, s);
-            let e = body.mev(site, s.ends[1].map(f), spec, tol()).unwrap();
-            first.get_or_insert(e.he_plus);
-            end = Some(e.he_minus);
-            site = MevSite::Fan {
-                he1: e.he_minus,
-                he2: e.he_minus,
-            };
-        }
-        let last = spec(&mut body, last);
-        let rest = body
-            .lifting_rechart_refusals_for_tests(|body| {
-                body.mef(
-                    MefSite::Chords {
-                        he1: end.unwrap(),
-                        he2: first.unwrap(),
-                    },
-                    last,
-                    FaceSurface::Shared {
-                        key: carrier,
-                        sense: FaceSense::ALONG,
-                    },
-                    tol(),
-                )
-            })
-            .unwrap()
-            .face;
-        (body, [seed.face, rest])
+        bounded_on(self.surface(), sides).unwrap()
     }
 
     /// The circle of radius `r` or the line (`None`) from the chart's
@@ -1055,6 +996,382 @@ fn a_cell_near_a_flat_cones_apex_plane_is_placed_on_its_nappe() {
                 );
             }
         }
+    }
+}
+
+/// The cell `wide` across in azimuth and slant, relative to its slant `s`,
+/// about the place `(u, s)` of a cone.
+fn cell_about(u: f64, s: f64, wide: f64) -> ((f64, f64), (f64, f64)) {
+    let (a, b) = (s * (1.0 - wide), s * (1.0 + wide));
+    ((u - wide, u + wide), (a.min(b), a.max(b)))
+}
+
+/// **A cell beside a cone's apex is placed off its face, on either nappe**
+/// ([`crate::cell_region`]'s `off_the_apex`): a sector two radians wide, from
+/// the apex, on a sharp, a square and a flat cone, as built and turned, and
+/// cells a few `ε` up the slant. On the sector's nappe across the axis from it, and on the
+/// other nappe over it and across, each is `Outside`. Over the sector it is
+/// `Inside` past the band of the apex and `Undecided` within it.
+///
+/// A cell that holds part of the sector within the band is `Undecided`: across
+/// one of the rulings that end at the apex, within `ε` of it, or about it.
+///
+/// Red if the apex is held off at the band, or if `Inside` is read as `Outside`
+/// is.
+#[test]
+fn a_cell_beside_a_cones_apex_is_placed_off_its_face_on_either_nappe() {
+    let eps = band().zero();
+    for angle in [0.5, FRAC_PI_4, 1.2] {
+        for pose in [Pose::as_built(), Pose::turned()] {
+            let patch = Patch {
+                kind: Kind::Cone(angle),
+                pose,
+                u: (-1.0, 1.0),
+                v: (0.0, 1.0),
+            };
+            let (body, [face, _]) = patch.body::<f64>();
+            let read = |(u, v)| cell_region(&body, face, u, v, band());
+            for k in [5.0, 9.0] {
+                for (u, s) in [(PI, k), (0.0, -k), (PI, -k)] {
+                    assert_eq!(
+                        read(cell_about(u, s * eps, 1e-3)),
+                        CellRegion::Outside,
+                        "half-angle {angle}, {pose:?}: at azimuth {u}, {s} ε up"
+                    );
+                }
+            }
+            for (cell, want, what) in [
+                (
+                    cell_about(0.0, 9.0 * eps, 1e-3),
+                    CellRegion::Undecided,
+                    "9 ε up the sector",
+                ),
+                (
+                    cell_about(0.0, 30.0 * eps, 1e-3),
+                    CellRegion::Inside,
+                    "30 ε up the sector",
+                ),
+                (
+                    cell_about(1.0, 5.0 * eps, 1e-2),
+                    CellRegion::Undecided,
+                    "across a ruling",
+                ),
+                (
+                    cell_about(1.0, 0.6 * eps, 0.1),
+                    CellRegion::Undecided,
+                    "across it within ε",
+                ),
+                (
+                    cell_about(PI, 0.6 * eps, 0.1),
+                    CellRegion::Undecided,
+                    "within ε, off it",
+                ),
+                (
+                    ((3.0, 3.2), (-0.5 * eps, 0.5 * eps)),
+                    CellRegion::Undecided,
+                    "about the apex",
+                ),
+            ] {
+                assert_eq!(read(cell), want, "half-angle {angle}, {pose:?}: {what}");
+            }
+        }
+    }
+}
+
+/// **A cell whose ball holds the apex is placed on no side**: a cap that
+/// holds its apex with no vertex there, so no stop keeps a cell off it. A cell
+/// that runs over the apex from the other nappe has its middle off the cap and
+/// part of the cap in it. Beside it on that nappe a cell clear of the apex is
+/// `Outside`. Red if the ball is not asked.
+#[test]
+fn a_cell_over_a_cones_apex_is_placed_nowhere() {
+    let eps = band().zero();
+    for angle in [0.5, FRAC_PI_4] {
+        let (cap, face) = crate::test_support_fixtures::cone_cap(angle, 1.0, tol());
+        for (v, want) in [
+            ((-8.0, 0.5), CellRegion::Undecided),
+            ((-8.0, 0.0), CellRegion::Undecided),
+            ((-5.01, -5.0), CellRegion::Outside),
+            ((5.0, 5.01), CellRegion::Undecided),
+            ((30.0, 30.03), CellRegion::Inside),
+        ] {
+            let slants = (v.0 * eps, v.1 * eps);
+            assert_eq!(
+                cell_region(&cap, face, (0.3, 0.301), slants, band()),
+                want,
+                "half-angle {angle}, slants {v:?} ε"
+            );
+        }
+    }
+}
+
+/// **The apex is a stop by its vertex where no edge there is one**: a cap whose
+/// only edge to the apex runs both ways, as a cone's wrap seam does, and the
+/// same cap with that edge taken away and its vertex left in the face alone. A
+/// cell of the other nappe whose ball does not hold the apex, and comes nearer
+/// it than the vertex's error, is undecided, and one that stays past that is
+/// `Outside`. The error is the edge's certified one, and the band's top at the
+/// vertex alone. Red if a vertex is no stop.
+#[test]
+fn a_vertex_at_a_cones_apex_is_a_stop_where_no_edge_there_is_one() {
+    use crate::cell_region::{BoundaryStop, StopError};
+    use geom_core::test_support::RawEnds as _;
+    let apex = Point3::origin();
+    for alone in [false, true] {
+        let (mut cap, face) = crate::test_support_fixtures::cone_cap(0.2, 1.0, tol());
+        let outer = cap.get_face(face).unwrap().outer;
+        let crate::LoopBoundary::Cycle { first } = cap.get_loop(outer).unwrap().boundary else {
+            unreachable!("a rim of two arcs")
+        };
+        let site = MevSite::Fan {
+            he1: first,
+            he2: first,
+        };
+        let seam = cap.mev_line(site, apex, tol()).unwrap();
+        if alone {
+            cap.kemr(seam.he_plus, seam.he_minus).unwrap();
+        }
+        crate::pcurves::mint_pcurves(&mut cap, tol()).unwrap();
+        let stops = lift_boundary(&cap, face, band());
+        let at_the_apex = stops.iter().find_map(|stop| match stop {
+            BoundaryStop::Vertex(p, error) if p.z.hi() < 1e-9 => Some(*error),
+            _ => None,
+        });
+        let error = match at_the_apex.expect("the apex is a vertex") {
+            StopError::Certified(error) => error,
+            StopError::Band => band().escalate(),
+        };
+        assert_eq!(error >= band().escalate(), alone, "{error:e}");
+        for (near, want) in [(0.5, CellRegion::Undecided), (1.2, CellRegion::Outside)] {
+            let slants = (-(near + 8.0) * error, -near * error);
+            assert_eq!(
+                cell_region(&cap, face, (0.3, 0.301), slants, band()),
+                want,
+                "the vertex alone {alone}, {near} of its error off"
+            );
+        }
+    }
+}
+
+/// **A cell beside the apex whose height over it does not say its nappe is
+/// placed nowhere**: on a cone so flat that 9 `ε` up the slant is a tenth of
+/// `ε` up the axis, a cell of either nappe across the axis from the sector, and
+/// the one as far down the other nappe under it. On a steeper cone each is
+/// `Outside`. Red if the nappe is read by the bare sign of that height.
+#[test]
+fn a_cell_beside_a_flat_cones_apex_is_placed_only_where_its_height_says_the_nappe() {
+    let eps = band().zero();
+    for (angle, want) in [
+        (FRAC_PI_2 - 0.01, CellRegion::Undecided),
+        (FRAC_PI_2 - 0.3, CellRegion::Outside),
+    ] {
+        let patch = Patch {
+            kind: Kind::Cone(angle),
+            pose: Pose::turned(),
+            u: (-1.0, 1.0),
+            v: (0.0, 1.0),
+        };
+        let (body, [face, _]) = patch.body::<f64>();
+        for (u, s) in [(PI, 9.0), (0.0, -9.0), (PI, -9.0)] {
+            let (u, v) = cell_about(u, s * eps, 1e-3);
+            assert_eq!(
+                cell_region(&body, face, u, v, band()),
+                want,
+                "half-angle {angle}, slants {v:?}"
+            );
+        }
+    }
+}
+
+/// **No cell that holds part of a face is placed off it, however near the
+/// apex**: random cells within 20 `ε` of the apex of random cones, on both
+/// nappes, against the sector and against the rest of its nappe. The other
+/// nappe is in neither face, as it is past the band of the apex. The cone is
+/// stored with the sector on its opening nappe and on its mirror one, held at its
+/// apex and at a circle, in the room and near a kilometre off.
+///
+/// Whether a cell holds part of a face is read on the chart, with no margin:
+/// the sector is a rectangle of it. Red if a ruling that ends at the apex is not
+/// asked. The ball is [`a_cell_over_a_cones_apex_is_placed_nowhere`]'s to hold,
+/// the nappe [`door_rows`]', and that cells here are placed at all
+/// [`a_cell_beside_a_cones_apex_is_placed_off_its_face_on_either_nappe`]'s.
+#[test]
+fn no_cell_beside_a_cones_apex_that_holds_its_face_is_placed_off_it() {
+    let eps = band().zero();
+    let mut rng = test_utils::fuzz::start("beside_a_cones_apex");
+    let mut built = 0;
+    // Whether two spans of azimuth overlap, and whether the second holds the
+    // first, a turn apart or not.
+    let turned = |(a, b): (f64, f64)| {
+        (-2..=2).map(move |k| (a + TAU * f64::from(k), b + TAU * f64::from(k)))
+    };
+    let meets = |a, b: (f64, f64)| turned(a).any(|a| a.0 < b.1 && b.0 < a.1);
+    let within = |a, b: (f64, f64)| turned(a).any(|a| b.0 <= a.0 && a.1 <= b.1);
+    for case in 0..24 {
+        let far = if case % 3 == 0 { 900.0 } else { 1.0 };
+        let patch = Patch {
+            kind: Kind::Cone(rng.range(0.2, 1.5)),
+            pose: Pose {
+                o: Point3::new(
+                    rng.range(-far, far),
+                    rng.range(-far, far),
+                    rng.range(-far, far),
+                ),
+                ..[Pose::as_built(), Pose::turned()][case / 2 % 2]
+            },
+            u: (-rng.range(0.1, 3.0), rng.range(0.1, 3.0)),
+            v: (0.0, 1.0),
+        };
+        let stored = Stored {
+            mirror: case % 2 == 0,
+            held: (case % 4 > 1).then(|| rng.log_uniform(1e-2, 2.0)),
+        };
+        let Some((body, [sector, rest])) =
+            bounded_on(stored.surface::<f64>(&patch), &patch.sides())
+        else {
+            continue;
+        };
+        built += 1;
+        let read = |face, us, vs| {
+            let (u, v) = stored.cell(&patch, us, vs);
+            cell_region(&body, face, u, v, band())
+        };
+        for face in [sector, rest] {
+            let (u, v) = cell_about(rng.range(-PI, PI), -1e4 * eps, 1e-3);
+            assert_eq!(
+                read(face, u, v),
+                CellRegion::Outside,
+                "{patch:?}, {stored:?}: the other nappe, past the band"
+            );
+        }
+        for _ in 0..40 {
+            let (u, s) = (rng.range(-PI, PI), rng.range(-20.0, 20.0) * eps);
+            let (du, ds) = (rng.range(0.0, 0.6), rng.range(0.0, 1.2) * s.abs());
+            let (us, vs) = ((u - du, u + du), (s - ds, s + ds));
+            let held = vs.1 > 0.0 && meets(us, patch.u);
+            let free = vs.1 > 0.0 && !within(us, patch.u);
+            for (face, part, what) in [(sector, held, "the sector"), (rest, free, "the rest")] {
+                assert!(
+                    read(face, us, vs) != CellRegion::Outside || !part,
+                    "{patch:?}, {stored:?}: the cell {us:?} × {vs:?} holds part of {what} and is \
+                     placed off it, {}",
+                    test_utils::fuzz::replay()
+                );
+            }
+        }
+    }
+    assert!(built > 0, "no patch was built");
+}
+
+/// The face of `surface` bounded by `sides` in turn, and the rest of it, every
+/// edge the surface's intersection with its side's plane. `None` where an
+/// edge's certificate stalls at the rounding of a place far off.
+fn bounded_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    surface: Surface<T>,
+    sides: &[Side],
+) -> Option<(Body<T>, [FaceKey; 2])> {
+    let f = T::from_f64;
+    let mut body = Body::<T>::new();
+    let seed = body
+        .mvfs(sides[0].ends[0].map(f), FaceSense::ALONG)
+        .unwrap();
+    let carrier = body.add_surface(surface);
+    body.set_face_surface(
+        seed.face,
+        FaceSurface::Shared {
+            key: carrier,
+            sense: FaceSense::ALONG,
+        },
+    )
+    .unwrap();
+    // A side's plane is minted beside the op that uses it: a surface
+    // nothing uses yet is an orphan to every op between.
+    let spec = |body: &mut Body<T>, s: &Side| {
+        let (o, n, u) = s.plane;
+        let plane = body.add_surface(Surface::Plane {
+            frame: geom::Frame::new(o.map(f), n.map(f), u.map(f)),
+        });
+        s.spec(SurfacePair::new(carrier, plane))
+    };
+    let (last, open) = sides.split_last().unwrap();
+    let (mut first, mut site) = (
+        None,
+        MevSite::Lone {
+            r#loop: seed.r#loop,
+        },
+    );
+    let mut end = None;
+    for s in open {
+        let spec = spec(&mut body, s);
+        let e = body.mev(site, s.ends[1].map(f), spec, tol()).ok()?;
+        first.get_or_insert(e.he_plus);
+        end = Some(e.he_minus);
+        site = MevSite::Fan {
+            he1: e.he_minus,
+            he2: e.he_minus,
+        };
+    }
+    let last = spec(&mut body, last);
+    let rest = body
+        .lifting_rechart_refusals_for_tests(|body| {
+            body.mef(
+                MefSite::Chords {
+                    he1: end.unwrap(),
+                    he2: first.unwrap(),
+                },
+                last,
+                FaceSurface::Shared {
+                    key: carrier,
+                    sense: FaceSense::ALONG,
+                },
+                tol(),
+            )
+        })
+        .ok()?
+        .face;
+    Some((body, [seed.face, rest]))
+}
+
+/// **How a row stores a cone's patch**: its axis up the patch's nappe or down
+/// the other, so that the patch is on the mirror nappe, and held at the apex or
+/// at a circle this wide.
+#[derive(Clone, Copy, Debug)]
+struct Stored {
+    mirror: bool,
+    held: Option<f64>,
+}
+
+impl Stored {
+    fn surface<T: geom_core::Decide + crate::props::AtRestPolicy>(self, of: &Patch) -> Surface<T> {
+        let Kind::Cone(angle) = of.kind else {
+            unreachable!("a cone's patch")
+        };
+        let f = T::from_f64;
+        let up = if self.mirror { -of.pose.z } else { of.pose.z };
+        let about = |o: Point3<f64>| geom::Frame::new(o.map(f), up.map(f), of.pose.x.map(f));
+        let slope = geom::ConeSlope::fixture_half_angle(f(angle));
+        Surface::Cone(match self.held {
+            None => geom::Cone::at_apex(about(of.pose.o), slope),
+            Some(r) => geom::Cone::at_circle(
+                about(of.pose.o + up * (r / angle.tan())),
+                geom::Radius::fixture(f(r), tol()),
+                slope,
+            ),
+        })
+    }
+
+    /// The stored chart's cell at the patch's `us` by `vs`.
+    fn cell(self, of: &Patch, us: (f64, f64), vs: (f64, f64)) -> ((f64, f64), (f64, f64)) {
+        let Kind::Cone(angle) = of.kind else {
+            unreachable!("a cone's patch")
+        };
+        let from = self.held.map_or(0.0, |r| r / angle.sin());
+        let (us, vs) = if self.mirror {
+            ((PI - us.1, PI - us.0), (-vs.1, -vs.0))
+        } else {
+            (us, vs)
+        };
+        (us, (vs.0 - from, vs.1 - from))
     }
 }
 

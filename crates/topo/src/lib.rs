@@ -218,6 +218,8 @@ mod over_base_delta_rows;
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod over_base_review_rows;
 pub use over_base::OverBase;
+#[cfg(test)]
+mod convex_wall_rows;
 pub mod cover;
 pub(crate) mod describe;
 mod draft;
@@ -257,6 +259,8 @@ pub(crate) mod region;
 mod rest_rows;
 mod rim_wedge;
 pub(crate) mod ruled_region;
+#[cfg(test)]
+mod slipped_plane_rows;
 pub mod solid_contain;
 #[cfg(test)]
 pub(crate) mod source_walk;
@@ -268,7 +272,7 @@ pub(crate) mod tied_vertex;
 mod tongue_rows;
 pub(crate) mod touch_at_rest;
 pub use loop_crossing::SelfMeetingUnread;
-pub use tied_vertex::{TieGap, TieRefused};
+pub use tied_vertex::{IntoCornerRefused, TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]
 thread_local! {
@@ -597,16 +601,16 @@ pub mod test_support {
         approx: &geom_brep::CertifiedOffset,
         tol: geom_core::Tol,
     ) -> crate::SurfaceSlot<T> {
-        struct Stamped(geom::OffsetCertificate);
+        struct Stamped(geom::FitCertificate);
         impl<T: Real> geom_core::CertifyHalf<T> for Stamped {
-            type Record = geom::OffsetCertificate;
+            type Record = geom::FitCertificate;
             type Finding = core::convert::Infallible;
-            fn run(self) -> Result<geom::OffsetCertificate, core::convert::Infallible> {
+            fn run(self) -> Result<geom::FitCertificate, core::convert::Infallible> {
                 Ok(self.0)
             }
         }
         fn hold<T: Real>(
-            stamp: geom::OffsetCertificate,
+            stamp: geom::FitCertificate,
             classified: geom::OffsetClassification,
         ) -> Result<(crate::HeldOffset<T>, geom::OffsetClassification), core::convert::Infallible>
         {
@@ -614,7 +618,10 @@ pub mod test_support {
         }
         let classified = geom_brep::run_classification(tol)
             .unwrap_or_else(|e| panic!("the run's band forms: {e:?}"));
-        let (held, classified) = match hold::<T>(*approx.certificate(), classified) {
+        let (held, classified) = match hold::<T>(
+            geom::FitCertificate::Offset(*approx.certificate()),
+            classified,
+        ) {
             Ok(pair) => pair,
             Err(never) => match never {},
         };
@@ -895,9 +902,9 @@ pub mod test_support {
     pub use crate::props::{
         ClosedFormRead, DoorOutcome, DoorRead, FaceReading, FaceTerm, closed_form_reads,
         every_door, face_reading, face_reading_structural, fold_order_bound,
-        mass_properties_one_point, mass_properties_with_face_terms, measure_with_unmet_width,
-        quadrature_rounds, read_points, region_carries_of, shell_references,
-        volume_role_door_reading, volume_role_reading,
+        mass_properties_one_point, mass_properties_with_face_areas,
+        mass_properties_with_face_terms, measure_with_unmet_width, quadrature_rounds, read_points,
+        region_carries_of, shell_references, volume_role_door_reading, volume_role_reading,
     };
     /// The sliver whose wall closes a lens at one vertex, posed.
     pub mod lens {
@@ -905,12 +912,12 @@ pub mod test_support {
     }
     pub use crate::star::with_ring_root;
     pub use crate::test_support_closed_wall::{
-        barrel, barrel_section, barrel_solid, barrel_solid_one_face,
-        barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_volume, straight_barrel,
-        weighted,
+        barrel, barrel_moved, barrel_section, barrel_segment, barrel_solid, barrel_solid_at,
+        barrel_solid_closed_in, barrel_solid_cut_along, barrel_solid_one_face,
+        barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_solid_with_a_pocket,
+        barrel_solid_wrapped_once, barrel_volume, barrel_weighted, read_from_another_edge,
+        speared_barrel, straight_barrel, weighted, where_the_spear_meets,
     };
-    #[cfg(feature = "test-support")]
-    pub use crate::test_support_fixtures::restate_geometry;
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
         CubeOps, CylFrame, CylKey, FaceGeometry, HINGED_ALONG_B, NullStrutListing, Prism, PrismOps,
@@ -928,6 +935,8 @@ pub mod test_support {
     pub use crate::test_support_fixtures::{
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
     };
+    #[cfg(feature = "test-support")]
+    pub use crate::test_support_fixtures::{restate_geometry, stretched_along};
     pub use crate::test_support_impl::ArenaCounts;
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::test_support_notched_dome::notched_dome;
@@ -1968,13 +1977,15 @@ pub mod transform;
 mod turn_rows;
 pub(crate) mod unresolved;
 pub mod validate;
-pub use edge_wedge::{edge_wedge, edge_wedge_description, edge_wedge_walk};
+pub use edge_wedge::{edge_faces_run_on, edge_wedge, edge_wedge_description, edge_wedge_walk};
 mod loop_joints;
 pub use loop_joints::{
     JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
 };
 mod rest_facts;
-pub use rest_facts::{EdgeClass, EdgeTurn, Geometric, HeldResidual, TiedVertex, Tier3Facts};
+pub use rest_facts::{
+    EdgeClass, EdgeTurn, Geometric, HeldResidual, IntoCorner, TiedVertex, Tier3Facts,
+};
 mod crease_run;
 mod wedge_reach;
 pub use crease_run::{EdgeRun, PartingRefusal, PartingStopped, RunTurn};
@@ -2056,7 +2067,7 @@ pub use entity::{
     Edge, EdgeKey, EntityId, Face, FaceKey, GeomRef, HalfEdge, HalfEdgeKey, Loop, LoopBoundary,
     LoopKey, LoopRole, Shell, ShellKey, Solid, SolidKey, Vertex, VertexKey,
 };
-pub use euler::{BadArgument, EdgeSubject, EulerOpError, RechartDoor};
+pub use euler::{BadArgument, BandUnrestated, EdgeSubject, EulerOpError, RechartDoor};
 pub use link::{CurvedUnread, Link, LinkRefusal, Material, Round, TouchUnread};
 pub use live::{
     AreaCycle, AreaLoops, CycleLoop, EdgeView, FaceView, NoCycle, NoOutline, PointRing,

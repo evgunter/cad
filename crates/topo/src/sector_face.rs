@@ -16,7 +16,8 @@
 //! 2. **Which way is out, HERE?** Sector predicates meter against the
 //!    face's outward normal **at the base vertex**, which for a charted
 //!    face is a local quantity: a plane hands back its stored normal, a
-//!    cylinder its chart-outward radial at the vertex point, a sphere
+//!    cylinder its chart-outward radial at the vertex point, an elliptic
+//!    cylinder its implicit gradient there, a sphere
 //!    the radial from its centre, a torus the offset from the vertex's
 //!    foot on its core circle, a cone its chart normal off the
 //!    generator through the vertex, a spline face its chart's
@@ -68,6 +69,9 @@ pub(crate) enum SectorCarrier {
     Plane,
     /// A cylinder: the normal is the chart-outward radial at the vertex.
     Cylinder,
+    /// An elliptic cylinder: the normal is the implicit gradient at the
+    /// vertex, which the way from the axis is not.
+    EllipticCylinder,
     /// A sphere: the normal is the radial from the centre.
     Sphere,
     /// A spheroid: the normal is the outward gradient at the vertex.
@@ -191,6 +195,11 @@ impl<T: Decide> ConeApex<T> {
 
     /// The cone's unit axis turned toward the nappe `like` (a ruling the
     /// face leaves the apex along) lies on.
+    ///
+    /// *Not yet* safe where `like` is the way a spline leaves the apex,
+    /// which may point at the other nappe: this, and every reader below
+    /// that takes such a direction, reads the wrong half there
+    /// (`work/embedgate/the-booleans-readers-of-a-cones-apex-take-its-half-from-an-edges-slope.md`).
     pub(crate) fn nappe_axis(&self, like: Vec3<T>) -> UnitVec3<T> {
         // The unit axis, its sign chosen: exact.
         self.axis().turned_toward(like)
@@ -417,6 +426,10 @@ pub(crate) fn resolve<T: Decide>(
                 SectorCarrier::Cylinder,
             )
         }
+        s @ geom::Surface::EllipticCylinder { .. } => charted(
+            geom_brep::implicit_gradient(s, point()).normalize(),
+            SectorCarrier::EllipticCylinder,
+        ),
         geom::Surface::Sphere { frame, .. } => {
             let center = frame.origin();
             charted((point() - center).normalize(), SectorCarrier::Sphere)

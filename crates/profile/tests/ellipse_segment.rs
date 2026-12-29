@@ -611,22 +611,16 @@ fn a_vertex_off_every_ellipse_of_a_box_is_inconsistent() {
     });
 }
 
-/// The magnitude a difference is resolved at counts the semi-axes, which
-/// no coordinate need show: beside a vast flat ellipse's middle every
-/// coordinate is small.
+/// A vast ellipse is refused for its longer semi-axis, though no coordinate
+/// need show it: beside a flat one's middle every coordinate is small, and a
+/// vertex a metre off it is not said to contradict it.
 #[test]
-fn a_vast_ellipse_is_unresolved_however_near_its_coordinates() {
+fn a_vast_ellipse_is_refused_for_its_length_however_near_its_coordinates() {
     let vast = along_x(0.0, (1e15, 1.0), TAU);
     let vertex = Point2::new(0.0, 2.0);
     let got = validate(vec![RawLoop::new([(vertex, Segment::Ellipse(vast))])]).map(|_| ());
     assert!(
-        matches!(
-            got,
-            Err(ProfileError::EllipseBelowSceneResolution {
-                check: EllipseCheck::OnCarrier,
-                ..
-            })
-        ),
+        matches!(got, Err(ProfileError::ArcPastRoundingReach { .. })),
         "{got:?}"
     );
 }

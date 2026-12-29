@@ -728,7 +728,9 @@ pub enum MergeCoplanarError {
     /// reading the class does not take ([`Body::one_record`] lists them) it
     /// is a limit and no defect, as where the surgery left an edge between
     /// two faces of one spline record ([`EulerOpError::OutlivesMerge`]).
-    /// Refused under both failure regimes.
+    /// So is a blend whose support the act would move and which does not
+    /// certify there ([`EulerOpError::BandUnrestated`]). Refused under both
+    /// failure regimes.
     OneRecordUncertified {
         /// The re-chart's refusal.
         error: EulerOpError,
@@ -1718,6 +1720,9 @@ impl MergeCoplanarError {
             ),
             Self::Op { error } => write!(f, "merge_coplanar_faces: {}", read_at(error, at)),
             Self::OneRecordUncertified {
+                error: error @ EulerOpError::BandUnrestated { .. },
+            } => write!(f, "merge_coplanar_faces: {error}"),
+            Self::OneRecordUncertified {
                 error: error @ EulerOpError::OutlivesMerge { .. },
             } => write!(f, "merge_coplanar_faces: {error}{}", not_yet()),
             Self::OneRecordUncertified { error } => {
@@ -2324,6 +2329,7 @@ impl OpPlacement {
             | E::ShellsAcrossSolids { .. }
             | E::SolidWouldEmpty { .. }
             | E::SenseContradictsChart { .. }
+            | E::BandUnrestated { .. }
             | E::ApproxUncertified => Self::Inventory,
         }
     }
@@ -2338,7 +2344,9 @@ impl MergeCoplanarError {
     fn is_arena_fault(&self) -> bool {
         match self {
             Self::Op { error } => matches!(OpPlacement::of(error), OpPlacement::Contradicts(_)),
-            Self::OneRecordUncertified { .. } => true,
+            Self::OneRecordUncertified { error } => {
+                !matches!(error, EulerOpError::BandUnrestated { .. })
+            }
             _ => false,
         }
     }

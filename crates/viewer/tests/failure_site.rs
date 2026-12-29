@@ -45,29 +45,33 @@ fn world_block(
     common::world_copy(&doc, body, tol)
 }
 
-/// The block's side.
+/// The side of [`pocketed`]'s block.
 const SIDE: f64 = 0.02;
 
-/// A block `SIDE` square and `SIDE` tall at the origin, and its union with a
-/// clasp that touches it along two of its upright edges, each face of the
-/// block on one plane with a face of the clasp's: the document, the block and
-/// the clasped block. A boolean of the two refuses on the block's shell
-/// (`work/boxfinish/a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch.md`).
-fn clasped(name: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
+/// A block [`SIDE`] square and [`SIDE`] tall at the origin, with a pocket
+/// sunk up into it from its bottom face by a box whose walls are splines,
+/// so that its rim says no side of that face: the document, the block and
+/// the pocketed block.
+fn pocketed(name: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
     let doc = Doc::empty_derived(name, tol);
     let (doc, block) = world_block(&doc, [0.0, 0.0], [SIDE, SIDE], SIDE, tol);
-    let whole = [4.0 * SIDE, 4.0 * SIDE];
-    let (mut doc, mut clasp) = world_block(&doc, [-SIDE, -2.0 * SIDE], whole, SIDE, tol);
-    for (at, size) in [
-        ([-2.0 * SIDE, 0.0], [3.0 * SIDE, 3.0 * SIDE]),
-        ([0.0, -SIDE], [2.0 * SIDE, 2.0 * SIDE]),
-    ] {
-        let tool;
-        (doc, tool) = world_block(&doc, at, size, SIDE, tol);
-        (doc, clasp) = cut_of(&doc, clasp, tool, tol);
-    }
-    let (doc, clasped) = union_of(&doc, &[clasp, block], tol);
-    (doc, block, clasped)
+    let outline = vec![
+        (0.001, 0.015),
+        (0.005, 0.015),
+        (0.005, 0.019),
+        (0.001, 0.019),
+    ];
+    let (doc, pocket) = crate::fixture::spline_walled(doc, outline, SIDE / 2.0);
+    let (doc, pocket) = common::world_copy(&doc, pocket, tol);
+    let (doc, pocketed) = common::inserted(
+        &doc,
+        Node::Subtract {
+            from: block.into(),
+            tool: Bodies::spelled(vec![BodyRead::plain(Operand::from(pocket))]),
+        },
+        tol,
+    );
+    (doc, block, pocketed)
 }
 
 /// An inline session over `doc`, landed.
@@ -97,10 +101,10 @@ fn site(session: &DocSession, index: &PickIndex) -> viewer::marks::SiteMark {
 }
 
 /// **A pair's site lights its operand's faces on that operand's
-/// stand-in.** The clasped block less the block refuses on the block's
+/// stand-in.** The pocketed block less the block refuses on the block's
 /// shell (`CoincidentShell` on `B`), which its site names as the block's
 /// six faces. The block is drawn as a stand-in for the cut, and exactly
-/// its patches are lit, none of the clasped block's; the scene carries
+/// its patches are lit, none of the pocketed block's; the scene carries
 /// the site flag on those corners alone; a hover on a lit face names the
 /// cut and not its error; and the cut's row says every entry.
 ///
@@ -111,11 +115,11 @@ fn site(session: &DocSession, index: &PickIndex) -> viewer::marks::SiteMark {
 #[test]
 fn a_pair_cut_lights_its_tools_faces_on_its_stand_in() {
     let tol = Tol::witness();
-    let (doc, block, clasped) = clasped("site-pair", tol);
+    let (doc, block, pocketed) = pocketed("site-pair", tol);
     let (doc, cut) = common::inserted(
         &doc,
         Node::Subtract {
-            from: clasped.into(),
+            from: pocketed.into(),
             tool: Bodies::spelled(vec![BodyRead::plain(Operand::from(block))]),
         },
         tol,
@@ -138,15 +142,15 @@ fn a_pair_cut_lights_its_tools_faces_on_its_stand_in() {
 
     let index = common::plate_index(&session);
     let mark = site(&session, &index);
-    let (block_ids, clasped_ids) = (patches(&index, block), patches(&index, clasped));
+    let (block_ids, pocketed_ids) = (patches(&index, block), patches(&index, pocketed));
     assert_eq!(readers(&index, block), [cut], "the premise");
     assert_eq!(
         mark.faces, block_ids,
         "exactly the block's patches are lit: its six faces"
     );
     assert!(
-        mark.faces.is_disjoint(&clasped_ids),
-        "nothing of the clasped block is lit"
+        mark.faces.is_disjoint(&pocketed_ids),
+        "nothing of the pocketed block is lit"
     );
     assert!(
         mark.lit
@@ -203,11 +207,11 @@ fn a_pair_cut_lights_its_tools_faces_on_its_stand_in() {
 #[test]
 fn a_poisoned_readers_stand_in_lights_nothing_and_the_failure_stays_lit() {
     let tol = Tol::witness();
-    let (doc, block, clasped) = clasped("site-poisoned", tol);
+    let (doc, block, pocketed) = pocketed("site-poisoned", tol);
     let (doc, cut) = common::inserted(
         &doc,
         Node::Subtract {
-            from: clasped.into(),
+            from: pocketed.into(),
             tool: Bodies::spelled(vec![BodyRead::plain(Operand::from(block))]),
         },
         tol,
@@ -250,24 +254,24 @@ fn a_poisoned_readers_stand_in_lights_nothing_and_the_failure_stays_lit() {
 }
 
 /// **A fold's accumulated shell lights the member faces it reads back
-/// to.** The block's two halves and the clasped block refuse at the step
-/// folding in the clasped block, on the halves' union's shell. The lit
+/// to.** The block's two halves and the pocketed block refuse at the step
+/// folding in the pocketed block, on the halves' union's shell. The lit
 /// patches are on the two halves only, every face of each but the wall
-/// they share, and nothing of the clasped block.
+/// they share, and nothing of the pocketed block.
 ///
 /// *Breaks if* an accumulated key is not read back to members, or is
 /// read back to the wrong one.
 #[test]
 fn a_folds_accumulated_shell_lights_its_members_faces() {
     let tol = Tol::witness();
-    let (doc, _, clasped) = clasped("site-fold", tol);
+    let (doc, _, pocketed) = pocketed("site-fold", tol);
     let (doc, p) = world_block(&doc, [0.0, 0.0], [SIDE / 2.0, SIDE], SIDE, tol);
     let (doc, q) = world_block(&doc, [SIDE / 2.0, 0.0], [SIDE / 2.0, SIDE], SIDE, tol);
     let (doc, union) = common::inserted(
         &doc,
         Node::Union {
             members: Bodies::spelled(
-                [p, q, clasped]
+                [p, q, pocketed]
                     .into_iter()
                     .map(|m| BodyRead::plain(Operand::from(m)))
                     .collect(),
@@ -282,7 +286,7 @@ fn a_folds_accumulated_shell_lights_its_members_faces() {
         .expect("the premise: the union refuses");
     assert!(
         matches!(error.kind, NodeErrorKind::FoldStep { member: 2, .. }),
-        "the premise: the step folding in the clasped block refuses: {:?}",
+        "the premise: the step folding in the pocketed block refuses: {:?}",
         error.kind
     );
 
@@ -295,8 +299,8 @@ fn a_folds_accumulated_shell_lights_its_members_faces() {
         assert_eq!(lit, 5, "every face of a half but the shared wall is lit");
     }
     assert!(
-        mark.faces.is_disjoint(&patches(&index, clasped)),
-        "nothing of the clasped block is lit"
+        mark.faces.is_disjoint(&patches(&index, pocketed)),
+        "nothing of the pocketed block is lit"
     );
     assert_eq!(
         mark.faces.len(),
@@ -440,7 +444,8 @@ fn the_site_follows_a_free_moved_stand_in() {
     );
 }
 
-/// `from` less `tool`: the document and the cut.
+/// The cut of the block from the pocketed block, which refuses on the
+/// block's shell: the document and the cut.
 fn cut_of(
     doc: &Doc<ProfileProgram>,
     from: RecipeNodeId,
@@ -480,7 +485,7 @@ fn union_of(
 /// **A failure's operand is lit though its stand-in answers another
 /// reader first.** The cut fails; a union of the cut and one block half is
 /// poisoned through it, and reads that half first in document order;
-/// the fold of the two halves and the clasped block then refuses at
+/// the fold of the two halves and the pocketed block then refuses at
 /// its third member. The half answers the poisoned union
 /// first (`PickIndex::stands_in_for`), and the fold's site is lit on both
 /// halves all the same, five faces each, beside the cut's six.
@@ -490,12 +495,12 @@ fn union_of(
 #[test]
 fn a_failures_operand_is_lit_where_its_stand_in_answers_another_reader() {
     let tol = Tol::witness();
-    let (doc, block, clasped) = clasped("site-two-readers", tol);
-    let (doc, cut) = cut_of(&doc, clasped, block, tol);
+    let (doc, block, pocketed) = pocketed("site-two-readers", tol);
+    let (doc, cut) = cut_of(&doc, pocketed, block, tol);
     let (doc, p) = world_block(&doc, [0.0, 0.0], [SIDE / 2.0, SIDE], SIDE, tol);
     let (doc, q) = world_block(&doc, [SIDE / 2.0, 0.0], [SIDE / 2.0, SIDE], SIDE, tol);
     let (doc, poisoned) = union_of(&doc, &[cut, p], tol);
-    let (doc, fold) = union_of(&doc, &[p, q, clasped], tol);
+    let (doc, fold) = union_of(&doc, &[p, q, pocketed], tol);
     let session = landed(doc, tol);
     let run = session.evaluation().expect("landed");
     assert!(
@@ -528,8 +533,8 @@ fn a_failures_operand_is_lit_where_its_stand_in_answers_another_reader() {
 #[test]
 fn a_body_two_failures_read_is_lit_for_both() {
     let tol = Tol::witness();
-    let (doc, block, clasped) = clasped("site-two-failures", tol);
-    let (doc, cut) = cut_of(&doc, clasped, block, tol);
+    let (doc, block, pocketed) = pocketed("site-two-failures", tol);
+    let (doc, cut) = cut_of(&doc, pocketed, block, tol);
     let mut session = landed(doc, tol);
     let edges = pncad::select::all_edges(session.evaluation().expect("landed"), block);
     let fillet = common::session_insert(
@@ -575,7 +580,7 @@ fn a_body_two_failures_read_is_lit_for_both() {
 #[test]
 fn a_site_on_one_copy_is_lit_on_that_copy_alone() {
     let tol = Tol::witness();
-    let (doc, _, clasped) = clasped("site-copies", tol);
+    let (doc, _, pocketed) = pocketed("site-copies", tol);
     let (doc, profile) = common::inserted(&doc, common::rectangle([0.0, 0.0], SIDE, SIDE), tol);
     let (doc, extrude) = common::inserted(
         &doc,
@@ -588,7 +593,7 @@ fn a_site_on_one_copy_is_lit_on_that_copy_alone() {
     );
     let (doc, a) = common::inserted(&doc, common::world_place(Operand::Node(extrude)), tol);
     let (doc, b) = common::inserted(&doc, common::world_place(Operand::Node(extrude)), tol);
-    let (doc, cut) = cut_of(&doc, clasped, a, tol);
+    let (doc, cut) = cut_of(&doc, pocketed, a, tol);
     let session = landed(doc, tol);
     assert!(
         session
@@ -620,8 +625,8 @@ fn a_site_on_one_copy_is_lit_on_that_copy_alone() {
 #[test]
 fn a_named_entry_on_a_hidden_body_is_said_hidden() {
     let tol = Tol::witness();
-    let (doc, block, clasped) = clasped("site-hidden", tol);
-    let (doc, cut) = cut_of(&doc, clasped, block, tol);
+    let (doc, block, pocketed) = pocketed("site-hidden", tol);
+    let (doc, cut) = cut_of(&doc, pocketed, block, tol);
     let mut session = landed(doc, tol);
     let outcome = session.perform(SessionOp::SetBodyOn {
         node: block,

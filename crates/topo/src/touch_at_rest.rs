@@ -33,9 +33,9 @@ geom_core::decisions! {
 }
 
 /// **The closed-form tangent line of two faces' carriers** (DEV-1,
-/// [`geom_brep::tangent_locus`]: plane × cylinder along a ruling,
-/// parallel cylinders) and both faces' extents along it: the one witness
-/// a glued tangency (`boolean::verify_distinct`) and a
+/// [`geom_brep::tangent_locus`]: plane × cylinder of either section along
+/// a ruling, parallel cylinders) and both faces' extents along it: the one
+/// witness a glued tangency (`boolean::verify_distinct`) and a
 /// face–face record on two carriers at rest ([`tangent_pair_at_rest`])
 /// are verified along.
 pub(crate) struct TangentLine<T: Real> {

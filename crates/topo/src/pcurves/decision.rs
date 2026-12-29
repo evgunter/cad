@@ -1,6 +1,7 @@
 //! **The walk and the one joint decision**: [`walk_cycle`] visits a
 //! cycle's joints and [`decide_joint`] decides each one's element.
 
+use crate::wedge_reach::KeptBound;
 use geom::Surface;
 use geom_brep::ChartAxis;
 use geom_brep::{
@@ -242,11 +243,13 @@ pub(super) type MintedFace<'f, T> = (&'f geom::Surface<T>, &'f [(geom::Curve3<T>
 /// **An edge's reach at a joint** ([`edge_reach`]): its bound from below,
 /// and its bound from above where one is read ([`geom_brep::ReachBounds`]),
 /// both read when a joint on the singular set asks for the edge's reach,
-/// not only on a Zero: a joint asks for it only there.
-#[derive(Clone, Copy)]
+/// not only on a Zero: a joint asks for it only there. What the bound from
+/// above left undecided is on the record of a turn that uses it, and of no
+/// other.
+#[derive(Clone)]
 pub(crate) struct TurnReach<T: Decide> {
     below: geom_core::Lever<T>,
-    above: Option<geom_core::Lever<T>>,
+    above: KeptBound<geom_core::Lever<T>>,
 }
 
 impl<T: Decide> TurnReach<T> {
@@ -255,7 +258,7 @@ impl<T: Decide> TurnReach<T> {
     pub(crate) fn exact(length: geom_core::Lever<T>) -> Self {
         Self {
             below: length,
-            above: Some(length),
+            above: KeptBound::apart(|| Some(length)),
         }
     }
 
@@ -266,7 +269,7 @@ impl<T: Decide> TurnReach<T> {
     {
         Self {
             below: read.below(),
-            above: read.above_now(),
+            above: KeptBound::apart(|| read.above_now()),
         }
     }
 }
@@ -280,7 +283,7 @@ pub(crate) struct Nearer<T: Decide>([TurnReach<T>; 2]);
 impl<T: Decide> Nearer<T> {
     /// The nearer bound from below.
     pub(crate) fn below(&self) -> geom_core::Lever<T> {
-        let [a, b] = self.0;
+        let [a, b] = &self.0;
         a.below.min(b.below)
     }
 
@@ -292,8 +295,8 @@ impl<T: Decide> Nearer<T> {
 
 impl<T: Decide> geom_brep::ReadAbove<T> for Nearer<T> {
     fn above(&self) -> Option<geom_core::Lever<T>> {
-        let [a, b] = self.0;
-        match (a.above, b.above) {
+        let [a, b] = &self.0;
+        match (a.above.read(), b.above.read()) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (Some(one), None) | (None, Some(one)) => Some(one),
             (None, None) => None,
@@ -372,7 +375,8 @@ impl<'a, T: Decide> JointSides<'a, T> {
 /// **One reading, at rest and mid-door.** Tier 3 audits a stored element
 /// with the reach of the finished body's edge, over both its faces. A
 /// door decides before its faces are as it leaves them, so it reads the
-/// same measure over points that are among the finished faces':
+/// same measure over points that are among the finished faces', save where a
+/// later chord divides the face:
 /// - the mint's walk, the decided lift, a kill's turn and tier 3 read
 ///   the edge the body holds ([`stored_reach`]);
 /// - a split reads each child over its own span and its edge's faces,
@@ -386,7 +390,11 @@ impl<'a, T: Decide> JointSides<'a, T> {
 ///
 /// So a door's bound from below is the finished edge's or shorter, and a
 /// turn a door decides on it is one tier 3 decides the same way: a
-/// longer lever only moves a margin farther from its mark. The bound
+/// longer lever only moves a margin farther from its mark. Where a later
+/// chord parts some of those points from the edge, or a hole is homed to the
+/// other piece, the bound may have been longer than the finished edge's: tier 3
+/// reads the turn again on the finished body, and refuses one that its own
+/// lever does not decide. The bound
 /// from above is the faces' covers' ([`crate::wedge_reach::WedgeReach`]);
 /// the face a site mint walks is not in the body as the door leaves it,
 /// so its cover is read off what the door holds of it, its surface and
@@ -403,9 +411,11 @@ pub(super) fn edge_reach<T: Decide>(
     let points: Vec<_> = points.into_iter().collect();
     let below = crate::wedge_reach::reach_over(carrier, (t0, t1), points.iter().copied());
     let at = carrier.mid_point(t0, t1);
-    // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
-    let above = crate::cover::minted_face_cover(face.0, face.1, &points, band)
-        .map(|cover| geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever());
+    let above = KeptBound::apart(|| {
+        // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
+        crate::cover::minted_face_cover(face.0, face.1, &points, band)
+            .map(|cover| geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever())
+    });
     TurnReach { below, above }
 }
 
@@ -1274,7 +1284,7 @@ fn side_walked<T: Decide>(
 /// **Which ends of `half_edge`'s edge lie on `surface`'s singular set**,
 /// for the image of `carrier` that reads them
 /// ([`geom_brep::reads_singular_ends`]: a conic's on a sphere, a
-/// spline's on a cone): each end's vertex decided on a pole or the apex
+/// spline's on a sphere or a cone): each end's vertex decided on a pole or the apex
 /// by [`singular_at`]'s reading,
 /// [`geom_brep::chart_singularity::vertex_at_singular_point`], the one the
 /// loop walk decides a joint there by. Every other pair decides nothing
@@ -1315,7 +1325,7 @@ pub(super) fn singular_ends_at<T: Decide>(
 /// Whether `point` is decided on one of `carrier`'s chart's singular
 /// points (a sphere's poles, a cone's apex), where `carrier`'s image on
 /// `surface` reads a stated end ([`geom_brep::reads_singular_ends`]: a
-/// conic's on a sphere, a spline's on a cone); `false`,
+/// conic's on a sphere, a spline's on a sphere or a cone); `false`,
 /// deciding nothing, for every other pair. The point is an end's vertex,
 /// or for an edge an Euler operator has yet to mint, or a split's new
 /// vertex, the carrier's point there: the point the site walk decides
@@ -2752,7 +2762,7 @@ mod turn_reach_rows {
     use geom_core::test_support::fixture_lever;
     use geom_core::{Band, Lever, Tol};
 
-    use super::{BranchMiss, Nearer, TurnReach, turn_at_reach};
+    use super::{BranchMiss, KeptBound, Nearer, TurnReach, turn_at_reach};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -2761,7 +2771,7 @@ mod turn_reach_rows {
     fn reach(below: f64, above: Option<f64>) -> TurnReach<f64> {
         TurnReach {
             below: fixture_lever(below),
-            above: above.map(fixture_lever),
+            above: KeptBound::apart(|| above.map(fixture_lever)),
         }
     }
 
@@ -2777,6 +2787,32 @@ mod turn_reach_rows {
         assert_eq!(one.above().map(Lever::length), Some(10.0));
         let none = Nearer([reach(1.0, None), reach(3.0, None)]);
         assert_eq!(none.above().map(Lever::length), None);
+    }
+
+    /// **What a bound from above left undecided is on the record of a turn
+    /// that uses it**, and of no other: a definite turn is decided at the bound
+    /// from below. Red where the bound records as it is read, and where it is
+    /// used in silence.
+    #[test]
+    fn an_open_bound_from_above_stands_on_the_turn_that_uses_it() {
+        use geom_core::k_stats::{decide, detached};
+        let open = || {
+            let gap = f64::midpoint(band().zero(), band().escalate());
+            let holds = crate::cover::CoverRead::HoldsPoint;
+            decide(holds, geom_core::Margin::of(gap), band()).unwrap_err();
+            Some(fixture_lever(2.0))
+        };
+        for (off, left) in [(1.0, 0), (0.0, 2)] {
+            let (_, log) = detached(|| {
+                let [a, b] = [1.0, 1.0].map(|below| TurnReach {
+                    below: fixture_lever(below),
+                    above: KeptBound::apart(open),
+                });
+                let turn = turn_at_reach(core::f64::consts::PI + off, &Nearer([a, b]), band());
+                assert_eq!(turn.is_ok(), off != 0.0, "{off}");
+            });
+            assert_eq!(log.recorded().escalations.len(), left, "{off}");
+        }
     }
 
     /// **A turn on the mark stands only where the bound from above reads
