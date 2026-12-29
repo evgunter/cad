@@ -20818,8 +20818,8 @@ fn curve_onward(
 /// the face but the line's edge, the other one, whose chart path `h`
 /// over `span` (a curve, or another coordinate line's segment)
 /// leaves the vertex into the face's side wherever it enters `R`
-/// ([`leaves_line`]; a path that starts within [`on_vertex`]'s band and
-/// never enters `R` asks nothing of it), and walls
+/// ([`leaves_line`]; at the vertex a path that never enters `R` is read too,
+/// from its own start within [`on_vertex`]'s band), and walls
 /// beside decided strictly on that side wherever the cell stops
 /// ([`corner_beside`], [`walls_read`] through [`wall_past`]), each read
 /// over `R` and the cell together, which holds the cell's part across the
@@ -23774,8 +23774,13 @@ fn grows_off_line(
     line_away: Option<Sign>,
     band: Band,
 ) -> Result<(), Unpresented> {
-    let (r, speed) = ((reach.x, reach.y), reach.speeds());
+    let speed = reach.speeds();
     let t_v = end.pick((t0, t1));
+    // Widened to `h`'s stored start, which may lie off the vertex, and so out of
+    // the reach, by what [`on_vertex`] concedes: the walk then has the piece at
+    // the vertex to read.
+    let [su, sv] = shifted(h.at(at(t_v)), k);
+    let r = (widened(reach.x, su), widened(reach.y, sv));
     let span = t1 - t0;
     if !(span.is_finite() && span > 0.0) {
         return Err(Unpresented::Local(None));
@@ -76675,6 +76680,8 @@ mod presentation_rows {
     mod cylinder_notch_rows;
     #[cfg(test)]
     mod fold_near_side_rows;
+    #[cfg(test)]
+    mod next_edge_off_the_vertex_rows;
     #[cfg(test)]
     mod presented_face_rows;
     #[cfg(test)]
