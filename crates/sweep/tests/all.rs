@@ -203,6 +203,8 @@ mod a_flat_frustum_revolves;
 mod a_flat_on_a_round_rimmed_disc_moves;
 #[path = "a_flat_ring_stands_from_its_axis_by_its_bores_radius.rs"]
 mod a_flat_ring_stands_from_its_axis_by_its_bores_radius;
+#[path = "a_flat_wall_has_no_end_there.rs"]
+mod a_flat_wall_has_no_end_there;
 #[path = "a_flipped_shallow_dimple.rs"]
 mod a_flipped_shallow_dimple;
 #[path = "a_fold_that_is_cut_is_refused_at_rest.rs"]
@@ -573,6 +575,8 @@ mod an_arc_rim_picks_the_row_it_lies_on;
 mod an_arc_tangent_at_a_boolean_vertex;
 #[path = "an_arcs_sweep_structure_is_certified_for_every_member.rs"]
 mod an_arcs_sweep_structure_is_certified_for_every_member;
+#[path = "an_edge_holds_how_its_faces_meet.rs"]
+mod an_edge_holds_how_its_faces_meet;
 #[path = "an_edge_into_a_corner_is_kept_as_a_fact.rs"]
 mod an_edge_into_a_corner_is_kept_as_a_fact;
 #[path = "an_edge_join_over_a_box_joins_by_what_its_witness_joins_by.rs"]
@@ -2135,6 +2139,8 @@ mod walls_of_one_solid_that_cross;
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
 
+#[path = "a_loft_whose_wall_folds_over_its_cap_is_refused.rs"]
+mod a_loft_whose_wall_folds_over_its_cap_is_refused;
 #[path = "a_round_result_meets_its_own_operand_again.rs"]
 mod a_round_result_meets_its_own_operand_again;
 #[path = "an_elbow_unites_with_what_is_cut_from_it.rs"]
