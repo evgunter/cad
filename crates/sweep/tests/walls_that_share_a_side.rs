@@ -390,6 +390,23 @@ fn two_bosses_on_one_side_unite() {
     unite_as("two", &one, &boss(0.1, 0.7), 16);
 }
 
+/// **A loft stands across a slot in the one below it.** The slot leaves the
+/// lower loft's wall at `x = 1` as two faces, one either side of it, and the
+/// loft above is slid along that wall, so neither wall's side is part of the
+/// other's whole. What the two walls share is then an edge of one face pair
+/// here and of the other there, and the one reading of the walls takes both.
+///
+/// Red where the reading takes what one of the face pairs shares alone.
+#[test]
+fn a_loft_across_a_slot_in_another_unites() {
+    let slot = brick::<f64>((0.6, 5.0), (-0.1, 0.2), (-5.0, 5.0), tol());
+    let slot = finished("the slot", slot, tol());
+    let low = body("slotted", topo::subtract(&plinth(), &slot, tol()));
+    let slid = [1.0, 1.2, 1.0]
+        .map(|h| [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| (Point2::new(x, y + 0.4), 0.0)));
+    unite_as("across", &low, &outlines(slid, [1.0, 1.5, 2.0]), 17);
+}
+
 /// **Two square lofts slid along a side unite**: each has a corner on a side
 /// of the other.
 #[test]

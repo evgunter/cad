@@ -129,20 +129,16 @@ struct Held<T: Real> {
 #[derive(Debug)]
 struct Shared<T: Real> {
     known: Known<T>,
-    /// The face pairs on the two walls, A's then B's, in the order the door
-    /// asked them.
-    faces: Vec<(FaceKey, FaceKey)>,
-    /// The refusal of each face pair, A's then B's, that shares a row
-    /// which did not certify.
-    uncertified: BTreeMap<(FaceKey, FaceKey), BooleanError>,
+    /// The face pairs on the two walls the door asked, A's then B's, each
+    /// with its refusal where it shares a row which did not certify.
+    faces: BTreeMap<(FaceKey, FaceKey), Option<BooleanError>>,
 }
 
 impl<T: Real> Default for Shared<T> {
     fn default() -> Self {
         Self {
             known: Known::default(),
-            faces: Vec::new(),
-            uncertified: BTreeMap::new(),
+            faces: BTreeMap::new(),
         }
     }
 }
@@ -439,17 +435,15 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
             .pairs
             .entry(PairKey { a: ka, b: kb })
             .or_insert_with(|| Held::new((sa, sb), Over::Ball(None), band));
-        let Shared {
-            known,
-            faces,
-            uncertified,
-        } = held.shared.get_or_insert_default();
-        faces.push((fa, fb));
-        if let Err(e) = spline_known::add_shared(known, (a, fa, sa), (b, fb, sb), settled, band) {
-            uncertified.insert((fa, fb), e);
-            return CandidateRead::Unread;
-        }
-        CandidateRead::Stands
+        let Shared { known, faces } = held.shared.get_or_insert_default();
+        let refused =
+            spline_known::add_shared(known, (a, fa, sa), (b, fb, sb), settled, band).err();
+        let read = match refused {
+            Some(_) => CandidateRead::Unread,
+            None => CandidateRead::Stands,
+        };
+        faces.insert((fa, fb), refused);
+        read
     }
 
     /// The table read.
@@ -482,35 +476,21 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// the sweep decided each vertex inside an edge ([`super::Mints::landed`]),
     /// `a` and `b` the operands the door read. Each face pair the door held
     /// the walls for is asked, as [`SectionReader::hold_splines`] asks it for
-    /// its rows. It is the sweep's to decide, after the door, and the walls
-    /// are held unread until it has: the readers of a spline pair's section
-    /// (the reduction's germs, the guard and the join) all come after.
-    ///
-    /// # Errors
-    ///
-    /// [`BooleanError::JoinDesync`] where a pair of spline walls was read
-    /// already: its section was read with less than the walls share.
-    pub(super) fn hold_landings(
-        &mut self,
-        a: &Body<T>,
-        b: &Body<T>,
-        landed: &[super::Landed],
-    ) -> Result<(), BooleanError> {
+    /// its rows. It is the sweep's to decide, after the door, so the sweep
+    /// hands them in as it ends ([`super::reduce::sweep_and_settle`]), and
+    /// the walls are held unread until it has: the readers of a spline
+    /// pair's section (the reduction's germs, the guard and the join) all
+    /// come after.
+    pub(super) fn hold_landings(&mut self, a: &Body<T>, b: &Body<T>, landed: &[super::Landed]) {
         if landed.is_empty() {
-            return Ok(());
+            return;
         }
         for (at, held) in self.pairs.values_mut().enumerate() {
-            let Some(Shared { known, faces, .. }) = &mut held.shared else {
+            let Some(Shared { known, faces }) = &mut held.shared else {
                 continue;
             };
-            if held.read.is_taken() {
-                return Err(BooleanError::JoinDesync {
-                    what: "two spline walls' section was read before the corners that stand on \
-                           a side of one were handed in",
-                });
-            }
             let ((sa, sb), band) = (&held.surfaces, held.band);
-            for (k, &(fa, fb)) in faces.iter().enumerate() {
+            for (k, &(fa, fb)) in faces.keys().enumerate() {
                 read_candidate(LANDED_PAIRS, [at, k], || {
                     spline_known::add_stands(known, (a, fa, sa), (b, fb, sb), landed, band);
                     // Standing, never clear, as the door's reading of the
@@ -520,7 +500,6 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
                 });
             }
         }
-        Ok(())
     }
 
     /// The corners that stand on a side, held for these two faces' walls.
@@ -594,7 +573,7 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         b: (&Body<T>, FaceKey),
     ) -> Option<&BooleanError> {
         let held = self.pairs.get(&Self::key(a, b))?;
-        held.shared.as_ref()?.uncertified.get(&(a.1, b.1))
+        held.shared.as_ref()?.faces.get(&(a.1, b.1))?.as_ref()
     }
 
     /// **The pair's section as it lists its components**: the held

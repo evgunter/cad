@@ -695,12 +695,7 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
             continue;
         }
         if sa.spline_chart().is_some() && sb.spline_chart().is_some() {
-            // What the faces share is decided here and read off the table by
-            // whoever asks for the section, so its decisions stay on record.
-            read_candidate(SECTION_PAIRS, place, || {
-                let read = table.hold_splines((a, fa, ka, &sa), (b, fb, kb, &sb), settled);
-                (read, ())
-            });
+            hold_spline_faces(&mut table, place, (a, fa), (b, fb), settled);
             continue;
         }
         let domain = domains.get(&(ka, kb)).cloned();
@@ -736,6 +731,45 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         });
     }
     (table.finish(), rows)
+}
+
+/// **Holds the section of two faces' spline walls**
+/// ([`super::section_table::SectionReader::hold_splines`]), as the pair
+/// `place` of the door's search. What the faces share is decided here and
+/// read off the table by whoever asks for the section, so its decisions stay
+/// on record.
+fn hold_spline_faces<T: crate::props::AtRestPolicy>(
+    table: &mut super::section_table::SectionReader<T>,
+    place: [usize; 2],
+    (a, fa): (&Body<T>, FaceKey),
+    (b, fb): (&Body<T>, FaceKey),
+    settled: &[(FaceKey, FaceKey)],
+) {
+    let (ra, rb) = (a.proven_face(fa), b.proven_face(fb));
+    let (ka, kb) = (ra.record().surface, rb.record().surface);
+    let (sa, sb) = (ra.expect_described(), rb.expect_described());
+    read_candidate(SECTION_PAIRS, place, || {
+        let read = table.hold_splines((a, fa, ka, sa), (b, fb, kb, sb), settled);
+        (read, ())
+    });
+}
+
+/// **[`section_door`] for the pairs of spline walls alone**, which no guard
+/// reads off a table that does not hold them: for a report that reads every
+/// other pair by its surfaces (`ops::no_event_section_report`).
+#[cfg(any(test, feature = "test-support"))]
+pub(super) fn spline_section_door<T: crate::props::AtRestPolicy + Bounds>(
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
+    settled: &[(FaceKey, FaceKey)],
+    band: Band,
+) -> SectionTable<T> {
+    let mut table = SectionTable::reader(T::ssi_lane(), None, band);
+    let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
+    for (place, (fa, fb)) in overlapping_pairs(SECTION_PAIRS, a, b, spline) {
+        hold_spline_faces(&mut table, place, (a, fa), (b, fb), settled);
+    }
+    table.finish()
 }
 
 /// **The region each surface pair's own faces can share** (C3): for

@@ -435,7 +435,6 @@ fn scan_with(
         &crate::face_boxes::Indexed::fresh(a, band()),
         &crate::face_boxes::Indexed::fresh(b, band()),
         &crate::boolean::section_table::SectionTable::default(),
-        crate::boolean::spline_known::SplineSettled::default(),
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,

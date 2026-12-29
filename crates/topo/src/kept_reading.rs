@@ -47,11 +47,6 @@ impl<V> Kept<V> {
     pub(crate) const fn new() -> Self {
         Self(OnceCell::new())
     }
-
-    /// Whether the reading was taken.
-    pub(crate) fn is_taken(&self) -> bool {
-        self.0.get().is_some()
-    }
 }
 
 impl<V: core::fmt::Debug> Kept<V> {

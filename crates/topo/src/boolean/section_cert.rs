@@ -876,16 +876,7 @@ pub(crate) fn classify<T: crate::props::AtRestPolicy>(
     lane: Option<T::SsiLane>,
     band: Band,
 ) -> Section<T> {
-    classify_known(
-        f,
-        g,
-        reach,
-        region,
-        lane,
-        band,
-        geom_brep::KnownPair::default(),
-        &|| false,
-    )
+    classify_known(f, g, reach, region, lane, band, &|| false)
 }
 
 /// **The faces before a march**: `marched`, but where `cleared` holds. The
@@ -902,10 +893,10 @@ pub(super) fn unless_cleared<T: Real>(
     }
 }
 
-/// [`classify`] with what the boolean knows of a spline pair handed in
-/// (`known`, read by the spline pair's arm alone), and `cleared`, asked
-/// before an implicit pair is marched ([`unless_cleared`]).
-#[allow(clippy::too_many_arguments)]
+/// **The classifier of a pair the section table does not hold**:
+/// [`classify`], with `cleared`, asked before an implicit pair is marched
+/// ([`unless_cleared`]). Two spline walls are always held
+/// (`ops::surfaces_verdict`), so its arm for them has nothing handed in.
 pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
     f: &geom::Surface<T>,
     g: &geom::Surface<T>,
@@ -913,7 +904,6 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
     region: Option<ExtentBall<T>>,
     lane: Option<T::SsiLane>,
     band: Band,
-    known: geom_brep::KnownPair<T>,
     cleared: &dyn Fn() -> bool,
 ) -> Section<T> {
     use geom::Surface as S;
@@ -957,7 +947,7 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
             S::Nurbs(_) | S::Approx(_),
         ) => spline_implicit(f, g, lane, band),
         (S::Nurbs(_) | S::Approx(_), S::Nurbs(_) | S::Approx(_)) => {
-            spline_pair(f, g, known, lane, band)
+            spline_pair(f, g, geom_brep::KnownPair::default(), lane, band)
         }
         _ => Section::Intractable,
     }

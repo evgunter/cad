@@ -16,19 +16,9 @@ use geom_brep::ssi::{ChartCorner, ChartEnd, PairCorner};
 use geom_core::Band;
 use geom_core::spline::KnotVector;
 
-/// The pair's section through the march door, `known` handed in, over a
-/// reach the spline arm does not read.
+/// The pair's section through the march door, `known` handed in.
 fn read(f: &Surface<f64>, g: &Surface<f64>, known: KnownPair<f64>) -> Section<f64> {
-    classify_known(
-        f,
-        g,
-        &geom_brep::Reach::Ball(geom_brep::ExtentBall::fixture(p(0.0, 0.0, 0.0), 1.0)),
-        None,
-        Some(geom_brep::SsiLane::marched()),
-        band(),
-        known,
-        &|| false,
-    )
+    spline_pair(f, g, known, Some(geom_brep::SsiLane::marched()), band())
 }
 
 /// A biquadratic over `[0, 1]²` standing over the rectangle `xs × ys`,
@@ -397,6 +387,39 @@ fn a_shared_corner_the_section_leaves_is_a_region_and_one_it_enters_refuses() {
         Err(Refusal::Reach),
         "a branch from the corner: {s:?}"
     );
+}
+
+/// **Shared corners are listed by where they lie and not in the order they
+/// were handed in**: a sheet arched up along `x` over the unit square and
+/// one arched down over `y ≤ 0` meet at the two corners `(0, 0)` and
+/// `(1, 0)` alone. Red against corners read in the caller's order.
+#[test]
+fn shared_corners_are_listed_where_they_lie_in_either_order() {
+    let bent = |ys, h: f64| sheet(UNIT, ys, &|i, j| [0.0, h, 0.0][i] + [0.0, 0.5 * h, h][j]);
+    let (f, g) = (bent(UNIT, 0.2), bent((0.0, -1.0), -0.2));
+    let at = |u| {
+        let corner = ChartCorner {
+            u,
+            v: ChartEnd::Low,
+        };
+        PairCorner([corner, corner])
+    };
+    let ends = [ChartEnd::Low, ChartEnd::High];
+    let listed = [ends, [ends[1], ends[0]]].map(|order| {
+        let known = KnownPair {
+            corners: order.map(at).to_vec(),
+            ..KnownPair::default()
+        };
+        let lane = Some(geom_brep::SsiLane::marched());
+        let section = geom_brep::spline_pair_section(&f, &g, known, lane, band())
+            .expect("the walls meet at the corners alone");
+        let geom_brep::Components::Counted(parts) = section.components() else {
+            panic!("read whole")
+        };
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        format!("{parts:?}")
+    });
+    assert_eq!(listed[0], listed[1], "one section, in one order");
 }
 
 /// A tube about the `z` axis, `z ∈ [0, 1]`: its `u` row a quadratic

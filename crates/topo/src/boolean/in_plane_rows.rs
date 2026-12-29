@@ -69,8 +69,9 @@ fn sweep(
     seed(&mut acc);
     sweep_and_settle(
         (&mut x, &mut y),
+        [a, b],
         &tips,
-        &GluedPairs::default(),
+        &mut GluedPairs::default(),
         &mut acc,
         band(),
         SweepStrategy::Realized,

@@ -4,9 +4,12 @@
 //! carried once for the operation: the interior-loop guard and the join
 //! read the one section (`boolean::section_table`).
 //!
-//! Each row's volumes come from outside the kernel: the part the two
-//! bodies share is a closed form or a one-dimensional integral of closed
-//! forms ([`simpson`]), and so is each body's own. Each result is valid at
+//! Each row's volumes come from outside the kernel. A body's own is a closed
+//! form or a one-dimensional integral of closed forms ([`simpson`]), and so
+//! is the part that two share, but in two rows: a rod through a barrel's
+//! corner line ([`rod_in_the_barrel`]) and a cubic one through a barrel sum
+//! the rod's chords in the barrel over a grid of `300 × 300` cells of its
+//! section, to within the error those rows allow. Each result is valid at
 //! rest and its mesh is closed.
 //!
 //! Red against main before the pair was held: the join has no frame for a
@@ -292,20 +295,6 @@ fn two_barrels_that_cross_build() {
     );
 }
 
-/// Whether the row `name` is asked at this run's ε: 1e-9 alone, for its
-/// cost. It takes a minute or two at each ε, and the three rows above ask
-/// every ε of the same path.
-fn asked_here(name: &str, t: Tol) -> bool {
-    let asked = t.eps() == 1e-9;
-    if !asked {
-        test_utils::vacuity::stood_down(
-            name,
-            "a minute or two at each ε; the three rows before it ask every one",
-        );
-    }
-    asked
-}
-
 /// The barrel the poses below cross: half-width `1.25 − 0.25·z²` over
 /// `z ∈ [−1, 1]`.
 fn upright_barrel(t: Tol) -> AtRestBody<f64> {
@@ -387,9 +376,6 @@ fn rod_in_the_barrel(r: f64, pose: Pose, span: (f64, f64)) -> f64 {
 #[test]
 fn a_lofted_rod_through_a_barrels_corner_and_a_thin_one_beside_it_build() {
     let t = Tol::witness();
-    if !asked_here("a rod through a barrel's corner", t) {
-        return;
-    }
     let first = [0.0, 1.0, 0.0];
     for (what, r, length, origin, normal, within) in [
         (
@@ -435,9 +421,6 @@ fn a_lofted_rod_through_a_barrels_corner_and_a_thin_one_beside_it_build() {
 #[test]
 fn a_cubic_rod_through_a_quadratic_barrel_builds() {
     let t = Tol::witness();
-    if !asked_here("a cubic rod through a barrel", t) {
-        return;
-    }
     let rod = squares(&[0.4; 5], &[-2.0, -1.2, 0.1, 1.1, 2.0], 3, ACROSS, t);
     let n = 300_u32;
     let at = |k: u32| 0.8 * (f64::from(k) + 0.5) / f64::from(n) - 0.4;
@@ -460,9 +443,6 @@ fn a_cubic_rod_through_a_quadratic_barrel_builds() {
 #[test]
 fn a_lofted_cylinder_across_anothers_seams_builds() {
     let t = Tol::witness();
-    if !asked_here("a cylinder across another's seams", t) {
-        return;
-    }
     let across = Pose {
         origin: [0.0; 3],
         normal: [1.0, 0.0, 0.0],
