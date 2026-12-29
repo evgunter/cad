@@ -2862,7 +2862,7 @@ impl NurbsCurve3<Interval> {
     fn over_spans<V: Clone>(
         &self,
         (lo, hi): (f64, f64),
-        table: impl Fn(&SpanMemo) -> &Table<[u64; 2], Option<V>>,
+        table: impl Fn(&SpanMemo<Interval>) -> &Table<[u64; 2], Option<V>>,
         read: impl Fn(&SpanPiece<'_>) -> Option<V>,
         hull: impl Fn(V, V) -> V,
     ) -> Option<V> {
