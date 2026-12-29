@@ -566,7 +566,12 @@ fn an_instance_mated_to_two_members_of_one_family_of_splits_evaluates() {
     let instance_wall = first(
         of_kind(instance_table, EntityKind::Face)
             .into_iter()
-            .filter(|name| matches!(name.path.last(), Some(RoleSeg::Lateral(_))))
+            .filter(|name| {
+                matches!(
+                    crate::fixture::unmarked(name).path.last(),
+                    Some(RoleSeg::Lateral(_))
+                )
+            })
             .collect(),
         "a wall of the cube",
     );

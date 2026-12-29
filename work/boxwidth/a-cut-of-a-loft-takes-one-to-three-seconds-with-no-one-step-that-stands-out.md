@@ -31,5 +31,20 @@ In the test build, whose own crates are unoptimised, the pocketed row takes
 **Not traced.** 68 stack samples of the test spread over the subtracts (33), the
 split (15), and the check at rest (8), and named no one reader.
 
+**A round loft costs ten times that, wherever it is cut** (2026-12-28, main
+0a429e6f53a, eps 1e-9, a test build with the kernel at its own opt-level). The
+degree-2 loft of four circles, radii 1, 1.4, 1.4, 1 at z 0 to 3, less a brick
+that ends level at z, and met with it:
+
+| z | seconds, less / met |
+|---|---|
+| 0.7 | 16 / 23 |
+| 1.4 | 21 / 19 |
+| 1.6 | 16 / 17 |
+| 1.5, its knot, and 10·eps past it | 24 / 26 |
+
+The volume of each half is 2 to 3 s of it. So a cut near the knot is dear
+because every cut of this loft is.
+
 **Done** when what the seconds are spent on is named, with a row for whatever
 is asked twice.
