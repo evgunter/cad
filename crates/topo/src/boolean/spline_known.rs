@@ -1036,52 +1036,35 @@ mod known_row_rows {
         }
     }
 
-    /// **Each of a seam's two sides that lies along the other wall is a row**:
-    /// a cylinder of a whole turn in two faces, touched along its seam by one
-    /// beside it, which stands half its height up. The seam is two sides of
-    /// the first wall's chart, one an edge of each face, and one curve along
-    /// one side of the second wall. Both rows are held, whatever is asked
-    /// first.
+    /// **A run along either of a seam's two sides is a run of its own**: the
+    /// first wall closes at a line which the second has for a side, so an
+    /// edge on it has an image along each of the first's two. Two edges of
+    /// `A` that run along one each are two rows. An edge of `B` there is
+    /// either's, since its image on the first wall is a pick of the two.
     ///
-    /// Red where a run is told by the second wall's side alone: one is held.
+    /// Red where a run is told by its side of the second wall alone.
     #[test]
-    fn a_seam_beside_another_wall_is_a_row_of_each_of_its_sides() {
-        use std::f64::consts::{PI, TAU};
-        let whole = (0.0, 1.0);
-        let closed =
-            [(0.0, PI), (PI, TAU)].map(|us| sheet_on(closed_ring(0.0, 0.0, whole), us, whole));
-        // The second about the axis through (2, 0), from the shared line on.
-        let beside = {
-            let mut body = Body::<f64>::new();
-            let frame = CylFrame {
-                origin: Point3::new(2.0, 0.0, 0.0),
-                ..CylFrame::canonical(1.0)
-            };
-            let over = (0.5, 1.5);
-            let (key, cyl) = cyl_wall_sheet_keyed(
-                &mut body,
-                frame,
-                CylKey::Bare,
-                (PI, PI + TURN),
-                over,
-                Tol::witness(),
-            );
-            let net = moved(&ring_over(PI, 0.0, over), false, |p| {
-                Point3::new(p.x + 2.0, p.y, p.z)
+    fn a_run_along_either_side_of_a_seam_is_its_own() {
+        let first = Surface::Nurbs(Arc::new(closed_ring(0.0, 0.0, (0.0, 1.0))));
+        let second = Surface::Nurbs(Arc::new(ring_over(0.0, 0.0, (0.0, 1.0))));
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(1.0, 0.0, 0.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let along = |of, u: f64| {
+            let images = [(&first, u), (&second, 0.0)].map(|(wall, u)| {
+                let image = geom_brep::Pcurve::iso_column(u, (0.0, 1.0), (0.0, 1.0));
+                geom_brep::PcurveCache::certify(image, 0.0, 1.0, &line, wall, band())
+                    .expect("on the wall")
             });
-            let net = Surface::Nurbs(Arc::new(net));
-            let body = body.with_surface_moved_for_tests(cyl, net.clone()).unwrap();
-            [(body, key, net)]
+            super::Found::of(of, [&first, &second], &images)
         };
-        for (n, known) in gathered(&closed, &beside).into_iter().enumerate() {
-            assert_eq!(known.rows.len(), 2, "asked {n}: {:?}", known.rows);
-            let of_closed = if n < 2 { 0 } else { 1 };
-            let mut sides: Vec<_> = (known.rows.iter())
-                .map(|row| geom_brep::side_row(&closed[0].2, row.images[of_closed].pcurve()))
-                .collect();
-            sides.sort();
-            sides.dedup();
-            assert_eq!(sides.len(), 2, "asked {n}: {sides:?}");
+        let [low, high] = [0.0, 1.0].map(|u| along(crate::Operand::A, u));
+        assert!(low.is(&low, band()) && high.is(&high, band()));
+        assert!(!low.is(&high, band()) && !high.is(&low, band()));
+        for u in [0.0, 1.0] {
+            let picked = along(crate::Operand::B, u);
+            assert!(picked.is(&low, band()) && picked.is(&high, band()));
         }
     }
 
