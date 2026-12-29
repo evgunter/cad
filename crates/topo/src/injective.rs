@@ -23788,6 +23788,32 @@ fn grows_off_line(
     }
 }
 
+/// **The box `at` of a curve's points in the frame of `reach`, as its metric is
+/// read over it**: given extent on each flat axis ([`hair`]), and on a spline's
+/// own chart inside the net's knot domain, past which its jet bounds nothing
+/// ([`rect_jet`]). A face may end on the domain's end, as a wall's rim does: its
+/// curve there has no extent across it, and a hair to the far side of it, or the
+/// rounding of a bracket about it, holds no point of the chart.
+fn in_its_chart(reach: &Presented<'_>, at: [(f64, f64); 2]) -> [(f64, f64); 2] {
+    let (Surface::Nurbs(net), Map::Chart) = (reach.surface, reach.map) else {
+        return at.map(|(lo, hi)| hair((lo, hi), (lo - 1.0, hi + 1.0)));
+    };
+    let domain = [net.knot_values_u().domain(), net.knot_values_v().domain()];
+    [0, 1].map(|k| {
+        let (lo, hi) = at[k];
+        let (first, last) = (certified_hi(domain[k].0), certified_lo(domain[k].1));
+        let held = |x: f64| {
+            let near = x.clamp(first, last);
+            if (x - near).abs() <= few_ulps(near) {
+                near
+            } else {
+                x
+            }
+        };
+        hair((held(lo), held(hi)), (first, last))
+    })
+}
+
 /// How many halvings [`stands_clear`] gives a stretch it cannot yet sign, and
 /// how many steps it then takes along the curve.
 // work-bound: cap — the curve is read as not standing clear, and the corner refused
@@ -23844,8 +23870,7 @@ fn stands_clear(
         } else {
             h.at(t)
         };
-        let [x, y] =
-            reach_of([over, from].into_iter()).map(|(lo, hi)| hair((lo, hi), (lo - 1.0, hi + 1.0)));
+        let [x, y] = in_its_chart(reach, reach_of([over, from].into_iter()));
         Presented::corner_rect(reach.surface, reach.map, (x, y)).jet()
     };
     let along = |(fx, fy, _): RectJet, d: [Interval; 2]| fx * d[0] + fy * d[1];

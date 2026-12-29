@@ -94,3 +94,49 @@ fn a_curve_square_to_the_line_is_read_whatever_it_does_along_it() {
         }
     }
 }
+
+/// **A curve along an end of a spline chart's knot domain is read as one inside
+/// it is**: on a square metre of a flat net, along each of the four sides and
+/// along the middle, leaving square to a line that comes up to the side. It is
+/// clear where it runs four tenths of a metre and not where it runs a tenth of
+/// the band, with the side known to a point or to a bracket about it, inside
+/// the domain, across its end, or a rounding past it.
+///
+/// *Breaks if* the curve's box is given its extent to the far side of the
+/// domain, where the net's jet bounds nothing.
+#[test]
+fn a_curve_along_a_spline_charts_end_is_read_by_the_net_it_ends() {
+    let net = sheet();
+    let reach = Presented::corner_rect(&net, Map::Chart, ((0.0, 1.0), (0.0, 1.0)));
+    let ulp = f64::EPSILON;
+    let sides = [0.0, 0.5, 1.0].into_iter().flat_map(|side| {
+        [
+            (side, side),
+            (side - ulp, side + ulp),
+            (side + ulp, side + ulp),
+            (side - ulp, side - ulp),
+        ]
+    });
+    for side in sides {
+        for held in [0, 1] {
+            for (run, reads) in [(0.4, true), (0.1 * band().zero(), false)] {
+                let on = |at_side, along| {
+                    if held == 0 {
+                        [at_side, along]
+                    } else {
+                        [along, at_side]
+                    }
+                };
+                let h = ChartCurve::harmonic_for_tests(Harmonic {
+                    p0: on(iv(side), iv0(0.5)),
+                    pa: [iv0(0.0); 2],
+                    pb: [iv0(0.0); 2],
+                    pl: on(iv0(0.0), iv0(run)),
+                });
+                let line = on(iv0(if side.0 < 0.5 { 1.0 } else { -1.0 }), iv0(0.0));
+                let got = stands_clear(&reach, line, &h, (0.0, 1.0), End::Start, band());
+                assert_eq!(got, reads, "axis {held} at {side:?}, running {run:e}");
+            }
+        }
+    }
+}
