@@ -227,9 +227,12 @@ fn first_meeting<T: Decide + crate::props::AtRestPolicy>(
         let Some((face, loops)) = apart(body, contact) else {
             continue;
         };
+        // question-mark: not-a-search — every record of two cycles is owed its reading: one that
+        // is not decided leaves the face with cycles that may meet.
         let Some((ends, divided)) = vertices_at(body, contact, face, band, tol)? else {
             continue;
         };
+        // question-mark: not-a-search — the meeting is found, and the loop ends with this pass.
         let fused = fuse_at(body, face, loops, ends, band, tol)?;
         let closed: Vec<VertexKey> = (divided.iter())
             .filter(|d| d.ends[0] == d.ends[1])
