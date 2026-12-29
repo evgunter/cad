@@ -2964,7 +2964,7 @@ impl<P> Doc<P> {
 
     /// [`Self::written_operand`] of what `var` is defined as, whether or not
     /// it has a name: the names within it stand.
-    pub(crate) fn defining_operand(&self, var: VarId) -> crate::Operand {
+    pub fn defining_operand(&self, var: VarId) -> crate::Operand {
         match self.vars.get(&var).map(Var::def) {
             Some(VarDef::Select(select)) => crate::Operand::select(
                 self.written_body(&select.body, crate::Operand::Var(select.body.read)),

@@ -651,49 +651,52 @@ fn unjoined(
             },
         }
     };
-    let why = match &refused {
-        _ if holds == Some(true) => Why::AddsNothing,
-        Err(NoFinerMate::Undecided { .. }) => Why::Undecided,
-        Err(NoFinerMate::NotSquare) => Why::OffSquare(held.off_square(by)?),
-        Err(NoFinerMate::Misfit { .. }) => parts(Why::Elsewhere),
-        Err(NoFinerMate::NoFinerPose { error, .. }) => match &**error {
-            // The two do not cross. Of two that are parallel the first holds
-            // the direction, and their distance differs; it does not hold
-            // that of an axis along its face.
-            NodeErrorKind::PoseDegenerate { .. } => {
-                let (on, to) = by.heads()?;
-                let asks = [on, to].map(|dir| PoseValue::Direction { dir });
-                match mate_implies(held.poses()?, (&asks[0], &asks[1]), band) {
-                    Some(true) if holds.is_none() => Why::Undecided,
-                    Some(true) => parts(Why::Elsewhere),
-                    _ => parts(Why::RunsAlong),
+    // `None` where one of the two has no such reading: a point no direction.
+    let read_off = || {
+        Some(match &refused {
+            _ if holds == Some(true) => Why::AddsNothing,
+            Err(NoFinerMate::Undecided { .. }) => Why::Undecided,
+            Err(NoFinerMate::NotSquare) => Why::OffSquare(held.off_square(by)?),
+            Err(NoFinerMate::Misfit { .. }) => parts(Why::Elsewhere),
+            Err(NoFinerMate::NoFinerPose { error, .. }) => match &**error {
+                // The two do not cross. Of two that are parallel the first holds
+                // the direction, and their distance differs; it does not hold
+                // that of an axis along its face.
+                NodeErrorKind::PoseDegenerate { .. } => {
+                    let (on, to) = by.heads()?;
+                    let asks = [on, to].map(|dir| PoseValue::Direction { dir });
+                    match mate_implies(held.poses()?, (&asks[0], &asks[1]), band) {
+                        Some(true) if holds.is_none() => Why::Undecided,
+                        Some(true) => parts(Why::Elsewhere),
+                        _ => parts(Why::RunsAlong),
+                    }
+                }
+                NodeErrorKind::PoseRead {
+                    fault: PoseReadFault::NotOfTheFace { .. },
+                    ..
+                } => parts(Why::RunsAlong),
+                _ => Why::NoOneMate,
+            },
+            _ => {
+                let is_pivot = |nth: &usize| kind(*nth) == Some(VarKind::Pivot);
+                let pivot = [a, b].iter().position(is_pivot)?;
+                let runs_along = |(own, by): (UnitVec3<f64>, UnitVec3<f64>)| {
+                    own.get().dot(by.get()).abs() < LEVEL
+                };
+                let ((own_on, own_to), (on, to)) = (held.heads()?, by.heads()?);
+                let flats = kind([a, b][1 - pivot]) == Some(VarKind::Plane);
+                let along = runs_along((own_on, on)) && runs_along((own_to, to));
+                let place = |nth: usize| proposal.mates[nth].rows.iter().min().copied();
+                // `numbered` is in the panel's order.
+                let first = place([a, b][pivot]) < place([a, b][1 - pivot]);
+                match flats && along {
+                    true => Why::TurnLeft(usize::from(!first)),
+                    false => Why::NoOneMate,
                 }
             }
-            NodeErrorKind::PoseRead {
-                fault: PoseReadFault::NotOfTheFace { .. },
-                ..
-            } => parts(Why::RunsAlong),
-            _ => Why::NoOneMate,
-        },
-        _ => 'none: {
-            let is_pivot = |nth: &usize| kind(*nth) == Some(VarKind::Pivot);
-            let Some(pivot) = [a, b].iter().position(is_pivot) else {
-                break 'none Why::NoOneMate;
-            };
-            let runs_along =
-                |(own, by): (UnitVec3<f64>, UnitVec3<f64>)| own.get().dot(by.get()).abs() < LEVEL;
-            let ((own_on, own_to), (on, to)) = (held.heads()?, by.heads()?);
-            let flats = kind([a, b][1 - pivot]) == Some(VarKind::Plane);
-            let along = runs_along((own_on, on)) && runs_along((own_to, to));
-            let place = |nth: usize| proposal.mates[nth].rows.iter().min().copied();
-            // `numbered` is in the panel's order.
-            let first = place([a, b][pivot]) < place([a, b][1 - pivot]);
-            match flats && along {
-                true => Why::TurnLeft(usize::from(!first)),
-                false => Why::NoOneMate,
-            }
-        }
+        })
     };
+    let why = read_off().unwrap_or(Why::NoOneMate);
     Some(Unjoined {
         pair: numbered,
         why,

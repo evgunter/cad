@@ -1477,10 +1477,11 @@ fn an_end_opens_level_beside_a_post_and_opposed_into_it() {
         assert!(!tool.rows()[1].flip(), "{side:?}: clear of the post");
     }
     // Drawn off the end of an L's base, beside whose whole length its wall
-    // stands, and turned or not: the wall is still beside it there.
+    // stands, turned or not, and the base read by a name or not: the wall is
+    // still beside it there.
     for (degrees, side) in [(0.0_f64, X), (90.0, BACK_X), (180.0, BACK_X)] {
-        for off in [0.3, -0.1] {
-            let what = format!("turned {degrees}, {off} along");
+        for (off, named) in [(0.3, false), (-0.1, false), (0.3, true)] {
+            let what = format!("turned {degrees}, {off} along, named {named}");
             let mut scene = ell();
             let mut tool = scene.editor();
             let foot = vec![scene.face(RIGHT, FRONT), scene.inner(REAR)];
@@ -1491,6 +1492,10 @@ fn an_end_opens_level_beside_a_post_and_opposed_into_it() {
             let spin = viewer::test_support::ang(degrees.to_radians());
             tool.type_value(Coord::SPIN, spin);
             scene.lands(&mut tool);
+            if named {
+                scene.name_the_target("deck");
+                tool = scene.editor();
+            }
             let wall = vec![scene.face(RIGHT, side), scene.inner(X)];
             scene.pick_pair(&mut tool, wall);
             let middle = scene.at([0.0, 0.0, MATING_HEIGHT[RIGHT] / 2.0])[0];
@@ -1534,22 +1539,27 @@ fn an_upright_edge_and_a_side_beside_it_join_in_either_order() {
 }
 
 /// **Two that no one mate says are refused in the panel's words**, whatever
-/// their kinds: a corner on a corner beside a rest.
+/// their kinds: a corner on a corner beside a rest, or beside an upright edge
+/// through it.
 #[test]
 fn a_corner_beside_a_rest_is_refused_in_the_panels_words() {
-    let mut scene = Scene::blocks();
-    let mut tool = scene.mated(&[REST]);
-    let corners = vec![scene.corner(RIGHT, 0.0), scene.corner(LEFT, TOP)];
-    let (why, said) = refused(&mut scene, &mut tool, corners);
-    assert_eq!(why, Why::NoOneMate);
-    assert!(
-        said.contains("mates 1 and 2") && said.contains("Remove one") && said.contains("pick"),
-        "{said}"
-    );
-    assert!(
-        !said.contains("node") && !said.contains("constraint"),
-        "{said}"
-    );
+    for first in [Scene::upright, |scene: &Scene| scene.faces(REST)] {
+        let mut scene = Scene::blocks();
+        let mut tool = scene.editor();
+        let first = first(&scene);
+        scene.pick_pair(&mut tool, first);
+        let corners = vec![scene.corner(RIGHT, 0.0), scene.corner(LEFT, TOP)];
+        let (why, said) = refused(&mut scene, &mut tool, corners);
+        assert_eq!(why, Why::NoOneMate);
+        assert!(
+            said.contains("mates 1 and 2") && said.contains("Remove one") && said.contains("pick"),
+            "{said}"
+        );
+        assert!(
+            !said.contains("node") && !said.contains("constraint"),
+            "{said}"
+        );
+    }
 }
 
 /// **A removal that a pair holds up says which**, a pair that has a pick its

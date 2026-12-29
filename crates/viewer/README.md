@@ -1845,7 +1845,9 @@ decisions are:
       leave it: a block that rests clear of a wall is brought level with the
       wall's end. A copy that rests on nothing there, being drawn off the
       end of the face that its first pair reads, is asked about in the
-      middle of that face.
+      middle of that face. Of a floor in two pieces with a post between,
+      that is the middle of the piece picked, so a block that stands off that
+      piece and into the post is brought level, though it is not clear there.
     - An offset that sinks the first pair is taken out for the question.
   - **The first pair opens opposed, whatever it is**, since nothing says
     what it is for. So the order matters where the first pair is of two
@@ -1881,7 +1883,7 @@ decisions are:
   - this tolerance cannot tell;
   - faces that run along a pivot's axis would set the turn that it leaves,
     which no one mate says: the `spin` is set by its number;
-  - any other two, a corner on a corner beside a rest among them, each fix
+  - any other two, a corner on a corner beside a rest or an edge among them, each fix
     some of what the other does: other faces or edges are to be picked;
   - the two are a datum's, which are never made one, since its near side is
     a role of its own frame.

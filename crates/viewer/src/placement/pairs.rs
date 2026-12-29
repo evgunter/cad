@@ -292,7 +292,13 @@ impl Writer<'_, '_> {
     /// the end of what it is to rest on is slid along to the middle first.
     /// What the pair before sinks the copy by with an offset of its own is
     /// not this pair's doing, so it is asked with that taken out too, and
-    /// always without an offset of this one's.
+    /// level is inside only where it is so both ways. It is always asked
+    /// without an offset of this one's.
+    ///
+    /// Where a reading decides nothing, or a face is not known, level is not
+    /// inside, and the pair before is taken to meet where the copy stands.
+    /// Of a floor in pieces, the middle is that of the piece picked: it
+    /// answers for there, and not for where a copy off that piece stands.
     fn level_is_inside(&self, at: usize, mate: &ProposedMate) -> bool {
         let held = match mate.rows[..] {
             [row] if self.draft.rows[row].kind == VarKind::Plane => Some(row),
@@ -337,21 +343,39 @@ impl Writer<'_, '_> {
         self.asked(one.mate)?.stands().compose(from).ok()
     }
 
-    /// The face that row `row` reads on `side`, and where it is drawn.
-    fn face_of(&self, row: usize, side: MateSide) -> Option<(pncad::select::At, &StableName)> {
-        let (face, on) = self.draft.rows[row]
-            .side(side)
-            .seat(MateSeat::One)?
-            .drawn()?;
-        Some((crate::marks::named_at(self.read.1, on)?, face))
+    /// The face that row `row` reads on `side`, by a named plane's name too,
+    /// and where it is drawn.
+    fn face_of(&self, row: usize, side: MateSide) -> Option<(pncad::select::At, StableName)> {
+        let (doc, ev, _) = self.read;
+        let held = self.draft.rows[row].side(side).seat(MateSeat::One)?;
+        let named = match held {
+            SeatHold::Written(read, SeatReads::Var(_), given) => {
+                let mut behind = face_pose(&read.read).clone();
+                while let Operand::Var(var) = behind {
+                    behind = match doc.defining_operand(var) {
+                        // A variable that nothing defines reads no face.
+                        Operand::Var(same) if same == var => return None,
+                        by => face_pose(&by).clone(),
+                    };
+                }
+                let own = DrawnBody::new(self.draft.door.placement, 0);
+                let behind = RoleRead::plain(behind);
+                let reads = SeatReads::of(doc, &behind, (side == MateSide::On).then_some(own));
+                Some(SeatHold::Written(behind, reads, *given))
+            }
+            _ => None,
+        };
+        let (face, on) = named.as_ref().unwrap_or(held).drawn()?;
+        Some((crate::marks::named_at(ev, on)?, face.clone()))
     }
 
     /// Whether the two faces of row `row` share area once the copy goes by
     /// `motion` ([`pncad::select::faces_share_area`]).
     fn share_area(&self, row: usize, motion: RigidMotion<f64>) -> Option<bool> {
         let (_, ev, tol) = self.read;
-        let [on, to] = [MateSide::On, MateSide::To].map(|side| self.face_of(row, side));
-        pncad::select::faces_share_area(ev, on?, to?, &motion, tol).ok()?
+        let (on, own) = self.face_of(row, MateSide::On)?;
+        let (to, met) = self.face_of(row, MateSide::To)?;
+        pncad::select::faces_share_area(ev, (on, &own), (to, &met), &motion, tol).ok()?
     }
 
     /// **How far the copy slides, once it goes by `motion`, for the faces of
@@ -362,7 +386,7 @@ impl Writer<'_, '_> {
         let line = up(held)?.cross(up(at)?);
         let middle = |side, stands: &dyn Fn(Point3<f64>) -> Point3<f64>| {
             let (on, face) = self.face_of(held, side)?;
-            let edges = pncad::select::boundary_corners(self.read.1, on, &[], face).ok()?;
+            let edges = pncad::select::boundary_corners(self.read.1, on, &[], &face).ok()?;
             let ends = edges.iter().flat_map(|edge| &edge.ends);
             let along = ends.map(|(_, end)| (stands(*end) - Point3::origin()).dot(line));
             let [low, high] = along.fold(None, |reach: Option<[f64; 2]>, at| {
