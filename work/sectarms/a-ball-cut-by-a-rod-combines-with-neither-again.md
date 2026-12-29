@@ -71,3 +71,10 @@ What is left:
   (`work/splice/a-corners-divider-along-the-partners-edge-in-band-refuses-the-corner.md`);
 - the table's other pairs, which stop where a join runs along the fitted
   edge, or is read against it.
+
+- 2026-12-28 — main at 0a429e6f53, both operand orders, at 1e-6 and 1e-9
+  alike. Of 70 operations over the 14 pairs, 34 answer, each with a right
+  volume, and `(A ∩ B) ∪ (A ∖ B)` is the ball. 36 refuse: 20
+  `EdgeCarrierUnsupported` at the site `GermFrame`, 15
+  `CurvedPierceUnsupported`, among them `(B ∖ A) ∪ (A ∩ B)`, which should be
+  the rod, and 1 `SpheresMeet`.
