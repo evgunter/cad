@@ -2,11 +2,12 @@
 id: a-loft-cut-by-a-leaning-rod-refuses-its-ring-since-pr-11156
 kind: issue
 title: A loft cut by a leaning rod built before PR 11156 and refuses RingIslandUnread since
-status: dispatched
+status: closed
 opened: 2026-12-27
+closed: 2026-12-27
+pr: 11975
 priority: P0
 cost: M
-branch: boxfinish/an-edge-of-a-wall-gives-its-arc
 ---
 
 
@@ -86,3 +87,21 @@ P0: a plain cut that built is refused. No wrong body is made. PR 11156 says of
 an aim that a spline wall offers no path to that no row pins it, "since none
 builds such a wall"; whether that is what these meet is the first thing to look
 at.
+
+## What it was, and what reads it
+
+**The re-homing, and not the winding.** The join walls off a piece of the
+loft's wall while a ring still waits, and `path_ring_side` asks on which side
+the ring lies, by the arcs of the piece's loop. The loop holds the loft's own
+cap rim, a circle described on the cap's plane, and a spline wall's reader took
+no edge but a section of the wall. PR 11156 changed which piece is walled off
+while a ring waits. The refusal was there before it: over every start and
+direction of the join's list the default sketch's `loft − rod` refused in 8
+orders of 19 and built in 11, and the rod's seam turned about did as much. So
+no order is the cure.
+
+`CertifiedArc::of_side` (`crates/topo/src/ring_path.rs`) takes an edge that lies
+on the wall by what the body records of it: its description, as a section of
+the wall or in the wall's own chart, or the side's own chart row. Every operation then builds in every order, with the same
+cells and volumes that add up. The three-rectangle loft, `pair-sweep` 50 of
+seed 1 and `pair-sweep` 2 of seed 2 build too.

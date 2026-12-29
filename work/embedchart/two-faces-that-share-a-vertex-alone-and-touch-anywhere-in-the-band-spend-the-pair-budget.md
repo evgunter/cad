@@ -102,6 +102,12 @@ the pairs asked are equal, and none reads `Embedded`. How much of the rise over
 
 where the row wants the refusal at the shared vertex (`Uncertified`, `Departure`). The two faces share the rods' crossing alone, so this is this row's cost class on its own witness. It passes at the default ε and at 1e-12. It is pinned at this stop at 1e-6 (GREEN), so it goes red the day the pair refuses at the vertex there or stops otherwise.
 
+**That pair is certified** once a corner of a rim's arc and a flat rim is read from the arc at its tie (`embedgate/rim-corner-at-a-tie`), and the row's pin at 1e-6 is on the next stop, the same cost class where both rims are slanted:
+
+    tilts (0.2, 0.5) A∪B: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(5v1), b: FaceKey(8v7) })
+
+Read whole at 1e-6 (2026-12-28), five of the six other `A ∪ B` stop so, and (0.45, 0.5) refuses `Departure`. No `B ∖ A` does: since PR 11495 each refuses at the vertex at once, as a `TangentContact` against the side tier 3 kept.
+
 ## Merged from `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order` (2026-12-24)
 
 **The typed refusal beside the vertex.** Two walls whose rims are tangent at
@@ -116,7 +122,9 @@ kind holds in every pose.
 **The witness that is left**: `sweep::all
 sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op`.
 Since PR 9557 its `A ∪ B` and its `B − A` each refuse `Uncertified { Vertex,
-Departure }` at all 9 tilts. The pairs are the two tangent walls (the inner
+Departure }` at all 9 tilts, but for `A ∪ B` at the three of them where `A` is cut
+flat, which `embedgate/rim-corner-at-a-tie` certifies. Since PR 11495 the `B − A`
+refuse there as a `TangentContact` read `AgainstTheParting`. The pairs are the two tangent walls (the inner
 rod's and the outer's) and a cap against the other rod's wall, all tangent at
 the vertex to second order. The cylinder tests and
 `a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch`, the

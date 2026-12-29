@@ -83,6 +83,8 @@ mod a_blend_names_a_line_contact_as_its_site;
 mod a_blend_reads_the_wedge_through_the_one_fold;
 #[path = "a_block_an_epsilon_off_an_oblique_cut.rs"]
 mod a_block_an_epsilon_off_an_oblique_cut;
+#[path = "a_block_whose_side_holds_part_of_a_lofts_rim.rs"]
+mod a_block_whose_side_holds_part_of_a_lofts_rim;
 #[path = "a_body_beside_its_corner_is_sound_with_the_corner_on_record.rs"]
 mod a_body_beside_its_corner_is_sound_with_the_corner_on_record;
 #[path = "a_body_cut_in_two_unites_again.rs"]
@@ -2021,6 +2023,8 @@ mod a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume;
 mod a_rest_on_a_cut_in_piece_lands_on_it;
 #[path = "a_rest_with_an_arc_is_one_record.rs"]
 mod a_rest_with_an_arc_is_one_record;
+#[path = "a_ring_is_homed_beside_a_lofts_own_rim.rs"]
+mod a_ring_is_homed_beside_a_lofts_own_rim;
 #[path = "a_rod_through_a_lofted_wall.rs"]
 mod a_rod_through_a_lofted_wall;
 #[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]

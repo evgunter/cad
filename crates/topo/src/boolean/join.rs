@@ -4537,7 +4537,7 @@ fn ring_order<T: Decide>(
 /// ([`BooleanError::EdgeCarrierUnsupported`], naming `operand`'s edge
 /// and `face`) on a wall's or a quadric's closing, whose windings do not
 /// read one; a carried chord's path reads one where it is certified on
-/// the face ([`crate::ring_path::SplineArc`]).
+/// the face ([`crate::ring_path::CertifiedArc`]).
 ///
 /// A wall face ([`IslandClosing::Wall`]) asks the same reader on the wall
 /// unrolled, [`crate::chord_join::chart_island_region`], with the run
