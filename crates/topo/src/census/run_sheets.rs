@@ -253,9 +253,10 @@ impl Edge {
 }
 
 /// A piece of an edge: a box about its points, one about its tangent,
-/// of any length, and each of its two faces' sheets over it, a direction of any length, with whether the face is a
-/// spline's. A face with no normal over the piece has a sheet that is not
-/// certified, which keeps apart from none.
+/// of any length, and each of its two faces' sheets over it, a direction of
+/// any length, with whether the face is a spline's. A face with no normal
+/// over the piece has a sheet that is not certified, which keeps apart from
+/// none.
 #[derive(Clone, Copy)]
 struct Piece {
     at: Point3<Interval>,

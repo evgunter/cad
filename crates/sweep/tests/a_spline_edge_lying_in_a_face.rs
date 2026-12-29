@@ -21,15 +21,21 @@ const BELLY: [f64; 3] = [1.0, 1.4, 1.0];
 
 /// Squares of half-widths `widths`, a metre apart, lofted at `degree`.
 fn lofted(widths: &[f64], degree: usize) -> AtRestBody<f64> {
-    let sections: Vec<_> = widths
+    let square = |&w: &f64| [(-w, -w), (w, -w), (w, w), (-w, w)];
+    let squares: Vec<_> = widths.iter().map(square).collect();
+    lofted_through(&squares, degree)
+}
+
+/// The sections of these corners, a metre apart, lofted at `degree`.
+fn lofted_through(sections: &[[(f64, f64); 4]], degree: usize) -> AtRestBody<f64> {
+    let heights: Vec<_> = (0u32..).map(f64::from).take(sections.len()).collect();
+    let sections: Vec<_> = sections
         .iter()
-        .map(|&w| {
-            let corners = [(-w, -w), (w, -w), (w, w), (-w, w)];
+        .map(|corners| {
             let corners = corners.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
             vec![profile::test_support::bulge_loop(corners)]
         })
         .collect();
-    let heights: Vec<_> = (0u32..).map(f64::from).take(widths.len()).collect();
     let tol = Tol::witness();
     let built = sweep::loft_body::<f64>(
         &sections,
@@ -381,4 +387,31 @@ fn a_wall_that_keeps_to_one_side_by_points_on_both_refuses() {
         ),
         "{bowed:?}"
     );
+}
+
+/// **Two lofts whose walls turn along the edge they touch along are united
+/// as two solids**: the second is the first turned half a turn about the
+/// edge's middle, so the two edges run opposite ways, and the walls' normals
+/// differ from one end of the edge to the other. No one direction parts the
+/// sheets; they are told apart piece by piece along the edge. Red where a
+/// spline wall's sheet is not read along it (`CoincidentWedgesOverlapUndecided`).
+#[test]
+fn two_lofts_whose_walls_turn_along_the_edge_they_share_are_united() {
+    let sections = [
+        [(-1.0, -1.0), (0.5, -1.0), (0.8, 1.0), (-1.0, 1.0)],
+        [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)],
+        [(-1.0, -1.0), (0.8, -1.0), (0.5, 1.0), (-1.0, 1.0)],
+    ];
+    let one = lofted_through(&sections, 1);
+    let turned = sections.map(|s| s.map(|(x, y)| (2.0 - x, -y)));
+    let other = lofted_through(&turned, 1);
+    for (what, a, b) in [
+        ("one and the other", &one, &other),
+        ("the other and one", &other, &one),
+    ] {
+        let both = built(what, topo::union(a, b, Tol::witness()));
+        // Each section's area is linear in the height: 3.3, 4, 3.3.
+        holds(what, &both, 2, 2.0 * 7.3);
+        meshes(what, &both);
+    }
 }
