@@ -162,7 +162,7 @@ fn r1_e2e_box_beside_a_hollow_vessel_opened_on_its_void_ceiling() {
         geom_core::WorkAllowance::ONE,
     )
     .expect("the sealed arm");
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", hollow.clone(), tol()),
         t,
         &cap(&hollow, void, y(), 1.9),
@@ -232,7 +232,7 @@ fn r1_e2e_four_solids_hollowed_then_one_opened() {
     // Open the third solid's top lid, sealing the other three.
     let target = solids[2];
     let lid = crate::shell8_common::top_chart(&four, target, 2.0);
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", four.clone(), tol()),
         t,
         &lid,

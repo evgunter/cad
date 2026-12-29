@@ -332,6 +332,7 @@ use geom_core::decision::Escalation;
 pub use in_plane::InPlaneRead;
 pub use one_carrier::OneCarrierRead;
 pub use point::PointTouchRead;
+pub(crate) use spline_apart::spline_faces_apart;
 pub use stands_on::StandsOnRead;
 use std::collections::BTreeSet;
 
@@ -11372,22 +11373,28 @@ fn meeting_pairs<'a>(
 }
 
 /// **What two faces that end in one solid were found to be to each other**
-/// ([`joined_rest`]), where they are not certified to share no area.
+/// ([`opposed_rest`]), where they are not certified to share no area.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum JoinedRest {
+enum JoinedRest {
     /// They rest on each other over an area.
     Rests,
     /// Whether they do was not read.
     Unread(crate::RestUnread),
 }
 
-/// What [`joined_rest`] found, and of which two faces: `None` where every
-/// pair asked is certified to share no area.
-pub(crate) type FirstRest = Option<([FaceKey; 2], JoinedRest)>;
+/// **What [`joined_rest`] found of the pairs it was asked**.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum JoinedRests {
+    /// These two faces rest on each other over an area: the first found to.
+    Rests([FaceKey; 2]),
+    /// None was found to. These are the pairs whose reading did not decide,
+    /// each with why, and every other is certified to share no area.
+    Unread(Vec<([FaceKey; 2], crate::boolean::RestUnread)>),
+}
 
 /// **Whether any two faces of `body` that `asked` names rest on each other
-/// over an area**: the first pair found to, else the first whose reading did
-/// not decide, else `None` ([`opposed_rest`]). Its caller chooses the pairs,
+/// over an area**: the first pair found to, else every one whose reading did
+/// not decide ([`opposed_rest`]). Its caller chooses the pairs,
 /// two faces of one solid among them, where no census reads.
 ///
 /// At a scalar with no region door the pairs are read at its base
@@ -11403,7 +11410,7 @@ pub(crate) fn joined_rest<T: Decide + crate::props::AtRestPolicy + Bounds>(
     asked: impl Fn(FaceKey, FaceKey) -> bool + Copy,
     band: Band,
     tol: Tol,
-) -> Result<FirstRest, crate::copy_out::CopyOutError> {
+) -> Result<JoinedRests, crate::copy_out::CopyOutError> {
     let pad = sweep_pad(band);
     let keys: Vec<FaceKey> = body.faces.keys().collect();
     let boxes = (keys.iter())
@@ -11413,14 +11420,14 @@ pub(crate) fn joined_rest<T: Decide + crate::props::AtRestPolicy + Bounds>(
     let faces = Class::build(CensusStrategy::Realized, boxes);
     let pairs: Vec<[usize; 2]> = meeting_pairs(&keys, &faces, JOINED_FACE_PAIRS, asked).collect();
     if pairs.is_empty() {
-        return Ok(None);
+        return Ok(JoinedRests::Unread(Vec::new()));
     }
     let asked = RestAsked {
         keys: &keys,
         pairs: &pairs,
         band,
     };
-    if let Some(read) = asked.first(body, T::region_lane()) {
+    if let Some(read) = asked.read(body, T::region_lane()) {
         return Ok(read);
     }
     let Some(read) = T::at_base(crate::lane_seal::Token(()), body, tol, asked) else {
@@ -11570,14 +11577,14 @@ struct RestAsked<'a> {
 }
 
 impl<T: crate::props::AtRestPolicy> crate::lane_seal::AskedAtBase<T> for RestAsked<'_> {
-    type Answer = FirstRest;
+    type Answer = JoinedRests;
 
     fn ask(self, base: &Body<T::Value>, _: Tol) -> Self::Answer
     where
         T::Value: crate::props::AtRestPolicy,
     {
         let region = <T::Value as crate::props::AtRestPolicy>::region_lane();
-        let Some(read) = self.first(base, region) else {
+        let Some(read) = self.read(base, region) else {
             unreachable!("a dual's base certifies, so it holds a region door")
         };
         read
@@ -11585,17 +11592,17 @@ impl<T: crate::props::AtRestPolicy> crate::lane_seal::AskedAtBase<T> for RestAsk
 }
 
 impl RestAsked<'_> {
-    /// The first pair found to rest, else the first not read. `None` where
-    /// the scalar holds no region door, whose pairs are read at its base.
-    fn first<T: crate::props::AtRestPolicy>(
+    /// The first pair found to rest, else those not read. `None` where the
+    /// scalar holds no region door, whose pairs are read at its base.
+    fn read<T: crate::props::AtRestPolicy>(
         &self,
         body: &Body<T>,
         region: Option<T::RegionLane>,
-    ) -> Option<FirstRest> {
+    ) -> Option<JoinedRests> {
         region?;
         let geo = snapshot(body);
         let mut balls = FaceBalls::of_a_search(body, self.band);
-        let mut unread = None;
+        let mut unread = Vec::new();
         for &[i, j] in self.pairs {
             let (a, b) = (*candidate(self.keys, i), *candidate(self.keys, j));
             let found = read_candidate(JOINED_FACE_PAIRS, [i, j], || {
@@ -11608,12 +11615,12 @@ impl RestAsked<'_> {
                 (read, found)
             });
             match found {
-                Some(JoinedRest::Rests) => return Some(Some(([a, b], JoinedRest::Rests))),
-                Some(why) if unread.is_none() => unread = Some(([a, b], why)),
-                Some(_) | None => {}
+                Some(JoinedRest::Rests) => return Some(JoinedRests::Rests([a, b])),
+                Some(JoinedRest::Unread(why)) => unread.push(([a, b], why)),
+                None => {}
             }
         }
-        Some(unread)
+        Some(JoinedRests::Unread(unread))
     }
 }
 
@@ -11630,8 +11637,10 @@ impl RestAsked<'_> {
 ///
 /// Whatever is left open, the two share no area where they are shown to stand
 /// clear of each other ([`stand_clear`]), which [`door_one`] has asked already
-/// where Door 1 decides nothing. A pass that holds no region door reads no
-/// area.
+/// where Door 1 decides nothing, or where one is a spline face and the part
+/// of its wall that it covers stands clear of the other
+/// ([`spline_faces_apart`]). A pass that holds no region door reads neither
+/// an area nor such a part.
 fn opposed_rest<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -11663,15 +11672,13 @@ fn opposed_rest<T: crate::props::AtRestPolicy>(
         | DoorOne::Clear => return None,
         DoorOne::Neither => match off_surface::carriers_part(balls, (fa, fb), band) {
             Parting::Each | Parting::OneWay => return None,
-            Parting::Neither if planar().is_some() => {
-                match area(CarrierPremise::InBand(Facing::Opposite)) {
-                    Some(OpposedArea::NoArea) => return None,
-                    Some(OpposedArea::Shared | OpposedArea::Unread(_)) | None => {
-                        RestUnread::Unparted
-                    }
+            Parting::Neither => {
+                let in_band = || area(CarrierPremise::InBand(Facing::Opposite));
+                if planar().is_some() && matches!(in_band(), Some(OpposedArea::NoArea)) {
+                    return None;
                 }
+                RestUnread::Unparted
             }
-            Parting::Neither => RestUnread::Unparted,
         },
         DoorOne::Undecided(why) => match area(CarrierPremise::InBand(Facing::Opposite)) {
             Some(OpposedArea::NoArea) => return None,
@@ -11679,8 +11686,15 @@ fn opposed_rest<T: crate::props::AtRestPolicy>(
                 return Some(JoinedRest::Unread(RestUnread::Carriers(why)));
             }
         },
-        DoorOne::Splines => return Some(JoinedRest::Unread(RestUnread::Unparted)),
-        DoorOne::Unread(why) => return Some(JoinedRest::Unread(RestUnread::Pair(why))),
+        unread @ (DoorOne::Splines | DoorOne::Unread(_)) => {
+            if region.is_some_and(|lane| lane.spline_apart(body, fa, body, fb, band)) {
+                return None;
+            }
+            return Some(JoinedRest::Unread(match unread {
+                DoorOne::Unread(why) => RestUnread::Pair(why),
+                _ => RestUnread::Unparted,
+            }));
+        }
     };
     match stand_clear(body, geo, (fa, fb), planar(), band) {
         Ok(()) => None,
@@ -13741,6 +13755,7 @@ mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
 mod run_sheets;
+mod spline_apart;
 #[cfg(test)]
 mod standing_rows;
 pub(crate) mod stands_on;

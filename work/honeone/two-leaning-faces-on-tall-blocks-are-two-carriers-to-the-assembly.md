@@ -2,7 +2,8 @@
 id: two-leaning-faces-on-tall-blocks-are-two-carriers-to-the-assembly
 kind: issue
 title: Two blocks whose touching sides lie within ε as far as they run are recorded as touching when half a metre tall and not when twenty
-status: open
+status: dispatched
+branch: honeone/leaning-faces
 opened: 2026-12-25
 priority: P1
 cost: M
