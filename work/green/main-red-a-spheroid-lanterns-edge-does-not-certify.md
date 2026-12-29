@@ -22,9 +22,21 @@ So the lantern whose sphere is restated as a spheroid is refused at rest, where 
 not. The ball, the bands and the dome before it in the row's list agree. The three bodies after it
 are not reached.
 
-**Between `0a429e6f53a` and `4c336bbfb19`.** The row passed on a branch with the first merged in and
-fails on plain main at the second. Not bisected. The merges between them that touch how an edge is
-certified or read at rest are PR 10868 (an edge whose faces run on is open), PR 11692 and PR 12016
-(the circle of two coaxial cones). It is in the slow set, so a merge's fast set does not show it.
+**What turned it (read, not yet run): RESTFRONT's PR 10868** (merge `a314e535e3c`). It turned between
+`0a429e6f53a` and `4c336bbfb19`. Since that PR a revolve states a latitude rim as a shared row of both
+its walls (`sweep::swept::rest_shared_row`). The row's admission rule, `wall_row`
+(`crates/geom-brep/src/description.rs:616`), takes a plane, a cylinder, an elliptic cylinder, a cone, a
+sphere or a torus, and has no arm for a spheroid. The test builds the lantern on a sphere and then
+restates the stored surface as a spheroid of equal radii, under the rim's stored row, so the certificate
+finds an image on a wall that the rule does not admit.
 
-**Done when** the lantern of spheroids is at rest again, with what turned it named.
+**A body revolved as a spheroid is not refused.** Its build asks the same rule, gets no row, and stores
+the witness crossing as before. `a_spheroids_revolve_is_at_rest` passes at 1e-9 with that PR merged in:
+bands between two planes and between two cones, domes and whole spheroids, full turns and wedges.
+
+**It is not an edge whose faces run on within the band.** The lantern's sphere and cone lean about 8°
+apart at the shoulder, and its sphere meets the base at a right angle.
+
+**Done when** the lantern of spheroids is at rest again. An arm for the spheroid in `wall_row` may do it,
+if the row's certificate holds on that chart, which nobody has checked. It is in the slow set, so a
+merge's fast set does not show it.
