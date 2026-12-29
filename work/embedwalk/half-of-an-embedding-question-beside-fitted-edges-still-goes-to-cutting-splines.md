@@ -28,7 +28,7 @@ The rest is spread over the edges' chart rows and the face's boundary.
   ends of the shared piece are narrowed by up to twenty halvings each, and the
   derivative over a piece cut every whole span in it. Narrowing less moves the
   splits by up to 12% and saves little. Each range is cut at less cost since,
-  to the same bits (PR PRNUM): the asks of these three bodies take 65 s for 82,
+  to the same bits (PR 12112): the asks of these three bodies take 65 s for 82,
   55 for 76 and 128 for 154.
 - **The distance** cuts through `Curve3::cover_over` and `NurbsCurve3`'s two
   readings. Branch `embedgate/a-question-reads-each-faces-edges-once` keeps the
