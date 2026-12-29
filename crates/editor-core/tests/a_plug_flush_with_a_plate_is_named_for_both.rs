@@ -1,6 +1,6 @@
 //! **A finished face that a face of each operand holds is named for both,
-//! where its whole outline runs along edges of both.** A lump of a frame and a
-//! plug that stands clear in its hole, met with a plate whose top is on the
+//! where its whole outline runs along edges of both.** A lump of a frame open
+//! on one side and a plug that stands clear in it, met with a plate whose top is on the
 //! plane of theirs. The plug's top is a face of the result: the plug's top
 //! holds it, and the plate's top does. The sides are straight and along no
 //! axis, so the copies of one edge can be a rounding apart in direction.
@@ -74,27 +74,25 @@ fn cites(name: &StableName, other: &StableName) -> bool {
 #[test]
 fn a_flush_plugs_top_cites_the_plug_and_the_plate() {
     let outer = vec![
-        (0.3137431443255298, -1.9752380209455087),
-        (1.9755149545193895, -0.3119946545539747),
-        (0.9071922428511546, 1.7824147201228708),
-        (-1.4148393141071274, 1.4135875336380388),
-        (-1.781611027588948, -0.9087695782614273),
+        (-2.0, 2.4492935982947064e-16),
+        (-3.6739403974420594e-16, -2.0),
+        (2.0, 0.0),
+        (1.2246467991473532e-16, 2.0),
     ];
     let hole = vec![
-        (0.680394182138366, 1.3368110400921531),
-        (-1.0611294855803455, 1.0601906502285292),
-        (-1.336208270691711, -0.6815771836960705),
-        (0.23530735824414734, -1.4814285157091316),
-        (1.4816362158895422, -0.233995990915481),
+        (-1.5, 1.8369701987210297e-16),
+        (-2.755455298081545e-16, -1.5),
+        (1.5, 0.0),
+        (9.184850993605148e-17, 1.5),
     ];
+    let gap = vec![(-3.0, -3.0), (-0.4, -3.0), (-0.4, 3.0), (-3.0, 3.0)];
     let plug = vec![
-        (-0.45162165254490183, 0.4760031971622567),
-        (-0.4910099400994604, -0.1604173920487642),
-        (0.1096275323547195, -0.5790291580578009),
-        (0.6471417509511108, -0.18340446763097773),
-        (0.3324899193147605, 0.4334594619108164),
+        (0.05009999999999987, -0.3036),
+        (0.1094999999999999, 0.08250000000000002),
+        (-0.18210000000000007, 0.17160000000000003),
+        (-0.2803800000000001, -0.10541999999999996),
     ];
-    let plate = vec![(-1.2, -3.0), (3.0, -3.0), (3.0, 1.2), (-1.2, 1.2)];
+    let plate = vec![(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)];
     let sunk = |by: f64| RigidMotion::translation(Vec3::new(0.0, 0.0, -by)).unwrap();
     let still = sunk(0.0);
 
@@ -109,10 +107,19 @@ fn a_flush_plugs_top_cites_the_plug_and_the_plate() {
             tool: through.into(),
         },
     );
+    let (doc, gap) = prism(doc, gap, 3.0);
+    let (doc, gap) = against(doc, blank, gap, &sunk(1.0));
+    let (doc, frame) = insert(
+        doc,
+        Node::Subtract {
+            from: frame.into(),
+            tool: gap.into(),
+        },
+    );
     let (doc, plug) = prism(doc, plug, TOP);
     let (doc, plug) = against(doc, blank, plug, &still);
-    let (doc, plate) = prism(doc, plate, 2.0 * TOP);
-    let (doc, plate) = against(doc, blank, plate, &sunk(TOP));
+    let (doc, plate) = prism(doc, plate, 1.0 + TOP);
+    let (doc, plate) = against(doc, blank, plate, &sunk(1.0));
     let of = |a, b| {
         let read = |node| BodyRead::plain(Operand::output(node, 0));
         Bodies::spelled(vec![read(a), read(b)])
@@ -138,8 +145,8 @@ fn a_flush_plugs_top_cites_the_plug_and_the_plate() {
     let [(_, plate_top)] = &tops(&run, plate)[..] else {
         panic!("the plate has one top");
     };
-    let [(5, plug_top)] = &tops(&run, plug)[..] else {
-        panic!("the plug has one top, of five corners");
+    let [(4, plug_top)] = &tops(&run, plug)[..] else {
+        panic!("the plug has one top, of four corners");
     };
     for (at, (lump, node)) in met.into_iter().enumerate() {
         assert_eq!(
@@ -149,8 +156,8 @@ fn a_flush_plugs_top_cites_the_plug_and_the_plate() {
         );
         let named = tops(&run, node);
         let of_plug: Vec<_> = named.iter().filter(|(_, n)| cites(n, plug_top)).collect();
-        let [(5, name)] = of_plug[..] else {
-            panic!("{at}: one face of five corners is the plug's top: {named:#?}");
+        let [(4, name)] = of_plug[..] else {
+            panic!("{at}: one face of four corners is the plug's top: {named:#?}");
         };
         assert!(
             cites(name, plate_top),

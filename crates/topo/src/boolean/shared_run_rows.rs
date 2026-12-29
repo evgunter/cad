@@ -228,7 +228,7 @@ fn two_faces_on_one_side_of_their_lines_share_area() {
     }
 }
 
-/// The outline of the plugs below: five-sided, no side along an axis.
+/// A plug's outline: five-sided, no side along an axis.
 const PLUG: [(f64, f64); 5] = [
     (-0.45162165254490183, 0.4760031971622567),
     (-0.4910099400994604, -0.1604173920487642),
@@ -246,10 +246,16 @@ const PLUG: [(f64, f64); 5] = [
 #[test]
 fn a_flush_plugs_top_is_held_by_both_tops() {
     let square = [(-2.0, -2.0), (2.0, -2.0), (2.0, 1.0), (-2.0, 1.0)];
-    for k in 0..6 {
+    let outlines: [&[(f64, f64)]; 4] = [
+        &PLUG,
+        &[(0.42, -0.27), (0.02, 0.7), (-0.62, -0.23)],
+        &[(0.59, 0.27), (-0.8, 0.23), (0.02, -0.9)],
+        &[(-0.8, -0.32), (0.59, -0.49), (0.04, 0.7)],
+    ];
+    for (k, outline) in (0..3).flat_map(|k| outlines.map(|o| (k, o))) {
         let turn = pose(k);
         let plate = bar(&turn, &square, (-1.0, 1.0));
-        let plug = bar(&turn, &PLUG, (0.0, 1.0));
+        let plug = bar(&turn, outline, (0.0, 1.0));
         let top = |b: &AtRestBody<f64>| {
             let mut tops = (b.faces().map(|(f, _)| f)).filter(|&f| cap(b, f, &turn) == Some(true));
             let top = tops.next().unwrap();
@@ -262,11 +268,11 @@ fn a_flush_plugs_top_is_held_by_both_tops() {
         ] {
             let out = built(BooleanOp::Intersect, a, b);
             let held = out.holdings.of(top(&out.body)).unwrap();
-            let both = [MemberFace(0, top(a)), MemberFace(1, top(b))];
+            let both: [MemberFace; 2] = [(0, top(a)), (1, top(b))];
             assert_eq!(
                 held.faces(),
                 Some(&both.into_iter().collect()),
-                "pose {k}, {what}: {held:?}"
+                "pose {k}, {outline:?}, {what}: {held:?}"
             );
         }
     }
