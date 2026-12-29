@@ -362,7 +362,7 @@ a `⊔`'s result is finished by the operation that consumes it
 ### One reading per question `[one-way.readings]`
 
 Every decision the kernel takes about geometric carriers is a *reading*:
-of one carrier and a point (its residual, distance, foot and chart
+of one carrier and a point (its distance, side, foot and chart
 coordinates); of a carrier pair's *pose* (apart, coincident ±, coaxial,
 parallel axes, point touch, line tangent, generic, in band); or of a
 pair *outcome* (the section's carrier, C5; its components and their
@@ -376,6 +376,13 @@ its own. A consumer serving fewer pairs matches on the reading's answer
 and refuses the rest typed; it never matches on kinds to choose a
 method. Which pairs a reading serves is derived from the reading, never
 listed beside it.
+
+**A point is placed against a carrier by its distance to the locus that
+the carrier stores**: on it by a proven upper bound on that distance, off
+it by a proven lower bound. An implicit residual is a proxy for the
+distance ([intrinsic.meaning]), so it serves to find roots and decides
+nothing. *Not yet*
+(`work/honeone/point-to-carrier-distance-is-spelled-seven-times.md`).
 
 **Over the region where the answer is used** `[one-way.region]`: a fact
 about two carriers is read over the points that its answer is used for,
