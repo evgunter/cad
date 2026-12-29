@@ -3735,3 +3735,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 13:18Z **PR 12216** (three rows kept from 12059, tests only) is read and merges on its hosted run. The arc-return lane goes on with two P1 rows where a gap and a depth are each conceded an ε: poses and tables first.
 
 2026-12-29 13:19Z **`wall_row` widened to curved carriers** is on 65ec5e2c5c8, 20 of 20 rows at three ε; its draft follows. Ruled: its merge waits until a pose with the row's error and a corner's dip or gap, 0.6 ε each, is asked on curved carriers. A limit main has on planes may stay open; on new ground it would be a new wrong acceptance.
+
+2026-12-29 13:20Z **What the gate's time goes to, with the mends in hand** (five bodies and the twenty slowest passing rows, 1e-9): questions that end in a refusal, 3,100 of 7,800 s; the direction search 32 % of topo's ten (PR 12148 is on main, its follow-up next); presenting curved faces 22 % of the five embedded bodies. Next, after the `Reflex` PR: a trace of the 58 refused solids of the two `d2` rows, then the presentations.
