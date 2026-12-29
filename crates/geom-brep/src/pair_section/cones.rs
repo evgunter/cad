@@ -459,7 +459,7 @@ fn ruled<T: Decide>(cone: Carrier<T>, partner: Form<T>, region: &Over<T>) -> Rul
         sc: cone.sc,
         partner,
         lever: region.lever_from(cone.apex),
-        window: region.window(cone.apex, cone.axis),
+        window: region.window(cone.apex, cone.axis).filter(|_| false),
     }
 }
 
