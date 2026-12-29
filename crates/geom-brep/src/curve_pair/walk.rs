@@ -209,7 +209,7 @@ use geom_core::k_stats::{
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign, SizedPass, SupSpeed, Vec3};
 
-use super::span::Span;
+use super::span::{Span, SpanReach};
 use super::{Both, CandidateRead, Found, MeetFault, MeetRead, MeetRefusal, Meeting, Meetings};
 use crate::roots::Unsettled;
 
@@ -1129,7 +1129,7 @@ fn window_over<T: Decide>(
         )
     };
     let bound = super::polish::two_or_one_sided(two, one).unwrap_or_else(super::polish::undecided);
-    bound.over_members(along.members(pair.gap(), turns, span))
+    bound.with_members(along.members(pair.gap(), turns, span))
 }
 
 /// **A found meeting that answers for its stretch** (module docs), and how
@@ -1802,6 +1802,7 @@ fn read_polished<T: geom::StoresFoot>(
             tb: t,
             bound: Some(bound),
             root: super::Root::Unread,
+            reach: None,
         };
         (candidate, (on_a, on_b), more)
     };
@@ -2230,6 +2231,7 @@ fn one_spline_run<T: geom::StoresFoot>(
         tb: t,
         bound: None,
         root: super::Root::Own,
+        reach: None,
     };
     let places = (
         super::PlaceRead::of(a, t, band),
@@ -2478,9 +2480,9 @@ fn return_in<T: geom::StoresFoot>(
                 kind: super::MeetingKind::AtEnd,
             }
         }
-        (Back::On { .. }, Some((t, margin))) => Meeting {
+        (Back::On { .. }, Some((t, margin, SpanReach(reach)))) => Meeting {
             point: carrier.eval(t),
-            on_a: super::Hit::On { t, margin },
+            on_a: super::Hit::On { t, margin, reach },
             on_b,
             kind: super::MeetingKind::AtEnd,
         },
@@ -2560,7 +2562,7 @@ fn return_steps<T: geom::StoresFoot>(
     run: &NearRun<T>,
     keep: Option<super::SpanEnd>,
     band: Band,
-) -> Result<Answered<Back, (T, MarginDiag)>, MeetFault> {
+) -> Result<Answered<Back, (T, MarginDiag, SpanReach)>, MeetFault> {
     let carrier = part.carrier();
     if let Some(keep) = keep {
         let point = carrier.eval(part.at(super::Hit::End(keep)));
@@ -2580,7 +2582,7 @@ fn return_steps<T: geom::StoresFoot>(
         // it was admitted, and where not a foot it found from another place,
         // which is a return of this run only inside it.
         //
-        // Its reach is not carried on. `On` holds it, with the gap, in the zero
+        // Its reach decides nothing here, and goes with the place. `On` holds it, with the gap, in the zero
         // along the carrier, so another candidate's point is within the zero of
         // `q` too, on a piece that no reading cleared: it is in this run, and
         // the meeting named here is that one to the zero. Round a clamped loop
@@ -2589,11 +2591,12 @@ fn return_steps<T: geom::StoresFoot>(
         let beyond =
             |s: T, t: T| super::compare(PairWalkRead::ReturnRun, s, t) == Some(Sign::Negative);
         let (lo, hi) = (run.ends.0.min(run.ends.1), run.ends.0.max(run.ends.1));
-        if let OnCarrier::On { t, margin, .. } = foot.on_carrier(band)? {
+        if let OnCarrier::On { t, margin, reach } = foot.on_carrier(band)? {
             let restarted = matches!(t, geom::FootParam::Restarted(_));
             let t = t.recorded();
             if !beyond(t, lo) && !beyond(hi, t) {
-                return Ok(Answered::with(Back::On { restarted }, (t, margin)));
+                let at = (t, margin, SpanReach(reach));
+                return Ok(Answered::with(Back::On { restarted }, at));
             }
         }
         return Err(MeetFault::Unsettled(Unsettled::Meter {
@@ -2649,9 +2652,10 @@ fn one_spline_run_back<T: geom::StoresFoot>(
     let back = b.carrier().reversed();
     let forward = |m: Meeting<T>| Meeting {
         on_b: match m.on_b {
-            super::Hit::On { t, margin } => super::Hit::On {
+            super::Hit::On { t, margin, reach } => super::Hit::On {
                 t: T::zero() - t,
                 margin,
+                reach,
             },
             super::Hit::End(super::SpanEnd::Start) => super::Hit::End(super::SpanEnd::Stop),
             super::Hit::End(super::SpanEnd::Stop) => super::Hit::End(super::SpanEnd::Start),
@@ -3406,10 +3410,12 @@ mod tests {
             on_a: Hit::On {
                 t: root + off,
                 margin,
+                reach: None,
             },
             on_b: Hit::On {
                 t: t + off / speed,
                 margin,
+                reach: None,
             },
             ..found
         };
@@ -3422,7 +3428,11 @@ mod tests {
             assert!(!answers(&named(off)), "past the zero by {off:e}");
         }
         let apart = crate::curve_pair::Meeting {
-            on_a: Hit::On { t: -0.2, margin },
+            on_a: Hit::On {
+                t: -0.2,
+                margin,
+                reach: None,
+            },
             on_b: Hit::End(SpanEnd::Start),
             ..found
         };
@@ -4005,6 +4015,7 @@ mod tests {
                 tb,
                 bound: Some(bound),
                 root: crate::curve_pair::Root::Unread,
+                reach: None,
             };
             let places = (at_end(&a, 1.5, band).1, at_end(&b, tb, band).1);
             let mut found = crate::curve_pair::Found::default();
@@ -4045,6 +4056,7 @@ mod tests {
             tb: 0.5,
             bound: Some(crate::curve_pair::polish::undecided()),
             root: crate::curve_pair::Root::Unread,
+            reach: None,
         };
         let places = (at_end(&a, 0.5, band).1, at_end(&b, 0.5, band).1);
         let mut found = crate::curve_pair::Found::default();

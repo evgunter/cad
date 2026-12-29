@@ -1280,6 +1280,7 @@ use geom_core::k_stats::{
     one_sided, prove_one_sided, steer, step, straddle,
 };
 use geom_core::one_line::{OnOneLine, on_one_line};
+use geom_core::solved::Reach;
 use geom_core::{
     Band, Decide, DistanceFloor, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, SizedPass,
     Vec3,
@@ -1444,6 +1445,11 @@ pub struct Candidate<T: geom_core::Real> {
     pub bound: Option<WindowBound<T>>,
     /// What its parameters solve.
     pub root: Root<T>,
+    /// How far in metres from it a member's own can lie, beyond what its
+    /// parameters enclose: a touch placed at the middle of a bracket, by its
+    /// spread ([`crate::half_angle::Touch`]). `None` of a root solved over the
+    /// box; a polished pair's is its window's ([`WindowBound::members`]).
+    pub reach: Option<Reach>,
 }
 
 /// **What a candidate's parameters solve**, said by the reading that found
@@ -1494,7 +1500,7 @@ pub struct WindowBound<T> {
 impl<T> WindowBound<T> {
     /// The window, with how far from its pair a member's can lie
     /// ([`Self::members`]).
-    pub(super) fn over_members(self, members: T) -> Self {
+    pub(super) fn with_members(self, members: T) -> Self {
         Self { members, ..self }
     }
 }
@@ -1708,6 +1714,7 @@ fn flip<T: geom_core::Real>(c: Candidate<T>) -> Candidate<T> {
             Root::Contact(parting) => Root::Contact(parting.swapped()),
             root @ (Root::Own | Root::Crossing | Root::Unread) => root,
         },
+        reach: c.reach,
     }
 }
 
@@ -1848,6 +1855,7 @@ pub(super) fn end_candidates<T: geom::StoresFoot>(
                         tb,
                         bound: None,
                         root: Root::Own,
+                        reach: None,
                     },
                 }
             })
@@ -2190,7 +2198,7 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         };
         let bound = WindowBound {
             spans: WindowSpans::Held,
-            ..bound.over_members(along.members((q - p).norm(), turns, span))
+            ..bound.with_members(along.members((q - p).norm(), turns, span))
         };
         // Named on each span's own turn, which the travel above is not
         // measured on: a pair found past a whole turn's seam is a turn off it.
@@ -2200,6 +2208,7 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
             tb: self.span_b.found_at(t, run_b),
             bound: Some(bound),
             root: Root::Crossing,
+            reach: None,
         }))
     }
 }
@@ -2806,6 +2815,7 @@ impl<T: Decide> Laid<T> {
             tb: lb.param(point),
             bound: None,
             root: Root::Crossing,
+            reach: None,
         }
     }
 
@@ -3185,6 +3195,7 @@ fn line_line<T: Decide>(
         tb: lb.param(mid),
         bound: None,
         root: Root::Own,
+        reach: None,
     };
     let end_to_end = match laid.screened(band) {
         Screen::Apart => return Ok(Pose::Apart),
@@ -3405,6 +3416,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
             tb: theta,
             bound,
             root,
+            reach: None,
         };
         let Some(h) = &level.h else {
             return Ok(Some(at(None)));
@@ -4120,6 +4132,7 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
             tb: foot(b, point, band),
             bound: None,
             root,
+            reach: None,
         }
     };
     match coplanar {
@@ -4622,10 +4635,15 @@ fn subdivided<T: Decide>(
         });
         contact(c, parting)
     };
-    for touch in &found.touches {
+    // How far apart two readings of a touch lie, in metres along the first, and
+    // so a box's from a member's.
+    let two_readings = |touch: &crate::half_angle::Touch<T>| {
         let apart = touch.spread + touch.spread;
         let stretch = (touch.at - apart, touch.at + apart);
-        spread_held(conics.0.speed_over(stretch) * apart, band)?;
+        conics.0.speed_over(stretch) * apart
+    };
+    for touch in &found.touches {
+        spread_held(two_readings(touch), band)?;
     }
     let cut = |t: &crate::half_angle::Touch<T>| match planes {
         Coplanarity::Read => None,
@@ -4635,7 +4653,11 @@ fn subdivided<T: Decide>(
         .touches
         .iter()
         .enumerate()
-        .flat_map(|(i, t)| cut(t).map_or_else(|| vec![touch((i, t))], |two| two.into()))
+        .flat_map(|(i, t)| {
+            let reach = Some(Reach::of(two_readings(t)));
+            let placed = cut(t).map_or_else(|| vec![touch((i, t))], |two| two.into());
+            placed.into_iter().map(move |c| Candidate { reach, ..c })
+        })
         .collect();
     // Of one stretch of the band the first offered stands for the rest
     // (`Found::offer`). The far flank of an ellipse thinner than the band is
@@ -4674,7 +4696,8 @@ fn rise<T: Decide>(
 /// the residual is `κs²/2 − δ`, so a crossing's square is the share `δ/(l + δ)`
 /// of that of the place where the residual reads `l`, `t`'s clear ends. The
 /// two stay within the zero of each other between the crossings, so a place
-/// that is off by the next order is one of the stretch, as they are.
+/// that is off by the next order is one of the stretch, as they are. A member's
+/// is charged the touch's reach, and that order by nothing.
 fn cut_deep<T: Decide>(
     conics: (&dyn Conic<T>, &dyn Conic<T>),
     t: &crate::half_angle::Touch<T>,
@@ -5444,6 +5467,7 @@ mod held_bound_rows {
                 tb: theta,
                 bound: None,
                 root: Root::Own,
+                reach: None,
             };
             let bracket = Bracket::open();
             let offered = reflected(&c, &r, &j, k(1e-8), band);
@@ -5489,6 +5513,7 @@ mod held_bound_rows {
                 tb: core::f64::consts::FRAC_PI_2,
                 bound: None,
                 root: Root::Own,
+                reach: None,
             };
             slant.found_run(&j, (1.0, r.swing()), band)
         };
@@ -5847,6 +5872,7 @@ mod root_rows {
             tb,
             bound: None,
             root: Root::Own,
+            reach: None,
         });
         let known: Vec<_> = known.collect();
         closed(

@@ -357,7 +357,7 @@ fn on_interior_at<T: geom::StoresFoot>(
 ) -> Result<Option<(T, MarginDiag)>, EdgeUnread> {
     let span = span(body, r);
     match span.contact(q, geom::mid_param(r.span.0, r.span.1), band) {
-        Ok(Some(Hit::On { t, margin })) => Ok(Some((t, margin))),
+        Ok(Some(Hit::On { t, margin, .. })) => Ok(Some((t, margin))),
         Ok(Some(Hit::End(_)) | None) => Ok(None),
         Err(refusal) => Err(match refusal.escalation() {
             Ok(cause) => EdgeUnread::Undecided(cause),
@@ -1135,7 +1135,7 @@ fn meetings_of<T: geom::StoresFoot>(
         let run = points.iter().map(|m| (m, shared.is_some()));
         run.chain(beside.iter().map(|m| (m, false)))
             .filter_map(|(m, overlap)| match (m.on_a, m.on_b) {
-                (Hit::On { t: ta, margin }, Hit::On { t: tb, .. }) => Some(Interior {
+                (Hit::On { t: ta, margin, .. }, Hit::On { t: tb, .. }) => Some(Interior {
                     point: m.point,
                     margin,
                     params: (ta, tb),

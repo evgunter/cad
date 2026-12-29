@@ -774,7 +774,9 @@ fn landings(
         for v in [spec.start, spec.end] {
             let p = solid.vertices[&v];
             let at = match span.read(p, ray.from, read.band()) {
-                Ok(curve_pair::Reading::On { t, margin }) => curve_pair::Hit::On { t, margin },
+                Ok(curve_pair::Reading::On { t, margin, reach }) => {
+                    curve_pair::Hit::On { t, margin, reach }
+                }
                 Ok(curve_pair::Reading::End(end)) => curve_pair::Hit::End(end),
                 Ok(curve_pair::Reading::Off) => continue,
                 Err(why) => {

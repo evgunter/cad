@@ -449,6 +449,7 @@ fn found_at_the_origin() -> Found<Boxed> {
     let on = Hit::On {
         t: Boxed::zero(),
         margin: MarginDiag::value(0.0),
+        reach: None,
     };
     let mut found = Found::default();
     found.points.push(Meeting {
@@ -490,6 +491,7 @@ fn a_candidate_in_an_open_ring_is_held_or_off() {
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
+                reach: None,
             };
             posed(&mut found, &a, &b, c, band());
             (found.points.len(), found.held.is_empty())
@@ -547,6 +549,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
+                reach: None,
             };
             let bracket = Bracket::open();
             posed(&mut found, &a, &b, c, band());
@@ -589,6 +592,7 @@ fn a_candidate_in_a_found_ring_leaves_its_places_windowed_or_not() {
                 spans: WindowSpans::Held,
             }),
             root: crate::curve_pair::Root::Own,
+            reach: None,
         };
         let bracket = Bracket::open();
         let places = [&a, &b].map(|span| PlaceRead::of(span, k(0.0), band()));
