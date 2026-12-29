@@ -25,3 +25,9 @@
 - Byte 186, so A is R1 and B is R2. `A.md` and `B.md` are the reports with paths
   that name a lane taken out.
 - Coder: a fresh Opus 5.6 agent that read only the two files, 67,667 ms, 81,020 tokens. Result in `coding.md`.
+
+## After the reviews
+
+- Fix pass: 12-26 about 11:00Z to 20:08Z, cut off by the usage limit (figures missing), resumed
+  12-28T20:00Z: 8,005,937 ms, 209,083 tokens. Then the gate's cure: 4,601,131 ms, 289,200 tokens.
+- Merged 2026-12-29T00:07Z at a314e535e3c. Row: `docs/opus-first-log/rows/PR-10868.md`.
