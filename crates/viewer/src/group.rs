@@ -1635,8 +1635,8 @@ fn made_of_a_listed(
 
 /// The one member of `family` that member `at` of `made` stands for: down from
 /// it through each feature to the one body that it was made of, and through each
-/// pattern to what its copy stands on. `None` for what is made of several, for a
-/// copy that stands on nothing, and where the way ends with no feature on it.
+/// pattern to what its copy stands on. `None` for what is made of several, and
+/// for a copy that stands on nothing.
 fn member_under(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
@@ -1644,17 +1644,15 @@ fn member_under(
     made: (VarId, u32),
 ) -> Option<u32> {
     let mut on = made;
-    let mut featured = false;
     while on.0 != family {
         let node = doc.operation_of(on.0)?;
         on = if doc.node(node).is_some_and(Node::makes_a_copy) {
             stands_on(doc, on)?
         } else {
-            featured = true;
             one_made_into(doc, standing, on)?
         };
     }
-    featured.then_some(on.1)
+    Some(on.1)
 }
 
 /// The one body that the feature of `made` made its member `at` of; `None`

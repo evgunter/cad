@@ -1532,6 +1532,20 @@ fn a_button_says_what_goes_from_the_product() {
             "{label}"
         );
     }
+    // What is named less some is named last, and the same several once.
+    let whole = vec![cells(f, &[], &[])];
+    let (session, family, _) = a_group_of(Some(whole), (false, Made::Shell(0), false));
+    let add = (family, None);
+    let label = an_add(session.committed_doc(), add, Some(2.0 + SHELL), "a group");
+    let says = "add Shell and the pattern of Extrude but the pattern of Extrude[0] to the product";
+    assert!(label.ends_with(says), "{label}");
+    let row = [Made::EachShell, Made::RowOfLast];
+    let (session, family, _) = a_group_with(Some(vec![one(f, &[0])]), (false, &row, true));
+    let add = (family, None);
+    let label = an_add(session.committed_doc(), add, Some(2.0 * SHELL), "a row");
+    let says = "Place the pattern of Shell[0, 0] and the pattern of Shell[0, 1] into the world \
+                and replace the pattern of Extrude with those in the product";
+    assert_eq!(label, says);
 }
 
 /// `doc` after an add of each of `adds`.
