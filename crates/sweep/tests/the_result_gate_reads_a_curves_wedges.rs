@@ -215,7 +215,7 @@ fn a_bystanders_rims_in_band_are_carried() {
     for gap in [1.5, 4.0, 9.0] {
         let inner = 1.0 + gap * tol.eps();
         let ring = turned(&[(inner, 1.0), (2.0, 1.0), (2.0, 2.0), (inner, 2.0)]);
-        let mut all = drum.body().clone();
+        let mut all = topo::Body::clone(&drum);
         for part in [&ring, &far] {
             topo::graft_disjoint_all_keyed(&mut all, part).unwrap();
         }
