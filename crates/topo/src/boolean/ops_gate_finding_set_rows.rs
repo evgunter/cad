@@ -333,14 +333,15 @@ fn a_joined_pair_is_apart_only_where_every_two_faces_it_came_from_are() {
             contacts: records,
             rows: 0,
             records: [Box::leak(Box::default()), Box::leak(Box::default())],
-            operands: Some([&a.0, &b.unwrap_or(a).0]),
+            operands: super::Pass::First.uncut([&a.0, &b.unwrap_or(a).0]),
         };
         let shown = |held: &super::Held<'_, f64>| {
             let shown = held.apart_at_rest(core::iter::once([x, y]), band, tol);
             shown.contains(&[x, y])
         };
         assert_eq!(shown(&held), want, "{what}");
-        held.operands = None;
-        assert!(!shown(&held), "{what}: with no operand to ask");
+        let cuts = super::CutsPerOperand::default();
+        held.operands = super::Pass::CutIn(&cuts).uncut([&a.0, &b.unwrap_or(a).0]);
+        assert!(!shown(&held), "{what}: with the operands cut in");
     }
 }

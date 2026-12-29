@@ -34,9 +34,15 @@ and re-exported by `lib.rs`, and nothing in it is `pub(crate)`. Nothing
 outside imports from it, tests included, and the two operations do not
 import each other. A shared reading refuses with an error type of its
 own. A predicate's name starts with the module that decides the margin,
-and not with a caller's. `scripts/gates/engine-leaves.sh` counts the
-places that still break this, and the count may only fall. When it goes
-red, what you need belongs at the root or lower.
+and not with a caller's.
+
+The compiler holds the insides: they are `pub(in crate::<operation>)`,
+so naming one from outside does not build.
+When you need one there, it belongs at the root or lower. An offer of
+one operation used inside the other belongs at the root too, and
+`scripts/gates/engine-doors-cross.sh` holds that. It reads each
+operation's offers from `lib.rs`'s re-exports and keeps no list of its
+own.
 
 ## Where in the code
 
@@ -66,7 +72,7 @@ Each module's header has its own rules and what it does not do yet.
 | Booleans | `boolean/`: `mod.rs` and `reduce.rs` (find the events), `vtxfac.rs`, `sectors.rs`, `recl.rs`, `tables.rs` (classify), `insert.rs`, `join.rs`, `finish.rs`, `zip.rs`, `slit.rs` (build), `glue.rs`, `records.rs`, `nary.rs`, `material.rs`, `combine.rs`, `voids.rs`, `ops.rs`; and `meeting.rs` (which pairs the join takes, and what to advise for the others) |
 | Whether a point is in a face or a solid | `contain.rs`, `region.rs` and its arms `{sphere,spheroid,torus,ruled,spline}_region.rs`, `solid_contain.rs`, `rim_wedge.rs`, `surface_group.rs` |
 | Placed parts | `instance.rs`, `transform.rs`, `separation.rs`, `separating.rs` |
-| Shell, draft and offset surgery | `shell.rs`, `draft.rs` (`docs/DRAFT-DESIGN.md`), `replace_face.rs`, `offset_general.rs`, `offset_together.rs`, `offset_axial.rs`, `merge_faces.rs`; the rules are in `crates/geom-brep/README.md` (O1–O6) |
+| Shell, draft and offset surgery | `shell.rs`, `draft.rs` (`docs/DRAFT-DESIGN.md`), `replace_face.rs`, `offset_general.rs`, `offset_together.rs`, `offset_axial.rs`, `cuts.rs`, `moved_cells.rs`, `merge_faces.rs`; the rules are in `crates/geom-brep/README.md` (O1–O6) |
 | Which way a face leans against a pull, whether a body releases along one, and whether faces have a least draft | `lean.rs` (`docs/SELECT-DESIGN.md` §1), `release.rs` and `least_draft.rs` (`docs/DRAFT-DESIGN.md` DR6) |
 | Queries, read-back, mass properties | `query.rs` (`crates/verbs/README.md` S1), `readback.rs`, `props.rs`, `ray_walk.rs` |
 
@@ -827,12 +833,10 @@ promises. Here is how each is checked.
   the band between; and, at the least ε, a crossing close beside a narrow
   crease. Tier 3 refuses the loop undecided
   (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
-  *Not yet*, on a spiric, spline or periodic edge: two cycles that meet
-  where neither has a vertex
-  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
-  *Not yet*, off the plane: two cycles that meet so, on a spline chart only
-  on a face the region arm exempts (`one_region.rs` lists them)
-  (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
+  *Not yet*, off the plane: two cycles that meet where neither has a
+  vertex, on a spline chart only on a face the region arm exempts
+  (`one_region.rs` lists them;
+  `work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
   and a curved face's loop against itself
   (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
   Two loops apart along a wall can touch in space where the wall comes back
@@ -1027,8 +1031,9 @@ does not carry its facts over
 Nor is a solid placed outside another (C2).
 
 **Everything is decided at the one band, and nothing that tier 3 decided
-is decided again.** An edge's class, a tied vertex, a pole: the question
-reads them from the verdict.
+is decided again.** An edge's class, a tied vertex, a pole, an edge that
+lies on both its faces' surfaces: the question reads them from the
+verdict.
 
 **Faces that share nothing** are more than K·ε apart.
 
@@ -1087,9 +1092,17 @@ and a corner is read by its angle only in a cell that holds the corner
 and little else. So a cell still wider than a small multiple of ε, today
 16, is split on, and the question counts those splits: today 2,048. A
 question that runs out of them refuses as it does at the share, by the
-same name. A caller that sets a larger share is answered at its own. What this gives up: a corner beside an edge shorter than
-about that width refuses on a large face, as does one that needs more
-splits.
+same name. One pair of cells left open refuses the question, so to find
+that pair soon the splits go to one pair at a time: after the first few of
+each two faces, today 256, a pair is taken as fine as it goes before the next
+is begun. Those first few go to every pair alike, a level at a time, since a
+crossing is an answer too and may lie in another pair. The order never costs a
+certificate, which needs every pair read. A caller that sets a larger
+share is answered at its own. What this gives up: a corner beside an edge
+shorter than about that width refuses on a large face, as does one that
+needs more splits. A crossing found only after the first few, or two places
+shown to coincide, may be told as a refusal, and then which of the two is told
+may turn on the order of the faces.
 
 **A cell beside what is shared is read as one that holds it.** The proof
 starts from what the two faces share, so a cell that does not reach it can
@@ -1148,7 +1161,9 @@ it.
   spline faces it is read so, and elsewhere by its size, which is no
   less.
 - The error of the shared vertex or edge itself is held within ε
-  separately.
+  separately. Of an edge read over a family against a plane, that error is one
+  sum: how far the edge is held from the plane, and the other face's image from
+  the edge.
   It is one error for the pair. Each face holds its own image of the
   vertex or edge, off the separator either way, and what lets the two
   overlap is how far the one's image lies past the other's, read the way
@@ -1163,6 +1178,14 @@ it.
   (`work/embedgate/a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face.md`);
   and three readings hold the depth and the error beside it to ε each
   (`work/embedgate/three-readings-concede-a-depth-beside-the-gap-they-allow.md`).
+- A shared edge that has no closed form on a face's chart is read along
+  by no value. Whether that face's image of it lies on the other face's
+  surface is tier 3's fact, one distance within ε. Where that surface is the
+  separator, how far the corner's next edge starts from the shared one's end
+  is added to it, and the sum is within ε. *Not yet*: an edge that tier 3
+  passed with no bound on its distance, as almost every edge on a cone,
+  keeps no such fact
+  (`work/embedgate/an-edge-read-by-a-closed-form-hands-on-no-distance-so-its-shared-row-keeps-no-fact.md`).
 - A face that passes a vertex more than once is read one corner each
   time, off the order of its own loops. The two faces meet in one of
   those corners at a time, so what is conceded is still one corner's.
@@ -1279,6 +1302,15 @@ hides none thicker than the band, and blocks nothing else. `MayOverlap`
 blocks the other touches of those two solids. A pair whose area could
 not be read is `MayOverlap` too, unless another reading shows that it is
 not. A definite finding always stands.
+
+**A face beside a spline wall's touch.** Where a slab ends beside a touch,
+or has a pocket there, the wall and the slab's other faces run up to one
+plane, and no direction parts them. The touch's certificate does: outside
+the near part the whole wall is over the plane by a proved height, so a
+face on the plane or behind it, and clear of the near part, is clear of
+the wall (`point::clear_beside_touch`). The record only names which plane
+to read. A face that comes into the near part, or stands out of the
+plane, is left as it was.
 
 **A pierce is never backed** (`EdgeFacePierce`). An edge that goes
 through a face is interpenetration, and no record makes it right.

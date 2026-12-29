@@ -191,13 +191,13 @@ pub type MemberFace = (usize, FaceKey);
 /// whole group, held or not: a list that missed one that it holds would
 /// keep that member's verdict from the step.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct MemberLineage {
+pub(in crate::boolean) struct MemberLineage {
     faces: BTreeMap<FaceKey, BTreeSet<MemberFace>>,
 }
 
 impl MemberLineage {
     /// The lineage of member `member`'s own body: each face its own.
-    pub(crate) fn of_member<T: Real>(member: usize, body: &Body<T>) -> Self {
+    pub(in crate::boolean) fn of_member<T: Real>(member: usize, body: &Body<T>) -> Self {
         Self {
             faces: body
                 .faces()
@@ -972,10 +972,7 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
     let mut links: Vec<(Node, Node, bool, MemberFace, MemberFace)> = Vec::new();
     for v in verdicts {
         // Two faces shown apart move no record, so they link no class.
-        if v.decision.is_parted() {
-            continue;
-        }
-        let Some(aligned) = v.decision.class().aligned() else {
+        let Some(aligned) = v.decision.class().and_then(|class| class.aligned()) else {
             continue;
         };
         let (fa, fb) = v.faces;
@@ -1294,22 +1291,28 @@ const JUDGED_PAIRS: SearchSite = SearchSite::new(
     "the members whose hulls meet, judged against each other",
 );
 
-/// **Whether a judgement found its two members meeting**: it is clear
-/// where the two stand apart, so that the fold takes nothing from it. It
-/// glues no pair, records no coincidence, classifies no edge of either
-/// member and lists no vertex whose partner it could not read, and what it
-/// built is the two side by side, or the kept body whole. A member inside
-/// the other is no such pair. It is the judgement that
-/// [`nary_boolean_apart`] leaves out for a pair certified apart, whose run
-/// is the same without it.
+/// **What the fold is handed of a judgement**: it is clear where the two
+/// members stand apart and the run holds nothing for a step to read, no pair
+/// that it showed apart on one carrier among them ([`super::PartedPair`]). It
+/// is the judgement that [`nary_boolean_apart`] leaves out for a pair
+/// certified apart, whose run is the same without it.
 ///
-/// `Clear` rests on two things: that the run ended without a refusal, which is
+/// Whether the two meet is another question ([`meet_nowhere`]): two solids
+/// shown apart by such a pair meet nowhere, and their judgement stands.
+fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> CandidateRead {
+    CandidateRead::of(!(meet_nowhere(op, body) && body.parted.is_empty()))
+}
+
+/// **Whether `body`, `op`'s own of two operands, says that the two meet
+/// nowhere.** The run glued no pair, recorded no coincidence, classified no
+/// edge of either and lists no vertex whose partner it could not read, and
+/// what it built is the two side by side, or the kept body whole. An operand
+/// inside the other is no such pair.
+///
+/// It rests on two things: that the run ended without a refusal, which is
 /// the caller's to see, and that it recorded no meeting, which is read here. A
 /// Boolean answers for every meeting of its operands by one or the other.
-pub(super) fn judged_read<T: AtRestPolicy>(
-    op: BooleanOp,
-    body: &super::BooleanBody<T>,
-) -> CandidateRead {
+pub(super) fn meet_nowhere<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> bool {
     use super::BooleanResultKind as Kind;
     // Whole, so that a field to come is weighed here. The body and its
     // holdings say where the two lie, which is what `kind` sums up.
@@ -1320,7 +1323,8 @@ pub(super) fn judged_read<T: AtRestPolicy>(
         naming,
         coincidences,
         verdicts,
-        parted,
+        // Two faces shown apart are no meeting.
+        parted: _,
         holdings: _,
         lost: _,
         // Asked for only at the vertex of an edge class or of an unread
@@ -1333,13 +1337,11 @@ pub(super) fn judged_read<T: AtRestPolicy>(
         BooleanOp::Subtract => *kind == Kind::OperandA,
         BooleanOp::Intersect => false,
     };
-    let apart = side_by_side
+    side_by_side
         && verdicts.is_empty()
-        && parted.is_empty()
         && coincidences.is_empty()
         && naming.edge_classes.is_empty()
-        && naming.unread_partners.is_empty();
-    CandidateRead::of(!apart)
+        && naming.unread_partners.is_empty()
 }
 
 /// **The member pairs judged, as (operand A, operand B), in the order
@@ -1477,7 +1479,7 @@ fn given_pairs<T: geom_brep::ScalarLanes>(
             // One pair of member faces is apart or it meets.
             let apart = decision.is_parted();
             let contradicted = *parted.entry((at, joining)).or_insert(apart) != apart;
-            if contradicted || prior.class() != decision.class() {
+            if contradicted || prior.read_as() != decision.read_as() {
                 return Err(NaryRefusal::VerdictsDisagree {
                     member,
                     face: f,

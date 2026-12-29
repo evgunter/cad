@@ -291,9 +291,7 @@ pub(crate) fn stand<T: crate::props::AtRestPolicy>(
     let (of_a, of_b) = (count(0), count(1));
     let edges = (0..of_a).flat_map(|i| (0..of_b).map(move |j| Probe::Edges(i, j)));
     // Two faces on one carrier are both spline faces or neither.
-    let spline = (sides.iter()).any(|&(body, face)| {
-        (body.proven_face(face).surface()).is_ok_and(|s| s.spline_chart().is_some())
-    });
+    let spline = (sides.iter()).any(|&(body, face)| super::spline_apart::on_spline(body, face));
     // A face whose carrier does not read is taken for one that may.
     let embedded = (sides.iter()).all(|&(body, face)| {
         crate::readback::face_carrier_kind(body, face).is_ok_and(|kind| !may_cross_itself(kind))

@@ -8,7 +8,7 @@
 //! read by the part of its wall that it covers: the net restricted to a
 //! chart window that holds its region ([`Part`]). Two such nets that a
 //! direction parts, past what each may be off by, part the two faces. A face
-//! on any other kind of carrier is read by its cover ([`Held::Cover`]).
+//! on any other kind of carrier is read by its cover ([`Hull::Cover`]).
 //!
 //! **It reads where the faces are in space, and nothing of where they lie in
 //! the chart**, so a carrier that crosses itself is read as any other: two
@@ -139,8 +139,13 @@ impl Part {
     }
 }
 
+/// Whether `face`'s carrier is a spline.
+pub(super) fn on_spline<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
+    (body.proven_face(face).surface()).is_ok_and(|s| s.spline_chart().is_some())
+}
+
 /// What holds a face, to be read along a direction.
-enum Held<T: Real> {
+enum Hull<T: Real> {
     /// A spline face's part of its wall.
     Part(Part),
     /// Any other face's cover ([`crate::cover::face_cover`]), and how far the
@@ -150,11 +155,10 @@ enum Held<T: Real> {
     Cover(geom::cover::Cover<T>, f64),
 }
 
-impl<T: geom_brep::ScalarLanes + Certifies> Held<T> {
+impl<T: geom_brep::ScalarLanes + Certifies> Hull<T> {
     /// What holds `face`, or `None` where nothing is shown to.
     fn of(body: &Body<T>, face: FaceKey, band: Band) -> Option<Self> {
-        let spline = (body.proven_face(face).surface().ok()?.spline_chart()).is_some();
-        if spline {
+        if on_spline(body, face) {
             return Part::of(body, face, band).map(Self::Part);
         }
         // cover-reader: refuses — the cover's range along a direction is taken from the gap to a spline face's net: a looser cover leaves the two faces not shown apart
@@ -280,7 +284,7 @@ fn normals<T: geom_brep::ScalarLanes + Certifies>(
 }
 
 /// **Whether two faces, one or both on a spline, are shown apart**: what
-/// holds each ([`Held`]) is parted along a direction, by a gap decided
+/// holds each ([`Hull`]) is parted along a direction, by a gap decided
 /// positive once both allowances are taken off it, with each part's true edge
 /// ([`Part::edge`]) in the one margin. That is past the band's
 /// escalation width, as every gap that parts two faces is
@@ -297,13 +301,10 @@ pub(crate) fn spline_faces_apart<T: geom_brep::ScalarLanes + Certifies>(
     fb: FaceKey,
     band: Band,
 ) -> bool {
-    let spline = |body: &Body<T>, face| {
-        (body.proven_face(face).surface()).is_ok_and(|s| s.spline_chart().is_some())
-    };
-    if !spline(a, fa) && !spline(b, fb) {
+    if !on_spline(a, fa) && !on_spline(b, fb) {
         return false;
     }
-    let (Some(p), Some(q)) = (Held::of(a, fa, band), Held::of(b, fb, band)) else {
+    let (Some(p), Some(q)) = (Hull::of(a, fa, band), Hull::of(b, fb, band)) else {
         return false;
     };
     let (Some(from), Some(to)) = (p.centre(), q.centre()) else {

@@ -150,8 +150,8 @@ use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::{SearchSite, mark_search, screen_candidate};
 use geom_core::{Band, Bounds, Decide, Interval, Point3, RigidMotion, Tol};
 
+use crate::BooleanError;
 use crate::body::Body;
-use crate::boolean::BooleanError;
 use crate::boxes::{cover_box, sweep_pad};
 use crate::census::{face_own_error, faces_stand_apart};
 use crate::cover::face_cover;

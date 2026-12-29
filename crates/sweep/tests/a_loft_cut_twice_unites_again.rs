@@ -1,7 +1,8 @@
 //! **A loft cut at two heights unites again from its three pieces**, as one
 //! n-ary union, in every order. The two end pieces lie on one wall a side and
 //! share no point, and a wall merged from both borders the caps of each. And
-//! the two ends alone, a few tolerances apart.
+//! the two ends alone, a few tolerances apart; and the two ends joined by
+//! something else than the middle.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
@@ -22,15 +23,28 @@ fn tol() -> Tol {
 struct Shape {
     widths: [f64; 3],
     turn: f64,
+    /// How far along x the wall leans at the height `z`, over `z²`.
+    lean: f64,
 }
 
 const BARREL: Shape = Shape {
     widths: [1.0, 1.2, 1.0],
     turn: 0.0,
+    lean: 0.0,
 };
 const TWIST: Shape = Shape {
     widths: [1.0; 3],
     turn: 0.2,
+    lean: 0.0,
+};
+const FLAT: Shape = Shape {
+    widths: [1.0; 3],
+    turn: 0.0,
+    lean: 0.0,
+};
+const LEANING: Shape = Shape {
+    lean: 0.125,
+    ..FLAT
 };
 
 impl Shape {
@@ -43,8 +57,9 @@ impl Shape {
     fn loft(self) -> AtRestBody<f64> {
         let sections = [0, 1, 2].map(|i| {
             let (c, s) = self.section(i);
+            let along = self.lean * (i * i) as f64;
             let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
-                .map(|(x, y): (f64, f64)| (Point2::new(x * c - y * s, x * s + y * c), 0.0));
+                .map(|(x, y): (f64, f64)| (Point2::new(along + x * c - y * s, x * s + y * c), 0.0));
             vec![bulge_loop(corners.to_vec())]
         });
         let stack = stacked_at(&[0.0, 1.0, 2.0]);
@@ -73,6 +88,7 @@ impl Shape {
     /// The volume and the area of the part between two heights, integrated
     /// from the sections alone.
     fn measures(self, lo: f64, hi: f64) -> (f64, f64) {
+        assert!(self.lean == 0.0, "a leaning wall's area is not this one");
         // Of degree four in z, which three points integrate exactly.
         let face = |z| {
             let ((x, y), _) = self.at(z);
@@ -274,4 +290,97 @@ fn a_thin_middle_unites_with_its_ends_where_it_is_read() {
         (_, other) => panic!("{other:?}"),
     };
     assert_eq!(error.kind(), BooleanErrorKind::Join, "{error:?}");
+}
+
+/// Holds `body` to one solid of the volume `want`, and to a closed mesh.
+fn one_solid(what: &str, body: &AtRestBody<f64>, want: f64) {
+    assert_eq!(body.solids().count(), 1, "{what}");
+    let read = topo::test_support::pinned_volume(what, body, tol());
+    let off = (read.volume - want).abs();
+    assert!(
+        off <= read.volume_pad + 1e-12,
+        "{what}: {off:e} off {want}, {read:?}"
+    );
+    let mesh = mesh::tessellate(body, 1e-2, tol()).unwrap();
+    mesh::validate::check_mesh(&mesh).unwrap();
+}
+
+/// **The two ends joined by a post through them, and then the middle**: the
+/// post takes in both ends, which the first step showed apart. Red where two
+/// ends shown apart are taken for two that meet, as the row below is.
+#[test]
+fn a_barrels_ends_unite_with_a_post_and_then_the_middle() {
+    let loft = BARREL.loft();
+    let [low, middle, high] =
+        [(-5.0, 0.6), (0.6, 1.3), (1.3, 5.0)].map(|(lo, hi)| between(&loft, lo, hi));
+    let post = brick::<f64>((-0.4, 0.3), (-0.35, 0.45), (-1.0, 3.0), tol());
+    let post = finished("post", post, tol());
+    let whole = nary(&[&low, &high, &post, &middle]).unwrap();
+    // The post stands out one above and one below.
+    let want = BARREL.measures(0.0, 2.0).0 + 0.7 * 0.8 * 2.0;
+    one_solid("the ends, the post, the middle", &whole, want);
+}
+
+/// **Two ends of a straight loft joined by a ball between them**, no edge of
+/// which meets either.
+#[test]
+fn a_flat_lofts_ends_are_joined_by_a_ball() {
+    let loft = FLAT.loft();
+    let (low, high) = (between(&loft, -5.0, 0.9), between(&loft, 1.1, 5.0));
+    let centre = geom_core::Vec3::new(0.1, 0.05, 1.0);
+    let ball = sweep::test_support::ball_poled_z(0.3, centre, tol());
+    let two = built(topo::union(&low, &high, tol()));
+    let one = built(topo::union(&two, &finished("ball", ball, tol()), tol()));
+    // Of the ball, what lies within 0.1 of its middle.
+    let zone = core::f64::consts::PI * 2.0 * (0.09 * 0.1 - 0.001 / 3.0);
+    one_solid("two ends and a ball", &one, 7.2 + zone);
+}
+
+/// **A face merged from the low end and the middle, against a face of the low
+/// end's own operand that nears the middle's wall.** The operand holds the low
+/// end and what is left of a block round the loft higher up: two solids apart,
+/// though the block's cut wall is the loft's. The middle, with a bar through
+/// the block, joins them. At rest on the middle's wall the two are one body;
+/// from 0.3 to 30 ε off it no answer is right, and each refuses.
+fn the_middle_joins_a_low_end_and_a_block_round_it(shape: Shape, want: f64) {
+    let loft = shape.loft();
+    let (low, middle) = (between(&loft, -5.0, 0.7), between(&loft, 0.7, 1.4));
+    let block = |x, y, z| finished("block", brick::<f64>(x, y, z, tol()), tol());
+    let round = block((0.2, 3.0), (-3.0, 3.0), (0.9, 1.9));
+    let round = built(topo::subtract(&round, &loft, tol()));
+    let bar = block((-0.3, 1.5), (-0.2, 0.2), (1.0, 1.1));
+    let middle = built(topo::union(&middle, &bar, tol()));
+    for gap in [0.0, 0.3, 0.9, 3.0, 9.0, 11.5, 30.0] {
+        let off = geom_core::Vec3::new(gap * tol().eps(), 0.0, 0.0);
+        let off = geom_core::test_support::rigid(&geom_core::Affine3::translation(off), tol());
+        let round = topo::transform_rigid(&round, &off).unwrap();
+        let mut two = topo::Assembling::<f64>::new();
+        for solid in [&low, &finished("round", round, tol())] {
+            two.graft_finished(solid, None, tol()).unwrap();
+        }
+        let two = topo::finish_assembled(two.close(), tol()).unwrap().body;
+        for (x, y) in [(&two, &middle), (&middle, &two)] {
+            let joined = topo::union(x, y, tol());
+            if gap == 0.0 {
+                one_solid("at rest", &built(joined), want);
+            } else {
+                assert!(joined.is_err(), "{gap} ε off: {joined:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_flat_middle_joins_its_low_end_and_a_block_round_it() {
+    // The loft to 1.4, and the block less a wall 0.8 thick inside it.
+    let want = 4.0 * 1.4 + 2.8 * 6.0 - 0.8 * 2.0;
+    the_middle_joins_a_low_end_and_a_block_round_it(FLAT, want);
+}
+
+#[test]
+fn a_leaning_middle_joins_its_low_end_and_a_block_round_it() {
+    // The wall in the block is 0.8 + z²/8 thick at z.
+    let wall = 0.8 + 0.125 * (1.9f64.powi(3) - 0.9f64.powi(3)) / 3.0;
+    let want = 4.0 * 1.4 + 2.8 * 6.0 - wall * 2.0;
+    the_middle_joins_a_low_end_and_a_block_round_it(LEANING, want);
 }

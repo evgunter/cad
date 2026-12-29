@@ -718,7 +718,7 @@ struct Geo<T: Real> {
 
 /// Which candidate-generation path the six vertex-granular sweeps
 /// and the backstop run — the idealized/realized pair of PERF-PLAN
-/// §4.4, the boolean sweep's [`crate::boolean::SweepStrategy`] one
+/// §4.4, the boolean sweep's [`crate::SweepStrategy`] one
 /// door over. Production entries always run
 /// [`CensusStrategy::Realized`]; the idealized path is the executable
 /// definition of the candidate set, alive for the differential suite's
@@ -881,7 +881,6 @@ struct Class {
     arrivals: Vec<Option<u32>>,
     /// Each item, with the solid it is of, where the census reads what a
     /// door made ([`PairScope::Made`]); empty where it does not.
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     cells: Vec<(crate::Cell, Option<crate::SolidKey>)>,
     /// `None` where every pair is a candidate (the idealized strategy).
     tree: Option<Bvh>,
@@ -1088,7 +1087,6 @@ impl PairCandidates<'_> {
         match &self.reads {
             PairScope::Every | PairScope::Own(_) | PairScope::AllButOwn(_) => true,
             PairScope::Made(made) => {
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 let of = |f| (crate::Cell::Face(f), body.solid_of_face(f));
                 made.reads(of(a), of(b))
             }
@@ -1342,7 +1340,6 @@ impl Candidates {
     /// Records each item with the solid it is of ([`Class::cells`]), which
     /// [`PairScope::Made`] reads.
     fn by_cell<T: Real>(&mut self, body: &Body<T>, geo: &Geo<T>) {
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         use crate::Cell::{Edge, Face, Vertex};
         let of = |cell| (cell, census_cell_solid(body, cell));
         let trees = &mut self.trees;
@@ -1438,7 +1435,6 @@ pub(crate) fn census_of_arrivals<T: Decide + crate::props::AtRestPolicy + Bounds
 // spatial-index driver code over the C10 tree
 pub(crate) fn census_of_made<T: Decide + crate::props::AtRestPolicy + Bounds>(
     body: &Body<T>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     (contacts, confirmed): (&ContactRecords, usize),
     band: Band,
     tol: Tol,
@@ -1567,7 +1563,7 @@ pub fn census_traces_planted<T: Decide + crate::props::AtRestPolicy + Bounds>(
     tol: Tol,
     region: Option<T::RegionLane>,
     strategy: CensusStrategy,
-    plant: crate::boolean::PlantedDegradation,
+    plant: crate::PlantedDegradation,
 ) -> (Vec<ValidationError>, CensusTrace) {
     let mut trace = CensusTrace::default();
     let errors = census_with(
@@ -1677,7 +1673,6 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         &mut errors,
     );
     report_unread_rests(found.unread_rests, &declared, &mut errors);
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let mut since = ContactRecords::default();
     let unconfirmed = match made {
         None => contacts,
@@ -4174,7 +4169,7 @@ pub(crate) enum WedgeRefusal {
     /// the line, which a Boolean's result carries unchanged from its
     /// operands, so moving the parts reaches them: the Boolean types both
     /// as an escalation of its input
-    /// ([`crate::boolean::BooleanDecision::LineWedges`]).
+    /// ([`crate::BooleanDecision::LineWedges`]).
     Inside(Escalation<LineWedgeRead>),
     /// A lower door's decision landed in band, or a wedge has no reading
     /// at this tolerance (a spike, an arm too short to meter).
@@ -6864,12 +6859,22 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
         Err(why) => return ComesBack::Unread(why),
     };
     let along = |at: Point3<T>| e.p0 + (at - p);
-    // What the search went without, which some member of a box may be shown: the
-    // parts of the search that are read whole, by their records, and the runs by
-    // what was refused of them.
+    // What the search went without, which some member of a box may be shown: a
+    // gap where its reading reaches past the band, two readings whole, by their
+    // records, and the runs by what was refused of them.
     let open = core::cell::Cell::new(Wanting::default());
     let note = |left: &k_stats::Recorded| open.set(open.get().then(Wanting::left_by(left)));
-    let positive = |name: CensusRead, m| decide(name, Margin::of(m), band) == Ok(Sign::Positive);
+    let positive = |name: CensusRead, m| {
+        let why =
+            "a wall not shown through is clear, and a reading that parts a box's members stays";
+        let read = k_stats::one_sided(name, Margin::of(m), band, why);
+        let mut parted = open.get();
+        let shown = read.answers_among(SizedPass::Positive, &mut parted);
+        open.set(parted);
+        // On the record of a wall that is through.
+        let _ = read.rests();
+        shown.is_some()
+    };
     let runs = |f, at| {
         let line = geom::Curve3::line(along(at), e.dir);
         let refused = |_, why: crate::line_runs::FaceUnread, _: &mut Vec<()>| {
@@ -6884,29 +6889,25 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
         crate::line_runs::line_runs_in_face((body, f), &line, span, (band, false), refused)
             .unwrap_or_default()
     };
-    // A part of the search read whole: an open reading of it that a smaller box
-    // may settle may let a member go on, at a zero as at a sign.
-    let whole = |part: &dyn Fn() -> bool| {
-        let read = geom_core::k_stats::sealed(part);
-        note(read.recorded());
-        read.splice()
-    };
     let behind = |f, SecondMeeting { past, foot }| {
         let (p0, p1) = (along(foot), along(foot) + e.dir.get() * e.len);
-        let on = line_on_quadric_carrier(surface(f), p0, p1, CensusRead::WallBackOn, band);
-        matches!(on, LineOnCarrier::Read(Ok(true)))
-            && crate::face_normal::face_outward_normal_at(body, f, foot, band)
-                .ok()
-                .flatten()
-                .is_some_and(|n| {
-                    // A few of the band by the step's making where the wall
-                    // turns back. Where it bends away the meeting is behind
-                    // the line, and at a slight lean the step comes out far
-                    // along the wall, off the cylinder by more.
-                    let depth = (foot - past).dot(n.vec());
-                    positive(CensusRead::WallBack, depth)
-                        && positive(CensusRead::WallBack, few * two - depth)
-                })
+        // A zero lets the search go on here as a sign does elsewhere, so whatever
+        // these two leave open that a smaller box may settle may let a member on.
+        let read = geom_core::k_stats::sealed(|| {
+            let on = line_on_quadric_carrier(surface(f), p0, p1, CensusRead::WallBackOn, band);
+            matches!(on, LineOnCarrier::Read(Ok(true)))
+                .then(|| crate::face_normal::face_outward_normal_at(body, f, foot, band).ok())
+        });
+        note(read.recorded());
+        read.splice().flatten().flatten().is_some_and(|n| {
+            // A few of the band by the step's making where the wall turns
+            // back. Where it bends away the meeting is behind the line, and
+            // at a slight lean the step comes out far along the wall, off
+            // the cylinder by more.
+            let depth = (foot - past).dot(n.vec());
+            positive(CensusRead::WallBack, depth)
+                && positive(CensusRead::WallBack, few * two - depth)
+        })
     };
     let solid = census_entity_solid(body, EntityId::Face(face));
     let read = geom_core::k_stats::sealed(|| {
@@ -6917,14 +6918,12 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
                     .faces()
                     .map(|(f, _)| f)
                     .filter(|&f| f != wall && census_entity_solid(body, EntityId::Face(f)) == solid)
-                    .filter(|&f| {
-                        surface(f).kind() == surface(face).kind() && whole(&|| behind(f, step))
-                    })
+                    .filter(|&f| surface(f).kind() == surface(face).kind() && behind(f, step))
                     .flat_map(|f| runs(f, step.foot))
                     .any(|(b0, b1)| {
-                        let meets = |&(a0, a1): &(T, T)| a1.min(b1) - a0.max(b0);
-                        let shared = |a| positive(CensusRead::SpanGap, meets(a));
-                        whole(&|| walls.iter().any(shared))
+                        walls
+                            .iter()
+                            .any(|&(a0, a1)| positive(CensusRead::SpanGap, a1.min(b1) - a0.max(b0)))
                     })
         })
     });
@@ -10875,7 +10874,7 @@ enum JoinedRest {
     /// They rest on each other over an area.
     Rests,
     /// Whether they do was not read.
-    Unread(crate::boolean::RestUnread),
+    Unread(crate::RestUnread),
 }
 
 /// **What [`joined_rest`] found of the pairs it was asked**.
@@ -11137,7 +11136,7 @@ fn opposed_rest<T: crate::props::AtRestPolicy>(
     (fa, fb): (FaceKey, FaceKey),
     band: Band,
 ) -> Option<JoinedRest> {
-    use crate::boolean::RestUnread;
+    use crate::RestUnread;
     use crate::chart_region::CarrierPremise;
     use geom_brep::{CarrierEqError, CarrierRelation};
     use off_surface::Parting;
@@ -13207,7 +13206,7 @@ enum Recorded {
 mod confirm_only;
 mod curved;
 pub(crate) use curved::{
-    EdgeUnread, MeetingAsked, OffJoints, meet_off_joints, meet_unlogged, meet_unlogged_past,
+    EdgeUnread, MeetingAsked, OffJoints, meet_off_joints, meet_or_apart_unlogged, meet_unlogged,
     meeting_unread, no_meetings,
 };
 use pair_findings::{PairFindings, TakesUndecided, cell_unread, cells_undecided, faces_unread};
@@ -16281,6 +16280,17 @@ fn backstop_reaches<T: Decide + crate::props::AtRestPolicy + Bounds>(
     reaches
 }
 
+/// One attempt of the backstop's at parting a face pair.
+enum PartedBy<T> {
+    /// The two faces' ranges along a world axis.
+    Axis([(T, T); 2]),
+    /// The pair's own reading ([`faces_stand_apart`]).
+    Pair,
+    /// A recorded touch beside the pair: the wall, the planar face it stands
+    /// on, and the face read against the two ([`point::clear_beside_touch`]).
+    Touch((FaceKey, FaceKey, FaceKey)),
+}
+
 /// **Arm 1 of [`sweep_cross_solid_backstop`]: cross-solid proximity** —
 /// curved × curved, (F5) curved × planar, and the planar × planar pairs
 /// the exact sweeps cannot see (a pair is theirs only when BOTH faces are
@@ -16323,6 +16333,18 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
             .map(|(w, f)| (w.face, f.face, declared.held_on(body, w.face, f.face)))
             .filter(|(.., held)| !held.is_empty())
             .collect::<Vec<_>>()
+    };
+    // The planes of the other solid that a record puts a wall on: what lies
+    // behind one, beside the touch, may be clear of the wall
+    // ([`point::clear_beside_touch`]). The record proposes the plane, and the
+    // wall's certificate is what clears. Each is a wall, a plane and the face
+    // read against the two.
+    let beside_touches = |a: FK, b: FK| {
+        [(a, b), (b, a)].into_iter().flat_map(|(wall, face)| {
+            (declared.faces.iter())
+                .filter(move |(named, _)| *named == wall)
+                .map(move |&(_, on)| (wall, on, face))
+        })
     };
     // The pre-filter over the reach boxes themselves (`Trees` docs): a
     // pair whose padded reach boxes are disjoint on an axis is one the
@@ -16471,25 +16493,38 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                         }
                         let (x, y) = ((body, a.face), (body, b.face));
                         let mut refused = false;
-                        let attempts = axes.into_iter().map(Some).chain([None]);
-                        let read =
-                            k_stats::read_in_turn(SeparatingRead::Apart, attempts, |along| {
-                                let parts = if let Some(along) = along {
-                                    gap(along)
-                                } else {
+                        let attempts = (axes.into_iter().map(PartedBy::Axis))
+                            .chain([PartedBy::Pair])
+                            .chain(beside_touches(a.face, b.face).map(PartedBy::Touch));
+                        let read = k_stats::read_in_turn(SeparatingRead::Apart, attempts, |by| {
+                            let parts = match by {
+                                PartedBy::Axis(along) => gap(along),
+                                PartedBy::Pair => {
                                     let parts = faces_stand_apart(x, y, &[], band);
                                     refused = parts.is_none();
                                     parts == Some(true)
-                                };
-                                Ok::<_, core::convert::Infallible>(if parts {
-                                    Ok(Sign::Positive)
-                                } else {
-                                    Err(Ended {
-                                        ending: AttemptEnd::Unread,
-                                        report: (),
-                                    })
+                                }
+                                PartedBy::Touch((wall, on, face)) => {
+                                    match point::clear_beside_touch(body, (wall, on), face, band) {
+                                        Ok(clear) => clear,
+                                        Err(cause) => {
+                                            return Ok(Err(Ended {
+                                                ending: cause.into(),
+                                                report: (),
+                                            }));
+                                        }
+                                    }
+                                }
+                            };
+                            Ok::<_, core::convert::Infallible>(if parts {
+                                Ok(Sign::Positive)
+                            } else {
+                                Err(Ended {
+                                    ending: AttemptEnd::Unread,
+                                    report: (),
                                 })
-                            });
+                            })
+                        });
                         match read {
                             Ok(Ok(_)) => return (CandidateRead::Clear, true),
                             // reader_door: door — the question's own escalation is on the record, and the pair is named below
@@ -19249,7 +19284,6 @@ pub fn record_at_rest<T: geom_brep::ScalarLanes>(
 struct Minted {
     pair: GroupPair,
     row: crate::OwnRow,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     contact: crate::Contact,
     /// Where the finding puts it, which the record's two cells do not say of
     /// two edges: whether they cross or lie along each other. `None` for two
@@ -19273,7 +19307,6 @@ impl<'a, T: geom_brep::ScalarLanes> RestReader<'a, T> {
     /// The reader over the pass that read `contacts` and found `findings`.
     fn of(
         body: &'a Body<T>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         contacts: &ContactRecords,
         findings: &[ValidationError],
         band: Band,
@@ -19330,7 +19363,6 @@ fn recordable(
     };
     Some(Minted {
         pair: groups(census_cell_solid(body, x)?, census_cell_solid(body, y)?)?,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         contact: crate::Contact::new(body, x, y).ok()?,
         row,
         site,
@@ -24855,7 +24887,7 @@ mod tests {
         else {
             panic!("a vf pair names a face");
         };
-        let plant = crate::boolean::PlantedDegradation { face };
+        let plant = crate::PlantedDegradation { face };
         let (_, real) = census_traces_planted(
             &flush,
             &records,
