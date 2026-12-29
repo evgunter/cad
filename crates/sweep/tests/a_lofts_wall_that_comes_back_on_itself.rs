@@ -15,7 +15,7 @@ use sweep::test_support::{brick, finished, loft_body_construction};
 use topo::clearance::{
     Budgets, CellBudget, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
 };
-use topo::{AtRestBody, Body, FaceKey, ValidationError};
+use topo::{AtRestBody, Body, FaceKey, Geometric, ValidationError};
 
 /// The bulge of the bar's side inside the bend: none, or one that swells it
 /// by 0.04.
@@ -110,8 +110,7 @@ fn bar_with_gap(inside: f64, gap: f64) -> AtRestBody<f64> {
 /// half an ε and five, as at a hundred. This is what happens and not what
 /// is right.
 ///
-/// *Changes when* a gate asks the embedding question ([`embedded`]), which
-/// answers that the bar at no gap crosses itself.
+/// *Changes when* a gate asks the embedding question ([`embedded`]).
 #[test]
 fn a_bar_whose_legs_touch_passes_at_rest() {
     let tol = Tol::witness();
@@ -122,9 +121,6 @@ fn a_bar_whose_legs_touch_passes_at_rest() {
         assert!((way - gap * eps).abs() < 0.1 * eps, "{gap} ε: {way:e}");
         assert_eq!(topo::validate_geometric(&bar, tol), Ok(()), "{gap} ε");
     }
-    let bar = bar_with_gap(BELLY, 0.0);
-    let said = question(&bar);
-    assert!(meets_itself(&bar, &said), "{said:?}");
 }
 
 /// **A flat wall's edges come back with it, and check 9 refuses them**: the
@@ -140,30 +136,43 @@ fn a_bar_whose_edges_touch_is_refused_at_rest() {
         let bar = unfinished_with_gap(FLAT, gap * eps);
         topo::validate_geometric(&bar, tol)
     };
+    let crossed = |e: &ValidationError| match e {
+        ValidationError::LoopCrossesItself { parts, .. } => parts[0] == parts[1],
+        _ => false,
+    };
+    let near = |e: &ValidationError| match e {
+        ValidationError::LoopSelfMeetingUndecided { parts, .. } => parts[0] == parts[1],
+        _ => false,
+    };
     let errors = said(-100.0).unwrap_err();
-    let crossed = |e: &ValidationError| matches!(e, ValidationError::LoopCrossesItself { parts: [a, b], .. } if a == b);
     assert!(errors.iter().any(crossed), "{errors:?}");
     for gap in [0.0, 0.5, 5.0] {
         let errors = said(gap).unwrap_err();
-        let near = |e: &ValidationError| matches!(e, ValidationError::LoopSelfMeetingUndecided { parts: [a, b], .. } if a == b);
         assert!(errors.iter().any(near), "{gap} ε: {errors:?}");
     }
     assert_eq!(said(100.0), Ok(()));
 }
 
-/// The embedding question, asked of the whole bar.
-fn question(bar: &AtRestBody<f64>) -> Embedding {
-    let tol = Tol::witness();
+/// The embedding question, asked of the whole bar that `facts` are of.
+fn question(facts: &Geometric<'_, f64>) -> Embedding {
     embedded(
-        &topo::geometric(&**bar, tol).unwrap(),
-        bar.faces().map(|(face, _)| face).collect(),
-        Band::linear(tol).unwrap(),
+        facts,
+        facts.body().faces().map(|(face, _)| face).collect(),
+        Band::linear(Tol::witness()).unwrap(),
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
         },
     )
     .verdict
+}
+
+/// A bar that check 9 refuses for its edges, on fixture facts: construction
+/// state, of which nothing else can be asked.
+fn refused(bar: &Body<f64>) -> Geometric<'_, f64> {
+    let passed = topo::geometric(bar, Tol::witness()).is_ok();
+    assert!(!passed, "tier 3 passes the bar: ask it on its verdict");
+    Geometric::fixture(bar)
 }
 
 /// Whether `said` is that the wall inside the bend meets itself.
@@ -180,7 +189,7 @@ fn meets_itself(bar: &Body<f64>, said: &Embedding) -> bool {
 /// cell on one leg is near the other leg's stretch of the same edge, and turned
 /// as it is a stretch of either is as long along each axis as its box is.
 ///
-/// Its legs half an ε apart are one place, and the question says so. Five
+/// Its legs at no gap and half an ε apart are one place, and the question says so. Five
 /// ε apart they are inside the band, where it answers neither way: the wall
 /// against itself spends the pairs.
 ///
@@ -194,15 +203,18 @@ fn a_bar_is_embedded_once_its_legs_stand_clear() {
     let turn = geom_core::test_support::rigid(&turn, Tol::witness());
     let clear = topo::transform_rigid(&bar_with_gap(FLAT, 1e-3), &turn).unwrap();
     let clear = finished("a turned bar", clear, Tol::witness());
-    assert_eq!(question(&clear), Embedding::Embedded);
+    let facts = topo::geometric(&*clear, Tol::witness()).unwrap();
+    assert_eq!(question(&facts), Embedding::Embedded);
 
-    let touching = bar_with_gap(BELLY, 0.5 * eps);
-    let said = question(&touching);
-    assert!(meets_itself(&touching, &said), "{said:?}");
+    for gap in [0.0, 0.5] {
+        let touching = unfinished_with_gap(FLAT, gap * eps);
+        let said = question(&refused(&touching));
+        assert!(meets_itself(&touching, &said), "{gap} ε: {said:?}");
+    }
 
-    let near = bar_with_gap(BELLY, 5.0 * eps);
+    let near = unfinished_with_gap(FLAT, 5.0 * eps);
     let (wall, _) = waist(&near);
-    let said = question(&near);
+    let said = question(&refused(&near));
     let spent = matches!(
         said,
         Embedding::Refused(EngineRefusal::Budget {
@@ -214,24 +226,17 @@ fn a_bar_is_embedded_once_its_legs_stand_clear() {
     assert!(spent, "{said:?}");
 }
 
-/// **And two rings on it that touch**: a slot through both legs leaves
+/// **Two rings on it that touch are refused**: a slot through both legs leaves
 /// one on each, and a side of either runs through the point where the legs
-/// meet.
-/// Along the wall they are metres apart, which is all that check 9 asks.
-///
-/// *Changes when* a gate asks the embedding question.
+/// meet. Along the wall they are metres apart, but check 9 reads two loops'
+/// edges in space.
 #[test]
-fn two_rings_that_touch_in_space_pass_at_rest() {
+fn two_rings_that_touch_in_space_are_refused_at_rest() {
     let tol = Tol::witness();
     let bar = bar_with_gap(BELLY, 0.0);
     let slot = brick::<f64>((-0.1, 0.1), (0.0, 0.1), (0.7, 0.95), tol);
-    let slotted = topo::subtract(&bar, &finished("a slot", slot, tol), tol).unwrap();
-    let slotted = &slotted.body().unwrap().body;
-    let (wall, _) = waist(slotted);
-    let rings = slotted
-        .faces()
-        .find(|(face, _)| *face == wall)
-        .map(|(_, f)| f.rings.len());
-    assert_eq!(rings, Some(2));
-    assert_eq!(topo::validate_geometric(slotted, tol), Ok(()));
+    let said = topo::subtract(&bar, &finished("a slot", slot, tol), tol);
+    let refused = format!("{:?}", said.unwrap_err());
+    let met = ["RingMeetsRing", "RingPairContactEscalated"];
+    assert!(met.iter().any(|met| refused.contains(met)), "{refused}");
 }
