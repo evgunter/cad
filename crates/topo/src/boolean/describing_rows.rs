@@ -410,6 +410,27 @@ fn an_edge_that_keeps_its_chart_is_held_to_its_plane() {
     }
 }
 
+/// **An edge whose faces are too near flat to classify keeps its place**, on
+/// the net's chart, the plane's or the pair, as one keeps it where they are
+/// flat: it lies on both, whichever way the reading would have gone. The
+/// net leaves the plane a few tolerances off straight, on either side.
+///
+/// Red where an undecided reading refuses.
+#[test]
+fn an_edge_whose_faces_are_nearly_flat_keeps_its_place() {
+    let eps = Tol::witness().eps();
+    for by in [-6.0, -4.0, -2.0, 2.0, 4.0, 6.0] {
+        let net = crate::test_support_fixtures::leaning_top(0.3, by * eps);
+        for place in [Place::Net, Place::Plane, Place::Pair] {
+            let (kept, described) = beside_a_moved_plane_at::<f64>(place, &net, 0.0);
+            assert!(
+                described.is_ok() && kept,
+                "{place:?}, {by} tolerances: {described:?}, kept {kept}"
+            );
+        }
+    }
+}
+
 /// **An edge whose faces turn through flat along it keeps its place**, on
 /// either chart or on the pair: they cross at its middle and lie in one plane
 /// at two of its stations, so no certificate shows a crossing, and where an
