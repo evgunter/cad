@@ -5829,3 +5829,84 @@ mod geometry_door_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod wound_rows {
+    use super::*;
+    use core::f64::consts::{PI, TAU};
+
+    fn circle(x: f64, r: f64) -> Curve3<f64> {
+        Curve3::circle(
+            Point3::new(x, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(r),
+            Vec3::new(1.0, 0.0, 0.0),
+        )
+    }
+
+    fn run(arcs: &[(&Curve3<f64>, (f64, f64))]) -> Option<f64> {
+        wound_run(arcs[0].0, arcs).map(Lever::length)
+    }
+
+    /// **A disc whose two arcs each state a circle of their own runs to its
+    /// middle**, walked either way.
+    #[test]
+    fn a_disc_of_two_circles_a_hair_apart_runs_to_its_middle() {
+        let (a, b) = (circle(0.0, 1.0), circle(1e-10, 1.0 + 1e-10));
+        for arcs in [
+            [(&a, (0.0, PI)), (&b, (PI, TAU))],
+            [(&a, (TAU, PI)), (&b, (PI, 0.0))],
+        ] {
+            let got = run(&arcs).expect("the loop winds");
+            assert!((got - 1.0).abs() < 1e-9, "{got}");
+        }
+    }
+
+    /// **A closed spline's lid runs to its middle, from below**: a rounded
+    /// square whose sides pass `1` from its middle.
+    #[test]
+    fn a_closed_splines_lid_runs_toward_its_middle() {
+        let corners = [
+            (0.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+            (0.0, -1.0),
+        ];
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(
+                vec![0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0, 4.0],
+                2,
+            )
+            .unwrap(),
+            corners.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
+            vec![1.0; 6],
+        )
+        .unwrap();
+        let lid = Curve3::Nurbs(std::sync::Arc::new(net));
+        let got = run(&[(&lid, (0.0, 4.0))]).expect("the loop winds");
+        assert!((0.8..=1.0).contains(&got), "{got}");
+    }
+
+    /// **A loop that does not go round its edge's middle is given no run**: an
+    /// arc walked out and back, a lens of two unit circles `1.9` apart, and a
+    /// crescent, whose outer circle's middle is in the bite. Each is thinner
+    /// than the radius that a disc would run.
+    #[test]
+    fn a_loop_beside_its_edges_middle_has_no_run() {
+        let (unit, far) = (circle(0.0, 1.0), circle(1.9, 1.0));
+        assert_eq!(run(&[(&unit, (0.0, 3.0)), (&unit, (3.0, 0.0))]), None);
+
+        let half = 0.95_f64.acos();
+        let lens = [(&unit, (-half, half)), (&far, (PI - half, PI + half))];
+        assert_eq!(run(&lens), None);
+
+        let bite = circle(0.3, 0.9);
+        let (x, y) = (0.28_f64 / 0.6, (1.0 - (0.28_f64 / 0.6).powi(2)).sqrt());
+        let (out, back) = (y.atan2(x), y.atan2(x - 0.3));
+        let crescent = [(&unit, (out, TAU - out)), (&bite, (TAU - back, back))];
+        assert_eq!(run(&crescent), None);
+    }
+}
