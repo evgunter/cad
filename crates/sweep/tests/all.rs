@@ -103,6 +103,8 @@ mod a_boxed_fillets_joints_are_read_by_the_census;
 mod a_boxed_loft_records_alike_at_every_scalar;
 #[path = "a_boxed_lofts_finish_reads_every_crease.rs"]
 mod a_boxed_lofts_finish_reads_every_crease;
+#[path = "a_boxed_pins_caps_are_signed.rs"]
+mod a_boxed_pins_caps_are_signed;
 #[path = "a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn.rs"]
 mod a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn;
 #[path = "a_brick_through_what_a_cut_took_from_a_loft.rs"]
