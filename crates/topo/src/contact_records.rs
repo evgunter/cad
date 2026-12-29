@@ -760,9 +760,7 @@ impl ContactRecords {
             })
         };
         let asked = asked.into_iter().filter(rests);
-        asked
-            .map(|(k, member, _)| (index(k), member))
-            .collect()
+        asked.map(|(k, member, _)| (index(k), member)).collect()
     }
 
     /// Each of `removed` with these records' cells there: a cell that the op
