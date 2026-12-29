@@ -1357,6 +1357,11 @@ there stays, and its run with it.
 
 *Not yet:*
 
+- **The rule holds for walls on cylinders and cones.** A ball's walls, like a
+  torus's (next), can still keep a seam by the order of the members: a ball in
+  common with a wedge that reaches both its poles keeps the seam's piece at one
+  pole or the other
+  (`work/partorder/a-balls-common-part-with-a-wedge-keeps-its-seam-at-either-pole-by-operand-order.md`).
 - **A wall on a torus is not under this rule.** The merge there glues what
   one step sees, so where such a wall keeps a seam can turn on the order of
   the members and on where a ring's own seam stood. A run that would glue into
