@@ -34,3 +34,15 @@ A split leaning along `y` through the end builds.
 
 Not traced. A level cut through the end refuses for a cause that is:
 `work/reachhold/a-cut-at-the-level-of-a-line-touchs-end-refuses-unread.md`.
+
+## Read 2026-12-26 (nothing run)
+
+For the cases that refuse on two edges, likely the same gap as the sibling
+row's: `confirm_edge_edge` (`topo/src/census.rs`) is not handed the records
+beside it, so it never reads the tangent line. For the case on an edge and a
+face, `confirm_edge_face` does try the line
+(`point::edge_on_tangent_line`), but falls back to `point::edge_face` where
+that answers `None`. By its doc it does so where the edge "passes the line
+within the band's strip", "runs along it" or "does not read against it".
+Which of these the leaning edge meets needs a run. Print that function's
+answer first.

@@ -37,3 +37,22 @@ poses twenty zeros do not decide, and why.
 2026-12-25: a torus and a cone read undecided too, on the seed `0x9f6a0e069eb1232d`
 at effort 1 (pose 20 of the row, kind 2, at ε 1e-6, 0 m out, tilt 0.036), on main
 `0c655141f8` and on PR 10814's `673b9dbd67`.
+
+## Read 2026-12-26 (nothing run)
+
+Question: which stop does the `None` stand for, and is the cone's seed the same class? Neither is shown by what is recorded.
+- The test's `read` (`crates/geom-brep/tests/torus_gap_near_tangent.rs`) turns two refusals into one `None`: a gap undecided at the walk's floor, and the walk's cell cap spent (`GapRefusal::Undecided` and `GapRefusal::Spent`, `Sweep::run` in `pair_section/gap.rs`). The cap is `GAP_CELLS`, 2^14 cells. These call for different fixes, and the red's message does not say which it was.
+- For the cylinder seeds, the level that is met is the difference of the radii. At pose 45 it is about 3e-5, so the core passes within some 1e-5 of the cylinder's axis. There `Sweep::cell` likely has no Taylor bound until its cells are finer than that distance, and clears on `D ± reach` alone.
+- The cone's seed is not that class: a cone is its own spine, and its levels are both the torus's `r` (module docs of `gap.rs`), so no small difference of radii enters. "One class" covers the three cylinder seeds only.
+
+Next step: print the refusal for one cylinder seed and for the cone's.
+
+## 2026-12-26 (from SECTARMS): two tori, on the other fuzz row
+
+`no_pose_beside_a_tangency_reads_a_side_its_gap_contradicts`, in the same file,
+is red on `CAD_FUZZ_SEED=0x2775e13d279b3716 CAD_FUZZ_EFFORT=1`, drawn in a run
+over main `c870849d76b` and replayed at `CAD_TOLERANCE_EPS` 1e-9 and 1.37e-12.
+Pose 19 (kind 1, at ε 1e-6, 100 m out, tilt 4.8e-3) is two tori of tube radii
+0.0084033 and 0.0084153, so within 0.15% of each other, with a true gap of
+1.0886e-5. It reads `None`, where the row wants every gap past 1.01 of the
+band's outer edge decided. Which refusal the `None` stands for was not read.

@@ -49,3 +49,17 @@ smallest draw. Those shares were not measured for this row.
 `test_utils::vacuity::Exposure` is the shared floor.
 `work/vigil/topo-batteries-count-what-they-read-and-floor-none.md` is the
 same finding on other topo batteries, and names none of these three.
+
+## Read 2026-12-26 (nothing run)
+
+Still unguarded in all three (`cone_fuzz.rs`). Two points for the floors:
+- In `a_given_side_never_contradicts_the_exact_oracle` a probe can be read
+  and still not judged: a side given about the apex that is not `p`'s goes
+  through the mirrored point, and `continue`s before `defect` where another
+  sector is within the band and slack. So `read - unread` overstates what is
+  checked there; a floor on judged probes needs a count the test does not
+  keep (`apex_judged` counts only the apex arm).
+- `a_line_cone_never_contradicts_the_exact_oracle` keeps `family[0..6]` as
+  counts of draws, and `counts` over all families together. A floor by
+  family needs the reads split first, as `Family` does in
+  `the_consumers_paths_never_contradict_the_exact_oracle`.

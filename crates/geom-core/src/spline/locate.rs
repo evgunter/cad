@@ -39,6 +39,11 @@
 //!   [`SpanLocate::enclosure_hull`]) — the derivative channel gets the
 //!   hull of the spans' derivative enclosures, never a min/max
 //!   selection that could drop a branch.
+//! - **`Sym<T>`**: `T`'s, and over a box, for a value that moves, the
+//!   spans its ends overlap ([`Bounds::ends`](crate::Bounds::ends)). They
+//!   hold every member's real; where an expression cancels to exactly a
+//!   knot, a member's rounded value can lie in the span before it, whose
+//!   polynomial meets this one's at the knot.
 //!
 //! The trait is **sealed** (the private supertrait): it exists for the
 //! kernel's own scalars, is not a public extension point, and carries
@@ -300,9 +305,41 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// beyond its value.
     fn plain_constant(self) -> Option<f64>;
 
+    /// **Values that are `exact`, moving as `read` moves**: for a
+    /// construction selected on its value (DL5.3), whose value a simpler
+    /// formula gives and whose tangent that formula does not. A scalar
+    /// with no tangent is `exact`, and `read` is not run. A dual takes
+    /// `exact`'s value and `read`'s tangent. `Sym` over a dual is `read`
+    /// whole, since its node writes what its value is.
+    ///
+    /// Declared, never defaulted: a default of `exact` would drop a
+    /// tangent unseen.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N];
+
+    /// **[`Self::read_exactly`] where only `by` parts the two**: `exact`
+    /// and `read` are one function of everything while `by` holds still,
+    /// and `read` alone follows `by`. A dual takes `read`'s tangent in
+    /// each slot where a member of `by` moves and `exact`'s own in every
+    /// other, so a slot of a K-slot build is the one-slot build's bit for
+    /// bit, and where none moves `read` is not run.
+    ///
+    /// Nothing checks that `by` is whole. What `exact` leaves out and `by`
+    /// does not name has its tangent dropped, silently: name everything
+    /// that the case read as still, whether or not `read` needs it.
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        by: &[Self],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N];
+
     /// **The closed bracket of every value this scalar stands for**, or
     /// `None` for poison: `(v, v)` at a point, the enclosure's ends at
-    /// `Interval`, the value part's at the wrappers. A structure
+    /// `Interval`, the value part's at a dual, and at [`crate::Sym`] what
+    /// [`Bounds::ends`](crate::Bounds::ends) reads there: over a box, a
+    /// moving value's expression with its interval. A structure
     /// refusal carries it as its margin (C6), so a refinement of the
     /// inputs that narrows the bracket can lift the refusal.
     ///
@@ -319,7 +356,8 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// **The ends of this value's bracket, where it certifies**: the read
     /// of [`Bounds::ends`](crate::Bounds::ends) in a body that decides.
     /// `(v, v)` at a point, the enclosure's ends at `Interval`, the value
-    /// part's at the wrappers; `None` at poison and for an enclosure
+    /// part's at a dual, the read door's for a value that moves over a box
+    /// at [`crate::Sym`]; `None` at poison and for an enclosure
     /// whose computation left a domain, whose ends bound only the part of
     /// the value that was defined.
     fn structure_ends(self) -> Option<crate::Ends> {
@@ -342,6 +380,33 @@ pub trait SpanLocate: sealed::Sealed + Real {
         ends.map(crate::param::bracket_mid)
             .filter(|mid| mid.is_finite())
     }
+
+    /// **Whether `other` is this value, on the value channel**: both
+    /// one point ([`SpanLocate::point_value`]), the same
+    /// real. A structure two records share where they hold one value (a
+    /// row both nets of a junction hold) is read here, so it is one
+    /// answer at a value scalar and at every wrapper over it; a derivative
+    /// or a symbol a wrapper carries beside the value takes no part.
+    /// `false` at poison, and for any bracket wider than a point: two
+    /// enclosures with the same ends are not proven to hold one real value
+    /// (each is computed on its own), so equal wide enclosures are never
+    /// read as one.
+    fn same_structure(self, other: Self) -> bool {
+        // `==` on the values: neither is NaN, and `−0` is `0`, the one
+        // real both stand for.
+        self.point_value()
+            .is_some_and(|v| other.point_value() == Some(v))
+    }
+
+    /// **Whether `other` is this value in every channel**: one point on
+    /// the value channel ([`SpanLocate::same_structure`]) and, at a dual,
+    /// one derivative beside it. At `Sym` it is one symbol, which is one real
+    /// whatever its bracket's width. An exact form that
+    /// two values share only while they are equal is read here: where they
+    /// agree at a point and part as a parameter moves, the shared form
+    /// holds the value and not the derivative, so `false` sends its caller
+    /// to the form that holds both.
+    fn same_in_every_channel(self, other: Self) -> bool;
 
     /// **The spans of a carrier whose knots are held in the scalar** and
     /// may be wider than a point (C6): every nonempty span some member's
@@ -483,8 +548,24 @@ impl SpanLocate for f64 {
         (!self.is_nan()).then_some(self)
     }
 
+    fn same_in_every_channel(self, other: Self) -> bool {
+        self.same_structure(other)
+    }
+
     fn plain_constant(self) -> Option<f64> {
         self.point_value()
+    }
+
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        _: &[Self],
+        _: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        exact
     }
 
     fn split_projective<A: super::ProjectiveSplit<Self>>(arm: A) -> A::Out {
@@ -500,6 +581,29 @@ mod tests {
 
     fn kv() -> KnotVector {
         KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0], 2).unwrap()
+    }
+
+    /// **One value only where both brackets are one point**: equal
+    /// points agree, two equal wide enclosures do not (each may hold a
+    /// different real), and a dual's derivative takes no part.
+    #[test]
+    fn same_structure_reads_one_point_and_no_wide_enclosure() {
+        use crate::Interval;
+        assert!(0.25_f64.same_structure(0.25));
+        assert!(!0.25_f64.same_structure(0.5));
+        let point = Interval::from_bounds(0.25, 0.25);
+        assert!(point.same_structure(Interval::from_bounds(0.25, 0.25)));
+        let wide = Interval::from_bounds(0.25, 0.5);
+        assert!(!wide.same_structure(Interval::from_bounds(0.25, 0.5)));
+        assert!(!wide.same_structure(point));
+        assert!(Dual64::new(0.25, 1.0).same_structure(Dual64::new(0.25, -3.0)));
+        assert!(!Dual64::new(0.25, 1.0).same_structure(Dual64::new(0.5, 1.0)));
+        // Every channel: the derivative takes part.
+        assert!(Dual64::new(0.25, 1.0).same_in_every_channel(Dual64::new(0.25, 1.0)));
+        assert!(!Dual64::new(0.25, 1.0).same_in_every_channel(Dual64::new(0.25, -3.0)));
+        assert!(!wide.same_in_every_channel(wide));
+        assert!(!f64::NAN.same_structure(f64::NAN));
+        assert!(Interval::from_bounds(-0.0, 0.0).same_structure(Interval::from_bounds(0.0, 0.0)));
     }
 
     /// `Span`'s fields are private (that is the point), so the

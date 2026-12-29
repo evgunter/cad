@@ -15,7 +15,7 @@ fork-log row 280).
 ## What
 
 A fitted spline × implicit arc's cells
-(`pair_section::spline_implicit::cells`, `Enclosure::first`) are read
+(`pair_section::cells`, `Enclosure::first`) are read
 window by window: each window of the chart tube is cut to the knot
 rectangle and halved to cells a rung wide, the cells the partner's form
 clears dropped. Consecutive windows are a span's hull padded by the

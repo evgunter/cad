@@ -16,7 +16,7 @@
 use std::path::PathBuf;
 
 use pncad::document::{
-    Coord, Doc, DocEdit, DocumentId, Formula, Frame, FreeVar, Label, LoopProgram, Maintenance,
+    Coord, Doc, DocEdit, DocumentId, Formula, FreeVar, Label, LoopEntry, LoopProgram, Maintenance,
     Mate, MateRef, Operand, ProfileProgram, RecipeNodeId, SlotId, StepId, VarId, VarKind, VarName,
 };
 use pncad::prelude::StableName;
@@ -606,7 +606,7 @@ pub enum SessionOp {
         node: RecipeNodeId,
         /// The display frame composed over what is drawn in its
         /// picture.
-        frame: Frame,
+        frame: ProbeFrame,
     },
     /// Land the probe: the last previewed frame becomes its picture's
     /// committed display value. NO history holds it — the plan's undo
@@ -762,8 +762,8 @@ pub enum SessionOp {
     /// display frame of its own, the identity until it is free-moved
     /// (IDENTITY DI5).
     AddProfile {
-        /// The loop programs, in description order.
-        loops: Vec<LoopProgram<Formula>>,
+        /// The loops and blocks, in description order.
+        loops: Vec<LoopEntry<Formula>>,
     },
     /// **Insert one path** — New path's committed edit: a `Node::Path`
     /// whose one chain is `chain`, written in the steps a profile's loops
@@ -872,8 +872,8 @@ pub enum SessionOp {
         /// The committed program the editor's program was loaded
         /// from, as written ([`crate::sketch::written_program`]).
         base: ProfileProgram<Formula>,
-        /// The loop programs the editor holds, in description order.
-        loops: Vec<LoopProgram<Formula>>,
+        /// The loops and blocks the editor holds, in description order.
+        loops: Vec<LoopEntry<Formula>>,
         /// Per loop, per step: the committed step it keeps, or `None`
         /// for a new one (`DocEdit::SetProgram`'s `ids`).
         ids: Vec<Vec<Option<StepId>>>,
@@ -1454,8 +1454,7 @@ pub enum SessionOp {
     /// as at the insert; the door refuses the rest in its own words: a
     /// read of the wrong kind (`EditError::SlotVarKind`), in another
     /// space (`EditError::SpaceMismatch`), or that would cycle
-    /// (`EditError::WouldCycle`). A plane read through a frame's role
-    /// is a frame where the slot door writes it, so it refuses by kind.
+    /// (`EditError::WouldCycle`).
     Repick {
         /// The node whose read is re-picked.
         node: RecipeNodeId,
@@ -1611,6 +1610,55 @@ impl ValueGestureName {
     }
 }
 
+/// **The display frame a probe was written at**: a rigid motion, or
+/// why the numbers written state none. A typed field reads `inf` as a
+/// number, and the operation carries what was written so that the door
+/// answers it ([`crate::display::DisplayFault::FrameNotFinite`]).
+#[derive(Clone, Copy, Debug)]
+pub struct ProbeFrame(
+    Result<pncad::geom_core::RigidMotion<f64>, pncad::geom_core::RigidMotionError>,
+);
+
+impl ProbeFrame {
+    /// The motion written.
+    ///
+    /// # Errors
+    ///
+    /// What the motion's construction refused of the numbers.
+    pub fn motion(
+        self,
+    ) -> Result<pncad::geom_core::RigidMotion<f64>, pncad::geom_core::RigidMotionError> {
+        self.0
+    }
+}
+
+/// Two probes written at one frame are one, bit for bit.
+impl PartialEq for ProbeFrame {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Ok(a), Ok(b)) => a.bit_eq(b),
+            (Err(a), Err(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+impl From<pncad::geom_core::RigidMotion<f64>> for ProbeFrame {
+    fn from(motion: pncad::geom_core::RigidMotion<f64>) -> Self {
+        Self(Ok(motion))
+    }
+}
+
+impl From<Result<pncad::geom_core::RigidMotion<f64>, pncad::geom_core::RigidMotionError>>
+    for ProbeFrame
+{
+    fn from(
+        written: Result<pncad::geom_core::RigidMotion<f64>, pncad::geom_core::RigidMotionError>,
+    ) -> Self {
+        Self(written)
+    }
+}
+
 /// **Which free-move probe an operation names**: the node it was
 /// opened on, which is the whole identity because the panel draws one
 /// probe per node
@@ -1635,10 +1683,10 @@ impl FreeMoveName {
     /// The operation that moves it, carrying the whole composed frame
     /// rather than a delta.
     #[must_use]
-    pub const fn preview(&self, frame: Frame) -> SessionOp {
+    pub fn preview(&self, frame: impl Into<ProbeFrame>) -> SessionOp {
         SessionOp::PreviewFreeMove {
             node: self.node,
-            frame,
+            frame: frame.into(),
         }
     }
 

@@ -95,19 +95,18 @@ enum Held {
 }
 
 impl<V: Decide<Value = V>> SplineWall<V> {
-    /// The wall of `surface`; `None` for any other kind, and for a net
+    /// The wall of `surface`, a spline or a surface held by one (a screw's
+    /// wall, whose face is its net); `None` for any other kind, and for a net
     /// whose weights are constant along neither parameter, which the iso
     /// collapse does not cut
     /// ([`geom_brep::IsoRowError::WeightsNotSeparable`]): a product net
     /// `wu ⊗ wv` with both factors varying is one.
     pub(crate) fn of(surface: &geom::Surface<V>) -> Option<Self> {
-        let geom::Surface::Nurbs(chart) = surface else {
-            return None;
-        };
+        let chart = surface.spline_chart()?;
         let wall = Self {
-            chart: chart.clone(),
+            chart: Arc::new(chart.clone()),
             swapped: Arc::new(chart.transposed()),
-            shadow: Arc::new(geom_core::scalar_map::Reads::point_values(&**chart)),
+            shadow: Arc::new(geom_core::scalar_map::Reads::point_values(chart)),
         };
         let (u, v) = (
             chart.knot_values_u().domain().0,
@@ -349,8 +348,8 @@ impl<V: Decide<Value = V>> IsoPiece<V> {
     /// radius of curvature there.
     ///
     /// The lean is the cosine between the piece's direction where it
-    /// stops and the closing chord's left normal, and it says which side
-    /// of the chord the path arrives from. Moving the stop by a length
+    /// stops and the left normal of the curve it arrives on, and it says
+    /// which side of that curve the path arrives from. Moving the stop by a length
     /// `δ` along the piece turns that direction by `δ·κ`, so a cosine is
     /// decided against a displacement only at an arm of `1/κ` or less;
     /// and the piece runs on the side its stop's direction names only

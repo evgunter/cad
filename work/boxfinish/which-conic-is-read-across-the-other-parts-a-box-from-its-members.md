@@ -2,7 +2,8 @@
 id: which-conic-is-read-across-the-other-parts-a-box-from-its-members
 kind: issue
 title: Which of two conics is read across the other is picked off the record, so a box parts from its members with nothing open
-status: open
+status: closed
+closed: 2026-12-28
 opened: 2026-12-25
 priority: P1
 cost: M
@@ -59,3 +60,22 @@ flare arc's (swing 0.5, its tube radius). Over the box it is `−sin θ`, the ri
 `curve_pair::pose::transverse`, under `conic_conic`. The arc's plane holds the rod's axis and the rim's is square to
 it, so the two cross alike, which is the tie above; the pick itself was not printed. No verdict before
 it parts.
+
+## Read 2026-12-26 (nothing run)
+
+Can a member that is not read `EdgePairPose::PlaneApart` go on to a reading that refuses? By
+reading, yes. In `conic_conic` (`crates/geom-brep/src/curve_pair/pose.rs`) it goes on to `cleared`,
+then to both `EdgePairPose::Swing` readings. Where neither swing reads zero, one in the gap is
+returned as the refusal, and past those `transverse` has refusals of its own.
+So by the code's shape alone the open `PlaneApart` cannot be let go: whoever takes it off the
+record has to show that the swings decide over the same box. Whether a drawn pair does refuse
+there was not looked for.
+
+## Closed (2026-12-28)
+
+The rod with the half ball certifies in one leaf, none refused, in each of three frames at ±1e-8, 1e-6 and 1e-3: the
+world's, one turned 0.3 about x and then 0.4 about z, and one turned 1.1 and 0.7. `editor-core`'s
+`a_half_ball_on_a_turned_rod_certifies_in_one_leaf` holds it, turned 0.4 about z.
+
+The upright one does show the pick, against what is said above: at a member rounding parts the two by 5.6e-16 and one
+is named, over the box the difference straddles zero and the first is read, and no record says so.

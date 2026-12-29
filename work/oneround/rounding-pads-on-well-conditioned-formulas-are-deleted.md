@@ -64,9 +64,12 @@ Struck from the sixty: the ten sites of
 ~~`RuledCylinders`' discriminant and slope~~, ~~`cones::against_sphere`~~,
 ~~`cone_torus::apex_on_torus`~~, ~~`circle_torus::meridian`~~,
 ~~`seg::segment_clear_of_circle`~~, ~~`solid_contain`'s torus root
-slack~~ and ~~`reach_margin`'s incidence pad~~), which keep main's
-charge; ~~`implicit::circle_sphere_harmonic`'s chain~~, ~~`window`'s
-`along_b` terms~~ and ~~`carrier_speed::DEFECT_ROUNDING`~~, which are
+slack~~ and ~~`reach_margin`'s incidence pad~~), which kept main's
+charge then. That row has since closed: all but the two in `solid_contain`
+lost it, and those two are
+`solid-contains-torus-roots-and-reach-incidence-divide-by-what-may-vanish`.
+Also struck: ~~`implicit::circle_sphere_harmonic`'s chain~~, ~~`window`'s
+`along_b` terms~~ (its skew term went with that row) and ~~`carrier_speed::DEFECT_ROUNDING`~~, which are
 not pads; ~~`reach_margin`'s `terms` charge~~ (germ's far-centre
 residual); and the census's `b` sites and `gap`'s far-centre group
 (`site-rounding-charges-owed-a-re-posing`, "Corrections to the census").

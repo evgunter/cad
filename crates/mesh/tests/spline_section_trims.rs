@@ -114,7 +114,7 @@ fn a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis() {
 
 /// A rod of radius 0.1 along `z` through the ball of radius 0.3, its
 /// wall `gap` short of the ball's pole (negative: the pole inside it).
-fn rod_by_the_pole(gap: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
+pub(crate) fn rod_by_the_pole(gap: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
     (
         finished("the ball", ball(0.3), tol()),
         posed(

@@ -2,10 +2,13 @@
 id: a-tangent-circle-listed-whatever-the-region-reads-r-tan-past-it
 kind: issue
 title: A tangent circle an arm lists whatever the region reads R-tan where the region does not reach it
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
+branch: sectcone/tangent-circle-clear
+pr: 10843
+closed: 2026-12-27
 ---
 
 

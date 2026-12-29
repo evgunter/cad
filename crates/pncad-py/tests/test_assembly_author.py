@@ -112,7 +112,6 @@ from pncad import (
     RoleRead,
     SegTag,
     CheckId,
-    VarDecl,
     VarName,
     Workspace,
     content_pin,
@@ -297,16 +296,12 @@ class TestBenchLayout(BenchWorkspace):
         """
         doc = Doc("pncad-mate-onto-pattern")
         post_i = self.pinned(doc, self.post_ref)
-        doc.apply(DocEdit.declare_var(VarName("k"), VarDecl.index(PATTERN_COUNT)))
-        family = doc.insert(
-            Node.linear_pattern(
-                VarName("k"),
-                post_i,
-                doc.world,
-                [("y", Formula.length_in(SHELF_LENGTH, m))],
-            )
+        family = doc.linear_pattern(
+            PATTERN_COUNT,
+            post_i,
+            doc.world,
+            [("y", Formula.length_in(SHELF_LENGTH, m))],
         )
-        doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(family)]))
         first = doc.place(family[0], doc.world, Placed.identity())
         shelf_i = doc.insert(Node.instantiate_part(self.shelf_ref, doc.world))
         ev = evaluate(doc, resolver=self.ws)

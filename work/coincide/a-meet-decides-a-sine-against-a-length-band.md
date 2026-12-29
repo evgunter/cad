@@ -37,3 +37,16 @@ ten times the tolerance off the first plane. The closed form divides by the
 square of the sine, so its rounding grows as the planes near parallel. The
 formula is main's, unchanged by that PR. Whoever chooses the lever here has
 this row too: where the cut is admitted, its foot is to lie on both planes.
+
+## Read 2026-12-26 (nothing run)
+
+Still so for both: `meeting_line` takes the length of `na x nb`, and
+`crossing` the length of `n * (d . n)`, each against the plain linear band
+(`eval/wire/pose.rs`).
+
+One case is not hurt by the rounding: where `meeting_line`'s `claimed` answers
+a line both planes hold by construction, the foot is that line's point nearest
+the origin, with no division by the angle. Its docs say the direction is still
+the solve's, so the bare-sine decision applies there too. `crossing` has no
+such arm, and divides by `climb` once, where the row's "square of the sine" is
+the two-plane form.
