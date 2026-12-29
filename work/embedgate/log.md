@@ -3757,3 +3757,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 13:36Z **PR 12116 is read, accepted and merges on its hosted run.** LOFTMATCH asks whether it reads lofts that end at a point (PR 12194, Ev's wish), which the embedding question on main refuses. The self-touch lane builds a table of those bodies after PR 12160's push: the gate must not land refusing them.
 
 2026-12-29 13:39Z **PR 12179's fixes are read and accepted**; it merges on its hosted run. The arc's distance mend that follows it embeds the drum cut at 1e-5 rad at rest (3,166 splits); turned it still refuses at 3e-5, being traced.
+
+2026-12-29 13:43Z **The near-axis cone cut's 26,000 splits are the walk's choice of axis round the apex**, 8,407 on today's main, doubling each time the cut halves its distance to the axis. Ruled: a P2 row of its own. The unit itself changes no verdict and no split on 1,579 bodies of 80 cone tests; its draft stands on PR 12193's head and is reviewed after that merges. The six step-import cone cuts are embedded on main at three ε.
