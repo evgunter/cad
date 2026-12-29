@@ -604,6 +604,13 @@ fn a_box_of_poses_records_what_its_members_do() {
             let range = Interval::from_bounds(-half, half);
             recorded(moved, Sym::param_over(by, range, -half, half))
         });
+        for (k, (why, over)) in OPS.iter().zip(&over) {
+            eprintln!(
+                "DBG {moved:?} {k:?} {why:?}: {:#?} last {:?}",
+                over.escalations,
+                over.verdicts.last()
+            );
+        }
         let mut closed = 0;
         for at in [-half, 0.0, half] {
             for ((k, over), member) in OPS.iter().zip(&over).zip(recorded(moved, at)) {

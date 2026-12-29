@@ -228,7 +228,7 @@ pub(super) fn vouch_edge_face_points<T: geom_brep::ScalarLanes>(
 
 /// Leaves to the touch analysis each recorded pair of edges that meets at a
 /// point ([`Declared::vouch`]), for the gate, whose confirmation runs no
-/// pass 5 to vouch for them ([`ee_crossing_lane`]).
+/// pass 5 to vouch for them ([`super::ee_crossing_lane`]).
 pub(super) fn vouch_recorded_crossings<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,

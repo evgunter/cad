@@ -15082,6 +15082,32 @@ fn read_touch<T: geom_brep::ScalarLanes>(
     }
     let (verdict, at) = site.verdict_at(body, geo, ties, band);
     let got = verdict.unrest(at);
+    if true {
+        eprintln!("DBG site {site:?} -> {verdict:?} at {at:?}");
+        for faces in [Faces::Pieces, Faces::Sectors] {
+            eprintln!("  {faces:?} links:");
+            if let Ok((a, b)) = site.links(body, geo, ties, faces, band) {
+                if let (Ok(a), Ok(b)) = (&a, &b) {
+                    eprintln!("   meet {:?}", rest::meet(a, b, band));
+                } else {
+                    eprintln!("   {:?} / {:?}", a.as_ref().err(), b.as_ref().err());
+                }
+            }
+        }
+        if let TouchSite::EdgeInFace(e, f) = site
+            && let Ok(cells) = site.cells_in_face(body, geo, band)
+        {
+            for c in &cells {
+                for faces in [Faces::Pieces, Faces::Sectors] {
+                    eprintln!(
+                        "  cell {:?} {faces:?}: {:?}",
+                        c.mid,
+                        touch_reading_over(body, geo, e, f, (c.mid, faces), band)
+                    );
+                }
+            }
+        }
+    }
     read.borrow_mut().insert(unit, got);
     got
 }
