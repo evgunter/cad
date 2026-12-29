@@ -69,7 +69,10 @@ geom_core::decisions! {
         LoopHeight,
         /// A loop crosses the meridian, asked of both sides together.
         LoopCrosses,
-        /// An edge of the face stands off the cut's half-meridian.
+        /// Which side an end of an edge's region is on.
+        EdgeEnd,
+        /// An edge of the face stands clear of the cut, asked of every side
+        /// together.
         EdgeClear,
     }
 }
@@ -87,6 +90,7 @@ impl crate::boolean::refusal_routes::OneQuestion for InteriorCutRead {
             | Self::LoopSide
             | Self::LoopHeight
             | Self::LoopCrosses
+            | Self::EdgeEnd
             | Self::EdgeClear => BooleanDecision::Sphere(SphereQuestion::CutIn),
         }
     }
@@ -731,14 +735,19 @@ pub(super) fn height_against_tube<T: Decide>(
 /// region it can occupy (`cover`, [`crate::cover::edge_cover_linked`]): the
 /// half-meridian lies in the plane through `center` normal to `k`, on the
 /// side `h` of it points to, so an edge wholly on one side of that plane, or
-/// wholly on the far side of the axis, does not meet it. A region read in band
-/// of all three is not clear, and the edge may meet the meridian. Whichever
-/// reading answers, the answer is one.
+/// wholly on the far side of the axis, does not meet it.
+///
+/// It is one question ([`InteriorCutRead::EdgeClear`]): which of the three
+/// readings shows it is on no record, and nothing goes on from it.
+///
+/// # Errors
+///
+/// The first reading left in band, where none shows it.
 pub(super) fn clear_of_meridian<T: Decide>(
     cover: &geom::cover::Cover<T>,
     (center, h, k): (Point3<T>, Vec3<T>, Vec3<T>),
     band: Band,
-) -> bool {
+) -> Result<bool, Undecided> {
     use geom_core::ladder::{Answering, Rung, climb};
     let (low, high) = cover.range_along(center, k);
     let (_, toward) = cover.range_along(center, h);
@@ -747,15 +756,17 @@ pub(super) fn clear_of_meridian<T: Decide>(
         (high, Sign::Negative),
         (toward, Sign::Negative),
     ];
-    // any-climb: pin — a_region_in_band_of_the_plane_is_clear_by_the_half
-    let clear = climb(Answering::Any, readings, |(end, side)| {
-        match decide(InteriorCutRead::EdgeClear, Margin::of(end), band) {
+    let end = |end: T| decide(InteriorCutRead::EdgeEnd, Margin::of(end), band);
+    asked_bare(InteriorCutRead::EdgeClear, || {
+        // any-climb: pin — a_region_in_band_of_the_plane_is_clear_by_the_half
+        climb(Answering::Any, readings, |(at, side)| match end(at) {
             Ok(read) if read == side => Rung::Answers(()),
             Ok(_) => Rung::Passes,
             Err(diag) => Rung::InBand(diag),
-        }
-    });
-    matches!(clear.into_reading(), Ok(Some(())))
+        })
+        .into_reading()
+        .map(|clear| clear.is_some())
+    })
 }
 
 /// **Whether some piece of a tube lies wholly on `side`**, its extent read
@@ -797,7 +808,7 @@ mod clear_edge_rows {
         let at = |[x, y, z]: [f64; 3]| Point3::new(x, y, z);
         let cover = geom::cover::Cover::segment(at(a), at(b)).unwrap();
         let frame = (Point3::origin(), Vec3::unit_x(), Vec3::unit_z());
-        clear_of_meridian(&cover, frame, Band::linear(Tol::witness()).unwrap())
+        clear_of_meridian(&cover, frame, Band::linear(Tol::witness()).unwrap()) == Ok(true)
     }
 
     /// **An edge is clear of a cut's half-meridian on one side of its plane, or

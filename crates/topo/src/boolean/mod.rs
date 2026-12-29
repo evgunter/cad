@@ -481,6 +481,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "whether a section loop crosses a sphere's meridian",
     ),
     (
+        ops::interior_cuts::InteriorCutRead::EdgeClear.erased(),
+        "whether an edge of a sphere's face stands clear of a meridian",
+    ),
+    (
         face_reading::FaceReadingRead::WindowHeld.erased(),
         "whether a face holds a point where an edge may meet its surface",
     ),

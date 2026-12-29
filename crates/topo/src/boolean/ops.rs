@@ -9627,9 +9627,11 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 let carrier = curve.carrier();
                 let &geom::Curve3::Circle(conic_k) = carrier else {
                     // Where the edge meets the meridian is read for a circle
-                    // alone. One clear of it is no hit, whatever its carrier.
+                    // alone. One clear of it is no hit, whatever its carrier, and
+                    // one not read clear, in band included, may be one.
                     let clear = crate::cover::edge_cover_linked(body, ed).is_ok_and(|cover| {
                         interior_cuts::clear_of_meridian(&cover, (cut.center, h, k), band)
+                            == Ok(true)
                     });
                     if clear {
                         continue;
