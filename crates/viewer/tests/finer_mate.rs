@@ -994,6 +994,7 @@ fn random_pairs_removals_and_undos_agree_with_a_fresh_solve() {
             let what = format!("round {round} step {step} ({})", test_utils::fuzz::replay());
             let before = scene.bundle();
             let mut next = pairs.clone();
+            let mut asks_the_bodies = false;
             match rng.below(6) {
                 0 if !pairs.is_empty() => {
                     let row = rng.below(pairs.len());
@@ -1033,7 +1034,9 @@ fn random_pairs_removals_and_undos_agree_with_a_fresh_solve() {
                         picks.reverse();
                     }
                     scene.give(&mut tool, picks);
-                    next.push((pair, scene.opens_opposed(pair, &pairs), 0.0));
+                    let opposed = scene.fixed_opposed(pair, &pairs);
+                    asks_the_bodies = opposed.is_none();
+                    next.push((pair, opposed.unwrap_or_default(), 0.0));
                 }
             }
             if !scene.offered(&mut tool) {
@@ -1044,6 +1047,11 @@ fn random_pairs_removals_and_undos_agree_with_a_fresh_solve() {
             past.push((before, pairs));
             pairs = next;
             assert_eq!(tool.rows().len(), pairs.len(), "{what}");
+            if asks_the_bodies {
+                let opened = scene.gap(pairs[1].0).1 < 0.0;
+                pairs[1].1 = opened;
+                scene.opens_clear(&tool, &pairs, &what);
+            }
             let mut turned = Vec::new();
             for (at, &(pair, opposed, by)) in pairs.iter().enumerate() {
                 let (off, facing) = scene.gap(pair);
@@ -1112,38 +1120,62 @@ fn random_pairs_removals_and_undos_agree_with_a_fresh_solve() {
 
 impl Scene {
     /// **Whether two faces picked beside `pairs`, which the copy holds, are to
-    /// open opposed**: a first pair is; a later one stands as it does where
-    /// the pairs before it leave no turn or it looks along the one they
-    /// leave; and beside one pair, two that look the same way are level
-    /// unless the two faces reach over one height above that pair's.
-    fn opens_opposed(&self, (on, to): Faces, pairs: &[(Faces, bool, f64)]) -> bool {
+    /// open opposed, where no body has a say**: a first pair is; one that
+    /// already looks at the other is; and one whose direction the pairs
+    /// before it fix stands as it does. `None` beside one pair, of two that
+    /// do not look at each other.
+    fn fixed_opposed(&self, (on, to): Faces, pairs: &[(Faces, bool, f64)]) -> Option<bool> {
         let facing = self.gap((on, to)).1;
-        let [(first, ..)] = pairs else {
-            return pairs.is_empty() || facing < 0.0;
+        let [((_, up), ..)] = pairs else {
+            return Some(pairs.is_empty() || facing < 0.0);
         };
-        let up = Vec3::from_array(first.1);
-        if up.dot(Vec3::from_array(to)).abs() > 0.5 {
-            return facing < 1e-6;
+        let along = Vec3::from_array(*up).dot(Vec3::from_array(to)).abs() > 0.5;
+        (along || facing < -1e-6).then_some(facing < 0.0)
+    }
+
+    /// The two blocks' reach along x, y and z that both take in; none along
+    /// one that they part along. The block stands square to the plate.
+    fn shared(&self) -> [f64; 3] {
+        let half = HALF[RIGHT];
+        let ends = [[-half, -half, 0.0], [half, half, MATING_HEIGHT[RIGHT]]];
+        let [a, b] = ends.map(|end| self.at(end));
+        let plate = [HALF[LEFT], HALF[LEFT], TOP];
+        [0, 1, 2].map(|k| {
+            let low = if k == 2 { 0.0 } else { -plate[k] };
+            (a[k].max(b[k]).min(plate[k]) - a[k].min(b[k]).max(low)).max(0.0)
+        })
+    }
+
+    /// **The second pair, just opened, stands clear, and was turned over for
+    /// a reason**: opened level, the blocks share no room; opposed, they do
+    /// once it is pressed level, were the copy slid along the line that the
+    /// two pairs leave it.
+    fn opens_clear(&mut self, tool: &PlacementEditor, pairs: &[(Faces, bool, f64)], what: &str) {
+        let [((_, first), _, by), ((_, second), opposed, _)] = pairs else {
+            panic!("{what}: two pairs")
+        };
+        let room = |shared: [f64; 3]| shared.iter().all(|&by| by > 1e-6);
+        if !opposed {
+            // A foot sunk by its own offset is in the plate already.
+            assert!(
+                *by < 0.0 || !room(self.shared()),
+                "{what}: one in the other"
+            );
+            return;
         }
-        let at = self.stands();
-        let reach = |body: usize, dir: Dir, stands: &dyn Fn(Point3<f64>) -> Point3<f64>| {
-            let ends = [-1.0, 1.0]
-                .map(|end: f64| [0, 1, 2].map(|k| if dir[k] == 0.0 { end } else { dir[k] }));
-            // The face's corners, its two others among them.
-            let corners = (0..8).map(|bits: u32| {
-                let p = [0, 1, 2].map(|k| ends[(bits >> k & 1) as usize][k]);
-                let z = if p[2] > 0.0 { MATING_HEIGHT[body] } else { 0.0 };
-                let (x, y) = (HALF[body] * p[0], HALF[body] * p[1]);
-                (stands(Point3::new(MATING_AT[body] + x, y, z)) - Point3::origin()).dot(up)
-            });
-            corners.fold([f64::MAX, f64::MIN], |[low, high], at| {
-                [low.min(at), high.max(at)]
-            })
-        };
-        let own = reach(RIGHT, on, &|p| at.transform_point(p));
-        let met = reach(LEFT, to, &|p| p);
-        let over = own[1].min(met[1]) - own[0].max(met[0]);
-        facing < 1e-6 || over > 1e-6
+        let doc = self.session.committed_doc().clone();
+        let again = DocSession::inline(doc, self.session.tol());
+        let kept = core::mem::replace(&mut self.session, again);
+        self.session.pump();
+        let mut level = tool.clone();
+        level.set_sense(1, false);
+        self.lands(&mut level);
+        let mut shared = self.shared();
+        for k in (0..3).filter(|&k| first[k] == 0.0 && second[k] == 0.0) {
+            shared[k] = f64::MAX;
+        }
+        assert!(room(shared), "{what}: level is clear, {shared:?}");
+        self.session = kept;
     }
 }
 
@@ -1216,29 +1248,36 @@ fn flats_beside_a_pivot_say_that_the_turn_is_a_number() {
     ));
 }
 
-/// An L: a base, and a wall standing at its `-x` end, whose inner faces look
-/// along `+y` and `+x`; and the block.
-fn ell() -> Scene {
-    let section = |[x, y]: [f64; 2]| {
-        let half = HALF[LEFT];
+/// A profile through `corners`, off the body's own axis.
+fn section(corners: &'static [[f64; 2]]) -> impl Fn([f64; 2]) -> pncad::document::AuthoredNode {
+    move |[x, y]| {
+        let corners = corners.iter().map(|&[a, b]| (x + a, y + b));
+        let outline = pncad::document::LoopProgram::polygon(corners.collect::<Vec<_>>());
         pncad::document::Node::Profile(ProfileProgram {
-            loops: vec![
-                pncad::document::LoopProgram::polygon([
-                    (x - half, y - half),
-                    (x + half, y - half),
-                    (x + half, y - half + WALL),
-                    (x - half + WALL, y - half + WALL),
-                    (x - half + WALL, y + half),
-                    (x - half, y + half),
-                ])
-                .expect("finite corners")
-                .into(),
-            ],
+            loops: vec![outline.expect("finite corners").into()],
             ids: Vec::new(),
             on: None,
         })
-    };
-    Scene::of([&section, &|at| block_section(at, 2.0 * HALF[RIGHT])])
+    }
+}
+
+/// The body `drawn`, with the block.
+fn beside_the_block(drawn: &dyn Fn([f64; 2]) -> pncad::document::AuthoredNode) -> Scene {
+    Scene::of([drawn, &|at| block_section(at, 2.0 * HALF[RIGHT])])
+}
+
+/// An L: a base, and a wall standing at its `-x` end, whose inner faces look
+/// along `+y` and `+x`; and the block.
+fn ell() -> Scene {
+    const HALF_L: f64 = HALF[LEFT];
+    beside_the_block(&section(&[
+        [-HALF_L, -HALF_L],
+        [HALF_L, -HALF_L],
+        [HALF_L, WALL - HALF_L],
+        [WALL - HALF_L, WALL - HALF_L],
+        [WALL - HALF_L, HALF_L],
+        [-HALF_L, HALF_L],
+    ]))
 }
 
 const WALL: f64 = 0.01;
@@ -1246,8 +1285,13 @@ const WALL: f64 = 0.01;
 impl Scene {
     /// The L's inner face looking along `dir`.
     fn inner(&self, dir: Dir) -> MatePick {
-        let at = Vec3::from_array(dir).dot(Vec3::new(MATING_AT[LEFT], 0.0, 0.0));
-        let at = at - HALF[LEFT] + WALL;
+        self.face_at(dir, WALL - HALF[LEFT])
+    }
+
+    /// The left body's face looking along `dir`, `off` that way from its
+    /// axis at its foot.
+    fn face_at(&self, dir: Dir, off: f64) -> MatePick {
+        let at = Vec3::from_array(dir).dot(Vec3::new(MATING_AT[LEFT], 0.0, 0.0)) + off;
         let (_, ev) = self.session.landed_pair().expect("landed");
         let node = self.bodies[LEFT];
         let name = pncad::select::all_faces(ev, node)
@@ -1261,7 +1305,7 @@ impl Scene {
                 };
                 (normal.get() - Vec3::from_array(dir)).norm() < 1e-9 && (offset - at).abs() < 1e-9
             })
-            .expect("an inner face");
+            .expect("a face there");
         viewer::session::FaceSelection {
             name,
             node: self.copies[LEFT],
@@ -1310,8 +1354,9 @@ fn a_second_pair_of_faces_opens_with_neither_body_in_the_other() {
         (RIGHT_LEVEL, 1.0),
         ((BACK_X, BACK_X), 1.0),
         ((REAR, FRONT), -1.0),
-        // Square to each other: as two faces alone open.
-        ((FRONT, X), -1.0),
+        // Square to each other.
+        ((FRONT, X), 1.0),
+        ((X, REAR), 1.0),
     ] {
         let mut scene = Scene::blocks();
         let tool = scene.mated(&[REST, pair]);
@@ -1319,6 +1364,179 @@ fn a_second_pair_of_faces_opens_with_neither_body_in_the_other() {
         assert!(scene.holds(pair, facing), "{pair:?}: {:?}", scene.gap(pair));
         assert_eq!(tool.rows()[1].flip(), facing < 0.0, "{pair:?}: its row");
     }
+}
+
+/// **A foot sunk or lifted by an offset is no reason to turn a side over**:
+/// it opens level all the same, and the copy stays as far off the plate.
+#[test]
+fn a_side_opens_level_however_the_foot_stands_off() {
+    for by in [0.002, -1e-7, -0.002] {
+        let mut scene = Scene::blocks();
+        let mut tool = scene.mated(&[REST]);
+        tool.set_offset(0, Some(len(by)));
+        scene.lands(&mut tool);
+        let sides = scene.faces(RIGHT_LEVEL);
+        scene.pick_pair(&mut tool, sides);
+        assert!(scene.holds(RIGHT_LEVEL, 1.0), "stood off by {by}");
+        let (off, facing) = scene.gap(REST);
+        assert!(
+            (off - by).abs() < 1e-9 && facing < 0.0,
+            "stood off by {by}: {off}"
+        );
+    }
+}
+
+/// A floor from `x = -0.05` to `0.05`, its top at `y = -0.01`, and what
+/// stands on it between `x = -0.04` and `x = 0`: a post with square corners,
+/// or a half round, whose arc's ends are both on the floor.
+fn floor_with_a_post(round: bool) -> Scene {
+    use pncad::document::{ProgramArcData, ProgramStep, ProgramTarget};
+    beside_the_block(&move |[x, y]| {
+        let at = |a: f64, b: f64| [len(x + a), len(y + b)];
+        let line = |a, b| ProgramStep::LineTo(ProgramTarget::Point(at(a, b)));
+        let mut steps = vec![
+            ProgramStep::Start(at(-0.05, -0.02)),
+            line(0.05, -0.02),
+            line(0.05, FLOOR),
+            line(0.0, FLOOR),
+        ];
+        if round {
+            steps.push(ProgramStep::ArcTo(ProgramArcData::Center {
+                c: at(-0.02, FLOOR),
+                winding: pncad::prelude::ArcSweep::Ccw,
+                target: ProgramTarget::Point(at(-0.04, FLOOR)),
+            }));
+        } else {
+            steps.extend([line(0.0, 0.01), line(-0.04, 0.01), line(-0.04, FLOOR)]);
+        }
+        steps.push(line(-0.05, FLOOR));
+        steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+        pncad::document::Node::Profile(ProfileProgram {
+            loops: vec![pncad::document::LoopProgram::Chain(steps).into()],
+            ids: Vec::new(),
+            on: None,
+        })
+    })
+}
+
+const FLOOR: f64 = -0.01;
+
+/// **Two ends that look the same way are level where the block stands clear
+/// of what is beside it on the floor, and opposed where it stands into it**,
+/// a post with a round outline read by its outline. A block drawn off the
+/// end of the floor is read as if it stood on its middle.
+#[test]
+fn an_end_opens_level_beside_a_post_and_opposed_into_it() {
+    // Where the block's middle is, from the floor's.
+    for (x, level) in [(0.025, true), (-0.01, false), (0.3, true)] {
+        for round in [false, true] {
+            let what = format!("at {x}, round {round}");
+            let mut scene = floor_with_a_post(round);
+            let mut tool = scene.editor();
+            let foot = vec![scene.face(RIGHT, FRONT), scene.face_at(REAR, FLOOR)];
+            scene.pick_pair(&mut tool, foot);
+            let along = Coord::slide(pncad::document::TargetAxis::X);
+            assert!(scene.values(&tool).iter().any(|(coord, _)| *coord == along));
+            tool.type_value(along, len(MATING_AT[LEFT] + x - MATING_AT[RIGHT]));
+            scene.lands(&mut tool);
+            let middle = scene.at([0.0, 0.0, 0.0])[0] - MATING_AT[LEFT];
+            assert!((middle - x).abs() < 1e-9, "{what}: premise, at {middle}");
+            let ends = scene.faces((UP, UP));
+            scene.pick_pair(&mut tool, ends);
+            let facing = (scene.stands().linear * Vec3::from_array(UP)).z;
+            assert_eq!(facing > 0.0, level, "{what}: its end looks {facing}");
+            assert_eq!(tool.rows()[1].flip(), !level, "{what}: its row");
+        }
+    }
+    // Drawn off the end of an L's base, beside whose whole length its wall
+    // stands: the wall it is brought to is still beside it there.
+    let mut scene = ell();
+    let mut tool = scene.editor();
+    let foot = vec![scene.face(RIGHT, FRONT), scene.inner(REAR)];
+    scene.pick_pair(&mut tool, foot);
+    let along = Coord::slide(pncad::document::TargetAxis::Z);
+    assert!(scene.values(&tool).iter().any(|(coord, _)| *coord == along));
+    tool.type_value(along, len(0.3));
+    scene.lands(&mut tool);
+    let wall = vec![scene.face(RIGHT, X), scene.inner(X)];
+    scene.pick_pair(&mut tool, wall);
+    let middle = scene.at([0.0; 3])[0] - (MATING_AT[LEFT] - HALF[LEFT] + WALL);
+    assert!(
+        (middle - HALF[RIGHT]).abs() < 1e-9,
+        "against the wall: {middle}"
+    );
+}
+
+/// **An upright edge and a side beside it make one mate, whichever is picked
+/// first**, though the sides look the same way and the copy may have to turn:
+/// the two edges come together, and the two sides.
+#[test]
+fn an_upright_edge_and_a_side_beside_it_join_in_either_order() {
+    for sides in [FRONT_LEVEL, (BACK_X, BACK_X), (FRONT, BACK_X)] {
+        for edge_first in [true, false] {
+            let what = format!("{sides:?}, the edge first {edge_first}");
+            let mut scene = Scene::blocks();
+            let mut tool = scene.editor();
+            let mut pairs = [scene.upright(), scene.faces(sides)];
+            if !edge_first {
+                pairs.reverse();
+            }
+            for pair in pairs {
+                scene.pick_pair(&mut tool, pair);
+            }
+            assert_eq!(scene.counts(), (1, 1), "{what}");
+            assert!(scene.gap(sides).0.abs() < 1e-9, "{what}: the sides");
+            let [x, y, _] = scene.at([-HALF[RIGHT], -HALF[RIGHT], 0.0]);
+            let corner = (MATING_AT[LEFT] - HALF[LEFT], -HALF[LEFT]);
+            assert!(
+                (x - corner.0).abs() < 1e-9 && (y - corner.1).abs() < 1e-9,
+                "{what}: the edges, {x} {y}"
+            );
+            reopens_alike(&scene, &tool);
+        }
+    }
+}
+
+/// **Two that no one mate says are refused in the panel's words**, whatever
+/// their kinds: a corner on a corner beside a rest.
+#[test]
+fn a_corner_beside_a_rest_is_refused_in_the_panels_words() {
+    let mut scene = Scene::blocks();
+    let mut tool = scene.mated(&[REST]);
+    let corners = vec![scene.corner(RIGHT, 0.0), scene.corner(LEFT, TOP)];
+    let (why, said) = refused(&mut scene, &mut tool, corners);
+    assert_eq!(why, Why::NoOneMate);
+    assert!(
+        said.contains("mates 1 and 2") && said.contains("Remove one") && said.contains("pick"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("node") && !said.contains("constraint"),
+        "{said}"
+    );
+}
+
+/// **A removal that a pair holds up says which**, a pair that has a pick its
+/// kind cannot read being why the draft waits.
+#[test]
+fn a_removal_held_by_a_pair_that_cannot_be_read_says_so() {
+    let mut scene = Scene::blocks();
+    let mut tool = scene.mated(&[REST, RIGHT_LEVEL]);
+    let half = vec![scene.front_edge(RIGHT, 0.0), scene.face(LEFT, FRONT)];
+    scene.give(&mut tool, half);
+    assert!(!scene.offered(&mut tool), "premise: it is held");
+    let held_by = |scene: &Scene, tool: &PlacementEditor| {
+        let (doc, ev) = scene.session.landed_pair().expect("landed");
+        match tool.proposal(doc, ev, scene.session.tol()) {
+            Err(viewer::placement::PlacementError::KindDoesNotRead { row, .. }) => row,
+            other => panic!("the axis reads no flat face: {other:?}"),
+        }
+    };
+    assert_eq!(tool.removal_waits(held_by(&scene, &tool)), None);
+    tool.strike(1, true);
+    assert!(!scene.offered(&mut tool), "premise: so is the removal");
+    let said = tool.removal_waits(held_by(&scene, &tool)).expect("said");
+    assert!(said.contains("nothing is removed until mate 2"), "{said}");
 }
 
 /// **The first pair of two faces opens opposed whatever it is**, so sides
@@ -1570,6 +1788,77 @@ fn a_flag_row_beside_a_rest_keeps_each_rows_key() {
         .map(viewer::placement::MateRow::key)
         .collect();
     assert_eq!(again, back);
+}
+
+impl Scene {
+    /// `op` done, and `tool` brought after it as the app does.
+    fn walks(&mut self, tool: &mut PlacementEditor, op: SessionOp) {
+        let done = self.session.perform(op);
+        assert!(done.refusal.is_none(), "{:?}", done.refusal);
+        self.session.pump();
+        let landed = self.session.landed_pair().expect("landed");
+        let _ = tool.reconcile(self.session.committed_doc(), landed);
+    }
+}
+
+/// **A row is the row it was however often a removal is undone and done
+/// again**: each keeps its key, and what the editor holds of it, the offset
+/// of its own among them, is that row's.
+#[test]
+fn undo_and_redo_leave_each_row_its_key() {
+    for goes in 0..3 {
+        let mut scene = Scene::blocks();
+        let mut tool = scene.mated(&[REST, RIGHT_LEVEL, FRONT_LEVEL]);
+        for (row, by) in [(0, 0.001), (1, 0.002), (2, 0.003)] {
+            tool.set_offset(row, Some(len(by)));
+            scene.lands(&mut tool);
+        }
+        let rows = |tool: &PlacementEditor| -> Vec<_> {
+            (tool.rows().iter())
+                .map(|row| (row.key(), row.offset().and_then(Formula::literal_value)))
+                .collect()
+        };
+        // Opened afresh, its keys are the first ones.
+        let mut tool = scene.editor();
+        let mut stay = rows(&tool);
+        stay.remove(goes);
+        tool.strike(goes, true);
+        scene.lands(&mut tool);
+        assert_eq!(rows(&tool), stay, "{goes} removed");
+        for turn in 0..2 {
+            for op in [SessionOp::Undo, SessionOp::Redo] {
+                let what = format!("{goes} removed, turn {turn}, {op:?}");
+                scene.walks(&mut tool, op);
+                let now = rows(&tool);
+                let kept = now.iter().filter(|row| stay.contains(row)).copied();
+                assert_eq!(kept.collect::<Vec<_>>(), stay, "{what}: {now:?}");
+                assert!(!tool.holds_changes(), "{what}: nothing waits");
+                assert!(!scene.offered(&mut tool), "{what}: nor lands");
+            }
+        }
+    }
+}
+
+/// **A row is found by what it reads before it is by its place**: a landing
+/// that takes one pair away and adds another leaves as many, and its undo
+/// puts each row a place on from where it was.
+#[test]
+fn a_row_is_found_by_what_it_reads_before_its_place() {
+    let mut scene = Scene::blocks();
+    let mut tool = scene.mated(&[REST, RIGHT_LEVEL]);
+    let side = tool.rows()[1].key();
+    tool.strike(0, true);
+    let fronts = scene.faces(FRONT_LEVEL);
+    scene.pick_pair(&mut tool, fronts);
+    let front = tool.rows()[1].key();
+    assert_eq!((tool.rows().len(), tool.rows()[0].key()), (2, side));
+    scene.walks(&mut tool, SessionOp::Undo);
+    let keys: Vec<_> = (tool.rows().iter())
+        .map(viewer::placement::MateRow::key)
+        .collect();
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[1], side, "the side is a place on: {keys:?}");
+    assert!(keys[0] != side && keys[0] != front, "{keys:?}");
 }
 
 /// **A pair picked again on the faces it holds writes nothing.**

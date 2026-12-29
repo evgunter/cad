@@ -19104,6 +19104,34 @@ mod properties_pane_tests {
                 .any(|value| crate::placement::value_text(doc, &value.by).contains("gap"))
         }
 
+        /// **The editor opened again on a placement keeps each row's key**, and no row made after it, on any
+        /// placement, takes one that a row has had.
+        #[test]
+        fn an_editor_opened_again_keeps_its_rows_keys() {
+            let mut mated = Mated::new();
+            let rest = mated.editor().rows()[0].key();
+            mated.click("add a mate", 0);
+            let added = mated.editor().rows()[1].key();
+            mated.reopen();
+            assert_eq!(mated.editor().rows()[0].key(), rest);
+            mated.click("add a mate", 0);
+            let again = mated.editor().rows()[1].key();
+            assert!(
+                again != rest && again != added,
+                "{rest:?} {added:?} {again:?}"
+            );
+            let other = crate::placement::PlacementEditor::edit(
+                mated.driven.app.session.committed_doc(),
+                mated.copies[0],
+            )
+            .expect("the other copy is a placement");
+            mated.driven.app.tools.open_placement(other);
+            mated.driven.quiet();
+            mated.click("add a mate", 0);
+            let there = mated.editor().rows().last().expect("a row").key();
+            assert!(![rest, added, again].contains(&there), "{there:?}");
+        }
+
         /// A text typed as one copy's value is not entered as another copy's, whose editor is open by the time
         /// the offer is taken.
         #[test]
