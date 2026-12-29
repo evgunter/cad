@@ -3484,3 +3484,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 06:50Z **PR 12092 merged into main** (b7906b032ef): another arc of a shared circle is held to its plane by the band. Hosted run all green on its final head; compiled on the main it merged into. Its slow embedding rows still run at the lane.
 
 2026-12-29 06:53Z **PR 12125 merged into main** (aa664805211): a curve's proved speeds are read off its held brackets. GREEN's row on the ball and the rod closes with it.
+
+2026-12-29 07:01Z **PR 12116 (a spline wall's corner at a point; main): both reviews in, both APPROVE-WITH-FIXES, no wrong certificate; joint list sent.** The one point to settle: a graph that runs on past the point steps by the two edges' end gap, which the new arm leaves out; it is to refuse there, or to put the gap in the pair's one sum. **PR 12086's second review** runs on this machine, so the host keeps a place for PR 12100's delta. **PR 12099:** the record is right against the straight seam in all 384; 12 coaxial operations main builds are refused (P1 row); a tighter hull of the cone cap is allowed in, with conditions, and then the unit ends.
