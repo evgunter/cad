@@ -3,9 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{
-    BoolSector, BoundCarriers, BoundCurve, bounds_overlap, runs_into, within_curve,
-};
+use super::{BoolSector, BoundCarriers, BoundCurve, bounds_overlap, runs_into, within_curve};
 use crate::boolean::Operand;
 use crate::boolean::overlap::ladder_question_rows::sector;
 use crate::entity::FaceKey;
@@ -17,13 +15,12 @@ fn v(x: f64, y: f64, z: f64) -> Vec3<Interval> {
 }
 
 fn spline(lift: f64) -> geom::Curve3<Interval> {
-    let f = Interval::from_f64;
     let control = [[0.0, 0.0], [0.4, 0.0], [0.8, 0.3], [1.0, 0.7]];
-    let control = control.map(|[x, y]| Point3::new(f(x), f(y), f(lift * x)));
+    let control = control.map(|[x, y]| Point3::new(x, y, lift * x));
     let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
     let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
-    let net = geom::NurbsCurve3::new(knots, control.to_vec(), vec![f(1.0); 4]).unwrap();
-    geom::Curve3::Nurbs(std::sync::Arc::new(net))
+    let net = geom::NurbsCurve3::new(knots, control.to_vec(), vec![1.0; 4]).unwrap();
+    geom::Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed)
 }
 
 fn bound(lift: f64) -> BoundCurve<Interval, super::PartnerFace> {

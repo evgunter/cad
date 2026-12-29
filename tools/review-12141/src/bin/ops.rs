@@ -73,7 +73,7 @@ fn torus_volume(big: f64, r: f64, cuts: &[Half]) -> f64 {
 fn why(e: &BooleanError) -> String {
     let s = format!("{e:?}");
     let s: String = s.chars().filter(|c| *c != '\n').collect();
-    s.chars().take(230).collect()
+    s.chars().take(900).collect()
 }
 
 struct Run {
@@ -410,6 +410,76 @@ fn main() {
             for (k, at) in [[0.4, -2.0, -4.0], [1.2, -0.4, -3.0], [-1.0, -5.0, 0.3], [0.2, 0.1, -0.2]].into_iter().enumerate() {
                 let t = r.fin(topo::test_support::turned_brick([7.0, 6.0, 8.0], at, r.tol));
                 r.general(&format!("turned{k}"), &w, &t, v);
+            }
+        }
+        "cavity" => {
+            // A block with the torus taken out, filled again by its halves: the
+            // same edges with the faces turned the other way.
+            let w = r.torus(2.0, 1.0, 2);
+            let v = 4.0 * PI * PI;
+            let block = r.fin(brick::<f64>((-4.0, 4.0), (-4.0, 4.0), (-4.0, 4.0), r.tol));
+            let Some(c) = r.less("block-torus", &block, &w, Some(512.0 - v)) else { return };
+            for d in [0.5, 2.3, 1.6] {
+                let (t, h) = r.past(d, 0.0, 0.0, 9.0);
+                let vh = torus_volume(2.0, 1.0, &[h]);
+                let (Some(lo), Some(hi)) = (
+                    r.less(&format!("d{d} lo"), &w, &t, Some(v - vh)),
+                    r.both(&format!("d{d} hi"), &w, &t, Some(vh)),
+                ) else { continue };
+                let a = r.union(&format!("d{d} C+lo"), &c, &lo, Some(512.0 - vh));
+                let b = r.union(&format!("d{d} hi+C"), &hi, &c, Some(512.0 - v + vh));
+                let blo = r.less(&format!("d{d} B-lo"), &block, &lo, Some(512.0 - v + vh));
+                let bhi = r.less(&format!("d{d} B-hi"), &block, &hi, Some(512.0 - vh));
+                if let Some(a) = &a {
+                    r.union(&format!("d{d} C+lo+hi"), a, &hi, Some(512.0));
+                    r.less(&format!("d{d} C+lo-lo"), a, &lo, Some(512.0 - v));
+                }
+                if let Some(b) = &b {
+                    r.union(&format!("d{d} hi+C+lo"), b, &lo, Some(512.0));
+                }
+                if let (Some(x), Some(y)) = (&blo, &bhi) {
+                    r.less(&format!("d{d} (B-lo)-hi"), x, &hi, Some(512.0 - v));
+                    r.both(&format!("d{d} (B-lo)*(B-hi)"), x, y, Some(512.0 - v));
+                    r.union(&format!("d{d} (B-lo)+(B-hi)"), x, y, Some(512.0));
+                    r.less(&format!("d{d} (B-lo)-(B-hi)"), x, y, Some(vh));
+                    r.both(&format!("d{d} (B-lo)*hi"), x, &hi, Some(vh));
+                    r.union(&format!("d{d} (B-lo)+lo"), x, &lo, Some(512.0));
+                    r.union(&format!("d{d} (B-lo)+hi"), x, &hi, Some(512.0 - v + vh));
+                }
+            }
+        }
+        "comb" => {
+            // Many spirics on each of two bodies: a torus less a comb of slabs,
+            // and what the comb took.
+            let w = r.torus(2.0, 1.0, 2);
+            let v = 4.0 * PI * PI;
+            for n in [1usize, 3, 6] {
+                let step = 1.8 / n as f64;
+                let slab = |i: usize| {
+                    let x = -0.9 + step * (i as f64 + 0.27);
+                    r.fin(brick::<f64>((x, x + 0.5 * step), (-3.1, 3.2), (-5.1, 5.2), r.tol))
+                };
+                let mut comb = Some(slab(0));
+                for i in 1..n {
+                    if let Some(c) = &comb {
+                        comb = r.union(&format!("n{n} comb{i}"), c, &slab(i), None);
+                    }
+                }
+                let Some(comb) = comb else { continue };
+                let lo = r.less(&format!("n{n} lo"), &w, &comb, None);
+                let hi = r.both(&format!("n{n} hi"), &w, &comb, None);
+                let (Some(lo), Some(hi)) = (lo, hi) else { continue };
+                for k in 0..3 {
+                    r.union(&format!("n{n} lo+hi {k}"), &lo, &hi, Some(v));
+                    r.union(&format!("n{n} hi+lo {k}"), &hi, &lo, Some(v));
+                }
+                r.less(&format!("n{n} lo-hi"), &lo, &hi, None);
+                r.union(&format!("n{n} lo+lo"), &lo, &lo, None);
+                r.union(&format!("n{n} lo+torus"), &lo, &w, Some(v));
+                r.less(&format!("n{n} lo-comb"), &lo, &comb, None);
+                let m = r.moved(&hi, [0.0, 0.31, 0.02]);
+                r.both(&format!("n{n} lo*moved"), &lo, &m, None);
+                r.both(&format!("n{n} lo*shifted"), &lo, &r.moved(&lo, [0.0, 0.002, 0.0]), None);
             }
         }
         "roundmoves" => {
