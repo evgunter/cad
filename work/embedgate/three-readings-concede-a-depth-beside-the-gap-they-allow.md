@@ -35,19 +35,26 @@ It is so for tips 0.3, 0.6 and 1.0 half wide where they reach the slab's side, w
 
 The second and third drop a strip of the face that is presented, where the first certifies a pair: the strip goes unread and a crossing in it is not found. Found by the review of PR 12028. **No body is known that has both at once, for those two.**
 
-**Fixed for that body** by the PR that closes this section: `one_spread` reads each face's image at a shared vertex over where all of its edges end there (`EdgeEnds` in `crates/topo/src/injective.rs`), so the gap is in the pair's one spread. Every slab above is refused at 0.95 ε each and embedded at 0.45, and a vertex stored 0.95 ε off the point where all the edges end is embedded (`corner_gap_rows`). Over the fast sets of topo and sweep at the three ε, no body changed verdict, and no corner of a body that the reading asked has a gap past 0.06 ε.
+**Fixed for that body** (2026-12-29): each face's image at a shared vertex is read over where all of its edges end there (`EdgeEnds` in `crates/topo/src/injective.rs`). Every slab above is refused at 0.95 ε each and embedded at 0.45, and a vertex stored 0.95 ε off the point where all the edges end is embedded (`corner_gap_rows`).
 
-**Still conceded beside it:**
+**Every arm that signs a corner, and whether it asks:**
 
-- The three readings of the table at the top.
-- The gap where the pair has no value read, as under a curved edge's graph (`a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face`).
-- The gap where one face is signed off the other's own surface, which asks no spread. PR 10438 sums it there for a shared row.
-- The gap at a tied vertex, whose arm (`tied_apart`) sums each side's place and not where the corner's other edge ends.
+| Arm | Asks where the edges end |
+|---|---|
+| Two pieces under one separator (`one_spread`) | Yes, in the pair's spread, at the vertices the separator passes through |
+| A face off its partner's own surface (`first_order`) | Yes. The reflex-corner lane's pair, 1.37 ε past each other under either plane, was certified without it (`a_face_off_its_partners_own_plane_is_held_over_where_its_edges_end`) |
+| An edge into the partner's corner (`beside_into_corner`) | Yes, with the depth. No row shows that `into_corner_apart` hands the ends on |
+| The tie (`tied_parted`) | Yes, off its plane and along the parting |
+| A contact at order two (`contact_depth`, `corner_depth`) | No, and it need not: the face is tangent to the separator there, so an end ε away on the face is off the separator by ε times a sine whose depth is within ε |
+| A pair whose image has no value under the separator, as under a curved edge's graph | No (`a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face`) |
+| The quadric between two spline faces | No |
+| A node's pencil, `pencil` and `arc_pencil` | No. It holds the residual of the two surfaces to ε over the cell, and reads nothing of where the arcs end. No body was built |
 
 ## Next
 
 - **`lens_bends`** needs the gap that `lens_leaves` allows, handed on with each end it reads, and `beside_contact_and` in place of `beside_contact`.
 - **`bends_onto_face`** has five callers, each with a gap of its own from `on_vertex`. It needs that gap as an argument, in metres, added to the depth before it is decided.
+- **The pencil**: find whether an arc's end off the node adds to its residual, and a body that has both.
 - **The quadric** needs its heights and its depths decided as one sum. Its row then turns over: 0.95 ε of each refuses.
 
 No body is known for the first two. A lens's needs edges of about 1.4e-4 m at ε 1e-9, read off the code; a corner's depth is a rounding on point data, so only a wide family could have one.
