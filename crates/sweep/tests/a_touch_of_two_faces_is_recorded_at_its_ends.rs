@@ -637,6 +637,30 @@ fn a_split_whose_rim_crosses_the_line_short_of_the_plate_finishes() {
     }
 }
 
+/// **A rod that ends a few eps short of a hole's slanted side unites with the
+/// plate**: between the two the touch is out of the rod's wall and still in the
+/// plate's top, on a stretch too short to read, and the rod's rim keeps in band
+/// of the side from the touch's end up to where the two meet.
+///
+/// Mutants, each red: a face read between the other's cuts; an edge's way to
+/// its record read no further than the end.
+#[test]
+fn a_rod_that_ends_beside_a_slanted_side_unites() {
+    let up = 300.0 * tol().eps();
+    let rim = [(-1.0, -0.6), (1.0, -0.6), (1.0, 0.5), (-1.0, 0.5)];
+    let hole = [
+        (-0.8132, -0.168),
+        (-0.64, -0.168),
+        (-0.65, up),
+        (-0.83 - 0.1 * up, up),
+    ];
+    let plate = slab(&rim, &[&hole]);
+    for off in [5.0, 7.4] {
+        let what = format!("{off} eps short of the side");
+        united(&what, &plate, &rod(-1.2, -0.83 - off * tol().eps()));
+    }
+}
+
 /// **A plane at a slant close to a rod's end finishes**, on a plain plate: what
 /// is left of the touch on one side may be too short for its middle to stand
 /// clear of its ends, and the records state both.

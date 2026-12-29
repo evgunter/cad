@@ -153,14 +153,17 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
         .collect())
 }
 
-/// **Whether `curve` over `span` keeps to `face`**, whose surface holds it to
-/// the zero band: no run of it between two crossings of the face's boundary
-/// is out of the face ([`run_in_face`]).
+/// **Whether `curve` over `span` keeps to `face`**: no run of it between two
+/// crossings of the face's boundary is out of the face ([`run_in_face`]). The
+/// runs are read over `within`, which holds `span` and which the face's surface
+/// holds to the zero band: a run that goes on past `span` with no crossing is
+/// one run, and may stand clear of the boundary only there.
 ///
 /// A run too short for its middle to stand clear of its ends, by the
 /// escalation either way and as much again for a side at a slant, keeps to the
-/// face where it is unread: no gap that short is told from the band. Where the boundary itself is
-/// in band of the curve all along a run, a middle that is in the face answers.
+/// face where it is unread: no gap that short is told from the band. Where the
+/// boundary itself is in band of the curve all along a run, a middle that is in
+/// the face answers.
 ///
 /// # Errors
 ///
@@ -168,18 +171,18 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
 pub(crate) fn keeps_to_face<T: geom_brep::ScalarLanes>(
     (body, face): (&Body<T>, FaceKey),
     curve: &geom::Curve3<T>,
-    span: (T, T),
+    (span, within): ((T, T), (T, T)),
     band: Band,
 ) -> Result<bool, FaceUnread> {
-    let swept = geom_brep::curve_pair::Span::new(curve, span);
-    let met = boundary_met(body, face, curve, span, band)?;
-    let mut cuts = vec![span.0, span.1];
+    let swept = geom_brep::curve_pair::Span::new(curve, within);
+    let met = boundary_met(body, face, curve, within, band)?;
+    let mut cuts = vec![within.0, within.1];
     cuts.extend(met.located.cuts());
     sort(&mut cuts);
     let short = band.escalate_width().at::<T>() * T::from_f64(3.0);
     let undecided = met.located.undecided();
     for run in cuts.windows(2).map(|run| (run[0], run[1])) {
-        if stops_by(&swept, (run.1, run.0), band) {
+        if stops_by(&swept, (run.1, run.0), band) || !overlaps(&swept, run, span, band) {
             continue;
         }
         let doubted = undecided
@@ -671,6 +674,9 @@ const ENDS_WHERE_NOTHING_CROSSES: &str = "a touch of two faces stops where no bo
 /// ([`touch_ends`], [`run_in_face`]). A face that is out there settles it,
 /// unless its own boundary is undecided over the run. A run that is unread is
 /// pushed on `held`.
+///
+/// Only a face's own boundary ends its run, so each is read over its own
+/// ([`own_run`]): the other's cut may leave a stretch of it too short to read.
 fn run_between<T: geom_brep::ScalarLanes, E>(
     faces: [(&Body<T>, FaceKey); 2],
     boundaries: &[Along<'_, T>; 2],
@@ -683,12 +689,12 @@ fn run_between<T: geom_brep::ScalarLanes, E>(
     unread: &impl Fn(usize, FaceUnread, &mut Vec<E>),
     held: &mut Vec<UnreadRun<T, E>>,
 ) -> Run {
-    let beside = geom_brep::curve_pair::Span::new(locus, run);
     let (mut why, mut doubts) = (Vec::new(), Vec::new());
     for (i, (body, face)) in faces.into_iter().enumerate() {
         // A window is as wide as what may be near the whole line; an edge no part
-        // of which is near this run is no doubt of it.
-        let over = |u: &Undecided<T>| {
+        // of which is near a stretch is no doubt of it.
+        let over = |u: &Undecided<T>, stretch: (T, T)| {
+            let beside = geom_brep::curve_pair::Span::new(locus, stretch);
             let edge = u.edge.map(|e| &boundaries[i].boundary.edges[e]);
             let part = edge.map_or(Some(None), |e| e.part_beside(&beside, band).map(Some));
             let doubt = |part| Doubt {
@@ -698,12 +704,14 @@ fn run_between<T: geom_brep::ScalarLanes, E>(
             };
             part.map(|part| (u.why, doubt(part)))
         };
-        let mut over = (boundaries[i].undecided.iter())
-            .filter(|u| overlaps(swept, u.window, run, band))
-            .filter_map(over)
-            .peekable();
+        let near =
+            (boundaries[i].undecided.iter()).filter(|u| overlaps(swept, u.window, run, band));
+        let own = own_run(&boundaries[i], swept, run, band);
+        let sure = near.clone().all(|u| over(u, own).is_none());
+        let mut over = near.filter_map(|u| over(u, run)).peekable();
         let doubted = over.peek().is_some();
-        let at = run_in_face((body, face), locus, run, doubted, band);
+        let stretch = if sure { own } else { run };
+        let at = run_in_face((body, face), locus, stretch, doubted, band);
         match (at, over.peek()) {
             (Ok(FaceContainment::In), None) => {}
             (Ok(_), None) => return Run::Out,
@@ -717,6 +725,28 @@ fn run_between<T: geom_brep::ScalarLanes, E>(
     }
     held.push(UnreadRun { held: why, doubts });
     Run::Unread(held.len() - 1)
+}
+
+/// The stretch about `run`, a run between two cuts of the locus `swept`, that
+/// no cut by the boundary `along` it divides, nor an end of what that leaves
+/// undecided. A cut that is not told to stand before the run or after it bounds
+/// the stretch both ways.
+fn own_run<T: geom_brep::ScalarLanes>(
+    along: &Along<'_, T>,
+    swept: &geom_brep::curve_pair::Span<'_, T>,
+    run: (T, T),
+    band: Band,
+) -> (T, T) {
+    let windows = (along.undecided.iter()).flat_map(|u| [u.window.0, u.window.1]);
+    let cuts = along.cells.iter().map(|&(at, ..)| at).chain(windows);
+    cuts.fold(swept.params(), |(lo, hi), at| {
+        let before = stops_by(swept, (at, run.0), band);
+        let after = stops_by(swept, (run.1, at), band);
+        (
+            if after { lo } else { lo.max(at.min(run.0)) },
+            if before { hi } else { hi.min(at.max(run.1)) },
+        )
+    })
 }
 
 /// A stretch of a locus that a member of a face's boundary is undecided over,

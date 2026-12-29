@@ -344,7 +344,7 @@ impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
         };
         let course = crate::straight_edge::carrier_read(body, edge, curve);
         let (t0, t1) = course.params;
-        let runs = |end| self.keeps(surface, &course.curve, (root, end), face);
+        let runs = |end| self.keeps(surface, (&course.curve, course.params), (root, end), face);
         // A closed edge reaches a point of it either way round.
         let turn = t1 - t0;
         let closed = first == last;
@@ -368,19 +368,42 @@ impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
         any_reads(recorded.map(reached))
     }
 
-    /// Whether `curve` from `root` to `end` is on `surface`, `face`'s, and in
-    /// the face ([`Self::reaches`]).
+    /// Whether `curve`, an edge's over `params`, is from `root` to `end` on
+    /// `surface`, `face`'s, and in the face ([`Self::reaches`]). A way that a
+    /// side of the face leaves unread, in band of all of it, is read as part of
+    /// a longer stretch of the edge, while all of that is on the surface too.
     fn keeps(
         &self,
         surface: &geom::Surface<T>,
-        curve: &geom::Curve3<T>,
+        (curve, params): (&geom::Curve3<T>, (T, T)),
         (root, end): (T, T),
         face: FaceKey,
     ) -> Result<bool, FaceUnread> {
         match run_reading(surface, curve, Run { root, end }, self.band) {
             RunReading::On => {
+                // work-bound: cap — the way stays unread, for the reason that it was read alone
+                const WIDER: usize = 8;
                 let way = (root.min(end), root.max(end));
-                crate::line_runs::keeps_to_face((self.body, face), curve, way, self.band)
+                let read = |within| {
+                    let faced = (self.body, face);
+                    crate::line_runs::keeps_to_face(faced, curve, (way, within), self.band)
+                };
+                let (from, to) = (params.0.min(way.0), params.1.max(way.1));
+                let mut past = way.1 - way.0;
+                read(way).or_else(|why| {
+                    for _ in 0..WIDER {
+                        past = past * T::from_f64(4.0);
+                        let (root, end) = ((way.0 - past).max(from), (way.1 + past).min(to));
+                        let on = run_reading(surface, curve, Run { root, end }, self.band);
+                        if on != RunReading::On {
+                            break;
+                        }
+                        if let Ok(kept) = read((root, end)) {
+                            return Ok(kept);
+                        }
+                    }
+                    Err(why)
+                })
             }
             RunReading::Off | RunReading::Unread => Ok(false),
             RunReading::EndInGap(diag) => {
@@ -415,7 +438,8 @@ impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
             return false;
         };
         let course = crate::straight_edge::carrier_read(self.body, edge, curve);
-        let between = self.keeps(surface, &course.curve, (from, to), self.faces[other]);
+        let on = (&course.curve, course.params);
+        let between = self.keeps(surface, on, (from, to), self.faces[other]);
         matches!(between, Ok(true)) && matches!(self.reaches(&at, other), Ok(true))
     }
 
