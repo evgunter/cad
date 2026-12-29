@@ -348,6 +348,11 @@ fn corner(tangents: [f64; 2], turns: [f64; 2], reach: f64) -> Vec<(Point2<f64>, 
     out
 }
 
+/// The prism over the loop `of` from one height to another.
+fn raise(of: Vec<(Point2<f64>, f64)>, (from, to): (f64, f64)) -> AtRestBody<f64> {
+    at_rest(&prism_at(of, from, to - from, tol()), tol())
+}
+
 /// A slab under a piece whose edge is an arc of curvature 0.3 through the
 /// point, over 1.8 across, and one with the corner `other` there, the slab's
 /// top a face that touches itself; and `b`, a corner that reaches into the
@@ -356,9 +361,12 @@ fn beside_an_arc(
     other: Vec<(Point2<f64>, f64)>,
     b: Vec<(Point2<f64>, f64)>,
 ) -> (AtRestBody<f64>, AtRestBody<f64>) {
-    let raise = |of: Vec<(Point2<f64>, f64)>, (from, to): (f64, f64)| {
-        at_rest(&prism_at(of, from, to - from, tol()), tol())
-    };
+    let (over, slab) = over_a_slab(other);
+    (unite(&over, &slab), raise(b, (0.4, 1.0)))
+}
+
+/// [`beside_an_arc`]'s two pieces, united, and its slab.
+fn over_a_slab(other: Vec<(Point2<f64>, f64)>) -> (AtRestBody<f64>, AtRestBody<f64>) {
     let (half, bend) = (0.9_f64, 0.3_f64);
     let sin = half * bend;
     let rise = (1.0 - (1.0 - sin * sin).sqrt()) / bend;
@@ -377,7 +385,31 @@ fn beside_an_arc(
         (at(-0.6, 0.6), 0.0),
     ];
     let over = unite(&raise(through, (1.0, 2.0)), &raise(other, (1.0, 2.0)));
-    (unite(&over, &raise(slab, (0.0, 1.0))), raise(b, (0.4, 1.0)))
+    (over, raise(slab, (0.0, 1.0)))
+}
+
+/// **A face that passes the point at a corner and inside an edge is one
+/// sector there, not two that lie over each other**: the body is at rest, at
+/// its gate and by its census, whether the corner's edge leaves along the arc
+/// or across it. Red where a corner's sector runs from its own one edge to its
+/// other over the arc's half plane, which reads as a face doubled.
+#[test]
+fn a_corner_beside_an_arc_of_its_own_face_is_at_rest() {
+    for (what, tangents, turns) in [
+        ("a horn on one side", [270.0, 360.0], [-30.0, 30.0]),
+        ("a wide corner with one", [225.0, 360.0], [0.0, 30.0]),
+        ("a horn on the other", [180.0, 315.0], [0.0, 0.0]),
+        ("no horn", [225.0, 315.0], [0.0, 0.0]),
+    ] {
+        let (over, slab) = over_a_slab(corner(tangents, turns, 0.5));
+        let Ok(BooleanResult::Body(united)) = topo::union(&over, &slab, tol()) else {
+            panic!("{what}: the union builds");
+        };
+        let census = united
+            .body
+            .validate_pseudomanifold(united.contacts(), tol());
+        assert!(census.is_ok(), "{what}: {:?}", census.err());
+    }
 }
 
 /// **Two edges of one tangent are ordered by which way they bend apart.** The

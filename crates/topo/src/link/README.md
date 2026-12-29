@@ -69,7 +69,9 @@ along another. The face's directions at `p` are *arcs* between those rays.
 > vertex.
 
 `arc::first_back` reads that end, for the faces of a link of real points
-(`face_piece`) and for a face held inside two edges (`ends_at_other`). What
+(`face_piece`) and for a face held inside two edges (`ends_at_other`). A
+tangent cone's face that passes `p` at a corner and again elsewhere is its
+arcs too (`census::ends_of_passes`). What
 a corner spans between its own two edges is more than the face where
 another pass comes between them.
 
