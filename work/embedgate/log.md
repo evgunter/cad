@@ -3643,3 +3643,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 11:05Z **PR 12089 is settled**: its slow rows' 28 reds are red on main 2af3eb494f without it, message for message; nothing lost, nothing wrongly embedded. **The slab test, reconciled**: asked whole, main (1d9d98c769) refuses its three 20-face bodies and embeds the 8-face three, at each ε.
 
 2026-12-29 11:09Z **PR 12106 (merge 6)**: the last five points are done, suites running, then its last push. New losses against main for its body: three pieces a few ε wide (`a_section_a_few_eps_wide_is_cut`) at 1e-6 and 1.37e-12, and `an_offset_corner_travels_…`. Slow set 1,355 of 2,031.
+
+2026-12-29 11:10Z **PR 12164 loses a solid**: a loft over a range of sizes (`Sym<Interval>`, two slow sweep tests), its corner 6v1 against the spline wall 3v1 read only as 0 to 2 mm (0 to 20 mm). Not shown to be off. 1,711 of 2,844 run. The body's question says so now; it doesn't merge while the solid is refused unless Ev says it may. The body's claim that more is accepted in one place is out too.
