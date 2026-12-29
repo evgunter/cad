@@ -934,7 +934,7 @@ which is what actually moves the number.
 | cell_region.rs (CHART) | cell_region_segment_gap | the distance from the ball's centre to a line edge's closed segment (`geom::Line::foot_within` on the edge's span), less the ball's radius, either ball of `cell_region_vertex_gap` | m | OK (new in CHART). Only a definite `Positive` clears; `Zero`, in-band and poison keep the cell |
 | cell_region.rs (CHART) | cell_region_conic_gap | a lower bound on the distance from the ball's centre to a circular or elliptic edge: its middle point's distance less the most the arc lies from there (`containment::conic_floor`), then its cover's nearest distance (the conic's annulus over the arc's sector), then on an elliptic edge each piece of its arc, the piece's middle point's distance less its reach (`splitting::containment::ArcPieces`), each asked under this name, any clearing, less the ball's radius, either ball of `cell_region_vertex_gap` | m | OK (new in CHART). Only a definite `Positive` clears; `Zero`, in-band and poison keep the cell |
 | cell_region.rs (CHART) | cell_region_ball_gap | the distance from the ball's centre to the ball a spiric or spline edge's arc lies in (its cover over the span, `geom::Curve3::cover_over`, nearest distance), then each piece of its arc, the piece's middle point's distance less its reach (`splitting::containment::ArcPieces`), each asked under this name, any clearing, less the ball's radius, either ball of `cell_region_vertex_gap` | m | OK (new in CHART). Only a definite `Positive` clears; `Zero`, in-band and poison keep the cell |
-| cell_region.rs (CHART) | cell_region_singular_gap | the distance from the station to the carrier's singular set: a cone's apex, a torus's axis, less the radius of the ball about the cell's centre station that holds the cell's patch enclosure | m | OK (new in CHART). Only a definite `Positive` clears; `Zero`, in-band and poison keep the cell |
+| cell_region.rs (CHART) | cell_region_singular_gap | the distance from the station to the carrier's singular set: a cone's apex, a torus's axis, less the radius of the ball about the cell's centre station that holds the cell's patch enclosure | m | OK (new in CHART). Only a definite `Positive` clears; `Zero`, in-band and poison keep the cell. A cone's cell that this keeps is asked again by the certified low end of the same number, on no row, and may then be read `Outside` alone (`off_the_apex`) |
 | cell_region.rs (EMBED) | cell_region_near_gap | a lower bound on the distance from a piece (an edge's carrier over a span, or a point) to one stop of the face's trim, the low end of a near run between them (`geom_brep::NearRun`), or the run's high end, the distance between a point of each, asked to end it, less the reach of the set of the carrier read about the piece (`cell_region::Near`'s `within`, or the station's distance from the piece where that is farther), or less the bow of a path of the face's chart from its chord, the piece (`cell_region::FacePath`) | m | OK (new in EMBED). Asked only of a stop that carries no certified error; only a definite `Positive` clears, and `Zero`, in-band and poison leave the set undecided |
 | cell_region.rs (EMBED) | cell_region_apex_plane_gap | a lower bound on the distance from a piece (an edge's carrier over a span, or a point) to the plane through a cone's apex square to its axis (`clearance::piece_off_plane`), less the reach of the set of the carrier read about the piece | m | OK (new in EMBED). Only a definite `Positive` clears; `Zero`, in-band and poison leave the set undecided |
 | injective.rs (SELFX, `is_zero`, read by `sign_on`) | self_intersection_on_shared | a presented side's (or corner's) separator value, a signed distance (below): for a linear separator on a spline chart (ZEROSIDE, `on_side`), the hull of its values at the side's restricted control points (`NurbsSurface::rect_net`), and elsewhere, or where a restricted weight is not certified positive, its centred form over the side; on a curved side (CURVEDEP), a bound of it along the curve: the linear separator's value in `{1, cos t, sin t}` coefficients, a quadric carrier's squared form `Q = ψ·D` over a lower bound of `D` (`r`, or `ν·h·sin α` on a cone), the graph separator's Lipschitz bound times the side's distance from the edge's carrier plus its overhang past the graph's piece; on a spiric's wall image (SPIRIC), the linear separator's value along the torus's image of the chart curve in `{1, f(t), cos t, sin t}` coefficients, the torus's drift from the carrier's radii carried as a closed-form term over `ρ = R + r·cos t` | m | OK (new in SELFX). Only a definite `Zero` reads the side as lying on the separator; anything else fails the arm |
@@ -2660,13 +2660,12 @@ Flagged, NOT fixed here (dispositions):
 
 - **F54** (added by HELDRECORDS' census-log unit) every verdict
   `geom_brep::curve_pair::meet` takes where the census reads two
-  spans' meetings: `topo/src/census/curved.rs` `meet_unlogged_past`,
+  spans' meetings: `topo/src/census/curved.rs` `meet_or_apart_unlogged`,
   topo's one door to `meet` off the log. Tier 3's self-meeting arm
-  (`topo/src/loop_crossing.rs`, check 9) and the shared rim's crossings
-  (`topo/src/rim_wedge.rs`) call it directly; every other
-  caller goes through `meet_unlogged`: check 9's reading of two loops of
-  one planar face (`topo/src/validate.rs` `spans_meet`, arm 6), and the
-  census's, which are the curved edge–edge
+  (`topo/src/loop_crossing.rs`, check 9), check 9's reading of two loops
+  of one planar face (`topo/src/validate.rs` `spans_meet`) and the shared
+  rim's crossings (`topo/src/rim_wedge.rs`) call it directly; every other
+  caller goes through `meet_unlogged`: the census's, which are the curved edge–edge
   reading (`interior_meeting`), which serves pass 5′'s sweep, the
   confirm of a curved edge–edge record, and `curved_overlap`, which ∖
   reads for an unjoined coincidence (`boolean/ops.rs`
@@ -3585,6 +3584,20 @@ Flagged, NOT fixed here (dispositions):
   **Carried as `k_stats::Sealed::dropped_under("F103")`.** Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row, in
   `profile/tests/round_leg.rs`: `a_choice_and_its_replay_log_alike`.
+
+- **F104** (added by EMBEDGATE's shared-row fact) `geom-brep/src/off_by.rs`
+  `image_off`: a projected image's envelope read again at `Interval`, from the
+  brackets of what is stored, for how far the image lies from its edge's
+  carrier.
+
+  **Kind: answer.** The row was certified at the body's own scalar, and that
+  verdict stands on the record. What this reading hands on is a bound that
+  encloses the distance over the whole span, so it holds at every member. A
+  reading that refuses, or bounds nothing, hands on a pass, as a row that was
+  never read does, and its edge keeps no fact.
+
+  **Carried as `k_stats::Sealed::dropped_under("F104")`.** Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

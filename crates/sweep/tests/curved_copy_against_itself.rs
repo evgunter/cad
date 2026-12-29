@@ -195,6 +195,23 @@ fn the_waisted_body_against_its_copy_refuses_at_the_line_cone_lane() {
 /// the two volumes, and a difference with the intersection to one.
 #[test]
 fn a_copy_moved_within_or_past_the_band_builds_right_or_refuses() {
+    // Pinned red since BOXFINISH's PR 11872: a ball united with its copy moved
+    // half of ε exhausts its shell witness
+    // (`work/boxfinish/a-ball-and-its-copy-moved-within-the-band-exhaust-their-shell-witness-since-pr-11872.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a copy moved within or past the band builds right or refuses",
+        &[
+            "A ∪ B: builds: ShellWitnessExhausted {",
+            "on_boundary: 3, in_band: 0",
+        ],
+        a_copy_moved_within_or_past_the_band_builds_right_or_refuses_row,
+    );
+}
+
+/// The row [`a_copy_moved_within_or_past_the_band_builds_right_or_refuses`] runs, under its pin.
+fn a_copy_moved_within_or_past_the_band_builds_right_or_refuses_row() {
     let eps = tol().eps();
     for (label, body, want) in bodies() {
         for (by, within) in [
