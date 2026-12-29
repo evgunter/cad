@@ -202,6 +202,60 @@ fn a_read_back_seam_that_a_far_wall_leaves_stays() {
     a_read_back_run_shells("a far wall", &run, 0.001);
 }
 
+/// **A hole that parts two faces of a run of four arcs, read back.** The
+/// widened hole reaches the rulings either side of it.
+#[test]
+fn a_read_back_run_whose_faces_the_inset_parts_shells() {
+    let hole = Cross {
+        through: true,
+        ..crossing(true, 0.0, 0.0)
+    };
+    let run = Run {
+        half: HALF,
+        arcs: 4,
+        seam: 45.0,
+        crosses: &[hole],
+    };
+    a_read_back_run_shells("two faces parted", &run, 0.001);
+}
+
+/// **A branch that leaves two faces of a run of six arcs one, read back.**
+#[test]
+fn a_read_back_run_whose_faces_the_inset_joins_shells() {
+    let branch = Cross {
+        r: 0.0053,
+        ..crossing(false, 0.0, 0.0)
+    };
+    let run = Run {
+        half: HALF,
+        arcs: 6,
+        seam: 30.0,
+        crosses: &[branch],
+    };
+    a_read_back_run_shells("two faces joined", &run, 0.001);
+}
+
+/// **Two holes that overlap and use up the small faces between them, read
+/// back.** The holes hold each other's stretch, so the wall's volume is that of
+/// the body less the one drawn inset.
+#[test]
+fn a_read_back_run_whose_faces_the_inset_uses_up_shells() {
+    let hole = |z| Cross {
+        through: true,
+        ..crossing(true, z, 0.0)
+    };
+    let run = Run {
+        half: HALF,
+        arcs: 2,
+        seam: 30.0,
+        crosses: &[hole(-0.005), hole(0.005)],
+    };
+    let of = |inset| run.inset(inset, Tol::witness()).expect("it builds");
+    let (made, t) = (of(0.0), 0.001);
+    let want = measured(&made).0 - measured(&of(t)).0;
+    shells_read_back("two faces used up", &made, (t, want));
+}
+
 /// **A cross whose seams pass on one side alone, read back.**
 #[test]
 fn a_read_back_cross_keeps_its_corners_on_their_sides() {

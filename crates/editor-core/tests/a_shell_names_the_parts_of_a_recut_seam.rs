@@ -333,3 +333,126 @@ fn a_seam_that_ends_on_a_joint_of_two_lengths_has_a_corner_named_for_both() {
         read.volume
     );
 }
+
+/// **A face that the inset parts is two on the cavity, each its twin's name
+/// and the edges it keeps**, and never the twin's name alone. The rod's four
+/// corners are at 45° to the hole, `10·sin 45° = 7.07` clear of its 6 mm on the
+/// rod and `9·sin 45° = 6.36` inside its 7 on the inset walls, so the two faces
+/// that the hole goes through are in two pieces each, one to an end of the rod.
+#[test]
+fn a_parted_faces_pieces_are_named_for_the_edges_they_keep() {
+    let (doc, [_, cut, shell, _]) = document(0.001, (4, 45.0), HOLE);
+    let ev = eval::<f64>(&doc);
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "the shelled rod:\n{}", bad.join("\n"));
+    let table = ev.table_at(shell).expect("evaluated");
+    let source = ev.table_at(cut).expect("evaluated");
+    let mut pieces: std::collections::BTreeMap<StableName, Vec<Vec<StableName>>> =
+        Default::default();
+    for (name, entry) in table.iter() {
+        assert!(matches!(entry, Entry::Unique(_)), "{name:?} is one thing");
+        if name.node != shell || name.kind != EntityKind::Face {
+            continue;
+        }
+        match &name.path[..] {
+            [RoleSeg::Inner(of)] => assert!(source.lookup(of.name()).is_some(), "{name:?}"),
+            [
+                RoleSeg::Inner(of),
+                RoleSeg::Fragment(Qualifier::Keeps(lines)),
+            ] => {
+                assert!(source.lookup(of.name()).is_some(), "{name:?}");
+                pieces
+                    .entry(of.name().clone())
+                    .or_default()
+                    .push(lines.clone());
+            }
+            _ => panic!("{name:?} is a twin or a piece of one"),
+        }
+    }
+    assert_eq!(pieces.len(), 2, "{pieces:#?}");
+    for (of, kept) in &pieces {
+        assert_eq!(kept.len(), 2, "{of:?}");
+        // The two seams bound both, and the rim of one end of the rod each.
+        let both = kept[0].iter().filter(|line| kept[1].contains(line));
+        assert!(both.count() >= 2, "{kept:#?}");
+        assert!(
+            kept[0].iter().any(|line| !kept[1].contains(line))
+                && kept[1].iter().any(|line| !kept[0].contains(line)),
+            "{kept:#?}"
+        );
+        let whole = minted(EntityKind::Face, shell, RoleSeg::Inner(of.clone().into()));
+        assert!(table.lookup(&whole).is_none(), "no one face is the twin");
+    }
+}
+
+/// **Two faces that the inset makes one have one twin, their `Merged` set.**
+/// The rod's corners at 30° either side of the branch run into it on the rod,
+/// `10·sin 30° = 5` inside its 5.3 mm, and past it on the inset walls, `4.5`
+/// outside its 4.3. So the faces between them at the branch's two ends are
+/// one round it.
+#[test]
+fn a_joined_faces_twin_is_named_for_both() {
+    let mut r = corpus::Recorder::new();
+    let rod = |r: &mut corpus::Recorder, radius, (n, phase): (u32, f64), long, on| {
+        let round = LoopProgram::CircleSplit {
+            centre: len2([0.0, 0.0]),
+            radius: len(radius),
+            n,
+            phase: ang(phase.to_radians()),
+        };
+        let profile = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![round.into()],
+            ids: Vec::new(),
+            on,
+        }));
+        r.insert(Node::Extrude {
+            profile: profile.into(),
+            distance: len(long),
+            slide: editor_core::straight(),
+        })
+    };
+    let run = rod(&mut r, ROD, (6, 30.0), LONG, None);
+    let out = frame_on(
+        &r.doc,
+        &Operand::output(run, 0),
+        &axes_at([0.0, 0.0, LONG / 2.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+        Tol::witness(),
+    );
+    let drawn = DrawnOn {
+        frame: out,
+        faces: Vec::new(),
+    };
+    let branch = rod(&mut r, 0.0053, (2, -13.0), LONG / 2.0, Some(drawn));
+    let tee = r.insert(Node::Union {
+        members: Bodies::spelled(vec![run.into(), branch.into()]),
+    });
+    let shell = r.insert(Node::shell(Operand::output(tee, 0), len(0.001), Vec::new()));
+    let ev = eval::<f64>(&r.doc);
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "the shelled tee:\n{}", bad.join("\n"));
+    let table = ev.table_at(shell).expect("evaluated");
+    let source = ev.table_at(tee).expect("evaluated");
+    let mut joined = Vec::new();
+    for (name, entry) in table.iter() {
+        assert!(matches!(entry, Entry::Unique(_)), "{name:?} is one thing");
+        if name.node != shell || name.kind != EntityKind::Face {
+            continue;
+        }
+        match &name.path[..] {
+            [RoleSeg::Inner(of)] => assert!(source.lookup(of.name()).is_some(), "{name:?}"),
+            [RoleSeg::Merged(of)] => joined.push(of.clone()),
+            _ => panic!("{name:?} is a twin or a set of them"),
+        }
+    }
+    let [of] = &joined[..] else {
+        panic!("one face is two: {joined:#?}")
+    };
+    assert_eq!(of.len(), 2, "{of:#?}");
+    for twin in of.iter() {
+        assert!(table.lookup(twin).is_none(), "{twin:?} is in the set");
+        let [RoleSeg::Inner(face)] = &twin.path[..] else {
+            panic!("{twin:?} is a twin")
+        };
+        assert!(source.lookup(face.name()).is_some(), "{twin:?}");
+    }
+}

@@ -5624,7 +5624,7 @@ pub(super) enum Lone {
 
 /// Mints each piece as `base` + `Fragment(q)` over its qualifier, the
 /// pieces that share one qualifier as N4's tie.
-fn mint_qualified(
+pub(super) fn mint_qualified(
     t: &mut NameTable,
     tie: &mut TieRows,
     from_tie: bool,

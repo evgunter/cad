@@ -1697,18 +1697,17 @@ passes another, or it runs into another edge of its face. The cuts on its
 line then come off, those of every line found before them too, the rest of
 the wall moves, and all of them are laid again between the loops the moved
 wall has. Where taking a cut off leaves a corner between two arcs that do not
-join, the cut that passes it comes off in its place. The face has the parts
-it had. An edge of the result can be a part of an edge of the operand, or
-several of them in one, and the door returns which (`MovedCells`); a move
-that took no cut off returns the identity, and every reader reads the map
-(`topo/src/cuts.rs`, `topo/src/moved_cells.rs`).
-Where the moved wall has other faces (one is used up, or in two, or two are
-one), the door returns what the move first refused on, and a cut that the band
-cannot tell from a touch refuses as undecided. *Not yet*: a cut that touches a
+join, the cut that passes it comes off in its place. The moved wall has the
+faces that its cuts and loops then bound, which need not be the wall's: one of
+the wall's can be parted in several, run together with another, or used up.
+A face, an edge or a corner of the result is one of the operand, a part of
+one, or several in one, and the door returns which (`MovedCells`). What it
+gives no face of the result for is used up; a move that took no cut off
+returns the identity, and every reader reads the map (`topo/src/cuts.rs`,
+`topo/src/moved_cells.rs`). A cut that the band cannot tell from a touch
+refuses as undecided. *Not yet*: a cut that touches a
 moved loop and does not cross it, away from a corner, which refuses
 (`work/shell/a-cut-that-touches-a-moved-hole-away-from-a-corner-refuses.md`);
-a face that is used up, parted or joined to another beside a cut
-(`work/shell/a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses.md`);
 and two cuts that pass each other between arcs that a file states on splines
 of their own, where neither cut leaves arcs that join
 (`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).

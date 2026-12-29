@@ -533,6 +533,15 @@ lengths of one rod meet at is, the twin of the wall's next face. Its sense is
 the seam's against what lies beyond: it enters where it ends there, and leaves
 where it starts.
 
+**A cavity's face can be a part of a face's twin, or several twins in one**,
+where the inset's cuts bound other faces than the wall's. Several are their
+`Merged` set. A part takes `Keeps` over the edges that bound it, each cited by
+its name on the cavity: no divider of its own cut it, its own boundary closes
+across it. A part never carries its twin's name alone, so a name that one inset
+gave the whole does not come to mean a piece of it at another. A face that the
+inset used up has no twin and no name, and one that names it resolves
+`Vanished`.
+
 **A boolean's face is named for the operand faces whose area it holds**,
 read off the finished body. A member face lying under another's coplanar
 one is held by the face over both. One is that face, several are their
