@@ -72,3 +72,7 @@ half ∪ ball, the ball ∩ half and the ball ∖ half: the section leaves and
 arrives along the rim and a strut is owed. In the ball ∪ half, the half ∩ ball
 and the half ∖ ball both read one way, nothing is cut at that vertex, and the
 pose is not reached.
+
+A torus with a quarter of itself, and with what the quarter leaves, does not
+stop here: it answers in every operation and both orders with the refusal put
+back too.

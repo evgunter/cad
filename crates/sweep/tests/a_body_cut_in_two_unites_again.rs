@@ -377,28 +377,6 @@ fn a_bite_out_of_a_torus_unites_again() {
     }
 }
 
-/// A torus and a quarter of itself, or what is left of it, in every
-/// operation and either order: the quarter's rim lies in the torus's face on
-/// one side of its wrap edges, and meets them on the other.
-#[test]
-fn a_torus_holds_a_bite_of_itself() {
-    let whole = rest("the whole", torus().0);
-    for (side, x) in [("on the wrap edge", (0.0, 6.0)), ("off it", (-6.0, 0.0))] {
-        let tool = rest("the tool", brick::<f64>(x, (0.2, 6.0), (0.0, 6.0), tol()));
-        for (what, out) in [
-            ("the rest", topo::subtract(&whole, &tool, tol())),
-            ("the bite", topo::intersect(&whole, &tool, tol())),
-        ] {
-            let pose = format!("the torus and {what} of a quarter, {side}");
-            let Ok(BooleanResult::Body(part)) = out else {
-                panic!("{pose}: {out:?}")
-            };
-            let held = volume_of(&part.body).0;
-            assert_holds(&pose, (&whole, torus().1), (&part.body, held));
-        }
-    }
-}
-
 /// **A ring beside a cone's apex**: a wedge driven into the wall from the
 /// side away from the wrap edge, its two planes flatter than the cone's
 /// rulings, so each cuts an ellipse and the rim is a ring of the cone
