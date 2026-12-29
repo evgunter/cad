@@ -1298,11 +1298,7 @@ and normal agree at every point, and the kind fixes, with no tolerance,
 which chart coordinates are periodic and which points are singular. A
 swept locus earns a kind where it is a quadric or one of the torus's
 sheets, so that a line meets it in a closed form and a plane cuts it in
-a curve kind that exists. The locus is one sheet, in one piece with its
-singular points taken out, so a face's surface alone says which sheet it
-is on: a cone is one half of the double cone. *Not yet*: a stored cone is
-both halves (`work/honeone/cone-nappe-is-decided-in-five-places.md`).
-Hence the three less usual kinds:
+a curve kind that exists. Hence the three less usual ones:
 
 - a **spheroid** is a sphere stretched along one axis; a revolve mints it
   from an ellipse arc centred on its axis with a principal direction

@@ -2,11 +2,10 @@
 id: an-elbow-cut-across-its-joint-refuses-the-union-on-a-contact-of-no-margin
 kind: issue
 title: An elbow notched across its pipe's joint refuses the union with the piece: whether a recorded contact holds along its witness has no margin
-status: dispatched
+status: open
 opened: 2026-12-26
 priority: P0
 cost: M
-branch: splice/elbow-joint
 ---
 
 Found by the STEP round-trip survey (2026-12-26). Measured on main with PR

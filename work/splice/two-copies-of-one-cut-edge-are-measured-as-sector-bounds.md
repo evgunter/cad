@@ -2,11 +2,10 @@
 id: two-copies-of-one-cut-edge-are-measured-as-sector-bounds
 kind: issue
 title: Two copies of one cut edge, as the bounds of two sectors at a corner, are read against each other by their fitted tangents
-status: dispatched
+status: open
 opened: 2026-12-24
 priority: P0
 cost: M
-branch: splice/torus-halves
 ---
 
 

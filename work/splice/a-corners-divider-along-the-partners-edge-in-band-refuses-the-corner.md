@@ -2,11 +2,10 @@
 id: a-corners-divider-along-the-partners-edge-in-band-refuses-the-corner
 kind: issue
 title: A corner divided past a half turn refuses where the dividing ray, no edge of either solid, leaves within the band of along the partner's edge
-status: parked
+status: open
 opened: 2026-12-24
 priority: P0
 cost: M
-blocked_on: [a-corner-is-divided-by-a-direction-that-the-kernel-draws]
 ---
 
 

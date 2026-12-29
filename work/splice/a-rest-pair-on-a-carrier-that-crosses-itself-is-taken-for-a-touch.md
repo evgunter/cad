@@ -2,11 +2,9 @@
 id: a-rest-pair-on-a-carrier-that-crosses-itself-is-taken-for-a-touch
 kind: issue
 title: A Rest pair on a spline carrier that crosses itself is taken for a touch
-status: dispatched
+status: open
 priority: P1
 opened: 2026-12-26
-branch: splice/rest-pair-crossing
-cost: M
 ---
 
 Two faces on one carrier whose materials face opposite ways (a `Rest`
