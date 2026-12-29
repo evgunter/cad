@@ -112,3 +112,4 @@ PR 10452 was taken out of the queue unreviewed at 2026-12-24 11:23Z (it waits fo
   2df3ef32def, base `main` 8b010fc84ea. Protocol 1a8bbd36424.
   Pair on one frozen head, each on the orchestrator's machine or the host
   session as places come free.
+- PR 12121: both reviews in, coded blind (byte 175, A = R2, B = R1): 10 findings, 4 both, 4 R2 only, 2 R1 only, no MAJOR; demonstrated R2 4 of 8, R1 3 of 6; 2 contradictions, one partial.
