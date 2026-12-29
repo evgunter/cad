@@ -1648,8 +1648,11 @@ impl Tools {
     /// placement or a body rather than by a first pick (the Properties'
     /// `edit placement` and `remove`, a finding's lead), closing
     /// whatever was open.
-    pub fn open_placement(&mut self, tool: PlacementEditor) {
+    pub fn open_placement(&mut self, mut tool: PlacementEditor) {
         self.show();
+        if let Some(open) = self.placement() {
+            tool.take_over(open);
+        }
         let on = |tool: &PlacementEditor| tool.door().map(|door| door.placement);
         let why = match self.placement() {
             Some(open) if on(open) == on(&tool) => DropWhy::Reopened,
