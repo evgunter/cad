@@ -137,7 +137,7 @@ fn of_side<T: Decide>(
             .collect();
         let add = apart((&held, knots.degree()), &at[..at.len() - 1]);
         match leaving.refine_knots(&add) {
-            Ok(row) => one_way(&row, pole, reach, band),
+            Ok(row) => Rung::of_reading(one_way(&row, pole, reach, band)),
             Err(_) => Rung::Passes,
         }
     });
@@ -185,7 +185,7 @@ fn second_row<T: Decide>(chart: &NurbsSurface<T>, side: ChartSide) -> Option<Nur
 }
 
 /// One rung: the direction every product `dᵢ × dⱼ` of `row`'s spans points,
-/// to the band (module docs). Passes where one is decided to point another
+/// to the band (module docs). `None` where one is decided to point another
 /// way, and where a span's rays are not decided apart, so its products are
 /// too short to point.
 ///
@@ -196,7 +196,7 @@ fn one_way<T: Decide>(
     pole: Point3<T>,
     reach: Lever<T>,
     band: Band,
-) -> Rung<UnitVec3<T>, geom_core::Indeterminate> {
+) -> Result<Option<UnitVec3<T>>, geom_core::Indeterminate> {
     let rays: Vec<Vec3<T>> = row.control().iter().map(|&p| p - pole).collect();
     let structure = row.knot_values().structure();
     let degree = structure.degree();
@@ -207,7 +207,7 @@ fn one_way<T: Decide>(
         .filter(|&span| structure.span_is_nonempty(span))
     {
         let Some(rays) = rays.get(span - degree..=span) else {
-            return Rung::Passes;
+            return Ok(None);
         };
         let mut products = Vec::new();
         for (j, &b) in rays.iter().enumerate() {
@@ -225,29 +225,28 @@ fn one_way<T: Decide>(
     for products in &spans {
         // The span opens: the farthest of its rays' ends off another ray.
         let open = (products.iter()).fold(T::zero(), |far, &(_, off)| far.max(off));
-        match crate::dihedral::decide_magnitude_reported(
-            SideRead::PoleOpens,
-            Margin::of(open),
-            band,
-        ) {
-            Ok((Magnitude::Positive, _)) => {}
-            Ok((Magnitude::Zero, _)) => return Rung::Passes,
-            Err(diag) => return Rung::InBand(diag.erased()),
+        let opens =
+            crate::dihedral::decide_magnitude_reported(SideRead::PoleOpens, Margin::of(open), band)
+                .map_err(geom_core::Escalation::erased)?
+                .0;
+        if opens == Magnitude::Zero {
+            return Ok(None);
         }
         for &(c, _) in products {
             let turn = (c.normalize() - way.get()).norm();
-            match crate::dihedral::decide_magnitude_reported(
+            let turns = crate::dihedral::decide_magnitude_reported(
                 SideRead::PoleTurn,
                 Margin::levered(turn, reach),
                 band,
-            ) {
-                Ok((Magnitude::Zero, _)) => {}
-                Ok((Magnitude::Positive, _)) => return Rung::Passes,
-                Err(diag) => return Rung::InBand(diag.erased()),
+            )
+            .map_err(geom_core::Escalation::erased)?
+            .0;
+            if turns == Magnitude::Positive {
+                return Ok(None);
             }
         }
     }
-    Rung::Answers(way)
+    Ok(Some(way))
 }
 
 #[cfg(test)]
