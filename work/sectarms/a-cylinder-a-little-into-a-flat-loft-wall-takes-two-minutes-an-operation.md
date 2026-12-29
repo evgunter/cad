@@ -33,7 +33,7 @@ union to within a fifth:
 | 11, 5 and 1.5 ε in | under 0.1 s | `SplineCrossingUnsettled` | 0.1 s or less | the same |
 | a touch | 0.02 s | `SplineCrossingUnsettled` | not run | |
 | 13 ε clear | 130 s | two solids | 134 s | two solids |
-| 100 ε clear | 0.3 s | two solids | 0.2 s | two solids |
+| 30 and 100 ε clear | 0.3 s | two solids | 0.2 s (at 100 ε) | two solids |
 
 **An operation on more bodies pays it several times.** A block less the loft's
 low end and the cylinder, less the middle with a bar through it, taken as one
@@ -44,20 +44,23 @@ box with builds beside them, so that is good to about a factor of two.
 
 ## Where the time goes
 
-24 stack samples of two such operations at 20 ε in, over two minutes: every one
-is in the regularity sweep of the wall against the cylinder
-(`crates/geom-brep/src/pair_section/spline_implicit/sweep.rs`, `sweep_for`). None
-is in `ssi::refine`. The sweep ends: at the floor of its cells, or at
-`REGULARITY_CELLS`, 200,000 of a piece (`crates/geom-brep/src/ssi/exhaust.rs`).
-Which of the two ends it here was not read.
+In the regularity sweep of the wall against the cylinder
+(`crates/geom-brep/src/pair_section/spline_implicit/sweep.rs`, `sweep_for`), run
+twice an operation. By count of its cells, for the cylinder 1e-4 m in: 6,141 a
+sweep; 1e-5 m: 49,149; 1e-6 m, 1e-7 m and 20 ε in, and 13 ε clear: 200,000, which
+is `REGULARITY_CELLS` (`crates/geom-brep/src/ssi/exhaust.rs`), 43 to 60 s a sweep,
+and it declines. Four fifths of the time is the reading of whether a cell is
+regular.
 
-By reading, the wall and the cylinder run near a tangency along the cylinder's
-whole height, and the sweep cuts square cells along all of it.
+The wall is flat and the cylinder upright, so the cylinder's form is least along
+a whole line up the wall. A cell on that line is neither regular nor excluded
+until it is narrow enough for the depth. `UvRect::split` halves a cell across its
+longer side, so the cells stay square, and the strip along the line has twice as
+many at every halving.
 
 ## Done when
 
 No operation of these two solids takes more than 20 s in release at any depth.
-Two things to try: at 13 ε clear, to ask first whether the two faces stand apart,
-the wall read by the part of it that its face covers
-(`census::spline_faces_apart`); and in contact, to cut the cells long along the
-tangency.
+The first thing to try is to halve a cell along the side in which the form varies
+more over it. Here it does not vary up the wall, and the strip stays one cell
+tall.
