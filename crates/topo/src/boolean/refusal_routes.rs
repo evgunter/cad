@@ -325,9 +325,11 @@ pub enum BooleanDecision {
     /// that builds: the edge leaving the vertex clearly across the face's
     /// edges there.
     RiderPass,
-    /// Whether the material the result's edges along one line bound
+    /// Whether the material the result's edges along one line or curve bound
     /// overlaps there, asked at the result gate of every op of each pair
-    /// of the result's edges on one line (`census::line_wedges`): each
+    /// of the result's edges on one line (`census::line_wedges`) or one
+    /// curve (`census::curved_wedges`), a pair of curved edges in band of
+    /// lying along one included: each
     /// edge's face sheets and an interior direction, and whether a sheet
     /// or interior direction of one lies strictly inside another. The
     /// faces meeting on the line are the operands', their surfaces
@@ -921,7 +923,7 @@ const CLOSED_DISC_LEVER: &str = geom_core::move_lever!(
 
 /// [`BooleanDecision::LineWedges`]' lever.
 const LINE_WEDGES_LEVER: &str = geom_core::move_lever!(
-    "so the faces meeting along that line clearly \
+    "so the faces meeting along it clearly \
                                  part there"
 );
 
@@ -2682,7 +2684,8 @@ impl BooleanDecision {
                 "which pass of a face's loops through a vertex an edge lying in the face leaves into"
             }
             Self::LineWedges => {
-                "whether the material that the result's edges along one line bound overlaps there"
+                "whether the material that the result's edges along one line or curve bound overlaps \
+                 there"
             }
             Self::EdgeOnFaces => {
                 crate::merge_faces::edge_on_faces_subject!("an edge of the result")
@@ -3737,9 +3740,10 @@ pub(in crate::boolean) mod tests {
                 ),
             ),
             BooleanDecision::LineWedges => (
-                "whether the material that the result's edges along one line bound overlaps there",
+                "whether the material that the result's edges along one line or curve bound overlaps \
+                 there",
                 Ending::Lever(
-                    "Recourse: move the geometry so the faces meeting along that line clearly \
+                    "Recourse: move the geometry so the faces meeting along it clearly \
                      part there",
                 ),
             ),

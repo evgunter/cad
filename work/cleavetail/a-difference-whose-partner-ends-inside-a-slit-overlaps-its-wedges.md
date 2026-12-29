@@ -1,10 +1,10 @@
 ---
 id: a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges
 kind: issue
-title: "Where four sheets meet on a line, the join does not re-pair them as the material decides, and the result refuses LineWedges Overlap"
+title: "Where four sheets meet on a line or a curve, the join does not re-pair them as the material decides, and the result refuses LineWedges Overlap"
 status: open
 opened: 2026-10-25
-priority: P2
+priority: P1
 cost: H
 refs: [revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet]
 ---
@@ -139,3 +139,23 @@ their volumes. Pinned as the refusal it is by
 `union_flush_onto_edge_contact::two_dangling_null_edges_meeting_beside_the_pinch_line_build_in_all_but_one_op`.
 
 Priced H on 2026-12-24, when the two rows above were merged in: one re-pairing in the join has to build all three families of witnesses.
+
+## P1: a plain cut on a curve reaches it (SECTARMS, 2026-12-29)
+
+SECTARMS asks for this one. The first curved witness is an ordinary cut that refuses: the lens of two balls of
+radius 0.806225774829855 (`√0.65`) about `y` = 0.1 and 0.3, less the cone about `y` of base radius 0.8 at `y` = 0.2 with its
+apex at 1.2. The lens's crease is the cone's rim. It refuses `LineWedges { fault: Overlap, run: Curve }`, in
+both orders of the meet, with the balls poled on `x`, `y`, `z` or aslant, at ε 1e-6, 1e-9 and 1.37e-12.
+
+The answer is **two solids that touch along the crease**, the circle of radius 0.8 at `y` = 0.2:
+
+- the cap below it, between the cone's base and the upper ball: volume 0.894404629;
+- the crescent above it, outside the cone and inside the lower ball: volume 0.245234853.
+
+Of the four sheets there, the join pairs the two balls' as one edge and the cone's two as the other. The
+material pairs the upper ball's with the base, and the lower ball's with the cone's side.
+
+The second is two such balls about `y` = 0.6 and 0.8 united, less the tube of radii 0.3 and 0.8 from `y` = 0.2 to 0.7.
+Both are pinned as the refusal by `crates/sweep/tests/the_result_gate_reads_a_curves_wedges.rs`. Of the 20,015
+results of SECTARMS's probe set at ε 1e-9, 113 are of this kind, all of them differences; 45 of those were built
+wrong until the result gate read curves.

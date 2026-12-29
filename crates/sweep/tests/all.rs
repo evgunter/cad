@@ -835,6 +835,8 @@ mod the_door_reads_seam_regions_as_tier_3_does;
 mod the_lift_reads_one_held_line;
 #[path = "the_nary_door_reads_a_cut_in_accumulation_through_its_pieces.rs"]
 mod the_nary_door_reads_a_cut_in_accumulation_through_its_pieces;
+#[path = "the_result_gate_reads_a_curves_wedges.rs"]
+mod the_result_gate_reads_a_curves_wedges;
 #[path = "the_two_faces_asked_first.rs"]
 mod the_two_faces_asked_first;
 #[path = "the_two_implicit_faces_asked_first.rs"]

@@ -4,7 +4,7 @@ kind: issue
 title: The general lane's pose gap is one label for a carrier through a pole/apex/core and one only in band beside it, so it cannot end in the pose lever
 status: open
 opened: 2026-11-03
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -46,7 +46,9 @@ So the decision needs the gap told apart first: a pose *through* the
 singular set (where the lever is a way through) from one only in band
 beside it (where it may not be). Until then the pair stands.
 
-Banded P2: until the gap is told apart, the pair (lever in the payload, D3's "not yet" as the ending) is honest; nothing ends wrongly, it only ends less helpfully.
+Raised to P1 on 2026-12-29: a plain drilled ball refuses on it at all three ε (the last section).
+
+Banded P2 before that: until the gap is told apart, the pair (lever in the payload, D3's "not yet" as the ending) is honest; nothing ends wrongly, it only ends less helpfully.
 
 ## A third case: a carrier that ends on the singular set (CHARTTAIL, 2026-11-20)
 

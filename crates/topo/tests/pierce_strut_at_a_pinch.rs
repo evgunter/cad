@@ -225,7 +225,10 @@ fn the_staircase_refuses_at_its_second_cut() {
         BooleanResult::Empty => panic!("the first cut leaves material"),
     };
     let got = subtract(&first, &block((1.5, 2.0), (1.0, 1.5), (0.27, 2.0)), t());
-    if let Err(BooleanError::LineWedges { from, to, .. }) = &got {
+    if let Err(BooleanError::LineWedges { run, .. }) = &got {
+        let topo::WedgeRun::Line { from, to } = run else {
+            panic!("the staircase's second cut: a line, not {run}");
+        };
         let mut ends = [from.as_str(), to.as_str()];
         ends.sort_unstable();
         assert_eq!(

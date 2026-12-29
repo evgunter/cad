@@ -418,7 +418,10 @@ fn the_box_less_the_block_refuses_the_four_sheets_at_the_keel() {
         for (z0, z1) in [(2.0, 3.0), (1.0, 3.0)] {
             let what = format!("the box z ∈ [{z0}, {z1}] less {what}");
             match subtract(&box_over((-5.0, 5.0), (z0, z1)), &body, tol()) {
-                Err(topo::BooleanError::LineWedges { from, to, .. }) => {
+                Err(topo::BooleanError::LineWedges {
+                    run: topo::WedgeRun::Line { from, to },
+                    ..
+                }) => {
                     for end in [from, to] {
                         assert!(
                             end.starts_with("(1.0, ")

@@ -73,8 +73,7 @@ fn refuses_overlap_on_the_axis(what: &str, got: Result<BooleanResult<f64>, Boole
     match &got {
         Err(BooleanError::LineWedges {
             fault: topo::LineWedgeFault::Overlap { .. },
-            from,
-            to,
+            run: topo::WedgeRun::Line { from, to },
         }) => {
             let mut ends = [from.as_str(), to.as_str()];
             ends.sort_unstable();
