@@ -1399,18 +1399,18 @@ fn a_side_opens_level_however_the_foot_stands_off() {
     }
 }
 
-/// A floor from `x = -0.05` to `0.05`, its top at `y = -0.01`, and what
+/// A floor from `x = -0.05` to `end`, its top at `y = -0.01`, and what
 /// stands on it between `x = -0.04` and `x = 0`: a post with square corners,
 /// or a half round, whose arc's ends are both on the floor.
-fn floor_with_a_post(round: bool) -> Scene {
+fn floor_with_a_post(round: bool, end: f64) -> Scene {
     use pncad::document::{ProgramArcData, ProgramStep, ProgramTarget};
     beside_the_block(&move |[x, y]| {
         let at = |a: f64, b: f64| [len(x + a), len(y + b)];
         let line = |a, b| ProgramStep::LineTo(ProgramTarget::Point(at(a, b)));
         let mut steps = vec![
             ProgramStep::Start(at(-0.05, -0.02)),
-            line(0.05, -0.02),
-            line(0.05, FLOOR),
+            line(end, -0.02),
+            line(end, FLOOR),
             line(0.0, FLOOR),
         ];
         if round {
@@ -1444,7 +1444,7 @@ fn an_end_opens_level_beside_a_post_and_opposed_into_it() {
     for (x, level) in [(0.025, true), (-0.01, false), (0.3, true)] {
         for round in [false, true] {
             let what = format!("at {x}, round {round}");
-            let mut scene = floor_with_a_post(round);
+            let mut scene = floor_with_a_post(round, 0.05);
             let mut tool = scene.editor();
             let foot = vec![scene.face(RIGHT, FRONT), scene.face_at(REAR, FLOOR)];
             scene.pick_pair(&mut tool, foot);
@@ -1460,6 +1460,21 @@ fn an_end_opens_level_beside_a_post_and_opposed_into_it() {
             assert_eq!(facing > 0.0, level, "{what}: its end looks {facing}");
             assert_eq!(tool.rows()[1].flip(), !level, "{what}: its row");
         }
+    }
+    // Stood on its side on a floor that just holds it beside the post, from
+    // where it is drawn off the end: the middle is the one it has once it is
+    // turned.
+    for side in [X, BACK_X] {
+        let mut scene = floor_with_a_post(false, 0.032);
+        let mut tool = scene.editor();
+        let foot = vec![scene.face(RIGHT, FRONT), scene.face_at(REAR, FLOOR)];
+        scene.pick_pair(&mut tool, foot);
+        let along = Coord::slide(pncad::document::TargetAxis::X);
+        tool.type_value(along, len(0.3));
+        scene.lands(&mut tool);
+        let ends = vec![scene.face(RIGHT, side), scene.face(LEFT, UP)];
+        scene.pick_pair(&mut tool, ends);
+        assert!(!tool.rows()[1].flip(), "{side:?}: clear of the post");
     }
     // Drawn off the end of an L's base, beside whose whole length its wall
     // stands, and turned or not: the wall is still beside it there.
