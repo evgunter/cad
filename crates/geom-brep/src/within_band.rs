@@ -42,11 +42,11 @@ use geom_core::{
     Point3, Real, Sign, SpanLocate, Vec3,
 };
 
-use crate::AnalyticRung3Refusal;
 use crate::curve_face::pose;
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
 use crate::wall_touch::WallTouch;
+use crate::{AnalyticRung3Refusal, OffBy};
 
 geom_core::decisions! {
     /// Whether an edge's span lies on a surface within the band.
@@ -100,6 +100,11 @@ pub enum BandReading {
         /// The margin of the stage that decided it: the worst of a closed
         /// form's Zeros, or the enclosure's decided bound.
         margin: MarginDiag,
+        /// The carrier's distance from the surface over the whole span, as
+        /// the deciding stage read it: the enclosure's certified bound, and a
+        /// pass where a closed form, a line's two ends or an elliptic wall's
+        /// reading answered.
+        off: OffBy,
     },
     /// A point of the carrier over the span lies past the band's
     /// escalation, decided on its distance from the surface.
@@ -195,7 +200,10 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     // Stage (a) takes no `locus`: the locus picks a cone's nappe, and the
     // closed forms bound a carrier's distance from the double cone.
     if let Some(margin) = closed_form_lies(&Span::new(carrier, params), surface, band) {
-        return Ok(BandReading::Within { margin });
+        return Ok(BandReading::Within {
+            margin,
+            off: OffBy::Pass,
+        });
     }
     // Stage (b) reads the span's middle, ends and quarters.
     let (t0, t1) = params;
@@ -211,7 +219,12 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
         use crate::elliptic_wall::{WallReading, wall_reading};
         let points = shares.map(|t| carrier.eval(t));
         match wall_reading(carrier, params, points, (&frame, section), band) {
-            Ok(Some(WallReading::Within(margin))) => return Ok(BandReading::Within { margin }),
+            Ok(Some(WallReading::Within(margin))) => {
+                return Ok(BandReading::Within {
+                    margin,
+                    off: OffBy::Pass,
+                });
+            }
             Ok(Some(WallReading::Off(margin))) => return Ok(BandReading::Off { margin }),
             Err(cause) => return Err(BandRefusal::Gap(cause)),
             Ok(None) => {}
@@ -222,15 +235,14 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     if let Some(margin) = miss {
         return Ok(BandReading::Off { margin });
     }
-    let enclosure = crate::edge_nurbs::limb2(
-        carrier,
-        params,
-        surface,
-        crate::pcurve_cache::limb2_offset_sup(carrier, params, surface, locus, band),
-        band,
-    );
+    let offset = crate::pcurve_cache::limb2_offset_sup(carrier, params, surface, locus, band);
+    let upper = offset.as_ref().ok().map(|read| read.upper());
+    let enclosure = crate::edge_nurbs::limb2(carrier, params, surface, offset, band);
     match enclosure {
-        Ok(margin) => Ok(BandReading::Within { margin }),
+        Ok(margin) => Ok(BandReading::Within {
+            margin,
+            off: upper.map_or(OffBy::Pass, OffBy::at_most),
+        }),
         Err(AnalyticRung3Refusal::Limb { margin, .. }) => Ok(BandReading::Off { margin }),
         Err(AnalyticRung3Refusal::Escalated {
             operand: Some(_),
@@ -243,7 +255,9 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// **The reader's answer in the edge certificate's vocabulary**
 /// against `operand`: *within* passes, *off* is limb 2's measured miss,
-/// the gap its escalation on the measured value.
+/// the gap its escalation on the measured value. A pass hands on
+/// the distance as the stage that decided it read it
+/// ([`BandReading::Within`]).
 ///
 /// # Errors
 ///
@@ -251,9 +265,9 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
 pub(crate) fn as_limb(
     operand: geom::SurfaceKind,
     read: Result<BandReading, BandRefusal>,
-) -> Result<(), AnalyticRung3Refusal> {
+) -> Result<OffBy, AnalyticRung3Refusal> {
     match read {
-        Ok(BandReading::Within { .. }) => Ok(()),
+        Ok(BandReading::Within { off, .. }) => Ok(off),
         Ok(BandReading::Off { margin }) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
         Err(BandRefusal::Gap(cause)) => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
@@ -479,9 +493,10 @@ fn rests_on(ends: [Result<End, Indeterminate>; 2]) -> RestsOn {
         edge.below || edge.above
     };
     match ends {
-        [Ok(End::Within(a)), Ok(End::Within(b))] => {
-            RestsOn::Answer(BandReading::Within { margin: a.worst(b) })
-        }
+        [Ok(End::Within(a)), Ok(End::Within(b))] => RestsOn::Answer(BandReading::Within {
+            margin: a.worst(b),
+            off: OffBy::Pass,
+        }),
         [Ok(End::Off(a)), Ok(End::Off(b))] => RestsOn::Answer(BandReading::Off {
             margin: a.larger(b),
         }),
