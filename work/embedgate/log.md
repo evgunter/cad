@@ -3490,3 +3490,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 07:01Z **PR 12112 merged into main** (aae50539f22): a span's channels are cut on one table of ratios. The cost lane, idle, takes main's stale pins at 1.37e-12 from the gate lane. PR 12098 compiles with main next.
 
 2026-12-29 07:03Z **PR 12123 (the five solids lost to PR 10438; main): reviewed, APPROVE-WITH-FIXES, short list sent.** All five are embedded again at 1e-9, and three bodies of the reviewer's. No undecided gap reads as clear. It lands on its next push. The arc-return lane expects to push PR 12100 by about 08:00Z.
+
+2026-12-29 07:03Z **PR 12098 merged into main** (229d8546a1e) by hand: a cone's section ellipse is read in closed form. Its slow-set job had three reds, all main's (said on the PR). Its slow refusal and embedding rows beside round walls still run at the lane.
