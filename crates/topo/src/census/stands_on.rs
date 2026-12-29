@@ -27,7 +27,8 @@
 //!   along its length, and has to be on record as an edge ([`Held::edges`]).
 //!   Elsewhere its least height is at an end, or at the one trough of a
 //!   conic, which is an end's touch where an end is on `P` too
-//!   ([`trough_held`]); a spline's inside has none where [`rises`] proves it.
+//!   ([`trough_held`]); a spline's inside has none where [`rises`] proves it,
+//!   and those of [`touches_inside`] where the edge is on record.
 //! - **The carrier's crests** toward `P` ([`crate::cover::crests_toward`]),
 //!   for a kind that has them, each off `W`, above `P`, on `W`'s boundary,
 //!   which the edges answer for, or joined to a touch of that boundary
@@ -48,8 +49,9 @@
 //! **What it does not read.** The height is over the whole of `P`, so a wall
 //! that goes below it beside `F` is not cleared, and neither is a wall on an
 //! approximating surface, an edge of a kind with no trough read that is not
-//! above `P` or on record, or a spline edge on record that touches `P` inside
-//! itself and does not lie in it. Nor is a spline that leaves `P` so level
+//! above `P` or on record, or a spline edge that touches `P` inside itself, but
+//! for one on record whose touches are all read and all in `F`
+//! ([`touches_inside`]). Nor is a spline that leaves `P` so level
 //! that the far side of the cell at its foot is not decided above `P`: under
 //! `Kε`, as `0.3·u⁴` is over the first of 80 cells or more. `false` says only
 //! that: arm 1 refuses the pair unless something else parts it.
@@ -191,6 +193,9 @@ struct OnPlane<T: Real> {
     vertices: BTreeMap<VertexKey, Point3<T>>,
     edges: BTreeSet<EdgeKey>,
     troughs: Vec<Point3<T>>,
+    /// Whether a spline edge touches it inside itself, at a point that is not
+    /// among these ([`touches_inside`]).
+    inside_an_edge: bool,
     /// A height that no point of the boundary read so far is below.
     least: Option<T::Value>,
 }
@@ -243,11 +248,17 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
         origin: frame.origin(),
         up,
     };
-    let (on, rises) = boundary(x, w, over, held, band)?;
+    let touches = |e| touches_inside((x, e), (y, f), over, band);
+    let (on, rises) = boundary(x, w, over, (held, &touches), band)?;
     let Ok(surface) = x.proven_face(w).surface() else {
         return Err(Unshown::No);
     };
     let joined = !on.points().is_empty() && low_in_one_piece(surface, over, band)?;
+    // The kinds whose inside is read between the boundary's points on the
+    // plane, of which such a touch is one that is not told.
+    if on.inside_an_edge && !matches!(surface, Surface::Plane { .. } | Surface::Nurbs(_)) {
+        return Err(Unshown::No);
+    }
     match surface {
         // Its height is least on its boundary, and level where that is.
         Surface::Plane { .. } => show(rises),
@@ -275,13 +286,14 @@ fn boundary<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     over: Over<T>,
-    held: &Held,
+    (held, touches): (&Held, &impl Fn(EdgeKey) -> Option<T::Value>),
     band: Band,
 ) -> Shown<(OnPlane<T>, bool)> {
     let mut on = OnPlane {
         vertices: BTreeMap::new(),
         edges: BTreeSet::new(),
         troughs: Vec::new(),
+        inside_an_edge: false,
         least: None,
     };
     let mut edges = BTreeSet::new();
@@ -320,7 +332,7 @@ fn boundary<T: geom_brep::ScalarLanes>(
     let mut rises = false;
     for &e in &edges {
         if !on.edges.contains(&e) {
-            edge_held(body, e, over, held, &mut on, band)?;
+            edge_held(body, e, over, (held, touches), &mut on, band)?;
             rises = true;
         }
     }
@@ -393,7 +405,7 @@ fn edge_held<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: EdgeKey,
     over: Over<T>,
-    held: &Held,
+    (held, touches): (&Held, &impl Fn(EdgeKey) -> Option<T::Value>),
     on: &mut OnPlane<T>,
     band: Band,
 ) -> Shown {
@@ -404,8 +416,17 @@ fn edge_held<T: geom_brep::ScalarLanes>(
         // The curve's own cells say more than its cover, which goes below a
         // plane that the curve stands on.
         let least = both.map(|end| over.height(end.1).without_tangent());
+        let mut rises_at_an_end = false;
         for end in both {
-            vertex_held(end, over, held, on, band)?;
+            rises_at_an_end |= vertex_held(end, over, held, on, band)?;
+        }
+        if rises_at_an_end
+            && held.edges.contains(&e)
+            && let Some(least) = touches(e)
+        {
+            on.inside_an_edge = true;
+            on.lowers_to(least);
+            return Ok(());
         }
         let span = (t0.value_channel(), t1.value_channel());
         let cells = curve_cells(&curve.value_view(), span).ok_or(Unshown::No)?;
@@ -439,6 +460,70 @@ fn edge_held<T: geom_brep::ScalarLanes>(
     }
     Ok(())
 }
+
+/// **Where a spline edge on record touches the plane inside itself**, and a
+/// height that none of it is below; `None` where it has no such touch, or not
+/// every meeting of it with the plane is read.
+///
+/// The edge has an end decided above the plane. Its whole span is read
+/// against the plane ([`geom_brep::curve_face::cross()`]), and a window left,
+/// whatever its cause, reads nothing. With no crossing the edge stays on the
+/// side of that end, and is on the plane only at its ends and where it turns
+/// back, each a touch whose least point is within the band's zero. The edge
+/// turns once there, so what is within the zero runs to that point.
+///
+/// **Each touch has to be inside the face.** A record names two cells and
+/// no point of them, so every touch of this edge inside this face is the one
+/// on record. One that lands off the face, on another face of the same plane
+/// say, is not.
+fn touches_inside<T: geom_brep::ScalarLanes>(
+    (x, e): (&Body<T>, EdgeKey),
+    (y, f): (&Body<T>, FaceKey),
+    over: Over<T>,
+    band: Band,
+) -> Option<T::Value> {
+    use geom_brep::curve_face::{MeetingKind, OnSpan, Pose, cross};
+    let certified = x.proven_edge(e).certified()?;
+    let geom::Curve3::Nurbs(curve) = certified.carrier() else {
+        return None;
+    };
+    let plane = y.proven_face(f).surface().ok()?;
+    let span = geom_brep::curve_pair::Span::new(certified.carrier(), certified.params());
+    let met = cross(&span, plane, band).ok()?;
+    if !matches!(met.pose, Pose::Isolated(_)) {
+        return None;
+    }
+    let mut least = None::<T::Value>;
+    for m in &met.meetings {
+        let arc = match (m.on_span, m.kind) {
+            (OnSpan::Inside, MeetingKind::Touch { arc }) => arc,
+            (OnSpan::Inside, MeetingKind::Cross) => return None,
+            // The vertex's own, which the caller reads.
+            (OnSpan::End(_) | OnSpan::Joined { .. }, _) => continue,
+        };
+        // cover-reader: namesake — a point's placement in the face, and no cover
+        let inside = |_, p| {
+            let placed = crate::cover::placement_in_face(y, f, p, band);
+            matches!(placed, Some(FaceContainment::In))
+        };
+        if !m.place.decide(inside) {
+            return None;
+        }
+        let run = (arc.0.value_channel(), arc.1.value_channel());
+        let mut cells = curve_cells(&curve.value_view(), run)?;
+        for _ in 0..TOUCH_HALVINGS {
+            cells = cells.iter().flat_map(Cell::halved).collect();
+        }
+        let heights = (cells.iter()).flat_map(|c| Heights::of(&c.patch, over.values()).heights());
+        least = heights.chain(least).reduce(T::Value::min);
+    }
+    least
+}
+
+/// The halvings of a touch's stretch that its least height is read over. The
+/// stretch is within the band, and its control heights stand below the edge
+/// by a quarter as much each time.
+const TOUCH_HALVINGS: usize = 5;
 
 /// That the trough of a conic edge, the one inner point its height can be
 /// least at, is no touch off the record: a touch of an edge on record, or off
