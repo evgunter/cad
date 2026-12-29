@@ -6323,6 +6323,9 @@ failure-output = "immediate-final"
 #   47 s  sweep::all a_partner_through_a_frustums_virtual_apex::a_ball_through_a_frustums_virtual_apex_builds_every_op
 # A row beside the march this unit edits (its hosted gate, CI 52441072965, alone, fastest of three):
 #    0.41 s  geom-brep ssi::finer_tests::a_section_on_shorter_spans_is_proved_again
+# Two more rows beside the march, the added-row bar counting them as this diff edits `ssi.rs` (CI 52549597629's timing step, alone, fastest of three):
+#    0.283 s  geom-brep ssi::apart::rows::walls_that_meet_again_past_a_standing_corner_are_not_cleared
+#    0.280 s  geom-brep ssi::apart::rows::a_corner_two_walls_share_is_all_they_share
 # A strut cut by hand by its fold, each both ways up (this box, dev, four at once in the fast set):
 #    8.0 s  sweep::all a_fold_that_is_cut_is_refused_at_rest::a_strut_cut_where_its_walls_fold_is_refused_at_rest
 #   25.3 s  sweep::all a_fold_that_is_cut_is_refused_at_rest::a_fold_beside_an_edge_read_in_one_piece_is_refused_at_rest
@@ -6356,7 +6359,7 @@ failure-output = "immediate-final"
 #    0.6 s  geom-brep pair_section::spline_implicit::seam_rows::a_section_that_bends_at_the_seam_is_not_joined
 default-filter = """
 not (
-  (binary_id(geom-brep) & test(=ssi::finer_tests::a_section_on_shorter_spans_is_proved_again)) |
+  (binary_id(geom-brep) & (test(=ssi::finer_tests::a_section_on_shorter_spans_is_proved_again) | test(=ssi::apart::rows::walls_that_meet_again_past_a_standing_corner_are_not_cleared) | test(=ssi::apart::rows::a_corner_two_walls_share_is_all_they_share))) |
   (binary_id(sweep::all) & (test(=a_partner_through_a_frustums_virtual_apex::a_rod_through_a_frustums_virtual_apex_builds_every_op) | test(=a_partner_through_a_frustums_virtual_apex::a_ball_through_a_frustums_virtual_apex_builds_every_op))) |
   (binary_id(sweep::all) & (test(=encl_curved_loft_shell::a_curved_fitted_cap_moved_in_is_embedded_beside_a_side))) |
   (binary_id(topo) & (test(=injective::presentation_rows::fold_near_side_rows::a_next_edge_stored_off_the_vertex_is_not_folded_back_over_a_crossing) | test(=injective::presentation_rows::fold_near_side_rows::a_crossing_beside_a_long_next_edge_is_not_certified) | test(=injective::wall_row::rows::the_plane_and_the_image_off_by_a_share_each_are_read_by_their_sum) | test(=injective::presentation_rows::fold_near_side_rows::a_crossing_past_the_clip_is_not_certified) | test(=injective::presentation_rows::fold_near_side_rows::a_crossing_past_the_clip_of_an_all_but_straight_corner_is_not_certified))) |
