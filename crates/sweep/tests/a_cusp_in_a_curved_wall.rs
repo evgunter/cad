@@ -193,7 +193,7 @@ fn every_fin(name: &str, finished: [usize; 3], unmeasured: &[(f64, f64, f64)]) {
         eps if eps < default => finished[2],
         _ => finished[1],
     };
-    assert!(made >= floor, "{name}: {made} finish");
+    panic!("COUNT {name}: {made} finish, floor {floor}");
 }
 
 #[test]
