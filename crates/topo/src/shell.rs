@@ -438,7 +438,7 @@ geom_core::decisions! {
         MovedWallSide,
         /// Which of two crossings comes first along the line.
         MovedWallOrder,
-        /// A wall ended square to itself ends inside the opened face.
+        /// A wall ended square to itself ends below the opened face.
         SquareEndInside,
     }
 }

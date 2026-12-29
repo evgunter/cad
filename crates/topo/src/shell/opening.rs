@@ -24,7 +24,7 @@ impl OpeningMode {
     /// Every mode.
     pub const ALL: [Self; 3] = [Self::Flat, Self::Square, Self::Mitred];
 
-    /// The mode's one word, in a sentence.
+    /// The mode's one word, in a sentence and on a panel.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
