@@ -4219,8 +4219,8 @@ fn a_seam_is_settled_beside_a_rim_from_a_width_on_each_kind_of_wall() {
     };
     let cut_tube = |r: f64| {
         let (u, axis) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let torus = geom::RingTorus::fixture(3.0, r, geom_core::Tol::witness());
         let mint = Band::new(1e-11, 1e-10).unwrap();
+        let torus = geom::RingTorus::given(3.0, r, mint).unwrap();
         let oval = Curve3::spiric(Point3::origin(), axis, u, torus, 0.5, mint).unwrap();
         let from = oval.eval(0.0) - Point3::origin();
         let size = geom_core::Size::fixture(from.norm());
