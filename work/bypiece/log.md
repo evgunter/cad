@@ -286,3 +286,18 @@
   read first.
 - To IMPORTGATE's question of 12-26: nothing of ours was built for it, and the
   place is right.
+
+## 2026-12-29, 09:10Z: PR 11130 in review, PR 11330 on its last run
+
+- **PR 11130 is frozen at `5a97b30c60`** (letter H, dual, a concurrent pair).
+  Both reviewers run on one machine, since the account's limit on running
+  sessions refused two cloud starts.
+- **PR 11327** has its confirming reader on `67440a3ae0`. Its lane merges PR
+  10424 meanwhile: `grown_reach` there refuses for another piece near a grown
+  run, against the ruling of PR 7068, and is mended in that merge. The reader
+  gets that diff alone.
+- **PR 11330**: hosted CI found two faults, a face read past its view and a row
+  whose plate a rounding decided. Both are fixed. Filed from it:
+  `a-draft-in-a-cavity-that-follows-its-walls-costs-their-square` (P3).
+- **PR 12153 merged**: the two band rows at ε 1e-6 were the rows' own faults,
+  and no overlap went unsaid.
