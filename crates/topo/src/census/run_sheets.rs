@@ -438,7 +438,12 @@ impl Piece {
         };
         self.sheets.iter().all(|a| {
             other.sheets.iter().all(|b| {
-                let turn = a.normal.cross(b.normal).dot(axis);
+                let _ = axis;
+                let c = a.normal.cross(b.normal);
+                let turn = [c.x, c.y, c.z]
+                    .into_iter()
+                    .find(|&x| clear_of_zero(x))
+                    .unwrap_or(c.x);
                 let facing = a.normal.dot(b.normal);
                 // Whether the two halves walk the run one way.
                 let together = (a.along == b.along) == (run == Run::Together);
