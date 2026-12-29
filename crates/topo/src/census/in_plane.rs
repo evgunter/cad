@@ -50,14 +50,17 @@
 //! propose (`depth_gap::toward`, `depth_gap::across`); the gap is less
 //! both edges' [`sweep_pad`], as a face pair's is. A placement counts only
 //! where it decides the point on the plane and `Out` ([`face_placement`]).
-//! That is the verdict, and the only one.
 //!
 //! A pair that touches has an edge pair with no gap, or a vertex on the
 //! other face, and one that overlaps has a loop inside the other face or
-//! crosses its plane, so neither is cleared; anything not read (a
+//! crosses its plane, so neither reads apart; anything not read (a
 //! lone-vertex loop, an edge with no reach, a side, a slope or a
-//! placement in band, a door's refusal) leaves the pair to arm 1's
-//! refusal.
+//! placement in band, a door's refusal) leaves the pair unread.
+//!
+//! **The weaker reading** ([`arcs_in_sight`]) is of a pair with an arc that
+//! may well touch: not that the two are apart, but that the sweeps of cells
+//! read all that they can share. Arm 1 passes such a pair by, and refuses one
+//! that neither reading answers.
 
 use geom_core::k_stats::{step, undecided_in};
 use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3};
@@ -209,8 +212,10 @@ fn standing<T: geom_brep::ScalarLanes>(
     edges_apart: &EdgesApart<'_, T>,
     band: Band,
 ) -> Option<bool> {
-    let Some(feet) = feet_on((x, a), (body, b, lb), band)? else {
-        return Some(false);
+    let feet = match feet_on((x, a), (body, b, lb), band) {
+        Stance::Stands(feet) => feet,
+        Stance::Not => return Some(false),
+        Stance::Unread => return None,
     };
     every(feet.into_iter().flat_map(|(e, ends)| {
         let points = (ends.into_iter().flatten()).map(|p| outside(x, a, p, band));
@@ -266,12 +271,16 @@ pub(super) fn arcs_in_sight<T: geom_brep::ScalarLanes>(
             ])
         }
         SightProof::Stands { swapped } => {
-            let feet = if swapped {
+            let stance = if swapped {
                 feet_on((y, b), (x, a, &la), band)
             } else {
                 feet_on((x, a), (y, b, &lb), band)
             };
-            feet.map(|feet| feet.is_some())
+            match stance {
+                Stance::Stands(_) => Some(true),
+                Stance::Not => Some(false),
+                Stance::Unread => None,
+            }
         }
     })
 }
@@ -291,22 +300,30 @@ enum SightProof {
 /// A straight edge with an end on a plane, and the ends of it that are.
 type Foot<T> = (EdgeKey, [Option<Point3<T>>; 2]);
 
-/// The feet of `b`, bounded by `lb`, where it stands on the plane of `x`'s
-/// face `a` (module docs): the straight edges that `b`'s section by the plane
-/// lies within `2z` of. `Some(None)` where it does not stand there, and
-/// `None` where a reading refused.
+/// Whether a face stands on another's plane (module docs).
+enum Stance<T: geom_core::Real> {
+    /// It does, on these feet: the straight edges that its section by the
+    /// plane lies within `2z` of.
+    Stands(Vec<Foot<T>>),
+    /// It does not, or is not decided to.
+    Not,
+    /// A reading refused.
+    Unread,
+}
+
+/// How `b`, bounded by `lb`, stands to the plane of `x`'s face `a`.
 fn feet_on<T: geom_brep::ScalarLanes>(
     (x, a): (&Body<T>, FaceKey),
     (body, b, lb): (&Body<T>, FaceKey, &[Loop<T>]),
     band: Band,
-) -> Option<Option<Vec<Foot<T>>>> {
+) -> Stance<T> {
     let face = x.proven_face(a);
     let Ok(&geom::Surface::Plane { frame, .. }) = face.surface() else {
-        return Some(None);
+        return Stance::Not;
     };
     let origin = frame.origin();
     let (Some((n, _)), Some((nb, lever))) = (normal(x, a, band), normal(body, b, band)) else {
-        return None;
+        return Stance::Unread;
     };
     let half = T::from_f64(0.5);
     let steep = (n.get().cross(nb.get()).norm() - half) * lever;
@@ -314,7 +331,7 @@ fn feet_on<T: geom_brep::ScalarLanes>(
         decide(InPlaneRead::Slope, Margin::of(steep), band),
         Ok(Sign::Positive)
     ) {
-        return Some(None);
+        return Stance::Not;
     }
     let side = |p: Point3<T>| {
         decide(
@@ -331,11 +348,11 @@ fn feet_on<T: geom_brep::ScalarLanes>(
         let edge = proven(&body.edges, e, EntityId::Edge);
         let ends = [edge.he_plus, edge.he_minus].map(|he| edge_end_point(body, e, he, "end"));
         let [Some(s0), Some(s1)] = ends.map(side) else {
-            return Some(None);
+            return Stance::Not;
         };
         for s in [s0, s1] {
             if s != Sign::Zero && *sense.get_or_insert(s) != s {
-                return Some(None);
+                return Stance::Not;
             }
         }
         let straight = super::edge_line(body, e).is_some();
@@ -347,7 +364,7 @@ fn feet_on<T: geom_brep::ScalarLanes>(
         }
     }
     let Some(sense) = sense else {
-        return Some(None);
+        return Stance::Not;
     };
     let off = |e: EdgeKey| {
         // cover-reader: refuses — a curved edge's cover's support must lie definitely off the plane: a looser cover asks more of the edge and refuses a pair that is apart
@@ -362,7 +379,11 @@ fn feet_on<T: geom_brep::ScalarLanes>(
             Ok(Sign::Positive)
         ))
     };
-    Some(every(arcs.into_iter().map(off))?.then_some(touching))
+    match every(arcs.into_iter().map(off)) {
+        Some(true) => Stance::Stands(touching),
+        Some(false) => Stance::Not,
+        None => Stance::Unread,
+    }
 }
 
 #[cfg(test)]

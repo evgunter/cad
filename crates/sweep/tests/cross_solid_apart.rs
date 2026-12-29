@@ -969,6 +969,71 @@ fn refusals_on(
         .count()
 }
 
+/// The faces that a cell a finding names bounds, or the face it is.
+fn faces_of(body: &AtRestBody<f64>, cell: topo::Cell) -> Vec<topo::FaceKey> {
+    match cell {
+        topo::Cell::Face(f) => vec![f],
+        topo::Cell::Edge(e) => topo::edge_faces(body, e).to_vec(),
+        topo::Cell::Vertex(v) => body.faces_of_vertex(v).unwrap_or_default(),
+    }
+}
+
+/// **Every pair of a planar face of the plate and one of the block that `errs`
+/// finds meeting or leaves unread, by cells of theirs, is not read apart when
+/// the reading of one pair is asked alone** ([`topo::test_support::faces_read_apart`]),
+/// and one of them has the normals that `on_plate` and `on_block` hold of. The
+/// census passes a pair of flat faces by where its sweeps read all that the two
+/// share, so it may say nothing of the pair itself; a Boolean asks the reading
+/// with no sweep behind it.
+fn meets_and_is_not_parted(
+    body: &AtRestBody<f64>,
+    errs: &[ValidationError],
+    on_plate: fn(Vec3<f64>) -> bool,
+    on_block: fn(Vec3<f64>) -> bool,
+) -> bool {
+    let normal = |f| match body.face_surface(f) {
+        Ok(geom::Surface::Plane { frame, .. }) => Some(frame.axis()),
+        _ => None,
+    };
+    let plate = (body.faces())
+        .find(|(f, _)| matches!(body.face_surface(*f), Ok(geom::Surface::Cylinder { .. })))
+        .and_then(|(f, _)| body.solid_of_face(f));
+    let of = |e: &EntityId| match *e {
+        EntityId::Face(f) => vec![f],
+        EntityId::Edge(e) => faces_of(body, topo::Cell::Edge(e)),
+        EntityId::Vertex(v) => faces_of(body, topo::Cell::Vertex(v)),
+        _ => Vec::new(),
+    };
+    let mut named = false;
+    for e in errs {
+        let [x, y] = match e {
+            ValidationError::UnrecordedContact { contact, .. } => {
+                contact.cells().map(|cell| faces_of(body, cell))
+            }
+            ValidationError::CensusUndecidable { a, b, .. }
+            | ValidationError::CensusEscalated { a, b, .. } => [of(a), of(b)],
+            _ => continue,
+        };
+        let pairs = x.iter().flat_map(|&p| y.iter().map(move |&q| (p, q)));
+        for (p, q) in pairs {
+            let (p, q) = if body.solid_of_face(p) == plate {
+                (p, q)
+            } else {
+                (q, p)
+            };
+            let (Some(np), Some(nq)) = (normal(p), normal(q)) else {
+                continue;
+            };
+            assert!(
+                !topo::test_support::faces_read_apart(body, p, q, tol()),
+                "{np:?} and {nq:?} read apart, and {e:?}"
+            );
+            named |= on_plate(np) && on_block(nq);
+        }
+    }
+    named
+}
+
 /// A normal along `z`: the plate's top, the block's base or top.
 fn level(n: Vec3<f64>) -> bool {
     n.x.abs() < 1e-12 && n.y.abs() < 1e-12

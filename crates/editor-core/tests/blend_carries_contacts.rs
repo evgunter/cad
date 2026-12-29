@@ -269,10 +269,8 @@ fn a_blend_clear_of_a_census_face_record_carries_it() {
 /// **A fillet that trims a census face record's face with an arc carries
 /// the record**: the fillet of A's vertical edge at the origin leaves a
 /// quarter-circle arc in A's top face's trim. The carry confirms A's top
-/// against B's bottom again, and though the region walk reads no planar
-/// face with a conic trim
-/// (`work/charttail/a-planar-face-with-a-conic-trim-has-no-region-door.md`),
-/// a point certified inside both faces proves the area they share. Red where
+/// against B's bottom again, and the region door reads the area they share,
+/// the arc in A's outline included. Red where
 /// the fillet refuses, or builds recordless, or where the body and its record
 /// fail tier 3′.
 #[test]

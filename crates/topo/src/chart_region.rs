@@ -1947,8 +1947,8 @@ fn across_copies(
 ///
 /// Everything this module computes downstream of the loop walk is a
 /// Euclidean invariant of the plane, hence fixed by `ψ`:
-/// `loop_measures`' shoelace `|2A|` and perimeter, `proper_crossings`'
-/// incidence, `polygon_relation`'s containment, [`interior_witness`]'s
+/// [`Outline::measures`]' `|2A|` and perimeter, [`outline_crossings`]'
+/// incidence, [`outline_relation`]'s containment, [`interior_witness`]'s
 /// strict interiority, and the final `over_lever(2A, P)` mean width.
 /// ORIENTATION is the one thing a reflection does not fix — and it is
 /// exactly the field an opposed pair differs in — but it is absorbed
@@ -2344,8 +2344,8 @@ fn cyl_frame<T: Decide>(
 /// The metred transfer `ψ: (r·u, v) ↦ (r·u_A, v_A)` is — within the ε
 /// the gates certify — a plane isometry with det +1 (above), and
 /// everything computed downstream of the loop walk is a Euclidean
-/// invariant of the metred chart: `loop_measures`' shoelace and
-/// perimeter, `proper_crossings`' incidence, `polygon_relation`'s
+/// invariant of the metred chart: [`Outline::measures`]' area and
+/// perimeter, [`outline_crossings`]' incidence, [`outline_relation`]'s
 /// containment, the band arm's axial heights, and the final
 /// `over_lever(2A, P)` mean width. The metering matches because the
 /// azimuth arm is the radius and the radii agree within ε (the radius
@@ -2793,9 +2793,7 @@ fn band_overlap<T: Decide + Bounds>(
     let mut tot_p = two * (circumference + h);
     for rings in [&uv_a.rings, &uv_b.rings] {
         for poly in rings.iter() {
-            let scaled =
-                poly.with_corners(|p| Point2::new(arm_u.to_meters(p.x), arm_v.to_meters(p.y)));
-            let (r2a, rp) = scaled.measures();
+            let (r2a, rp) = metred(poly, (arm_u, arm_v)).measures();
             net_2a = net_2a - r2a.abs();
             tot_p = tot_p + rp;
         }
@@ -3680,6 +3678,17 @@ impl<T: Decide> FaceUv<T> {
     }
 }
 
+/// `poly` with each channel of its chart metred by its arm. An outline that
+/// holds an arc is a plane chart's ([`loop_uv_polygon`] admits an arc on no
+/// other), whose two arms are one, so it is in metres as it stands.
+fn metred<T: Decide>(poly: &Outline<T>, (u, v): (InfSpeed<T>, InfSpeed<T>)) -> Outline<T> {
+    if poly.is_straight() {
+        poly.with_corners(|p| Point2::new(u.to_meters(p.x), v.to_meters(p.y)))
+    } else {
+        poly.clone()
+    }
+}
+
 /// Exact-`f64`-structure read of a `T` scalar being EXACTLY zero: a
 /// point bracket at `0.0` (the C6 pattern, `props.rs` precedent).
 /// This is structure read as structure, off the number the build
@@ -4519,10 +4528,7 @@ impl<T: Decide + Bounds> ScaledFace<T> {
         sides: LoopSides,
         band: Band,
     ) -> Result<Self, ChartRegionError> {
-        // An outline that holds arcs is a plane chart's, whose arms are one.
-        let scale = |poly: &Outline<T>| -> Outline<T> {
-            poly.with_corners(|p| Point2::new(arm_u.to_meters(p.x), arm_v.to_meters(p.y)))
-        };
+        let scale = |poly: &Outline<T>| metred(poly, (arm_u, arm_v));
         let mut outer = scale(&uv.outer);
         if PolygonOrientation::of_face(uv.sense) == PolygonOrientation::Clockwise {
             outer = outer.reversed();
@@ -5432,8 +5438,8 @@ impl AreaReport {
 /// is undecidably thin. Otherwise the refusal is the first a reading reports,
 /// and a shared boundary where none does. A reading in band that an attempt
 /// caught and did not report is recorded beside a shared boundary, and is not
-/// the refusal: a census caller goes on from a shared boundary to the faces'
-/// own reading, and from an undecided one it does not
+/// the refusal: the census's same-side reading of two polygons goes on from a
+/// shared boundary to the faces' own reading, and from an undecided one it does not
 /// (`work/leafrecord/the-census-reads-whether-two-planar-faces-interiors-meet-beside-the-outline-rule.md`).
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn shared_area<T: geom_brep::ScalarLanes + Bounds>(
@@ -7857,7 +7863,7 @@ mod tests {
     }
 
     /// **A vertex inside answers past a vertex in band**
-    /// ([`polygon_relation`], `First`, under its boundaries-do-not-cross
+    /// ([`outline_relation`], `First`, under its boundaries-do-not-cross
     /// premise). The unit square, and a polygon whose first vertex lies
     /// `5e-9` off the square's right edge (in band) and whose next vertex
     /// is inside: the relation is `In`. A first-refusal loop escalated at

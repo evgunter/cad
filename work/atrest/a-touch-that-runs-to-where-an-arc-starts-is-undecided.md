@@ -32,3 +32,21 @@ scene to be quiet:
   of a flat face with an arc where both its edges are straight. At the arc's
   end one is not, and the plate's round wall is no flat face, so the touch is
   `CurvedUnread::Unreadable` between the two solids.
+
+## How ordinary it is
+
+Every touch along a side whose end is where a rounding starts is in it, with the
+arc on either part, so most parts with rounded upright edges that stand side by
+side are. The reviews of PR 12236 counted, before the region door read arcs and
+after it:
+
+| scene | findings before | after |
+|---|---|---|
+| two plates side by side, a rounded corner of one on the shared side | 10 | 4 |
+| a block level with the plate, starting where the arc ends | 11 | 5 |
+| a half-round's flat side against a plain plate | 6 | 4 |
+| a block with its near upright corners filleted, beside a plain plate | 6 to 10 | 4 to 8 |
+| two rounded plates side by side | 14 | 12 |
+
+What went is what the two flat faces on one plane say. What is left names the
+walls and the corner at the arc's end.

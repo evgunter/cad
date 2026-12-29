@@ -569,6 +569,22 @@ pub mod test_support {
         }
     }
 
+    /// **Whether the census's reading of one pair of faces shows the two apart**
+    /// ([`crate::census::faces_stand_apart`]), asked alone. A row asks it where
+    /// the gate says nothing of the pair, and yet a wrong "apart" would mislead
+    /// the other callers of the reading.
+    #[cfg(any(test, feature = "test-support"))]
+    #[allow(clippy::panic)]
+    pub fn faces_read_apart(
+        body: &Body<f64>,
+        a: crate::FaceKey,
+        b: crate::FaceKey,
+        tol: geom_core::Tol,
+    ) -> bool {
+        let band = geom_core::Band::linear(tol).unwrap_or_else(|e| panic!("{e:?}"));
+        crate::census::faces_stand_apart((body, a), (body, b), &[], band) == Some(true)
+    }
+
     /// **Whether the census confirms a record of `edge` touching `face`,
     /// asked alone** ([`crate::census::RecordConfirm::edge_face_meets`]), beside
     /// records that each pair of `faces` touches: `Ok(false)` where it

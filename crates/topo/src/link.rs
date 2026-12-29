@@ -73,12 +73,12 @@
 //! it reaches back far from it.
 //!
 //! A link holds planar faces only. One with an edge that is not a line
-//! is not read through a piece: held inside it or inside a line edge, it
-//! is read as the disc about `p` its other edges clear, the face's own
+//! is not read through a piece: held inside it, inside a line edge or at a
+//! corner between two, it is read as the disc about `p` its other edges clear, the face's own
 //! out to that radius, which bounds the link's ball, and carried past
 //! the face's reach so that its readings are taken where the face's
-//! would be ([`FaceSector::cleared`]). A curved face, or such a face held at
-//! its corner, refuses ([`crate::CurvedUnread::Unreadable`]); a sphere or
+//! would be ([`FaceSector::cleared`]). A curved face, or such a face held
+//! where a curved edge ends or passes, refuses ([`crate::CurvedUnread::Unreadable`]); a sphere or
 //! cylinder face is read by its carrier instead, as above, and a cylinder
 //! or cone face along a line edge of it that lies in a planar face of its
 //! own solid, as the half-plane through its chord across the edge, which
@@ -1063,8 +1063,8 @@ pub enum TouchUnread {
     PieceInBand,
     /// A curved face or edge takes part: a face off a plane, or a planar
     /// face with an edge that is not a line where [`FaceSector::cleared`]
-    /// does not read it — held at a corner, or bounded by a curve no
-    /// clearance reads; and where the faces' tangent cones are read
+    /// does not read it — held on a curved edge or an end of one, or bounded
+    /// by a curve no clearance reads; and where the faces' tangent cones are read
     /// ([`FaceSector::tangent_on`]), a face with no tangent plane at the
     /// point (a cone's apex; [`CurvedUnread::NoTangentPlane`] where the census
     /// reads it at a corner), or a cusp corner or a bound or plane lying

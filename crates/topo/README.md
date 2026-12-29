@@ -302,10 +302,11 @@ of touch it is follows from the two cells.
     beside it, it is read against the surface.
 - **A patch** is two faces on one surface, facing opposite ways, whose
   areas definitely overlap. The overlap is exact where both outlines are
-  straight lines in the chart, as on a plane, or on a cylinder cut
-  square. Any other outline refuses, typed. No overlap means that the
-  record is stale. The area is never sampled, because a sample can miss
-  a hole.
+  straight lines in the chart, as on a cylinder cut square, or arcs of
+  circles and ellipses on a plane. Any other outline refuses, typed. No
+  overlap means that the record is stale, two faces that only touch along
+  their boundaries included. The area is never sampled, because a sample
+  can miss a hole.
 - **A vertex record** cites the decision that two vertices are one.
   Where a chain of such decisions implies it, it cites every one on each
   shortest chain.

@@ -890,10 +890,24 @@ fn a_spline_peg_joined_to_its_bored_block_refuses_as_unread() {
 
 /// **A seat's face that merges with the other operand's keeps its piece**:
 /// a bridge whose top lies in the seat's plane, flush with the lower bar's
-/// beside the seat, so the two tops become one face, on either key.
+/// beside the seat, so the two tops become one face, on either key. Red where
+/// a piece of a seat's face that only abuts the other face is not read as
+/// apart from it, and the seat's record cannot be carried to say so.
 #[test]
 fn a_seat_merged_with_a_flush_bridge_still_refuses() {
-    for (what, a, b) in SEATS {
+    let square: Outline = &[
+        (0.0, 0.0, 0.0),
+        (10.0, 0.0, 0.0),
+        (10.0, 1.0, 0.0),
+        (0.0, 1.0, 0.0),
+    ];
+    let across: Outline = &[
+        (0.0, 0.0, 0.0),
+        (1.0, 0.0, 0.0),
+        (1.0, 9.0, 0.0),
+        (0.0, 9.0, 0.0),
+    ];
+    for (what, a, b) in SEATS.into_iter().chain([("square bars", square, across)]) {
         let two = bars::<f64>(a, b).body;
         for z0 in [0.5, 1.0] {
             let what = format!("{what}, bridge from {z0}");
@@ -1442,8 +1456,7 @@ fn two_pieces_along_a_rim_that_a_third_touches_by_a_corner_are_joined() {
 /// **A piece that lies along such a rim and over it too still refuses.** The
 /// slab reaches in over the block beside the post, so the two rest on each
 /// other, and share the run of rim at the post's corner as well. The census
-/// records a seat with straight sides, and one that holds an arc the op reads
-/// for itself. Red where the op's reading calls the two apart, and where the
+/// records the seat, with straight sides or with an arc in one. Red where the
 /// census does not place the touch at that corner and so records no seat.
 #[test]
 fn a_piece_that_reaches_over_a_rim_a_third_touches_by_a_corner_refuses_its_seat() {
@@ -1453,7 +1466,7 @@ fn a_piece_that_reaches_over_a_rim_a_third_touches_by_a_corner_refuses_its_seat(
         op(BooleanOp::Union, &finished(block), &finished(post)),
     )
     .into_body();
-    for (what, bulge, recorded) in [("a straight seat", 0.0, true), ("a round one", 0.3, false)] {
+    for (what, bulge) in [("a straight seat", 0.0), ("a round one", 0.3)] {
         let mut slab = straight(&[
             (0.4, 1.5),
             (1.3, 1.5),
@@ -1474,7 +1487,7 @@ fn a_piece_that_reaches_over_a_rim_a_third_touches_by_a_corner_refuses_its_seat(
         else {
             panic!("{what}: {refused}")
         };
-        assert_eq!(record.is_some(), recorded, "{what}");
+        assert!(record.is_some(), "{what}");
         let seat = at_height(&two, 1.0);
         assert!(
             faces[0] != faces[1] && faces.iter().all(|f| seat.contains(f)),

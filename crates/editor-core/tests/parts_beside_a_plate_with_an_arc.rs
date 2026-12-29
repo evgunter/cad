@@ -345,9 +345,10 @@ fn two_discs_that_touch_at_their_rims_stay_loud() {
             };
             let doc = one(one(doc, [0.0, 0.0], 0.0), [1.0, 0.0], foot);
             let (rows, findings) = said(&doc);
+            println!("DISCS {foot} {turn}: {rows:?} {findings:?}");
             assert!(
-                !findings.is_empty() || !rows.is_empty(),
-                "a foot at {foot}, turned {turn}: the touch is told of nowhere"
+                !findings.is_empty(),
+                "a foot at {foot}, turned {turn}: {rows:?}"
             );
         }
     }
