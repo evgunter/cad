@@ -67,7 +67,10 @@ fn outline(feet: (f64, f64), tip: f64, end: f64) -> Vec<(f64, f64)> {
 
 /// Each name of `node`'s table, read past the node's own id → where what it
 /// names stands: its vertices, to a millionth.
-fn placed(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeMap<String, Vec<Vec<String>>> {
+pub(crate) fn placed(
+    ev: &Evaluation<f64>,
+    node: RecipeNodeId,
+) -> BTreeMap<String, Vec<Vec<String>>> {
     let body = body_of(ev, node);
     let at = |v: VertexKey| {
         let p = topo::readback::vertex_point(&body, v).expect("a live vertex");
@@ -107,7 +110,7 @@ fn placed(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeMap<String, Vec<Vec<
 
 /// Every order of `members` intersects, and each name stands at one place in
 /// all of them. The table of the first.
-fn alike(
+pub(crate) fn alike(
     label: &str,
     doc: &ProfileDoc,
     members: &[RecipeNodeId],
@@ -146,7 +149,7 @@ fn alike(
 /// How many vertices each name of `table` holds that stands at the point `at`
 /// alone, least first: `[1, 1]` is two names of one vertex each, and `[2]` one
 /// name tied between two.
-fn held_at(table: &BTreeMap<String, Vec<Vec<String>>>, at: [f64; 3]) -> Vec<usize> {
+pub(crate) fn held_at(table: &BTreeMap<String, Vec<Vec<String>>>, at: [f64; 3]) -> Vec<usize> {
     let at = format!("{at:?}");
     let mut held: Vec<usize> = table
         .values()

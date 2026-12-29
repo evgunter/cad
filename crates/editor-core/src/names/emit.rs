@@ -1601,6 +1601,27 @@ impl Incidence {
             edge_faces,
         }
     }
+
+    /// The surfaces of `body`, which this was read off, that the faces about
+    /// vertex `v` lie on, told by their keys.
+    ///
+    /// Seams between three surfaces or more meet at one point of theirs.
+    /// Those between two cross only where the two touch, which they may do at
+    /// several points, with the same seams through each.
+    pub(crate) fn surfaces_at<T: geom_core::Real>(
+        &self,
+        body: &Body<T>,
+        v: VertexKey,
+    ) -> BTreeSet<topo::SurfaceKey> {
+        self.vertex_edges
+            .get(&v)
+            .into_iter()
+            .flatten()
+            .filter_map(|e| self.edge_faces.get(e))
+            .flatten()
+            .filter_map(|&f| body.get_face(f).map(|f| f.surface))
+            .collect()
+    }
 }
 
 /// Why a link a record of the body holds resolves: the doors hand the

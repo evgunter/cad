@@ -1,0 +1,233 @@
+//! **Two equal round rods that cross at right angles** meet in a body whose
+//! walls touch at two points, square to both axes, and every seam between the
+//! walls runs through both.
+//!
+//! Where a rod's own edge along its wall runs through the points, each is a
+//! point of an edge of its own, which touches the other rod there and lies in
+//! nothing else that the result keeps. The point is named by that edge
+//! (`crates/editor-core/src/names/README.md`, Vertices), and so the two have a
+//! name each. Where no edge of either rod runs through them, nothing tells the
+//! two apart, and they are one tied name.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+
+use crate::a_notch_that_touches_a_top_names_in_every_order::alike;
+use crate::blocks::{failure, run};
+use crate::corpus::body_of;
+use crate::fixture::{self, axes_at, in_world, insert, len, step, table};
+
+use editor_core::{
+    Bodies, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopProgram,
+    Node, ProfileDoc, RecipeNodeId, UnitSym, VarDecl, VarName,
+    names::{EntityKey, Entry, StableName},
+};
+use geom_core::Tol;
+
+/// The rods' radius, and where their axes meet.
+const R: f64 = 0.6;
+const Z: f64 = 1.0;
+
+/// The poses in which an edge of a rod runs through the two points: how far the
+/// seams of the rod along z, and of the one along y, are turned from them, in
+/// degrees.
+const THROUGH: [(f64, f64); 7] = [
+    (0.0, 0.0),
+    (0.0, 45.0),
+    (0.0, 90.0),
+    (180.0, 0.0),
+    (1.0, 0.0),
+    (45.0, 0.0),
+    (90.0, 0.0),
+];
+
+/// Two rods in one document, their radii `rz` and `ry` and the first's length
+/// `hz` its variables.
+struct Rods {
+    doc: ProfileDoc,
+    along_z: RecipeNodeId,
+    along_y: RecipeNodeId,
+}
+
+fn declared(doc: ProfileDoc, name: &'static str, value: f64) -> ProfileDoc {
+    let def = VarDecl::Free(FreeVar::Continuous {
+        dim: Dimension::Length,
+        value,
+        display_unit: UnitSym::canonical_for(Dimension::Length),
+        distribution: None,
+    });
+    let name = VarName::from_static(name);
+    step(doc, DocEdit::DeclareVar { name, def }).0
+}
+
+fn set(doc: &ProfileDoc, name: &'static str, value: f64) -> ProfileDoc {
+    let var = doc.var_named(name).expect("declared").into();
+    let value = FreeValue::Continuous(value);
+    step(doc.clone(), DocEdit::SetVarValue { var, value }).0
+}
+
+fn length(name: &'static str) -> Formula {
+    Formula::named(VarName::from_static(name), Dimension::Length)
+}
+
+/// Where the rod along z stands, from `z = from`, its seams turned by `degrees`.
+fn upright(from: f64, degrees: f64) -> geom_core::RigidMotion<f64> {
+    let (s, c) = degrees.to_radians().sin_cos();
+    axes_at([0.0, 0.0, from], [c, s, 0.0], [-s, c, 0.0])
+}
+
+fn rods((z_turn, y_turn): (f64, f64)) -> Rods {
+    let mut doc = ProfileDoc::empty_derived("two equal rods", Tol::witness());
+    for (name, value) in [("rz", R), ("ry", R), ("hz", 4.0)] {
+        doc = declared(doc, name, value);
+    }
+    let mut rod = |radius: &'static str, h: Formula, at: &geom_core::RigidMotion<f64>| {
+        let mut profile = fixture::desc(Vec::new());
+        profile.loops = vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: length(radius),
+            }
+            .into(),
+        ];
+        let (d, p) = insert(doc.clone(), Node::Profile(profile));
+        let (d, body) = insert(
+            d,
+            Node::Extrude {
+                profile: p.into(),
+                distance: h,
+                slide: editor_core::straight(),
+            },
+        );
+        let (d, placed) = in_world(d, body, at);
+        doc = d;
+        placed
+    };
+    let along_z = rod("rz", length("hz"), &upright(-1.0, z_turn));
+    // Turned from +y, extruded toward −y.
+    let (s, c) = y_turn.to_radians().sin_cos();
+    let across = axes_at([0.0, 3.0, Z], [c, 0.0, s], [-s, 0.0, c]);
+    let along_y = rod("ry", len(6.0), &across);
+    Rods {
+        doc,
+        along_z,
+        along_y,
+    }
+}
+
+fn intersected(doc: ProfileDoc, members: [RecipeNodeId; 2]) -> (ProfileDoc, RecipeNodeId) {
+    insert(
+        doc,
+        Node::Intersect {
+            members: Bodies::spelled(members.map(Into::into).to_vec()),
+        },
+    )
+}
+
+/// `16/3 · r³`, which no turn of the seams changes.
+fn has_the_volume(doc: &ProfileDoc, members: [RecipeNodeId; 2], label: &str) {
+    let (doc, met) = intersected(doc.clone(), members);
+    let body = body_of(&run(&doc), met);
+    let measured = topo::test_support::finished(label, body, Tol::witness());
+    let volume = topo::test_support::pinned_volume(label, &measured, Tol::witness()).volume;
+    let want = 16.0 / 3.0 * R.powi(3);
+    assert!((volume - want).abs() < 1e-6, "{label}: {volume}");
+}
+
+#[test]
+fn each_point_where_the_rods_touch_has_a_name_in_both_orders() {
+    for turns in THROUGH {
+        let label = format!("{turns:?}");
+        let s = rods(turns);
+        let table = alike(&label, &s.doc, &[s.along_z, s.along_y]);
+        for x in [-R, R] {
+            let alone = vec![vec![format!("{:?}", [x, 0.0, Z])]];
+            let names = table.values().filter(|stands| **stands == alone).count();
+            assert_eq!(names, 1, "{label}: a name of the point at x = {x} alone");
+        }
+        has_the_volume(&s.doc, [s.along_z, s.along_y], &label);
+    }
+}
+
+/// No edge of either rod runs through the points, and the walls that meet
+/// there are the same two at both: one name, tied between the two vertices and
+/// no others.
+#[test]
+fn two_points_that_no_edge_tells_apart_are_one_tied_name() {
+    let s = rods((45.0, 45.0));
+    let table = alike("both turned", &s.doc, &[s.along_z, s.along_y]);
+    let ends = [-R, R].map(|x| vec![format!("{:?}", [x, 0.0, Z])]);
+    let held: Vec<_> = table
+        .values()
+        .filter(|stands| ends.iter().any(|end| stands.contains(end)))
+        .collect();
+    assert_eq!(held, [&ends.to_vec()], "one name, at both points alone");
+    has_the_volume(&s.doc, [s.along_z, s.along_y], "both turned");
+}
+
+/// Each name of a vertex → the x of every vertex it holds.
+fn vertices(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeMap<StableName, Vec<f64>> {
+    let body = body_of(ev, node);
+    table(ev, node)
+        .iter()
+        .filter_map(|(name, entry)| {
+            let held = match entry {
+                Entry::Unique(e) => std::slice::from_ref(e),
+                Entry::Tied(es) => es,
+            };
+            let xs: Vec<f64> = held
+                .iter()
+                .filter_map(|e| match e.key {
+                    EntityKey::Vertex(v) => Some(topo::readback::vertex_point(&body, v).unwrap().x),
+                    _ => None,
+                })
+                .collect();
+            (!xs.is_empty()).then(|| (name.clone(), xs))
+        })
+        .collect()
+}
+
+/// **A name stays with its point through an edit**, or names nothing after
+/// it: never the other point. The rod made longer, moved along its axis, and
+/// both rods made thicker keep both; one made thinner than the other parts each
+/// point, and what was a point there may be none.
+#[test]
+fn an_edit_never_moves_a_name_to_the_other_point() {
+    // Both rods' edges through the points, and either's alone.
+    for turns in [(0.0, 0.0), (0.0, 45.0), (45.0, 0.0)] {
+        let s = rods(turns);
+        let (doc, met) = intersected(s.doc.clone(), [s.along_z, s.along_y]);
+        let before = vertices(&run(&doc), met);
+        assert_eq!(before.len(), 2, "{turns:?}: {before:?}");
+        let moved = fixture::pin(
+            doc.clone(),
+            s.along_z,
+            &upright(-1.5, turns.0),
+            &EvalOptions::default(),
+        );
+        let thicker = set(&set(&doc, "rz", 0.7), "ry", 0.7);
+        for (label, edited, stays) in [
+            ("longer", set(&doc, "hz", 5.0), true),
+            ("moved along its axis", moved, true),
+            ("both thicker", thicker, true),
+            ("the rod along y thinner", set(&doc, "ry", 0.59), false),
+            ("the rod along z thinner", set(&doc, "rz", 0.59), false),
+        ] {
+            let ev = run(&edited);
+            assert!(failure(&ev, met).is_none(), "{turns:?}, {label}");
+            let after = vertices(&ev, met);
+            for (name, xs) in &before {
+                let [x] = xs[..] else {
+                    panic!("{turns:?}: a name of two points: {name}")
+                };
+                match after.get(name) {
+                    Some(now) => assert!(
+                        now.iter().all(|n| n.signum() == x.signum()),
+                        "{turns:?}, {label}: {name} was at x = {x} and is at {now:?}"
+                    ),
+                    None => assert!(!stays, "{turns:?}, {label}: {name} is gone"),
+                }
+            }
+        }
+    }
+}

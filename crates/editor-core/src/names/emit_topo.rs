@@ -2912,6 +2912,8 @@ fn name_boolean_vertices<T: Decide>(
     // is the (A, B) parent pair, the value (descends-from-a-tie,
     // vertices).
     let mut groups: BTreeMap<RoleSeg, (bool, Vec<VertexKey>)> = BTreeMap::new();
+    // Seam junctions, by the name of the seams that meet there → as above.
+    let mut junctions: BTreeMap<StableName, (bool, Vec<VertexKey>)> = BTreeMap::new();
     // Operand corners, each a candidate of its name → where it descends
     // from, the operand keys read there, and the result vertices that
     // are it: several where the boolean leaves several at one corner
@@ -3141,6 +3143,29 @@ fn name_boolean_vertices<T: Decide>(
                 }
             }
         }
+        // **Where only seams meet, and all of them between two surfaces, an
+        // operand edge that the boolean classified here is a line of the point
+        // all the same** (N2): it touches the other operand, though the result
+        // keeps nothing of it but this point. Two equal rods that cross square
+        // touch at two points, each on one of a rod's own edges, and every seam
+        // between their walls runs through both ([`Incidence::surfaces_at`]).
+        if a_edges.is_empty()
+            && b_edges.is_empty()
+            && fused_lines.is_empty()
+            && seam_lines.len() >= 2
+            && inc.surfaces_at(body, v).len() == 2
+        {
+            for r in at_v.iter().map(|s| s.edge) {
+                let (op, k) = r.of(a, b);
+                let up = upstream_name(op.table, op.node, ent(0, EntityKey::Edge(k)))?;
+                from_tie |= up.tied;
+                edge_keys.insert(r);
+                match r.operand() {
+                    topo::Operand::A => a_edges.push(up.name),
+                    topo::Operand::B => b_edges.push(up.name),
+                }
+            }
+        }
         for list in [&mut a_edges, &mut b_edges] {
             list.sort_unstable();
             list.dedup();
@@ -3311,7 +3336,11 @@ fn name_boolean_vertices<T: Decide>(
                         })
                         .collect(),
                 });
-                put(t, tie, from_tie, name, ent(0, EntityKey::Vertex(v)))?;
+                // Vertices where the same seams meet tie, as any that share a
+                // name do (N4).
+                let slot = junctions.entry(name).or_insert((false, Vec::new()));
+                slot.0 |= from_tie;
+                slot.1.push(v);
                 continue;
             }
             // Operand edges where seam lines meet, no one edge pair being
@@ -3397,8 +3426,10 @@ fn name_boolean_vertices<T: Decide>(
     }
     name_corner_copies(t, tie, held, corner_walls)?;
     // A seam vertex is never qualified, so it forms no fragment group.
-    for (seg, (from_tie, verts)) in groups {
-        let base = name1(EntityKind::Vertex, node, seg);
+    let groups = groups
+        .into_iter()
+        .map(|(seg, held)| (name1(EntityKind::Vertex, node, seg), held));
+    for (base, (from_tie, verts)) in groups.chain(junctions) {
         let ents: Vec<_> = verts
             .iter()
             .map(|&v| ent(0, EntityKey::Vertex(v)))
