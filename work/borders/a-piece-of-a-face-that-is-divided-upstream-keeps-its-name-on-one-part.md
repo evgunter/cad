@@ -5,7 +5,7 @@ title: a piece of a face that an earlier cut divides keeps its name on one part,
 status: dispatched
 opened: 2026-12-25
 priority: P1
-branch: borders/part-in-pieces
+branch: borders/divided-names
 ---
 
 **A silent wrong answer, on main too.** Found by the second review of PR

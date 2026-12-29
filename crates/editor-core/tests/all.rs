@@ -1309,6 +1309,8 @@ mod a_corpus_variable_moved_alone_certifies_interval;
 mod a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into;
 #[path = "a_turned_lofts_sensitivity.rs"]
 mod a_turned_lofts_sensitivity;
+#[path = "a_webbed_bore_splits_on_a_slant.rs"]
+mod a_webbed_bore_splits_on_a_slant;
 #[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
 mod a_wrapped_lofts_names_stay_where_they_were;
 #[path = "an_edges_turn_is_its_angle_of_material.rs"]
