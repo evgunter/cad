@@ -1685,8 +1685,7 @@ impl<T: Real> ReplaceFaceError<T> {
                 geom_brep::recourse::undecided_at(
                     diag,
                     format!(
-                        "how near its apex the {} face meets the {} one, read over all their \
-                         edges together,",
+                        "how near its apex all the {} face's edges with the {} one start",
                         other_kind.adjective(),
                         kind.adjective()
                     ),
