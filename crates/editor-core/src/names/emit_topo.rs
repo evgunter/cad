@@ -20,8 +20,8 @@ use super::defer::{Lineage, TieRows, Upstream, mint_candidates, mint_rows, put, 
 use super::discriminate::{NameRead, band};
 use super::emit::{
     CrossingSensesShape, DisagreeShape, Incidence, NamingError, Rim, RimShare, SeamSidesShape,
-    SeamVertexShape, WayShape, edge_ends, ent, face_half_edges, name1, read_held, rim_between,
-    rims_between, vertex_point,
+    SeamVertexShape, WayShape, edge_ends, ent, face_half_edges, lost_held, name1, read_held,
+    rim_between, rims_between, vertex_point,
 };
 use super::groups::{Emitted, GroupRecord, Parent};
 use super::merged::{self, NESTED_MERGED};
@@ -1709,13 +1709,9 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         }
     };
     let mut obstacles = Obstacles::new();
+    obstacles.record_tool(lost.fused(), naming, |(_, f)| OpSide::B(f))?;
     obstacles.record(naming, lost, body, |row| {
-        let Some(fs) = read_held(holdings.lost(row), None)? else {
-            unreachable!(
-                "discard row {row} has no holdings: the pair door reads one for every row of its \
-                 naming's discards (`topo::Holdings::of_records`)"
-            )
-        };
+        let fs = lost_held(holdings, row)?;
         let parts = lost.parts(row).into_iter();
         Ok((
             fs.iter().map(|&m| side(m)).collect(),
@@ -1757,18 +1753,23 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
     // copy's divider walls (N2), read through the faces' obstacles. The
     // corner's faces are its parent, and its pieces are the faces that
     // hold part of them (`held_by`).
+    let corner_faces = |side: OpSide<VertexKey>| {
+        let (op, k) = side.of(a, b);
+        let faces = live_vertex_faces(
+            op.body,
+            k,
+            "its operand's table names the corner, and a table names its own body's live entities",
+        );
+        faces.into_iter().map(move |f| side.with(f))
+    };
+    // Whether a face of the corner has a part at result vertex `v`.
+    let corner_at = |side: OpSide<VertexKey>, v: VertexKey| {
+        let there = live_vertex_faces(body, v, "it is a vertex of the result being named");
+        corner_faces(side).any(|d| held_by(&d).iter().any(|f| there.contains(f)))
+    };
     let corner_walls = |sides: &BTreeSet<OpSide<VertexKey>>, copies: &[VertexKey]| {
-        let mut parent: BTreeSet<OpSide<FaceKey>> = BTreeSet::new();
-        for &side in sides {
-            let (op, k) = side.of(a, b);
-            let faces = live_vertex_faces(
-                op.body,
-                k,
-                "its operand's table names the corner, and a table names its own body's live \
-                 entities",
-            );
-            parent.extend(faces.into_iter().map(|f| side.with(f)));
-        }
+        let parent: BTreeSet<OpSide<FaceKey>> =
+            sides.iter().copied().flat_map(corner_faces).collect();
         let pieces: BTreeSet<FaceKey> = parent.iter().flat_map(&held_by).collect();
         obstacles.split_corner(body, &parent, copies, &pieces, &wall)
     };
@@ -1802,7 +1803,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         &inc,
         &edge_groups,
         &side_holds,
-        &corner_walls,
+        (&corner_walls, &corner_at),
         bnd,
     )?;
     tie.flush(&mut t)?;
@@ -2815,10 +2816,13 @@ fn name_boolean_vertices<T: Decide>(
     inc: &Incidence,
     edge_groups: &[EdgeGroup],
     side_holds: &SideHolds,
-    corner_walls: &impl Fn(
-        &BTreeSet<OpSide<VertexKey>>,
-        &[VertexKey],
-    ) -> Result<BTreeMap<Vec<StableName>, Vec<VertexKey>>, NamingError>,
+    (corner_walls, corner_at): (
+        &impl Fn(
+            &BTreeSet<OpSide<VertexKey>>,
+            &[VertexKey],
+        ) -> Result<BTreeMap<Vec<StableName>, Vec<VertexKey>>, NamingError>,
+        &impl Fn(OpSide<VertexKey>, VertexKey) -> bool,
+    ),
     bnd: geom_core::Band,
 ) -> Result<(), NamingError> {
     // Each edge's group: the head a vertex cites it by.
@@ -2943,6 +2947,8 @@ fn name_boolean_vertices<T: Decide>(
         // both operands each copy is the corner it leads to itself, since
         // which operand names it is not settled (`work/borders/` row
         // `which-operand-names-a-vertex-vertex-pinch-vertex-follows-the-cone-split`).
+        // A shared corner none of whose faces reaches this copy went to
+        // the other copies whole.
         let StandsFor { own, shared } = fused.stands_for(v);
         let own_keys = keys_at(naming, inv_vertices, &fused, &own)?;
         let [own, shared] = [own, shared].map(|stand| {
@@ -2956,6 +2962,7 @@ fn name_boolean_vertices<T: Decide>(
             [(&own, &own_keys), (&shared, &keys)],
             &naming.reduction_contacts,
             |side| named_in_at(v, side),
+            |side| corner_at(side, v),
         )?;
         if !held.is_empty() {
             let sides: BTreeSet<_> = held.iter().map(|&(side, _)| side).collect();
@@ -2998,9 +3005,6 @@ fn name_boolean_vertices<T: Decide>(
             at.held.copies.push((v, ent(0, EntityKey::Vertex(v))));
             continue;
         }
-        // What the boolean classified here: the senses a crossing is
-        // named by.
-        let (at_v, fused_at_v) = senses_at(node, naming, v, &keys, a, b)?;
         // Seam vertex: parents from incident edges' names.
         let Some(edges) = inc.vertex_edges.get(&v) else {
             unreachable!(
@@ -3008,6 +3012,29 @@ fn name_boolean_vertices<T: Decide>(
                  result, and a boolean's result is a closed body, whose every vertex bounds edges"
             )
         };
+        // What the boolean classified here: the senses a crossing is named
+        // by, at the vertex's own keys. At those it shares, what was
+        // classified can be of another copy, so they are read only where an
+        // operand's edge that it ends has no class at its own, or where it
+        // ends a seam of one operand, whose edges are known by their classes.
+        let classed = |r: OpSide<EdgeKey>| {
+            let (operand, edge) = r.of_operand();
+            naming.edge_classes.iter().any(|row| {
+                row.operand == operand
+                    && own_keys.contains(&(row.operand, row.vertex))
+                    && row.edge(naming) == topo::OperandEdge::Of(edge)
+            })
+        };
+        let own_alone = edges
+            .iter()
+            .filter_map(|e| edge_base.get(e))
+            .all(|g| match &g.of {
+                EdgeParent::Carried { edge, .. } => classed(*edge),
+                EdgeParent::Set(set) => set.iter().any(|&r| classed(r)),
+                EdgeParent::Seam { one_operand } => !one_operand,
+            });
+        let keys = if own_alone { own_keys } else { keys };
+        let (at_v, fused_at_v) = senses_at(node, naming, v, &keys, a, b)?;
         // The parentage a seam vertex is named from is read off the
         // incident edges' HEADS (N2: never a piece's qualifier, which is
         // named from its ends): each operand's edges by their names in
@@ -4190,7 +4217,10 @@ type CornersRead<'a> = (
 /// its upstream name: none where no operand names it. Each of `read` is the
 /// operand vertices that it stands for and the operand keys there, those of
 /// its own and then those it shares with the vertex it copies
-/// ([`StandsFor`]); the second is read only where the first names nothing.
+/// ([`StandsFor`]); the second is read only where the first names nothing, and
+/// only for the named corners that `reaches` says have a part of a face at `vertex`:
+/// the record it is read from is of vertices, and a corner in it can have gone
+/// whole to another copy.
 ///
 /// Of each, the vertices it stands for come first, then the keys, then the
 /// vertex that a contact row pairs one of them with ([`contact_identity`]).
@@ -4204,6 +4234,24 @@ type CornersRead<'a> = (
 fn corners_held(
     vertex: VertexKey,
     read: [CornersRead<'_>; 2],
+    contacts: &topo::ReductionContacts,
+    named_in: impl Fn(OpSide<VertexKey>) -> Result<Option<Upstream>, NamingError>,
+    reaches: impl Fn(OpSide<VertexKey>) -> bool,
+) -> Result<Vec<(OpSide<VertexKey>, Upstream)>, NamingError> {
+    let [own, shared] = read;
+    let own = corners_read(vertex, own, contacts, &named_in)?;
+    if !own.is_empty() {
+        return Ok(own);
+    }
+    corners_read(vertex, shared, contacts, |side| {
+        Ok(named_in(side)?.filter(|_| reaches(side)))
+    })
+}
+
+/// One reading of [`corners_held`].
+fn corners_read(
+    vertex: VertexKey,
+    (stand, keys): CornersRead<'_>,
     contacts: &topo::ReductionContacts,
     named_in: impl Fn(OpSide<VertexKey>) -> Result<Option<Upstream>, NamingError>,
 ) -> Result<Vec<(OpSide<VertexKey>, Upstream)>, NamingError> {
@@ -4222,20 +4270,15 @@ fn corners_held(
         }
         Ok::<_, NamingError>(found)
     };
-    for (stand, keys) in read {
-        let mut held = corners_among(stand)?;
-        if held.is_empty() {
-            let joined: Vec<_> = keys.iter().map(|&(o, k)| OpSide::on(o, k)).collect();
-            held = corners_among(&joined)?;
-        }
-        if held.is_empty() {
-            held.extend(contact_identity(vertex, keys, contacts, &named_in)?);
-        }
-        if !held.is_empty() {
-            return Ok(held);
-        }
+    let mut held = corners_among(stand)?;
+    if held.is_empty() {
+        let joined: Vec<_> = keys.iter().map(|&(o, k)| OpSide::on(o, k)).collect();
+        held = corners_among(&joined)?;
     }
-    Ok(Vec::new())
+    if held.is_empty() {
+        held.extend(contact_identity(vertex, keys, contacts, &named_in)?);
+    }
+    Ok(held)
 }
 
 /// **The operand vertex the reduction's contact rows pair result
@@ -6117,6 +6160,8 @@ mod tests {
     /// the copy was made: the copy is `b1` alone, its original the set of
     /// both, and a copy with no corner of its own is that set too.
     ///
+    /// Of the set, a corner none of whose faces reaches the copy is not said.
+    ///
     /// Red where what a copy shares is read first, or beside its own.
     #[test]
     fn a_copy_is_its_own_corner_before_the_set_it_shares() {
@@ -6132,15 +6177,23 @@ mod tests {
                 _ => None,
             })
         };
-        let read = |own: &[OpSide<VertexKey>], shared: &[OpSide<VertexKey>]| {
+        let read_at = |own: &[OpSide<VertexKey>],
+                       shared: &[OpSide<VertexKey>],
+                       here: &[OpSide<VertexKey>]| {
             let read = [(own, &none), (shared, &none)];
-            let held = corners_held(a1, read, &contacts, named_in).unwrap();
+            let held =
+                corners_held(a1, read, &contacts, named_in, |side| here.contains(&side)).unwrap();
             held.into_iter().map(|(side, _)| side).collect::<Vec<_>>()
         };
         let set = [OpSide::B(b2), OpSide::B(b1)];
+        let read =
+            |own: &[OpSide<VertexKey>], shared: &[OpSide<VertexKey>]| read_at(own, shared, &set);
         assert_eq!(read(&[OpSide::B(b1)], &set), [OpSide::B(b1)], "the copy");
         assert_eq!(read(&set, &[]), set, "its original");
         assert_eq!(read(&[OpSide::A(a1)], &set), set, "no corner of its own");
+        let left = |here: &[OpSide<VertexKey>]| read_at(&[OpSide::A(a1)], &set, here);
+        assert_eq!(left(&set[..1]), set[..1], "one of the set reaches the copy");
+        assert!(left(&[]).is_empty(), "none of it does");
     }
 
     #[test]
@@ -6571,7 +6624,6 @@ mod tests {
                 operand: topo::Operand::A,
                 face,
                 region: topo::RegionCell::Face(face),
-                united: None,
                 bordered: Vec::new(),
                 bordered_through: Vec::new(),
                 boundary_chains: vec![vec![e1, e0]],
@@ -7276,6 +7328,119 @@ mod tests {
         ) {
             assert_eq!(got.unwrap(), Some((topo::Operand::B, want)));
         }
+    }
+}
+
+#[cfg(test)]
+mod a_fused_tools_losses {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::{NamingError, OperandCtx, Seat, name_boolean};
+    use crate::ProfileDoc;
+    use crate::edit::DocEdit;
+    use crate::eval::{BooleanValue, CancelToken, EvalOptions, ValuePayload};
+    use crate::ident::DocumentId;
+    use crate::names::{FOLD_A, FOLD_B};
+    use crate::node::{Node, RecipeNodeId};
+    use crate::program::{LoopProgram, ProfileProgram};
+    use crate::test_support::{against, axes_at, evaluate, len};
+    use geom_core::Tol;
+
+    fn ins(doc: ProfileDoc, node: crate::AuthoredNode) -> (ProfileDoc, RecipeNodeId) {
+        let edit = DocEdit::InsertNode {
+            node: Box::new(node),
+            fresh: Vec::new(),
+        };
+        let a = crate::apply(&doc, &edit, Tol::witness()).expect("inserts");
+        (a.doc, a.record.minted.expect("a node"))
+    }
+
+    fn oblong(doc: ProfileDoc, (x, y): (f64, f64), dz: f64) -> (ProfileDoc, RecipeNodeId) {
+        let corners = [(-x, -y), (x, -y), (x, y), (-x, y)];
+        let (doc, profile) = ins(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::polygon(corners).expect("finite").into()],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        let extrude = Node::Extrude {
+            profile: profile.into(),
+            distance: len(dz),
+            slide: crate::straight(),
+        };
+        ins(doc, extrude)
+    }
+
+    /// **A loss of the fusing that the record leaves out refuses.** A bar
+    /// lies along a plate from end to end, and a block that holds the plate's
+    /// length is cut by the two. The plate's top is left in two pieces with
+    /// nothing but what the fusing took between them, so the names stand on
+    /// that record alone.
+    #[test]
+    fn left_out_of_the_record_refuse() {
+        let tol = Tol::witness();
+        let doc = ProfileDoc::empty(DocumentId::derive("a-fused-tools-losses"), tol);
+        let (doc, plate) = oblong(doc, (1.0, 0.5), 0.2);
+        let (doc, bar) = oblong(doc, (1.0, 0.2), 0.2);
+        let on_top = axes_at([0.0, 0.0, 0.2], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        let (doc, bar) = against(doc, plate, bar, &on_top, tol);
+        // Drawn where it stands: a placed body's value is in its own frame.
+        let (doc, block) = oblong(doc, (1.5, 0.4), 0.3);
+        let (doc, seat) = ins(
+            doc,
+            Node::Assemble {
+                members: crate::Bodies::spelled(vec![plate.into(), bar.into()]),
+            },
+        );
+        let ev = evaluate::<f64>(
+            &doc,
+            None,
+            &CancelToken::new(),
+            &EvalOptions::default(),
+            tol,
+        );
+        let finished = |id| match &ev.value(id).expect("evaluates").payload {
+            ValuePayload::Body(b) | ValuePayload::Boolean(BooleanValue::Body { body: b, .. }) => {
+                b.holding().finished(tol).expect("finished")
+            }
+            other => panic!("a body, got {}", other.kind_name()),
+        };
+        let (a, b) = (finished(block), finished(seat));
+        let cut = || match topo::subtract(&*a, &*b, tol) {
+            Ok(topo::BooleanResult::Body(cut)) => cut,
+            other => panic!("the cut builds: {:?}", other.map(|_| ())),
+        };
+        let operand = |node, read, body| OperandCtx {
+            node,
+            seat: Seat::From(read),
+            table: ev.table_at(node).expect("named"),
+            body,
+        };
+        let named = |cut: &topo::BooleanBody<f64>, lost: &topo::LostRegions<f64>| {
+            name_boolean(
+                RecipeNodeId::new(0, 99),
+                topo::BooleanOp::Subtract,
+                &cut.body,
+                &cut.naming,
+                &cut.holdings,
+                lost,
+                &operand(block, FOLD_A, &a),
+                &operand(seat, FOLD_B, &b),
+                tol,
+            )
+            .map(|_| ())
+        };
+        let whole = cut();
+        named(&whole, &whole.lost).expect("the whole record names the cut");
+        let mut short = cut();
+        let lost = std::mem::replace(&mut short.lost, topo::LostRegions::none());
+        let refused = named(&short, &lost.without_fused()).expect_err("a record is missing");
+        assert!(
+            matches!(refused, NamingError::Emission { what } if what.contains("no recorded discard")),
+            "{refused:?}"
+        );
     }
 }
 

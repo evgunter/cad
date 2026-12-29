@@ -40,7 +40,7 @@ use spine::{Band, Guide};
 
 mod certificate;
 #[cfg(test)]
-mod kinds;
+pub(crate) mod kinds;
 #[cfg(test)]
 mod rows;
 mod spine;
