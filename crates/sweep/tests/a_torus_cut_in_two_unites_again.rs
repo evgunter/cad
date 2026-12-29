@@ -27,10 +27,14 @@ fn built(what: &str, got: Result<BooleanResult<f64>, BooleanError>) -> AtRestBod
     }
 }
 
-/// The torus of radii 2 and 1 about `y`, cut by the plane `x = c`: through its
-/// hole, outside it, on its spine and between.
-#[test]
-fn a_torus_cut_in_two_unites_again() {
+/// Vertices, edges and faces of the torus made whole again: its two walls, each
+/// cut in two through the hole, and in three outside it, with one closed handle.
+const THROUGH: [usize; 3] = [4, 8, 4];
+const OUTSIDE: [usize; 3] = [6, 12, 6];
+
+/// The torus of radii 2 and 1 about `y` cut by the plane `x`, and its two parts
+/// united.
+fn cut_and_united(x: f64, want: [usize; 3]) {
     let tol = Tol::witness();
     let (big, small) = (2.0, 1.0);
     let whole = 2.0 * PI * PI * big * small * small;
@@ -40,43 +44,48 @@ fn a_torus_cut_in_two_unites_again() {
         revolved_about_y(ring, Revolution::Full, tol),
         tol,
     );
-    // Vertices, edges and faces: the torus's two walls, each cut in three
-    // outside the hole, with one closed handle, and through it each in two.
-    let (outside, through) = ([6, 12, 6], [4, 8, 4]);
-    for (x, want) in [
-        (0.5, through),
-        (1.2, outside),
-        (1.5, outside),
-        (1.7, outside),
-        (2.0, outside),
-        (2.3, outside),
-        (2.6, outside),
-    ] {
-        let block = finished(
-            "the block",
-            brick::<f64>((x, 5.0), (-3.0, 3.0), (-5.0, 5.0), tol),
-            tol,
+    let block = finished(
+        "the block",
+        brick::<f64>((x, 5.0), (-3.0, 3.0), (-5.0, 5.0), tol),
+        tol,
+    );
+    let low = built("torus less block", topo::subtract(&torus, &block, tol));
+    let high = built("torus in block", topo::intersect(&torus, &block, tol));
+    for (what, a, b) in [("low first", &low, &high), ("high first", &high, &low)] {
+        let got = built(what, topo::union(a, b, tol));
+        let read = volume_at(what, &got, tol, WIDTH);
+        let off = (read.volume - whole).abs();
+        let cells = [
+            got.vertices().count(),
+            got.edges().count(),
+            got.faces().count(),
+        ];
+        assert_eq!(cells, want, "{what}: vertices, edges, faces");
+        assert!(
+            off <= read.volume_pad,
+            "{what}: {off:e} off, pad {:e}",
+            read.volume_pad
         );
-        let low = built("torus less block", topo::subtract(&torus, &block, tol));
-        let high = built("torus in block", topo::intersect(&torus, &block, tol));
-        for (order, a, b) in [("low first", &low, &high), ("high first", &high, &low)] {
-            let what = format!("cut at {x}, {order}");
-            let got = built(&what, topo::union(a, b, tol));
-            let read = volume_at(&what, &got, tol, WIDTH);
-            let off = (read.volume - whole).abs();
-            let cells = [
-                got.vertices().count(),
-                got.edges().count(),
-                got.faces().count(),
-            ];
-            assert_eq!(cells, want, "{what}: vertices, edges, faces");
-            assert!(
-                off <= read.volume_pad,
-                "{what}: {off:e} off, pad {:e}",
-                read.volume_pad
-            );
-        }
     }
+}
+
+/// One test for each cut, since one takes minutes at the least ε.
+macro_rules! cuts {
+    ($($name:ident: $x:expr, $want:expr;)*) => {$(
+        #[test]
+        fn $name() {
+            cut_and_united($x, $want);
+        }
+    )*};
+}
+cuts! {
+    a_torus_cut_through_its_hole: 0.5, THROUGH;
+    a_torus_cut_just_outside_its_hole: 1.2, OUTSIDE;
+    a_torus_cut_between_its_hole_and_its_spine: 1.5, OUTSIDE;
+    a_torus_cut_just_inside_its_spine: 1.7, OUTSIDE;
+    a_torus_cut_on_its_spine: 2.0, OUTSIDE;
+    a_torus_cut_just_outside_its_spine: 2.3, OUTSIDE;
+    a_torus_cut_far_outside_its_spine: 2.6, OUTSIDE;
 }
 
 /// **A pipe cut through its bend unites again**: a rod of radius ¼ along a

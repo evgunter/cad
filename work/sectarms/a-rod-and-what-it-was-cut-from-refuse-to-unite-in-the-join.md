@@ -21,16 +21,14 @@ of `crates/sweep/tests/a_body_cut_by_a_rod_combines_again.rs`. At 1e-9:
 | --- | --- | --- | --- |
 | `B ∪ (A ∖ B)` | `Escalated`, ±2.0e-8 | `Escalated`, ±2.0e-8 | `Escalated`, ±2.2e-8 |
 | `(A ∖ B) ∪ B` | `NullPairForeignLoop` | `RingHomingAmbiguous` | `RingHomingAmbiguous` |
-| `B ∪ (A ∪ B)` | `Escalated` | see below | `Escalated` |
-| `(A ∪ B) ∖ B`, `(A ∪ B) ∩ B` | `NullPairForeignLoop` | see below | `RingHomingAmbiguous` |
+| `B ∪ (A ∪ B)` | `Escalated` | STOP | `Escalated` |
+| `(A ∪ B) ∖ B`, `(A ∪ B) ∩ B` | `NullPairForeignLoop` | STOP | `RingHomingAmbiguous` |
 
 `Escalated` is `BooleanJoin`'s, on a face the join made. Its margin encloses
 zero from both sides, so it says nothing of the body. The ball with its poles
 along the rod's axis builds all of these.
 
-On the cylinder every operation of `B` with `A ∪ B` stops earlier, at
-`Coincidence(SectorSide)` on `EntersRead::Enters`, margin 1.17e-9. That is the
-reading of `work/splice/two-copies-of-one-cut-edge-are-measured-as-sector-bounds.md`.
+On the cylinder `B ∪ (A ∪ B)` stops in the join too, on `RuledRegionRead::Order`.
 
 Not traced.
 
