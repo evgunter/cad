@@ -35,6 +35,16 @@ What tells which vertices of the tool one of the united tool stands for is also 
 `work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md` needs, so the
 two are one piece of work.
 
+## Two parts that touch and do not overlap (2026-12-29)
+
+Two rounded plates side by side on a square one, all one `Assemble`, cut from a block
+that holds the seat: `three_parts_at_rest_cut_as_one_as_they_do_in_turn`
+(`crates/editor-core/tests/parts_whose_rims_meet_rest_quietly.rs`). Where the two touch,
+four corners of the pocket are named for one of the two, and `Merged` of both where the
+three cut in turn. An arc that ends at such a corner on the pocket's ceiling states its two
+ends in a `Fragment`, though it is whole, and in turn it does not. Two parts with flat
+bevels in place of the rounds give the same corners.
+
 ## Done when
 
 The vertex is `Merged` of the two corners in every order, and a test holds a cut by two
