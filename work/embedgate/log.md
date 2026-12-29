@@ -3602,3 +3602,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 10:18Z **The 33,000 ε class is not real**: worked by hand, the shared point is 0.5 ε inside the slid face; the depth code had added the other face's whole interior. The truth to use is the least total retraction that parts the pair. The 1.2 ε class stands.
 
 2026-12-29 10:19Z **PR 12177 merged** (0371d1c501b), hosted kernel, slow set and gate green.
+
+2026-12-29 10:19Z **PR 12100's fix list is done**, push due by 11:20Z: 0 holes in the corner probes at each ε (86, 90, 78 unmended), 16 of 4,852 sound readings lost, topo's 149 slow embedding rows pass on 1d79fdb03f2. It merges after its hosted run and the slow embedding rows of topo and sweep on the final head.
