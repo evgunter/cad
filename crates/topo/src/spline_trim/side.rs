@@ -860,6 +860,46 @@ impl<'a, S: Decide<Value = S>, C: Chart<S>> Sheet<'a, S, C> {
         Some(if up == 1 { -sum } else { sum })
     }
 
+    /// **Whether the loops bound the one point `point` that a side of the
+    /// chart is**, `along` some places of that side: `Some(false)` where it is
+    /// outside them, and `None` where it is not read.
+    ///
+    /// An image stands within ε of its carrier at one parameter. So where
+    /// every edge stands more than 3ε from `point`, as [`stands`] asks with no
+    /// normal, no image reaches the sheet's point there, and so none meets the
+    /// side, each place of which is that point. The loops then wind one number
+    /// of times round every place of it, and any one that is read says it.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::stands_clear`]'s.
+    pub(super) fn holds_a_point(
+        &self,
+        point: Point3<S>,
+        along: impl IntoIterator<Item = [f64; 2]>,
+        band: Band,
+    ) -> Result<Option<bool>, SideUnread> {
+        if !self.stands_off(point, band)? {
+            return Ok(None);
+        }
+        let winds = along.into_iter().find_map(|at| self.winds_round(at));
+        Ok(winds.map(|n| n != 0))
+    }
+
+    /// Whether every edge stands more than 3ε from `point`, a point of the
+    /// sheet that no one normal is read at ([`Self::stands_clear`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Self::stands_clear`]'s.
+    pub(super) fn stands_off(&self, point: Point3<S>, band: Band) -> Result<bool, SideUnread> {
+        let spot = Spot {
+            point,
+            normal: None,
+        };
+        self.stands_clear(&spot, band, &mut Counter::new(Allowed::fixed(PIECES)))
+    }
+
     /// The certificate's reading of the place `at`.
     fn spot(&self, at: [f64; 2]) -> Spot<S> {
         let (point, du, dv) = self.chart.frame(at.map(at_a_searched_point));

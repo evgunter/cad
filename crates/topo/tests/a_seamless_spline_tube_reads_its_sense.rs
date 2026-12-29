@@ -232,8 +232,10 @@ fn at_a_dual_a_seamless_spline_tubes_wall_reads_its_side() {
 /// **A cup whose one loop winds its wall is refused at check 6**: the tube
 /// with its roof drawn to a point. Its one loop bounds nothing on the chart
 /// until the side that is a point closes it, and that is not read, so no
-/// side is. No sound body is lost by it: the point is a chart singularity,
-/// and off every vertex, so that is refused as well.
+/// side is. No sound body is lost by it: the point is a chart singularity
+/// that the wall holds with no vertex there, and that is refused as well.
+/// Under the other bit the wall is what its one loop leaves off the point, so
+/// the point is not said to be in it, nor to be off it.
 ///
 /// *Breaks if* a face whose windings do not sum to zero passes check 6, or
 /// the cup's point stops refusing: then a sound cup may exist, and its side
@@ -241,22 +243,31 @@ fn at_a_dual_a_seamless_spline_tubes_wall_reads_its_side() {
 /// (`work/restfront/a-wrong-sense-spline-wall-whose-windings-the-strip-form-does-not-read-passes-check-6.md`).
 #[test]
 fn a_cup_whose_loop_winds_its_wall_reads_no_side_and_refuses() {
+    use geom_brep::chart_singularity::{Singularity, Undecided};
     let (body, wall) = cup(false);
     assert_eq!(validate_closed(&body), Ok(()), "tiers 1 and 2");
-    let findings = validate_geometric(&body, tol()).err().unwrap_or_default();
-    assert!(
-        matches!(
-            findings[..],
-            [
-                ValidationError::CurvedSideUnread {
-                    face,
-                    why: topo::CurvedSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
-                },
-                ValidationError::ChartSingularityUndecided { face: at, .. },
-            ] if face == wall && at == wall
-        ),
-        "{findings:?}"
-    );
+    let point = Singularity::Side(geom_brep::ChartSide {
+        fixed: geom_brep::ChartAxis::V,
+        end: geom_brep::ChartEnd::High,
+    });
+    let side = ValidationError::CurvedSideUnread {
+        face: wall,
+        why: topo::CurvedSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
+    };
+    let inside = ValidationError::ChartSingularityNotAVertex {
+        face: wall,
+        point,
+        lies: topo::SingularityLies::Interior,
+    };
+    let found = |body| validate_geometric(body, tol()).err().unwrap_or_default();
+    assert_eq!(found(&body), [side.clone(), inside], "the cup");
+    let flipped = body.flipped_face_sense_for_tests(wall, tol()).unwrap();
+    let unread = ValidationError::ChartSingularityUndecided {
+        face: wall,
+        point,
+        reading: Undecided::SplineSide,
+    };
+    assert_eq!(found(&flipped), [side, unread], "its flip");
 }
 
 /// The tube with its roof drawn to a point, on a plane floor, and its wall:

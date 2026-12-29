@@ -239,9 +239,6 @@ that crosses itself, and nothing says so. Any loft can do this, and these
 walls meet it more often: a triangle has no twisted seam, so the refusal
 that stops many crossed four-sided walls never fires.
 
-*Not yet:* a Boolean that cuts the apex off such a wall refuses
-(`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
-
 ### A seam that turns
 
 **An edge of a loft ends where the corner along it turns from convex to
