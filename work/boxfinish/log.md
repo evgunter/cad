@@ -8803,3 +8803,4 @@ Nothing new is begun. What the lanes hold lands, and then the track closes.
 - **PR 11964's owed slow run**: 1,070 of 1,074, the four reds are main's to the last digit.
 - **PR 11982's slow run**: 1,814 of 1,827. One red is not explained yet (two donuts in general pose); its lane runs it on main and on its head.
 - A new red of main's, the Python suite's unmet resolution, is a row for GREEN, probably from LATHE's PR 11816.
+- 2026-12-29 (HONEONE orchestrator): a question for PR 11972. `chord_join::chart_island_region` reads a plane × cylinder section again to close an island on a wall, and no row has it. If it still can choose apart from the held section once that PR lands, please file it with you.

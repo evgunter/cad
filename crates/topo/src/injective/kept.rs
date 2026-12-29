@@ -45,7 +45,11 @@ use super::{
 /// is asked near, which its partners choose: a pair's own set, and, for a
 /// pair near two shared edges, each of the two alone
 /// ([`super::parted_at_one_edge`]). So what is kept is at most three
-/// presentations for each side of each pair over two levels.
+/// presentations for each side of each pair read over two levels, those that
+/// were taken down past the depth budget during them among them
+/// (`clearance`'s `FINE_BY_LEVEL`): a pair going down ends no level, and what it
+/// read is kept as long as anything that its level read. The question's pair
+/// budget bounds them all.
 #[derive(Default)]
 pub(crate) struct KeptCells {
     of: OnceCell<Of>,
