@@ -727,7 +727,7 @@ impl<T: Decide> ConeRuledPose<T> {
         // cut by the ball alone, as over a ball. A touch's sheet passes
         // clear of the apex, and keeps the window.
         let mut ruled = ruled;
-        if matches!(stance, ConeStance::Node { .. }) {
+        if matches!(stance, ConeStance::Node { .. }) && false {
             ruled.window = None;
         }
         Ok(ConeRead::Pose(Self {
