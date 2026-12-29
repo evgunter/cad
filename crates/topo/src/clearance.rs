@@ -580,7 +580,6 @@ macro_rules! asks_of_at {
                     &sh,
                     part_distance::RestAsk::at::<$t>(),
                     &mut Regions { read: &mut read },
-                    None,
                     band,
                 ))
             }
@@ -3484,7 +3483,6 @@ impl Sweep {
                 region: RegionMemo::at(self.band),
                 locals: LocalMemo::default(),
                 one_list: core::ptr::eq(wa, wb),
-                reads: part_distance::PartReads::default(),
                 across: BTreeMap::new(),
                 cornered: 0,
                 widths: DischargeWidths::empty(),
@@ -3597,7 +3595,6 @@ impl Sweep {
                         sh,
                         part_distance::RestAsk::at::<T>(),
                         &mut Regions { read: &mut read },
-                        q.one_list.then_some(([i, j], &mut q.reads)),
                         self.band,
                     );
                     #[cfg(test)]
@@ -4058,9 +4055,6 @@ struct Bound<'q, W, F> {
     /// Whether the two sides are one list of windows, and no copy of it, so
     /// a window's cells are kept once ([`LocalMemo::presented`]).
     one_list: bool,
-    /// The readings of the faces' parts, held for the asks of a question over
-    /// one list of windows.
-    reads: part_distance::PartReads,
     across: BTreeMap<(FaceKey, FaceKey), usize>,
     cornered: usize,
     widths: DischargeWidths,
@@ -6534,7 +6528,7 @@ fn mid_of(i: Interval) -> f64 {
     geom_core::SpanLocate::middle(i).unwrap_or(f64::NAN)
 }
 
-/// [`lift_boundary`] of the face of `w`, on the lifts its window holds of its
+/// [`crate::cell_region::lift_boundary`] of the face of `w`, on the lifts its window holds of its
 /// edges.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on
@@ -6547,11 +6541,12 @@ fn lift_window<T: Decide + CertifiedBounds>(w: &Window<'_, T>, band: Band) -> Ve
 }
 
 /// **`windows` of one body, each edge lifted once for all the faces it
-/// bounds**: the first face's lift of an edge
-/// ([`geom_brep::RunEdge`]) stands for the others', which are the same
-/// carrier's brackets over the same span. So what a question reads of an edge
-/// alone (its cover, the start and pieces of its runs, its restrictions) it
-/// reads and holds once.
+/// bounds**: the first face's lift of an edge ([`geom_brep::RunEdge`]) stands
+/// for the others', which are the same carrier's brackets over the same span,
+/// bit for bit but for how strongly an end is certified, and no reading asks
+/// more of that than whether it is. So what a question reads of an edge alone
+/// (its cover, the start and the pieces of its runs, its restrictions) it reads
+/// and holds once.
 fn share_edges<T: Real>(mut windows: Vec<Window<'_, T>>) -> Vec<Window<'_, T>> {
     let mut lifted: BTreeMap<EdgeKey, geom_brep::RunEdge<Interval>> = BTreeMap::new();
     for rim in windows.iter_mut().flat_map(|w| &mut w.boundary.edges) {
@@ -16936,7 +16931,6 @@ mod bracket_rows {
             faces: WindowFaces(vec![x.face], vec![y.face]),
             region: RegionMemo::at(band()),
             one_list: false,
-            reads: Default::default(),
             locals: LocalMemo::default(),
             across: BTreeMap::new(),
             cornered: 0,
@@ -17490,7 +17484,6 @@ mod first_finding_rows {
                 faces: WindowFaces::of(&w.of, &w.of),
                 region: RegionMemo::at(band()),
                 one_list: false,
-                reads: Default::default(),
                 locals: LocalMemo::default(),
                 across: BTreeMap::new(),
                 cornered: 0,
@@ -17561,7 +17554,6 @@ mod first_finding_rows {
             faces: WindowFaces::of(&w.of, &w.of),
             region: RegionMemo::at(band()),
             one_list: false,
-            reads: Default::default(),
             locals: LocalMemo::default(),
             across: BTreeMap::new(),
             cornered: 0,
@@ -19895,7 +19887,6 @@ mod pole_part_rows {
             faces: WindowFaces::of(&w.of, &w.of),
             region: RegionMemo::at(band()),
             one_list: false,
-            reads: Default::default(),
             locals: LocalMemo::default(),
             across: BTreeMap::new(),
             cornered: 0,
@@ -21535,7 +21526,6 @@ pub(crate) mod vertex_alone_rows {
                 faces: WindowFaces::of(&w.of, &w.of),
                 region: RegionMemo::at(sweep.band),
                 one_list: false,
-                reads: Default::default(),
                 locals: LocalMemo::default(),
                 across: BTreeMap::new(),
                 cornered: 0,
