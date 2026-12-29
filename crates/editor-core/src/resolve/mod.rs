@@ -3009,6 +3009,11 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
                 names.extend(face.selected_names().into_iter().map(sited));
             }
         }
+        DocEdit::SetShellOpen { open, .. } => {
+            if let Some(opening) = open.opening() {
+                names.extend(opening.faces.selected_names().into_iter().map(sited));
+            }
+        }
         DocEdit::Rebind { to, .. } => names.push(to),
         DocEdit::AddConstraint { mate, .. } => {
             names.extend(mate.on.read.selected_names().into_iter().map(sited));

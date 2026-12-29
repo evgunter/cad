@@ -43,6 +43,8 @@ import sys
 import unittest
 
 from pncad import (
+    Opening,
+    OpeningMode,
     Doc,
     EntityKind,
     Formula,
@@ -286,7 +288,7 @@ class TestTheDoorAnswersTheKernelsOwnText(unittest.TestCase):
         scene, node = ring(doc)
         # The top annulus opened: the other three bands survive the
         # hollowing, each under its own name.
-        hollow = doc.insert(Node.shell(doc.output(node, 0), Formula.length_in(T, m), [band(node, scene.piece(0, 2))]))
+        hollow = doc.insert(Node.shell(doc.output(node, 0), Formula.length_in(T, m), Opening([band(node, scene.piece(0, 2))], OpeningMode.Flat)))
         ev = evaluate(doc)
         kept = {band(node, scene.piece(0, seg)) for seg in (0, 1, 3)}
         self.assertEqual(set(ev.all_faces(hollow)) & set(ev.all_faces(node)), kept)
@@ -331,7 +333,7 @@ class TestASelectionAuthoredBeforeAnyEvaluation(unittest.TestCase):
         scene, node = ring(doc)
         # Authored against the recipe alone — nothing is evaluated
         # until the assertion below.
-        hollow = doc.insert(Node.shell(doc.output(node, 0), Formula.length_in(T, m), [band(node, scene.piece(0, 2))]))
+        hollow = doc.insert(Node.shell(doc.output(node, 0), Formula.length_in(T, m), Opening([band(node, scene.piece(0, 2))], OpeningMode.Flat)))
         ev = evaluate(doc)
         body = ev.value(hollow).body()
         body.validate()

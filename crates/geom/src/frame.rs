@@ -68,6 +68,25 @@ impl<T: Real> Frame<T> {
         Self { motion: *motion }
     }
 
+    /// **Whether `other` stores this frame's numbers, each read by
+    /// `same`**: the origin and all three axes. The content comparisons
+    /// ([`crate::Surface::shares_content_by`],
+    /// [`crate::Curve3::same_content_by`]) leave the second axis to the other
+    /// two, which state it to the frame's rounding; a reading of the stored
+    /// one can differ by that.
+    #[must_use]
+    pub fn same_numbers_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        let vec = |v: Vec3<T>, w: Vec3<T>| same(v.x, w.x) && same(v.y, w.y) && same(v.z, w.z);
+        let (o, p) = (self.origin(), other.origin());
+        let [v, w] = [self, other].map(|frame| frame.motion.v().get());
+        same(o.x, p.x)
+            && same(o.y, p.y)
+            && same(o.z, p.z)
+            && vec(self.axis(), other.axis())
+            && vec(self.u_ref(), other.u_ref())
+            && vec(v, w)
+    }
+
     /// The motion this frame is.
     #[must_use]
     pub fn motion(&self) -> RigidMotion<T> {

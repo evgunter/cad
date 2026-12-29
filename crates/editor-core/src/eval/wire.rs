@@ -765,15 +765,34 @@ where
             )
         }
         Node::Shell { open, .. } => {
-            let results = &seat_view(O::Open)?;
-            wire_shell(
-                id,
-                &select(doc, results, O::Open, *open, env.lane.params)?,
-                (doc, results),
-                vals,
-                tol,
-                env.allowance,
-            )
+            let allowance = env.allowance;
+            match open {
+                crate::ShellOpen::Closed { target } => {
+                    let each = project_each(&[(O::Target, target.read)])?;
+                    let of = (target.read, at(O::Target, target.read)?);
+                    wire_shell(id, of, None, (doc, &each[0].0), vals, tol, allowance)
+                }
+                // A mode that is not built refuses before anything of the
+                // body is read, as at the kernel's own door.
+                &crate::ShellOpen::Faces(topo::Opening { mode, .. }) if !mode.is_built() => {
+                    Err(NodeErrorKind::Shell {
+                        error: Box::new(topo::ShellError::ModeNotBuilt { mode }),
+                        site: super::Site::of(Vec::new()),
+                    })
+                }
+                &crate::ShellOpen::Faces(topo::Opening { faces, mode }) => {
+                    let results = &seat_view(O::Open)?;
+                    let open = select(doc, results, O::Open, faces, env.lane.params)?;
+                    let faces = open.ents.iter().map(|&(_, face)| face).collect();
+                    // Designation order: the first designated face of a
+                    // chart carries its rim.
+                    let opening = topo::Opening::of_list(faces, mode).unwrap_or_else(|| {
+                        unreachable!("the doors admit no `Faces` selection of no names")
+                    });
+                    let of = (open.read, open.at);
+                    wire_shell(id, of, Some(opening), (doc, results), vals, tol, allowance)
+                }
+            }
         }
         Node::Draft {
             walls,
@@ -3192,15 +3211,9 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
         verbs::VerbError::Extrude(error) => NodeErrorKind::Extrude(error),
         verbs::VerbError::Revolve(error) => NodeErrorKind::Revolve(error),
         verbs::VerbError::Split(error) => NodeErrorKind::Split(error),
-        // The kernel's error is generic over the lane scalar and this
-        // enum is scalar-free, so it crosses as a TOTAL fold at the
-        // lane's `f64` witness, never a rendering or a drop.
-        verbs::VerbError::Shell(error) => match *error {
-            topo::ShellError::Carry { refusal } => NodeErrorKind::ContactCarry { refusal },
-            error => {
-                NodeErrorKind::Shell(Box::new(crate::verbs::shell::fold_shell_error_at(error)))
-            }
-        },
+        verbs::VerbError::Shell(_) => unreachable!(
+            "a shell's refusal is read in its operand's names where it is run (`wire_shell`)"
+        ),
         verbs::VerbError::Draft(_) => unreachable!(
             "a draft's refusal is read in its operand's names where it is run (`wire_draft`)"
         ),
@@ -3353,16 +3366,16 @@ fn grouped_past<T: topo::AtRestPolicy + Decide>(
     super::framed::groups_past(&read.descent, &decided).map(Arc::new)
 }
 
-/// **The shell's lowering**: read the open faces in designation order,
-/// build the kernel verb, run it through the seat's shell door, emit
-/// names from the birth record under THIS node's id. The thickness slot
-/// is the one its join names ([`crate::verbs::shell::SHELL_SLOTS`]).
+/// **The shell's lowering**: build the kernel verb over the body `target`
+/// reads and `open`, the resolved faces and their mode or `None` for the
+/// sealed hollow; run it through the seat's shell door; emit names from
+/// the birth record under THIS node's id. The thickness slot is the one its
+/// join names ([`crate::verbs::shell::SHELL_SLOTS`]).
 ///
 /// # Refusals
 ///
-/// The open faces are resolved before this runs ([`select`]). An EMPTY
-/// selection is the sealed hollow, not a refusal. Failure of the op itself is
-/// [`NodeErrorKind::Shell`]; the input body is never passed through. A
+/// The open faces are resolved before this runs ([`select`]). Failure of
+/// the op itself is [`NodeErrorKind::Shell`]; the input body is never passed through. A
 /// scalar that cannot form the door's call at all — a dual — refuses
 /// [`NodeErrorKind::ShellLaneUnsupported`]. The operand is taken through
 /// the one taker door ([`super::Held::finished`]): a finished body as it
@@ -3378,13 +3391,13 @@ fn grouped_past<T: topo::AtRestPolicy + Decide>(
 // bound of its own
 fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
-    open: &Selected<topo::FaceKey>,
+    (target_read, target): (crate::VarId, RecipeNodeId),
+    open: Option<topo::Opening>,
     (doc, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
     vals: &SlotValues<T>,
     tol: Tol,
     allowance: geom_core::WorkAllowance,
 ) -> OpResult<T> {
-    let (target_read, target) = (open.read, open.at);
     // It computes in its operand's frame.
     let operand = read_body(results, target)?;
     let body = operand
@@ -3394,20 +3407,36 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let thickness = slot_scalar(vals, crate::verbs::shell::SHELL_SLOTS.size_slot);
     let target_value = value_as(results, target, super::family::BODY)?;
     let target_table = read_table(target_value);
-    // Designation order: the first designated face of a chart carries
-    // its rim.
-    let faces: Vec<topo::FaceKey> = open.ents.iter().map(|&(_, face)| face).collect();
-    let built = verbs::Shell {
-        thickness,
-        open: faces,
-    };
+    let built = verbs::Shell { thickness, open };
     // A scalar that may not certify has no shell door and refuses here
     // rather than at an unvalidated hollow.
     let door = <T as topo::AtRestPolicy>::shell_door()
         .ok_or(NodeErrorKind::ShellLaneUnsupported { scalar: T::NAME })?;
     let out = built
         .run_shell(&body, tol, allowance, door)
-        .map_err(verb_refused)?;
+        .map_err(|refusal| match refusal {
+            verbs::VerbError::Shell(error) => match *error {
+                topo::ShellError::Carry { refusal } => NodeErrorKind::ContactCarry { refusal },
+                error => {
+                    let cited = error.site().into_iter().map(|key| topo::SiteEntry {
+                        side: (),
+                        key,
+                        point: None,
+                    });
+                    let site = super::site::read(cited.collect(), |()| {
+                        super::site::Side::of_input(target_read, 0, &target_table, &body)
+                    });
+                    // The kernel's error is generic over the lane scalar and
+                    // the node's is scalar-free, so it crosses as a total
+                    // fold at the lane's `f64` witness.
+                    NodeErrorKind::Shell {
+                        error: Box::new(crate::verbs::shell::fold_shell_error_at(error)),
+                        site: super::Site::of(site),
+                    }
+                }
+            },
+            other => verb_refused(other),
+        })?;
     let (body, need, made) = (out.body, out.need, out.made);
     let groups = grouped_past(target_value, &operand, &made);
     let table = names::name_shell(id, target, &target_table, &body, &out.record)
@@ -3436,8 +3465,8 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 ///
 /// The walls are resolved before this runs ([`select`]). A failure of the
 /// op is [`NodeErrorKind::Draft`], each cell it cites read in the
-/// operand's table; an empty selection is one, the kernel's own. An
-/// operand record the carry refuses is [`NodeErrorKind::ContactCarry`],
+/// operand's table. No selection here is empty: the document's doors
+/// refuse one. An operand record the carry refuses is [`NodeErrorKind::ContactCarry`],
 /// and a scalar that cannot form the door's call refuses
 /// [`NodeErrorKind::DraftLaneUnsupported`]. The operand is taken as
 /// [`wire_shell`] takes it.

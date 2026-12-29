@@ -4752,3 +4752,6 @@ pub fn in_the_part(instance: RecipeNodeId, name: &StableName) -> Option<&StableN
     let (at, of) = name.copied()?;
     (at == instance && name.path.len() == 1).then_some(of)
 }
+
+/// Faces opened flat, as [`Node::shell`] takes them.
+pub use topo::test_support::flat;
