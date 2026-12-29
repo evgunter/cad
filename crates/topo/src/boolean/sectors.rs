@@ -3558,7 +3558,7 @@ fn sector_overlap<T: crate::props::AtRestPolicy>(
 
 /// What [`bounds_overlap`] reads of two coplanar sectors.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum BoundsOverlap {
+pub(super) enum BoundsOverlap {
     /// Some bound of one lies strictly within the other, or the two
     /// sectors' bounds are pairwise parallel.
     Overlap,
@@ -3594,7 +3594,7 @@ type Bound<'c, T> = (
 /// that the record says nothing of: it compares the two curves over their whole
 /// length, which can take minutes for two fits of one section and is no answer
 /// where they part by more than the band.
-fn bounds_overlap<T: crate::props::AtRestPolicy>(
+pub(super) fn bounds_overlap<T: crate::props::AtRestPolicy>(
     a: &BoolSector<T>,
     b: &BoolSector<T>,
     shared: &Shared<'_, T>,
@@ -3687,7 +3687,7 @@ fn bounds_overlap<T: crate::props::AtRestPolicy>(
 
 /// What the record says of `a`'s bounds against `b`'s, each its `start` first
 /// ([`super::one_section::BoundsOnOne`]).
-type Shared<'a, T> = [[Option<super::one_section::BoundsOnOne<'a, T>>; 2]; 2];
+pub(super) type Shared<'a, T> = [[Option<super::one_section::BoundsOnOne<'a, T>>; 2]; 2];
 
 /// [`Shared`] of two sectors, by the glue's record.
 ///

@@ -4,7 +4,10 @@
 
 use super::{Arcs, BoundsOnOne, Crosswise, Cut, own_or_beside};
 use crate::boolean::node_probe_rows::bicylinder;
-use crate::boolean::sectors::{OneEdge, PartnerFace, one_edge};
+use crate::boolean::overlap::ladder_question_rows::sector;
+use crate::boolean::sectors::{
+    BoundsOverlap, OneEdge, PartnerFace, Shared, bounds_overlap, one_edge,
+};
 use crate::boolean::{
     BooleanError, BooleanResult, Glue, GluedPairs, Operand, glue, verify_glued_contacts,
 };
@@ -500,6 +503,67 @@ fn bounds_on_one_curve_are_told_by_the_way_they_head(([out, shared], declared): 
     assert_eq!(seen, [4, 4, 0], "two arcs against the same two");
     let seen = one_corner((&halves.0, &halves.1), (&thirds.0, &thirds.1), declared);
     assert_eq!(seen, [4, 4, 2], "two arcs against three");
+    // Of the section's two loops, neither says anything of the other's bounds.
+    let mut far = cuts(out);
+    far.retain(|e| !whole[0].contains(e));
+    for e in far {
+        let cut = |body, operand, edge| Cut {
+            body,
+            operand,
+            edge,
+        };
+        for from in [SpanEnd::Start, SpanEnd::Stop] {
+            let x = (cut(out, Operand::A, e), from);
+            let y = (cut(shared, Operand::B, whole[1][0]), SpanEnd::Start);
+            let edges = BoundsOnOne::of(x, y, declared).unwrap().unwrap();
+            assert_eq!(edges.alike(band()).unwrap(), None);
+        }
+    }
+}
+
+/// **Two bounds that the record puts along each other are one ray of their
+/// corners**, though their directions part by three zeros of the band: two
+/// corners between them are one region where their other bounds are one, and
+/// touch where they lie either side of it. Measured, each reading is in the
+/// band and refuses.
+fn a_corner_takes_the_record_before_its_directions(([out, shared], declared): &Crossed) {
+    let (&[o], &[s]) = (&away(out)[..], &away(shared)[..]) else {
+        panic!("one loop each at x < 0");
+    };
+    let cut = |body, operand, edge| Cut {
+        body,
+        operand,
+        edge,
+    };
+    let along = || {
+        let pairs = [SpanEnd::Start, SpanEnd::Stop].map(|from| {
+            let x = (cut(out, Operand::A, o), SpanEnd::Start);
+            let y = (cut(shared, Operand::B, s), from);
+            BoundsOnOne::of(x, y, declared).unwrap().unwrap()
+        });
+        let mut pairs = pairs.into_iter();
+        pairs.find(|edges| edges.alike(band()).unwrap() == Some(true))
+    };
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let above = sector(x, y, z);
+    for lean in [3.0, -3.0] {
+        let leaning = Vec3::new(1.0, lean * band().zero(), 0.0).normalize();
+        let (again, below) = (sector(leaning, y, z), sector(-y, leaning, z));
+        for (other, at, want) in [
+            (&again, 0, BoundsOverlap::Overlap),
+            (&below, 1, BoundsOverlap::Touch),
+        ] {
+            let measured = bounds_overlap(&above, other, &Shared::default(), band());
+            assert!(
+                matches!(measured, Err(BooleanError::Escalated(_))),
+                "{want:?}: {measured:?}"
+            );
+            let mut held = Shared::default();
+            held[0][at] = along();
+            let read = bounds_overlap(&above, other, &held, band()).unwrap();
+            assert_eq!(read, want);
+        }
+    }
 }
 
 /// Where the edges of two operations on one pair stand to each other.
@@ -511,4 +575,5 @@ fn two_operations_edges_on_one_section() {
     two_parts_of_a_loop_that_share_one_end_are_not_read(&crossed);
     two_edges_of_other_pairs_have_no_record(&crossed);
     bounds_on_one_curve_are_told_by_the_way_they_head(&crossed);
+    a_corner_takes_the_record_before_its_directions(&crossed);
 }
