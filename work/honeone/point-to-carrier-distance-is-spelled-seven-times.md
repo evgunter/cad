@@ -111,3 +111,5 @@ The full report, with every site, is `point-to-carrier.md` on branch `analysis/h
 ## 2026-12-28: what a cone's distance is
 
 Settled by PR 10985: the distance to the half-cone, apex included. PR 10706 is merged. The design question left is the spindle, the spline, and a kind whose residual only bounds the distance, and which readers take the exact form.
+
+The cone's arm has its one home: `geom::ConeSlope::signed_distance`, which `Cone::signed_distance` reads at a point (`crates/geom/src/surfaces/`). `implicit_residual`, `contain`, `solid_contain`, `offset_axial` and the clearance read it. `geom_brep::cone_elevation` is gone, and what still wants both halves reads `double_cone_elevation` by name.

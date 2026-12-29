@@ -8703,13 +8703,13 @@ pub(super) fn crossing_mapped<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// A cone's axis line from its apex, its slope, and the nappe a face
+/// A cone, and the nappe a face
 /// of it lies on.
 pub(super) type ConeNappe<T> = (geom::Cone<T>, geom_brep::Nappe);
 
-/// **The nappe a cone face lies on**, with the cone's apex, axis and
-/// slope, for telling a root of the double cone off it
-/// ([`geom_brep::cone_elevation`]); `None` for any other kind, and for a
+/// **The nappe a cone face lies on**, with the cone,
+/// for telling a root of the double cone off it
+/// ([`geom::Cone::signed_distance`]); `None` for any other kind, and for a
 /// face whose corners do not decide its nappe (corners on both sides of
 /// its apex), which leaves the question to its trim. A corner station in
 /// the band escalates, as the trim's own reading would, and a face the
