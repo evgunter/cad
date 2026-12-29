@@ -647,8 +647,8 @@ fn a_boolean_through_the_apex_at_the_slits_tip_builds() {
                 // own, touching the cone's hole along the slit's ruling:
                 // the result's two coincident edges there refuse, or where
                 // the plane holds a cavity face, the edge it leaves in it.
-                Err(BooleanError::LineWedges {
-                    fault: topo::LineWedgeFault::Overlap { .. },
+                Err(BooleanError::CoincidentWedges {
+                    fault: topo::WedgeFault::Overlap { .. },
                     ..
                 }) if op == "h ∖ c" && cavity_beyond && !flush => {}
                 Err(BooleanError::EdgeInFace {
