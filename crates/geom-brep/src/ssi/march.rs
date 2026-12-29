@@ -2833,6 +2833,8 @@ where
 
 #[cfg(test)]
 mod closure_rows;
+#[cfg(test)]
+mod node_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -4053,78 +4055,6 @@ pub(crate) mod tests {
         }
         for ahead in [1.0, -1.0] {
             no_step(start(corner, [-1.0, -0.7], 5.0e-10, ahead));
-        }
-    }
-
-    /// **A march to a node ends there, however the pair is turned**: a
-    /// saddle and its tangent plane cross in two lines, and from a corner of
-    /// the wall the first step's end is predicted on their crossing itself,
-    /// where the gradient vanishes. Every state stands on the line that the
-    /// march set out on.
-    ///
-    /// Red against: the box asked for of the settled end alone, which on half
-    /// of the turns' marches is on the other line.
-    #[test]
-    fn a_step_onto_a_node_does_not_leave_on_the_other_branch() {
-        use super::{RectEnd, RectExit};
-        use crate::ssi::system::ImplicitChartR2;
-        use geom::{NurbsSurface, Surface};
-        use geom_core::spline::KnotVector;
-
-        let k = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-        // `z = x² − y²` over `[−0.1, 0.1]²`, by its control net.
-        let (at, square) = ([-0.1, 0.0, 0.1], [0.01, -0.01, 0.01]);
-        let net = |i: usize, j: usize| Point3::new(at[i], at[j], square[i] - square[j]);
-        let net: Vec<_> = (0..9).map(|k| net(k / 3, k % 3)).collect();
-        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
-        let box_at_node = [super::UvRect {
-            u: (0.499, 0.501),
-            v: (0.499, 0.501),
-        }];
-        for turn in 0..24 {
-            let turn = geom_core::Affine3::rotation_about_axis(
-                Point3::new(0.0, 0.0, 0.0),
-                Vec3::new(1.0, 2.0, 3.0).normalize(),
-                0.1 * f64::from(turn),
-            );
-            let control = net.iter().map(|&p| turn.transform_point(p)).collect();
-            let wall = NurbsSurface::new(k(), k(), control, vec![1.0; 9]).unwrap();
-            let level = Surface::Plane {
-                frame: geom::Frame::new(
-                    Point3::new(0.0, 0.0, 0.0),
-                    turn.linear * Vec3::unit_z(),
-                    turn.linear * Vec3::unit_x(),
-                ),
-            };
-            let sys = ImplicitChartR2::new(&level, &wall);
-            let ctx = MarchContext::<2> {
-                domain: [[0.0, 1.0]; 2],
-                extent: 0.2,
-                tol: MarchTol::of(band),
-                max_steps: 64,
-                spent: Default::default(),
-            };
-            for corner in [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]] {
-                let to_node = |ahead: f64| {
-                    let exit = RectExit::chart_with(&box_at_node);
-                    let mode = StepperMode::Realized;
-                    march(&sys, &exit, corner, ctx, mode, ahead, band)
-                };
-                // The other way leaves the wall at once.
-                let read = [1.0, -1.0].map(to_node);
-                let at_node = read.iter().flatten().find_map(|t| match t.end {
-                    RectEnd::Node { outside, .. } => Some((&t.states, outside)),
-                    _ => None,
-                });
-                let Some((states, outside)) = at_node else {
-                    panic!("from {corner:?} no march ends at the node");
-                };
-                for x in states.iter().chain([&outside]) {
-                    let off = |x: f64, from: f64| (x - from) * (1.0 - 2.0 * from);
-                    let [a, b] = [off(x[0], corner[0]), off(x[1], corner[1])];
-                    assert!((a - b).abs() < 1e-6, "from {corner:?}: {states:?}");
-                }
-            }
         }
     }
 
