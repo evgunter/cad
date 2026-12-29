@@ -602,7 +602,7 @@ fn an_open_mixed_runs_naming_does_not_depend_on_the_request_order() {
             sorted(
                 r.meridian_splits
                     .iter()
-                    .map(|(_, m, b)| {
+                    .map(|(_, m, b, _)| {
                         let mut b = b.clone();
                         b.sort();
                         format!("{m:?}{b:?}")

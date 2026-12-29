@@ -317,7 +317,7 @@ fn two_slits_on_one_meridian_carry_the_band_that_made_each() {
             .iter()
             .filter_map(|(n, _)| match (role, &n.path[..]) {
                 ("slit", [RoleSeg::BandSlit { edge, band }])
-                | ("cross", [RoleSeg::BandCross { edge, band }])
+                | ("cross", [RoleSeg::BandCross { edge, band, .. }])
                     if **edge == seam =>
                 {
                     Some(band.clone())

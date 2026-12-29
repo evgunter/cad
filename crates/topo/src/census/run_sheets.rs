@@ -248,23 +248,20 @@ impl Edge {
             let walk = if side.along { along } else { -along };
             (side.normal(t, at).cross(walk), side.turns())
         });
-        Piece { at, sheets }
+        Piece { at, along, sheets }
     }
 }
 
-/// A piece of an edge: a box about its points, and each of its two faces'
-/// sheets over it, a direction of any length, with whether the face is a
-/// spline's. A face with no normal over the piece has a sheet that is not
-/// certified, which keeps apart from none.
+/// A piece of an edge: a box about its points, one about its tangent,
+/// of any length, and each of its two faces' sheets over it, a direction of
+/// any length, with whether the face is a spline's. A face with no normal
+/// over the piece has a sheet that is not certified, which keeps apart from
+/// none.
 #[derive(Clone, Copy)]
 struct Piece {
     at: Point3<Interval>,
+    along: Vec3<Interval>,
     sheets: [(Vec3<Interval>, bool); 2],
-}
-
-/// Whether `x` is certified and holds no zero.
-fn clear_of_zero(x: Interval) -> bool {
-    x.ends().is_some_and(|e| e.lo() > 0.0 || e.hi() < 0.0)
 }
 
 impl Piece {
@@ -281,17 +278,29 @@ impl Piece {
     }
 
     /// Whether every sheet of this piece keeps apart from every sheet of
-    /// the other, over the pairs with a spline's in them: their cross
-    /// product holds no zero, or they face away from each other, as where
-    /// one solid's face runs on smoothly into the other's across the edge.
+    /// the other, over the pairs with a spline's in them: the turn from the
+    /// one to the other has one sign about both edges' tangents, or they face
+    /// away from each other, as where one solid's face runs on smoothly into
+    /// the other's across the edge.
+    ///
+    /// The turn about a direction is their cross product's component along
+    /// it. The run's direction is known to the two edges' tangents alone,
+    /// which differ by what the band lets two edges of one run differ by, so
+    /// it is asked about both: one sign about each is that sign about every
+    /// direction between them. The product's components across the run say
+    /// nothing. They are zero only where the two edges run exactly parallel,
+    /// and where they do not they keep a sign past the place that the sheets
+    /// cross.
     fn sheets_apart(&self, other: &Self) -> bool {
         self.sheets.iter().all(|&(a, turns)| {
             other.sheets.iter().all(|&(b, also)| {
-                let across = a.cross(b);
+                let turn = a.cross(b);
+                // Positive where the turn is of one sign about the two
+                // tangents, taken to run one way.
+                let one_sign =
+                    turn.dot(self.along) * turn.dot(other.along) * self.along.dot(other.along);
                 !(turns || also)
-                    || [across.x, across.y, across.z]
-                        .into_iter()
-                        .any(clear_of_zero)
+                    || one_sign.ends().is_some_and(|e| e.lo() > 0.0)
                     || a.dot(b).ends().is_some_and(|e| e.hi() < 0.0)
             })
         })

@@ -12,7 +12,7 @@
 //! a point is asked of the two carriers, past the edges' ends ([`about`]),
 //! wherever the edges' own meetings give no touch that holds it.
 //!
-//! The overlap door's pieces ([`crate::boolean::region_meeting`]) ask
+//! The overlap door's pieces ([`crate::region_meeting`]) ask
 //! [`reads`]: the touches that their pass found, which saves meeting the edges
 //! again, then the carriers unless the pass read a run of the two, and the
 //! corners at the point only where it is within no touch's arc. The census's

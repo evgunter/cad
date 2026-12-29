@@ -95,6 +95,8 @@ mod a_printed_rim_is_read_on_its_own_stretch;
 mod a_promoted_kind_is_the_same_whichever_way_the_net_runs;
 #[path = "a_promotion_no_edge_carries_is_not_reported.rs"]
 mod a_promotion_no_edge_carries_is_not_reported;
+#[path = "a_read_back_body_whose_seam_slides_shells.rs"]
+mod a_read_back_body_whose_seam_slides_shells;
 #[path = "a_relation_the_file_band_reads_zero_is_snapped.rs"]
 mod a_relation_the_file_band_reads_zero_is_snapped;
 #[path = "a_retimed_straight_rim_imports_on_its_wall.rs"]
@@ -107,6 +109,8 @@ mod a_rim_on_uneven_weights_that_dips_is_never_sound;
 mod a_rim_that_comes_back_to_the_plate_is_never_sound;
 #[path = "a_ringed_curved_face_reads_back.rs"]
 mod a_ringed_curved_face_reads_back;
+#[path = "a_rod_joint_read_back_moves_its_flat.rs"]
+mod a_rod_joint_read_back_moves_its_flat;
 #[path = "a_round_section_is_read_by_how_the_file_writes_it.rs"]
 mod a_round_section_is_read_by_how_the_file_writes_it;
 #[path = "a_rounded_rim_is_told_how_far_it_is_off.rs"]
@@ -121,6 +125,8 @@ mod a_seamless_frustum_wall_stands_at_the_origin;
 mod a_section_edge_printed_against_its_build_is_carried_on_it_run_back;
 #[path = "a_smooth_join_imports_by_the_must_carry_rule.rs"]
 mod a_smooth_join_imports_by_the_must_carry_rule;
+#[path = "a_smooth_joint_read_back_shells.rs"]
+mod a_smooth_joint_read_back_shells;
 #[path = "a_spline_walls_pole_is_read_where_its_half_bands_meet.rs"]
 mod a_spline_walls_pole_is_read_where_its_half_bands_meet;
 #[path = "a_split_edge_on_a_spline_wall_is_one_edge.rs"]
@@ -267,6 +273,8 @@ mod roundtrip;
 mod rw2_probes;
 #[path = "s58_iso_rectangle.rs"]
 mod s58_iso_rectangle;
+#[path = "shell_openings_read_back.rs"]
+mod shell_openings_read_back;
 #[path = "shell_reads_a_chart_worn_both_ways.rs"]
 mod shell_reads_a_chart_worn_both_ways;
 #[path = "spiric_roundtrip.rs"]

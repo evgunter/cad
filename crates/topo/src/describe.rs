@@ -238,7 +238,12 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         {
             continue;
         }
-        let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
+        let draft = crate::pcurves::intersection_draft(
+            body,
+            [sides.plus.half_edge, sides.minus.half_edge],
+            existing.as_ref(),
+            (p0, p1),
+        );
         let (carrier, interval) = draft.span();
         let reach_read =
             pass.points()

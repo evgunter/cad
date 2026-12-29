@@ -2,10 +2,11 @@
 id: a-cut-by-a-stepped-tool-finds-no-classified-piece-at-a-crossing
 kind: issue
 title: A cut by a stepped tool refuses its names as a kernel bug: a crossing's edge has no piece the boolean classified
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: borders/a-fused-tools-edges-are-told
 ---
 
 ## What a user meets
