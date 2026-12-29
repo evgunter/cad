@@ -141,6 +141,10 @@ impl Stops {
 
 /// **A slab of a loft**, the stretch between two neighbours of its stack,
 /// as a refusal names it.
+///
+/// **Not carried to the façade's curated list, by decision**, which
+/// `scripts/payload-rung-sweep.py` cites: a Python caller reads which slab
+/// off the sentence. One that has to branch on it makes this false.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoftSlab {
     /// Between this section and the next.
