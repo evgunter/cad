@@ -377,7 +377,7 @@ fn a_pocket_cornered_on_the_seam_mints_no_joint() {
 }
 
 /// **A pocket cornered in the band of the seam that leaves away from it is
-/// built from its own corner**: 1.5, 5 and 9 ε off, to either side. Whether
+/// built from its own corner**, 1.5, 5 and 9 ε off. Whether
 /// the corner is the seam's point or one beside it, the section leaves it
 /// along one arc, and the pocket is one body.
 ///
@@ -389,17 +389,27 @@ fn a_pocket_cornered_on_the_seam_mints_no_joint() {
 fn a_pocket_cornered_in_the_band_of_the_seam_builds_from_its_corner() {
     for off in [1.5, 5.0, 9.0] {
         let d = off * tol().eps();
-        for y in [(d, 0.17), (-0.17, -d)] {
-            holds(
-                &format!("a pocket over {y:?}"),
-                straight(APART),
-                over((0.5, 1.5), y, (0.3, 0.6)),
-                // The wall stands `1` from the axis there, to a square of ε.
-                in_the_pocket(0.0) - 0.3 * 0.5 * d,
-                [[6, 12, 8], [9, 18, 12], [9, 18, 12]],
-            );
-        }
+        off_the_seam(d, (d, 0.17));
     }
+}
+
+/// **So does one on the seam's low side**, which is the chart's other end.
+#[test]
+fn a_pocket_cornered_in_the_band_of_the_seams_low_side_builds_from_its_corner() {
+    let d = 5.0 * tol().eps();
+    off_the_seam(d, (-0.17, -d));
+}
+
+/// Holds the pocket over `y`, whose nearer corner stands `d` off the seam.
+fn off_the_seam(d: f64, y: (f64, f64)) {
+    holds(
+        &format!("a pocket over {y:?}"),
+        straight(APART),
+        over((0.5, 1.5), y, (0.3, 0.6)),
+        // The wall stands `1` from the axis there, to a square of ε.
+        in_the_pocket(0.0) - 0.3 * 0.5 * d,
+        [[6, 12, 8], [9, 18, 12], [9, 18, 12]],
+    );
 }
 
 /// **A pocket that runs over the seam to a corner in the band of it

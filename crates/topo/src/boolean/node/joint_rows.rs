@@ -21,8 +21,12 @@ fn pocket(y: (f64, f64)) -> BooleanReduction<f64> {
     let tol = Tol::witness();
     let wall = barrel_solid(&straight_barrel(), (0.2, 0.7), tol);
     let wall = finished("the wall", wall, tol);
-    let brick = finished("the brick", brick((0.5, 1.5), y, (0.3, 0.6), tol), tol);
-    boolean_reduce(BooleanOp::Intersection, &wall, &brick, tol).unwrap()
+    let brick = finished(
+        "the brick",
+        brick::<f64>((0.5, 1.5), y, (0.3, 0.6), tol),
+        tol,
+    );
+    boolean_reduce(BooleanOp::Intersect, &wall, &brick, tol).unwrap()
 }
 
 /// Asks after every joint of the sections that `red`'s germs ride, each
@@ -41,7 +45,7 @@ fn asked(red: &BooleanReduction<f64>, keep: bool) -> (usize, bool) {
             continue;
         };
         let listed = red.sections.listed((&red.a, fa), (&red.b, fb));
-        let joints = listed.unwrap().unwrap().joints().to_vec();
+        let joints = listed.unwrap().as_ref().unwrap().joints().to_vec();
         for joint in joints {
             let off = |r: &crate::boolean::BoolNullEdgeRecord<f64>| {
                 r.operand != crate::Operand::A || {

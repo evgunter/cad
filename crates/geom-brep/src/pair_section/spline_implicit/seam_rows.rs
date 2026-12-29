@@ -17,12 +17,13 @@ test_utils::gated_to![
 
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Point3, Vec3};
+use geom_core::{Names as _, Point3, Vec3};
 
 use super::carry_rows::{band, listed, listed_at, pt};
 use crate::pair_section::{
-    CarriedSection, CarryError, CarryRefusal, ComponentShape, Components, JoinedEnds, PairSection,
-    SectionError, SectionJoint, SiteReading, SiteRefusal, SpanEnd, SsiLane, Unjoined, beside_joint,
+    CarriedSection, CarryError, CarryRefusal, ComponentShape, Components, JoinedEnds, LeftAlong,
+    PairSection, SectionError, SectionJoint, SectionSiteRead, SiteReading, SiteRefusal, SpanEnd,
+    SsiLane, Unjoined, beside_joint,
 };
 use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
 
@@ -735,7 +736,7 @@ fn a_germ_nearly_along_the_seam_names_no_arc() {
     let e = band().zero();
     for by in [0.0, 5.0, -5.0] {
         for tilt in [3.0, -3.0] {
-            let dir = square + along * (tilt * e / carried.lever().get());
+            let dir = square + along * (tilt * e / carried.lever().length());
             let read = carried.left(pt(1.0, 0.0, 0.4) + along * (by * e), dir, band());
             let Err(SiteRefusal::Escalated(at)) = &read else {
                 panic!("{by} zeros off, tilted {tilt}: {read:?}");

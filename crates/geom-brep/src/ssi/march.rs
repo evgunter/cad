@@ -101,7 +101,10 @@
 //!   band neither is shown, and the trace refuses rather than go round.
 //!   Where the approximant is not on the locus at that place, the strand it
 //!   leads to is not known either, and the step is taken shorter and asked
-//!   again. Armed only after the trace has left a three-step neighborhood
+//!   again. A place more than a step from the seed on the chart is another
+//!   strand and is not measured: a wall whose sides meet, or stop a few ε
+//!   short of it, comes back to the seed's point of space at another of its
+//!   chart. Armed only after the trace has left a three-step neighborhood
 //!   of its seed (a structural latch, not a decision).
 //!
 //!   The distance is not measured through the chart's scales
@@ -2298,6 +2301,12 @@ where
     if on.abs() > band.zero() {
         return Ok(Meeting::Unread);
     }
+    // One point of space may be two of a chart, where the wall comes back to
+    // itself or nearly does. A place more than a step from the seed on the
+    // chart is no return to it, however near the two stand in space.
+    if distance_meters(sys, &at, seed) > distance_meters(sys, &ahead.from, &ahead.to) {
+        return Ok(Meeting::Past);
+    }
     let sin_theta = crossing_sine(sys, &at);
     // Two states within these residuals of both surfaces, on one plane
     // across them, stand no farther apart.
@@ -2307,15 +2316,7 @@ where
     let past = if off <= apart { 0.0 } else { off - apart };
     match decide(MarchRead::ClosureReturn, Margin::of(past), band) {
         Ok(Sign::Positive) => Ok(Meeting::Past),
-        // One point of space may be two of a chart, where the wall comes
-        // back to itself.
-        Ok(Sign::Zero | Sign::Negative) => {
-            if distance_meters(sys, &at, seed) <= distance_meters(sys, &ahead.from, &ahead.to) {
-                Ok(Meeting::Seed)
-            } else {
-                Ok(Meeting::Past)
-            }
-        }
+        Ok(Sign::Zero | Sign::Negative) => Ok(Meeting::Seed),
         Err(diag) => Err(TraceDecision::ClosureReturn.escalated(diag.erased())),
     }
 }
