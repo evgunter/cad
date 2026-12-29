@@ -127,3 +127,8 @@ topo = { path = ".", features = ["sweep-testing", "test-support"] }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Reviewer probes of PR 11130 (not part of the aggregated suite).
+[[test]]
+name = "review_11130"
+path = "tests-review/review_11130.rs"
