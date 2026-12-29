@@ -840,10 +840,14 @@ impl ClearanceClaim {
         let about = |x: f64| geom_core::Told::about(&x, geom_core::Dimension::Length, 4);
         super::ClearanceFit {
             size: self.size.map(about),
-            measured: Some((
-                about(self.setback).beside(&about(self.room)),
-                self.room_kind,
-            )),
+            // Less than nothing is how far two shadows overlap, and no
+            // room to state.
+            measured: (self.room >= 0.0).then(|| {
+                (
+                    about(self.setback).beside(&about(self.room)),
+                    self.room_kind,
+                )
+            }),
             share: None,
             search: None,
         }
@@ -4402,6 +4406,29 @@ fn consumption_sweep<T: Decide + Bounds>(
                 }
                 if apart.contains(&(*ei, *ej)) || apart.contains(&(*ej, *ei)) {
                     continue;
+                }
+                // Two links of one chain past that: a slot's two sides, joined
+                // by a half turn. They are no question where their strips run
+                // away from each other ([`super::strips`]).
+                if let (Some(a), Some(b)) = (chain_ix(*ei), chain_ix(*ej))
+                    && a == b
+                {
+                    let link = |e: EdgeKey| chains[a].links().find(|l| l.edge() == e);
+                    if let (Some(i), Some(j)) = (link(*ei), link(*ej)) {
+                        let edges: Vec<EdgeKey> = boundary.iter().map(|b| b.0).collect();
+                        let requested = |e: EdgeKey| chain_ix(e).is_some();
+                        if super::strips::run_apart(
+                            body,
+                            face,
+                            &chains[a],
+                            [i, j],
+                            (&edges, &requested),
+                        )
+                        .map_err(|e| screen.stopped(e))?
+                        {
+                            continue;
+                        }
+                    }
                 }
                 // The closest approach of the two sampled boundaries,
                 // seeded from a real pair (`CHAIN_SAMPLES` ≥ 1, asserted

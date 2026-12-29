@@ -113,11 +113,9 @@ fn section(flare: f64, rim: f64, tol: Tol) -> ConstructedLoop<f64> {
 /// The bulb, its wide rim of radius `rim` and its flare `flare` from the
 /// axis: the wall's section turned about ẑ.
 //
-// GAP: this is one solid, shelled open at the neck's top and at the tube's
-// end, with the wall's thickness said once. The shell refuses at the tube's
-// end, whose wall stands outside the face that is opened
-// (work/shell/a-wall-does-not-end-square-at-an-opening.md), and
-// `tests/klein.rs` pins that.
+// `shell` makes the same body of the solid bulb, open at the neck's top and at
+// the tube's end, with the wall's thickness said once. `tests/klein.rs` holds
+// it to this one, which is drawn.
 pub fn bulb(flare: f64, rim: f64, tol: Tol) -> AtRestBody<f64> {
     finished("the bulb", turned(section(flare, rim, tol), tol), tol)
 }

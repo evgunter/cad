@@ -346,9 +346,8 @@ fn meridian_turns<T: Real>() -> [T; 9] {
 ///
 /// Where a cut's piece parts a face bounded by section curves alone, the
 /// closing decides which part keeps the outline itself
-/// ([`super::super::slit::close_cuts`]): where it cannot, the re-entry
-/// answers [`BooleanError::CutOutlineUndecided`] and the op goes on
-/// uncut ([`super::boolean_pipeline`]'s crossings path).
+/// ([`super::super::slit::close_cuts`]): where it cannot, the op refuses
+/// with [`BooleanError::CutOutlineUndecided`].
 ///
 /// The meridians read the operands and the first pass, the same in
 /// either operand order.

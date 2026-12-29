@@ -227,8 +227,8 @@ pub fn walked<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> bool {
 }
 
 /// A meeting at a point, a crossing or a touch: a point of both spans
-/// within the band, and where it sits on each. A shared run, the other kind of meeting,
-/// is [`Meetings::as_one`].
+/// within the band, and where it sits on each. A shared run, the other kind of
+/// meeting, is [`Meetings::as_one`].
 ///
 /// **At a scalar that carries a tangent, the point and both parameters
 /// carry the model's**, read from the equations the meeting solves and not
@@ -323,9 +323,9 @@ pub struct Meetings<T: geom_core::Real> {
     /// The meetings beside a shared run: points where the one span meets
     /// the other away from the run, one of the two parameters at least
     /// outside it. One curve crosses or touches itself there, or a spline that
-    /// ran along the other span comes back over it. So two lines, or a line and a
+    /// ran along the other span comes back over it. So two lines, a line and a
     /// conic, or two conics have none, and a line and a spline can. Empty where
-    /// `shared` is `None` (such meetings are `points`).
+    /// no run is shared (such meetings are `points`).
     ///
     /// Another crate reads it by [`Self::as_one`] or [`Self::every`].
     pub(crate) beside: Box<[Meeting<T>]>,
@@ -1486,6 +1486,10 @@ impl<T: geom_core::Real> Meetings<T> {
     /// **Whether the spans share a run of positive length**: they are read
     /// as one curve, and a meeting lies inside both. Spans of one curve that
     /// share only points (the rest of a rim's circle) meet at ends alone.
+    ///
+    /// Where this is false nothing is beside a run, and [`Self::points`] are
+    /// all. Where it is true they are not: a reader that goes on past it reads
+    /// [`Self::as_one`].
     #[must_use]
     pub fn shares_a_run(&self) -> bool {
         a_run(self.shared, &self.points)
@@ -2703,6 +2707,8 @@ mod placed_rows;
 mod plane_rows;
 #[cfg(test)]
 mod ringed_question_rows;
+#[cfg(test)]
+mod roots_owed_rows;
 #[cfg(test)]
 mod router_question_rows;
 #[cfg(test)]
