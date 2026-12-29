@@ -21932,12 +21932,13 @@ pub fn faces_bounded_at<T: geom_brep::ScalarLanes>(
 /// senses opposed, aligned coincidence contradicted) and the
 /// area question the face-pair arm records a rest on
 /// ([`rests_over_area`]: region overlap in the shared chart with
-/// definitely-positive area, or a point certified inside both faces, which
-/// is how a pair with an arc in an outline confirms). Overlap `Empty` ⇒ the
-/// record is STALE (C3's letter); an in-band overlap escalates; a pair that
-/// neither reads (no exact-constant-arm chart, seam-branch divergence, an
-/// arc and no such point) is unsupported inventory — refused, never
-/// blessed.
+/// definitely-positive area, or a point certified inside both faces).
+/// Overlap `Empty` ⇒ the record is STALE (C3's letter), and so it is where
+/// the area does not read and the faces' own reading shows that they share
+/// none ([`share_no_area`]); an in-band overlap escalates; a pair that
+/// neither reads (no exact-constant-arm chart, seam-branch divergence, a
+/// trim that is neither a segment nor an arc) is unsupported inventory —
+/// refused, never blessed.
 ///
 /// A mate's record lands in the product body's `ContactRecords` — the
 /// boolean 3′ currency, same type, no adapter — and THIS is the at-rest
