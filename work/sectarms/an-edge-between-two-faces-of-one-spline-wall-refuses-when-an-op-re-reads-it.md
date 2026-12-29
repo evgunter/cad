@@ -81,6 +81,5 @@ fitted spline, refused `SeamUnspanned` (`WedgeChartRead::Span`) at 1e-9 and
 1e-6. Main cured that itself on 2026-12-27: along a fitted edge, one implicit
 surface on both sides is a touch (`contact_held`,
 `crates/geom-brep/src/contact.rs`). So this rule reads splines alone. The union
-is held by `crates/sweep/tests/a_torus_cut_in_two_unites_again.rs`, at three
-cuts, and what is left of it, at the least ε, by
-`a-torus-cut-by-a-plane-refuses-its-own-union`.
+is held by `crates/sweep/tests/a_torus_cut_in_two_unites_again.rs`, at five
+cuts and every ε.

@@ -566,3 +566,129 @@ on main, and the worst of 600 random nets is 2.0 times slower. Its last
 run, on a merge of main, has not reported. 10424 (carve) is pushed with
 main, reach and coaxial merged in, and still owes the reach's check
 wired in, the P1 row about closed forms, and its dual review.
+
+18:40Z. PR 10424 (carve) is out of its lane, frozen at 6e3c013d96a, and
+with its concurrent pair, on this machine: the account's session limit refused
+two cloud sessions. Its row for a grown band beside an exact one builds at
+0.02 mm clear and refuses 0.02 mm past touching. PR 10641 found in its last run
+that one planted fault no longer turned a row red, and is adding one.
+
+19:24Z. PR 10641 (measure) is read whole at c96f45bba5e and in its gate
+at f47b6c8f69b (main merged). All fifteen planted faults turn a row red. What it
+leaves: up to 2.0 times slower on 600 random nets, tracked in `work/quad/`.
+
+19:44Z. **PR 10641 (measure) merged** as 57ce9f96c57. Gate at f47b6c8f69b:
+14,930 fast rows green at 1e-9, 11,467 at each of the two other ε, 247 slow
+ones, and the closure; red on the time bar alone, for a row that the diff slows
+to 0.27 s, now on the slow list. That line is all the merged head has over the
+gate's. Left of the stack: the carve, with its two reviewers.
+
+19:45Z. The fit against a cone and a ring torus is dispatched on
+`canal/cone-torus-fit`, from main, since the carve holds a list of the kinds
+that it takes and does not open to these by itself. Row
+`a-blend-against-a-cone-or-a-torus-is-not-fitted`; the mug's row waits for it
+and for the carve. Difficulty M, review tier **dual**: every later reader
+trusts the certificate, and a bound that is wrong ships a wrong band unseen.
+
+21:11Z. Both reviews of PR 10424 are in on 6e3c013d96a: APPROVE-WITH-FIXES
+twice, and no wrong body in about 200 that they built. One MAJOR, raised by one of
+them: an intact body refuses `BodyNotIntact` when the two walls' seams meet the
+rim close together. My adjudication: every finding is taken. The order check stays
+and what it compares changes, since a strut's place is scaffolding and may not be
+ordered against the other wall's seam. Two seams that meet a one-vertex rim at its
+vertex may stay refused if the reason given is true. That nothing reads a band
+against a far part of itself is stated in the PR and does not hold it: it is
+filed as P1, and no body that shows it is known. The fix pass is with the author.
+
+22:24Z. The fit against a cone and a torus is ready as PR 12072
+(bc122930041) and is frozen for review: letter M, dual, so one review first and
+the drawn one after the fix pass if it raises a MAJOR. Its report shows a unit
+that the mug still needs and that no row held: the certificate of the band's
+edges on a cone or a torus. It goes to the same author on
+`canal/band-edge-kinds`, stacked on that head.
+
+23:44Z. PR 12072's review is in on bc122930041: APPROVE-WITH-FIXES, no
+MAJOR, so it is the unit's only review. It derived the bound by itself and found
+nothing certified past it. Taken: the chamfer foot's loose bound, which refuses
+sound chamfers after seconds; `NoRoom`'s untrue words; the row that is missing for
+a band that passes a cone's apex along part of its spine; the row that shows the
+wall's normal along the edge is needed. The notes are taken where they cost a
+line. The fix pass goes to the author, who then merges it into
+`canal/band-edge-kinds`.
+
+23:45Z. `a-grown-bands-far-parts-are-not-read-against-each-other` is
+dispatched on `canal/far-parts`, from main: once PR 10424 lands, a body could come
+of it. Letter H: whether a proof or a reading closes it is not known. Review tier
+**dual**: it is the last thing that a fillet's existence rests on and does not hold.
+
+00:20Z. The certificate of a band's edge on a cone and a ring torus is
+ready as PR 12083 (287954879), stacked on 12072 and frozen for review. Letter M,
+tier **dual**: it decides whether an edge parts its two faces, over the whole edge.
+In a trial merge with the carve the mug's handle fillets on both rims, once the
+carve's list of walls takes the kind and a ring's second seam, a parallel, is cut
+in its own plane. Those two are the mug's unit, after PR 10424 and not in it: the
+tee needs neither.
+
+00:41Z. `canal/far-parts`, interim: no fillet is known that runs into a
+far part of itself, and for most pairs of supports it is proved impossible. The
+pair that PR 10424 carves and no proof covers (a ball inside one cylinder and
+outside the other) gets a reading, so 10424 does not wait. **A grown chamfer
+can**: two rods of radius 10 mm, axes square and 4 mm apart, its feet meet on the
+second rod at a setback of 8 mm, long before it folds. None is carved today. It
+gets its own P1 row, and carving a grown chamfer waits for it.
+
+01:15Z. `canal/far-parts` is pushed at 021d4a42775 and has no PR: the
+harness's permission check blocked the author's command that committed one more
+test change without attribution, pushed it and opened the draft. The reason given
+was oversight, and not which part. Nobody retries it. It is Ev's to decide.
+
+01:42Z. PR 10424's fix pass is in at 1d075b37277: all 14 items are
+answered, main is merged, and the tee and the shaft pass at the other two ε for the
+first time since the faster measuring. Each wall's trim now reads its own seams
+only, and a slit starts at any crossing that serves. Both reviewers confirm it.
+
+01:50Z. PR 12083's review is in: APPROVE-WITH-FIXES with one MAJOR. For a
+ball's band the certificate held against all of it. A chamfer's chord can pass
+through its support's tangent plane along the edge; the edge then turns both ways,
+and is read as one crease, because a described edge skips the whole-edge proof
+that a measured one has. It is older than the PR (a cylinder shows it on main), and
+the PR opens it to cones and rings. No chamfer is carved on a grown edge, so no
+body has it. Fixed in 12083, or refused there and filed; then the drawn second
+review.
+
+02:41Z. `canal/far-parts` reports at 021d4a42775. Fillets: proved for a
+ball outside both supports, inside both, or on a plane or a sphere; every other pair
+is read, and the fold is now asked at every size on the way, which the proof needs
+and the growth did not say. The one pair of PR 10424 that is read and not proved is
+a ball inside one cylinder and outside the other. **The mug waits for this**: a ring
+with a cylinder is not proved either. A test change and the PR wait on the
+permission. PR 10424's first reviewer confirms its fix pass, with two sentences and
+a guard's row to put right; the second is still at it.
+
+03:25Z. The search hits that `canal/far-parts` had left open, 23 of
+them, are artefacts of its steps, and 48,470 ring and cylinder shapes like a
+handle on a cup show no true touch. The reading accepts the plain mug at 1 to
+8 mm. It gives up on a few leaning handles near the stop, after about 20 s: filed
+as `the-far-parts-reading-gives-up-on-some-sound-handles`.
+
+03:27Z. PR 12072's fix pass is in at 5fd09d7a628: the 366 lawful chamfers of
+the review that pass the room check now fit, a refusal says which of three things it means, and
+a fold is named as one. I read the new bound of a chamfer's foot, and it is right; the reviewer
+confirms the pass on that head. Then its row and the gate.
+
+03:28Z. PR 10424 is confirmed by both reviewers on 1d075b37277. A last short
+list goes to the author: a check that they both found bodies for and the text says
+has none; a start of the slit that fails for its seams has to give way to the next;
+and the slit's seam, and so its name, can change with the ball's radius (its row
+goes to P1). Then the row and the gate.
+
+04:39Z. PR 12072 is confirmed. I put right four notes on wording, merged main and
+added its row (57b8cbacee7); it is out of draft and the full gate runs. The author of
+12083 had not had the review's findings of 01:35Z: they are sent again.
+
+04:45Z. PR 12072's gate: `test (kernel)` has 4,385 rows green and is red on the
+false time bar alone (`carrier_resolution`, by the bare module name `tests`; filed in
+vigil). Said on the PR. The slow set, the lints and the mesh job still run.
+
+04:52Z. PR 12072 is merged (1e51d1aed73): fits against a cone and a ring torus.
+Its gate was green but for the false time bar. PR 12083 now points at main.

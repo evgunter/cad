@@ -39,6 +39,7 @@ use super::curved::{self, decided_as};
 use super::{CensusUnsupportedCause, FaceContainment, PairFindings, TakesUndecided};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
+use crate::validate::decide;
 
 geom_core::decisions! {
     /// Whether two curved faces touch at a point.
@@ -54,6 +55,10 @@ geom_core::decisions! {
         Centre,
         /// Two spheres' radii differ.
         Radii,
+        /// A face lies on a touched plane or behind it.
+        Behind,
+        /// A face stands clear of a touch's near part.
+        Beside,
     }
 }
 
@@ -817,6 +822,62 @@ pub(super) fn wall_on_plane<T: geom_brep::ScalarLanes>(
         (y.surface().ok()?, y.sense().same_sense()),
         band,
     )
+}
+
+/// **Whether `face` is clear of a spline wall beside the wall's touch**:
+/// `wall` stands on the planar face `on` at one point, and `face` lies on
+/// that plane or behind it and off the near part.
+///
+/// The certificate ([`WallOnPlane`]) holds the whole wall more than `m`
+/// over the plane outside a ball about the point. So a point of the wall
+/// is past the ball, and over a face on the plane or behind it by `m`, or
+/// in the ball, which a face off it is clear of. No direction need part
+/// such a pair, where the face runs up to the plane.
+///
+/// Each gap is less [`crate::boxes::sweep_pad`] on each face, the pad the
+/// backstop takes of a face whose own error is not derived. That is more
+/// than the certificate's `m` at the census's band, so the certificate is
+/// read at a band twice as wide, whose `m` is past it.
+///
+/// # Errors
+///
+/// A gap in the band.
+pub(super) fn clear_beside_touch<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (wall, on): (FaceKey, FaceKey),
+    face: FaceKey,
+    band: Band,
+) -> Result<bool, geom_core::Escalation<PointTouchRead>> {
+    let Ok(wide) = Band::new(2.0 * band.zero(), 2.0 * band.escalate()) else {
+        return Ok(false);
+    };
+    let Some(touch) = wall_on_plane(body, wall, on, wide) else {
+        return Ok(false);
+    };
+    let Some(outward) = crate::separating::planar_axis(body, on, band) else {
+        return Ok(false);
+    };
+    let Ok(&geom::Surface::Plane { frame }) = body.proven_face(on).surface() else {
+        return Ok(false);
+    };
+    // cover-reader: refuses — a face is read for lying behind a plane and off a ball: a looser cover reaches further over the one and nearer the other, and leaves the pair undecided
+    let Ok(cover) = crate::cover::face_cover(body, face, band) else {
+        return Ok(false);
+    };
+    let pads = crate::boxes::sweep_pad_width(band)
+        .times(geom_core::lit!(2.0))
+        .at::<T>();
+    let over = cover.support_from(frame.origin(), outward.get());
+    let under = geom_brep::wall_touch::near_width(wide).at::<T>() - over - pads;
+    if decide(PointTouchRead::Behind, Margin::of(under), band)? != Sign::Positive {
+        return Ok(false);
+    }
+    let near = cover.nearest_from(&geom::cover::Site::Point(touch.at()));
+    // Definitely past the near part's length, and not only past nought.
+    let Some(off) = clearance(touch.arc(), band) else {
+        return Ok(false);
+    };
+    Ok(decide(PointTouchRead::Beside, Margin::of(near - pads), off)? == Sign::Positive)
 }
 
 /// Whether `face` holds `p`, a touch point, and the arc about it, `arc`
