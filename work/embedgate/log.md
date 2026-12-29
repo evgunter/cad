@@ -3663,3 +3663,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 11:31Z **The census has a gap**: the three thin pieces fail on merge 6 at 1e-9 too, pass on main, and no census file names them. The census lane lists every test it has no verdict for, with the reason; the merge lane runs the files on thin walls and strips now. Neither holds merge 6's push; the landing waits for both.
 
 2026-12-29 11:32Z **The cut at a spline wall's reflex corner, clean builds** (12100 + 12121 + the cut): the slab test's 8 bodies all embedded at three ε (main refuses 3); the 14 spline bodies all at 1e-9 and 1e-6, 8 at 1.37e-12 (main 8); the brick inside a lofted wall 5 of 5; the brick across 3 of 6. No certificate counts until the planted spline oracle is green.
+
+2026-12-29 11:32Z **The census's gap, an upper bound**: slow tests named in no census file: sweep 796 in 206 files (746 without the screws), geom-brep 313, step-import 93, the rest 62. The tables list refusals alone, so many may have been asked and passed; the census lane's records decide. The merge lane runs 415 rows on thin walls and strips.
