@@ -46,14 +46,14 @@ fn a_piece_the_edge_may_not_hold_shows_no_turn() {
 /// each of its two rows' weights from `weight` to 1.
 fn beside_a_plane(speed: f64, weight: f64, at_start: f64) -> Result<Sides<f64>, Indeterminate> {
     let zero = || Bern::constant(0.0);
-    let run = Bern(vec![speed, 1.0]);
-    let weight = Bern(vec![weight, 1.0]);
+    let run = Bern::of(vec![speed, 1.0]);
+    let weight = Bern::of(vec![weight, 1.0]);
     let square = weight.times(&weight).unwrap();
     let normal = run
-        .times(&Bern(vec![at_start, 1.0]))
+        .times(&Bern::of(vec![at_start, 1.0]))
         .and_then(|n| n.times(&square))
         .unwrap();
-    let flat = || Bern(vec![0.0; 5]);
+    let flat = || Bern::of(vec![0.0; 5]);
     let mut piece = Piece::first(
         0,
         ParamMap::Affine(0.0, 1.0),
@@ -97,13 +97,13 @@ fn an_end_is_zero_by_its_distance_there() {
 #[test]
 fn the_distance_from_the_edge_is_bounded_from_below() {
     let mut read = piece(0, true, true);
-    read.run = Bern(vec![1.0, 4.0]);
+    read.run = Bern::of(vec![1.0, 4.0]);
     let zero = || Bern::constant(0.0);
     // At the far end `4 / (√4 · 4)`; at the start 4.
     let chart = || {
         (
             [zero(), zero(), Bern::constant(4.0)],
-            Some(Bern(vec![1.0, 4.0])),
+            Some(Bern::of(vec![1.0, 4.0])),
         )
     };
     read.normals = [chart(), chart()];
