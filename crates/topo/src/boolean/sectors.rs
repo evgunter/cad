@@ -1483,11 +1483,11 @@ pub(super) fn tangent_lump<T: Decide + geom::StoresFoot>(
     };
     let second = second?;
     let n_ref = other_outward.vec();
+    let abstained = core::cell::Cell::new(false);
     // Both bounds are read, and every bound that shows a side must show
     // one side ([`climb_agreeing`]); an in-band bound is kept, refusing
     // only where neither shows one.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let abstained = core::cell::Cell::new(false);
     let climbed = climb_agreeing::<T, _, _, _>(
         bounds,
         |(dir, reach)| match tangent_relative_side(
