@@ -1411,8 +1411,9 @@ fn a_saddles_node_carries_however_it_is_turned() {
 
 /// [`a_spheres_node_carries_however_it_is_turned`], of the saddle's plane
 /// turned by 0.7. Pinned red at the default ε since ONEROUND's PR 11815. It
-/// is not run at the least ε, where it had not answered in 110 minutes, in
-/// the ladder of its arcs' tubes, which is what refuses it at the default:
+/// is not run at the least ε, where it had not answered in 110 minutes
+/// (`work/sectarms/a-node-arcs-certificate-multiplies-its-ladders-and-gives-no-answer-in-two-hours.md`).
+/// The pin's row is
 /// `work/oneround/a-node-pair-turned-refuses-at-the-default-eps-since-pr-11815-and-at-the-least-since-pr-11605.md`.
 #[test]
 fn a_saddles_node_carries_turned_by_0_7() {

@@ -60,9 +60,7 @@ carry at 1.37e-12, in 0.7 to 266 s each.
 
 **What is left is the plane turned 0.7, at both ε.** At 1e-9 it is pinned as
 before (`a_saddles_node_carries_turned_by_0_7`). At 1.37e-12 it had not answered
-after 110 minutes, with 1.3 GB held, so it is not run there: the sphere's red
-stood in front of it. Sampled over its first five minutes, it was refining an arc
-by its certificate (`ssi::refine::refine_from`), in the ladder of its tube
-(`ssi::certify::chart_ladder`), the same with the seed's cure and without it. The
-plane's other three turns take 1 to 4 s. A slow run at that ε would be held up by
-it, so the pose goes back in when it answers.
+after 110 minutes, so it is not run there: the sphere's red stood in front of
+it. That is
+`work/sectarms/a-node-arcs-certificate-multiplies-its-ladders-and-gives-no-answer-in-two-hours.md`,
+and the pose goes back in when it answers.
