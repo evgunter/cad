@@ -31264,17 +31264,16 @@ mod curved_edge_edge {
     }
 
     /// **Every pair of a line is proved, and the one that is not is named**:
-    /// the bulging edge's middle twentieth, where the top is all but flat, is
-    /// shown apart from the slab over it, and the piece beside it, whose
-    /// quarter the slab crosses, is not. Red where the first pair answers for
-    /// both.
+    /// the bulging edge's first two-hundredth, where the top is all but flat,
+    /// is shown apart from the slab over it, and the rest of it, clear at its
+    /// middle and crossed by the slab at its quarters, is not. Red where the
+    /// first pair answers for both.
     #[test]
     fn each_pair_of_a_line_is_proved_apart() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let (mut body, [a, b]) = bulges_under_a_slab(0.1);
-        let middle = body.split_edge(a, 0.475, tol).unwrap().new_edge;
-        body.split_edge(middle, 0.525, tol).unwrap();
+        let rest = body.split_edge(a, 0.005, tol).unwrap().new_edge;
         let along = |a: EdgeKey| {
             let (from, to) = body.edge_vertices(a).unwrap();
             let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
@@ -31283,9 +31282,9 @@ mod curved_edge_edge {
                 ends: [at(from), at(to)],
             }
         };
-        let clear = super::line_wedges(&body, &[along(middle)], band);
+        let clear = super::line_wedges(&body, &[along(a)], band);
         assert!(matches!(clear, Ok(None)), "{clear:?}");
-        let both = super::line_wedges(&body, &[along(middle), along(a)], band);
+        let both = super::line_wedges(&body, &[along(a), along(rest)], band);
         assert!(matches!(both, Err((1, _))), "{both:?}");
     }
 

@@ -44,7 +44,11 @@ stored image on it puts the point (`spline_outward_normal_on_image` in
 `crates/topo/src/face_normal.rs`). Whether `bend_across` reads a spline wall
 after that is not known.
 
-## Closed (2026-12-26)
+Added by the review of PR 11583: a block less a loft that is wider at the rim
+its side is flush with (half-widths 1.4, 1, 1.4 at degree 2, or a frustum's wide
+end) refuses `NoNormal` too.
+
+## Closed (2026-12-28)
 
 The three intersections of the table build at ε 1e-9, 1.37e-12 and 1e-6, at
 their closed forms: 1.01333 for the waist (the table's 0.8 is the block's
@@ -54,3 +58,7 @@ stations, in three solids. The rows are in
 
 The two unions stop at the finish, and are
 `work/sectarms/a-face-holding-an-edge-of-a-spline-wall-is-not-read-at-rest.md`.
+
+So do the review's blocks: less the frustum with its wide end flush, and less
+a part of the degree-2 waist's rim
+(`a_block_holding_a_part_of_a_curved_walls_rim`, there).

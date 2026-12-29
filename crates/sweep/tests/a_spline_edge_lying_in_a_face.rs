@@ -54,7 +54,10 @@ fn built(what: &str, r: Result<BooleanResult<f64>, BooleanError>) -> AtRestBody<
 }
 
 /// Holds `body` to `solids` solids and to the volume `want`, a closed
-/// form, within the reading's own pad and the rounding of the two.
+/// form, within the reading's own pad and the rounding of the two. The pad is
+/// held to the resolution asked, or to a hundredth of a micron over the
+/// surface where a finer one was: a narrow curved wall can spend its rounds
+/// before it meets that.
 fn holds(what: &str, body: &AtRestBody<f64>, solids: usize, want: f64) {
     let tol = Tol::witness();
     assert_eq!(body.solids().count(), solids, "{what}: solids");
@@ -62,7 +65,7 @@ fn holds(what: &str, body: &AtRestBody<f64>, solids: usize, want: f64) {
     let read = topo::mass_properties(body, tol, resolution)
         .unwrap()
         .enclosure;
-    let asked = topo::test_support::pinned_len(tol) * read.surface_area;
+    let asked = topo::test_support::pinned_len(tol).max(1e-8) * read.surface_area;
     assert!(
         read.volume_pad <= asked,
         "{what}: {read:?} pads past {asked:e}"
@@ -221,6 +224,87 @@ fn flare() -> f64 {
         .zip(squared)
         .map(|(k, w)| 4.0 * w * (c / k + 2.0 * d / (k + 1.0)))
         .sum()
+}
+
+/// **A block that a loft was cut from takes another cut**, clear of the slit
+/// the first left in its face, along its length's end, and across it: the slit's
+/// two edges lie each in a face the other bounds, and the second operation
+/// finds them there. Red where only an operation's own parted edges are known
+/// for one line (`EdgeInFace`, `SplineFace`).
+#[test]
+fn a_block_a_loft_was_cut_from_is_cut_again() {
+    let tol = Tol::witness();
+    let far = (-3.0, 3.0);
+    let what = "the block less the belly";
+    let part = topo::subtract(
+        &block((-3.0, 1.4), far, (-1.0, 4.0)),
+        &lofted(&BELLY, 1),
+        tol,
+    );
+    let part = built(what, part);
+    let whole = 132.0 - 8.0 * (1.0 + 0.4 + 0.16 / 3.0);
+    let through = (-2.0, 5.0);
+    // The hole across the slit is 0.4 wide and 0.2 deep, less the two parts of
+    // the belly past `x = 1.2`: `0.4·∫ (0.4·s − 0.2) ds` from the half metre.
+    for (what, hole, want) in [
+        (
+            "drilled clear of the slit",
+            block((-2.9, -2.5), (-2.9, -2.5), through),
+            whole - 0.8,
+        ),
+        (
+            "drilled across it",
+            block((1.2, 1.5), (-0.2, 0.2), through),
+            whole - 0.36,
+        ),
+        (
+            "cut in half across it",
+            block((-4.0, 4.0), (0.0, 4.0), through),
+            whole / 2.0,
+        ),
+    ] {
+        let again = built(what, topo::subtract(&part, &hole, tol));
+        holds(what, &again, 1, want);
+        meshes(what, &again);
+    }
+}
+
+/// **Two solids that touch along a loft's ring are cut again**: what lies past
+/// the waist's ring, cut across the edge the two touch along, clear of it, and
+/// through one of the two alone. The two edges' record names their run and not
+/// their ends. Red where such a pair's ends are not read, but for the last.
+#[test]
+fn two_solids_that_touch_along_a_ring_are_cut_again() {
+    let tol = Tol::witness();
+    let what = "past the waist's ring";
+    let past = block((1.0, 3.0), (-3.0, 3.0), (-1.0, 3.0));
+    let part = built(what, topo::intersect(&lofted(&WAIST, 1), &past, tol));
+    // `∫ 0.4·s·2(1 + 0.4·s) ds` over a height of `h` from the ring.
+    let one = |h: f64| 0.4 * h * h + 0.32 * h * h * h / 3.0;
+    for (what, keeps, solids, want) in [
+        (
+            "cut across the edge",
+            block((0.0, 4.0), (-4.0, 0.3), (-2.0, 4.0)),
+            2,
+            2.0 * (0.2 * 1.3 + 0.16 / 3.0),
+        ),
+        (
+            "cut above the ring",
+            block((0.0, 4.0), (-4.0, 4.0), (-2.0, 1.5)),
+            2,
+            one(1.0) + one(0.5),
+        ),
+        (
+            "cut below it",
+            block((0.0, 4.0), (-4.0, 4.0), (-2.0, 0.5)),
+            1,
+            one(1.0) - one(0.5),
+        ),
+    ] {
+        let again = built(what, topo::intersect(&part, &keeps, tol));
+        holds(what, &again, solids, want);
+        meshes(what, &again);
+    }
 }
 
 /// **A block's face holding a part of a rim that a curved wall runs through**:
