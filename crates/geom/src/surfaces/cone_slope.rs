@@ -458,7 +458,7 @@ impl<T: Real> ConeSlope<T> {
     #[must_use]
     pub fn signed_distance(self, rho: T, radius: T) -> T {
         let above = radius / self.0;
-        (T::zero() - self.along_ruling(rho, radius)).select_le_zero(
+        (T::zero() - self.along_ruling(rho, radius).abs()).select_le_zero(
             (rho - radius) * self.cos(),
             (rho.powi(2) + above.powi(2)).sqrt(),
         )
