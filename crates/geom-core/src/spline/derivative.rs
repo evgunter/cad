@@ -789,38 +789,55 @@ fn halvings<X>(whole: X, count: usize, halve: impl Fn(&X) -> Option<(X, X)>) -> 
 }
 
 /// **The Bernstein product of two rows at any scalar**, of degrees `p`
-/// and `q` (from their lengths), as a row of degree `p + q`: the fold the
-/// grids' products take (`product_coefficients`), each row one column, so
-/// a curve's row takes the same association as the tensor grids (exact
-/// integer numerators, one division per coefficient). `None` for an empty
-/// row alone: at an enclosure scalar the coefficients enclose the exact
-/// product's at every degree. The curve × face table's ring composite
-/// reads it
+/// and `q` (from their lengths), as a row of degree `p + q`: the
+/// coefficients of [`row_product_terms`], whose association is the tensor
+/// grids' (exact integer numerators, one division per coefficient). `None`
+/// for an empty row alone: at an enclosure scalar the coefficients enclose
+/// the exact product's at every degree. The curve × face table's ring
+/// composite reads it
 /// (`super::canonical_rows`, `geom_brep::curve_face::composite`).
 #[must_use]
 pub fn row_product<T: Real>(x: &[T], y: &[T]) -> Option<Vec<T>> {
-    let c = product_coefficients((x, 1), (y, 1), |a, b| Vector([a * b]))?;
-    Some(c.into_iter().map(|v| v.0[0]).collect())
+    Some(row_product_terms(x, y)?.collect())
 }
 
-/// The Bernstein product of the grids `a` and `b` under the bilinear
-/// `mul` ([`product_coefficients`]).
-fn product<T: Real, const A: usize, const B: usize, const C: usize>(
-    a: &Grid<T, A>,
-    b: &Grid<T, B>,
-    mul: impl Fn([T; A], [T; B]) -> [T; C],
-) -> Option<Grid<T, C>> {
-    let c = product_coefficients((&a.c, a.nv), (&b.c, b.nv), |x, y| Vector(mul(x.0, y.0)))?;
-    Grid::new(a.nv + b.nv - 1, c)
+/// **[`row_product`]'s coefficients in order, each formed as it is asked
+/// for**, so a caller that keeps a short row outside the heap allocates
+/// nothing. Each is a one-column grid's coefficient (`product`), term by
+/// term in ascending index of `x`: the same operations on the same operands
+/// (`tests::a_rows_product_folds_as_the_reference_at_every_scalar`, and
+/// `tests::a_rows_product_is_the_grids_at_every_degree` past degree 56).
+///
+/// The fold is stated here and in the grids' `product` because one lazy
+/// fold for both cost a short row more. Instructions for each product, the
+/// mean over rows of one to five coefficients, release at `f64`, in the
+/// review of PR 12135: 565 here, 850 for one fold in nested loops, 1,404
+/// for one in iterators.
+///
+/// `None` for an empty row.
+pub fn row_product_terms<'a, T: Real>(
+    x: &'a [T],
+    y: &'a [T],
+) -> Option<impl Iterator<Item = T> + 'a> {
+    let (p, q) = (x.len().checked_sub(1)?, y.len().checked_sub(1)?);
+    let weights = AxisWeights::of(p, q);
+    Some((0..=p + q).map(move |k| {
+        let term = |i: usize| {
+            let product = x[i] * y[k - i];
+            weights.pair(i, k - i).map_or(product, |w| product * w)
+        };
+        let first = k.saturating_sub(q);
+        let sum = (first + 1..=k.min(p)).fold(term(first), |sum, i| sum + term(i));
+        weights.divisor(k).map_or(sum, |d| sum / d)
+    }))
 }
 
-/// The coefficients of the Bernstein product of two row-major grids
-/// under the bilinear `mul` (module docs, "Binomials"), each
-/// grid its coefficients and its `v` count: coefficient `(k, l)` is
+/// The Bernstein product of the grids `a` and `b` under the bilinear `mul`
+/// (module docs, "Binomials"): coefficient `(k, l)` is
 /// `Σ C(ma,i)C(mb,k−i)·C(na,j)C(nb,l−j)·mul(a_ij, b_{k−i,l−j})` over
 /// `C(ma+mb, k)·C(na+nb, l)`, folded in ascending `(i, j)` then
-/// ascending `b` index (D9). `None` for an empty grid. The coefficients are borrowed as their
-/// caller holds them, so a row of scalars is not copied into a grid.
+/// ascending `b` index (D9). [`row_product_terms`] states its own fold of
+/// one column, the same one.
 ///
 /// **`compose`'s `bern_mul_row` states the same product with the other
 /// association**: a memoized outward quotient weight per term, on
@@ -832,40 +849,41 @@ fn product<T: Real, const A: usize, const B: usize, const C: usize>(
 /// (`doubled_cross`) and 10× (`whole_pieces`), and on the `f64` lane it
 /// would round every term. Taking this one in `compose` widens its
 /// tensor powers by up to 6×. Both enclose the exact rational product
-/// (`tests::both_bernstein_products_enclose_the_exact_rational_product`);
+/// (`tests::every_bernstein_product_encloses_the_exact_rational_product`);
 /// the measurement is in
 /// `work/curve/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
-fn product_coefficients<T: Real, X: Copy, Y: Copy, const C: usize>(
-    (a, a_nv): (&[X], usize),
-    (b, b_nv): (&[Y], usize),
-    mul: impl Fn(X, Y) -> Vector<T, C>,
-) -> Option<Vec<Vector<T, C>>> {
-    let (ma, na) = ((a.len() / a_nv).checked_sub(1)?, a_nv - 1);
-    let (mb, nb) = ((b.len() / b_nv).checked_sub(1)?, b_nv - 1);
+fn product<T: Real, const A: usize, const B: usize, const C: usize>(
+    a: &Grid<T, A>,
+    b: &Grid<T, B>,
+    mul: impl Fn([T; A], [T; B]) -> [T; C],
+) -> Option<Grid<T, C>> {
+    let ((ma, na), (mb, nb)) = (a.degree(), b.degree());
     #[cfg(test)]
     tests::PRODUCTS.with(|n| n.set(n.get() + 1));
     let (u, v) = (AxisWeights::of(ma, mb), AxisWeights::of(na, nb));
     let columns = na + nb + 1;
     let mut acc: Vec<Option<Vector<T, C>>> = vec![None; (ma + mb + 1) * columns];
-    for (i, x_row) in a.chunks_exact(a_nv).enumerate() {
+    for (i, x_row) in a.c.chunks_exact(a.nv).enumerate() {
         for (j, &x) in x_row.iter().enumerate() {
-            for (k, y_row) in b.chunks_exact(b_nv).enumerate() {
+            for (k, y_row) in b.c.chunks_exact(b.nv).enumerate() {
                 let wu = u.pair(i, k);
                 let slots = acc.get_mut((i + k) * columns + j..)?;
                 for (l, (&y, slot)) in y_row.iter().zip(slots).enumerate() {
-                    let term = mul(x, y).weighed(wu).weighed(v.pair(j, l));
+                    let term = Vector(mul(x.0, y.0)).weighed(wu).weighed(v.pair(j, l));
                     *slot = Some(slot.map_or(term, |s| s + term));
                 }
             }
         }
     }
-    acc.into_iter()
+    let c = acc
+        .into_iter()
         .enumerate()
         .map(|(n, s)| {
             let (k, l) = (n / columns, n % columns);
             Some(s?.over(u.divisor(k)).over(v.divisor(l)))
         })
-        .collect()
+        .collect::<Option<Vec<_>>>()?;
+    Grid::new(columns, c)
 }
 
 /// One axis's binomial factors in the product of rows of degrees `m` and
@@ -3214,7 +3232,7 @@ mod tests {
     }
 
     std::thread_local! {
-        /// How many Bernstein products this thread has formed.
+        /// How many grids' Bernstein products this thread has formed.
         pub(super) static PRODUCTS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
     }
 
@@ -4433,7 +4451,10 @@ mod tests {
     /// coefficients are one, reads one at `f64` and `Dual` to rounding,
     /// a constant's tangent exactly zero, and holds one at `Interval`,
     /// past the binomials an `f64` holds and past a `u128`; past row 1029
-    /// every coefficient is poison. An empty row is `None`.
+    /// every coefficient is poison. An empty row is `None`. A row states its
+    /// own fold ([`super::row_product_terms`]), so past degree 56, where the
+    /// weights are enclosures, rows of uneven values are held to
+    /// [`super::product`]'s one-column grids to the bit, at `Interval`.
     #[test]
     fn a_rows_product_is_the_grids_at_every_degree() {
         assert_eq!(
@@ -4459,6 +4480,30 @@ mod tests {
                     (d.value.to_bits(), d.deriv),
                     (x.to_bits(), 0.0),
                     "({p}, {q})"
+                );
+            }
+        }
+        for (p, q) in [(28, 29), (57, 3), (3, 57), (57, 70)] {
+            let row = |n: usize, k: usize| -> Vec<Interval> {
+                let value = |i: usize| ((i * k + 3) % 11) as f64 / 7.0 - 0.6;
+                (0..=n)
+                    .map(|i| Interval::from_bounds(value(i), value(i) + 0.01))
+                    .collect()
+            };
+            let (x, y) = (row(p, 7), row(q, 5));
+            let grid = |r: &[Interval]| {
+                super::Grid::column(r.iter().map(|&c| super::Vector([c])).collect())
+                    .expect("nonempty rows")
+            };
+            let of_grids =
+                super::product(&grid(&x), &grid(&y), |a, b| [a[0] * b[0]]).expect("a product");
+            let of_rows = super::row_product(&x, &y).expect("nonempty rows");
+            assert_eq!(of_rows.len(), of_grids.c.len(), "({p}, {q})");
+            for (k, (r, g)) in of_rows.iter().zip(&of_grids.c).enumerate() {
+                assert_eq!(
+                    [r.lo().to_bits(), r.hi().to_bits()],
+                    [g.0[0].lo().to_bits(), g.0[0].hi().to_bits()],
+                    "({p}, {q}) coefficient {k}"
                 );
             }
         }
@@ -4503,14 +4548,15 @@ mod tests {
         }
     }
 
-    /// **Two Bernstein products, one statement.** On integer rows, the
+    /// **Three Bernstein products, one statement.** On integer rows, the
     /// exact product's coefficient `k` is the rational
-    /// `Σ C(da,i)·C(db,k−i)·a_i·b_{k−i} / C(da+db, k)`. Both homes of
+    /// `Σ C(da,i)·C(db,k−i)·a_i·b_{k−i} / C(da+db, k)`. Every home of
     /// the Bernstein product (this module's [`super::product`] on
-    /// one-row grids, `compose`'s `bern_mul_row` on certification rows)
-    /// enclose it, each at its own association (`product`'s docs).
+    /// one-column grids and [`super::row_product`], `compose`'s
+    /// `bern_mul_row` on certification rows) encloses it, each at its own
+    /// association (`product`'s docs).
     #[test]
-    fn both_bernstein_products_enclose_the_exact_rational_product() {
+    fn every_bernstein_product_encloses_the_exact_rational_product() {
         use super::super::compose::exact_q::Q;
         let q = |x: i128| Q::from_f64(x as f64);
         // Exact at every degree: `C(n, k) = C(n, k − 1)·(n − k + 1)/k`.
@@ -4522,7 +4568,7 @@ mod tests {
         let iv = |x: i128| Interval::from_f64(x as f64);
         let grid = |r: &[i128]| {
             super::Grid::new(1, r.iter().map(|&x| super::Vector([iv(x)])).collect())
-                .expect("a one-row grid")
+                .expect("a one-column grid")
         };
         for (da, db) in [(1, 1), (3, 2), (5, 7), (12, 9), (20, 20), (57, 3)] {
             let a: Vec<i128> = (0..=da).map(|i| ((i * 7 + 3) % 11) as i128 - 5).collect();
@@ -4538,7 +4584,9 @@ mod tests {
                 |x: [Interval; 1], y: [Interval; 1]| [x[0] * y[0]],
             )
             .expect("a product");
+            let row = super::row_product(&rows.0, &rows.1).expect("nonempty rows");
             assert_eq!(compose.len(), da + db + 1);
+            assert_eq!(row.len(), da + db + 1);
             assert_eq!(ours.c.len(), da + db + 1);
             for k in 0..=da + db {
                 let exact = (k.saturating_sub(db)..=k.min(da))
@@ -4550,7 +4598,11 @@ mod tests {
                     })
                     .fold(q(0), |acc, t| acc.add(&t))
                     .div(&choose(da + db, k));
-                for (home, x) in [("compose", compose[k]), ("derivative", ours.c[k].0[0])] {
+                for (home, x) in [
+                    ("compose", compose[k]),
+                    ("grid", ours.c[k].0[0]),
+                    ("row", row[k]),
+                ] {
                     use core::cmp::Ordering::{Greater, Less};
                     assert!(
                         exact.cmp_f64(x.lo()) != Less && exact.cmp_f64(x.hi()) != Greater,
