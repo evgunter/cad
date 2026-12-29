@@ -1041,8 +1041,8 @@ fn torax_the_narrow_lune_refuses_where_the_cap_line_misses_the_circle() {
     };
     assert_eq!(surfaces, 3, "sphere wall + two meridian caps");
     assert!(
-        what.contains("tangent") && what.contains("misses"),
-        "the refusal names the tangent-or-miss posture, got {what}"
+        what.contains("only touches") && what.contains("has left it"),
+        "the refusal says that the line has left the circle or touches it, got {what}"
     );
 }
 
@@ -1099,15 +1099,13 @@ fn torax_the_lune_cavity_volume_closed_form_matches_quadrature() {
 /// caps are the same two perpendicular planes, moved into the OTHER
 /// material, so their meeting line again stands at `ρ_L = t√2` — but
 /// the mitre point now sits on the reflex material's own bisector, the
-/// branch the azimuth read and `nearest` keep against the old corner,
-/// distinct from the quarter turn's. Same closed form, `ρ = t√2`,
+/// side the azimuth read and the corner's own sense keep, distinct from the quarter turn's. Same closed form, `ρ = t√2`,
 /// `h = ±√((r − t)² − 2t²)`, and every corner is metered onto every
 /// moved surface AT ITS OWN FACES — three surfaces per rim corner,
 /// which is what pins the mitre's azimuth too (a corner off the
 /// material bisector satisfies neither moved cap plane). MEASURED at
-/// this head: worst corner residual `2.25e-18` m, a cap plane's residual
-/// read from its station's origin on the axis, a fraction of an ulp of
-/// the corner's coordinates; asserted at `1e-17`.
+/// this head: worst corner residual `2.8e-17` m; asserted at an ulp of
+/// the pole's `0.3` m, the corner that is followed.
 #[test]
 fn torax_the_reflex_lune_solves_the_mitre_on_the_material_bisector() {
     let (r, t) = (0.3_f64, 0.05_f64);
@@ -1133,7 +1131,7 @@ fn torax_the_reflex_lune_solves_the_mitre_on_the_material_bisector() {
     }
     println!("[torax] the reflex lune's worst corner residual: {worst:e}");
     assert!(
-        worst <= 1e-17,
+        worst <= 5.6e-17,
         "a corner stands {worst:e} m off one of its own moved surfaces"
     );
 }

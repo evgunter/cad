@@ -4,7 +4,7 @@
 //! kernel's. For the `sweep` and `step-import` suites.
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
-use geom_core::{Band, Point2, Tol, Vec2, WorkAllowance};
+use geom_core::{Band, Point2, Real, Tol, Vec2, WorkAllowance};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
 use topo::{AtRestBody, FaceKey, ReplaceFaceError, ShellError, SurfaceKey};
@@ -20,7 +20,7 @@ pub type P = [f64; 2];
 
 /// `p` moved `s` along the heading `h`.
 pub fn ahead(p: P, s: f64, h: f64) -> P {
-    [p[0] + s * h.cos(), p[1] + s * h.sin()]
+    [p[0] + s * Real::cos(h), p[1] + s * Real::sin(h)]
 }
 
 /// One piece of an outline in the half-plane of distance from the axis and
@@ -65,7 +65,7 @@ impl Piece {
     pub fn heading(self, s: f64) -> f64 {
         match self {
             // atan2: turn — a line's heading
-            Self::Line(a, b) => (b[1] - a[1]).atan2(b[0] - a[0]),
+            Self::Line(a, b) => Real::atan2(b[1] - a[1], b[0] - a[0]),
             Self::Arc { from, turn, .. } => from + s * turn + FRAC_PI_2 * turn.signum(),
         }
     }
@@ -76,7 +76,7 @@ impl Piece {
             Self::Line(..) => Self::Line(a, b),
             Self::Arc { c, r, turn, .. } => {
                 // atan2: turn — a point's angle about the arc's centre
-                let angle = |p: P| (p[1] - c[1]).atan2(p[0] - c[0]);
+                let angle = |p: P| Real::atan2(p[1] - c[1], p[0] - c[0]);
                 let off = angle(b) - angle(a) - turn;
                 Self::Arc {
                     c,
@@ -93,23 +93,27 @@ impl Piece {
     pub fn climb(self, s: f64) -> f64 {
         match self {
             Self::Line(a, b) => b[1] - a[1],
-            Self::Arc { r, from, turn, .. } => r * turn * (from + s * turn).cos(),
+            Self::Arc { r, from, turn, .. } => r * turn * Real::cos(from + s * turn),
         }
     }
 
     /// Where the lines or circles of the two pieces cross.
     pub fn crossings(self, other: Self) -> Vec<P> {
-        let apart = |p: P, q: P| (q[0] - p[0]).hypot(q[1] - p[1]);
+        let apart = |p: P, q: P| Vec2::new(q[0] - p[0], q[1] - p[1]).norm();
         let either_side = |p: P, h: f64, s: f64| vec![ahead(p, s, h), ahead(p, -s, h)];
         match (self, other) {
             (Self::Line(a, _), Self::Line(b, _)) => {
                 let (h, k) = (self.heading(0.0), other.heading(0.0));
-                let across = (b[0] - a[0]) * k.sin() - (b[1] - a[1]) * k.cos();
-                vec![ahead(a, across / (k - h).sin(), h)]
+                let across = (b[0] - a[0]) * Real::sin(k) - (b[1] - a[1]) * Real::cos(k);
+                vec![ahead(a, across / Real::sin(k - h), h)]
             }
             (Self::Line(a, _), Self::Arc { c, r, .. }) => {
                 let h = self.heading(0.0);
-                let foot = ahead(a, (c[0] - a[0]) * h.cos() + (c[1] - a[1]) * h.sin(), h);
+                let foot = ahead(
+                    a,
+                    (c[0] - a[0]) * Real::cos(h) + (c[1] - a[1]) * Real::sin(h),
+                    h,
+                );
                 let d = apart(foot, c);
                 either_side(foot, h, ((r - d) * (r + d)).sqrt())
             }
@@ -118,7 +122,7 @@ impl Piece {
                 let d = apart(c, e);
                 let x = (d.powi(2) + r.powi(2) - q.powi(2)) / (2.0 * d);
                 // atan2: turn — the heading from one centre to the other
-                let h = (e[1] - c[1]).atan2(e[0] - c[0]);
+                let h = Real::atan2(e[1] - c[1], e[0] - c[0]);
                 either_side(ahead(c, x, h), h + FRAC_PI_2, ((r - x) * (r + x)).sqrt())
             }
         }
@@ -129,7 +133,7 @@ impl Piece {
         match self {
             Self::Line(a, b) => {
                 // atan2: turn — the heading square to the line
-                let h = (b[1] - a[1]).atan2(b[0] - a[0]) + FRAC_PI_2;
+                let h = Real::atan2(b[1] - a[1], b[0] - a[0]) + FRAC_PI_2;
                 Self::Line(ahead(a, t, h), ahead(b, t, h))
             }
             Self::Arc { c, r, from, turn } => Self::Arc {
@@ -232,13 +236,13 @@ impl Outline {
         let (before, after) = (self.pieces[i - 1], self.pieces[i]);
         let (h, k) = (before.heading(1.0), after.heading(0.0));
         let old = after.start();
-        if (k - h).sin().abs() > 1e-3 {
+        if Real::sin(k - h).abs() > 1e-3 {
             // work-bound: unspendable — it always runs in full: the followed corner's check
             const STEPS: u32 = 200;
             let mut corner = old;
             for step in 1..=STEPS {
                 let s = f64::from(step) / f64::from(STEPS);
-                let far = |p: &P| (p[0] - corner[0]).hypot(p[1] - corner[1]);
+                let far = |p: &P| Vec2::new(p[0] - corner[0], p[1] - corner[1]).norm();
                 corner = (before.moved(s * by[i - 1]))
                     .crossings(after.moved(s * by[i]))
                     .into_iter()
@@ -255,10 +259,10 @@ impl Outline {
         };
         let (side, t) = (turn.signum(), by[i]);
         // The centre's distance from the line, and the radius, both moved.
-        let stand = r * (k - h).cos() - side * t;
-        let gap = 2.0 * r * ((k - h) / 2.0).sin().powi(2);
+        let stand = r * Real::cos(k - h) - side * t;
+        let gap = 2.0 * r * Real::sin((k - h) / 2.0).powi(2);
         let half = (gap * (r - side * t + stand)).sqrt();
-        let along = (old[0] - c[0]) * line.cos() + (old[1] - c[1]) * line.sin();
+        let along = (old[0] - c[0]) * Real::cos(line) + (old[1] - c[1]) * Real::sin(line);
         let foot = ahead(c, -side * stand, line + FRAC_PI_2);
         Some(ahead(foot, half * along.signum(), line))
     }
@@ -318,7 +322,7 @@ impl Outline {
                 let [x, y] = piece.start();
                 let bulge = match piece {
                     Piece::Line(..) => 0.0,
-                    Piece::Arc { turn, .. } => (turn / 4.0).tan(),
+                    Piece::Arc { turn, .. } => Real::tan(turn / 4.0),
                 };
                 (Point2::new(x, y), bulge)
             })
@@ -380,7 +384,7 @@ pub fn has_corners(
     for piece in &moved.pieces[1..] {
         let want = piece.start();
         let gap = (have.iter())
-            .map(|p| (p[0] - want[0]).hypot(p[1] - want[1]))
+            .map(|p| Vec2::new(p[0] - want[0], p[1] - want[1]).norm())
             .fold(f64::INFINITY, f64::min);
         assert!(
             gap <= within,
@@ -412,11 +416,11 @@ pub fn shells_as_drawn(
     // wedge's sides, which meet at the distance `low`.
     let left = |t: f64| {
         let area = move |rho: f64| {
-            let lost = rho.powi(2) * (t / rho).asin() + t * (rho.powi(2) - t.powi(2)).sqrt();
+            let lost = rho.powi(2) * Real::asin(t / rho) + t * (rho.powi(2) - t.powi(2)).sqrt();
             angle * rho.powi(2) / 2.0 - if t > 0.0 { lost } else { 0.0 }
         };
         let low = if t > 0.0 {
-            t / (angle / 2.0).sin()
+            t / Real::sin(angle / 2.0)
         } else {
             0.0
         };
@@ -436,7 +440,7 @@ pub fn shells_as_drawn(
         let (before, after) = (outline.pieces[joint - 1], outline.pieces[joint]);
         let flat = matches!(outline.pieces[end], Piece::Line(..));
         let turn = after.heading(0.0) - before.heading(1.0);
-        (flat && turn.sin() > 1e-3).then_some(Some(end))
+        (flat && Real::sin(turn) > 1e-3).then_some(Some(end))
     };
     let ends = [Some(None), sharp(0, 1), sharp(last, last)];
     for still in ends.into_iter().flatten() {
@@ -455,7 +459,12 @@ pub fn shells_as_drawn(
         };
         let shelled = shelled.unwrap_or_else(|e| panic!("{outline:?}, {still:?} opened: {e:?}"));
         let (got, pad) = volume_of(&shelled.body, tol);
-        has_corners(&shelled.body, &moved, |[x, y, z]| [x.hypot(z), y], corner);
+        has_corners(
+            &shelled.body,
+            &moved,
+            |[x, y, z]| [Vec2::new(x, z).norm(), y],
+            corner,
+        );
         let want = outline.volume(left(0.0)) - moved.volume(left(sides));
         assert!(
             (got - want).abs() <= pad + within,
@@ -508,12 +517,12 @@ pub fn moved_together(
 /// Whether the point `[rho, h]` of the half-plane is on a surface turned
 /// about `y`.
 fn stands_on([rho, h]: P, surface: &geom::Surface<f64>) -> bool {
-    let away = |c: P, r: f64| (rho - c[0]).hypot(h - c[1]) - r;
+    let away = |c: P, r: f64| Vec2::new(rho - c[0], h - c[1]).norm() - r;
     let off = match surface {
         geom::Surface::Plane { frame, .. } => h - frame.origin().y,
         geom::Surface::Cylinder { radius, .. } => rho - radius.get(),
         geom::Surface::Cone(cone) => {
-            let (sin, cos) = cone.slope().sin_cos();
+            let (sin, cos) = Real::sin_cos(cone.slope());
             rho * cos - (h - cone.apex().y).abs() * sin.abs()
         }
         geom::Surface::Sphere { frame, radius, .. } => away([0.0, frame.origin().y], radius.get()),
@@ -572,15 +581,15 @@ pub fn arc_into_arc(off: f64) -> Vec<Outline> {
 /// the rim at `[x, y]`, bulging down by `under` radians and up by `over`, a
 /// negative one bulging the other way.
 pub fn lens([x, y]: P, under: f64, over: f64) -> Outline {
-    let (r, q) = (x / under.sin().abs(), x / over.sin().abs());
+    let (r, q) = (x / Real::sin(under).abs(), x / Real::sin(over).abs());
     let below = Piece::Arc {
-        c: [0.0, y + r * under.cos() * under.signum()],
+        c: [0.0, y + r * Real::cos(under) * under.signum()],
         r,
         from: -FRAC_PI_2 * under.signum(),
         turn: under,
     };
     let above = Piece::Arc {
-        c: [0.0, y - q * over.cos() * over.signum()],
+        c: [0.0, y - q * Real::cos(over) * over.signum()],
         r: q,
         from: FRAC_PI_2 * over.signum() - over,
         turn: over,
