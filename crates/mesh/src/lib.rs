@@ -305,6 +305,7 @@ mod nurbs_cert;
 mod nurbs_cert_fuzz;
 mod planar;
 mod region;
+mod rests;
 mod ruled_walk;
 mod schedule;
 // The sizing vocabulary is this crate's own: nothing in the module is

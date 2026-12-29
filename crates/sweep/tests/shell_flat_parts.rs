@@ -6,6 +6,9 @@
 //! polygons that come out. A body the shell serves has the oracle's
 //! corners and nothing wrong with it, and where the shell says that a wall
 //! this thick does not fit, the oracle finds what is wrong with the cavity.
+//!
+//! No two faces of these parts stand level but by a feature's own two ends.
+//! Level faces, and volumes, are the cut blocks' (`a_slots_air_is_no_wall`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -13,8 +16,8 @@ use std::collections::BTreeMap;
 
 use geom_core::{Angle, Point3, UnitVec3, WorkAllowance};
 use test_utils::fuzz::{Rng, effort, replay, scaled, start};
+use topo::draft_faces;
 use topo::{Body, Draft, FaceKey, NeutralPlane, ReplaceFaceError, ShellError, Shelled};
-use topo::{draft_faces, shell_open};
 
 use crate::flat_parts::{
     Done, Flat, Outline, Polyhedron, at_rest, part, rect, slab, star, tol, winding,
@@ -95,7 +98,7 @@ fn posted(block: (f64, f64), post: &[(f64, f64)], z: (f64, f64)) -> Option<(Done
 }
 
 fn shelled(body: &Done, t: f64, open: &[FaceKey]) -> Result<Shelled<f64>, ShellError<f64>> {
-    shell_open(body, t, open, tol(), WorkAllowance::ONE)
+    crate::common::shell_flat(body, t, open, tol(), WorkAllowance::ONE)
 }
 
 /// **A wall that leans past a corner edge of a post, over a part of its
@@ -223,11 +226,9 @@ fn beside_a_corner(rng: &mut Rng) -> Option<Done> {
 /// them. That the finished body is not valid ([`ShellError::NotValid`]) says
 /// nothing about the wall, and is no answer there.
 ///
-/// Three refusals are not judged, since they say another thing: that two
-/// walls face each other too near ([`ShellError::WallClearance`], which is
-/// read on boxes and may refuse a pair that clears), that a reading fell in
-/// the band, and, where a face is opened, that its rim is no shape the shell
-/// builds.
+/// Two refusals are not judged, since they say another thing: that a reading
+/// fell in the band, and, where a face is opened, that its rim is no shape the
+/// shell builds.
 #[test]
 fn a_shell_of_flat_faces_is_the_oracles() {
     let mut rng = start("shell_flat_parts");
@@ -280,7 +281,7 @@ fn a_shell_of_flat_faces_is_the_oracles() {
                         },
                         ShellError::OffsetsCross { .. } => ("walls cross", true),
                         ShellError::NotValid { .. } => ("not valid", open.is_empty()),
-                        ShellError::WallClearance { .. } => ("walls too near", false),
+                        ShellError::WallClearance { .. } => ("walls too near", true),
                         ShellError::Escalated { .. } => ("in band", false),
                         ShellError::OpenFaceChartPartial { .. }
                         | ShellError::OpenFacesDisconnect { .. }

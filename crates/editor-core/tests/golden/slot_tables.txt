@@ -77,7 +77,10 @@ Fillet { radius: #0, selection: @0 }
 Chamfer { distance: #0, selection: @0 }
   #0 ChamferDistance
   @0 Operand(Selection)
-Shell { thickness: #0, open: @0 }
+Shell { thickness: #0, open: Closed { target: @0 } }
+  #0 ShellThickness
+  @0 Operand(Target)
+Shell { thickness: #0, open: Faces(Opening { faces: @0, mode: Flat }) }
   #0 ShellThickness
   @0 Operand(Open)
 Draft { walls: @0, neutral: @1, pull: @2, angle: #0 }
