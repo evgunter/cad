@@ -3028,14 +3028,9 @@ fn remap_node(
             matching: matching.clone(),
             v_degree: *v_degree,
         },
-        Node::Sweep {
-            profile,
-            path,
-            heading,
-        } => Node::Sweep {
-            profile: rd(crate::OperandSlot::Profile, *profile)?,
-            path: rd(crate::OperandSlot::Path, *path)?,
-            heading: *heading,
+        Node::Sweep { section, motion } => Node::Sweep {
+            section: rd(motion.section_seat(), *section)?,
+            motion: motion.try_map(&mut |seat, &read| rd(seat, read), &mut |&v| Ok(v))?,
         },
         Node::Fillet { radius, selection } => Node::Fillet {
             radius: *radius,

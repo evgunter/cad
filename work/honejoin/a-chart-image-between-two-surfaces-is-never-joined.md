@@ -4,7 +4,7 @@ kind: issue
 title: The join has no arm for a chart image between two surfaces, so a vertex on a loft cap rim is neither joined nor reported at rest
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -61,3 +61,14 @@ may then be asked for another description, so it needs a row of its own.
 The reach is also wider than cap rims: at `Interval` a loft's struts are such
 images (`a-loft-describes-its-struts-as-chart-images-at-interval-so-a-split-one-stays`,
 P1, whose second fix is this row).
+
+## A finished body that holds such vertices (SECTARMS, 2026-12-28)
+
+This is the reach the row had not found, and why it is P1. A square loft of
+half widths 1, 1.2 and 1 at z = 0, 1 and 2 (v-degree 2), united with its own
+half beyond x = 0.3, on main at 17b15543f9c and ε 1e-9: the union builds with
+[6, 16, 12] faces, edges and vertices where the loft has [6, 12, 8]. Its volume
+is right (10.304). The four vertices are at (0.3, ±1, 0) and (0.3, ±1, 2), on
+the caps' rims, between two `Chart` pieces of one rim. The loft less a slab
+y < 0.2 of itself does the same, [6, 14, 10] for [6, 12, 8], at the right
+volume (4.24533).

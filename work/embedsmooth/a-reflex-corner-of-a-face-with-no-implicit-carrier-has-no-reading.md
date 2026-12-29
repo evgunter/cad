@@ -4,7 +4,7 @@ kind: issue
 title: A cell at a reflex corner of a torus, spindle or spline face is read by no separator, since only the face's own carrier reads a reflex corner and implicit_of builds none for those kinds
 status: open
 opened: 2026-11-22
-priority: P3
+priority: P2
 cost: H
 ---
 
@@ -139,3 +139,75 @@ half of its rate row pins nothing; `second_order_edge` now splits a
 torus edge to the floor where it refused at once) are passed to EMBED
 for 8652. What this row keeps is the spline reflex corner, with no
 witness, so it drops to P3.
+
+## A body that reaches it, 2026-12-24
+
+`topo::test_support::barrel_solid_with_a_pocket`: a spline wall with the mouth
+of a flat-sided pocket in it, valid by tier 3. At the mouth's corners the wall
+fills three quarters of the turn. The wall face by itself is `Embedded`.
+Against the pocket's sides it is refused `Uncertified { arm: Departure }` at an
+edge of the mouth, `f64`, ε 1e-9, wherever the mouth stands (measured in the
+lane that read closed walls in their cover). The refusal was not traced to its
+cell, so that it is this row's corner is a reading of the shape, not a trace.
+
+## A body reaches the spline case (2026-12-26, `embedcorner/spline-corner`)
+
+The witness the row lacked. `sweep::all
+a_square_cornered_loft_is_read_at_its_corners`'s bite: the degree-2 loft of
+a square of half-width `½z` flared to `0.6875z` and drawn in again (`z` =
+20 mm), less the box `x > 0.2z, y > 0.1z, z > 0.4z`. On main `c10d6c7bd07`
+and with that lane's fold-back past a curved edge, at `f64`, ε 1e-9, it
+refuses `Uncertified { Departure }` across an edge of a loft wall in all
+five poses (as built: the box's side `y = 0.1z` against the loft wall, across
+their shared edge, at the wall's corner where that side leaves it).
+
+Traced (scratch only): the refusing cells hold that vertex, a reflex corner
+of the wall's chart where two spline edges meet square to its axes. Both
+faces are presented in the deep cells once the corner is read (the fold-back
+reads the wall's convex corners; the reflex one is the wall less a quadrant).
+The wall's part straddles the plane `y = 0.1z`, so the plane's carrier does
+not sign it, and no plane through the shared edge parts the two: this row's
+mechanism, on a spline face. What the row's "What a reading would take"
+names (cut the cell at `V`'s coordinate line) would part the two children.
+
+Asked pair by pair (main `54f9dc5454` merged, 2026-12-27), four pairs refuse
+so alone, each across the edge where a face of the box leaves a loft wall:
+the sides `x = 0.2z` and `y = 0.1z` and the floor `z = 0.4z`, against the
+`+y` wall, the `+x` wall and both. Which the whole question reports first is
+the sweep's order and moves between mains (`y = 0.1z` on `c10d6c7bd07` and
+again since this merge, `x = 0.2z` between).
+
+The priority stays with EMBEDSMOOTH. The row's own text set P2 once a body
+reaches it; this one reaches it through `subtract` alone, with no draft or
+door beyond the at-rest gate.
+
+## A spline witness (EMBEDGATE, 2026-12-28)
+
+**A slot cut through a bent loft wall.** The bar of
+`crates/sweep/tests/a_lofts_wall_that_comes_back_on_itself.rs`, less the block
+`[-0.1, 0.1] × [-0.1, 0.1] × [0.7, 0.95]`. The slot goes through the wall inside the
+bend, so at each corner of its mouth the wall fills three quarters of a turn.
+
+Main `4cd384029a8`, `f64`, ε 1e-9, that wall (`6v1`) against a flat wall of the slot:
+
+| legs apart | pair | answer |
+|---|---|---|
+| 0.2 m | 6v1/11v3, 6v1/10v5 | `Uncertified`, `Departure` at their shared edge, the depth floor; 669 splits, 22 to 27 s |
+| 1e-3 m | 6v1/11v3 | the same; 616 splits, 22 s |
+
+- **How near the legs are has nothing to do with it.**
+- The walk goes to the depth floor at the mouth's corners alone, such as
+  `(-0.0212, ±0.1, 0.7)`. The plane has a convex corner there and the spline wall a
+  reflex one, which is this row's shape.
+- **No separator is tried there.** The spline wall's part of such a cell is presented
+  at no depth (`Unpresented::Local`), and it has no carrier of its own to sign the
+  plane by. The plane's corner is presented in most of those cells, and the plane has a
+  carrier, but there is nothing presented of the wall to read it on. Logged in 11v3's
+  walk at 0.2 m on PR 10475's head `5c4a54b59af`.
+- **PR 10475 does not free it** (same head: the same 669 splits and refusal). It reads
+  a plane face's corner in a turned chart, and here the plane's corner is read already.
+- Main finishes the body and the gate would refuse it. So would any window cut
+  through a curved loft wall, if this is the cause: a single flatter body was not
+  tried.
+
+The row's P3 rested on there being no witness.

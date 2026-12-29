@@ -81,6 +81,7 @@ from pncad import (
     HeldBy,
     ImportReport,
     MassProperties,
+    PassedOver,
     PlacedInstance,
     StructureNormalization,
     Mesh,
@@ -128,8 +129,10 @@ from pncad import (
     Piece,
     Role,
     RoleRead,
+    ScrewStance,
     StepId,
     SurfaceKind,
+    SweepMotion,
     Workspace,
     WorkspaceError,
     History,
@@ -1018,8 +1021,10 @@ which_refs: (
         tuple[NodeId | IndexedRead, str] | PoseDef | Var,
     ]
     | tuple[NodeId | Var | IndexedRead]
+    | tuple[tuple[NodeId | IndexedRead, str] | Var]
 ) = reach.refs
 exists: MeasurePrimitive = MeasurePrimitive.solids(upright)
+wide: MeasurePrimitive = MeasurePrimitive.diameter((upright, cap_name))
 measured_kind: str = reach.dimension
 recorded: Measured = doc.measure([reach])
 spans: list[NodeId] = recorded.measures
@@ -1207,6 +1212,13 @@ for _instance in _report.instances:
     if placement is not None:
         placed_at: tuple[Length, Length, Length] = placement.origin
 
+for _passed in _report.passed_over:
+    _o: PassedOver = _passed
+    passed_id: int = _o.id
+    passed_type: str = _o.keyword
+    passed_in: int | None = _o.representation
+    passed_why: str = _o.why
+
 
 # The five role-name doors: a name MINTED from a role, answering the
 # same `str` a materializer answers, and handed to the two doors that
@@ -1257,6 +1269,10 @@ _hollowed: NodeId = _names_doc.insert(
 q9_solid: NodeId = plate
 Node.extrude(q9_solid, 1 * m)
 Node.revolve(q9_solid, Pose2Def.moved("y"), 90 * deg)
+Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.beside(Pose2Def.moved("y")), 1 * mm, 5))
+Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.around(Pose2Def.moved("y")), 1 * mm, length=5 * mm))
+Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.around(Pose2Def.moved("y")), -1 * mm, 2.5))
+Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.across((0 * m, 0 * m)), Formula.length_in(1, mm), 0.5))
 Node.fillet(q9_solid, 1 * mm, [])
 Node.loft(q9_solid, [(q9_solid, [StationMove.slide("z", 1 * m)])], LoftMatch.in_order(), 2)
 DocEdit.set_param(q9_solid, "distance", 1 * m)

@@ -107,7 +107,7 @@ pub fn row_reaches_a_singularity<T: Decide>(
 /// and a generator's `v` at both ends is decided nonzero and of one sign
 /// (it is linear in `t`). A torus holds a ring ([`geom::RingTorus`],
 /// `R > r > 0` decided where it was minted), whose chart has no singular
-/// point, as planes, cylinders and spheres have none on their normals.
+/// point, as planes, cylinders, round or elliptic, and spheres have none on their normals.
 ///
 /// # Errors
 ///
@@ -151,7 +151,7 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
     };
     let side = |name, x: T| crate::dihedral::decide_reported(name, Margin::of(x), band);
     match *wall {
-        Surface::Cone { .. } => {
+        Surface::Cone(_) => {
             let v = |t: T| -> Result<Sign, CertifyError> {
                 Ok(side(crate::certify::SharedRowRead::Apex, image.eval(t).y)
                     .map_err(|e| escalated(e.erased()))?

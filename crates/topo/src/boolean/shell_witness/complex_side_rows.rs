@@ -67,7 +67,7 @@ macro_rules! side {
         match complex_side(
             &body,
             &faces,
-            crate::stands::Rungs::All,
+            super::Asked::Region(crate::stands::Rungs::All),
             (&other, Operand::B),
             band(),
             tol,
@@ -286,7 +286,7 @@ fn a_section_over_a_box_is_sided_with_nothing_left_open() {
         drop(building);
         let (found, open) =
             with_open(|| crate::stands::planar_interior_point(&body, faces[0], band()).unwrap());
-        assert!(found.is_some() && open > 0, "the premise: {open} open");
+        assert!(found.at.is_some() && open > 0, "the premise: {open} open");
         let read = with_open(|| side!(section(p, first), slotted(p, first, (-1.0, 1.0)).0));
         assert_eq!(read, (Some(Some(Strict::In)), 0));
     });

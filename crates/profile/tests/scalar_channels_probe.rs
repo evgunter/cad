@@ -64,6 +64,8 @@ fn probe_records_margin_distributions_without_changing_decisions() {
             SampleOutcome::Definite(Sign::Zero) => assert!(s.margin.abs() <= s.band_zero),
             SampleOutcome::Definite(_) => assert!(s.margin.abs() >= s.band_escalate),
             SampleOutcome::Within => assert!(s.margin.abs() < s.band_escalate),
+            // A lower bound may lie any way below zero.
+            SampleOutcome::NotShown => assert!(s.margin < s.band_escalate),
             SampleOutcome::Indeterminate => {
                 assert!(s.margin.abs() > s.band_zero && s.margin.abs() < s.band_escalate);
             }

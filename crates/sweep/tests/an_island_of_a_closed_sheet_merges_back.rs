@@ -59,7 +59,7 @@ impl Turned {
 
     fn at(&self, u: f64, v: f64) -> Point3<f64> {
         let (off, along) = (self.profile)(v);
-        self.frame.origin() + self.frame.radial(u) * off + self.frame.axis() * along
+        self.frame.origin() + self.frame.radial(u).get() * off + self.frame.axis() * along
     }
 
     /// The arc round the axis at `v`, `u` growing.
@@ -76,7 +76,7 @@ impl Turned {
         let Some((off, r)) = self.round else {
             return EdgeCurveSpec::line_between(self.at(u, v[0]), self.at(u, v[1]));
         };
-        let out = self.frame.radial(u);
+        let out = self.frame.radial(u).get();
         let circle = Curve3::circle(
             self.frame.origin() + out * off,
             out.cross(self.frame.axis()),

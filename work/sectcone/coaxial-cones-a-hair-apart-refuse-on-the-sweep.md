@@ -36,7 +36,7 @@ It reproduces on main `68af2aa3e` (a local replay).
 
 ## A closed form now exists beside the value (2026-12-24, branch `importgate/polygon-bends`)
 
-`geom_brep::coaxial_cones_circle` builds the one parallel two coaxial cones
+`geom_brep::shared_curves` lists the one parallel two coaxial cones
 cross along nearest a given point, from their meridians. STEP import reads
 it for a printed edge, because a polygonal bar's corner in a bend is that
 circle: for two cones of different apertures the value marched it to a

@@ -2,10 +2,11 @@
 id: an-escalation-may-carry-no-predicate-name-so-every-publisher-must-mark-one
 kind: issue
 title: geom-core: Indeterminate::predicate is optional, so every door that publishes an escalation's name has to mark a nameless one
-status: open
+status: closed
 opened: 2026-11-06
 priority: P3
 cost: M
+closed: 2026-12-26
 ---
 
 
@@ -71,6 +72,12 @@ funnel door returns `Decided` with its `predicate`, and
 `recourse::Classified` carries it. `MarginDiag::sized_standing`, the last
 production site that built a nameless `Indeterminate`, takes the decision
 from there. Making the field a plain `Predicate` is what is left.
+
+**Closed, 2026-12-26:** `Indeterminate::predicate` is a `Predicate`. Every
+fallback listed above is gone, and so is the "unnamed decision" arm of
+`MissingRecourse`. `UNNAMED_PREDICATE` stays for the K recorder's idle slot,
+which holds no decision, and `UNNAMED_DECISION` for a decision a door has no
+words for.
 
 ## Possible shape (SCALAR's call)
 

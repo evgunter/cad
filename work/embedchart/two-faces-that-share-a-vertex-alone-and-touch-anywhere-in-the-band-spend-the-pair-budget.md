@@ -85,7 +85,7 @@ Measured locally on main `289bf39827` (test profile at opt-level 1), each crown 
 
 ## 2026-12-23: the fin crown's row again (EMBED orchestrator)
 
-`every_poked_crowns_crossing_faces_are_never_read_embedded` passes in 4,908 s on main `cf43dad81f` and in 4,925 s with PR 9857's search merged in (one loaded box, opt level 1, run beside other work, so no figure to compare with the ones above). `.config/nextest.toml` still lists it at 20 s. PR 9857 ends the crossing proof's search over a family of bodies; it does not touch what this row spends.
+`every_poked_crowns_crossing_faces_are_never_read_embedded` passes in 4,908 s on main `cf43dad81f` and in 4,925 s with PR 9857's search merged in (one loaded box, opt level 1, run beside other work, so no figure to compare with the ones above). `.config/nextest.toml` listed it at 20 s until PR 10399, which lists it at 4,908 s. PR 9857 ends the crossing proof's search over a family of bodies; it does not touch what this row spends.
 
 **Slower on 2026-12-25.** The same row was still running after 2 h 31 min at
 `25653778f81`, with no verdict, on a loaded box. Crown 0 took 228 s at rest and
@@ -102,6 +102,12 @@ the pairs asked are equal, and none reads `Embedded`. How much of the rise over
 
 where the row wants the refusal at the shared vertex (`Uncertified`, `Departure`). The two faces share the rods' crossing alone, so this is this row's cost class on its own witness. It passes at the default ε and at 1e-12. It is pinned at this stop at 1e-6 (GREEN), so it goes red the day the pair refuses at the vertex there or stops otherwise.
 
+**That pair is certified** once a corner of a rim's arc and a flat rim is read from the arc at its tie (`embedgate/rim-corner-at-a-tie`), and the row's pin at 1e-6 is on the next stop, the same cost class where both rims are slanted:
+
+    tilts (0.2, 0.5) A∪B: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(5v1), b: FaceKey(8v7) })
+
+Read whole at 1e-6 (2026-12-28), five of the six other `A ∪ B` stop so, and (0.45, 0.5) refuses `Departure`. No `B ∖ A` does: since PR 11495 each refuses at the vertex at once, as a `TangentContact` against the side tier 3 kept.
+
 ## Merged from `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order` (2026-12-24)
 
 **The typed refusal beside the vertex.** Two walls whose rims are tangent at
@@ -116,7 +122,9 @@ kind holds in every pose.
 **The witness that is left**: `sweep::all
 sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op`.
 Since PR 9557 its `A ∪ B` and its `B − A` each refuse `Uncertified { Vertex,
-Departure }` at all 9 tilts. The pairs are the two tangent walls (the inner
+Departure }` at all 9 tilts, but for `A ∪ B` at the three of them where `A` is cut
+flat, which `embedgate/rim-corner-at-a-tie` certifies. Since PR 11495 the `B − A`
+refuse there as a `TangentContact` read `AgainstTheParting`. The pairs are the two tangent walls (the inner
 rod's and the outer's) and a cap against the other rod's wall, all tangent at
 the vertex to second order. The cylinder tests and
 `a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch`, the

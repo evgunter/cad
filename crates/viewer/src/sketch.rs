@@ -56,9 +56,9 @@
 use pncad::document::{
     DimensionError, Doc, Evaluation, Formula, LoopEntry, LoopProgram, Node, ProfileProgram,
     ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
-    RecordedProgramError, SlotId, StepArg, StepId, StepShape, TraceCrossing, TracePassage,
-    TraceSense, ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops, WrittenPlace,
-    resolve_written_loops,
+    RecordedProgramError, SlotId, StepArg, StepId, StepShape, SweepMotion, TraceCrossing,
+    TracePassage, TraceSense, ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops,
+    WrittenPlace, resolve_written_loops,
 };
 use pncad::geom_core::{Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::prefix::{Curved, Drawn, Short, leaving_arcs};
@@ -1149,13 +1149,18 @@ pub(crate) fn corner_arcs(
     notation: Notation,
     tol: Tol,
 ) -> Option<CornerArcs> {
-    let Node::Sweep { path, .. } = doc.node(sweep)? else {
+    let Node::Sweep {
+        motion: SweepMotion::Path { path, .. },
+        ..
+    } = doc.node(sweep)?
+    else {
         return None;
     };
     let (path, _) = doc.defined_by(*path)?;
-    let ValuePayload::Path(chain) = &evaluation.value(path)?.payload else {
+    let ValuePayload::Path(value) = &evaluation.value(path)?.payload else {
         return None;
     };
+    let chain = &value.chain;
     let base = written_steps_of(doc, path)?;
     let held = held_rows(&base).pop()?;
     let rows = crate::props::slot_rows(doc, path);
@@ -1232,13 +1237,17 @@ pub(crate) fn refused_at_corner(
     (sweep, after): (RecipeNodeId, usize),
 ) -> bool {
     let reaches = || {
-        let Node::Sweep { profile, path, .. } = doc.node(sweep)? else {
+        let Node::Sweep {
+            section: profile,
+            motion: SweepMotion::Path { path, .. },
+        } = doc.node(sweep)?
+        else {
             return None;
         };
-        let ValuePayload::Path(chain) = &evaluation.value(doc.defined_by(*path)?.0)?.payload else {
+        let ValuePayload::Path(path) = &evaluation.value(doc.defined_by(*path)?.0)?.payload else {
             return None;
         };
-        let kind = chain.joints().nth(after)?.kind;
+        let kind = path.chain.joints().nth(after)?.kind;
         let pncad::profile::JointKind::Corner { .. } = kind else {
             return None;
         };
@@ -2674,17 +2683,15 @@ pub fn edited_frame(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> crate::dis
 
 /// **`plane` carried by the display map `map`** — the plane a drawing
 /// on `plane` stands on once [`crate::display::DisplayView::outline_map`]
-/// moves it — or `plane` itself under none. A display map is a rigid
-/// motion ([`pncad::document::Frame::admission_fault`] refuses any
-/// other), so the image is a plane.
+/// moves it — or `plane` itself under none.
 pub fn carried_plane(
     plane: SketchPlane<f64>,
-    map: Option<pncad::geom_core::Affine3<f64>>,
+    map: Option<pncad::geom_core::RigidMotion<f64>>,
 ) -> SketchPlane<f64> {
     let Some(map) = map else {
         return plane;
     };
-    SketchPlane::from_frame(crate::display::rigid_of(&(map * plane.frame().to_affine())))
+    SketchPlane::from_frame(plane.frame().carried_by(map))
 }
 
 /// One place the picture shows a space ([`shown_placings`]).
@@ -2822,7 +2829,7 @@ pub fn shown_datum(
         .iter()
         .map(|lp| lp.drawn_on(&drawing.plane))
         .collect();
-    unit.push(vec![origin, origin + frame.w().get() * 2.0]);
+    unit.push(vec![origin, origin + frame.linear().c2 * 2.0]);
     let shown = |polylines: &[Vec<Point3<f64>>]| {
         display
             .outline(drawing.node, drawing.frame, drawing.copy, polylines)
@@ -3326,8 +3333,8 @@ fn drawing(
     };
     let profile = match &value.payload {
         ValuePayload::Profile(profile) => profile,
-        ValuePayload::Path(chain) => {
-            let path = Drawn::Path((**chain).clone());
+        ValuePayload::Path(value) => {
+            let path = Drawn::Path(value.chain.clone());
             let flat = flatten(&path.vertices(), path.arcs(), chord);
             return Some(match flat {
                 Ok((points, vertices)) => Ok(CommittedOutline {
@@ -4455,8 +4462,9 @@ pub fn placed_step(
 /// number); a joint declared where the joint is not one (`tangent` or
 /// `cusp` at a square corner); and the compound fillets (`fillet_arc`,
 /// `arc_fillet_arc`), whose arcs are placed at one mode's numbers and
-/// whose fillet the corner beside them may leave no room for. Where nothing is drawn at all, sizes are
-/// [`NOTHING_DRAWN`].
+/// whose fillet the corner beside them may leave no room for; and an
+/// `ellipse_to` before a turn, whose next line may run back through it.
+/// Where nothing is drawn at all, sizes are [`NOTHING_DRAWN`].
 ///
 /// **A path's leg that goes on along its heading is placed by lengths and
 /// angles alone** ([`Site::path_step`]), so an edit of an earlier leg
@@ -6657,11 +6665,13 @@ mod tests {
         // A joint declared at a square corner is not the joint there,
         // whatever the numbers; the compound fillets' arcs are placed
         // at one mode's numbers, which the corner beside them leaves
-        // no room for.
+        // no room for. A half ellipse before a turn is left across its
+        // own chord, so the line after the turn runs back through it.
         let known = |site: &str, verb: Verb| {
             matches!(
                 (site, verb),
                 ("between legs" | "before a turn", Verb::Tangent | Verb::Cusp)
+                    | ("before a turn", Verb::EllipseTo)
                     | (_, Verb::FilletArc | Verb::ArcFilletArc)
             )
         };
@@ -6693,21 +6703,6 @@ mod tests {
                     super::admits_at(left, next.verb()).is_ok()
                 });
                 let standing = Standing::of(&with, tol, 1.0e-4);
-                // No loop with an ellipse arc beside another leg validates
-                // yet (`work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`),
-                // and that is all that is refused of this one.
-                if verb == Verb::EllipseTo && !after.is_empty() {
-                    let lp = super::replay(&with, tol)
-                        .unwrap_or_else(|e| panic!("{name}: the leg draws: {e:?}"));
-                    let unbuilt =
-                        super::ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()])
-                            .validate(tol);
-                    assert!(
-                        matches!(unbuilt, Err(ProfileError::EllipsePairUnbuilt { .. })),
-                        "{name}: {unbuilt:?}"
-                    );
-                    continue;
-                }
                 if typed && standing != Standing::Clean && standing > without {
                     refused.push(format!("{name}: {verb} as {step:?} ({standing:?})"));
                 }

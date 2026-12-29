@@ -29,7 +29,7 @@
 //! column). The sweep owns how that winding meets 3-space:
 //!
 //! - **Extrusion direction.** The extrusion vector `w` must leave the
-//!   sketch plane; how far it may lean off `n` depends on the profile
+//!   sketch plane, and may lean off `n` by any amount
 //!   ([`Extrusion::Vector`]). The signed
 //!   normal component `w · n` classifies through the named predicate
 //!   `ExtrusionRead::NormalComponent` (margin in meters — it *is* the
@@ -158,7 +158,7 @@ pub(crate) const EMPTY_PROFILE: &str =
     "the profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
 
 pub use extrude::{
-    ExtrudeError, ExtrudeSide, Extruded, Extrusion, ExtrusionRead, SideWall, extrude,
+    ExtrudeError, ExtrudeSide, Extruded, Extrusion, ExtrusionRead, Leaning, SideWall, extrude,
 };
 pub use loft::{
     LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, Seam, decision_words, loft_body,
@@ -169,11 +169,13 @@ pub use revolve::tube::{
     TubeDecision, TubeError, TubeWindow, tube_along_arc, tube_along_arc_hollow,
 };
 pub use revolve::{
-    BandWall, Cavity, CavityOrigin, ClearanceDecision, ClosingMerge, PathTurnRead, Revolution,
-    RevolveAxis, RevolveError, RevolveRead, Revolved, RevolvedKind, WedgeCapsError, WedgeFrames,
-    revolve, revolve_admits, revolved_caps,
+    BandWall, Cavity, CavityOrigin, ClearanceDecision, ClosingMerge, EllipseOffAxis, PathTurnRead,
+    Revolution, RevolveAxis, RevolveError, RevolveRead, Revolved, RevolvedKind, WedgeCapsError,
+    WedgeFrames, revolve, revolve_admits, revolved_caps,
 };
-pub use screw::{ScrewRead, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
+pub use screw::{
+    RefusalPart, ScrewExtent, ScrewRead, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep,
+};
 // `SketchSegment` is re-exported for `segment_curve`, the retained
 // 2-D-segment → 3-D-curve door (step-export builds exact arc path
 // legs through it — the LIB-U4 exact-path territory): a caller must

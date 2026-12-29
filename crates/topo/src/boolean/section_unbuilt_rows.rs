@@ -35,7 +35,10 @@ fn carried(kind: CarryRefusalKind) -> Vec<(String, SectionUnbuilt)> {
         CarryRefusalKind::OpenArc => [
             geom_brep::ConicArcError::SpansUnsettled,
             geom_brep::ConicArcError::Carrier(geom_core::spline::Built::new(
-                geom_core::SplineError::CarrierWeightNotAPoint { index: 1 },
+                geom_core::SplineError::WeightSignUndecided {
+                    index: 1,
+                    margin: geom_core::MarginDiag::enclosure(-0.25, 0.5),
+                },
             )),
             geom_brep::ConicArcError::Carrier(geom_core::spline::Built::new(
                 geom_core::SplineError::KnotRunsNotIncreasing { index: 2 },
@@ -120,7 +123,7 @@ fn every_carry_error_arm_ends_on_its_own_recourse() {
     let diag = geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(5e-9),
         band: geom_core::Band::new(1e-9, 1e-8).expect("a well-formed band"),
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
         terminal_sliver: false,
     };
     let refusal = CarryRefusal::NoLane { scalar: "Interval" };

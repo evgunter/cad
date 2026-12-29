@@ -141,8 +141,11 @@ along, factor, winding, p })`**: the circle about `c` through the tip,
 stretched by `factor` along the direction `along`, ending at `p`. It is
 `Center`'s arc in the plane with the stretch undone, so it is self-aiming
 as `Center` is, and like `Center`'s its data say one number twice: `p`
-must lie on the ellipse, and is checked and never moved. A bound
-direction checks its start tangent as it does an arc's, the ellipse arc's
+must lie on the ellipse, and is checked and never moved. *Not yet*: a
+`p` that passes, up to ε off, can still be refused by validation where
+the next leg leaves the arc at a shallow angle
+([the row](../work/ovoid/an-end-that-ellipse-to-accepts-is-refused-at-a-shallow-corner.md)).
+A bound direction checks its start tangent as it does an arc's, the ellipse arc's
 own arm being its arm at that end (`crates/profile/README.md`, "The
 profile loop"), so
 `.tangent().ellipse_to(…)` is a smooth joint into it. It is no mode of

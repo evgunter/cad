@@ -79,19 +79,18 @@ The three notched lofts unite with their pieces in both orders at 1e-6, 1e-9
 and 1.37e-12, to the loft's volume, area and cells, with a row that holds
 them.
 
-## What is left, 2026-12-26
+## What is left, 2026-12-28
 
-**The turned loft at 1.37e-12**, in both orders: `Escalated`, at
-`PierceCurvature`, with a margin of `[1.1e-22, ∞]`. (The piece first refused
-`LineMaterialUnread` until main at 76cd31080f was merged in.) The other 16 of the 18 unite, to the loft's volume,
-area, 6 faces, 12 edges and 8 vertices.
+**The merge**, stops 3 and 4, which PR 11417 takes. All 18 unions now refuse
+there alone (`OneRecordUncertified`, `OutlivesMerge`), the turned loft's two at
+1.37e-12 with them. On a branch that holds that PR, on main of 2026-12-26, the
+other 16 united to the loft's volume, area, 6 faces, 12 edges and 8 vertices.
 
-- 1 needed no reading of the ring's way round. The two halves stand either
-  side of the rim's own edge, and either order plans the one same chord;
-  `choose_roles` asks that before it refuses a curved face. With the two
-  orders exchanged every row stays green.
-- 2 is a point inside the curved face
+- Stop 1 needed no reading of the ring's way round: the two halves stand
+  either side of the rim's own edge, and either order plans the one same chord.
+- Stop 2 is a point inside the spline face
   (`work/sectarms/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
-- 3 and 4 are PR 11417's.
+  It also answers the notched loft less its piece, the piece less the notched
+  loft, and their meet, which refused `CoincidentShell`.
 
-Rows: `crates/sweep/tests/a_curved_face_shows_its_inside.rs`.
+Rows: `crates/sweep/tests/a_spline_face_shows_its_inside.rs`.

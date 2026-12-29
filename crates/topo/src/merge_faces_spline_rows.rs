@@ -17,7 +17,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 
 use super::{ArmedTear, MergeCoplanarError, TearPoint, simply_connected};
-use crate::boolean::{Cell, Contact, ContactRecords};
+use crate::boolean::Cell;
 use crate::coincidence::{Cited, Cites};
 use crate::construction::{FaceSurface, MefSite, MevSite, Rechart, Redescription};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, VertexKey};
@@ -25,12 +25,10 @@ use crate::euler::EulerOpError;
 use crate::geometry::SurfaceKey;
 use crate::one_record::{ClassReading, ClassUnread, Wearer, moved_closure};
 use crate::strut::StrutRefusal;
-use crate::test_support_closed_wall::{
-    barrel, barrel_solid, barrel_volume, exchanged, generator, rim,
-};
+use crate::test_support_closed_wall::{barrel, barrel_solid, barrel_volume, generator, rim};
 use crate::test_support_fixtures::{brick, cube_topped_at, dome};
 use crate::test_support_notched_dome::{iso, leaving, notched_dome, split_front, strut};
-use crate::{Body, ValidationError};
+use crate::{Body, Contact, ContactRecords, ValidationError};
 
 /// The domed cube, its top's middle `[¼, ¾]²` a face of its own in a ring,
 /// on one record.
@@ -266,7 +264,7 @@ fn an_island_in_an_open_spline_wall_merges_back() {
             _ => middle,
         };
         let was: Vec<VertexKey> = body.vertices().map(|(k, _)| k).collect();
-        crate::boolean::combine::graft_solids_minted(&mut body, &on_its_corner(at, tol)).unwrap();
+        crate::graft::graft_solids_minted(&mut body, &on_its_corner(at, tol)).unwrap();
         let foot = body
             .vertex_points()
             .find(|(v, p)| !was.contains(v) && (*p - at).norm() < 1e-9)
@@ -838,7 +836,7 @@ impl Copied {
     fn net(self, net: &NurbsSurface<f64>) -> NurbsSurface<f64> {
         match self {
             Self::Alike => net.clone(),
-            Self::Exchanged => exchanged(net),
+            Self::Exchanged => net.transposed(),
             Self::Stretched => {
                 let knots = net.knot_values_u();
                 let long = knots.values().iter().map(|k| 2.0 * k).collect();

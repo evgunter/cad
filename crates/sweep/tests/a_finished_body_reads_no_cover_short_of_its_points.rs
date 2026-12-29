@@ -29,7 +29,7 @@ fn the_at_rest_gate_reads_no_cover_short_of_its_points() {
             };
             read += 1;
             assert!(
-                reach.bounds().above(band).is_some(),
+                reach.bounds().above_for_tests(band).is_some(),
                 "{name}: {edge:?}'s reach has no bound from above at rest"
             );
         }

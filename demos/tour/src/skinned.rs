@@ -68,6 +68,7 @@ use core::f64::consts::PI;
 use pncad::authoring::{p2, polygon};
 use pncad::document::{
     Doc, Formula, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
+    SweepMotion,
 };
 use pncad::geom_core::{Point2, Point3, RigidMotion, UnitVec3, Vec3};
 use pncad::prelude::{Bulge, End, Start, Via, start};
@@ -582,11 +583,13 @@ fn s_duct_document(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
     let path = doc.insert(Node::Path(drawn(s))).expect("the path");
     let duct = doc
         .insert(Node::Sweep {
-            profile: square.into(),
-            path: path.into(),
-            // The path's left is the section's +y, so the S bends that
-            // way first.
-            heading: Formula::turn_over(4).expect("a quarter turn"),
+            section: square.into(),
+            motion: SweepMotion::Path {
+                path: path.into(),
+                // The path's left is the section's +y, so the S bends
+                // that way first.
+                heading: Formula::turn_over(4).expect("a quarter turn"),
+            },
         })
         .expect("the sweep");
     (doc.finish().expect("every edit applied").doc, duct)
