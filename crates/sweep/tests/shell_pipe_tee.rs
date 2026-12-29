@@ -1091,13 +1091,119 @@ fn a_hole_at_a_degree_shells() {
         spins: (5.13, 0.02),
     };
     let (inset, tol) = (0.0003, Tol::witness());
-    // The cut that makes the body is not decided at a coarse ε: its march of
-    // the same loop steps by less than the band.
     if tol.eps() > 5e-8 {
-        return;
+        return test_utils::vacuity::stood_down(
+            "a_hole_at_a_degree_shells",
+            "the cut that makes the body is not decided at a coarse ε, since its march of the \
+             same loop steps by less than the band",
+        );
     }
     let out = a_slanted_hole_shells_with_its_cuts_on(drilled, inset);
     loops_wind_once(&drilled, inset, &out);
+}
+
+/// **A disc with a round pin or groove along its rim**, the two axes a little
+/// out of parallel: the disc of radius 1 cm and half the `height`, and the pin
+/// of radius `pin` leaned by `lean` about y, its axis through `at`. Each wall
+/// has `seams`, the first at `spins`.
+struct RimPin {
+    height: f64,
+    pin: f64,
+    at: (f64, f64),
+    lean: f64,
+    groove: bool,
+    seams: (usize, usize),
+    spins: (f64, f64),
+}
+
+impl RimPin {
+    /// The body with every wall moved in by `t`.
+    fn moved(&self, t: f64) -> AtRestBody<f64> {
+        let half = self.height / 2.0;
+        let still = Vec3::new(0.0, 0.0, 0.0);
+        let round = |radius, half: f64, seams, spin| {
+            let rod = rod_of_arcs(radius, (-half, half), seams, 0.0, Tol::witness());
+            placed(&rod, Vec3::unit_z(), spin, still)
+        };
+        let disc = round(BIG - t, half - t, self.seams.0, self.spins.0);
+        let grown = if self.groove { t } else { -t };
+        let pin = round(
+            self.pin + grown,
+            half + 0.008 + grown,
+            self.seams.1,
+            self.spins.1,
+        );
+        let at = Vec3::new(self.at.0, self.at.1, 0.0);
+        let pin = placed(&pin, Vec3::unit_y(), self.lean, at);
+        let made = if self.groove {
+            topo::subtract(&disc, &pin, Tol::witness())
+        } else {
+            topo::union(&disc, &pin, Tol::witness())
+        };
+        match made {
+            Ok(BooleanResult::Body(made)) => made.body,
+            other => panic!("the disc and its pin: {other:?}"),
+        }
+    }
+}
+
+/// **Two walls a little out of parallel shell**, whose loop is hundreds of
+/// times as long as the disc that keeps only its side. Followed whole, the
+/// first one's loop ends undecided far out, so it is red where the section is
+/// read only whole. The second is a pin with a seam that a corner passes: the
+/// part of the loop near an edge does not hold its end, and the pin shells with
+/// that seam taken off and laid again.
+#[test]
+fn a_pin_along_a_discs_rim_shells() {
+    let groove = RimPin {
+        height: 0.005_311_851,
+        pin: 0.002_219_016_6,
+        at: (0.009_625_425_9, -0.003_264_611_2),
+        lean: 4.689_750_99e-5,
+        groove: true,
+        seams: (2, 3),
+        spins: (1.052_075_47, 2.917_798_05),
+    };
+    let pin = RimPin {
+        height: 0.019_965_106_3,
+        pin: 0.001_123_777_15,
+        at: (0.009_541_899_2, -0.001_544_495_1),
+        lean: 0.001_863_989_06,
+        groove: false,
+        seams: (1, 1),
+        spins: (3.674_308_95, 4.784_470_53),
+    };
+    for (label, body, t) in [("a groove", groove, 0.000_489), ("a pin", pin, 0.000_123)] {
+        let whole = body.moved(0.0);
+        let want = volume(&whole) - volume(&body.moved(t));
+        shells(label, &whole, t, &[], want, 1e-8);
+    }
+}
+
+/// **A corner that passes another on a loop read in part is said to have**, and
+/// not the loop to be cut: a pin through a disc's rim, one of whose seams
+/// crosses the disc's wall between its flat faces, and no longer does on the
+/// walls moved in.
+#[test]
+fn a_seam_that_leaves_a_discs_wall_is_named() {
+    let pin = RimPin {
+        height: 0.005_248_488_2,
+        pin: 0.001_807_038_74,
+        at: (0.009_036_530_1, 0.003_060_156_2),
+        lean: 0.001_276_115_6,
+        groove: false,
+        seams: (3, 3),
+        spins: (0.506_316_78, 1.730_282_99),
+    };
+    let error = face_refusal("a pin", &pin.moved(0.0), 0.000_514);
+    let passed = matches!(
+        error,
+        topo::ReplaceFaceError::MovedCornersPass {
+            cause: topo::PassCause::Seam,
+            ..
+        }
+    );
+    assert!(passed, "{error:?}");
 }
 
 /// The two loops where the walls of the cavity of `drilled`, inset by `t`,

@@ -16,10 +16,13 @@ not choose again.
 **What is wrong.** The offset doors choose once for each edge. `derive_edge`
 (`crates/topo/src/replace_face.rs`) asks `offset_derive::section_closed`
 (`crates/topo/src/offset_derive.rs`) for the closed form over a ball about that
-edge (`moved_region`), and tries wider balls in turn (`region_widths`). It is so
+edge (`moved_region`), and tries wider balls in turn (`read_across`). It is so
 for every pair whose closed form reads a region
 (`geom_brep::pair_section::reads_region`): a plane against a cylinder, an
-elliptic cylinder or a cone, and a cylinder or a cone against another.
+elliptic cylinder or a cone, and a cylinder or a cone against another. Of the
+last, a pair whose rulings share no direction is chosen once, over the ball that
+holds its whole section, unless that ball is more than eight times as wide as the
+edge's own.
 
 **Where two edges part.** By reading; no pose was built. Take two edges at
 different distances on one pair, as when a notch breaks a flat cut on a wall in
@@ -49,7 +52,7 @@ form's choice in it too, and let each edge take its component from there.
 - A marched section that gives an edge nothing over the pair's ball is marched
   again over the edge's own. That is a second choice of the same kind. Either it
   goes, or the reason that it cannot part from the first is written there.
-- `region_widths` widens one edge's ball until the section is found. Over the
+- `read_across` widens one edge's ball until the section is found. Over the
   pair it has to widen for all of its edges at once, or be dropped.
 - The wider reading costs poses, as it did in a split
   (`a-plane-that-leans-a-few-bands-off-a-long-walls-rulings-is-refused`): some

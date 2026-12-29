@@ -1736,10 +1736,12 @@ round the loop, and, where only two are known, by where the walls face as they
 did at the old arcs' middles. Two walls whose
 rulings share no direction meet in a bounded section, and it is read whole, so
 no loop of it is cut (`pair_section::whole_section_ball`). Where that does not
-serve, or there is no such bound, the section is read near the edge; the arc is
-held inside the region its section was read over, and read again over a wider
-one where it leaves the first. An edge on a loop that was read only in part, and
-that needs more of it, refuses and says so.
+serve, or there is no such bound, the section is read near the edge. It is read
+there first where the whole is many times as long as the body, as between two
+walls a little out of parallel, and whole where the near part does not hold the
+edge's ends. The arc is held inside the region its section was read over, and
+read again over a wider one where it leaves the first. An edge on a loop that was
+read only in part, with an end that is not on that part, refuses and says so.
 A corner on that pair alone lands on their moved section, and at its node
 where the walls are tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls

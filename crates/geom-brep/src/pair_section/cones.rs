@@ -348,7 +348,10 @@ pub(super) fn whole_ball<T: Decide>(
         (Surface::Cone(cone), partner) | (partner, Surface::Cone(cone)) => (cone, partner),
         _ => return None,
     };
-    let half_angle = |c: &geom::Cone<T>| c.slope().sin_cos().1.acos();
+    let half_angle = |c: &geom::Cone<T>| {
+        let (sin, cos) = c.slope().sin_cos();
+        sin.atan2(cos)
+    };
     let apex = cone.apex();
     let (axis, open, beside) = match partner {
         Surface::Cone(other) => (other.axis(), half_angle(other), other.apex().distance(apex)),
@@ -365,7 +368,8 @@ pub(super) fn whole_ball<T: Decide>(
         _ => return None,
     };
     let own = half_angle(cone);
-    let between = cone.axis().dot(axis).abs().min(T::one()).acos();
+    // An arc cosine near one loses half its digits, and a small angle with them.
+    let between = (cone.axis().cross(axis).norm()).atan2(cone.axis().dot(axis).abs());
     let apart = (between - own - open).max((own - open).abs() - between);
     let lever = reach.ball().lever_from(apex);
     let decided = read(
