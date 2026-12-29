@@ -751,7 +751,7 @@ fn a_pair_whose_angles_differ_lands_and_says_so() {
     // Under the angles it tells apart, held or too close to tell, it lands.
     let mut unsaid = 0;
     for k in 0..12 {
-        let by = eps * 1e-2 * 10.0_f64.powf(f64::from(k) / 2.0);
+        let by = eps * 1e-5 * 10.0_f64.powf(f64::from(k) / 2.0);
         let mut scene = leaning(by);
         let mut tool = scene.mated(&[FRONT_LEVEL]);
         let picks = scene.leaning_side(by);

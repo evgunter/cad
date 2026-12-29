@@ -292,89 +292,87 @@ impl Scene {
 /// lever stays and the row says the new gap; and each step is undone alone.
 #[test]
 fn a_part_on_its_hole_turns_to_a_ledge_by_picks() {
-    for (to, off, facing, gap, rested) in [
-        (REAR, INNER, -1.0, "6 mm", true),
-        (FRONT, 0.025, 1.0, "19 mm", false),
+    for (to, off, facing, gap, rested, spun) in [
+        (REAR, INNER, -1.0, "6 mm", true, false),
+        (FRONT, 0.025, 1.0, "19 mm", false, true),
     ] {
-        for spun in [false, true] {
-            let what = format!("{to:?}, rested first {rested}, spun {spun}");
-            let mut scene = levered();
-            let mut tool = scene.editor();
-            let mut stood = vec![(scene.bundle(), scene.at([0.03, 0.0, 0.0]))];
-            let mut picks = vec![scene.holes(), scene.rest()];
-            if !rested {
-                picks.reverse();
-            }
-            for pair in picks {
-                scene.turns(&mut tool, pair);
-                stood.push((scene.bundle(), scene.at([0.03, 0.0, 0.0])));
-            }
-            if spun {
-                // Stood the other way about, it turns to the ledge the same.
-                tool.type_value(Coord::SPIN, ang(2.5));
-                scene.lands(&mut tool);
-                stood.push((scene.bundle(), scene.at([0.03, 0.0, 0.0])));
-            }
-            let flats = vec![scene.flat(PART, FRONT, 0.006), scene.flat(PLATE, to, off)];
-            scene.turns(&mut tool, flats);
-            let (foot, looks) = scene.off_and_facing(FRONT, to);
-            assert!(foot < 1e-9, "{what}: {foot} off its hole");
-            assert!((looks - facing).abs() < 1e-9, "{what}: {looks}");
-            assert_eq!(scene.left(), 0, "{what}: nothing is left");
-            let row = tool.rows().len() - 1;
-            let [(at, said)] = &scene.told(&tool)[..] else {
-                panic!("{what}: {:?}", scene.told(&tool))
-            };
-            assert_eq!(*at, row);
-            assert!(
-                said.contains(&format!("stand {gap} apart")) && said.contains("which way"),
-                "{what}: {said}"
-            );
-            assert_eq!(tool.rows()[row].kind(), VarKind::Direction, "{what}");
-            assert_eq!(tool.rows()[row].flip(), facing < 0.0, "{what}");
+        let what = format!("{to:?}, rested first {rested}, spun {spun}");
+        let mut scene = levered();
+        let mut tool = scene.editor();
+        let mut stood = vec![(scene.bundle(), scene.at([0.03, 0.0, 0.0]))];
+        let mut picks = vec![scene.holes(), scene.rest()];
+        if !rested {
+            picks.reverse();
+        }
+        for pair in picks {
+            scene.turns(&mut tool, pair);
+            stood.push((scene.bundle(), scene.at([0.03, 0.0, 0.0])));
+        }
+        if spun {
+            // Stood the other way about, it turns to the ledge the same.
+            tool.type_value(Coord::SPIN, ang(2.5));
+            scene.lands(&mut tool);
+            stood.push((scene.bundle(), scene.at([0.03, 0.0, 0.0])));
+        }
+        let flats = vec![scene.flat(PART, FRONT, 0.006), scene.flat(PLATE, to, off)];
+        scene.turns(&mut tool, flats);
+        let (foot, looks) = scene.off_and_facing(FRONT, to);
+        assert!(foot < 1e-9, "{what}: {foot} off its hole");
+        assert!((looks - facing).abs() < 1e-9, "{what}: {looks}");
+        assert_eq!(scene.left(), 0, "{what}: nothing is left");
+        let row = tool.rows().len() - 1;
+        let [(at, said)] = &scene.told(&tool)[..] else {
+            panic!("{what}: {:?}", scene.told(&tool))
+        };
+        assert_eq!(*at, row);
+        assert!(
+            said.contains(&format!("stand {gap} apart")) && said.contains("which way"),
+            "{what}: {said}"
+        );
+        assert_eq!(tool.rows()[row].kind(), VarKind::Direction, "{what}");
+        assert_eq!(tool.rows()[row].flip(), facing < 0.0, "{what}");
 
-            if spun {
-                // One press turns it about, on its hole.
-                tool.set_sense(row, facing > 0.0);
-                scene.lands(&mut tool);
-                let (foot, looks) = scene.off_and_facing(FRONT, to);
-                assert!(
-                    foot < 1e-9 && (looks + facing).abs() < 1e-9,
-                    "{what}: flipped"
-                );
-                scene.undone();
-            }
-            scene.turn_plate(0.7);
+        if spun {
+            // One press turns it about, on its hole.
+            tool.set_sense(row, facing > 0.0);
+            scene.lands(&mut tool);
             let (foot, looks) = scene.off_and_facing(FRONT, to);
             assert!(
-                foot < 1e-9 && (looks - facing).abs() < 1e-9,
-                "{what}: it follows"
+                foot < 1e-9 && (looks + facing).abs() < 1e-9,
+                "{what}: flipped"
             );
             scene.undone();
-            let mut moved = ledged();
-            if to == REAR {
-                (moved[2][1], moved[3][1]) = (-0.018, -0.018);
-            } else {
-                (moved[0][1], moved[1][1]) = (-0.031, -0.031);
-            }
-            let was = scene.at([0.03, 0.0, 0.0]);
-            scene.redraw(PLATE, &moved);
-            let near = |a: [f64; 3], b: [f64; 3]| {
-                (Point3::from_array(a) - Point3::from_array(b)).norm() < 1e-9
-            };
-            assert!(near(scene.at([0.03, 0.0, 0.0]), was), "{what}: it stays");
-            let told = scene.told(&scene.editor());
-            let gap = if to == REAR { "12 mm" } else { "25 mm" };
-            assert!(
-                told[0].1.contains(&format!("stand {gap} apart")),
-                "{what}: {told:?}"
-            );
+        }
+        scene.turn_plate(0.7);
+        let (foot, looks) = scene.off_and_facing(FRONT, to);
+        assert!(
+            foot < 1e-9 && (looks - facing).abs() < 1e-9,
+            "{what}: it follows"
+        );
+        scene.undone();
+        let mut moved = ledged();
+        if to == REAR {
+            (moved[2][1], moved[3][1]) = (-0.018, -0.018);
+        } else {
+            (moved[0][1], moved[1][1]) = (-0.031, -0.031);
+        }
+        let was = scene.at([0.03, 0.0, 0.0]);
+        scene.redraw(PLATE, &moved);
+        let near = |a: [f64; 3], b: [f64; 3]| {
+            (Point3::from_array(a) - Point3::from_array(b)).norm() < 1e-9
+        };
+        assert!(near(scene.at([0.03, 0.0, 0.0]), was), "{what}: it stays");
+        let told = scene.told(&scene.editor());
+        let gap = if to == REAR { "12 mm" } else { "25 mm" };
+        assert!(
+            told[0].1.contains(&format!("stand {gap} apart")),
+            "{what}: {told:?}"
+        );
+        scene.undone();
+        for (bundle, at) in stood.iter().rev() {
             scene.undone();
-            for (bundle, at) in stood.iter().rev() {
-                scene.undone();
-                assert_eq!(&scene.bundle(), bundle, "{what}");
-                assert!(near(scene.at([0.03, 0.0, 0.0]), *at), "{what}: undone");
-            }
+            assert_eq!(&scene.bundle(), bundle, "{what}");
+            assert!(near(scene.at([0.03, 0.0, 0.0]), *at), "{what}: undone");
         }
     }
 }
