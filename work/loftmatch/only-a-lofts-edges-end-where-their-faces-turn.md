@@ -18,9 +18,6 @@ over stations are its only callers. What is left:
   give an edge its description, and none asks for its changes. An import
   is the likeliest to meet one: a file whose author's kernel held the
   edge whole is refused `MixedDihedral` here. No such file is in hand.
-- **Two analytic faces.** The reader (`WedgeWalk::changes`) reads the
-  cover of a spline chart's row, against another row or a plane. Between
-  two analytic faces it answers `None`, and the edge stays whole.
 - **A change to or from a tangency** that lasts along the edge. DESIGN
   names it beside the change of sign. Within one knot span a wall's sine
   is one polynomial, so it cannot vanish along part of the span; across

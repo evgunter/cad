@@ -2691,6 +2691,65 @@ mod tests {
         assert_eq!(phases, vec![0, 1, 2, 3, 4]);
     }
 
+    /// **Two analytic faces that turn along their edge lie flat there or
+    /// fold, as their material sides say.** Two cylinders through one circle
+    /// or ellipse, each along its own direction, share a normal where the
+    /// edge runs in the plane of the two directions, a quarter turn from its
+    /// start and three. A turn less than ε along the edge from its vertex is
+    /// the vertex's.
+    #[test]
+    fn two_cylinders_that_turn_lie_flat_or_fold_as_their_material_does() {
+        use crate::{ChangeKind, FaceSense};
+        use core::f64::consts::{FRAC_PI_2, PI, TAU};
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let size = |r: f64| geom_core::Size::fixture(r);
+        let tilt = Vec3::new(1.0, 0.0, 0.5);
+        let level = geom::Circle::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            size(1.0),
+        );
+        let square = tilt.cross(Vec3::unit_y()).normalize();
+        let leaned = geom::Frame::new(Point3::origin(), square, tilt.normalize());
+        let ellipse = geom::Ellipse::new(leaned, size(tilt.norm()), size(1.0));
+        let conics: [(geom::Curve3<f64>, &dyn geom::Conic<f64>); 2] = [
+            (geom::Curve3::Circle(level), &level),
+            (geom::Curve3::Ellipse(ellipse), &ellipse),
+        ];
+        for (edge, conic) in &conics {
+            let wall = |lean: f64| {
+                let along = Vec3::new(lean, 0.0, 1.0).normalize();
+                let along = geom::stated_direction(along);
+                let role = geom_core::SizeRole::Computed;
+                Surface::swept_from_conic(*conic, along, role, band()).unwrap()
+            };
+            let (upright, leans) = (wall(0.0), wall(-0.4));
+            let kinds = |sense: FaceSense, (from, to): (f64, f64)| {
+                let (plus, minus) = (face(&upright, FaceSense::ALONG), face(&leans, sense));
+                let walk = WedgeWalk::along_edge(plus, minus, edge, from, to);
+                let changes = walk.changes(reach, band()).expect("read").expect("decided");
+                changes.iter().map(|c| c.kind).collect::<Vec<_>>()
+            };
+            let whole = (0.0, TAU);
+            assert_eq!(kinds(FaceSense::ALONG, whole), [ChangeKind::Flat; 2]);
+            assert_eq!(kinds(FaceSense::AGAINST, whole), [ChangeKind::Fold; 2]);
+            // A lean in the band has no change and no class.
+            let eps = band().zero();
+            let hair = wall(-4.0 * eps);
+            let (plus, minus) = (
+                face(&upright, FaceSense::ALONG),
+                face(&hair, FaceSense::ALONG),
+            );
+            let walk = WedgeWalk::along_edge(plus, minus, edge, 0.0, TAU);
+            assert!(walk.changes(reach, band()).unwrap().unwrap().is_empty());
+            assert!(edge_wedge_over(&walk, reach, band()).is_undecided());
+            for (off, told) in [(0.3 * eps, 0), (1e3 * eps, 1)] {
+                let near = |span| kinds(FaceSense::ALONG, span).len();
+                assert_eq!(near((FRAC_PI_2 - off, PI)), told, "{edge:?} {off:e}");
+                assert_eq!(near((0.0, FRAC_PI_2 + off)), told, "{edge:?} {off:e}");
+            }
+        }
+    }
+
     /// **Faces whose outward normals agree run on, at any angle short of
     /// square, and no others.** Two planes on the x axis at an angle that the
     /// class does not decide run on where their outward normals agree, and

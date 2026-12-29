@@ -1020,9 +1020,9 @@ reader.
   them, which is what names them. A crease that goes flat and returns to
   its own side has not changed, and has no vertex there. Today's means:
   the reading is `WedgeWalk::changes`, on a row of a spline chart against
-  another row or a plane, and the cut is `topo`'s `part_at_changes`,
-  which the loft calls. *Not yet:* any other door, and an edge between
-  two analytic faces
+  any face, and along any carrier between two analytic faces, and the
+  cut is `topo`'s `part_at_changes`, which the loft calls. *Not yet:* any
+  other door
   (`work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`).
 - **The method is chosen by the geometry**, and never by the class that
   the stations suggest. The methods are today's means: a trigonometric
