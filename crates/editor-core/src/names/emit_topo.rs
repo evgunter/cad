@@ -7535,7 +7535,7 @@ mod a_fused_tools_losses {
         ins(doc, extrude)
     }
 
-    /// **A loss of the fusing that the record leaves out refuses.** A bar
+    /// **A region lost in the fusing that the record leaves out refuses.** A bar
     /// lies along a plate from end to end, and a block that holds the plate's
     /// length is cut by the two. The plate's top is left in two pieces with
     /// nothing but what the fusing took between them, so the names stand on
@@ -7598,7 +7598,8 @@ mod a_fused_tools_losses {
         named(&whole, &whole.lost).expect("the whole record names the cut");
         let mut short = cut();
         let lost = std::mem::replace(&mut short.lost, topo::LostRegions::none());
-        let refused = named(&short, &lost.without_fused()).expect_err("a record is missing");
+        let refused =
+            named(&short, &lost.without_fused_regions()).expect_err("a record is missing");
         assert!(
             matches!(refused, NamingError::Emission { what } if what.contains("no recorded discard")),
             "{refused:?}"
