@@ -160,8 +160,8 @@ fn middles(v: Vec3<Interval>) -> Vec3<f64> {
 
 /// `v` at length one; `None` where it has no direction.
 fn unit(v: Vec3<f64>) -> Option<Vec3<f64>> {
-    let length = v.norm();
-    (length > 0.0 && length.is_finite()).then(|| v / length)
+    let (way, length) = v.direction_and_length();
+    (length > 0.0 && length.is_finite()).then_some(way)
 }
 
 /// The question asked of one net.
