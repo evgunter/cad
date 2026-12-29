@@ -5,12 +5,18 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::band_closed_mixed_chain_names::rounded;
 use crate::corpus;
+use std::collections::BTreeSet;
+
 use crate::fixture::{self, ang, in_world, insert, len, len2, scl};
 
 use editor_core::{
-    Formula, LoopEntry, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, ProgramArcData,
-    ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, rotate_then_translate, test_support::shift,
+    Bodies, BodyRead, EntityKind, Evaluation, Formula, LoopEntry, LoopProgram, Node, Operand,
+    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
+    names::{EntityKey, Entry},
+    rotate_then_translate,
+    test_support::shift,
 };
 use geom_core::{RigidMotion, Tol};
 use topo::Relation;
@@ -23,8 +29,11 @@ enum Loop {
     Circle((f64, f64), f64),
     /// A circle in two halves, the first from this angle.
     Halves((f64, f64), f64, f64),
+    /// A plate over `x` from the first to the second, three deep, each corner
+    /// rounded by a quarter.
+    Rounded(f64, f64),
 }
-use Loop::{Circle, Halves, Sides};
+use Loop::{Circle, Halves, Rounded, Sides};
 
 fn program(loops: &[Loop]) -> ProfileProgram<Formula> {
     let of = |l: &Loop| match *l {
@@ -38,6 +47,7 @@ fn program(loops: &[Loop]) -> ProfileProgram<Formula> {
             n: 2,
             phase: ang(from),
         },
+        Rounded(from, to) => rounded(from, 0.0, to - from, 3.0, 0.25),
         Sides(corners) => {
             let ends = corners.iter().skip(1).map(|&(x, y, _)| Some((x, y)));
             let legs = corners.iter().zip(ends.chain([None]));
@@ -65,7 +75,7 @@ fn program(loops: &[Loop]) -> ProfileProgram<Formula> {
 
 /// A part drawn flat, and how far its corner at `(4, 3)` is rounded.
 #[derive(Clone, Copy)]
-struct Part(&'static [Loop], f64);
+struct Part<'a>(&'a [Loop], f64);
 
 fn plate(doc: ProfileDoc, Part(loops, round): Part, height: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(doc, Node::Profile(program(loops)));
@@ -625,4 +635,135 @@ fn a_round_beside_the_seat_that_touches_away_from_it_is_said() {
             is_quiet(&what, &read);
         }
     }
+}
+
+const BLOCK: Loop = Sides(&[
+    (-3.0, -3.0, 0.0),
+    (8.0, -3.0, 0.0),
+    (8.0, 7.0, 0.0),
+    (-3.0, 7.0, 0.0),
+]);
+
+/// A cell that a node names: its kind and its vertices in millionths.
+type Cell = (&'static str, Vec<[i64; 3]>);
+
+/// Each cell that `node` names, with the names of the parts' own cells that its
+/// name cites: those that are no vertex, and the vertices.
+fn cited(
+    run: &Evaluation<f64>,
+    node: RecipeNodeId,
+    parts: &[RecipeNodeId],
+) -> Vec<(Cell, [BTreeSet<String>; 2])> {
+    let of_parts: Vec<(bool, String)> = parts
+        .iter()
+        .flat_map(|&part| fixture::table(run, part).iter())
+        .map(|(name, _)| (name.kind == EntityKind::Vertex, format!("{name:?}")))
+        .collect();
+    let body = corpus::finished_of(run, node);
+    let mut cells = Vec::new();
+    for (name, held) in fixture::table(run, node).iter() {
+        let Entry::Unique(held) = held else {
+            panic!("{name:?} names one cell, not {held:?}");
+        };
+        let (kind, vertices) = match held.key {
+            EntityKey::Body => ("body", Vec::new()),
+            EntityKey::Face(f) => (
+                "face",
+                fixture::face_vertices(&body, f).into_iter().collect(),
+            ),
+            EntityKey::Edge(e) => ("edge", fixture::ends(&body, e).to_vec()),
+            EntityKey::Vertex(v) => ("vertex", vec![v]),
+        };
+        let mut at: Vec<_> = vertices
+            .into_iter()
+            .map(|v| fixture::point(&body, v))
+            .map(|p| [p.x, p.y, p.z].map(|x| (x * 1e6).round() as i64))
+            .collect();
+        at.sort_unstable();
+        let said = format!("{name:?}");
+        let cites = [false, true].map(|vertex| {
+            let of_kind = of_parts.iter().filter(|(is, _)| *is == vertex);
+            let cited = of_kind.filter(|(_, part)| said.contains(part.as_str()));
+            cited.map(|(_, part)| part.clone()).collect()
+        });
+        cells.push(((kind, at), cites));
+    }
+    cells.sort();
+    cells
+}
+
+/// **Three parts at rest on each other cut as one assembly as they do in
+/// turn**: two rounded plates side by side on a square one, cut from a block
+/// that holds the seat. The cut has the volume of the cut in turn, and each cell
+/// of it cites the same faces and edges of the parts.
+#[test]
+fn three_parts_at_rest_cut_as_one_as_they_do_in_turn() {
+    let doc = ProfileDoc::empty_derived("parts-whose-rims-meet", Tol::witness());
+    let (mut doc, block) = plate(doc, Part(&[BLOCK], 0.0), 1.2);
+    let mut parts = Vec::new();
+    for (sides, height, foot) in [
+        (SQUARE, 1.0, -0.5),
+        (Rounded(0.0, 2.0), 0.5, 0.5),
+        (Rounded(2.0, 4.0), 0.5, 0.5),
+    ] {
+        let part = plate(doc, Part(&[sides], 0.0), height);
+        let placed = fixture::against(part.0, block, part.1, &shift([0.0, 0.0, foot]));
+        doc = placed.0;
+        parts.push(placed.1);
+    }
+    let read = |n: RecipeNodeId| BodyRead::plain(Operand::output(n, 0));
+    let members = Bodies::spelled(parts.iter().map(|&n| read(n)).collect());
+    let (doc, all) = insert(
+        doc,
+        Node::Assemble {
+            members: members.clone(),
+        },
+    );
+    let from = BodyRead::plain(Operand::output(block, 0));
+    let (doc, at_once) = insert(
+        doc,
+        Node::Subtract {
+            from: from.clone(),
+            tool: all.into(),
+        },
+    );
+    let (doc, in_turn) = insert(
+        doc,
+        Node::Subtract {
+            from,
+            tool: members,
+        },
+    );
+    let run = corpus::eval::<f64>(&doc);
+    assert_eq!(corpus::failures(&run), Vec::<String>::new());
+    // The block, less what is in it: 0.5 of the square plate, 0.5 of the others.
+    let corners = 8.0 * 0.25 * 0.25 * (1.0 - core::f64::consts::FRAC_PI_4);
+    let want = 110.0 * 1.2 - 12.0 * 0.5 - (12.0 - corners) * 0.5;
+    for node in [at_once, in_turn] {
+        let body = corpus::finished_of(&run, node);
+        let volume = topo::test_support::pinned_volume("the cut", &body, Tol::witness()).volume;
+        assert!((volume - want).abs() < 1e-9 * want, "{volume} for {want}");
+    }
+    let [once, turn] = [at_once, in_turn].map(|node| cited(&run, node, &parts));
+    assert_eq!(once.len(), turn.len());
+    for ((cell, [once, once_vertices]), (like, [turn, turn_vertices])) in once.iter().zip(&turn) {
+        assert_eq!(cell, like);
+        assert_eq!(once, turn, "{cell:?}");
+        // *Not yet*: a corner that two parts share is named for one of them where
+        // the cut unites them itself
+        // (`work/borders/a-corner-that-two-parts-of-a-cuts-tool-share-is-named-for-one-of-them.md`).
+        if cell.0 == "vertex" {
+            assert!(once_vertices.is_subset(turn_vertices), "{cell:?}");
+            assert_eq!(
+                once_vertices.is_empty(),
+                turn_vertices.is_empty(),
+                "{cell:?}"
+            );
+        }
+    }
+    let told = |kind| {
+        once.iter()
+            .any(|((k, _), [cites, _])| *k == kind && !cites.is_empty())
+    };
+    assert!(told("face") && told("edge"), "the names cite the parts");
 }
