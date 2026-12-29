@@ -141,3 +141,13 @@ fn a_place_is_told_apart_and_goes_with_the_attempt_that_asked_it() {
         );
     }
 }
+
+/// A fan that goes more than once round: a point in band of its first ray, which
+/// its first wedge leaves undecided, is inside its last.
+#[test]
+fn a_wedge_that_holds_a_point_answers_past_one_in_band() {
+    let across = (0.0, 5.0 * Tol::witness().eps(), 0.0);
+    let read = |rays: &[f64]| read::<f64>(0.0, &(rays.to_vec(), false, (0.0, 1.0, across)));
+    assert_eq!(read(&[0.0, 2.0]), None, "in band alone");
+    assert_eq!(read(&[0.0, 2.0, 4.0, 6.5]), Some(Place::Inside));
+}

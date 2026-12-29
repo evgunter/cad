@@ -125,3 +125,12 @@ fn an_edges_one_image_records_what_every_member_records() {
     );
     tally.holds_beside("carried_alike", 500);
 }
+
+/// One wall's move takes the circle to within the band of its axis, and is read
+/// first and kept; the other's takes it onto the axis, where it has no image.
+#[test]
+fn a_side_with_no_image_answers_past_one_in_band() {
+    let to = |by: f64| (-1.0, by * Tol::witness().eps(), 0.0);
+    assert_eq!(carried(0.0_f64, &[to(5.0), to(5.0)]), None, "in band alone");
+    assert_eq!(carried(0.0_f64, &[to(5.0), to(0.0)]), Some(false));
+}

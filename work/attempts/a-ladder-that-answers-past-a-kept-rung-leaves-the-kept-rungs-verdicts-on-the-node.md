@@ -352,3 +352,17 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   An undecided run is no answer, so its readings are still spliced, superseded where the reader refuses on
   what it is handed, and the site keeps its citation of this row. (BOXFINISH,
   `boxfinish/an-ends-run-is-one-question`)
+- 2026-12-29 — **Part 2, the fourth group, in `topo`** (`attempts/ladder-answers-2`): six
+  questions, `cycles_wrap` (`ShellRead::GroupWraps`), `walls_cross`
+  (`MovedWallsCross`), `pairs_parity` (`RingPathRead::Parity`), `gaps_apart`
+  (`ReplaceFaceRead::GapPast`), `carried_alike` (`CarriedAlike`) and `link`'s `place`
+  (`LinkRead::InSector`). Each has a box row, red under a reading in band dropped at
+  its site.
+  - The parity and the place have three answers, and each is a verdict of its own. A
+    place asked inside an attempt that is given up leaves nothing
+    (`a_place_is_told_apart_and_goes_with_the_attempt_that_asked_it`).
+  - At `carried_alike`'s two sides the fault cannot answer: a side passed over in band
+    has no image, and the next step panics on it. The fault at the gaps behind it does.
+  - *Left as it is*: `place` reads both turns of a wedge at once, so a wedge that one
+    turn rules out leaves the other's reading open beside the answer, and a leaf is
+    split for it. It was so before.

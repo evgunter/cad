@@ -3398,7 +3398,7 @@ fn group_wraps<T: Decide>(
     // Any cycle winding once wraps the period, whatever another read
     // ([`climb`], [`Answering::Any`]); a cycle read in band is kept,
     // refusing only where no cycle winds.
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+    // any-climb: pin — a_rim_that_winds_answers_past_a_cycle_in_band
     let wound = climb(Answering::Any, cycles, |cycle| {
         let turn = turn_of(body, (surface, chart), cycle, band);
         meets += usize::from(matches!(turn, Ok(Turn::MeetsAxis)));

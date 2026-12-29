@@ -17,9 +17,11 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, SolidKey, VertexKey};
 use crate::props::AtRestPolicy;
 use crate::test_support_fixtures::{FaceGeometry, prism_ops, seamless_drum};
 
-/// `count` of `pose`'s boxes against their members.
+/// `count` of `pose`'s boxes against their members, of the harness's own widths
+/// or of these, in ε.
 fn run<P: core::fmt::Debug>(
     (site, seed, count): (&str, u64, usize),
+    halves: Option<[f64; 2]>,
     mut pose: impl FnMut(&mut Draw) -> P,
     over: impl Fn(Interval, &P) -> Option<bool>,
     point: impl Fn(f64, &P) -> Option<bool>,
@@ -29,7 +31,7 @@ fn run<P: core::fmt::Debug>(
     let (mut tally, mut said) = (Tally::default(), BTreeMap::new());
     for _ in 0..count {
         let pose = pose(&mut draw);
-        let half = draw.half(tol);
+        let half = halves.map_or_else(|| draw.half(tol), |halves| draw.pick(&halves) * tol.eps());
         trial(
             &mut tally,
             (half, tol),
@@ -123,9 +125,11 @@ fn a_groups_wrap_records_what_every_member_records() {
     ];
     let tally = run(
         ("group wraps", 0x1127_0001, 600),
+        // A body's edges certify over a box no wider.
+        Some([0.01, 0.03]),
         |draw| -> Group {
             let near = |draw: &mut Draw| {
-                let by = [0.0, 0.0, 0.3, 0.97, 1.03, 5.0, 9.95, 10.05, 30.0];
+                let by = [0.0, 0.0, 0.3, 0.98, 1.02, 5.0, 9.98, 10.02, 30.0];
                 let by = draw.pick(&by.map(|n| n * Tol::witness().eps()));
                 (0.0, by, draw.pick(&[0.0, 1.0, -1.0]))
             };
@@ -139,6 +143,16 @@ fn a_groups_wrap_records_what_every_member_records() {
         |p, pose| wraps(p, pose),
     );
     tally.holds_beside("cycles_wrap", 100);
+}
+
+/// A block's rim with a corner in band of the axis is read first and kept, and a
+/// drum's rim about the axis winds.
+#[test]
+fn a_rim_that_winds_answers_past_a_cycle_in_band() {
+    let at = |by: f64| [(0.0, by * Tol::witness().eps(), 0.0), (0.0, 0.0, 0.0)];
+    let read = |cycles: &[Cycle]| wraps(0.0_f64, &(at(5.0), cycles.to_vec(), false));
+    assert_eq!(read(&[Cycle::Top]), None, "in band alone");
+    assert_eq!(read(&[Cycle::Top, Cycle::Rim]), Some(true));
 }
 
 /// The two ends of a tooth of the second wall on the line that the planes
@@ -207,6 +221,7 @@ fn crossing<T: Decide>(p: T, teeth: &Teeth) -> Option<bool> {
 fn two_moved_walls_crossing_records_what_every_member_records() {
     let tally = run(
         ("walls cross", 0x1127_0002, 3_000),
+        None,
         |draw| -> Teeth {
             // Each tooth stands in a gap of the first wall, an end of it by one
             // of that wall's.
