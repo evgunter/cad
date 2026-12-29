@@ -57,9 +57,6 @@ pub enum SquareEndBar {
     /// The wall's end is as wide as the opening, or its edge is shorter than
     /// what its neighbours' walls take of it.
     Short,
-    /// The wall is across from the opening, and comes closer to it than the
-    /// lowest end of a wall beside it.
-    Shallow,
     /// The wall is on a round no larger than the wall is thick, so its end
     /// closes on the round's axis.
     Round,
@@ -92,6 +89,9 @@ pub(super) struct Ends<T: Real> {
     /// How far in the hollow's side of each opened face starts: its deepest
     /// strip, and nothing where it has none.
     depth: BTreeMap<FaceKey, T>,
+    /// Whether a kept face is on the surface of an opened one. The two move as
+    /// one, the whole thickness in.
+    kept_beside: bool,
 }
 
 impl<T: Real> Ends<T> {
@@ -100,7 +100,14 @@ impl<T: Real> Ends<T> {
         Self {
             by_edge: BTreeMap::new(),
             depth: BTreeMap::new(),
+            kept_beside: false,
         }
+    }
+
+    /// Whether the opened faces can be left where they stand while the hollow
+    /// is offset.
+    pub(super) fn stays(&self) -> bool {
+        !self.kept_beside
     }
 
     /// Whether any wall ends on a strip.
@@ -192,11 +199,23 @@ pub(super) fn clear<T: Real>(
     opened: &[FaceKey],
 ) -> Result<(), ShellError<T>> {
     cleared.map_err(|error| match error {
-        ShellError::WallClearance { face, other, .. } if opened.contains(&face) => {
-            barred(face, other, SquareEndBar::Shallow)
-        }
-        ShellError::WallClearance { face, other, .. } if opened.contains(&other) => {
-            barred(other, face, SquareEndBar::Shallow)
+        ShellError::WallClearance {
+            face,
+            other,
+            gap,
+            needed,
+        } if opened.contains(&face) || opened.contains(&other) => {
+            let (face, across) = if opened.contains(&face) {
+                (face, other)
+            } else {
+                (other, face)
+            };
+            ShellError::OpeningShallow {
+                face,
+                across,
+                gap,
+                needed,
+            }
         }
         error => error,
     })
@@ -256,6 +275,13 @@ pub(super) fn read<T: Decide + crate::props::AtRestPolicy>(
     // The faces of one chart move as one, so they go in as far as the deepest.
     for (_, charts) in solid_charts {
         for (_, group) in charts.iter() {
+            let (opened, kept): (Vec<_>, Vec<_>) =
+                group.iter().partition(|f| site.opened.contains(f));
+            if !opened.is_empty() && !kept.is_empty() {
+                ends.kept_beside = true;
+                (ends.depth).extend(opened.into_iter().map(|&face| (face, site.thickness)));
+                continue;
+            }
             let deepest = group.iter().filter_map(|f| ends.depth.get(f)).copied();
             if let Some(deepest) = deepest.reduce(T::max) {
                 ends.depth.extend(group.iter().map(|&face| (face, deepest)));

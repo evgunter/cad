@@ -639,8 +639,8 @@ pub enum ShellError<T: Real> {
     /// **A flat wall has nowhere to end beside an opened face**: the wall's
     /// moved face does not meet the opened one, so no rim lies in it
     /// (`crates/geom-brep/README.md`, O4 *Opened*, *Flat*). A square end has
-    /// a place there, and is not built. Read only where the cavity already
-    /// refused ([`no_flat_end`]).
+    /// a place there. Read only where the cavity already refused
+    /// ([`no_flat_end`]).
     NoFlatEnd {
         /// The opened face.
         face: FaceKey,
@@ -725,6 +725,19 @@ pub enum ShellError<T: Real> {
         wall: FaceKey,
         /// Which of the walls' ends it is that is not built.
         why: SquareEndBar,
+    },
+    /// **The body is too shallow at an opening for its walls to end square**
+    /// ([`OpeningMode::Square`]): a wall's end reaches in from the opened face
+    /// as far as the inner side of the wall across from it, or farther.
+    OpeningShallow {
+        /// The designated face.
+        face: FaceKey,
+        /// The face across from it.
+        across: FaceKey,
+        /// The distance between the two, in meters.
+        gap: T,
+        /// What the wall and the end need between them.
+        needed: T,
     },
     /// **Two outlines touch where the walls end**: an outline of the opened
     /// face and one of the hollow's in its surface meet and do not cross,
@@ -828,6 +841,7 @@ impl<T: Real> ShellError<T> {
             | Self::Insert { .. }
             | Self::OpenFaceRimNotExpressible { .. }
             | Self::NoSquareEnd { .. }
+            | Self::OpeningShallow { .. }
             | Self::OpeningFilled { .. }
             | Self::OpeningTouched { .. }
             | Self::Rim { .. }
@@ -849,7 +863,7 @@ impl<T: Real> ShellError<T> {
             Self::ModeNotBuilt { mode } => write!(
                 f,
                 "a shell whose walls end {mode} beside an open face is not built yet, only one \
-                 whose walls end flat. Recourse: open it flat"
+                 whose walls end flat or square. Recourse: open it square"
             ),
             Self::Band { error } => write!(f, "{error}"),
             Self::Thickness {
@@ -942,14 +956,19 @@ impl<T: Real> ShellError<T> {
                          their ends has a curved edge",
                     SquareEndBar::Short =>
                         "the ends of the walls on either side of it take its whole length",
-                    SquareEndBar::Shallow =>
-                        "it is across from the open face, and comes closer to it than the end \
-                         of another wall there would reach",
                     SquareEndBar::Round =>
                         "it goes round something no wider than the wall is thick",
                     SquareEndBar::BesideOpen =>
                         "the open face shares an edge with another open face",
                 }
+            ),
+            Self::OpeningShallow { gap, needed, .. } => write!(
+                f,
+                "the body is too shallow under an open face for its walls to end square: it is \
+                 {gap} deep there, and the walls need more than {needed}. Recourse: use a \
+                 thinner wall, or make the body deeper",
+                gap = geom_core::prose::computed(gap, geom_core::Dimension::Length),
+                needed = geom_core::prose::computed(needed, geom_core::Dimension::Length)
             ),
             Self::OpeningTouched { .. } => write!(
                 f,
@@ -972,8 +991,8 @@ impl<T: Real> ShellError<T> {
             }
             Self::NoFlatEnd { why, .. } => write!(
                 f,
-                "{}, so a wall that ends flat has no place to end there. A square end would \
-                 have one, and is not built yet. Recourse: open another face, {}",
+                "{}, so a wall that ends flat has no place to end there. Recourse: end the walls \
+                 square, open another face, {}",
                 match why {
                     NoFlatEnd::Smooth => "an open face runs smoothly into the face beside it",
                     NoFlatEnd::Short => "the wall beside an open face does not reach that face",
@@ -2176,7 +2195,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     wall_clearance(body, &partition, &flat, thickness, band)?;
 
     // ---- Decide: the designation. ----
-    let parted = check_designation(body, &solid_charts, open_faces)?;
+    let parted = check_designation(body, &solid_charts, open_faces, mode)?;
 
     // ---- The record: the outer wall, one row per undesignated face.
     // Written HERE, off the operand's own face walk, because this is
@@ -2308,9 +2327,11 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // that has no flat end leaves none, as one that runs smoothly into the
     // opened face does. Its end is a strip, and the opened faces then go in
     // as far as their deepest ([`square`]).
-    let (level, reading) = geom_core::k_stats::detached(|| move_in(&flat));
+    // Where a kept face is on an opened one's surface, only the second is to
+    // be had.
+    let (level, reading) = geom_core::k_stats::detached(|| ends.stays().then(|| move_in(&flat)));
     let (mut cavity_body, need) = match level {
-        Err(_) if ends.any() => {
+        None | Some(Err(_)) if ends.any() => {
             geom_core::k_stats::supersede(
                 reading,
                 "the cavity is moved again, with the opened faces at the deepest strip",
@@ -2328,10 +2349,11 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             )?;
             move_in(&deep)?
         }
-        level => {
+        Some(level) => {
             geom_core::k_stats::splice(reading);
             level?
         }
+        None => unreachable!("an opened face with a kept one on its surface goes in"),
     };
     let mut cavity = cavity_body.begin_surgery();
 
@@ -6540,6 +6562,7 @@ fn check_designation<T: Decide>(
     body: &Body<T>,
     solid_charts: &[(SolidKey, ChartGroups)],
     open_faces: &[FaceKey],
+    mode: OpeningMode,
 ) -> Result<Vec<(ShellKey, usize)>, ShellError<T>> {
     for (i, face) in open_faces.iter().enumerate() {
         if body.get_face(*face).is_none() {
@@ -6555,8 +6578,10 @@ fn check_designation<T: Decide>(
     }
     // The offset doors move a solid's wearers of a chart as ONE (the group
     // door's own contract), so a chart cannot stay for one face and go in
-    // for another.
-    for &face in open_faces {
+    // for another. A wall that ends square wants the two together: it runs
+    // smoothly into the opened face there, and stands in from the edge.
+    let partial = open_faces.iter().filter(|_| mode != OpeningMode::Square);
+    for &face in partial {
         let key = proven(&body.faces, face, EntityId::Face).surface;
         let group = solid_charts
             .iter()

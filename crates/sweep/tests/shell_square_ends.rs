@@ -616,7 +616,12 @@ fn a_shallow_tray_with_a_round_edge_refuses() {
                 (w - 2.0 * t) * (h - r - t) + (w - t - r) * q + PI / 4.0 * q * q + (w - t - r) * t;
             opens("the deeper", &body, &[top], t, section * (d - 2.0 * t));
         } else {
-            refuses("the shallow", &body, &[top], t, SquareEndBar::Shallow);
+            let said = open(&body, &[top], t, OpeningMode::Square).expect_err("the shallow");
+            assert!(
+                matches!(said, ShellError::OpeningShallow { .. }),
+                "{said:?}"
+            );
+            assert!(said.to_string().contains("0.35 m deep"), "{said}");
         }
     }
 }
@@ -657,4 +662,21 @@ fn a_lean_that_the_band_cannot_read_ends_flat() {
             "{units}: the mesh"
         );
     }
+}
+
+/// **A tube whose outside is two faces of one surface opens at one of them.**
+/// The kept one runs smoothly into it, so its wall ends square to itself along
+/// both seams. The flat mode has no end there.
+#[test]
+fn half_of_a_round_wall_opens() {
+    let tol = Tol::witness();
+    let (r, h, t) = (1.0, 3.0, 0.2);
+    let round = vec![(Point2::new(r, 0.0), 1.0), (Point2::new(-r, 0.0), 1.0)];
+    let body = finished("the bar", prism(round, h, tol), tol);
+    let half = |&f: &FaceKey| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. }));
+    let half = body.faces().map(|(f, _)| f).find(half).expect("a wall");
+    let section = PI / 2.0 * (r * r + (r - t) * (r - t));
+    opens("half a wall", &body, &[half], t, section * (h - 2.0 * t));
+    let flat = open(&body, &[half], t, OpeningMode::Flat);
+    assert!(matches!(flat, Err(ShellError::OpenFaceChartPartial { .. })));
 }
