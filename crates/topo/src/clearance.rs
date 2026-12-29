@@ -154,7 +154,7 @@
 //!
 //! Every decision goes through the one `k_stats` funnel at a named
 //! predicate with a [`Margin`] door. The distance test decides at
-//! five: `ClearanceRead::Margin` (how far `d` stands on the allowed side
+//! six: `ClearanceRead::Margin` (how far `d` stands on the allowed side
 //! of the bound, `d − c` for `≥` and `c − d` for `≤`, read one-sided:
 //! [`Ask::reading_at`]) and
 //! `ClearanceRead::SelfGap` (`d`, the separation a cell pair that does
@@ -166,7 +166,10 @@
 //! depths about an axis, a centre or a core circle or off a cone's line
 //! (`parted_in_depth`), and `ClearanceRead::RadialGap` on the gap between two cells' depths
 //! about a curved carrier's axis, centre or core circle
-//! (`parted_about_loci`). Under the injectivity question a TOUCHING pair is
+//! (`parted_about_loci`). The sixth, `ClearanceRead::NearGap`, is read on an
+//! upper bound, and discharges nothing: a pair whose two near points it reads
+//! too close is not searched for a direction ([`near_points`]). Under the
+//! injectivity question a TOUCHING pair is
 //! decided instead by a local certificate ([`crate::injective`]), at
 //! that module's own sites, and so is any pair of two faces that share
 //! an edge which distance does not clear. The
@@ -187,7 +190,8 @@
 //! budget, which the sweep refuses typed. The third is
 //! [`support_separation`]'s choice of direction and
 //! [`searched_separation`]'s search for a better one, which pick which
-//! true lower bound is decided and decide nothing themselves. Stated
+//! true lower bound is decided, and [`near_points`]' choice of two points,
+//! which picks whose distance is; they decide nothing themselves. Stated
 //! because a reviewer should meet them here rather than find them.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -224,6 +228,7 @@ use crate::live::{BoundaryMember, FaceView, proven};
 use geom_brep::LiftedImage;
 use lift::{Lift, certified_lift};
 
+mod near_points;
 mod part_distance;
 
 /// **A stand-in for the asks that refuses** (test support): while a row
@@ -360,6 +365,18 @@ geom_core::decisions! {
         /// against the linear band. Read as
         /// `ClearanceRead::SupportGap` is.
         RadialGap,
+        /// Two near points stand far enough apart that a direction may.
+        ///
+        /// The near-point comparison — an UPPER bound on the gap any
+        /// direction shows between two hulls, the distance between a point
+        /// of each read at its high end ([`near_points`]), minus the
+        /// requested clearance (`0` for the strict question), in metres
+        /// against the linear band. Read by the one sign table
+        /// ([`Ask::reading_at`]), and only its [`Reading::Clear`]: where the
+        /// distance is not clear, no gap is, and the pair is not searched
+        /// ([`searched_separation`]). It discharges nothing. Its own name,
+        /// since a bound from above is no sample of the supports' margins.
+        NearGap,
     }
 }
 
@@ -9000,7 +9017,8 @@ fn separation(a: &Point3<Interval>, b: &Point3<Interval>) -> Interval {
 /// **Whether two cells are clear of `ask` along a direction**:
 /// [`support_separation`]'s gap, read at `ClearanceRead::SupportGap`
 /// (audit row F17; [`Ask::cleared_from_below`]), and where that does not
-/// decide and `search` is set, [`searched_separation`]'s gap, read alike
+/// decide, `search` is set and no two near points answer first
+/// ([`near_points`]), [`searched_separation`]'s gap, read alike
 /// ([`apart_by_support`]). Only `Clear` is read: the support gap bounds
 /// the separation from below and from nowhere above, so nothing else it
 /// says is about the pair.
@@ -9024,10 +9042,11 @@ fn separated_by_support<T: Real>(
 
 /// [`separated_by_support`] over the hulls `ha` and `hb` of what is
 /// read of each cell. With `search`, which the walk sets once a pair has
-/// been split as many times in all as the depth budget, a gap the five do
-/// not decide is searched for along a better direction
-/// ([`searched_separation`]); before that the pair is split instead, which
-/// is the cheaper of the two there.
+/// been split as many times in all as the depth budget, a pair the five do
+/// not decide is searched along better directions
+/// ([`searched_separation`]), unless two near points show that no direction
+/// parts it ([`near_points::show_no_gap`]); before that the pair is split
+/// instead, which is the cheaper of the two there.
 fn apart_by_support(
     (x, a, ha): (&Surface<Interval>, Cell, &Hull),
     (y, b, hb): (&Surface<Interval>, Cell, &Hull),
@@ -9035,9 +9054,14 @@ fn apart_by_support(
     band: Band,
     search: bool,
 ) -> bool {
-    let apart = |gap: Interval| ask.cleared_from_below(ClearanceRead::SupportGap, gap, band);
+    let at = |site, gap| ask.cleared_from_below(site, gap, band);
+    let apart = |gap: Interval| at(ClearanceRead::SupportGap, gap);
+    let may_be = |far: Interval| at(ClearanceRead::NearGap, far);
     support_separation((x, a, ha), (y, b, hb)).is_some_and(|five| {
-        apart(five.1) || (search && apart(searched_separation(ha, hb, five, apart)))
+        apart(five.1)
+            || (search
+                && !near_points::show_no_gap((x, ha), (y, hb), may_be)
+                && apart(searched_separation(ha, hb, five, apart)))
     })
 }
 
@@ -9338,7 +9362,7 @@ impl Held<'_> {
             }
             Hull::Segment(ref ends) => Held::Points(ends.to_vec()),
             Hull::Box(enc) => Held::Points(vec![enc]),
-            Hull::Chart(ref cover) => Held::Cover(cover),
+            Hull::Chart { ref cover, .. } => Held::Cover(cover),
         }
     }
 }
@@ -9408,8 +9432,13 @@ enum Hull {
     /// A plane face's part of the cell, piece by piece, shared with the
     /// walk's memo; never empty, since only [`Hull::part`] builds one.
     Part(Rc<injective::PlanePart>),
-    /// The carrier's cover over the cell, read in its frame.
-    Chart(Box<Cover<Interval>>),
+    /// The carrier's cover, read in its frame: a surface's over the chart
+    /// rectangle `over`, the cell's or a sphere cell's sliver at a pole; or an
+    /// edge's over a piece of it, with no rectangle.
+    Chart {
+        cover: Box<Cover<Interval>>,
+        over: Option<Rect>,
+    },
     /// The convex hull of two points' enclosures: a straight piece's ends.
     Segment(Box<[Point3<Interval>; 2]>),
     Box(Point3<Interval>),
@@ -9451,7 +9480,10 @@ impl Hull {
         surface
             .cover_over(window(u), window(v))
             .ok()
-            .map(|cover| Self::Chart(Box::new(cover)))
+            .map(|cover| Self::Chart {
+                cover: Box::new(cover),
+                over: Some((u, v)),
+            })
     }
 
     /// An enclosure of `⟨P, n⟩` over every point `P` of the cell.
@@ -9478,7 +9510,7 @@ impl Hull {
                 .reduce(geom_core::SpanLocate::enclosure_hull)
                 .unwrap_or_else(|| unreachable!("a net is never empty: Hull::net builds it")),
             Self::Part(ref pieces) => part_support(pieces, at),
-            Self::Chart(ref cover) => {
+            Self::Chart { ref cover, .. } => {
                 // From the world's origin, as the other arms read the
                 // points of the hull this one is compared with.
                 let (lo, hi) = cover.range_along(Point3::origin(), n);
@@ -9599,44 +9631,52 @@ fn nearest_apart(a: &[Point3<f64>], b: &[Point3<f64>]) -> Option<Vec3<f64>> {
         if to.dot(to) >= nearest.dot(nearest) {
             break;
         }
-        (nearest, simplex) = (to, face);
+        simplex = face.into_iter().map(|(k, _)| simplex[k]).collect();
+        nearest = to;
     }
     (nearest.dot(nearest) > 0.0).then_some(nearest)
 }
 
+/// Some of a simplex's corners, each by its index and its share of a point:
+/// positive shares that add up to one, but for rounding.
+type Shares = Vec<(usize, f64)>;
+
 /// The point nearest the origin of the corners, edges and triangles of a
-/// simplex of at most four corners, and the corners of the one it lies in:
-/// of those whose line's or plane's nearest point has every weight
-/// positive, the one whose point is nearest.
-fn nearest_of_simplex(corners: &[Vec3<f64>]) -> Option<(Vec3<f64>, Vec<Vec3<f64>>)> {
-    let mut best: Option<(Vec3<f64>, Vec<Vec3<f64>>)> = None;
+/// simplex of at most four corners, and the corners of the one it lies in,
+/// each with its share of the point: of those whose line's or plane's nearest
+/// point has every share positive, the one whose point is nearest.
+fn nearest_of_simplex(corners: &[Vec3<f64>]) -> Option<(Vec3<f64>, Shares)> {
+    let mut best: Option<(Vec3<f64>, Shares)> = None;
     for faces in 1_u32..1 << corners.len() {
-        let face: Vec<Vec3<f64>> = (0..corners.len())
+        let face: Vec<usize> = (0..corners.len())
             .filter(|k| faces & (1 << k) != 0)
-            .map(|k| corners[k])
             .collect();
-        let point = match *face.as_slice() {
-            [p] => Some(p),
-            [p, q] => {
-                let d = q - p;
+        let found = match *face.as_slice() {
+            [i] => Some((corners[i], vec![(i, 1.0)])),
+            [i, j] => {
+                let (p, d) = (corners[i], corners[j] - corners[i]);
                 let t = -p.dot(d) / d.dot(d);
-                (t > 0.0 && t < 1.0).then(|| p + d * t)
+                (t > 0.0 && t < 1.0).then(|| (p + d * t, vec![(i, 1.0 - t), (j, t)]))
             }
-            [p, q, r] => {
-                let (d, e) = (q - p, r - p);
+            [i, j, k] => {
+                let p = corners[i];
+                let (d, e) = (corners[j] - p, corners[k] - p);
                 let n = d.cross(e);
                 let nn = n.dot(n);
                 let (s, t) = (-p.cross(e).dot(n) / nn, -d.cross(p).dot(n) / nn);
-                (s > 0.0 && t > 0.0 && s + t < 1.0).then(|| n * (p.dot(n) / nn))
+                (s > 0.0 && t > 0.0 && s + t < 1.0).then(|| {
+                    let shares = vec![(i, 1.0 - s - t), (j, s), (k, t)];
+                    (n * (p.dot(n) / nn), shares)
+                })
             }
             _ => None,
         };
-        if let Some(point) = point
+        if let Some((point, shares)) = found
             && best
                 .as_ref()
                 .is_none_or(|(b, _)| point.dot(point) < b.dot(*b))
         {
-            best = Some((point, face));
+            best = Some((point, shares));
         }
     }
     best
@@ -9794,7 +9834,9 @@ fn further(p: (Vec3<f64>, Interval), q: (Vec3<f64>, Interval)) -> (Vec3<f64>, In
 /// directions (192 support reads) per ask the five leave undecided, and
 /// a pair at the budget asks up to three times in [`Bound::pair`] (the
 /// lower bound read whole and on its plane parts, and the upper bound),
-/// so at most 288 directions per pair.
+/// so at most 288 directions per pair. A pair the walk searches is first
+/// asked for two near points ([`near_points`]), at most 16 projections more,
+/// which spares most of the searches that would end in nothing.
 // work-bound: cap — the best lower bound found by then stands, and it can only be lower
 const SEARCH_ROUNDS: usize = 12;
 
@@ -14931,7 +14973,7 @@ mod support_rows {
                 let cell = Cell::bare(&s, u, v);
                 let hull = Hull::of(&s, cell);
                 assert!(
-                    matches!(hull, Hull::Chart(_)),
+                    matches!(hull, Hull::Chart { .. }),
                     "{what}: an analytic cell is read by its cover"
                 );
                 let (um, vm) = (0.5 * (u.0 + u.1), 0.5 * (v.0 + v.1));
@@ -19600,8 +19642,8 @@ mod pole_part_rows {
     use geom_core::{Band, Point2, Point3, Real, Tol, Vec3};
 
     use super::{
-        Cell, CellPair, Hull, LocalMemo, Open, Task, Which, Window, parted_on_faces,
-        support_separation, window_of,
+        Cell, CellPair, Hull, Hulls, LocalMemo, Open, Task, Which, Window, cell_hulls, near_points,
+        parted_on_faces, support_separation, window_of,
     };
     use crate::FaceContainment;
     use crate::cell_region::station_region;
@@ -19813,6 +19855,47 @@ mod pole_part_rows {
                 &mut |b, p| door(&body, if b { other } else { face }, p),
             ),
             "the lune's cell, read as its pole, parts from the other face's cell"
+        );
+    }
+
+    /// **A sliver's hull is of the sliver's rectangle, and its near point too**
+    /// ([`cell_hulls`]): the lune's cell of the row above, read as the pole. The
+    /// other face's cell lies inside the cell's own rectangle, so a point taken
+    /// from there would stand on it and show that no direction parts the two,
+    /// which one does. Red if the hull is said to be made over the cell.
+    #[test]
+    fn a_slivers_near_point_is_the_poles_and_not_the_cells() {
+        let (body, face, other) = lune();
+        let band = band();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let u = (2.5, 2.6);
+        let pole = Cell::on(&x, u, (x.v.0, -1.4));
+        let inside = Cell::on(&y, u, (-1.45, -1.42));
+        let read = cell_hulls(
+            &mut LocalMemo::default(),
+            &task(0, 1, pole, inside),
+            (&x, &y),
+            band,
+            true,
+            &mut |b, p| door(&body, if b { other } else { face }, p),
+        );
+        let Hulls::Read { a, b, parts: true } = read else {
+            unreachable!("the lune's cell is read as its sliver")
+        };
+        let over = |hull: &Hull| match *hull {
+            Hull::Chart { over, .. } => over.expect("a surface's cover"),
+            _ => unreachable!("a sphere's cells are covers"),
+        };
+        let (_, (lo, hi)) = over(&a);
+        assert!(lo == pole.v.0 && hi < -FRAC_PI_2 + 1e-12, "{lo}..{hi}");
+        assert_eq!(over(&b), (inside.u, inside.v));
+        let past = |gap: Interval| gap.lo() >= band.escalate();
+        let shown = |a: &Hull| near_points::show_no_gap((&x.surface, a), (&y.surface, &b), past);
+        assert!(!shown(&a), "the pole is off the other cell");
+        assert!(
+            shown(&Hull::of(&x.surface, pole)),
+            "the control: the cell is not"
         );
     }
 
