@@ -6,7 +6,7 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use super::*;
-use crate::one_mate::{Joined, SaysSecond, facing, joined, joined_as_written};
+use crate::one_mate::{SaysSecond, facing, joined, joined_as_written};
 use pncad::document::pose::PoseValue;
 use pncad::geom_core::RigidMotion;
 use pncad::geom_core::linalg::{Point3, Vec3};
@@ -199,9 +199,9 @@ impl Writer<'_, '_> {
 
     /// **Row `at`, which is no pair of a mate yet**: joined to the first mate
     /// before it that it repeats an equation of, in the first of
-    /// [`Self::ways_round`] that says it whole, else in the one that brings
-    /// it nearest, the earlier where two bring it as near; or a mate of its
-    /// own.
+    /// [`Self::ways_round`] that makes one mate of the two; or a mate of its
+    /// own. Where the two parts differ that way is the nearer: turned past a
+    /// right angle, the two ask the copy to face opposite ways and make none.
     fn new_row(&mut self, at: usize) -> Result<(), PlacementError> {
         let (doc, ..) = self.read;
         let next = self.mate(at)?;
@@ -214,7 +214,6 @@ impl Writer<'_, '_> {
             })
             .filter(|_| !self.draft.datum);
         let ways = self.ways_round(at, beside, &next);
-        let mut nearest: Option<(Option<bool>, Joined)> = None;
         for way in ways
             .iter()
             .copied()
@@ -227,21 +226,13 @@ impl Writer<'_, '_> {
             let next = self.mate(at)?;
             if let Some(nth) = beside
                 && let Ok(Some(made)) = joined(self.read, &self.out.mates[nth], &next)
-                && (nearest.as_ref()).is_none_or(|(_, held)| made.is_nearer_than(held))
             {
-                let whole = !matches!(made.says, SaysSecond::Near(_));
-                nearest = Some((way, made));
-                if whole {
-                    break;
+                self.out.mates[nth] = made.one;
+                if let Some(turned) = way {
+                    self.open(at, turned);
                 }
+                return Ok(());
             }
-        }
-        if let (Some(nth), Some((way, made))) = (beside, nearest) {
-            self.out.mates[nth] = made.one;
-            if let Some(turned) = way {
-                self.open(at, turned);
-            }
-            return Ok(());
         }
         if let Some(&turned) = ways.first() {
             self.open(at, turned);
@@ -428,7 +419,7 @@ impl Writer<'_, '_> {
         let level = self.draft.mate_of(self.read, at, &level).ok()?;
         let mut one = joined(self.read, mate, &level).ok()??;
         if whole
-            && matches!(one.says, SaysSecond::Near(_))
+            && matches!(one.says, SaysSecond::Near)
             && let Ok(Some(other)) = joined(self.read, &level, mate)
         {
             one = other;

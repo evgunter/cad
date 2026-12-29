@@ -16,7 +16,7 @@
 //!
 //! Where the two parts differ, the one mate holds the first and brings the
 //! second as near as that lets it ([`NoFinerMate::one`]). It lands, and the
-//! second's row says how far off it is ([`said_apart`]).
+//! second's row says how far off it is ([`Apart`]).
 //!
 //! # Why two do not join
 //!
@@ -70,27 +70,15 @@ pub(crate) struct Joined {
 }
 
 /// How well [`Joined`]'s one mate says the second of its two.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SaysSecond {
     /// Whole.
     Whole,
     /// For the way it looks or runs alone, whole or as near as the first
     /// lets it.
     Facing,
-    /// As near as the first lets it: this far off, where that is measured.
-    Near(Option<Gap>),
-}
-
-impl Joined {
-    /// Whether it brings the second nearer than `other` does, by more than
-    /// what rounding leaves.
-    pub(crate) fn is_nearer_than(&self, other: &Self) -> bool {
-        let off = |joined: &Self| match joined.says {
-            SaysSecond::Near(Some(Gap::Angle(by))) => by,
-            _ => 0.0,
-        };
-        off(self) + LEVEL < off(other)
-    }
+    /// As near as the first lets it.
+    Near,
 }
 
 /// **`held` and `by` as one mate** ([`finer_mate`]), `held` whole: the one
@@ -126,7 +114,7 @@ pub(crate) fn joined(
         Err(refused) => match refused.one() {
             Some(one) => Ok(Some(Joined {
                 one: said(one.clone(), held, by),
-                says: SaysSecond::Near(refused.apart()),
+                says: SaysSecond::Near,
             })),
             None => Err(refused),
         },

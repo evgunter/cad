@@ -1856,8 +1856,8 @@ decisions are:
     and all (`pncad::select::faces_share_area`). A block's side is brought
     level with the side of the plate that it rests on, which is all below
     it, and its back is set against the wall that stands beside it.
-    Where no one mate says the likelier way in full, the other is taken if
-    one does, and else the way that brings the two nearest. Where the parts'
+    Where the likelier way makes no one mate, the other is taken if it does:
+    of two ways round, only the nearer turn makes one. Where the parts'
     angles differ, the question is asked with this pair's faces quite level.
     The row shows which way, and one press turns it.
     - It is asked where the copy stands along the line that the two pairs
