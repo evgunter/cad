@@ -44,8 +44,13 @@ No MAJOR.
    noted edge in any of them.
 5. The CI failure `a_fused_tools_losses::left_out_of_the_record_refuse` is not
    this PR's: it fails alike with the switch off, and main has it filed
-   (`main-red-closure-yml-is-red-after-pr-12275-merged`).
+   (`main-red-closure-yml-is-red-after-pr-12275-merged`), cured there since.
 6. The body's counts (720, 180) are of an earlier head, as it says.
+
+7. Main has since changed the join after the parting: it can now join edges at
+   vertices that a record ties on one point, some of them the parting's. That
+   merges textually clean and is not in the runs below. The same scenes are being
+   run on that merge, and the result follows here.
 
 ## What held
 
