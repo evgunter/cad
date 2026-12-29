@@ -2285,6 +2285,10 @@ fn a_version_takes_the_place_of_the_other_and_of_no_more() {
         Some(SHELL),
         "a shell, not the row of it",
     );
+    let row = [Made::EachShell, Made::RowOfLast];
+    let (session, _, made) = a_group_with(Some(whole()), (false, &row, false));
+    let (doc, all) = (session.committed_doc(), Some(6.0 * SHELL));
+    an_add(doc, (made[0], Some(0)), all, "the first of a row");
 
     let layers = [Made::EachPattern, Made::Shell(0)];
     let two_of = vec![one(f, &[0]), one(f, &[2])];

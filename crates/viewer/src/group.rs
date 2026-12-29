@@ -422,7 +422,7 @@ impl Group {
         // What is asked for joins, where a feature has made something of it too.
         let mut lists = now.lists.iter();
         let has_it = lists.find_map(|&list| listed_by_list(doc, list, body));
-        let member = matches!(asked, Asked::Member(_)) && has_it.is_none();
+        let member = beside && matches!(asked, Asked::Member(_)) && has_it.is_none();
         if (one_made && !there || member) && !now.holds(body) {
             mated.insert(body);
         }
@@ -1862,8 +1862,10 @@ fn keeps_in_the_product(
         Asked::Whole | Asked::AsItIs | Asked::AsListed => None,
     };
     // What is made of `body` takes no place of it either.
-    let made = of.map(|of| vec![of, (body, Keeps::All)]);
-    made.unwrap_or_else(|| keeps_of(body, asked))
+    if let Some(of) = of {
+        return vec![of, (body, Keeps::All)];
+    }
+    keeps_of(body, asked)
 }
 
 /// The family that the `⊔` `list` has an entry of and that features made the
