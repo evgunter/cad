@@ -943,6 +943,20 @@ fn lay_reaches<T: Decide + crate::props::AtRestPolicy>(
             let wall = hollow.face_of_linked(data.he_plus);
             return Err(barred(face, wall, SquareEndBar::Short));
         }
+        let data = proven(&hollow.edges, edge, EntityId::Edge);
+        let sides = [data.he_plus, data.he_minus].map(|he| hollow.face_of_linked(he));
+        // Its description says where its middle is, and reads its ends.
+        if !matches!(spec.description, EdgeDescriptionSpec::Chart { .. }) {
+            let of = sides.map(|f| {
+                (
+                    surface_key(hollow, f),
+                    hollow.proven_face(f).expect_described(),
+                )
+            });
+            let along = (spec.carrier.curve(), (spec.param_start, spec.param_end));
+            spec.description =
+                super::outline::of_pair(hollow, (edge, sides), of, along, site.band)?;
+        }
         hollow
             .set_edge_curve(edge, spec, site.tol)
             .map_err(rim(face))?;
@@ -1363,32 +1377,13 @@ fn finish<T: Decide + crate::props::AtRestPolicy>(
                     Some(at) => &charts[at].surface,
                     None => hollow.proven_face(sides[i]).expect_described(),
                 });
-                let span = (spec.param_start, spec.param_end);
-                if geom_brep::must_carry_reads(surfaces[0], surfaces[1]) {
-                    geom_brep::reask_pair(
-                        [(keys[0], surfaces[0]), (keys[1], surfaces[1])],
-                        spec.carrier.curve(),
-                        span,
-                        crate::wedge_reach::wedge_reach_unfinished(
-                            hollow,
-                            sides,
-                            spec.carrier.curve(),
-                            span,
-                            site.band,
-                        )
-                        .bounds(),
-                        None,
-                        site.band,
-                    )
-                    .map_err(|refusal| rim_seam_refusal(edge, refusal))?
-                } else {
-                    EdgeDescriptionSpec::Intersection {
-                        pair: geom_brep::SurfacePair::new(keys[0], keys[1]),
-                        selector: geom_brep::CurveSelector::Witness(
-                            spec.carrier.curve().mid_point(span.0, span.1),
-                        ),
-                    }
-                }
+                super::outline::of_pair(
+                    hollow,
+                    (edge, sides),
+                    [(keys[0], surfaces[0]), (keys[1], surfaces[1])],
+                    (spec.carrier.curve(), (spec.param_start, spec.param_end)),
+                    site.band,
+                )?
             };
             specs.push((
                 edge,

@@ -975,6 +975,26 @@ pub(super) fn part<T: Decide + crate::props::AtRestPolicy>(
         .collect())
 }
 
+/// The description of `edge` between two faces, `of` their surfaces, along
+/// `carrier` over `span`.
+pub(super) fn of_pair<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (edge, sides): (EdgeKey, [FaceKey; 2]),
+    of: [(crate::geometry::SurfaceKey, &geom::Surface<T>); 2],
+    (carrier, span): (&geom::Curve3<T>, (T, T)),
+    band: Band,
+) -> Result<geom_brep::EdgeDescriptionSpec<T>, ShellError<T>> {
+    if !geom_brep::must_carry_reads(of[0].1, of[1].1) {
+        return Ok(geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(of[0].0, of[1].0),
+            selector: geom_brep::CurveSelector::Witness(carrier.mid_point(span.0, span.1)),
+        });
+    }
+    let reach = crate::wedge_reach::wedge_reach_unfinished(body, sides, carrier, span, band);
+    geom_brep::reask_pair(of, carrier, span, reach.bounds(), None, band)
+        .map_err(|refusal| super::rim_seam_refusal(edge, refusal))
+}
+
 /// **A shared stretch closed**: `face`, which lies between the opened face's
 /// edge and the hollow's along one, dies with the hollow's edge, and the
 /// wall's strip has the opened face's own.
@@ -998,27 +1018,19 @@ fn close<T: Decide + crate::props::AtRestPolicy>(
     };
     let kept = edge_of(stays);
     let [strip, wall] = [going, stays].map(|he| super::face_across(body, he));
-    let key = |body: &Body<T>, face| proven(&body.faces, face, EntityId::Face).surface;
-    let of = |face| (key(body, face), body.proven_face(face).expect_described());
+    let sides = [strip, wall];
+    let of = sides.map(|face| {
+        let surface = proven(&body.faces, face, EntityId::Face).surface;
+        (surface, body.proven_face(face).expect_described())
+    });
     let curve = body.stored_curve(kept).map_err(rim)?;
-    let (carrier, span) = (curve.carrier(), curve.params());
-    let spec = if geom_brep::must_carry_reads(of(strip).1, of(wall).1) {
-        geom_brep::reask_pair(
-            [of(strip), of(wall)],
-            carrier,
-            span,
-            crate::wedge_reach::wedge_reach_unfinished(body, [strip, wall], carrier, span, band)
-                .bounds(),
-            None,
-            band,
-        )
-        .map_err(|refusal| super::rim_seam_refusal(kept, refusal))?
-    } else {
-        geom_brep::EdgeDescriptionSpec::Intersection {
-            pair: geom_brep::SurfacePair::new(key(body, strip), key(body, wall)),
-            selector: geom_brep::CurveSelector::Witness(carrier.mid_point(span.0, span.1)),
-        }
-    };
+    let spec = of_pair(
+        body,
+        (kept, sides),
+        of,
+        (curve.carrier(), curve.params()),
+        band,
+    )?;
     let killed = body
         .kef_describing(going, &[(kept, spec)], tol)
         .map_err(rim)?;
