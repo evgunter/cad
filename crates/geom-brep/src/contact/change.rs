@@ -662,16 +662,6 @@ mod tests {
         .expect("one row of both walls")
     }
 
-    /// Two walls of degree 1 over a row of two spans.
-    fn read<T: Decide>(
-        row: [[f64; 3]; 3],
-        steps: [[[f64; 3]; 3]; 2],
-    ) -> Result<Vec<ChangeThere<T>>, Indeterminate> {
-        let band = Band::linear(Tol::witness()).unwrap();
-        let knots = [(0.0, 2), (1.0, 1), (2.0, 2)];
-        read_over((1, &knots), &row, [&steps[0], &steps[1]], band)
-    }
-
     /// The changes along a unit edge between two walls that leave it square to
     /// it: one by `x` to one side and the other by `x` to the other, and both
     /// up, by `e` less and more `t`. Each is a cubic in the way from the
