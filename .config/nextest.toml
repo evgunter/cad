@@ -41,6 +41,20 @@ fail-fast = false
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
 #    10 s  sweep::all a_ball_on_a_round_lofts_axis_is_inside_it::a_ball_on_a_round_lofts_axis_is_inside_it (a dev build on a busy machine)
+# A loft that ends at a point (a cloud box, dev, four rows beside each other):
+#   12.2 s  sweep::all a_loft_ends_at_a_point::a_loft_goes_through_its_outlines_to_the_point
+#   12.2 s  sweep::all a_loft_ends_at_a_point::a_loft_to_a_point_at_every_scalar
+#   10.5 s  sweep::all a_loft_ends_at_a_point::a_loft_ends_at_a_point_both_ways
+#   9.2 s  sweep::all a_loft_ends_at_a_point::an_outline_and_a_point_is_the_cone_over_it
+#   5.2 s  sweep::all a_loft_ends_at_a_point::a_circle_lofts_to_a_point_off_its_axis
+#   3.6 s  sweep::all a_loft_ends_at_a_point::arcs_of_one_angle_a_rounding_apart_go_on_to_the_point
+#   2.6 s  sweep::all a_loft_ends_at_a_point::walls_that_come_to_a_corner_go_on_to_the_point_as_one_edge
+#   2.5 s  sweep::all a_loft_ends_at_a_point::a_loft_to_a_point_that_is_not_built_refuses
+#   0.5 s  sweep::all a_loft_ends_at_a_point::a_tilted_outline_lofts_to_a_point
+#   0.5 s  sweep::all a_loft_ends_at_a_point::an_outline_and_a_point_is_one_loft_under_every_match
+#   0.5 s  sweep::all a_loft_ends_at_a_point::a_lofts_parameters_count_its_points
+#   0.35 s  sweep::all a_loft_ends_at_a_point::a_point_that_is_not_past_its_outline_refuses
+#   10 s  step-import::all a_loft_to_a_point_comes_back::a_loft_to_a_point_comes_back
 # A leaned extrusion cut by planes beside its upright twin (this box, dev, three
 # runs beside each other):
 #   0.6 to 43 s  sweep::all a_plane_splits_a_leaned_wall (six rows)
@@ -6424,6 +6438,8 @@ failure-output = "immediate-final"
 #    0.3 s  sweep::all an_edge_holds_how_its_faces_meet::a_moved_plates_result_holds_its_contacts
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=a_loft_ends_at_a_point::a_loft_goes_through_its_outlines_to_the_point) | test(=a_loft_ends_at_a_point::a_loft_to_a_point_at_every_scalar) | test(=a_loft_ends_at_a_point::a_loft_ends_at_a_point_both_ways) | test(=a_loft_ends_at_a_point::an_outline_and_a_point_is_the_cone_over_it) | test(=a_loft_ends_at_a_point::a_circle_lofts_to_a_point_off_its_axis) | test(=a_loft_ends_at_a_point::arcs_of_one_angle_a_rounding_apart_go_on_to_the_point) | test(=a_loft_ends_at_a_point::walls_that_come_to_a_corner_go_on_to_the_point_as_one_edge) | test(=a_loft_ends_at_a_point::a_loft_to_a_point_that_is_not_built_refuses) | test(=a_loft_ends_at_a_point::a_tilted_outline_lofts_to_a_point) | test(=a_loft_ends_at_a_point::an_outline_and_a_point_is_one_loft_under_every_match) | test(=a_loft_ends_at_a_point::a_lofts_parameters_count_its_points) | test(=a_loft_ends_at_a_point::a_point_that_is_not_past_its_outline_refuses))) |
+  (binary_id(step-import::all) & (test(=a_loft_to_a_point_comes_back::a_loft_to_a_point_comes_back))) |
   (binary_id(sweep::all) & (test(=encl_curved_loft_shell::a_curved_fitted_cap_moved_in_is_embedded_beside_a_side))) |
   (binary_id(topo) & (test(=injective::presentation_rows::fold_near_side_rows::a_next_edge_stored_off_the_vertex_is_not_folded_back_over_a_crossing) | test(=injective::presentation_rows::fold_near_side_rows::a_crossing_beside_a_long_next_edge_is_not_certified) | test(=injective::wall_row::rows::the_plane_and_the_image_off_by_a_share_each_are_read_by_their_sum) | test(=injective::presentation_rows::fold_near_side_rows::a_crossing_past_the_clip_is_not_certified) | test(=injective::presentation_rows::fold_near_side_rows::a_crossing_past_the_clip_of_an_all_but_straight_corner_is_not_certified))) |
   (binary_id(editor-core::all) & (test(=a_shell_names_the_parts_of_a_recut_seam::a_recut_seams_pieces_are_named_measured_and_meshed) | test(=a_shell_names_the_parts_of_a_recut_seam::a_seam_that_ends_on_a_joint_of_two_lengths_has_a_corner_named_for_both) | test(=a_shell_names_the_parts_of_a_recut_seam::a_drilled_rod_of_three_arcs_shells_with_its_names))) |
