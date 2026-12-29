@@ -232,13 +232,20 @@ fn beside_a_moved_plane<T: geom_core::Decide + crate::props::AtRestPolicy>(
     net: &geom::NurbsSurface<f64>,
     off: T,
 ) -> (bool, Result<(), crate::merge_faces::DescribeRefusal>) {
-    beside_a_moved_plane_on(false, net, off)
+    beside_a_moved_plane_at(Place::Plane, net, off)
 }
 
-/// [`beside_a_moved_plane`], the edge first restated on the net's chart
-/// where `on_net` asks.
-fn beside_a_moved_plane_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
-    on_net: bool,
+/// Where an edge between a net and a plane rests.
+#[derive(Clone, Copy, Debug)]
+enum Place {
+    Plane,
+    Net,
+    Pair,
+}
+
+/// [`beside_a_moved_plane`], the edge first restated at `place`.
+fn beside_a_moved_plane_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    place: Place,
     net: &geom::NurbsSurface<f64>,
     off: T,
 ) -> (bool, Result<(), crate::merge_faces::DescribeRefusal>) {
@@ -264,18 +271,26 @@ fn beside_a_moved_plane_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
         })
         .expect("the net's edge on the front wall");
     let key = body.get_face(wall).unwrap().surface;
-    let cited = if on_net {
-        let net_key = body.get_face(top).unwrap().surface;
-        let curve = body.proven_edge(edge).certified().unwrap();
-        let (t0, t1) = curve.params();
-        let along = (curve.carrier().eval(t0).x, curve.carrier().eval(t1).x);
-        let row = geom_brep::Pcurve::iso_row(T::zero(), along, (t0, t1));
-        let row = geom_brep::EdgeDescriptionSpec::chart_image(net_key, row);
-        body.restate_stored_edge(edge, row, Tol::witness()).unwrap();
-        net_key
-    } else {
-        key
+    let net_key = body.get_face(top).unwrap().surface;
+    let curve = body.proven_edge(edge).certified().unwrap();
+    let pair = geom_brep::SurfacePair::new(key, net_key);
+    let restated = match place {
+        Place::Plane => None,
+        Place::Net => {
+            let (t0, t1) = curve.params();
+            let along = (curve.carrier().eval(t0).x, curve.carrier().eval(t1).x);
+            let row = geom_brep::Pcurve::iso_row(T::zero(), along, (t0, t1));
+            Some(geom_brep::EdgeDescriptionSpec::chart_image(net_key, row))
+        }
+        Place::Pair => {
+            let on_pair = geom_brep::RestLocus::Pair(pair);
+            Some(curve.restated_at(on_pair).description)
+        }
     };
+    if let Some(description) = restated {
+        body.restate_stored_edge(edge, description, Tol::witness())
+            .unwrap();
+    }
     let geom::Surface::Plane { frame, .. } = body.proven_face(wall).expect_described() else {
         panic!("a cube's wall is a plane")
     };
@@ -290,10 +305,12 @@ fn beside_a_moved_plane_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
         .proven_edge(edge)
         .certified()
         .expect("a described edge");
-    let kept = matches!(
-        curve.description(),
-        geom_brep::EdgeDescription::Chart(chart) if chart.surface == cited
-    );
+    let kept = match (curve.description(), place) {
+        (geom_brep::EdgeDescription::Chart(chart), Place::Plane) => chart.surface == key,
+        (geom_brep::EdgeDescription::Chart(chart), Place::Net) => chart.surface == net_key,
+        (geom_brep::EdgeDescription::OnPair { pair: on }, Place::Pair) => *on == pair,
+        _ => false,
+    };
     (kept, described)
 }
 
@@ -376,32 +393,41 @@ fn an_edge_that_keeps_its_chart_is_held_to_its_plane() {
     }
 }
 
-/// **An edge on a net's chart whose faces turn through flat along it keeps
-/// that chart**: they cross at its middle and lie in one plane at two of its
-/// stations, so no certificate shows a crossing, and where an edge rests is
-/// a lane choice. It is held to the plane as any edge that keeps its chart
-/// is. On the plane's chart nothing holds it to the net, and it refuses.
+/// **An edge whose faces turn through flat along it keeps its place**, on
+/// either chart or on the pair: they cross at its middle and lie in one plane
+/// at two of its stations, so no certificate shows a crossing, and where an
+/// edge rests is a lane choice. It is held to the plane as where the faces
+/// meet smoothly ([`an_edge_that_keeps_its_chart_is_held_to_its_plane`]).
 ///
-/// Red where a crossing not shown refuses, and where the plane is not read.
+/// Red where a crossing not shown refuses, where the plane is not read, and
+/// where an edge on its pair has no place.
 #[test]
-fn an_edge_whose_faces_turn_through_flat_keeps_its_nets_chart() {
+fn an_edge_whose_faces_turn_through_flat_keeps_its_place() {
     use crate::merge_faces::DescribeRefusal;
     let eps = Tol::witness().eps();
-    let net = crate::test_support_fixtures::turning_top(0.3);
-    for off in [0.0, 0.9 * eps] {
-        let (kept, described) = beside_a_moved_plane_on::<f64>(true, &net, off);
-        assert!(described.is_ok(), "{off:e} off: {described:?}");
-        assert!(kept, "{off:e} off");
+    let turning = crate::test_support_fixtures::turning_top(0.3);
+    let smooth = crate::test_support_fixtures::overhung_top(0.3);
+    for (what, net, place) in [
+        ("turning", &turning, Place::Net),
+        ("turning", &turning, Place::Plane),
+        ("turning", &turning, Place::Pair),
+        ("smooth", &smooth, Place::Pair),
+    ] {
+        for off in [0.0, 0.9 * eps] {
+            let (kept, described) = beside_a_moved_plane_at::<f64>(place, net, off);
+            assert!(
+                described.is_ok() && kept,
+                "{what}, {place:?}, {off:e} off: {described:?}, kept {kept}"
+            );
+        }
+        let (_, described) = beside_a_moved_plane_at::<f64>(place, net, 3.0 * eps);
+        assert!(
+            matches!(described, Err(DescribeRefusal::OffFace { .. })),
+            "{what}, {place:?}, in the band: {described:?}"
+        );
+        let (_, described) = beside_a_moved_plane_at::<f64>(place, net, 1e-3);
+        assert!(described.is_err(), "{what}, {place:?}, off its plane");
     }
-    let (_, described) = beside_a_moved_plane_on::<f64>(true, &net, 3.0 * eps);
-    assert!(
-        matches!(described, Err(DescribeRefusal::OffFace { .. })),
-        "in the band: {described:?}"
-    );
-    let (_, described) = beside_a_moved_plane_on::<f64>(true, &net, 1e-3);
-    assert!(described.is_err(), "off its plane");
-    let (_, described) = beside_a_moved_plane::<f64>(&net, 0.0);
-    assert!(described.is_err(), "on the plane's chart: {described:?}");
 }
 
 /// **An edge on a chart that is neither of its faces' is not kept there**:
@@ -467,16 +493,19 @@ fn a_chart_that_cites_neither_face_is_not_kept() {
 }
 
 /// **An edge that keeps its chart is held to the spline beside it too**: the
-/// smooth edge of an overhung net rests on the plane wall's chart, and the
-/// net is then moved off it. On the net, and 0.5 tolerances off, the edge
+/// edge of an overhung net, smooth, and of one that turns through flat along
+/// it rests on the plane wall's chart, and the net is then moved off it. On the net, and 0.5 tolerances off, the edge
 /// stays; 100 off, and a millimetre, refuse.
 ///
 /// Red where the chart of the plane is kept and nothing reads the net.
 #[test]
 fn an_edge_on_the_planes_chart_is_held_to_the_net() {
     let eps = Tol::witness().eps();
-    let up = |off: f64| {
-        let net = crate::test_support_fixtures::overhung_top(0.3);
+    let nets = [
+        crate::test_support_fixtures::overhung_top(0.3),
+        crate::test_support_fixtures::turning_top(0.3),
+    ];
+    let up = |net: &geom::NurbsSurface<f64>, off: f64| {
         let control = net.control().iter();
         let moved = control
             .map(|&p| p + geom_core::Vec3::new(0.0, 0.0, off))
@@ -490,13 +519,14 @@ fn an_edge_on_the_planes_chart_is_held_to_the_net() {
         )
         .unwrap()
     };
-    for (off, stays) in [
+    let asked = [
         (0.0, true),
         (0.5 * eps, true),
         (100.0 * eps, false),
         (1e-3, false),
-    ] {
-        let (mut body, top) = crate::test_support_fixtures::cube_topped_by::<f64>(up(0.0));
+    ];
+    for (stood, (off, stays)) in nets.iter().flat_map(|net| asked.map(|ask| (net, ask))) {
+        let (mut body, top) = crate::test_support_fixtures::cube_topped_by::<f64>(up(stood, 0.0));
         let on_front = |v| body.resolve_vertex_point(v, crate::live::Proven).y == 0.0;
         let edge = body
             .edges()
@@ -508,7 +538,7 @@ fn an_edge_on_the_planes_chart_is_held_to_the_net() {
             })
             .expect("the net's edge on the front wall");
         let key = body.get_face(top).unwrap().surface;
-        let net = geom::Surface::Nurbs(std::sync::Arc::new(up(off)));
+        let net = geom::Surface::Nurbs(std::sync::Arc::new(up(stood, off)));
         body.surfaces[key] = crate::SurfaceSlot::plain(net).unwrap();
         let described = describe_edges(&mut body, [edge], &[], band(), Tol::witness());
         assert_eq!(described.is_ok(), stays, "{off:e} off: {described:?}");
