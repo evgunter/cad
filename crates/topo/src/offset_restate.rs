@@ -177,6 +177,30 @@ pub(crate) fn repin<T: geom_core::SpanLocate>(
     }
 }
 
+/// **What a reader of an edge on `carrier` over `span` reads**, before the
+/// edge is made: what [`geom_brep::EdgeCurve::carrier`] hands of it after
+/// ([`geom_brep::reading_of`]), a loop's clamped view over the span, and any
+/// other carrier as it is. The edge itself is stated on `carrier`, never on this.
+///
+/// # Errors
+///
+/// [`ReplaceFaceError::CarrierLaneUnsupported`] for a loop with no view over
+/// the span.
+pub(crate) fn as_read<T: Decide>(
+    edge: EdgeKey,
+    carrier: &Curve3<T>,
+    span: (T, T),
+) -> Result<std::borrow::Cow<'_, Curve3<T>>, ReplaceFaceError<T>> {
+    match geom_brep::reading_of(carrier, span) {
+        Ok(None) => Ok(std::borrow::Cow::Borrowed(carrier)),
+        Ok(Some(view)) => Ok(std::borrow::Cow::Owned(view)),
+        Err(_) => Err(ReplaceFaceError::CarrierLaneUnsupported {
+            edge,
+            what: "its closed spline has no clamped spline over the moved edge",
+        }),
+    }
+}
+
 /// **An `OnPair` edge whose pair or extent a door changed**, re-asked
 /// the must-carry rule as it now stands ([`geom_brep::reask_pair`]):
 /// `surfaces` are the pair's two surfaces after the door, each with the
@@ -204,7 +228,8 @@ pub(crate) fn re_ask_on_pair<T: Decide>(
     declared: impl FnOnce() -> Result<Option<MappedCurve<T>>, ReplaceFaceError<T>>,
     band: Band,
 ) -> Result<EdgeDescriptionSpec<T>, ReplaceFaceError<T>> {
-    let read = geom_brep::reask_pair(surfaces, carrier, (t0, t1), reach, None, band)
+    let carrier = as_read(edge, carrier, (t0, t1))?;
+    let read = geom_brep::reask_pair(surfaces, &carrier, (t0, t1), reach, None, band)
         .map_err(|refusal| pair_refusal(edge, refusal))?;
     Ok(match read {
         EdgeDescriptionSpec::OnPair { pair, .. } => EdgeDescriptionSpec::OnPair {
@@ -232,7 +257,8 @@ pub(crate) fn re_ask_chart<T: Decide>(
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Option<EdgeDescriptionSpec<T>>, ReplaceFaceError<T>> {
-    geom_brep::reask_chart(surfaces, carrier, (t0, t1), reach, band)
+    let carrier = as_read(edge, carrier, (t0, t1))?;
+    geom_brep::reask_chart(surfaces, &carrier, (t0, t1), reach, band)
         .map_err(|refusal| pair_refusal(edge, refusal))
 }
 

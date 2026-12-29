@@ -731,8 +731,7 @@ pub enum LoftError {
     /// The merge the loft ends with ([`Lofted::closing_merge`]) cannot read
     /// the loft's faces at this tolerance: two of them, a vertex between
     /// two edges, or an edge of the glued face, in the band; or a run of
-    /// faces on one plane that no record of the run holds every cell of. A
-    /// refusal of the merge that reads no such thing comes here too, whole.
+    /// faces on one plane that no record of the run holds every cell of.
     MergeUndecided {
         /// The loft's own name for the face that the refusal is about,
         /// where it is about one.
@@ -2667,7 +2666,8 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// [`LoftError::MergeUndecided`].
+/// [`LoftError::MergeUndecided`], where the merge's refusal reads the
+/// loft's geometry ([`crate::swept::merge_reads`]).
 ///
 /// # Panics
 ///
@@ -2714,9 +2714,15 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
     };
     let outcome = body
         .merge_coplanar_faces(tol)
-        .map_err(|refusal| LoftError::MergeUndecided {
-            site: refusal.face().and_then(site),
-            refusal: Box::new(refusal),
+        .map_err(|refusal| match refusal {
+            refusal if crate::swept::merge_reads(&refusal) => LoftError::MergeUndecided {
+                site: refusal.face().and_then(site),
+                refusal: Box::new(refusal),
+            },
+            refusal => unreachable!(
+                "a loft's closing merge refuses a tier-2-valid loft whose plane walls are simple \
+                 regions: {refusal:?}"
+            ),
         })?;
     let lineage = outcome.lineage();
     let one = |cell: Cell| match lineage.images(cell)[..] {

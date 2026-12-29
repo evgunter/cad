@@ -22,7 +22,7 @@ another failure: the union no longer builds. Not bisected. Found by PERF's
 own-pairs lane (PR 10591), whose change does not cause it: the row fails
 alike with and without it.
 
-**2026-12-26:** `a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side`
-in the same file is refused the same way, at the same member and on two
-faces. Seen by SECTARMS on PR 11433, which changes how a loft's walls are
-stored; neither row holds a loft. Not run on plain main.
+`a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side` (same file,
+slow set) fails the same way: the order `plate, rod, slab`, at its third member,
+the same finding on two faces. Seen 2026-12-29 on main at b244148f35b, both rows
+at ε 1e-9. Seen on PR 11433's branch on 2026-12-26 too; neither row holds a loft.

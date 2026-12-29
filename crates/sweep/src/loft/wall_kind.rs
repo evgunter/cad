@@ -46,14 +46,21 @@
 //!
 //! A flat two-section wall's four corners each stand a quarter of the reading
 //! off the plane stored for it, which passes through their mean.
+//!
+//! **The plane's numbers carry every Zero that chose it** ([`Rests`]): it is
+//! the wall's only while those heights are zero, which the frame itself says
+//! nothing of (`[coincidence.structural]`).
 
 use super::LoftRead;
 use crate::strut::RimPiece;
-use crate::swept::{SweptKind, Unit3, decide};
+use crate::swept::{SweptKind, Unit3, decide_reported};
 use geom::{NurbsSurface, Surface};
 use geom_core::k_stats::{AttemptEnd, Ended, Unanswered, read_in_turn_after};
 use geom_core::linalg::{UnitVec3, UnitVec3Error};
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginKind, Point3, RigidMotion, Sign, Vec3};
+use geom_core::scalar_map::{resting_on, slope_resting_on};
+use geom_core::{
+    Band, Decide, Indeterminate, Margin, MarginDiag, MarginKind, Point3, RigidMotion, Sign, Vec3,
+};
 
 /// **One section's piece of a wall**, as [`wall_kind`] reads it.
 pub(super) struct SectionPiece<'a, T: Decide> {
@@ -108,10 +115,11 @@ fn plane_or_net<T: Decide>(
     band: Band,
 ) -> Result<Option<Surface<T>>, KindOpen> {
     let forms = [Form::Plane, Form::Net];
+    let mut rests = Rests::default();
     let read: Result<_, core::convert::Infallible> =
         read_in_turn_after(LoftRead::WallKind, forms, |form, earlier| {
             let read = match form {
-                Form::Plane => is_plane(lines, net, band),
+                Form::Plane => is_plane(lines, net, band, &mut rests),
                 Form::Net if earlier.any(|ending, ()| is_open(ending)) => {
                     Err(AttemptEnd::Unsettled)
                 }
@@ -136,7 +144,7 @@ fn plane_or_net<T: Decide>(
     }
     match the_plane(lines, band) {
         Ok(plane) => Ok(Some(Surface::Plane {
-            frame: geom::Frame::of_motion(&plane),
+            frame: rests.mark(geom::Frame::of_motion(&plane)),
         })),
         Err(e) => unreachable!("the reading that answered minted this plane: {e:?}"),
     }
@@ -205,6 +213,55 @@ fn the_plane<T: Decide>(lines: &[Line<T>], band: Band) -> Result<RigidMotion<T>,
         .map_err(|e| e.error)
 }
 
+/// **What the plane rests on**: the readings of it that came out Zero.
+///
+/// A proof over the plane's numbers answers for all of them. A slope of the
+/// numbers is known only along a parameter that opens none of the heights:
+/// where a point leaves the plane the wall is a net, whose locus no plane
+/// moves as. A fold that opens leaves the wall in its plane, so it takes no
+/// slope away.
+struct Rests<T> {
+    zeros: Vec<MarginDiag>,
+    heights: Vec<T>,
+}
+
+impl<T> Default for Rests<T> {
+    fn default() -> Self {
+        Self {
+            zeros: Vec::new(),
+            heights: Vec::new(),
+        }
+    }
+}
+
+impl<T: Decide> Rests<T> {
+    fn mark(self, frame: geom::Frame<T>) -> geom::Frame<T> {
+        let marked = self.zeros.into_iter().fold(frame, |f, z| resting_on(&f, z));
+        self.heights
+            .into_iter()
+            .fold(marked, |f, gap| slope_resting_on(&f, gap))
+    }
+
+    /// Whether `height` over the plane is none.
+    fn flat(&mut self, height: T, band: Band) -> Result<bool, AttemptEnd> {
+        let read = decide_reported(LoftRead::WallFlat, Margin::of(height), band)?;
+        if read.sign == Sign::Zero {
+            self.zeros.push(read.margin);
+            self.heights.push(height);
+        }
+        Ok(read.sign == Sign::Zero)
+    }
+
+    /// Whether the skin does not run back over the plane, by `height`.
+    fn forward(&mut self, height: Margin<T>, band: Band) -> Result<bool, AttemptEnd> {
+        let read = decide_reported(LoftRead::WallUnfolded, height, band)?;
+        if read.sign == Sign::Zero {
+            self.zeros.push(read.margin);
+        }
+        Ok(read.sign != Sign::Negative)
+    }
+}
+
 /// **Every reading that a plane needs, as one answer**: a decided no among
 /// them answers for the rest, at every member of a box; then one in the
 /// band at every member, which leaves no member a yes; then one left open.
@@ -239,11 +296,12 @@ impl Readings {
 }
 
 /// Whether the wall over `lines` is the plane through it (module docs), or
-/// how the reading ended undecided.
+/// how the reading ended undecided. A plane's Zeros are left in `rests`.
 fn is_plane<T: Decide>(
     lines: &[Line<T>],
     net: &NurbsSurface<T>,
     band: Band,
+    rests: &mut Rests<T>,
 ) -> Result<bool, AttemptEnd> {
     let motion = match the_plane(lines, band) {
         Ok(motion) => motion,
@@ -255,11 +313,6 @@ fn is_plane<T: Decide>(
     let (origin, n) = (motion.origin(), motion.w().get());
 
     let mut readings = Readings::default();
-    let flat = |margin| {
-        decide(LoftRead::WallFlat, margin, band)
-            .map(|s| s == Sign::Zero)
-            .map_err(AttemptEnd::from)
-    };
     // The control rows the wall's two sides run on, each side's points in
     // stacking order: through two sections, the sections' own ends.
     let sides: [Vec<Point3<T>>; 2] = match lines {
@@ -272,12 +325,12 @@ fn is_plane<T: Decide>(
                 return Ok(true);
             };
             let area = (d0 - d1).dot(n) * l0 * l1 * T::integer(2);
-            readings.take(flat(Margin::over_lever(area, l0 + l1)));
+            readings.take(rests.flat(area / (l0 + l1), band));
             [0, 1].map(|side| vec![near.ends[side], far.ends[side]])
         }
         _ => {
             for &p in net.control() {
-                readings.take(flat(Margin::of((p - origin).dot(n))));
+                readings.take(rests.flat((p - origin).dot(n), band));
             }
             let (nu, nv) = net.control_counts();
             [0, nu - 1].map(|row| net.control()[row * nv..(row + 1) * nv].to_vec())
@@ -300,11 +353,7 @@ fn is_plane<T: Decide>(
                     continue;
                 }
                 let height = Margin::over_lever(across.cross(step[1] - step[0]).dot(n), width);
-                readings.take(
-                    decide(LoftRead::WallUnfolded, height, band)
-                        .map(|s| s != Sign::Negative)
-                        .map_err(AttemptEnd::from),
-                );
+                readings.take(rests.forward(height, band));
             }
         }
     }
@@ -375,6 +424,22 @@ mod tests {
         let (o, n) = (frame.origin(), frame.axis());
         assert_eq!([o.x, o.y, o.z], [1.0, 0.0, 0.5]);
         assert_eq!([n.x, n.y, n.z], [0.0, -1.0, 0.0]);
+    }
+
+    /// A wall whose area is past the format is neither kind: no reading of
+    /// it was taken.
+    #[test]
+    fn a_wall_past_the_format_is_left_open() {
+        let far = 1e200;
+        let (a, b) = ([0.0, 0.0, 0.0], [far, 0.0, 0.0]);
+        let (c, d) = ([0.0, 0.0, far], [far, 0.0, far]);
+        let line = |p: P, q: P| Line {
+            ends: [p, q].map(|p| Point3::new(p[0], p[1], p[2])),
+            along: Some((Vec3::new(1.0, 0.0, 0.0), far)),
+        };
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read = plane_or_net(&[line(a, b), line(c, d)], &net(&[[a, b], [c, d]]), band);
+        assert!(read.is_err(), "{read:?}");
     }
 
     /// A slab from a line to a corner, on either section, is the plane of

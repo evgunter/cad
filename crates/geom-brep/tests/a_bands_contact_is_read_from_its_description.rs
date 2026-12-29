@@ -27,9 +27,9 @@ use geom::{
 use geom_brep::keys::SurfaceKey;
 use geom_brep::{
     BandRow, Bend, BlendFoot, CertifyError, Convexity, CurveSelector, DescribedContact, EdgeCurve,
-    EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, FaceSense, MixedStations, NurbsLane,
-    PcurveCache, RowRefusal, SideFace, SideImage, Structural, SurfacePair, WedgeEnd, WedgeRung,
-    WedgeVerdict, WedgeWalk, edge_wedge_over,
+    EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, FaceSense, NurbsLane, PcurveCache,
+    RowRefusal, SideFace, SideImage, Structural, SurfacePair, WedgeEnd, WedgeRung, WedgeVerdict,
+    WedgeWalk, edge_wedge_over,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
@@ -267,6 +267,17 @@ impl Beside {
     fn certify_on(
         &self,
         carrier: &Curve3<f64>,
+        span: (f64, f64),
+        reach: geom_brep::ReachBounds<'_, f64>,
+    ) -> Result<EdgeCurve<f64>, CertifyError> {
+        self.certify_row(self.row(), carrier, span, reach)
+    }
+
+    /// `row` certified over `carrier`.
+    fn certify_row(
+        &self,
+        row: BandRow,
+        carrier: &Curve3<f64>,
         (t0, t1): (f64, f64),
         reach: geom_brep::ReachBounds<'_, f64>,
     ) -> Result<EdgeCurve<f64>, CertifyError> {
@@ -274,7 +285,7 @@ impl Beside {
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Intersection {
                     pair: self.pair(),
-                    selector: CurveSelector::Structural(Structural::BandRow(self.row())),
+                    selector: CurveSelector::Structural(Structural::BandRow(row)),
                 },
                 carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: t0,
@@ -442,11 +453,41 @@ fn a_touch_whose_bend_reads_no_number_refuses() {
     }
 }
 
-/// **A chamfer's edge is a crease of its stations' turn**, and one whose
-/// faces the stations read tangent is refuted, never crossed on the
-/// description's word.
+/// **A trim of each direction certifies as the row it states, and as the
+/// other direction's does not**: a band's two trims run opposite ways
+/// along it, each with its support's loop.
 #[test]
-fn a_chamfers_edge_is_a_crease_unless_its_stations_refute_it() {
+fn a_trim_of_each_direction_certifies_as_its_own_row() {
+    for (foot, support) in FEET {
+        let edge = Beside::of(fillet(), foot, support());
+        let forward = row_of(foot);
+        let back = forward.reversed();
+        for (carrier, span, backward) in
+            [(&forward, (0.5, RUN), false), (&back, (-RUN, -0.5), true)]
+        {
+            for stated in [false, true] {
+                let row = if stated {
+                    edge.row().run_back()
+                } else {
+                    edge.row()
+                };
+                let made = edge.certify_row(row, carrier, span, reach());
+                assert_eq!(
+                    made.is_ok(),
+                    stated == backward,
+                    "{foot:?}, run back {backward}, stated so {stated}: {made:?}"
+                );
+            }
+        }
+        assert_eq!(edge.row().run_back().run_back(), edge.row());
+    }
+}
+
+/// **A chamfer's edge is a crease of its stations' turn**, and one whose
+/// faces the stations read tangent is undecided: neither a touch, nor
+/// crossed on the description's word.
+#[test]
+fn a_chamfers_edge_is_a_crease_unless_its_stations_read_a_touch() {
     let edge = Beside::of(chamfer(), BlendFoot::First, floor());
     let carrier = row_of(edge.foot);
     let face = |k, sense| SideFace {
@@ -492,10 +533,7 @@ fn a_chamfers_edge_is_a_crease_unless_its_stations_refute_it() {
     );
     let refuted = Beside::of(touching, BlendFoot::First, floor()).whole();
     assert!(
-        matches!(
-            refuted,
-            WedgeVerdict::Mixed(MixedStations::Contrary { crossing: true })
-        ),
+        matches!(&refuted, WedgeVerdict::InBand(e) if e.rung() == WedgeRung::Wedge),
         "{refuted:?}"
     );
 }
@@ -532,7 +570,7 @@ fn a_replaced_support_is_measured() {
 }
 
 /// **A support that no band is certified against is refused by name**, a
-/// cone and a spline: the description still names it, a spline by its net
+/// spheroid and a spline: the description still names it, a spline by its net
 /// wherever the net is held, and its edge has no certificate.
 #[test]
 fn a_support_no_band_is_certified_against_is_refused_by_name() {
@@ -567,15 +605,23 @@ fn a_support_no_band_is_certified_against_is_refused_by_name() {
     assert!(answers(spline(0.0), spline(0.0)));
     assert!(!answers(spline(0.0), spline(0.01 * eps())));
     assert!(!answers(spline(0.0), floor()), "a plane is no net");
-    let cone = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(
+    let egg = Surface::Spheroid {
+        frame: geom::Frame::new(
             Point3::new(1.0, 0.0, -1.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        geom::ConeSlope::fixture_half_angle(0.5),
-    ));
-    for support in [spline(0.0), cone] {
+        radii: geom::SpheroidRadii::fixture(2.0, 1.0, geom_core::Tol::witness()),
+    };
+    let lemon = Surface::Spindle {
+        frame: geom::Frame::new(
+            Point3::new(1.0, 0.0, -1.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        sheet: geom::SpindleSheet::fixture(-0.5, 1.5, geom_core::Tol::witness()),
+    };
+    for support in [spline(0.0), egg, lemon] {
         let edge = Beside::of(band(support.clone()), BlendFoot::First, support.clone());
         assert!(edge.described().is_some());
         let refused = edge.certify(0.0, (0.0, RUN));

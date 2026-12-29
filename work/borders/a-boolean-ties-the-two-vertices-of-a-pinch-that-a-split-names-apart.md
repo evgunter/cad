@@ -30,6 +30,20 @@ A split reads the crossed edge at each vertex, against that vertex's own part of
 the material. A boolean reads the edge whole, against the *other operand's* body,
 which has one answer for the point (`names/README.md`, Vertices).
 
+## A corner of the tool on the target's wall
+
+A cut can hold a corner of its tool as two vertices that no edge joins. Both
+are that corner (`names/README.md`, Vertices), and where one wall divides them
+nothing tells them apart. A block 1..2 × 0..2 × 0..3 less the union of
+two prisms, a post with the outline (1,2) (2,1) (3,2) (2,3) from z 2 to 4 and
+a slab with the outline (0,1) (1,0) (2,1) (1,2) from z 0 to 3: at (2, 1, 2)
+the result has one vertex under the post's foot and one on the slanted side that
+post and slab share. A face of the corner reaches each, and both are the
+post's corner divided by the block's wall x = 2, one tied name. Until
+PR 11356 the second was named as a point of the seam of the wall and the
+slanted side, so the two had a name each. In 1,500 random cuts by two or
+three such parts, 5 have it (found by the lane of PR 11316).
+
 ## The question, for Ev
 
 Whether a boolean parts the two as well. It changes what `Crossing` says, so it is

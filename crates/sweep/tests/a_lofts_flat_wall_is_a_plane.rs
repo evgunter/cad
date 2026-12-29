@@ -922,6 +922,7 @@ fn a_wall_nearly_flush_with_a_cap_glues_or_refuses() {
                     ),
                     "{what}: {refused:?}"
                 );
+                eprintln!("PROBE {what}: {refused:?}");
             }
         }
     }

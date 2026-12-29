@@ -157,8 +157,6 @@ use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::merge_faces::DescribeRefusal;
 use crate::readback::edge_sides_of;
-// engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-// engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
 use crate::{BooleanError, BooleanErrorKind};
 
 geom_core::decisions! {
@@ -1604,15 +1602,11 @@ pub enum JoinRefusal {
     /// stored contradiction and ends in the door's defect ending.
     Kernel {
         /// The boolean refusal's kind.
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
         kind: BooleanErrorKind,
     },
 }
 
 /// A refusal kind as its variant's name.
-// engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-// engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
 fn error_kind_word(kind: BooleanErrorKind) -> String {
     format!("{kind:?}")
 }
@@ -1621,15 +1615,9 @@ impl JoinRefusal {
     /// The join door's refusal, typed for a door that is not the
     /// boolean.
     #[must_use]
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     pub fn of(refusal: &BooleanError) -> Self {
         match refusal {
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             BooleanError::JoinUndecided(e) => Self::Undecided(e.clone()),
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             BooleanError::JoinCarrierUnsupported {
                 carrier, closed, ..
             } => Self::CarrierUnsupported {
@@ -1738,8 +1726,6 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         &mut self,
         band: Band,
         tol: Tol,
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     ) -> Result<Vec<EdgeJoin>, BooleanError> {
         // Nothing to join: no clone. Every reading in the band refuses
         // here, before any kill.
@@ -1767,8 +1753,6 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         band: Band,
         tol: Tol,
         within: &dyn Fn(VertexKey) -> bool,
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     ) -> Result<Vec<EdgeJoin>, BooleanError> {
         let mut body = self.begin_surgery();
         let (joined, dead, _) = join_all(&mut body, band, tol, within, &BTreeSet::new())?;
@@ -3373,7 +3357,6 @@ mod kernel_text {
     #[test]
     fn a_refused_join_ends_by_its_door() {
         let refusal = JoinRefusal::Kernel {
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             kind: crate::BooleanErrorKind::Euler,
         };
         let lead = "the join of two edges meeting at a vertex on one curve refused (Euler). ";
@@ -3426,7 +3409,6 @@ mod class_zero_rows {
 
     use geom_core::{Band, Decide, Point3, Tol, Vec3};
 
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     use super::{BooleanError, JoinFault, JoinReading, join_all};
     use crate::body::Body;
     use crate::construction::{FaceSurface, MefSite, MevSite};
@@ -3971,9 +3953,7 @@ mod class_zero_rows {
         let Err(refusal) = join_all(&mut body, band, tol, &|_| true, &BTreeSet::new()) else {
             panic!("{scalar}: a ruling turned in band refuses the join");
         };
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
         let refusal = BooleanError::from(refusal);
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
         let BooleanError::JoinUndecided(undecided) = &refusal else {
             panic!("{scalar}: the join's own refusal, got {refusal:?}");
         };
@@ -4664,8 +4644,7 @@ mod pair_carrier {
 /// **A join undecided at rest stands as its words read, on every
 /// reading** (`ValidationError::JoinUndecidedAtRest`): the agreement
 /// row's rule (`finish::standing_tests::ending_disagrees`) over each arm
-/// of [`JoinReading`], built here because the samples beside the row may
-/// not spell the engine's names (`scripts/gates/engine-leaves.sh`). Red
+/// of [`JoinReading`]. Red
 /// where an arm's standing parts from its ending: a margin in band, an
 /// unwalked carrier, a face not read, a chart class undecided or a
 /// chart image refused.
@@ -5256,7 +5235,6 @@ mod spline_face {
         let before = format!("{body:?}");
         let got = body.join_edges(band, tol);
         assert!(
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             matches!(got, Err(crate::BooleanError::JoinUndecided(_))),
             "{got:?}"
         );

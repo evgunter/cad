@@ -36,7 +36,7 @@
 
 use super::PlacePart;
 use editor_core::{
-    Axis3, DocEdit, Formula, LoftSection, LoopProgram, Node, ProfileProgram, RecipeNodeId, SlotId,
+    Axis3, DocEdit, Formula, LoftSection, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId,
     StationMove,
 };
 use sweep::test_support::{PRISM_SQUARE, PRISM_TRAPEZOID};
@@ -55,9 +55,19 @@ fn section(r: &mut Recorder, pts: [(f64, f64); 4]) -> RecipeNodeId {
 
 /// The loft-prism corpus document.
 pub fn document() -> CorpusDoc {
+    through(PRISM_TRAPEZOID)
+}
+
+/// The prism through a middle section with no side in a side of the
+/// squares' planes, so that every wall is curved, by centimetres.
+pub fn curved_all_round() -> ProfileDoc {
+    through([(-1.3, -1.2), (1.4, -1.1), (0.8, 0.9), (-0.7, 1.2)]).doc
+}
+
+fn through(middle: [(f64, f64); 4]) -> CorpusDoc {
     let mut r = Recorder::new();
     let bottom = section(&mut r, PRISM_SQUARE);
-    let middle = section(&mut r, PRISM_TRAPEZOID);
+    let middle = section(&mut r, middle);
     let top = section(&mut r, PRISM_SQUARE);
     // The three sections stand at three DIFFERENT heights up the
     // first's own z — a shared plane is exactly what a loft's sections

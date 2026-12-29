@@ -1517,7 +1517,9 @@ impl AskedFirst {
 /// construction never classifies its own joins by measurement, and SELECT's
 /// unit 2 replaces this with structural selectors
 /// (`work/select/onpair-has-no-incidence-lane-on-a-spline-adjacent-pair.md`).
-/// New code does not copy it.
+/// New code does not copy it: a door whose walls can come out either way
+/// calls this one, as the loft's does where two plane walls meet, so that
+/// the unit has one reading to replace.
 ///
 /// # Panics
 ///

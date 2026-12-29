@@ -483,6 +483,25 @@ fn an_edge_parted_at_a_vertex() {
 /// one.** So the turn refuses with those kinds ahead of it as without them,
 /// counting the other, and answers for the rims alone.
 #[test]
+fn zz_probe() {
+    let ring = |n: u32, r: f64, by: f64, sq: f64| {
+        let at = |k: u32| by + std::f64::consts::TAU * f64::from(k) / f64::from(n);
+        let corners: Vec<_> = (0..n).map(|k| (r * at(k).cos(), sq * r * at(k).sin())).collect();
+        LoopProgram::polygon(corners).unwrap()
+    };
+    for (by, sq) in [(0.0, 1.0), (0.1, 1.0), (0.26, 1.0), (0.39, 1.0), (0.0, 0.7), (0.0, 0.5), (0.1, 0.6), (0.3, 0.6)] {
+        let (d, loft) = stack(doc(), vec![ring(6, 1.0, 0.0, 1.0), ring(8, 0.8, by, sq)], LoftMatch::Wrap);
+        let ev = eval(&d);
+        let Ok(_) = ev.usable(loft) else { eprintln!("PROBE {by} {sq} refuses {:?}", ev.node_error(loft).map(|e| e.to_string())); continue };
+        let body = held(&ev, loft);
+        let kinds: Vec<_> = body.faces().map(|(f, _)| matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }))).collect();
+        let turns: Vec<_> = body.edges().map(|(e, _)| format!("{:?}", topo::query::edge_turn(&*body, e))).collect();
+        let n = |w: &str| turns.iter().filter(|t| t.contains(w)).count();
+        eprintln!("PROBE {by} {sq}: planes {} of {} edges {} convex {} concave {} unclassed {}", kinds.iter().filter(|k| **k).count(), kinds.len(), turns.len(), n("Convex"), n("Concave"), n("Unclassed"));
+    }
+}
+
+#[test]
 fn a_wrapped_lofts_unread_seams_are_like_its_read_ones() {
     let ring = |n: u32, r: f64| {
         let at = |k: u32| std::f64::consts::TAU * f64::from(k) / f64::from(n);

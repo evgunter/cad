@@ -800,7 +800,12 @@ fn holds(name: &str, mode: Move, floor: usize, owes: Owes<'_>) {
         .into_iter()
         .find(|cd| cd.name == name)
         .unwrap_or_else(|| panic!("{name} is not a corpus document"));
-    let found = compare(name, &cd.doc);
+    holds_of(name, &cd.doc, mode, floor, owes);
+}
+
+/// [`holds`], of `doc`.
+fn holds_of(name: &str, doc: &ProfileDoc, mode: Move, floor: usize, owes: Owes<'_>) {
+    let found = compare(name, doc);
     assert_eq!(
         found.drifted, 0,
         "{name}: a decision's DAG re-valued at p0 is not the p0 build's own bits — revalue no \
@@ -1306,6 +1311,17 @@ fn revalue_loft_prism() {
         },
     );
     the_loft_prism_reads_a_shared_run_in_step();
+}
+
+#[test]
+fn zz_probe_prisms() {
+    let flat = corpus::loft_prism::document().doc;
+    let bent = corpus::loft_prism::curved_all_round();
+    for (name, doc) in [("flat", &flat), ("bent", &bent)] {
+        for (mode, until) in [(Move::Apart, Until::End), (Move::InStep, Until::End), (Move::Apart, Until::Parting)] {
+            eprintln!("PROBE {name} {mode:?} {until:?}: {:?}", compare_moved(doc, mode, until));
+        }
+    }
 }
 
 /// How two straight edges meet, as a question is named.

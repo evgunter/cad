@@ -923,6 +923,10 @@ pub enum Refusal {
         /// The copy's placement.
         copy: SpokenNode,
     },
+    /// **Add to the product** was asked of a family of which features have the
+    /// members that the product shows nothing of
+    /// ([`crate::group::used_outside_the_product`]).
+    UsedUp(Box<crate::group::UsedOutside>),
     /// **Take out of the product** was asked of a body the product does
     /// not hold ([`super::SessionOp::TakeFromProduct`]).
     NotInTheProduct {
@@ -1105,6 +1109,7 @@ impl Refusal {
             Self::PlacementFails { fault } => Self::PlacementFails { fault },
             Self::Stopped(stopped) => Self::Stopped(stopped),
             Self::InTheProduct { copy } => Self::InTheProduct { copy: again(copy) },
+            Self::UsedUp(used) => Self::UsedUp(used),
             Self::NotInTheProduct { node } => Self::NotInTheProduct { node: again(node) },
             Self::PieceRead { node, pick } => Self::PieceRead {
                 node: again(node),
@@ -1264,6 +1269,7 @@ impl Refusal {
             | Self::Stopped(_)
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
+            | Self::UsedUp(_)
             | Self::NotInTheProduct { .. }
             | Self::PieceRead { .. }
             | Self::GroupApart { .. }
@@ -1336,6 +1342,7 @@ impl Refusal {
             | Self::Stopped(_)
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
+            | Self::UsedUp(_)
             | Self::NotInTheProduct { .. }
             | Self::PieceRead { .. }
             | Self::GroupApart { .. }
@@ -2175,6 +2182,76 @@ impl Refusal {
                  leave it naming a piece its copy no longer holds"
             ),
             Self::InTheProduct { copy } => say!(out, node(copy), " is in the product already"),
+            Self::UsedUp(used) => {
+                let listed = |mut said: Vec<Sentence>| match said.pop() {
+                    Some(last) if !said.is_empty() => {
+                        let rest = Sentence::joined(said, ", ");
+                        pncad::document::sentence!(rest, " and ", last)
+                    }
+                    last => Sentence::joined(last, ""),
+                };
+                let is = |said: &[Sentence]| if said.len() == 1 { "is" } else { "are" };
+                let members = |(var, keys): (VarId, &[Vec<u32>])| match keys {
+                    [] => vec![by.body(var, &[])],
+                    keys => keys.iter().map(|key| by.body(var, key)).collect(),
+                };
+                let made: Vec<Sentence> = (used.by.iter())
+                    .flat_map(|(var, keys)| members((*var, keys)))
+                    .collect();
+                let mut said = Vec::new();
+                if !made.is_empty() {
+                    let of = members((used.family, &used.members));
+                    let each = used.members.is_empty();
+                    let of = match (each, made.len()) {
+                        (true, 1) => {
+                            pncad::document::sentence!("each member of ", listed(of), " is")
+                        }
+                        (true, _) => {
+                            pncad::document::sentence!("the members of ", listed(of), " are")
+                        }
+                        (false, _) => {
+                            let is = is(&of);
+                            pncad::document::sentence!(listed(of), " ", is)
+                        }
+                    };
+                    // A body that has one that is there too would have it there
+                    // twice, so the members are to be added by themselves; and where
+                    // one of those would be there twice too, there is no advice.
+                    let add = match (used.doubles, made.len()) {
+                        _ if used.stands => "",
+                        (true, _) if used.members.len() == 1 => ": add that member by itself",
+                        (true, _) => ": add those members by themselves",
+                        (false, 1) => ": add that instead",
+                        (false, _) => ": add those instead",
+                    };
+                    said.push(pncad::document::sentence!(
+                        of,
+                        " used by ",
+                        listed(made),
+                        ", which the product does not have",
+                        add
+                    ));
+                }
+                for (tool_of, keys) in &used.cut {
+                    let cut = members((used.family, keys));
+                    let is = is(&cut);
+                    let add = if cut.len() == 1 {
+                        "that member by itself"
+                    } else {
+                        "those members by themselves"
+                    };
+                    said.push(pncad::document::sentence!(
+                        listed(cut),
+                        " ",
+                        is,
+                        " cut away in ",
+                        by.body(*tool_of, &[]),
+                        ": add ",
+                        add
+                    ));
+                }
+                say!(out, Sentence::joined(said, "; "))
+            }
             Self::NotInTheProduct { node: held } => {
                 say!(out, node(held), " is not in the product")
             }

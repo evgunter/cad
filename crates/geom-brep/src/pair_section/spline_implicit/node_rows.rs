@@ -1383,8 +1383,34 @@ fn a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored() {
 ///
 /// Red against the box an arc's end is read in at its node taken along the
 /// world's axes: every turned pair then names no ray.
+/// Pinned red at the default ε since ONEROUND's PR 11815 and at the least ε
+/// since its PR 11605: `work/oneround/a-node-pair-turned-refuses-at-the-default-eps-since-pr-11815-and-at-the-least-since-pr-11605.md`.
 #[test]
 fn a_node_pair_carries_however_it_is_turned() {
+    let eps = Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a node pair carries however it is turned",
+        &["the plane turned 0.7", "no rung proved one arc"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a node pair carries however it is turned",
+                &[
+                    "the sphere turned 0.3",
+                    "seed onto the surface pair",
+                    "outside the march domain",
+                ],
+                a_node_pair_carries_however_it_is_turned_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_node_pair_carries_however_it_is_turned`] runs, under its pin.
+fn a_node_pair_carries_however_it_is_turned_row() {
     if Tol::witness().eps() >= 1e-7 {
         // The arcs cross within the band
         // ([`a_nearly_osculating_node_is_carried_to_and_certified_at_rest`]).

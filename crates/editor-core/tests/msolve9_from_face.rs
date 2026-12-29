@@ -438,6 +438,10 @@ fn a2_a_nurbs_face_refuses_not_planar_where_its_reader_evaluates() {
         ),
         "{refusal:?}"
     );
+    // What is drawn under the mate's own line says why.
+    let fault = bundle_fault(&ev, mate.placement);
+    let why = fault.carried_chain().last().expect("a level").line();
+    assert!(why.to_string().contains("not a plane"), "{why}");
 }
 
 // ---- A tie, and an analysis lane ----

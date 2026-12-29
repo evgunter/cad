@@ -115,7 +115,7 @@ pub(super) struct SplineSettled<'r> {
 ///
 /// [`BooleanError::KnownRowUncertified`] where a picked row's image does
 /// not certify on its wall.
-pub(crate) fn shared<T: Decide + AtRestPolicy>(
+pub(in crate::boolean) fn shared<T: Decide + AtRestPolicy>(
     (a, f, sf): (&Body<T>, FaceKey, &Surface<T>),
     (b, g, sg): (&Body<T>, FaceKey, &Surface<T>),
     settled: SplineSettled<'_>,

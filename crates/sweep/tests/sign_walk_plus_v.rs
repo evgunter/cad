@@ -39,8 +39,10 @@ use topo::Body;
 
 /// A three-station arc loft at scale `s` — rational walls whose weights move
 /// both ways, so the arc's wall is a certified quadrature that takes rounds.
+/// Its flat walls are held in nets too: a quadrature that the body's sign
+/// needs less of than its number does.
 fn arc_loft(s: f64) -> Body<f64> {
-    loft_body::<f64>(
+    sweep::test_support::loft_body_on_nets::<f64>(
         &moving_arc_sections(s),
         &stacked(&[0.0, 1.0, 2.0], s),
         &sweep::LoftMatch::InOrder,

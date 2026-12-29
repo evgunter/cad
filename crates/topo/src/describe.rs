@@ -186,7 +186,9 @@ enum Unstated<'a> {
 /// the act that refuses.
 ///
 /// `false` where the gate's refusal is of the edge and not of how the pair
-/// is stated. A crossing that is not shown (the faces turn through flat
+/// is stated or bounded, and for an edge that rests on no chart: one stated
+/// on its pair has nothing here to keep
+/// (`work/sectarms/an-edge-on-its-pair-beside-a-net-is-not-restated-on-a-chart.md`). A crossing that is not shown (the faces turn through flat
 /// along the edge) is refused before the spline is read, so there the edge
 /// has to rest on the spline's own chart.
 fn keeps_its_chart<T: Decide + crate::props::AtRestPolicy>(
@@ -220,7 +222,9 @@ fn keeps_its_chart<T: Decide + crate::props::AtRestPolicy>(
     let kept = match unstated {
         Unstated::NoLane | Unstated::Smooth => true,
         Unstated::Refused(DescriptionUncertified { error, .. }) => {
-            error.partner_has_width() || (error.is_of_the_crossing() && is_spline(home))
+            error.partner_has_width()
+                || error.is_of_the_bound()
+                || (error.is_of_the_crossing() && is_spline(home))
         }
         Unstated::Refused(_) => false,
     };
@@ -369,7 +373,12 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         {
             continue;
         }
-        let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
+        let draft = crate::pcurves::intersection_draft(
+            body,
+            [sides.plus.half_edge, sides.minus.half_edge],
+            existing.as_ref(),
+            (p0, p1),
+        );
         let (carrier, interval) = draft.span();
         let reach_read =
             pass.points()
