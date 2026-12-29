@@ -73,6 +73,8 @@ mod a_files_solids_are_the_operands_of_an_assemble;
 mod a_folded_printed_edge_reads_back;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
+#[path = "a_joint_a_hair_off_tangent_round_trips.rs"]
+mod a_joint_a_hair_off_tangent_round_trips;
 #[path = "a_leaning_round_body_crosses_the_wire.rs"]
 mod a_leaning_round_body_crosses_the_wire;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
@@ -81,6 +83,8 @@ mod a_line_beside_a_straight_spline_joins;
 mod a_line_two_planes_meet_in_is_stored_in_the_box;
 #[path = "a_lofts_cap_rim_is_its_walls_row.rs"]
 mod a_lofts_cap_rim_is_its_walls_row;
+#[path = "a_moved_spline_edge_that_crosses_itself_refuses.rs"]
+mod a_moved_spline_edge_that_crosses_itself_refuses;
 #[path = "a_pipe_is_cut_across_its_joint.rs"]
 mod a_pipe_is_cut_across_its_joint;
 #[path = "a_printed_curve_that_bulges_between_samples_is_measured.rs"]
@@ -103,6 +107,8 @@ mod a_rim_on_uneven_weights_that_dips_is_never_sound;
 mod a_rim_that_comes_back_to_the_plate_is_never_sound;
 #[path = "a_ringed_curved_face_reads_back.rs"]
 mod a_ringed_curved_face_reads_back;
+#[path = "a_rod_joint_read_back_moves_its_flat.rs"]
+mod a_rod_joint_read_back_moves_its_flat;
 #[path = "a_round_section_is_read_by_how_the_file_writes_it.rs"]
 mod a_round_section_is_read_by_how_the_file_writes_it;
 #[path = "a_rounded_rim_is_told_how_far_it_is_off.rs"]

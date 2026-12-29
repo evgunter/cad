@@ -950,7 +950,9 @@ pub fn ball_poled_z_at<T: Decide + topo::AtRestPolicy>(r: T, c: Vec3<T>, tol: To
     topo::transform_rigid(&poled, &geom_core::RigidMotion::translation(c).unwrap()).unwrap()
 }
 
-/// A radius-`r` ball centred at `c` with its POLAR AXIS along `pole`.
+/// A radius-`r` ball centred at `c` with its POLAR AXIS along `pole`, of
+/// any length, however little it is off `±y`: the turn is read off the
+/// cross product, which holds a small angle that a cosine rounds away.
 ///
 /// The axis matters: `revolve` puts the ball's poles on the sketch
 /// axis, and a plane×sphere section is polar for the ball's chart only
@@ -964,7 +966,8 @@ pub fn ball_poled(r: f64, c: Vec3<f64>, pole: Vec3<f64>, tol: Tol) -> Body<f64> 
     let ball = ball_about_origin(r, tol);
     let y = Vec3::new(0.0, 1.0, 0.0);
     let axis = y.cross(pole);
-    let placed = if axis.norm() < 1e-12 {
+    let turn = geom_core::Real::atan2(axis.norm(), y.dot(pole));
+    let placed = if axis.norm() == 0.0 {
         if y.dot(pole) > 0.0 {
             ball
         } else {
@@ -985,11 +988,7 @@ pub fn ball_poled(r: f64, c: Vec3<f64>, pole: Vec3<f64>, tol: Tol) -> Body<f64> 
         topo::transform_rigid(
             &ball,
             &geom_core::test_support::rigid(
-                &Affine3::rotation_about_axis(
-                    Point3::new(0.0, 0.0, 0.0),
-                    axis.normalize(),
-                    geom_core::Real::acos(y.dot(pole).clamp(-1.0, 1.0)),
-                ),
+                &Affine3::rotation_about_axis(Point3::new(0.0, 0.0, 0.0), axis.normalize(), turn),
                 tol,
             ),
         )
@@ -1747,7 +1746,7 @@ pub fn assert_naming_totality<T: topo::AtRestPolicy>(
         .rim_feet
         .iter()
         .map(|(v, _)| *v)
-        .chain(rec.meridian_splits.iter().map(|(v, _, _)| *v))
+        .chain(rec.meridian_splits.iter().map(|(v, _, _, _)| *v))
         .chain(rec.feet.iter().map(|(v, _, _)| *v))
         .chain(rec.turn_feet.iter().map(|(v, _)| *v))
         .chain(rec.host_feet.iter().map(|(v, _, _)| *v))
@@ -1956,6 +1955,9 @@ pub use rims::{
 /// rows check their volumes against, from the `sweep` and `mesh` suites.
 pub mod lens;
 
+/// A joint of two rods cut flat, the moves of its flat and its volume, for
+/// the offset's rows here and on a body read back from STEP.
+pub mod rod_joint;
 /// The upright twin of a leaned extrusion and of the planes that cut it:
 /// the oracle of a cut's volume, for the suites that cut a leaned body.
 pub mod shear;

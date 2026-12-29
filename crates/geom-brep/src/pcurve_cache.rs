@@ -175,6 +175,7 @@
 
 pub use closed_bound::ClosedBoundRead;
 pub use projected::ProjectedRead;
+pub(crate) use projected::image_distance as projected_image_distance;
 pub use spline_incidence::SplineChartRead;
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -1180,6 +1181,15 @@ impl<T: Real> FocalImage<T> {
 
     fn second(&self, t: T) -> T {
         self.second.at(t)
+    }
+
+    /// **The section's eccentricity `e` and the ratio `√(1 − e²)` of its short
+    /// semi-axis to its long one**, read off `β` with no cancellation however
+    /// near `|β|` is to one ([`kepler`]).
+    #[must_use]
+    pub fn eccentricity_and_axes(&self) -> (T, T) {
+        let (eccentricity, ratio, _) = kepler(self.beta);
+        (eccentricity, ratio)
     }
 }
 
@@ -4448,7 +4458,7 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
         v_off: cross(image.v_off),
         v_sign: cross(image.v_sign),
         pole: None,
-        apex: projected::ApexEnds::of(&lifted_net, image.apex.stated),
+        ends: projected::NetEnds::of(&lifted_net, image.ends.stated),
     };
     let (lower, uncertified) = (certified_lower, uncertified_over);
     let knots = image.breaks.knots();
@@ -13570,8 +13580,9 @@ pub fn chart_pcurve_over<T: Decide>(
 /// walk decides those ends' joints): a conic's projected image on a sphere
 /// reads its azimuth at a pole end off the reduced radial
 /// ([`projected::PoleEnd`], [`PoleEnd::stated`]), and a spline carrier's
-/// on a cone at each end on the apex off its end span's reduced radial
-/// (`projected`'s module docs, "An end on the apex"). Every other image
+/// on a cone or a sphere at each end on the apex or the pole off its end
+/// span's reduced radial (`projected`'s module docs, "An end on the
+/// apex"). Every other image
 /// is [`chart_pcurve_over`]'s.
 ///
 /// # Errors
@@ -17760,7 +17771,7 @@ pub(crate) mod spline_incidence;
 mod stated;
 mod trig;
 mod trim_error;
-pub use held_row::{HeldRow, span_piece};
+pub use held_row::HeldRow;
 pub use projected::{
     FramedCarrier, PoleEnd, ProjectedChart, ProjectedImage, SectorChannel, SingularEnds,
     reads_singular_ends,
@@ -17863,6 +17874,9 @@ pub(crate) mod mutants;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod placement_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod pole_end_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod radial_pair_rows;

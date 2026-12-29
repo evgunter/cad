@@ -410,20 +410,20 @@ impl LineSides {
 /// emits each coincidence as a [`crate::Coincidence`]
 /// ([`super::ops::carry`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct PendingRow {
+pub(in crate::boolean) struct PendingRow {
     /// The two cells, each in its operand clone's keys: a vertex the
     /// reduction minted is still a vertex here, and the carry reads it
     /// back to the input cell it was minted in ([`super::Mints`]). A
     /// ring tie's pierced face, which its row also names, is kept beside
     /// the row (`ops::Ledger`).
-    pub(crate) cells: [(Operand, super::Cell); 2],
+    pub(in crate::boolean) cells: [(Operand, super::Cell); 2],
     /// What was decided between them.
-    pub(crate) relation: crate::Relation,
+    pub(in crate::boolean) relation: crate::Relation,
     /// The margin decided Zero, or `None` for a landing no margin put
     /// on the other cell, which backs no touch: a transverse pierce
     /// strictly inside a face. A corner that the glue's record puts on the
     /// other cell quotes its own offset there ([`OnFace::Glue`]).
-    pub(crate) margin: Option<MarginDiag>,
+    pub(in crate::boolean) margin: Option<MarginDiag>,
     /// What put the first cell's vertex, minted by a split, strictly
     /// inside the second cell, a face; `None` for every other row.
     pub(in crate::boolean) minted: Option<MintedBy>,
@@ -447,7 +447,7 @@ pub(in crate::boolean) enum MintedBy {
 
 impl PendingRow {
     /// The first cell on the second, decided by `margin`.
-    pub(crate) fn on(
+    pub(in crate::boolean) fn on(
         first: (Operand, super::Cell),
         second: (Operand, super::Cell),
         margin: Option<MarginDiag>,
@@ -463,7 +463,7 @@ impl PendingRow {
 
     /// Face `a` of A tangent to face `b` of B, decided by `margin`
     /// (the glue door's tangency, [`super::tangent_row`]'s decision).
-    pub(crate) fn tangent(a: FaceKey, b: FaceKey, margin: MarginDiag) -> Self {
+    pub(in crate::boolean) fn tangent(a: FaceKey, b: FaceKey, margin: MarginDiag) -> Self {
         Self {
             cells: [
                 (Operand::A, super::Cell::Face(a)),

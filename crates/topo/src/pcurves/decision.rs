@@ -375,7 +375,8 @@ impl<'a, T: Decide> JointSides<'a, T> {
 /// **One reading, at rest and mid-door.** Tier 3 audits a stored element
 /// with the reach of the finished body's edge, over both its faces. A
 /// door decides before its faces are as it leaves them, so it reads the
-/// same measure over points that are among the finished faces':
+/// same measure over points that are among the finished faces', save where a
+/// later chord divides the face:
 /// - the mint's walk, the decided lift, a kill's turn and tier 3 read
 ///   the edge the body holds ([`stored_reach`]);
 /// - a split reads each child over its own span and its edge's faces,
@@ -389,7 +390,11 @@ impl<'a, T: Decide> JointSides<'a, T> {
 ///
 /// So a door's bound from below is the finished edge's or shorter, and a
 /// turn a door decides on it is one tier 3 decides the same way: a
-/// longer lever only moves a margin farther from its mark. The bound
+/// longer lever only moves a margin farther from its mark. Where a later
+/// chord parts some of those points from the edge, or a hole is homed to the
+/// other piece, the bound may have been longer than the finished edge's: tier 3
+/// reads the turn again on the finished body, and refuses one that its own
+/// lever does not decide. The bound
 /// from above is the faces' covers' ([`crate::wedge_reach::WedgeReach`]);
 /// the face a site mint walks is not in the body as the door leaves it,
 /// so its cover is read off what the door holds of it, its surface and
@@ -1279,7 +1284,7 @@ fn side_walked<T: Decide>(
 /// **Which ends of `half_edge`'s edge lie on `surface`'s singular set**,
 /// for the image of `carrier` that reads them
 /// ([`geom_brep::reads_singular_ends`]: a conic's on a sphere, a
-/// spline's on a cone): each end's vertex decided on a pole or the apex
+/// spline's on a sphere or a cone): each end's vertex decided on a pole or the apex
 /// by [`singular_at`]'s reading,
 /// [`geom_brep::chart_singularity::vertex_at_singular_point`], the one the
 /// loop walk decides a joint there by. Every other pair decides nothing
@@ -1320,7 +1325,7 @@ pub(super) fn singular_ends_at<T: Decide>(
 /// Whether `point` is decided on one of `carrier`'s chart's singular
 /// points (a sphere's poles, a cone's apex), where `carrier`'s image on
 /// `surface` reads a stated end ([`geom_brep::reads_singular_ends`]: a
-/// conic's on a sphere, a spline's on a cone); `false`,
+/// conic's on a sphere, a spline's on a sphere or a cone); `false`,
 /// deciding nothing, for every other pair. The point is an end's vertex,
 /// or for an edge an Euler operator has yet to mint, or a split's new
 /// vertex, the carrier's point there: the point the site walk decides

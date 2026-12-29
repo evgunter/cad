@@ -836,7 +836,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 }
             }
             arms.extend(corner_arms(body, *vertex)?);
-            touching.extend(tangent_pairs(body, *vertex));
+            touching.extend(tangent_pairs(body, *vertex, band));
             here.get_or_insert(*at_here);
         }
         let here = here.unwrap_or_else(|| {
@@ -908,7 +908,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 what: "it has no curve to move",
             });
         };
-        let old_carrier = curve.carrier_as_read();
+        let old_carrier = curve.stored_carrier();
         let (t0_old, t1_old) = curve.params();
         let description = curve.description().clone();
         let authority = curve.authority();
@@ -923,7 +923,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         } else {
             geom_brep::StatedCurve::new(mint_carrier(
                 edge,
-                &old_carrier,
+                curve.carrier(),
                 (t0_old, t1_old),
                 (p_start, p_end),
                 (ca, cb),
@@ -1830,16 +1830,23 @@ fn corner_arms<T: Decide>(
     Ok(out)
 }
 
-/// The surface pairs an edge ending at `vertex` states as tangent along
-/// it ([`EdgeDescription::TangentIntersection`]).
-fn tangent_pairs<T: Decide>(body: &Body<T>, vertex: VertexKey) -> Vec<SurfacePair> {
+/// The surface pairs tangent along an edge ending at `vertex`
+/// ([`crate::edge_wedge::states_or_reads_tangent`]).
+fn tangent_pairs<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    band: Band,
+) -> Vec<SurfacePair> {
     body.vertex_orbit_linked(vertex)
         .into_iter()
         .filter_map(|he| {
             let key = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-            let edge = body.linked_edge(key, EntityId::HalfEdge(he), "edge");
-            match edge.certified()?.description() {
-                EdgeDescription::TangentIntersection { pair, .. } => Some(*pair),
+            if !crate::edge_wedge::states_or_reads_tangent(body, key, band) {
+                return None;
+            }
+            match body.edge(key)?.certified()?.description() {
+                EdgeDescription::TangentIntersection { pair, .. }
+                | EdgeDescription::Intersection { pair, .. } => Some(*pair),
                 _ => None,
             }
         })

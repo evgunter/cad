@@ -66,7 +66,10 @@
 //! refuses by the root's own verdict
 //! ([`ReplaceFaceError::CornerSection`]). Along a spline carrier, an
 //! end within ε of the surface is the root
-//! ([`ReplaceFaceError::ReanchorPastCarrierEnd`] past ε).
+//! ([`ReplaceFaceError::ReanchorPastCarrierEnd`] past ε). An edge on a
+//! closed spline is stated on the whole loop, before the move and after
+//! it, so its corner goes on along the loop past the edge's old end, and
+//! has no end to run off.
 //!
 //! **Along a held spline edge the corner travels.** It goes the way the
 //! height over the old plane changes toward the moved one, to the first
@@ -554,6 +557,35 @@ pub enum ReplaceFaceError<T: Real> {
         /// Why the reading did not finish.
         why: geom_brep::curve_pair::MeetUnread,
     },
+    /// **A moved edge runs into itself** ([`moved_edges_apart`]): the wall
+    /// that it bounds turned about more tightly than the move leaves room
+    /// for, or stood as near itself across a neck, and the edge's own two
+    /// stretches there cross or touch on the flat face at its end.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    MovedEdgeMeetsItself {
+        /// The wall the edge bounds, across it from the flat face.
+        wall: FaceKey,
+        /// The flat face whose boundary meets itself.
+        face: FaceKey,
+        /// The edge.
+        edge: EdgeKey,
+    },
+    /// Whether a moved edge runs into itself was not decided
+    /// ([`moved_edges_apart`]).
+    ///
+    /// Standing ([`Self::refusal`]): its ending's: the margin that left it
+    /// open, or, where the reading did not finish, the smaller offset alone.
+    MovedEdgeItselfUnread {
+        /// The wall the edge bounds, across it from the flat face.
+        wall: FaceKey,
+        /// The flat face whose boundary it is part of.
+        face: FaceKey,
+        /// The edge.
+        edge: EdgeKey,
+        /// Why it was not decided.
+        why: crate::SelfMeetingUnread,
+    },
     /// **A moved edge's two corners pass each other along the curve it
     /// moves onto** ([`corners_in_order`], which every offset door asks):
     /// one reached or passed the other. Either the walls at the edge's two
@@ -790,9 +822,12 @@ pub enum ReplaceFaceError<T: Real> {
     /// [`geom_brep::CertifyError::IntervalNotForward`] on a span in band),
     /// and a spline carrier's clamp at its far end decides a move past it;
     /// either way it is the move's length, not a span the kernel minted
-    /// wrong. A periodic carrier's non-forward span may be a turn chosen
-    /// wrongly, so it stays the attach door's [`ReplaceFaceError::Op`],
-    /// which that door refuses typed.
+    /// wrong. On a closed spline each end is followed round the loop from
+    /// where it stood, so ends in the wrong order say the same, and are
+    /// refused here before the attach door. Another periodic carrier's
+    /// non-forward span may be a turn chosen wrongly, so it stays the
+    /// attach door's [`ReplaceFaceError::Op`], which that door refuses
+    /// typed.
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     ReanchorCollapse {
@@ -1101,6 +1136,9 @@ pub enum ReplaceFaceError<T: Real> {
     },
 }
 
+/// The lever of a wall that the offset carries into itself.
+const SMALLER_OFFSET: &str = "use a smaller offset";
+
 impl<T: Real> ReplaceFaceError<T> {
     /// **The cap this refusal reached**, or `None` where more work is
     /// not what it lacks: what a caller reads to allow more and ask
@@ -1149,6 +1187,11 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::Escalated { source } => Ok(geom_core::ladder::Refusal::Margin(*source)),
             Self::EdgeUncovered { source, .. } => source.refusal(),
             Self::MovedEdgesUnread { why, .. } => why.refusal(),
+            Self::MovedEdgeItselfUnread { why, .. } => {
+                // reads-at: at_rest — it is tier 3's reading of a body at rest, asked early
+                crate::validate::moved_onto_itself_end(why, SMALLER_OFFSET)
+                    .standing(geom_brep::recourse::Reading::AtRest)
+            }
             Self::ReanchorInconclusive { .. } => Ok(geom_core::ladder::Refusal::Unsettled),
             Self::ApproxLaneUnsupported { .. }
             | Self::BlendSupport { .. }
@@ -1156,6 +1199,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::NeighborPoseUnroutable { .. }
             | Self::MovedEdgeOffRegion { .. }
             | Self::MovedEdgesMeet { .. }
+            | Self::MovedEdgeMeetsItself { .. }
             | Self::MovedCornersPass { .. }
             | Self::FittedBoundaryUnsupported { .. }
             | Self::CarrierLaneUnsupported { .. }
@@ -1370,6 +1414,23 @@ impl<T: Real> ReplaceFaceError<T> {
                  or, where one of them is a round wall's seam, turn that wall so that the seam \
                  stands clear of the other",
             ),
+            Self::MovedEdgeMeetsItself { .. } => write!(
+                f,
+                "the move carries an edge of a wall into itself: the wall turns too tightly, or \
+                 passes too near itself, for an offset this large. Recourse: {SMALLER_OFFSET}",
+            ),
+            Self::MovedEdgeItselfUnread { why, .. } => write!(
+                f,
+                "whether the move carries an edge of a wall into itself{}{}",
+                crate::validate::self_meeting_words(why),
+                match at {
+                    Some(at) => format!(
+                        ". {}",
+                        crate::validate::moved_onto_itself_end(why, SMALLER_OFFSET).render(at)
+                    ),
+                    None => String::new(),
+                }
+            ),
             Self::MovedEdgesUnread { why, .. } => write!(
                 f,
                 "whether the move carries an edge of a face into another edge of that face \
@@ -1475,6 +1536,14 @@ impl<T: Real> ReplaceFaceError<T> {
                 "a corner of the face has no place on an edge beside it: {verdict}. Recourse: \
                  use a smaller offset, or turn a round wall so that its seam stands clear of \
                  the corner"
+            ),
+            Self::CornerSection {
+                verdict: verdict @ crate::offset_derive::CornerVerdict::ComesBack { .. },
+                ..
+            } => write!(
+                f,
+                "a corner of the face has no place on an edge beside it: {verdict}. Recourse: \
+                 use a smaller offset"
             ),
             Self::CornerSection {
                 verdict:
@@ -3333,7 +3402,7 @@ fn iso_row_span<T: Decide>(
 /// [`plan_between_moved`]. `corners`, where the edge's corners have
 /// landed already, are held in the region a derived section is read
 /// over.
-fn plan_edge<'s, T: geom_brep::ScalarLanes>(
+fn plan_edge<'s, T: crate::props::AtRestPolicy>(
     body: &'s Body<T>,
     edge: EdgeKey,
     (charts, slots): (&'s [MovedChart<'_, T>], &ChartSlots),
@@ -3375,7 +3444,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         (Some(a), Some(b)) if a.old_key != b.old_key => {
             // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
             return plan_between_moved(
-                (edge, start, end, sides),
+                (body, edge, (start, end, sides)),
                 (
                     curve,
                     region_reach(
@@ -3410,7 +3479,6 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         mover.shift,
     );
     let (t0, t1) = curve.params();
-    let old_carrier = curve.carrier().clone();
     let description = curve.description().clone();
     let mid = curve.mid_point();
 
@@ -3572,7 +3640,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     let mut hold = None;
     if other_key != old_key {
         let held = held_surface(body, edge, other_key)?;
-        let extent = geom_brep::edge_extent_inf(&old_carrier, t0, t1);
+        let extent = geom_brep::edge_extent_inf(curve.carrier(), t0, t1);
         let wall_iso = matches!(new_surface, Surface::Plane { .. })
             && held.kind() == SurfaceKind::Nurbs
             && matches!(&description, EdgeDescription::Chart(c)
@@ -3583,7 +3651,15 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         if hold.is_none() {
             // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
             return derive_edge(
-                (edge, start, end, sides),
+                (
+                    (
+                        edge,
+                        crate::edge_wedge::states_or_reads_tangent(body, edge, band),
+                    ),
+                    start,
+                    end,
+                    sides,
+                ),
                 (curve.carrier(), &description, (t0, t1)),
                 region_reach(
                     edge,
@@ -3595,7 +3671,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                     crate::wedge_reach(
                         body,
                         crate::edge_faces(body, edge),
-                        &old_carrier,
+                        curve.carrier(),
                         (t0, t1),
                         band,
                     )
@@ -3610,12 +3686,13 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         }
     }
 
-    let (carrier, delta) = transport_curve(old_surface, nappe, d, &old_carrier, mid, band)
-        .map_err(|unmoved| unmoved.refused(edge, d))?
-        .ok_or(ReplaceFaceError::CarrierLaneUnsupported {
-            edge,
-            what: "its kind of curve has no exact offset on this kind of surface",
-        })?;
+    let (carrier, delta) =
+        transport_curve(old_surface, nappe, d, curve.stored_carrier(), mid, band)
+            .map_err(|unmoved| unmoved.refused(edge, d))?
+            .ok_or(ReplaceFaceError::CarrierLaneUnsupported {
+                edge,
+                what: "its kind of curve has no exact offset on this kind of surface",
+            })?;
     // Off the Zero its neighbour held on, the edge is their section.
     let carrier = match hold {
         Some(zero) => resting_on(&carrier, zero),
@@ -3787,7 +3864,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
             if let Some(other) = pair.other(old_key) =>
         {
             neighbour_section(other)?;
-            if matches!(description, EdgeDescription::TangentIntersection { .. }) {
+            if crate::edge_wedge::states_or_reads_tangent(body, edge, band) {
                 EdgeDescriptionSpec::TangentIntersection {
                     pair,
                     witness: new_mid,
@@ -3905,8 +3982,8 @@ fn edge_side_keys<T: Real>(
 /// surfaces, so it is their section. Anywhere else the edge is the
 /// section of the two MOVED surfaces through C5, seeded by the old
 /// carrier for branch and sense ([`derive_edge`]).
-fn plan_between_moved<'w, 's, T: geom_brep::ScalarLanes>(
-    (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
+fn plan_between_moved<'w, 's, T: crate::props::AtRestPolicy>(
+    (body, edge, (start, end, sides)): (&Body<T>, EdgeKey, (VertexKey, VertexKey, [SurfaceKey; 2])),
     (curve, region): (
         &geom_brep::EdgeCurve<T>,
         Result<geom_brep::Reach<T>, ReplaceFaceError<T>>,
@@ -3924,7 +4001,8 @@ fn plan_between_moved<'w, 's, T: geom_brep::ScalarLanes>(
     let old = curve.carrier();
     let description = curve.description().clone();
     untilted(edge, &description)?;
-    if let Some((carrier, delta)) = carried_alike(edge, old, (t0, t1), (a, b), band, tol)? {
+    let stored = curve.stored_carrier();
+    if let Some((carrier, delta)) = carried_alike(edge, stored, (t0, t1), (a, b), band, tol)? {
         // Both charts move, so an image in either has slid within it and
         // is derived afresh from the moved carrier.
         let carried =
@@ -3979,7 +4057,15 @@ fn plan_between_moved<'w, 's, T: geom_brep::ScalarLanes>(
     }
     let extent = geom_brep::edge_extent_inf(old, t0, t1);
     derive_edge(
-        (edge, start, end, sides),
+        (
+            (
+                edge,
+                crate::edge_wedge::states_or_reads_tangent(body, edge, band),
+            ),
+            start,
+            end,
+            sides,
+        ),
         (curve.carrier(), &description, (t0, t1)),
         region,
         (a.old_key, b.old_key, a.new_surface(), b.new_surface()),
@@ -4021,7 +4107,9 @@ fn carried_alike<T: Decide>(
         | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => false,
-        Surface::Cylinder { .. } | Surface::Cone(_) => !matches!(old, Curve3::Nurbs(_)),
+        Surface::Cylinder { .. } | Surface::Cone(_) => {
+            !matches!(old, Curve3::Nurbs(_) | Curve3::Periodic(_))
+        }
         Surface::Plane { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => true,
     };
     if !exact(a) || !exact(b) {
@@ -4151,10 +4239,12 @@ fn arm_serves<T: Decide>(
 /// a sketch drew — or as the wall's iso where the section is one
 /// ([`crate::offset_derive::Sectioned`]), or, for a pair that
 /// under-determined the old edge, as the must-carry rule reads the
-/// section ([`crate::offset_restate::re_ask_on_pair`]).
+/// section ([`crate::offset_restate::re_ask_on_pair`]). An edge that its
+/// walls touch along (`tangent`,
+/// [`crate::edge_wedge::states_or_reads_tangent`]) has no such section.
 /// Its ends are its corners', read once those are solved.
 fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
-    (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
+    ((edge, tangent), start, end, sides): ((EdgeKey, bool), VertexKey, VertexKey, [SurfaceKey; 2]),
     (old, description, (t0, t1)): (&Curve3<T>, &EdgeDescription<T>, (T, T)),
     region: Result<geom_brep::Reach<T>, ReplaceFaceError<T>>,
     (old_key, other_key, new_surface, neighbour): (
@@ -4186,7 +4276,7 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
         other_kind,
         verdict,
     };
-    if matches!(description, EdgeDescription::TangentIntersection { .. }) {
+    if tangent {
         return Err(refused(SectionVerdict::Tangent));
     }
     let region = region?;
@@ -4528,7 +4618,21 @@ type Reanchored<T> = (EdgeKey, EdgeCurveSpec<T>, Option<T>);
 /// and, for a mapped description, the sketch endpoint that parameter
 /// images — is re-anchored.
 ///
-/// A spline carrier's parameter is a foot point read through
+/// **An edge on a closed spline takes its turn from the way its corner
+/// went.** The root is sought along the loop from the parameter that the
+/// end had, over the one turn ahead, and its parameter is stored as found,
+/// never brought back by a turn. So the span between the two ends is the
+/// arc that they left, and one that runs backward is refused
+/// ([`ReplaceFaceError::ReanchorCollapse`]).
+///
+/// **An end that no root placed was carried with its face**, which on a loop
+/// is a move within ε: the walls that a loop lies on do not both hold a
+/// longer one. Where the corner still stands within ε of the edge's old end
+/// it went nowhere, and the end keeps its parameter. Anywhere else, which way
+/// round it went is not known, and it is refused
+/// ([`ReplaceFaceError::CornerSection`]).
+///
+/// A clamped spline's parameter is a foot point read through
 /// `spline_foot` ([`crate::AtRestPolicy::spline_foot`]); a scalar holding
 /// none refuses with [`ReplaceFaceError::NurbsLaneUnsupported`]. A
 /// move through an edge's far end is refused with the distance its
@@ -4599,7 +4703,7 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                 what: "it has no curve to re-attach",
             });
         };
-        let carrier = curve.carrier_as_read();
+        let carrier = curve.stored_carrier().clone();
         let (mut t0, mut t1) = curve.params();
         let span = (t0, t1);
         let mut description = curve.restated_description();
@@ -4622,12 +4726,12 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
             // point are the point, and what differs is the stored span, by
             // a whole turn. So a box that does not say which way holds both.
             //
-            // A spline carrier has no turn to mistake: it is clamped and
-            // open, and its read is Newton from `t_old`, whose risk is a
-            // different stationary point. That is a point the gate below
-            // measures, so it refuses rather than storing a wrong span
-            // unless the carrier passes within ε of itself; a closed spline
-            // is where that read misnames its refusal
+            // A clamped spline has no turn to mistake, and its read is
+            // Newton from `t_old`, whose risk is a different stationary
+            // point. That is a point the gate below measures, so it refuses
+            // rather than storing a wrong span unless the carrier passes
+            // within ε of itself; one that closes on itself is where that
+            // read misnames its refusal
             // (`work/shell/reanchor-reads-a-closed-spline-carrier-from-the-seed-side-only.md`),
             // and `geom_brep`'s `foot_rows` pins that the seed is what
             // picks the foot.
@@ -4659,11 +4763,20 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                             })?;
                             (found.t, found.clamped, found.along)
                         }
-                        // An edge is read on its clamped view, a spline.
+                        // A point of a loop does not say which way round
+                        // the corner went, unless it went nowhere.
                         Curve3::Periodic(_) => {
-                            return Err(ReplaceFaceError::NurbsLaneUnsupported {
+                            let gone = carrier.eval(t_old).distance(point);
+                            if gap_within_eps_along(gone, None, tol, band)? {
+                                continue;
+                            }
+                            return Err(ReplaceFaceError::CornerSection {
+                                vertex,
                                 edge,
-                                scalar: T::NAME,
+                                verdict: crate::offset_derive::CornerVerdict::Unsupported {
+                                    what: "the corner was not followed along that edge's closed \
+                                           curve, so which way round it went is not known",
+                                },
                             });
                         }
                         Curve3::Line(_)
@@ -4719,6 +4832,12 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
             } else {
                 t1 = t_new;
             }
+        }
+        // A loop has no end to run off, so whether one corner ran past the
+        // other is asked here. Two that met going round the rest of it
+        // would span a turn, which the attach door refuses.
+        if matches!(*carrier, Curve3::Periodic(_)) && !is_ahead(&carrier, (t0, t1), band)? {
+            return Err(ReplaceFaceError::ReanchorCollapse { edge, offset: d });
         }
         // The sketch record beside the edge ends where the edge now does.
         let corner = |v: VertexKey, moved: Option<Point3<T>>| {
@@ -4783,7 +4902,7 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
             chart @ EdgeDescriptionSpec::Chart { wrap: false, .. } => Body::reask_chart_on(
                 &crate::wedge_reach::FacePoints::of(body),
                 edge,
-                &carrier,
+                &*crate::offset_restate::as_read(edge, &carrier, (t0, t1))?,
                 (t0, t1),
                 band,
             )
@@ -5200,6 +5319,13 @@ type Rooted<T> = Result<(T, Option<Reach>), crate::offset_derive::CornerVerdict<
 impl<S> Rooting<S> {
     /// The root of `surface` along the spline `carrier` that `sought` names
     /// ([`corner_of_root`]).
+    ///
+    /// A held edge's loop has no end for a corner to run off: one turn of it
+    /// holds every root, and a corner that goes round it and meets none has
+    /// none ([`CornerVerdict::NoRoot`](crate::offset_derive::CornerVerdict::NoRoot)).
+    /// One that sets out along its edge and comes back through the old plane
+    /// first says so with the distance
+    /// ([`CornerVerdict::ComesBack`](crate::offset_derive::CornerVerdict::ComesBack)).
     fn of<T: Decide>(
         &self,
         carrier: &Curve3<T>,
@@ -5210,6 +5336,7 @@ impl<S> Rooting<S> {
     where
         S: crate::SectionLaneOf<T>,
     {
+        use crate::offset_derive::{CornerVerdict, SplineRoot};
         let Some(net) = net_about(edge, carrier, sought)? else {
             unreachable!("a root is sought through the lane on a spline only")
         };
@@ -5217,18 +5344,35 @@ impl<S> Rooting<S> {
             edge,
             scalar: T::NAME,
         })?;
-        corner_of_root(
-            lane.root(surface, &net, sought, self.band),
-            (vertex, edge, made),
-            d,
-            self.band,
-            self.tol,
-        )
+        let root = lane.root(surface, &net, sought, self.band);
+        if carrier.period().is_some()
+            && made == Made::Kept
+            && matches!(root, Ok(Ok(SplineRoot::Short { near: true, .. })))
+        {
+            return Err(ReplaceFaceError::CornerSection {
+                vertex,
+                edge,
+                verdict: CornerVerdict::NoRoot,
+            });
+        }
+        // An inward walk is denied a root for its return alone.
+        if made == Made::Kept
+            && matches!(sought, Sought::Along(travel) if !travel.outward)
+            && matches!(root, Ok(Err(CornerVerdict::NoRoot)))
+        {
+            return Err(ReplaceFaceError::CornerSection {
+                vertex,
+                edge,
+                verdict: CornerVerdict::ComesBack { offset: d },
+            });
+        }
+        corner_of_root(root, (vertex, edge, made), d, self.band, self.tol)
     }
 
     /// The root a corner travels to along the spline `carrier`, as the plane
     /// at its place on it moves from `old` to `new` ([`Travel`]), `outward`
-    /// saying whether a way along it is.
+    /// saying whether a way along it is; its old place where the plane moves
+    /// by no more than ε.
     fn travelled<T: Decide>(
         &self,
         (carrier, span): (&Curve3<T>, (T, T)),
@@ -5245,7 +5389,8 @@ impl<S> Rooting<S> {
         let travel = travel((old, new), (carrier, from), outward, arm, self.band)
             .unwrap_or_else(|source| Err(CornerVerdict::Undecided { source }));
         match travel {
-            Ok(travel) => self.of(carrier, new, Sought::Along(travel), place),
+            Ok(Some(travel)) => self.of(carrier, new, Sought::Along(travel), place),
+            Ok(None) => Ok(Ok((from, None))),
             Err(verdict) if made.derived() => Ok(Err(verdict)),
             Err(verdict) => Err(ReplaceFaceError::CornerSection {
                 vertex,
@@ -5335,7 +5480,7 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
             let arm = geom_brep::edge_extent_inf(curve.carrier(), span.0, span.1);
             let on = (curve.carrier(), from);
             let way = crate::offset_derive::travel((old, new), on, leaves(is_start), arm, band);
-            outward |= matches!(way, Ok(Ok(travel)) if travel.outward);
+            outward |= matches!(way, Ok(Ok(Some(travel))) if travel.outward);
         }
     }
     if edges == 0 {
@@ -6081,7 +6226,7 @@ fn incident_edges<T: Decide>(
         } else {
             out.push(Incident {
                 edge,
-                carrier: curve.carrier().clone(),
+                carrier: curve.stored_carrier().curve().clone(),
                 sides: edge_side_keys(body, edge, edge_data),
                 ends: ends_at((old_t0, old_t1)),
                 boundary: false,
@@ -6854,7 +6999,8 @@ fn past_its_reading<T: Decide>(
     Ok(None)
 }
 
-/// **No moved edge runs into another edge of a face it bounds**: the edges
+/// **No moved edge runs into another edge of a face it bounds, or into
+/// itself on a flat one**: the edges
 /// `written` on the body `staged` that an offset door made, read as
 /// [`crate::edges_apart`] reads a moved face's boundary. Every offset door
 /// asks it before it adopts the body.
@@ -6863,22 +7009,39 @@ pub(crate) fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     written: impl IntoIterator<Item = EdgeKey>,
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
-    use crate::edges_apart::{EdgesMeet, HowEdgesMeet, edges_stand_apart};
+    use crate::edges_apart::{EdgesMeet, HowEdgesMeet, Met, edges_stand_apart};
     let written: std::collections::BTreeSet<EdgeKey> = written.into_iter().collect();
     let faces: std::collections::BTreeSet<FaceKey> = written
         .iter()
         .flat_map(|&edge| crate::edge_faces(staged, edge))
         .collect();
     edges_stand_apart(staged, faces, &written, band).map_err(|found| {
-        let EdgesMeet { face, edges, how } = found;
-        let [edge, other] = edges;
+        let EdgesMeet { face, how } = found;
+        // The face is on one side of an edge that is read against itself.
+        let across = |edge| {
+            let [a, b] = crate::edge_faces(staged, edge);
+            if a == face { b } else { a }
+        };
         match how {
-            HowEdgesMeet::Meet => ReplaceFaceError::MovedEdgesMeet { face, edge, other },
+            HowEdgesMeet::Meet(Met::Two([edge, other])) => {
+                ReplaceFaceError::MovedEdgesMeet { face, edge, other }
+            }
             HowEdgesMeet::Undecided(source) => ReplaceFaceError::Escalated { source },
-            HowEdgesMeet::Unread(why) => ReplaceFaceError::MovedEdgesUnread {
+            HowEdgesMeet::Unread([edge, other], why) => ReplaceFaceError::MovedEdgesUnread {
                 face,
                 edge,
                 other,
+                why,
+            },
+            HowEdgesMeet::Meet(Met::Itself(edge)) => ReplaceFaceError::MovedEdgeMeetsItself {
+                wall: across(edge),
+                face,
+                edge,
+            },
+            HowEdgesMeet::ItselfUnread(edge, why) => ReplaceFaceError::MovedEdgeItselfUnread {
+                wall: across(edge),
+                face,
+                edge,
                 why,
             },
         }
@@ -7976,7 +8139,7 @@ mod pose_reach_rows {
         let extent = super::corner_arm(old, 0.0, 1.0);
         super::derive_edge(
             (
-                crate::entity::EdgeKey::default(),
+                (crate::entity::EdgeKey::default(), false),
                 crate::entity::VertexKey::default(),
                 crate::entity::VertexKey::default(),
                 [crate::geometry::SurfaceKey::default(); 2],
@@ -8318,7 +8481,7 @@ mod pose_reach_rows {
             let extent = super::corner_arm(&old, t0, t1);
             let plan = super::derive_edge(
                 (
-                    crate::entity::EdgeKey::default(),
+                    (crate::entity::EdgeKey::default(), false),
                     crate::entity::VertexKey::default(),
                     crate::entity::VertexKey::default(),
                     [crate::geometry::SurfaceKey::default(); 2],
@@ -8393,7 +8556,7 @@ mod pose_reach_rows {
                 let extent = super::corner_arm(&old, phi, phi + TAU);
                 let plan = super::derive_edge(
                     (
-                        crate::entity::EdgeKey::default(),
+                        (crate::entity::EdgeKey::default(), false),
                         crate::entity::VertexKey::default(),
                         crate::entity::VertexKey::default(),
                         [key(); 2],

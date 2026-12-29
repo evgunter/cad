@@ -210,7 +210,7 @@ impl<T: Real> Known<T> {
 /// [`BooleanError::KnownRowUncertified`] where a picked row's image does
 /// not certify on its wall, the first met; every other run and corner is
 /// added all the same.
-pub(super) fn add_shared<T: Decide + AtRestPolicy>(
+pub(in crate::boolean) fn add_shared<T: Decide + AtRestPolicy>(
     Known {
         pair: known,
         found,

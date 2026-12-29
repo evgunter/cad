@@ -267,6 +267,20 @@ pub(super) fn fold_replace_face_error<T: Real>(
             other,
             why,
         },
+        R::MovedEdgeMeetsItself { wall, face, edge } => {
+            R::MovedEdgeMeetsItself { wall, face, edge }
+        }
+        R::MovedEdgeItselfUnread {
+            wall,
+            face,
+            edge,
+            why,
+        } => R::MovedEdgeItselfUnread {
+            wall,
+            face,
+            edge,
+            why,
+        },
         R::MovedCornersPass { edge, cause } => R::MovedCornersPass {
             edge,
             cause: match cause {
@@ -323,13 +337,10 @@ pub(super) fn fold_replace_face_error<T: Real>(
         },
         // The move at its longest, either sign: the reading under which
         // it reaches the edge's far end.
-        R::ReanchorCollapse { edge, offset } => {
-            let (lo, hi) = (end(offset, Infimum), end(offset, Supremum));
-            R::ReanchorCollapse {
-                edge,
-                offset: if hi.abs() > lo.abs() { hi } else { lo },
-            }
-        }
+        R::ReanchorCollapse { edge, offset } => R::ReanchorCollapse {
+            edge,
+            offset: longest(offset, end),
+        },
         R::DeclaredLineCollapses { edge } => R::DeclaredLineCollapses { edge },
         R::DeclaredLineBeyondRange { edge } => R::DeclaredLineBeyondRange { edge },
         R::ReanchorInconclusive { edge, error } => R::ReanchorInconclusive { edge, error },
@@ -411,6 +422,15 @@ fn fold_offset_error<T: Real>(
     }
 }
 
+/// A move at its longest, either sign.
+fn longest<T: Real>(offset: T, end: fn(T, BracketEnd) -> f64) -> f64 {
+    let (lo, hi) = (
+        end(offset, BracketEnd::Infimum),
+        end(offset, BracketEnd::Supremum),
+    );
+    if hi.abs() > lo.abs() { hi } else { lo }
+}
+
 /// A corner root's verdict, folded arm by arm.
 fn fold_corner_verdict<T: Real>(
     verdict: topo::CornerVerdict<T>,
@@ -430,6 +450,9 @@ fn fold_corner_verdict<T: Real>(
             }
         }
         C::NoRoot => C::NoRoot,
+        C::ComesBack { offset } => C::ComesBack {
+            offset: longest(offset, end),
+        },
         C::Unread { why } => C::Unread { why },
         C::Unstored { why } => C::Unstored { why },
         C::Undecided { source } => C::Undecided { source },

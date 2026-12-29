@@ -2727,6 +2727,11 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
     !matches!(surface, Surface::Nurbs(_) | Surface::Approx(_))
 }
 
+/// **How far a carrier lies from each of its two surfaces** over the whole
+/// edge, as limb 2 read it against each operand ([`crate::BandReading`]), in
+/// the operands' order.
+pub type CarrierOff = [crate::OffBy; 2];
+
 /// **Whether `kind` is an analytic kind on whose chart no general carrier
 /// has an image yet**: its parallels and its meridians are imaged in closed
 /// form, and the projected lane, which any other carrier needs, is not
@@ -2781,6 +2786,9 @@ pub const fn unprojected(kind: geom::SurfaceKind) -> bool {
 /// edge's ends is not the edge's (C4), and a split edge keeps its
 /// parent's carrier.
 ///
+/// What it returns decides nothing more: each operand's bound, as limb 2
+/// left it ([`CarrierOff`]).
+///
 /// # Errors
 ///
 /// [`AnalyticRung3Refusal`]: a limb's measured refusal or escalation,
@@ -2795,14 +2803,14 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     s1: &Surface<T>,
     s2: &Surface<T>,
     band: Band,
-) -> Result<(), AnalyticRung3Refusal> {
-    let piece = rung3_incidence(carrier, params, s1, s2, band)?;
+) -> Result<CarrierOff, AnalyticRung3Refusal> {
+    let (piece, off) = rung3_incidence(carrier, params, s1, s2, band)?;
     // The tube is owed unless the pair's section states, for this pose,
     // the crossing angle's floor and the tube's clearance (C2).
     if crate::intersect::tube_bounds(carrier, params, s1, s2, band).is_ok() {
-        return Ok(());
+        return Ok(off);
     }
-    rung3_tube(piece, s1, s2, band).map(|_| ())
+    rung3_tube(piece, s1, s2, band).map(|_| off)
 }
 
 /// **The radius of the uniqueness tube of a printed edge between two
@@ -2828,7 +2836,7 @@ pub fn analytic_tube_radius<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     s2: &Surface<T>,
     band: Band,
 ) -> Result<f64, AnalyticRung3Refusal> {
-    let piece = rung3_incidence(carrier, params, s1, s2, band)?;
+    let (piece, _) = rung3_incidence(carrier, params, s1, s2, band)?;
     rung3_tube(piece, s1, s2, band)?
         .tube
         .radius()
@@ -2865,7 +2873,7 @@ pub fn section_point_within<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 
 /// **[`analytic_rung3`]'s limbs 1 and 2**: `carrier` over `params` within
 /// `band` of each operand. Answers the carrier cut to `params`, which its
-/// limb 3 reads ([`rung3_tube`]).
+/// limb 3 reads ([`rung3_tube`]), and how far it lies from each.
 // bounds: edge-lane — M7-8, analytic_rung3's body and its bound
 fn rung3_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &NurbsCurve3<T>,
@@ -2873,7 +2881,7 @@ fn rung3_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     s1: &Surface<T>,
     s2: &Surface<T>,
     band: Band,
-) -> Result<NurbsCurve3<T>, AnalyticRung3Refusal> {
+) -> Result<(NurbsCurve3<T>, CarrierOff), AnalyticRung3Refusal> {
     if !(is_analytic(s1) && is_analytic(s2)) {
         return Err(AnalyticRung3Refusal::Unsupported {
             what: "the analytic rung-3 certificate reads two analytic operands",
@@ -2882,13 +2890,14 @@ fn rung3_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     let (lo, hi) = crate::carrier_net::outer_ends(params);
     let piece = edge_piece(carrier, lo, hi)?;
     let curve = Curve3::Nurbs(std::sync::Arc::new(carrier.clone()));
-    for operand in [s1, s2] {
+    let limb = |operand: &Surface<T>| {
         crate::within_band::as_limb(
             operand.kind(),
             crate::within_band::edge_operand(&curve, params, operand, band),
-        )?;
-    }
-    Ok(piece)
+        )
+    };
+    let off = [limb(s1)?, limb(s2)?];
+    Ok((piece, off))
 }
 
 /// **[`analytic_rung3`]'s limb 3, its tube searched for** around `piece`,
@@ -2955,7 +2964,7 @@ pub fn analytic_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     s1: &Surface<T>,
     s2: &Surface<T>,
     band: Band,
-) -> Result<(), AnalyticRung3Refusal> {
+) -> Result<CarrierOff, AnalyticRung3Refusal> {
     if let Curve3::Nurbs(net) = carrier {
         return analytic_rung3(net, params, s1, s2, band);
     }
@@ -2964,13 +2973,14 @@ pub fn analytic_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
             what: "the analytic edge certificate reads two analytic operands",
         });
     }
-    for operand in [s1, s2] {
+    let limb = |operand: &Surface<T>| {
         crate::within_band::as_limb(
             operand.kind(),
             crate::within_band::edge_operand(carrier, params, operand, band),
-        )?;
-    }
-    Ok(())
+        )
+    };
+    let off = [limb(s1)?, limb(s2)?];
+    Ok(off)
 }
 
 /// **C2's limb 2 of a `TangentIntersection` carrier against one
@@ -3001,6 +3011,7 @@ pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEncl
         operand.kind(),
         crate::within_band::edge_operand(carrier, params, operand, band),
     )
+    .map(|_| ())
 }
 
 /// **The touch of a `TangentIntersection` carrier between samples**
@@ -5307,7 +5318,7 @@ mod tests {
                 geom::stated_direction(Vec3::new(1.0, d, 0.0)),
             )
             .fixture_at(geom_core::lift::Stated(lift));
-            analytic_edge_limbs(&line, (lift(0.0), lift(1.0)), &floor, &wall, band)
+            analytic_edge_limbs(&line, (lift(0.0), lift(1.0)), &floor, &wall, band).map(|_| ())
         };
         assert_eq!(edge(0.0), Ok(()));
         assert!(
@@ -5435,7 +5446,7 @@ mod tests {
             Point3::new(0.0, 0.0, 0.0),
             geom::stated_direction(Vec3::new(1.0, y0, 0.0)),
         );
-        let escalates = |got: &Result<(), AnalyticRung3Refusal>| {
+        let escalates = |got: &Result<CarrierOff, AnalyticRung3Refusal>| {
             matches!(
                 got,
                 Err(AnalyticRung3Refusal::Escalated {
@@ -5610,7 +5621,7 @@ mod tests {
                 point(0.0, 0.0, a),
                 geom_core::UnitVec3::along(direction(1.0, 0.0, 0.0)),
             );
-            analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &floor, &wall(), band)
+            analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &floor, &wall(), band).map(|_| ())
         });
         assert_eq!(result, Ok(()));
         assert_eq!(
@@ -5665,7 +5676,7 @@ mod tests {
                 geom_core::Size::fixture(a),
                 direction(1.0, 0.0, 0.0),
             );
-            analytic_edge_limbs(&rim, (lit(0.0), lit(1.0)), &wall, &floor, band)
+            analytic_edge_limbs(&rim, (lit(0.0), lit(1.0)), &wall, &floor, band).map(|_| ())
         };
         let limb2 = SectionLimbRead::HullSup.erased();
         let constant = crate::WithinBandRead::Constant.erased();
@@ -5712,7 +5723,7 @@ mod tests {
                 point(0.0, 0.0, a),
                 geom_core::UnitVec3::along(direction(1.0, 0.0, 0.0)),
             );
-            analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &floor, &wall(), band)
+            analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &floor, &wall(), band).map(|_| ())
         });
         let Err(AnalyticRung3Refusal::Stalled {
             operand: geom::SurfaceKind::Plane,
@@ -5785,7 +5796,8 @@ mod tests {
                     <$scalar as geom_core::Real>::from_f64(2.0),
                 );
                 let line = geom::Curve3::line(start, along);
-                let result = analytic_edge_limbs(&line, run, &planes[0], &planes[1], band);
+                let result =
+                    analytic_edge_limbs(&line, run, &planes[0], &planes[1], band).map(|_| ());
                 let log = log.finish();
                 assert_eq!(log.escalations.is_empty(), result.is_ok());
                 let log = log.verdicts.iter().map(|v| (v.predicate, v.sign));
@@ -5831,7 +5843,7 @@ mod tests {
                 let start = geom_core::Point3::new(lit(0.8) * a, lit(0.6) * a, lit(0.0));
                 let dir = direction(0.8 + 0.6 * slope, 0.6 - 0.8 * slope, 0.0);
                 let line = geom::Curve3::line(start, geom_core::UnitVec3::along(dir));
-                analytic_edge_limbs(&line, (lit(from), lit(to)), &plane, &plane, band)
+                analytic_edge_limbs(&line, (lit(from), lit(to)), &plane, &plane, band).map(|_| ())
             });
             result
         };
@@ -5875,7 +5887,7 @@ mod tests {
                 geom_core::Size::fixture(lit(1.0)),
                 direction(1.0, 0.0, 0.0),
             );
-            analytic_edge_limbs(&rim, (lit(0.0), lit(1.0)), &floor, &wall(), band)
+            analytic_edge_limbs(&rim, (lit(0.0), lit(1.0)), &floor, &wall(), band).map(|_| ())
         });
         let Err(AnalyticRung3Refusal::Stalled {
             operand: geom::SurfaceKind::Plane,

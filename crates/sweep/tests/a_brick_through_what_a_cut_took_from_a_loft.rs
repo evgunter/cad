@@ -412,7 +412,7 @@ fn an_upright_edge_through_the_corner_meets_it_where_it_is_still_there() {
 /// left out. On the square loft it lies in the wall
 /// (`work/sectarms/an-edge-lying-in-a-spline-wall-along-a-stretch-refuses.md`),
 /// and on the round one it grazes the wall
-/// (`work/splice/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses.md`).
+/// (`work/sectarms/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses.md`).
 /// Red where one builds: hold it to its volume then.
 #[test]
 fn an_edge_lying_in_a_wall_still_there_refuses() {

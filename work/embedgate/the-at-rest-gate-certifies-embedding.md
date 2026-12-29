@@ -1525,10 +1525,10 @@ On `embedgate/gate` at `4fc26d2e47` both refuse at the loft
 `the_embedding_question_names_lofted_holes_that_swap_sides`) take either
 answer, so the gate's merge leaves them green.
 
-Where the crossing reaches a planar cap along lines, circles and
-ellipses, check 9 refuses it; along a spline it still finishes, until
-`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`
-(`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).
+Where the crossing reaches a planar cap, check 9 refuses it, on any
+carrier
+(`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`,
+`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).
 
 ## From SECT, 2026-12-25: plain blocks, a wrong volume
 
@@ -1790,3 +1790,11 @@ The bar at 5 ε is refused too, and rightly: that is inside the band.
 **The cavity through its own wall** is refused at every depth from 0 to 0.1 m, at
 all three ε: on the pair budget within about 1e-6 m (1e-5 m at ε 1e-6), then as
 `BoundaryMeetsItself`, and from 2e-3 m as `NegativeVolume`.
+
+## A body for the gate to refuse (2026-12-28)
+
+A block whose chamber goes out through its bottom by a round neck with no seam.
+No edge pierces a face, and tier 3 and 3′ pass it. Asked on main,
+`clearance::embedded` answers `Crosses` for the bottom and the neck's wall, at ε
+1e-9, 1e-6 and 1.37e-12, after 40 pairs. It is held by
+`census::apex_seam_rows::a_chamber_that_leaves_through_its_blocks_bottom_is_not_embedded`.
