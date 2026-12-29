@@ -2365,6 +2365,72 @@ mod tests {
         }
     }
 
+    /// **Where which rung answers chooses the answer, one ahead of it goes only
+    /// where every reading it left open is in band throughout the box**
+    /// ([`Answering::FirstOver`]), whichever of them its refusal names, and
+    /// where nothing beside them is open on no margin. A rung that passed over
+    /// such a reading goes alike. At a point every one goes, and where none
+    /// answers every one stays.
+    ///
+    /// Red where the rung is judged by its first reading, or by its last, or
+    /// where a name left beside the reading is not looked at.
+    #[test]
+    fn a_rung_goes_past_which_every_member_goes() {
+        use crate::Interval;
+        use crate::k_stats::{CandidateRead, SearchSite, read_candidate};
+        const LOST: SearchSite = SearchSite::new("ladder_row_lost", "a rung lost on no margin");
+        let read = |m: Interval| {
+            crate::k_stats::decide(LadderAsked::A, Margin::of(m), band())
+                .map_err(crate::Escalation::erased)
+        };
+        // How many readings a rung over `margins`, and one that answers after
+        // it, leave open; the first is kept on its first refusal, or passes.
+        let left = |margins: &[Interval], lost: bool, passes: bool, answers: bool, how| {
+            let bracket = Bracket::open();
+            let got = climb(how, [false, true], |last| {
+                if last {
+                    return if answers {
+                        Rung::Answers(1)
+                    } else {
+                        Rung::Passes
+                    };
+                }
+                let open: Vec<_> = margins.iter().filter_map(|&m| read(m).err()).collect();
+                if lost {
+                    read_candidate(LOST, [0, 0], || (CandidateRead::Unread, ()));
+                }
+                if passes {
+                    Rung::Passes
+                } else {
+                    Rung::InBand(open[0])
+                }
+            });
+            let answered = matches!(got, Climb::Answered { answer: 1, .. });
+            assert_eq!(answered, answers);
+            bracket.finish().escalations.len()
+        };
+        let throughout = Interval::from_bounds(2e-9, 5e-9);
+        let straddles = Interval::from_bounds(5e-9, 1.0);
+        let over = Answering::first_over::<Interval>();
+        let point = Answering::first_over::<f64>();
+        for passes in [false, true] {
+            for (margins, lost, stays) in [
+                (vec![throughout], false, 0),
+                (vec![throughout, throughout], false, 0),
+                (vec![throughout, straddles], false, 2),
+                (vec![straddles, throughout], false, 2),
+                (vec![throughout], true, 1),
+            ] {
+                let left = |answers, how| left(&margins, lost, passes, answers, how);
+                let what = format!("{margins:?}, lost {lost}, passes {passes}");
+                assert_eq!(left(true, over), stays, "{what}");
+                assert_eq!(left(true, point), 0, "at a point: {what}");
+                assert_eq!(left(true, Answering::First), margins.len(), "{what}");
+                assert_eq!(left(false, over), margins.len(), "none answers: {what}");
+            }
+        }
+    }
+
     /// Asks `items` as one question under `Question`, each a margin or a
     /// refusal of the given standing with no margin, and hands back the
     /// answer with whether each escalation left is final.

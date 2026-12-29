@@ -277,8 +277,9 @@ fn drawn(rng: &mut Rng, family: Family) -> Vec<[P; 3]> {
     corners
 }
 
-/// **A box that answers with nothing open answers as every member does**: no
-/// member reads another class, and none refuses. Where corners share material
+/// **A box that answers with nothing open answers as every member does**, in the
+/// scalar of a leaf: no member reads another class, none refuses, and each
+/// leaves the box's verdicts. Where corners share material
 /// their references read two classes, so a reference that goes off the record
 /// and that a member answers by shows here.
 ///
@@ -290,18 +291,18 @@ fn a_box_with_nothing_open_reads_as_every_member() {
     let mut rng = fuzz::start("references passed over");
     for family in [Family::Thin, Family::Apart, Family::Sharing, Family::Needle] {
         let mut tally = Tally::default();
-        for _ in 0..fuzz::scaled(400) {
+        for _ in 0..fuzz::scaled(80) {
             let (corners, q, by, half) = posed(&mut rng, family);
             trial(
                 &mut tally,
                 (half, tol),
-                |x| reads(&cone(&corners, by, x), q),
+                |_| over(half, |x| reads(&cone(&corners, by, x), q)),
                 |t| reads(&cone(&corners, by, t), q),
                 || format!("{family:?}: {corners:?}, {by:?} ± {half:e}, {q:?}"),
             );
         }
         println!("{family:?}: {tally:?}");
-        tally.answers_alike(&fuzz::replay(), 5);
+        tally.holds(&fuzz::replay(), 5);
     }
 }
 

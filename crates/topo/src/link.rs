@@ -2961,7 +2961,6 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // decide, or a reference refused out at its reach.
         let mut in_band =
             (0..against.len()).any(|t| !own[t] || matches!(against[t], Against::Off(_)));
-        let one_member = geom_core::one_member::<T>();
         let references = references.enumerate();
         let climbed = climb(
             Answering::first_over::<T>(),
@@ -2969,8 +2968,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             |(n, (arc, t, base, w))| {
                 let mut refused = |why: Unread<T>| {
                     let lost = matches!(why.why(), Some(Unsettled::Slack | Unsettled::Spread));
-                    // A point has no width to lose one by.
-                    if lost && !one_member {
+                    if lost {
                         read_candidate(REFERENCES_PASSED, [n, t], || (CandidateRead::Unread, ()));
                     }
                     match arc {
