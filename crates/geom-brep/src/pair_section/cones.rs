@@ -299,8 +299,9 @@ impl<T: Decide> Over<T> {
     /// zero, as plane × cone holds its apex (`plane_cone`'s `holds`). A
     /// choice of listing ([`super::SectionChoice::Listing`]).
     fn holds(&self, p: Point3<T>, band: Band) -> bool {
-        if super::cylinders::placement(super::cylinders::Occupant::point(p), self.ball, band)
-            == RegionPlacement::Outside
+        if !super::probe(512)
+            && super::cylinders::placement(super::cylinders::Occupant::point(p), self.ball, band)
+                == RegionPlacement::Outside
         {
             return false;
         }
@@ -2414,6 +2415,47 @@ mod cover_rows {
                     writeln!(out, "{label}: {}", s.chars().take(300).collect::<String>()).unwrap();
                 }
             }
+        }
+
+        #[test]
+        fn mut_holds_ignores_ball__window_row() {
+            flags(512);
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut_holds_ignores_ball__clear_row() {
+            flags(512);
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+
+        /// A caller with a ball that stands clear of the apex, the partner
+        /// through the apex: what the pose reads (on main, the apex's form).
+        #[test]
+        fn p_ball_caller_clear_of_the_apex() {
+            let mut out = String::new();
+            for (form, rod) in [
+                ("node r 0.3", wall(0.3, 0.0, 0.3)),
+                ("touch", wall(0.5, 0.5, 0.5f64.sqrt())),
+            ] {
+                for (name, ball) in [
+                    (
+                        "a ball clear of the apex",
+                        ExtentBall::fixture(Point3::new(0.0, 0.0, 1.5), 1.0),
+                    ),
+                    (
+                        "a ball holding the apex",
+                        ExtentBall::fixture(Point3::new(0.0, 0.0, 1.5), 2.0),
+                    ),
+                ] {
+                    read(
+                        &mut out,
+                        &format!("{form} over {name}"),
+                        &Reach::Ball(ball),
+                        &rod,
+                    );
+                }
+            }
+            panic!("PROBE REPORT\n{out}");
         }
 
         /// A cone face that holds the apex, and a partner whose surface runs

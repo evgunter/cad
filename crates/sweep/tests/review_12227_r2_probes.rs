@@ -8,7 +8,7 @@ use crate::revolve_common::{axis_y, validated};
 use core::fmt::Write as _;
 use core::sync::atomic::Ordering;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
-use profile::ProfileLoop;
+use profile::{ProfileLoop, RawLoop};
 use sweep::test_support::{ball_poled_z, finished};
 use sweep::{Revolution, revolve};
 use topo::{AtRestBody, Body, BooleanResult};
@@ -326,5 +326,7 @@ mutants! {
     mut_node_keeps_window__ball_apex: 128, crate::a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_cones_apex_builds_in_every_order;
     mut_node_keeps_window__ball_moved_apex: 128, crate::a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_moved_cones_apex_builds_in_every_order;
     mut_node_keeps_window__rod_or_cone_apex: 128, crate::a_cone_with_a_ball_or_a_cone_in_every_order::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order;
+    mut_holds_ignores_ball__rod_frustum: 512, crate::a_partner_through_a_frustums_virtual_apex::a_rod_through_a_frustums_virtual_apex_builds_every_op;
+    mut_holds_ignores_ball__ball_frustum: 512, crate::a_partner_through_a_frustums_virtual_apex::a_ball_through_a_frustums_virtual_apex_builds_every_op;
     mut_window_both_ends__base_rim: 256, crate::a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band;
 }
