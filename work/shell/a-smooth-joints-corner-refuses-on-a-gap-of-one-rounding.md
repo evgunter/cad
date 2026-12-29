@@ -87,7 +87,7 @@ into their neighbours:
   corner solve has no pair of two circles.
 
 Both corners are now the old corner carried by the two moves
-(`offset_axial::carried_corner`), and what is decided is how far the corner's
+(`offset_axial::meet`), and what is decided is how far the corner's
 image under one move stands from the other surface: a length, whose rounding
 is that of the radii. The counts are in the pull request. The rows are
 `shell_smooth_joints` (`sweep`), `a_smooth_joint_read_back_shells`

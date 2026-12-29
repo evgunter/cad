@@ -2,9 +2,12 @@
 id: an-instance-marks-the-names-of-its-own-copy
 kind: issue
 title: an instance marks the names of its own copy, and not the first operation that continues it
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
+branch: perf/names-pass-through-what-continues-a-body
+pr: 11250
+closed: 2026-12-26
 ---
 
 **The rule** is N1's (`crates/editor-core/src/names/README.md`) and A3's
@@ -64,3 +67,29 @@ selections, mate sides, interface crossings, picks, paint keys, split,
 inline, a part's update, `ReadIn` and `spelled_at`, and the words. A
 placement and a mirror can write the same segment later, which is the next
 unit's (`work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`).
+
+## Closed (2026-12-26, PR 11250)
+
+The instance writes the mark once, `RoleSeg::OfPart`, on each name of its
+part's product as it comes in, and nothing asks any more whose a name is by where it is read. Each
+line of the list has a row, in
+`crates/editor-core/tests/names_pass_through_what_continues.rs`:
+
+- a selection at the instance: `a_selection_at_a_placed_part_outlives_an_operation_put_in`;
+- whose a name is, under equal ids: `a_name_of_a_placed_part_has_one_mark`, and
+  the file `a_copys_entity_is_said_as_its_parts.rs`;
+- a split's pieces: `an_operation_put_in_before_a_split_of_a_placed_part_renames_no_piece`;
+- a split that both documents made, both recipes:
+  `a_split_of_a_placed_half_that_both_documents_made_names_both_sections`;
+- a pick and a `⊔`'s member: `a_pick_and_the_assembly_spell_a_piece_alike`;
+- a family: `a_selection_past_a_family_refuses_when_its_source_is_another_copy`,
+  over a plain copy and over a picked piece.
+
+The second recipe of the split was no clash of names. A product that is a
+split's lower half lost every name it had, since the gather looked its rows up
+at body 1 of a table that numbers each half's body 0. Any instance of such a
+part refused.
+
+What a boolean makes over a copy of an assembled part still names the piece by
+the part's bare read
+(`work/refs/a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read.md`).
