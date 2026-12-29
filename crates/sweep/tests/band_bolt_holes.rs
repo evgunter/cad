@@ -287,6 +287,72 @@ fn a_hole_beside_a_sharp_corners_slant_leaves_the_foot_to_build() {
     }
 }
 
+/// **A round hole beside a corner of the strip**, off it by a hundredth: the
+/// way from the hole to the strip's middle does not part them, and the way to
+/// that corner does.
+#[test]
+fn a_round_hole_beside_a_strips_corner_leaves_the_mouth_to_build() {
+    let four = vec![
+        (0.2, 0.0),
+        (1.8, 0.0),
+        (2.0, 0.2),
+        (2.0, 1.8),
+        (1.8, 2.0),
+        (0.2, 2.0),
+        (0.0, 1.8),
+        (0.0, 0.2),
+    ];
+    let holes = [(round(-0.124_9, 0.128_9, 0.08), Feature::Hole)];
+    for boss in [true, false] {
+        for frame in poses() {
+            let made = scene((&four, boss), &holes, frame);
+            for verb in VERBS {
+                builds(
+                    "beside a clip",
+                    &made,
+                    verb,
+                    0.054,
+                    moves(verb, &four, 0.054),
+                );
+            }
+        }
+    }
+}
+
+/// **A wide hole that comes into the strip by a hundredth, between the places
+/// that the sampled screen looks at**: the ring's own reading refuses it. One
+/// of its two arcs stands far apart from the strip, and does not clear the
+/// other.
+#[test]
+fn a_wide_hole_a_hundredth_into_the_strip_refuses_as_a_ring() {
+    const R: f64 = 1.5;
+    let (sin, cos) = 0.2_f64.sin_cos();
+    let y = -(0.4 + R - 0.01);
+    let hole = vec![
+        (1.0 - R * cos, y - R * sin, 1.0),
+        (1.0 + R * cos, y + R * sin, 1.0),
+    ];
+    for frame in poses() {
+        let (body, rim) = scene((&post(), true), &[(hole.clone(), Feature::Hole)], frame);
+        for verb in VERBS {
+            let got = verb.apply::<f64>(&body, &rim, 0.4);
+            assert!(
+                matches!(got, Err(BlendError::RingClearance { .. })),
+                "{verb:?}: {:?}",
+                got.err()
+            );
+            let truth = moves(verb, &post(), 0.38);
+            builds(
+                "clear of it",
+                &(body.clone(), rim.clone()),
+                verb,
+                0.38,
+                truth,
+            );
+        }
+    }
+}
+
 /// The blend refuses for what stands in its way.
 fn refuses(what: &str, (body, rim): &(AtRestBody<f64>, Vec<topo::EdgeKey>), verb: Verb, size: f64) {
     match verb.apply::<f64>(body, rim, size) {
