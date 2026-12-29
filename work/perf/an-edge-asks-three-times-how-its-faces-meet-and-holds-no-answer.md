@@ -44,9 +44,9 @@ cover is not held.
 2. Check 2 and the description, about 26% by estimate. Their log stays.
 3. Check 4, about 13% more, in a PR of its own: it asks with the faces in
    another order, which can move signs on its log. If it reads
-   `Crossed::closes`, it needs a row with a crease that closes at an end: no
-   reader of a held contact takes that field today, so a held one that lost
-   it would pass every row.
+   `Crossed::closes`, it needs a row with a crease that closes at an end: a
+   test build compares a held answer whole, but no body of the rows on held
+   contacts has such a crease, so a held one that lost the field passes them.
 
 **It waits for neither PR 10868 nor PR 10099.** The face enters all three
 passes as a few lengths, before and after both. PR 10099 adds one, the
