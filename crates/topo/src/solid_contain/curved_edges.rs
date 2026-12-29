@@ -96,6 +96,10 @@ enum Folded<T> {
     Meets { at: T, span: (T, T), gap: Gap },
 }
 
+/// A passage inside the span: the advances between which every member passes
+/// the edge, and its gap there, or why it has none.
+type Passage<T> = ((T, T), Result<Gap, Indeterminate>);
+
 /// **One edge's passages, folded** (module docs, "Whether it meets it"):
 /// every passage inside the span, met or unplaced, takes part alike in
 /// where the edge is passed, so an unplaced one is never read past.
@@ -108,7 +112,7 @@ enum Folded<T> {
 /// straddling the start ends the ray; an unplaced gap sets it aside; and
 /// the edge is met, by a zero gap where one is.
 fn fold<N: geom_core::decision::Names, T: Decide>(
-    found: &[((T, T), Result<Gap, Indeterminate>)],
+    found: &[Passage<T>],
     ray: &geom::Ray<T>,
     band: Band,
     rows: RayRows<N>,
@@ -122,7 +126,7 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
         return Folded::Nothing;
     }
     if found.len() > 1 {
-        let inner = |(lo, hi): (T, T), &((a, b), _): &((T, T), _)| (lo.max(a), hi.min(b));
+        let inner = |(lo, hi): (T, T), &((a, b), _): &Passage<T>| (lo.max(a), hi.min(b));
         let (last, first) = found.iter().fold(first, inner);
         let spread = Margin::of((last - first).max(T::zero()));
         match geom_core::k_stats::decide_past(rows.order(), spread, band) {
@@ -245,7 +249,7 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
                     meets.vertex(body, v, faces, (ray, top), band, rows)?;
                 }
             }
-            let mut found: Vec<((T, T), Result<Gap, Indeterminate>)> = Vec::new();
+            let mut found: Vec<Passage<T>> = Vec::new();
             let (mut decided, mut clear) = (true, true);
             for &(_, t) in ca.iter().chain(&cb) {
                 match passes(&span, ray, q + d.get() * t, band) {
@@ -385,10 +389,6 @@ fn narrow<T: geom::StoresFoot>(
 ///   [`geom_brep::curve_pair::SpanRefusal::Carrier`] is answered only where
 ///   both ends are decided.
 /// - **No nearest place settled**: one escalation, and the ray is set aside.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, superseded: a reading the answer rests on none of goes, and is spliced whole otherwise"
-)]
 fn passes<T: geom::StoresFoot>(
     span: &crate::census::EdgeSpan<T>,
     ray: &geom::Ray<T>,
