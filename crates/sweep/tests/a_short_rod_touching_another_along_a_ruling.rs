@@ -162,40 +162,46 @@ fn bored(phase: f64) -> (AtRestBody<f64>, f64) {
 /// touch**, and a bore so cut about the same stub, where the touch is concave.
 /// The slanted edge is cut where the stub's wall ends, and over the piece
 /// neither wall leaves the other's tangent plane by `ε`: the side is the one
-/// that the glue recorded. Red with the piece lumped on its senses, or the pair
-/// of sectors on the touch throughout kept: a surviving record on the face, or
-/// an odd count of crossings.
+/// that the glue recorded. With the piece lumped on its senses there is an odd
+/// count of crossings; with the pair of sectors on the touch throughout kept,
+/// where both posts have a seam there, a record on the face survives.
 #[test]
 fn a_slant_beside_a_stub_combines() {
-    slants_beside_a_stub(&[1.0], &[FRAC_PI_2]);
+    slant_beside_a_stub(-1.0, [0.0, 0.0]);
+    slant_in_a_bore_about_a_stub(1.0, FRAC_PI_2);
 }
 
 /// [`a_slant_beside_a_stub_combines`] at more slopes and seams.
 #[test]
 fn a_slant_beside_a_stub_combines_at_every_slope() {
-    slants_beside_a_stub(&[1.0, -1.0, 0.3, 2.0], &[0.0, FRAC_PI_2]);
-}
-
-fn slants_beside_a_stub(slopes: &[f64], phases: &[f64]) {
-    let (h, area) = (stub(), PI * 0.25);
-    for &slope in slopes {
-        for &pa in phases {
-            let what = format!("slope {slope}, seams {pa} on the long one, a stub of {h:e}");
-            let long = over_a_slant(&post(1.0, 0.5, pa, [-3.0, 3.0]), slope);
-            let beside = post(2.0, 0.5, FRAC_PI_2, [-h, 0.0]);
-            touch(&what, &long, &beside, [area * 3.0, area * h]);
-
-            let (block, volume) = bored(pa);
-            let bore = over_a_slant(&block, slope);
-            let inside = post(1.0, 0.5, FRAC_PI_2, [-h, 0.0]);
-            touch(
-                &format!("{what}, in a bore"),
-                &bore,
-                &inside,
-                [volume, area * h],
-            );
+    for slope in [-0.3, -1.0, -2.0] {
+        slant_beside_a_stub(slope, [0.0, 0.0]);
+    }
+    for slope in [1.0, -1.0, 0.3, 2.0] {
+        for pa in [0.0, FRAC_PI_2] {
+            slant_beside_a_stub(slope, [pa, FRAC_PI_2]);
+            slant_in_a_bore_about_a_stub(slope, pa);
         }
     }
+}
+
+/// The two posts' seams are at `[pa, pb]`.
+fn slant_beside_a_stub(slope: f64, [pa, pb]: [f64; 2]) {
+    let (h, area) = (stub(), PI * 0.25);
+    let long = over_a_slant(&post(1.0, 0.5, pa, [-3.0, 3.0]), slope);
+    let beside = post(2.0, 0.5, pb, [-h, 0.0]);
+    let what = format!("slope {slope}, seams {pa}, {pb}, a stub of {h:e}");
+    touch(&what, &long, &beside, [area * 3.0, area * h]);
+}
+
+/// The bore's seams are at `pa`.
+fn slant_in_a_bore_about_a_stub(slope: f64, pa: f64) {
+    let h = stub();
+    let (block, volume) = bored(pa);
+    let bore = over_a_slant(&block, slope);
+    let inside = post(1.0, 0.5, FRAC_PI_2, [-h, 0.0]);
+    let what = format!("slope {slope}, a bore with seams {pa} about a stub of {h:e}");
+    touch(&what, &bore, &inside, [volume, PI * 0.25 * h]);
 }
 
 /// **A stub about the height where the slant crosses the touch** ends beside
@@ -204,7 +210,7 @@ fn slants_beside_a_stub(slopes: &[f64], phases: &[f64]) {
 #[test]
 fn a_slant_beside_a_stub_about_it_is_refused_where_the_touch_ends() {
     let h = stub();
-    let long = over_a_slant(&post(1.0, 0.5, 0.0, [-4.0, 4.0]), 1.0);
+    let long = over_a_slant(&post(1.0, 0.5, 0.0, [-4.0, 4.0]), -1.0);
     let about = post(2.0, 0.5, 0.0, [-h, 2.0 * h]);
     for (a, b) in [(&long, &about), (&about, &long)] {
         let out = topo::union(a, b, tol());
