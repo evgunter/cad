@@ -9,11 +9,11 @@
 //!   two faces leave it on opposite sides ([`departures`]): the
 //!   composed material is smooth through it, and the rim is a SEAM of
 //!   one composite wall, whatever its bend. Between two operands the
-//!   boolean glues it a `Junction` where each operand's own rim edge is
-//!   also a convex crease ([`rim_edges_convex`]): the rim's identity,
-//!   this wedge (whose fold reads `second_order_walk` at each station,
-//!   so an in-band bend still stops it), the departures and those edges,
-//!   no touch read along the rim. The seam is read on the result; inside
+//!   boolean glues it a `Junction` where the operands' own rim edges are
+//!   as C4 asks (the topo README, [`rim_edges_convex`]): the rim's
+//!   identity, this wedge (whose fold reads `second_order_walk` at each
+//!   station, so an in-band bend still stops it), the departures and those
+//!   edges, no touch read along the rim. The seam is read on the result; inside
 //!   one body it is structural.
 //! - **a corner all round** — no junction to glue: the crossing lanes
 //!   meet the two faces as any corner.
@@ -662,19 +662,16 @@ fn touch_of<T: geom_brep::ScalarLanes>(
     // traversals there compare the two banks locally.
     for x in &ra.rides {
         for y in &rb.rides {
-            let at = if x.to == y.from {
-                x.to
-            } else if x.from == y.to {
-                x.from
-            } else {
-                continue;
-            };
-            if x.sign == y.sign {
-                same = true;
-            } else {
-                opposite = true;
-                held.pieces
-                    .push((Stretch::Point(places.stops[at].at), x.sign));
+            // Two arcs that make up the whole turn abut at both ends.
+            let ends = [(x.to, y.from), (x.from, y.to)];
+            for (at, _) in ends.into_iter().filter(|(p, q)| p == q) {
+                if x.sign == y.sign {
+                    same = true;
+                } else {
+                    opposite = true;
+                    held.pieces
+                        .push((Stretch::Point(places.stops[at].at), x.sign));
+                }
             }
         }
     }
@@ -827,11 +824,10 @@ pub(crate) struct Stop<T: Real> {
 }
 
 impl<T: Real> Touch<T> {
-    /// Whether it is places alone: read, and no length of the rim in it. A
-    /// touch that was not read holds none, and is not this.
+    /// Whether no length of the rim is in it: asked of a touch that was read,
+    /// which holds a piece.
     pub(crate) fn at_points_alone(&self) -> bool {
-        !self.pieces.is_empty()
-            && (self.pieces.iter()).all(|(stretch, _)| matches!(stretch, Stretch::Point(_)))
+        (self.pieces.iter()).all(|(stretch, _)| matches!(stretch, Stretch::Point(_)))
     }
 
     /// A touch of these stretches of `rim`, for the rows that read one: each

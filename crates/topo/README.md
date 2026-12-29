@@ -346,8 +346,8 @@ at fault (`CuspEdgesMissing`, `MaterialOnBothSides`).
   that share only points of the circle, as where a cut crosses a pipe's
   joint, are not side by side anywhere along it, so no edge's convexity
   bears on them. Two that share nothing of a circle whose surfaces run on
-  smoothly are not in contact there. Otherwise, short of all four it is
-  read as a tangency.
+  smoothly are not in contact there. A rim where any of this is not shown
+  is read as a tangency.
 
 **A continuation is not a contact**, so no record states one. Two flush
 walls at rest are a *flush pair*, which the assembly's check reports
@@ -365,8 +365,8 @@ is the operation's fault.
 **A seam is a joint of the result where two surfaces meet smoothly.**
 Its material fills half a turn. It belongs to the result and not to the
 operands, since one tangent pair can leave a seam under a union, a knife
-edge under a cut, and nothing at all. Where the four facts above hold,
-the pair is a `Junction`. The seam keeps the rim's own description:
+edge under a cut, and nothing at all. Where what a `Junction` needs holds, the
+pair is one. The seam keeps the rim's own description:
 `TangentIntersection` where `κ_rel` is clear of zero along it, and
 otherwise the pair of surfaces.
 

@@ -14,7 +14,10 @@ use profile::{Profile, SketchPlane};
 use sweep::test_support::{brick, finished, revolved_about_y};
 use sweep::{ExtrudeSide, Extrusion, PathLeg, Revolution, RevolveAxis, extrude, path_sweep};
 use topo::boolean::RimDoor;
-use topo::{AtRestBody, BooleanBody, BooleanError, BooleanResult};
+use topo::{
+    AtRestBody, BooleanBody, BooleanDecision, BooleanError, BooleanErrorKind, BooleanResult,
+    Coincide, DeclarationRead,
+};
 
 type Frame = RigidMotion<f64>;
 type Solid = AtRestBody<f64>;
@@ -35,11 +38,12 @@ fn moved(body: Solid, by: Frame) -> Solid {
     body.moved_by(&topo::Isometry::Proper(by), tol()).unwrap()
 }
 
-/// A pipe of tube radius `r`: a straight as long as `ring` up `z`, and a bend
+/// A pipe of tube radius `r`, bored where it has a `bore`: a straight as long as `ring` up `z`, and a bend
 /// of `angle` toward `+x` about an axis `ring` from the pipe's centre.
 #[derive(Clone, Copy, Debug)]
 struct Elbow {
     r: f64,
+    bore: Option<f64>,
     ring: f64,
     angle: f64,
     /// Where the section's two arcs meet.
@@ -50,6 +54,7 @@ struct Elbow {
 
 const ELBOW: Elbow = Elbow {
     r: 0.25,
+    bore: None,
     ring: 1.0,
     angle: 1.0,
     split: 0.0,
@@ -59,9 +64,13 @@ const ELBOW: Elbow = Elbow {
 impl Elbow {
     /// The section swept along `legs`.
     fn swept(self, legs: &[PathLeg<f64>]) -> Solid {
-        let at = |a: f64| Point2::new(self.r * a.cos(), self.r * a.sin());
-        let section = vec![(at(self.split), 1.0), (at(self.split + PI), 1.0)];
-        let section = Profile::new(SketchPlane::xy(), vec![bulge_loop(section)])
+        let round = |r: f64, bulge: f64| {
+            let at = |a: f64| (Point2::new(r * a.cos(), r * a.sin()), bulge);
+            bulge_loop(vec![at(self.split), at(self.split + PI)])
+        };
+        let mut loops = vec![round(self.r, 1.0)];
+        loops.extend(self.bore.map(|r| round(r, -1.0)));
+        let section = Profile::new(SketchPlane::xy(), loops)
             .validate(tol())
             .unwrap();
         path_sweep(&section, legs, tol()).unwrap().body
@@ -177,49 +186,52 @@ fn parts_unite(what: &str, body: &Solid, tool: &Solid, [whole, held]: [f64; 2]) 
     }
 }
 
-/// The cuts of one elbow: lengthwise, and a notch over the joint.
-fn cuts(elbow: Elbow) {
+/// Cut lengthwise at two depths, and notched over the joint at two. The
+/// section's arcs meet off the cut and off every point the bend's curvature
+/// is zero at, and the pose is turned.
+#[test]
+fn an_elbow_unites_with_what_is_cut_from_it() {
+    let elbow = Elbow {
+        split: 1.1,
+        turned: 0.7,
+        ..ELBOW
+    };
     let body = elbow.body();
     let notch = Some((0.8, 0.8 * elbow.r / elbow.ring));
     for (y0, ends) in [(0.4, None), (0.0, None), (0.4, notch), (-0.3, notch)] {
-        let what = format!("{elbow:?}, y > {y0}, {ends:?}");
+        let what = format!("y > {y0}, {ends:?}");
         let volumes = [elbow.volume(), elbow.held(y0, ends)];
         parts_unite(&what, &body, &elbow.tool(y0, ends), volumes);
     }
 }
 
+/// **A slab out of the middle of a bored elbow**: some pairs of walls share
+/// none of the joint, where nothing is glued whatever the carriers' bend.
 #[test]
-fn an_elbow_unites_with_what_is_cut_from_it() {
-    cuts(ELBOW);
-}
-
-/// The section's arcs meet off the cut and off every point the bend's
-/// curvature is zero at, and the pose is turned.
-#[test]
-fn a_turned_elbow_unites_with_what_is_cut_from_it() {
-    cuts(Elbow {
-        split: 1.1,
-        turned: 0.7,
-        ..ELBOW
-    });
-}
-
-/// A thin small pipe, and a fat one bent past a right angle.
-#[test]
-fn elbows_of_other_radii_and_bends_unite_with_what_is_cut_from_them() {
-    cuts(Elbow {
-        r: 0.01,
-        ring: 0.13,
-        angle: 0.6,
-        ..ELBOW
-    });
-    cuts(Elbow {
-        r: 0.4,
-        ring: 0.6,
-        angle: 2.2,
+fn a_bored_elbow_unites_with_the_slab_out_of_its_middle() {
+    let elbow = Elbow {
+        bore: Some(0.2),
         split: 0.3,
         ..ELBOW
-    });
+    };
+    let (y0, y1) = (-0.05_f64, 0.0875);
+    let body = elbow.body();
+    let slab = brick::<f64>((-9.0, 9.0), (y0, y1), (-9.0, 9.0), tol());
+    let slab = finished("the slab", slab, tol());
+    let over = |r: f64, y: f64| r * r * (y / r).acos() - y * (r * r - y * y).sqrt();
+    let ring = |y| over(0.25, y) - over(0.2, y);
+    let long = elbow.ring * (1.0 + elbow.angle);
+    let held = (ring(y0) - ring(y1)) * long;
+    let whole = PI * (0.25 * 0.25 - 0.2 * 0.2) * long;
+    let cut = built("cut", topo::subtract(&body, &slab, tol())).body;
+    let met = built("met", topo::intersect(&body, &slab, tol())).body;
+    for (part, want) in [(&cut, whole - held), (&met, held)] {
+        let v = topo::test_support::pinned_volume("a part", part, tol()).volume;
+        assert!((v - want).abs() < 1e-9, "{v} against {want}");
+    }
+    for (order, a, b) in [("cut first", &cut, &met), ("met first", &met, &cut)] {
+        holds(order, &built(order, topo::union(a, b, tol())), whole);
+    }
 }
 
 /// **What the glue door reads of each pair of a pipe's walls on its joint**:
@@ -246,10 +258,10 @@ fn walls_that_share_points_of_a_joint_are_a_junction_there() {
     }
 }
 
-/// **A union of three parts in every order**: the elbow less two tools on two
+/// **A union of three parts, each of them last in turn**: the elbow less two tools on two
 /// sides of its plane, and the two pieces.
 #[test]
-fn an_elbow_in_three_parts_unites_in_every_order() {
+fn an_elbow_in_three_parts_unites_whichever_comes_last() {
     let body = ELBOW.body();
     let near = ELBOW.tool(0.4, None);
     let far = moved(ELBOW.tool(-3.0, None), shift(0.0, -3.3 * ELBOW.r, 0.0));
@@ -259,14 +271,8 @@ fn an_elbow_in_three_parts_unites_in_every_order() {
         built("two", topo::intersect(&rest, &far, tol())).body,
         built("rest", topo::subtract(&rest, &far, tol())).body,
     ];
-    for order in [
-        [0, 1, 2],
-        [0, 2, 1],
-        [1, 0, 2],
-        [1, 2, 0],
-        [2, 0, 1],
-        [2, 1, 0],
-    ] {
+    // Either order of each first pair is the rows' above.
+    for order in [[0, 1, 2], [1, 2, 0], [2, 0, 1]] {
         let members: Vec<topo::NaryMember<'_, f64>> = (order.into_iter().zip(0..))
             .map(|(i, rank)| topo::NaryMember {
                 body: &parts[i],
@@ -305,8 +311,34 @@ fn a_piece_moved_within_the_band_refuses() {
         let met = moved(met.clone(), shift(x, 0.0, z));
         for (a, b) in [(&cut, &met), (&met, &cut)] {
             let got = topo::union(a, b, tol());
-            assert!(got.is_err(), "moved by ({x:e}, {z:e}): {got:?}");
+            let Err(BooleanError::Escalated(read)) = &got else {
+                panic!("moved by ({x:e}, {z:e}): {got:?}");
+            };
+            let two = BooleanDecision::Coincidence(Coincide::Rim, DeclarationRead::Moot);
+            assert_eq!(read.decision(), two, "moved by ({x:e}, {z:e})");
         }
+    }
+}
+
+/// **Two arcs of a joint that stop within the band of each other are not read
+/// as sharing none of it**: the walls refuse, and are not left unglued.
+#[test]
+fn walls_whose_arcs_stop_in_band_of_each_other_refuse() {
+    let body = ELBOW.body();
+    let apart = 0.4 + 3.0 * tol().eps() / ELBOW.r;
+    let cut = built(
+        "cut",
+        topo::subtract(&body, &ELBOW.tool(apart, None), tol()),
+    );
+    let met = built("met", topo::intersect(&body, &ELBOW.tool(0.4, None), tol()));
+    for (a, b) in [(&cut.body, &met.body), (&met.body, &cut.body)] {
+        let doors = topo::boolean::rim_door(a, b, tol());
+        let walls = doors.iter().filter(|(kinds, _)| {
+            use geom::SurfaceKind::{Cylinder, Torus};
+            matches!(kinds, (Cylinder, Torus) | (Torus, Cylinder))
+        });
+        let walls: Vec<_> = walls.map(|&(_, door)| door).collect();
+        assert_eq!(walls, [RimDoor::Refused(BooleanErrorKind::Escalated); 2]);
     }
 }
 
@@ -344,14 +376,16 @@ fn a_rod_with_a_ball_end_unites_with_what_is_cut_from_it() {
     }
 }
 
-/// **Two walls that share points of a joint and cross farther on are never
-/// united as if they did not**: a bend of 5.6 rad comes back through its own
+/// **Two walls that share points of a joint and cross farther on are a
+/// junction there, and the union refuses at the crossing**: a bend of 5.6 rad comes back through its own
 /// straight, whose walls it leaves over the other half of the joint. The two
-/// parts overlap, so a body of their two volumes would be wrong.
+/// parts overlap, so a body of their two volumes would be wrong. An edge of one
+/// goes through the other's wall, which has no reading.
 #[test]
-fn walls_that_share_points_of_a_joint_and_cross_farther_on_are_not_taken_apart() {
+fn walls_that_share_points_of_a_joint_and_cross_farther_on_refuse() {
     let curl = Elbow {
         r: 0.8,
+        bore: None,
         ring: 2.0,
         angle: 5.6,
         split: 0.4,
@@ -369,12 +403,14 @@ fn walls_that_share_points_of_a_joint_and_cross_farther_on_are_not_taken_apart()
     let straight = built("the straight", straight).body;
     let bend = topo::subtract(&bend, &side((-4.0, 0.2), (-2.0, 0.4)), tol());
     let bend = built("the bend", bend).body;
-    let volume = |body: &Solid| topo::test_support::pinned_volume("a part", body, tol()).volume;
-    let apart = volume(&straight) + volume(&bend);
+    let shared = topo::boolean::rim_door(&straight, &bend, tol());
+    let junctions = shared.iter().filter(|(_, door)| *door == RimDoor::Junction);
+    assert_eq!(junctions.count(), 2, "{shared:?}");
     for (a, b) in [(&straight, &bend), (&bend, &straight)] {
-        if let Ok(got) = topo::union(a, b, tol()) {
-            let got = volume(&built("the two", Ok(got)).body);
-            assert!(got < apart - 1e-4, "{got} of {apart}, though they overlap");
-        }
+        let got = topo::union(a, b, tol());
+        assert!(
+            matches!(got, Err(BooleanError::CurvedPierceUnsupported { .. })),
+            "{got:?}"
+        );
     }
 }

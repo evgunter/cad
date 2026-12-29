@@ -10820,13 +10820,12 @@ impl<T: Real> DistinctGlue<T> {
 /// **A rim junction the glue door glued** (C4's `Junction`): two faces
 /// that both END on one circle, the outward normals aligned and the two
 /// faces leaving it on opposite sides all round (the routing's π seam,
-/// whatever its bend) and, where the two share a length of it, each
-/// operand's own edge there a convex crease. The interiors do not meet
-/// near the rim: each face leaves the rim along the other face's backward
-/// direction, along a length of it outside the other operand's material,
-/// which its convex edge closes below π. What it owes is the
-/// rim's identity and that wedge, decided once over the whole rim; it
-/// claims no touch along a locus, and no reader of a tangency reads it.
+/// whatever its bend), the
+/// operands' edges there as C4 asks. The interiors do not meet near the rim:
+/// each face leaves it along the other face's backward direction. What it
+/// owes is the rim's identity and that wedge, decided once over the whole
+/// rim; it claims no touch along a locus, and no reader of a tangency reads
+/// it.
 #[derive(Clone, Debug)]
 pub(in crate::boolean) struct GluedJunction<T: Real> {
     /// The two carriers' kinds, A's first.
@@ -10878,10 +10877,9 @@ pub(in crate::boolean) struct JunctionRim<T: Real> {
 ///    ([`geom_brep::SharedCurveTag::Sided`]), and the two types it comes in
 ///    say so: no other curve that two carriers share is taken here.
 /// 2. **A rim's junction** ([`junction_of`]), tried first on a rim: the
-///    routing's wedge π with the faces leaving on opposite sides, each
-///    operand's own rim edge a convex crease where they share a length of
-///    the rim. Two that share nothing of it are not glued
-///    ([`TangencyFailure::Unrouted`]). It reads the routing's
+///    routing's wedge π with the faces leaving on opposite sides, and C4's
+///    test of the operands' rim edges. Two that share nothing of the rim are
+///    not glued ([`TangencyFailure::Unrouted`]). It reads the routing's
 ///    stations round the rim ([`crate::rim_wedge::classify_shared_rim`],
 ///    whose fold runs `second_order_walk` at each), the departures, and
 ///    each rim edge's wedge; nothing about a touch along the rim. A rim
@@ -11016,11 +11014,11 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                     match junction_of(a, b, faces, (rim, meet), &routing, identity, band)
                         .map_err(Refused)?
                     {
-                        RimJunction::Glued(junction) => {
+                        RimGlue::Junction(junction) => {
                             return Ok(DistinctGlue::Junction(junction));
                         }
-                        RimJunction::Untouched => return Err(Unrouted),
-                        RimJunction::Unshown => {}
+                        RimGlue::NoContact => return Err(Unrouted),
+                        RimGlue::Unshown => {}
                     }
                     let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
                     (rim.circle(), t0, t1, Some((rim, routing)), identity, None)
@@ -11304,12 +11302,12 @@ pub fn rim_door<T: crate::props::AtRestPolicy>(
 
 /// What [`junction_of`] reads of a rim.
 #[derive(Clone, Debug)]
-enum RimJunction<T: Real> {
-    /// The two faces are a junction there.
-    Glued(GluedJunction<T>),
+enum RimGlue<T: Real> {
+    /// The two faces are glued a junction.
+    Junction(GluedJunction<T>),
     /// The two carriers go on smoothly into one another round the rim, and
-    /// the two faces share no part of it.
-    Untouched,
+    /// the two faces share no part of it: nothing is glued.
+    NoContact,
     /// Neither is shown.
     Unshown,
 }
@@ -11317,31 +11315,21 @@ enum RimJunction<T: Real> {
 /// **A rim's junction** (C4's `Junction`, [`verify_distinct`]'s step 2):
 /// the rim both faces end on glued where the routing reads the π seam
 /// all round ([`crate::rim_wedge::classify_shared_rim`]), the two faces
-/// leave it on opposite sides ([`crate::rim_wedge::touch`]), and, where
-/// they share a length of it, each operand's own edge on the rim is a
-/// convex crease of its own body ([`crate::rim_wedge::rim_edges_convex`]).
+/// leave it on opposite sides ([`crate::rim_wedge::touch`]), and the
+/// operands' own edges there pass C4's test of convexity
+/// ([`crate::rim_wedge::rim_edges_convex`]), which C4 asks only along a
+/// length ([`crate::rim_wedge::Touch::at_points_alone`]).
 ///
-/// **What the crease is for.** Along a length of the rim a face leaves
-/// along the other face's backward direction, and only the other operand's
-/// own wedge there, below π, puts that direction outside its material. A
-/// concave edge (a flange the other face lies inside) is no junction, nor
-/// is an edge whose sign is undecided. Two faces that share **places of the
-/// rim alone** ([`crate::rim_wedge::Touch::at_points_alone`]), as where a cut
-/// crosses a joint that is smooth in each operand, ride it over arcs that
-/// abut. The other operand's crease then runs along its own arc and nowhere
-/// beside this face, so it says nothing of it and is not asked. What a
-/// junction claims holds without it: beside the rim the two faces do not
-/// meet, each running on where the other stops. A reader that needs the
-/// material at such a place refuses there, since a third face of the other
-/// operand meets it (`sectors::junction_lump`).
-///
-/// **Two faces that share nothing of the rim** are no contact along it,
-/// however the carriers bend there, and nothing is glued. Whether they meet
-/// elsewhere is their section's to say.
+/// **What the crease is for.** A face leaves the rim along the other face's
+/// backward direction, and only the other operand's own wedge, below π, puts
+/// that direction outside its material. At a point where the two faces' arcs
+/// abut, that wedge runs along the other's arc and nowhere beside this face.
+/// A reader that needs the material there refuses, since a third face of the
+/// other operand meets it (`sectors::junction_lump`).
 ///
 /// Nothing here refuses: wherever one of the facts is not shown (an in-band
 /// reading, a cusp, a crossing) the rim is read as it would be without the
-/// junction ([`RimJunction::Unshown`]), and what an undecided routing means
+/// junction ([`RimGlue::Unshown`]), and what an undecided routing means
 /// is the table's, and the routing's after it ([`route_rim`]).
 ///
 /// Of a junction, whether the two carriers meet at the rim alone is asked
@@ -11359,22 +11347,22 @@ fn junction_of<T: crate::props::AtRestPolicy>(
     routing: &RimRead,
     margin: MarginDiag,
     band: Band,
-) -> Result<RimJunction<T>, BooleanError> {
+) -> Result<RimGlue<T>, BooleanError> {
     use crate::rim_wedge::Departure;
     if !matches!(routing, Ok(crate::rim_wedge::RimRouting::Seam)) {
-        return Ok(RimJunction::Unshown);
+        return Ok(RimGlue::Unshown);
     }
     let touch = match crate::rim_wedge::touch(a, fa, b, fb, rim, band) {
         Ok((Departure::Opposite, touch)) => touch,
-        Ok((Departure::Untouched, _)) => return Ok(RimJunction::Untouched),
-        Ok(_) | Err(_) => return Ok(RimJunction::Unshown),
+        Ok((Departure::Untouched, _)) => return Ok(RimGlue::NoContact),
+        Ok(_) | Err(_) => return Ok(RimGlue::Unshown),
     };
     let convex = |body, face| crate::rim_wedge::rim_edges_convex(body, face, rim, band);
     if !touch.at_points_alone() && !(convex(a, fa) && convex(b, fb)) {
-        return Ok(RimJunction::Unshown);
+        return Ok(RimGlue::Unshown);
     }
     let alone = meet_at_the_rim_alone((sa, sb), meet, band)?;
-    Ok(RimJunction::Glued(GluedJunction {
+    Ok(RimGlue::Junction(GluedJunction {
         kinds: (sa.kind(), sb.kind()),
         rim: JunctionRim { on: rim, alone },
         touch,
@@ -11528,9 +11516,9 @@ fn rim_unread<T: Real>(
 /// each face leaves the rim ([`crate::rim_wedge::departures`]). Wedge π
 /// with the faces leaving on opposite sides is the smooth seam, which the
 /// zip mints, glued here as a tangency: the door's junction
-/// ([`junction_of`]) took every such rim whose operands' own rim edges
-/// are convex creases, so what reaches here is one it did not. A cusp (the cusp family has no locus arm for
-/// a circle) and a junction the routing cannot place are not glued
+/// ([`junction_of`]) took every such rim that it could show, so what reaches
+/// here is one it did not. A cusp (the cusp family has no locus arm for a
+/// circle) and a junction the routing cannot place are not glued
 /// ([`TangencyFailure::Unrouted`]), and a rim whose stations disagree is
 /// refused ([`BooleanError::TangencyUnsupported`]),
 /// no reading of the pair settling it. The reading is the
@@ -11560,6 +11548,9 @@ fn route_rim<T: geom_brep::ScalarLanes>(
                 crate::rim_wedge::Departure::Same
                 | crate::rim_wedge::Departure::Mixed
                 | crate::rim_wedge::Departure::NoEdge
+                // Answered already on a decided seam, and ahead of the
+                // table, whose bend says nothing of two faces that share
+                // none of the rim (`RimGlue::NoContact`).
                 | crate::rim_wedge::Departure::Untouched
                 | crate::rim_wedge::Departure::Unread => Err(Unrouted),
             }
