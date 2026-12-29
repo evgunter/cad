@@ -707,10 +707,11 @@ pub fn implicit_hessian_form<T: Real>(s: &Surface<T>, p: Point3<T>, d: Vec3<T>) 
         Surface::Plane { .. } => T::zero(),
         // F = (|q|² − r²)/2r: ∇²F = I/r.
         Surface::Sphere { radius, .. } => d.norm_squared() / radius.get(),
-        // F = (|w|² − r²)/2r, w = q − a(q·a): ∇²F = (I − aaᵀ)/r, whose form is
-        // |d × a|²/r: read so, a box of `d` along the axis still bends by none.
+        // F = (|w|² − r²)/2r, w = q − a(q·a): ∇²F = (I − aaᵀ)/r.
         Surface::Cylinder { frame, radius, .. } => {
-            d.cross(frame.axis()).norm_squared() / radius.get()
+            let axis = frame.axis();
+            let d_ax = d.dot(axis);
+            (d.norm_squared() - d_ax.powi(2)) / radius.get()
         }
         Surface::EllipticCylinder { frame, section } => {
             StretchedForm::elliptic(frame, section, p).hessian_form(d)

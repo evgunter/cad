@@ -104,7 +104,16 @@ fn bend_across<T: Decide>(
     let [(k1, n1), (k2, n2)] = faces.map(|f| {
         let n = f.normal(p);
         let length = n.norm();
-        (f.bend(p, n.cross(tau).normalize(), length), n)
+        let k = match f {
+            // Across `τ` a cylinder turns off its rulings by as much as `τ`
+            // turns onto them. Read so, off no normal, a rim held in a box
+            // still bends by none.
+            FaceJet::Implicit(Surface::Cylinder { frame, radius }) => {
+                tau.dot(frame.axis()).powi(2) / radius.get()
+            }
+            _ => f.bend(p, n.cross(tau).normalize(), length),
+        };
+        (k, n)
     });
     // copysign-mint: asked — the second face's curvature is read against the normal on the first's side
     let k2 = k2 * n1.dot(n2).unit_sign();
@@ -177,9 +186,9 @@ mod tests {
     /// to `0.66` leave the rim its right angle, a wall that runs its height and
     /// does not bend along it, and a plate whose corner stands clear.
     ///
-    /// Red if the wall's bend is read off the direction's length less its part
-    /// along the axis, each a box, or if a corner's distance from the rim is
-    /// read through a region's bounds.
+    /// Red if the wall's bend is read along a direction taken off its normal,
+    /// or if the rim's axis is read off its points or a corner's distance from
+    /// it through a region's bounds, each of which the box widens.
     #[test]
     fn a_boxed_bores_rim_is_a_crease_over_its_box() {
         let boxed = |a, b| Interval::from_bounds(a, b);
