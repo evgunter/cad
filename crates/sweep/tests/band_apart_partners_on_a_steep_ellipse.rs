@@ -187,10 +187,13 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
         "the steep ellipse at ε 1e-6",
         // The census passes there, and the union is judged BAD on its pad
         // alone, past the 1e-4 ceiling. The pad's last digits differ
-        // between builds, so it is kept to two.
+        // between builds, so it is kept to two. The volume's last two
+        // move with where the plane × cylinder conic is anchored (its
+        // region's foot: `…543` over the operation's region, `…533` over
+        // the pair's own, PR 12113), so it is kept to ten.
         &[
             "k = 60, A ∪ B: OK BAD t2=true t3p=true cert=true operand=true",
-            "v=892.480211543",
+            "v=892.4802115",
             "pad=5.7e-4",
             "want=892.480215737",
         ],
