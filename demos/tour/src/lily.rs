@@ -51,8 +51,8 @@
 //!   standing tangent to the globe and its two copies round the
 //!   flower's axis.
 //!
-//!   What the loft cannot do is close the tip to a POINT (a zero-width
-//!   section has no chord — see [`Plan::tip`]). The tip lenses are
+//!   What the loft cannot do is close the tip to a POINT (the lens changes its
+//!   bulge on the way — see [`Plan::tip`]). The tip lenses are
 //!   therefore small but real, and left visibly so.
 //!
 //! Proportions are chosen, not measured: a stylized lily that the
@@ -996,8 +996,9 @@ impl Plan {
 ///
 /// The spine is a circular arc of length `len` turning through `curl`
 /// toward `up`, sampled at `stations` exact points. Two live walls bound
-/// what this can be asked for: the tip may not close to a point (a
-/// zero-width section is a degenerate segment), and each SLAB — each
+/// what this can be asked for: the tip may not close to a point (the
+/// lens changes its bulge on the way, and at this v-degree a loft reaches a
+/// point only from arcs of one angle, `SkinError::PointDegree`), and each SLAB — each
 /// adjacent pair of stations — may not turn past π, because the loft's
 /// stacking statement is a fold over those pairs and a slab that turns
 /// further stacks against its own base section's normal and refuses

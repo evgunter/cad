@@ -116,8 +116,6 @@ no section of the loft, no profile and no operation of its own.
 
 *Not yet:*
 
-- an end that is a point in the document, Python and the viewer
-  (`work/loftmatch/a-loft-cannot-end-at-a-point.md`);
 - an outline with a hole beside a point (`HoleBesidePoint`,
   `work/loftmatch/a-loft-of-an-outline-with-a-hole-to-a-point-is-not-built.md`);
 - v-degree 2 or more where the outlines' arcs for one wall differ in angle
