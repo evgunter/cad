@@ -40,9 +40,10 @@ three ε unless one is named:
 With the gate switched off, all 88 bodies of that review's family build, to
 the volumes of an integral that is not the kernel's.
 
-A quarter and a third of a turn build at the same three ε, and so does a
-wider cone's reflex wedge (radius 1, height 1, 270° and 330°, wall 0.03,
-1e-9). At a wall of 0.05 the last of these is left undecided, tip down.
+A quarter and a third of a turn build at the same three ε, and so does three
+quarters of a wider cone (radius 1, height 1, wall 0.03). At 330° that one is
+near the edge: at a wall of 0.03 it builds at 1e-9 and 1e-6 and is undecided
+at 1.37e-12, and at 0.05 it is undecided at 1e-9, tip down.
 P1: the refusal tells the user something untrue about their part.
 
 Pinned by
