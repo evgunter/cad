@@ -161,8 +161,7 @@ enum Unstated<'a> {
     /// The faces are smooth there. The must-carry rule reads a face by its
     /// implicit form, which a spline has not, so it demands no tangency.
     Smooth,
-    /// Whether the faces cross or run on is undecided: at the witness, or at
-    /// second order along the edge.
+    /// Whether the faces cross or run on at the witness is undecided.
     Undecided,
     /// The attachment gate refused the pair's intersection.
     Refused(&'a crate::euler::EulerOpError),
