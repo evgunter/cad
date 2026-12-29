@@ -37,3 +37,4 @@ R1 is an Opus, R2 the drawn one. Exposure: eight commits of the unit's branch ca
 - Protocol: `1a309b8744c`. Frozen head: `c1a3e1260ed60d9c393f4e71415bc8be678e2961`, merge base `ee28c070384`.
 - Byte: **153**, arm **OF**, 2026-12-29T22:12Z.
 - 2026-12-29T23:21Z: the first review is in: NOT-MERGEABLE-AS-IS, 2 MAJOR, 3 MINOR, 3 NOTE; kept as `pr-12310/R1.md`. So the drawn second reviewer runs, on the head after the fix pass, over the whole unit. The author had moved the head by five lines of lint (a6dce72f19f) before it read of the freeze; the review stayed on the frozen one.
+- The first review of 12310: 4,145 s, 221,939 tokens (harness total), 115 tool uses.
