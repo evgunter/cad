@@ -15,11 +15,13 @@ cut into sectors about its axis by an intersect with a wedge each, the sectors
 united in one union, then `Node.fillet` or `Node.chamfer` of 0.1 on every edge of
 the top rim. Through Python, at `f64` and the default ε, in every member order.
 
-Three thirds give three sets of names over the six member orders, a half and two
-quarters two or three, and four quarters four over 24. The faces, edges, vertices
-and the volume are alike in every order, and so are the names of the rod before
-the fillet. Measured on PR 11252; main `2fbbdaef7aa` builds none of these
-(`work/borders/a-fillet-of-a-rim-between-two-faces-that-share-two-seams-refuses-as-a-naming-bug.md`).
+Three thirds give two or three sets of names over the six member orders, a half
+and two quarters two or three, four quarters up to four over 24, and two halves
+up to two over two. The faces, edges, vertices and the volume are alike in every
+order, and so are the names of the rod before the fillet. Measured on PR 11252.
+Main at `d0bc007e210` builds them all too, and its names turn on the order in
+each of the same scenes, by up to eight sets. (At `2fbbdaef7aa` it refused them;
+`d8be335a800`, a crossing that carries its line's sense, cured that.)
 
 ## Why
 
