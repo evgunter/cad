@@ -2318,7 +2318,9 @@ fn one_edge<T: geom::StoresFoot>(
     b: &BoundCurve<T, PartnerFace>,
     band: Band,
 ) -> Result<OneEdge, BooleanError> {
-    use geom_brep::curve_pair::{EdgePairPose, MeetRead, PairWalkRead, Sense, Span};
+    use geom_brep::curve_pair::{
+        EdgePairPose, MeetRead, PairWalkRead, Sense, Span, meet_with_route,
+    };
     let not = Ok(OneEdge::Not(Wanting::default()));
     if a.carrier.as_line().is_some() && b.carrier.as_line().is_some() {
         return not;
@@ -2339,28 +2341,33 @@ fn one_edge<T: geom::StoresFoot>(
     } else {
         Sense::Opposite
     };
-    let run = k_stats::sealed(|| runs_along(&sa, &sb, band).map(|run| run == Some(out)));
+    let mut route = k_stats::Recorded::default();
+    let run = k_stats::sealed(|| {
+        let (met, read_by) = meet_with_route(&sa, &sb, band);
+        route = read_by;
+        runs_along(met).map(|run| run == Some(out))
+    });
     match run.look() {
         Ok(true) => return run.splice().map(|_| OneEdge::Shown),
         Err(why) if why.refusal().is_err() => {
             return run.splice().map(|_| OneEdge::Not(Wanting::default()));
         }
         // discard: not-a-search — one question is asked once, and what it left undecided is read
-        // off its record below and handed back
+        // off its route below and handed back
         Ok(false) | Err(_) => {}
     }
     // Two copies are shown one curve by how far they part alone, so where every
     // such reading left is past the zero over the whole box, no member shows it.
-    // Two spirics leave one wherever a member may.
+    // Two spirics leave one wherever a member may. The answer's own record says
+    // none of it, so this reads the meeting's route.
     let parts = [
         EdgePairPose::OneCurve.erased(),
         PairWalkRead::OneSpline.erased(),
         PairWalkRead::OneSpiric.erased(),
     ];
-    let left = run.recorded();
-    let decided = left.verdicts.iter();
+    let decided = route.verdicts.iter();
     let decided = decided.map(|v| (v.predicate, v.sign == Sign::Zero));
-    let undecided = left.escalations.iter();
+    let undecided = route.escalations.iter();
     let undecided = undecided.map(|e| (e.predicate(), e.source.may_be_zero()));
     let mut read = decided
         .chain(undecided)
@@ -2371,7 +2378,7 @@ fn one_edge<T: geom::StoresFoot>(
         None => spirics,
         Some((_, zero)) => !zero && !read.any(|(_, zero)| zero),
     };
-    let open = Wanting::left_by(run.recorded());
+    let open = Wanting::left_by(&route);
     let _not_taken = run.dropped_under("F84");
     if no_members || !open.may_settle() {
         return not;
@@ -2932,7 +2939,7 @@ fn one_run<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     use geom_brep::curve_pair::Sense;
-    let Some(sense) = runs_along(a, b, band)? else {
+    let Some(sense) = runs_along(geom_brep::curve_pair::meet(a, b, band))? else {
         return Ok(false);
     };
     let mut across: Vec<_> = b.ends().map(|(_, p)| p).collect();
@@ -2945,7 +2952,7 @@ fn one_run<T: geom::StoresFoot>(
         .map_err(|undecided| AskedReading::of_one_cuts_end(undecided).raise())
 }
 
-/// **Which way two spans run along each other**: `Some` where they are one curve
+/// **Which way two spans that `met` so run along each other**: `Some` where they are one curve
 /// that shares a run of positive length, and meet nowhere beside it. It is the
 /// core of [`one_run`] and of a corner's [`one_edge`], and says nothing of their
 /// ends: a span and a part of it read so. The one asks both ends of each, and
@@ -2957,12 +2964,10 @@ fn one_run<T: geom::StoresFoot>(
 ///
 /// As [`one_run`], but for the ends.
 fn runs_along<T: geom::StoresFoot>(
-    a: &geom_brep::curve_pair::Span<'_, T>,
-    b: &geom_brep::curve_pair::Span<'_, T>,
-    band: Band,
+    met: Result<geom_brep::curve_pair::Meetings<T>, geom_brep::curve_pair::MeetRefusal<T>>,
 ) -> Result<Option<geom_brep::curve_pair::Sense>, BooleanError> {
-    use geom_brep::curve_pair::{MeetKind, meet};
-    let met = match meet(a, b, band) {
+    use geom_brep::curve_pair::MeetKind;
+    let met = match met {
         Ok(met) => met,
         Err(refusal) => {
             return match refusal.fault.kind() {

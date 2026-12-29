@@ -16,7 +16,7 @@ use test_utils::fuzz;
 
 use super::one_spiric::{one_curve, part};
 use super::walk::PairWalkRead;
-use super::{Hit, Sense, Span, meet};
+use super::{Hit, Sense, Span, meet, meet_with_route};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -189,21 +189,21 @@ fn two_spans_of_one_oval_meet_as_two_arcs_do() {
 }
 
 /// Two ovals at `offset`, `lift` apart in a box about the zero, over the spans
-/// `s` and `t`, which share a run or not: whether the walk answered them.
+/// `s` and `t`, which share a run or not: whether the walk answered them. What it
+/// left open is read off its route ([`meet_with_route`]).
 fn walked(offset: f64, s: (f64, f64), t: (f64, f64), lift: (f64, f64), shares: bool) -> bool {
     let b = band();
     let point = |x: f64| Interval::from_bounds(x, x);
     let what = format!("{offset} {s:?} {t:?} {lift:?}");
     let own = oval::<Interval>(RING, offset, 0.0, false);
     let other = moved(RING, offset, Interval::from_bounds(lift.0, lift.1), false);
-    let log = geom_core::k_stats::Bracket::open();
-    let met = meet(
+    let (met, route) = meet_with_route(
         &Span::new(&own, (point(s.0), point(s.1))),
         &Span::new(&other, (point(t.0), point(t.1))),
         b,
     );
-    let left = log.finish().escalations;
-    let open = (left.iter()).any(|e| e.predicate() == PairWalkRead::OneSpiric.erased());
+    let open =
+        (route.escalations.iter()).any(|e| e.predicate() == PairWalkRead::OneSpiric.erased());
     let Ok(met) = met else {
         assert!(open, "a refusal says what it went without: {what}");
         return false;
@@ -225,7 +225,7 @@ fn walked(offset: f64, s: (f64, f64), t: (f64, f64), lift: (f64, f64), shares: b
 /// the zero, so that some members are one curve and the box is not. Two spans
 /// that stand apart are answered, with as many meetings as the member that is
 /// one curve and the one that is not. Two that abut are refused, and what was
-/// left open goes on the record.
+/// left open is on its route.
 #[test]
 fn a_pair_not_shown_to_be_one_is_the_walks() {
     let z = band().zero();

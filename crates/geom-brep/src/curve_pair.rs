@@ -738,6 +738,26 @@ pub fn meet<T: geom::StoresFoot>(
     said(|| meet_by_route(a, b, band))
 }
 
+/// [`meet`], and **what it was read by beside it**, off the record: for a reader
+/// that asks what the pair's own readings left open, where the answer does not
+/// say it. What it takes from there it owes the record itself.
+pub fn meet_with_route<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    band: Band,
+) -> (
+    Result<Meetings<T>, MeetRefusal<T>>,
+    geom_core::k_stats::Recorded,
+) {
+    let mut route = geom_core::k_stats::Recorded::default();
+    let met = said(|| {
+        let read = geom_core::k_stats::sealed(|| meet_by_route(a, b, band));
+        route = read.recorded().clone();
+        read.splice()
+    });
+    (met, route)
+}
+
 /// [`meet`], its route on the record and its answer on none.
 pub(crate) fn meet_by_route<T: geom::StoresFoot>(
     a: &Span<'_, T>,
