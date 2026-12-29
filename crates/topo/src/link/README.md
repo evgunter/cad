@@ -485,6 +485,60 @@ And every ruled wall of the edge has to read, clear of the others' lenses,
 though one arc behind `F` is enough
 (`work/censusread/a-ruled-edges-crossing-is-read-only-near-it-where-the-face-is-short.md`).
 
+## An edge touching a face (`census::touch_walls`)
+
+Where an edge of one solid is tangent to a face of another inside both, the
+two links are read first (`rest::meet`). They have a reading for a straight
+edge between planar walls against a sphere or a cylinder. What they leave in
+band or have no reading for is read by the edge's two walls.
+
+`n` is the face's outward normal at `p`, `t` the edge's direction, and `W` the
+directions of material about the edge. Behind the face, near `p`, lies its
+material. The other solid is there too exactly where `−n` is in `W` or where
+the boundary of its material dips behind the face, and near `p` that boundary
+is the two walls.
+
+- **The edge** stands `leaves·τ²/2` over the face at `τ` along it, by its own
+  bend and the face's. Clearly negative, it is behind the face at points of
+  both, and the solids cross. Within the band nothing more is read.
+- **The middle** is `−n` strictly inside `W`: a crossing.
+- **A wall** leaves the edge along `s`, square to `t`, with outward normal `m`.
+  At `b` off the edge and `τ` along it, it stands over the face by
+
+  > `lean·b + sinks·bτ + turns·b²/2 + leaves·τ²/2`
+
+  where `lean = s·n`, and with `F` and `M` for how fast the face and the wall
+  fall away behind their normals, `turns = F(s′,s′) − (m·n)·M(s,s)`,
+  `sinks = F(t,s′) − (m·n)·M(t,s)`, and `s′` is the part of `s` in the face's
+  tangent plane. `leaves` is positive here, so the least over `τ` is
+  `lean·b + bend·b²/2`, with `bend = turns − sinks²/leaves`.
+
+`run` is a length that neither the wall along `s` nor the face along `s′` runs
+past, and no longer than the least radius of curvature of either at `p`. Where
+the wall stands off the face at more than 60 degrees it passes over little of
+the face, and only its own run holds it. The wall is *clear* where, over it:
+
+- `bend` is clearly positive, and the dip `lean²/2bend` that a wall leaning in
+  makes before it bends up is zero;
+- `bend` is zero or in band, and `lean·run` is clearly positive; or
+- `bend` is clearly negative, and the wall parts from the face by more than the
+  band before it bends back;
+- or the second order ties, and the two whole carriers are known to keep to
+  one side of each other: both materials are convex, so their common tangent
+  plane parts them, or the two are tangent along a line or a circle and so
+  meet nowhere else.
+
+**A rest is read from above and a crossing from below.** A run that is too long
+makes every bend and every dip larger, so a shorter face keeps at least as
+clear. A crossing is read again straight off the edge, no farther than either
+face is known to reach or a quarter of the radius of curvature, where the wall
+must stand clearly behind the face. What is neither is in band.
+
+This is a second-order reading, as a tangency's own bend is (C1): it bounds no
+third-order term. A wall whose bend clears the band by little, on carriers that
+bend at very different rates near `p`, is where it is weakest. It says nothing
+of an edge whose wedge is a cusp or a slit, which stays in band.
+
 ## Causes of a refusal
 
 `TouchUnread` names them all, and its item docs list the shapes. These

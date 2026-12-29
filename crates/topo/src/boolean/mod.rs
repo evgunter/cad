@@ -1264,6 +1264,16 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::PastAWall | R::PartedByAWall | R::CrossedMaterials => {
                 "whether two parts overlap where an edge of one crosses an edge of the other"
             }
+            R::TouchedMaterials
+            | R::TouchEdgeRises
+            | R::TouchEdgeSinks
+            | R::TouchWallBends
+            | R::TouchWallLeans
+            | R::TouchWallDips
+            | R::TouchWallParts
+            | R::TouchWallSinks => {
+                "whether two parts overlap where an edge of one touches a face of the other"
+            }
             R::ConfirmVertexFace => "whether a vertex a contact record names lies inside its face",
             R::ConfirmEdgeFace => {
                 "whether an edge a contact record names meets its face where the record says"

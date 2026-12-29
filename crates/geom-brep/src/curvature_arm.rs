@@ -87,7 +87,8 @@ pub(crate) fn cylinder_arm<T: Real>(wall: &Surface<T>) -> Lever<T> {
 /// reads poison. The one spelling of a chart's arm at a jet: the station
 /// reader's ([`crate::dihedral`]) at the session box, a placed foot's
 /// ([`crate::dihedral_side::chart_normal_at`]) at the faces' reach.
-pub(crate) fn chart_jet_arm<T: Real>(jet: &geom::SurfaceJet<T>, extent: Lever<T>) -> Lever<T> {
+#[must_use]
+pub fn chart_jet_arm<T: Real>(jet: &geom::SurfaceJet<T>, extent: Lever<T>) -> Lever<T> {
     extent.within_curvature(crate::shape_operator::max_principal_curvature(jet))
 }
 

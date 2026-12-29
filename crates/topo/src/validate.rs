@@ -2728,12 +2728,13 @@ pub enum ValidationError {
     },
     /// **Tier 3′: whether a face passes through an edge's material wedge
     /// is undecided.** An edge lies in a face, of its own solid or, where a
-    /// record holds the two, of another, and the side reading of the two ([`Self::FaceThroughEdgeWedge`]'s) could
+    /// record holds the two, of another, or on such a record touches another
+    /// solid's face at a point inside both. The side reading of the two could
     /// not be taken: `why` says why.
     FaceThroughEdgeWedgeUndecided {
         /// The edge.
         edge: EdgeKey,
-        /// The face it lies in.
+        /// The face it lies in or touches.
         face: FaceKey,
         /// Where the two were read, as coordinates.
         witness: String,
@@ -6843,8 +6844,8 @@ impl ValidationError {
             ),
             Self::FaceThroughEdgeWedgeUndecided { witness, why, .. } => write!(
                 f,
-                "an edge lies in a face at {witness}, and whether the face passes \
-                 through the material the edge bounds is undecided: {}",
+                "an edge lies in a face or touches it at {witness}, and whether the \
+                 face passes through the material the edge bounds is undecided: {}",
                 why.sentence(at)
             ),
             Self::CoincidentWedgesOverlap { witness, .. } => write!(

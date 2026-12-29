@@ -2,8 +2,9 @@
 id: the-gate-reads-no-side-where-an-edge-touches-another-solids-face
 kind: issue
 title: The gate passes two solids that overlap where a recorded edge of one touches a face of the other inside both
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
 refs: [declared-only-meetings-clear-at-the-census-gate-unread, census-cross-solid-curved-pairs-undecidable-on-shell-results]
@@ -37,3 +38,20 @@ in `crates/topo/README.md`, C2.
 
 **Repro**: `rsprobe efgate` on `censusread/record-sides-review-probe`
 (`7fa27ca763b`).
+
+## Closed
+
+The gate reads each such record as the census does
+(`census::inside_edges::read_edge_face_sides`). Links alone read only a straight
+edge between flat walls on a sphere or a cylinder, so what they leave is read by
+the edge's walls to second order (`census::touch_walls`; proof in
+`crates/topo/src/link/README.md`, *An edge touching a face*).
+
+The row was right about the gap and wrong that no operation writes such a
+record: a union does, wherever a touch it finds is an edge's inside and a face's
+inside (a box's edge on a rod or a cone, a disc's rim on a rod). None of those
+found is an overlap.
+
+Left: `an-edge-face-record-on-a-tangent-line-is-read-for-no-side`, and a solid
+with another face at the point
+(`a-point-read-from-some-of-its-faces-can-be-called-a-crossing`).

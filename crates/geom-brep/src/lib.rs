@@ -220,8 +220,8 @@ pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, cur
 pub use conic_distance::ConicDistanceRead;
 pub use contact::{ContactRead, EdgeOnRow};
 pub use curvature_arm::{
-    chart_curvature_arm, circle_curvature_arm, curvature_lever_arm, parallel_curvature_arm,
-    uniform_curvature_arm, within_carrier_bend,
+    chart_curvature_arm, chart_jet_arm, circle_curvature_arm, curvature_lever_arm,
+    parallel_curvature_arm, uniform_curvature_arm, within_carrier_bend,
 };
 pub use curve_face::{
     CircleTorusRead, CompositeRead, ConicQuadricRead, CrossRead, EdgeFacePose, EllipseTorusRead,
@@ -244,10 +244,10 @@ pub use dihedral::{
     MATERIAL_PAIRING, MATERIAL_PAIRING_CLAUSE, MaterialPairing, MixedStations,
     MustCarryDescription, MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict,
     PairRefusal, RestLocus, SeamEscalation, SeamFace, SecondOrder, SmoothJoin, SpanCap, Station,
-    Tangency, WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported,
-    classify_seam, folded_lever, folded_lever_arm, gradient_alignment, must_carry_description,
-    must_carry_over_edge, must_carry_reads, reask_chart, reask_pair, rest_locus,
-    tangent_second_order,
+    Tangency, WedgeEnd, WedgeEscalation, WedgeRung, chart_bend_form, classify_dihedral,
+    classify_dihedral_reported, classify_seam, folded_lever, folded_lever_arm, gradient_alignment,
+    must_carry_description, must_carry_over_edge, must_carry_reads, reask_chart, reask_pair,
+    rest_locus, tangent_second_order,
 };
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,

@@ -5,12 +5,13 @@
 use geom_core::{Band, Margin, Point3, Real};
 
 use super::{
-    CensusRead, Declared, EdgesMeeting, EdgesUnread, Geo, Held, Magnitude, MeetingAsked,
-    PairFindings, TouchSite, TouchUnread, TouchVerdict, ValidationError, census_entity_solid,
-    census_fault, curved, edges_meet, ee_cross_point, planar_face, point, self_link_verdict,
-    witness,
+    CensusRead, CensusSubject, CensusUnsupportedCause, Declared, EdgesMeeting, EdgesUnread, Geo,
+    Held, Magnitude, MeetingAsked, PairFindings, Ties, TouchSides, TouchSite, TouchUnread,
+    TouchVerdict, ValidationError, census_entity_solid, census_fault, curved, edges_meet,
+    ee_cross_point, in_one_solid, planar_face, point, self_link_verdict, witness,
 };
 use crate::body::Body;
+use crate::contact::{ContactReach, ContactRefusal};
 use crate::entity::{EdgeKey, EntityId, FaceKey};
 use crate::live::NAMES_ONLY_LIVE;
 
@@ -193,6 +194,61 @@ pub(super) fn touches_inside_edges<T: geom_brep::ScalarLanes>(
         );
     }
     out
+}
+
+/// **The sides of two solids where an edge of one touches a face of the
+/// other inside both** ([`TouchSite::EdgeAtFace`]), at each such touch that
+/// `declared` vouches for: the reading the census takes of the site, taken
+/// at the gate, where no sweep reaches it.
+///
+/// A crossing is the two solids' interference. A side that a reading ran on
+/// and did not decide refuses, as it does at every other record whose sides
+/// the gate reads; one that no reading reaches holds the record on its
+/// citation, as a pair of kinds with no lane does.
+pub(super) fn read_edge_face_sides<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    declared: &Declared,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) {
+    let ties = Ties::of(declared, &[]);
+    for &site in declared.vouched.borrow().iter() {
+        let TouchSite::EdgeAtFace(edge, face) = site else {
+            continue;
+        };
+        if in_one_solid(body, edge, face) {
+            continue;
+        }
+        let (sides, at) = site.verdict_at(body, geo, &ties, band);
+        let witness = || at.map_or_else(|| "no point read".to_owned(), witness);
+        errors.push(match sides {
+            TouchSides::Rest(_) => continue,
+            TouchSides::Crossing => ValidationError::TouchInterference {
+                a: crate::Cell::Edge(edge),
+                b: crate::Cell::Face(face),
+                witness: witness(),
+            },
+            TouchSides::Unread(why) if why.curved_unread() => ValidationError::CensusUnsupported {
+                subject: CensusSubject::CellOfPair {
+                    cell: EntityId::Edge(edge),
+                    a: EntityId::Edge(edge),
+                    b: EntityId::Face(face),
+                },
+                cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
+                    what: "the sides of an edge and a face that touch at a point, where a \
+                           face there has no normal that is read",
+                    reach: ContactReach::NoLane,
+                }),
+            },
+            TouchSides::Unread(why) => ValidationError::FaceThroughEdgeWedgeUndecided {
+                edge,
+                face,
+                witness: witness(),
+                why,
+            },
+        });
+    }
 }
 
 /// Leaves to the touch analysis each point where a record's edge touches its
