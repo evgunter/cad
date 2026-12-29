@@ -86,6 +86,7 @@
 //!
 //! Two loops of one face meeting are check 9's ring arms'.
 
+use slotmap::SecondaryMap;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_brep::curve_pair::{
@@ -100,7 +101,7 @@ use crate::census::ApartAsked;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey};
 use crate::geometry::PointKey;
 use crate::live::{CycleLoop, proven};
-use crate::loop_edge::LoopEdge;
+use crate::loop_edge::{LoopEdge, Part};
 use crate::rest_facts::SelfTouch;
 use crate::validate::{CensusContact, Sector, SectorUnread, TieReads};
 
@@ -174,23 +175,29 @@ pub(crate) const LOOP_EDGE_PAIRS: SearchSite = SearchSite::new(
     "the edges of one loop whose boxes meet an edge's",
 );
 
+/// Each edge's parts that run on ([`LoopEdge::runs_on`]), cut at its first
+/// reading: the faces on its two sides, and a face with a seam, read one.
+pub(crate) type EdgeParts<T> = SecondaryMap<EdgeKey, Result<Vec<Part<T>>, PartsUnread>>;
+
 /// The edge of `he` as the arm reads it: the parts of it that run on, or,
 /// where it is not shown to be made of such parts, the whole of it and why
 /// not. `None` for an edge with no certified curve, which is check 2's.
-fn edge_reads<T: geom::StoresFoot>(
-    body: &Body<T>,
+fn edge_reads<'a, T: geom::StoresFoot>(
+    body: &'a Body<T>,
     he: HalfEdgeKey,
+    parted: &mut EdgeParts<T>,
     band: Band,
-) -> Option<(Vec<LoopEdge<'_, T>>, Option<PartsUnread>)> {
+) -> Option<(Vec<LoopEdge<'a, T>>, Option<PartsUnread>)> {
     let read = LoopEdge::of(body, he, band)?;
     let (from, to) = crate::query::edge_ends(body, read.edge);
     let at = [from, to].map(|v| body.linked_vertex_point(v, EntityId::Edge(read.edge), "end"));
-    Some(
-        match geom_brep::curve_pair::parts_that_run_on(&read.span, band) {
-            Ok(parts) => (read.parts(&parts, at, band), None),
-            Err(why) => (vec![read], Some(why)),
-        },
-    )
+    if !parted.contains_key(read.edge) {
+        parted.insert(read.edge, read.runs_on(band));
+    }
+    Some(match &parted[read.edge] {
+        Ok(parts) => (read.parts(parts, at, band), None),
+        Err(why) => (vec![read], Some(*why)),
+    })
 }
 
 /// **Whether the edge of `he` meets itself**, on the face that `he`
@@ -209,7 +216,7 @@ pub(crate) fn edge_meets_itself<T: geom::StoresFoot + geom_brep::ScalarLanes>(
     if on_both_sides(body, he) {
         return ItselfRead::OnBothSides;
     }
-    let Some((reads, unshown)) = edge_reads(body, he, band) else {
+    let Some((reads, unshown)) = edge_reads(body, he, &mut EdgeParts::new(), band) else {
         return ItselfRead::Uncertified;
     };
     if let Some(why) = unshown {
@@ -345,8 +352,10 @@ struct Arm<'a, 'b, T: geom_core::Real> {
     /// The face's outward normal, where its surface is a plane.
     plane: Option<Vec3<T>>,
     band: Band,
-    /// The loop's corners at each point key.
-    corners: BTreeMap<PointKey, Vec<Sector<T>>>,
+    /// The kept half-edges of the loop that leave each point key, each with
+    /// the one before it: its corners there, whose sides are read where a
+    /// meeting asks ([`Self::corners_at`]).
+    corners: BTreeMap<PointKey, Kept>,
     /// The point keys that the face lies all round, where edges within it
     /// alone end.
     surrounded: BTreeSet<PointKey>,
@@ -375,6 +384,7 @@ pub(crate) fn loop_self_meetings<
     lp: CycleLoop<'_, T>,
     plane: Option<Vec3<T>>,
     ties: &TieReads<'_, T>,
+    parted: &mut EdgeParts<T>,
     refused: &[EdgeKey],
     band: Band,
 ) -> (Option<SelfMeeting>, Vec<SelfTouch>) {
@@ -388,7 +398,7 @@ pub(crate) fn loop_self_meetings<
         }
         // An edge not shown to be made of parts that run on is read whole
         // against the others, and against itself not at all.
-        if let Some((parts, why)) = edge_reads(body, he, band) {
+        if let Some((parts, why)) = edge_reads(body, he, parted, band) {
             unshown.extend(why.map(|why| (parts[0].edge, why)));
             reads.extend(parts);
         }
@@ -398,17 +408,18 @@ pub(crate) fn loop_self_meetings<
     let boxes: Vec<bvh::Aabb> = reads.iter().map(|r| r.boxed(body, pad)).collect();
     let tree = bvh::Bvh::build(&boxes);
     let point = |v| proven(&body.vertices, v, EntityId::Vertex).point;
-    let bounded: BTreeSet<PointKey> = kept
-        .iter()
-        .map(|&(he, _)| point(proven(&body.half_edges, he, EntityId::HalfEdge).start))
-        .collect();
+    let mut corners: BTreeMap<PointKey, Kept> = BTreeMap::new();
+    for &(he, before) in &kept {
+        let start = proven(&body.half_edges, he, EntityId::HalfEdge).start;
+        corners.entry(point(start)).or_default().push((he, before));
+    }
     let surrounded = within
         .iter()
         .flat_map(|&he| {
             let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
             <[_; 2]>::from(crate::query::edge_ends(body, edge)).map(point)
         })
-        .filter(|key| !bounded.contains(key))
+        .filter(|key| !corners.contains_key(key))
         .collect();
     let mut arm = Arm {
         body,
@@ -416,7 +427,7 @@ pub(crate) fn loop_self_meetings<
         ties,
         plane,
         band,
-        corners: corners(body, &kept),
+        corners,
         surrounded,
         read: BTreeMap::new(),
         touches: Vec::new(),
@@ -445,27 +456,6 @@ pub(crate) fn loop_self_meetings<
     (arm.undecided, arm.touches)
 }
 
-/// The corners of `kept` at each point key.
-fn corners<T: geom_core::Decide>(
-    body: &Body<T>,
-    kept: &Kept,
-) -> BTreeMap<PointKey, Vec<Sector<T>>> {
-    let mut at: BTreeMap<PointKey, Vec<Sector<T>>> = BTreeMap::new();
-    for &(he, before) in kept {
-        let vertex = proven(&body.half_edges, he, EntityId::HalfEdge).start;
-        let point = proven(&body.vertices, vertex, EntityId::Vertex).point;
-        let side = |he| crate::validate::side(body, he);
-        if let (Some(out), Some(back)) =
-            (side(he), crate::validate::mate(body, before).and_then(side))
-        {
-            at.entry(point)
-                .or_default()
-                .push(Sector::of_corner((vertex, [out, back])));
-        }
-    }
-    at
-}
-
 impl<T: geom::StoresFoot> Arm<'_, '_, T> {
     /// Keeps the first undecided meeting.
     fn undecide(&mut self, cells: [Cell; 2], why: SelfMeetingUnread) {
@@ -473,17 +463,33 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             .get_or_insert(SelfMeeting::Undecided(cells, why));
     }
 
+    /// The loop's corners at `key`, but for those with a side that is not a
+    /// certified edge's, which check 2 refuses.
+    fn corners_at(&self, key: PointKey) -> Vec<Sector<T>> {
+        let side = |he| crate::validate::side(self.body, he);
+        let corner = |&(he, before): &(HalfEdgeKey, HalfEdgeKey)| {
+            let vertex = proven(&self.body.half_edges, he, EntityId::HalfEdge).start;
+            let back = crate::validate::mate(self.body, before).and_then(side)?;
+            Some(Sector::of_corner((vertex, [side(he)?, back])))
+        };
+        let there = self.corners.get(&key).into_iter().flatten();
+        there.filter_map(corner).collect()
+    }
+
     /// **A pinch on one point key with a side not read** is undecided
     /// here: the corner arm, which reads every other one, is silent on it.
     fn unsided_pinches(&mut self) {
-        let found = self.corners.values().find_map(|at| {
-            let [first, second, ..] = at.as_slice() else {
-                return None;
-            };
-            at.iter()
-                .any(Sector::unsided)
-                .then(|| [first, second].map(Sector::cell))
-        });
+        let pinched = self.corners.iter().filter(|(_, at)| at.len() > 1);
+        let found = pinched
+            .map(|(&key, _)| self.corners_at(key))
+            .find_map(|at| {
+                let [first, second, ..] = at.as_slice() else {
+                    return None;
+                };
+                at.iter()
+                    .any(Sector::unsided)
+                    .then(|| [first, second].map(Sector::cell))
+            });
         if let Some(cells) = found {
             self.undecide(cells, SelfMeetingUnread::Unsided);
         }
@@ -645,7 +651,7 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             }
         }
         let sectors = |arm: &Self, read: &LoopEdge<'_, T>, t, key: Option<PointKey>| match key {
-            Some(key) => arm.corners.get(&key).cloned().unwrap_or_default(),
+            Some(key) => arm.corners_at(key),
             None => Sector::inside_edge(arm.body, read.he, t)
                 .into_iter()
                 .collect(),

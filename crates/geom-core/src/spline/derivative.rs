@@ -1573,19 +1573,9 @@ fn by_weight<T: Real, const D: usize>(x: [T; D], w: [T; 1]) -> [T; D] {
     x.map(|c| c * w[0])
 }
 
-/// One nonempty span's resolved axis, degree and control window: the
-/// preamble of every curve quotient. `None` on a degree below one or an
-/// index past `points`.
-#[allow(clippy::type_complexity)]
-fn span_window<'k, T: Real, const D: usize>(
-    knots: &'k Knots<T>,
-    span: Span<'k>,
-    points: &[[T; D]],
-) -> Option<(Axis<'k, T>, usize, Vec<Vector<T, D>>)> {
-    over_window(knots, span, points.get(span.window())?)
-}
-
-/// [`span_window`] where `points` are the span's window alone.
+/// One nonempty span's resolved axis, degree and control window, `points`
+/// that window's: the preamble of every curve quotient. `None` on a degree
+/// below one or a window of another length.
 #[allow(clippy::type_complexity)]
 fn over_window<'k, T: Real, const D: usize>(
     knots: &'k Knots<T>,
@@ -1753,33 +1743,48 @@ pub fn accel_pieces_by_span<T: Real, const D: usize>(
     splits: usize,
 ) -> Option<Vec<(usize, Vec<QuotientPiece<T, D>>)>> {
     let kv = knots.structure();
-    let mut out = Vec::new();
-    for span in (kv.first_span()..=kv.last_span()).filter_map(|i| knots.span(i).map(|s| s.span())) {
-        let (axis, p, pts) = span_window(knots, span, points)?;
-        let h = HomogeneousSpan::of(&axis, &pts, weights.get(span.window())?)?;
-        let second = if p >= 2 {
-            Some((
-                axis.row(&axis.derive_at(2, &h.da)?, 2)?,
-                axis.row(&axis.derive_at(2, &h.dw)?, 2)?,
-            ))
-        } else {
-            None
-        };
-        let rows = h.rows;
-        let (a, w) = (Grid::column(rows.0)?, Grid::column(rows.1)?);
-        let (da, dw) = (Grid::column(rows.2)?, Grid::column(rows.3)?);
-        let cross = doubled_cross(&a, &w, &da, &dw)?;
-        let xy = match second {
-            Some((dda, ddw)) => Some((Grid::column(dda)?, Grid::column(ddw)?)),
-            None => None,
-        };
-        let (m, w3) = second_numerator(&a, &w, xy.as_ref().map(|(x, y)| (x, y)), cross)?;
-        out.push((
-            span.index(),
-            Raised::of(&m, w3)?.pieces((halving_count(splits), 1))?,
-        ));
-    }
-    Some(out)
+    (kv.first_span()..=kv.last_span())
+        .filter_map(|i| knots.span(i).map(|s| s.span()))
+        .map(|span| {
+            let points = points.get(span.window())?;
+            let weights = weights.get(span.window())?;
+            let pieces = accel_pieces_of_span(knots, span, points, weights, splits)?;
+            Some((span.index(), pieces))
+        })
+        .collect()
+}
+
+/// **One span's entry of [`accel_pieces_by_span`]**, off that span's own
+/// data, as [`speed_pieces_of_span`] is the first order's: the control
+/// `points` and the `weights` of its window ([`Span::window`]) and the
+/// knots that window reads. `None` as there, for this span alone.
+pub fn accel_pieces_of_span<T: Real, const D: usize>(
+    knots: &Knots<T>,
+    span: Span<'_>,
+    points: &[[T; D]],
+    weights: &[T],
+    splits: usize,
+) -> Option<Vec<QuotientPiece<T, D>>> {
+    let (axis, p, pts) = over_window(knots, span, points)?;
+    let h = HomogeneousSpan::of(&axis, &pts, weights)?;
+    let second = if p >= 2 {
+        Some((
+            axis.row(&axis.derive_at(2, &h.da)?, 2)?,
+            axis.row(&axis.derive_at(2, &h.dw)?, 2)?,
+        ))
+    } else {
+        None
+    };
+    let rows = h.rows;
+    let (a, w) = (Grid::column(rows.0)?, Grid::column(rows.1)?);
+    let (da, dw) = (Grid::column(rows.2)?, Grid::column(rows.3)?);
+    let cross = doubled_cross(&a, &w, &da, &dw)?;
+    let xy = match second {
+        Some((dda, ddw)) => Some((Grid::column(dda)?, Grid::column(ddw)?)),
+        None => None,
+    };
+    let (m, w3) = second_numerator(&a, &w, xy.as_ref().map(|(x, y)| (x, y)), cross)?;
+    Raised::of(&m, w3)?.pieces((halving_count(splits), 1))
 }
 
 /// A cell block's control net, row-major `(p + 1) × (q + 1)`.
