@@ -29,6 +29,25 @@ that parts the wall passes one corner more
 refuses that pose for a name in one order
 (`work/borders/a-half-rod-and-a-turned-rod-over-it-refuse-their-names-in-one-order.md`).
 
+The least pose where the counts differ, and the largest gap: a rod of radius 1
+with its top at z = 2 and its bottom cut by z = 0.5 + 0.2x (`t`), and a rod of
+the same radius from z = 0.5 to 2.5 turned a quarter turn (`r`). Faces, edges and
+vertices, on main `8be4fa1db06` and since PR 11252, by the turn of `r`:
+
+| Turn (rad) | main, t first | main, r first | now, t first | now, r first |
+|---|---|---|---|---|
+| 0, π | 9, 16, 9 | 7, 12, 7 | 5, 9, 6 | 5, 9, 6 |
+| 0.4, 1.3, 1.5 | 9, 19, 12 | 7, 13, 8 | 5, 15, 12 | 5, 11, 8 |
+| 2, 2.9 | 9, 19, 12 | 7, 13, 8 | 5, 13, 10 | 5, 9, 6 |
+| π/2, 3π/2 | 8, 16, 10 | 7, 11, 6 | 5, 13, 10 | 5, 7, 4 |
+
+The line that parts the wall follows the first listed rod's rulings, steps along
+a rim to the other rod's, and goes on. Each step is an arc and two vertices that
+no answer needs: two straight rulings would part the wall. A user can pick such an
+arc, and lose it by listing the members the other way. The row is
+`a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders` in the same file. A
+document refuses most of the turned poses for a name, in one order or in every one.
+
 ## Why
 
 Member walls that overlap are one face, and the step glues them
