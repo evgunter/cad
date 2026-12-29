@@ -2,11 +2,12 @@
 id: held-runs-doc-says-consecutive-images-on-one-axis-are-one-line-which-is-false-at-a-pole
 kind: issue
 title: HeldRun's doc says two consecutive images holding one axis meet only on one line, which is false at a pole or an apex, where two meridians meet
-status: open
+status: dispatched
 opened: 2026-12-01
 priority: P3
 cost: E
 parent: the-lift-states-one-held-line-breaks-its-runs-and-gives-a-joint-whole
+branch: embedsmooth/quick-embeddocs
 ---
 
 

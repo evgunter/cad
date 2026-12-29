@@ -2,10 +2,11 @@
 id: ratification-claims-in-session-docs-name-no-ruling
 kind: issue
 title: Session and form docs call something a ruling that no ruling of Ev's decides
-status: open
+status: dispatched
 opened: 2026-09-24
 priority: P3
 cost: E
+branch: embedsmooth/quick-vseamdocs
 ---
 
 Found by VNEWS's census,

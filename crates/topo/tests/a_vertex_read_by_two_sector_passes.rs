@@ -1939,7 +1939,7 @@ fn a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose() {
                 other => {
                     assert!(
                         (2.0..=5.0).contains(&f64::abs(k))
-                            && matches!(other, Err(BooleanError::Escalated { .. })),
+                            && matches!(other, Err(BooleanError::Escalated(..))),
                         "the plate and a pyramid lying {k}ε off the top, {}: builds out of \
                          band, escalates in it, got {:?}",
                         pose.label,
@@ -1972,7 +1972,7 @@ fn a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose() {
                 let pins = (f64::abs(k) < 1.0).then_some(label);
                 let label = format!("{label}, the pyramid lying {k}ε off the top");
                 built += builds_or_refuses((&label, pins), x, &y, &pose, &|e| {
-                    matches!(e, BooleanError::Escalated { .. })
+                    matches!(e, BooleanError::Escalated(..))
                         || (faced
                             && matches!(
                                 e,

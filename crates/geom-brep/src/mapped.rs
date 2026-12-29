@@ -261,7 +261,7 @@ impl<T: Real> SketchSegment<T> {
     /// [`Ellipse2::point_from`]. Those are the AUTHORED
     /// ends: a split edge evaluates this at its range's `u`
     /// ([`MappedCurve::eval`]), so its own ends carry that parameter's
-    /// rounding (`work/nurbs/revolved-point-eval-levers-angle-width-by-the-coordinates.md`).
+    /// rounding (`work/curve/revolved-point-eval-levers-angle-width-by-the-coordinates.md`).
     /// Endpoint authority is held elsewhere: the topology's endpoints
     /// are the vertices, never this evaluation, and certification
     /// meters the evaluation against the carrier at every sample,

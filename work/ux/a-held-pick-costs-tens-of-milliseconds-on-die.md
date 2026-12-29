@@ -1,10 +1,10 @@
 ---
 id: a-held-pick-costs-tens-of-milliseconds-on-die
 kind: issue
-title: each change of a draft held between two spaces costs about 70 to 90 ms on die, on the thread that draws
+title: Investigate whether a draft held between two spaces can cost less than its 70 to 90 ms a change on die, on the thread that draws
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -40,3 +40,18 @@ No evaluation is repeated: each of the three is of another document, and
 each reuses all but what changed. What is left is spread evenly, so the
 next step is the worker, or making an evaluation that changes nothing
 cost less than 8 ms.
+
+## 2026-12-26: P1, to investigate and not yet to fix
+
+Ev, in chat: raise it, phrased as "investigate this" rather than "fix
+this", because a fix that turns out really complicated should be
+deferred. It was P2, under the title "each change of a draft held between two spaces costs about 70 to 90 ms on die, on the thread that draws".
+
+The row asks for the time to be measured again and traced to its cause,
+and for the size of each cure to be known. Any fix named above is a
+lead, and not the task.
+
+- **A simple cure** is made, and closes this row.
+- **A really complicated one is deferred**: what was found goes into a
+  row of its own for the fix, which cites this section, and this row
+  closes on it.

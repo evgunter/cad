@@ -2,10 +2,11 @@
 id: payload-attribute-names-are-spelled-twice-and-held-equal-by-nothing
 kind: issue
 title: 39 payload attribute names are spelled in a payload module's presence() and again at its door's raise, and nothing holds the two equal
-status: open
+status: dispatched
 opened: 2026-09-15
 priority: P4
 cost: E
+branch: embedsmooth/quick-bindstubs
 ---
 
 Found by CENSUS-ERRORS-ARRIVAL's sweep (2026-09-15), which asked a

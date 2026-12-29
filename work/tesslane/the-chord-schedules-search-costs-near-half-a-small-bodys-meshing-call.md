@@ -4,7 +4,7 @@ kind: issue
 title: The chord schedule's search costs near half a small body's meshing call where an edge's image is a spline section
 status: open
 opened: 2026-12-07
-priority: P3
+priority: P1
 cost: M
 refs: [8331]
 ---
@@ -31,3 +31,5 @@ Whether the per-ask cost is the bound's arithmetic or a re-derivation each ask c
 ## Fix
 
 Profile one ask on a spline-section image first. If an ask re-derives what the edge could hold once, hold it; if the bound is the cost, a cheaper bound for the search with the exact one at the leaves is a design question and gets its own row.
+
+- 2026-12-26 — **Re-banded P1** (TESSLANE orchestrator; Ev, in chat: whatever would be likely to cause a perceptible lag in a very common situation is P1 at least). Cuts of one curved surface by another are everyday parts, and the cost outlived PR 10528. Measured on main of 2026-12-26 (release, 4 vCPU): the tour's `klein_bottle`, tubes and cones joined on spline and spiric edges with no spline face, meshes in 164 ms at a δ of its diagonal over 1000 and 199 ms at 1/3000. On a loaded box, 385 ms at one δ, 788 ms at δ 1e9, and **330 ms with a warm `PatchMemo`**. The time that hardly turns on δ and that the memo does not spare is spent before the faces are meshed, in the chord pass. How much of it is the search and how much one ask is not profiled, and a rod through a round bar is not measured: both come first. A bound that an unchanged edge could hold from one tessellation to the next would spare the warm call too.

@@ -2,10 +2,11 @@
 id: k-lint-rule-1-prose-assumes-every-in-band-site-refuses
 kind: issue
 title: k-lint: rule 1's prose says an indeterminate sample means the kernel refused typed; a folding site records one and does not refuse
-status: open
+status: dispatched
 opened: 2026-09-08
 priority: P4
 cost: E
+branch: embedsmooth/quick-instrdocs
 ---
 
 

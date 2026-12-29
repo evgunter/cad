@@ -1985,10 +1985,7 @@ fn a_boss_rim_tangent_to_a_beads_wrap_edge_escalates_before_the_join() {
         assert!(
             matches!(
                 got,
-                Err(BooleanError::CurvedPierceEscalated {
-                    decision: topo::BooleanDecision::ArcCylinderRoots,
-                    ..
-                })
+                Err(BooleanError::CurvedPierceEscalated { asked, .. }) if matches!(asked.decision(), topo::BooleanDecision::ArcCylinderRoots)
             ),
             "{op}: {:?}",
             got.map(|_| "a body")

@@ -35,10 +35,12 @@ use crate::live::FaceView;
 use super::overlap::{CarrierRegion, RegionCell};
 use super::{BooleanError, BooleanOp, Operand};
 
-/// **A region a boolean lost**, a discard row's ([`LostRegions::of`]): the discarded face in its operand's clone as the
-/// cuts left it, before any discard, zip, merge or join; or, where the
-/// result parted a face along an edge lying in it, that edge as the
-/// parting left it.
+/// **A region with the body it stands in.** A boolean's lost region is one, a
+/// discard row's ([`LostRegions::of`]): the discarded face in its operand's clone
+/// as the cuts left it, before any discard, zip, merge or join; or, where the
+/// result parted a face along an edge lying in it, that edge as the parting left
+/// it. A member's own face is one too, where the part of a lost region that it
+/// holds is asked ([`super::HeldPart`]).
 #[derive(Clone, Debug)]
 pub struct LostRegion<T: geom_core::Real> {
     body: Arc<Body<T>>,
@@ -60,6 +62,12 @@ impl<T: geom_core::Real> LostRegion<T> {
     #[must_use]
     pub fn region(&self) -> CarrierRegion<'_, T> {
         CarrierRegion::new(&self.body, self.cell, self.turned)
+    }
+
+    /// `cell` of `body`, read turned where `turned`: a region of its own, or a
+    /// member's face that one is asked against ([`super::HeldPart::of`]).
+    pub(super) const fn standing(body: Arc<Body<T>>, cell: RegionCell, turned: bool) -> Self {
+        Self { body, cell, turned }
     }
 
     /// The region, held the other way round: a union's, as a cut by what it

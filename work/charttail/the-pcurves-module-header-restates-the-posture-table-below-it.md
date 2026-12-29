@@ -2,11 +2,12 @@
 id: the-pcurves-module-header-restates-the-posture-table-below-it
 kind: issue
 title: pcurves.rs's header restates the postures that staleness_posture.rs states, and claims that a recycled slot can read another half-edge's row
-status: open
+status: dispatched
 opened: 2026-09-14
 refs: [pcurve-posture-guard-is-blind-to-body-producing-doors, 2594]
 priority: P4
 cost: E
+branch: embedsmooth/quick-pcurvedocs
 ---
 
 

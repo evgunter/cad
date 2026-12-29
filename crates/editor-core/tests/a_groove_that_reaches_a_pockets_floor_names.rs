@@ -10,7 +10,7 @@
 //! two edges, and not one at which the boolean read nothing.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::a_notch_that_touches_a_top_names_in_every_order::{alike, names_at, placed};
+use crate::a_notch_that_touches_a_top_names_in_every_order::{alike, held_at, placed};
 use crate::blocks::{block, failure, run};
 use crate::fixture::{against, axes_at, insert, len, on_frame};
 
@@ -184,7 +184,7 @@ fn a_groove_to_a_pockets_floor_names_in_both_orders() {
         let members = met(&mut s, pocket, (1.0, 1.0), 0.0);
         let table = alike(label, &s.doc, &members);
         for y in rims {
-            assert_eq!(names_at(&table, [3.0, y, 1.0]), 1, "{label}: y = {y}");
+            assert_eq!(held_at(&table, [3.0, y, 1.0]), [1], "{label}: y = {y}");
         }
     }
 }

@@ -917,7 +917,10 @@ impl<T: Decide> TrimChart<T> {
                 let apex = geom::sheet_apex(major, minor).v.structure_ends();
                 apex.map_or(core::f64::consts::PI, |ends| ends.pair().1)
             }
+            // How far a point of a spheroid stands from an edge on it is not
+            // read yet, which its side rests on.
             Surface::Plane { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,

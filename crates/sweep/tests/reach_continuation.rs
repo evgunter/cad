@@ -984,7 +984,7 @@ fn a_sharp_plate_offset_over_a_rounded_one_unions_in_either_order() {
                 && let Err(e) = topo::union(a, b, tol())
             {
                 assert!(
-                    matches!(e, BooleanError::Escalated { .. }),
+                    matches!(e, BooleanError::Escalated(..)),
                     "{label}: a near pose refuses only in band: {e:?}"
                 );
                 continue;

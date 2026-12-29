@@ -251,7 +251,7 @@ pub(crate) fn bernstein_restriction_as_retired(
 /// reads certification scalars only. The numbers are a dated
 /// measurement nothing computes with, so no row guards them; the table
 /// and how it was taken are in
-/// `work/nurbs/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
+/// `work/curve/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
 ///
 /// [`KnotVector::bezier`]: super::KnotVector::bezier
 // The negated guard refuses a NaN cut, where `a < s0` would pass it.

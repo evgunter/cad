@@ -2,10 +2,11 @@
 id: an-unpinned-build-of-record-tells-the-reader-to-use-a-rust-name
 kind: issue
 title: An unpinned build of record tells the reader to use a Rust name
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P4
 cost: C
+branch: embedsmooth/quick-smallwords
 ---
 
 

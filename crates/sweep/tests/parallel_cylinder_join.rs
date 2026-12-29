@@ -894,7 +894,7 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
                         && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
             );
             assert!(
-                axes_angle || !witness && matches!(&r, Err(BooleanError::Escalated { .. })),
+                axes_angle || !witness && matches!(&r, Err(BooleanError::Escalated(..))),
                 "{} | {op}: {:?}",
                 tipped.label,
                 r.map(|_| "a body")
@@ -911,7 +911,7 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
             )),
         );
         for (op, r, _) in turned.runs() {
-            let escalated = !witness && matches!(&r, Err(BooleanError::Escalated { .. }));
+            let escalated = !witness && matches!(&r, Err(BooleanError::Escalated(..)));
             match frontier {
                 Some(frontier) => assert!(
                     matches!(&r, Err(e) if e.kind() == frontier) || escalated,

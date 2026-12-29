@@ -7,7 +7,7 @@ opened: 2026-12-26
 priority: P1
 cost: H
 parent: the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to
-blocked_on: [one-fillet-verb-draws-every-piece-at-its-own-step, arc-onto-names-its-arrival-direction-in-its-target, the-entry-is-one-value-start-p]
+blocked_on: [one-fillet-verb-draws-every-piece-at-its-own-step, arc-onto-names-its-arrival-direction-in-its-target, the-entry-is-one-value-start-p, which-crossing-a-fillet-rounds-where-its-sides-meet-twice]
 ---
 
 A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`, stacked on `one-fillet-verb-draws-every-piece-at-its-own-step` and landing with it.
@@ -37,3 +37,18 @@ re-blessed golden is listed with what moved.
 Review: single, full. The claims to falsify are that no caller's geometry
 moved unexplained, and that each deleted name is gone and not renamed.
 Difficulty L.
+
+## Shared with SELFREF
+
+- **Points.** `selfref/point2-argument` makes each point argument of a
+  stored step one `Point2` variable. The points of the stored `fillet`
+  (`ends_at`, `center`, `via`, a pose's point) become the same kind.
+  Whichever lands second merges the other.
+- **The seam fillet** is `Line::ends_at` the entry with the arrival mark
+  (`StartArrivesTangent`), and `Line::along` never closes (Ev, PR 11422).
+  Every seam fillet is respelled so.
+- **`Start` in the document.** SELFREF replaces the stored `Start` target
+  by a read of the entry
+  (`work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md`).
+  Until that lands, the stored `fillet` says `Start` in the form that the
+  other stored targets have, and brings no form of its own.

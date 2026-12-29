@@ -1013,7 +1013,7 @@ fn the_junction_where_the_wedges_meet_has_one_name_in_every_member_order() {
 /// other wedge from outside, in either member order**: each leg lies
 /// outside the other wedge on both sides of the vertex. The fold reaches
 /// one wedge's copy of the vertex only through two fusions
-/// (`names::emit_topo::fused_partners`).
+/// (`names::emit_topo::Fused::stands_for`).
 #[test]
 fn two_wedges_name_their_meeting_point_the_touch_of_their_legs_in_either_order() {
     let mut first: Option<Vec<String>> = None;

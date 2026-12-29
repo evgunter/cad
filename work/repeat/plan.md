@@ -13,8 +13,7 @@ build are done. What is left is two things in a row.
 1. `arc-onto-names-its-arrival-direction-in-its-target` (M) and `the-entry-is-one-value-start-p` (M), beside each other.
 2. `one-fillet-verb-draws-every-piece-at-its-own-step` (H), started at the same time.
 3. `the-four-fillet-verbs-and-their-arrival-states-retire` (H), stacked on 2 and landing with it.
-4. `the-tip-is-five-shapes-and-the-walk-holds-nothing-else` (H), after 3 and after Ev's ruling on
-   `the-pages-walk-reads-a-joint-over-one-arm-and-validation-over-the-lesser-of-two`.
+4. `the-tip-is-five-shapes-and-the-walk-holds-nothing-else` (H), after 3.
 5. `the-walk-and-the-pen-each-refuse-the-order` (H), and the independent audit on the carrier.
 
 **Repetition** (PATHS §2 *Composition*), on the state that 4 leaves:
