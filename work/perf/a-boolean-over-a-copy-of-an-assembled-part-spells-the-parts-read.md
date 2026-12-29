@@ -2,9 +2,12 @@
 id: a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read
 kind: issue
 title: A boolean over a copy of an assembled part spells the part's read in the host's own level
-status: open
+status: closed
 priority: P0
 opened: 2026-12-24
+branch: perf/names-pass-through-what-continues-a-body
+pr: 12310
+closed: 2026-12-29
 ---
 
 Found by the random comparison of PR 10367: seed 61, with `STEPS=10`, of
