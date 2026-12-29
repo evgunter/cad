@@ -465,7 +465,10 @@ lines.
   its faces bound none of those edges. So is a seam along which a cut
   united its tool's parts (`[topo.cut-material]`). A seam between two faces of
   one operand that runs along edges of that operand is those edges' line. A
-  face that bounds no line there is not cited.
+  face that bounds no line there is not cited. Seams that all lie between the
+  same two surfaces cross only where the surfaces touch, and can do so at
+  several points. There an operand's edge that touches the other operand is a
+  line too, though no edge of the result runs along it.
 - **A direction is read, never chosen.** One edge is read as its body
   stores it. A line of several things may hold them running opposite
   ways, so its transversal crossing says which of them run inward

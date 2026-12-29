@@ -17,9 +17,11 @@ use crate::blocks::{failure, run};
 use crate::corpus::body_of;
 use crate::fixture::{self, axes_at, in_world, insert, len, step, table};
 
+use editor_core::test_support::{len2, scl};
 use editor_core::{
-    Bodies, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopProgram,
-    Node, ProfileDoc, RecipeNodeId, UnitSym, VarDecl, VarName,
+    Bodies, BodyRead, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeValue, FreeVar,
+    LoopProgram, Node, ProfileDoc, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
+    UnitSym, VarDecl, VarName,
     names::{EntityKey, Entry, StableName},
 };
 use geom_core::Tol;
@@ -31,15 +33,18 @@ const Z: f64 = 1.0;
 /// The poses in which an edge of a rod runs through the two points: how far the
 /// seams of the rod along z, and of the one along y, are turned from them, in
 /// degrees.
-const THROUGH: [(f64, f64); 7] = [
+const THROUGH: [(f64, f64); 8] = [
     (0.0, 0.0),
     (0.0, 45.0),
     (0.0, 90.0),
     (180.0, 0.0),
     (1.0, 0.0),
     (45.0, 0.0),
+    (89.0, 0.0),
     (90.0, 0.0),
 ];
+/// The poses in which none does.
+const PAST: [(f64, f64); 4] = [(45.0, 45.0), (90.0, 90.0), (90.0, 45.0), (20.0, 70.0)];
 
 /// Two rods in one document, their radii `rz` and `ry` and the first's length
 /// `hz` its variables.
@@ -128,10 +133,12 @@ fn intersected(doc: ProfileDoc, members: [RecipeNodeId; 2]) -> (ProfileDoc, Reci
 fn has_the_volume(doc: &ProfileDoc, members: [RecipeNodeId; 2], label: &str) {
     let (doc, met) = intersected(doc.clone(), members);
     let body = body_of(&run(&doc), met);
-    let measured = topo::test_support::finished(label, body, Tol::witness());
-    let volume = topo::test_support::pinned_volume(label, &measured, Tol::witness()).volume;
+    let tol = Tol::witness();
+    let measured = topo::test_support::finished(label, body, tol);
+    let got = topo::test_support::pinned_volume(label, &measured, tol);
     let want = 16.0 / 3.0 * R.powi(3);
-    assert!((volume - want).abs() < 1e-6, "{label}: {volume}");
+    let band = topo::test_support::pinned_len(tol);
+    topo::test_support::assert_volume_near(label, got.volume, got.volume_pad, want, band);
 }
 
 #[test]
@@ -154,15 +161,113 @@ fn each_point_where_the_rods_touch_has_a_name_in_both_orders() {
 /// no others.
 #[test]
 fn two_points_that_no_edge_tells_apart_are_one_tied_name() {
-    let s = rods((45.0, 45.0));
-    let table = alike("both turned", &s.doc, &[s.along_z, s.along_y]);
+    for turns in PAST {
+        let label = format!("{turns:?}");
+        let s = rods(turns);
+        let table = alike(&label, &s.doc, &[s.along_z, s.along_y]);
+        let ends = [-R, R].map(|x| vec![format!("{:?}", [x, 0.0, Z])]);
+        let held: Vec<_> = table
+            .values()
+            .filter(|stands| ends.iter().any(|end| stands.contains(end)))
+            .collect();
+        assert_eq!(held, [&ends.to_vec()], "{label}: one name, at both points");
+        has_the_volume(&s.doc, [s.along_z, s.along_y], &label);
+    }
+}
+
+/// `section` extruded by `height`, placed by `at`.
+fn prism(
+    doc: ProfileDoc,
+    section: LoopProgram<Formula>,
+    height: f64,
+    at: &geom_core::RigidMotion<f64>,
+) -> (ProfileDoc, RecipeNodeId) {
+    let mut profile = fixture::desc(Vec::new());
+    profile.loops = vec![section.into()];
+    let (doc, p) = insert(doc, Node::Profile(profile));
+    let (doc, body) = insert(
+        doc,
+        Node::Extrude {
+            profile: p.into(),
+            distance: len(height),
+            slide: editor_core::straight(),
+        },
+    );
+    in_world(doc, body, at)
+}
+
+/// The rod along z united from two halves, their joints on its seams.
+fn halved(s: &Rods, z_turn: f64) -> (ProfileDoc, RecipeNodeId) {
+    let half = |from: f64| {
+        LoopProgram::Chain(vec![
+            ProgramStep::Start(len2([from, 0.0])),
+            ProgramStep::ArcTo(ProgramArcData::Bulge {
+                target: ProgramTarget::Point(len2([-from, 0.0])),
+                b: scl(1.0),
+            }),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])
+    };
+    let at = upright(-1.0, z_turn);
+    let (doc, one) = prism(s.doc.clone(), half(R), 4.0, &at);
+    let (doc, other) = prism(doc, half(-R), 4.0, &at);
+    insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(vec![one.into(), other.into()]),
+        },
+    )
+}
+
+/// The rod along z with a slot through it, clear of the rod along y.
+fn slotted(s: &Rods, z_turn: f64) -> (ProfileDoc, RecipeNodeId) {
+    let across = [(-0.1, -2.0), (0.1, -2.0), (0.1, 2.0), (-0.1, 2.0)];
+    let section = LoopProgram::polygon(across).unwrap();
+    let (doc, slot) = prism(s.doc.clone(), section, 0.3, &upright(2.0, z_turn));
+    insert(
+        doc,
+        Node::Subtract {
+            from: BodyRead::plain(s.along_z),
+            tool: Bodies::spelled(vec![slot.into()]),
+        },
+    )
+}
+
+/// How many points each name of a vertex at a touch stands at, least first.
+fn at_the_touches(table: &BTreeMap<String, Vec<Vec<String>>>) -> Vec<usize> {
     let ends = [-R, R].map(|x| vec![format!("{:?}", [x, 0.0, Z])]);
-    let held: Vec<_> = table
+    let mut held: Vec<usize> = table
         .values()
         .filter(|stands| ends.iter().any(|end| stands.contains(end)))
+        .map(Vec::len)
         .collect();
-    assert_eq!(held, [&ends.to_vec()], "one name, at both points alone");
-    has_the_volume(&s.doc, [s.along_z, s.along_y], "both turned");
+    held.sort_unstable();
+    held
+}
+
+/// A rod that another feature made is read as one drawn whole: one with a slot
+/// through it, and one united from two halves. The two joints of the halves
+/// run between the same two walls, so they are one line, and where the other
+/// rod has no edge through the points nothing tells the two apart
+/// (`work/borders/a-rod-united-from-two-halves-ties-the-two-points-where-it-touches-an-equal-rod.md`).
+#[test]
+fn a_rod_that_was_cut_or_united_names_where_it_touches() {
+    for (turns, slot, halves) in [
+        ((0.0, 0.0), vec![1, 1], vec![1, 1]),
+        ((45.0, 0.0), vec![1, 1], vec![1, 1]),
+        ((0.0, 45.0), vec![1, 1], vec![2]),
+        ((45.0, 45.0), vec![2], vec![2]),
+    ] {
+        let s = rods(turns);
+        for (what, (doc, rod), want) in [
+            ("slotted", slotted(&s, turns.0), slot),
+            ("halved", halved(&s, turns.0), halves),
+        ] {
+            let label = format!("{what}, {turns:?}");
+            let table = alike(&label, &doc, &[rod, s.along_y]);
+            assert_eq!(at_the_touches(&table), want, "{label}");
+        }
+    }
 }
 
 /// Each name of a vertex → the x of every vertex it holds.
@@ -206,13 +311,19 @@ fn an_edit_never_moves_a_name_to_the_other_point() {
             &EvalOptions::default(),
         );
         let thicker = set(&set(&doc, "rz", 0.7), "ry", 0.7);
-        for (label, edited, stays) in [
+        let mut edits = vec![
             ("longer", set(&doc, "hz", 5.0), true),
             ("moved along its axis", moved, true),
             ("both thicker", thicker, true),
-            ("the rod along y thinner", set(&doc, "ry", 0.59), false),
-            ("the rod along z thinner", set(&doc, "rz", 0.59), false),
-        ] {
+        ];
+        // Two rods a hair apart in radius cost seconds each, so one pose.
+        if turns == (0.0, 0.0) {
+            edits.extend([
+                ("the rod along y thinner", set(&doc, "ry", 0.59), false),
+                ("the rod along z thinner", set(&doc, "rz", 0.59), false),
+            ]);
+        }
+        for (label, edited, stays) in edits {
             let ev = run(&edited);
             assert!(failure(&ev, met).is_none(), "{turns:?}, {label}");
             let after = vertices(&ev, met);

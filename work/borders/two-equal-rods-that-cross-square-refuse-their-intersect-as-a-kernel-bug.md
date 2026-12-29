@@ -2,8 +2,9 @@
 id: two-equal-rods-that-cross-square-refuse-their-intersect-as-a-kernel-bug
 kind: issue
 title: The intersect of two equal round rods that cross at right angles refuses as a kernel bug, as drawn by default
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P0
 cost: M
 ---
@@ -37,3 +38,14 @@ that builds.
 
 The intersect builds in every row of the table and in both orders, the two points have names of their own, and each name
 stays with its point when a radius, a length or a rod's place is edited.
+
+## Closed
+
+The cause was as read: two vertices where the same seams cross had one name, and a second vertex of a name was a
+fault and not a tie. A rod's own edge that touches the other rod at the point now names it
+(`crates/editor-core/src/names/README.md`, Vertices), and vertices where the same seams meet tie.
+
+Every pose of the table builds in both orders. In all but one each point has a name of its own, which an edit keeps with
+its point or leaves without one. At 45,45 no edge of either rod runs through the points and nothing in the operands
+tells them apart, so they are one tied name; the orchestrator took that pose out of what this row asks.
+The rows are `two_equal_rods_that_cross_square_name_where_they_touch`.
