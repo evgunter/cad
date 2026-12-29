@@ -1239,8 +1239,8 @@ mod rows {
 
     /// **A side undecided along a touch leaves it unread there, and ends
     /// nothing**: it stands in band of the line for the last half of the touch,
-    /// and may cross it anywhere there. The place where that stretch starts is no end, for no
-    /// boundary crosses the line at it.
+    /// and may cross it anywhere there. The place where that stretch starts is
+    /// no end, for no boundary crosses the line at it.
     ///
     /// Mutants, each red: a place that no boundary crosses read as an end; what
     /// a boundary leaves undecided over a run passed by.

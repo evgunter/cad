@@ -221,13 +221,13 @@ fn an_edge_on_a_faces_carrier_beside_the_face_refuses() {
     assert!(read > 0, "pairs were read");
 }
 
-/// A true tangency of each shape the certifier holds confirms, and the
-/// body names tier 3′: a rod against a block's side along a ruling,
-/// and two rods side by side along a generator. Each touches along
-/// `(0, 0.5, z)`, and holds a record of each end, where an edge of one
-/// touches an edge of the other. It lies inside the walls: a rod's wall is two faces meeting
-/// at `y = 0`, and a touch along that seam is the seam edge's record,
-/// not the faces'. Without either end's record none confirms.
+/// A true tangency of each shape the certifier holds confirms, and the body
+/// names tier 3′: a rod against a block's side along a ruling, and two rods
+/// side by side along a generator. Each touches along `(0, 0.5, z)`, and holds
+/// a record of each end, where an edge of one touches an edge of the other. It
+/// lies inside the walls: a rod's wall is two faces meeting at `y = 0`, and a
+/// touch along that seam is the seam edge's record, not the faces'. Without
+/// either end's record none confirms.
 #[test]
 fn a_true_tangency_of_each_certified_shape_confirms() {
     let block = finished(

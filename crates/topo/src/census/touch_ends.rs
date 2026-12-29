@@ -590,8 +590,8 @@ mod rows {
 
     /// **A side that may cross the touch anywhere along it asks a record that
     /// states it wherever that is**: it stands in band of the line for the last
-    /// half of the touch, and the record of its corner speaks for all of it. The end where the other plate stops, beside that stretch, wants
-    /// its own.
+    /// half of the touch, and the record of its corner speaks for all of it.
+    /// The end where the other plate stops, beside that stretch, wants its own.
     ///
     /// Mutants, each red: an undecided side taken as stated; taken as unstated
     /// whatever its corner's record; an end beside an unread stretch passed by.
