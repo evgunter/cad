@@ -366,7 +366,7 @@ fn a_tilted_plug_in_its_hole_reads_alike_at_every_pose() {
 /// The rims are one ellipse on each side, but the plug's vertices sit
 /// elsewhere on it than the hole's, so the sweep splits each rim at the
 /// other's vertices before the germ join reads the pieces as one
-/// segment (`sectors::same_construction`). Read as plugged.
+/// segment (`sectors::one_segment`). Read as plugged.
 #[test]
 fn a_spun_tilted_plug_in_its_hole_reads_as_plugged() {
     let tol = Tol::witness();
@@ -415,7 +415,7 @@ fn a_spun_tilted_plug_in_its_hole_reads_as_plugged() {
 
 /// **proud plug** (review of PR 5940): the tilted plug standing half a
 /// unit proud of the slab's top. Only the bottom rims run together
-/// (one plane section on each side, `sectors::same_construction`); the
+/// (one plane section on each side, `sectors::one_segment`); the
 /// hole's top rim lies in the plug's wall. The union is the slab with
 /// the stub on it, the differences give each operand back, and the
 /// intersections are empty.

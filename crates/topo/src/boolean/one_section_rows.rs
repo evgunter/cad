@@ -335,6 +335,7 @@ fn an_edge_has_an_arc_only_along_one_component() {
         ),
         ("the whole ellipse, with one vertex", (0.3, TAU + 0.3)),
         ("past one node, onto the other component", (0.3, PI)),
+        ("past the other node, back from it", (PI, TAU + 0.3)),
     ] {
         let (body, edge) = along_the_ellipse(span);
         assert!(arc(&body, edge).is_none(), "{what}");
