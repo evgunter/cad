@@ -3777,3 +3777,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 13:54Z **PR 12195 is pushed** (409680b85b9), all eight points; I read the change and find it sound. Its reviewer reads the new limit and the hull next, on the host session. The slow embedding rows run on it meanwhile.
 
 2026-12-29 13:55Z **PR 12116 is merged** (56dde2a2012): a loft's wall that comes to a point is parted from its neighbour. Two capped slow tests of it still run.
+
+2026-12-29 13:59Z **PR 12223 (the `Reflex` mend) is up and read by me alone, tier S**: a corner that can only be told reflex is read at its vertex and no longer walked along its next edge. That arm of `graph_read` certifies nothing, before or after: it refuses or splits, and I checked its answers against the old flow case by case. One test 509 to 18 s, 2,328 solids alike at three ε. It merges on its hosted run.
