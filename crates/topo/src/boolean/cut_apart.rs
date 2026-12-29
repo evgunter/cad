@@ -425,7 +425,13 @@ impl<T: geom::StoresFoot> DividedEdge<T> {
         };
         let mut ends = [Along::Start; 2];
         if let (Some(u), Some(w)) = (u, w) {
-            ends = [u, w];
+            // A closed edge starts and ends at one vertex.
+            let closed = self.ends[0] == self.ends[1];
+            ends = if closed {
+                [Along::Start, Along::End]
+            } else {
+                [u, w]
+            };
         } else {
             let (v0, v1) = lost.edge_vertices(stretch.edge).ok_or_else(desync)?;
             for (end, v) in ends.iter_mut().zip([v0, v1]) {
@@ -438,7 +444,7 @@ impl<T: geom::StoresFoot> DividedEdge<T> {
         }
         ends.sort_unstable();
         let [from, to] = ends;
-        if from == to {
+        if from == to && matches!(from, Along::Start | Along::At | Along::End) {
             return Ok(None);
         }
         let on = |ends, reaches| LostStretch {
@@ -446,6 +452,7 @@ impl<T: geom::StoresFoot> DividedEdge<T> {
             ends,
             reaches,
         };
+        // Two ends inside one piece are a part of it.
         Ok(Some([
             (from < Along::At).then(|| {
                 on(

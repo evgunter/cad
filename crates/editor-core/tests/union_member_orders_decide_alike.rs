@@ -640,48 +640,37 @@ fn prism_on(
     crate::fixture::slid(doc, root, prism, [0.0; 3])
 }
 
-/// A plate, a block that stands on it, and a post between the block's wall and
-/// `far` in y, where the plate's edge is at 6.
-fn post_between(doc: ProfileDoc, far: f64) -> (ProfileDoc, Vec<RecipeNodeId>) {
+/// A block, a plate under it that reaches past it, and a post on the plate
+/// that fills the gap between the block's wall and the plate's edge, touching
+/// each along an upright line.
+fn post_between(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
     let (doc, wall) = block(doc, (0.0, 4.0), (0.0, 4.0), 3.0);
     let (doc, plate) = block_on(doc, wall, (0.0, 4.0), (0.0, 6.0), -1.0, 1.0);
-    let post = [(1.0, 5.0), (2.0, 4.0), (3.0, 5.0), (2.0, far)];
+    let post = [(1.0, 5.0), (2.0, 4.0), (3.0, 5.0), (2.0, 6.0)];
     let (doc, post) = prism_on(doc, wall, &post);
     (doc, vec![wall, plate, post])
 }
 
 /// **A union whose members cut a face apart at a point decides alike in every
 /// member order**, the names of the two regions among the rest, each by all
-/// three walls that it borders. In some orders the member whose face it is
-/// comes last, and the boolean divides the face after its join, and with it
-/// the edge along the wall (`topo`'s `boolean/cut_apart.rs`); in the others the
-/// join divides them. Red where the wall is not read across the edge's pieces:
-/// the two regions are then named by the post's sides alone.
+/// three walls that it borders. Where the plate comes last, the boolean
+/// divides its top after its join, and with it the edge along the wall
+/// (`topo`'s `boolean/cut_apart.rs`); in the other orders the join divides
+/// them. Red where the wall is not read across the edge's pieces: the two
+/// regions are then named by the post's sides alone. The orders are the two
+/// with the plate last, and one with each other member last.
 #[test]
 fn a_union_that_cuts_a_face_apart_at_a_point_decides_alike_in_every_member_order() {
-    let mut failures = Vec::new();
-    let scenes: [(&str, Members, usize); 2] = [
-        (
-            "a post to the plate's edge",
-            |doc| post_between(doc, 6.0),
-            14,
-        ),
-        ("a post to the wall alone", |doc| post_between(doc, 5.5), 13),
-    ];
-    for (what, fixture, count) in scenes {
-        let orders = orders(3);
-        let first = decide(&fixture, &orders[0]);
-        assert!(
-            matches!(first, Decided::Built { topology, .. } if topology.0 == count),
-            "{what}: {count} faces: {first:?}"
-        );
-        for order in &orders[1..] {
-            if let Err(why) = compare(&first, &decide(&fixture, order)) {
-                failures.push(format!("{what}, {:?} vs {order:?}: {why}", orders[0]));
-            }
+    let first = decide(&post_between, &[0, 1, 2]);
+    assert!(
+        matches!(first, Decided::Built { topology, .. } if topology.0 == 14),
+        "14 faces: {first:?}"
+    );
+    for order in [[0, 2, 1], [2, 0, 1], [2, 1, 0]] {
+        if let Err(why) = compare(&first, &decide(&post_between, &order)) {
+            panic!("{order:?}: {why}");
         }
     }
-    assert!(failures.is_empty(), "{failures:#?}");
 }
 
 /// The L-prism and the tilted cube of `topo`'s

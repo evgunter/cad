@@ -6046,6 +6046,8 @@ failure-output = "immediate-final"
 #    0.60 s  editor-core::all on_verdict_rows::a_surface_left_by_a_spline_wall_refuses_coincident_shell (hosted gate, alone)
 #    2.1 s  topo boolean::pinch::rows::an_overlap_is_where_both_faces_are (hosted gate, alone)
 #    0.26 s  sweep::all a_boolean_where_a_face_touches_itself::a_crescent_beside_the_faces_own_edge_is_an_overlap (hosted gate, alone)
+#    0.5 s  sweep::all a_boolean_where_a_face_touches_itself::a_corner_at_a_horns_vertex_refuses (hosted probe, beside others)
+#    0.5 s  sweep::all a_face_is_one_region::a_post_of_another_height_or_reach_parts_the_top_alike (the same)
 #    0.25 s  topo census::pierce_fuzz::rows::a_crossing_over_a_box_on_the_edges_lean_is_decided (hosted gate, alone)
 #    0.81 s  sweep::all an_edges_record_follows_a_parted_face::each_half_of_a_parted_edge_cites_its_own_decisions_in_every_order (hosted gate, alone)
 #    0.27 s  topo boolean::solid_pairs::solid_pairs_rows::a_later_pair_holds_the_census_that_a_clear_one_read_first (hosted gate, alone)
@@ -6119,6 +6121,8 @@ not (
   (binary_id(topo) & test(=chart_region::inf_arms::a_face_on_a_walls_seam_is_read_against_the_wall_as_a_slab_at_every_eps)) |
   (binary_id(topo) & test(=boolean::pinch::rows::an_overlap_is_where_both_faces_are)) |
   (binary_id(sweep::all) & test(=a_boolean_where_a_face_touches_itself::a_crescent_beside_the_faces_own_edge_is_an_overlap)) |
+  (binary_id(sweep::all) & test(=a_boolean_where_a_face_touches_itself::a_corner_at_a_horns_vertex_refuses)) |
+  (binary_id(sweep::all) & test(=a_face_is_one_region::a_post_of_another_height_or_reach_parts_the_top_alike)) |
   (binary_id(topo) & test(=census::pierce_fuzz::rows::a_crossing_over_a_box_on_the_edges_lean_is_decided)) |
   (binary_id(sweep::all) & test(=an_edges_record_follows_a_parted_face::each_half_of_a_parted_edge_cites_its_own_decisions_in_every_order)) |
   (binary_id(topo) & test(=boolean::solid_pairs::solid_pairs_rows::a_later_pair_holds_the_census_that_a_clear_one_read_first)) |

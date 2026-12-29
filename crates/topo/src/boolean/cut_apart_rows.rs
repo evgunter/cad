@@ -35,9 +35,12 @@ fn divided(
     Ok((made, records))
 }
 
+/// A loop's corners in x and y, in whole tenths.
+type Corners = Vec<(i64, i64)>;
+
 /// The corners of `loop`, in its order, from its least.
-fn around(body: &Body<f64>, r#loop: LoopKey) -> Vec<(i64, i64)> {
-    let mut at: Vec<(i64, i64)> = (body.loop_vertices(r#loop).unwrap().into_iter())
+fn around(body: &Body<f64>, r#loop: LoopKey) -> Corners {
+    let mut at: Corners = (body.loop_vertices(r#loop).unwrap().into_iter())
         .map(|v| {
             let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
             #[expect(clippy::cast_possible_truncation, reason = "whole tenths, by hand")]
@@ -51,7 +54,7 @@ fn around(body: &Body<f64>, r#loop: LoopKey) -> Vec<(i64, i64)> {
 }
 
 /// The outline and the holes of `face`.
-fn face(body: &Body<f64>, face: FaceKey) -> (Vec<(i64, i64)>, Vec<Vec<(i64, i64)>>) {
+fn face(body: &Body<f64>, face: FaceKey) -> (Corners, Vec<Corners>) {
     let data = body.get_face(face).unwrap();
     let mut rings: Vec<_> = data.rings.iter().map(|&r| around(body, r)).collect();
     rings.sort();

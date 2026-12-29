@@ -108,19 +108,27 @@ fn post(far: f64, up: (f64, f64)) -> AtRestBody<f64> {
 }
 
 /// **A post between a wall and an edge of the slab under both** cuts the
-/// slab's top in two there: at the slab's edge, as high as the wall or
-/// higher, on the slab's top where the slab stands beside the wall, and with
-/// the slab short of the wall's end. Where the slab's side is drawn with a
-/// corner at the touch the two passes met at vertices before.
+/// slab's top in two there: at the slab's edge, and on the slab's top where
+/// the slab stands beside the wall.
 #[test]
 fn a_post_between_a_wall_and_an_edge_parts_the_top_under_it() {
     let block = || prism(&rect((0.0, 4.0), (0.0, 4.0)), (0.0, 3.0));
     let plate = |x| prism(&rect((0.0, 4.0), (0.0, 6.0)), x);
-    let reach = || post(6.0, (0.0, 3.0));
-    let under = || plate((-1.0, 0.0));
+    let post = || post(6.0, (0.0, 3.0));
     let whole = ([20, 32, 14], 78.0);
-    every_order("under", [block(), under(), reach()], whole);
-    every_order("beside", [block(), plate((3.0, 4.0)), reach()], whole);
+    every_order("under", [block(), plate((-1.0, 0.0)), post()], whole);
+    every_order("beside", [block(), plate((3.0, 4.0)), post()], whole);
+}
+
+/// [`a_post_between_a_wall_and_an_edge_parts_the_top_under_it`], of a post
+/// higher than the wall, and with the slab short of the wall's end. Where the
+/// wall's side is drawn with a corner at the touch, the two passes meet at
+/// two vertices.
+#[test]
+fn a_post_of_another_height_or_reach_parts_the_top_alike() {
+    let block = || prism(&rect((0.0, 4.0), (0.0, 4.0)), (0.0, 3.0));
+    let under = || prism(&rect((0.0, 4.0), (0.0, 6.0)), (-1.0, 0.0));
+    let reach = || post(6.0, (0.0, 3.0));
     let tall = post(6.0, (0.0, 5.0));
     every_order("tall", [block(), under(), tall], ([20, 32, 14], 82.0));
     let short = prism(&rect((0.0, 3.5), (0.0, 5.5)), (-1.0, 0.0));
@@ -153,17 +161,21 @@ fn a_post_touching_the_wall_alone_leaves_the_top_whole() {
 }
 
 /// **Two walls that close a ring at a corner** leave the slab inside it a
-/// face of its own: where they join along a face at the ring's far side, and
-/// where they touch at a corner there too.
+/// face of its own, where they join along a face at the ring's far side.
 #[test]
 fn walls_closing_a_ring_at_a_corner_leave_a_face_inside() {
-    let slab = || prism(&rect((0.0, 8.0), (0.0, 8.0)), (-1.0, 0.0));
     let wall = |outline: &[(f64, f64)]| prism(outline, (0.0, 1.0));
-    let low = [(1.0, 4.0), (1.0, 1.0), (7.0, 1.0), (7.0, 4.0)];
-    let high = [(6.0, 6.0), (7.0, 4.0), (7.0, 7.0), (1.0, 7.0)];
     let joined = [
-        slab(),
-        wall(&[&low[..], &[(6.0, 4.0), (6.0, 2.0), (2.0, 2.0)]].concat()),
+        prism(&rect((0.0, 8.0), (0.0, 8.0)), (-1.0, 0.0)),
+        wall(&[
+            (1.0, 4.0),
+            (1.0, 1.0),
+            (7.0, 1.0),
+            (7.0, 4.0),
+            (6.0, 4.0),
+            (6.0, 2.0),
+            (2.0, 2.0),
+        ]),
         wall(&[
             (1.0, 4.0),
             (2.0, 6.0),
@@ -175,10 +187,30 @@ fn walls_closing_a_ring_at_a_corner_leave_a_face_inside() {
         ]),
     ];
     every_order("joined", joined, ([27, 42, 18], 82.0));
+}
+
+/// **Two walls that close a ring at two corners** leave a face inside it too.
+#[test]
+fn walls_closing_a_ring_at_two_corners_leave_a_face_inside() {
+    let wall = |outline: &[(f64, f64)]| prism(outline, (0.0, 1.0));
     let twice = [
-        slab(),
-        wall(&[&low[..], &[(6.0, 2.0), (2.0, 2.0)]].concat()),
-        wall(&[&[(1.0, 4.0), (2.0, 6.0)], &high[..]].concat()),
+        prism(&rect((0.0, 8.0), (0.0, 8.0)), (-1.0, 0.0)),
+        wall(&[
+            (1.0, 4.0),
+            (1.0, 1.0),
+            (7.0, 1.0),
+            (7.0, 4.0),
+            (6.0, 2.0),
+            (2.0, 2.0),
+        ]),
+        wall(&[
+            (1.0, 4.0),
+            (2.0, 6.0),
+            (6.0, 6.0),
+            (7.0, 4.0),
+            (7.0, 7.0),
+            (1.0, 7.0),
+        ]),
     ];
     every_order("twice", twice, ([30, 48, 21], 80.0));
 }
