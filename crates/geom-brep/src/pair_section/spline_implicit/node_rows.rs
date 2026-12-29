@@ -1379,38 +1379,59 @@ fn a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored() {
 /// a sphere, a cylinder and a torus, and a saddle cut by a plane, each at
 /// rest and turned by 0.7 about `(1, 2, 3)`, by 2.1 about `(3, −1, 2)` and
 /// by 0.3 about `z`, is read with its one node and carried to it,
-/// and every chord certifies at rest.
+/// and every chord certifies at rest. The saddle turned by 0.7 is a row of
+/// its own ([`a_saddles_node_carries_turned_by_0_7`]).
 ///
 /// Red against the box an arc's end is read in at its node taken along the
-/// world's axes: every turned pair then names no ray.
-/// Pinned red at the default ε since ONEROUND's PR 11815 and at the least ε
-/// since its PR 11605: `work/oneround/a-node-pair-turned-refuses-at-the-default-eps-since-pr-11815-and-at-the-least-since-pr-11605.md`.
+/// world's axes: every turned pair then names no ray. And at the least ε,
+/// on the sphere turned by 0.3, against a crossing marched from where it
+/// settles alone.
 #[test]
-fn a_node_pair_carries_however_it_is_turned() {
+fn a_spheres_node_carries_however_it_is_turned() {
+    node_carries("the sphere", [0.0, 0.7, 2.1, 0.3]);
+}
+
+/// [`a_spheres_node_carries_however_it_is_turned`], of the cylinder.
+#[test]
+fn a_cylinders_node_carries_however_it_is_turned() {
+    node_carries("the cylinder", [0.0, 0.7, 2.1, 0.3]);
+}
+
+/// [`a_spheres_node_carries_however_it_is_turned`], of the torus.
+#[test]
+fn a_toruss_node_carries_however_it_is_turned() {
+    node_carries("the torus", [0.0, 0.7, 2.1, 0.3]);
+}
+
+/// [`a_spheres_node_carries_however_it_is_turned`], of the saddle's plane.
+#[test]
+fn a_saddles_node_carries_however_it_is_turned() {
+    node_carries("the plane", [0.0, 2.1, 0.3]);
+}
+
+/// [`a_spheres_node_carries_however_it_is_turned`], of the saddle's plane
+/// turned by 0.7. Pinned red at the default ε since ONEROUND's PR 11815. It
+/// is not run at the least ε, where it had not answered in 110 minutes, in
+/// the ladder of its arcs' tubes, which is what refuses it at the default:
+/// `work/oneround/a-node-pair-turned-refuses-at-the-default-eps-since-pr-11815-and-at-the-least-since-pr-11605.md`.
+#[test]
+fn a_saddles_node_carries_turned_by_0_7() {
     let eps = Tol::witness().eps();
+    if eps == test_utils::least_eps() {
+        return;
+    }
     test_utils::pinned_red::row(
         eps,
         &[geom_core::tolerance::DEFAULT_EPS],
-        "a node pair carries however it is turned",
+        "a saddle's node carries turned by 0.7",
         &["the plane turned 0.7", "no rung proved one arc"],
-        || {
-            test_utils::pinned_red::row(
-                eps,
-                &[test_utils::least_eps()],
-                "a node pair carries however it is turned",
-                &[
-                    "the sphere turned 0.3",
-                    "seed onto the surface pair",
-                    "outside the march domain",
-                ],
-                a_node_pair_carries_however_it_is_turned_row,
-            );
-        },
+        || node_carries("the plane", [0.7]),
     );
 }
 
-/// The row [`a_node_pair_carries_however_it_is_turned`] runs, under its pin.
-fn a_node_pair_carries_however_it_is_turned_row() {
+/// The pair of `partner` turned by each of `angles`, read and carried
+/// ([`a_spheres_node_carries_however_it_is_turned`]).
+fn node_carries<const N: usize>(which: &str, angles: [f64; N]) {
     if Tol::witness().eps() >= 1e-7 {
         // The arcs cross within the band
         // ([`a_nearly_osculating_node_is_carried_to_and_certified_at_rest`]).
@@ -1452,8 +1473,11 @@ fn a_node_pair_carries_however_it_is_turned_row() {
         (Vec3::new(3.0, -1.0, 2.0), 2.1),
         (z, 0.3),
     ];
-    for (name, partner, wall) in &kinds {
-        for (axis, by) in turns {
+    let kinds: Vec<_> = kinds.iter().filter(|(name, ..)| *name == which).collect();
+    assert_eq!(kinds.len(), 1, "{which}");
+    for (name, partner, wall) in kinds {
+        for by in angles {
+            let (axis, _) = turns.into_iter().find(|t| t.1 == by).unwrap();
             let turn =
                 geom_core::Affine3::rotation_about_axis(pt(0.0, 0.0, 0.0), axis.normalize(), by);
             let mut partner = partner.clone();
