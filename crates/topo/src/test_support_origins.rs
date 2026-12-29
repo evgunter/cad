@@ -24,7 +24,15 @@ impl SaidOrigins {
         // An edge that others were joined into runs past what it was.
         let edges = naming.inner_edges.iter();
         Self {
-            faces: naming.inner.iter().copied().collect(),
+            // A face opened alone has no counterpart in the cavity, and the
+            // rim it became stands where it stood.
+            faces: (naming.inner.iter().copied())
+                .chain(naming.rims.iter().flat_map(|rim| {
+                    let alone = (rim.sources.len() == 1).then(|| rim.sources[0]);
+                    let parts = rim.parts.iter().map(|part| part.face);
+                    parts.filter_map(move |part| Some((part, alone?)))
+                }))
+                .collect(),
             edges: edges.filter(|e| !joined.contains(&e.0)).cloned().collect(),
             vertices: naming.inner_vertices.clone(),
         }
