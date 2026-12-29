@@ -395,8 +395,12 @@ names of its two end vertices.
 - It holds for a wall in `Borders`, an edge in `Keeps`, a seam, and a set
   of flush edges. Two walls are the same wall where they hold a member face
   in common: `Merged` of two tools' walls, and the wall of one of the two.
-- Two edges lie along one line where each face beside the one is the same
-  wall as a face beside the other, however either edge is named.
+- Whether another edge has a part of the thing is asked of what the name
+  cites. A seam is cited by its two walls, so an edge with the same two walls
+  beside it lies along it, however that edge is named. A member's edge is
+  cited itself, so only an edge that runs along that same edge has a part of
+  it. A member's whole edge therefore has its name to itself, though another
+  edge has the same two walls beside it, or begins where it ends.
 - A thing that is only trimmed keeps its name while it has what the name
   cites to itself. Where it shares that, moving an end of its stretch
   renames it, as it does a piece of an edge.
@@ -416,7 +420,10 @@ or not, and a seam states its ends only beside another of the same name
 A wall is cited only where it divides. An *obstacle* is a connected part
 of the parent that no piece holds, connected through its closure, and it
 divides when it borders two or more pieces. So a notch in one piece is
-not cited, and nothing in a name lies beyond its own boundary.
+not cited, and nothing in a name lies beyond its own boundary. A face of a
+cut's tool lost what uniting the tool's parts took of it
+(`[topo.cut-material]`) as much as what the cut left out, so the two are one
+obstacle where they touch.
 
 *Not yet:* where an earlier cut divides a piece, and its parts meet
 different walls of the cut that told it, the part that meets the walls of

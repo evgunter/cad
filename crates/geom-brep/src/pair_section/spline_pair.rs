@@ -160,6 +160,7 @@ impl<T: Real> SplinePairPose<T> {
             components,
             nodes: Vec::new(),
             node_sets: Vec::new(),
+            joints: Vec::new(),
             lever,
         }
     }

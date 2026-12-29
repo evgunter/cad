@@ -51,3 +51,17 @@ At the least ε, whether the march's domain door should read the band, so that a
 seed settled within ε of it is inside. At the default ε, why the settle's idle rule
 leaves this pose's tube unproved where it proved one arc before. A fix takes each
 pin out.
+
+2026-12-29 (SECTARMS): the least ε's red was a seed on the domain's side that
+settles over it, and is cured with
+`a-crossing-settled-again-past-its-side-refuses-the-section`. The row is
+fourteen rows now: one a turn for the sphere, the cylinder and the torus, one for
+the plane, and one for the plane turned 0.7. The 15 other poses
+carry at 1.37e-12, in 0.7 to 266 s each.
+
+**What is left is the plane turned 0.7, at both ε.** At 1e-9 it is pinned as
+before (`a_saddles_node_carries_turned_by_0_7`). At 1.37e-12 it had not answered
+after 110 minutes, so it is not run there: the sphere's red stood in front of
+it. That is
+`work/sectarms/a-node-arcs-certificate-multiplies-its-ladders-and-gives-no-answer-in-two-hours.md`,
+and the pose goes back in when it answers.
