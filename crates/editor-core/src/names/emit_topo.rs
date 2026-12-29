@@ -2564,9 +2564,9 @@ fn name_boolean_edges<T: Decide>(
         groups.entry(r).or_default().push(e);
     }
     let along = joined_sets
-        .keys()
-        .map(Vec::as_slice)
-        .chain(groups.keys().map(core::slice::from_ref));
+        .iter()
+        .map(|(set, edges)| (set.as_slice(), edges.as_slice()))
+        .chain((groups.iter()).map(|(r, edges)| (core::slice::from_ref(r), edges.as_slice())));
     let shared = SharedLines::read(
         body,
         |f| &held_faces[&f].holds,

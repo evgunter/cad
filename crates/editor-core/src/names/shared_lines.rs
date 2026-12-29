@@ -19,6 +19,9 @@
 //!   beside them, and neither holds any part of the other.
 //! - *An edge that an earlier operation named as a seam or a set* is asked what
 //!   that is asked, since its name cites the two walls or the set's edges still.
+//!   But of the edges beside those walls only one that this operation made counts:
+//!   an edge that ran along both of two that were there before would be named for
+//!   the two, and not by the earlier name.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -60,7 +63,10 @@ enum Line<O> {
 /// edges, each the edges along one operand's or member's edge `M`, or along a
 /// set of them.
 pub(super) struct SharedLines<M, O> {
-    same_walls: BTreeSet<EdgeKey>,
+    /// By an edge, the others with the same two walls beside them.
+    same_walls: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
+    /// The edges along one that an operand or a member has.
+    carried: BTreeSet<EdgeKey>,
     /// Those of them between two planes, which meet in one line alone.
     one_line: BTreeSet<EdgeKey>,
     lines: BTreeMap<M, Line<O>>,
@@ -80,7 +86,7 @@ impl<M: Ord + Clone, O: Ord + Copy> SharedLines<M, O> {
     pub(super) fn read<'h, 'g, T: geom_core::Real, K: Ord + 'h, E>(
         body: &Body<T>,
         holds: impl Fn(FaceKey) -> &'h BTreeSet<K>,
-        groups: impl IntoIterator<Item = &'g [M]>,
+        groups: impl IntoIterator<Item = (&'g [M], &'g [EdgeKey])>,
         mut cited: impl FnMut(&M) -> Result<Cited<O>, E>,
     ) -> Result<Self, E>
     where
@@ -89,13 +95,15 @@ impl<M: Ord + Clone, O: Ord + Copy> SharedLines<M, O> {
         let same_walls = beside_the_same_walls(body, holds);
         let planar = |e: &EdgeKey| beside(body, *e).is_some_and(|(_, planar)| planar);
         let mut out = Self {
-            one_line: same_walls.iter().copied().filter(planar).collect(),
+            one_line: same_walls.keys().copied().filter(planar).collect(),
             same_walls,
+            carried: BTreeSet::new(),
             lines: BTreeMap::new(),
             along: BTreeMap::new(),
             along_cited: BTreeMap::new(),
         };
-        for group in groups {
+        for (group, edges) in groups {
+            out.carried.extend(edges);
             let mut sources = BTreeSet::new();
             for m in group {
                 *out.along.entry(m.clone()).or_insert(0) += 1;
@@ -124,14 +132,14 @@ impl<M: Ord + Clone, O: Ord + Copy> SharedLines<M, O> {
     }
 
     /// The edges that have the same two walls beside them as another.
-    pub(super) fn same_walls(&self) -> &BTreeSet<EdgeKey> {
-        &self.same_walls
+    pub(super) fn same_walls(&self) -> BTreeSet<EdgeKey> {
+        self.same_walls.keys().copied().collect()
     }
 
     /// Whether another edge has the same two walls beside it as one of `edges`,
     /// the edges of a seam.
     pub(super) fn beside(&self, edges: &[EdgeKey]) -> bool {
-        edges.iter().any(|e| self.same_walls.contains(e))
+        edges.iter().any(|e| self.same_walls.contains_key(e))
     }
 
     /// Whether another edge has a part of what the name of the group `edges`,
@@ -147,21 +155,28 @@ impl<M: Ord + Clone, O: Ord + Copy> SharedLines<M, O> {
     /// (`work/borders/a-set-along-a-curved-wall-does-not-see-a-part-that-a-later-cut-shows.md`).
     pub(super) fn along(&self, group: &[M], edges: &[EdgeKey]) -> bool {
         let many = |n: Option<&usize>| n.is_some_and(|&groups| groups > 1);
+        let made_beside = |e: &EdgeKey| {
+            let others = self.same_walls.get(e).into_iter().flatten();
+            others.into_iter().any(|f| !self.carried.contains(f))
+        };
         group.iter().any(|m| {
             many(self.along.get(m))
                 || match &self.lines[m] {
                     Line::Edge | Line::Stretch => false,
-                    Line::Seam => self.beside(edges),
+                    Line::Seam => edges.iter().any(made_beside),
                     Line::Set(set) => {
                         set.iter().any(|e| many(self.along_cited.get(e)))
-                            || edges.iter().any(|e| self.one_line.contains(e))
+                            || edges
+                                .iter()
+                                .any(|e| self.one_line.contains(e) && made_beside(e))
                     }
                 }
         })
     }
 }
 
-/// **The edges of `body` that have the same two walls beside them as another**:
+/// **The edges of `body` that have the same two walls beside them as another**,
+/// each with those others:
 /// each face beside the one holds a member face in common with a face beside the
 /// other, the two sides matched one to one. `holds` is the member faces whose
 /// area each face holds.
@@ -171,7 +186,7 @@ impl<M: Ord + Clone, O: Ord + Copy> SharedLines<M, O> {
 fn beside_the_same_walls<'h, T: geom_core::Real, K: Ord + 'h>(
     body: &Body<T>,
     holds: impl Fn(FaceKey) -> &'h BTreeSet<K>,
-) -> BTreeSet<EdgeKey> {
+) -> BTreeMap<EdgeKey, BTreeSet<EdgeKey>> {
     let mut holders: BTreeMap<&K, BTreeSet<FaceKey>> = BTreeMap::new();
     for (f, _) in body.faces() {
         for m in holds(f) {
@@ -199,11 +214,14 @@ fn beside_the_same_walls<'h, T: geom_core::Real, K: Ord + 'h>(
             }
         }
     }
-    along
-        .into_values()
-        .filter(|edges| edges.len() > 1)
-        .flatten()
-        .collect()
+    let mut others: BTreeMap<EdgeKey, BTreeSet<EdgeKey>> = BTreeMap::new();
+    for edges in along.values().filter(|edges| edges.len() > 1) {
+        for e in edges {
+            let rest = edges.iter().filter(|f| *f != e);
+            others.entry(*e).or_default().extend(rest);
+        }
+    }
+    others
 }
 
 /// The two faces beside an edge, and whether both are planes, so that they meet

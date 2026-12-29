@@ -607,8 +607,15 @@ fn group_member_edges<'h, T: geom_core::Decide>(
             tied: false,
         })
     };
-    let lines_shared = SharedLines::read(body, holds, groups.keys().map(Along::edges), cited)?;
-    let mut shared = lines_shared.same_walls().clone();
+    let lines_shared = SharedLines::read(
+        body,
+        holds,
+        groups
+            .iter()
+            .map(|(key, (_, edges, _))| (key.edges(), edges.as_slice())),
+        cited,
+    )?;
+    let mut shared = lines_shared.same_walls();
     // A member's edge is told by itself and not by its walls.
     for (key, (_, edges, _)) in &groups {
         let along = lines_shared.along(key.edges(), edges);

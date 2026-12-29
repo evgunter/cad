@@ -397,6 +397,38 @@ fn a_seam_of_an_earlier_cut_alone_on_its_line() {
     assert_eq!(one(&doc, after).path, name.path);
 }
 
+/// **An edge that an earlier cut named keeps its name beside one that was an edge
+/// before the step, too.** Two pockets open to the front, and a groove across both
+/// at one depth. The second pocket is let down to that depth, and the groove makes
+/// one floor of the three. The first pocket's front edge has not changed, and is
+/// found in either order of the pockets. Where the second pocket is cut last its
+/// edge is made by that cut, and the selection refuses.
+#[test]
+fn a_seam_of_an_earlier_cut_beside_one_that_another_cut_made() {
+    let front = along_x((5.0, 7.0), 0.0, 1.0);
+    for (order, found) in [([0, 1, 2], true), ([1, 0, 2], true), ([0, 2, 1], false)] {
+        let doc = named("two pockets and a groove");
+        let plate = vec![(0.0, 0.0), (8.0, 0.0), (8.0, 5.0), (0.0, 5.0)];
+        let (doc, a) = extruded(doc, desc(vec![plate]), 3.0);
+        let (doc, one) = block(doc, a, [(5.0, 7.0), (-1.0, 3.0), (1.0, 4.0)]);
+        let (doc, other) = block(doc, a, [(1.0, 2.0), (-1.0, 3.0), (2.0, 5.0)]);
+        let (doc, groove) = block(doc, a, [(-1.0, 9.0), (2.0, 3.0), (1.0, 4.0)]);
+        let tools = [one.placement, other.placement, groove.placement];
+        let (doc, end) = order
+            .iter()
+            .fold((doc, a), |(doc, body), &i| cut(doc, body, tools[i]));
+        let read = out(&doc, end);
+        let name = name_at(&run(&doc, &Default::default()), read, front);
+        let doc = moved(doc, &other, [0.0, 0.0, -1.0]);
+        let on = holds(&run(&doc, &Default::default()), read, &name);
+        let want = if found { vec![front] } else { Vec::new() };
+        assert!(
+            on.len() == want.len() && on.iter().zip(&want).all(|(a, b)| near(a, b)),
+            "cut in the order {order:?}: {on:?}"
+        );
+    }
+}
+
 /// Two flush bars and a post in one union, whose set-named edge a later cut gives
 /// company: it takes a part of the post away, over the second bar's edge.
 #[test]
