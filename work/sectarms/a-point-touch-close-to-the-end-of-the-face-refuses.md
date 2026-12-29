@@ -31,6 +31,18 @@ inside the face. The disc is `2√(2rm)` across its radius, 0.5 mm here, and the
 slab ends 0.2 mm from the touch. The edge there is the one that could be in the
 band, and it is now read to be past it.
 
+**How close is close.** The disc's radius is `2√(2rm) + m`, with `m` 20 ε. By
+that formula, and not measured:
+
+| the wall's radius | ε 1e-6 | ε 1e-9 | ε 1.37e-12 |
+|---|---|---|---|
+| 1.4 m | 15 mm | 0.47 mm | 0.018 mm |
+| 10 mm | 1.3 mm | 0.04 mm | 0.0015 mm |
+
+So at 1e-9 the end has to be within a few thousandths of the wall's radius,
+which is why this is P2. At 1e-6 it is an eighth of the radius of a 10 mm part,
+an ordinary pose.
+
 The poses are `a_face_that_ends_inside_the_near_arc_is_not_glued`'s in
 `crates/sweep/tests/a_barrel_standing_on_a_slanted_plane.rs`.
 

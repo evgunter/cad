@@ -532,6 +532,9 @@ fn an_edge_ending_on_the_trim_or_along_it_has_its_outcome() {
     let whole = loft(false, tol);
     let top = Kept { x: 9.0, z: 0.5 };
     let (cut, low) = (CUT.of(&whole, tol).unwrap(), top.of(&whole, tol).unwrap());
+    // The edge 30 zeros inside the wall that is kept: at the least ε it reads
+    // clear of the wall, and the side its corner is on is in the band.
+    let inside = if tol.eps() < 1e-10 { BAND } else { FLOOR };
     for (zeros, ends, up, out) in [
         (0.0, Some([FLOOR; 2]), Some([ALONG; 2]), Some([ALONG; 2])),
         (0.5, Some([FLOOR; 2]), Some([ALONG; 2]), Some([BAND; 2])),
@@ -539,7 +542,7 @@ fn an_edge_ending_on_the_trim_or_along_it_has_its_outcome() {
         (3.0, Some([BAND; 2]), Some([BAND, PIERCE]), Some([BAND; 2])),
         (-3.0, Some([BAND; 2]), Some([BAND, PIERCE]), Some([BAND; 2])),
         (30.0, Some([FLOOR; 2]), None, None),
-        (-30.0, Some([FLOOR; 2]), Some([FLOOR; 2]), None),
+        (-30.0, Some([FLOOR; 2]), Some([inside; 2]), None),
     ] {
         let d = zeros * tol.eps();
         for (name, body, kept, brick, want) in [
