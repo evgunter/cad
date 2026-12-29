@@ -47,8 +47,6 @@
 //! is a record. The boolean's last step reads that one: it cuts a planar
 //! face apart there, and [`super::cut_apart`] makes it a vertex too.
 
-use std::collections::BTreeSet;
-
 use geom_brep::curve_pair::{Hit, Span, meet};
 use geom_core::{Band, Decide, Tol};
 
@@ -242,7 +240,7 @@ fn first_meeting<T: Decide + crate::props::AtRestPolicy>(
             band,
             tol,
             &|v| closed.contains(&v),
-            &BTreeSet::new(),
+            &crate::edge_join::Freed::default(),
         )?;
         return Ok(Some((
             contact,

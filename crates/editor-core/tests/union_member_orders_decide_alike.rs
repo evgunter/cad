@@ -51,7 +51,7 @@ use std::collections::BTreeMap;
 use crate::blocks::{Spans, block, block_of, block_on, block_on_of, failure, run};
 use crate::emit_boolean_vertex_keys::named_geometry;
 use crate::fixture::{against, axes_at, desc, insert, len};
-use editor_core::{Evaluation, Node, NodeErrorKind, ProfileDoc, RecipeNodeId};
+use editor_core::{Evaluation, LoopProgram, Node, NodeErrorKind, ProfileDoc, RecipeNodeId};
 use geom_core::Tol;
 
 /// The orders sampled where a union's members have more than this
@@ -668,6 +668,50 @@ fn a_union_that_cuts_a_face_apart_at_a_point_decides_alike_in_every_member_order
     );
     for order in [[0, 2, 1], [2, 0, 1], [2, 1, 0]] {
         if let Err(why) = compare(&first, &decide(&post_between, &order)) {
+            panic!("{order:?}: {why}");
+        }
+    }
+}
+
+/// [`post_between`] with a round post, whose circle starts away from the wall
+/// and from the edge, and the plate in two parts, joined off the touch.
+fn round_post_between(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
+    let (doc, wall) = block(doc, (0.0, 4.0), (0.0, 4.0), 3.0);
+    let disc = LoopProgram::Circle {
+        centre: [len(0.0), len(0.0)],
+        radius: len(1.0),
+    };
+    let mut profile = desc(Vec::new());
+    profile.loops = vec![disc.into()];
+    let (doc, profile) = insert(doc, Node::Profile(profile));
+    let (doc, rod) = insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(3.0),
+            slide: editor_core::straight(),
+        },
+    );
+    let at = axes_at([5.0, 2.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]);
+    let (doc, rod) = against(doc, wall, rod, &at);
+    let (doc, near) = block_on(doc, wall, (0.0, 6.0), (0.0, 3.2), -1.0, 1.0);
+    let (doc, far) = block_on(doc, wall, (0.0, 6.0), (3.2, 4.0), -1.0, 1.0);
+    (doc, vec![wall, rod, near, far])
+}
+
+/// **So does one whose divided edge was joined from an earlier step's seam and
+/// this step's**: with the far part of the plate before the near one, the
+/// wall's foot is one edge of the two, and the touch divides it. Red where
+/// the piece is not known for a seam: the vertex at the touch then has no name.
+#[test]
+fn a_union_that_divides_a_joined_seam_decides_alike_in_every_member_order() {
+    let first = decide(&round_post_between, &[0, 2, 1, 3]);
+    assert!(
+        matches!(first, Decided::Built { .. }),
+        "it builds: {first:?}"
+    );
+    for order in [[0, 3, 1, 2], [0, 1, 3, 2], [0, 1, 2, 3], [0, 2, 3, 1]] {
+        if let Err(why) = compare(&first, &decide(&round_post_between, &order)) {
             panic!("{order:?}: {why}");
         }
     }

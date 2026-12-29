@@ -156,11 +156,14 @@ enum Place<T> {
 /// records over: one that a joint made structure is dropped, and one naming
 /// an edge or a face that was divided is read on its pieces. It stops at a
 /// place where a reading does not say whether the face is cut apart, and
-/// keeps the refusal for after the gate ([`Divided::or_unread`]).
+/// where it has changed nothing yet it keeps the refusal for after the gate
+/// ([`Divided::or_unread`]). A body half divided is no body to ask the gate
+/// about: its answer would be about this step and not about the operands.
 ///
 /// # Errors
 ///
-/// [`BooleanError::FaceCutApart`] where a face is cut apart and not divided;
+/// [`BooleanError::FaceCutApart`] where a face is cut apart and not divided,
+/// or where a place is not read once something was divided;
 /// [`BooleanError::CarryRefused`] for a record the carry refuses; the
 /// division's, the fusion's and the split's refusals.
 pub(super) fn divide<T, F>(
@@ -182,11 +185,12 @@ where
     // Each vertex an edge was divided at: a joint keeps the other one, which
     // an operand may hold.
     let mut minted: BTreeSet<VertexKey> = BTreeSet::new();
+    let mut changed = false;
     loop {
         let (face, place) = match next(body, records, band) {
             Ok(Some(found)) => found,
             Ok(None) => break,
-            Err(unread @ BooleanError::FaceCutApart { .. }) => {
+            Err(unread @ BooleanError::FaceCutApart { .. }) if !changed => {
                 made.unread = Some(unread);
                 break;
             }
@@ -221,7 +225,7 @@ where
                             gap: CutApartGap::Unread(_),
                             ..
                         },
-                    ) => {
+                    ) if !changed => {
                         made.unread = Some(unread);
                         break;
                     }
@@ -233,6 +237,7 @@ where
                 }
             }
         }
+        changed = true;
     }
     Ok(made)
 }

@@ -151,6 +151,37 @@ fn a_post_of_another_height_or_reach_parts_the_top_alike() {
     );
 }
 
+/// **A post within the tolerance of the wall and not on it** refuses in the
+/// two orders that leave the slab's top to divide, and says what was not read.
+/// The one touch is divided before the other is found unread, so the gate is
+/// not asked about the body in between: it would call it damaged.
+#[test]
+fn a_post_nearly_on_the_wall_refuses_by_what_was_not_read() {
+    let members = [
+        prism(&rect((0.0, 4.0), (0.0, 4.0)), (0.0, 3.0)),
+        prism(
+            &[(1.0, 5.0), (2.0, 4.0 + 5e-10), (3.0, 5.0), (2.0, 6.0)],
+            (0.0, 3.0),
+        ),
+    ];
+    let plate = prism(&rect((0.0, 4.0), (0.0, 6.0)), (-1.0, 0.0));
+    for [i, j] in [[0, 1], [1, 0]] {
+        let two = unite("the wall and the post", &members[i], &members[j]);
+        let sweep = topo::SweepStrategy::Realized;
+        let got = topo::boolean_op_with(BooleanOp::Union, &two.body, &plate, sweep, tol());
+        assert!(
+            matches!(
+                got,
+                Err(topo::BooleanError::FaceCutApart {
+                    gap: topo::CutApartGap::Unread(_),
+                    ..
+                })
+            ),
+            "{i} {j}: {got:?}"
+        );
+    }
+}
+
 /// **A post that touches the wall alone** leaves the slab's top one region,
 /// whose outline runs round the post: no hole of it touches the outline.
 #[test]
