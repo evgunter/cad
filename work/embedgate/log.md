@@ -3621,3 +3621,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 10:28Z **PR 12160 (a chain of straight pieces is one line to the band): APPROVE-WITH-FIXES**, one review, no MAJOR: 25,573 drawn pairs, none lost, none a valid body could hold certified past ε. Eight-point list sent; straight pieces stored each by its own rounded ends are still mostly refused and get a row. **PR 12159's second review has started** on the host session; 12179 is next there.
 
 2026-12-29 10:29Z **Cones cut by a plane in imported files** (hex bolt, hex nut, pencil point, two cuts in open conics and a parabola's edge; six step-import tests refused on merge 6) go to the cones lane with the open conics, traced first.
+
+2026-12-29 10:33Z **PR 12106 (merge 6), follow-up read: APPROVE-WITH-FIXES**, the kernel code sound; three rows claim more than they show, one standing unpinned, one missing row. Last list sent; it then merges into the gate. **PR 12179's review starts** in the freed place.
