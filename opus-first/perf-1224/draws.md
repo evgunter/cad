@@ -27,3 +27,4 @@ R1 is an Opus, R2 the drawn one. Exposure: eight commits of the unit's branch ca
 - Letter M, tier DUAL, logged in `work/perf/an-edge-asks-three-times-how-its-faces-meet-and-holds-no-answer.md` and the PR body before this draw. Sequential: one Opus review; the drawn second reviewer runs only if it raises a MAJOR.
 - Protocol: `1a309b8744c`. Frozen head: `3a118026e1d5459d203f87c437c2a2e058de1473`, merge base `f9607d0ac83`.
 - Byte: **13**, arm **OF**, 2026-12-29T11:52Z.
+- 2026-12-29T13:12Z: the one review is in (dispatched 11:53Z): APPROVE-WITH-FIXES, 0 MAJOR, 5 MINOR, 4 NOTE; kept as `pr-12200/R1.md`. No MAJOR, so the drawn second reviewer does not run.
