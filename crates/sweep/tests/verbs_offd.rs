@@ -530,7 +530,7 @@ fn the_fitted_lane_refuses_at_a_seam_with_a_held_spline_wall() {
             geom_core::WorkAllowance::ONE,
         )
         .expect_err("a fitted face's shared seam has nowhere to go");
-        common::approx::assert_seam_verdict("planar prism", false, d, &e);
+        common::approx::assert_seam_verdict("planar prism", d, &e);
         assert_eq!(
             format!("{:?}", body.faces().collect::<Vec<_>>()),
             format!("{:?}", before.faces().collect::<Vec<_>>()),
