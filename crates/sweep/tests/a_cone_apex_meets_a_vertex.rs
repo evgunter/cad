@@ -851,25 +851,24 @@ fn a_flat_face_moved_into_the_wall_across_its_ellipse_is_not_embedded() {
     };
     // The surface of each flat face that a section ellipse bounds.
     let cut_by_an_ellipse = |body: &topo::Body<f64>| {
-        let on_an_ellipse = |face: &topo::Face| {
-            core::iter::once(face.outer)
-                .chain(face.rings.iter().copied())
-                .filter_map(|l| match body.get_loop(l)?.boundary {
-                    topo::LoopBoundary::Cycle { first } => body.loop_cycle(first),
-                    topo::LoopBoundary::Empty { .. } => None,
-                })
-                .flatten()
-                .any(|h| {
-                    let edge = body.get_half_edge(h).unwrap().edge;
-                    let curve = body.get_edge(edge).unwrap().curve;
-                    let carrier = body.get_curve_geom(curve).unwrap().certified().unwrap();
-                    matches!(carrier.carrier(), geom::Curve3::Ellipse(..))
-                })
+        let ellipse = |h| {
+            let edge = body.get_half_edge(h).unwrap().edge;
+            let carrier = body.edge(edge).unwrap().certified().unwrap().carrier();
+            matches!(carrier, geom::Curve3::Ellipse(..))
         };
-        let flat = |s| matches!(body.get_surface(s), Ok(geom::Surface::Plane { .. }));
+        let on_an_ellipse = |face| {
+            let mut loops = body.face(face).unwrap().loops();
+            loops.any(|(_, l, _)| match l.boundary {
+                topo::LoopBoundary::Cycle { first } => {
+                    body.loop_cycle(first).unwrap().into_iter().any(ellipse)
+                }
+                topo::LoopBoundary::Empty { .. } => false,
+            })
+        };
+        let flat = |f| matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
         let mut cut: Vec<_> = body
             .faces()
-            .filter(|(_, f)| flat(f.surface) && on_an_ellipse(f))
+            .filter(|&(k, _)| flat(k) && on_an_ellipse(k))
             .map(|(_, f)| f.surface)
             .collect();
         cut.dedup();
