@@ -3649,3 +3649,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 11:12Z **PR 10175, early look on 12123 + 12100**: its 38 solids read as before (28 gained), 0 of 2,760 crossing poses certified, 556 of 556 rows; it merges main once 12100 is in.
 
 2026-12-29 11:15Z **PR 12179, slow embedding rows on its frozen head at 1e-9**: topo 68 of 68, sweep 260 of 265, the five red on main b7906b032e too with the same messages; the two far-corner rows pass. **The two brick tests** (10475 with 12100 against main 8f40a367d4a): no pair main embeds is refused, one more is embedded.
+
+2026-12-29 11:18Z **PR 12193 is open** (cones lane: a side that runs on along the next edge lies on the surface that holds both), H, dual, not frozen yet. **PR 12098's slow rows**: topo 214 of 223, none red; sweep 225 of 230, four reds main's, the fifth (a fillet that escalates first) still to be asked on main without it. **The near-axis cone cut is traced** to `a-corners-next-edge-is-cut-by-its-span-and-not-by-the-cell` (EMBEDCHART's row), which the lane takes over once 12100 is in.
