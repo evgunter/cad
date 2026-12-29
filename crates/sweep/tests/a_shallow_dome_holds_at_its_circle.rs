@@ -223,12 +223,15 @@ const DISCHARGED: usize = 2_000;
 /// the sphere across it.
 ///
 /// At ε 1e-6 that is the row's claim and not what main builds: since PR
-/// 9445's share-nothing bracket, the hollow at gap 1e-9, as built,
-/// refuses `BandGap` on a bracket that stalls with its lower end in the
-/// band and its upper end at 0.47, and the row is pinned there.
+/// 9445's share-nothing bracket, the hollow at gap 1e-9, as built, a valid
+/// body, refuses `BandGap` between its dome and its inner wall, 0.05 apart, on
+/// a bracket that stalls with its lower end in the band. The row is pinned to
+/// that known loss: to the refusal, the two faces and the lower end, which is
+/// the height between their two circles. The upper end is not pinned: it is
+/// read at stations that follow where a face's window starts.
 #[test]
 fn a_shallow_dome_holds_along_its_circle_at_f64() {
-    // Pinned red at 1e-6
+    // A known loss, pinned red at 1e-6
     // (`work/embedwalk/a-shallow-domes-hollow-refuses-bandgap-on-a-stalled-bracket-at-1e-6-since-the-share-nothing-bracket.md`).
     test_utils::pinned_red::row(
         tol().eps(),
@@ -237,7 +240,6 @@ fn a_shallow_dome_holds_along_its_circle_at_f64() {
         &[
             "f64 gap 1e-9 as built: its hollow is embedded",
             "BandGap { predicate: \"topo::ClearanceRead::SelfGap\", a: FaceKey(2v1), b: FaceKey(5v5), separation: (1.62",
-            ", 0.466",
         ],
         a_shallow_dome_holds_along_its_circle_at_f64_row,
     );

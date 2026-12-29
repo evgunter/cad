@@ -2,10 +2,11 @@
 id: the-other-region-arms-read-the-operations-region-not-the-pairs-own
 kind: issue
 title: Every pair traced in ℝ³ but plane × cone is still read over the operation's one region, not the region its own faces can share; handed that region's ball, a pair whose faces meet only at a touch escalates
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P2
 cost: M
+branch: sectcone/every-pair-own-region
 ---
 
 

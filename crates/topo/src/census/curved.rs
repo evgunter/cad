@@ -818,6 +818,17 @@ pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
 /// normal of a plane that holds both, where one is known.
 type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], Option<geom_core::Vec3<T>>);
 
+/// The meetings of two spans that have none.
+pub(crate) fn no_meetings<T: geom_core::Real>() -> Meetings<T> {
+    Meetings {
+        shared: None,
+        points: Vec::new(),
+        beside: Box::default(),
+        undecided: None,
+        took_in: Box::default(),
+    }
+}
+
 /// [`meet_unlogged`], with the fault that leaves the question `asked` open,
 /// where one does: the meeting refuses it, or leaves it open beside a run,
 /// and the two spans are not shown to stand apart past the ends `ends` they
@@ -855,14 +866,7 @@ pub(crate) fn meet_or_apart_unlogged<T: geom::StoresFoot>(
                 || ends.is_some_and(|(ends, plane)| apart_past_ends(a, b, ends, plane, band));
             let walked = walked(a, b);
             if walked && apart() {
-                let none = Meetings {
-                    shared: None,
-                    points: Vec::new(),
-                    beside: Box::default(),
-                    undecided: None,
-                    took_in: Box::default(),
-                };
-                return (Ok(none), None);
+                return (Ok(no_meetings()), None);
             }
             let met = geom_brep::curve_pair::meet(a, b, band);
             let fault = match (&met, asked) {

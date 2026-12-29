@@ -1790,3 +1790,11 @@ The bar at 5 ε is refused too, and rightly: that is inside the band.
 **The cavity through its own wall** is refused at every depth from 0 to 0.1 m, at
 all three ε: on the pair budget within about 1e-6 m (1e-5 m at ε 1e-6), then as
 `BoundaryMeetsItself`, and from 2e-3 m as `NegativeVolume`.
+
+## A body for the gate to refuse (2026-12-28)
+
+A block whose chamber goes out through its bottom by a round neck with no seam.
+No edge pierces a face, and tier 3 and 3′ pass it. Asked on main,
+`clearance::embedded` answers `Crosses` for the bottom and the neck's wall, at ε
+1e-9, 1e-6 and 1.37e-12, after 40 pairs. It is held by
+`census::apex_seam_rows::a_chamber_that_leaves_through_its_blocks_bottom_is_not_embedded`.
