@@ -21,10 +21,8 @@ every `, 2.0, ` in
 `, 2.05, ` and import it. At 2.0 it is refused, as pinched against the side,
 and a square cavity that pokes out is refused.
 
-`a-solids-own-pierce-blocking-its-pair-has-no-fixture-tier-3-passes` says that
-any crossing between two shells of one solid trips check 10. It does not where
-the crossing has no witness: check 10 reads the winding at a shell's own
-places (`stands::witness_insides_everywhere`), and none that it reads here is across.
+Check 10 reads the winding at a shell's own places
+(`stands::witness_insides_everywhere`), and none that it reads here is across.
 The cavity's end arcs do cross the side: with their ends at y = 2.05 they
 reach y = 3.05, and the side is at y = 3.
 
