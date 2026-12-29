@@ -8,6 +8,7 @@ priority: P1
 cost: M
 closed: 2026-12-29
 branch: sectarms/a-loft-splits-by-a-plane
+pr: 12272
 ---
 
 Found by the review of PR 11583. A tool with the triangular section (0, 0),
