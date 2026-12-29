@@ -63,7 +63,10 @@ const HEIGHTS: [((f64, f64), usize); 2] = [((0.25, 0.75), 2), ((0.0, 0.75), 1)];
 fn in_a_bore(r: f64, z: (f64, f64), swap: bool) -> AtRestBody<f64> {
     let what = format!("a rod of {r} over {z:?} in a bore");
     let block = boxed((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0));
-    let bored = built(&what, topo::subtract(&block, &rod(0.0, 1.0, (-0.5, 1.5)), tol()));
+    let bored = built(
+        &what,
+        topo::subtract(&block, &rod(0.0, 1.0, (-0.5, 1.5)), tol()),
+    );
     let join = boxed((-0.15, 0.15), (-1.3, 1.0 - 1.5 * r), (0.4, 0.6));
     joined(&what, (&bored, &rod(1.0 - r, r, z)), &join, swap)
 }
@@ -94,7 +97,11 @@ fn stands(what: &str, body: &AtRestBody<f64>, inside: usize) {
     assert_eq!(body.solids().count(), 1, "{what}: one solid");
     let kinds: Vec<_> = body.records().rows().iter().map(|r| r.kind()).collect();
     let count = |f: fn(&ContactKind) -> bool| kinds.iter().filter(|k| f(k)).count();
-    assert_eq!(count(|k| matches!(k, ContactKind::FaceFace(..))), 1, "{what}");
+    assert_eq!(
+        count(|k| matches!(k, ContactKind::FaceFace(..))),
+        1,
+        "{what}"
+    );
     assert_eq!(
         count(|k| matches!(k, ContactKind::EdgeFace(..))),
         inside,

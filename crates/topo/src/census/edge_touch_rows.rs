@@ -120,7 +120,10 @@ fn recorded(body: &Body<f64>, pairs: &[(crate::Cell, crate::Cell)]) -> crate::Co
 /// `pairs`, asked in the gate's order: a record the confirm refuses, a record
 /// that is no tie, the sides at a tie, the embedding question. `None` where it
 /// certifies.
-pub(super) fn kept_from_rest(body: &Body<f64>, pairs: &[(crate::Cell, crate::Cell)]) -> Option<String> {
+pub(super) fn kept_from_rest(
+    body: &Body<f64>,
+    pairs: &[(crate::Cell, crate::Cell)],
+) -> Option<String> {
     let records = recorded(body, pairs);
     let confirm = confirm_only(body, &records, band(), None);
     if !confirm.refused.is_empty() || !confirm.no_lane.is_empty() {

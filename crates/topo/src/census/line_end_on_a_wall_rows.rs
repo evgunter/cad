@@ -116,38 +116,117 @@ fn stand(against: Against, r: f64, pose: Pose) -> Stand {
     }
 }
 
-/// The walls a rod of radius 1/2 is stood against from outside its material.
+/// The gate's answer on the rod of radius 1/2 against the wall, as `pose` says.
+fn asked(against: Against, pose: Pose) -> Option<String> {
+    let s = stand(against, 0.5, pose);
+    kept_from_rest(&s.body, &s.records())
+}
+
+/// The walls a rod can touch from outside its material.
 const OUTSIDE: [Against; 2] = [Against::Rod, Against::Bore];
 
+/// **A rod shorter than the wall it touches is certified**, against a longer
+/// rod or in a longer bore, thin and thick, and turned off every axis; and as
+/// near to touching as a record says two cells are, 0.9 ε into the wall or off
+/// it, or leaning by ε/2. Red where a wall is not cut behind the line.
 #[test]
-fn zz_table() {
+fn a_rod_that_ends_inside_a_wall_is_certified() {
     let eps = Tol::witness().eps();
-    let say = |what: String, s: &Stand| {
-        let from = std::time::Instant::now();
-        let got = kept_from_rest(&s.body, &s.records());
-        println!("ZZL {what}: {:.1}s {:.330}", from.elapsed().as_secs_f64(), format!("{got:?}"));
-    };
-    for against in [Against::Rod, Against::Bore] {
-        for r in [0.3, 0.5, 0.79] {
-            let s = stand(against, r, Pose::default());
-            say(format!("{against:?} r {r}"), &s);
+    for against in OUTSIDE {
+        for r in [0.3, 0.7] {
+            let mut s = stand(against, r, Pose::default());
+            let got = kept_from_rest(&s.body, &s.records());
+            assert_eq!(got, None, "{against:?}, {r}");
+            s.body = turned(&s.body).0;
+            let got = kept_from_rest(&s.body, &s.records());
+            assert_eq!(got, None, "{against:?}, {r}, turned");
         }
-        let mut s = stand(against, 0.5, Pose::default());
-        s.body = turned(&s.body).0;
-        say(format!("{against:?} turned"), &s);
-        for k in [0.5, 0.9, 1.5, 3.0, 30.0, -0.5, -1.5, -30.0] {
-            let sunk = k * eps;
-            say(format!("{against:?} sunk {k}"), &stand(against, 0.5, Pose { sunk, ..Pose::default() }));
-        }
-        for about in [0.0, 0.5, 1.0] {
-            for k in [0.5, 1.5, 5.0, 30.0, -0.5, -1.5, -5.0, -30.0] {
-                let lean = k * eps;
-                say(format!("{against:?} lean {k} about {about}"), &stand(against, 0.5, Pose { lean, about, sunk: 0.0 }));
+        for way in [eps, -eps] {
+            let sunk = Pose {
+                sunk: 0.9 * way,
+                ..Pose::default()
+            };
+            let lean = Pose {
+                lean: 0.5 * way,
+                about: 0.5,
+                ..Pose::default()
+            };
+            for pose in [sunk, lean] {
+                assert_eq!(asked(against, pose), None, "{against:?}, {pose:?}");
             }
         }
     }
-    for k in [0.0, 3.0, 30.0, 1e3] {
-        say(format!("bore, r under by {k} eps"), &stand(Against::Bore, R * (1.0 - k * eps), Pose::default()));
+}
+
+/// **Past ε a rod is not**, and the confirm refuses it: 1.5 ε, 3 ε and 30 ε
+/// into the wall or off it, or leaning by that much over its length about
+/// either end of the line or its middle, so that it comes back to the wall, or
+/// into it, past one end. What it is sunk and what it leans are one ε: 0.9 ε
+/// of each, into the wall at one end by the two together, is refused.
+#[test]
+fn a_rod_past_eps_into_a_wall_or_off_it_is_refused() {
+    let eps = Tol::witness().eps();
+    for against in OUTSIDE {
+        for by in [1.5, 3.0, 30.0, -1.5, -3.0, -30.0].map(|k| k * eps) {
+            let sunk = Pose {
+                sunk: by,
+                ..Pose::default()
+            };
+            let leans = [0.0, 0.5, 1.0].map(|about| Pose {
+                lean: by,
+                about,
+                sunk: 0.0,
+            });
+            for pose in [sunk].into_iter().chain(leans) {
+                let got = asked(against, pose);
+                assert!(told(&got, "confirm"), "{against:?}, {pose:?}: {got:?}");
+            }
+        }
+        for (sunk, lean, about) in [(0.9, 0.9, 0.0), (0.9, -0.9, 1.0), (-0.9, -0.9, 0.0)] {
+            let pose = Pose {
+                sunk: sunk * eps,
+                lean: lean * eps,
+                about,
+            };
+            let got = asked(against, pose);
+            assert!(told(&got, "confirm"), "{against:?}, {pose:?}: {got:?}");
+        }
     }
-    say("material".into(), &stand(Against::Material, 0.5, Pose::default()));
+}
+
+/// **A rod in the wall's own material is refused**, touching it from inside:
+/// the confirm reads material on both sides of the line.
+#[test]
+fn a_rod_inside_the_walls_material_is_refused() {
+    let got = asked(Against::Material, Pose::default());
+    assert!(told(&got, "confirm"), "{got:?}");
+}
+
+/// **A rod nearly as thick as its bore is refused**: of its own radius, and
+/// under it by 3 ε, the confirm's to refuse; under it by 30 ε, where the rim
+/// does not clear the wall within its own run and makes no tie.
+#[test]
+fn a_rod_nearly_as_thick_as_its_bore_is_refused() {
+    let eps = Tol::witness().eps();
+    for (under, by) in [(0.0, "confirm"), (3.0, "confirm"), (30.0, "no tie")] {
+        let s = stand(Against::Bore, R * (1.0 - under * eps), Pose::default());
+        let got = kept_from_rest(&s.body, &s.records());
+        assert!(told(&got, by), "{under} eps under: {got:?}");
+    }
+}
+
+/// **A block on the ray behind the line is refused**: under the rod, with a
+/// side on the wall's tangent plane, so that it touches the wall along the
+/// ruling past the line's end. No record names that touch, and the question
+/// finds it.
+#[test]
+fn a_block_on_the_ray_behind_the_line_is_refused() {
+    let mut s = stand(Against::Rod, 0.5, Pose::default());
+    for top in [0.0, -0.1] {
+        let block = crate::test_support_fixtures::brick::<f64>;
+        let block = block((-0.1, 0.1), (R, R + 0.3), (-0.3, top), Tol::witness());
+        put_in(&mut s.body, &block);
+        let got = kept_from_rest(&s.body, &s.records());
+        assert!(told(&got, "question"), "a block up to {top}: {got:?}");
+    }
 }
