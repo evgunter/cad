@@ -427,39 +427,3 @@ fn a_bent_slot_round_a_corner_leaves_the_foot_to_build() {
         }
     }
 }
-
-/// **Two sides of a post, the other two left out, say that at any size**: their
-/// bands would stop over the open block. Where a second post stands nearer
-/// than the size the room between them is short too, and a smaller size is no
-/// help, so the end is what is told.
-#[test]
-fn two_sides_are_told_for_their_ends_and_not_for_a_near_post() {
-    let near = square(1.0, -0.5, 0.2, core::f64::consts::FRAC_PI_4);
-    for boss in [true, false] {
-        for frame in poses() {
-            let (foot, u, v) = frame;
-            let (body, rim) = scene((&post(), boss), &[(near.clone(), Feature::Boss)], frame);
-            let along = |way: Vec3<f64>, at: f64| {
-                let mut side = edges_where(&body, |p| ((p - foot).dot(way) - at).abs() < 1e-9);
-                side.retain(|e| rim.contains(e));
-                side
-            };
-            let sides = [along(v, 0.0), along(u, 2.0)].concat();
-            assert_eq!(sides.len(), 2, "FIXTURE: the front side and the right one");
-            for verb in VERBS {
-                for size in [0.05, 0.45] {
-                    let e = verb.apply::<f64>(&body, &sides, size).err();
-                    assert!(
-                        matches!(
-                            e,
-                            Some(BlendError::UnbuiltEnd(
-                                sweep::blend::UnbuiltEnd::FootInsideAFace { .. }
-                            ))
-                        ),
-                        "boss {boss}, {verb:?} {size}: {e:?}"
-                    );
-                }
-            }
-        }
-    }
-}

@@ -220,42 +220,6 @@ fn a_curved_slots_two_round_ends_close_where_they_meet() {
     }
 }
 
-/// **A boss with one flat end, that end left out**: its two sides' bands would
-/// stop over the open block, which builds at no size. That is what the refusal
-/// says at any size, and past half the width too, where the two sides stand
-/// nearer than both setbacks: a smaller size would not help, and the edge left
-/// out does.
-#[test]
-fn a_flat_end_left_out_is_told_and_not_the_room_between_the_sides() {
-    let o: Outline = vec![
-        (0.0, 0.0, 0.0),
-        (1.5, 0.0, 1.0),
-        (1.5, 0.8, 0.0),
-        (0.3, 0.8, 0.0),
-    ];
-    for boss in [true, false] {
-        for turned in [true, false] {
-            let (body, rim) = stands((&o, boss), &block(0.3), turned);
-            let flat = as_long(&body, &rim, 0.3_f64.hypot(0.8));
-            let left: Vec<_> = rim.iter().copied().filter(|e| !flat.contains(e)).collect();
-            assert_eq!(left.len(), 3, "FIXTURE: all but the flat end");
-            for verb in VERBS {
-                for size in [0.1, 0.45, 0.7] {
-                    verb.apply::<f64>(&body, &rim, size).expect("all of it");
-                    let e = verb.apply::<f64>(&body, &left, size).err();
-                    assert!(
-                        matches!(
-                            e,
-                            Some(BlendError::UnbuiltEnd(UnbuiltEnd::FootInsideAFace { .. }))
-                        ),
-                        "boss {boss}, turned {turned}, {verb:?} {size}: {e:?}"
-                    );
-                }
-            }
-        }
-    }
-}
-
 /// Two posts with a rib 0.4 thick between them whose two sides bulge, the
 /// posts' walls along the arcs' radii where the rib meets them, so that a band
 /// along an arc can end on them. The arcs are sides 2 and 8.

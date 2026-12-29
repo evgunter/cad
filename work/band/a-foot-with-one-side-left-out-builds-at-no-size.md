@@ -18,10 +18,14 @@ the band would end in the flat end's plane, over the open block, and no end
 closes a band there. The recourse it states works: with the flat end requested
 too it builds.
 
-Past half the width the clearance screen used to answer first, since the two
-sides stand nearer than both setbacks, and "a smaller size" is what that asks
-for. It now gives way to the end where one side of the chain that it refuses
-ends so (`strips::foot_off_the_face`).
+Past half the width the clearance screen answers first, since the two sides
+stand nearer than both setbacks. In the editor that is told well: both lengths,
+that no smaller size tried builds either, and the edges at the corner where the
+band ends as the lever
+(`a_blends_remedy_is_one_that_works::a_band_that_stops_at_an_inner_corner_is_told_to_take_the_corners_edges`).
+A caller of `sweep` alone is told only of the room. Telling the end first was
+written and taken out again (PR 12267): it cost the editor's words, which say
+both.
 
 **How it was found.** Note 4 of the review of PR 12207 counts 498 requests that
 fit and refuse past half the width. Asked again at 3% and at 12% of the size
