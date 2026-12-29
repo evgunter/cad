@@ -1448,6 +1448,8 @@ mod m9_3_wall_door;
 
 #[path = "a_boolean_of_overlapping_drums.rs"]
 mod a_boolean_of_overlapping_drums;
+#[path = "a_corner_edge_touching_a_plane.rs"]
+mod a_corner_edge_touching_a_plane;
 #[path = "a_boolean_on_a_pole_touching_octant.rs"]
 mod a_boolean_on_a_pole_touching_octant;
 #[path = "a_boolean_where_a_face_touches_itself.rs"]
