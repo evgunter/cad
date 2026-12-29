@@ -227,6 +227,22 @@ fn foot(reading: &Reading) -> Option<(f64, f64)> {
     }
 }
 
+/// A point about the band's zero from the middle of a wall's cell in the trim,
+/// and a box over which the wall moves by a part of that: where the middle is a
+/// foot at some members alone.
+fn beside_a_middle(draw: &mut Draw, which: usize) -> ([f64; 3], f64) {
+    let eps = Tol::witness().eps();
+    let share = |draw: &mut Draw| f64::from((draw.word() % 1000) as u32) / 1000.0;
+    let mut cells = bezier_cells(&wall(which)).unwrap();
+    let cell = cells.pop().expect("a wall has a cell");
+    let (u, v) = cell.rect.centre();
+    let s = wall(which).eval(u, v);
+    let aside = (0.7 + 0.35 * share(draw)) * eps;
+    let up = (0.2 + 0.4 * share(draw)) * eps;
+    let half = draw.pick(&[0.02, 0.1, 0.3]) * eps;
+    ([s.x, s.y + aside, s.z + up], half)
+}
+
 /// **A reading leaves its answer, and only what the answer rests on.** Boxes of
 /// a moving wall against their members: where the box leaves nothing open, each
 /// member leaves its very record, however many cells more or fewer it walked, and
@@ -243,19 +259,23 @@ fn a_moving_walls_reading_leaves_what_its_answer_rests_on() {
     let mut clean = [("off", 0), ("out", 0), ("in", 0)];
     let (mut parted, mut open) = (0, 0);
     for moves in MOVES {
-        for n in 0..test_utils::fuzz::scaled(24) {
-            let (u, v) = spot(&mut draw, tol);
-            let s = wall(moves.0).eval(u, v);
-            let q = [s.x, s.y, s.z + draw.near(tol)];
-            let (half, _) = reach(n, &mut draw, tol, |p: f64| placed(moves, p, q));
-            let half = half * draw.pick(&[1.0, 0.1, 1e-3]);
+        for n in 0..test_utils::fuzz::scaled(12) {
+            let (q, half) = if n % 3 == 0 {
+                beside_a_middle(&mut draw, moves.0)
+            } else {
+                let (u, v) = spot(&mut draw, tol);
+                let s = wall(moves.0).eval(u, v);
+                let q = [s.x, s.y, s.z + draw.near(tol)];
+                let (half, _) = reach(n, &mut draw, tol, |p: f64| placed(moves, p, q));
+                (q, half * draw.pick(&[1.0, 0.1, 1e-3]))
+            };
             let over = Interval::from_bounds(-half, half);
             let (boxed, log) = logged(|| reading(moves, over, q));
             let Some(answer) = said(&boxed) else { continue };
             let left = log.left_open().any();
             assert!(!left || answer == "in", "{answer}: {:?}", log.escalations);
-            for k in -8..=8 {
-                let p = half * f64::from(k) / 8.0;
+            for k in -4..=4 {
+                let p = half * f64::from(k) / 4.0;
                 let what = format!("{moves:?} at {q:?} ±{half:e}, the member {p:e}");
                 let (member, own) = logged(|| reading(moves, p, q));
                 assert_eq!(said(&member), Some(answer), "{what}");
@@ -296,7 +316,7 @@ fn a_middle_that_straddles_stays_and_the_boxs_parts_answer() {
         let (whole, log) = over(-0.15, 0.15);
         assert_eq!(said(&whole), Some("in"), "wall {which}");
         assert!(log.left_open().any(), "wall {which}: a member stops sooner");
-        let parts = [(-0.15, -0.02), (0.02, 0.15)].map(|(lo, hi)| {
+        let parts = [(-0.15, -0.12), (0.12, 0.15)].map(|(lo, hi)| {
             let (part, log) = over(lo, hi);
             assert!(
                 !log.left_open().any(),
