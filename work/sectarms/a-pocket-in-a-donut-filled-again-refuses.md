@@ -41,7 +41,10 @@ arm there, and every pose above has spiric edges.
 
 The last two poses are planes through the hole, which
 `work/splice/a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face.md`
-holds open. The pockets are not in it.
+holds open. The pockets are not in it. #12141 and #12226
+each cure that cut; whether either moves the five pockets is still to be read.
+A spiric edge against a plane, the `PlanarCrossing` stops above, is a unit of
+its own.
 
 ## Done when
 
