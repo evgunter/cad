@@ -3038,7 +3038,15 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             });
             for (n, other) in passed.iter().copied().chain(withheld).enumerate() {
                 k_stats::read_candidate(REFERENCES_PASSED, [n, other.0], || {
-                    let alike = self.one_class(other, *by, rd, &end);
+                    // The name says what is open. A margin of the arc between
+                    // the two is no margin of `q`'s, and one that no split
+                    // decides would end the leaf.
+                    let alike = k_stats::step(
+                        "what the arc between two references leaves is said by the name of the \
+                         one gone past",
+                        || self.one_class(other, *by, rd, &end),
+                        |_| true,
+                    );
                     let read = if alike == Some(true) {
                         CandidateRead::Clear
                     } else {

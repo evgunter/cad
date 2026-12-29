@@ -290,8 +290,17 @@ fn tally(rng: &mut Rng, family: usize, depth: f64, boxes: usize) -> Tally {
         let (witness, said) = pose.side(0.0_f64);
         let (boxed, leaf) = over(half, |t| pose.side(t));
         sum.drawn += 1;
-        let by_steps =
-            witness.is_some() && certifies(&over(half, |t| pose.by_steps(t)), &pose.by_steps(0.0));
+        let steps = over(half, |t| pose.by_steps(t));
+        let by_steps = witness.is_some() && certifies(&steps, &pose.by_steps(0.0));
+        // An arc between two references leaves a name, and no margin.
+        assert_eq!(
+            leaf.escalations.len(),
+            steps
+                .escalations
+                .len()
+                .min(if boxed.is_none() { 1 } else { usize::MAX }),
+            "{pose:?} ±{half}"
+        );
         sum.by_steps += usize::from(by_steps);
         if witness.is_none() || boxed != witness || !leaf.escalations.is_empty() {
             continue;
