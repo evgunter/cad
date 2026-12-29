@@ -252,7 +252,7 @@ impl<T: Decide> Over<T> {
     fn of(reach: &Reach<T>) -> Self {
         Self {
             ball: reach.ball(),
-            cover: matches!(reach, Reach::Region(_)).then(|| reach.clone()),
+            cover: (matches!(reach, Reach::Region(_)) && !super::probe(4)).then(|| reach.clone()),
         }
     }
 
@@ -261,7 +261,9 @@ impl<T: Decide> Over<T> {
     fn cut(ball: ExtentBall<T>, reach: Option<&Reach<T>>) -> Self {
         Self {
             ball,
-            cover: reach.filter(|r| matches!(r, Reach::Region(_))).cloned(),
+            cover: reach
+                .filter(|r| matches!(r, Reach::Region(_)) && !super::probe(4))
+                .cloned(),
         }
     }
 
@@ -305,6 +307,9 @@ impl<T: Decide> Over<T> {
         let Some(Reach::Region(cover)) = &self.cover else {
             return true;
         };
+        if super::probe(8) {
+            return true;
+        }
         let near = cover.nearest_from(&geom::cover::Site::Point(p));
         super::SectionChoice::Listing.by_length(near, band) != geom_core::k_stats::Pick::Positive
     }
@@ -350,6 +355,12 @@ impl<T: Decide> Over<T> {
             Some(hi * half)
         } else {
             at_apex(hi).then_some(hi)
+        };
+        let (lo, hi) = if super::probe(256) {
+            let (l, h) = cover.range_along(apex, axis);
+            (Some(l), Some(h))
+        } else {
+            (lo, hi)
         };
         (lo.is_some() || hi.is_some()).then_some(Window {
             at: apex,
@@ -501,7 +512,9 @@ fn ruled<T: Decide>(
         sc: cone.sc,
         partner,
         lever: region.lever_from(cone.apex),
-        window: region.window(cone.apex, cone.axis, band),
+        window: region
+            .window(cone.apex, cone.axis, band)
+            .filter(|_| !super::probe(16)),
     }
 }
 
@@ -702,7 +715,12 @@ impl<T: Decide> ConeRuledPose<T> {
             _ => return None,
         };
         let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
-        Some(Self::decide_read(a, b, Over::cut(ball, region), band))
+        Some(Self::decide_read(
+            a,
+            b,
+            Over::cut(ball, region.filter(|_| !super::probe(2))),
+            band,
+        ))
     }
 
     fn decide_read(
@@ -769,7 +787,7 @@ impl<T: Decide> ConeRuledPose<T> {
         // cut by the ball alone, as over a ball. A touch's sheet passes
         // clear of the apex, and keeps the window.
         let mut ruled = ruled;
-        if matches!(stance, ConeStance::Node { .. }) {
+        if matches!(stance, ConeStance::Node { .. }) && !super::probe(128) {
             ruled.window = None;
         }
         Ok(ConeRead::Pose(Self {
@@ -2218,7 +2236,7 @@ mod cover_rows {
     /// touch alone; over the cover's ball it is the touch and the loop.
     /// Red where the cover is read as its ball, or the window cuts no sheet.
     #[test]
-    fn a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+    pub(crate) fn a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
         let cover = face(0.0, 1.0, 2.0);
         let rod = wall(0.0, -0.5, 0.5);
         let ball = ExtentBall::of_cover(&cover);
@@ -2270,7 +2288,7 @@ mod cover_rows {
     /// cover's start to the apex (`Over::window`). Red where the apex's
     /// form is read whatever the cover.
     #[test]
-    fn an_apex_the_cover_stands_clear_of_is_not_read() {
+    pub(crate) fn an_apex_the_cover_stands_clear_of_is_not_read() {
         let cover = face(1.0, 2.0, 2.5);
         let rod = wall(0.5, 0.5, 0.5f64.sqrt());
         assert!(
@@ -2305,5 +2323,149 @@ mod cover_rows {
                 }),
             "the arcs past the window's end, none at the apex: {listed:?}"
         );
+    }
+
+    /// Reviewer probes (PR 12227 r2).
+    mod review_probe {
+        use core::fmt::Write as _;
+        use core::sync::atomic::Ordering;
+
+        use geom::cover::{Cover, Site};
+        use geom_core::{Point3, Vec3};
+
+        use super::super::super::Components;
+        use super::super::{ConeRead, ConeRuledPose, cone_ruled};
+        use super::{band, cone, face, wall};
+        use crate::ExtentBall;
+        use crate::extent::Reach;
+
+        fn flags(bits: u32) {
+            crate::pair_section::PROBE_FLAGS.store(bits, Ordering::Relaxed);
+        }
+
+        #[test]
+        fn mut_cover_as_ball__window_row() {
+            flags(4);
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut_cover_as_ball__clear_row() {
+            flags(4);
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut_apex_regardless__clear_row() {
+            flags(8);
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut_apex_regardless__window_row_unnamed() {
+            flags(8);
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut_no_window_sweep__window_row() {
+            flags(16);
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut_no_window_sweep__clear_row() {
+            flags(16);
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut_window_both_ends__clear_row_unnamed() {
+            flags(256);
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+
+        fn read(out: &mut String, label: &str, reach: &Reach<f64>, partner: &geom::Surface<f64>) {
+            match ConeRuledPose::decide_over(&cone(), partner, reach, band()) {
+                Some(Ok(ConeRead::Pose(pose))) => {
+                    let stance = format!("{:?}", pose.stance());
+                    let stance: String = stance.chars().take(40).collect();
+                    let window = pose.window();
+                    match cone_ruled(pose, band()) {
+                        Ok(section) => {
+                            let shapes = match section.components() {
+                                Components::Counted(listed) => listed
+                                    .iter()
+                                    .map(|c| format!("{:?}@{:?}", c.shape, c.witness))
+                                    .collect::<Vec<_>>()
+                                    .join("; "),
+                                _ => "not counted".to_owned(),
+                            };
+                            writeln!(
+                                out,
+                                "{label}: stance {stance} window {window:?} nodes {} | {shapes}",
+                                section.nodes().len()
+                            )
+                            .unwrap();
+                        }
+                        Err(e) => writeln!(
+                            out,
+                            "{label}: stance {stance} window {window:?} SECTION ERR {e:?}"
+                        )
+                        .unwrap(),
+                    }
+                }
+                other => {
+                    let s = format!("{other:?}");
+                    writeln!(out, "{label}: {}", s.chars().take(300).collect::<String>()).unwrap();
+                }
+            }
+        }
+
+        /// A cone face that holds the apex, and a partner whose surface runs
+        /// through the apex while the cover of where the two faces can share
+        /// stands clear of the apex across, its range along the axis astride
+        /// the apex's station.
+        #[test]
+        fn p_held_apex_partner_face_clear_across() {
+            let mut out = String::new();
+            let o = Point3::origin();
+            let cone_face = face(0.0, 1.0, 2.0);
+            for (form, rod) in [
+                ("node r 0.3", wall(0.3, 0.0, 0.3)),
+                ("node r 0.6", wall(0.6, 0.0, 0.6)),
+                ("touch", wall(0.5, 0.5, 0.5f64.sqrt())),
+            ] {
+                for off in [0.02, 0.2] {
+                    let partner =
+                        Cover::segment(Point3::new(off, 0.0, -0.5), Point3::new(off, 0.0, 1.0))
+                            .unwrap()
+                            .hull(
+                                Cover::segment(
+                                    Point3::new(off, -2.0, 0.5),
+                                    Point3::new(2.0, 2.0, 0.5),
+                                )
+                                .unwrap(),
+                            );
+                    let cover = cone_face.clone().meet(partner);
+                    let ball = ExtentBall::of_cover(&cover);
+                    writeln!(
+                        out,
+                        "{form} off {off}: ball stand_off(apex) {:e}, cover nearest {:e}, range along z {:?}",
+                        ball.stand_off(o),
+                        cover.nearest_from(&Site::Point(o)),
+                        cover.range_along(o, Vec3::unit_z())
+                    )
+                    .unwrap();
+                    for (name, reach) in [
+                        ("the pair's cover", Reach::Region(cover.clone())),
+                        ("its ball", Reach::Ball(ball)),
+                        ("the cone face's cover", Reach::Region(cone_face.clone())),
+                    ] {
+                        read(
+                            &mut out,
+                            &format!("  {form} off {off} over {name}"),
+                            &reach,
+                            &rod,
+                        );
+                    }
+                }
+            }
+            panic!("PROBE REPORT\n{out}");
+        }
     }
 }

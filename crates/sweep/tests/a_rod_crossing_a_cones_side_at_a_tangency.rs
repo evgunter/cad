@@ -949,7 +949,7 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
 /// at the ruling sweep's tangency
 /// (`work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`).
 #[test]
-fn a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+pub(crate) fn a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
     let tol = Tol::witness();
     for (what, past) in [
         ("the rod inside the base rim", -1e-3),

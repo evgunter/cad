@@ -2267,7 +2267,18 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 /// (`work/sectcone/a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot.md`).
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
-    traced_in_r3(a, b) && !matches!(arm(a, b), Arm::PlaneCylinder | Arm::PlaneElliptic)
+    traced_in_r3(a, b)
+        && !matches!(arm(a, b), Arm::PlaneCylinder | Arm::PlaneElliptic)
+        && !(probe(1) && matches!(arm(a, b), Arm::ConeRuled))
+}
+
+/// Review probe switches (the reviewer's probe branch only).
+pub static PROBE_FLAGS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Whether the review probe switch `bit` is set.
+#[must_use]
+pub fn probe(bit: u32) -> bool {
+    PROBE_FLAGS.load(core::sync::atomic::Ordering::Relaxed) & bit != 0
 }
 
 impl<T: Decide> CylinderSpherePose<T> {

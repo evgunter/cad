@@ -457,7 +457,7 @@ fn a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices() {
 /// pierce's germs to ride: `CurvedBooleanUnsupported` on the cylinder,
 /// before the extent fallback refuses the pose unnamed.
 #[test]
-fn a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+pub(crate) fn a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
     for alpha in [30.0, 45.0] {
         for (form, c) in [("tipped", tipped(alpha)), ("revolved", revolved(alpha))] {
             for rho in [0.5, 2.0] {
@@ -498,7 +498,7 @@ fn a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
 /// four runs its unturned row asks (`c ∪ r`, `c ∩ r` and both
 /// differences).
 #[test]
-fn a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+pub(crate) fn a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
     let band = geom_core::Band::linear(tol()).unwrap();
     let axis = geom_core::UnitVec3::new(
         Vec3::new(1.0, -2.0, 0.5),

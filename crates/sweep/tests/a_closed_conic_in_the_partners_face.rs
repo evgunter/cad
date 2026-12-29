@@ -1737,7 +1737,7 @@ fn short_arcs_at_a_crescents_tip() {
 /// (radius `1.5` to `0.5` over the same height) `13π/6` and holds
 /// `3π/32`.
 #[test]
-fn a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+pub(crate) fn a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
     let straddle = revolved("the straddle", &STRADDLE);
     let cylinder = revolved(
         "the cylinder",
