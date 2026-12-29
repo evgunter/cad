@@ -423,7 +423,10 @@ fn zz_the_feed_is_printed() {
     fixture::digest::FEED.with_borrow(|f| std::fs::write(&path, f).unwrap());
     let out = std::process::Command::new("sh")
         .arg("-c")
-        .arg(format!("xz -9e -c {} | base64 -w 180 | sed 's/^/FEED:/'", path.display()))
+        .arg(format!(
+            "xz -9e -c {} | base64 -w 180 | sed 's/^/FEED:/'",
+            path.display()
+        ))
         .output()
         .unwrap();
     println!("{}", String::from_utf8(out.stdout).unwrap());
