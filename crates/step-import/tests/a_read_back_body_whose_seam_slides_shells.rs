@@ -373,7 +373,7 @@ fn a_read_back_keyed_shaft_shells() {
     }
 }
 
-/// **A flat and six splines, read back**, a seam in the way of each.
+/// **A flat and six splines, read back**: shafts whose wall has no seam.
 #[test]
 fn a_read_back_shaft_with_a_flat_or_splines_shells() {
     let along = (-OUT, OUT);
@@ -385,7 +385,7 @@ fn a_read_back_shaft_with_a_flat_or_splines_shells() {
     };
     let splines: Vec<Slot> = (0..6)
         .map(|k| Slot {
-            half: Some(0.001),
+            half: Some(0.0012),
             floor: 0.008,
             turn: 60.0 * f64::from(k),
             span: along,

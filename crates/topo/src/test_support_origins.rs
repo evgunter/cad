@@ -60,7 +60,9 @@ fn stations(body: &Body<f64>, edge: EdgeKey) -> Option<Vec<(Point3<f64>, geom_co
 
 /// **Every origin that `said` states of `after`'s cells, against `before`.**
 /// No cell stands farther than `reach` from the one it is said to be; each
-/// face lies on the side of its edges that the old one lay on; a corner said
+/// face lies on the side of its edges that the old one lay on, or, where a cut
+/// of a wall has passed the wall's edge, another face of that wall does; a
+/// corner said
 /// to start or end a cut does; no two cells are said to be one; and a cut
 /// whose old edge had a sketch record has one, which runs its curve.
 ///
@@ -172,8 +174,14 @@ pub fn origins_stand(
                 // A part of a run can lie between other faces than the edges
                 // that made it, once a cut that parts them has moved along it.
                 let part = matches!(origin, EdgeOrigin::PartOf(_));
+                let chart = |f: FaceKey| before.get_face(f).map(|f| f.surface);
+                let of_two_walls = chart(was[0]) != chart(was[1]);
                 let is = |was: [FaceKey; 2]| {
-                    let on = |k: usize| beside[k].is_none_or(|f| f == was[k]);
+                    let on = |k: usize| {
+                        beside[k].is_none_or(|f| {
+                            f == was[k] || (of_two_walls && chart(f) == chart(was[k]))
+                        })
+                    };
                     (on(0) && on(1)) || (part && (on(0) || on(1)))
                 };
                 [(is(was), false), (is([was[1], was[0]]), true)]

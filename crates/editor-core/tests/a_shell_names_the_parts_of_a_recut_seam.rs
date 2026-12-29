@@ -333,3 +333,90 @@ fn a_seam_that_ends_on_a_joint_of_two_lengths_has_a_corner_named_for_both() {
         read.volume
     );
 }
+
+/// **A keyed shaft's cavity names what the keyway cuts.** The seam stands 20°
+/// from the keyway's middle: clear of it on the shaft, and on the inset wall
+/// between its ends. Each end of the keyway makes a corner with it, and parts
+/// its own rim there; the keyway's sides, which that seam has passed, keep
+/// their edges' names.
+#[test]
+fn a_keyed_shafts_cavity_names_the_seam_that_its_keyway_cuts() {
+    let mut r = corpus::Recorder::new();
+    let extruded =
+        |r: &mut corpus::Recorder, outline: LoopProgram<editor_core::Formula>, long, on| {
+            let profile = r.insert(Node::Profile(ProfileProgram {
+                loops: vec![outline.into()],
+                ids: Vec::new(),
+                on,
+            }));
+            r.insert(Node::Extrude {
+                profile: profile.into(),
+                distance: len(long),
+                slide: editor_core::straight(),
+            })
+        };
+    let round = LoopProgram::CircleSplit {
+        centre: len2([0.0, 0.0]),
+        radius: len(ROD),
+        n: 2,
+        phase: ang(20.0_f64.to_radians()),
+    };
+    let rod = extruded(&mut r, round, LONG, None);
+    let lifted = axes_at([0.0, 0.0, LONG / 4.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    let frame = frame_on(&r.doc, &Operand::output(rod, 0), &lifted, Tol::witness());
+    let (floor, half, far) = (0.0065, 0.003, 2.0 * ROD);
+    let keyway = [(floor, -half), (far, -half), (far, half), (floor, half)];
+    let on = DrawnOn {
+        frame,
+        faces: Vec::new(),
+    };
+    let bit = extruded(
+        &mut r,
+        LoopProgram::polygon(keyway).unwrap(),
+        LONG / 2.0,
+        Some(on),
+    );
+    let cut = r.insert(Node::Subtract {
+        from: rod.into(),
+        tool: bit.into(),
+    });
+    let shell = r.insert(Node::shell(Operand::output(cut, 0), len(0.001), Vec::new()));
+    let ev = eval::<f64>(&r.doc);
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "the shelled shaft:\n{}", bad.join("\n"));
+
+    let table = ev.table_at(shell).expect("evaluated");
+    let (mut senses, mut parted) = (Vec::new(), std::collections::BTreeMap::new());
+    for (name, entry) in table.iter() {
+        assert!(matches!(entry, Entry::Unique(_)), "{name:?} is one thing");
+        match &name.path[..] {
+            [RoleSeg::Crossing { edge, sense, .. }] => {
+                senses.push((edge.name().clone(), sense.clone()));
+            }
+            [RoleSeg::Inner(of), RoleSeg::Fragment(Qualifier::Ends(_))] if name.node == shell => {
+                *parted.entry(of.name().clone()).or_insert(0) += 1;
+            }
+            _ => {}
+        }
+    }
+    senses.sort();
+    assert_eq!(senses.len(), 2, "one seam, cut once: {senses:?}");
+    assert_eq!(senses[0].0, senses[1].0);
+    assert_eq!(
+        [&senses[0].1, &senses[1].1],
+        [&Sense::Enters, &Sense::Leaves]
+    );
+    assert_eq!(
+        parted.values().copied().collect::<Vec<_>>(),
+        [2, 2, 2],
+        "the seam and the rims of the keyway's two ends: {parted:?}"
+    );
+    // Every other edge of the cavity is one edge of the shaft's.
+    let edges = |node| {
+        let entries = ev.table_at(node).expect("evaluated").iter();
+        entries
+            .filter(|(name, _)| name.kind == EntityKind::Edge)
+            .count()
+    };
+    assert_eq!(edges(shell), 2 * edges(cut) + 3);
+}

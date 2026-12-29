@@ -124,6 +124,16 @@
 //! same analytic mint the general door uses. One derivation, not a
 //! second copy that could drift from it.
 //!
+//! # A seam that the move carries past what it met
+//!
+//! A seam keeps its azimuth and the walls beside it do not: a keyway's side
+//! stands at a greater azimuth on a smaller shaft, so an inset can bring the
+//! keyway over a seam that stood clear of it. The moved corners and edges
+//! refuse there, and [`crate::cuts::move_past_cuts`] takes that line of cuts
+//! off, has this door move the rest, and lays the line again on the moved
+//! wall. Nothing below knows of it: it moves the body it is given, or
+//! refuses.
+//!
 //! # Every edge, and where its carrier comes from
 //!
 //! An edge whose two charts do not move keeps its carrier, and only

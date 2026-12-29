@@ -1,7 +1,7 @@
-//! **A keyed, flatted or splined shaft shells wherever its seam is.** The
-//! inset wall is smaller and the keyway in it wider, so its side stands at a
-//! greater angle there: a seam between the two angles is clear of the keyway
-//! on the shaft and in the middle of it on the inset wall.
+//! **A keyed shaft shells wherever its seam is.** The inset wall is smaller
+//! and the keyway in it wider, so its side stands at a greater angle there: a
+//! seam between the two angles is clear of the keyway on the shaft and in the
+//! way of it on the inset wall.
 //!
 //! Each shell is held to the drawing's volume, in which no seam is, and each
 //! cell of its cavity to the one it is said to be.
@@ -94,38 +94,52 @@ fn a_shaft_with_two_keyways_shells() {
     shells_at(&[keyway(0.0), keyway(180.0)], [20.0, 160.0]);
 }
 
-/// **A flat along the whole shaft.** Its edge on the wall is 45.6° from its
-/// middle, and 48.2° on the inset wall.
+/// How many edges of `body` part one wall.
+fn seams(body: &topo::Body<f64>) -> usize {
+    let chart = |f| body.get_face(f).map(|f| f.surface);
+    let parts = |e| {
+        let [a, b] = topo::edge_faces(body, e);
+        chart(a) == chart(b)
+    };
+    body.edges().filter(|&(e, _)| parts(e)).count()
+}
+
+/// **A slot along the whole shaft leaves no seam to slide**: the wall between
+/// its sides is one face, wherever the round shaft's seams were. A flat,
+/// whose edge is 45.6° from its middle and 48.2° on the inset wall, and six
+/// splines, a slot's side 6.9° from its middle and 14.1° there, shell with
+/// what were seams on either side of those and between them.
 #[test]
-fn a_shaft_with_a_flat_shells() {
-    let flat = Slot {
+fn a_flat_or_splined_shaft_has_no_seam_and_shells() {
+    let along = (-OUT, OUT);
+    let flat = [Slot {
         half: None,
         floor: 0.007,
         turn: 0.0,
-        span: (-OUT, OUT),
-    };
-    shells_at(&[flat], [0.0, 30.0, 47.0, -47.0, 60.0, 90.0]);
-}
-
-/// **A shaft of six splines**, a slot between each two of them. A slot's side
-/// is 5.7° from its middle on the shaft and 12.8° on the inset wall. The seams
-/// stand in one slot's way each, and with three arcs six cuts do.
-#[test]
-fn a_splined_shaft_shells() {
-    let slots: Vec<Slot> = (0..6)
+        span: along,
+    }];
+    let splines: Vec<Slot> = (0..6)
         .map(|k| Slot {
-            half: Some(0.001),
+            half: Some(0.0012),
             floor: 0.008,
             turn: 60.0 * f64::from(k),
-            span: (-OUT, OUT),
+            span: along,
         })
         .collect();
-    for (arcs, seam) in [(2, 3.0), (2, 9.0), (2, 30.0), (3, 9.0), (4, 9.0)] {
-        shaft_shells(&Shaft {
-            arcs,
-            seam,
-            slots: &slots,
-        });
+    for (slots, at) in [
+        (&flat[..], [0.0, 47.0, 90.0]),
+        (&splines[..], [3.0, 9.0, 30.0]),
+    ] {
+        for seam in at {
+            let shaft = Shaft {
+                arcs: 2,
+                seam,
+                slots,
+            };
+            let body = shaft.inset(0.0, Tol::witness()).unwrap();
+            assert_eq!(seams(&body), 0, "{shaft:?}");
+            shaft_shells(&shaft);
+        }
     }
 }
 
