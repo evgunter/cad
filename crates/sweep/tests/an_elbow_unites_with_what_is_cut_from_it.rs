@@ -181,7 +181,7 @@ fn parts_unite(what: &str, body: &Solid, tool: &Solid, [whole, held]: [f64; 2]) 
 fn cuts(elbow: Elbow) {
     let body = elbow.body();
     let notch = Some((0.8, 0.8 * elbow.r / elbow.ring));
-    for (y0, ends) in [(0.4, None), (0.0, None), (0.4, notch), (-0.3, notch)] {
+    for (y0, ends) in [(0.4, None), (0.4, notch), (0.0, notch), (-0.3, notch)] {
         let what = format!("{elbow:?}, y > {y0}, {ends:?}");
         let volumes = [elbow.volume(), elbow.held(y0, ends)];
         parts_unite(&what, &body, &elbow.tool(y0, ends), volumes);
