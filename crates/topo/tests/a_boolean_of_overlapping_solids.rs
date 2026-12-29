@@ -1412,7 +1412,8 @@ fn told_records(body: &AtRestBody<f64>) -> BTreeMap<[Told; 2], Vec<topo::Cites>>
 }
 
 /// **Every touch between the solids that `runs` left is on record, once, or
-/// said unread, and each record cites what decided it.** The touches are those
+/// said unread of the same two solids, and each record cites what decided
+/// it.** The touches are those
 /// that the `⊔` of the runs' own bodies finds, whose census decides each
 /// afresh; the operands hold straight edges and flat faces alone.
 ///
@@ -1438,10 +1439,16 @@ fn records_what_the_runs_do(what: &str, runs: &topo::SolidRuns<f64>, of: [&AtRes
     let lost = afresh
         .iter()
         .filter(|(pair, of)| on_record(pair) < of.len());
+    let place = |solid| all.solids().position(|(k, _)| k == solid);
+    let unread = runs.unread.iter().map(|finding| {
+        let (x, y) = topo::census_finding_solids(all, finding).expect("a finding of two solids");
+        BTreeSet::from([place(x), place(y)])
+    });
+    let unread: BTreeSet<_> = unread.collect();
     for (pair, _) in lost {
         assert!(
-            !runs.unread.is_empty(),
-            "{what}: {pair:?} touch, on no record, and nothing is said unread"
+            unread.contains(&pair.each_ref().map(|x| Some(x.1)).into()),
+            "{what}: {pair:?} touch, on no record, and nothing is said unread of the two"
         );
     }
     let before: Vec<usize> = (0..=runs.runs.len())
@@ -1847,6 +1854,35 @@ fn a_record_between_pieces_is_kept_from_either_operand() {
         );
         let left = told_records(runs.assembled.as_ref().unwrap());
         assert_eq!(left.len(), held.len(), "{what}");
+    }
+}
+
+/// **A record on an edge that a union extends is carried from either
+/// operand**: `u` touches `p` along an edge, and `t` flush with `p` makes that
+/// edge one with its own. `s` over `p` keeps the two in runs of their own.
+#[test]
+fn a_record_on_an_edge_that_a_union_extends_is_carried() {
+    let p: Brick = [(0.0, 2.0), (0.0, 2.0), (0.0, 1.0)];
+    let s: Brick = [(0.0, 1.0), (0.0, 1.0), (0.0, 2.0)];
+    let u: Brick = [(0.0, 1.0), (2.0, 3.0), (1.0, 2.0)];
+    let t: Brick = [(2.0, 4.0), (0.0, 2.0), (0.0, 1.0)];
+    for (what, pieces) in [("alone", vec![p, u]), ("with an overlap", vec![p, s, u])] {
+        let (a, b) = (bricks(&pieces), bricks(&[t]));
+        let held = topo::FinishedBody::records(&a).rows().len();
+        for (x, y, input) in [(&a, &b, 0), (&b, &a, 1)] {
+            let runs = by_solid(BooleanOp::Union, x, y).unwrap();
+            let all = runs.assembled.as_ref().unwrap();
+            let records = topo::FinishedBody::records(all);
+            let cited: BTreeSet<_> = records.cites().flat_map(topo::Cites::iter).collect();
+            let own = (0..held).map(|k| topo::Backing::Carried {
+                input,
+                record: u32::try_from(k).unwrap(),
+            });
+            assert_eq!(cited, own.collect(), "{what}, operand {input}");
+            assert!(runs.rows.is_empty(), "{what}: {:?}", runs.rows);
+            assert!(runs.unread.is_empty(), "{what}: {:?}", runs.unread);
+            records_what_the_runs_do(what, &runs, [x, y]);
+        }
     }
 }
 
@@ -2301,6 +2337,61 @@ fn a_solid_that_no_face_tells_of_says_what_it_comes_from() {
         assert_eq!(runs.runs.len(), 1, "{what}: one piece leaves something");
         assert_eq!(runs.assembled.unwrap().solids().count(), 1, "{what}");
         assert_eq!(one(&runs.from[0], &of_low), 1, "{what}: {:?}", runs.from);
+    }
+}
+
+/// **Where neither a face nor a point says what a solid comes from, it is said
+/// which solids it may be**: a square prism inside a box, its upright edges on
+/// the box's walls, met and united with the box beside an L whose own box holds
+/// the prism's, and another brick far off, which is ruled out.
+#[test]
+fn a_solid_with_every_corner_on_a_wall_says_which_it_may_come_from() {
+    let turned = [(1.0, 0.0), (2.0, 1.0), (1.0, 2.0), (0.0, 1.0)];
+    let turned = prism_over(&turned, (0.5, 1.5));
+    let ell = [
+        (3.0, -1.0),
+        (4.0, -1.0),
+        (4.0, 4.0),
+        (-1.0, 4.0),
+        (-1.0, 3.0),
+        (3.0, 3.0),
+    ];
+    let all = assembled(&[
+        brick(&[(0.0, 2.0); 3]),
+        prism_over(&ell, (0.0, 2.0)),
+        brick(&[(100.0, 101.0), (0.0, 1.0), (0.0, 1.0)]),
+    ]);
+    let of_all: Vec<_> = all.solids().map(|(k, _)| k).collect();
+    let near = BTreeSet::from([of_all[0], of_all[1]]);
+    let of_turned: BTreeSet<_> = turned.solids().map(|(k, _)| k).collect();
+    for (x, y, s) in [(&all, &turned, 0), (&turned, &all, 1)] {
+        let runs = by_solid(BooleanOp::Intersect, x, y).unwrap();
+        let from = |s: usize| runs.from[s].values().collect::<Vec<_>>();
+        let [met] = from(s)[..] else {
+            panic!("the prism alone is left: {:?}", runs.from);
+        };
+        assert!(met.solids.is_empty(), "{met:?}");
+        assert_eq!(met.undecided, near, "operand {s}");
+        let [own] = from(1 - s)[..] else {
+            panic!("the prism alone is left: {:?}", runs.from);
+        };
+        assert_eq!((&own.solids, own.undecided.len()), (&of_turned, 0));
+
+        let runs = by_solid(BooleanOp::Union, x, y).unwrap();
+        assert_eq!(runs.runs.len(), 1, "one run reads all three");
+        for (solid, from) in &runs.from[s] {
+            let own: Vec<_> = from.solids.iter().copied().collect();
+            let may: BTreeSet<_> = if near.is_superset(&from.solids) {
+                of_turned.clone()
+            } else {
+                BTreeSet::new()
+            };
+            assert_eq!((own.len(), from.undecided.len()), (1, 0), "{from:?}");
+            let other = &runs.from[1 - s][solid];
+            assert_eq!(other.undecided, may, "of {own:?}");
+            assert!(other.solids.is_empty(), "{other:?}");
+        }
+        assert_eq!(runs.from[s].len(), 3, "each of the three stands");
     }
 }
 

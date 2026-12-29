@@ -71,7 +71,7 @@ pub type SolidDescent = BTreeMap<SolidKey, BTreeSet<SolidKey>>;
 /// - **the cell**: an image is carried where it holds one cell of the
 ///   operand unmoved, a copy of it included, or is a piece of a divided
 ///   cell on that cell's carrier. One the door minted, moved, or grew by a
-///   merge is made;
+///   merge or a join is made;
 /// - **the material round it**: a face has material on one side, which its
 ///   sense says. An edge or a vertex has it between the faces round it, so
 ///   it is carried where those faces are carried and are the images of the
@@ -167,7 +167,7 @@ impl MadeCells {
             carried.extend(
                 unmoved(cell)
                     .into_iter()
-                    .filter(|&image| material_kept(cell, image)),
+                    .filter(|&image| !grown.contains(&image) && material_kept(cell, image)),
             );
         }
         let origins = FaceOrigins::of(
