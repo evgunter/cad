@@ -14805,7 +14805,7 @@ mod junction_end_rows {
                 x ^= x << 17;
                 (x >> 11) as f64 / (1u64 << 53) as f64
             };
-            let mut out = [[0_usize; 3]; 4];
+            let mut out = [[0_usize; 3]; 5];
             for _ in 0..6000 {
                 let eps = [1e-6, 1e-9, 1.37e-12][(u() * 3.0) as usize];
                 let b = Band::linear_at(Tol::witness(), eps).unwrap();
@@ -14877,6 +14877,10 @@ mod junction_end_rows {
                     .filter(|x| (*x - p).norm() <= spread)
                     .map(|x| x.z - p.z)
                     .fold(f64::INFINITY, f64::min);
+                // The head's answers alone where the edge leaves on its side.
+                let (_, d) = c.ders1(end);
+                let into = -(if back { -d } else { d }).normalize().dot(conormal);
+                let got = [got[0], got[1], got[2], got[3], got[0] && into > 0.0];
                 for (row, yes) in out.iter_mut().zip(got) {
                     row[0] += usize::from(yes);
                     row[1] += usize::from(yes && low < -b.zero());
@@ -14888,7 +14892,7 @@ mod junction_end_rows {
         let sums = std::thread::scope(|s| {
             let run = &run;
             let hands: Vec<_> = (1..=4u64).map(|i| s.spawn(move || run(i))).collect();
-            let mut sums = [[0_usize; 3]; 4];
+            let mut sums = [[0_usize; 3]; 5];
             for h in hands {
                 for (a, b) in sums.iter_mut().zip(h.join().unwrap()) {
                     for (a, b) in a.iter_mut().zip(b) {
@@ -14899,12 +14903,73 @@ mod junction_end_rows {
             sums
         });
         eprintln!("REV12243 [yes, wrong past the band, wrong by 1e-3 spread]");
-        for (what, row) in ["head", "base", "no bend", "rest unread"].iter().zip(sums) {
+        for (what, row) in ["head", "base", "no bend", "rest unread", "head, leaving on its side"].iter().zip(sums) {
             eprintln!("REV12243 {what}: {row:?}");
         }
         assert!(sums[0][0] > 200, "the search answers");
-        assert_eq!(sums[0][1], 0, "a side read wrong");
+        assert_eq!(sums[4][1], 0, "a side read wrong past the departure's sign");
         assert!(sums[2][1] > 0 && sums[3][1] > 0, "the search has power");
+    }
+
+    /// REVIEW 12243, claim 2, least cases: an edge that leaves the end into the
+    /// OTHER side, and is answered as holding its own. The side margin's lead is
+    /// `d·σ·(1 − (κσ)²/6)`, positive for `d < 0` once `κσ > √6`.
+    #[test]
+    fn review_12243_an_edge_into_the_other_side_with_a_sharp_bend() {
+        let bend = geom::Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(3.0, 0.0, 2.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
+        };
+        // Down by a third of the spread, then off sideways: a plain quadratic.
+        let p = Point3::new(1.0, 0.0, 2.0);
+        let spread = 0.02;
+        let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
+        for turn in [0.02, 0.005, 0.002] {
+            let net = vec![p, p + Vec3::new(0.0, 0.0, -turn), p + Vec3::new(0.0, 0.4, -turn)];
+            let net = geom::NurbsCurve3::new(kv.clone().unwrap(), net, vec![1.0; 3]).unwrap();
+            let spline = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+            let q = probe_pose(&spline, &bend);
+            let conormal = junction_conormal(&q).expect("a ride");
+            for (e, b) in [1e-6, 1e-9, 1.37e-12].map(|e| (e, Band::linear_at(Tol::witness(), e).unwrap())) {
+                let ask = (&spline, (0.0, 1.0));
+                eprintln!(
+                    "REV12243 spline turning in {turn} into the other side, {e:e}: head {}, base {}, no bend {}",
+                    leaves_on_its_side(&q, conormal, ask, spread, b),
+                    side_variant(&q, conormal, ask, spread, b, (false, false), true),
+                    side_variant(&q, conormal, ask, spread, b, (true, false), false),
+                );
+            }
+        }
+        // A small circle, which main reads too: down and round.
+        for radius in [0.02, 0.008, 0.004] {
+            let c = geom::Curve3::circle(
+                Point3::new(1.0, radius, 2.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                geom_core::Size::fixture(radius),
+                Vec3::new(0.0, -1.0, 0.0),
+            );
+            let q = probe_pose(&c, &bend);
+            let conormal = junction_conormal(&q).expect("a ride");
+            for (what, span) in [("one way", (0.0, 2.0)), ("the other", (-2.0, 0.0))] {
+                let ask = (&c, span);
+                eprintln!(
+                    "REV12243 circle {radius} {what}: head {}, base {}, height at 0.3 {:e}",
+                    leaves_on_its_side(&q, conormal, ask, spread, band()),
+                    side_variant(&q, conormal, ask, spread, band(), (false, false), true),
+                    c.eval(if span.0 < 0.0 { -0.3 } else { 0.3 }).z - 2.0,
+                );
+            }
+        }
+        for kappa in [10.0, 100.0, 200.0, 1000.0] {
+            eprintln!(
+                "REV12243 junction_side(-1, {kappa}, R 1, spread 0.025): {:?}",
+                junction_side(-1.0, kappa, 1.0, 0.025, band())
+            );
+        }
     }
 
     /// REVIEW 12243, claim 1: what base and head answer over a box that
