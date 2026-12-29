@@ -841,7 +841,7 @@ fn every_difference_between_two_meetings_is_said() {
     let on = Hit::On {
         t: 0.0,
         margin,
-        reach: None,
+        members: crate::curve_pair::Members::Enclosed,
     };
     let hits = [on, Hit::End(SpanEnd::Start), Hit::End(SpanEnd::Stop)];
     let at = |on_a, on_b, kind| Meeting {

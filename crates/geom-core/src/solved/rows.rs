@@ -888,3 +888,14 @@ fn a_reach_along_a_curve_holds_every_parameter_within_it() {
     assert!(!bounded(places(0.15, 2.5)), "it can leave the window");
     assert!(!bounded(places(f64::NAN, 0.0)), "it bounds nothing");
 }
+
+/// **Two reaches that a place may lack hold together as far as their sum**
+/// ([`Reach::both`]), and one alone is itself. Red where the larger is taken.
+#[test]
+fn both_of_two_reaches_are_their_sum() {
+    let [a, b] = [1e-9, 2e-9].map(|m| Some(Reach::metres(m)));
+    let both = Reach::both(a, b).expect("a reach").get();
+    assert!((3e-9..3.000_001e-9).contains(&both), "{both:e}");
+    assert_eq!((Reach::both(a, None), Reach::both(None, b)), (a, b));
+    assert_eq!(Reach::both(None, None), None);
+}

@@ -21,8 +21,9 @@ use geom_core::{Band, Interval, MarginDiag, Point3, Real, Size, UnitVec3, Vec3};
 use test_utils::fuzz;
 
 use super::found_meeting_rows::over_a_box;
+use super::on_surface::Charted;
 use super::{
-    Candidate, Found, Hit, InOnePlane, Meeting, MeetingKind, Root, Span, SpanEnd, Stand,
+    Candidate, Found, Hit, InOnePlane, Meeting, MeetingKind, Members, Root, Span, SpanEnd, Stand,
     WindowBound, WindowSpans, every_members_place, meet, run_from, stands_on, stretches,
 };
 
@@ -285,7 +286,7 @@ fn on<T>(t: T) -> Hit<T> {
     Hit::On {
         t,
         margin: MarginDiag::value(0.0),
-        reach: None,
+        members: Members::Enclosed,
     }
 }
 
@@ -315,7 +316,7 @@ fn band() -> Band {
 /// has to**: a point beside an ellipse, boxed along it, whose foot is held at
 /// the middle's. What more it is said to reach is added, over the speed, and a
 /// span's end is one parameter. Red where the reach that the foot's search
-/// proved is dropped, or the one that is added.
+/// proved is dropped, or the one that is added, or the larger is taken for the two.
 #[test]
 fn a_meetings_place_over_a_box_holds_every_members() {
     let (at, wide): (f64, f64) = (0.7, 1e-10);
@@ -338,10 +339,15 @@ fn a_meetings_place_over_a_box_holds_every_members() {
     let shift = wide / d.norm();
     let wide = place.hi() - at;
     assert!(wide < 8.0 * shift, "{wide:e} against {shift:e}");
-    let more = 1e-6;
-    let reaching = |hit: Hit<Interval>| hit.reaching(Some(Reach::metres(more)));
+    // The two are of one size, so that neither alone holds their sum.
+    let more = wide * d.norm();
+    let reaching = |hit: Hit<Interval>| hit.reaching(Members::Within(Reach::metres(more)));
     let place = every_members_place(&span, reaching(hit));
-    assert!(place.hi() - at >= more / d.norm(), "what more it reaches");
+    let both = place.hi() - at;
+    assert!(
+        both >= 1.99 * wide,
+        "what more it reaches: {both:e}, {wide:e}"
+    );
     let end = every_members_place(&span, reaching(Hit::End(SpanEnd::Stop)));
     assert_eq!((end.lo(), end.hi()), (1.0, 1.0));
 }
@@ -364,17 +370,22 @@ fn a_candidates_reach_goes_with_its_meeting() {
         members: k(far),
         spans: WindowSpans::Held,
     };
-    let at = |bound, reach| Candidate {
+    let at = |bound, members| Candidate {
         point: Point3::origin(),
         ta: k(0.0),
         tb: k(0.0),
         bound,
         root: Root::Own,
-        reach,
+        members: [members; 2],
     };
     let mut listed = [Found::default(), Found::default(), Found::default()];
-    listed[0].read_posed(&a, &b, at(Some(window), None), band());
-    let touch = at(None, Some(Reach::metres(far)));
+    listed[0].read_posed(
+        &a,
+        &b,
+        at(Some(window), Members::Within(Reach::of(window.members))),
+        band(),
+    );
+    let touch = at(None, Members::Within(Reach::metres(far)));
     listed[1].read(&a, &b, touch, band());
     listed[2].read_placed(&a, &b, touch, band());
     let labels = ["a pair", "a touch", "a touch of two in one plane"];
@@ -384,6 +395,65 @@ fn a_candidates_reach_goes_with_its_meeting() {
             place.lo() <= -far && far <= place.hi(),
             "{label}: {place:?}"
         );
+    }
+}
+
+/// Two ellipses about one centre in one plane, the first slid along `x`: each
+/// meeting's places on both. The second is the first unslid where they are to be
+/// `one` curve.
+fn places_in_one_plane<T: StoresFoot>(slid: T, spans: [[f64; 2]; 2], one: bool) -> Vec<[T; 2]> {
+    let k = T::from_f64;
+    let up = || Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let oval = |x: T, axes: [f64; 2]| {
+        let frame = Frame::new(
+            Point3::new(x, k(0.0), k(0.0)),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        );
+        let [a, b] = axes.map(|r| Size::fixture(k(r)));
+        Curve3::Ellipse(Ellipse::new(frame, a, b))
+    };
+    let first = oval(slid, [1.0, 0.6]);
+    let second = oval(k(0.0), if one { [1.0, 0.6] } else { [0.7, 0.9] });
+    let [a, b] = [(&first, spans[0]), (&second, spans[1])]
+        .map(|(c, [from, to])| Span::new(c, (k(from), k(to))));
+    let key = crate::keys::SurfaceKey::default();
+    let plane = Charted::record(key, &geom::Surface::Plane { frame: up() });
+    let pair = InOnePlane::on_record(&plane, [(key, a), (key, b)]).unwrap();
+    let met = pair.meet(band()).unwrap();
+    let place = |m: &Meeting<T>| {
+        [
+            every_members_place(&a, m.on_a),
+            every_members_place(&b, m.on_b),
+        ]
+    };
+    met.points.iter().map(place).collect()
+}
+
+/// **A place on the second of two ellipses given in one plane holds each
+/// member's**, a crossing's and a shared run's middle: it is the foot of the
+/// first's point, one number over a box. Red where the search's reach is dropped
+/// of either.
+#[test]
+fn a_place_on_the_second_ellipse_of_a_plane_holds_every_members() {
+    let half = 1e-10;
+    for (label, spans, one) in [
+        ("a crossing", [[0.1, 1.5]; 2], false),
+        ("a run inside the second", [[0.3, 1.1], [0.1, 1.4]], true),
+        ("a run inside the first", [[0.1, 1.4], [0.3, 1.1]], true),
+        ("a run of a part of each", [[0.1, 1.1], [0.3, 1.4]], true),
+    ] {
+        let held = places_in_one_plane(Interval::from_bounds(-half, half), spans, one);
+        // The run's middle, and its two ends.
+        assert_eq!(held.len(), if one { 3 } else { 1 }, "{label}");
+        for by in [-1.0, -0.5, 0.5, 1.0] {
+            let own = places_in_one_plane(by * half, spans, one);
+            assert_eq!(own.len(), held.len(), "{label}, {by}");
+            for (own, held) in own.iter().flatten().zip(held.iter().flatten()) {
+                let holds = held.lo() <= *own && *own <= held.hi();
+                assert!(holds, "{label}, {by}: {own:e}, {held:?}");
+            }
+        }
     }
 }
 

@@ -333,6 +333,18 @@ impl<'c, T: Decide> Foot<'c, T> {
         self.t
     }
 
+    /// **The place to read on from**, with how far along another candidate for
+    /// it could lie: [`Self::seed`] with the reach that it goes without. One that
+    /// no search admitted has a reach that bounds nothing.
+    pub fn sought(&self) -> Sought<T> {
+        let unbounded = Some(Reach::metres(f64::INFINITY));
+        let along = match self.own {
+            Some(own) if !matches!(self.held, Standing::Seed(_)) => own.reach,
+            _ => unbounded,
+        };
+        Sought::at(self.t, along)
+    }
+
     /// **The parameter of the point's nearest point of the whole
     /// carrier**, where the kind makes the foot that point (module docs:
     /// a line, a circle); `None` on every other kind, and on a foot whose

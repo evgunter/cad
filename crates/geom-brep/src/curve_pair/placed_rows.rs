@@ -416,7 +416,7 @@ fn a_least_speed_left_undecided_escalates() {
     let on = Hit::On {
         t: half,
         margin,
-        reach: None,
+        members: crate::curve_pair::Members::Enclosed,
     };
     let meeting = Meeting {
         point: straight.eval(half),
