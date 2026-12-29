@@ -14,8 +14,11 @@ use core::f64::consts::PI;
 use geom_core::{Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::SketchPlane;
 use sweep::blend::fillet_edges;
-use sweep::test_support::{block, finished, prism_on};
-use topo::{AtRestBody, Body, EdgeKey, FaceKey, Opening, OpeningMode, ShellError, Shelled};
+use sweep::test_support::{block, finished, prism, prism_on, revolved_about_y};
+use topo::test_support::meeting::{Pose, posed_box};
+use topo::{
+    AtRestBody, Body, EdgeKey, FaceKey, Opening, OpeningMode, ShellError, Shelled, SquareEndBar,
+};
 
 fn open(
     body: &AtRestBody<f64>,
@@ -323,7 +326,7 @@ fn a_tapered_cup_opens_at_both_ends() {
     let outline = [(0.0, 0.0), (wide, 0.0), (narrow, h), (0.0, h)];
     let body = finished(
         "the cone",
-        sweep::test_support::revolved_about_y(
+        revolved_about_y(
             outline
                 .iter()
                 .map(|&(x, y)| (Point2::new(x, y), 0.0))
@@ -366,7 +369,9 @@ fn a_tapered_cup_opens_at_both_ends() {
 fn a_tube_opens_at_its_dome_with_a_flat_ring() {
     let tol = Tol::witness();
     let (r, h, t) = (0.5_f64, 1.0, 0.05);
-    for degrees in [0.0_f64, 1e-4, -1e-4, 1.0, -1.0, 30.0] {
+    // Two thousand of the band's zeros: a ten-thousandth of a degree.
+    let near = (2e3 * tol.eps()).to_degrees();
+    for degrees in [0.0_f64, near, -near, 1.0, -1.0, 30.0] {
         // The dome's centre is this far below the edge.
         let low = r * degrees.to_radians().tan();
         let radius = r.hypot(low);
@@ -379,7 +384,7 @@ fn a_tube_opens_at_its_dome_with_a_flat_ring() {
         ];
         let body = finished(
             "the domed tube",
-            sweep::test_support::revolved_about_y(
+            revolved_about_y(
                 outline
                     .iter()
                     .map(|&(x, y, b)| (Point2::new(x, y), b))
@@ -429,6 +434,227 @@ fn a_box_opens_at_its_round() {
             &round,
             t,
             (round_in + between) * (h - 2.0 * t),
+        );
+    }
+}
+
+/// `outline` of `(r, y)` and bulges, turned once round `y`.
+fn turned(outline: &[(f64, f64, f64)]) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let outline = outline.iter().map(|&(x, y, b)| (Point2::new(x, y), b));
+    let body = revolved_about_y(outline.collect(), sweep::Revolution::Full, tol);
+    finished("the turned body", body, tol)
+}
+
+/// **A ring opens at its top, whichever way its bore leans, and with the
+/// bore's rim rounded.** The end beside a bore stands out from the axis.
+#[test]
+fn a_ring_opens_round_its_bore() {
+    let (b, h, t) = (3.0, 2.0, 0.2);
+    for (low, high) in [(1.0, 1.5), (1.5, 1.0)] {
+        let body = turned(&[(low, 0.0, 0.0), (b, 0.0, 0.0), (b, h, 0.0), (high, h, 0.0)]);
+        let lean = (high - low) / h;
+        let slant = lean.hypot(1.0);
+        let inner = |y: f64| low + lean * y + t * slant;
+        let mut hollow = vec![(inner(t), t), (b - t, t), (b - t, h)];
+        if lean > 0.0 {
+            hollow.extend([(high, h), (high + t / slant, h - t * lean / slant)]);
+        } else {
+            hollow.push((inner(h), h));
+        }
+        let top = facing(&body, Vec3::unit_y());
+        opens(
+            &format!("bore {low} to {high}"),
+            &body,
+            &[top],
+            t,
+            swept(&hollow, 2.0 * PI),
+        );
+    }
+    let (a, r) = (1.0, 0.5);
+    let bulge = -(PI / 8.0).tan();
+    let body = turned(&[
+        (a, 0.0, 0.0),
+        (b, 0.0, 0.0),
+        (b, h, 0.0),
+        (a + r, h, -bulge),
+        (a, h - r, 0.0),
+    ]);
+    let q = r - t;
+    let hollow = [
+        (a + t, t),
+        (b - t, t),
+        (b - t, h),
+        (a + r, h),
+        (a + r, h - r),
+        (a + t, h - r),
+    ];
+    let round = 2.0 * PI * (PI / 4.0 * q * q * (a + r) - q.powi(3) / 3.0);
+    let top = facing(&body, Vec3::unit_y());
+    opens(
+        "a round rim",
+        &body,
+        &[top],
+        t,
+        swept(&hollow, 2.0 * PI) + round,
+    );
+}
+
+/// The integral of `f` over `[a, b]`, by Simpson's rule.
+fn integral(f: impl Fn(f64) -> f64, a: f64, b: f64) -> f64 {
+    const N: u32 = 2_000;
+    let h = (b - a) / f64::from(N);
+    let weight = |i| match i {
+        0 | N => 1.0,
+        i if i % 2 == 1 => 4.0,
+        _ => 2.0,
+    };
+    let sum: f64 = (0..=N).map(|i| weight(i) * f(a + h * f64::from(i))).sum();
+    sum * h / 3.0
+}
+
+/// **An L-shaped tray with drafted walls, both ways**: at the inner corner
+/// the walls' ends run on until they meet.
+#[test]
+fn an_l_shaped_tray_with_drafted_walls_opens() {
+    let tol = Tol::witness();
+    let (w, d, h, t) = (3.0, 2.0, 2.0, 0.2);
+    for k in [5_f64.to_radians().tan(), -5_f64.to_radians().tan()] {
+        // The box on one side of the wall that faces `(x, y)`, `off` from the
+        // middle at the mouth.
+        let beside = |(x, y): (f64, f64), off: f64, out: bool| {
+            let deep = if out { (0.0, 20.0) } else { (-20.0, 0.0) };
+            let at = [x * off, y * off, h];
+            let pose = Pose::turn("a wall", [-y, x, 0.0], PI / 2.0 + k.atan(), at);
+            let sides = [(-20.0, 20.0), (-20.0, 20.0), deep];
+            posed_box("beside the wall", sides, &pose, tol)
+        };
+        let kept = |body: topo::BooleanResult<f64>| {
+            finished("the tray", Body::clone(&body.body().unwrap().body), tol)
+        };
+        let sides = [(-10.0, 10.0), (-10.0, 10.0), (0.0, h)];
+        let slab = posed_box("the slab", sides, &Pose::rest(), tol);
+        let sides = [((1., 0.), w), ((-1., 0.), w), ((0., 1.), d), ((0., -1.), d)];
+        let block = sides.into_iter().fold(slab, |body, (way, off)| {
+            kept(topo::intersect(&body, &beside(way, off, false), tol).unwrap())
+        });
+        let (right, back) = (beside((1., 0.), 0.0, true), beside((0., 1.), 0.0, true));
+        let notch = kept(topo::intersect(&right, &back, tol).unwrap());
+        let body = kept(topo::subtract(&block, &notch, tol).unwrap());
+        // The outline at the mouth, and moved in by `x`: five corners take
+        // `x²` each off what its sides lose and the inner corner adds one.
+        let (round, area) = (4.0 * (w + d), 3.0 * w * d);
+        let within = |x: f64| area - round * x + 4.0 * x * x;
+        let long = k.hypot(1.0);
+        // How far in the hollow starts at `z`: the walls' inner sides, and
+        // over the feet of ends that lean in, those ends.
+        let foot = h - t * (-k).max(0.0) / long;
+        let inner = integral(|z| within(k * (h - z) + t * long), t, foot);
+        let ends = if k < 0.0 {
+            integral(|z| within((h - z) / -k), foot, h)
+        } else {
+            0.0
+        };
+        let top = facing(&body, Vec3::unit_z());
+        opens(&format!("L, lean {k}"), &body, &[top], t, inner + ends);
+    }
+}
+
+/// `body` refuses to open square at `faces`, for `why`.
+fn refuses(what: &str, body: &AtRestBody<f64>, faces: &[FaceKey], t: f64, why: SquareEndBar) {
+    match open(body, faces, t, OpeningMode::Square) {
+        Err(ShellError::NoSquareEnd { why: said, .. }) => assert_eq!(said, why, "{what}"),
+        other => panic!("{what}: {other:?}"),
+    }
+}
+
+/// **A tube cut on a slant** has a mouth along an ellipse. Where its wall
+/// narrows the mouth, the end is a surface of no kind the kernel has, and the
+/// square mode says so. The flat mode opens it.
+#[test]
+fn a_tube_cut_on_a_slant_has_no_square_end() {
+    let tol = Tol::witness();
+    let round = prism(
+        vec![(Point2::new(1.0, 0.0), 1.0), (Point2::new(-1.0, 0.0), 1.0)],
+        6.0,
+        tol,
+    );
+    let pose = Pose::turn("slanted", [0.0, 1.0, 0.0], 0.3, [0.0, 0.0, 3.0]);
+    let under = posed_box(
+        "below the cut",
+        [(-9.0, 9.0), (-9.0, 9.0), (-9.0, 0.0)],
+        &pose,
+        tol,
+    );
+    let cut = topo::intersect(&finished("the bar", round, tol), &under, tol).expect("the cut");
+    let body = finished(
+        "the bar",
+        Body::clone(&cut.body().expect("one body").body),
+        tol,
+    );
+    let mouth = facing(&body, Vec3::new(0.3_f64.sin(), 0.0, 0.3_f64.cos()));
+    refuses("slanted", &body, &[mouth], 0.2, SquareEndBar::Edge);
+    open(&body, &[mouth], 0.2, OpeningMode::Flat).expect("the flat rim");
+}
+
+/// **A tray no deeper than two walls, with one edge of its mouth rounded**:
+/// the end along the round would reach under the floor's inner side, which is
+/// not built. Deeper, it opens.
+#[test]
+fn a_shallow_tray_with_a_round_edge_refuses() {
+    let (w, d, r, t) = (6.0, 4.0, 0.25, 0.2);
+    let tol = Tol::witness();
+    for (h, opens_there) in [(0.35, false), (0.5, true)] {
+        let sharp = finished("the tray", block::<f64>(w, d, h, tol), tol);
+        let body = rounded(&sharp, r, |a, b| {
+            a.z.min(b.z) > h - 1e-9 && a.x.max(b.x) < 1e-9
+        });
+        let top = facing(&body, Vec3::unit_z());
+        if opens_there {
+            let q = r - t;
+            let section =
+                (w - 2.0 * t) * (h - r - t) + (w - t - r) * q + PI / 4.0 * q * q + (w - t - r) * t;
+            opens("the deeper", &body, &[top], t, section * (d - 2.0 * t));
+        } else {
+            refuses("the shallow", &body, &[top], t, SquareEndBar::Shallow);
+        }
+    }
+}
+
+/// **Where the band cannot tell the square end from the flat one, the wall
+/// ends flat**, and on either side of there the body is the same to within
+/// what the two ends stand apart, which is under a few of the band's zeros.
+#[test]
+fn a_lean_that_the_band_cannot_read_ends_flat() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let (w, h, l, t) = (6.0, 3.0, 4.0, 0.2);
+    for units in [
+        -300.0, -30.0, -3.0, -0.5, 0.0, 0.5, 1.5, 3.0, 9.0, 30.0, 300.0,
+    ] {
+        // The foot of the wall's strip stands this far under the mouth.
+        let deep: f64 = units * eps;
+        let lean = deep / t;
+        let outline = [(0.0, 0.0), (w, 0.0), (w - lean * h, h), (0.0, h)];
+        let outline = outline.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+        let body = finished("the bar", prism(outline, l, tol), tol);
+        let top = facing(&body, Vec3::unit_y());
+        let hollow = (w - lean * (h + t) / 2.0 - 2.0 * t) * (h - t) * (l - 2.0 * t);
+        let cup = open(&body, &[top], t, OpeningMode::Square)
+            .unwrap_or_else(|e| panic!("{units}: {e} {e:?}"));
+        assert_eq!(topo::validate_geometric(&cup.body, tol), Ok(()), "{units}");
+        let (got, pad) = volume(&cup.body, "the bar");
+        let want = volume(&body, "the bar").0 - hollow;
+        let apart = deep.abs() * t * l + 1e-9;
+        // Ten of the band's zeros are where it reads a length for certain.
+        assert_eq!(cup.naming.ends.faces.len(), usize::from(units > 10.0));
+        assert!((got - want).abs() <= apart + pad, "{units}: {got}, {want}");
+        let mesh =
+            mesh::tessellate(&cup.body, 1e-3, tol).unwrap_or_else(|e| panic!("{units}: {e:?}"));
+        assert_eq!(
+            mesh::validate::check_mesh(&mesh),
+            Ok(()),
+            "{units}: the mesh"
         );
     }
 }
