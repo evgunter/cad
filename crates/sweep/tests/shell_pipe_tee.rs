@@ -1076,6 +1076,47 @@ fn a_loop_that_its_ball_cuts_open_shells_with_a_cut_off() {
     shells_as_said("13.247°", &body, (inset, 40.0), &[], (want, rel));
 }
 
+/// **A mouth that the walls swallow takes no other mouth's place.** A bar of
+/// 2 mm crosses a ring whose hole is 1.2 mm wide: deep through one side of its
+/// tube, and only 1 mm into the other's top, where its loop is a mouth of its
+/// own. Both walls are the same two at each mouth, and the mouths stand a few
+/// millimetres apart. Inset by over half a millimetre the shallow mouth is
+/// gone and the deep ones stay, and the shell refuses at a corner of the mouth
+/// that went: the bar's seam meets the moved ring nowhere near it.
+#[test]
+fn a_mouth_that_the_walls_swallow_refuses() {
+    let tol = Tol::witness();
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let (spine, tube, thin, bite) = (0.0056, 0.005, 0.002, 0.001);
+    let turn = [(spine - tube, 1.0), (spine + tube, 1.0)].map(|(x, b)| (Point2::new(x, 0.0), b));
+    let ring = revolved_about_y(turn.to_vec(), sweep::Revolution::Full, tol);
+    // The bar's axis passes through the far side's middle, and `high` over
+    // this side's.
+    let high = tube + thin - bite;
+    let lean = (high / (2.0 * spine)).asin();
+    let up = Vec3::new(0.0, 0.5 * high / lean.cos(), 0.0);
+    let bar = rod_x(thin, (-REACH, REACH), 0.0, still);
+    let bar = placed(&bar, Vec3::unit_z(), lean, up);
+    let body = united(&finished("the ring", ring, tol), &bar);
+    let shell = |t| topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE).map(|_| ());
+    assert!(shell(0.0001).is_ok(), "the mouth is there");
+    for t in [0.00055, 0.0009, 0.0016] {
+        let got = shell(t);
+        let at_a_corner = matches!(
+            &got,
+            Err(topo::ShellError::Face { error, .. })
+                if matches!(
+                    **error,
+                    topo::ReplaceFaceError::CornerSection {
+                        verdict: topo::CornerVerdict::NoRoot,
+                        ..
+                    }
+                )
+        );
+        assert!(at_a_corner, "{t}: {got:?}");
+    }
+}
+
 /// **Two seams that pass each other on a slanted loop shell.** The hole's
 /// seam at 0.6 rad meets the loop at `y = 1.5·sin 0.6 = 0.85` mm and the
 /// run's at `10·sin 0.1 = 1.00`; on the walls moved by 0.5 mm they are at
