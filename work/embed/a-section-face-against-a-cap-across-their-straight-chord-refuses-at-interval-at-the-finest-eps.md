@@ -90,7 +90,7 @@ or a planar and a cylindrical face, at `Interval` at `ε = 10⁻¹²`,
 traced to which of the rate, the Lipschitz constant or the band
 refuses.
 
-**The wide bowls are embedded** (2026-12-29, EMBEDGATE, PR PRNUM). At 1.37e-12 on
+**The wide bowls are embedded** (2026-12-29, EMBEDGATE, PR 12144). At 1.37e-12 on
 main `aae50539f22` the three wedges that
 `a_wedge_with_a_thin_rim_is_read_as_its_spheres` asks read `Embedded` at `f64`,
 and the row asks that at every ε. A bowl's wall lies between two nested

@@ -2636,4 +2636,4 @@ still calls the bar less the ring untraced — the carrier moves it.
 - 2026-12-28 — **EMBEDGATE takes `the-seam-of-a-wide-cone-leaving-a-narrow-one-at-their-shared-apex-has-its-rest-refused-in-the-band`**, moved to `work/embedgate`: main's merge into the gate loses five bodies to it. Its second cause stays here, the other nappe's foot, in `a-heads-end-may-miss-a-nearer-foot-at-a-crease-or-beside-a-boundary` (P2). The fix also wants `a-trims-certified-error-is-the-locus-band-not-the-edges-measured-miss`, which is still yours.
 - 2026-12-28 — **EMBEDGATE takes `a-trims-certified-error-is-the-locus-band-not-the-edges-measured-miss`** as well, moved to `work/embedgate`: two of the gate's bodies wait on it.
 
-- 2026-12-29 — **From EMBEDGATE:** two pins at the least ε are gone (PR PRNUM): the thin-rimmed wedges and the pierced ring read `Embedded` there. The rows that held them say so and stay open for their other witnesses. (EMBEDGATE)
+- 2026-12-29 — **From EMBEDGATE:** two pins at the least ε are gone (PR 12144): the thin-rimmed wedges and the pierced ring read `Embedded` there. The rows that held them say so and stay open for their other witnesses. (EMBEDGATE)

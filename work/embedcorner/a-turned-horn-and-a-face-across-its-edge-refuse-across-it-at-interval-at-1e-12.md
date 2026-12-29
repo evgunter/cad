@@ -82,7 +82,7 @@ over it, tangent to each other there and sharing the joint alone. Main
 not traced), embedded from 1e-11. The body row pins the first pair as
 `Pinned::WallsAtJoint(1.0)`.
 
-**2026-12-29 (EMBEDGATE, PR PRNUM): the mirrored cell alone is left.** At 1.37e-12
+**2026-12-29 (EMBEDGATE, PR 12144): the mirrored cell alone is left.** At 1.37e-12
 on main `aae50539f22` the turned cell and the one a hundred units out are
 `Embedded`. The mirrored one refuses `Uncertified { a: 10v3, b: 15v1, shared:
 Edge(20v3), arm: Departure }` at depth 40, the right joint's horn against the

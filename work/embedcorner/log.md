@@ -2588,4 +2588,4 @@ fixes are in. Letters and tiers are set here, before any draw.
   counts, and blind coding was not done.
 - 2026-12-28 (EMBEDGATE): `into_corner_apart` (PR 11495) lets a curved edge's fact certify and never refuse. A curved edge's corner is presented by another line than the edge, and the bend read was that line's, so a rod's cap in a wider rod's wall refused `AgainstTheParting` for good. Closed as `work/embedgate/a-curved-edges-fact-is-read-off-the-line-its-corner-is-presented-by.md`.
 
-- 2026-12-29 — **From EMBEDGATE:** `main-red-the-horn-row-pins-a-refusal-at-the-least-eps-that-now-reads-embedded` is closed (PR PRNUM), its answer shown right. The turned horn's row keeps the mirrored cell alone and is retitled. (EMBEDGATE)
+- 2026-12-29 — **From EMBEDGATE:** `main-red-the-horn-row-pins-a-refusal-at-the-least-eps-that-now-reads-embedded` is closed (PR 12144), its answer shown right. The turned horn's row keeps the mirrored cell alone and is retitled. (EMBEDGATE)

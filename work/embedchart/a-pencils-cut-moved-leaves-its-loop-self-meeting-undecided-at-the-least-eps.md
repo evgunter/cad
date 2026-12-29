@@ -4,7 +4,7 @@ kind: issue
 title: A pencil's cut, moved, leaves its loop's self-meeting undecided at the least eps 1.37e-12
 status: closed
 closed: 2026-12-29
-pr: PRNUM
+pr: 12144
 opened: 2026-12-25
 priority: P2
 cost: E
@@ -63,7 +63,7 @@ The fix here unpins all three.
   `apart_past_ends` answers `false` for "not shown", so either of the two may
   be the reader to narrow.
 
-## Resolution (EMBEDGATE, 2026-12-29, PR PRNUM)
+## Resolution (EMBEDGATE, 2026-12-29, PR 12144)
 
 All three rows pass at 1.37e-12 on main `aae50539f22`, and are unpinned. The
 loop's meeting is decided there now; which change narrowed it was not traced.

@@ -109,7 +109,7 @@ their pins, and stay red on `pcert/mirrored-images`:
 - `a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone`: the
   steep cut is unbuilt as built, far out and turned; `split` refuses.
 
-## 2026-12-29 — the mirrored legs alone are left (EMBEDGATE, PR PRNUM)
+## 2026-12-29 — the mirrored legs alone are left (EMBEDGATE, PR 12144)
 
 At the least ε, 1.37e-12, on main `aae50539f22`: of the seven cuts' twenty-eight
 `Interval` legs, the mirrored legs of the near-flat cone, of that cone off the

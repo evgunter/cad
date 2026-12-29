@@ -62,7 +62,7 @@ a `Departure` refusal between the plane and the torus. So the answer got better
 and the pin is out of date. Which change freed it was not traced. At 1e-9 and
 1e-6 the row passes.
 
-## 2026-12-29: the pierced ring's pin is gone (EMBEDGATE, PR PRNUM)
+## 2026-12-29: the pierced ring's pin is gone (EMBEDGATE, PR 12144)
 
 `the_pierced_ring_holds_against_its_caps_plane` asks `Embedded` in every pose at
 both scalars and passes at 1.37e-12, 1e-9 and 1e-6. The other two rows stop

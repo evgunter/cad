@@ -4,7 +4,7 @@ kind: issue
 title: Main red (slow set) at ε 1.37e-12: rest_nested_strut's horn row pins WallsAtJoint a hundred units out at Interval, which reads Embedded since PR 8634
 status: closed
 closed: 2026-12-29
-pr: PRNUM
+pr: 12144
 opened: 2026-12-24
 priority: P2
 cost: E
@@ -46,7 +46,7 @@ differs, so the non-dyadic and mirrored cells after it are not read.
 Confirm that PR 8634 answers that pair soundly, pin what every `Interval`
 cell of the row reads below ε 1e-9, and update the row named above.
 
-## Resolution (EMBEDGATE, 2026-12-29, PR PRNUM)
+## Resolution (EMBEDGATE, 2026-12-29, PR 12144)
 
 **The answer is right.** The pair is the right fillet's cylinder wall and the
 prism's wall over it. The block lies in `z ≤ 1` and the prism in `z ≥ 1`, so the
