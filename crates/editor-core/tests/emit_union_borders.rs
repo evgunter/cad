@@ -3931,7 +3931,7 @@ fn a_face_divided_along_a_line_beside_a_resting_tool_cites_every_tool_on_it() {
 /// orders that cut the slot before one of the grooves, each piece of the floor
 /// cites both, and `p`'s sides past which the slot's floor was lost. The other
 /// two refuse the corner where the grooves meet
-/// (`work/borders/two-grooves-that-meet-end-to-end-refuse-their-corner.md`).
+/// (`work/partorder/two-grooves-that-meet-end-to-end-refuse-their-corner.md`).
 #[test]
 fn a_slots_floor_divided_along_a_line_cites_every_tool_on_it() {
     let groove =
@@ -4141,7 +4141,7 @@ fn leaning(degrees: f64) -> Mem {
 ///
 /// *Not yet*: an order in which two rims at the two heights are joined
 /// before `m` arrives, `c` with `a` or with `d`, refuses its names
-/// (`work/borders/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md`).
+/// (`work/partorder/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md`).
 fn leaning_over_a_covered_contact(label: &'static str, from: f64, degrees: f64) {
     let at = covered_contact(label, (from, 0.3 * Tol::witness().eps()), leaning(degrees));
     let (joined_first, named): (Vec<_>, Vec<_>) = splits_by_order(&at.0, &at.1, &at.2)
