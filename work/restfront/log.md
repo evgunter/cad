@@ -1022,3 +1022,20 @@ made to name every surface kind, so that a new kind does not compile until
 it is placed. That is how this red arose, so it is worth doing wherever a
 kind falls through `_` to a refusal. The lantern's own row passed on the head
 before that; probe 52542009280 asks it again.
+
+## 2026-12-29 17:35Z — PR 12239 merged: the two reds were tests, not the kernel
+
+PR 10868 has a sweep state an edge that is a row of both its walls' charts as
+that row, and two slow tests read the stored form: the slight lean counted
+`TangentIntersection`s, and `kitchen_sink`'s digest feeds on selectors. The
+joints are still marked tangent at every lean and every ε, and of the
+digest's 1,433 lines the 48 that moved are selectors alone. A third row, the
+turned elbow at 1e-6, had the volume of the elbow not turned. I took it
+on my own read and not on a single review as logged at 14:50Z, since the diff
+came out as tests only. After it, no red of the 12-29 nightly that was new that
+night is known to be ours; the nightly's rest was judged by messages.
+
+**For whoever changes what an edge stores**: digests and any test that matches
+on `EdgeDescription` move with it, they are slow, and the PR's gate does not run
+them. Run `seat7`, `seat8` and a search for `TangentIntersection` in the tests
+before the merge.
