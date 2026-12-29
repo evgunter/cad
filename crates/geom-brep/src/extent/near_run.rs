@@ -402,11 +402,14 @@ impl<T: SpanLocate> RunEdge<T> {
     /// so a spline's, whose cover is dear, is kept for every run to or from the
     /// edge, by its ends where both are plain numbers
     /// ([`SpanLocate::plain_constant`]): an end that carries more is in no key.
-    /// Any other carrier's costs less than keeping it would.
+    /// In a symbolic session none is kept or served, since a value minted under
+    /// one session is an unknown in the next. Any other carrier's costs less than keeping it would.
     fn piece(&self, span: (T, T)) -> RunPiece<T> {
         let read = || RunPiece::of(self.carrier(), self.start().round.as_ref(), span);
         let ends = span.0.plain_constant().zip(span.1.plain_constant());
-        let Some((lo, hi)) = ends.filter(|_| matches!(self.carrier(), Curve3::Nurbs(_))) else {
+        let keeps =
+            matches!(self.carrier(), Curve3::Nurbs(_)) && !geom_core::sym::session_installed();
+        let Some((lo, hi)) = ends.filter(|_| keeps) else {
             return read();
         };
         let key = [lo, hi].map(f64::to_bits);
@@ -1599,12 +1602,38 @@ mod rows {
             let own = |q| bracket(&RunEdge::new(carrier.clone(), span), q);
             let (alone, want) = taken_by(|| points.map(own));
             assert!(got == want && again == want, "{lane}: one reading");
+            // What is kept of each piece is what is read of it by itself.
+            for (cuts, i) in (0..6).flat_map(|d| (0..1 << d).map(move |i| (1 << d, i))) {
+                let [lo, hi] = [i, i + 1].map(|k| T::from_f64(f64::from(k) / f64::from(cuts)));
+                let read = RunPiece::of(held.carrier(), None, (lo, hi));
+                let kept = held.piece((lo, hi));
+                assert_eq!(
+                    format!("{kept:?}"),
+                    format!("{read:?}"),
+                    "{lane}: {i} of {cuts}"
+                );
+            }
             assert!(
                 4 * first < 3 * alone && first > 0 && second == 0,
                 "{lane}: {first} cuts, then {second}, and {alone} by edges of their own"
             );
         }
         let curve = many_spans(60, 2.0);
+        // A symbolic session keeps no piece, and one read under none is kept.
+        let symbolic = RunEdge::new(
+            curve.fixture_at(geom_core::lift::Stated(geom_core::Sym::<f64>::from_f64)),
+            [0.0, 1.0].map(geom_core::Sym::from_f64).into(),
+        );
+        let budget = geom_core::SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let read = || {
+            symbolic.piece([0.0, 0.5].map(geom_core::Sym::from_f64).into());
+            symbolic.0.pieces.lock().unwrap().len()
+        };
+        let kept = [geom_core::sym::with_session(budget, read).0, read()];
+        assert_eq!(kept, [0, 1], "in a session, and under none");
         at(lifted(&curve), "interval");
         at(curve, "f64");
     }
