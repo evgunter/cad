@@ -421,11 +421,7 @@ geom_core::decisions! {
         FootprintSeparation,
         /// Two splits of a moved wall's arc are in order.
         WallArcSplit,
-        /// An arc leaves its corner on the line for good.
-        WallArcLeaves,
-        /// A piece's ball misses the line.
-        WallBallMisses,
-        /// A piece meets the line at its corner at most.
+        /// A piece of an arc meets the line at a corner of both walls at most.
         WallPieceClear,
         /// A piece's ball is wide.
         WallBallRadius,
@@ -5694,84 +5690,19 @@ fn footprints_may_overlap<T: Decide>(
 
 /// **The tilted read: two moved walls of one solid that meet at an
 /// angle must not cross.** [`wall_clearance`] reads a pair that faces
-/// squarely, on the operand, as a gap against `2t`. A pair at an angle
-/// has no single gap: its planes meet, and whether the walls cross is
-/// whether the two MOVED faces overlap. So this read runs on the cavity
-/// the offset doors built, where every face already is its own inward
-/// offset, bounded by the corners those doors solved — the eroded
-/// footprint a concave edge extends and a convex one trims, exactly.
+/// squarely, on the operand, as a gap against `2t`. A pair at an angle has
+/// no single gap, so this reads the cavity that the offset doors built,
+/// where every face is its own inward offset, bounded by the corners those
+/// doors solved.
 ///
-/// For every pair of planar faces of one solid whose planes are
-/// transversal (they diverge across the pair by more than the band),
-/// both faces are cut by `L`, the line the two planes share, and the
-/// two sets of `L` they cover are compared. Two planar regions in
-/// transversal planes meet only on `L`, and a face whose boundary does not
-/// cross itself covers just its cut of `L`. Every offset door has read that
-/// no two edges of a flat face it moved cross, and none of them itself
-/// ([`crate::edges_apart`]). So the pair is
-/// clear exactly when those sets meet only where the two faces are joined:
-/// along a moved common edge, which lies on `L` and which both faces hold,
-/// or at a shared vertex. So the overlap of the two sets, less every moved
-/// common edge and every shared vertex (widened to twice the escalation
-/// width), is the margin: Positive refuses [`ShellError::OffsetsCross`],
-/// and so does Zero, a touch away from where the faces are joined. A pair
-/// parallel to the band is not read: facing, it is [`wall_clearance`]'s;
-/// facing the same way, its moved planes stay parallel and cannot cross.
-///
-/// Each set is the face's region cut by `L`, by crossing parity over
-/// its boundary. Every boundary vertex is put on one side of `L` by a
-/// decide, so an edge ending on `L` is counted once; the face is read
-/// twice, Zero counted with the positive side and then with the
-/// negative, and the two cuts united, so a vertex or an edge on `L` is
-/// part of the set whichever side the face lies on, and swapping the
-/// pair reads the same. A line edge crosses at its ends' sides. A circle
-/// or ellipse edge is split where its side of `L` is extreme and each
-/// monotone piece crosses at its own root, so a conic is cut exactly.
-/// A spiric or spline edge is refined on its own carrier
-/// ([`ArcPiece`]): each piece crosses at its chord's ends' sides, and a
-/// piece whose ball reaches `L` adds the ball's cut, since the region
-/// between an arc and its chord lies in that ball. Pieces that reach
-/// `L` are halved until their ball is zero to the band or
-/// [`ARC_SPLIT_BUDGET`] is spent, so the set read holds the true one.
-/// While the budget lasts it exceeds it by a few bands; past it, by as
-/// much as the leftover pieces' balls reach, which costs refusals,
-/// never a miss.
-///
-/// **A corner on `L` counts once, at its own place, by its two edges
-/// together.** The corner has one side, Zero's, and each of its edges
-/// crosses there exactly when it leaves to the other. So where the two
-/// leave to opposite sides one of them crosses, and `L` goes into the face
-/// or out of it. Where they leave to one side, neither crosses in the
-/// reading that gives Zero that side and both do in the other: `L` touches
-/// the face at the corner alone, or it runs on through a face whose corner
-/// only dips to it. A corner is on `L` by the planes it is on, so every
-/// edge there names the corner's own height as the place.
-///
-/// An arc comes to a corner on `L` at an angle `θ`, and stays within the
-/// band of `L` for the band's width times `cot θ`, which may reach far past
-/// any width that a joint is given. It is not asked how near it is, but
-/// whether it meets `L` again ([`ArcPiece::sure_height`]): a piece that
-/// does not adds its crossing at the corner and nothing else. An arc along
-/// `L` at the corner is never shown to leave, and its pieces are read by
-/// their balls, in band or refused.
-///
-/// The corner's place is known to `ε`, so the arc may truly meet `L` up to
-/// `ε·cot θ` from it, and that much of `L` may be counted with the wrong
-/// side. No joint covers it, and none has to: over that stretch the arc
-/// itself is within `ε` of `L`, so the face either holds `L` there no
-/// deeper than `ε` from its own edge or misses it by no more. Moving the
-/// edge by the `ε` its corner is known to makes the reading exact, and an
-/// overlap that shallow is a touch at the joint and not a crossing.
-///
-/// Crossings are ordered by decided comparisons, a pair
-/// the band cannot order is a tie; the overlap is then computed in `T`
-/// and decided, and an undecided vertex side or overlap escalates
-/// rather than clearing.
-///
-/// A pair that crosses by inverting its common edge refuses at the
-/// offset door's interval-forward check before this read runs (module
-/// docs, on where the loud cases refuse); what this read adds on an
-/// adjacent pair is a crossing away from that edge.
+/// Two planar faces in transversal planes meet only on `L`, the line their
+/// planes share, so the read compares the two sets of `L` that they cover
+/// ([`MovedWall::cut`]). No face's boundary crosses itself
+/// ([`crate::edges_apart`]), so the pair is clear exactly when those sets
+/// meet only where the faces are joined ([`walls_cross`]). A pair parallel to
+/// the band is not read: facing, it is [`wall_clearance`]'s; facing the same
+/// way, its planes stay parallel. A pair that crosses by inverting its common
+/// edge refuses at the offset door, before this.
 ///
 /// On [`shell_open`] a designated face stays where it is and the walls run
 /// up to it, so the walls read here are the result's.
@@ -5803,9 +5734,11 @@ fn moved_walls_cross<T: Decide>(
 }
 
 /// **One pair of [`moved_walls_cross`]**: how far the two moved walls
-/// overlap along the line their planes share, away from every moved
-/// edge they share, or `None` when they clear, are parallel to the
-/// band, or meet only where they are joined.
+/// overlap along the line their planes share, away from where they are
+/// joined, or `None` when they clear or are parallel to the band. They are
+/// joined along a common edge, which lies on that line, and at a shared
+/// vertex, which is widened to twice the escalation width. A touch anywhere
+/// else is an overlap of zero, and refuses too.
 pub(crate) fn walls_cross<T: Decide>(
     a: &MovedWall<T>,
     b: &MovedWall<T>,
@@ -5837,8 +5770,8 @@ pub(crate) fn walls_cross<T: Decide>(
     let det = cross.norm_squared();
     let p0 = q + a.normal * ((r_a - k * r_b) / det) + b.normal * ((r_b - k * r_a) / det);
     let line = geom::Line { origin: p0, dir: d };
-    let on_a = a.cut(line, band)?;
-    let on_b = b.cut(line, band)?;
+    let on_a = a.cut(line, &b.vertices, band)?;
+    let on_b = b.cut(line, &a.vertices, band)?;
     let along = |p: geom_core::Point3<T>| line.height(p);
     // Where the two faces are joined: every moved common edge, which
     // lies on `L`, and every shared vertex, widened to twice the
@@ -6023,27 +5956,19 @@ impl<T: Decide> ArcPiece<T> {
         )
     }
 
-    /// **How far off its corner's line this piece is sure to be at its other
-    /// end**, `m` being the unit direction off that line in the face's plane.
-    /// Where it is positive, the piece meets the line at the corner and
-    /// nowhere else.
-    ///
-    /// With `u` the parameter's distance from the corner and `A` a bound on
-    /// `|C″|` over the piece, the height off the line through the corner is
-    /// within `½·A·u²` of `u·|C′·m|`, `C′` read at the corner. The difference
-    /// `u·|C′·m| − ½·A·u²` is concave in `u` and zero at the corner, so where
-    /// it is positive at the piece's other end it is positive all the way.
-    /// `A` is infinite over a crease, where `C′` may jump, and nothing is
-    /// sure there.
-    fn sure_height(&self, m: geom_core::Vec3<T>, at_start: bool) -> T {
+    /// **How far off `line` this piece is sure to be at its far end**, from a
+    /// corner at its start or at its end that is on `line` to the band, `m`
+    /// being the unit direction off `line` in the face's plane. Where it is
+    /// positive the piece meets `line` beside that corner and nowhere else:
+    /// [`geom_brep::curve_pair::least_run`] from the corner, less what the
+    /// corner itself is off.
+    fn sure_height(&self, line: geom::Line<T>, m: geom_core::Vec3<T>, at_start: bool) -> T {
         let (t0, t1) = self.window;
-        let width = (t1 - t0).abs();
-        let slope = self.carrier.deriv(if at_start { t0 } else { t1 }).dot(m);
-        let bend = geom::carrier_speed::accel_hi_over(
-            &self.carrier,
-            geom_brep::curve_face::ascending((t0, t1)),
-        );
-        (slope.abs() - T::from_f64(0.5) * bend * width) * width
+        let corner = if at_start { t0 } else { t1 };
+        let slope = self.carrier.deriv(corner).dot(m).abs();
+        let run = geom_brep::curve_face::ascending((t0, t1));
+        let off = (self.carrier.eval(corner) - line.origin).dot(m).abs();
+        geom_brep::curve_pair::least_run(&self.carrier, run, slope) - off
     }
 
     /// The two halves of this piece and the carrier point between them, each
@@ -6065,41 +5990,67 @@ impl<T: Decide> ArcPiece<T> {
     }
 }
 
-/// How a piece of an arc is read clear of the line that cuts its wall.
-#[derive(Clone, Copy)]
-enum PieceWay {
-    /// It leaves its corner on the line for good, the corner at its start or
-    /// at its end ([`ArcPiece::sure_height`]).
-    Leaves(bool),
-    /// Its ball misses the line.
-    Misses,
-}
-
 /// Where a point of a wall's boundary stands against the line that cuts it.
 #[derive(Clone, Copy)]
 struct Stand {
     /// The side it counts with, a point on the line with the side its reading
     /// gives Zero.
     up: bool,
-    /// It is a corner, and is on the line.
-    on_line: bool,
-    /// It is decided off the line.
-    clear: bool,
+    /// It is a corner of both walls, and on the line.
+    joint: bool,
 }
 
 impl<T: Decide> MovedWall<T> {
-    /// The intervals of the line `L` (its `dir` unit, in this face's
-    /// plane) the face covers, as `(lo, hi)` in heights along `L`
-    /// ([`geom::Line::height`], its parameter where `dir` is unit; module
-    /// docs of [`moved_walls_cross`] for the reading): the union of the
-    /// two readings that count a point on `L` with one side and with the
-    /// other. Each reading holds the boundary stretches on `L` of a face
-    /// lying on the other side, so the union holds them whichever side
-    /// the face lies on, and swapping the pair (which turns `L.dir`, and
-    /// so both sides, around) reads the same.
-    fn cut(&self, line: geom::Line<T>, band: Band) -> Result<Vec<(T, T)>, Indeterminate> {
-        let mut out = self.cut_counting(line, band, true)?;
-        out.extend(self.cut_counting(line, band, false)?);
+    /// The intervals of the line `L` (its `dir` unit, in this face's plane)
+    /// that the face covers, as `(lo, hi)` in heights along `L`
+    /// ([`geom::Line::height`]), `other` being the vertices of the wall that
+    /// it is compared with.
+    ///
+    /// **By crossing parity over the boundary, read twice.** Every vertex has
+    /// one decided side of `L`, so an edge that ends on `L` counts once. A
+    /// point on `L` counts with the positive side in one reading and with the
+    /// negative in the other, and the two are united: a vertex or an edge on
+    /// `L` is in the set whichever side the face lies on, and swapping the
+    /// pair, which turns `L` around, reads the same.
+    ///
+    /// **Where an edge crosses.** A line edge crosses at its own root, and so
+    /// does each monotone piece of a conic, split where its side of `L` is
+    /// extreme. A spiric or spline edge is refined on its carrier
+    /// ([`ArcPiece`]): each piece crosses at its chord's root, and a piece
+    /// whose ball reaches `L` adds the ball's cut, since the ball holds what
+    /// lies between the arc and its chord. Those pieces are halved until their
+    /// ball is zero to the band or [`ARC_SPLIT_BUDGET`] is spent. So the set
+    /// holds the true one, and is wider by a few bands, or, past the budget,
+    /// by the balls that are left, which costs refusals and never a miss.
+    ///
+    /// **A corner of both walls on `L` is one place, its own height**, for
+    /// every edge there (a conic's is its own point there, which the weld
+    /// holds to the vertex). Its two edges settle it together: where they
+    /// leave to opposite sides one of them crosses, and where they leave to
+    /// one side `L` touches the face, or runs on through a face whose corner
+    /// dips to it. An arc that leaves at an angle `θ` stays within `ε` of `L`
+    /// for `ε·cot θ`, past any width that a joint is given. So it is asked
+    /// whether it meets `L` again ([`ArcPiece::sure_height`]), and a piece that
+    /// does not adds no ball.
+    ///
+    /// What that may count wrong is the stretch between the corner's place and
+    /// the arc's true root. The arc is within `ε` of `L` all along it, so
+    /// moving the edge by the `ε` that its corner is known to makes the reading
+    /// exact: the walls overlap there no deeper than `ε`, beside their joint.
+    /// At a corner of one wall alone the same overlap is a touch where nothing
+    /// joins the walls, and it stays in the set.
+    ///
+    /// **An arc that leaves a joint nearly along `L` is told that the walls
+    /// cross.** Past the piece at the corner it is nearer to `L` than its
+    /// pieces are long, down to pieces that spend the budget.
+    fn cut(
+        &self,
+        line: geom::Line<T>,
+        other: &[VertexKey],
+        band: Band,
+    ) -> Result<Vec<(T, T)>, Indeterminate> {
+        let mut out = self.cut_counting(line, other, band, true)?;
+        out.extend(self.cut_counting(line, other, band, false)?);
         Ok(out)
     }
 
@@ -6108,6 +6059,7 @@ impl<T: Decide> MovedWall<T> {
     fn cut_counting(
         &self,
         line: geom::Line<T>,
+        other: &[VertexKey],
         band: Band,
         zero_up: bool,
     ) -> Result<Vec<(T, T)>, Indeterminate> {
@@ -6135,28 +6087,25 @@ impl<T: Decide> MovedWall<T> {
             );
             let Some(v) = v else {
                 return Ok(Stand {
-                    up: read.as_ref().map_or(zero_up, |&sign| up(sign)),
-                    on_line: false,
-                    clear: matches!(read, Ok(Sign::Positive | Sign::Negative)),
+                    up: read.map_or(zero_up, up),
+                    joint: false,
                 });
             };
             let sign = read.map_err(geom_core::decision::Escalation::erased)?;
             let s = Stand {
                 up: up(sign),
-                on_line: sign == Sign::Zero,
-                clear: sign != Sign::Zero,
+                joint: sign == Sign::Zero && other.contains(&v),
             };
             sides.push((v, s));
             Ok::<Stand, Indeterminate>(s)
         };
         // Where a stretch of boundary between two points crosses `L`, if
-        // its ends are on two sides: at the corner, where one end is a
-        // corner on `L`, and at `root` otherwise. Every edge at a corner so
-        // names the one place for it.
+        // its ends are on two sides: at the joint where one end is one, so
+        // that every edge there names one place, and at `root` otherwise.
         let crossing = |(a, p): (Stand, geom_core::Point3<T>),
                         (b, q): (Stand, geom_core::Point3<T>),
                         root: &dyn Fn() -> T| {
-            (a.up != b.up).then(|| match (a.on_line, b.on_line) {
+            (a.up != b.up).then(|| match (a.joint, b.joint) {
                 (true, _) => line.height(p),
                 (_, true) => line.height(q),
                 _ => root(),
@@ -6218,18 +6167,17 @@ impl<T: Decide> MovedWall<T> {
                 while before(split, to.0) {
                     if before(from.0, split) {
                         let p = at(split);
-                        let sign = decide(
+                        let s = up(decide(
                             ShellRead::MovedWallSide,
                             Margin::of((p - line.origin).dot(m)),
                             band,
                         )
-                        .map_err(geom_core::decision::Escalation::erased)?;
+                        .map_err(geom_core::decision::Escalation::erased)?);
                         ends.push((
                             split,
                             Stand {
-                                up: up(sign),
-                                on_line: false,
-                                clear: sign != Sign::Zero,
+                                up: s,
+                                joint: false,
                             },
                         ));
                     }
@@ -6252,15 +6200,12 @@ impl<T: Decide> MovedWall<T> {
             if let EdgeArc::Arc(ref arc) = edge.curve {
                 // Refined breadth first, so a budget spent near one
                 // crossing leaves no other coarser than its neighbours.
-                // A piece is clear of `L` where its ball misses it, and is
-                // then on one side with its chord. It is clear too where it
-                // leaves a corner on `L` for good and its other end is
-                // decided off `L`: it meets `L` at that corner alone,
-                // whatever its angle, where halving towards the corner would
-                // never end. Any other splits until its ball is zero to the
-                // band, or the budget or the parameter runs out, and then
-                // adds the ball's cut to the set. Either way the piece's
-                // chord crosses at its ends' sides.
+                // A piece whose ball misses `L` is on one side with its
+                // chord, and one that leaves a joint for good meets `L`
+                // there alone. Any other splits until its ball is zero to
+                // the band, or the budget or the parameter runs out, and
+                // then adds the ball's cut to the set. Either way the
+                // piece's chord crosses at its ends' sides.
                 let mut work = std::collections::VecDeque::from([(
                     arc.clone(),
                     key(edge.start),
@@ -6269,40 +6214,23 @@ impl<T: Decide> MovedWall<T> {
                 let mut splits = 0;
                 while let Some((piece, a, b)) = work.pop_front() {
                     let (s_a, s_b) = (side_of(a)?, side_of(b)?);
-                    let corner = match (s_a, s_b) {
-                        (Stand { on_line: true, .. }, Stand { clear: true, .. }) => Some(true),
-                        (Stand { clear: true, .. }, Stand { on_line: true, .. }) => Some(false),
-                        _ => None,
-                    };
                     let (c, rho) = piece.ball();
                     // The offset off `L` as its own distance, not
                     // `|w|² − along²`, which cancels to noise when a small
                     // ball sits close.
                     let (along, perp) = line.height_and_distance(c);
-                    let ways = corner.map(PieceWay::Leaves).into_iter();
-                    let clear = geom_core::k_stats::read_in_turn(
-                        ShellRead::WallPieceClear,
-                        ways.chain([PieceWay::Misses]),
-                        |way| {
-                            let (read, margin) = match way {
-                                PieceWay::Leaves(at_start) => {
-                                    (ShellRead::WallArcLeaves, piece.sure_height(m, at_start))
-                                }
-                                PieceWay::Misses => (ShellRead::WallBallMisses, perp - rho),
-                            };
-                            let ending = match decide(read, Margin::of(margin), band) {
-                                Ok(Sign::Positive) => return Ok(Ok(Sign::Positive)),
-                                Ok(_) => geom_core::k_stats::AttemptEnd::Unread,
-                                Err(undecided) => undecided.into(),
-                            };
-                            Ok::<_, core::convert::Infallible>(Err(geom_core::k_stats::Ended {
-                                ending,
-                                report: (),
-                            }))
-                        },
-                    );
-                    // One left undecided only grows the set.
-                    if !matches!(clear, Ok(Ok(_))) {
+                    // The ball of a piece with a joint at its end holds a
+                    // point of `L`, so there only the arc's slope can show it
+                    // clear.
+                    let clear = match (s_a.joint, s_b.joint) {
+                        (false, false) => perp - rho,
+                        (at_start, _) => piece.sure_height(line, m, at_start),
+                    };
+                    // Undecided is not clear: that only grows the set.
+                    if !matches!(
+                        decide(ShellRead::WallPieceClear, Margin::of(clear), band),
+                        Ok(Sign::Positive)
+                    ) {
                         let half = ((rho - perp) * (rho + perp)).max(T::zero()).sqrt();
                         // Split until the radius is decided Zero, an in-band
                         // one still split: the pieces left where the arc
@@ -6837,6 +6765,7 @@ mod tests {
                             origin: Point3::new(c.x, 7.5 - delta, 0.0),
                             dir: geom::stated_direction(x),
                         },
+                        &[],
                         band,
                     )
                     .unwrap();
@@ -6907,6 +6836,7 @@ mod tests {
                     origin: Point3::new(0.0, 0.6, 0.0),
                     dir: geom::stated_direction(x),
                 },
+                &[],
                 band,
             )
             .unwrap(),
@@ -6919,6 +6849,7 @@ mod tests {
                     origin: Point3::new(0.0, 1.5, 0.0),
                     dir: geom::stated_direction(x),
                 },
+                &[],
                 band,
             )
             .unwrap(),
@@ -6948,6 +6879,7 @@ mod tests {
                     origin: Point3::new(0.3, 0.0, 0.0),
                     dir: geom::stated_direction(y),
                 },
+                &[],
                 band,
             )
             .unwrap(),
@@ -6960,6 +6892,7 @@ mod tests {
                     origin: Point3::new(0.3, 0.0, 0.0),
                     dir: geom::stated_direction(-y),
                 },
+                &[],
                 band,
             )
             .unwrap(),
@@ -6990,6 +6923,7 @@ mod tests {
                         origin: Point3::new(1.0, 0.0, 0.0),
                         dir: geom::stated_direction(y),
                     },
+                    &[],
                     band,
                 )
                 .unwrap(),
@@ -7257,6 +7191,15 @@ mod tests {
     /// Two walls in the planes `z = 0` and `y = 0`, which share the `x` axis.
     /// Two corners of one number are one vertex.
     fn corner_walls(on_z: &[Corner], on_y: &[Corner]) -> (MovedWall<f64>, MovedWall<f64>) {
+        corner_walls_over(1.0, on_z, on_y)
+    }
+
+    /// [`corner_walls`] with every arc run over the parameters `[0, last]`.
+    fn corner_walls_over(
+        last: f64,
+        on_z: &[Corner],
+        on_y: &[Corner],
+    ) -> (MovedWall<f64>, MovedWall<f64>) {
         use geom_core::{Point3, Vec3};
         let vertex = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
         let edge = |n: u64| -> EdgeKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
@@ -7275,7 +7218,7 @@ mod tests {
                         let arc = geom::Curve3::Nurbs(std::sync::Arc::new(
                             geom::NurbsCurve3::new(
                                 geom_core::spline::KnotVector::clamped(
-                                    vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                                    vec![0.0, 0.0, 0.0, last, last, last],
                                     2,
                                 )
                                 .unwrap(),
@@ -7288,7 +7231,7 @@ mod tests {
                             &arc,
                             geom::carrier_speed::speed_sup(&arc),
                             None,
-                            (0.0, 1.0),
+                            (0.0, last),
                             true,
                         ))
                     });
@@ -7325,8 +7268,8 @@ mod tests {
     /// stays within the band of the line for a thousand times its width.
     const SHALLOW: f64 = 1e-3;
 
-    /// **A corner on the line counts once, by its two edges together, and
-    /// stands at one place.** The corner is half the coincidence band off the
+    /// **A corner of both walls on the line counts once, by its two edges
+    /// together, and stands at one place.** The corner is half the coincidence band off the
     /// line, on either side, and one or both of its edges are shallow, as an
     /// arc or straight.
     ///
@@ -7347,7 +7290,10 @@ mod tests {
             origin: Point3::new(0.0, 0.0, 0.0),
             dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
         };
-        let cut = |ring: &[Corner]| corner_walls(ring, ring).0.cut(line, band).unwrap();
+        let cut = |ring: &[Corner]| {
+            let (wall, other) = corner_walls(ring, ring);
+            wall.cut(line, &other.vertices, band).unwrap()
+        };
         for off in [0.5 * band.zero(), 0.0, -0.5 * band.zero()] {
             for arc in [true, false] {
                 let by = arc.then_some((0.5, 0.5 * SHALLOW));
@@ -7382,94 +7328,166 @@ mod tests {
         }
     }
 
-    /// **A shallow arc at a corner is no crossing, and a face that the line
-    /// goes into there is one**, at a corner that both walls have and at one
-    /// that a single wall has. The other wall holds the line from the corner
-    /// on, or, where the corner is not its own, from two hundred bands past
-    /// it: there a shallow arc is still within the band of the line.
+    /// **A shallow arc at a corner of both walls is no crossing, and a face
+    /// that the line goes into there is one.** The other wall holds the line
+    /// from the corner on.
+    ///
+    /// The answer is one in metres, whatever the arc's parameter: over the
+    /// longest run below, the arc's slope is under the band in metres per
+    /// parameter.
     #[test]
-    fn a_shallow_arc_at_a_corner_is_no_crossing() {
+    fn a_shallow_arc_at_a_joint_is_no_crossing() {
         let band = Band::linear(Tol::witness()).unwrap();
-        let arc = Some((0.5, 0.5 * SHALLOW));
         let ring = |last: f64| {
             [
-                (1, (0.0, 0.0), arc),
+                (1, (0.0, 0.0), Some((0.5, 0.5 * SHALLOW))),
                 (2, (1.0, 2.0 * SHALLOW), None),
                 (3, (1.0, last), None),
             ]
         };
-        let shared = [
+        let other = [
             (1, (0.0, 0.0), None),
             (12, (1.0, -1.0), None),
             (13, (1.0, 1.0), None),
         ];
-        let from = 200.0 * band.zero();
-        let own = [
-            (11, (from, -1.0), None),
-            (12, (1.0, -1.0), None),
-            (13, (1.0, 1.0), None),
-            (14, (from, 1.0), None),
-        ];
-        for (what, other) in [("shared", &shared[..]), ("one wall's own", &own[..])] {
+        for run in [(-40.0_f64).exp2(), 1.0, 40.0_f64.exp2()] {
             for swap in [false, true] {
                 let read = |last: f64| {
-                    let (a, b) = corner_walls(&ring(last), other);
+                    let (a, b) = corner_walls_over(run, &ring(last), &other);
                     let (a, b) = if swap { (b, a) } else { (a, b) };
                     walls_cross(&a, &b, band).unwrap()
                 };
-                assert_eq!(read(1.0), None, "{what}, swapped {swap}: a touch");
+                assert_eq!(read(1.0), None, "over {run:e}, swapped {swap}: a touch");
                 let got = read(-1.0);
                 assert!(
-                    got.is_some_and(|o| (o - 1.0).abs() <= from + band.escalate()),
-                    "{what}, swapped {swap}: into the face, got {got:?}"
+                    got.is_some_and(|o| (o - 1.0).abs() <= 3.0 * band.escalate()),
+                    "over {run:e}, swapped {swap}: into the face, got {got:?}"
                 );
             }
         }
     }
 
-    /// **What a corner's place may hide is no deeper than the band's zero.** A
-    /// corner nine tenths of it under the line, and an arc that rises from
-    /// there at the shallow slope: the face, above the arc, does hold the line
-    /// for nine hundred times that width, nowhere deeper than the corner is
-    /// under it. That is the touch at the corner, and the other wall, which
-    /// holds the line from two hundred on, is clear of it.
+    /// **An overlap no deeper than the band's zero is a touch at a corner of
+    /// both walls, and refuses at any other.** The corner is nine tenths of
+    /// that width under the line, and an edge rises from it at a slope `m`,
+    /// straight or as an arc: the face above it holds the line for `0.9·ε/m`.
     ///
-    /// An arc that goes down from its corner at the same slope, to a hundred
-    /// times the band's zero, and comes back up, holds the line to a depth that
-    /// is no touch. It is refused, by the stretch that both walls hold.
+    /// - The other wall has the corner too, and holds the line from it on:
+    ///   clear.
+    /// - The other wall has not, and holds the line from `0.1·ε/m` on: the
+    ///   walls touch along what is left, where nothing joins them. A straight
+    ///   edge states how much that is.
     #[test]
-    fn only_a_band_deep_overlap_is_a_touch_at_the_corner() {
+    fn a_band_deep_overlap_is_a_touch_only_at_a_joint() {
         let band = Band::linear(Tol::witness()).unwrap();
         let zero = band.zero();
-        let other = |from: f64, to: f64| {
-            [
-                (11, (from, -1.0), None),
-                (12, (to, -1.0), None),
-                (13, (to, 1.0), None),
-                (14, (from, 1.0), None),
-            ]
-        };
-        let read = |ring: &[Corner], from: f64, to: f64| {
-            let (a, b) = corner_walls(ring, &other(from, to));
-            walls_cross(&a, &b, band).unwrap()
-        };
         let under = -0.9 * zero;
-        let shallow = [
-            (1, (0.0, under), Some((0.5, under + 0.5 * SHALLOW))),
-            (2, (1.0, 2.0 * SHALLOW), None),
-            (3, (0.0, 1.0), None),
-        ];
-        assert_eq!(read(&shallow, 200.0 * zero, 1.0), None, "a band deep");
+        for m in [1e-2, 1e-3, 1e-4] {
+            for arc in [false, true] {
+                // At `1e-4` an arc spends the split budget, joined or not.
+                if arc && m < SHALLOW {
+                    continue;
+                }
+                let what = format!("slope {m:e}, arc {arc}");
+                let end = if arc { 2.0 * m } else { under + m };
+                let tooth = [
+                    (1, (0.0, under), arc.then_some((0.5, under + 0.5 * m))),
+                    (2, (1.0, end), None),
+                    (3, (0.0, 1.0), None),
+                ];
+                let joined = [
+                    (1, (0.0, 0.0), None),
+                    (12, (1.0, -1.0), None),
+                    (13, (1.0, 1.0), None),
+                ];
+                let from = 0.1 * zero / m;
+                let beside = [
+                    (11, (from, -1.0), None),
+                    (12, (1.0, -1.0), None),
+                    (13, (1.0, 1.0), None),
+                    (14, (from, 1.0), None),
+                ];
+                for swap in [false, true] {
+                    let read = |other: &[Corner]| {
+                        let (a, b) = corner_walls(&tooth, other);
+                        let (a, b) = if swap { (b, a) } else { (a, b) };
+                        walls_cross(&a, &b, band)
+                    };
+                    assert_eq!(read(&joined).unwrap(), None, "{what}, swapped {swap}");
+                    let got = read(&beside);
+                    if arc {
+                        assert!(
+                            !matches!(got, Ok(None)),
+                            "{what}, swapped {swap}: got {got:?}"
+                        );
+                    } else {
+                        let held = 0.8 * zero / m;
+                        assert!(
+                            matches!(got, Ok(Some(o)) if (o - held).abs() < 1e-3 * held),
+                            "{what}, swapped {swap}: held {held:e}, got {got:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 
+    /// **What an arc is sure to be off the line by is in metres off the line**,
+    /// not off its corner and not per parameter. An arc of no bend rises from a
+    /// corner under the line: what it is sure of is the height of its far end.
+    /// From a corner over the line it is sure of less than that.
+    #[test]
+    fn a_straight_arc_is_as_far_off_the_line_as_its_end() {
+        use geom_core::{Point3, Vec3};
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        let line = geom::Line {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        };
+        let (under, end) = (-0.9 * zero, 10.5 * zero);
+        for run in [0.125, 1.0, 8.0] {
+            for (at, exact) in [(under, true), (-under, false)] {
+                let ring = [
+                    (1, (0.0, at), Some((0.5, 0.5 * (at + end)))),
+                    (2, (1.0, end), None),
+                    (3, (0.0, 1.0), None),
+                ];
+                let (wall, _) = corner_walls_over(run, &ring, &ring);
+                let EdgeArc::Arc(arc) = &wall.edges[0].curve else {
+                    unreachable!("the first edge is an arc")
+                };
+                let sure = arc.sure_height(line, Vec3::new(0.0, 1.0, 0.0), true);
+                let short = if exact { 0.0 } else { 1.8 * zero };
+                assert!(
+                    (sure - (end - short)).abs() < 1e-3 * zero,
+                    "over {run}, corner {at:e}: sure of {sure:e}, end at {end:e}"
+                );
+            }
+        }
+    }
+
+    /// **An arc that goes under the line from a joint and comes back is a
+    /// crossing.** It leaves the corner downwards at the shallow slope, to a
+    /// hundred times the band's zero, and comes back up: the face, above it,
+    /// holds the line to a depth that is no touch.
+    #[test]
+    fn an_arc_that_dips_under_the_line_at_a_joint_is_a_crossing() {
+        let band = Band::linear(Tol::witness()).unwrap();
         // `y = −s·x·(1 − x/back)`, deepest at `s·back/4`.
-        let back = 400.0 * zero / SHALLOW;
+        let back = 400.0 * band.zero() / SHALLOW;
         let top = 12.0 * SHALLOW * back;
-        let deep = [
+        let dips = [
             (1, (0.0, 0.0), Some((2.0 * back, -2.0 * SHALLOW * back))),
             (2, (4.0 * back, top), None),
             (3, (0.0, top), None),
         ];
-        let got = read(&deep, 0.5 * back, 4.0 * back);
+        let other = [
+            (1, (0.0, 0.0), None),
+            (12, (4.0 * back, -1.0), None),
+            (13, (4.0 * back, 1.0), None),
+        ];
+        let (a, b) = corner_walls(&dips, &other);
+        let got = walls_cross(&a, &b, band).unwrap();
         assert!(
             got.is_some_and(|o| o > band.escalate()),
             "a hundred deep, back at {back:e}: {got:?}"
@@ -7498,50 +7516,47 @@ mod tests {
                 (2, (1.0, 0.3), None),
                 (3, (1.0, -1.0), None),
             ];
-            let cut = corner_walls(&ring, &ring).0.cut(line, band).unwrap();
+            let cut = corner_walls(&ring, &ring).0.cut(line, &[], band).unwrap();
             let steep = slope - 4.0 * by * at;
             let reach = (band.escalate() + band.zero()) / steep + band.zero();
             covers_exactly(&cut, (at, 1.0), reach, &format!("by {by}"));
         }
     }
 
-    /// **An arc that comes back to the line is still read there**, and one
-    /// that runs along the line at its corner is not cleared. The arc leaves
-    /// the corner at a slope of one and comes down on the line again near
-    /// `x = 1.05`, dipping past it to `−0.05` at its other end: the face holds
-    /// the line over a stretch away from the corner, where the other wall
-    /// crosses it. The tangent arc rises as `x²`, and the other wall begins
-    /// where it is half a band up.
+    /// **An arc that leaves a joint and comes back to the line is still read
+    /// there**, and one that runs along the line at the joint is not cleared.
+    /// The first leaves at a slope of one and comes down on the line again at
+    /// `x = 1.1·22/23`, dipping past it to `−0.05` at its other end, at 1.1:
+    /// the face holds the line between the two. The tangent arc rises as `x²`,
+    /// and is within the band of the line far past the joint's width. The
+    /// other wall holds the line from the joint to `to`.
     #[test]
     fn an_arc_that_meets_the_line_again_is_read_there() {
         let band = Band::linear(Tol::witness()).unwrap();
+        let read = |ring: &[Corner], to: f64| {
+            let other = [
+                (1, (0.0, 0.0), None),
+                (12, (to, -1.0), None),
+                (13, (to, 1.0), None),
+            ];
+            let (a, b) = corner_walls(ring, &other);
+            walls_cross(&a, &b, band)
+        };
         let back = [
             (1, (0.0, 0.0), Some((0.55, 0.55))),
             (2, (1.1, -0.05), None),
             (3, (1.1, 1.0), None),
             (4, (0.0, 1.0), None),
         ];
-        let at_the_end = [
-            (11, (1.075, -1.0), None),
-            (12, (1.5, -1.0), None),
-            (13, (1.5, 1.0), None),
-            (14, (1.075, 1.0), None),
-        ];
-        let (a, b) = corner_walls(&back, &at_the_end);
-        let got = walls_cross(&a, &b, band).unwrap();
+        // The refusal names the first stretch it finds, which may be the ball
+        // at the crossing.
+        let got = read(&back, 1.5);
         assert!(
-            got.is_some_and(|o| (o - 0.025).abs() < 1e-6),
+            matches!(got, Ok(Some(_))),
             "the arc comes back over the line: {got:?}"
         );
-        let under_the_arc = [
-            (11, (0.5, -1.0), None),
-            (12, (0.6, -1.0), None),
-            (13, (0.6, 1.0), None),
-            (14, (0.5, 1.0), None),
-        ];
-        let (a, b) = corner_walls(&back, &under_the_arc);
         assert_eq!(
-            walls_cross(&a, &b, band).unwrap(),
+            read(&back, 0.6).unwrap(),
             None,
             "the face is above the arc, and the line under it"
         );
@@ -7550,15 +7565,7 @@ mod tests {
             (2, (1.0, 1.0), None),
             (3, (0.0, 1.0), None),
         ];
-        let from = (0.5 * band.zero()).sqrt();
-        let near = [
-            (11, (from, -1.0), None),
-            (12, (1.0, -1.0), None),
-            (13, (1.0, 1.0), None),
-            (14, (from, 1.0), None),
-        ];
-        let (a, b) = corner_walls(&along, &near);
-        let got = walls_cross(&a, &b, band);
+        let got = read(&along, 1.0);
         assert!(
             !matches!(got, Ok(None)),
             "an arc along the line is not cleared: {got:?}"
@@ -7821,6 +7828,7 @@ mod tests {
                             origin: Point3::new(c, 0.0, 0.0),
                             dir: geom::stated_direction(up),
                         },
+                        &[],
                         band,
                     )
                     .unwrap();
@@ -7837,6 +7845,7 @@ mod tests {
                         origin: Point3::new(1.5, 0.0, 0.0),
                         dir: geom::stated_direction(up),
                     },
+                    &[],
                     band,
                 )
                 .unwrap();
@@ -7952,6 +7961,7 @@ mod tests {
                             origin: Point3::new(d, c, 0.0),
                             dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
                         },
+                        &[],
                         band,
                     )
                     .unwrap();
