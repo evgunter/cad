@@ -3077,7 +3077,7 @@ pub fn steer<T: Decide, A: MarginTerms>(
     pick_off_the_record(name, margin, ledger_row, Band::least())
 }
 
-/// [`steer`] on a band the caller names. Two uses:
+/// [`steer`] on a band the caller names. Three uses:
 ///
 /// - an order that is read on another band than the least (`geom-brep`'s
 ///   `chart_singularity` order of two distances, F53, on
@@ -3086,7 +3086,10 @@ pub fn steer<T: Decide, A: MarginTerms>(
 ///   where one of them claims more, and claims it only past the caller's
 ///   band (`topo`'s `plane_misses`, F90: a step that takes no crossing is
 ///   refused either way, and says that there is no trace only where a miss
-///   is shown).
+///   is shown);
+/// - which of two readings is taken first, where one stops placing its
+///   answer within the caller's band of a degenerate pose (`topo`'s
+///   `near_tangent`, F107).
 pub fn steer_at<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
