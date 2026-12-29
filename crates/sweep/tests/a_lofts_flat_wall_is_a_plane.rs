@@ -8,7 +8,7 @@
 use geom::{Curve3, Surface};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
-use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
+use profile::{Profile, RawLoop, SketchPlane};
 use sweep::test_support::{brick, finished, rigid_places, stacked_at, turn_about};
 use sweep::{ExtrudeSide, Extrusion, LoftError, Lofted, OneWall, Section, extrude, loft_body};
 use topo::{AtRestBody, Body, SplitPart};
