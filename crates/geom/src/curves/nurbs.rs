@@ -2769,9 +2769,9 @@ impl NurbsCurve3<Interval> {
 
     /// The `hull` of `read` on each knot span's piece of `lo..hi`.
     ///
-    /// **A whole span inside a longer range is read once**, kept in the
-    /// memo's `table` under its own two knots, which is where the span asked
-    /// for itself is kept: the piece is the same, so the reading is.
+    /// **With a memo, a whole span inside a longer range is read once**, kept
+    /// in `table` under its own two knots, which is where the span asked for
+    /// itself is kept: the piece is the same, so the reading is.
     ///
     /// `None` for a range with no extent or past the domain, and where
     /// `read` has none for a piece.
