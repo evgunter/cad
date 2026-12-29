@@ -3,12 +3,21 @@
 //! those of its own ([`crate::loop_crossing`]).
 
 use geom::CurveKind;
-use geom_brep::curve_pair::{EdgeOnFace, Hit, Span, SpanEnd};
+use geom::cover::Cover;
+use geom_brep::curve_pair::{
+    EdgeOnFace, Hit, MeetFault, MeetRefusal, Meeting, Meetings, Span, SpanEnd,
+};
+use geom_core::k_stats::Wanting;
 use geom_core::{Band, Decide, Point3};
 
 use crate::body::Body;
+use crate::census::{ApartAsked, MeetingAsked, Past};
 use crate::entity::{EdgeKey, HalfEdgeKey, VertexKey};
 use crate::geometry::PointKey;
+use crate::separating::{ranges_apart, world_axes};
+
+/// What two edges' reading against each other came to ([`LoopEdge::meeting`]).
+pub(crate) type MeetingRead<T> = (Result<Meetings<T>, MeetRefusal<T>>, Option<MeetFault>);
 
 /// An edge of a loop, or a part of one that may meet itself
 /// ([`geom_brep::curve_pair::parts_that_run_on`]).
@@ -25,6 +34,9 @@ pub(crate) struct LoopEdge<'a, T: Decide> {
     pub(crate) within: bool,
     /// What stands at the span's start and stop.
     pub(crate) ends: [PartEnd; 2],
+    /// Of a part, the ranges of its cover along the world axes, from the
+    /// edge's own start.
+    ranges: Option<[(T, T); 3]>,
 }
 
 /// What stands at an end of a [`LoopEdge`].
@@ -85,6 +97,7 @@ impl<'a, T: Decide> LoopEdge<'a, T> {
             forward: body.edges.get(edge)?.he_plus == he,
             within: crate::validate::mate(body, he).and_then(face) == face(he),
             ends: [end(from)?, end(to)?],
+            ranges: None,
         })
     }
 
@@ -136,15 +149,40 @@ impl<'a, T: Decide> LoopEdge<'a, T> {
             // cover-reader: prunes — two edges of one loop whose padded boxes clear are never handed to the meeting reader: a bigger box costs a pair the exact reading
             return crate::boxes::edge_box(body, self.edge, pad);
         }
+        // cover-reader: prunes — two edges of one loop whose padded boxes clear are never handed to the meeting reader: a bigger box costs a pair the exact reading
+        crate::boxes::cover_box(&self.covered(), pad)
+    }
+
+    /// The cover of what it runs over, off its own span.
+    fn covered(&self) -> Result<Cover<T>, crate::cover::EdgeUncovered> {
         let (carrier, (t0, t1)) = (self.span.carrier(), self.span.params());
         let ends = (carrier.eval(t0), carrier.eval(t1));
         let window = geom::cover::ParamWindow::new(t0, t1);
-        // cover-reader: prunes — two edges of one loop whose padded boxes clear are never handed to the meeting reader: a bigger box costs a pair the exact reading
-        crate::boxes::cover_box(&crate::cover::edge_cover_over(carrier, window, ends), pad)
+        // cover-reader: prunes — two parts whose covers clear are never handed to the meeting reader: a bigger cover costs a pair the exact reading
+        crate::cover::edge_cover_over(carrier, window, ends)
+    }
+
+    /// Whether this and `other` are two parts of one edge that a world axis
+    /// parts, whose covers' ranges along it are read once for each. The one
+    /// prune of an edge read against itself, for every reader of it.
+    fn parted_from(&self, other: &Self, band: Band) -> bool {
+        let both = self.ranges.iter().zip(&other.ranges);
+        self.edge == other.edge
+            && Wanting::reading(
+                "two parts whose covers are not shown apart are read against each other, and that reading answers",
+                || {
+                    both.flat_map(|(a, b)| a.iter().zip(b))
+                        .any(|(&a, &b)| ranges_apart(a, b, 0.0, band))
+                },
+            )
+            .0
     }
 
     /// It cut into `parts`, its vertices' points `at`.
-    pub(crate) fn parts(&self, parts: &[(T, T)], at: [Point3<T>; 2], band: Band) -> Vec<Self> {
+    pub(crate) fn parts(&self, parts: &[(T, T)], at: [Point3<T>; 2], band: Band) -> Vec<Self>
+    where
+        T: geom::StoresFoot,
+    {
         let last = parts.len();
         let part = |(k, &run): (usize, &(T, T))| {
             let mut span = Span::new(self.span.carrier(), run);
@@ -157,13 +195,57 @@ impl<'a, T: Decide> LoopEdge<'a, T> {
                 span = span.joined(SpanEnd::Stop, at[1], band);
                 ends[1] = self.ends[1];
             }
-            Self {
+            let mut part = Self {
                 span,
                 ends,
                 ..*self
+            };
+            if last > 1 {
+                let cover = part.covered().ok();
+                part.ranges = cover
+                    .map(|cover| world_axes().map(|axis| cover.range_along(at[0], axis.get())));
             }
+            part
         };
         parts.iter().enumerate().map(part).collect()
+    }
+
+    /// The meeting of this and `other`, `on` the two as edges of one face,
+    /// with the fault that leaves it open, where one does. Two parts of one
+    /// edge that are parted ([`Self::parted_from`]) have none.
+    pub(crate) fn meeting(
+        &self,
+        other: &Self,
+        on: Option<[&EdgeOnFace<'_, T>; 2]>,
+        asked: ApartAsked,
+        band: Band,
+    ) -> MeetingRead<T>
+    where
+        T: geom::StoresFoot,
+    {
+        if self.parted_from(other, band) {
+            return (Ok(crate::census::no_meetings()), None);
+        }
+        let ends = self.shared_ends(other);
+        crate::census::meet_unlogged_past(
+            &self.span,
+            &other.span,
+            Some(Past {
+                ends: &ends,
+                on,
+                asked,
+            }),
+            MeetingAsked::Whole,
+            band,
+        )
+    }
+
+    /// Whether `m`, a meeting of this and `other`, is at an end of each that
+    /// is one place: the loop's own corner, the corner arm's pinch, or the
+    /// cut between two parts of one edge.
+    pub(crate) fn joined_at(&self, other: &Self, m: &Meeting<T>) -> bool {
+        matches!((m.on_a, m.on_b), (Hit::End(x), Hit::End(y))
+            if self.end(x).same_place(other.end(y)))
     }
 
     pub(crate) fn shares_a_vertex(&self, other: &Self) -> bool {

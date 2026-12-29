@@ -833,6 +833,17 @@ pub(crate) enum ApartAsked {
     WhereOpen,
 }
 
+/// The meetings of two spans that have none.
+pub(crate) fn no_meetings<T: geom_core::Real>() -> Meetings<T> {
+    Meetings {
+        shared: None,
+        points: Vec::new(),
+        beside: Box::default(),
+        undecided: None,
+        took_in: Box::default(),
+    }
+}
+
 /// [`meet_unlogged`], with the fault that leaves the question `asked` open,
 /// where one does: the meeting refuses it, or leaves it open beside a run,
 /// and the two spans are not shown to stand apart past the ends they
@@ -872,14 +883,7 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
             let asked_first = |past: &Past<'_, '_, T>| past.asked == ApartAsked::First;
             let first = walked(a, b) || past.as_ref().is_some_and(asked_first);
             if first && apart() {
-                let none = Meetings {
-                    shared: None,
-                    points: Vec::new(),
-                    beside: Box::default(),
-                    undecided: None,
-                    took_in: Box::default(),
-                };
-                return (Ok(none), None);
+                return (Ok(no_meetings()), None);
             }
             let met = geom_brep::curve_pair::meet(a, b, band);
             let fault = match (&met, asked) {
