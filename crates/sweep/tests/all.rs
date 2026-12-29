@@ -873,6 +873,8 @@ mod the_door_reads_seam_regions_as_tier_3_does;
 mod the_lift_reads_one_held_line;
 #[path = "the_nary_door_reads_a_cut_in_accumulation_through_its_pieces.rs"]
 mod the_nary_door_reads_a_cut_in_accumulation_through_its_pieces;
+#[path = "the_result_gate_reads_a_curves_wedges.rs"]
+mod the_result_gate_reads_a_curves_wedges;
 #[path = "the_two_faces_asked_first.rs"]
 mod the_two_faces_asked_first;
 #[path = "the_two_implicit_faces_asked_first.rs"]
@@ -2113,6 +2115,10 @@ mod check_seven_over_a_box_review;
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
 mod completion_refuses_a_stale_row;
+#[path = "review_curved_sign.rs"]
+mod review_curved_sign;
+#[path = "review_curved_sign_2.rs"]
+mod review_curved_sign_2;
 #[path = "screw_walls_cut_square.rs"]
 mod screw_walls_cut_square;
 #[path = "screw_walls_turned_and_bored.rs"]

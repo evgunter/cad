@@ -1308,6 +1308,7 @@ impl Through {
             unread_partners: _,
             null_copies: _,
             cone_splits: _,
+            restood: _,
             edge_joins: _,
             killed_lineage: _,
             carved_lineage: _,

@@ -21,8 +21,8 @@ use common::split_plane;
 use geom_core::{Point3, Tol, Vec3};
 use topo::{
     AtRestBody, Backing, Body, BooleanError, BooleanResult, Cell, CensusContact, Cited, Cites,
-    Contact, ContactRecords, EdgeKey, LineWedgeFault, Operand, RevertError, SplitPart,
-    ValidationError, VoidContainment, VoidEvidence, VoidInsertError, insert_void, split, subtract,
+    Contact, ContactRecords, EdgeKey, Operand, RevertError, SplitPart, ValidationError,
+    VoidContainment, VoidEvidence, VoidInsertError, WedgeFault, insert_void, split, subtract,
     validate_geometric, validate_pseudomanifold,
 };
 
@@ -212,8 +212,8 @@ fn subtracting_a_slit_tool_refuses_where_it_keeps_the_slit() {
             let a = posed_box(&what, slab, &pose, t());
             match (subtract(&a, &tool, t()), seamed) {
                 (
-                    Err(BooleanError::LineWedges {
-                        fault: LineWedgeFault::Overlap { .. },
+                    Err(BooleanError::CoincidentWedges {
+                        fault: WedgeFault::Overlap { .. },
                         ..
                     }),
                     true,
@@ -290,8 +290,8 @@ fn a_pinch_of_unequal_bricks_refuses_its_revert_through_subtract() {
         };
         let b = posed_box(what, [(-0.5, 0.5), (-0.5, 0.5), (0.0, 1.0)], &pose, t());
         match subtract(&b, &pinch.body, t()) {
-            Err(BooleanError::LineWedges {
-                fault: LineWedgeFault::Overlap { .. },
+            Err(BooleanError::CoincidentWedges {
+                fault: WedgeFault::Overlap { .. },
                 ..
             }) => {}
             other => panic!("{what}: B − pinch: {other:?}, not the overlap's refusal"),
