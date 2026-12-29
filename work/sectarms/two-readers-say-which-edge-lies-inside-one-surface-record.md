@@ -32,3 +32,9 @@ edge's description says where it lies, and a face turned the wrong way is
 refused by the check of the body's sides. The wedge's reader would then answer a
 spline's inner line by identity too, which changes tier 3 and wants rows of its
 own.
+
+**2026-12-29 (`splice/torus-halves`).** `contact_held` takes one record on both
+sides for one surface by its address, whatever it is boxed by, so a torus of
+interval radius is one with itself there. `one_sheet_on_both_sides_touches_along_an_edge_with_no_form`
+holds the contact. The union of its halves over a box is not run, and the three
+readers are still three.

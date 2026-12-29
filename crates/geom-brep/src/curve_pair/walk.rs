@@ -2625,8 +2625,9 @@ pub(super) fn meet<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    if let Some(met) = super::one_spiric::meet(a, b, band) {
-        return met;
+    let one = super::one_spiric::one_curve(a.carrier(), b.carrier(), band);
+    if let Some(sense) = one.sense {
+        return super::one_spiric::meet(a, b, sense, band);
     }
     if let Some(met) = one_spline_run(a, b, band)? {
         return Ok(met);
@@ -2634,7 +2635,12 @@ pub(super) fn meet<T: geom::StoresFoot>(
     if let Some(met) = one_spline_run_back(a, b, band)? {
         return Ok(met);
     }
-    walked(a, b, band)
+    let met = walked(a, b, band);
+    if met.is_err() {
+        // The walk refuses for want of what the reading above left open.
+        let _ = one.wanting.rests();
+    }
+    met
 }
 
 /// **[`one_spline_run`] of `a` and `b` run back** ([`Span::run_back`]): two

@@ -3876,8 +3876,9 @@ Notes (verified honest, kept for the design conversation):
   conics that is parted or not in one plane (`conic_conic`), a refusal of two
   carriers whose spans are then read apart (`curve_pair/plane.rs`
   `closed_or_parted`), a gap that refutes nothing (`locus.rs`
-  `definite_over_in_band`), and a parameter's place that chooses a road
-  (`curve_pair/walk.rs` `place_choosing`).
+  `definite_over_in_band`), a parameter's place that chooses a road
+  (`curve_pair/walk.rs` `place_choosing`), and a corner's two bounds not shown
+  to be one edge (`topo/src/boolean/sectors.rs` `one_edge`).
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
   record, or, where `bound_or_identity` runs inside a question (`contact.rs`
@@ -3887,7 +3888,10 @@ Notes (verified honest, kept for the design conversation):
   recorded by itself, and the road that a place chooses reads its own: a
   shared run's witness reads its two places again, two spans that share none
   are walked, and a part of one is read by whether it leaves its cut
-  (`leaves`) or by where it comes back to it (`returns`).
+  (`leaves`) or by where it comes back to it (`returns`). Two bounds not shown
+  to be one edge are read by their directions. Where some member of the box may
+  show them one, and the directions answer otherwise, `where_one_edge` puts what
+  the question left open on the record.
 
   **Carried as `k_stats::Sealed::dropped_under("F84")`.**
 

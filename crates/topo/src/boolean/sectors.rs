@@ -84,11 +84,12 @@ use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
+use geom_core::k_stats::{self, Wanting};
 use geom_core::ladder::{
     Answering, Climb, Refusal, Rung, climb, climb_agreeing, climb_any, climb_every,
 };
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::{Band, Decide, Decided, Held, Lever, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Decided, Held, Lever, Margin, Point3, Sign, SizedPass, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::refusal_routes::{AskedReading, BOUNDS_PARALLEL, Parallelism};
@@ -2236,62 +2237,141 @@ fn curve_side<T: geom_brep::ScalarLanes>(
     if curve.carrier.as_line().is_some() && bound.carrier.as_line().is_some() {
         return Ok(None);
     }
-    if one_edge(curve, bound, band)? {
-        return Ok(Some((Sign::Zero, ReadBy::OneEdge)));
-    }
-    if let Some(side) = wall_side(curve, bound, n, at, along.lever(), band)? {
-        return Ok(Some((side, ReadBy::Wall)));
-    }
-    charged_side(curve, (dir, reach), bound, n, band).map(|side| Some((side, ReadBy::Charged)))
+    let along_it = Some((Sign::Zero, ReadBy::OneEdge));
+    let same = |read: &Option<(Sign, ReadBy)>| matches!(read, Some((Sign::Zero, _)));
+    where_one_edge(Some((curve, bound)), band, (along_it, same), || {
+        if let Some(side) = wall_side(curve, bound, n, at, along.lever(), band)? {
+            return Ok(Some((side, ReadBy::Wall)));
+        }
+        charged_side(curve, (dir, reach), bound, n, band).map(|side| Some((side, ReadBy::Charged)))
+    })
 }
 
-/// **Whether two curves out of one vertex are one edge**: they end at one
-/// point, and are one curve from the vertex to it ([`one_curve_whole`]). The
-/// two halves of a cut hold their edge so, each a copy of its own, whose
-/// directions at the vertex need not agree to the band. Nothing is asked of
-/// their ends at the vertex, which is one.
+/// What [`one_edge`] is left with where it does not show one edge.
+const NO_ONE_EDGE: &str = "a member that shows one edge where the box does not is put on the record \
+                           by `where_one_edge`, unless the box is answered alike";
+
+/// **Whether two curves out of one vertex are one edge** ([`where_one_edge`]).
+enum OneEdge {
+    /// They are: each member reads so.
+    Shown,
+    /// They are not shown to be. Where some member of the box may show it, what
+    /// was left undecided, off the record.
+    Not(Wanting),
+}
+
+/// **What two curves out of one vertex answer where they are `one` edge, and
+/// `otherwise`.** The two halves of a cut each hold a copy of its edge, whose
+/// directions at the vertex need not agree to the band; one edge has no side of
+/// itself, and is asked before any direction is read.
 ///
-/// Where a reading of it is in band it is not shown, and the caller reads the
-/// two curves' sides or directions. Nor is it asked of two lines, whose
+/// **A question left open is no answer**, and `otherwise` gives it, with nothing
+/// on the record: a box in the band throughout has no member that shows one
+/// edge. Where some member may, and the box is not answered as it is
+/// (`alike`), the question goes on the record, so that the box is split and no
+/// leaf certifies over it.
+///
+/// # Errors
+///
+/// `otherwise`'s, and a kernel fault of the meeting's.
+fn where_one_edge<T: geom::StoresFoot, R>(
+    pair: Option<(&BoundCurve<T, PartnerFace>, &BoundCurve<T, PartnerFace>)>,
+    band: Band,
+    (one, alike): (R, impl Fn(&R) -> bool),
+    otherwise: impl FnOnce() -> Result<R, BooleanError>,
+) -> Result<R, BooleanError> {
+    let open = match pair {
+        None => Wanting::default(),
+        Some((a, b)) => match one_edge(a, b, band)? {
+            OneEdge::Shown => return Ok(one),
+            OneEdge::Not(open) => open,
+        },
+    };
+    let read = otherwise();
+    if !read.as_ref().is_ok_and(alike) {
+        let _ = open.rests();
+    }
+    read
+}
+
+/// [`where_one_edge`]'s question: whether the two run together from the vertex
+/// to one far end: that end, then [`runs_along`]. Nothing is asked of their
+/// ends at the vertex, which is one, and it is asked of no pair of lines, whose
 /// directions read that exactly.
 ///
 /// # Errors
 ///
 /// A kernel fault of the meeting's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a road that does not show one edge is not taken, and what its members could have shown is handed back (ledger row F84)"
+)]
 fn one_edge<T: geom::StoresFoot>(
     a: &BoundCurve<T, PartnerFace>,
     b: &BoundCurve<T, PartnerFace>,
     band: Band,
-) -> Result<bool, BooleanError> {
-    use geom_brep::curve_pair::{Sense, Span, SpanEnd};
-    // Two lines' directions read exactly whether they run along each other.
+) -> Result<OneEdge, BooleanError> {
+    use geom_brep::curve_pair::{EdgePairPose, MeetRead, PairWalkRead, Sense, Span};
+    let not = Ok(OneEdge::Not(Wanting::default()));
     if a.carrier.as_line().is_some() && b.carrier.as_line().is_some() {
-        return Ok(false);
+        return not;
     }
-    let [(sa, far_a), (sb, far_b)] = [a, b].map(|c| {
-        let span = Span::new(&c.carrier, c.params);
-        let mut ends = span.ends().map(|(_, p)| p);
-        let far = match c.from {
-            SpanEnd::Start => ends.last(),
-            SpanEnd::Stop => ends.next(),
-        };
-        (span, far)
-    });
-    // An endless one leaves the vertex both ways, and its ends say nothing.
-    let (Some(far_a), Some(far_b)) = (far_a, far_b) else {
-        return Ok(false);
-    };
-    if !matches!(ends_apart([(far_a, far_b)], band), Ok(false)) {
-        return Ok(false);
+    let [sa, sb] = [a, b].map(|c| Span::new(&c.carrier, c.params));
+    // Told by the far ends, most pairs of a corner are never met.
+    let mut open = Wanting::default();
+    if let Some((p, q)) = far_end(&sa, a.from).zip(far_end(&sb, b.from)) {
+        let gap = k_stats::one_sided(MeetRead::Same, Margin::norm3(p - q), band, NO_ONE_EDGE);
+        if gap.answers_among(SizedPass::Zero, &mut open).is_none() {
+            return Ok(OneEdge::Not(open));
+        }
     }
+    // Which way the second runs where the two leave the vertex together: two
+    // copies of a loop can leave it opposite ways round.
     let out = if a.from == b.from {
         Sense::Same
     } else {
         Sense::Opposite
     };
-    match one_curve_whole(&sa, &sb, band) {
-        Ok(sense) => Ok(sense == Some(out)),
-        Err(why) => why.refusal().map(|_| false).map_err(|_| why),
+    let run = k_stats::sealed(|| runs_along(&sa, &sb, band).map(|run| run == Some(out)));
+    match run.look() {
+        Ok(true) => return run.splice().map(|_| OneEdge::Shown),
+        Err(why) if why.refusal().is_err() => {
+            return run.splice().map(|_| OneEdge::Not(Wanting::default()));
+        }
+        Ok(false) | Err(_) => {}
+    }
+    // A gap between two places of one edge, read past the zero over all of the
+    // box, is no member's zero.
+    let gap = |name| {
+        [
+            EdgePairPose::OneCurve.erased(),
+            MeetRead::Same.erased(),
+            PairWalkRead::OneSpline.erased(),
+            PairWalkRead::OneSpiric.erased(),
+        ]
+        .contains(&name)
+    };
+    let left = &run.recorded().escalations;
+    let no_members = left
+        .iter()
+        .any(|e| gap(e.predicate()) && !e.source.may_be_zero());
+    let open = Wanting::left_by(run.recorded());
+    let _not_taken = run.dropped_under("F84");
+    if no_members || !open.may_settle() {
+        return not;
+    }
+    Ok(OneEdge::Not(open))
+}
+
+/// The end of `span` away from the vertex that it leaves at `from`.
+fn far_end<T: Decide>(
+    span: &geom_brep::curve_pair::Span<'_, T>,
+    from: geom_brep::curve_pair::SpanEnd,
+) -> Option<Point3<T>> {
+    let mut ends = span.ends().map(|(_, p)| p);
+    match from {
+        geom_brep::curve_pair::SpanEnd::Start => ends.last(),
+        geom_brep::curve_pair::SpanEnd::Stop => ends.next(),
     }
 }
 
@@ -2836,7 +2916,7 @@ fn one_run<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     use geom_brep::curve_pair::Sense;
-    let Some(sense) = one_curve_whole(a, b, band)? else {
+    let Some(sense) = runs_along(a, b, band)? else {
         return Ok(false);
     };
     let mut across: Vec<_> = b.ends().map(|(_, p)| p).collect();
@@ -2849,13 +2929,18 @@ fn one_run<T: geom::StoresFoot>(
         .map_err(|undecided| AskedReading::of_one_cuts_end(undecided).raise())
 }
 
-/// **Whether two spans are one curve sharing a run, and meet nowhere beside
-/// it**, and which way the second runs: [`one_run`] but for their ends.
+/// **Which way two spans run along each other**: `Some` where they are one curve
+/// that shares a run of positive length, and meet nowhere beside it. It is the
+/// core of [`one_run`] and of a corner's [`one_edge`], and says nothing of their
+/// ends: a span and a part of it read so. The one asks both ends of each, and
+/// refuses on what is undecided; the other knows one end of each for one vertex,
+/// asks which way they leave it and where they end, and is no answer where that
+/// is undecided.
 ///
 /// # Errors
 ///
-/// [`one_run`]'s, but for the ends.
-fn one_curve_whole<T: geom::StoresFoot>(
+/// As [`one_run`], but for the ends.
+fn runs_along<T: geom::StoresFoot>(
     a: &geom_brep::curve_pair::Span<'_, T>,
     b: &geom_brep::curve_pair::Span<'_, T>,
     band: Band,
@@ -3316,19 +3401,24 @@ pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
     if !within_curve(s, (dir, reach, curve), band)? {
         return Ok(false);
     }
-    if let Some(curve) = curve {
-        for (own, is_edge) in bound_curves(s)
-            .into_iter()
-            .zip([s.start_edge(), s.end_edge()])
-        {
-            if let Some(own) = own
-                && is_edge
-                && one_edge(curve, own, band)?
-            {
-                return Ok(false);
-            }
-        }
-    }
+    let [start, end] = bound_curves(s);
+    let own = |own, is_edge: bool| curve.zip(own).filter(|_| is_edge);
+    let past = || runs_past_the_bounds(s, (dir, reach), band);
+    // Along neither bound's own edge, the bounds' directions are read.
+    let not_the_end = || {
+        let end = own(end, s.end_edge());
+        where_one_edge(end, band, (false, |&runs: &bool| !runs), past)
+    };
+    let start = own(start, s.start_edge());
+    where_one_edge(start, band, (false, |&runs: &bool| !runs), not_the_end)
+}
+
+/// [`runs_into`] of an edge within the sector that is neither bound's own.
+fn runs_past_the_bounds<T: geom_brep::ScalarLanes>(
+    s: &BoolSector<T>,
+    (dir, reach): (Vec3<T>, BoundSupport<T>),
+    band: Band,
+) -> Result<bool, BooleanError> {
     for (bound, along, is_edge) in [
         (s.start, s.start_reach, s.start_edge()),
         (s.end, s.end_reach, s.end_edge()),
@@ -3474,14 +3564,10 @@ fn bounds_overlap<T: geom_brep::ScalarLanes>(
     ];
     let mut tied = Vec::new();
     let along = |(u, ru, cu): Bound<'_, T>, (v, rv, cv): Bound<'_, T>| {
-        // question-mark: premise — one_edge refuses on a kernel fault alone, which ends the climb.
-        if let (Some(cu), Some(cv)) = (cu, cv)
-            && one_edge(cu, cv, band)?
-        {
-            return Ok(true);
-        }
-        let lever = exact_lever(rv.lever(), Some(ru.lever()));
-        parallel_same_as(u, v, lever, BOUNDS_PARALLEL, band)
+        where_one_edge(cu.zip(cv), band, (true, |&along| along), || {
+            let lever = exact_lever(rv.lever(), Some(ru.lever()));
+            parallel_same_as(u, v, lever, BOUNDS_PARALLEL, band)
+        })
     };
     // any-climb: pin — coplanar_sectors_overlap_past_a_bound_read_in_band
     let climbed = climb(Answering::Any, 0..readings.len() + 2, |k| {
@@ -3884,7 +3970,6 @@ fn cut_ray<T: Decide>(
     a_side: bool,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    use geom_core::{SizedPass, k_stats};
     let (d, reach, which) = match codes {
         (SideCode::On, SideCode::On) => {
             // The start bound's side of `other`'s plane, which a ray would
@@ -8694,6 +8779,9 @@ mod spline_charge_dual_rows {
     }
 }
 
+#[cfg(test)]
+#[path = "one_edge_rows.rs"]
+mod one_edge_rows;
 #[cfg(test)]
 #[path = "one_run_rows.rs"]
 mod one_run_rows;

@@ -103,7 +103,7 @@ fn no_place_parts_by_more_than_the_bound() {
 fn only_an_oval_that_is_one_all_round_is_one_curve() {
     let (z, b) = (band().zero(), band());
     let own = oval::<f64>(RING, 0.5, 0.0, false);
-    let read = |other: &Curve3<f64>| one_curve(&own, other, b);
+    let read = |other: &Curve3<f64>| one_curve(&own, other, b).sense;
     assert_eq!(read(&oval(RING, 0.5, 0.0, false)), Some(Sense::Same));
     assert_eq!(read(&oval(RING, 0.5, 0.0, true)), Some(Sense::Opposite));
     assert_eq!(read(&oval(RING, 0.5, 0.5 * z, true)), Some(Sense::Opposite));

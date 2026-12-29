@@ -27,8 +27,8 @@
 //! walk reads the pair.
 
 use geom::{Curve3, StoresFoot};
-use geom_core::k_stats::decide;
-use geom_core::{Band, Decide, Margin, Sign};
+use geom_core::k_stats::{Wanting, one_sided};
+use geom_core::{Band, Decide, Margin, SizedPass};
 
 use super::pose::{self, Sense};
 use super::walk::PairWalkRead;
@@ -59,42 +59,64 @@ pub(super) fn part<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, sense: Sense) -> Opt
         Sense::Same => g.axis(),
         Sense::Opposite => -g.axis(),
     };
-    let least = |major: T, minor: T, d: T| ((major - minor).powi(2) - d.powi(2)).sqrt();
-    let most = ((major + minor).powi(2) - d.powi(2)).sqrt();
+    let (least, most) = geom::spiric_f_range(major, minor, *d);
+    let (least_b, _) = geom::spiric_f_range(major_b, minor_b, *e);
     let middles = (f.origin() + f.u_ref() * *d) - (g.origin() + g.u_ref() * *e);
     let across = f.axis().cross(f.u_ref()) - g.axis().cross(g.u_ref());
     let radii = (major - major_b).abs() + (minor - minor_b).abs();
     let (off, off_b) = (d.abs(), e.abs());
     let square = radii * (major + minor + major_b + minor_b) + (off + off_b) * (off - off_b).abs();
-    let along = square / (least(major, minor, *d) + least(major_b, minor_b, *e));
+    let along = square / (least + least_b);
     let up = f.axis() * minor - axis_b * minor_b;
     Some(middles.norm() + across.norm() * most + along + up.norm())
 }
 
-/// **Whether two spirics are one curve, and which way each runs**: the way in
-/// which they part by the band's zero at most (`PairWalkRead::OneSpiric`).
-/// `None` where neither is shown to be, which claims nothing.
-pub(super) fn one_curve<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, band: Band) -> Option<Sense> {
-    [Sense::Same, Sense::Opposite].into_iter().find(|&sense| {
-        part(a, b, sense).is_some_and(|part| {
-            let read = decide(PairWalkRead::OneSpiric, Margin::of(part), band);
-            matches!(read, Ok(Sign::Zero))
-        })
-    })
+/// Why a pair not shown to be one curve leaves nothing where the walk answers
+/// ([`one_sided`]).
+const WALKED: &str = "the walk reads the same spans by the same rule (C5) and finds what the two \
+                      ovals share or refuses for want of it; drawn beside it by \
+                      `a_pair_not_shown_to_be_one_is_the_walks`";
+
+/// **How two spirics were read for one curve** ([`one_curve`]).
+pub(super) struct OneCurve {
+    /// The way in which they are shown to be one, the second run so.
+    pub(super) sense: Option<Sense>,
+    /// What was left undecided on the way, off the record: a refusal of the
+    /// walk's rests on it.
+    pub(super) wanting: Wanting,
 }
 
-/// **The meetings of two spans of one spiric** (module docs): the ends of
-/// each on the other, then the run. `None`, and the walk reads the pair, where
-/// the two are not shown to be one.
+/// **Whether two spirics are one curve, and which way the second runs**: the
+/// way in which they part by the band's zero at most
+/// (`PairWalkRead::OneSpiric`). Not shown claims nothing, and is the walk's to
+/// read.
+pub(super) fn one_curve<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, band: Band) -> OneCurve {
+    let mut wanting = Wanting::default();
+    let sense = [Sense::Same, Sense::Opposite].into_iter().find(|&sense| {
+        part(a, b, sense).is_some_and(|part| {
+            let read = one_sided(PairWalkRead::OneSpiric, Margin::of(part), band, WALKED);
+            wanting.note(&read);
+            read.prunes(SizedPass::Zero).is_some()
+        })
+    });
+    OneCurve { sense, wanting }
+}
+
+/// **The meetings of two spans of one spiric** (module docs), the second run as
+/// `sense` says: the ends of each on the other, then the run.
+///
+/// # Errors
+///
+/// As [`super::meet`].
 pub(super) fn meet<T: StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
+    sense: Sense,
     band: Band,
-) -> Option<Result<Meetings<T>, MeetRefusal<T>>> {
-    let sense = one_curve(a.carrier(), b.carrier(), band)?;
+) -> Result<Meetings<T>, MeetRefusal<T>> {
     let mut found = Found::default();
     for end in &pose::end_candidates(a, b, &[], band) {
         found.read_end(a, b, end, band);
     }
-    Some(super::of_one_curve(found, (a, b), sense, None, band))
+    super::of_one_curve(found, (a, b), sense, None, band)
 }

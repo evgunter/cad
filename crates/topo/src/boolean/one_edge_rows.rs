@@ -1,0 +1,209 @@
+//! **Two bounds of a corner that are one edge** ([`super::where_one_edge`]):
+//! what the corner's readers answer of two copies, over a box and at a point of
+//! it, and what the question leaves on the record where it has no answer.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use super::{
+    BoolSector, BoundCarriers, BoundCurve, BoundsOverlap, ReadBy, bounds_overlap, runs_into,
+    within_curve, within_curve_signs,
+};
+use crate::boolean::Operand;
+use crate::boolean::overlap::ladder_question_rows::sector;
+use crate::entity::FaceKey;
+use geom_brep::curve_pair::SpanEnd;
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3, Real, Sign, Tol, Vec3};
+
+fn v(x: f64, y: f64, z: f64) -> Vec3<Interval> {
+    Vec3::new(x, y, z).map(Interval::from_f64)
+}
+
+type Boxed = (f64, f64);
+
+/// The cubic of `control`, a box in each place.
+fn cubic(control: [Point3<Interval>; 4]) -> geom::Curve3<Interval> {
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+    let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+    let knots = geom_core::spline::Knots::from(knots).fixture_at(Interval::from_f64);
+    let weights = vec![Interval::from_f64(1.0); 4];
+    let net = geom::NurbsCurve3::new(knots, control.to_vec(), weights).unwrap();
+    geom::Curve3::Nurbs(std::sync::Arc::new(net))
+}
+
+/// The corner's edge, out of the origin along `x`, its far end lifted off
+/// `z = 0` by a length in `lift`.
+fn spline(lift: Boxed) -> geom::Curve3<Interval> {
+    let f = Interval::from_f64;
+    let lift = Interval::from_bounds(lift.0, lift.1);
+    cubic(
+        [[0.0, 0.0], [0.4, 0.0], [0.8, 0.3], [1.0, 0.7]]
+            .map(|[x, y]| Point3::new(f(x), f(y), lift * f(x))),
+    )
+}
+
+fn over(
+    carrier: geom::Curve3<Interval>,
+    params: Boxed,
+) -> BoundCurve<Interval, super::PartnerFace> {
+    BoundCurve {
+        carrier,
+        params: (Interval::from_f64(params.0), Interval::from_f64(params.1)),
+        from: SpanEnd::Start,
+        recorded: Vec::new(),
+        rims: Vec::new(),
+    }
+}
+
+fn bound(lift: f64) -> BoundCurve<Interval, super::PartnerFace> {
+    over(spline((lift, lift)), (0.0, 1.0))
+}
+
+/// A corner of `z = 0` with one spline bound out along `x`, its start or its
+/// end, and a straight one across it.
+fn corner(lift: f64, above: bool) -> BoolSector<Interval> {
+    let own = Some(bound(lift));
+    let (start, end) = if above { (own, None) } else { (None, own) };
+    let carried = Some(std::sync::Arc::new(BoundCarriers {
+        clear: [false; 2],
+        start,
+        end,
+        face: None,
+        at: Point3::new(0.0, 0.0, 0.0).map(Interval::from_f64),
+        arm: None,
+        who: (Operand::B, FaceKey::default()),
+    }));
+    let (along, up, down) = (v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, -1.0, 0.0));
+    let (s, e) = if above { (along, up) } else { (down, along) };
+    BoolSector {
+        carried,
+        ..sector(s, e, v(0.0, 0.0, 1.0))
+    }
+}
+
+/// `work`'s answer and how many readings it left undecided on the record.
+fn left<R>(work: impl FnOnce() -> R) -> (R, usize) {
+    let log = geom_core::k_stats::Bracket::open();
+    let got = work();
+    (got, log.finish().escalations.len())
+}
+
+/// **A question that goes unanswered leaves nothing on the record where the
+/// directions answer.** Two copies whose far ends part by three zeros: a leaf
+/// that reads them would be told of a terminal sliver, though both corner
+/// readers answer, as they do with no question asked. Red where the question's
+/// own readings stay.
+#[test]
+fn an_undecided_one_edge_leaves_nothing_beside_an_answer() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let (face, own) = (corner(0.0, true), bound(3.0 * band.zero()));
+    let edge = (face.start, face.start_reach, Some(&own));
+    let (held, open) = left(|| within_curve(&face, edge, band));
+    let (runs, open_runs) = left(|| runs_into(&face, edge, band));
+    assert!(held.unwrap() && !runs.unwrap());
+    assert_eq!([open, open_runs], [0, 0], "readings left undecided");
+}
+
+/// **One region bounded by two copies of an edge is one region, and an edge
+/// runs into no face along its own copy**, where a copy's direction leans into
+/// the band's gap. Red where `bounds_overlap`'s pairing, or `runs_into`, reads
+/// the directions without the question.
+#[test]
+fn two_copies_pair_and_do_not_run_in_though_a_direction_leans_in_band() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let face = corner(0.0, true);
+    let mut leaning = corner(0.0, true);
+    leaning.start = v(1.0, 3.0 * band.zero(), 0.0);
+    for (a, b) in [(&face, &leaning), (&leaning, &face)] {
+        assert_eq!(bounds_overlap(a, b, band).unwrap(), BoundsOverlap::Overlap);
+    }
+    let own = bound(0.0);
+    let edge = (leaning.start, leaning.start_reach, Some(&own));
+    assert!(!runs_into(&face, edge, band).unwrap());
+}
+
+/// **Over a box some of whose members show one edge, the question goes on the
+/// record where the box is answered otherwise, and nowhere else.** The copy's
+/// far end is lifted by a box. With its direction turned well into the face a
+/// member that shows one edge has no side, and the box has one: told, the box is
+/// split. Untold are a box with no such member, clear of the zero or in the gap
+/// throughout, and one whose directions tie, which answers as they do. Red where
+/// the question leaves nothing, or leaves it whatever the members show.
+#[test]
+fn a_box_is_told_of_members_that_show_one_edge_where_it_answers_otherwise() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let z = band.zero();
+    let face = corner(0.0, true);
+    for (what, lift, lean, told) in [
+        ("some members one edge", (0.0, 20.0), 1e-3, 1),
+        ("and answered alike", (0.0, 20.0), 0.0, 0),
+        ("none, in the gap", (3.0, 4.0), 1e-3, 0),
+        ("none, past the zero", (3.0, 20.0), 1e-3, 0),
+        ("none, apart", (20.0, 30.0), 1e-3, 0),
+        ("all", (0.0, 0.5), 1e-3, 0),
+    ] {
+        let own = over(spline((lift.0 * z, lift.1 * z)), (0.0, 1.0));
+        let edge = (v(1.0, lean, 0.0), face.start_reach, Some(&own));
+        let (read, open) = left(|| within_curve_signs(&face, edge, band));
+        let [(side, by), _] = read.unwrap().unwrap();
+        let shown = what == "all";
+        assert_eq!(by == ReadBy::OneEdge, shown, "{what}");
+        let want = if shown || lean == 0.0 {
+            Sign::Zero
+        } else {
+            Sign::Positive
+        };
+        assert_eq!((side, open), (want, told), "{what}");
+    }
+}
+
+/// **Two copies of a loop that leave its vertex opposite ways are no one edge
+/// there**, though they are one curve and end together: one leaves along the
+/// corner's start and the other along its end. Red where which way the run goes
+/// is not asked.
+#[test]
+fn a_loop_run_the_other_way_has_its_own_side() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let f = Interval::from_f64;
+    let round = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.0, 0.0]];
+    let round = || cubic(round.map(|[x, y]| Point3::new(f(x), f(y), f(0.0))));
+    let mut face = corner(0.0, true);
+    face.carried = Some(std::sync::Arc::new(BoundCarriers {
+        clear: [false; 2],
+        start: Some(over(round(), (0.0, 1.0))),
+        end: None,
+        face: None,
+        at: Point3::new(0.0, 0.0, 0.0).map(f),
+        arm: None,
+        who: (Operand::B, FaceKey::default()),
+    }));
+    let read = |own: BoundCurve<_, _>, dir| {
+        let edge = (dir, face.start_reach, Some(&own));
+        within_curve_signs(&face, edge, band).unwrap().unwrap()[0]
+    };
+    let same = read(over(round(), (0.0, 1.0)), v(1.0, 0.0, 0.0));
+    assert_eq!(same, (Sign::Zero, ReadBy::OneEdge));
+    let back = read(over(round().reversed(), (-1.0, 0.0)), v(0.0, 1.0, 0.0));
+    assert_eq!(back.0, Sign::Positive, "{back:?}");
+}
+
+/// **Two edges with their far ends apart are told so, and their meeting is not
+/// read**: a second spline touches the corner's at the vertex, and its middle is
+/// boxed, so that how the two meet beside it is open over the box. The far ends
+/// say that they are two edges, and nothing is left. Red where the far ends are
+/// not asked.
+#[test]
+fn two_edges_that_end_apart_leave_no_meeting_open() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let f = Interval::from_f64;
+    let face = corner(0.0, true);
+    let wide = Interval::from_bounds(-1e-2, 1e-2);
+    let other = [[0.0, 0.0], [0.4, 0.0], [0.8, -0.3], [1.0, -0.7]];
+    let mut other = other.map(|[x, y]| Point3::new(f(x), f(y), f(0.0)));
+    other[2].y = wide;
+    let own = over(cubic(other), (0.0, 1.0));
+    let edge = (v(1.0, 1e-3, 0.0), face.start_reach, Some(&own));
+    let (read, open) = left(|| within_curve_signs(&face, edge, band));
+    assert_eq!(read.unwrap().unwrap()[0].0, Sign::Positive);
+    assert_eq!(open, 0, "readings left undecided");
+}
