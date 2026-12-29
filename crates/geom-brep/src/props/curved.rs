@@ -3554,6 +3554,7 @@ pub fn require_cone_cap<T: Decide>(
 /// The quarters of each knot span of `e`'s carrier within its own span, end
 /// to end over it; the whole of it for one that is no clamped spline.
 fn span_quarters<T: Decide>(e: &LoopEdge<T>) -> Vec<(T, T)> {
+    // work-bound: unspendable — every span is read, and how close its hulls stand turns on how many
     const QUARTERS: u32 = 4;
     // A loop's breaks are its base turn's, which its span may pass.
     let (Curve3::Nurbs(_), Some(breaks)) = (&e.carrier, e.carrier.knot_breaks()) else {

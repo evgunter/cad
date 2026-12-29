@@ -418,14 +418,13 @@ impl<T: Decide> RulingCircle<T> {
     /// They cross where the square of the sine they cross at, over the
     /// edge's extent, is decided off zero: an edge within ε of both is then
     /// within the root of ε over its extent of the shared ruling, as an
-    /// angle. Where that is not decided the nearest is given, which holds
-    /// whether they cross or not.
+    /// angle.
     ///
     /// # Errors
     ///
-    /// [`ApexUnread::NoRuling`] where the slope does not choose: it is not
-    /// decided nearer one shared ruling than the other, or its part across
-    /// the axis is not decided off zero.
+    /// [`ApexUnread::NoRuling`] where whether they cross is in band, or the
+    /// slope does not choose: it is not decided nearer one shared ruling than
+    /// the other, or its part across the axis is not decided off zero.
     pub(crate) fn left_by(
         &self,
         other: Option<Self>,
@@ -436,39 +435,38 @@ impl<T: Decide> RulingCircle<T> {
         use crate::validate::decide;
         use geom_core::{Margin, Sign};
         let (slope, a) = (slope.get(), self.about.get());
-        let unread = |diag| Err(ApexUnread::NoRuling { diag });
+        let sign = |read: ApexSlopeRead, margin: Margin<T>| {
+            decide(read, margin, band).map_err(|why| ApexUnread::NoRuling {
+                diag: Some(why.erased()),
+            })
+        };
+        let unread = Err(ApexUnread::NoRuling { diag: None });
         if let Some(other) = other {
             let b = other.about.get();
-            let k = a.cross(b);
-            let turn = k.norm();
-            // The point of the plane through both axes that both circles'
-            // planes hold, by its parts along `a` and square to it, and how
-            // far the shared rulings stand from it on either side. `turn`
-            // divides last: no reading of these is acted on where it is not
-            // decided off zero.
-            let along = (other.cos - a.dot(b) * self.cos) / turn;
-            let off = (self.sin * self.sin - along * along).max(T::zero()).sqrt();
-            let crossing = off * turn;
-            let crosses = Margin::levered(crossing * crossing, extent);
-            if let Ok(Sign::Positive) = decide(ApexSlopeRead::Crosses, crosses, band) {
-                let k = k / turn;
-                let nearer = Margin::levered(slope.dot(k), extent);
-                let off = match decide(ApexSlopeRead::Nearer, nearer, band) {
-                    Ok(Sign::Positive) => off,
-                    Ok(Sign::Negative) => -off,
-                    Ok(Sign::Zero) => return unread(None),
-                    Err(why) => return unread(Some(why.erased())),
+            let (k, turn) = a.cross(b).direction_and_length();
+            // The planes of both circles meet in a line along `k`, which stands
+            // `across / turn` off `a`'s own foot in the plane of the two axes,
+            // and meets the sphere at the root of `sin² − (across / turn)²` on
+            // either side of it. `turn` divides only what is decided to cross.
+            let across = other.cos - a.dot(b) * self.cos;
+            let crossing = (self.sin * turn).powi(2) - across.powi(2);
+            let crosses = Margin::levered(crossing, extent);
+            if sign(ApexSlopeRead::Crosses, crosses)? == Sign::Positive {
+                let off = crossing.sqrt() / turn;
+                let off = match sign(ApexSlopeRead::Nearer, Margin::levered(slope.dot(k), extent))?
+                {
+                    Sign::Positive => off,
+                    Sign::Negative => -off,
+                    Sign::Zero => return unread,
                 };
-                let ruling = a * self.cos + k.cross(a) * along + k * off;
+                let ruling = a * self.cos + k.cross(a) * (across / turn) + k * off;
                 return Ok(UnitVec3::along(ruling));
             }
         }
         let across = slope - a * slope.dot(a);
         let round = Margin::levered(across.norm(), extent);
-        match decide(ApexSlopeRead::AcrossAxis, round, band) {
-            Ok(Sign::Positive) => {}
-            Ok(Sign::Zero | Sign::Negative) => return unread(None),
-            Err(why) => return unread(Some(why.erased())),
+        if sign(ApexSlopeRead::AcrossAxis, round)? != Sign::Positive {
+            return unread;
         }
         let ruling = a * self.cos + across.normalize() * self.sin;
         Ok(UnitVec3::along(ruling))
@@ -476,6 +474,19 @@ impl<T: Decide> RulingCircle<T> {
 }
 
 /// **What of a cone's apex is not read**, the vertex decided to be the apex.
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names
+/// this rung; the disposition table cites this paragraph as its home).
+/// A Rust caller can already name and match it — `pncad` re-exports
+/// `topo` whole — and each refusal's sentence says which it is and states
+/// its own recourse: move the parts, or the plane, clear of the cone's tip.
+/// No arm asks another act of a caller.
+///
+/// **The falsifier is a caller that acts on the arm by itself**: a driver
+/// that tightens its tolerance on `HalfInBand` and redraws an edge on
+/// `NoRuling`. Then carry it and delete this paragraph and the disposition
+/// row with it.
 #[derive(Clone, Copy, Debug)]
 pub enum ApexUnread {
     /// Which half of the double cone the face lies on is undecided: a corner
@@ -490,7 +501,8 @@ pub enum ApexUnread {
     BothHalves,
     /// Which ruling a curved edge leaves the apex along is undecided
     /// ([`RulingCircle::left_by`]): it leaves along the axis, or midway
-    /// between the two rulings its faces share, or in band of either.
+    /// between the two rulings its faces share, or in band of either, or
+    /// whether its faces cross or touch there is in band.
     NoRuling {
         /// The escalation, where it is in band.
         diag: Option<geom_core::Indeterminate>,
@@ -1871,7 +1883,9 @@ mod apex_half_rows {
                 .find(|(_, got)| (*got - r).norm() < 1e-9);
             let Some((slope, got)) = slope else { continue };
             for (a, b) in [(step, 0.0), (-step, 0.0), (0.0, step), (0.0, -step)] {
-                let near = left(moved(cone, a), Some(moved(plane, b)), slope).unwrap();
+                // A step may leave the crossing in band, which refuses.
+                let near = left(moved(cone, a), Some(moved(plane, b)), slope);
+                let Ok(near) = near else { continue };
                 let off = (near - got).norm();
                 assert!(off <= most, "{off_tangent}: {off} past {most}");
                 taken += 1;

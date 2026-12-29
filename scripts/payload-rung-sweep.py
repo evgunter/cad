@@ -255,6 +255,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # with the walk at a cone's apex.
     "ApexSectionReading": ("argued", "non-carriage with its falsifier, beside the declaration "
                            "in crates/topo/src/chord_join.rs"),
+    # `BooleanError::ConeApexUnread`'s reason (and the split's
+    # `SplitReduceError::ConeApexUnread`): what of a cone's apex is not read.
+    "ApexUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
+                   "in crates/topo/src/sector_face.rs"),
     # `BooleanError::EdgeInFace`'s gap: why an edge lying in a face is not
     # parted.
     "EdgeInFaceGap": ("argued", "non-carriage with its falsifier, beside the declaration "
