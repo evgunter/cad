@@ -4671,6 +4671,10 @@ pub(crate) enum Leaving {
 /// # Errors
 ///
 /// The first decision left open, or a bound on the work.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a turn that shows with an end's zero divided out is read again off the charts' own normals, whose reading is recorded in its place; any other answer is spliced whole"
+)]
 pub(crate) fn sides_along<T: Decide>(
     faces: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
     carrier: &Curve3<T>,
