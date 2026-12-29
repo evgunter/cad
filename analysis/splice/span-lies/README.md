@@ -84,3 +84,13 @@ its rim, from beside its rim, over its rim, along a short chord, and 30 bands
 long. No box parts its members without a reading on the record, and none stops as
 a sliver where a member answers with a clean record. It is appended to
 `crates/topo/src/census.rs` as a `#[cfg(test)]` module.
+
+## Every result
+
+`results.tsv.xz` holds a line for each result of the batteries above, 300,000 in all:
+the pose and its operation, what main `d0bc007e210` answers, and what the branch does,
+`=` where the two are alike. The branch is `d7362df95e`, and for the ridges
+`b2f45fb858`. A refusal is given by its kind and the decision that it was on.
+`ball` and `torus` are a block's random edge near a sphere and a torus, each pose in a
+process of its own with 25 s, which `ball.rs` draws. A pose of the ridges whose operands
+do not build has no line.
