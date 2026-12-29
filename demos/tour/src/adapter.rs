@@ -103,6 +103,7 @@ fn loft(
             at(round, COLLAR + HEIGHT),
             at(round, COLLAR + HEIGHT + COLLAR),
         ],
+        points: Default::default(),
         matching: LoftMatch::Wrap,
         v_degree: Formula::count(1),
     })

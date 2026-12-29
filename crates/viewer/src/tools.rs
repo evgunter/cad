@@ -344,7 +344,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         SessionOp::AddAssertion { .. } | SessionOp::AssertSolids { .. } => {
             Some(ToolKind::Assertion)
         }
-        SessionOp::AddLoft { .. } | SessionOp::SetLoftMatch { .. } => Some(ToolKind::Loft),
+        SessionOp::AddLoft { .. } | SessionOp::SetLoft { .. } => Some(ToolKind::Loft),
         SessionOp::AddSweep { .. } => Some(ToolKind::Sweep),
         SessionOp::AddShell { .. } => Some(ToolKind::Shell),
         SessionOp::AddDraft { .. } => Some(ToolKind::Draft),

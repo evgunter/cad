@@ -58,6 +58,7 @@ fn loft_at(halves: &[f64], degree: i64) -> (ProfileDoc, Vec<RecipeNodeId>, Recip
             then: (1..profiles.len())
                 .map(|k| up(profiles[k], k as f64))
                 .collect(),
+            points: Default::default(),
             matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(degree),
         },
@@ -89,6 +90,7 @@ fn set(
             then: (1..sections.len())
                 .map(|k| kept(sections[k].0, sections[k].1, id(k)))
                 .collect(),
+            points: Default::default(),
             matching: editor_core::LoftMatch::InOrder,
             fresh: Vec::new(),
         },
@@ -231,6 +233,7 @@ fn one_profile_at_several_stations_names_its_walls_apart() {
             first: square.into(),
             first_id: None,
             then: vec![up(square, 1.0), up(square, 2.0)],
+            points: Default::default(),
             matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
@@ -433,6 +436,7 @@ fn the_edit_door_refuses_a_foreign_and_a_doubled_id() {
             first: p[1].into(),
             first_id: None,
             then: vec![up(p[0], 1.0)],
+            points: Default::default(),
             matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
@@ -446,6 +450,7 @@ fn the_edit_door_refuses_a_foreign_and_a_doubled_id() {
                 first: p[0].into(),
                 first_id: Some(first),
                 then: vec![kept(p[1], 1.0, Some(then))],
+                points: Default::default(),
                 matching: editor_core::LoftMatch::InOrder,
                 fresh: Vec::new(),
             },
@@ -479,6 +484,7 @@ fn the_edit_door_refuses_a_foreign_and_a_doubled_id() {
             first: p[0].into(),
             first_id: None,
             then: vec![kept(p[1], 1.0, Some(ours[1]))],
+            points: Default::default(),
             matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
@@ -514,6 +520,7 @@ fn the_load_door_refuses_a_doubled_shared_unminted_or_missing_section_id() {
             first: p[1].into(),
             first_id: None,
             then: vec![up(p[0], 1.0)],
+            points: Default::default(),
             matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
@@ -707,6 +714,7 @@ fn half_disc_loft() -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
             first: profiles[0].into(),
             first_id: None,
             then: vec![up(profiles[1], 1.0)],
+            points: Default::default(),
             matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },

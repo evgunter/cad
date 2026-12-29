@@ -134,6 +134,7 @@ pub(super) enum RoleSeg {
     LoftSeam(Vec<(SectionId, ProfileVertexRef)>),
     LoftSectionEdge(SectionId, ProfileEdgeRef),
     LoftSectionVertex(SectionId, ProfileVertexRef),
+    LoftPoint(CapEnd),
     SubArc(u32),
     SubArcJoint(u32),
     Between(PartEnd, PartEnd),

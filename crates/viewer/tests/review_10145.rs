@@ -221,6 +221,7 @@ fn one_body_of_each_kind_is_greyed_as_it_fails() {
                     by: len(0.01),
                 }],
             }],
+            points: Default::default(),
             matching: pncad::document::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },

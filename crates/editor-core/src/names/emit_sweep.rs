@@ -103,6 +103,8 @@ fn run_at(pieces: &ProfilePieces, l: usize, run: &[usize]) -> PieceRun {
 struct Sections<'a, T: Real> {
     pieces: &'a [ProfilePieces],
     ids: &'a [SectionId],
+    /// Whether the loft starts at a point, and whether it ends at one.
+    points: [bool; 2],
     struts: &'a sweep::Struts<T>,
     /// The ids of the struts the match lists, in its order.
     listed: &'a [StrutId],
@@ -134,13 +136,59 @@ impl<T: Real> Sections<'_, T> {
         }
     }
 
-    /// The sections slab `s` of `slabs` spans: every section where it is
-    /// the only slab, its two otherwise.
-    fn spanned(&self, s: usize, slabs: usize) -> core::ops::Range<usize> {
+    /// How many things the walls pass through: the sections, and the points
+    /// before and after them. Slabs lie between two of these, where a name's
+    /// sections are counted alone.
+    fn stops(&self) -> usize {
+        self.pieces.len() + self.points.into_iter().filter(|&at| at).count()
+    }
+
+    /// Which section stop `stop` is, `None` for a point.
+    fn section(&self, stop: usize) -> Option<usize> {
+        stop.checked_sub(usize::from(self.points[0]))
+            .filter(|&section| section < self.pieces.len())
+    }
+
+    /// The stops slab `s` of `slabs` spans: every one where it is the only
+    /// slab, its two otherwise.
+    fn stops_of(&self, s: usize, slabs: usize) -> core::ops::Range<usize> {
         if slabs == 1 {
-            0..self.pieces.len()
+            0..self.stops()
         } else {
             s..s + 2
+        }
+    }
+
+    /// The sections slab `s` of `slabs` spans.
+    fn spanned(&self, s: usize, slabs: usize) -> core::ops::Range<usize> {
+        let mut on = self
+            .stops_of(s, slabs)
+            .filter_map(|stop| self.section(stop));
+        let first = on.next().unwrap_or(0);
+        first..on.last().unwrap_or(first) + 1
+    }
+
+    /// `path`, a wall's or a seam's across slab `s` of `slabs`, with the
+    /// points that the slab goes on to after its sections.
+    fn to_points(&self, mut path: Vec<RoleSeg>, s: usize, slabs: usize) -> Vec<RoleSeg> {
+        let on = self.stops_of(s, slabs);
+        let points = [
+            (CapEnd::Start, self.points[0] && on.start == 0),
+            (CapEnd::End, self.points[1] && on.end == self.stops()),
+        ];
+        let reached = points.into_iter().filter(|&(_, reaches)| reaches);
+        path.splice(1..1, reached.map(|(end, _)| RoleSeg::LoftPoint(end)));
+        path
+    }
+
+    /// What lies at slab boundary `b` of `slabs`.
+    fn on(&self, b: usize, slabs: usize) -> On {
+        let stop = if slabs == 1 { b * (self.stops() - 1) } else { b };
+        match self.section(stop) {
+            None => On::Point,
+            Some(_) if b == 0 => On::Cap(CapEnd::Start),
+            Some(_) if b == slabs => On::Cap(CapEnd::End),
+            Some(section) => On::Interior(section),
         }
     }
 
@@ -270,7 +318,7 @@ impl<T: Real> Sections<'_, T> {
     fn wall(&self, l: usize, k: usize, s: usize, slabs: usize) -> Vec<RoleSeg> {
         let on = self.spanned(s, slabs);
         let rims = self.wall_rims(l, k, on.clone());
-        self.part(rims, (l, k), on)
+        self.to_points(self.part(rims, (l, k), on), s, slabs)
     }
 
     /// The wall–wall edge at strut `k` of loop `l` across slab `s` of
@@ -279,11 +327,13 @@ impl<T: Real> Sections<'_, T> {
     #[track_caller]
     fn strut(&self, l: usize, k: usize, s: usize, slabs: usize) -> Vec<RoleSeg> {
         let on = self.spanned(s, slabs);
-        if let Some(vertices) = self.vertices(l, k, on.clone()) {
-            return vec![RoleSeg::LoftSeam(vertices)];
-        }
-        let rims = self.wall_rims(l, k, on.clone());
-        self.at_strut(rims, (l, k), on)
+        let path = if let Some(vertices) = self.vertices(l, k, on.clone()) {
+            vec![RoleSeg::LoftSeam(vertices)]
+        } else {
+            let rims = self.wall_rims(l, k, on.clone());
+            self.at_strut(rims, (l, k), on)
+        };
+        self.to_points(path, s, slabs)
     }
 
     /// The edge of interior section `i`'s ring past strut `k` of loop
@@ -723,22 +773,19 @@ pub(crate) fn name_loft<T: topo::AtRestPolicy + Decide>(
     ids: &[SectionId],
     listed: &[StrutId],
 ) -> Result<Arc<NameTable>, NamingError> {
-    let cap = |cell: sweep::LoftEndCell| {
-        cell.cap()
-            .unwrap_or_else(|| unreachable!("a document's loft ends at its outlines"))
-    };
     name_loft_topology(
         node,
         &Sections {
             pieces: sections,
             ids,
+            points: [built.bottom, built.top].map(|cell| cell.point().is_some()),
             struts: &built.struts,
             listed,
         },
         &built.body,
         LoftKeys {
-            end_cap: cap(built.top),
-            start_cap: cap(built.bottom),
+            end: built.top,
+            start: built.bottom,
             side_faces: &built.side_faces,
             lateral_edges: &built.seam_edges,
             joint_edges: &built.joint_edges,
@@ -749,8 +796,8 @@ pub(crate) fn name_loft<T: topo::AtRestPolicy + Decide>(
 
 /// The keys a loft's zip reads ([`sweep::Lofted`]'s).
 struct LoftKeys<'a> {
-    end_cap: FaceKey,
-    start_cap: FaceKey,
+    end: sweep::LoftEndCell,
+    start: sweep::LoftEndCell,
     /// `[loop][segment][sub-arc][slab]`.
     side_faces: &'a [Vec<Vec<Vec<Option<FaceKey>>>>],
     /// `[loop][vertex][slab]`.
@@ -855,8 +902,8 @@ fn name_loft_topology<T: Decide>(
     keys: LoftKeys<'_>,
 ) -> Result<Arc<NameTable>, NamingError> {
     let LoftKeys {
-        end_cap,
-        start_cap,
+        end,
+        start,
         side_faces,
         lateral_edges,
         joint_edges,
@@ -868,11 +915,18 @@ fn name_loft_topology<T: Decide>(
         name1(EntityKind::Body, node, RoleSeg::OutputBody),
         ent(0, EntityKey::Body),
     )?;
-    for (end, face) in [(CapEnd::End, end_cap), (CapEnd::Start, start_cap)] {
-        t.insert(
-            name1(EntityKind::Face, node, RoleSeg::Cap(end)),
-            ent(0, EntityKey::Face(face)),
-        )?;
+    for (end, cell) in [(CapEnd::End, end), (CapEnd::Start, start)] {
+        let (name, key) = match cell {
+            sweep::LoftEndCell::Cap(face) => (
+                name1(EntityKind::Face, node, RoleSeg::Cap(end)),
+                EntityKey::Face(face),
+            ),
+            sweep::LoftEndCell::Point(vertex) => (
+                name1(EntityKind::Vertex, node, RoleSeg::LoftPoint(end)),
+                EntityKey::Vertex(vertex),
+            ),
+        };
+        t.insert(name, ent(0, key))?;
     }
     // The rim of loop `l`, segment `k`'s sub-arc `q` on the section below
     // slab `b`, or the end cap's past the last. A segment held flat
@@ -909,11 +963,14 @@ fn name_loft_topology<T: Decide>(
                         ent(0, EntityKey::Face(wall)),
                     )?;
                 }
-                if let Some(rim) = swept.rim(CapEnd::Start, l, k) {
+                if start.cap().is_some()
+                    && let Some(rim) = swept.rim(CapEnd::Start, l, k)
+                {
                     let name = named(EntityKind::Edge, node, cut(rim, part.clone(), pieces));
                     runs.name(&mut t, name, rim_at(l, k, q, 0))?;
                 }
-                if walls.iter().any(Option::is_some)
+                if end.cap().is_some()
+                    && walls.iter().any(Option::is_some)
                     && let Some(rim) = swept.rim(CapEnd::End, l, k)
                 {
                     let name = named(EntityKind::Edge, node, cut(rim, part.clone(), pieces));
@@ -926,7 +983,10 @@ fn name_loft_topology<T: Decide>(
                 for &s in held.iter().rev().skip(1) {
                     // Both walls come to one corner of that section, and
                     // meet there alone.
-                    let Some(edge) = swept.section_edge(s + 1, l, k) else {
+                    let ring = swept
+                        .section(s + 1)
+                        .and_then(|section| swept.section_edge(section, l, k));
+                    let Some(edge) = ring else {
                         continue;
                     };
                     let name = named(EntityKind::Edge, node, cut(edge, part.clone(), pieces));
@@ -947,13 +1007,18 @@ fn name_loft_topology<T: Decide>(
                 let name = named(EntityKind::Edge, node, swept.strut(l, j, s, slabs.len()));
                 runs.name(&mut t, name, strut)?;
             }
-            let from = swept.struts.round(l, 0).leaving(j);
-            let rim = rim_at(l, from, 0, 0).first();
-            for (vtx, at) in walk_corner(body, &runs_along(&lateral_edges[l], slabs), rim) {
-                let role = match at {
-                    Section::Start => swept.cap_vertex(CapEnd::Start, l, j),
-                    Section::Interior(s) => swept.section_vertex(s, l, j),
-                    Section::End => swept.cap_vertex(CapEnd::End, l, j),
+            let from = match start.point() {
+                Some(point) => WalkFrom::Point(point),
+                None => WalkFrom::Rim({
+                    let from = swept.struts.round(l, 0).leaving(j);
+                    rim_at(l, from, 0, 0).first()
+                }),
+            };
+            for (vtx, at) in walk_corner(body, &runs_along(&lateral_edges[l], slabs), from) {
+                let role = match swept.on(at, slabs.len()) {
+                    On::Point => None,
+                    On::Cap(end) => swept.cap_vertex(end, l, j),
+                    On::Interior(s) => swept.section_vertex(s, l, j),
                 };
                 let Some(role) = role else { continue };
                 t.insert(
@@ -979,14 +1044,19 @@ fn name_loft_topology<T: Decide>(
                     let path = cut(swept.wall(l, k, s, slabs.len()), part.clone(), 2);
                     runs.name(&mut t, named(EntityKind::Edge, node, path), strut)?;
                 }
-                let from = swept.struts.round(l, 0).leaving(k);
-                let first = if from == k { i + 1 } else { 0 };
-                let rim = rim_at(l, from, first, 0).first();
-                for (vtx, at) in walk_corner(body, &runs_along(&lateral_edges[l], slabs), rim) {
-                    let head = match at {
-                        Section::Start => swept.rim(CapEnd::Start, l, k),
-                        Section::Interior(s) => swept.section_edge(s, l, k),
-                        Section::End => swept.rim(CapEnd::End, l, k),
+                let from = match start.point() {
+                    Some(point) => WalkFrom::Point(point),
+                    None => WalkFrom::Rim({
+                        let from = swept.struts.round(l, 0).leaving(k);
+                        let first = if from == k { i + 1 } else { 0 };
+                        rim_at(l, from, first, 0).first()
+                    }),
+                };
+                for (vtx, at) in walk_corner(body, &runs_along(&lateral_edges[l], slabs), from) {
+                    let head = match swept.on(at, slabs.len()) {
+                        On::Point => None,
+                        On::Cap(end) => swept.rim(end, l, k),
+                        On::Interior(s) => swept.section_edge(s, l, k),
                     };
                     let Some(head) = head else { continue };
                     t.insert(
@@ -1015,19 +1085,30 @@ fn runs_along<'a>(struts: &'a [Vec<Seam>], seams: &'a [Seam]) -> Vec<Option<&'a 
         .collect()
 }
 
-/// Where along the stack [`walk_corner`] found a vertex.
-enum Section {
-    /// The start cap.
-    Start,
-    /// Interior section `s`.
-    Interior(usize),
-    /// The end cap.
-    End,
+/// What [`walk_corner`] starts from.
+#[derive(Clone, Copy)]
+enum WalkFrom {
+    /// The start rim of the wall the seam starts.
+    Rim(EdgeKey),
+    /// The point the loft starts at.
+    Point(VertexKey),
 }
 
-/// **A seam's vertices, walked up its struts**: at the start cap the
-/// first strut's common vertex with `start_rim` (the start rim of the
-/// wall the seam starts), or, where slab 0 pins it, that rim's start;
+/// What a loft's vertex lies on ([`Sections::on`]).
+enum On {
+    /// The point at an end, which its end names.
+    Point,
+    /// The section that a cap closes.
+    Cap(CapEnd),
+    /// An interior section, or one beside a point.
+    Interior(usize),
+}
+
+/// **A seam's vertices, walked up its struts**, each with the slab
+/// boundary it was found at: at the start cap the
+/// first strut's common vertex with the start rim of the
+/// wall the seam starts, or, where slab 0 pins it, that rim's start, and
+/// in a loft that starts at a point that vertex;
 /// each strut then reaches the next section's vertex, and a slab that
 /// pins it keeps it. `slabs` is the edge it runs along in each, whichever
 /// strut's that is, and `None` where it is pinned. A vertex is reported at
@@ -1035,10 +1116,12 @@ enum Section {
 fn walk_corner<T: Decide>(
     body: &Body<T>,
     slabs: &[Option<&EdgeRun>],
-    start_rim: EdgeKey,
-) -> Vec<(VertexKey, Section)> {
-    let first = match slabs.first().and_then(|run| run.map(EdgeRun::first)) {
-        Some(strut) => {
+    from: WalkFrom,
+) -> Vec<(VertexKey, usize)> {
+    let strut = slabs.first().and_then(|run| run.map(EdgeRun::first));
+    let first = match (from, strut) {
+        (WalkFrom::Point(point), _) => point,
+        (WalkFrom::Rim(start_rim), Some(strut)) => {
             let (s0, s1) = edge_ends(body, strut);
             let (r0, r1) = edge_ends(body, start_rim);
             let Some(vtx) = common_vertex((s0, s1), (r0, r1)) else {
@@ -1052,9 +1135,9 @@ fn walk_corner<T: Decide>(
             };
             vtx
         }
-        None => edge_ends(body, start_rim).0,
+        (WalkFrom::Rim(start_rim), None) => edge_ends(body, start_rim).0,
     };
-    let mut out = vec![(first, Section::Start)];
+    let mut out = vec![(first, 0)];
     let mut at = first;
     for (s, strut) in slabs.iter().enumerate() {
         let Some(strut) = strut else { continue };
@@ -1073,12 +1156,7 @@ fn walk_corner<T: Decide>(
                 )
             };
         }
-        let section = if s + 1 == slabs.len() {
-            Section::End
-        } else {
-            Section::Interior(s + 1)
-        };
-        out.push((at, section));
+        out.push((at, s + 1));
     }
     out
 }

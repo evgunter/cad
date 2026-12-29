@@ -659,6 +659,17 @@ pub enum CapEnd {
     Start,
 }
 
+impl CapEnd {
+    /// Its word.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::End => "end",
+        }
+    }
+}
+
 /// **Which of its step's pieces a profile piece is** — the role half
 /// of a locator, from the fixed list its verb draws. The one type is
 /// the profile crate's, which records it per segment as it replays;
@@ -1405,6 +1416,12 @@ pub enum RoleSeg {
     /// A vertex of an interior section: the section's id, and the
     /// profile vertex it lies on there.
     LoftSectionVertex(SectionId, ProfileVertexRef),
+    /// **The point a loft ends at**, by its end of the loft, as a cap is.
+    /// Alone it is the vertex there. After `LoftWall` or `LoftSeam`, before
+    /// any other segment of theirs, it says that the wall or the seam goes on
+    /// from its sections to that point, a wall that spans every section to
+    /// both of a loft's, the start's first.
+    LoftPoint(CapEnd),
     /// **One sub-arc piece of a loft or screw sweep entity**, composed AFTER the
     /// segment that names the whole (`[LoftWall(..), SubArc(q)]` a face,
     /// `[RimEdge(..), SubArc(q)]` or `[LoftSectionEdge(..), SubArc(q)]`
@@ -2232,6 +2249,7 @@ macro_rules! inert_seg {
             | $crate::names::RoleSeg::RevolveCap(_)
             | $crate::names::RoleSeg::SplitBody
             | $crate::names::RoleSeg::SectionFace
+            | $crate::names::RoleSeg::LoftPoint(_)
             | $crate::names::RoleSeg::SubArc(_)
             | $crate::names::RoleSeg::SubArcJoint(_)
             | $crate::names::RoleSeg::Turn(_)
@@ -2308,6 +2326,7 @@ impl RoleSeg {
             | Self::LoftSeam(..)
             | Self::LoftSectionEdge(..)
             | Self::LoftSectionVertex(..)
+            | Self::LoftPoint(..)
             | Self::SubArcJoint(..)
             | Self::AtStrut(..)
             | Self::AtFacing(..)
@@ -3217,6 +3236,7 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::LoftSeam(_)
             | $crate::names::RoleSeg::LoftSectionEdge(..)
             | $crate::names::RoleSeg::LoftSectionVertex(..)
+            | $crate::names::RoleSeg::LoftPoint(_)
             | $crate::names::RoleSeg::SubArc(_)
             | $crate::names::RoleSeg::SubArcJoint(_)
             | $crate::names::RoleSeg::Turn(_)

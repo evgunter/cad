@@ -312,15 +312,23 @@ impl MatchDraft {
     }
 
     /// Section `section` left: every strut's point there goes with it, and
-    /// a strut left with none goes too.
+    /// a strut left with none goes too. So does one that is now another
+    /// written twice, as two are that only parted there.
     pub fn section_dropped(&mut self, section: usize) {
         for strut in &mut self.struts {
             if section < strut.ends.len() {
                 strut.ends.remove(section);
             }
         }
-        self.struts
-            .retain(|strut| strut.ends.iter().any(Option::is_some));
+        let mut kept: Vec<DraftStrut> = Vec::new();
+        for strut in self.struts.drain(..) {
+            let whole = strut.wants().is_none();
+            let twice = whole && kept.iter().any(|held| held.ends == strut.ends);
+            if !twice && strut.ends.iter().any(Option::is_some) {
+                kept.push(strut);
+            }
+        }
+        self.struts = kept;
         self.moved = None;
     }
 
@@ -362,6 +370,9 @@ pub struct Tried {
     /// ([`editor_core::eval::loft_section_planes`]), whether or not the
     /// loft builds; empty where they have none.
     pub planes: Vec<RigidMotion<f64>>,
+    /// The points it ends at, its start's and its end's, in the same
+    /// coordinates ([`editor_core::eval::loft_end_points`]).
+    pub ends: [Option<Point3<f64>>; 2],
     /// The struts of the loft it built, in the same coordinates
     /// ([`editor_core::eval::loft_struts`]); empty where it does not.
     pub struts: Vec<Vec<Point3<f64>>>,
@@ -620,6 +631,13 @@ pub fn in_order(sections: &[Vec<Side>]) -> Option<Vec<Vec<Point3<f64>>>> {
                 .collect()
         })
         .collect()
+}
+
+/// `strut`, with the points before and after it that its loft ends at.
+#[must_use]
+pub fn to_ends(strut: Vec<Point3<f64>>, ends: [Option<Point3<f64>>; 2]) -> Vec<Point3<f64>> {
+    let [before, after] = ends;
+    before.into_iter().chain(strut).chain(after).collect()
 }
 
 /// **The point a click takes**: a section, and the end it gives a strut

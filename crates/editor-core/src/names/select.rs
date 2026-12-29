@@ -142,6 +142,7 @@ seg_tags! {
     LoftSeam,
     LoftSectionEdge,
     LoftSectionVertex,
+    LoftPoint,
     SubArc,
     SubArcJoint,
     Turn,
@@ -251,6 +252,7 @@ impl SegTag {
             RoleSeg::LoftSeam(..) => Self::LoftSeam,
             RoleSeg::LoftSectionEdge(..) => Self::LoftSectionEdge,
             RoleSeg::LoftSectionVertex(..) => Self::LoftSectionVertex,
+            RoleSeg::LoftPoint(..) => Self::LoftPoint,
             RoleSeg::SubArc(..) => Self::SubArc,
             RoleSeg::SubArcJoint(..) => Self::SubArcJoint,
             RoleSeg::Turn(..) => Self::Turn,
@@ -320,6 +322,7 @@ impl SegTag {
             | Self::LoftSeam
             | Self::LoftSectionEdge
             | Self::LoftSectionVertex
+            | Self::LoftPoint
             | Self::SubArc
             | Self::SubArcJoint
             | Self::Turn
@@ -376,7 +379,10 @@ impl SegTag {
 /// support must be classified here or the compile breaks.
 fn side_of(seg: &RoleSeg) -> Option<Side> {
     match seg {
-        RoleSeg::Cap(e) | RoleSeg::RimEdge(e, _) | RoleSeg::CapVertex(e, _) => Some(Side::Cap(*e)),
+        RoleSeg::Cap(e)
+        | RoleSeg::RimEdge(e, _)
+        | RoleSeg::CapVertex(e, _)
+        | RoleSeg::LoftPoint(e) => Some(Side::Cap(*e)),
         RoleSeg::Meridian(m, _) | RoleSeg::MeridianVertex(m, _) | RoleSeg::RevolveCap(m) => {
             Some(Side::Meridian(*m))
         }
@@ -743,15 +749,16 @@ fn segment_fits<'a>(
 
 /// Whether the patterns match `segs` in order, `fits[i][j]` saying whether
 /// pattern `i` fits segment `j`: every segment is taken by a pattern of its
-/// own, or is a piece the pattern leaves out ([`RoleSeg::is_piece`]). Any
-/// choice of what is left out will do. The head is never left out, since
-/// it says what the pieces are pieces of.
+/// own, or is one the pattern leaves out: a piece ([`RoleSeg::is_piece`]),
+/// or the point that a loft's wall or seam goes on to. Any choice of what is
+/// left out will do. The head is never left out, since it says what the
+/// pieces are pieces of.
 fn fits_in_order(fits: &[Vec<bool>], segs: &[RoleSeg]) -> bool {
     // `taken[i]`: the segments so far can be matched by the first `i`.
     let mut taken = vec![false; fits.len() + 1];
     taken[0] = true;
     for (j, seg) in segs.iter().enumerate() {
-        let left_out = j > 0 && seg.is_piece();
+        let left_out = j > 0 && (seg.is_piece() || matches!(seg, RoleSeg::LoftPoint(_)));
         for i in (0..taken.len()).rev() {
             taken[i] = (left_out && taken[i]) || (i > 0 && taken[i - 1] && fits[i - 1][j]);
         }

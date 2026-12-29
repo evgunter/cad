@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::expr::{Dimension, Slot};
 use crate::mate::BundleRows as _;
+use crate::names::CapEnd;
 use crate::operand::Bodies;
 use crate::pose2::DrawnPiece;
 use crate::var::VarId;
@@ -630,6 +631,21 @@ pub enum SlotId {
         /// The move's place in the station.
         step: usize,
     },
+    /// A slide of the station of the point a loft ends at
+    /// ([`LoftPoint`]): the `step`th move of it.
+    PointSlide {
+        /// Which end the point is at.
+        end: CapEnd,
+        /// The move's place in the station.
+        step: usize,
+    },
+    /// A spin of that station, addressed as [`SlotId::PointSlide`] is.
+    PointSpin {
+        /// Which end the point is at.
+        end: CapEnd,
+        /// The move's place in the station.
+        step: usize,
+    },
     /// **How far along its side a strut of a loft ends**
     /// ([`LoftStrutEnd::Along`]): a part of the side's length, from the
     /// start of the piece as drawn.
@@ -814,8 +830,8 @@ impl SlotId {
             | Self::TubeWindowEnd => Dimension::Angle,
             Self::AxisLine(moved) => moved.dimension(),
             Self::VDegree | Self::Index { .. } | Self::LeftOut { .. } => Dimension::Count,
-            Self::StationSlide { .. } => Dimension::Length,
-            Self::StationSpin { .. } => Dimension::Angle,
+            Self::StationSlide { .. } | Self::PointSlide { .. } => Dimension::Length,
+            Self::StationSpin { .. } | Self::PointSpin { .. } => Dimension::Angle,
             Self::StrutFraction { .. } => Dimension::Scalar,
             Self::ValueSlide { .. } | Self::ClearanceBound(_) => Dimension::Length,
             Self::ValueSpin { .. } => Dimension::Angle,
@@ -930,6 +946,8 @@ impl SlotId {
             }
             Self::StationSlide { section, step } => station_move("slide", section, step),
             Self::StationSpin { section, step } => station_move("spin", section, step),
+            Self::PointSlide { end, step } => point_move("slide", end, step),
+            Self::PointSpin { end, step } => point_move("spin", end, step),
             Self::StrutFraction { strut, section } => format!(
                 "strut {} fraction on section {}",
                 crate::operand::ordinal(strut),
@@ -1173,6 +1191,44 @@ pub struct LoftSection<R = crate::VarId, S = crate::VarId> {
     pub id: Option<SectionId>,
 }
 
+/// **A point that a loft ends at** (`crates/sweep/README.md`, "How a loft
+/// ends"): where the first section's origin goes under its station, the
+/// moves a later section's plane is carried by. Every wall comes to it, and
+/// no cap closes that end. It is no section, so no match reads it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoftPoint<S = crate::VarId> {
+    /// The moves from the first section's origin to the point.
+    pub station: Vec<StationMove<S>>,
+}
+
+/// **The points a loft ends at**: one before its first section, one after
+/// its last, or neither. An end with none is closed by a cap on the section
+/// there.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoftPoints<S = crate::VarId> {
+    /// Before the first section.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub start: Option<LoftPoint<S>>,
+    /// After the last.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub end: Option<LoftPoint<S>>,
+}
+
+const fn none<T>() -> Option<T> {
+    None
+}
+
+impl<S> Default for LoftPoints<S> {
+    fn default() -> Self {
+        Self {
+            start: None,
+            end: None,
+        }
+    }
+}
+
 /// **Which point of one section of a loft joins which point of the
 /// next** (`crates/sweep/README.md`, "A loft's correspondence is written
 /// on the loft"). The sections do not say, so every loft carries one, and
@@ -1185,11 +1241,13 @@ pub enum LoftMatch<S = crate::VarId> {
     /// loop's written start. Every section needs as many.
     InOrder,
     /// The author's own struts, in any order. Every vertex of every
-    /// section needs one.
+    /// section needs one. A strut has an end on each section, and none on a
+    /// point that the loft ends at, which every strut runs on to.
     Struts(Vec<LoftStrut<S>>),
     /// Two points correspond where the sections face the same way: one
     /// plane touches both with both on one side of it. Every outline has
-    /// to be convex and every section parallel to the first. A wall that
+    /// to be convex and every section parallel to the first, but in a loft
+    /// of one section to a point, which has nothing to join. A wall that
     /// comes to a corner needs v-degree 1, and only there are holes held to
     /// keep clear of each other.
     Wrap,
@@ -1337,30 +1395,171 @@ impl<S> LoftMatch<S> {
 }
 
 macro_rules! station_rows {
-    ($section:expr, $station:expr, $out:expr) => {{
+    ($at:expr, $station:expr, $out:expr) => {{
         for (step, m) in $station.into_iter().enumerate() {
+            let at: Stationed = $at;
             match m {
-                StationMove::Slide { along: _, by } => {
-                    $out.push((
-                        SlotId::StationSlide {
-                            section: $section,
-                            step,
-                        },
-                        by,
-                    ));
-                }
-                StationMove::Spin { about: _, by } => {
-                    $out.push((
-                        SlotId::StationSpin {
-                            section: $section,
-                            step,
-                        },
-                        by,
-                    ));
-                }
+                StationMove::Slide { along: _, by } => $out.push((at.slide(step), by)),
+                StationMove::Spin { about: _, by } => $out.push((at.spin(step), by)),
             }
         }
     }};
+}
+
+/// **What of a loft stands at a station**, for the slots of its moves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stationed {
+    /// This section after the first, in skin order.
+    Section(usize),
+    /// The point at this end.
+    Point(CapEnd),
+}
+
+impl Stationed {
+    /// The slot of its station's `step`th move, a slide.
+    #[must_use]
+    pub const fn slide(self, step: usize) -> SlotId {
+        match self {
+            Self::Section(section) => SlotId::StationSlide { section, step },
+            Self::Point(end) => SlotId::PointSlide { end, step },
+        }
+    }
+
+    /// The slot of its station's `step`th move, a spin.
+    #[must_use]
+    pub const fn spin(self, step: usize) -> SlotId {
+        match self {
+            Self::Section(section) => SlotId::StationSpin { section, step },
+            Self::Point(end) => SlotId::PointSpin { end, step },
+        }
+    }
+}
+
+/// **The station of what stands at `at`, each slot as `f` states it**, with
+/// its address.
+pub fn stated_station<S, S2>(
+    at: Stationed,
+    station: &[StationMove<S>],
+    f: &mut impl FnMut(SlotId, &S) -> S2,
+) -> Vec<StationMove<S2>> {
+    station
+        .iter()
+        .enumerate()
+        .map(|(step, m)| match m {
+            StationMove::Slide { along, by } => StationMove::Slide {
+                along: *along,
+                by: f(at.slide(step), by),
+            },
+            StationMove::Spin { about, by } => StationMove::Spin {
+                about: *about,
+                by: f(at.spin(step), by),
+            },
+        })
+        .collect()
+}
+
+/// `station` in another slot form ([`Node::try_map_slots`]'s rule).
+fn try_map_station<S, S2, E>(
+    station: &[StationMove<S>],
+    f: &mut impl FnMut(&S) -> Result<S2, E>,
+) -> Result<Vec<StationMove<S2>>, E> {
+    station
+        .iter()
+        .map(|m| {
+            Ok(match m {
+                StationMove::Slide { along, by } => StationMove::Slide {
+                    along: *along,
+                    by: f(by)?,
+                },
+                StationMove::Spin { about, by } => StationMove::Spin {
+                    about: *about,
+                    by: f(by)?,
+                },
+            })
+        })
+        .collect()
+}
+
+impl<S> LoftPoints<S> {
+    /// The point at `end`, where the loft ends at one.
+    #[must_use]
+    pub const fn at(&self, end: CapEnd) -> Option<&LoftPoint<S>> {
+        match end {
+            CapEnd::Start => self.start.as_ref(),
+            CapEnd::End => self.end.as_ref(),
+        }
+    }
+
+    /// The points, each with the end it is at, the start's first.
+    pub fn iter(&self) -> impl Iterator<Item = (CapEnd, &LoftPoint<S>)> {
+        [CapEnd::Start, CapEnd::End]
+            .into_iter()
+            .filter_map(|end| Some((end, self.at(end)?)))
+    }
+
+    /// Whether the loft ends at no point.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.start.is_none() && self.end.is_none()
+    }
+
+    /// The rows of the points' stations, shared.
+    pub(crate) fn rows(&self) -> Vec<(SlotId, &S)> {
+        let mut out = Vec::new();
+        for (end, point) in self.iter() {
+            station_rows!(Stationed::Point(end), &point.station, out);
+        }
+        out
+    }
+
+    /// The rows of the points' stations, exclusive.
+    pub(crate) fn rows_mut(&mut self) -> Vec<(SlotId, &mut S)> {
+        let mut out = Vec::new();
+        for (end, point) in [(CapEnd::Start, &mut self.start), (CapEnd::End, &mut self.end)] {
+            if let Some(point) = point {
+                station_rows!(Stationed::Point(end), &mut point.station, out);
+            }
+        }
+        out
+    }
+
+    /// These points, each slot as `f` states it, with its address.
+    pub fn stated<S2>(&self, f: &mut impl FnMut(SlotId, &S) -> S2) -> LoftPoints<S2> {
+        let mut point = |end| {
+            self.at(end).map(|point| LoftPoint {
+                station: stated_station(Stationed::Point(end), &point.station, f),
+            })
+        };
+        LoftPoints {
+            start: point(CapEnd::Start),
+            end: point(CapEnd::End),
+        }
+    }
+
+    /// **These points in another slot form** ([`Node::try_map_slots`]'s
+    /// rule).
+    ///
+    /// # Errors
+    ///
+    /// The first refusal of `f`.
+    pub fn try_map<S2, E>(
+        &self,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+    ) -> Result<LoftPoints<S2>, E> {
+        let mut point = |p: &Option<LoftPoint<S>>| {
+            p.as_ref()
+                .map(|p| {
+                    Ok(LoftPoint {
+                        station: try_map_station(&p.station, f)?,
+                    })
+                })
+                .transpose()
+        };
+        Ok(LoftPoints {
+            start: point(&self.start)?,
+            end: point(&self.end)?,
+        })
+    }
 }
 
 impl<R, S> LoftSection<R, S> {
@@ -1368,14 +1567,14 @@ impl<R, S> LoftSection<R, S> {
     /// loft, shared.
     pub(crate) fn rows(&self, section: usize) -> Vec<(SlotId, &S)> {
         let mut out = Vec::new();
-        station_rows!(section, &self.station, out);
+        station_rows!(Stationed::Section(section), &self.station, out);
         out
     }
 
     /// The rows of this section's station, exclusive.
     pub(crate) fn rows_mut(&mut self, section: usize) -> Vec<(SlotId, &mut S)> {
         let mut out = Vec::new();
-        station_rows!(section, &mut self.station, out);
+        station_rows!(Stationed::Section(section), &mut self.station, out);
         out
     }
 
@@ -1393,22 +1592,7 @@ impl<R, S> LoftSection<R, S> {
         Ok(LoftSection {
             id: self.id,
             profile: read(&self.profile)?,
-            station: self
-                .station
-                .iter()
-                .map(|m| {
-                    Ok(match m {
-                        StationMove::Slide { along, by } => StationMove::Slide {
-                            along: *along,
-                            by: f(by)?,
-                        },
-                        StationMove::Spin { about, by } => StationMove::Spin {
-                            about: *about,
-                            by: f(by)?,
-                        },
-                    })
-                })
-                .collect::<Result<_, E>>()?,
+            station: try_map_station(&self.station, f)?,
         })
     }
 }
@@ -2384,15 +2568,19 @@ pub enum Node<P, S: Slot = crate::VarId> {
         /// each later section's.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         first_id: Option<SectionId>,
-        /// The sections after the first, in skin order (≥ 1). Order is
-        /// data: reversing it reverses the produced surface's
-        /// v-direction.
+        /// The sections after the first, in skin order (≥ 1, or none where
+        /// the loft ends at a point). Order is data: reversing it reverses
+        /// the produced surface's v-direction.
         then: Vec<LoftSection<S::Read, S>>,
+        /// The points it ends at in place of a cap, none by default.
+        #[serde(default, skip_serializing_if = "LoftPoints::is_empty")]
+        points: LoftPoints<S>,
         /// Which points of the sections join.
         matching: LoftMatch<S>,
         /// The v-direction interpolation degree ([`SlotId::VDegree`]);
-        /// must satisfy `1 ≤ degree ≤ sections − 1`, checked at
-        /// evaluation against the resolved value.
+        /// must satisfy `1 ≤ degree ≤ sections − 1`, the points it ends at
+        /// counted with them, checked at evaluation against the resolved
+        /// value.
         v_degree: S,
     },
     /// **A sweep** (D10 `[variables.kinds]`, `crates/sweep/README.md`
@@ -2792,7 +2980,15 @@ fn station_move(kind: &str, section: usize, step: usize) -> String {
 /// loft has more than one after the first, and the move's place where
 /// its station holds another of the same name.
 fn station_label<R, S>(then: &[LoftSection<R, S>], section: usize, step: usize) -> Option<String> {
-    let station = &then.get(section.checked_sub(1)?)?.station;
+    let label = move_label(&then.get(section.checked_sub(1)?)?.station, step)?;
+    Some(match then.len() {
+        1 => label,
+        _ => format!("section {} {label}", crate::operand::ordinal(section)),
+    })
+}
+
+/// What a move of a station is called beside its other moves.
+fn move_label<S>(station: &[StationMove<S>], step: usize) -> Option<String> {
     let tips = station.iter().any(|m| {
         matches!(
             m,
@@ -2813,10 +3009,17 @@ fn station_label<R, S>(then: &[LoftSection<R, S>], section: usize, step: usize) 
     if station.iter().filter(|m| name(m) == label).count() > 1 {
         label = format!("{label}, move {}", crate::operand::ordinal(step));
     }
-    Some(match then.len() {
-        1 => label,
-        _ => format!("section {} {label}", crate::operand::ordinal(section)),
-    })
+    Some(label)
+}
+
+/// How a move of a loft's point is called where its station is not in
+/// hand ([`station_move`]'s twin).
+fn point_move(kind: &str, end: CapEnd, step: usize) -> String {
+    let end = end.label();
+    match step {
+        0 => format!("{end} point {kind}"),
+        step => format!("{end} point {kind} {}", crate::operand::ordinal(step)),
+    }
 }
 
 /// **THE slot table of a node: which [`SlotId`] each of its
@@ -2913,12 +3116,14 @@ macro_rules! node_rows {
                 first: _,
                 first_id: _,
                 then,
+                points,
                 matching,
                 v_degree,
             } => {
                 for (k, section) in then.into_iter().enumerate() {
                     $out.extend(section.$rows(k + 1));
                 }
+                $out.extend(points.$rows());
                 $out.extend(matching.$rows());
                 $out.push((S::VDegree, v_degree));
             }
@@ -3024,6 +3229,16 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
             && let Some(label) = station_label(then, section, step)
         {
             return label;
+        }
+        if let (
+            SlotId::PointSlide { end, step } | SlotId::PointSpin { end, step },
+            Node::Loft { points, .. },
+        ) = (slot, self)
+            && let Some(label) = points
+                .at(end)
+                .and_then(|point| move_label(&point.station, step))
+        {
+            return format!("{} point {label}", end.label());
         }
         // One bound alone is no end of a band: a clearance's is called
         // what a value claim's is.
@@ -3157,6 +3372,7 @@ impl<P> Node<P> {
                 first,
                 first_id: _,
                 then,
+                points: _,
                 matching: _,
                 v_degree: _,
             } => core::iter::once(*first)
@@ -3275,6 +3491,7 @@ impl<P> Node<P> {
                 first,
                 first_id: _,
                 then,
+                points: _,
                 matching: _,
                 v_degree: _,
             } => core::iter::once(first)
@@ -3969,6 +4186,7 @@ impl<P, S: Slot> Node<P, S> {
                 first,
                 first_id,
                 then,
+                points,
                 matching,
                 v_degree,
             } => Node::Loft {
@@ -3979,6 +4197,7 @@ impl<P, S: Slot> Node<P, S> {
                     .enumerate()
                     .map(|(k, section)| section.try_map(|r| read(O::Section(k + 1), r), f))
                     .collect::<Result<_, E>>()?,
+                points: points.try_map(f)?,
                 matching: matching.try_map(f)?,
                 v_degree: f(v_degree)?,
             },
@@ -4917,6 +5136,7 @@ impl<P, S: Slot> Node<P, S> {
                 first: _,
                 first_id: _,
                 then: _,
+                points: _,
                 matching: _,
                 v_degree: _,
             } => Beside {
@@ -5205,6 +5425,7 @@ mod bits {
                     first: read(),
                     first_id: None,
                     then: vec![section(vec![slide(), slide()]), section(vec![slide()])],
+                    points: Default::default(),
                     matching: crate::LoftMatch::Struts(vec![strut]),
                     v_degree: zero(),
                 },

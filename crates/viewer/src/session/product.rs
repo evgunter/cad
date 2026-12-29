@@ -1086,15 +1086,26 @@ impl Bench {
             SessionOp::AddLoft {
                 first,
                 then,
+                points,
                 matching,
                 v_degree,
             } => {
-                let node =
-                    super::loft_node(*first, then.clone(), matching.clone(), v_degree.clone());
+                let node = super::loft_node(
+                    *first,
+                    then.clone(),
+                    points.clone(),
+                    matching.clone(),
+                    v_degree.clone(),
+                );
                 run.insert(node).map_err(refused)?
             }
-            SessionOp::SetLoftMatch { node, matching } => {
-                let edit = super::loft_match_edit(&self.doc, *node, matching.clone())?;
+            SessionOp::SetLoft {
+                node,
+                points,
+                matching,
+            } => {
+                let to = (points.clone(), matching.clone());
+                let edit = super::loft_edit(&self.doc, *node, to)?;
                 apply(&mut run, edit)?;
                 *node
             }
@@ -1133,6 +1144,7 @@ impl Bench {
         };
         Ok(loftmatch::Tried {
             planes: editor_core::eval::loft_section_planes(&doc, node).unwrap_or_default(),
+            ends: editor_core::eval::loft_end_points(&doc, node),
             struts: editor_core::eval::loft_struts(&doc, &ran, node),
             refused,
         })
@@ -1721,7 +1733,7 @@ impl DocSession {
     }
 
     /// **What trying the loft of `op` said**, a [`SessionOp::AddLoft`] or
-    /// a [`SessionOp::SetLoftMatch`]: tried once per moment, as an act a
+    /// a [`SessionOp::SetLoft`]: tried once per moment, as an act a
     /// failure offers is ([`Self::clears`]), and the last answer while
     /// this moment's is on its way.
     pub fn loft_tried(&self, op: &SessionOp) -> Settled<Option<loftmatch::Tried>> {

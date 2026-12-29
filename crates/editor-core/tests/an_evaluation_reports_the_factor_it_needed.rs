@@ -58,6 +58,7 @@ fn two_solids() -> (Recorder, RecipeNodeId, RecipeNodeId) {
     let loft = r.insert(Node::Loft {
         first: first.into(),
         then: vec![up(middle, 0.5), up(last, 1.0)],
+        points: Default::default(),
         matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(2),
         first_id: None,

@@ -89,6 +89,7 @@ fn half_discs(split: Option<f64>) -> (ProfileDoc, RecipeNodeId) {
                     }],
                 })
                 .collect(),
+            points: Default::default(),
             matching,
             v_degree: Formula::count(2),
         },

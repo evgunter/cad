@@ -472,7 +472,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
-        | SessionOp::SetLoftMatch { .. }
+        | SessionOp::SetLoft { .. }
         | SessionOp::DrawFree { .. }
         | SessionOp::SetOpeningMode { .. }
         | SessionOp::Repick { .. }
@@ -907,6 +907,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
                     by: len(0.01),
                 }],
             )],
+            points: pncad::document::LoftPoints::default(),
             matching: pncad::document::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },

@@ -50,11 +50,7 @@ from measuring import pinned
 def square(half):
     h = half * m
     return (
-        start((-h, -h))
-        .line_to((h, -h))
-        .line_to((h, h))
-        .line_to((-h, h))
-        .line_to(Start)
+        start((-h, -h)).line_to((h, -h)).line_to((h, h)).line_to((-h, h)).line_to(Start)
     )
 
 
@@ -80,21 +76,105 @@ class TestALoftsPieces(unittest.TestCase):
             for k, r in enumerate((1.0, 0.9, 1.1, 0.8))
         ]
         then = [(p, up(float(z))) for z, p in enumerate(discs[1:], 1)]
-        loft = doc.insert(Node.loft(discs[0], then, LoftMatch.in_order(), Formula.count(2)))
+        loft = doc.insert(
+            Node.loft(discs[0], then, LoftMatch.in_order(), Formula.count(2))
+        )
         run = evaluate(doc)
 
         def count(kind, *path):
-            return len(run.select(loft, Selector.of(NamePat.of_kind(kind).path(list(path)))))
+            return len(
+                run.select(loft, Selector.of(NamePat.of_kind(kind).path(list(path))))
+            )
 
         wall, joint = SegPat.tag(SegTag.LoftWall), SegPat.tag(SegTag.SubArcJoint)
         rim = SegPat.tag(SegTag.RimEdge).side(CapEnd.Start)
-        self.assertEqual(count(EntityKind.Face, wall), 3, "the arc's two and the diameter's")
+        self.assertEqual(
+            count(EntityKind.Face, wall), 3, "the arc's two and the diameter's"
+        )
         self.assertEqual(count(EntityKind.Face, wall, SegPat.tag(SegTag.SubArc)), 2)
         self.assertEqual(count(EntityKind.Edge, rim), 3)
         self.assertEqual(count(EntityKind.Edge, wall), 0, "the joint seam is no wall")
         self.assertEqual(count(EntityKind.Edge, wall, joint), 1)
         walls = Selector.of(NamePat.of_kind(EntityKind.Face).seg(wall))
         self.assertEqual(len(run.select(loft, walls)), 3, "`seg` is a path of one")
+
+
+class TestLoftToAPoint(unittest.TestCase):
+    """A loft ends at a point, before its first section or after its last."""
+
+    def setUp(self):
+        self.doc = Doc()
+        self.a = self.doc.insert(Node.profile(square(1.0)))
+        self.b = self.doc.insert(Node.profile(square(0.5)))
+
+    def holds(self, node, want):
+        props = pinned(evaluate(self.doc).value(node).body())
+        self.assertLessEqual(abs(props.volume - want), props.volume_pad + 1e-9)
+
+    def count(self, node, kind, *path):
+        path = [SegPat.tag(tag) for tag in path]
+        return len(
+            evaluate(self.doc).select(
+                node, Selector.of(NamePat.of_kind(kind).path(path))
+            )
+        )
+
+    def test_a_square_lofts_to_a_point_at_either_end(self):
+        aside = [StationMove.slide("x", 3 * m), *up(3.0)]
+        order, one = LoftMatch.in_order(), Formula.count(1)
+        self.holds(self.doc.insert(Node.loft(self.a, [], order, one, end=aside)), 4.0)
+        self.holds(
+            self.doc.insert(Node.loft(self.a, [], order, one, start=up(-1.5))), 2.0
+        )
+
+    def test_the_point_is_named_by_its_end_and_a_pattern_of_the_wall_finds_its_walls(
+        self,
+    ):
+        node = self.doc.insert(
+            Node.loft(self.a, [], LoftMatch.in_order(), Formula.count(1), end=up(3.0))
+        )
+        self.assertEqual(self.count(node, EntityKind.Vertex, SegTag.LoftPoint), 1)
+        self.assertEqual(self.count(node, EntityKind.Face, SegTag.LoftWall), 4)
+        self.assertEqual(
+            self.count(node, EntityKind.Face, SegTag.LoftWall, SegTag.LoftPoint), 4
+        )
+        self.assertEqual(self.count(node, EntityKind.Face, SegTag.Cap), 1)
+
+    def test_an_edit_turns_an_end_to_a_point_and_back(self):
+        node = self.doc.insert(
+            Node.loft(
+                self.a, [(self.b, up(2.0))], LoftMatch.in_order(), Formula.count(1)
+            )
+        )
+        a, b = self.doc.section_ids(node)
+        for end, caps in [(up(3.0), 1), (None, 2)]:
+            self.doc.apply(
+                DocEdit.set_loft_sections(
+                    node,
+                    (self.a, a),
+                    [(self.b, up(2.0), b)],
+                    LoftMatch.in_order(),
+                    start=None,
+                    end=end,
+                )
+            )
+            self.assertEqual(self.count(node, EntityKind.Face, SegTag.Cap), caps)
+
+    def test_the_edit_has_no_default_for_an_end(self):
+        with self.assertRaises(TypeError):
+            DocEdit.set_loft_sections(self.a, (self.a, None), [], LoftMatch.in_order())
+
+    def test_a_point_with_no_station_and_one_on_the_wrong_side_refuse(self):
+        order, one = LoftMatch.in_order(), Formula.count(1)
+        with self.assertRaises(EditError) as caught:
+            self.doc.insert(Node.loft(self.a, [], order, one, end=[]))
+        self.assertEqual(caught.exception.variant, "loft_shape")
+        self.assertEqual(caught.exception.inner_variant, "point_station")
+        node = self.doc.insert(Node.loft(self.a, [], order, one, end=up(-1.0)))
+        with self.assertRaises(pncad.EvaluationError) as caught:
+            evaluate(self.doc).value(node)
+        error = caught.exception
+        self.assertEqual((error.kind, error.inner_kind), ("loft", "point_not_past"))
 
 
 class TestSetLoftSections(unittest.TestCase):
@@ -104,7 +184,9 @@ class TestSetLoftSections(unittest.TestCase):
         self.b = self.doc.insert(Node.profile(square(0.4)))
         self.c = self.doc.insert(Node.profile(square(0.3)))
         self.loft = self.doc.insert(
-            Node.loft(self.a, [(self.b, up(1.0))], LoftMatch.in_order(), Formula.count(1))
+            Node.loft(
+                self.a, [(self.b, up(1.0))], LoftMatch.in_order(), Formula.count(1)
+            )
         )
 
     def test_a_section_added_with_its_station_evaluates(self):
@@ -118,6 +200,8 @@ class TestSetLoftSections(unittest.TestCase):
                 (self.a, a),
                 [(self.b, up(1.0), b), (self.c, up(2.5), None)],
                 LoftMatch.in_order(),
+                start=None,
+                end=None,
             )
         )
         kept = self.doc.section_ids(self.loft)
@@ -136,7 +220,12 @@ class TestSetLoftSections(unittest.TestCase):
         with self.assertRaises(EditError) as caught:
             self.doc.apply(
                 DocEdit.set_loft_sections(
-                    self.b, (self.a, None), [(self.b, up(1.0), None)], LoftMatch.in_order()
+                    self.b,
+                    (self.a, None),
+                    [(self.b, up(1.0), None)],
+                    LoftMatch.in_order(),
+                    start=None,
+                    end=None,
                 )
             )
         self.assertEqual(caught.exception.variant, "set_loft_sections_on_non_loft")
@@ -148,10 +237,15 @@ class TestSetLoftSections(unittest.TestCase):
         # station refuse at `insert` and `set_loft_sections`; a station
         # that slides by nothing and degree 2 through two sections are
         # admitted by both and refused when the loft evaluates.
-        for then, fault in [([], "too_few_sections"), ([(self.b, [])], "empty_station")]:
+        for then, fault in [
+            ([], "too_few_sections"),
+            ([(self.b, [])], "empty_station"),
+        ]:
             with self.subTest(fault=fault):
                 with self.assertRaises(EditError) as inserted:
-                    self.doc.insert(Node.loft(self.a, then, LoftMatch.in_order(), Formula.count(1)))
+                    self.doc.insert(
+                        Node.loft(self.a, then, LoftMatch.in_order(), Formula.count(1))
+                    )
                 self.assertEqual(inserted.exception.variant, "loft_shape")
                 self.assertEqual(inserted.exception.inner_variant, fault)
                 with self.assertRaises(EditError) as rewritten:
@@ -161,6 +255,8 @@ class TestSetLoftSections(unittest.TestCase):
                             (self.a, None),
                             [(profile, station, None) for profile, station in then],
                             LoftMatch.in_order(),
+                            start=None,
+                            end=None,
                         )
                     )
                 self.assertEqual(rewritten.exception.variant, "loft_shape")
@@ -171,17 +267,37 @@ class TestSetLoftSections(unittest.TestCase):
                 evaluate(doc).value(node)
             return caught.exception
 
-        flat = self.doc.insert(Node.loft(self.a, [(self.b, up(0.0))], LoftMatch.in_order(), Formula.count(1)))
+        flat = self.doc.insert(
+            Node.loft(
+                self.a, [(self.b, up(0.0))], LoftMatch.in_order(), Formula.count(1)
+            )
+        )
         stacked = refused(self.doc, flat)
-        self.assertEqual((stacked.kind, stacked.inner_kind), ("loft", "degenerate_stacking"))
-        steep = self.doc.insert(Node.loft(self.a, [(self.b, up(1.0))], LoftMatch.in_order(), Formula.count(2)))
+        self.assertEqual(
+            (stacked.kind, stacked.inner_kind), ("loft", "degenerate_stacking")
+        )
+        steep = self.doc.insert(
+            Node.loft(
+                self.a, [(self.b, up(1.0))], LoftMatch.in_order(), Formula.count(2)
+            )
+        )
         self.assertEqual(refused(self.doc, steep).kind, "count_out_of_range")
         cubic = self.doc.insert(
-            Node.loft(self.a, [(self.b, up(1.0)), (self.c, up(2.0))], LoftMatch.in_order(), Formula.count(2))
+            Node.loft(
+                self.a,
+                [(self.b, up(1.0)), (self.c, up(2.0))],
+                LoftMatch.in_order(),
+                Formula.count(2),
+            )
         )
         self.doc.apply(
             DocEdit.set_loft_sections(
-                cubic, (self.a, None), [(self.c, up(2.0), None)], LoftMatch.in_order()
+                cubic,
+                (self.a, None),
+                [(self.c, up(2.0), None)],
+                LoftMatch.in_order(),
+                start=None,
+                end=None,
             )
         )
         self.assertEqual(refused(self.doc, cubic).kind, "count_out_of_range")
@@ -193,7 +309,12 @@ class TestSetLoftSections(unittest.TestCase):
         with self.assertRaises(EditError) as caught:
             self.doc.apply(
                 DocEdit.set_loft_sections(
-                    self.loft, (self.a, a), [(self.b, up(1.0), a)], LoftMatch.in_order()
+                    self.loft,
+                    (self.a, a),
+                    [(self.b, up(1.0), a)],
+                    LoftMatch.in_order(),
+                    start=None,
+                    end=None,
                 )
             )
         self.assertEqual(caught.exception.variant, "section_ids_refused")
@@ -214,8 +335,16 @@ def rectangle_to_circle_volume(half_width, half_height, r, h):
     `h` above it, with nothing of the kernel's: each wall blends a straight run of the rectangle with a
     rational-quadratic arc of the circle in homogeneous coordinates."""
     w, d = half_width, half_height
-    corners = [((-w, -d), (w, -d), 225, 315), ((w, -d), (w, 0), 315, 360), ((w, 0), (w, d), 0, 45)]
-    corners += [((w, d), (-w, d), 45, 135), ((-w, d), (-w, 0), 135, 180), ((-w, 0), (-w, -d), 180, 225)]
+    corners = [
+        ((-w, -d), (w, -d), 225, 315),
+        ((w, -d), (w, 0), 315, 360),
+        ((w, 0), (w, d), 0, 45),
+    ]
+    corners += [
+        ((w, d), (-w, d), 45, 135),
+        ((-w, d), (-w, 0), 135, 180),
+        ((-w, 0), (-w, -d), 180, 225),
+    ]
 
     def ring(v):
         """The walls' points at `v`, in order round the loft."""
@@ -262,7 +391,9 @@ def rectangle_to_circle_volume(half_width, half_height, r, h):
 class TestLoftMatch(unittest.TestCase):
     def setUp(self):
         self.doc = Doc()
-        self.base = self.doc.insert(Node.profile(rectangle((0 * m, 0 * m), 20 * m, 10 * m)))
+        self.base = self.doc.insert(
+            Node.profile(rectangle((0 * m, 0 * m), 20 * m, 10 * m))
+        )
         self.neck = self.doc.insert(Node.profile(circle((0 * m, 0 * m), 5 * m)))
 
     def side(self, profile, k):
@@ -294,7 +425,9 @@ class TestLoftMatch(unittest.TestCase):
     def test_a_rectangle_lofts_to_a_circle(self):
         # Broken by a binding that drops a strut, or crosses its ends or
         # its fraction.
-        loft = self.doc.insert(self.loft(LoftMatch.struts([(s, None) for s in self.struts()])))
+        loft = self.doc.insert(
+            self.loft(LoftMatch.struts([(s, None) for s in self.struts()]))
+        )
         ids = self.doc.strut_ids(loft)
         self.assertEqual(len(set(ids)), 6, "every strut has an id of its own")
         volume = pinned(evaluate(self.doc).value(loft).body()).volume
@@ -311,6 +444,8 @@ class TestLoftMatch(unittest.TestCase):
                     (self.base, a),
                     [(self.neck, up(12.0), b)],
                     LoftMatch.struts(list(zip(self.struts(), keep, strict=True))),
+                    start=None,
+                    end=None,
                 )
             )
 
@@ -327,14 +462,20 @@ class TestLoftMatch(unittest.TestCase):
             Node.loft(self.base, [(self.neck, up(10.0))], v_degree=Formula.count(1))
         rows = [
             (LoftMatch.in_order(), "vertex_counts"),
-            (LoftMatch.struts([(s, None) for s in self.struts()[:5]]), "vertex_without_strut"),
+            (
+                LoftMatch.struts([(s, None) for s in self.struts()[:5]]),
+                "vertex_without_strut",
+            ),
         ]
         for matching, inner in rows:
             with self.subTest(inner=inner):
                 loft = self.doc.insert(self.loft(matching))
                 with self.assertRaises(pncad.EvaluationError) as caught:
                     evaluate(self.doc).value(loft)
-                self.assertEqual((caught.exception.kind, caught.exception.inner_kind), ("skin", inner))
+                self.assertEqual(
+                    (caught.exception.kind, caught.exception.inner_kind),
+                    ("skin", inner),
+                )
         short = [(s[:1], None) for s in self.struts()]
         with self.assertRaises(EditError) as caught:
             self.doc.insert(self.loft(LoftMatch.struts(short)))
@@ -342,7 +483,10 @@ class TestLoftMatch(unittest.TestCase):
         self.assertEqual(caught.exception.inner_variant, "strut_ends")
         self.assertEqual((caught.exception.index, caught.exception.count), (0, 1))
         # A rectangle draws no piece 7.
-        undrawn = [*self.struts()[:5], [LoftStrutEnd.along(self.side(self.base, 7), 0.5), self.struts()[5][1]]]
+        undrawn = [
+            *self.struts()[:5],
+            [LoftStrutEnd.along(self.side(self.base, 7), 0.5), self.struts()[5][1]],
+        ]
         with self.assertRaises(EditError) as caught:
             self.doc.insert(self.loft(LoftMatch.struts([(s, None) for s in undrawn])))
         self.assertEqual(caught.exception.inner_variant, "strut_undrawn")
@@ -364,24 +508,35 @@ class TestLoftMatch(unittest.TestCase):
         walls = [SegPat.tag(SegTag.LoftWall), SegPat.tag(SegTag.Between)]
         past = Selector.of(NamePat.of_kind(EntityKind.Face).path(walls))
         found = evaluate(self.doc).select(loft, past)
-        self.assertEqual(len(found), 6, "a side that meets an arc within it, and the cones beside it")
+        self.assertEqual(
+            len(found), 6, "a side that meets an arc within it, and the cones beside it"
+        )
 
         ell = [(0, 0), (4, 0), (4, 2), (2, 2), (2, 4), (0, 4)]
         bent = self.doc.insert(Node.polygon([(x * m, y * m) for x, y in ell]))
-        loft = self.doc.insert(Node.loft(self.base, [(bent, up(1.0))], LoftMatch.wrap(), Formula.count(1)))
+        loft = self.doc.insert(
+            Node.loft(self.base, [(bent, up(1.0))], LoftMatch.wrap(), Formula.count(1))
+        )
         with self.assertRaises(pncad.EvaluationError) as caught:
             evaluate(self.doc).value(loft)
-        self.assertEqual((caught.exception.kind, caught.exception.inner_kind), ("skin", "wrap_not_convex"))
+        self.assertEqual(
+            (caught.exception.kind, caught.exception.inner_kind),
+            ("skin", "wrap_not_convex"),
+        )
 
     def test_a_piece_an_edit_takes_strands_its_strut(self):
         # Broken by a report that looks only for a step that is gone: a
         # rectangle drawn again as a circle keeps its step and draws
         # pieces 0 and 1 alone.
-        loft = self.doc.insert(self.loft(LoftMatch.struts([(s, None) for s in self.struts()])))
+        loft = self.doc.insert(
+            self.loft(LoftMatch.struts([(s, None) for s in self.struts()]))
+        )
         disc = circle((0 * m, 0 * m), 9 * m)
         keep = {disc.step: self.doc.step_ids(self.base)[0][0]}
         self.doc.apply(DocEdit.set_program(self.base, disc, [keep]))
-        rows = [r.node for r in self.doc.last_maintenance if r.variant == "stranded_strut"]
+        rows = [
+            r.node for r in self.doc.last_maintenance if r.variant == "stranded_strut"
+        ]
         self.assertEqual(rows, [loft] * 3, "the struts on pieces 2, 3 and 3")
 
 

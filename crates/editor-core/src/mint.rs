@@ -1114,6 +1114,7 @@ mod tests {
                 }],
                 id: None,
             }],
+            points: crate::node::LoftPoints::default(),
             matching: crate::node::LoftMatch::InOrder,
             v_degree: VarId::new(0, 9),
         }

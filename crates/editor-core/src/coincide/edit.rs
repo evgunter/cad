@@ -923,6 +923,7 @@ mod tests {
             first: profile.into(),
             first_id: None,
             then: vec![section],
+            points: crate::LoftPoints::default(),
             matching: crate::LoftMatch::Struts(vec![strut]),
             v_degree: Formula::count(1),
         };

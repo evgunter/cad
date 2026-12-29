@@ -694,6 +694,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
                     by: len(1.0),
                 }],
             }],
+            points: Default::default(),
             matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
@@ -708,6 +709,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
                     by: len(1.0),
                 }],
             }],
+            points: Default::default(),
             matching: editor_core::LoftMatch::Struts(vec![editor_core::LoftStrut {
                 ends: vec![
                     editor_core::LoftStrutEnd::Vertex {

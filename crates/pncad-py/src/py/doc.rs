@@ -408,6 +408,22 @@ pub(crate) fn name_from_text(text: &str) -> PyResult<pncad::prelude::StableName>
     })
 }
 
+/// The points a loft ends at, each by its station.
+fn loft_points(
+    start: Option<Vec<StationMove>>,
+    end: Option<Vec<StationMove>>,
+) -> d::LoftPoints<d::Formula> {
+    let point = |station: Option<Vec<StationMove>>| {
+        station.map(|station| d::LoftPoint {
+            station: station.into_iter().map(|m| m.0).collect(),
+        })
+    };
+    d::LoftPoints {
+        start: point(start),
+        end: point(end),
+    }
+}
+
 /// Read a named slot back from the word `EditError.slot` answers in.
 ///
 /// A slot is a NAME, never an index (spec D5), and the name is the
@@ -421,7 +437,8 @@ pub(crate) fn name_from_text(text: &str) -> PyResult<pncad::prelude::StableName>
 /// carry is a different question and belongs to the kernel, which
 /// answers it as `unknown_slot` naming the slot the node lacks.
 ///
-/// `program`, a loft station's `station_slide` and `station_spin`, and
+/// `program`, a loft station's `station_slide` and `station_spin`, its
+/// point's `point_slide` and `point_spin`, and
 /// a constraint's `value_slide` and `value_spin` are words of the
 /// alphabet with no slot to read back:
 /// the rest of each address holds
@@ -442,6 +459,13 @@ pub(crate) fn slot_from_text(word: &str) -> PyResult<d::SlotId> {
                 "`{word}` addresses one move of a loft section's station, and the rest of that \
              address — the section and the move's place in its station — is not carried by \
              the word: a parameter the number reads moves it, or the loft is re-authored"
+            )
+        } else if word == "point_slide" || word == "point_spin" {
+            format!(
+                "`{word}` addresses one move of the station of the point a loft ends at, and the \
+             rest of that address — which end, and the move's place in the station — is not \
+             carried by the word: a parameter the number reads moves it, or \
+             `DocEdit.set_loft_sections` writes the point"
             )
         } else if word == "strut_fraction" {
             format!(
@@ -3603,7 +3627,8 @@ impl Node {
         })
     }
 
-    /// A skinned solid through two or more section profiles.
+    /// A skinned solid through two or more section profiles, or through
+    /// one and to a point.
     ///
     /// `first` is the first section's profile, and `then` each later
     /// section IN SKIN ORDER as `(profile, station)`: its profile and
@@ -3621,6 +3646,13 @@ impl Node {
     /// sections, each interior section a ring of edges; at 2 or more one
     /// wall per strut spans every section.
     ///
+    /// `start` and `end` are each a point that the loft ends at in place of
+    /// a cap, before its first section and after its last: the
+    /// `StationMove`s that carry the first section's origin to it. Every
+    /// wall comes to the one vertex there, so a polygon and a point is a
+    /// pyramid and a circle and a point a cone, the point over the outline
+    /// or off it. The match says nothing of a point.
+    ///
     /// The degree is the node's `VDegree` slot —
     /// `DocEdit.bind_v_degree_param` is what makes it a named,
     /// editable number, `DocEdit.set_members` is what re-points the
@@ -3631,17 +3663,22 @@ impl Node {
     /// `station_spin` slots.
     ///
     /// Nothing is pre-checked here. Too few sections, an empty station,
-    /// a degree outside `1 ≤ d ≤ len − 1`, a section that is not a
+    /// a degree outside `1 ≤ d ≤ len − 1`, the points counted with the
+    /// sections, a point that is not past the section beside it, a section
+    /// that is not a
     /// profile, a match that leaves a vertex on no strut — every one of
     /// those is the kernel's own typed refusal, arriving from `insert`
     /// or from `evaluate` exactly where the Rust surface raises it.
     #[staticmethod]
+    #[pyo3(signature = (first, then, matching, v_degree, *, start = None, end = None))]
     fn loft(
         py: Python<'_>,
         first: OperandArg,
         then: Vec<(OperandArg, Vec<StationMove>)>,
         matching: LoftMatch,
         v_degree: super::expr::SlotArg,
+        start: Option<Vec<StationMove>>,
+        end: Option<Vec<StationMove>>,
     ) -> PyResult<Self> {
         Ok(Self {
             inner: d::Node::Loft {
@@ -3654,6 +3691,7 @@ impl Node {
                         station: station.into_iter().map(|m| m.0).collect(),
                     })
                     .collect(),
+                points: loft_points(start, end),
                 matching: matching.0,
                 v_degree: slot_expr(py, d::SlotId::VDegree, &v_degree)?,
                 first_id: None,
@@ -5307,12 +5345,21 @@ impl DocEdit {
     /// `section_ids_refused` for a `keep` this loft does not hold, or
     /// one kept twice. A strut of `matching` keeps its id the same way,
     /// refusing `strut_ids_refused`.
+    ///
+    /// `start` and `end` are the stations of the points the loft ends at,
+    /// `Node.loft`'s own, and `None` for an end that is a section. Both are
+    /// always written, so none is dropped by omission. An end that turns to
+    /// a point takes its cap away, and every name on the cap and its rims
+    /// with it.
     #[staticmethod]
+    #[pyo3(signature = (node, first, then, matching, *, start, end))]
     fn set_loft_sections(
         node: &NodeId,
         first: (OperandArg, Option<super::step::SectionId>),
         then: Vec<(OperandArg, Vec<StationMove>, Option<super::step::SectionId>)>,
         matching: LoftMatch,
+        start: Option<Vec<StationMove>>,
+        end: Option<Vec<StationMove>>,
     ) -> Self {
         let (first, first_id) = first;
         Self {
@@ -5328,6 +5375,7 @@ impl DocEdit {
                         station: station.into_iter().map(|m| m.0).collect(),
                     })
                     .collect(),
+                points: loft_points(start, end),
                 matching: matching.0,
                 fresh: Vec::new(),
             },

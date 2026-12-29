@@ -134,6 +134,7 @@ fn knotted_loft_slid(r: &mut Recorder, by: Formula) -> RecipeNodeId {
                 }],
             })
             .collect(),
+        points: Default::default(),
         matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(2),
         first_id: None,

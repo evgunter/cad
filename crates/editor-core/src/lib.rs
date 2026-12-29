@@ -222,7 +222,7 @@ pub use names::{
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
-    LoftMatch, LoftSection, LoftStrut, LoftStrutEnd, Node, OutputPort, PortKind, RecipeNodeId,
+    LoftMatch, LoftPoint, LoftPoints, LoftSection, LoftStrut, LoftStrutEnd, Node, OutputPort, PortKind, RecipeNodeId, Stationed, stated_station,
     ScrewExtent, ScrewStance, SectionId, SectionIdFault, SitedFace, SitedRef, SlotDimension,
     SlotId, StationMove, StepArg, StepId, StrutId, StrutIdFault, SweepMotion, TubeWindow, straight,
 };
