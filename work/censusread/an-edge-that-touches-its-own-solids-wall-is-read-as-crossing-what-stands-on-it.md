@@ -26,7 +26,12 @@ bulges outward does not save the reading.
 
 Without that record the gate passes the body.
 
-Pinned as found by `a_wall_between_the_edge_and_the_face_is_left_out`
+A round trough over a void is lost the same way: the void's ridge touches the
+trough's bottom from below, and a bar in the void has its own ridge there. With a
+record of the bar's edge and the trough, a gate that reads no side passes the body
+at tier 3′, and this one refuses it.
+
+The slab is pinned as found by `a_wall_between_the_edge_and_the_face_is_left_out`
 (`crates/sweep/tests/an_edge_touching_another_solids_face_is_read_for_sides.rs`).
 
 ## Repair shape
