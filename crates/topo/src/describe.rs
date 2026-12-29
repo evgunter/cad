@@ -161,6 +161,9 @@ enum Unstated<'a> {
     /// The faces are smooth there. The must-carry rule reads a face by its
     /// implicit form, which a spline has not, so it demands no tangency.
     Smooth,
+    /// Whether the faces cross or run on is undecided: at the witness, or at
+    /// second order along the edge.
+    Undecided,
     /// The attachment gate refused the pair's intersection.
     Refused(&'a crate::euler::EulerOpError),
 }
@@ -218,7 +221,7 @@ fn keeps_its_place<T: Decide + crate::props::AtRestPolicy>(
         _ => return Ok(false),
     };
     let kept = match unstated {
-        Unstated::NoLane | Unstated::Smooth => true,
+        Unstated::NoLane | Unstated::Smooth | Unstated::Undecided => true,
         Unstated::Refused(DescriptionUncertified { error, .. }) => {
             error.partner_has_width() || error.is_of_the_bound() || error.is_of_the_crossing()
         }
@@ -411,10 +414,11 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let class = match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band) {
             Ok(class) => class,
             Err(crate::pcurves::SeamUnread::Lever(e)) => {
-                let Some(row) = row() else {
+                if let Some(row) = row() {
+                    state_row(&mut pass, row)?;
+                } else if !keeps_its_place(body, edge, rests, pair, Unstated::Undecided, band)? {
                     return Err(DescribeRefusal::undecided(edge, e.into()));
-                };
-                state_row(&mut pass, row)?;
+                }
                 continue;
             }
             Err(crate::pcurves::SeamUnread::Crease(_)) => {
