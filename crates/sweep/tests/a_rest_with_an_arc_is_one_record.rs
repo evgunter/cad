@@ -31,24 +31,13 @@ fn records_its_seat(what: &str, done: &topo::Censused<f64>) {
     );
 }
 
-/// Two bars that rest across each other hold the pair of faces. Where a round
-/// wall of one comes to a side of the other, at a point of its rim, the seat
-/// is still the one contact found, and nothing is recorded: no reading clears
-/// that wall and that side.
+/// Two bars that rest across each other hold the pair of faces, and are clean
+/// with it: where a round wall of one comes to a side of the other, at a point
+/// of its rim, the seat's plane lies between the two.
 #[test]
 fn two_bodies_at_rest_over_an_arc_hold_one_pair() {
     for (what, a, b) in SEATS {
-        let done = bars(a, b);
-        // The one with no arc beside where two sides meet.
-        if what == "far ends round, flush sides" {
-            records_its_seat(what, &done);
-            continue;
-        }
-        assert_eq!(done.body.records().rows().len(), 0, "{what}");
-        let seats = (done.findings.iter())
-            .filter(|e| matches!(e, topo::ValidationError::UnrecordedContact { .. }))
-            .count();
-        assert_eq!(seats, 1, "{what}: {:?}", done.findings);
+        records_its_seat(what, &bars(a, b));
     }
 }
 
