@@ -969,3 +969,10 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 12166 merged** (481ed456e85): a box takes two edge ends for one meeting only where every member does. Its hosted runs found what `--all-features` hid (`step-import` not compiling without `test-support`) and a doc link; lanes run a check without features and the doc gate before they freeze.
 - **PR 11018 approved**, in its hosted run. The new door `Sealed::stepped` had to go on the flagged census's list. Behind it main's own red showed: `main-red-ledger-row-f105-states-a-picks-kind`.
 - The two P1 rows of a ray along a ruling go to 11018's lane, ahead of `FootClear`/`FootPiece`, whose argument is approved.
+
+2026-12-29, 21:23Z
+
+- **Winding down (Ev)**: what is started is finished to merged, and nothing new begins. To finish: PRs 11018, 12205, 12218, 12220 (dual), 12244; the tie of unknown run; the carrier walk; `attempts/rays-beside-a-ruling`; `attempts/edge-pair-apart`. Not started, and on file: `FootClear`/`FootPiece` (argument approved, written into its rows), the three prisms that run out of memory, `four-revalue-rows-…`, F's hand-held runs, the rest of B.
+- **PR 12205 approved** at fba4b04aa0, in its hosted run.
+- The two P1 rows of a ray along a ruling are one fault, and it reads whole points on the wrong side at the least ε (108 of 996 beside a cut cone). Cured on `attempts/rays-beside-a-ruling`.
+- `ShellWitnessRead::Side` ends drives of tapered bodies halved through their axis on no margin (12 of 12). No certificate is shown lost by it, so P2 and no cure now.
