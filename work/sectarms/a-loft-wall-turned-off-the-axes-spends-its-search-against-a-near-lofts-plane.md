@@ -36,8 +36,9 @@ through at 1e-3 at ε 1e-9, and it refused the same.
 
 The refusal comes and goes with the frame, as the row on two spline walls
 turned off the axes says of that pair, whose cure reads a wall in a frame of
-its own. **Measure these poses with that cure in before building one here**:
-they may be gone. Which boxes stay open was not traced.
+its own. That cure does not reach a wall against a plane: with it in, *slid*
+and *past* turned by 2 rad refuse as above at `d` 1e-5 and 1e-3, ε 1e-9, in
+both orders, after 6 s at 1e-3. Which boxes stay open was not traced.
 
 ## Done when
 
