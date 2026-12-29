@@ -157,13 +157,14 @@ fn home_of<T: Decide>(
 /// with the chord-midpoint witness; definitely smooth ⇒ the must-carry
 /// rule over the edge ([`must_carry_reading`]) — the intrinsic
 /// `TangentIntersection` where the surfaces determine the locus, else the
-/// conventional description (D2's split); an undecided reading is stated as
-/// the row the two charts share, where they share one and the faces run on
-/// to opposite sides of it, and refuses typed elsewhere, as does a seam a
-/// corner at one station and smooth at another. `skipped` is the merge
-/// stage's record of the groups it left unglued. The boolean's minted edges
-/// and the merge door's kept boundaries are both described here, and each
-/// door words the refusal as its own.
+/// conventional description (D2's split), which an edge inside one spline
+/// record takes unread ([`inside_one_record`]); an undecided reading is
+/// stated as the row the two charts share, where they are two that share
+/// one and the faces run on to opposite sides of it, and refuses typed
+/// elsewhere, as does a seam a corner at one station and smooth at another.
+/// `skipped` is the merge stage's record of the groups it left unglued.
+/// Every door that mints an edge or keeps one between other faces describes
+/// it here, and words the refusal as its own.
 ///
 /// A worklist edge is a key the caller carries: its miss refuses typed
 /// ([`EdgeDescribeFailure::NotWalkable`]).
@@ -354,11 +355,23 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 // re-reads (`must_carry_reading`). A seam that reads a
                 // corner at some station and smooth at another is
                 // certifiable as neither, and refuses (D2).
-                let reading = {
-                    let c = existing.as_ref().ok_or_else(corrupt)?;
-                    let (t0, t1) = c.params();
+                // An edge inside one spline record has no second order to
+                // read (`inside_one_record`).
+                let curve = existing.as_ref().ok_or_else(corrupt)?;
+                let inside =
+                    inside_one_record(body, sides, surf1, curve, band).map_err(|bend| {
+                        // The wall bends too tightly, for the tolerance, for the
+                        // angle there to be measured.
+                        let rung = geom_brep::MustCarryRung::Arm;
+                        let escalation = geom_brep::MustCarryEscalation::at(rung, bend);
+                        DescribeRefusal::undecided(edge, escalation)
+                    })?;
+                let reading = if inside {
+                    SeamReading::Conventional
+                } else {
+                    let (t0, t1) = curve.params();
                     let (_, [sa, sb]) = geom_brep::SurfacePair::sorted(s1, surf1, s2, surf2);
-                    match must_carry_reading(sa, sb, c.carrier(), t0, t1, reach, band) {
+                    match must_carry_reading(sa, sb, curve.carrier(), t0, t1, reach, band) {
                         Ok(reading) => reading,
                         Err(SeamRefusal::Undecided(escalation)) => {
                             let Some(row) = row() else {
@@ -418,6 +431,49 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     Ok(())
+}
+
+/// **Whether an edge read smooth at its witness lies inside the one spline
+/// record of `surface` that both its faces are on**, so that it takes the
+/// conventional description, resting in that surface's chart
+/// ([`crate::rest_locus`]). The two faces are one surface along it, so
+/// their contact determines no curve, and no second order is read. One key
+/// is the ground: two records that agree within the band are two surfaces.
+///
+/// It does where the surface bends, everywhere along the line and beside it, at
+/// a radius decided past the band ([`geom_brep::one_smooth_line`]), and the two
+/// faces have one sense. No station is read for it. An edge that this does not
+/// show it of is read as any other smooth seam ([`must_carry_reading`]), which
+/// refuses a spline. A surface with an implicit form is not asked here: that
+/// reading has its second order, and takes one surface on both sides for a touch.
+///
+/// # Errors
+///
+/// A radius read, and not past the band.
+fn inside_one_record<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    sides: crate::readback::EdgeSides,
+    surface: &geom::Surface<T>,
+    curve: &geom_brep::EdgeCurve<T>,
+    band: Band,
+) -> Result<bool, geom_core::Indeterminate> {
+    let (plus, minus) = (sides.plus, sides.minus);
+    if plus.surface != minus.surface {
+        return Ok(false);
+    }
+    let Some(chart) = surface.spline_chart() else {
+        return Ok(false);
+    };
+    let sense = |face| body.proven_face(face).sense();
+    let image = |half_edge| crate::pcurves::pcurve_of(body, half_edge, band).ok();
+    if sense(plus.face) != sense(minus.face) {
+        return Ok(false);
+    }
+    let Some((a, b)) = image(plus.half_edge).zip(image(minus.half_edge)) else {
+        return Ok(false);
+    };
+    let bend = T::nurbs_lane().map(geom_brep::NurbsLaneOf::bend_reader);
+    geom_brep::one_smooth_line(chart, [&a, &b], curve.params(), bend, band)
 }
 
 /// Why a seam smooth at its witness has no description: a station
