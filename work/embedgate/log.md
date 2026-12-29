@@ -3242,3 +3242,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 23:57Z **PR 12089 (a round face's rim over a box, read by what tier 3 holds) is frozen and in review**, H, two reviewers. Filed with it: a bend's cap over a box (P1), a micron fillet at a boss's foot (P2).
 
 2026-12-29 00:03Z **PR 12044 merged into main** (57ec17c47e6), every hosted job green.
+
+2026-12-29 00:04Z **PR 12081:** its author's search in the shape that broke 12059 (the next edge leaving by the cell's near side): 104,038 corners read over five runs at three ε, none with a point of the face or the second arc on the wrong side. A cylinder's chart only; arcs along the tied arc's tangent are not in it.
