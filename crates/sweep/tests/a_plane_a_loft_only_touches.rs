@@ -195,26 +195,43 @@ fn a_loft_that_stands_out_by_more_than_the_zero_is_not_whole() {
     }
 }
 
+/// The part of `body` below the plane through `(0, 0, z)` that rises by `lean`
+/// along `y`.
+fn below(body: &AtRestBody<f64>, z: f64, lean: f64) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let up = Vec3::new(0.0, -lean, 1.0).normalize();
+    let plane = topo::test_support::split_plane(Point3::new(0.0, 0.0, z), up, tol);
+    match topo::split(body, &plane, tol).unwrap().below {
+        SplitPart::Body(half) => half,
+        SplitPart::Empty => panic!("the cut leaves a lower part"),
+    }
+}
+
 /// **A wall counts as far as its face runs.** The lower part of a belly, cut
 /// below its widest height, is touched at its rim by a plane that the wall's
 /// surface runs past above the cut; one that its rim runs past, between
 /// vertices that are all inside, is cut.
 #[test]
 fn a_cut_loft_is_whole_by_its_faces_and_not_their_surfaces() {
-    let tol = Tol::witness();
     let rim = 1.0 + 0.4 * 0.6 * 1.4;
-    let below = |body: &AtRestBody<f64>| {
-        let at = Point3::new(0.0, 0.0, 0.6);
-        let plane = topo::test_support::split_plane(at, Vec3::new(0.0, 0.0, 1.0), tol);
-        let SplitPart::Body(half) = topo::split(body, &plane, tol).unwrap().below else {
-            panic!("the cut leaves a lower part");
-        };
-        half
-    };
-    whole(&below(&loft(Square, BELLY, 2)), (0.0, rim), "a square rim");
-    let round = below(&loft(Round, BELLY, 2));
+    let square = loft(Square, BELLY, 2);
+    whole(&below(&square, 0.6, 0.0), (0.0, rim), "a square rim");
+    let round = below(&loft(Round, BELLY, 2), 0.6, 0.0);
     whole(&round, (CLEAR, rim), "a round rim");
     if let Ok(got) = split(&round, (CLEAR, rim - 0.01), 1.0) {
         assert!(got.above.body().is_some() && got.below.body().is_some());
     }
+}
+
+/// **Under a leaning cut the wall's chart holds a corner that its face does
+/// not**, past the plane that touches the leaning rim between its ends.
+#[test]
+fn a_wall_past_the_plane_over_its_leaning_rim_is_whole() {
+    let (z, lean, turn) = (0.55, 0.25, -0.1_f64);
+    let leaning = below(&loft(Square, BELLY, 2), z, lean);
+    // The side is at `x = 1 + 0.4 h (2 − h)`, and the rim at `y = (h − z) / lean`:
+    // it stands furthest along the plane's normal at this height.
+    let h = 1.0 + turn.tan() / (0.8 * lean);
+    let at = turn.cos() * (1.0 + 0.4 * h * (2.0 - h)) + turn.sin() * (h - z) / lean;
+    whole(&leaning, (turn, at), "a leaning rim");
 }
