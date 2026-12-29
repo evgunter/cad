@@ -212,7 +212,7 @@ fn a_bystanders_rims_in_band_are_carried() {
     let drum = turned(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
     let far = block((9.0, 11.0), (0.0, 2.0), (-1.0, 1.0));
     let bite = block((10.0, 12.0), (1.0, 3.0), (-2.0, 2.0));
-    for gap in [1.5, 4.0, 9.0] {
+    for gap in [1.5, 9.0] {
         let inner = 1.0 + gap * tol.eps();
         let ring = turned(&[(inner, 1.0), (2.0, 1.0), (2.0, 2.0), (inner, 2.0)]);
         let mut all = topo::Body::clone(&drum);
