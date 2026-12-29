@@ -278,26 +278,37 @@ fn a_pocket_beside_the_touch_is_clear_and_one_at_it_or_a_boss_is_not() {
 }
 
 /// The corner edge toward x of the loft through five squares, and how far it
-/// reaches, at the greater of its two bulges.
-fn reach(twice: &AtRestBody<f64>) -> (topo::EdgeKey, f64) {
+/// reaches at each of its two bulges, up z.
+fn bulges(twice: &AtRestBody<f64>) -> (topo::EdgeKey, [f64; 2]) {
     (twice.edges())
         .filter_map(|(k, _)| Some((k, twice.edge(k)?.certified()?)))
         .filter(|(_, c)| matches!(c.carrier(), geom::Curve3::Nurbs(_)))
         .map(|(k, c)| {
             let (a, b) = c.params();
-            let x = |t: f64| c.carrier().eval(t).x;
+            let at = |t: f64| c.carrier().eval(t);
             let middle = 0.5 * (a + b);
-            let greatest = [(a, middle), (middle, b)].map(|(mut lo, mut hi)| {
+            let mut greatest = [(a, middle), (middle, b)].map(|(mut lo, mut hi)| {
                 for _ in 0..200 {
                     let (l, h) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
-                    if x(l) < x(h) { lo = l } else { hi = h }
+                    if at(l).x < at(h).x { lo = l } else { hi = h }
                 }
-                x(0.5 * (lo + hi))
+                at(0.5 * (lo + hi))
             });
-            (k, greatest[0].max(greatest[1]))
+            greatest.sort_by(|p, q| p.z.total_cmp(&q.z));
+            (k, greatest.map(|p| p.x))
         })
-        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .max_by(|p, q| p.1[0].total_cmp(&q.1[0]))
         .expect("a spline edge")
+}
+
+/// `slab`'s face on the plane x = `at`.
+fn near_face(slab: &AtRestBody<f64>, at: f64) -> topo::FaceKey {
+    (slab.faces().map(|(k, _)| k))
+        .find(|&k| {
+            matches!(slab.face_surface(k), Ok(geom::Surface::Plane { frame })
+                if frame.axis().x.abs() > 0.9 && (frame.origin().x - at).abs() < 1e-3)
+        })
+        .expect("the near face")
 }
 
 /// **An edge with two touches: each has to be on record.** The loft through
@@ -310,7 +321,8 @@ fn reach(twice: &AtRestBody<f64>) -> (topo::EdgeKey, f64) {
 #[test]
 fn a_second_touch_is_not_covered_by_the_first() {
     let twice = loft(&[1.1, 1.4, 1.1, 1.4, 1.1]);
-    let (_, reach) = reach(&twice);
+    let (_, [low, high]) = bulges(&twice);
+    let reach = low.max(high);
     let whole = block((reach, reach + 1.0), (-2.0, 2.0), (0.5, 3.5));
     let united = built("one face", topo::union(&twice, &whole, tol()));
     assert_eq!(united.contacts().rows().len(), 1, "one face");
@@ -353,30 +365,77 @@ fn a_second_touch_is_not_covered_by_the_first() {
 /// **An edge whose reading leaves a window is not held by its record.** The
 /// second bulge stands lower than the first, which touches the plane on
 /// record: well clear of the band, the wall is held, and in the band's gap,
-/// where the edge may touch again, it is not.
+/// where the edge may touch again, it is not. With the edge off the record
+/// neither is.
 #[test]
 fn a_recorded_touch_does_not_hold_an_edge_that_is_left_a_window() {
     for (lower, held) in [(3.0, false), (1e3, true)] {
         let low = 1.4 - lower * tol().eps();
         let twice = loft(&[1.1, 1.4, 1.1, low, 1.1]);
-        let (edge, reach) = reach(&twice);
+        let (edge, [low, high]) = bulges(&twice);
+        let reach = low.max(high);
         let plate = block((reach, reach + 1.0), (-2.0, 2.0), (0.5, 3.5));
-        let near = (plate.faces().map(|(k, _)| k))
-            .find(|&k| {
-                matches!(plate.face_surface(k), Ok(geom::Surface::Plane { frame })
-                    if frame.axis().x.abs() > 0.9 && (frame.origin().x - reach).abs() < 1e-3)
-            })
-            .expect("the near face");
+        let near = near_face(&plate, reach);
         let (a, b) = topo::readback::edge_sides(&twice, edge).unwrap().faces();
         for wall in [a, b] {
-            let stands = topo::test_support::stands_as_recorded(
-                (&twice, wall),
-                (&plate, near),
+            let stands = |edges: &[topo::EdgeKey]| {
+                let record: (&[topo::VertexKey], &[topo::EdgeKey], _) = (&[], &[], edges);
+                topo::test_support::stands_as_recorded(
+                    (&twice, wall),
+                    (&plate, near),
+                    record,
+                    tol(),
+                )
+            };
+            assert_eq!(stands(&[edge]), held, "the second bulge {lower} ε lower");
+            assert!(!stands(&[]), "off the record, {lower} ε lower");
+        }
+    }
+}
+
+/// **A recorded touch excuses no crossing beside it.** The record names an
+/// edge and a face, and no point of them. The loft's first bulge touches the
+/// slab's near face, as the record says; its second is 1 cm further out, and
+/// goes in through the same face. The census names the two, and holds neither
+/// wall by the record.
+#[test]
+fn a_recorded_touch_excuses_no_crossing_of_the_same_edge_and_face() {
+    let (even, uneven) = (
+        loft(&[1.1, 1.4, 1.1, 1.4, 1.1]),
+        loft(&[1.1, 1.4, 1.1, 1.41, 1.1]),
+    );
+    for (twice, clear) in [(&even, true), (&uneven, false)] {
+        let (edge, bulges) = bulges(twice);
+        let at = bulges[0];
+        let slab = block((at, at + 1.0), (-2.0, 2.0), (0.5, 3.5));
+        let near = near_face(&slab, at);
+        let mut both: topo::Body<f64> = (**twice).clone();
+        let keys = topo::graft_disjoint_all_keyed(&mut both, &slab).unwrap();
+        let near = keys.face(near).unwrap();
+        let mut records = ContactRecords::default();
+        let record = topo::Contact::new(&both, Cell::Edge(edge), Cell::Face(near));
+        records.extend([topo::Cited::new(record.unwrap(), topo::Cites::decided(0))]);
+        let left = topo::validate_pseudomanifold(&both, &records, tol());
+        let left = left.err().unwrap_or_default();
+        let (a, b) = topo::readback::edge_sides(&both, edge).unwrap().faces();
+        let held = [a, b].map(|wall| {
+            topo::test_support::stands_as_recorded(
+                (&both, wall),
+                (&both, near),
                 (&[], &[], &[edge]),
                 tol(),
-            );
-            assert_eq!(stands, held, "the second bulge {lower} ε lower");
-        }
+            )
+        });
+        assert_eq!(held, [clear; 2], "{bulges:?}");
+        let named = [a, b].map(|wall| {
+            let pair = [topo::EntityId::Face(wall), topo::EntityId::Face(near)];
+            left.iter().any(|e| {
+                matches!(e, ValidationError::CensusUndecidable { a, b, .. }
+                    if pair.contains(a) && pair.contains(b))
+            })
+        });
+        assert_eq!(named, [!clear; 2], "{bulges:?}: {left:?}");
+        assert_eq!(left.is_empty(), clear, "{bulges:?}: {left:?}");
     }
 }
 
