@@ -5,7 +5,7 @@ title: The union of two half balls that make a whole ball refuses its names
 status: open
 opened: 2026-12-29
 priority: P0
-cost: S
+cost: E
 ---
 
 ## What a user meets
