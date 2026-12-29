@@ -176,11 +176,18 @@ fn an_undercut_slot_shells_whichever_side_leans() {
         (-20.0, 30.0),
     ]
     .map(|(x, z)| (x / 10.0, z / 10.0));
-    let mut mirrored = outline.map(|(x, z)| (-x, z));
-    mirrored.reverse();
-    for (label, outline) in [("undercut", outline), ("its mirror image", mirrored)] {
+    for (label, outline) in [
+        ("undercut", outline),
+        ("its mirror image", mirrored(outline)),
+    ] {
         prism_shells(label, &outline, 1.0, 0.2);
     }
+}
+
+/// `outline` with `x` turned about, still running counterclockwise.
+fn mirrored<const N: usize>(mut outline: [(f64, f64); N]) -> [(f64, f64); N] {
+    outline.reverse();
+    outline.map(|(x, y)| (-x, y))
 }
 
 /// **A face is outside a plane only where all of it is**: a void's floor leans
@@ -199,9 +206,16 @@ fn a_wall_that_leans_through_the_level_of_another_is_material() {
         (-1.0, 2.0),
     ];
     let void = [(0.2, 0.03), (1.8, -0.02), (1.8, 0.8), (0.2, 0.8)];
-    let void = moved(&slab(&void, 0.6), Vec3::new(0.0, 0.0, 0.7));
-    let body = less(&finished("the block", slab(&block, 2.0), tol), void);
-    too_near("a leaning floor", &body, 0.25);
+    // One way round the floor's plane is placed at its far end, and the other
+    // way at its near one.
+    for (label, block, void) in [
+        ("a leaning floor", block, void),
+        ("its mirror image", mirrored(block), mirrored(void)),
+    ] {
+        let void = moved(&slab(&void, 0.6), Vec3::new(0.0, 0.0, 0.7));
+        let body = less(&finished("the block", slab(&block, 2.0), tol), void);
+        too_near(label, &body, 0.25);
+    }
 }
 
 fn moved(body: &Body<f64>, by: Vec3<f64>) -> Body<f64> {
