@@ -12064,24 +12064,6 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
 /// split at both scalars; every leg is asked before any is asserted.
 #[test]
 fn a_section_seam_is_chosen_without_refusing_at_interval() {
-    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
-    // 1.37e-12: the pencil's cut toward −π/4 at `Interval` leaves its loop's
-    // self-meeting undecided there, as the pencil's cut does; at 1e-12 it
-    // holds (`work/embedchart/a-pencils-cut-moved-leaves-its-loop-self-meeting-undecided-at-the-least-eps.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "a section seam is chosen without refusing at interval",
-        &[
-            "LoopSelfMeetingUndecided { face: FaceKey(8v3), loop: LoopKey(8v3)",
-            "parts: [Edge(EdgeKey(10v5)), Edge(EdgeKey(14v1))]",
-        ],
-        a_section_seam_is_chosen_without_refusing_at_interval_row,
-    );
-}
-
-/// The row [`a_section_seam_is_chosen_without_refusing_at_interval`] runs, under its pin.
-fn a_section_seam_is_chosen_without_refusing_at_interval_row() {
     let rod = |cut: (f64, f64, f64), above: bool| -> SplitCone { ((0.7, 0.7, 1.9), cut, above) };
     let mut refused = Vec::new();
     let mut ask = |what: String, built: Result<(), String>| {
@@ -12166,8 +12148,9 @@ fn rim_corners(((r0, _, _), (q, phi, psi), _): SplitCone) -> [geom_core::Vec3<f6
     ]
 }
 
-/// What a split cone's `Interval` twin reads at `ε` finer than `1e-11`,
-/// pinned leg by leg as measured at `1e-12`
+/// What a split cone's `Interval` twin reads at `ε` finer than `1e-11`. The
+/// bodies are valid at every `ε`, so a leg is `Embedded` but where the certified
+/// scalar cannot build it yet
 /// (`work/pcert/an-interval-base-cut-of-a-cone-does-not-build-at-1e-12.md`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Fine {
@@ -12175,38 +12158,6 @@ enum Fine {
     /// image's rows refuse.
     Unbuilt,
     Embedded,
-    /// Refused `Uncertified { Departure }`.
-    Departure,
-}
-
-/// A split cone's `Interval` twin. At `ε` of `1e-11` and coarser it is
-/// built, and the row fails here otherwise. Finer, a leg pinned
-/// [`Fine::Unbuilt`] that does not build is SKIPPED, printed with what
-/// stopped it, and answers `None`: the row asserts nothing of it. A leg
-/// pinned unbuilt that builds, and one pinned built that does not, fail.
-fn twin(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<Body<Interval>> {
-    if tol().eps() >= 1e-11 {
-        return Some(split_cone::<Interval>(cut, pose));
-    }
-    match (try_split_cone::<Interval>(cut, pose), fine) {
-        (Err(stopped), Fine::Unbuilt) => {
-            let stopped = format!("{stopped:?}");
-            println!(
-                "[SKIPPED] {cut:?}, {pose:?} at Interval, ε = {:e}: not built \
-                 (work/pcert/an-interval-base-cut-of-a-cone-does-not-build-at-1e-12.md): {}",
-                tol().eps(),
-                stopped.chars().take(240).collect::<String>()
-            );
-            None
-        }
-        (Err(stopped), _) => {
-            panic!("{cut:?}, {pose:?} at Interval is pinned built ({fine:?}): {stopped:?}")
-        }
-        (Ok(_), Fine::Unbuilt) => {
-            panic!("{cut:?}, {pose:?} at Interval is pinned unbuilt and builds: pin what it reads")
-        }
-        (Ok(body), _) => Some(body),
-    }
 }
 
 impl Fine {
@@ -12225,7 +12176,6 @@ impl Fine {
         match self {
             Self::Unbuilt => read == "Unbuilt",
             Self::Embedded => read == "Embedded",
-            Self::Departure => read.starts_with("Uncertified Departure"),
         }
     }
 }
@@ -12294,11 +12244,9 @@ fn moved_legs(legs: &[(String, SplitCone, SplitPose, Fine)]) -> Vec<String> {
 /// The `f64` legs are held at every `ε`. The `Interval` legs are held
 /// `Embedded` at `1e-11` and coarser; finer, each is held to what it
 /// reads at `1e-12` ([`Fine`]), unbuilt included, every leg gathered
-/// before any is asserted so a red names each that moved. There the
-/// upright cones' legs are all `Embedded`; the near-flat cones' unbuilt
-/// legs are not built (their rows' envelopes escalate); beside the wrap,
-/// as built and far out, and wrapped, as built, refuse `Departure`
-/// across an edge of the other face and a plane.
+/// before any is asserted so a red names each that moved. There every leg is
+/// `Embedded` but the mirrored ones of the near-flat cones, on the grid and
+/// off it, and of the two cuts about the wrap, which are not built.
 ///
 /// **Where the wall's wrap edge ends on the kept rim**, tilted toward
 /// azimuth 0.4 ([`BASE_CUT_BESIDE_THE_WRAP`]), the section is one arc
@@ -12321,25 +12269,18 @@ fn moved_legs(legs: &[(String, SplitCone, SplitPose, Fine)]) -> Vec<String> {
 /// scalars at `1e-11` and coarser.
 #[test]
 fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
-    use Fine::{Departure, Embedded, Unbuilt};
+    use Fine::{Embedded, Unbuilt};
+    let but_the_mirror = [Embedded, Embedded, Embedded, Unbuilt];
     let (mut moved, mut legs) = (Vec::new(), Vec::new());
     // Each cut's `Interval` legs finer than `1e-11`, in `SPLIT_POSES`'
     // order.
     for (cut, faces, fine) in [
-        (BASE_CUT_NEAR_FLAT, 4, [Unbuilt; 4]),
-        (
-            BASE_CUT_NEAR_FLAT_OFF_GRID,
-            4,
-            [Embedded, Unbuilt, Embedded, Unbuilt],
-        ),
+        (BASE_CUT_NEAR_FLAT, 4, but_the_mirror),
+        (BASE_CUT_NEAR_FLAT_OFF_GRID, 4, but_the_mirror),
         (BASE_CUT_UPRIGHT, 3, [Embedded; 4]),
         (BASE_CUT_UPRIGHT_OFF_GRID, 3, [Embedded; 4]),
-        (
-            BASE_CUT_BESIDE_THE_WRAP,
-            4,
-            [Departure, Unbuilt, Departure, Unbuilt],
-        ),
-        (BASE_CUT_WRAPPED, 4, [Departure, Unbuilt, Unbuilt, Unbuilt]),
+        (BASE_CUT_BESIDE_THE_WRAP, 4, but_the_mirror),
+        (BASE_CUT_WRAPPED, 4, but_the_mirror),
     ] {
         let arcs = if cut == BASE_CUT_WRAPPED { 2 } else { 1 };
         for (pose, fine) in SPLIT_POSES.into_iter().zip(fine) {
@@ -12384,23 +12325,16 @@ const STEEP_CUT_BELOW: SplitCone = ((1.0, 0.0, 1.0), (0.75, 0.7, 8.0 * 0.53), fa
 /// `reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces`
 /// that, of 1,243, needs the corner so (it is counted there twice). Red
 /// with no line arm on a cone, and with the rectangle's side exchanged.
-///
-/// Finer than `1e-11` the `Interval` legs are held to what they read at
-/// `1e-12` ([`Fine`]): as built and turned `Embedded`, far out refused
-/// `Departure` across an edge of the other face and a plane, mirrored
-/// not built (its rows' envelope escalates), each asserted.
 #[test]
 fn a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone() {
-    use Fine::{Departure, Embedded, Unbuilt};
-    let fine = [Embedded, Embedded, Departure, Unbuilt];
     let mut legs = Vec::new();
-    for (pose, fine) in SPLIT_POSES.into_iter().zip(fine) {
+    for pose in SPLIT_POSES {
         let what = format!("{STEEP_CUT_BELOW:?}, {pose:?}");
         let body = split_cone::<f64>(STEEP_CUT_BELOW, pose);
         assert_eq!(body.faces().count(), 3, "{what}");
         assert_eq!(section_arcs(&body).len(), 1, "{what}: one section arc");
         assert_eq!(door_class(&body), "Embedded", "{what} at f64");
-        legs.push((what, STEEP_CUT_BELOW, pose, fine));
+        legs.push((what, STEEP_CUT_BELOW, pose, Fine::Embedded));
     }
     let moved = moved_legs(&legs);
     assert!(moved.is_empty(), "every leg reads its pin: {moved:#?}");
@@ -12440,37 +12374,38 @@ fn with_ball_at<T: Scalar>(mut body: Body<T>, at: geom_core::Vec3<f64>, rho: f64
 /// reading's own negative is the unit fixture
 /// `injective::focal_rows::a_fold_through_a_cones_reflex_corner_at_a_rim_is_not_certified`:
 /// no kernel door builds a crossing through a shared corner.
-///
-/// Finer than `1e-11` the near-flat cone's `Interval` twin is not built
-/// and its leg is skipped, printed ([`twin`]).
 #[test]
 fn a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded() {
     use topo::clearance::Embedding;
-    for (cut, corner, rho, fine) in [
-        (BASE_CUT_NEAR_FLAT, 0, 0.005, Fine::Unbuilt),
-        (BASE_CUT_UPRIGHT_OFF_GRID, 0, 0.02, Fine::Departure),
-        (BASE_CUT_UPRIGHT_OFF_GRID, 1, 0.005, Fine::Departure),
-        (BASE_CUT_UPRIGHT, 0, 0.02, Fine::Embedded),
+    for (cut, corner, rho) in [
+        (BASE_CUT_NEAR_FLAT, 0, 0.005),
+        (BASE_CUT_UPRIGHT_OFF_GRID, 0, 0.02),
+        (BASE_CUT_UPRIGHT_OFF_GRID, 1, 0.005),
+        (BASE_CUT_UPRIGHT, 0, 0.02),
     ] {
         let at = rim_corners(cut)[corner];
+        let as_built = SplitPose::AsBuilt;
         let read = [
-            Some((
+            (
                 "f64",
                 door(
-                    &with_ball_at(split_cone::<f64>(cut, SplitPose::AsBuilt), at, rho),
+                    &with_ball_at(split_cone::<f64>(cut, as_built), at, rho),
                     DEFAULT_MAX_CELL_DEPTH,
                     BUDGET,
                 )
                 .verdict,
-            )),
-            twin(cut, SplitPose::AsBuilt, fine).map(|cone| {
-                (
-                    "Interval",
-                    door(&with_ball_at(cone, at, rho), DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict,
+            ),
+            (
+                "Interval",
+                door(
+                    &with_ball_at(split_cone::<Interval>(cut, as_built), at, rho),
+                    DEFAULT_MAX_CELL_DEPTH,
+                    BUDGET,
                 )
-            }),
+                .verdict,
+            ),
         ];
-        for (scalar, verdict) in read.into_iter().flatten() {
+        for (scalar, verdict) in read {
             let what = format!("{cut:?}, a ball of {rho} at rim vertex {corner}, at {scalar}");
             assert!(
                 matches!(verdict, Embedding::Crosses(_)),
@@ -12544,24 +12479,6 @@ fn pencil_cut<T: Scalar>(
 /// the wall and the cap.
 #[test]
 fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose() {
-    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
-    // 1.37e-12: there a moved pose's loop meets itself undecided, its
-    // margin about ±2e-12 against a zero of 1.37e-12; at 1e-12 it holds
-    // (`work/embedchart/a-pencils-cut-moved-leaves-its-loop-self-meeting-undecided-at-the-least-eps.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "a pencils cut holds on both sides of its walls seam in every pose",
-        &[
-            "moved is not a finished body: NotFinished { findings: [LoopSelfMeetingUndecided { face: FaceKey(8v3)",
-            "parts: [Edge(EdgeKey(10v5)), Edge(EdgeKey(14v1))]",
-        ],
-        a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose_row,
-    );
-}
-
-/// The row [`a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose`] runs, under its pin.
-fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose_row() {
     use geom_core::{Affine3, Vec3};
     use topo::clearance::Embedding;
     /// The five poses of `b`: as built, turned, far, off the grid,
@@ -12641,24 +12558,6 @@ fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose_row() {
 /// wall.
 #[test]
 fn a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds() {
-    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
-    // 1.37e-12: the cut leaves its loop's self-meeting undecided there, as
-    // the pencil's cut does; at 1e-12 it holds (`work/embedchart/a-pencils-cut-moved-leaves-its-loop-self-meeting-undecided-at-the-least-eps.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "a flap through a pencil cuts wall at its seam vertex never holds",
-        &[
-            "the cut splits: Finish(ResultNotAtRest",
-            "LoopSelfMeetingUndecided { face: FaceKey(8v3), loop: LoopKey(8v3)",
-            "parts: [Edge(EdgeKey(10v5)), Edge(EdgeKey(14v1))]",
-        ],
-        a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds_row,
-    );
-}
-
-/// The row [`a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds`] runs, under its pin.
-fn a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds_row() {
     fn flapped<T: Scalar>() -> (Body<T>, FaceKey, FaceKey) {
         use geom_brep::EdgeCurveSpec;
         use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
@@ -13420,14 +13319,148 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
 }
 
-/// `body` turned about `(1, 2, 3)` by `0.7` and finished, or what the finish
-/// refuses.
-fn turned_about_1_2_3<T: Scalar>(body: &topo::AtRestBody<T>) -> Result<Body<T>, topo::NotFinished> {
+/// The turn about `(1, 2, 3)` by `0.7`.
+fn turn_1_2_3() -> geom_core::RigidMotion<f64> {
     let axis = geom_core::Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
     let turn = geom_core::Affine3::rotation_about_axis(Point3::origin(), axis, 0.7);
-    let rigid = geom_core::test_support::rigid(&turn, tol()).fixture_at(T::from_f64);
+    geom_core::test_support::rigid(&turn, tol())
+}
+
+/// `body` turned ([`turn_1_2_3`]) and finished, or what the finish refuses.
+fn turned_about_1_2_3<T: Scalar>(body: &topo::AtRestBody<T>) -> Result<Body<T>, topo::NotFinished> {
+    let rigid = turn_1_2_3().fixture_at(T::from_f64);
     let turned = topo::transform_rigid(body, &rigid).expect("the turn moves the body");
     topo::finish(topo::Built::of(turned), tol()).map(topo::AtRestBody::into_body)
+}
+
+/// Asserts that `a` and `b`, turned together ([`turn_1_2_3`]) where `turned`,
+/// unite to one embedded body whichever is named first, and with the finished
+/// union moved along `y` by `moved` where it is given.
+fn embedded_in_either_order<T: Scalar + geom_core::Certifies>(
+    what: &str,
+    (a, b): (&topo::AtRestBody<T>, &topo::AtRestBody<T>),
+    turned: bool,
+    moved: Option<T>,
+) {
+    use sweep::test_support::finished;
+    let what = format!("{what}, turned {turned}, moved {moved:?}");
+    let pose = |x: &topo::AtRestBody<T>| {
+        turned.then(|| {
+            let body = topo::transform_rigid(x, &turn_1_2_3().fixture_at(T::from_f64));
+            finished("a turned body", body.expect("the turn moves it"), tol())
+        })
+    };
+    let (ta, tb) = (pose(a), pose(b));
+    let (a, b) = (ta.as_ref().unwrap_or(a), tb.as_ref().unwrap_or(b));
+    for (order, a, b) in [("as named", a, b), ("the second first", b, a)] {
+        let united = topo::union(a, b, tol())
+            .unwrap_or_else(|e| panic!("{what}, {order}: they unite: {e:?}"));
+        let topo::BooleanResult::Body(both) = united else {
+            panic!("{what}, {order}: the union is one body");
+        };
+        let both = match moved {
+            Some(by) => {
+                let by = geom_core::RigidMotion::translation(geom_core::Vec3::unit_y() * by)
+                    .expect("the box is finite");
+                let body = topo::transform_rigid(&both.body, &by).expect("it moves");
+                finished("the moved union", body, tol())
+            }
+            None => both.body,
+        };
+        let report = embedding_of_finished(&both);
+        assert!(
+            matches!(report.verdict, topo::clearance::Embedding::Embedded)
+                && report.receipt.splits < 100,
+            "{what}, {order}: {:?} {:?}",
+            report.verdict,
+            report.receipt
+        );
+    }
+}
+
+/// `body` spun by 0.3 on the `y` axis and lifted `up` along it.
+fn spun_on_y<T: Scalar>(body: &topo::AtRestBody<T>, up: f64) -> topo::AtRestBody<T> {
+    use geom_core::{Affine3, Vec3};
+    let place = Affine3::translation(Vec3::unit_y() * T::from_f64(up))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), T::from_f64(0.3));
+    let place = geom_core::test_support::rigid(&place, tol());
+    let spun = topo::transform_rigid(body, &place).expect("the place moves it");
+    sweep::test_support::finished("the spun body", spun, tol())
+}
+
+/// **Two bushings, spigot in socket and one spun on their axis, are embedded
+/// whichever is named first**, at both scalars, at rest and turned about
+/// `(1, 2, 3)`, and over a box that moves the whole body by a tenth of ε either
+/// way along the axis. Each bore is two half walls, and the seams of the two are
+/// 0.3 apart, so where the bores meet two coaxial walls share both arcs of a
+/// circle. With the spun one named first the union restates that circle in its
+/// frame, whose axis at `Interval` is an enclosure, and the two arcs are then no
+/// one value. Red there, on a departure between two bore walls, where an arc is
+/// not held to the other's plane by the band (`topo::injective`'s
+/// `planes_through`).
+#[test]
+fn two_bushings_spun_on_one_axis_are_embedded_in_either_order() {
+    fn row<T: Scalar + geom_core::Certifies>(asks: &[(bool, Option<T>)]) {
+        use sweep::test_support::{finished, revolved_about_y_at};
+        let at = T::from_f64;
+        let section = [
+            (0.25, 0.0),
+            (0.5, 0.0),
+            (0.5, 0.5),
+            (1.0, 0.5),
+            (1.0, 1.5),
+            (0.5, 1.5),
+            (0.5, 1.0),
+            (0.25, 1.0),
+        ]
+        .map(|(x, y)| (Point2::new(at(x), at(y)), T::zero()));
+        let bushing = revolved_about_y_at::<T>(section.to_vec(), Revolution::Full, tol());
+        let bushing = finished("the bushing", bushing, tol());
+        let spun = spun_on_y(&bushing, 1.0);
+        for &(turned, moved) in asks {
+            embedded_in_either_order("the bushings", (&bushing, &spun), turned, moved);
+        }
+    }
+    row::<f64>(&[(false, None), (true, None)]);
+    let by = 0.1 * tol().eps();
+    let boxed = Interval::from_bounds(-by, by);
+    row(&[(false, None), (true, None), (false, Some(boxed))]);
+}
+
+/// **Two bored zones of one ball, one on the other and one spun on their axis,
+/// are embedded whichever is named first**, at both scalars, at rest and turned
+/// about `(1, 2, 3)`: the ball's two walls share both arcs of the circle the
+/// zones meet at, as the bore's do ([`two_bushings_spun_on_one_axis_are_embedded_in_either_order`]).
+/// Red at `Interval` as that row is, turned in either order and at rest with the
+/// spun one named first.
+#[test]
+fn two_sphere_zones_spun_on_one_axis_are_embedded_in_either_order() {
+    fn row<T: Scalar + geom_core::Certifies>() {
+        let at = T::from_f64;
+        let zone = |lo: f64, hi: f64| {
+            let out = |y: f64| (1.0 - y * y).sqrt();
+            let bulge = ((hi.asin() - lo.asin()) / 4.0).tan();
+            let section = [
+                (0.25, lo, 0.0),
+                (out(lo), lo, bulge),
+                (out(hi), hi, 0.0),
+                (0.25, hi, 0.0),
+            ]
+            .map(|(x, y, b)| (Point2::new(at(x), at(y)), at(b)));
+            let zone = sweep::test_support::revolved_about_y_at::<T>(
+                section.to_vec(),
+                Revolution::Full,
+                tol(),
+            );
+            sweep::test_support::finished("the zone", zone, tol())
+        };
+        let (low, high) = (zone(0.0, 0.6), spun_on_y(&zone(0.6, 0.9), 0.0));
+        for turned in [false, true] {
+            embedded_in_either_order("the zones", (&low, &high), turned, None);
+        }
+    }
+    row::<f64>();
+    row::<Interval>();
 }
 
 // ------------------------------------------- a loft cut across its seams

@@ -62,6 +62,13 @@ is there, so no site is, and the two arcs' germs name two components and are
 left loose. A brick from y = -0.13 to 0 refuses alike, and so does a plane
 across the axis, whose loop comes back as one arc with both ends at the seam.
 
+Built since: where a section crosses the seam inside both faces the listing
+joins the two arc ends (`SectionJoint`), and the Boolean mints a vertex there
+(`mint_joints`, `crates/topo/src/boolean/node.rs`). The pocket's brick, a
+notch's and a leaning one's meet the wall in their closed forms
+(`crates/sweep/tests/a_closed_spline_wall_cut_across_its_seam.rs`), and so do
+their differences and unions.
+
 **Perhaps the third row's cause again (SPLINEWALL, 2026-12-26).** Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: a
 spheroid stored as a net, less a square post up its axis, refuses the same
 `LeverArm(Seam)` at `WedgeRead::Arm`, as a quarter turn and in four walls. Not

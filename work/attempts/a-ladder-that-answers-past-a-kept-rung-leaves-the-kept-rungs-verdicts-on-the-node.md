@@ -313,6 +313,21 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     is asserted against in `shell_side`.
   - `rehome` can be posed over a box: its reading of a vertex is a function of
     its own (`ring_vertex_rung`), asked of a face and points about its edge.
+- 2026-12-26 — **Part 2, the fourth group, outside `topo`** (`attempts/ladder-answers-1`):
+  `chart_singularity`'s `Sides::holds` and `sphere_region_material_sign`, a
+  question each.
+  - `Sides::holds` kept a loop's walk that it could not read, for the next point
+    of the same face, so what it left undecided was on the first point's reading
+    alone. It is walked again now (`an_undecided_walk_is_on_each_points_question`).
+    That is a guard and repairs nothing: only `locate` asks two points of one
+    `Sides`, for the STEP import, at `f64`.
+  - A spindle sheet off its apexes reaches `Sides::holds` in a drive: a barrel on a
+    shaft whose foot stands in a block
+    (`a_barrel_on_a_shaft_certifies_over_its_height_in_a_block_interval`).
+  - `profile`'s two (`arc_arc`'s ends, `touches_past_corners`) need nothing:
+    their one reader is `judge_pair`'s question (`Gate::SegmentsMeet`).
+  - `edge_wedge`'s `carry` owes nothing now: `covers` logs one verdict for a
+    span once it is carried (ledger row F95).
 - 2026-12-24 — **another parting with nothing open, in `geom-brep`**:
   `curve_pair::pose`'s `beside` asks `EdgePairPose::Overlap` in a held attempt,
   and where that is undecided it answers "neither beside nor end to end" and the
@@ -341,3 +356,42 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   An undecided run is no answer, so its readings are still spliced, superseded where the reader refuses on
   what it is handed, and the site keeps its citation of this row. (BOXFINISH,
   `boxfinish/an-ends-run-is-one-question`)
+- 2026-12-29 — **What is left, counted again on main** (`ab736d73a7`, by reading and by a
+  search of callers; not each caller traced). A site is left where it goes past an
+  undecided reading outside any question of the reader door.
+  - **Written, not merged** (`attempts/ladder-answers-1`, then `-2`): `chart_singularity`'s
+    `Sides::holds`, `sphere_region_material_sign`; `cycles_wrap`, `walls_cross`,
+    `pairs_parity`, `gaps_apart`, `carried_alike`, and `link::place` if PR 10855's
+    ruling leaves it standing.
+  - **`climb_paths` and `path_ring_side`** (`chord_join`), by themselves: a draw of
+    two decided paths that differ comes first. If a member can have them differ, it is
+    an agreeing ladder.
+  - **The rest that go past any kept reading**: `either_has_width` (`chord_join`),
+    `proper_crossings` (`chart_region`, whose `touches` is set beside the climb and has
+    to be in the answer), `link::arc::common` with `common_from`,
+    `face_nappe_reading` (its marker is a proof), `one_smooth_line` (`dihedral_side`),
+    and `solid_contain::held_by` for `place` alone, its other reader being off the
+    record (ledger row F101).
+  - **The eight agreeing ladders leave this row** for
+    `eight-agreeing-ladders-stand-outside-a-question` (P3), which says what each
+    costs: the ladder itself parts no leaf.
+  - **Held by hand and citing this row: 27, read one by one**, nothing measured. A box may
+    go past an undecided reading and answer another way with nothing open, while its witness
+    decided that reading and has it on its record. The shape allows it at 16:
+    `contact::gathered`, `carrier_distance::superseded`, `curve_pair`'s `read_crossing`,
+    `locus_of`, `outline_apart::read_past`, `foot_read_at`, `period`'s `not_over`,
+    `both_reach_a_touch`, `coaxial_circle_typed`, `pair_verdict`, `wrap_band`,
+    `tangent_table_at`, `tangent_pass`, `at_both_ends` (it supersedes on any two ends that
+    answer alike, two decided rulings among them), `cover::constraint` and
+    `release::settled`. They stay until partings with nothing open are counted over the
+    corpus drives, and only a site that shows one moves. The other 11 leave this row, each
+    with its reason said at the site (*Not yet*): `certify`'s four and `verify_distinct`
+    only name or make a refusal; `first_pair` passes a decided Zero alone; `touch_of` and
+    `wall_comes_back` name or keep what was open; `matched_area` names nothing where a later
+    vertex is decided apart, and its caller's question (`ChartRegionRead::Shared`) drops
+    that attempt's verdicts; `mesh`'s two splice whole.
+  - **Known and left**: `pieced_arc`'s `contact`, `stands::witness_insides`, and
+    `curve_pair::pose`'s `run_left_open`, the router's.
+  - **Owe nothing**: `edge_wedge`'s `carry` (F95: `covers` logs one verdict a span),
+    `link::second_order`'s `thorns` (an unread pair ends it, so none is kept), and
+    `junction_end_boundary_clear` (its marker proves it).

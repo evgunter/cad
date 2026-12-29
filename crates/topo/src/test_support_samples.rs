@@ -759,7 +759,7 @@ fn certify_errors() -> Vec<CertifyError> {
         },
         CertifyError::Row {
             surface: key,
-            refusal: geom_brep::RowRefusal::UnservedSupport(geom::SurfaceKind::Cone),
+            refusal: geom_brep::RowRefusal::UnservedSupport(geom::SurfaceKind::Spheroid),
         },
         CertifyError::WrapOnNonPeriodic,
         CertifyError::FitStated,
@@ -1930,6 +1930,26 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 smooth: 4,
             },
         },
+        ValidationError::EdgeTurnFolds {
+            edge,
+            kind: geom_brep::ChangeKind::Fold,
+        },
+        ValidationError::TurnFolds {
+            vertex,
+            edges: [edge, edge],
+            kind: geom_brep::ChangeKind::Fold,
+        },
+        ValidationError::TurnFolds {
+            vertex,
+            edges: [edge, edge],
+            kind: geom_brep::ChangeKind::Pinch,
+        },
+        ValidationError::TurnUndecidedAtRest {
+            vertex,
+            edges: [edge, edge],
+            check: crate::WedgeCheck::MaterialPairing,
+            cause: diag(),
+        },
         ValidationError::ScaffoldAtRest { edge },
         ValidationError::JoinableVertexAtRest { vertex },
         ValidationError::JoinUndecidedAtRest {
@@ -2505,9 +2525,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ));
     }
     // `OrientationUnread::Ray` and `ShellClassifyError::Ray` are sampled
-    // by no row here: `scripts/gates/engine-leaves.sh` reads a `::Ray`
-    // path as the splitting engine's `LoopDecision::Ray`. Each delegates
-    // to `PointInSolidError::refusal`.
+    // by no row here: each delegates to `PointInSolidError::refusal`.
     // A tie's causes, each named by it, so a row can name one cause.
     for (name, cause) in [
         ("Unread", crate::TieRefused::Unread),

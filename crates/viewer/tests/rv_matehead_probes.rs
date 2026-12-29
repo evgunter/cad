@@ -59,7 +59,11 @@ fn an_edge_named_pick_is_refused_by_a_plane_mate() {
 fn the_kind_refusal_says_the_entity_and_what_the_kind_reads() {
     let said = |kind, entity| {
         PlacementError::KindDoesNotRead {
-            row: 0,
+            row: viewer::placement::RowAt {
+                row: 0,
+                mate: 1,
+                pair: None,
+            },
             side: MateSide::To,
             kind,
             entity,
@@ -99,12 +103,13 @@ fn a_face_name_at_an_instance_its_copy_does_not_carry_refuses_where_it_evaluates
     let bench = asm::bench("rv-matehead-bare", tol);
     let mut session = asm::open_bench(&bench, tol);
     let (mut a, b) = asm::seat_picks(&session, &bench);
-    assert_ne!(
-        a.name.node, a.node,
-        "pick a is its part's name, read at its instance"
+    assert_eq!(
+        a.name.copied().map(|(at, _)| at),
+        Some(a.node),
+        "pick a is its part's name under its instance's mark"
     );
-    // The part's name with its role taken off: a bare face name the
-    // copy does not carry.
+    // The name with its role taken off: a bare face name the copy does
+    // not carry.
     let mut bare = a.name.clone();
     bare.path = Vec::new();
     a.name = bare;

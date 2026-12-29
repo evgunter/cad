@@ -1,0 +1,73 @@
+---
+id: main-red-fifty-six-new-nightly-rows-and-the-teapot-at-ea04d42367
+kind: issue
+title: Fifty-six new reds in the 12-29 nightly at ea04d42367, and the teapot's volume outside its certified enclosure
+status: open
+opened: 2026-12-29
+priority: P1
+cost: H
+---
+
+
+The 12-29 nightly (run 52457101177, main at ea04d42367) fails 182 tests, 56 of them not failing on 12-28. Some leaf names appear in other rows, but none was checked to hold these reds. Each is greened per the charter: re-blessed with the merge's reason, or pinned at main's reading with a P2 on the owner of the bisected merge. A timeout or a fuzz seed is held on its owner's row.
+
+**First:** the Python suite job is red for the first time (green on 12-28): `test_north_star.TestTeapot.test_the_spout_is_placed_and_the_handle_is_a_tube` (`crates/pncad-py/tests/test_north_star.py:3508`) reads the canal's V 1.159e-10 away where its certified enclosure allows 5.39e-18. A value outside its own certified enclosure may be a wrong answer, so it is not pinned until the cause is read; if the enclosure is wrong, the owner's row is P1.
+
+| test | failed at ε |
+|---|---|
+| `editor-core::all a_pipe_unions_with_its_elbow::an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction` | 1E-06  |
+| `editor-core::all a_ring_through_a_wall_unites_and_names::an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order` | 1E-06 default least  |
+| `editor-core::all coincidence_door::a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn` | 1E-06 default least  |
+| `editor-core::all seat7_sweep_lowering::the_sweep_documents_evaluate_to_their_committed_digests` | 1E-06 default least  |
+| `editor-core::all seat8_split_lowering::the_split_documents_evaluate_to_their_committed_digests` | 1E-06 default least  |
+| `geom-brep::all cone_pair_section::a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc` | 1E-06  |
+| `geom-brep::all m5_pr7_ssi::a_curved_domes_level_loop_certifies_at_every_eps` | 1E-06 default least  |
+| `geom-brep::all m5_pr7_ssi::a_curved_domes_oblique_arc_certifies_across_its_inflections` | 1E-06 default least  |
+| `geom-brep::all m5_pr7_ssi::a_curved_domes_open_arc_certifies_on_few_knots` | 1E-06 default least  |
+| `geom-brep::all m5_pr7_ssi::the_uncertified_door_refines_until_limbs_1_and_2_pass` | 1E-06 default least  |
+| `geom-brep::all review_m5_pr7b_ssi::deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring` | default least  |
+| `geom::all curves_elevation_conditioning::degree_eleven_elevates_within_its_measured_envelope` | least  |
+| `geom::all curves_review_m5_pr4_adversarial::f3_solve_normal_matches_householder_qr` | least  |
+| `mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders` | 1E-06  |
+| `step-import::all a_pipe_is_cut_across_its_joint::an_elbow_is_cut_across_both_halves_of_its_joint` | 1E-06  |
+| `step-import::all a_section_edge_printed_against_its_build_is_carried_on_it_run_back::a_section_edge_imports_in_either_sense` | default least  |
+| `step-import::all rods_of_nearly_one_radius_read_back::rods_of_nearly_one_radius_read_back` | 1E-06 default  |
+| `sweep::all a_ball_and_a_ring_cross_a_leaned_post::a_ring_combines_with_a_leaned_bore` | 1E-06 least  |
+| `sweep::all a_ball_and_a_ring_cross_a_leaned_post::a_ring_combines_with_a_leaned_post` | 1E-06 least  |
+| `sweep::all a_ball_on_a_round_lofts_axis_is_inside_it::a_ball_on_a_round_lofts_axis_is_inside_it` | 1E-06  |
+| `sweep::all a_cut_body_answers_its_own_tool_again::a_torus_cut_by_a_rod` | least  |
+| `sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest` | least  |
+| `sweep::all a_questions_refinement_is_the_same_on_a_large_body::a_question_on_a_large_body_is_refined_as_far_as_on_a_small_one` | 1E-06 default least  |
+| `sweep::all a_reach_holds_every_point_its_blend_changes::a_corner_of_three_planes` | default  |
+| `sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band` | least  |
+| `sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_near_the_generator_builds_in_every_order` | least  |
+| `sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_thin_rod_beside_the_tangency_builds` | least  |
+| `sweep::all a_spheroid_face_is_read_at_rest_as_its_spheres::tier_3_answers_a_spheroids_body_as_its_spheres` | 1E-06 default least  |
+| `sweep::all a_square_cornered_loft_is_read_at_its_corners::a_square_cornered_loft_cut_and_set_in_a_plate_is_embedded_in_every_pose` | 1E-06  |
+| `sweep::all a_thin_plate_off_a_lofted_wall_settles_its_questions::a_thin_plate_inside_out_is_refused_by_its_volume` | least  |
+| `sweep::all a_thin_plate_off_a_lofted_wall_settles_its_questions::a_thin_plate_wound_against_its_senses_is_refused` | least  |
+| `sweep::all a_wall_over_wide_weights_is_read::a_block_apart_from_a_wall_of_wide_weights_holds_its_members` | least  |
+| `sweep::all a_wall_over_wide_weights_is_read::a_void_beside_a_wall_of_wide_weights_holds_its_members` | least  |
+| `sweep::all a_wall_over_wide_weights_is_read::a_volume_under_a_wall_of_wide_weights_holds_its_members` | least  |
+| `sweep::all an_aimed_ray_from_far_reads_a_split_side_right::a_seam_split_a_hair_off_tangency_reads_no_side_inside_out` | least  |
+| `sweep::all an_arc_extrudes_along_any_lean::a_slight_lean_builds_and_keeps_its_smooth_joints` | 1E-06 default least  |
+| `sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_wedge_with_a_thin_rim_is_read_as_its_spheres` | least  |
+| `sweep::all screw_walls_cut_square::a_plane_cuts_a_wall_at_any_height` | least  |
+| `sweep::all screw_walls_cut_square::a_tap_a_die_a_bar_and_a_join_keep_their_screw` | least  |
+| `sweep::all screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_first_quarter` | 1E-06  |
+| `sweep::all screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_last_quarter` | 1E-06  |
+| `sweep::all screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_second_quarter` | 1E-06  |
+| `sweep::all screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_third_quarter` | 1E-06  |
+| `sweep::all screw_walls_turned_and_bored::a_cylinder_and_a_thread_agree_either_way_round` | 1E-06 default least  |
+| `sweep::all screw_walls_turned_and_bored::a_thread_is_turned_bored_and_joined_between_root_and_crest` | least  |
+| `sweep::all screw_walls_turned_and_bored::threads_of_coarse_iso_sizes_are_cut` | default least  |
+| `sweep::all screw_walls_turned_and_bored::threads_of_fine_iso_sizes_are_cut` | 1E-06 default least  |
+| `sweep::all spline_subtract_intersect_census::a_brick_across_the_lofted_cylinders_wall::b_union_o` | 1E-06  |
+| `sweep::all spline_subtract_intersect_census::a_rod_across_the_lofted_cylinders_wall::b_union_o` | 1E-06  |
+| `sweep::all spline_subtract_intersect_census::a_rod_across_the_lofted_cylinders_wall::o_less_b` | 1E-06  |
+| `sweep::all spline_subtract_intersect_census::a_rod_across_the_lofted_cylinders_wall::o_union_b` | 1E-06  |
+| `sweep::all split_seam_vanishing_tilt::a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses` | least  |
+| `topo::all a_band_cut_at_its_hole_alone::an_undecided_side_of_a_divided_ring_escalates_at_interval` | 1E-06 default least  |
+| `topo::all a_face_across_its_walls_seam_is_embedded::a_solid_whose_wall_closes_is_embedded` | 1E-06 default  |
+| `topo::all a_face_across_its_walls_seam_is_embedded::the_two_faces_of_one_wall_are_embedded_at_their_generators` | 1E-06 default  |
+| `topo::all a_station_is_placed_on_its_own_sheet::a_solid_on_a_wall_that_meets_itself_off_the_face_is_embedded` | 1E-06 default least  |
