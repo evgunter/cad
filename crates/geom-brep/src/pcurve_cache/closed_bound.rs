@@ -176,7 +176,7 @@ impl<T: Real> Residual<T> {
 
 /// The radial and tangential directions of a frame at the angle `u0`.
 fn radial_pair<T: Real>(frame: &Frame<T>, u0: T) -> (Vec3<T>, Vec3<T>) {
-    (frame.radial(u0), frame.tangential(u0))
+    (frame.radial(u0).get(), frame.tangential(u0).get())
 }
 
 /// A closed form's structure read wrong: its own defect ending, never a
@@ -436,7 +436,7 @@ fn focal_residual<T: Decide>(
 ) -> Result<Residual<T>, PcurveCertifyError> {
     let kind = PcurveKind::FocalSection;
     let tube = match (surface, carrier) {
-        (Surface::Cone { .. }, Curve3::Ellipse(..)) => None,
+        (Surface::Cone(_), Curve3::Ellipse(..)) => None,
         (&Surface::Torus { ring, .. }, Curve3::Circle(..)) => {
             let minor_radius = ring.minor_radius();
             Some(minor_radius)
@@ -481,14 +481,16 @@ fn focal_residual<T: Decide>(
     let e_reach = (t_m - image.t0).abs() + h;
     let mut slack = (image.sense - s).abs() * (e_reach + T::pi()) * arm;
     let mapped = match *surface {
-        Surface::Cone { frame, slope } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
-            let (sin_a, cos_a) = slope.sin_cos();
+        Surface::Cone(cone) => {
+            let frame = cone.held_frame();
+            let (sin_a, cos_a) = cone.slope().sin_cos();
             let slant = Trig::free(image.second.coefficients(), t_m);
-            Trig3::constant(apex - origin)
+            Trig3::constant(cone.held_point() - origin)
                 .times(&q2)
-                .plus(&Trig3::along(&slant.times(&q2).scaled(cos_a), axis))
-                .plus(&along(frame).times(&slant.scaled(sin_a)))
+                .plus(&Trig3::along(&slant.times(&q2).scaled(cos_a), cone.axis()))
+                .plus(
+                    &along(frame).times(&slant.scaled(sin_a).plus(&Trig::constant(cone.radius()))),
+                )
         }
         Surface::Torus { frame, ring } => {
             let major_radius = ring.major_radius();
@@ -614,13 +616,28 @@ fn chart_image<T: Real>(
                 .plus(&radial(frame)?.times(&Trig::constant(radius.get())))
                 .plus(&Trig3::along(&free(&v)?, axis))
         }
-        Surface::Cone { frame, slope } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
-            let (sin_a, cos_a) = slope.sin_cos();
+        Surface::EllipticCylinder { frame, section } => {
+            let (cos_u, sin_u) = angle(&u)?;
+            Trig3::constant(frame.origin() - geom_core::Point3::origin())
+                .plus(&Trig3::along(
+                    &cos_u.scaled(section.semi_u()),
+                    frame.u_ref(),
+                ))
+                .plus(&Trig3::along(
+                    &sin_u.scaled(section.semi_v()),
+                    frame.v_ref(),
+                ))
+                .plus(&Trig3::along(&free(&v)?, frame.axis()))
+        }
+        Surface::Cone(cone) => {
+            let (sin_a, cos_a) = cone.slope().sin_cos();
             let slant = free(&v)?;
-            Trig3::constant(apex - geom_core::Point3::origin())
-                .plus(&Trig3::along(&slant.scaled(cos_a), axis))
-                .plus(&radial(frame)?.times(&slant.scaled(sin_a)))
+            Trig3::constant(cone.held_point() - geom_core::Point3::origin())
+                .plus(&Trig3::along(&slant.scaled(cos_a), cone.axis()))
+                .plus(
+                    &radial(cone.held_frame())?
+                        .times(&slant.scaled(sin_a).plus(&Trig::constant(cone.radius()))),
+                )
         }
         Surface::Sphere { frame, radius } => {
             let (center, axis) = (frame.origin(), frame.axis());
@@ -629,10 +646,12 @@ fn chart_image<T: Real>(
                 .plus(&radial(frame)?.times(&cos_v.scaled(radius.get())))
                 .plus(&Trig3::along(&sin_v.scaled(radius.get()), axis))
         }
-        Surface::Spheroid { .. } => {
-            return Err(PcurveCertifyError::UnsupportedChart {
-                chart: surface.kind(),
-            });
+        Surface::Spheroid { frame, radii } => {
+            let (center, axis) = (frame.origin(), frame.axis());
+            let (cos_v, sin_v) = angle(&v)?;
+            Trig3::constant(center - geom_core::Point3::origin())
+                .plus(&radial(frame)?.times(&cos_v.scaled(radii.equatorial_radius())))
+                .plus(&Trig3::along(&sin_v.scaled(radii.polar_radius()), axis))
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();

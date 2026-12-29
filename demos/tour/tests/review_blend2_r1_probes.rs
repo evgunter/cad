@@ -11,7 +11,7 @@
 use demo_tour::booleans::at_rest;
 use pncad::authoring::{p2, validated};
 use pncad::geom_core::{Point2, Point3, Tol, Vec2};
-use pncad::prelude::{ArcSweep, BlendError, Center, ConstructedLoop, Open, SketchPlane, Start};
+use pncad::prelude::{ArcSweep, BlendError, Center, ConstructedLoop, SketchPlane, Start, start};
 use pncad::prelude::{fillet_edges, mass_properties, subtract, validate_geometric};
 use pncad::sweep::blend::{BlendRefusal, FILLET3_CLEARANCE_SPLIT_RECOURSE, what_builds};
 use pncad::sweep::{Revolution, RevolveAxis, revolve};
@@ -29,8 +29,7 @@ fn tol() -> Tol {
 /// link longer than the PR's lantern triple.
 fn vase() -> (Body<f64>, Rims) {
     let t = tol();
-    let meridian: ConstructedLoop<f64> = Open
-        .at(Point2::new(0.25, 0.0))
+    let meridian: ConstructedLoop<f64> = start(Point2::new(0.25, 0.0))
         .line_to(Point2::new(0.8, 0.0), t)
         .expect("base annulus")
         .line_to(Point2::new(1.0, 0.6), t)
@@ -57,8 +56,7 @@ const VASE_RIMS: [usize; 4] = [1, 2, 3, 4];
 /// boolean operand.
 fn ball(x: f64, y: f64, rad: f64) -> AtRestBody<f64> {
     let t = tol();
-    let meridian: ConstructedLoop<f64> = Open
-        .at(Point2::new(0.0, -rad))
+    let meridian: ConstructedLoop<f64> = start(Point2::new(0.0, -rad))
         .arc_to(
             Center {
                 c: Point2::new(0.0, 0.0),
@@ -344,8 +342,7 @@ fn p4_a_ball_subtracted_into_a_revolves_cap_builds_its_closed_form() {
 /// each other well before either band is geometrically impossible.
 fn pinched_vase() -> (Body<f64>, Rims) {
     let t = tol();
-    let meridian: ConstructedLoop<f64> = Open
-        .at(Point2::new(0.25, 0.0))
+    let meridian: ConstructedLoop<f64> = start(Point2::new(0.25, 0.0))
         .line_to(Point2::new(1.0, 0.0), t)
         .expect("base annulus")
         .line_to(Point2::new(1.0, 1.0), t)

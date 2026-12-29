@@ -2,11 +2,12 @@
 id: a-fillet-along-two-crossing-cylinders-refuses
 kind: issue
 title: a pipe tee cannot be filleted: the edge where two crossing cylinders meet has no blend
-status: dispatched
+status: closed
+closed: 2026-12-29
+pr: 10424
 opened: 2026-12-23
 priority: P0
 cost: H
-blocked_on: [a-blends-band-is-fitted-and-certified, a-blends-validity-is-read-over-its-growth, a-fitted-bands-contact-is-read-from-its-description, a-general-bands-reach-has-no-axis-to-be-read-in]
 branch: canal/carve
 refs: [a-chamfer-along-two-crossing-cylinders-refuses, a-fillets-radius-cannot-vary-along-its-edge]
 ---
@@ -60,3 +61,16 @@ Cut into units on 2026-12-24, each its own row (`work/canal/plan.md`). What
 is left here is the carve: the band put into the body, with its trims, feet
 and seam taken from the fit, for one closed edge and for a loop cut into
 several by the walls' seams, and the names.
+
+## Closed
+
+PR 10424. The tee and the shaft's cross-hole fillet at 1 mm at ε 1e-6, 1e-9 and
+1.37e-12, validate, mesh closed, and agree with a quadrature written from the
+definition alone. So does any closed rim between planes, cylinders and spheres.
+
+What still refuses, each its own row here:
+`a-fillet-along-a-general-edge-that-ends-is-not-carved`,
+`a-fitted-band-whose-seams-part-or-pass-refuses`,
+`a-seam-in-a-fitted-bands-strip-refuses`, and
+`a-boolean-that-meets-a-fitted-band-refuses`. The name of the slit can follow the
+radius: `a-fitted-bands-host-and-slit-follow-the-lowest-edge-key`.

@@ -2,15 +2,25 @@
 id: a-corners-divider-along-the-partners-edge-in-band-refuses-the-corner
 kind: issue
 title: A corner divided past a half turn refuses where the dividing ray, no edge of either solid, leaves within the band of along the partner's edge
-status: open
+status: parked
 opened: 2026-12-24
 priority: P0
 cost: M
+blocked_on: [a-corner-is-divided-by-a-direction-that-the-kernel-draws]
 ---
 
 
 Found by the lane on `a-ball-cut-by-a-rod-combines-with-neither-again`,
 2026-12-24.
+
+## Since PR 10478
+
+A corner is cut clear of the partner's edges, so at 1e-6 and 1e-9 the
+cylinder answers the rod again, and its row holds it. What is left is at the
+least ε. The cylinder refuses `PierceCurvature`, on a curvature whose bound
+runs to infinity at a point, and is not followed. The ball still refuses the
+side of the divider, and why its corner is not cut clear is not followed
+either. The rest of this row is as it was found.
 
 ## What
 
@@ -68,3 +78,18 @@ them by construction), or by an overlap read on the undivided sectors.
 Past this corner the pose may meet
 `the-uncut-shell-witness-reads-no-curved-face-interior`, which stopped it
 in a run whose sector readings were loosened by hand.
+
+## Read 2026-12-26 (nothing run)
+
+Where could a divider be chosen with the partner's bounds in hand? In
+`pair_sectors` (`crates/topo/src/boolean/sectors.rs`): it walks both stars
+first, holds both, and only then refines each (`Star::refine`) and builds the
+sectors.
+
+- `Star::walk` itself knows no partner, and `corner_shape` gives it `n × b̂`
+  for a straight corner, so the ray square to the seam is fixed there.
+- What `pair_sectors` hands to `refine` are the partner's faces (`datums_of`),
+  not its bounds, so a redraw here needs the partner's bounds as well.
+- `work/sectarms/a-divider-the-star-picks-itself-refuses-where-it-lies-a-few-eps-off-the-plane.md`
+  is the same choice of ray against a plane; its fix as written (away from the
+  datum's trace) does not see an edge.

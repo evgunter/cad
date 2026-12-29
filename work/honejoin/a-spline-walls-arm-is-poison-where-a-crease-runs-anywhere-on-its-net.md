@@ -26,3 +26,16 @@ No finished body holds such a wall, so no Boolean operand does: check 1 refuses 
 ## Fix
 
 Bound the arm over the crease-free patch that holds the point's own parameters. Between two runs of multiplicity the degree the sub-net is an exact slice of the control points and weights, as `split_net_u` in `crates/step-import/src/knot_split.rs` takes it.
+
+## Read 2026-12-26 (nothing run)
+
+Whether the point's parameters are at hand: yes. `seam_face_reading`
+(`crates/geom-brep/src/dihedral.rs`) has `uv`, already named in the chart's
+domain, and drops it when it calls `chart_arm_or_poison(lane, chart, p, ..)`.
+The arm's doors (`chart_curvature_arm`, `NurbsLaneOf::chart_arm`) take the
+point in space only, so the fix changes that trait method or slices the net
+before the call.
+The crease lines are known there too: `ChartArmCells`
+(`crates/geom-brep/src/offset_meters.rs`) keeps `crease_u` and `crease_v`
+beside its cells. `split_net_u` is a private `f64` function of `step-import`,
+which `geom-brep` cannot call, so the slice would need a home lower down.

@@ -319,7 +319,6 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
                 | ProgramRefusal::StepIds(_)
                 | ProgramRefusal::Trace(_)
                 | ProgramRefusal::Unlisted { .. }
-                | ProgramRefusal::NestedBlock { .. }
                 | ProgramRefusal::NotAnIndex { .. }
                 | ProgramRefusal::StrayIndexRead { .. } => None,
             },
@@ -411,7 +410,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             expected_kind: Some(*expected),
             ..none
         },
-        EditError::AxisLine { node, fault: _ } => EditPayload {
+        EditError::AxisLine { node, .. } => EditPayload {
             node: Some(node.id()),
             slot: Some("axis_line"),
             ..none

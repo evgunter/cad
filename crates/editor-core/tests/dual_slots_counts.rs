@@ -349,12 +349,15 @@ fn a_mated_face_a_parameter_tilts_off_its_axis_builds_as_the_plain_build_does() 
     let (doc, outline) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr([
-                [len(0.0), len(0.0)],
-                [read(&width), len(0.0)],
-                [read(&width), len(1.0)],
-                [read(&tilt), len(1.0)],
-            ])],
+            loops: vec![
+                LoopProgram::polygon_expr([
+                    [len(0.0), len(0.0)],
+                    [read(&width), len(0.0)],
+                    [read(&width), len(1.0)],
+                    [read(&tilt), len(1.0)],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

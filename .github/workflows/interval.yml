@@ -100,6 +100,14 @@ jobs:
       - name: fmt + clippy
         working-directory: interval-transcendentals
         run: cargo fmt --check && cargo clippy --all-targets -- -D warnings
+      # Every call into the system libm, whatever attribute sits over it:
+      # the lint job's census, which does not check this root.
+      - name: system-libm census
+        working-directory: interval-transcendentals
+        shell: bash
+        run: |
+          cargo clippy --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods \
+            | python3 ../scripts/system_libm_census.py --check --scope "--manifest-path interval-transcendentals/Cargo.toml"
       - name: tests (default features — the oracle stack must stay out)
         working-directory: interval-transcendentals
         run: cargo test

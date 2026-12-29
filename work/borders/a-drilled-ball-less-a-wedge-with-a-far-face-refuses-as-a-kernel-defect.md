@@ -2,10 +2,11 @@
 id: a-drilled-ball-less-a-wedge-with-a-far-face-refuses-as-a-kernel-defect
 kind: issue
 title: A drilled ball less a wedge whose far face cuts it too refuses, in five ways that turn on the hole and the seam
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: borders/ring-through-a-wall
 ---
 
 
@@ -47,6 +48,33 @@ Whether the first four are one cause. In each the far face cuts the ball in
 one circle, and three of the slots lie over that circle or close to it by their
 azimuth, which was not checked by a drawing.
 
+## The causes
+
+Two. The first four rows are one: the ball is cut along the meridian through the
+far face's circle, and the slot was left on the wrong piece. That is cured
+(ORBIT's
+`a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune`), and over
+18 turns of each of the four scenes the four refusals are gone.
+
+The last row stands: the cut cannot be closed again where one part of the result
+has a vertex at the ball's pole and another does not
+(`a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read`,
+LATHE). A slot whose own opening the meridian runs through is a third:
+`a-flat-across-the-mouth-of-a-balls-hole-refuses`.
+
 ## Done when
 
 Every op of the table builds, with the volumes of the same cut turned clear.
+
+## Read 2026-12-26 (nothing run)
+
+The first four do not stop in one place. "a carried chord would cross its
+component's seat" is raised in `crates/topo/src/chord_join.rs` where a chord's
+travel along its section, from departure to arrival, does not read positive.
+"an island's outer-loop references read different answers" is
+`read_paths_from` in the same file: the winding from two points of a face's outer
+loop to the island disagreed. Its doc names the caller that reads it
+mid-operation, `ring_run_turn` in `boolean/join.rs`. "a shell ... inside another
+piece's material" is `pieces.rs`, over the shells of a body. The pole and
+region words were not traced. So the first two stop while the sections are
+joined, and the shell words come later. One cause upstream of all is still open.

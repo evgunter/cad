@@ -27,3 +27,10 @@ Measured on `embedgate/record-ties` (PR 8650), 2026-12-06:
   - `a_keel_on_the_floor_subtracts_as_a_slit::a_fate_corner_inside_an_edge_of_its_faces_division_builds`.
 - 13 `sweep::all` files run whole, 126 tests (the edge–edge `touch_union` files and the keel/slit files): 0.
 - Lane C's census on `embedgate/gate` estimated about 32 across the workspace (`the-at-rest-gate-certifies-embedding`, `## Measured (lane C, 2026-12-06)`). This change leaves that kind as it was.
+
+## Read 2026-12-26 (nothing run)
+
+Is the tie reading on main? No. This checkout has no `crates/topo/src/census/ties.rs`, no `self_ties`
+and no `SelfContactUnread`: a search of `crates/` finds none of the three names. So the refusal this row
+retires cannot be met on main, and the row is work on top of the gate's branch. Whoever takes it has to
+start from a branch that holds PR 8650's code, and the counts above are that branch's, not main's.

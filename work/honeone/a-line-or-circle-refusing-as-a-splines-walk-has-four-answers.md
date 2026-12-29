@@ -16,3 +16,14 @@ cost: M
 - `Places::passes` (`crates/topo/src/region.rs`): the point is not decided passed.
 
 Found by the review of PR 11006. What would close it: a reading on a line and a circle that refuses with an `Indeterminate` alone (`geom`'s private `ClosedForm` is the list of the two), which these sites call and `on_carrier` goes through, so that the arm goes away at each.
+
+## Read 2026-12-26 (nothing run)
+
+Still so at the three sites checked: `RimUnread::from`, `circle_refusal` and
+`RingOuterVerdict::of_carrier` each keep their own answer.
+A related reader has a fifth: `hit` in `crates/topo/src/containment.rs` reads
+a conic through `Span::read` and maps `Unwalked(Exhausted)` to
+`ConicHit::Unsettled` and `Unwalked(Unbounded)` to `unreachable!`. Its
+comment says an ellipse's `Past` stands on the span walk. So a type without
+the arm fits `on_carrier` on a line or a circle, and does not carry over to
+`Span::read` on an ellipse.

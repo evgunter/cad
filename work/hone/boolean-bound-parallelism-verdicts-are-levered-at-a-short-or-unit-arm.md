@@ -50,3 +50,9 @@ stands for both.
 Moved from SECTOR to CONTACTHOLD on 2026-11-20, by `git mv`, when SECTOR merged into CONTACTHOLD: SECTOR held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CONTACTHOLD carries.
 
 Moved from `work/contacthold/` to `work/hone/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live. Re-banded P3 → P2: a lever that is sound for one verdict and not the other is error propagation, P2's standing example.
+
+## Read 2026-12-26 (nothing run)
+
+- Still live. The one check is now named `parallel_same_as` (`boolean/sectors.rs`), and it still levers the sine at one arm. Its production callers: `bounds_overlap` (the identical-region readings) and a bound's bend reading beside `bound_bend`, both through `exact_lever`, the shorter of the two reaches; and `recl.rs`'s ray-event grouping, at `mentions[i].arm.min(mentions[j].arm)`.
+- Where the false Zero can bite first: `bounds_overlap` asks the four `within_curve_signs` readings before the two identical-region ones, and stops at the first that holds, so the parallel reading matters only where neither sector's bound reads inside the other. There a Zero on both pairs answers `Overlap`.
+- In `recl.rs` a Zero groups two mentions as one ray event, then every pair in the group is read again at the same shorter arm, so that second reading does not catch it.
