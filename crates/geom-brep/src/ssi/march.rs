@@ -150,6 +150,7 @@ use geom_core::linalg::svd::Svd;
 use geom_core::{Band, Margin, NonzeroSign, Point3, Real, Sign, Vec3};
 
 use crate::dihedral::{decide, decide_nonzero, decide_positive};
+use crate::pair_section::ruling::Window;
 use crate::recourse::{Refused, RefusedArm};
 
 use super::exhaust::UvRect;
@@ -1153,15 +1154,22 @@ impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for SlabExit {
 /// counts its section by the ruling sweep cuts it by the ball, so its
 /// march ends there, by [`SlabExit`]'s open-end decision and boundary
 /// search ([`open_end`]), read on the distance past the ball's sphere.
+/// Where the sweep is cut by a window along an axis with its ball
+/// (`pair_section::ruling::Window`, a cone pair read over a cover), the
+/// march ends at whichever it reaches first: the margin is the lesser.
 pub(crate) struct BallExit {
     pub(crate) center: Point3<f64>,
     pub(crate) radius: f64,
+    pub(crate) window: Option<Window<f64>>,
 }
 
 impl BallExit {
-    /// How far inside the ball `x` stands, in metres.
+    /// How far inside the ball, and the window where there is one, `x`
+    /// stands, in metres: the lesser of the two.
     fn margin(&self, x: &[f64; 3]) -> f64 {
-        self.radius - (Point3::from_array(*x) - self.center).norm()
+        let ball = self.radius - (Point3::from_array(*x) - self.center).norm();
+        self.window
+            .map_or(ball, |w| ball.min(-w.past_point(Point3::from_array(*x))))
     }
 
     fn inside(&self, x: &[f64; 3], ctx: &MarchContext<3>) -> bool {
@@ -1203,6 +1211,80 @@ impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for BallExit {
             holds,
             band,
         )
+    }
+
+    fn holds(&self, x: &[f64; 3], ctx: &MarchContext<3>) -> bool {
+        self.inside(x, ctx)
+    }
+
+    fn unsettled(
+        &self,
+        _sys: &S,
+        _states: &mut Vec<[f64; 3]>,
+        _inside: [f64; 3],
+        _predicted: [f64; 3],
+        _ctx: &MarchContext<3>,
+    ) -> Result<Option<SlabEnd>, SsiError> {
+        Ok(None)
+    }
+}
+
+/// **The ℝ³ lane's exit at a window along an axis** inside the caller's
+/// slab (`pair_section::ruling::Window`): a cone × sphere pose read over a
+/// cover, whose sphere's own ball holds every meeting and whose sweep the
+/// cover's window along the cone's axis cuts, ends its march there, by
+/// [`SlabExit`]'s open-end decision and boundary search ([`open_end`]),
+/// read on the distance past the window's nearer end.
+pub(crate) struct WindowExit {
+    pub(crate) window: Window<f64>,
+}
+
+impl WindowExit {
+    /// How far inside the window `x` stands, in metres.
+    fn margin(&self, x: &[f64; 3]) -> f64 {
+        -self.window.past_point(Point3::from_array(*x))
+    }
+
+    fn inside(&self, x: &[f64; 3], ctx: &MarchContext<3>) -> bool {
+        within(x, &ctx.domain) && self.margin(x) >= 0.0
+    }
+}
+
+impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for WindowExit {
+    type End = SlabEnd;
+    const CLOSED: SlabEnd = SlabEnd::Closed;
+
+    fn seed(
+        &self,
+        sys: &S,
+        x: &[f64; 3],
+        ctx: &MarchContext<3>,
+        mode: StepperMode,
+        band: Band,
+    ) -> Result<(), SsiError> {
+        open_end::seed(
+            self.margin(x).min(domain_margin(x, ctx, sys, x)),
+            self.inside(x, ctx),
+            mode,
+            band,
+        )
+    }
+
+    fn after_step(
+        &self,
+        sys: &S,
+        states: &mut Vec<[f64; 3]>,
+        inside: [f64; 3],
+        next: [f64; 3],
+        ctx: &MarchContext<3>,
+        band: Band,
+    ) -> Result<Option<SlabEnd>, SsiError> {
+        // The caller's slab ends the march too, as `SlabExit`'s does.
+        let margin = self
+            .margin(&next)
+            .min(domain_margin(&next, ctx, sys, &inside));
+        let holds = |r: &[f64; 3]| self.inside(r, ctx);
+        open_end::after_step(margin, sys, states, (inside, next), ctx, holds, band)
     }
 
     fn holds(&self, x: &[f64; 3], ctx: &MarchContext<3>) -> bool {

@@ -2149,6 +2149,15 @@ impl<T: Real> Reach<T> {
         Lever::of_consumed_extent(self.reach_from(pivot))
     }
 
+    /// [`Self::lever_from`] doubled, as [`ExtentBall::twice_lever_from`]
+    /// doubles a ball's: a tilt decided `Zero` there moves the partner by
+    /// at most half the band across the reach, leaving the other half to
+    /// an offset.
+    #[must_use]
+    pub fn twice_lever_from(&self, pivot: Point3<T>) -> Lever<T> {
+        Lever::of_consumed_extent(self.reach_from(pivot) * T::from_f64(2.0))
+    }
+
     fn reach_from(&self, pivot: Point3<T>) -> T {
         match self {
             Self::Ball(ball) => ball.reach_from(pivot),

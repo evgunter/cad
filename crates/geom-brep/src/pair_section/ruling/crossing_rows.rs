@@ -88,6 +88,7 @@ fn pair<T: Decide>(pair: Pair, p: T) -> (RuledCone<T>, Point3<T>, f64) {
         sc: (sin, cos),
         partner,
         lever: ExtentBall::fixture(x, of(3.0)).lever_from(apex),
+        window: None,
     };
     (ruled, x, core::f64::consts::TAU - 0.8)
 }

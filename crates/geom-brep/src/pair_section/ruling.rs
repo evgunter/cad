@@ -376,6 +376,47 @@ impl<T: Real> Iv<T> {
     fn size(self) -> T {
         self.abs().hi
     }
+
+    /// `max(self, o)`, end by end: an enclosure of the larger of two
+    /// quantities each enclosed.
+    fn max(self, o: Self) -> Self {
+        Self {
+            lo: self.lo.max(o.lo),
+            hi: self.hi.max(o.hi),
+        }
+    }
+}
+
+/// **A window along an axis that cuts the sweep with its ball** (C3): the
+/// points `x` whose station `(x − at)·dir` (`dir` unit) lies in
+/// `[lo, hi]`. A cone pair read over the region its own faces can share
+/// is cut by that cover's window along the ruled cone's axis from its
+/// apex (`cones`'s module docs), as plane × cone reads it: the sweep's
+/// domain is the ball and this window together, so a meeting is inside
+/// only where it is inside both ([`Sweeper::past`]).
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub(crate) struct Window<T: Real> {
+    pub(crate) at: Point3<T>,
+    /// Unit.
+    pub(crate) dir: Vec3<T>,
+    pub(crate) lo: T,
+    pub(crate) hi: T,
+}
+
+impl<T: Real> Window<T> {
+    /// **How far the meetings `x` stand past each end of the window**:
+    /// `lo − s` and `s − hi`, `s` their station, each negative inside.
+    fn past(&self, x: V3<T>) -> [Iv<T>; 2] {
+        let s = x.less(self.at).toward(self.dir);
+        [s.from(self.lo), s.shift(T::zero() - self.hi)]
+    }
+
+    /// How far a point stands past the window, the larger of its two
+    /// ends' readings: negative inside.
+    pub(crate) fn past_point(&self, p: Point3<T>) -> T {
+        let s = (p - self.at).dot(self.dir);
+        (self.lo - s).max(s - self.hi)
+    }
 }
 
 /// The size [`Iv::quotient`] stands a quotient at whose divisor reaches
@@ -650,6 +691,11 @@ pub(crate) trait Ruled<T: Real> {
     where
         T: Real<Value = T>,
     {
+        None
+    }
+    /// **The window that cuts the sweep with its ball**, where the side
+    /// holds one ([`Window`]): `None` for a side read over its ball alone.
+    fn window(&self) -> Option<Window<T>> {
         None
     }
 }
@@ -1154,6 +1200,10 @@ pub(crate) struct RuledCone<T: Real> {
     /// The lever an angle along the rulings is read at: the region's
     /// farthest reach from the apex.
     pub(crate) lever: geom_core::Lever<T>,
+    /// The window along the cone's axis from its apex that cuts the sweep
+    /// with its ball, where the pair is read over a cover ([`Window`]):
+    /// `None` over a ball alone.
+    pub(crate) window: Option<Window<T>>,
 }
 
 /// A ruling's quadratic over a cell: `p₂`, `p₁` and their slopes along
@@ -1416,6 +1466,10 @@ impl<T: Real> RuledCone<T> {
 impl<T: Real> Ruled<T> for RuledCone<T> {
     fn lever(&self) -> geom_core::Lever<T> {
         self.lever
+    }
+
+    fn window(&self) -> Option<Window<T>> {
+        self.window
     }
 
     fn discriminant(&self, cell: &Cell<T>) -> Iv<T> {
@@ -1778,6 +1832,10 @@ impl<T: Real> DividedCone<'_, T> {
 impl<T: Real> Ruled<T> for DividedCone<'_, T> {
     fn lever(&self) -> geom_core::Lever<T> {
         self.0.lever
+    }
+
+    fn window(&self) -> Option<Window<T>> {
+        self.0.window
     }
 
     fn discriminant(&self, cell: &Cell<T>) -> Iv<T> {
@@ -2538,26 +2596,59 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
         (Cell::new(cell.lo, at), Cell::new(at, cell.hi))
     }
 
-    /// The signed distance of the meetings `x` past the ball's boundary.
+    /// **The signed distance of the meetings `x` past the domain's
+    /// boundary**: past the ball's sphere, and, where the side holds a
+    /// window ([`Ruled::window`]), the larger of that and how far they
+    /// stand past either end of the window, so negative only inside both
+    /// ([`Self::bounds`]).
     fn past(&self, x: V3<T>) -> Iv<T> {
-        x.less(self.ball.center())
+        Self::larger(self.bounds(x, None))
+    }
+
+    /// **How far the meetings `x` stand past each bound of the domain**,
+    /// each negative inside it: the ball's sphere, its reading raised to
+    /// `floor` where the side has one on their distance from the centre
+    /// ([`Ruled::far`]), then the window's two ends where the side holds
+    /// one.
+    fn bounds(&self, x: V3<T>, floor: Option<T>) -> [Option<Iv<T>>; 3] {
+        let ball = x
+            .less(self.ball.center())
             .norm()
-            .shift(T::zero() - self.ball.radius())
+            .shift(T::zero() - self.ball.radius());
+        let ball = match floor {
+            Some(floor) => Iv {
+                lo: ball.lo.max(floor - self.ball.radius()),
+                hi: ball.hi,
+            },
+            None => ball,
+        };
+        let [below, above] = match self.ruled.window() {
+            Some(w) => w.past(x).map(Some),
+            None => [None, None],
+        };
+        [Some(ball), below, above]
+    }
+
+    /// The larger of the readings `bounds` holds: how far past the
+    /// domain, negative inside every bound.
+    fn larger(bounds: [Option<Iv<T>>; 3]) -> Iv<T> {
+        let [first, rest @ ..] = bounds;
+        let first = first.unwrap_or_else(|| unreachable!("the ball is always a bound"));
+        rest.into_iter().flatten().fold(first, Iv::max)
+    }
+
+    /// **How far the cell's meetings on `sheet` stand past each bound
+    /// of the domain** ([`Self::bounds`]), the ball's raised to the
+    /// side's floor on their distance where it has one ([`Ruled::far`]).
+    fn sides(&self, cell: &Cell<T>, sheet: Sheet) -> [Option<Iv<T>>; 3] {
+        let floor = self.ruled.far(cell, sheet, self.ball.center());
+        self.bounds(self.ruled.meeting(cell, sheet), floor)
     }
 
     /// **The signed distance of the cell's meetings on `sheet` past the
-    /// ball's boundary**: [`Self::past`] of their enclosure, raised to
-    /// the side's floor on their distance where it has one
-    /// ([`Ruled::far`]).
+    /// domain's boundary**: the larger of [`Self::sides`].
     fn side(&self, cell: &Cell<T>, sheet: Sheet) -> Iv<T> {
-        let h = self.past(self.ruled.meeting(cell, sheet));
-        match self.ruled.far(cell, sheet, self.ball.center()) {
-            Some(floor) => Iv {
-                lo: h.lo.max(floor - self.ball.radius()),
-                hi: h.hi,
-            },
-            None => h,
-        }
+        Self::larger(self.sides(cell, sheet))
     }
 
     /// `Δ`'s reading of `cell`, split until each piece is one of
@@ -3030,10 +3121,15 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
         self.leaf(r, sheet, out)
     }
 
-    /// **The sheet monotone against the ball over `cell`**: the distance
-    /// from the ball's centre moves one way across it, so its two ends
-    /// decide it, inside, outside, or one cut end between them. Read
-    /// only where the side reads its sheets smooth ([`Ruled::smooth`]).
+    /// **The sheet monotone against the domain over `cell`**: one bound
+    /// of the domain alone not decided clear over the cell, inside, and
+    /// the sheet's reading against that bound moving one way across it,
+    /// so its two ends decide it, inside, outside, or one cut end between
+    /// them. Against the ball the reading is the distance from its centre;
+    /// against an end of a window, the station along its axis. Two
+    /// bounds undecided at once are left to a split: the larger of two
+    /// readings each monotone need not be. Read only where the side reads
+    /// its sheets smooth ([`Ruled::smooth`]).
     fn monotone(
         &self,
         cell: &Cell<T>,
@@ -3046,12 +3142,31 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
         ) {
             return Ok(None);
         }
+        let inside = |b: Option<Iv<T>>| {
+            b.is_none_or(|b| self.positive(RulingRead::Cut, Margin::of(T::zero() - b.hi)))
+        };
+        let open: Vec<usize> = self
+            .sides(cell, sheet)
+            .iter()
+            .enumerate()
+            .filter(|&(_, &b)| !inside(b))
+            .map(|(k, _)| k)
+            .collect();
+        let [bound] = open[..] else {
+            return Ok(None);
+        };
         let dx = self.ruled.velocity(cell, sheet);
-        let w = x.less(self.ball.center());
-        let along = w.dot(dx);
-        let scale = w.norm().hi * dx.norm().hi;
+        let (along, scale) = match (bound, self.ruled.window()) {
+            (0, _) | (_, None) => {
+                let w = x.less(self.ball.center());
+                (w.dot(dx), w.norm().hi * dx.norm().hi)
+            }
+            // The station's rate, `dir·x′`, over `|x′|`.
+            (_, Some(w)) => (dx.toward(w.dir), dx.norm().hi),
+        };
         // `(x − c)·x′` over `|x − c|·|x′|`, the cosine between the sheet's
-        // tangent and the ray from the centre, levered by the ruling's.
+        // tangent and the ray from the centre (or the window's axis),
+        // levered by the ruling's.
         let lever = self.ruled.lever();
         let monotone = self.positive(
             RulingRead::Monotone,
@@ -3526,8 +3641,20 @@ pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
 /// along a few rulings, near a flat of an elliptic one along almost one, whose
 /// cells have to be cut to its breadth over the wall's.
 pub(crate) fn coverage_of_either(
+    pair: (&geom::Surface<f64>, &geom::Surface<f64>),
+    ball: ExtentBall<f64>,
+    tubes: &[crate::ssi::enclose::Box3],
+) -> Result<Coverage, Uncovered> {
+    coverage_of_either_within(pair, ball, None, tubes)
+}
+
+/// [`coverage_of_either`] over the ball and, where one is given, a
+/// window that cuts the march with it ([`Window`]): a meeting outside
+/// the window is no meeting the march was asked to find.
+pub(crate) fn coverage_of_either_within(
     (a, b): (&geom::Surface<f64>, &geom::Surface<f64>),
     ball: ExtentBall<f64>,
+    window: Option<Window<f64>>,
     tubes: &[crate::ssi::enclose::Box3],
 ) -> Result<Coverage, Uncovered> {
     let breadth = |s: &geom::Surface<f64>| match s {
@@ -3540,8 +3667,8 @@ pub(crate) fn coverage_of_either(
     } else {
         (a, b)
     };
-    match coverage(first, other, ball, tubes) {
-        Err(Uncovered::Short(at)) => match coverage(other, first, ball, tubes) {
+    match coverage_within(first, other, ball, window, tubes) {
+        Err(Uncovered::Short(at)) => match coverage_within(other, first, ball, window, tubes) {
             Err(Uncovered::Short(_)) => Err(Uncovered::Short(at)),
             read => read,
         },
@@ -3786,6 +3913,20 @@ pub(crate) fn coverage(
     ball: ExtentBall<f64>,
     tubes: &[crate::ssi::enclose::Box3],
 ) -> Result<Coverage, Uncovered> {
+    coverage_within(ruled, partner, ball, None, tubes)
+}
+
+/// [`coverage`] over the ball and, where one is given, a window that cuts
+/// the march with it ([`Window`]): a meeting whose box the window is
+/// clear of is no meeting, as one the ball is clear of is not, and a
+/// missed one is asserted only inside both.
+pub(crate) fn coverage_within(
+    ruled: &geom::Surface<f64>,
+    partner: &geom::Surface<f64>,
+    ball: ExtentBall<f64>,
+    window: Option<Window<f64>>,
+    tubes: &[crate::ssi::enclose::Box3],
+) -> Result<Coverage, Uncovered> {
     use crate::ssi::enclose::Box3;
     use geom_core::Bounds as _;
     // period: owed — should read its carrier's or chart's period; filed in
@@ -3800,6 +3941,8 @@ pub(crate) fn coverage(
     // `distance > reach` on `f64` readings each held a relative 1e-12 to
     // the safe side, far past the few roundings between them.
     let past = |distance: f64, reach: f64| distance * (1.0 - 1e-12) > reach * (1.0 + 1e-12);
+    // `a > b` for stations, of either sign, by the same relative slack.
+    let beyond = |a: f64, b: f64| a - b > 1e-12 * (a.abs() + b.abs());
     let clear = |bx: Box3| {
         let gap = |i: Interval, c: f64| {
             i.ends()
@@ -3811,6 +3954,10 @@ pub(crate) fn coverage(
             gap(bx.z, centre.z),
         );
         past((gx.powi(2) + gy.powi(2) + gz.powi(2)).sqrt(), radius)
+            || window.is_some_and(|w| {
+                let (lo, hi) = stations(bx, w);
+                beyond(lo, w.hi) || beyond(w.lo, hi)
+            })
     };
     let mut read = Coverage { cells: 0, depth: 0 };
     #[allow(clippy::cast_precision_loss)]
@@ -3926,6 +4073,10 @@ pub(crate) fn coverage(
             };
             let off = far(bx.x, centre.x) + far(bx.y, centre.y) + far(bx.z, centre.z);
             past(radius, off.sqrt())
+                && window.is_none_or(|w| {
+                    let (lo, hi) = stations(bx, w);
+                    beyond(lo, w.lo) && beyond(w.hi, hi)
+                })
         };
         certified_lo(hull(disc)) > 0.0
             && met(&cell).iter().any(|m| match m {
@@ -3979,6 +4130,26 @@ pub(crate) fn coverage(
         Ok(Some(cell)) => Err(cell),
         Err(Exhausted) => unreachable!("a coverage walk spends its cells before its reads"),
     }
+}
+
+/// **The stations of a box along a window's axis**, `(x − at)·dir` over
+/// its points: least and greatest, read axis by axis on the box's ends.
+fn stations(bx: crate::ssi::enclose::Box3, w: Window<f64>) -> (f64, f64) {
+    use geom_core::Bounds as _;
+    let along = |i: Interval, at: f64, d: f64| {
+        i.ends().map_or((f64::NAN, f64::NAN), |i| {
+            let (a, b) = ((i.lo() - at) * d, (i.hi() - at) * d);
+            (a.min(b), a.max(b))
+        })
+    };
+    let parts = [
+        along(bx.x, w.at.x, w.dir.x),
+        along(bx.y, w.at.y, w.dir.y),
+        along(bx.z, w.at.z, w.dir.z),
+    ];
+    parts
+        .into_iter()
+        .fold((0.0, 0.0), |(lo, hi), (a, b)| (lo + a, hi + b))
 }
 
 #[cfg(test)]
@@ -4158,6 +4329,7 @@ mod tests {
                 sc: slope.sin_cos(),
                 partner: super::Form::elliptic(Point3::origin(), &frame, section),
                 lever: ball.lever_from(apex),
+                window: None,
             };
             let mut sweeper = super::Sweeper::new(&cone, ball, band(), Some(frame));
             let swept = sweeper.run().expect("the cone crosses the wall twice");
@@ -4780,6 +4952,7 @@ mod tests {
                 r,
             ),
             lever: ExtentBall::fixture(Point3::origin(), 10.0).lever(),
+            window: None,
         };
         let at = Cell::at(FRAC_PI_2);
         let graze = cone((0.0, 0.0, 1.0), FRAC_1_SQRT_2).form_ceiling(&at);
@@ -4852,6 +5025,7 @@ mod tests {
                 sc: FRAC_PI_4.sin_cos(),
                 partner: Form::elliptic(at, &frame, section),
                 lever: ExtentBall::fixture(Point3::origin(), 10.0).lever(),
+                window: None,
             }
             .form_ceiling(&Cell::at(FRAC_PI_2))
         };
@@ -4905,6 +5079,7 @@ mod tests {
                 0.2,
             ),
             lever: ExtentBall::fixture(Point3::origin(), 5.0).lever(),
+            window: None,
         };
         let about = geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_x(), Vec3::unit_y());
         let ball = ExtentBall::fixture(Point3::origin(), 5.0);

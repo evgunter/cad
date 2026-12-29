@@ -4256,6 +4256,9 @@ pub(crate) fn march_cone_ruled(
             half,
         )],
         (crate::pair_section::ConeStance::Sheets, false, false) => Vec::new(),
+        // An apex the region stands clear of ends no arc: its sheet's
+        // passes through it lie outside the domain, and none is listed.
+        (crate::pair_section::ConeStance::Clear, false, false) => Vec::new(),
         (crate::pair_section::ConeStance::Sheets, true, true) => nodes
             .iter()
             .enumerate()
@@ -4267,10 +4270,14 @@ pub(crate) fn march_cone_ruled(
         // A tangency with no crossing listed is a touch, never marched;
         // crossings listed with no tangency decided are no section's.
         | (crate::pair_section::ConeStance::Sheets, true, false)
-        | (crate::pair_section::ConeStance::Sheets, false, true) => return Err(wrong),
+        | (crate::pair_section::ConeStance::Sheets, false, true)
+        | (crate::pair_section::ConeStance::Clear, ..) => return Err(wrong),
     };
-    let (branches, tubes, ball) = match pose.sphere() {
-        Some(sphere) => {
+    // The window the sweep was cut by with its ball, where the pose was
+    // read over a cover: the march ends there too.
+    let window = pose.window();
+    let (branches, tubes, ball) = match (pose.sphere(), window) {
+        (Some(sphere), None) => {
             let ball = crate::pair_section::side_ball(sphere);
             let exit = march::NodeExit {
                 inner: &march::SlabExit,
@@ -4279,11 +4286,22 @@ pub(crate) fn march_cone_ruled(
             let (br, tu) = march_seeds(a, b, seeds, &exit, domain, tol, band)?;
             (br, tu, ball)
         }
-        None => {
+        (Some(sphere), Some(window)) => {
+            let ball = crate::pair_section::side_ball(sphere);
+            let exit = march::WindowExit { window };
+            let exit = march::NodeExit {
+                inner: &exit,
+                nodes: &nodes,
+            };
+            let (br, tu) = march_seeds(a, b, seeds, &exit, domain, tol, band)?;
+            (br, tu, ball)
+        }
+        (None, _) => {
             let ball = pose.region();
             let exit = march::BallExit {
                 center: ball.center(),
                 radius: ball.radius(),
+                window,
             };
             let exit = march::NodeExit {
                 inner: &exit,
@@ -4298,7 +4316,8 @@ pub(crate) fn march_cone_ruled(
     // ball the march ends at lie in a found branch's tube.
     #[cfg(debug_assertions)]
     {
-        let covered = crate::pair_section::ruling::coverage_of_either(ruled, ball, &tubes);
+        let covered =
+            crate::pair_section::ruling::coverage_of_either_within(ruled, ball, window, &tubes);
         debug_assert!(
             !matches!(
                 covered,
@@ -4310,7 +4329,7 @@ pub(crate) fn march_cone_ruled(
         );
     }
     #[cfg(not(debug_assertions))]
-    let _ = (tubes, ball, ruled);
+    let _ = (tubes, ball, ruled, window);
     Ok(branches)
 }
 
@@ -4393,6 +4412,7 @@ pub(crate) fn march_cylinder_cylinder(
     let exit = march::BallExit {
         center: ball.center(),
         radius: ball.radius(),
+        window: None,
     };
     let tol = MarchTol::of(band);
     let (branches, tubes) = march_seeds(a, b, seeds, &exit, domain, tol, band)?;

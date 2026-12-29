@@ -221,7 +221,9 @@ impl NodePair {
                 geom_brep::PairPose::ConeCylinder(pose)
                 | geom_brep::PairPose::ConeCone(pose)
                 | geom_brep::PairPose::ConeSphere(pose) => match pose.stance() {
-                    ConeStance::Sheets => Ok(true),
+                    // An apex the region stands clear of lists no node:
+                    // its nodes are the crossing tangencies alone.
+                    ConeStance::Sheets | ConeStance::Clear => Ok(true),
                     ConeStance::Node { .. } => Ok(false),
                     ConeStance::Touch { .. } => Err(BooleanError::JoinDesync {
                         what: "a cone pair whose apex touches its partner lists a node",

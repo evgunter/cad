@@ -4636,6 +4636,24 @@ pub fn cone_cylinder_section<T: Decide>(
     region: ExtentBall<T>,
     band: Band,
 ) -> Result<ConeCylinderSection<T>, SectionError> {
+    cone_cylinder_section_over(cone, cyl, &Reach::Ball(region), band)
+}
+
+/// [`cone_cylinder_section`] over a region its reader holds ([`Reach`]):
+/// a ball, or the cover of where the pair's faces can share, whose
+/// window along the cone's axis from its apex then picks the circles and
+/// whose reach from the apex levers every row (a cone pair read over its
+/// own region, `pair_section::cones`).
+///
+/// # Errors
+///
+/// As [`cone_cylinder_section`].
+pub(crate) fn cone_cylinder_section_over<T: Decide>(
+    cone: &Surface<T>,
+    cyl: &Surface<T>,
+    region: &Reach<T>,
+    band: Band,
+) -> Result<ConeCylinderSection<T>, SectionError> {
     let wrong = || SectionError::WrongLane {
         expected: "cone×cylinder (cone first)",
     };
