@@ -2,14 +2,15 @@
 //! The output stage closes a sphere cut-in's cut
 //! (`topo::boolean::slit`, closing a cut) on two premises: no join chord
 //! runs along the cut, and where a cut's piece parts a face bounded by
-//! section circles alone, the chart's pole lies beyond one of them. The
+//! section circles alone, a pole of the chart lies beyond one part or at a
+//! vertex of one part alone. The
 //! no-crossings path holds both by construction. On the crossings path
 //! (PR 7440's interior-loop cut-in) the first is held by the cut's
 //! meridian, chosen off every first-pass section on its face
 //! (`interior_cuts::closing_meridians`); the second is read by the
-//! closing itself, and where it reads no pole the re-entry answers
-//! `CutOutlineUndecided`, the op goes on uncut, and the interior-loop
-//! guard's refusal stands. It is never a `JoinDesync`.
+//! closing itself, and where the poles do not say it the op refuses with
+//! `CutOutlineUndecided`, which no pose here meets. It is never a
+//! `JoinDesync`.
 //!
 //! In each pose the ball's one face carries a first-pass crossing beside
 //! the interior loop, each in all six ops at the run's ε:
@@ -443,43 +444,27 @@ fn a_section_through_both_poles_far_from_the_cut_does_not_stop_it() {
     inclusion_exclusion(name, &other, &runs, false);
 }
 
-/// **The die's slab builds where the closing reads a pole and refuses at
-/// the guard where it reads none.** Its bottom cuts the ball's face in
+/// **The die's slab builds in every op.** Its bottom cuts the ball's face in
 /// the circle `z = 0` through both poles. Where the result keeps the band
 /// between that circle and the top's circle `z = 0.7`, bounded by the two
-/// alone (the intersection, and the slab less the ball), neither part of
-/// the cut face's loop reads a pole beyond it; the closing answers
-/// `CutOutlineUndecided`, the op goes on uncut, and the interior-loop
-/// guard's refusal stands, in either order
-/// (`work/lathe/a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read.md`).
-/// The union and the ball less the slab build sound at their closed
-/// forms: `11.2 + 4π/3 − π(0.7 − 0.7³/3)` and `4π/3 − π(0.7 − 0.7³/3)`.
+/// alone (the intersection, and the slab less the ball), no pole lies beyond
+/// either, and the circle that has the poles for vertices keeps the outline.
+/// The volumes are the closed forms of the ball, `4π/3`, the slab, `11.2`, and
+/// the band, `π(0.7 − 0.7³/3)`. *Breaks if* the closing asks only for a pole
+/// beyond a part.
 #[test]
-fn the_die_slab_builds_where_its_closing_reads_a_pole_and_refuses_where_none() {
+fn the_die_slab_builds_in_every_op() {
     let band = PI * (0.7 - 0.7f64.powi(3) / 3.0);
     let whole = 4.0 / 3.0 * PI;
     for (op, [ab, ba]) in both_orders("the die's slab", &slab()) {
         let label = format!("the die's slab, {op:?}");
-        match op {
-            BooleanOp::Union => {
-                for got in [&ab, &ba] {
-                    same_volume(&label, sound(&label, got), 11.2 + whole - band);
-                }
-            }
-            BooleanOp::Intersect => {
-                assert!(
-                    matches!((&ab, &ba), (Got::Guard, Got::Guard)),
-                    "{label}: the guard's refusal in either order: {ab:?} {ba:?}"
-                );
-            }
-            BooleanOp::Subtract => {
-                same_volume(&label, sound(&label, &ab), whole - band);
-                assert!(
-                    matches!(ba, Got::Guard),
-                    "{label}, the slab less the ball: the guard's refusal: {ba:?}"
-                );
-            }
-        }
+        let [first, second] = match op {
+            BooleanOp::Union => [11.2 + whole - band; 2],
+            BooleanOp::Intersect => [band; 2],
+            BooleanOp::Subtract => [whole - band, 11.2 - band],
+        };
+        same_volume(&label, sound(&label, &ab), first);
+        same_volume(&label, sound(&label, &ba), second);
     }
     // The built bodies hold the circle `z = 0` through both poles, and
     // carry each pole as a vertex (DESIGN `[topology]`: a chart
@@ -497,6 +482,14 @@ fn the_die_slab_builds_where_its_closing_reads_a_pole_and_refuses_where_none() {
         (
             "the ball ∖ the slab",
             topo::boolean::subtract(&ball(), &slab(), tol()),
+        ),
+        (
+            "the slab ∖ the ball",
+            topo::boolean::subtract(&slab(), &ball(), tol()),
+        ),
+        (
+            "the ball ∩ the slab",
+            topo::boolean::intersect(&ball(), &slab(), tol()),
         ),
     ] {
         let Ok(BooleanResult::Body(out)) = r else {

@@ -167,12 +167,12 @@ fn r1_a_hostless_rim_on_a_ringed_host_carves_under_the_recourse_that_promises_it
         "closed-form faces only"
     );
     assert!(
-        FILLET3_ASSEMBLY_RECOURSE.contains("its rings clear of the band's setback"),
+        FILLET3_ASSEMBLY_RECOURSE.contains("rings clear of the band's setback"),
         "the recourse makes the host's rings a clearance, not a disqualification: \
          {FILLET3_ASSEMBLY_RECOURSE}"
     );
     assert!(
-        FILLET3_ASSEMBLY_RECOURSE.contains("a whole latitude rim"),
+        FILLET3_ASSEMBLY_RECOURSE.contains("whole latitude rim"),
         "and conditions on the rim being that face's whole outer cycle: \
          {FILLET3_ASSEMBLY_RECOURSE}"
     );

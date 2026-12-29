@@ -103,6 +103,8 @@ mod a_boxed_fillets_joints_are_read_by_the_census;
 mod a_boxed_loft_records_alike_at_every_scalar;
 #[path = "a_boxed_lofts_finish_reads_every_crease.rs"]
 mod a_boxed_lofts_finish_reads_every_crease;
+#[path = "a_boxed_pins_caps_are_signed.rs"]
+mod a_boxed_pins_caps_are_signed;
 #[path = "a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn.rs"]
 mod a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn;
 #[path = "a_brick_through_what_a_cut_took_from_a_loft.rs"]
@@ -185,6 +187,8 @@ mod a_face_off_the_tangent_ruling;
 mod a_face_reads_its_chart_image;
 #[path = "a_face_the_lane_sides_is_assembled_once.rs"]
 mod a_face_the_lane_sides_is_assembled_once;
+#[path = "a_finish_reads_each_faces_region_once.rs"]
+mod a_finish_reads_each_faces_region_once;
 #[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
 mod a_finished_revolved_body_moved_rigidly_stays_finished;
 #[path = "a_fitted_sections_cap_is_embedded.rs"]
@@ -279,6 +283,8 @@ mod a_motion_changes_no_parameter;
 mod a_move_through_a_neighbour_inverts_the_body;
 #[path = "a_moved_cap_beside_a_tapered_wall_is_the_walls_iso.rs"]
 mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
+#[path = "a_moved_cones_tip_stays_out_of_its_face.rs"]
+mod a_moved_cones_tip_stays_out_of_its_face;
 #[path = "a_moved_cylinders_axis_is_decided_along_its_caps_normal.rs"]
 mod a_moved_cylinders_axis_is_decided_along_its_caps_normal;
 #[path = "a_one_band_face_covers_its_face.rs"]
@@ -305,6 +311,8 @@ mod a_plane_along_an_elliptic_cut;
 mod a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling;
 #[path = "a_plane_holding_a_conic_tangent_at_a_vertex.rs"]
 mod a_plane_holding_a_conic_tangent_at_a_vertex;
+#[path = "a_plane_moved_on_a_cone_takes_its_conic.rs"]
+mod a_plane_moved_on_a_cone_takes_its_conic;
 #[path = "a_plane_moved_to_a_cone_apex.rs"]
 mod a_plane_moved_to_a_cone_apex;
 #[path = "a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size.rs"]
@@ -415,6 +423,8 @@ mod a_shallow_dome_holds_at_its_circle;
 mod a_sheath_grafted_on_its_blade;
 #[path = "a_sheet_face_reads_its_apex_copy_off_its_stored_lift.rs"]
 mod a_sheet_face_reads_its_apex_copy_off_its_stored_lift;
+#[path = "a_short_rod_touching_another_along_a_ruling.rs"]
+mod a_short_rod_touching_another_along_a_ruling;
 #[path = "a_short_shallow_strut_between_wide_walls_is_a_corner.rs"]
 mod a_short_shallow_strut_between_wide_walls_is_a_corner;
 #[path = "a_slender_cone_halved_through_its_axis.rs"]
@@ -589,6 +599,8 @@ mod band_chamfer_frustum;
 mod band_closed_mixed_chain;
 #[path = "band_closed_mixed_chain_shapes.rs"]
 mod band_closed_mixed_chain_shapes;
+#[path = "band_feet_and_mouths.rs"]
+mod band_feet_and_mouths;
 #[path = "band_mixed_corner.rs"]
 mod band_mixed_corner;
 #[path = "band_mixed_corner_odd_plus_one.rs"]
@@ -597,6 +609,8 @@ mod band_mixed_corner_odd_plus_one;
 mod band_mixed_corner_reach;
 #[path = "band_mixed_rim_shared_supports.rs"]
 mod band_mixed_rim_shared_supports;
+#[path = "band_round_patch.rs"]
+mod band_round_patch;
 #[path = "band_round_turn.rs"]
 mod band_round_turn;
 #[path = "band_subdivided_side_walls.rs"]
@@ -1032,6 +1046,8 @@ mod contfp_reads_arcs_on_their_carriers;
 mod copied_carriers_at_interval;
 #[path = "corner_patch_chart_poles.rs"]
 mod corner_patch_chart_poles;
+#[path = "draft_beside.rs"]
+mod draft_beside;
 #[path = "draft_fuzz.rs"]
 mod draft_fuzz;
 #[path = "draft_plane_walls.rs"]
@@ -1863,6 +1879,8 @@ mod rest_zip_admission;
 #[path = "session_box_reach.rs"]
 mod session_box_reach;
 
+#[path = "a_flat_across_a_rod_joint_moves_along_its_loops.rs"]
+mod a_flat_across_a_rod_joint_moves_along_its_loops;
 #[path = "a_grazed_rim_never_pinches.rs"]
 mod a_grazed_rim_never_pinches;
 #[path = "an_offset_corner_travels_along_its_held_edge.rs"]
@@ -2011,6 +2029,8 @@ mod a_corner_past_a_grooves_middle_keeps_its_side;
 mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_cut_spheroids_body_is_measured.rs"]
 mod a_cut_spheroids_body_is_measured;
+#[path = "a_fillet_along_two_crossing_cylinders_is_carved.rs"]
+mod a_fillet_along_two_crossing_cylinders_is_carved;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_general_edge_is_judged_by_its_growth.rs"]
@@ -2075,10 +2095,14 @@ mod separation_reads_turned_directions;
 mod shell_drafted_cup;
 #[path = "shell_measured_common.rs"]
 mod shell_measured_common;
+#[path = "shell_openings_beside_risen_walls.rs"]
+mod shell_openings_beside_risen_walls;
 #[path = "shell_part_rounded_prism.rs"]
 mod shell_part_rounded_prism;
 #[path = "shell_rounded_box.rs"]
 mod shell_rounded_box;
+#[path = "shell_smooth_joints.rs"]
+mod shell_smooth_joints;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]
 mod the_walk_cuts_where_its_cells_read;
 #[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
@@ -2097,6 +2121,8 @@ mod review_pair_walk_names;
 
 #[path = "a_round_result_meets_its_own_operand_again.rs"]
 mod a_round_result_meets_its_own_operand_again;
+#[path = "an_elbow_unites_with_what_is_cut_from_it.rs"]
+mod an_elbow_unites_with_what_is_cut_from_it;
 #[path = "bodies_flush_at_the_size_of_the_box.rs"]
 mod bodies_flush_at_the_size_of_the_box;
 #[path = "what_a_band_adds_is_read_whole.rs"]

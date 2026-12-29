@@ -2,10 +2,11 @@
 id: a-cut-by-a-bar-between-two-supports-refuses-in-one-order-of-the-parts
 kind: issue
 title: A cut by a bar between supports, put together as an Assemble, refuses as a kernel bug in some orders of the parts and builds in the others
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: borders/a-fused-tools-steps-are-named
 ---
 
 ## What a user meets

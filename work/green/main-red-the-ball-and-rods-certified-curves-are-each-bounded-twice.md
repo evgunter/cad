@@ -2,7 +2,9 @@
 id: main-red-the-ball-and-rods-certified-curves-are-each-bounded-twice
 kind: issue
 title: main red at 1e-9: the unit ball and the rod's union bounds each certified curve's speed twice
-status: open
+status: closed
+closed: 2026-12-29
+pr: 12125
 opened: 2026-12-27
 priority: P2
 cost: M
@@ -27,3 +29,18 @@ twice from the start.
 
 **A cure** has the second reader use the first's bound. Raising the pin would
 only hide the work.
+
+## Resolution (EMBEDGATE, 2026-12-29, PR 12125)
+
+The second copy was `geom::NurbsCurve3::proved_speeds`'s, since `6968520a7aa`
+(2026-12-26). It lifted the curve to `Interval` for itself, beside the brackets
+that the curve holds and that every certified reader is served. In this row the
+at-rest pass measures each row's image off its carrier first
+(`geom_brep::image_off`, on the held brackets), then places points by the
+curve's proved speeds, on the copy: every span was cut in both. The proved
+speeds are read off the held brackets now where there are any. The four rows of
+the file pass at ε 1e-9, 1e-6 and 1.37e-12.
+
+A curve asked for its proved speeds first, and for its brackets after, still
+cuts its spans twice: the brackets state a stronger level than the copy does
+(`Com` beside `Def`), so they cannot be served its bounds. No row meets it.
