@@ -2085,6 +2085,62 @@ fn a_box_edge_lifted_off_an_arcs_tangent_refuses_in_band_at_the_faces_reach() {
     }
 }
 
+/// **A wall that leans into another solid by what is past the band where its
+/// straight edge ends never rests**, near the point as far out: a box edge 3 m
+/// up a post's ruling, its far vertex in the post by a few zeros of the band,
+/// and past it. Red where the second reading draws a straight edge in
+/// ([`drawn_in`]).
+#[test]
+fn a_straight_edge_leaning_into_a_wall_never_rests_on_it() {
+    let read_at = |zeros: f64| {
+        let edges = [
+            [-zeros * band().zero(), 0.0, 3.0],
+            [1.0, 0.3, 0.0],
+            [1.0, -0.3, 0.0],
+        ];
+        let c = Point3::new(0.3, 0.2, 0.0);
+        let (body, corner, ties) = seat_r(R, 8.0, c, Seat::Wall, edges);
+        read(&body, corner, &ties).1
+    };
+    let flush = read_at(0.0);
+    assert!(matches!(flush, TouchVerdict::Rest(_)), "flush: {flush:?}");
+    for zeros in [2.0, 4.0, 9.0, 11.0, 30.0, 1e4] {
+        let sunk = read_at(zeros);
+        assert!(!matches!(sunk, TouchVerdict::Rest(_)), "{zeros}: {sunk:?}");
+    }
+}
+
+/// **A cone read near its point has its curved edges' rays drawn in and its
+/// straight edges' whole**: the faces of a half-disc post at its corner, over
+/// an arm shorter than either.
+#[test]
+fn a_cone_near_its_point_draws_in_its_curved_edges_alone() {
+    let edges = [[1.0, 0.0, 0.5], [1.0, 0.3, 0.0], [1.0, -0.3, 0.0]];
+    let (body, corner, ties) = seat(Point3::origin(), Seat::Corner, edges);
+    let geo = snapshot(&body);
+    let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
+    let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+    let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces at the corner");
+    let arm = geom_core::test_support::fixture_lever(1e-3);
+    let rays = |within| {
+        let link = Link::tangent_of(&body, &geo, &holds, geo.vmap[&corner], (within, band()));
+        let link = link.expect("a link");
+        let sectors = link.cone().sectors.iter();
+        let ends = sectors.filter_map(|s| Some([s.wedges.first()?.0, s.wedges.last()?.1]));
+        ends.flatten()
+            .map(|r| (r.far().is_some(), r.arm().above().length()))
+            .collect::<Vec<_>>()
+    };
+    let (whole, near) = (rays(None), rays(Some(arm)));
+    assert_eq!(whole.len(), near.len());
+    let mut curved = 0;
+    for (&(line, reach), &(_, drawn)) in whole.iter().zip(&near) {
+        curved += usize::from(!line);
+        assert_eq!(drawn, if line { reach } else { 1e-3 }, "{line}: {reach}");
+    }
+    assert!(curved > 0 && curved < whole.len(), "{whole:?}");
+}
+
 /// **A parallelepiped's corner at a thorn's tip, its edges some 3e5
 /// apart in length, reads as `2417cd6b9a` read it** (the reviewers'
 /// second battery, Thorn #231; [`thorn_and_corner`]): one edge about 30 m
