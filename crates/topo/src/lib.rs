@@ -2211,7 +2211,8 @@ pub use finish::{
     AssembleError, Assembled, Assembling, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
     CensusEscalation, Censused, CensusedLeaf, Completed, CompletedAssembled, FindingFamily,
     FinishedBody, HeldKind, KeptVerdict, KernelOnly, LeafBody, LeafCensus, MoveError, NotFinished,
-    Replay, finish, finish_assembled, points_in_session_box, session_box_at, take,
+    Replay, completed_to_read, finish, finish_assembled, points_in_session_box, session_box_at,
+    take,
 };
 #[cfg(debug_assertions)]
 pub use finish::{finishes_on_this_thread, gates_on_this_thread};
