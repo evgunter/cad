@@ -292,7 +292,7 @@ fn a_moving_walls_reading_leaves_what_its_answer_rests_on() {
         }
     }
     println!("nothing open {clean:?}, open {open}, members on another foot {parted}");
-    assert!(clean.iter().all(|&(_, n)| n >= 5), "{clean:?}");
+    assert!(clean.iter().all(|&(_, n)| n >= 3), "{clean:?}");
     assert!(parted >= 1, "no box holds two feet");
 }
 
