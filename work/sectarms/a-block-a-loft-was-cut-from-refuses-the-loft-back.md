@@ -13,18 +13,28 @@ inside along an edge. It should give the block. The block is `x` −3 to 1.4,
 `y` ±3, `z` −1 to 4, and the lofts are squares of these half-widths, a metre
 apart from `z` 0:
 
-| loft | degree | refuses (block less loft) ∪ loft with |
+| loft | degree | (block less loft) ∪ loft, and loft ∪ (block less loft) |
 |---|---|---|
 | 1, 1.4, 1 | 1 | `SectionLoopUndecided` |
 | 1, 1.4 | 1 | `SectionLoopUndecided` |
 | 1, 1.1, 1.4 | 2 | `SectionLoopUndecided` |
 | 1.4, 1, 1.4 | 2 | `SectionLoopUndecided` |
+| 1, 1.2, 1 | 1 | `ShellWitnessExhausted` |
+
+The last loft stands clear inside the block, so what it leaves is a cavity;
+that one owes nothing to an edge in a face. The other four refuse at
+`loop_roles` (`crates/topo/src/boolean/join.rs`).
 
 The same at ε 1e-9, 1.37e-12 and 1e-6, on the head of PR 11663, whose change
-lets the first cut build. On main before it the first cut refuses.
+lets the first four be cut out at all. On main before it that cut refuses.
 
-The other way round, what lies past the ring of the degree-1 waist (1.4, 1,
-1.4) and the block `x` 1 to 3, `y` ±3, `z` −1 to 3 united with the waist
-refuses `CurvedBooleanUnsupported` on operand B's spline face.
+**The parts of a loft cut in two along its ring's face refuse as well.** The
+degree-1 waist (1.4, 1, 1.4) and the block `x` 1 to 3, `y` ±3, `z` −1 to 3:
 
-Not traced, and only the cut body as operand A was driven.
+| Union | Refuses |
+|---|---|
+| (waist ∩ block) ∪ waist | `CurvedBooleanUnsupported`, on operand B's spline face |
+| waist ∪ (waist ∩ block) | `FallbackExtentUnsupported` |
+| (waist less block) ∪ (waist ∩ block), either order | `EdgeInFace { SplineFace }` |
+
+Not traced: that these share a cause with the table above is not shown.
