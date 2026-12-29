@@ -294,6 +294,7 @@ use geom_core::{
     NOT_YET_ENDING, Point3, Real, Sign, Tol,
 };
 
+use crate::Operand;
 use crate::body::Body;
 use crate::carrier_pair;
 use crate::chord_join::JoinError;
@@ -1202,7 +1203,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::BoundEnd => "whether a point on an edge of the body lies at one of its ends",
             R::BoundVertex => "whether a vertex of a face lies at a point on an edge of the body",
             R::SpanGap => "whether two cuts along an edge of the body lie apart",
-            R::HeldRun | R::RunBeneath | R::CellHeld | R::CellSide => {
+            R::HeldRun | R::RunEnd | R::RunBeneath | R::CellHeld | R::CellSide => {
                 "whether a face holds a run of an edge a contact record places in it"
             }
             R::ArcCutOrder => "the order of two points along a curved edge",
@@ -1543,16 +1544,6 @@ impl BooleanOp {
     /// renders it renders an arbitrary order, not a ranked one.
     pub const ALL: &'static [BooleanOp] =
         &[BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract];
-}
-
-/// Which operand a key belongs to (keys are body-lineage-scoped;
-/// cross-body records must say which arena they index — F9).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Operand {
-    /// The first operand (left of the op).
-    A,
-    /// The second operand.
-    B,
 }
 
 /// A trilean side code against the *other* solid's boundary — the
@@ -3886,11 +3877,11 @@ pub struct BoolNullEdgeRecord<T: Real> {
 /// each on one point by construction. A vertex's copies are read
 /// transitively, since a dangling null edge can hang at another's tip.
 #[derive(Clone, Debug, Default)]
-pub(super) struct NullCopies(std::collections::BTreeMap<VertexKey, Vec<VertexKey>>);
+pub(in crate::boolean) struct NullCopies(std::collections::BTreeMap<VertexKey, Vec<VertexKey>>);
 
 impl NullCopies {
     /// `operand`'s null edges among `null_edges`.
-    pub(super) fn of_operand<T: Real>(
+    pub(in crate::boolean) fn of_operand<T: Real>(
         null_edges: &[BoolNullEdgeRecord<T>],
         operand: Operand,
     ) -> Self {
@@ -3906,7 +3897,7 @@ impl NullCopies {
 
     /// `v`, then every vertex null edges join it to, transitively, in
     /// the order the walk meets them.
-    pub(super) fn of(&self, v: VertexKey) -> Vec<VertexKey> {
+    pub(in crate::boolean) fn of(&self, v: VertexKey) -> Vec<VertexKey> {
         let mut out = vec![v];
         let mut i = 0;
         while let Some(&at) = out.get(i) {
@@ -4412,7 +4403,7 @@ pub enum SlitLineGap {
 
 impl SlitLineGap {
     /// The gap in the refusal's words.
-    pub(super) const fn words(self) -> &'static str {
+    pub(in crate::boolean) const fn words(self) -> &'static str {
         match self {
             Self::CrossedTwice => {
                 "one solid's material about the line crosses the other's twice at the tip"
@@ -4457,7 +4448,7 @@ pub enum SlitFaceGap {
 
 impl SlitFaceGap {
     /// The gap in the refusal's words.
-    pub(super) const fn words(self) -> &'static str {
+    pub(in crate::boolean) const fn words(self) -> &'static str {
         match self {
             Self::RingRun => {
                 "the join's run along it encloses no area on a lane that reads no sliver"
@@ -10188,7 +10179,7 @@ impl<T: Real> NullEdges<T> {
 
 /// The two vertices each null edge joins, `(operand, below end, above
 /// end)` in clone keys (`BooleanNaming::null_copies`).
-pub(super) fn null_copy_rows<T: Real>(
+pub(in crate::boolean) fn null_copy_rows<T: Real>(
     null_edges: &[BoolNullEdgeRecord<T>],
 ) -> Vec<(Operand, VertexKey, VertexKey)> {
     null_edges
