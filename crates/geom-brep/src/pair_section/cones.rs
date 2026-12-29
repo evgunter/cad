@@ -1586,6 +1586,7 @@ pub(crate) fn cone_ruled<T: Decide>(
         lever,
         nodes,
         node_sets,
+        joints: Vec::new(),
         decided,
         components: Components::Counted(listed),
         pose,

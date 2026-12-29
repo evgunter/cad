@@ -1935,6 +1935,7 @@ pub fn assert_promises_either_side(sentence: &str) {
     }
 }
 
+pub mod crossed_run;
 /// What a boolean built through a sphere cut-in leaves of the cut:
 /// nothing. A check of a built body, here because the `mesh` suites
 /// read it too.
@@ -1964,6 +1965,9 @@ pub mod shear;
 /// A rod drilled at a slant and its insets' volume, for the shell's rows
 /// here and on a body read back from STEP.
 pub mod slanted_hole;
+/// A rod's end where the inset slides a seam past a corner, for the shell's
+/// rows here and on a body read back from STEP.
+pub mod slid_seam;
 
 /// **Pappus pieces for a meridian-plane fill or cut**: `(area, ∫x dA)`
 /// of the elementary regions a fillet's cross-section decomposes into,

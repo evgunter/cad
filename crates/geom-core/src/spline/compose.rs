@@ -548,7 +548,7 @@ fn binom_row(n: usize) -> Vec<Interval> {
 /// at the tensor powers. Taking this one in `product` widens its area
 /// and cross terms by up to 1470×. Both enclose the exact rational
 /// product (`derivative`'s
-/// `both_bernstein_products_enclose_the_exact_rational_product`); the
+/// `every_bernstein_product_encloses_the_exact_rational_product`); the
 /// measurement is in
 /// `work/curve/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
 pub(super) fn bern_mul_row(a: &[Interval], b: &[Interval]) -> Vec<Interval> {
@@ -2495,7 +2495,7 @@ mod tests {
             // would pass every assertion above and fail this one. Past
             // the rows that loop read, the product's enclosure is
             // `derivative`'s
-            // `both_bernstein_products_enclose_the_exact_rational_product`.
+            // `every_bernstein_product_encloses_the_exact_rational_product`.
             if da + db > 56 {
                 continue;
             }
