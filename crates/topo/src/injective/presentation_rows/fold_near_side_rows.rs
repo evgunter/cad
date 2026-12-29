@@ -95,11 +95,104 @@ impl Pose {
         (-t * self.turn.sin(), t * self.turn.cos())
     }
 
-    /// Edge `n` on the wall from `p` to `q`, straight in the chart.
-    fn rim(&self, n: u64, ends: [u64; 2], plus: bool, (p, q): (P, P)) -> Rim {
-        let chart = [self.chart(p), self.chart(q)].to_vec();
-        let space = [(p, p), (p, q), (q, q)].map(|(a, b)| self.blossom(a, b));
-        rim(n, ends, plus, chart, space.to_vec())
+    /// Edge `n` on the wall through the `(X, Z)` points `run`, straight in the
+    /// chart between them: its space curve the wall's own, a quadratic a chord.
+    fn rim(&self, n: u64, ends: [u64; 2], plus: bool, run: &[P]) -> Rim {
+        let chords = run.len() - 1;
+        let knots = |degree: usize| {
+            let last = f64::from(u32::try_from(chords).expect("few"));
+            let inner = (1..chords).flat_map(|i| {
+                let i = f64::from(u32::try_from(i).expect("few"));
+                core::iter::repeat_n(i / last, degree)
+            });
+            let k: Vec<f64> = core::iter::repeat_n(0.0, degree + 1)
+                .chain(inner)
+                .chain(core::iter::repeat_n(1.0, degree + 1))
+                .collect();
+            knots(k, degree)
+        };
+        let chart = run.iter().map(|&p| p2(self.chart(p))).collect();
+        let mut space = vec![self.blossom(run[0], run[0])];
+        for w in run.windows(2) {
+            space.extend([self.blossom(w[0], w[1]), self.blossom(w[1], w[1])]);
+        }
+        let weights = |n| vec![iv0(1.0); n];
+        let image =
+            geom::NurbsCurve2::new(knots(1), chart, weights(chords + 1)).expect("the image");
+        let carrier =
+            geom::NurbsCurve3::new(knots(2), space, weights(2 * chords + 1)).expect("the curve");
+        let image = geom_brep::Pcurve::General(std::sync::Arc::new(image));
+        Rim {
+            key: edge(n),
+            arc: Some(RunEdge::new(
+                Curve3::Nurbs(std::sync::Arc::new(carrier)),
+                (iv0(0.0), iv0(1.0)),
+            )),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus,
+                image: None,
+                iso: None,
+                curve: ChartCurve::of(image, (0.0, 1.0), false),
+            }],
+            ..Rim::bare()
+        }
+    }
+
+    /// The wall's boundary, its next edge through the `(X, Z)` points `next` from
+    /// its stored start at the vertex, or ending there where `end` is
+    /// [`End::Finish`], and run on in its own line by a third edge.
+    fn wall(&self, next: &[P], end: End) -> Boundary {
+        let e = [(0.0, 0.0), (0.0, 0.4)];
+        let [.., p, q] = next else {
+            panic!("a next edge: {next:?}")
+        };
+        let (d, r) = ((q.0 - p.0, q.1 - p.1), 0.1 / (q.0 - p.0).hypot(q.1 - p.1));
+        let third = [*q, (q.0 + r * d.0, q.1 + r * d.1)];
+        let mut back = next.to_vec();
+        back.reverse();
+        let next = match end {
+            End::Start => self.rim(11, [1, 11], false, next),
+            End::Finish => self.rim(11, [11, 1], true, &back),
+        };
+        boundary(
+            vec![
+                self.rim(10, [1, 10], true, &e),
+                next,
+                self.rim(12, [11, 12], false, &third),
+            ],
+            vec![
+                (1, self.blossom(e[0], e[0])),
+                (10, self.blossom(e[1], e[1])),
+                (11, self.blossom(third[0], third[0])),
+                (12, self.blossom(third[1], third[1])),
+            ],
+            (0.0, 1.0),
+        )
+    }
+
+    /// How the wall's cell is presented, its next edge through the `(X, Z)`
+    /// points `next`.
+    fn reading(&self, next: &[P], end: End) -> Reading {
+        let b = self.wall(next, end);
+        with_piece(&self.surface(), &b, 1, self.cell, |x| {
+            let Ok(p) = present_chart(x, &[0], &[vertex(1)], band()) else {
+                return Reading::Refused;
+            };
+            let Presentation::Of(q) = &p else {
+                return Reading::Otherwise;
+            };
+            let Zero::Curve(side, c) = &q.zero else {
+                return Reading::Otherwise;
+            };
+            let (at_v, (lo, hi)) = (0.5, side.axis().other().of((q.x, q.y)));
+            let clipped = (lo - at_v).abs().min((hi - at_v).abs()) <= 1.1 * EPS;
+            if matches!(q.map, Map::Chart) && c.past.is_none() && c.run.is_none() && clipped {
+                Reading::FoldedBack
+            } else {
+                Reading::Otherwise
+            }
+        })
     }
 
     /// How deep the two faces cross clear of `E`, in ε, by points of the
@@ -138,41 +231,37 @@ impl Pose {
             / EPS
     }
 
-    /// The pair certified, each way round, and how many of the wall's edges its
-    /// cell holds.
-    fn asked(&self) -> ([bool; 2], usize) {
+    /// The pair certified, each way round, the wall's next edge stored from the
+    /// vertex or to it, and whether the wall's cell holds the corner's two edges
+    /// alone.
+    fn asked(&self) -> ([[bool; 2]; 2], bool) {
         self.asked_from((0.0, 0.0))
     }
 
     /// [`Pose::asked`], the wall's next edge stored from `slip` off the vertex in
     /// the chart to its own far end.
-    fn asked_from(&self, slip: P) -> ([bool; 2], usize) {
-        let wall = self.surface();
-        let e = ((0.0, 0.0), (0.0, 0.4));
+    fn asked_from(&self, slip: P) -> ([[bool; 2]; 2], bool) {
         let (n, c) = self.lean.sin_cos();
         let start = (c * slip.0 + n * slip.1, c * slip.1 - n * slip.0);
-        let next = (start, self.along(self.short));
-        let third = (self.along(self.short), self.along(self.short + 0.1));
-        let ours = boundary(
-            vec![
-                self.rim(10, [1, 10], true, e),
-                self.rim(11, [1, 11], false, next),
-                self.rim(12, [11, 12], false, third),
-            ],
-            vec![
-                (1, self.blossom(e.0, e.0)),
-                (10, self.blossom(e.1, e.1)),
-                (11, self.blossom(next.1, next.1)),
-                (12, self.blossom(third.1, third.1)),
-            ],
-            (0.0, 1.0),
-        );
+        self.asked_of(&[start, self.along(self.short)])
+    }
+
+    /// [`Pose::asked`], the wall's next edge through the `(X, Z)` points `next`.
+    fn asked_of(&self, next: &[P]) -> ([[bool; 2]; 2], bool) {
+        let [a, b] = [End::Start, End::Finish].map(|end| self.asked_at(next, end));
+        ([a.0, b.0], a.1 == 2 && b.1 == 2)
+    }
+
+    fn asked_at(&self, next: &[P], end: End) -> ([bool; 2], usize) {
+        let wall = self.surface();
+        let ours = self.wall(next, end);
+        let e = [(0.0, 0.0), (0.0, 0.4)];
         let s = unit_len();
         let o = pt3(0.0, 0.0, 0.0);
         let plane = Surface::Plane {
             frame: geom::Frame::new(o, Vec3::unit_y(), Vec3::unit_z()),
         };
-        let mut shared = self.rim(10, [1, 10], false, e);
+        let mut shared = self.rim(10, [1, 10], false, &e);
         shared.uses[0].curve = None;
         let (n, c) = self.foot.sin_cos();
         let foot = Curve3::line(
@@ -195,7 +284,7 @@ impl Pose {
             vec![shared, foot],
             vec![
                 (1, o),
-                (10, self.blossom(e.1, e.1)),
+                (10, self.blossom(e[1], e[1])),
                 (21, pt3(-0.4 * s * c, 0.0, 0.4 * s * n)),
             ],
             (-s, s),
@@ -215,45 +304,16 @@ impl Pose {
     }
 }
 
-/// Edge `n` with its chart curve on `chart` and its space curve on `space`, a
-/// Bézier each, but a chain of chords where `chart` has more than two points.
-fn rim(n: u64, ends: [u64; 2], plus: bool, chart: Vec<P>, space: Vec<Point3<Interval>>) -> Rim {
-    let open = |len: usize, degree: usize| {
-        let inner = (1..len - degree).map(|i| f64::from(u32::try_from(i).expect("few")));
-        let last = f64::from(u32::try_from(len - degree).expect("few"));
-        let k: Vec<f64> = core::iter::repeat_n(0.0, degree + 1)
-            .chain(inner)
-            .chain(core::iter::repeat_n(last, degree + 1))
-            .map(|t| t / last)
-            .collect();
-        knots(k, degree)
-    };
-    let (c, s) = (chart.len(), space.len());
-    let image = geom::NurbsCurve2::new(
-        open(c, 1),
-        chart.into_iter().map(p2).collect(),
-        vec![iv0(1.0); c],
-    )
-    .expect("the image");
-    let degree = if c == 2 { s - 1 } else { 1 };
-    let carrier =
-        geom::NurbsCurve3::new(open(s, degree), space, vec![iv0(1.0); s]).expect("the curve");
-    let image = geom_brep::Pcurve::General(std::sync::Arc::new(image));
-    Rim {
-        key: edge(n),
-        arc: Some(RunEdge::new(
-            Curve3::Nurbs(std::sync::Arc::new(carrier)),
-            (iv0(0.0), iv0(1.0)),
-        )),
-        ends: ends.map(vertex),
-        uses: vec![Use {
-            plus,
-            image: None,
-            iso: None,
-            curve: ChartCurve::of(image, (0.0, 1.0), false),
-        }],
-        ..Rim::bare()
-    }
+/// How a wall's cell is presented ([`Pose::reading`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reading {
+    /// Not at all.
+    Refused,
+    /// `E` up to the vertex its zero, read past nothing, in the chart's own
+    /// columns, which stop at the vertex's within ε: [`graph_read`]'s fold-back.
+    FoldedBack,
+    /// Some other way: the columns along the next edge ([`along_the_next_edge`]).
+    Otherwise,
 }
 
 fn boundary(edges: Vec<Rim>, points: Vec<(u64, Point3<Interval>)>, extent: P) -> Boundary {
@@ -331,7 +391,7 @@ fn a_crossing_past_the_clip_is_not_certified_in_one_pose() {
     let pose = down_the_near_side(-13.0, 1.0, 60.0, 2.5, 0.6, -0.3);
     let deep = pose.crossing();
     assert!(deep > 3.0, "the pose crosses {deep:.1} ε deep");
-    assert_eq!(pose.asked(), ([false; 2], 2));
+    assert_eq!(pose.asked(), ([[false; 2]; 2], true));
 }
 
 /// **A cell whose vertex is on the side the next edge leaves by is not
@@ -344,7 +404,8 @@ fn a_crossing_past_the_clip_is_not_certified_in_one_pose() {
 /// Red if the fold-back asks nothing of the near side: 42 of the 92 pairs whose
 /// cell holds `E` and `O` alone are then certified, crossing up to 23 ε deep. A
 /// cell that holds the third edge too is read by no corner, so those poses ask
-/// nothing.
+/// nothing. Red too, with the next edge stored to the vertex, if its climb is
+/// read along its own parameter and not away from the vertex.
 #[test]
 fn a_crossing_past_the_clip_is_not_certified() {
     let (mut met, mut corners) = (0, 0);
@@ -358,11 +419,11 @@ fn a_crossing_past_the_clip_is_not_certified() {
                             continue;
                         }
                         met += 1;
-                        let (certified, edges) = pose.asked();
-                        corners += usize::from(edges == 2);
+                        let (certified, alone) = pose.asked();
+                        corners += usize::from(alone);
                         assert_eq!(
                             certified,
-                            [false; 2],
+                            [[false; 2]; 2],
                             "crossing {:.1} ε deep: {pose:?}",
                             pose.crossing()
                         );
@@ -408,11 +469,11 @@ fn a_crossing_past_the_clip_of_an_all_but_straight_corner_is_not_certified() {
             continue;
         }
         met += 1;
-        let (certified, edges) = pose.asked();
-        corners += usize::from(edges == 2);
+        let (certified, alone) = pose.asked();
+        corners += usize::from(alone);
         assert_eq!(
             certified,
-            [false; 2],
+            [[false; 2]; 2],
             "crossing {:.1} ε deep: {pose:?}",
             pose.crossing()
         );
@@ -425,7 +486,7 @@ fn a_crossing_past_the_clip_of_an_all_but_straight_corner_is_not_certified() {
 
 /// **A next edge stored from a point off the vertex is not folded back over a
 /// crossing either**: the poses of [`a_crossing_past_the_clip_is_not_certified`],
-/// `O` stored from up to 0.95 ε off the vertex, each way on either axis of the
+/// `O` stored from up to 0.95 ε off the vertex, in eight directions of the
 /// chart. Stored from below the cell's near side it meets the cell nowhere, or in
 /// no piece that is decided, though all of the cell is face.
 ///
@@ -442,11 +503,13 @@ fn a_next_edge_stored_off_the_vertex_is_not_folded_back_over_a_crossing() {
                     continue;
                 }
                 for off in [1e-11, 0.3 * EPS, 0.6 * EPS, 0.95 * EPS] {
-                    for slip in [(off, 0.0), (-off, 0.0), (0.0, off), (0.0, -off)] {
+                    for turn in 0..8 {
+                        let (n, c) = (f64::from(turn) * core::f64::consts::FRAC_PI_4).sin_cos();
+                        let slip = (off * c, off * n);
                         met += 1;
-                        let (certified, edges) = pose.asked_from(slip);
-                        corners += usize::from(edges == 2);
-                        assert_eq!(certified, [false; 2], "from {slip:?}: {pose:?}");
+                        let (certified, alone) = pose.asked_from(slip);
+                        corners += usize::from(alone);
+                        assert_eq!(certified, [[false; 2]; 2], "from {slip:?}: {pose:?}");
                     }
                 }
             }
@@ -456,6 +519,29 @@ fn a_next_edge_stored_off_the_vertex_is_not_folded_back_over_a_crossing() {
         corners >= 20,
         "{corners} cells of {met} hold the corner alone"
     );
+}
+
+/// **A next edge that rises from the near side and then curls out by it is not
+/// folded back over a crossing.** `O` rises 3 ε from the vertex, up the cell, and
+/// then goes down out of it, less steep than `E` continued, so it stays on the
+/// curve's face side and within ε of the vertex's column. All of the cell past it
+/// is face.
+///
+/// Red if the pieces after the first are not asked where they are.
+#[test]
+fn a_next_edge_that_rises_and_curls_out_is_not_folded_back_over_a_crossing() {
+    let pose = down_the_near_side(-13.0, 1.0, 60.0, 2.5, 0.6, -0.3);
+    let deep = pose.crossing();
+    assert!(deep > 3.0, "the pose crosses {deep:.1} ε deep");
+    // In the chart, off the vertex.
+    let (n, c) = pose.lean.sin_cos();
+    let next = [
+        (0.0, 0.0),
+        (-0.05 * EPS, 3.0 * EPS),
+        (-15.0 * EPS, -57.0 * EPS),
+    ]
+    .map(|(a, b)| (c * a + n * b, -n * a + c * b));
+    assert_eq!(pose.asked_of(&next), ([[false; 2]; 2], true));
 }
 
 /// **The vertex on the near side bars no fold-back where the next edge goes up
@@ -477,26 +563,41 @@ fn a_next_edge_up_from_the_near_side_is_folded_back() {
         cell: ((0.5 - h, 0.5), (0.5 - 0.3 * h, 0.5 + h)),
         reach: 2.0 * h,
     };
-    assert_eq!(pose.asked(), ([true; 2], 2));
+    assert_eq!(pose.asked(), ([[true; 2]; 2], true));
+    let next = [(0.0, 0.0), pose.along(pose.short)];
+    for end in [End::Start, End::Finish] {
+        assert_eq!(pose.reading(&next, end), Reading::FoldedBack, "{end:?}");
+    }
 }
 
-/// **A next edge that rises from the vertex and then levels off is folded
-/// back**, past the band off the near side where it levels. `E` leaves the
-/// vertex 10° below the chart's `u`, and `O` goes straight up from it and then
-/// level over `E`'s columns.
+/// **A next edge that rises from the vertex and then levels off is folded back
+/// where it levels past the band off the near side**, in metres, and not where it
+/// levels within it. `E` leaves the vertex 10° below the chart's `u`, and `O`
+/// goes straight up from it and then level over `E`'s columns. A chart unit is
+/// `10⁵ ε`, so the band is not its number there.
 ///
-/// Red if only a rising edge is off the near side.
+/// Red if only a rising edge is off the near side, if its distance is read off
+/// the far side, or in chart units for metres.
 #[test]
-fn a_next_edge_that_levels_off_is_folded_back() {
+fn a_next_edge_that_levels_off_is_folded_back_past_the_band() {
     let h = 1e-2;
-    let level: [P; 3] = [(0.0, 0.0), (0.0, 0.3 * h), (5.0 * h, 0.3 * h)];
-    let side = (0.5 - 0.3 * h, 0.5 + h);
-    assert!(presented(-100.0_f64.to_radians(), &level, (side, side)));
+    for (up, reading) in [
+        (0.3 * h, Reading::FoldedBack),
+        (3.0 * EPS, Reading::FoldedBack),
+        (0.5 * EPS, Reading::Otherwise),
+    ] {
+        let level = [(0.0, 0.0), (0.0, up), (5.0 * h, up)];
+        let cell = ((0.5 - 0.3 * h, 0.5 + h), (0.5, 0.5 + h));
+        for end in [End::Start, End::Finish] {
+            let got = flat(-100.0_f64.to_radians(), &level, cell, end);
+            assert_eq!(got, reading, "level {up} up, {end:?}");
+        }
+    }
 }
 
-/// Whether the cell of a flat wall is presented, `E` leaving the vertex `lean`
-/// off the chart's `v`, `O` the chain of chords `chain` from the vertex.
-fn presented(lean: f64, chain: &[P], cell: ChartRect) -> bool {
+/// How the cell of a flat wall is presented, `E` leaving the vertex `lean` off
+/// the chart's `v`, `O` the chain of chords `chain` in the chart from the vertex.
+fn flat(lean: f64, chain: &[P], cell: ChartRect, end: End) -> Reading {
     let pose = Pose {
         lean,
         delta: f64::INFINITY,
@@ -506,30 +607,12 @@ fn presented(lean: f64, chain: &[P], cell: ChartRect) -> bool {
         cell,
         reach: 0.0,
     };
-    let e = ((0.0, 0.0), (0.0, 0.4));
     let (n, c) = lean.sin_cos();
-    let chart = chain.iter().map(|p| (0.5 + p.0, 0.5 + p.1)).collect();
-    let space = chain.iter().map(|&(a, b)| {
-        let p = (c * a + n * b, -n * a + c * b);
-        pose.blossom(p, p)
-    });
-    let space: Vec<Point3<Interval>> = space.collect();
-    let end = *space.last().expect("a chain");
-    let b = boundary(
-        vec![
-            pose.rim(10, [1, 10], true, e),
-            rim(11, [1, 11], false, chart, space),
-        ],
-        vec![
-            (1, pose.blossom(e.0, e.0)),
-            (10, pose.blossom(e.1, e.1)),
-            (11, end),
-        ],
-        (0.0, 1.0),
-    );
-    with_piece(&pose.surface(), &b, 1, cell, |x| {
-        present_chart(x, &[0], &[vertex(1)], band()).is_ok()
-    })
+    let next: Vec<P> = chain
+        .iter()
+        .map(|&(a, b)| (c * a + n * b, -n * a + c * b))
+        .collect();
+    pose.reading(&next, end)
 }
 
 /// **A next edge that leaves by the near side, or runs under the shared edge,
@@ -564,7 +647,102 @@ fn a_next_edge_that_comes_round_is_not_folded_back() {
     ];
     for (what, chain, low) in [("round", &round[..], 0.0), ("under", &under[..], -0.3 * h)] {
         let cell = ((0.5 - h, 0.5 + 0.5 * h), (0.5 + low, 0.5 + h));
-        let shown = presented(-15.0_f64.to_radians(), chain, cell);
-        assert!(!shown, "{what}: presented");
+        let shown = flat(-15.0_f64.to_radians(), chain, cell, End::Start);
+        assert_eq!(shown, Reading::Refused, "{what}");
+    }
+}
+
+/// **A reflex corner of two circle arcs on a plane is not read as its first
+/// arc's side alone, where the second starts off the vertex.** The plane's face
+/// is all round the vertex but the 40° between `E` and its next edge, and the cell
+/// starts at the vertex and holds neither edge past it: all of it is face. The
+/// wall, `E`'s other face, runs down past the vertex there and meets the plane
+/// again, more than 5 ε clear of every edge.
+///
+/// `E` is a line on the wall and on the plane an arc within a hundredth of an ε of
+/// it, as two faces of a body built to ε may hold one edge.
+///
+/// Red if the walk along the next arc holds with no piece of it decided
+/// ([`walk_from_vertex`]).
+#[test]
+fn a_reflex_corner_of_two_arcs_is_not_read_as_one_arcs_side() {
+    let h = 40.0 * EPS;
+    let pose = Pose {
+        lean: 0.0,
+        delta: 0.5 * h,
+        turn: 0.0,
+        short: 0.0,
+        foot: 0.0,
+        cell: ((0.5 - h, 0.5), (0.5 - h, 0.5 + h)),
+        reach: h,
+    };
+    // The wall's next edge, 60° below `−X`.
+    let ours = pose.wall(&[(0.0, 0.0), (-0.1, -0.1 * 3.0_f64.sqrt())], End::Start);
+    let wall = pose.surface();
+    let s = unit_len();
+    let o = pt3(0.0, 0.0, 0.0);
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(o, Vec3::unit_y(), Vec3::unit_z()),
+    };
+    // The arc `long` from `(x, z)` leaving it `turn` from `Z` toward `−X`, its
+    // centre `radius` to the left, in chart units.
+    let arc = |n: u64, ends: [u64; 2], (x, z): P, turn: f64, radius: f64, long: f64| {
+        let (sn, cs) = turn.sin_cos();
+        let out = Vec3::new(iv0(cs), iv0(0.0), iv0(sn));
+        let centre = pt3(s * (x - radius * cs), 0.0, s * (z - radius * sn));
+        let axis = Vec3::new(iv0(0.0), iv0(-1.0), iv0(0.0));
+        let radius_m = geom_core::Size::fixture(iv0(s * radius));
+        Rim {
+            key: edge(n),
+            arc: Some(RunEdge::new(
+                Curve3::circle(centre, axis, radius_m, out),
+                (iv0(0.0), iv0(long / radius)),
+            )),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus: n == 10,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+            ..Rim::bare()
+        }
+    };
+    let long = 1e3 * EPS;
+    let end_of = |(x, z): P, turn: f64, radius: f64| {
+        let (sn, cs) = (turn + long / radius).sin_cos();
+        let (x, z) = (x - radius * turn.cos(), z - radius * turn.sin());
+        pt3(s * (x + radius * cs), 0.0, s * (z + radius * sn))
+    };
+    let near = Near {
+        edges: vec![(0, 0)],
+        vertices: vec![vertex(1)],
+    };
+    for off in [0.0, 1e-11, 0.5 * EPS, 0.9 * EPS] {
+        for (dx, dz) in [(0.0, 1.0), (0.6, 0.8), (-0.6, 0.8), (1.0, 0.0), (0.0, -1.0)] {
+            let start = (off * dx, off * dz);
+            let theirs = boundary(
+                vec![
+                    arc(10, [1, 10], (0.0, 0.0), 0.0, 5e6 * EPS, long),
+                    arc(21, [1, 21], start, 40.0_f64.to_radians(), 0.3, long),
+                ],
+                vec![
+                    (1, o),
+                    (10, end_of((0.0, 0.0), 0.0, 5e6 * EPS)),
+                    (21, end_of(start, 40.0_f64.to_radians(), 0.3)),
+                ],
+                (-s, s),
+            );
+            let cell = ((-h * s, 0.0), (-h * s, h * s));
+            let certified = with_piece(&wall, &ours, 1, pose.cell, |x| {
+                with_piece(&plane, &theirs, 2, cell, |y| {
+                    let holds = |a, b| {
+                        matches!(certify_pair(a, b, &near, band()), Outcome::Certified { .. })
+                    };
+                    [holds(x, y), holds(y, x)]
+                })
+            });
+            assert_eq!(certified, [false; 2], "from {start:?}");
+        }
     }
 }
