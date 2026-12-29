@@ -266,7 +266,7 @@ fn a_touch_line_across_a_pocket_refuses_by_a_ties_name() {
         matches!(
             found[..],
             [ValidationError::SelfContactUnread {
-                kind: topo::UnreadTie::EdgeFaceOffPlanes,
+                kind: topo::UnreadTie::EdgeFace,
                 ..
             }]
         ),

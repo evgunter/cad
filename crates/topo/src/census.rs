@@ -13232,7 +13232,7 @@ mod ties;
 pub(crate) use curved::{EdgeSpan, edge_span, runs_along_whole};
 pub use finding_solids::census_finding_solids;
 pub(crate) use ties::{
-    SelfTies, bounds_face, cut_carrier, cut_on_its_face, planar, puncturable, self_ties,
+    SelfTies, bounds_face, cut_carrier, cut_on_its_face, planar, reads_inside, self_ties,
 };
 pub(crate) mod depth_gap;
 mod face_pair;
@@ -13273,6 +13273,8 @@ fn escalated(errors: &[ValidationError]) -> Vec<geom_core::Predicate> {
 }
 #[cfg(test)]
 mod curved_attempt_rows;
+#[cfg(test)]
+mod edge_touch_rows;
 #[cfg(test)]
 mod held_tangent_touch_rows;
 #[cfg(test)]
@@ -14812,15 +14814,17 @@ fn held_verdict<T: geom_brep::ScalarLanes>(
 }
 
 /// **Solid `s`'s whole link where two of its edges' interiors meet at
-/// `at`**, a point a record ties (`ties::self_ties`): each face of
-/// either edge holds the point inside that edge, and the link is read
+/// `at`, or one of them and a face's**, a point a record ties
+/// (`ties::self_ties`): each face of an edge in `edges` holds the point
+/// inside that edge, and `inside` holds it inside itself. The link is read
 /// for one material ([`held_verdict`]), as at a vertex tied inside an
 /// edge. The finding where the sides cross or do not read, naming `s`.
+#[allow(clippy::too_many_arguments)] // the snapshot, whose link, and where
 fn edge_meeting_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     s: crate::SolidKey,
-    edges: [EdgeKey; 2],
+    (edges, inside): (&[EdgeKey], Option<FaceKey>),
     touches: &[crate::link::TouchRay<T>],
     at: Point3<T>,
     band: Band,
@@ -14828,7 +14832,10 @@ fn edge_meeting_sides<T: geom_brep::ScalarLanes>(
     let mut holds: std::collections::BTreeMap<FaceKey, Vec<Held>> =
         std::collections::BTreeMap::new();
     let mut corrupt = false;
-    for e in edges {
+    if let Some(f) = inside {
+        holds.entry(f).or_default().push(Held::Inside);
+    }
+    for &e in edges {
         match body.get_edge(e) {
             Some(edge) => {
                 for he in [edge.he_plus, edge.he_minus] {
@@ -15780,20 +15787,36 @@ fn round_face<T: Decide>(
     let Some(round) = crate::link::Round::of(surface, face.sense()) else {
         return Ok(None);
     };
-    let mut reach = round.radius() * T::from_f64(2.0);
+    let across = round.radius() * T::from_f64(2.0);
+    let reach = rim_clearance(body, f, p)?.map_or(across, |c| across.min(c));
+    Ok(Some((round, reach)))
+}
+
+/// **How far every point of face `f`'s boundary stands from `p`, from
+/// below**: the least clearance of an edge of it
+/// ([`crate::link::clearance`]) or of a lone vertex. `None` for a face with
+/// no boundary; a refusal where one does not read.
+pub(crate) fn rim_clearance<T: Decide>(
+    body: &Body<T>,
+    f: FaceKey,
+    p: Point3<T>,
+) -> Result<Option<T>, TouchUnread> {
+    let face = body.face(f).ok_or(TouchUnread::Corrupt)?;
+    let mut least: Option<T> = None;
+    let mut keep = |c: T| least = Some(least.map_or(c, |l| l.min(c)));
     for read in body.unchecked_face_boundary(face.record()) {
         match read.map_err(|_| TouchUnread::Corrupt)? {
             crate::live::UncheckedLoop::Cycle(cycle) => {
                 for he in cycle {
-                    reach = reach.min(crate::link::clearance(body, he, p)?);
+                    keep(crate::link::clearance(body, he, p)?);
                 }
             }
             crate::live::UncheckedLoop::Lone(vertex) => {
-                reach = reach.min((crate::link::position(body, vertex)? - p).norm());
+                keep((crate::link::position(body, vertex)? - p).norm());
             }
         }
     }
-    Ok(Some((round, reach)))
+    Ok(least)
 }
 
 /// The role of `shell` the cross-solid gate reads: the one shell-role
@@ -17876,11 +17899,9 @@ fn confirm_line_in_curved_face<T: crate::props::AtRestPolicy>(
 }
 
 /// **What of curved face `face`'s boundary bounds a run of line edge `e`
-/// at `s` along it**: the edge of the boundary crossing `e` there, inside
-/// both, or else a vertex ([`CutAt::Vertex`]), `e`'s end or the
-/// boundary's. A boundary edge whose reading at the point does not decide
-/// is not named, which leaves the end to the vertices there: unbacked
-/// where none is.
+/// at `s` along it** ([`read_on_boundary`]). A boundary edge whose reading at
+/// the point does not decide is not named, which leaves the end to the
+/// vertices there: unbacked where none is.
 fn cut_on_boundary<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -17889,19 +17910,46 @@ fn cut_on_boundary<T: geom_brep::ScalarLanes>(
     s: T,
     band: Band,
 ) -> CutAt {
-    if cut_vertex(e, s, band, &mut Vec::<Indeterminate>::new()).is_some() {
-        return CutAt::Vertex;
+    read_on_boundary(body, geo, e, face, s, band).unwrap_or(CutAt::Vertex)
+}
+
+/// **Which cell of `face`'s boundary, or end of `e`, is at `s` along line
+/// edge `e`**, a bound of `e`'s run in the face: the edge of the boundary
+/// crossing `e` there, inside both, or else a vertex ([`CutAt::Vertex`]),
+/// `e`'s end or the boundary's.
+///
+/// # Errors
+///
+/// What did not decide, where no cell decided holds the point.
+fn read_on_boundary<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    e: &EdgeGeo<T>,
+    face: FaceKey,
+    s: T,
+    band: Band,
+) -> Result<CutAt, Vec<ValidationError>> {
+    let mut undecided = PairFindings::of(EntityId::Edge(e.key), EntityId::Face(face));
+    if cut_vertex(e, s, band, &mut undecided).is_some() {
+        return Ok(CutAt::Vertex);
     }
     let q = e.p0 + e.dir.get() * s;
-    body.proven_face(face)
+    let crossed = body
+        .proven_face(face)
         .edges()
         .into_iter()
         .map(|g| (g.edge, geo.line_edge(g.edge)))
-        .find(|&(g, line)| matches!(vertex_on_edge_reading(body, line, g, q, band), Ok(Some(_))))
-        .map_or(CutAt::Vertex, |(g, line)| match line {
-            Some(_) => CutAt::Crossing(g),
-            None => CutAt::CurvedCrossing(g),
-        })
+        .find(|&(g, line)| {
+            let on = vertex_on_edge_reading(body, line, g, q, band);
+            on.map_err(|why| why.report(&mut undecided))
+                .is_ok_and(|on| on.is_some())
+        });
+    match crossed {
+        Some((g, Some(_))) => Ok(CutAt::Crossing(g)),
+        Some((g, None)) => Ok(CutAt::CurvedCrossing(g)),
+        None if undecided.is_empty() => Ok(CutAt::Vertex),
+        None => Err(undecided.into_iter().collect()),
+    }
 }
 
 /// **The sides of a line edge along `runs`, its runs inside `face`**

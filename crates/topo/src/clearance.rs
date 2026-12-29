@@ -1345,7 +1345,11 @@ impl<T: CertifiedBounds> Windows<'_, T> {
                 &w.boundary.vertices,
                 &w.named,
             );
-            w.boundary.facts = Some(facts.recording(&w.named.ties).touching(&w.named.touches));
+            w.boundary.facts = Some(
+                facts
+                    .recording(&w.named.ties, &w.named.along)
+                    .touching(&w.named.touches),
+            );
         }
         self
     }
@@ -8165,13 +8169,16 @@ pub(crate) struct Named {
     /// length under its class, and one a tie cuts under its end piece. Tier 3
     /// keeps its facts of the ends by the body's edges.
     pub(crate) ends: injective::EndNames,
-    /// The ties the face's tangent meetings bring
+    /// The ties the face's tangent meetings of two edges bring
     /// ([`PointTies::tangencies`]), and its vertices tied inside an edge
     /// ([`PointTies::feet`]).
     pub(crate) ties: injective::RecordedTies,
     /// A point of the line the face touches another along, by the other
     /// ([`PointTies::touches`]).
     pub(crate) touches: BTreeMap<FaceKey, Point3<Interval>>,
+    /// The sides the face's edges stand off to where a record ties one to
+    /// another face at a point ([`PointTies::edge_touches`]).
+    pub(crate) along: injective::RecordedSides,
 }
 
 impl Named {
@@ -8223,6 +8230,11 @@ impl Named {
 /// each face also takes how they part each way along the tangent, a tie
 /// between the two pieces that leave the point that way
 /// ([`Self::tangencies`]).
+///
+/// **An edge a record ties to a face at one point inside both** is one shared
+/// vertex with it there too: the edge's rim is cut at its parameter of the
+/// point, and the face is read punctured there, each under the touch's name,
+/// held to the side the edge stands off to each way ([`Self::edge_touches`]).
 #[derive(Clone, Debug)]
 pub(crate) struct PointTies<T: Real> {
     vertices: BTreeMap<VertexKey, VertexKey>,
@@ -8234,19 +8246,22 @@ pub(crate) struct PointTies<T: Real> {
     /// Each pair of line edges a record ties along part of one line, with
     /// the two vertices that end their shared span.
     spans: Vec<crate::rest_facts::SpanTie>,
-    /// Each line edge a record ties along part of a planar face's
+    /// Each line edge a record ties along part of a plane or cylinder face's
     /// interior, with the face and the two points that end the overlap.
     slits: Vec<crate::rest_facts::SlitTie>,
-    /// Each line edge a record ties at a point inside it to another, with
-    /// each such meeting: its place among the record ties' meetings and
-    /// the edge's parameter there.
-    meetings: BTreeMap<EdgeKey, Vec<(usize, T)>>,
+    /// Each edge a record ties at a point inside it, to another edge or to a
+    /// face, with each such meeting or touch: its place among the record
+    /// ties' ([`TiePoint`]) and the edge's parameter there.
+    meetings: BTreeMap<EdgeKey, Vec<(TiePoint, T)>>,
     /// Each meeting whose edges are tangent there, by its place among the
     /// record ties' meetings, with its two ties
     /// ([`crate::rest_facts::MeetingPart::Tangent`]).
     tangencies: Vec<(usize, [crate::TiedVertex<T>; 2])>,
     /// The pairs of faces a record ties along a straight line.
     touches: Vec<crate::rest_facts::TouchTie<T>>,
+    /// The edges a record ties to a face at a point, by their places among
+    /// the record ties' ([`crate::rest_facts::RecordTies::edge_touches`]).
+    edge_touches: Vec<crate::rest_facts::EdgeTouch<T>>,
     /// The ties at the vertices of `resting`, between a way along the edge
     /// from the vertex's foot and another side there
     /// ([`crate::tied_vertex::ties_at_feet`]).
@@ -8297,6 +8312,7 @@ impl<T: Real> Default for PointTies<T> {
             meetings: BTreeMap::new(),
             tangencies: Vec::new(),
             touches: Vec::new(),
+            edge_touches: Vec::new(),
             feet: Vec::new(),
         }
     }
@@ -8337,8 +8353,13 @@ impl<T: Real> PointTies<T> {
                 tangencies.push((i, ties));
             }
             for (&e, &t) in m.edges.iter().zip(&m.params) {
-                meetings.entry(e).or_default().push((i, t));
+                let at = TiePoint::Meeting(i);
+                meetings.entry(e).or_default().push((at, t));
             }
+        }
+        for (i, touch) in records.edge_touches.iter().enumerate() {
+            let at = TiePoint::Touch(i);
+            meetings.entry(touch.edge).or_default().push((at, touch.t));
         }
         Self {
             vertices,
@@ -8350,6 +8371,7 @@ impl<T: Real> PointTies<T> {
             meetings,
             tangencies,
             touches: records.touches.clone(),
+            edge_touches: records.edge_touches.clone(),
             feet: records.feet.clone(),
         }
     }
@@ -8381,8 +8403,8 @@ impl<T: Real> PointTies<T> {
     }
 
     /// **Every edge a tie has the question read as pieces**, some twice: one a
-    /// vertex rests inside, a meeting is inside, or a span or a slit holds. The
-    /// one list of them.
+    /// vertex rests inside, a meeting or a touch is inside, or a span or a slit
+    /// holds. The one list of them.
     fn pieced(&self) -> impl Iterator<Item = EdgeKey> {
         (self.resting.keys())
             .chain(self.meetings.keys())
@@ -8397,7 +8419,7 @@ impl<T: Real> PointTies<T> {
     }
 
     /// Whether the question reads `a` and `b` as one point: two vertices of one
-    /// class, or one meeting.
+    /// class, or one meeting or touch.
     pub(crate) fn one_point(&self, a: TiePoint, b: TiePoint) -> bool {
         match (a, b) {
             (TiePoint::Vertex(v), TiePoint::Vertex(w)) => self.class(v) == self.class(w),
@@ -8406,8 +8428,8 @@ impl<T: Real> PointTies<T> {
     }
 
     /// **Which ties cut `e`**: a vertex for each class a record ties inside it,
-    /// the first of the class in the records' order, and each meeting inside
-    /// it, with the edge's parameter there. The one home of the choice, for the
+    /// the first of the class in the records' order, and each meeting or
+    /// touch inside it, with the edge's parameter there. The one home of the choice, for the
     /// question's cuts ([`Self::cuts`]) and for the sides tier 3′ reads between
     /// them ([`crate::tied_vertex::ties_at_feet`]).
     pub(crate) fn cut_points(&self, e: EdgeKey) -> Vec<(TiePoint, Option<T>)> {
@@ -8419,12 +8441,12 @@ impl<T: Real> PointTies<T> {
             }
         }
         let meetings = self.meetings.get(&e).into_iter().flatten();
-        cuts.extend(meetings.map(|&(i, t)| (TiePoint::Meeting(i), Some(t))));
+        cuts.extend(meetings.map(|&(at, t)| (at, Some(t))));
         cuts
     }
 
-    /// Whether a vertex tie rests inside an edge of `face`, a meeting is
-    /// inside one, or a span tie holds one: a rim the question reads as
+    /// Whether a vertex tie rests inside an edge of `face`, a meeting or a
+    /// touch is inside one, or a span tie holds one: a rim the question reads as
     /// pieces.
     fn cuts_face(&self, body: &Body<T>, face: FaceKey) -> bool {
         self.pieced()
@@ -8435,12 +8457,12 @@ impl<T: Real> PointTies<T> {
     /// parameter: one cut per class of the vertices a record ties inside
     /// it, each read on `carrier`, the edge's lifted line or circle, at
     /// the foot of its vertex's point (a line's projection, a circle's
-    /// angle near the span's middle); and one per meeting inside it, at
-    /// the edge's parameter tier 3′ read there, lifted by `scalar`, the
+    /// angle near the span's middle); and one per meeting or touch inside it,
+    /// at the edge's parameter tier 3′ read there, lifted by `scalar`, the
     /// cut at the carrier's point there. Empty where no record ties a
-    /// vertex or a meeting inside `e`. `None` where a cut does not read:
-    /// the carrier is neither a line nor a circle, a parameter is not
-    /// certified strictly inside `span`, a meeting has no name, or two
+    /// vertex, a meeting or a touch inside `e`. `None` where a cut does not
+    /// read: the carrier is neither a line nor a circle, a parameter is not
+    /// certified strictly inside `span`, a point has no name, or two
     /// cuts of two classes are not certified apart.
     fn cuts(
         &self,
@@ -8471,10 +8493,10 @@ impl<T: Real> PointTies<T> {
                     let at = point(body.points.get(body.vertices.get(own)?.point)?);
                     (carrier.param_near(at, middle)?, self.class(own), at)
                 }
-                // A meeting's cut is where the edge's own carrier is at its
+                // A meeting's or a touch's cut is where the edge's own carrier is at its
                 // parameter: the parameter is the reading's, and an isometry of
                 // the body leaves it alone.
-                (TiePoint::Meeting(_), t) => {
+                (TiePoint::Meeting(_) | TiePoint::Touch(_), t) => {
                     let t = scalar(t?);
                     (t, tie.key(body)?, carrier.eval(t))
                 }
@@ -8496,8 +8518,8 @@ impl<T: Real> PointTies<T> {
 
 /// **A point inside an edge where the question cuts its rim**
 /// ([`PointTies::cuts`]): its parameter on the edge's carrier (a tied
-/// vertex's foot, or the edge's parameter of a meeting), the name it is
-/// read by (the vertex's class, or the meeting's key), the tied point,
+/// vertex's foot, or the edge's parameter of a meeting or a touch), the name
+/// it is read by (the vertex's class, or the point's key), the tied point,
 /// and where it is. The pieces' shared end, named `name`, stands for
 /// `at`, as every vertex of a lifted boundary does: the parameter only
 /// orders the cuts and spans the pieces.
@@ -8510,12 +8532,12 @@ struct Cut {
 }
 
 impl Cut {
-    /// The vertex a record ties at the cut, where one is: a meeting has
-    /// none, and tier 3 keeps its facts under the meeting's name.
+    /// The vertex a record ties at the cut, where one is: a meeting and a
+    /// touch have none, and what tier 3′ keeps there is under the point's name.
     fn own(&self) -> Option<VertexKey> {
         match self.point {
             TiePoint::Vertex(v) => Some(v),
-            TiePoint::Meeting(_) => None,
+            TiePoint::Meeting(_) | TiePoint::Touch(_) => None,
         }
     }
 }
@@ -8810,8 +8832,8 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             (periodic, meet)
         });
         let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
-        // A span and a slit are read on a plane alone; a puncture, on a
-        // plane or a cylinder (`census::puncturable`, tier 3′'s own); a cut,
+        // A span is read on a plane alone; a puncture and a slit, on a
+        // plane or a cylinder (`census::reads_inside`, tier 3′'s own); a cut,
         // on a plane or on a cylinder where the cut rim is one of its
         // coordinate lines (`census::cut_on_its_face`, tier 3′'s own).
         let plane = crate::census::planar(body, face);
@@ -8862,7 +8884,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             })
         };
         let slits: Vec<_> = ties.slits.iter().filter(|s| s.face == face).collect();
-        if !slits.is_empty() && !plane {
+        if !slits.is_empty() && !crate::census::reads_inside(body, face) {
             return None;
         }
         let mut start = pieced.clone();
@@ -8941,6 +8963,21 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                 .collect::<Option<Vec<_>>>()?;
             named.ties.insert(name, read);
         }
+        for (i, touch) in ties.edge_touches.iter().enumerate() {
+            if !pieced.contains(&touch.edge) {
+                continue;
+            }
+            let name = TiePoint::Touch(i).key(body)?;
+            let read = touch
+                .sides
+                .iter()
+                .map(|side| {
+                    let at = pieces.leaving(body, side.edge(), name, side.from_start())?;
+                    Some(injective::KeptAlong::at(side, at))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            named.along.insert(name, read);
+        }
         // The end of `e` that leaves its start or not, by the name the question
         // reads it under.
         let end_name = |e: EdgeKey, along: bool| {
@@ -8968,7 +9005,12 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             let read = injective::Tie::crossed(&foot.tie, sides);
             named.ties.entry(name).or_default().push(read);
         }
-        if ties.punctures.contains_key(&face) && !crate::census::puncturable(body, face) {
+        let touched: Vec<_> = (ties.edge_touches.iter().enumerate())
+            .filter(|(_, touch)| touch.face == face)
+            .collect();
+        if (ties.punctures.contains_key(&face) || !touched.is_empty())
+            && !crate::census::reads_inside(body, face)
+        {
             return None;
         }
         for (lk, members, role) in f.boundary_by_loop() {
@@ -9289,6 +9331,14 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             named.vertices.entry(name).or_default().insert(own);
             pts.push(at);
         }
+        for (i, touch) in touched {
+            let name = TiePoint::Touch(i).key(body)?;
+            let at = point(&touch.at);
+            if out.vertices.insert(name, at).is_some() {
+                return None;
+            }
+            pts.push(at);
+        }
         // Each slit of the face: the part of a line edge a record ties along
         // its interior, read as rims of no loop, one piece of the edge each,
         // with a use each way, one for each side of the face along it
@@ -9298,12 +9348,19 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
         // the face whole, and the question reads the face on both sides of
         // the slit as one face, sharing the slit's pieces with the edge's
         // own faces as it shares a rim.
+        let cylinder = match body.face(face)?.surface().ok()? {
+            stored @ geom::Surface::Cylinder { .. } => match lift.brackets(stored) {
+                geom::Surface::Cylinder { frame, .. } => Some(frame),
+                _ => None,
+            },
+            _ => None,
+        };
         for slit in &slits {
             let line = pieces.lined.get(&slit.edge)?;
             let at = |end: crate::rest_facts::TiePoint| {
                 let name = match end {
                     TiePoint::Vertex(v) => ties.class(v),
-                    TiePoint::Meeting(_) => end.key(body)?,
+                    TiePoint::Meeting(_) | TiePoint::Touch(_) => end.key(body)?,
                 };
                 line.names.iter().position(|&n| n == name)
             };
@@ -9343,27 +9400,26 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                 }
                 named.edges.entry(key).or_default().insert(slit.edge);
                 named.slits.insert(key);
-                // A use each way: the face lies on both sides of the slit,
-                // and the two uses are what keep the slit from being read as
-                // a wall. A plane's line reading takes a rim of one use as a
-                // wall with the face on its one side, and reads one of two on
-                // both sides, or leaves it out where the pair does not share
-                // it (`injective::present_plane`). A rim of two
-                // uses is a seam (`injective::seam`), which the readers of
-                // what bounds a face in reach skip as no boundary
-                // (`analytic_seam`: `strip_empty`, `walls_beside`;
-                // `chart_walls`, `unplaced_line`); a slit is none. Those
-                // readers serve a cell holding a curved wall or a chart,
-                // which no fixture's slit face has in reach, and no row
-                // reads differently with one use
-                // (`record_ties::a_slit_reads_as_its_records_say`): a cell
-                // reading the slit as a one-sided wall reads the face's far
-                // side vacuous, but every point off the slit is read again
-                // in smaller cells clear of it.
+                // A use each way: the face lies on both sides of the slit, so
+                // it is no wall. A reader that leaves out a rim of two uses
+                // (`injective::seam`) reads the face no smaller, since a slit
+                // has no width. The readers of a pair that shares it read
+                // the face's part either side: a plane by the slit's line
+                // (`injective::present_plane`), a cylinder's chart by its
+                // ruling ([`slit_on_a_cylinder`],
+                // `injective::present_two_sides`).
+                let bounds = [read.bounds[piece], read.bounds[piece + 1]];
+                let chart = match cylinder.as_ref() {
+                    Some(frame) => Some(slit_on_a_cylinder(
+                        frame,
+                        bounds.map(|t| read.carrier.eval(t)),
+                    )?),
+                    None => None,
+                };
                 let side = |plus| Use {
                     plus,
-                    image: None,
-                    iso: None,
+                    image: chart.map(|(image, _)| image),
+                    iso: chart.map(|(_, iso)| iso),
                     curve: None,
                 };
                 out.edges.push(Rim {
@@ -9375,7 +9431,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                     stated: None,
                     arc: Some(geom_brep::RunEdge::new(
                         read.carrier.clone(),
-                        (read.bounds[piece], read.bounds[piece + 1]),
+                        (bounds[0], bounds[1]),
                     )),
                     ends: [read.names[piece], read.names[piece + 1]],
                     // A piece is less than its edge: never a closed one.
@@ -9581,6 +9637,50 @@ pub(crate) fn chart_use(
             }),
         }
     })
+}
+
+/// **A slit's piece on a cylinder's chart**, from its two ends: its chart
+/// image and the ruling it lies along, since it holds no row of the face to
+/// be read by. The ruling is one azimuth, that of the box across the axis
+/// that holds both ends. Across the axis the straight piece is a segment
+/// between them, so the box holds all of it, and the azimuth encloses every
+/// point's, however the piece leans. `None` where the box holds the axis or
+/// the azimuth does not certify.
+///
+/// **The slip off the wall is the edge's one ε, as at any edge two faces
+/// share.** The slit is the partner's own edge and no second curve tied to
+/// it, so nothing is summed: the partner holds the edge within ε by its own
+/// checks, and the wall by the record, whose confirm decides the edge's two
+/// ends and its middle within ε of the cylinder
+/// (`census::line_on_quadric_carrier`). Between those three a line stands no
+/// farther out, and at most a quarter of an ε farther in. Around the axis there
+/// is no slip: the wall is cut where the edge is, not at a ruling beside it. The
+/// question concedes the slip where it concedes a rim's, by reading the
+/// shared edge zero by its name (`injective::Zero::Side`) and not by a value.
+///
+/// **How wide the azimuth is**, those three points do not say: they admit an
+/// edge that leans round the axis by about `√(8ε/r)`. What refuses one is the
+/// record's confirm, by the edge's drift along the axis
+/// (`geom_brep`'s `EdgeFacePose::AxisParallel`), and the sides at the edge's
+/// ends (`record_ties::a_slit_leaning_round_the_axis_is_refused`). A wide one
+/// would be no wrong pass here: the two parts are each cut at its far bound.
+fn slit_on_a_cylinder(
+    frame: &geom::Frame<Interval>,
+    ends: [Point3<Interval>; 2],
+) -> Option<([Point2<Interval>; 2], Iso)> {
+    let [(x0, y0), (x1, y1)] = ends.map(|p| frame.in_plane(p));
+    let both = geom::Azimuth::of(
+        geom_core::spline::SpanLocate::enclosure_hull(y0, y1),
+        geom_core::spline::SpanLocate::enclosure_hull(x0, x1),
+    );
+    let at = both.about_middle()?;
+    let image = ends.map(|p| Point2::new(at, frame.height(p)));
+    let iso = Iso {
+        held: Axis::U,
+        at,
+        full: false,
+    };
+    Some((image, iso))
 }
 
 /// How [`extent_of`] reads a row on one chart axis.
@@ -24276,6 +24376,73 @@ mod vertex_alone_deepest_rows {
         assert_eq!(
             read.receipt.vertex_alone_deepest, 0,
             "a box's faces share an edge or nothing"
+        );
+    }
+}
+
+/// A slit's ruling on a cylinder's chart ([`slit_on_a_cylinder`]).
+#[cfg(test)]
+mod slit_on_a_cylinder_rows {
+    #![allow(clippy::expect_used)]
+
+    use super::slit_on_a_cylinder;
+    use geom_core::test_support::RawEnds;
+    use geom_core::{Interval, Point3, Vec3};
+
+    fn point([x, y, z]: [f64; 3]) -> Point3<Interval> {
+        let at = |x| Interval::from_bounds(x, x);
+        Point3::new(at(x), at(y), at(z))
+    }
+
+    /// **The ruling a slit is read along holds every point of the piece, and
+    /// little more**: about the axis `z`, a piece from `v = 0.25` to `0.75`
+    /// at azimuth `u`, square to the axis or leaning around it by 1e-3, `u`
+    /// beside the chart's cut at `π` among them. Its azimuths at its ends and
+    /// between are in the one read, which is no wider than the lean, and its
+    /// image's heights are its ends'. A piece whose box across the axis holds
+    /// the axis has no ruling. Red if the ruling is read off one end, or
+    /// beside the piece.
+    #[test]
+    fn a_slits_ruling_holds_the_piece_and_little_more() {
+        let zero = Interval::from_bounds(0.0, 0.0);
+        let one = Interval::from_bounds(1.0, 1.0);
+        let frame = geom::Frame::new(
+            point([0.0; 3]),
+            Vec3::new(zero, zero, one),
+            Vec3::new(one, zero, zero),
+        );
+        for u in [0.0, 0.7, 2.5, std::f64::consts::PI, -2.0] {
+            for lean in [0.0, 1e-3, -1e-3] {
+                let ends = [
+                    [u.cos(), u.sin(), 0.25],
+                    [(u + lean).cos(), (u + lean).sin(), 0.75],
+                ];
+                let (image, iso) = slit_on_a_cylinder(&frame, ends.map(point)).expect("a ruling");
+                let (lo, hi) = (iso.at.lo(), iso.at.hi());
+                for k in 0..=8 {
+                    let t = f64::from(k) / 8.0;
+                    let [x, y] = [0, 1].map(|i| ends[0][i] + t * (ends[1][i] - ends[0][i]));
+                    // Turned back by the read's middle, clear of the cut.
+                    let (s, c) = (0.5 * (lo + hi)).sin_cos();
+                    let off = (y * c - x * s).atan2(x * c + y * s);
+                    assert!(
+                        off.abs() <= 0.5 * (hi - lo) + 1e-15,
+                        "at {u}, leaning {lean}, {t} along: {off} off the middle of {lo}..{hi}"
+                    );
+                }
+                assert!(
+                    hi - lo <= lean.abs() * (1.0 + 1e-3) + 1e-14,
+                    "at {u}, leaning {lean}: {lo}..{hi}"
+                );
+                for (end, v) in image.iter().zip([0.25, 0.75]) {
+                    assert!(end.y.lo() <= v && v <= end.y.hi(), "the image's height {v}");
+                }
+            }
+        }
+        let through = [[1.0, 1e-3, 0.25], [-1.0, -1e-3, 0.75]].map(point);
+        assert!(
+            slit_on_a_cylinder(&frame, through).is_none(),
+            "about the axis"
         );
     }
 }

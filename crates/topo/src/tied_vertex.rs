@@ -1027,7 +1027,7 @@ pub(crate) fn ties_at_feet<T: Decide>(
         let read = |(at, t): (TiePoint, Option<T>)| {
             let t = match at {
                 TiePoint::Vertex(v) => foot(v, e)?,
-                TiePoint::Meeting(_) => t?,
+                TiePoint::Meeting(_) | TiePoint::Touch(_) => t?,
             };
             Some((at, t))
         };
@@ -1101,7 +1101,7 @@ pub(crate) fn ties_at_feet<T: Decide>(
             let mut cuts = ties.cut_points(e).into_iter().map(|(at, _)| at);
             match cuts.find(|&cut| ties.one_point(cut, here))? {
                 TiePoint::Vertex(v) => Some((v, e)),
-                TiePoint::Meeting(_) => None,
+                TiePoint::Meeting(_) | TiePoint::Touch(_) => None,
             }
         });
         for (v, e) in feet {

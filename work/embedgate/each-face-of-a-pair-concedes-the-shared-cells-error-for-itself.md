@@ -20,7 +20,9 @@ priority: P2
 
 What limits it is that the two faces' readings are mostly images of one stored point or edge, so they repeat one error and do not oppose each other. What lets the faces overlap is only the distance between the two images.
 
-Read off the code, and not measured.
+Read off the code, and not measured, but for one pair.
+
+**A corner cut in two is a third**, planted by PR 12093's review. A plane face's straight corner of a line and an arc, against a wall over the line's side: the line starts 0.9 ε inside the arc's start and 0.4 ε below it, and the wall stands 0.95 ε in from the line. The pair is certified, either face first, at ε 1e-9 and 1e-6, and the arc's end stands 1.85 ε past the wall's carrier. The line's half is read off the carrier from its own start (`one_epsilon`), the arc's half is parted by a plane that concedes its own corner ε, and the two starts are one vertex only within ε of each other. It was so before that PR.
 
 ## Measured
 

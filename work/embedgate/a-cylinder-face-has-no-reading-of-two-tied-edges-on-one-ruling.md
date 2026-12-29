@@ -79,6 +79,5 @@ rim a full circle and with it cut into two arcs
   the ruling it would lose a quadrant. No body is known to have one.
 - The readers that take an edge used twice for a seam and leave it out are unchanged.
 
-`a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order` stays red on
-`EdgeFaceOffPlanes`, the edge along a ruling
-(`the-gate-has-no-tie-reading-for-an-edge-on-a-face-inside-a-solid`).
+`a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order` builds since the edge along
+a ruling is read too (`the-gate-has-no-tie-reading-for-an-edge-on-a-face-inside-a-solid`).

@@ -45,6 +45,17 @@ fn apexes<T: Real>() -> [Point3<T>; 2] {
     [Point3::origin(), Point3::origin() + v(500.0, -250.0, 125.0)]
 }
 
+/// [`apexes`] of the rows of [`hang`], the far one brought in to 50 m at an ε
+/// of 1e-12. Half a kilometre off and turned, a ray read there in `Interval` is
+/// half that ε wide, and the ray square to it that a whole plane is wedged at
+/// ([`FaceSector::cut_whole_at`]) wider: laid against the wall's own, it reads
+/// in band, and the link refuses undecided.
+fn hung_apexes<T: Real>() -> [Point3<T>; 2] {
+    let nearer = (Tol::witness().eps() * 1e11).min(1.0);
+    let off = v(500.0 * nearer, -250.0 * nearer, 125.0 * nearer);
+    [Point3::origin(), Point3::origin() + off]
+}
+
 /// `N` distinct keys.
 fn keys<K: slotmap::Key, const N: usize>() -> [K; N] {
     let mut minted = slotmap::SlotMap::<K, ()>::with_key();
@@ -160,6 +171,75 @@ fn read<T: Decide>(
         .collect();
     Link::of_tangent(p, pieces)
         .and_then(|link| link.cut_at_touches(named, &touches, band()))
+        .map_or_else(TouchVerdict::from, |link| {
+            rest::one_material_tangent(&link, band())
+        })
+}
+
+/// A plate that holds `p` inside its side, and a rod against it that ends
+/// there, its material above `p`: the plate's side whole, the rod's wall
+/// `wall` and its underside. The two walls touch along `+z`.
+fn hang<T: Decide>(p: Point3<T>, wall: geom::Surface<T>) -> Vec<TangentPiece<T>> {
+    let ([a], [side, own, under]) = (keys(), keys());
+    let (x, y, z) = (v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0));
+    let fan = TangentFan::Inside {
+        reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one())),
+        frame: [x, y, z],
+    };
+    let whole = FaceSector::tangent(
+        plane(p, y, x),
+        geom_brep::FaceSense::ALONG,
+        y,
+        p,
+        fan,
+        band(),
+    )
+    .expect("a whole plane")
+    .on_carrier(side);
+    vec![
+        whole,
+        half(p, wall, (-y, x), edge(a, 1.0), own),
+        half(p, plane(p, -z, x), (-z, -x), edge(a, 1.0), under),
+    ]
+}
+
+/// The rod's wall of [`hang`]: radius 1, its axis along `z`.
+fn round<T: Real>(p: Point3<T>) -> geom::Surface<T> {
+    geom::Surface::Cylinder {
+        frame: geom::Frame::new(p + v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0), v(0.0, -1.0, 0.0)),
+        radius: geom::Radius::fixture_at(1.0, Tol::witness()),
+    }
+}
+
+/// A wall of [`hang`]'s that holds `z` to second order and passes through the
+/// plate on the `−x` side of it alone: a saddle, the inner side of a ring of
+/// radii 4 and 1, turned to bend neither way along `z`. Its rise off the plate
+/// at `(x, z)` is `x²/3 + 0.577·xz`.
+fn saddle<T: Real>(p: Point3<T>) -> geom::Surface<T> {
+    let h = 0.75_f64.sqrt();
+    geom::Surface::Torus {
+        frame: geom::Frame::new(p + v(0.0, -3.0, 0.0), v(h, 0.0, 0.5), v(0.0, 1.0, 0.0)),
+        ring: geom::RingTorus::fixture_at(4.0, 1.0, Tol::witness()),
+    }
+}
+
+/// [`read`] of a touch between pieces 0 and 1, a whole plane parted behind the
+/// line `degrees` off the ray opposite it.
+fn read_parted<T: Decide>(
+    p: Point3<T>,
+    pieces: Vec<TangentPiece<T>>,
+    degrees: f64,
+) -> TouchVerdict {
+    let faces: [FaceKey; 8] = keys();
+    let touch = TouchRay {
+        faces: [faces[0], faces[1]],
+        along: Dir::to_far(p, p + v(0.0, 0.0, 1.0)).expect("a metre"),
+    };
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let count = pieces.len();
+    let behind = |r: Dir<T>| Dir::at(UnitVec3::along(v(sin, 0.0, -cos)), r.arm());
+    Link::of_tangent(p, pieces)
+        .and_then(|link| link.cut_behind(faces[..count].to_vec(), &[touch], behind, band()))
         .map_or_else(TouchVerdict::from, |link| {
             rest::one_material_tangent(&link, band())
         })
@@ -434,6 +514,147 @@ fn an_open_end_off_the_record_refuses<T: Decide>() {
     }
 }
 
+/// **A touch line that ends inside one of its faces rests**, whichever face
+/// the record names first, and refuses with no record. Red where a whole
+/// plane is cut nowhere, or its two parts are not joined again.
+fn an_end_inside_the_plates_face_rests<T: Decide>() {
+    for p in hung_apexes::<T>() {
+        for touch in [[0, 1], [1, 0]] {
+            let got = read(p, hang(p, round(p)), Some(touch));
+            assert!(rests(&got), "{touch:?}: {got:?}");
+        }
+        let got = read(p, hang(p, round(p)), None);
+        assert!(matches!(got, TouchVerdict::Unread(_)), "no record: {got:?}");
+    }
+}
+
+/// **Where a whole plane is parted behind the line changes no verdict**: 5°,
+/// 20° and 40° either way of the opposite ray, over the rod that rests and
+/// the wall that passes through the plate. Red where a verdict rests on that
+/// ray.
+fn the_ray_behind_the_line_changes_nothing<T: Decide>() {
+    for p in hung_apexes::<T>() {
+        for degrees in [0.0, 5.0, -5.0, 20.0, -20.0, 40.0, -40.0] {
+            let got = read_parted(p, hang(p, round(p)), degrees);
+            assert!(rests(&got), "{degrees}: {got:?}");
+            let through = read_parted(p, hang(p, saddle(p)), degrees);
+            assert_eq!(
+                through,
+                read(p, hang(p, saddle(p)), TOUCH_INSIDE),
+                "{degrees}"
+            );
+        }
+    }
+}
+
+/// The plate's side and the rod's wall, by their places in [`hang`].
+const TOUCH_INSIDE: Option<[usize; 2]> = Some([0, 1]);
+
+/// **A wall through the plate on one side of the line refuses**: a saddle
+/// that stands off it on the other. The pair on that side does not read; were
+/// it passed over, the plate and the wall would be left on each other there,
+/// which refuses too.
+fn a_wall_through_the_plate_on_one_side_refuses<T: Decide>() {
+    for p in hung_apexes::<T>() {
+        let got = read(p, hang(p, saddle(p)), TOUCH_INSIDE);
+        let unread = TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
+        assert_eq!(got, unread);
+    }
+}
+
+/// **A sheet on the ray behind the line refuses**: the plate hollowed below
+/// `p` by a pyramid with its tip there and an edge along `−z`. The hollow is
+/// clear of the rod, and of the plate's side but along that edge. Red where a
+/// whole plane is parted at a ray another sector holds.
+fn a_hollows_edge_behind_the_line_refuses<T: Decide>() {
+    for p in hung_apexes::<T>() {
+        let ([z, a, b], on) = (added::<EdgeKey, 3>(), added::<SurfaceKey, 3>());
+        let down = v(0.0, 0.0, -1.0);
+        let (left, right) = (v::<T>(-1.0, -1.0, -1.0), v::<T>(1.0, -1.0, -1.0));
+        let mut pieces = hang(p, round(p));
+        let sides = [
+            ((down, z), (right, a)),
+            ((left, b), (down, z)),
+            ((right, a), (left, b)),
+        ];
+        for (k, (d, e)) in sides.into_iter().enumerate() {
+            let m = d.0.cross(e.0).normalize();
+            let ends = [edge(d.1, 0.0), edge(e.1, 0.0)];
+            pieces.push(corner(
+                p,
+                plane(p, m, d.0.normalize()),
+                (d.0, e.0),
+                ends,
+                on[k],
+            ));
+        }
+        let got = read(p, pieces, TOUCH_INSIDE);
+        assert!(matches!(got, TouchVerdict::Unread(_)), "{got:?}");
+    }
+}
+
+/// The link of `pieces` cut along the line between the plate's side and the
+/// rod's wall ([`hang`]).
+fn cut_hung<T: Decide>(
+    p: Point3<T>,
+    pieces: Vec<TangentPiece<T>>,
+) -> Result<Link<T, Dir<T>>, TouchUnread> {
+    let faces: [FaceKey; 8] = keys();
+    let touch = TouchRay {
+        faces: [faces[0], faces[1]],
+        along: Dir::to_far(p, p + v(0.0, 0.0, 1.0)).expect("a metre"),
+    };
+    let sectors = |s: &&TangentPiece<T>| matches!(s, TangentPiece::Sector(_));
+    let named = faces[..pieces.iter().filter(sectors).count()].to_vec();
+    Link::of_tangent(p, pieces)?.cut_at_touches(named, &[touch], band())
+}
+
+/// **A whole plane is cut behind the line only where that ray is clear**: a
+/// half plane bounded along it, or a horn along it, refuses the cut itself,
+/// and neither does off to the side. Red where the ray is not asked for, or
+/// for a sector or a horn alone.
+fn a_ray_behind_the_line_that_is_not_clear_refuses_the_cut<T: Decide>() {
+    let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+    for p in hung_apexes::<T>() {
+        for (aside, clear) in [(0.0, false), (0.5, true)] {
+            let along: Vec3<T> = v(aside, 0.0, -1.0).normalize();
+            let ([e, a], [on]) = (added(), added());
+            let m = along.cross(v(0.0, 1.0, 0.0)).normalize();
+            let sheet = half(p, plane(p, m, along), (m, along), edge(e, 0.0), on);
+            let horn = TangentPiece::Horn(Horn {
+                outward: m,
+                apex: p,
+                ends: [edge(e, 0.0), edge(a, 1.0)].map(|b| (Dir::row(along), b)),
+            });
+            for (what, piece) in [("sheet", sheet), ("horn", horn)] {
+                let mut pieces = hang(p, round(p));
+                pieces.push(piece);
+                match cut_hung(p, pieces) {
+                    Ok(link) => assert!(clear && link.seamed(), "{what} {aside}"),
+                    Err(why) => assert!(!clear && why == unread, "{what} {aside}: {why:?}"),
+                }
+            }
+        }
+    }
+}
+
+/// **Two halves that do not join behind the line refuse**: the rod that rests,
+/// one half of the plate's side put on a surface of its own once it is cut.
+/// Red where a verdict reads a link with that cut open.
+fn halves_that_do_not_join_refuse<T: Decide>() {
+    for p in hung_apexes::<T>() {
+        let mut link = cut_hung(p, hang(p, round(p))).expect("cut");
+        assert!(rests(&rest::one_material_tangent(&link, band())), "joined");
+        let [other] = added();
+        let half = (link.faces.iter_mut())
+            .find_map(|f| f.tangent.as_mut().filter(|t| t.seamed()))
+            .expect("a half");
+        half.carrier = Some(other);
+        let got = rest::one_material_tangent(&link, band());
+        assert!(matches!(got, TouchVerdict::Unread(_)), "{got:?}");
+    }
+}
+
 /// **Two sheets are joined at a ray of their plane, whatever else that ray is
 /// drawn onto** ([`rest::stitched`]): the two undersides of [`stand`] at
 /// `+x`, after a face whose last edge is what `+x` makes when it is drawn onto
@@ -489,5 +710,11 @@ at_both! {
     a_groove_across_the_open_end_refuses
     a_blade_with_no_thickness_on_the_line_refuses
     an_open_end_off_the_record_refuses
+    an_end_inside_the_plates_face_rests
+    the_ray_behind_the_line_changes_nothing
+    a_wall_through_the_plate_on_one_side_refuses
+    a_hollows_edge_behind_the_line_refuses
+    a_ray_behind_the_line_that_is_not_clear_refuses_the_cut
+    halves_that_do_not_join_refuse
     undersides_join_beside_a_face_in_the_rays_shadow
 }
