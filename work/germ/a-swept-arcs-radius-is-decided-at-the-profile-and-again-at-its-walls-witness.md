@@ -72,4 +72,8 @@ ring with `RingTorus::of_sizes` and decide only what is new.
 
 ## Merged from `a-validated-arcs-radius-is-held-raw-past-its-gate`
 
-The same raw radius (`geom_core::Arc2`, held by `profile::SegmentKind::Arc`) is minted a third time where a sweep circles the arc. `sweep::swept::validated_arc_radius`, read by the infallible `placed_segment_spec_about`, mints a `Size` it can only panic on (`ARC_RADIUS_PAST_THE_BAND`). The validated arc holding the `Size` its gate decided retires that panic together with the two `WallInvariant` mints above. The profile crate owns the type.
+The same raw radius (`geom_core::Arc2`, held by `profile::SegmentKind::Arc`) is minted a third time where a sweep circles the arc. `sweep::swept::validated_arc_radius`, read by the infallible `placed_segment_spec`, mints a `Size` it can only panic on (`ARC_RADIUS_PAST_THE_BAND`). The validated arc holding the `Size` its gate decided retires that panic together with the two `WallInvariant` mints above. The profile crate owns the type.
+
+## An ellipse arc's semi-axes join the class
+
+The two semi-axes are decided past the band at the profile's semi-axis gate and again where an arc's radius is: at the spheroid's witness (`geom::SpheroidRadii::new`, in `sweep::revolve`'s `spheroid`, a refusal typed `RevolveError::WallInvariant`), and the edge's sizes (`sweep::swept::validated_semi_axis`, which can only panic on `ELLIPSE_RADII_PAST_THE_BAND`). The same fix retires them: the validated arc holding the sizes that its gate decided.

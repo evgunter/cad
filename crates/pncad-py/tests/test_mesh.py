@@ -25,7 +25,7 @@ from pncad import (
     Frame,
     Node,
     NodePick,
-    Open,
+    start,
     Pose2Def,
     Start,
     TubeWindow,
@@ -97,7 +97,7 @@ def unmatched_half_edges(mesh):
 def box(doc, width, depth, height):
     """An axis-aligned box at the origin, in metres."""
     outline = (
-        Open.at((0 * m, 0 * m))
+        start((0 * m, 0 * m))
         .line_to((width * m, 0 * m))
         .line_to((width * m, depth * m))
         .line_to((0 * m, depth * m))
@@ -316,7 +316,7 @@ class TestWatertight(unittest.TestCase):
     def test_a_body_with_a_hole_is_watertight(self):
         doc = Doc()
         outer = (
-            Open.at((-3 * m, -1.5 * m))
+            start((-3 * m, -1.5 * m))
             .line_to((3 * m, -1.5 * m))
             .line_to((3 * m, 1.5 * m))
             .line_to((-3 * m, 1.5 * m))
@@ -451,7 +451,7 @@ class TestATriangleWithNoAreaInTheFileIsNotWritten(unittest.TestCase):
     def stepped(self, x):
         doc = Doc()
         outline = (
-            Open.at((x * m, 0 * m))
+            start((x * m, 0 * m))
             .line_to(((x + 1.0) * m, 0 * m))
             .line_to(((x + 1.0) * m, 1 * m))
             .line_to(((x + 1.0 - 1e-5) * m, 1 * m))
@@ -493,7 +493,7 @@ class TestAMeshThatBoundsNoRegionIsNotWritten(unittest.TestCase):
         doc = Doc()
         r = math.sqrt(1.0 - 0.1 * 0.1)
         outline = (
-            Open.at((r * m, -0.1 * m))
+            start((r * m, -0.1 * m))
             .arc_to(Via((1.0 * m, 0 * m), (r * m, 0.1 * m)))
             .line_to(Start)
         )
@@ -607,7 +607,7 @@ class TestCrossCheckConverges(unittest.TestCase):
     def test_the_error_shrinks_with_the_budget(self):
         doc = Doc()
         outline = (
-            Open.at((0.5 * m, 0 * m))
+            start((0.5 * m, 0 * m))
             .line_to((1.5 * m, 0 * m))
             .line_to((1.5 * m, 2 * m))
             .line_to((0.5 * m, 2 * m))

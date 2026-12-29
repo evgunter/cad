@@ -54,7 +54,10 @@ mod gauge;
 mod readings;
 pub mod stored;
 use carrier::off_meridian_line;
-pub use carrier::{Meridian, arc_forms, cone_lines, least_magnitude};
+pub use carrier::{
+    Meridian, arc_forms, beside_spheroid, cone_lines, least_magnitude, off_meridian, off_spheroid,
+    own_size, to_spheroid,
+};
 pub use gauge::EllipseGauge;
 pub(crate) use gauge::semi_axes;
 pub use readings::{Apex, SPLINE_PIECES, is_direction};
@@ -105,7 +108,7 @@ impl<T: Real> ParamWindow<T> {
 /// `c·e + √(p² + q²)`, never below the centre's. *Not yet* over a box on
 /// an ellipse held on its arc, whose support is its anchor's height plus
 /// the crest's offset from it, two readings of one tilt
-/// (`work/boxfinish/a-whole-ellipse-held-on-its-arc-loses-its-supports-lower-bound-over-a-box.md`).
+/// (`work/boxwidth/a-whole-ellipse-held-on-its-arc-loses-its-supports-lower-bound-over-a-box.md`).
 ///
 /// The window `[0, τ]` states the same region by
 /// its ends, and whether it reaches all the way round is then a
@@ -378,7 +381,7 @@ impl<T: Real> Rulings<T> {
     /// `k·|ρ(u)|` off the axis. The greatest slope is poison where the
     /// climb is not decided positive.
     fn of(frame: &Frame<T>, slope: ConeSlope<T>) -> Self {
-        let dir = UnitVec3::squared(frame.axis());
+        let dir = UnitVec3::along(frame.axis());
         let radial = OffAxis::of(frame, dir.get());
         let k = slope.get();
         let (up, tilt) = (frame.axis().norm(), k * radial.tilt);
@@ -1143,6 +1146,65 @@ impl<T: Real> Cover<T> {
         Some(arc(ends[0])?.hull(arc(ends[1])?).convex())
     }
 
+    /// **A spheroid's chart rectangle `u × v`**, its latitude zone where `u`
+    /// is the whole channel: the points
+    /// `centre + a·cos v·ρ(u) + c·sin v·axis`.
+    ///
+    /// `v` is cut in two. Over each half a meridian is an ellipse's arc, which
+    /// lies in the triangle of its two ends and the point its tangents there
+    /// meet at: `m` the half's middle and `w` its half width, the point of the
+    /// ellipse at `m` moved out from the centre by `1/cos w`. Revolved over
+    /// `u`, the triangle lies in the hull of the three arcs its corners run
+    /// ([`Cover::ruled`]). It is as tight in `v` as the arc's sagitta, met with
+    /// the whole carrier's slab, which a wide half's triangle leaves.
+    ///
+    /// The tangents meet only where `w` is under a quarter turn, and the
+    /// canonical sheet is half a turn long, so a `v` that is not told to be at
+    /// most `4` long takes the slab alone. `None` for a datum that is not a
+    /// finite number.
+    pub fn spheroid_patch(
+        frame: &Frame<T>,
+        radii: crate::SpheroidRadii<T>,
+        u: impl Into<CoverSpan<T>>,
+        v: ParamWindow<T>,
+    ) -> Option<Self> {
+        let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+        let u = u.into();
+        if !(u.finite() && v.finite()) {
+            return None;
+        }
+        let whole = Self::slab(
+            frame.origin(),
+            frame.axis_unit(),
+            a,
+            ParamWindow::new(T::zero() - c, c),
+        )?;
+        let long = v.hi - v.lo;
+        if geom_core::size::le_zero(long - T::from_f64(4.0)) != Some(true) {
+            return Some(whole);
+        }
+        let w = long * T::from_f64(0.25);
+        let at = |v: T, out: T| {
+            let (sin, cos) = v.sin_cos();
+            Self::arc_on(
+                &frame.translated(frame.axis() * (c * sin * out)),
+                (a * cos * out, a * cos * out),
+                u,
+            )
+        };
+        let half = |lo: T, hi: T| {
+            let meet = at(lo + w, T::one() / w.cos())?;
+            Some(
+                at(lo, T::one())?
+                    .hull(at(hi, T::one())?)
+                    .hull(meet)
+                    .convex(),
+            )
+        };
+        let middle = v.lo + w + w;
+        Some(half(v.lo, middle)?.hull(half(middle, v.hi)?).meet(whole))
+    }
+
     /// **The whole circle** `core` names ([`Core`]): its turn's region,
     /// which does not depend on where its seam is. The one construction
     /// of a circle a reader holds by its centre, axis and radius; a
@@ -1194,7 +1256,7 @@ impl<T: Real> Cover<T> {
     /// `within`, that is not a finite number, an axis of zero length
     /// among them.
     pub fn wall(frame: &Frame<T>, radius: T, within: &Self) -> Option<Self> {
-        let unit = UnitVec3::squared(frame.axis());
+        let unit = UnitVec3::along(frame.axis());
         let axis = unit.get();
         let (lo, hi) = within.range_along(frame.origin(), axis);
         let window = ParamWindow::new(lo, hi);

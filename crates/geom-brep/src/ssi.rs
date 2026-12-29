@@ -115,6 +115,7 @@ pub(crate) mod four;
 mod handle;
 mod implicit_chart;
 pub mod jet;
+pub(crate) mod known_line;
 pub mod march;
 pub(crate) mod node;
 pub(crate) mod one_arc;
@@ -164,7 +165,9 @@ pub use march::{
     SSI_STEP_DEVIATION, STEP_BOUND_MINORITY, SettleStop, StepBound, StepCap, StepFault,
     StepperMode, Unsettled,
 };
-pub use pair::{PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, Section};
+pub use pair::{
+    AdmittedPair, PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, PairStand, Section,
+};
 pub use refine::{RefineStop, RefusedRound, ResidualTrend, RoundMargin};
 pub use section::{BandVerdict, BoundarySection, SectionRoot, boundary_section};
 
@@ -1489,12 +1492,12 @@ impl SsiError {
     /// **The tangency this refusal reports**, by the decision that
     /// refused it: the march's transversality, a graze of a side, or a
     /// side held tangent, each toward the C7 regime. The predicate is the
-    /// escalation's own where it carries one, else the decision's row.
-    /// `None` for every other refusal.
+    /// escalation's own where the reading was undecided, and the
+    /// decision's row where it was refused. `None` for every other refusal.
     #[must_use]
     pub fn tangency(&self) -> Option<geom_core::Predicate> {
         let named = |verdict: &BandVerdict, row: geom_core::Predicate| match verdict {
-            BandVerdict::Undecided(cause) => cause.predicate.unwrap_or(row),
+            BandVerdict::Undecided(cause) => cause.predicate,
             BandVerdict::Refused(_) => row,
         };
         match self {
@@ -1536,6 +1539,10 @@ impl SsiError {
                 question: TorusQuestion::Gap,
                 diag,
             } => pair.tangent().decision().escalated(diag),
+            TorusPoseRefusal::PastRange { .. } => Self::UnsupportedCertificate {
+                what: "the farthest distance from the sphere's centre to the torus's core circle \
+                       is past what the representation carries",
+            },
             TorusPoseRefusal::Spent(cap) => Self::SectionSpent(cap),
         }
     }
@@ -1574,11 +1581,10 @@ impl SsiError {
         use crate::pair_section::ConeDecision;
         let tangency = [
             ConeDecision::SphereTangency.erased(),
-            ConeDecision::SphereTangency.floor().erased(),
             crate::pair_section::ruling::RulingRead::Tangency.erased(),
         ];
         match refusal {
-            E::Escalated(diag) if diag.predicate.is_some_and(|p| tangency.contains(&p)) => {
+            E::Escalated(diag) if tangency.contains(&diag.predicate) => {
                 TraceDecision::ConeRuledTangency.escalated(diag.reading())
             }
             E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag.reading()),
@@ -2208,7 +2214,7 @@ mod counter_rows {
         let ((), record) = run_replayable(derive);
         let once = marches();
         assert_eq!(once, before + 1, "the premise");
-        let got = replay_or_derive(Some(((), &record)), derive, |(), ()| true);
+        let got = replay_or_derive(Some(((), &record)), derive);
         assert!(matches!(got, Got::Held(())), "the premise");
         assert_eq!(derived.get(), 2, "the premise: the check derives again");
         assert_eq!(marches(), once);
@@ -3046,6 +3052,9 @@ pub enum TraceDecision {
     /// `MarchRead::Transversality`: the surfaces cross at a clear angle at a
     /// marched state ([`SsiError::TransversalityBand`] is its verdict).
     Transversality,
+    /// `MarchRead::LocusHeading`: which way the locus runs at a state, by
+    /// the surfaces' own direction, where a march's exit is matched.
+    LocusHeading,
     /// `MarchRead::StepProgress`: the step clears the tolerance band
     /// ([`SsiError::StepCollapsed`] is its verdict).
     StepProgress,
@@ -3139,6 +3148,9 @@ impl TraceDecision {
             Self::Transversality => {
                 "the surfaces cross at a clear angle at the state the trace reads"
             }
+            Self::LocusHeading => {
+                "the surfaces part clearly enough at a state to say which way their locus runs"
+            }
             Self::StepProgress => "the march's step clears the tolerance band",
             Self::BranchOpenEnd => "the traced branch has left the domain's slab",
             Self::ClosureReturn => "the trace has come back to its start",
@@ -3177,7 +3189,8 @@ impl TraceDecision {
     /// `at`: the one its decided verdicts carry (D4 ¶1 (iv)).
     ///
     /// - The transversality decision ends by [`CertCheck::Transversality`],
-    ///   and its arm gate by [`CertCheck::TransversalityArm`], as a
+    ///   as the locus's heading does, undecided where the surfaces barely
+    ///   part; and its arm gate by [`CertCheck::TransversalityArm`], as a
     ///   length, as the edge certifier's does.
     /// - The step and the closure angle are the march's own, no size a
     ///   caller intends, so they end in their lever alone, as
@@ -3203,7 +3216,7 @@ impl TraceDecision {
         let arm = RefusedArm::Undecided(cause);
         match self {
             Self::TransversalityArm => CertCheck::TransversalityArm.end(arm),
-            Self::Transversality => CertCheck::Transversality.end(arm),
+            Self::Transversality | Self::LocusHeading => CertCheck::Transversality.end(arm),
             Self::CylinderSphereTangency => End::Sized(*TangentPair::CylinderSphere.sized(), arm),
             Self::SphereTorusTangency => End::Sized(*TangentPair::SphereTorus.sized(), arm),
             Self::CylinderTorusTangency => End::Sized(*TangentPair::CylinderTorus.sized(), arm),
@@ -3810,8 +3823,11 @@ pub(crate) fn march_cylinder_sphere(
             &tubes,
         );
         debug_assert!(
-            covered.is_ok(),
-            "the ruling angle's cells {covered:?} hold meetings with the sphere in no found \
+            !matches!(
+                covered,
+                Err(crate::pair_section::ruling::Uncovered::Missed(_))
+            ),
+            "the ruling angle's cell {covered:?} holds a meeting with the sphere in no found \
              branch's tube: the count missed a loop, or a tube is not its branch's"
         );
     }
@@ -4058,6 +4074,24 @@ pub fn march_torus_torus(
     )
 }
 
+/// **The ℝ³ march of an elliptic cylinder against a sphere or a torus** over
+/// `domain`, the cube about the bounded side's ball, in the order the pose was
+/// asked of. No reading decides a tangency ahead of it, so a pair that touches
+/// refuses here, by the cells the accounting cannot settle.
+///
+/// # Errors
+///
+/// The door's checks, and [`implicit_pair_r3`]'s.
+pub(crate) fn march_elliptic(
+    pose: &crate::EllipticMarchedPose<f64>,
+    domain: SsiDomain,
+    band: Band,
+) -> Result<SsiOutcome, SsiError> {
+    let (a, b) = pose.operands();
+    checked([("first operand", a), ("second operand", b)], domain)?;
+    implicit_pair_r3(a, b, domain, band)
+}
+
 /// **cone × torus** — the ℝ³ implicit-pair arm, as
 /// [`sphere_torus_ssi`]: the pose decided once
 /// ([`crate::ConeTorusPose::decide`]), the cone read as the double cone
@@ -4080,8 +4114,8 @@ pub fn cone_torus_ssi(
         expected: "a cone and a torus in ℝ³ on their implicit pair",
     };
     let (cone, torus) = match (a, b) {
-        (Surface::Cone { .. }, Surface::Torus { .. }) => (a, b),
-        (Surface::Torus { .. }, Surface::Cone { .. }) => (b, a),
+        (Surface::Cone(_), Surface::Torus { .. }) => (a, b),
+        (Surface::Torus { .. }, Surface::Cone(_)) => (b, a),
         _ => return Err(wrong()),
     };
     checked([("cone", cone), ("torus", torus)], domain)?;
@@ -4220,8 +4254,11 @@ pub fn cone_ruled_ssi(
 /// section's, a touch classified and never carried), so anything else
 /// here is the caller's defect.
 ///
-/// In a debug build the count is re-derived by the ruling angle's
-/// coverage ([`coverage`](crate::pair_section::ruling::coverage)).
+/// In a debug build the count is held against the ruling angle's coverage
+/// ([`coverage_of_either`](crate::pair_section::ruling::coverage_of_either)),
+/// which panics on a meeting proved in no branch's tube. A coverage that runs
+/// out of cells or halvings on both walls says nothing, so it checks the
+/// sections it closes on and no other.
 ///
 /// # Errors
 ///
@@ -4302,10 +4339,13 @@ pub(crate) fn march_cone_ruled(
     // ball the march ends at lie in a found branch's tube.
     #[cfg(debug_assertions)]
     {
-        let covered = crate::pair_section::ruling::coverage(ruled.0, ruled.1, ball, &tubes);
+        let covered = crate::pair_section::ruling::coverage_of_either(ruled, ball, &tubes);
         debug_assert!(
-            covered.is_ok(),
-            "the ruling angle's cells {covered:?} hold meetings inside the ball the march ends \
+            !matches!(
+                covered,
+                Err(crate::pair_section::ruling::Uncovered::Missed(_))
+            ),
+            "the ruling angle's cell {covered:?} holds a meeting inside the ball the march ends \
              at and in no found branch's tube: the count missed a component, or a tube is not \
              its branch's"
         );
@@ -4368,8 +4408,11 @@ fn crossing_cube(
 /// refuse before any march, so a tangent pose here is the caller's
 /// defect.
 ///
-/// In a debug build the count is re-derived by the ruling angle's
-/// coverage ([`coverage`](crate::pair_section::ruling::coverage)).
+/// In a debug build the count is held against the ruling angle's coverage
+/// ([`coverage_of_either`](crate::pair_section::ruling::coverage_of_either)),
+/// which panics on a meeting proved in no branch's tube. A coverage that runs
+/// out of cells or halvings on both walls says nothing, so it checks the
+/// sections it closes on and no other.
 ///
 /// # Errors
 ///
@@ -4400,22 +4443,27 @@ pub(crate) fn march_cylinder_cylinder(
     // (`Cargo.toml`, `[profile.release]`) until the pre-publish revert,
     // so until then it runs in release builds too.
     //
-    // **Calibration** (2026-11-02): over the 17 carries of a crossing
-    // cylinder pair in `tests/cylinder_pair_section.rs`, the carry's
-    // `pair_section::wiring` rows and the cylinder rows of
-    // `topo::boolean::section_cert_rows`, every coverage closed by its
-    // 7th halving of the first cut's 64 cells and within 1324 cells,
-    // against `COVERAGE_DEPTH`'s 30 halvings and `COVERAGE_CELLS`'s 2¹⁸.
-    // Coverage converges once a cell's meetings fit a tube box, so the
-    // depth grows with the log of the section's length over its tube
-    // radius; a firing one is a component the count did not list, or a
-    // branch whose tube box the march's certificate did not hold.
+    // **Its room**: a drill of 0.15 of a wall's half thickness along its flat,
+    // the wall 8 times as wide as thick, closes within a sixty-fourth of
+    // `COVERAGE_CELLS`, as
+    // `a_thin_drill_through_a_wide_wall_is_covered_on_the_drill` holds it to.
+    // That is on the narrower wall's rulings, which
+    // `coverage_of_either` reads first; the wide wall's run out of
+    // `COVERAGE_CELLS_PER_BOX`. Coverage converges once a cell's meetings fit a
+    // tube box, so the depth grows with the log of the section's length over
+    // its tube radius. A walk that stops short on both walls asserts
+    // nothing; a firing one is a meeting proved in no tube: a component the
+    // count did not list, or a branch whose tube box the march's certificate
+    // did not hold.
     #[cfg(debug_assertions)]
     {
-        let covered = crate::pair_section::ruling::coverage(a, b, ball, &tubes);
+        let covered = crate::pair_section::ruling::coverage_of_either((a, b), ball, &tubes);
         debug_assert!(
-            covered.is_ok(),
-            "the ruling angle's cells {covered:?} hold meetings inside the ball the march ends \
+            !matches!(
+                covered,
+                Err(crate::pair_section::ruling::Uncovered::Missed(_))
+            ),
+            "the ruling angle's cell {covered:?} holds a meeting inside the ball the march ends \
              at and in no found branch's tube: the count missed a component, or a tube is not \
              its branch's"
         );
@@ -4451,6 +4499,7 @@ fn past_the_gap(
             verdict: Refused::Zero(crate::recourse::Classified {
                 margin: zero.margin,
                 band,
+                predicate: zero.decision.name(),
             }),
         });
     }
@@ -4917,28 +4966,25 @@ fn trace_plane_nurbs_within(
             band,
         )
         .map_err(|e| certify::located_image_refusal(e, &carrier, Some(plane), band))?;
-        let fitted = (carrier, image);
         if limbs == certify::Limbs::Tube {
-            return Ok(fitted);
+            return Ok((carrier, image.uncertified()));
         }
-        match certify::certify_located(
-            &fitted.0,
-            certify::Lane::AtRest {
-                a: &SsiOperand::Analytic(plane),
-                b: &wall_op,
-                pcurve_a: None,
-                pcurve_b: Some(&fitted.1),
-            },
-            domain.extent,
-            band,
-            certify::Limbs::All,
-        ) {
-            Ok(_) => Ok(fitted),
-            Err(verdict) => {
-                refused = Some(fitted);
-                Err(verdict)
-            }
-        }
+        let settled = image.settle(|image| {
+            certify::certify_located(
+                &carrier,
+                certify::Lane::AtRest {
+                    a: &SsiOperand::Analytic(plane),
+                    b: &wall_op,
+                    pcurve_a: None,
+                    pcurve_b: Some(image),
+                },
+                domain.extent,
+                band,
+                certify::Limbs::All,
+            )
+            .inspect_err(|_| refused = Some((carrier.clone(), image.clone())))
+        });
+        settled.map(|(image, _)| (carrier, image))
     });
     let (carrier, pb) = match densified {
         Ok(fitted) => fitted,
@@ -5277,7 +5323,7 @@ mod ending_tests {
         let cause = Indeterminate {
             margin: MarginDiag::INVALID,
             band: band(),
-            predicate: None,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let decision = super::SsiDecision::Trace(TraceDecision::BoundarySection);
@@ -5304,7 +5350,7 @@ mod ending_tests {
         Indeterminate {
             margin,
             band: band(),
-            predicate: None,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -5381,6 +5427,7 @@ mod ending_tests {
                 verdict: Refused::Zero(Classified {
                     margin: MarginDiag::value(5e-10),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             }
             .to_string();
@@ -5488,6 +5535,7 @@ mod ending_tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-9),
             band: band(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         assert_eq!(
             escalated(TraceDecision::TransversalityArm).ending(Reading::Build),
@@ -5577,6 +5625,7 @@ mod ending_tests {
         for decision in [
             TraceDecision::TransversalityArm,
             TraceDecision::Transversality,
+            TraceDecision::LocusHeading,
             TraceDecision::StepProgress,
             TraceDecision::BranchOpenEnd,
             TraceDecision::ClosureReturn,
@@ -5639,6 +5688,7 @@ mod ending_tests {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             boxes: 12,
             stop: None,
@@ -5699,6 +5749,7 @@ mod ending_tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-10),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let death = SsiError::TransversalityBand {
             sin_theta: 5e-10,
@@ -6177,11 +6228,12 @@ mod ending_tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-10),
             band: band(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let in_band = cause(MarginDiag::value(5e-9));
-        let stalled = || {
+        let undecided = || {
             super::march::MarchTol::of(band())
-                .unsettled(3.0 * band().zero(), super::SettleStop::Stall)
+                .unsettled(3.0 * band().zero(), super::SettleStop::Cap)
         };
         let missed = || {
             super::march::MarchTol::of(band())
@@ -6361,7 +6413,7 @@ mod ending_tests {
                 "seed",
                 SsiError::SeedRefinementFailed {
                     mode: super::StepperMode::Idealized.name(),
-                    unsettled: stalled(),
+                    unsettled: undecided(),
                 },
             ),
             (
@@ -6399,7 +6451,7 @@ mod ending_tests {
                 SsiError::StepRefinementFailed {
                     mode: super::StepperMode::Realized.name(),
                     step_meters: 1e-3,
-                    unsettled: stalled(),
+                    unsettled: undecided(),
                 },
             ),
             (
@@ -6639,7 +6691,7 @@ mod ending_tests {
                 SsiError::EndNotOnLocus {
                     side: bottom,
                     bracket: (0.25, 0.25 + 1e-9),
-                    unsettled: stalled(),
+                    unsettled: undecided(),
                 },
             ),
             (
@@ -6692,7 +6744,7 @@ mod ending_tests {
                     in_band: 0,
                     unsettled: 1,
                     off_domain: 0,
-                    reading: Some(stalled().verdict),
+                    reading: Some(undecided().verdict),
                 },
             ),
             (
@@ -7038,10 +7090,10 @@ mod crossing_cube_tests {
     #[test]
     fn a_crossings_cube_is_about_its_zero() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ));
         let rod = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_y()),
             radius: geom::Radius::fixture(r, geom_core::Tol::witness()),

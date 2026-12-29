@@ -26,7 +26,7 @@ use crate::common;
 
 use common::pinned_constructed;
 use geom_core::{Point2, Tol};
-use profile::{Bulge, ClosedLoop, End, Open, PathError, Profile, ProfileLoop, SketchPlane, Start};
+use profile::{Bulge, ClosedLoop, End, PathError, Profile, ProfileLoop, SketchPlane, Start, start};
 use std::f64::consts::FRAC_PI_2;
 
 fn validate_ok(l: &ProfileLoop<f64>) {
@@ -54,8 +54,7 @@ fn band() -> (f64, f64) {
 /// arrival). Two independent facts, one leg.
 fn d_shape_forward(closer: Closer) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
-    let p = Open
-        .at(Point2::new(0.0, 0.0))
+    let p = start(Point2::new(0.0, 0.0))
         .angle(FRAC_PI_2, t)
         .unwrap()
         .line(2.0, t)
@@ -85,8 +84,7 @@ fn d_shape_forward(closer: Closer) -> Result<ClosedLoop<f64>, PathError<f64>> {
 /// is why the arrival declaration cannot be folded into `.tangent()`.
 fn d_shape_reverse(closer: Closer) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
-    let p = Open
-        .at(Point2::new(0.0, 0.0))
+    let p = start(Point2::new(0.0, 0.0))
         .angle(-FRAC_PI_2, t)
         .unwrap()
         .line(1.0, t)
@@ -189,8 +187,7 @@ fn the_undeclared_d_shape_seams_keep_refusing() {
 /// single circular arc CAN serve at both ends.
 fn stadium(declared: bool) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
-    let p = Open
-        .at(Point2::new(0.0, 0.0))
+    let p = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)
@@ -260,8 +257,7 @@ fn the_undeclared_stadium_seam_keeps_refusing() {
 #[test]
 fn the_stadium_closes_in_the_other_direction_too() {
     let t = Tol::witness();
-    let closed = Open
-        .at(Point2::new(0.0, 0.0))
+    let closed = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)
@@ -298,8 +294,7 @@ fn the_stadium_closes_in_the_other_direction_too() {
 #[test]
 fn a_both_ends_tangent_seam_no_arc_can_serve_names_the_fillet() {
     let t = Tol::witness();
-    let refused = Open
-        .at(Point2::new(0.0, 0.0))
+    let refused = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)
@@ -323,7 +318,7 @@ fn a_both_ends_tangent_seam_no_arc_can_serve_names_the_fillet() {
     assert!(msg.contains("\"fillet corner\" (`fillet`)"), "{msg}");
     assert!(msg.contains("`arrives_tangent`"), "{msg}");
     // The seam fillet, followed: a heading to the entry's line, rounded.
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|tip| tip.line(2.0, t))
         .and_then(|tip| tip.turn(FRAC_PI_2, t))
@@ -349,7 +344,7 @@ fn tilted_close(off: f64, arm: f64) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
     // The first leg outruns the closing one, so the seam's lever — the
     // shorter of its two legs' arms — is the closing leg's `arm`.
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(FRAC_PI_2, t)
         .unwrap()
         .line(2.0 + arm, t)
@@ -475,8 +470,7 @@ fn the_levered_threshold_does_not_drift_with_leg_length() {
 #[test]
 fn a_reversed_declared_arrival_is_a_cusp() {
     let t = Tol::witness();
-    let refused = Open
-        .at(Point2::new(0.0, 0.0))
+    let refused = start(Point2::new(0.0, 0.0))
         .angle(FRAC_PI_2, t)
         .unwrap()
         .line(2.0, t)
@@ -533,7 +527,7 @@ fn the_declaration_is_what_separates_the_two_seam_spellings() {
 fn a_sharp_arc_seam_that_arrives_tangent_refuses_as_a_seam() {
     let t = Tol::witness();
     let close = |b: f64| {
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .unwrap()
             .line(2.0, t)
@@ -585,8 +579,7 @@ fn every_zero_turn_joint_is_a_tangent_joint() {
     assert_eq!(g1.loop_.constructed_joints().len(), 4);
 
     // The sharp arc closer takes the same token.
-    let sharp = Open
-        .at(Point2::new(0.0, 0.0))
+    let sharp = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)
@@ -615,8 +608,7 @@ fn every_zero_turn_joint_is_a_tangent_joint() {
 
     // A STRAIGHT leg declares it exactly as an arc does: what the token
     // classifies is the joint, not the leg.
-    let by_line = Open
-        .at(Point2::new(0.0, 0.0))
+    let by_line = start(Point2::new(0.0, 0.0))
         .angle(FRAC_PI_2, t)
         .unwrap()
         .line(2.0, t)

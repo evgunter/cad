@@ -189,7 +189,7 @@ fn threaded_cylinder() -> Surface<f64> {
 fn spatial_radius(cert: &geom_brep::SsiCertificate) -> f64 {
     match cert.tube {
         SsiTube::Spatial { radius, .. } => radius,
-        SsiTube::Chart { .. } | SsiTube::TwoChart { .. } => {
+        SsiTube::Chart { .. } | SsiTube::TwoChart { .. } | SsiTube::WholeChart => {
             panic!("the ℝ³ arm proved a chart tube: {cert:?}")
         }
     }
@@ -497,7 +497,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
             Err(SsiError::CertificateEscalated {
                 limb: SsiLimb::OnLocus,
                 ref cause,
-            }) if cause.predicate == Some(geom_brep::SectionLimbRead::OnLocus.erased()) => {
+            }) if cause.predicate == geom_brep::SectionLimbRead::OnLocus.erased() => {
                 break;
             }
             Err(e) => panic!("LIMB-2: unexpected refusal while scanning: {e}"),
@@ -3043,6 +3043,21 @@ fn a_far_quadric_pair_certifies_where_its_coordinates_resolve_the_march() {
 /// march's own door is what refuses.
 #[test]
 fn a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle 64 corrections
+    // and a target in place: the pair refuses on its step's progress, not its
+    // step budget
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    test_utils::pinned_red::row(
+        eps(),
+        &test_utils::pinned_red::every_row(),
+        "a far quadric pair outside the box refuses by its step budget",
+        &["expected the step budget's refusal, got Err(Escalated { decision: StepProgress"],
+        a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget_row,
+    );
+}
+
+/// The row [`a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget`] runs, under its pin.
+fn a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget_row() {
     let b = band_at(1.0e-9);
     let (c, s, d) = far_cylinder_sphere(1.0e8);
     let d = SsiDomain {
@@ -4763,7 +4778,7 @@ fn a_curved_domes_cuts_prove_their_tube_at_the_widest_rung() {
                     geom_brep::ssi::certify::SSI_TUBE_RADIUS_MAX * dom.extent,
                     "{at}: the tube certified below the widest rung"
                 ),
-                SsiTube::Spatial { .. } | SsiTube::TwoChart { .. } => {
+                SsiTube::Spatial { .. } | SsiTube::TwoChart { .. } | SsiTube::WholeChart => {
                     panic!("{at}: the chart arm proved another arm's tube")
                 }
             }
@@ -5136,16 +5151,16 @@ fn rounds_at_the_wall(
 
 /// **A loop past the step budget refuses typed at the wall.** At ε 8.2e-15
 /// the dome's level loop takes about 19 230 marched samples, inside the
-/// branch's 20 000 steps, and limb 2 reads it in band at about 8.6e-15 m.
-/// One refinement round fits the budget, to about 19 680 samples, and its
-/// refused residual stays at the rounding of the wall's point (8.544e-15
-/// and 8.493e-15 m), so the wall refuses before the next round, naming the
-/// two refused rounds and the stall. A branch never grows past the wall, and
-/// the refusal is the resource limit, not a verdict on the carrier. (The
-/// plane's ℝ⁴ trace, read at 8e-15 when the wall's boxes were
-/// first-order alone, marched about 19 350 samples, but its first round
-/// would have overrun the steps, so it refused on one round, the
-/// residual's trend unread, with the march's levers.)
+/// branch's 20 000 steps, and limb 2 reads it in band at about 8.5e-15 m.
+/// Two refinement rounds fit the budget, to about 19 590 and 19 600 samples,
+/// and their refused residual stays at the rounding of the wall's point, so
+/// the wall refuses before the next round, naming the three refused rounds
+/// and the stall. A branch never grows past the wall, and the refusal is the
+/// resource limit, not a verdict on the carrier.
+///
+/// This ε is near that rounding too, so some settles hold their residual
+/// within it and never reach the target on their place. Each of them spends
+/// its count.
 #[test]
 fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
     let d = 1.0;
@@ -5171,7 +5186,7 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
         (19_400..20_000).contains(&samples),
         "one round's samples: {samples}"
     );
-    assert_eq!(rounds.len(), 2, "two refused rounds: {rounds:?}");
+    assert_eq!(rounds.len(), 3, "three refused rounds: {rounds:?}");
     assert!(
         (19_100..19_600).contains(&rounds[0].samples),
         "the march's samples: {rounds:?}"
@@ -6441,6 +6456,24 @@ fn near_tangent(r: &Result<geom_brep::SsiOutcome, SsiError>) -> bool {
 /// chord midpoint reads the surfaces tangent there. Run at its own band.
 #[test]
 fn a_sliver_the_march_could_step_through_refuses_as_near_tangent() {
+    // Pinned red since ONEROUND's PR 11605's settle: the pair β = 3, g = 1e-3
+    // escalates on its uniqueness tube's straddle, not as the march's step in
+    // the band
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    test_utils::pinned_red::row(
+        eps(),
+        &test_utils::pinned_red::every_row(),
+        "a sliver the march could step through refuses as near tangent",
+        &[
+            "pair β = 3, g = 1e-3",
+            "got Err(CertificateEscalated { limb: Tube",
+        ],
+        a_sliver_the_march_could_step_through_refuses_as_near_tangent_row,
+    );
+}
+
+/// The row [`a_sliver_the_march_could_step_through_refuses_as_near_tangent`] runs, under its pin.
+fn a_sliver_the_march_could_step_through_refuses_as_near_tangent_row() {
     let b = band_at(1e-6);
     let (plane, dom) = graph_cut();
     let mut walls: Vec<(String, NurbsSurface<f64>)> = Vec::new();

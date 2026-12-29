@@ -273,6 +273,24 @@ pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
     ))
 }
 
+/// **Whether `edge`'s two faces touch along all of it**
+/// ([`geom_brep::touches_throughout`]), levered at their extent; `false`
+/// where [`edge_wedge`] is `None`.
+///
+/// # Errors
+///
+/// The wedge's margin in the band, where nothing settles it.
+pub(crate) fn touches_throughout<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> Result<bool, geom_core::Indeterminate> {
+    levered(&FacePoints::of(body), edge, band, |read, reach| {
+        geom_brep::touches_throughout(&read.walk, reach, band)
+    })
+    .map_or(Ok(false), |(_, touches)| touches.map_err(|e| e.diag()))
+}
+
 /// The fold of [`edge_wedge`]'s composition alone, its class
 /// ([`geom_brep::WedgeClass`]) read with its sign and end recorded as
 /// checks: for a reader that has taken the seam by identity

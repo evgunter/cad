@@ -599,7 +599,7 @@ fn the_all_edges_door_refuses_a_target_with_no_edges() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_loop([0.0, 0.0], SIDE, SIDE)],
+            loops: vec![common::rectangle_loop([0.0, 0.0], SIDE, SIDE).into()],
         },
     );
     session.pump();
@@ -1533,7 +1533,7 @@ fn axis_cylinder(session: &mut DocSession) -> RecipeNodeId {
     let profile = session_insert(
         session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_loop([0.0, 0.0], SIDE * 0.5, SIDE)],
+            loops: vec![common::rectangle_loop([0.0, 0.0], SIDE * 0.5, SIDE).into()],
         },
     );
     session_insert(

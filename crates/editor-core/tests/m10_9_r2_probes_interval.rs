@@ -125,7 +125,7 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
     // leg out authored as a LENGTH since it rides the inherited
     // direction (the corpus bracket's form, `m4_pr6_golden`).
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At([len(-HALF_L), neg_w.clone()]),
+        ProgramStep::Start([len(-HALF_L), neg_w.clone()]),
         ProgramStep::LineTo(ProgramTarget::Point([len(HALF_L), neg_w])),
         ProgramStep::Tangent,
         ProgramStep::ArcTo(ProgramArcData::End {
@@ -139,7 +139,7 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
         }),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![outline],
+        loops: vec![outline.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -150,10 +150,13 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
         slide: editor_core::straight(),
     });
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(HALF_L), len(0.0)],
-            radius: plen("bore_r"),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(HALF_L), len(0.0)],
+                radius: plen("bore_r"),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -163,7 +166,7 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
         slide: editor_core::straight(),
     });
     // The bore joins the link's space where it is drawn.
-    let bore = r.against(body, bore, &editor_core::Frame::IDENTITY);
+    let bore = r.against(body, bore, &geom_core::RigidMotion::identity());
 
     let refs = {
         let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(

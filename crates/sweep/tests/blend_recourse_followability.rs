@@ -916,8 +916,7 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
     // continuation, its walls merged: the continuation's vertex is
     // joined at rest, so each rim reaches the blend as one link.
     let t = tol();
-    let joined: profile::ProfileLoop<f64> = profile::Open
-        .at(Point2::new(0.0, 0.0))
+    let joined: profile::ProfileLoop<f64> = profile::start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|p| p.line(0.5, t))
         .and_then(|p| p.tangent().line_to(Point2::new(1.0, 0.0), t))

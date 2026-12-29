@@ -180,7 +180,7 @@ fn chords_of_one_section_in_adjacent_quadrants_are_restatements() {
                                 .motion()
                                 .v()
                                 .get()
-                                .equals_exactly(y.frame().motion().v().get())
+                                .equals_exactly(y.frame().motion().linear().c1)
                     }),
                     "{what}: {y:?} is no restatement of {x:?}"
                 );
