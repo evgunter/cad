@@ -473,6 +473,15 @@ lines.
   united its tool's parts (`[topo.cut-material]`). A seam between two faces of
   one operand that runs along edges of that operand is those edges' line. A
   face that bounds no line there is not cited.
+- **Where the faces of two operands are tangent at a point, the vertex is
+  named by what each operand has there**: its edge where one runs through the
+  point, else its face, by the operand's own name, and by whether the two
+  bodies lie on one side of the common tangent plane or on opposite sides.
+  The seams that meet there are not cited. Two surfaces can touch at several
+  points, and every seam between them runs through each, so the seams tell
+  none from another. *Not yet:* such a vertex is an `EdgeCrossing` of its
+  seams
+  (`work/borders/a-corner-where-two-surfaces-touch-is-named-by-the-seams-through-it.md`).
 - **A direction is read, never chosen.** One edge is read as its body
   stores it. A line of several things may hold them running opposite
   ways, so its transversal crossing says which of them run inward
@@ -597,6 +606,17 @@ fragment's identity changes only at a recorded flip.
 - **Where nothing covariant discriminates, the table records a tie.**
   Naming one succeeds, and referencing it is `Ambiguous`. Ties propagate
   downstream, and a filter takes a tied name whole or not at all.
+- **A name that fits several places is a tie, however many of them the body
+  still has.** It is asked of the things that the name cites, as they were
+  made, so neither a later cut nor the order of the steps has a part in it.
+  - What is left of a trimmed face or a shortened edge is part of what was
+    picked, and keeps its name (N1). One corner is no part of another.
+  - It ends where the reference itself says which place it means. Today that
+    is a read of one half of a split: the half holds the place, and sliding
+    the plane never puts the other place there instead.
+  - *Not yet:* a tie is asked of the finished body, so a corner whose twin
+    was cut away resolves, and its selection can move to the twin in silence
+    (`work/borders/a-selected-corner-jumps-to-its-twin-when-a-cut-changes-sides.md`).
 - **A tie is repaired in the recipe**, by a feature that tells the
   candidates apart or a `Rebind` to a name that already does. There is
   no choice of candidate, because a candidate's number is storage order
@@ -638,9 +658,9 @@ GUI never sees an arena key.
 
 **A tie's candidates keep their identity.** The node that mints a tie
 numbers its candidates, and a row that narrows to one, as in the split
-half holding it, keeps that number. So an edit that moves the
-discriminator to another candidate moves the names with their roles. The
-number is not part of the name, and reaches no digest.
+half holding it, keeps that number. An operation that leaves one candidate
+leaves it tied, and a reference to it says that the others were removed (N2).
+The number is not part of the name, and reaches no digest.
 
 **The table also keeps what is left of an edge that was shortened.** An
 operation that continues a body knows what it made of each edge
