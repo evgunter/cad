@@ -27,7 +27,10 @@ use geom::{BlendDescription, SurfaceKind};
 use geom_core::descent::{Descent, Stop};
 use geom_core::spline::{Built, SplineError};
 use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
-use geom_core::{BandError, KERNEL_LIMIT_RECOURSE, NOT_YET_ENDING, Point3, Real, Tol, Vec3};
+use geom_core::{
+    BandError, KERNEL_LIMIT_LAST_RESORT, KERNEL_LIMIT_RECOURSE, NOT_YET_ENDING, Point3, Real, Tol,
+    Vec3,
+};
 use std::sync::Arc;
 
 use crate::offset_fit::{BestBound, bisect, mark};
@@ -124,15 +127,12 @@ pub enum BlendDescriptionError {
         /// Its kind.
         kind: SurfaceKind,
     },
-    /// The length does not fit the support's roundness: a ball inside a
-    /// cylinder, a sphere or a torus's tube no larger than it, one that
-    /// would rest on a cone past its apex, or a setback so long that it is
-    /// not shown to have one foot.
+    /// A ball inside a cylinder, a sphere or a torus's tube no larger than
+    /// it.
     NoRoom {
         /// Which support.
         support: usize,
-        /// The support's radius, in metres: a torus's tube's, or where the
-        /// support bends unevenly its least one where the blend stands.
+        /// The support's radius, in metres: a torus's tube's.
         radius: f64,
         /// The blend's length, in metres.
         length: f64,
@@ -174,6 +174,27 @@ impl core::fmt::Display for BlendDescriptionError {
 pub enum BlendFitError {
     /// The description names no band this fit serves.
     Description(BlendDescriptionError),
+    /// The ball rests past the apex of a cone, where the cone has no point
+    /// square under it.
+    PastTheApex {
+        /// Which support the cone is.
+        support: usize,
+        /// The ball's radius, in metres.
+        length: f64,
+        /// A point of the spine where that is so, in metres.
+        at: [f64; 3],
+    },
+    /// A setback not shown to end at one point of a support on each side of
+    /// the edge. It may have one all the same: what is asked is enough and
+    /// not needed.
+    FeetNotShown {
+        /// Which support.
+        support: usize,
+        /// The setback, in metres.
+        length: f64,
+        /// A point of the edge where that is so, in metres.
+        at: [f64; 3],
+    },
     /// The two ends of an open stretch are one point to the tolerance, so
     /// it is no stretch, or it is the whole of a closed one.
     EndsMeet {
@@ -200,6 +221,15 @@ pub enum BlendFitError {
     Unreadable {
         /// A point of the spine at that place, in metres.
         at: [f64; 3],
+    },
+    /// No round of the fit was proved to the tolerance, and the band folds
+    /// over itself: of two neighbouring sections, the one further along the
+    /// spine has a foot further back.
+    Folds {
+        /// A point of the spine where it does, in metres.
+        at: [f64; 3],
+        /// The tolerance, in metres.
+        tolerance: f64,
     },
     /// The interpolation refused samples that the fit itself chose.
     Fit(FitError),
@@ -251,17 +281,45 @@ impl core::fmt::Display for BlendFitError {
                 Some(BestBound { bound, .. }) => write!(
                     f,
                     ", and its best certified error was {bound} m against a tolerance of \
-                     {tolerance} m. {KERNEL_LIMIT_RECOURSE}"
+                     {tolerance} m. Recourse: loosen the tolerance to {bound} m or more, \
+                     {KERNEL_LIMIT_LAST_RESORT}"
                 ),
+                // No tolerance is met by a fit that has no bound.
                 None => write!(
                     f,
                     " with no bound on its error, against a tolerance of {tolerance} m. \
-                     {KERNEL_LIMIT_RECOURSE}"
+                     {NOT_YET_ENDING}"
                 ),
             }
         };
         match self {
             Self::Description(e) => write!(f, "{e}"),
+            Self::PastTheApex {
+                support,
+                length,
+                at,
+            } => write!(
+                f,
+                "a ball of radius {length} m rests past the tip of the {} of its two faces, a \
+                 cone, near ({}, {}, {}). Recourse: use a smaller radius",
+                which(*support),
+                at[0],
+                at[1],
+                at[2]
+            ),
+            Self::FeetNotShown {
+                support,
+                length,
+                at,
+            } => write!(
+                f,
+                "a setback of {length} m is not shown to end at one point of the {} of its two \
+                 faces near ({}, {}, {}). Recourse: use a smaller setback",
+                which(*support),
+                at[0],
+                at[1],
+                at[2]
+            ),
             Self::EndsMeet { gap, tolerance } => write!(
                 f,
                 "the two ends of the blend are {gap} m apart, which is no distance at a \
@@ -287,6 +345,12 @@ impl core::fmt::Display for BlendFitError {
                  blend",
                 at[0], at[1], at[2]
             ),
+            Self::Folds { at, tolerance } => write!(
+                f,
+                "the blend folds over itself near ({}, {}, {}), and no fit of it was proved \
+                 within {tolerance} m. Recourse: use a smaller blend",
+                at[0], at[1], at[2]
+            ),
             Self::Fit(_) => write!(
                 f,
                 "the blend's fit could not interpolate the samples it chose. \
@@ -300,7 +364,7 @@ impl core::fmt::Display for BlendFitError {
             Self::Unproved { limb } => write!(
                 f,
                 "the blend's fit is within the tolerance, but it is not proved otherwise than \
-                 that {}. {KERNEL_LIMIT_RECOURSE}",
+                 that {}. {NOT_YET_ENDING}",
                 limb.fault()
             ),
             Self::WallReached {
@@ -496,9 +560,6 @@ pub(crate) fn fit_to(
     let mut params: Vec<f64> = (0..=SEED_CELLS)
         .map(|k| k as f64 / SEED_CELLS as f64)
         .collect();
-    for u in &params {
-        band.has_feet(guide.at(*u).0)?;
-    }
     if let Some(away) = guide.misses_the_witness(&band) {
         return Err(BlendFitError::WitnessOff { away });
     }
@@ -508,6 +569,13 @@ pub(crate) fn fit_to(
     // are close and nearly parallel.
     let mut close_before: Vec<(f64, f64)> = Vec::new();
     loop {
+        // No cell is ever read about a place without its feet, which can lie
+        // between the stations of the rounds before.
+        for u in &params {
+            // question-mark: not-a-search — a place of the spine without its feet has none
+            // in any later round, whose stations hold this one's.
+            band.has_feet(guide.at(*u).0)?;
+        }
         // question-mark: not-a-search — a station of the guide with no section has none
         // in any later round, whose stations hold this one's.
         let round = Round::of(&band, guide.fit(&band, &params)?);
@@ -571,7 +639,13 @@ pub(crate) fn fit_to(
         } else {
             None
         };
-        match (rounds.stop(next.len() == params.len(), wall), unproved) {
+        let stop = rounds.stop(next.len() == params.len(), wall);
+        // A fold is what a smaller blend cures, and a looser tolerance does
+        // not.
+        if let Some(at) = stop.as_ref().and_then(|_| guide.folds(&band, &params)) {
+            return Err(BlendFitError::Folds { at, tolerance });
+        }
+        match (stop, unproved) {
             (None, _) => {}
             (Some(_), Some(limb)) => return Err(BlendFitError::Unproved { limb }),
             (Some(Stop::Stall), None) => {

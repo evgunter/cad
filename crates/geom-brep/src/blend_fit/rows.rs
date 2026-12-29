@@ -796,10 +796,7 @@ fn a_description_of_no_band_refuses_typed() {
     )
     .unwrap_err();
     assert!(
-        matches!(
-            e,
-            BlendFitError::Description(BlendDescriptionError::NoRoom { support: 1, .. })
-        ),
+        matches!(e, BlendFitError::FeetNotShown { support: 1, .. }),
         "{e:?}"
     );
 }
@@ -1235,7 +1232,7 @@ fn no_ordinary_crossing_is_refused() {
                 fitted += 1;
                 certifies(&d, &fit, 1e-6).unwrap();
             }
-            Err(BlendFitError::Unreadable { .. })
+            Err(BlendFitError::Unreadable { .. } | BlendFitError::Folds { .. })
                 if reach_to_the_bends_centre(&band, &guide) >= 1.0 => {}
             Err(e) => refused.push(format!("fit {case}: {e:?}")),
         }

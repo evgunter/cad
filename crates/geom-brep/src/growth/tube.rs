@@ -6,8 +6,9 @@ use geom_core::interval::certification::Certification;
 use geom_core::interval::middle_of;
 use geom_core::{Bounds, Interval, Vec3, bracket_mid};
 
-use super::support::{Jet, Support, all_certified};
+use super::support::{Jet, Support};
 use super::{V3, Work, greatest, least, lift, middle, spread, step_end, within};
+use crate::distance_form::all_certified;
 use crate::krawczyk;
 
 /// How far, in cells' half-widths, a chain's next centre stands past the

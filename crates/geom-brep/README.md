@@ -97,9 +97,14 @@ needs proof. What is certified is that it lies on each surface within ε,
 by its image there, at every parameter of the edge. Whether the two walls
 cross or touch along it is no part of that (DESIGN `[edges]`). C7 reads
 that about the edge, and does not compare the walls' own copies of it
-with each other. A row that reaches a cone's apex refuses. *Not yet*: a
-row whose walls are not decided to do one or the other refuses too
-(`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
+with each other. A row that reaches a cone's apex refuses, and a circle
+on a spindle torus has no row yet
+(`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), so it is still
+asked how its walls meet. *Not yet*: a row between two spline walls is
+still read over its whole length, and refuses where they are not decided
+to cross or to touch, since check 4 passes an edge beside a spline wall on
+its stations alone
+(`work/restfront/a-row-between-two-spline-walls-is-still-asked-how-they-meet.md`).
 
 A spline wall's row that is within ε of the partner, on whichever side of
 it, can be the edge. The edge's curve has to run along the row within ε.
@@ -1569,46 +1574,63 @@ which each face's offset was short of collapsing.
 - **Each solid is shelled as its own.** The faces of two solids are
   never read against each other.
 
-*Opened* (`shell_open`). **A shell is the walls of the faces that are
-kept.** An opened face is one that has none, so what an opening looks
-like follows from what a wall is:
+*Opened* (`shell_open`). **An opened shell is the walls of the faces that
+are kept, and its author says how a wall ends beside an opened face.** The
+geometry does not settle it. No one way of ending a wall gives a box a flat
+rim, changes steadily as an edge becomes smooth, and lets any two walls
+agree at a corner. So the way is part of what the author means
+(`[intent.stored]`). The document stores it with the opened faces, and no
+door of the kernel has a default for it (`[intrinsic.no-guess]`).
 
-- **The wall of a set of faces** is those faces thickened by `t` along
-  their inward normals. At an edge between two of them it is found again
-  where the moved surfaces meet, as in the closed shell. At an edge that
-  only one of them has, it ends on that face's normals there: square.
-- **`shell(B, t, open)` is the wall of the faces of `B` that are not
-  opened.** With none opened, that is the closed shell.
+**A wall lies between a kept face and the same face moved in by `t`.**
+Between two kept faces it is found as in the closed shell. Beside an opened
+face it ends on a strip, from the edge that the two share to that edge's
+place on the moved face. A *mode* says where that place is. Today there are
+three:
 
-An opened face is not read at all, so nothing asks whether two faces meet
-smoothly, or at what angle:
+- **Flat**: where the moved face meets the opened one, which has not moved.
+  Every rim lies in the opened face.
+- **Square**: straight in from the edge, along the kept face's own normals,
+  or where the moved face meets the opened one if that comes first. The rim
+  is flat where the walls stand upright or the mouth widens, and square to
+  its wall where the mouth narrows or runs smoothly into it. At 90° the two
+  are one surface, so nothing jumps.
+- **Mitred**: where the moved face meets the opened one moved in as well.
+  That is the closed shell less the opened faces' share of it, and between
+  flat faces each end lies halfway between the two. The walls of two
+  separate sets of faces of one body fit together with no gap and no
+  overlap.
 
-- The rim is always at right angles to its wall. It lies in the opened
-  face only where the two faces meet at 90°. Where a mouth narrows, its
-  inner edge lies below the opened face, and where a mouth widens, above
-  it, outside `B`. A flat rim is a second step, a cut by a plane.
-- Where two walls that lean differently meet at the rim, their ends stand
-  at different heights, and a small face along the joint between the two
-  closes the step.
-- An edge between two opened faces bounds no wall, and is gone from the
-  result.
+**A mode that has no such place at an edge refuses, and names one that
+has.** None borrows another's end. Flat has none where the two faces run
+smoothly together, or where the wall does not reach the opened face. Mitred
+has none where there is no closed hollow.
 
-**One routine makes a set of faces thick**, and shell is its caller. Any
-other operation that thickens faces calls the same one. The result is as
-closed as any body. What opens is the shape, and not the topology.
+The result never leaves `B`. An edge between two opened faces bounds no
+wall, and is gone from it. Two walls join as their faces do. At a convex
+edge each runs on into the other, and both are kept. At a re-entrant one
+each is carried on, its end included, until it meets the other. Where two
+square ends stand at different heights, the step between them is part of a
+wall's inner side, and so no new kind of face.
 
-*Not yet*: the square end. The cavity is made closed first, and an opened
-face stays where it is in it. The moved walls run up to it, so every rim
-lies in the opened face, and one that the moved walls do not reach
-refuses. An opening of several faces that
-share an edge refuses too. A square end along an edge that is neither
-straight nor a circle, and one that would run into another part of the
-body, will refuse at first
-(`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
+**One routine makes a set of faces thick**, with the mode as its argument,
+and shell is its caller. Any other operation that thickens faces calls the
+same one. The result is as closed as any body. What opens is the shape, and
+not the topology.
+
+*Not yet*: the choice, and every end but the flat one
+(`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
+`work/shell/a-shell-has-no-mitred-rim.md`). Every opening is flat. An
+opening of several faces that share an edge refuses. At first the square end
+will refuse along an edge that is neither straight nor a circle, beside a
+round whose radius is no more than `t`, and where two curved walls that lean
+differently meet at the rim.
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, a moved face two of whose edges meet away from a corner
-(`MovedEdgesMeet`),
+(`MovedEdgesMeet`), or with an edge that meets itself
+(`MovedEdgeMeetsItself`), or where whether they do is not decided
+(`MovedEdgesUnread`, `MovedEdgeItselfUnread`, `Escalated`),
 two parallel planar walls closer than `2t`, or a wall no
 further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
@@ -1626,11 +1648,13 @@ and a cavity that crosses itself (`CavityCrosses`).
   that offsets a solid's faces asks it of the body it made
   (`topo/src/edges_apart.rs`), and so does a draft. Two flat walls are
   then read against each other along the line their planes share, which
-  is exact only for a face whose boundary does not cross itself.
-  *Not yet*: an edge is not read against itself, so the offset serves a
-  spline edge that crosses itself, and a shell refuses one only where tier 3
-  finishes its body
-  (`work/shell/an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset.md`).
+  is exact only for a face whose boundary does not cross itself. So an
+  edge that the move wrote is read against itself too, as a spline edge
+  can cross itself and meet no other: on a face that a plane carries, by
+  the reading that tier 3 makes of it (`topo/src/loop_crossing.rs`).
+  *Not yet*: on any other face, a flat one on a spline surface among them,
+  such an edge is not read, and **the shell and the offset serve it
+  crossed** (`work/shell/an-edge-that-crosses-itself-is-served-off-a-plane.md`).
 
 *Crossing curved walls.* The edge between two analytic walls whose section
 has no closed form follows the marched section of the moved pair, off the
@@ -1776,7 +1800,8 @@ cannot be seen in the geometry.
 *prefer-intrinsic* rule). A curve where the surfaces definitely cross is
 an `Intersection` (else `TransverseNotIntrinsic`). One where they
 definitely touch, and the touch determines it, is a
-`TangentIntersection` (else `TangentNotIntrinsic`). This says nothing of
+`TangentIntersection` (else `TangentNotIntrinsic`), unless it states a row
+that both charts share, which is known in advance. This says nothing of
 an edge on one surface, nor of one in the band. Beside a spline face the
 angle is read (C7), but no selector is asked for, and the edge keeps the
 description that its builder gave it.

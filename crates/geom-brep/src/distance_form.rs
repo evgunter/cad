@@ -16,7 +16,7 @@
 //! | ring torus | `D − r`, `D = \|(\|q\| − R, h)\|` | `((\|q\| − R)e + h·a)/D` | `1/D` round the tube, `(\|q\| − R)/(D\|q\|)` round the axis |
 
 use geom::Surface;
-use geom_core::{Real, Vec3};
+use geom_core::{Interval, Real, Vec3};
 
 use crate::Nappe;
 
@@ -75,10 +75,60 @@ pub(crate) struct DistanceJet<T: Real> {
 
 /// A point read against an axis: its height along it, its distance from
 /// it, and the unit direction from it.
-pub(crate) struct Axial<T: Real> {
-    pub(crate) height: T,
-    pub(crate) distance: T,
-    pub(crate) radial: Vec3<T>,
+struct Axial<T: Real> {
+    height: T,
+    distance: T,
+    radial: Vec3<T>,
+}
+
+/// **Where a distance stops being smooth, from a place**: how far the
+/// place is from each set of points where the distance is not smooth, and
+/// how sharply it curves beside each. Each is `None` where the kind has
+/// none.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Room<T> {
+    /// From the axis, or from a sphere's centre, and the bend there times
+    /// that distance (the module's table).
+    pub(crate) axis: Option<(T, T)>,
+    /// From the centre line of a torus's tube. The bend there is one over
+    /// it.
+    pub(crate) tube: Option<T>,
+    /// Of the place's foot on a cone's nappe from the axis: a foot leaves
+    /// the nappe at the apex, before the place is at the axis where the
+    /// place is outside.
+    pub(crate) foot: Option<T>,
+}
+
+impl<T: Real> Room<T> {
+    /// A plane's: its distance is smooth everywhere.
+    pub(crate) const WHOLE: Self = Self {
+        axis: None,
+        tube: None,
+        foot: None,
+    };
+
+    /// How far a point can go from the place with the distance still
+    /// smooth there, and its foot on the support: `None` for any way.
+    pub(crate) fn size(&self) -> Option<T> {
+        let axis = self.axis.map(|(off, _)| off);
+        [axis, self.tube, self.foot]
+            .into_iter()
+            .flatten()
+            .reduce(T::min)
+    }
+
+    /// The most that the unit normal turns by the metre within `reach` of
+    /// the place: the largest second derivative of the distance there. The
+    /// distances fall no faster than the point moves. No bound where one
+    /// of them is not shown to stay above zero.
+    pub(crate) fn turning(&self, reach: T) -> T {
+        let tube = self.tube.map(|off| (off, T::one()));
+        [self.axis, tube]
+            .into_iter()
+            .flatten()
+            .map(|(off, bend)| bend / (off - reach).max(T::zero()))
+            .fold(T::zero(), T::max)
+    }
 }
 
 /// A number between −1 and 1, its enclosure cut to that.
@@ -91,8 +141,15 @@ fn within_unit<T: Real>(v: Vec3<T>) -> Vec3<T> {
     Vec3::new(within_one(v.x), within_one(v.y), within_one(v.z))
 }
 
+/// `x`'s height along the axis through `origin`, and its distance from it.
+fn beside<T: Real>(x: Vec3<T>, origin: Vec3<T>, axis: Vec3<T>) -> (T, T) {
+    let q = x - origin;
+    let height = q.dot(axis);
+    (height, (q - axis * height).norm())
+}
+
 /// `x` against the axis through `origin`.
-pub(crate) fn axial<T: Real>(x: Vec3<T>, origin: Vec3<T>, axis: Vec3<T>) -> Axial<T> {
+fn axial<T: Real>(x: Vec3<T>, origin: Vec3<T>, axis: Vec3<T>) -> Axial<T> {
     let q = x - origin;
     let height = q.dot(axis);
     let (radial, distance) = (q - axis * height).direction_and_length();
@@ -164,8 +221,8 @@ impl<T: Real> DistanceForm<T> {
                 sin,
                 cos,
             } => {
-                let at = axial(x, origin, axis);
-                (at.distance * cos - level) * (at.height * sin + rise)
+                let (height, distance) = beside(x, origin, axis);
+                (distance * cos - level) * (height * sin + rise)
             }
             Self::Plane { .. }
             | Self::Sphere { .. }
@@ -215,7 +272,7 @@ impl<T: Real> DistanceForm<T> {
                 origin,
                 axis,
                 radius,
-            } => axial(x, origin, axis).distance - radius,
+            } => beside(x, origin, axis).1 - radius,
             Self::Cone {
                 origin,
                 axis,
@@ -223,8 +280,8 @@ impl<T: Real> DistanceForm<T> {
                 sin,
                 cos,
             } => {
-                let at = axial(x, origin, axis);
-                at.distance * cos - at.height * sin - rise
+                let (height, distance) = beside(x, origin, axis);
+                distance * cos - height * sin - rise
             }
             Self::Torus {
                 center,
@@ -232,15 +289,79 @@ impl<T: Real> DistanceForm<T> {
                 major,
                 minor,
             } => {
-                let at = axial(x, center, axis);
-                ((at.distance - major).powi(2) + at.height.powi(2)).sqrt() - minor
+                let (height, distance) = beside(x, center, axis);
+                ((distance - major).powi(2) + height.powi(2)).sqrt() - minor
             }
+        }
+    }
+
+    /// **How far from the axis the foot of `x` on a cone's nappe stands**:
+    /// `|q| − f cos α`, `f` the distance of `x`. Not above zero, `x` is
+    /// past the apex, where the formula of [`Self::distance`] goes on and
+    /// no point of the nappe is square under it. `None` for any other kind,
+    /// which has no such place.
+    pub(crate) fn foot_off_axis(&self, x: Vec3<T>) -> Option<T> {
+        match *self {
+            Self::Cone {
+                origin,
+                axis,
+                rise,
+                sin,
+                cos,
+            } => {
+                let (height, distance) = beside(x, origin, axis);
+                Some((distance * sin + height * cos) * sin + rise * cos)
+            }
+            Self::Plane { .. }
+            | Self::Sphere { .. }
+            | Self::Cylinder { .. }
+            | Self::Torus { .. } => None,
+        }
+    }
+
+    /// The [`Room`] about `x`.
+    pub(crate) fn room(&self, x: Vec3<T>) -> Room<T> {
+        let one = T::one();
+        let (axis, tube) = match *self {
+            Self::Plane { .. } => (None, None),
+            Self::Sphere { center, .. } => (Some(((x - center).norm(), one)), None),
+            Self::Cylinder { origin, axis, .. } => (Some((beside(x, origin, axis).1, one)), None),
+            Self::Cone {
+                origin, axis, cos, ..
+            } => (Some((beside(x, origin, axis).1, cos)), None),
+            Self::Torus {
+                center,
+                axis,
+                minor,
+                ..
+            } => (
+                Some((beside(x, center, axis).1, one)),
+                Some(self.distance(x) + minor),
+            ),
+        };
+        Room {
+            axis,
+            tube,
+            foot: self.foot_off_axis(x),
         }
     }
 
     /// The gradient of [`Self::distance`] and its second derivative at
     /// `x`: poison where the distance is not smooth.
     pub(crate) fn jet(&self, x: Vec3<T>) -> DistanceJet<T> {
+        self.jet_by(x, |radial| radial)
+    }
+
+    /// [`Self::jet`], with the unit direction from the axis as `radial`
+    /// gives it back.
+    fn jet_by(&self, x: Vec3<T>, radial: impl Fn(Vec3<T>) -> Vec3<T>) -> DistanceJet<T> {
+        let axial = |x, origin, axis| {
+            let at = axial(x, origin, axis);
+            Axial {
+                radial: radial(at.radial),
+                ..at
+            }
+        };
         let flat = (T::zero(), Vec3::zero());
         let one = T::one();
         let (m, bends) = match *self {
@@ -284,6 +405,35 @@ impl<T: Real> DistanceForm<T> {
     }
 }
 
+impl DistanceForm<Interval> {
+    /// **Every slope that the distance has over the box `x`**: its gradient
+    /// where it is smooth, and on the axis of a cone or a torus the hull of
+    /// the gradients beside it. The distance is Lipschitz there, so its
+    /// change from `x` to `y` is `y − x` against a member of this hull
+    /// (Lebourg), axis or no.
+    pub(crate) fn slopes(&self, x: Vec3<Interval>) -> Vec3<Interval> {
+        match self {
+            Self::Cone { .. } | Self::Torus { .. } => {
+                let any = Interval::from_bounds(-1.0, 1.0);
+                let beside = |radial| {
+                    if all_certified(radial) {
+                        radial
+                    } else {
+                        Vec3::new(any, any, any)
+                    }
+                };
+                self.jet_by(x, beside).m
+            }
+            Self::Plane { .. } | Self::Sphere { .. } | Self::Cylinder { .. } => self.jet(x).m,
+        }
+    }
+}
+
+/// Whether each coordinate certifies.
+pub(crate) fn all_certified(v: Vec3<Interval>) -> bool {
+    v.x.is_certified() && v.y.is_certified() && v.z.is_certified()
+}
+
 impl<T: Real> DistanceJet<T> {
     /// The jet of the distance times `s`.
     pub(crate) fn times(self, s: T) -> Self {
@@ -321,10 +471,30 @@ impl<T: Real> DistanceJet<T> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use geom::{Cone, ConeSlope, Frame, Radius, RingTorus, Surface};
-    use geom_core::{Point3, Tol, Vec3};
+    use geom_core::interval::certification::Certification;
+    use geom_core::interval::certified_hi;
+    use geom_core::{Interval, Point3, Tol, Vec3};
 
-    use super::DistanceForm;
+    use super::{DistanceForm, Room};
     use crate::Nappe;
+
+    /// **Past an axis the turn has no bound.** *Breaks if* one over a
+    /// length less than nothing is read as a turn, which is below any.
+    #[test]
+    fn no_turn_is_bounded_past_the_axis() {
+        let room = Room {
+            axis: Some((Interval::point(2.0), Interval::point(1.0))),
+            ..Room::WHOLE
+        };
+        let turning = |reach| certified_hi(room.turning(Interval::point(reach)));
+        assert!((turning(1.0) - 1.0).abs() < 1e-12);
+        assert!(turning(2.0).is_nan() && turning(3.0).is_nan());
+        let room = Room {
+            axis: Some((2.0, 1.0)),
+            ..Room::WHOLE
+        };
+        assert!(room.turning(3.0).is_infinite());
+    }
 
     /// **The gradient and the bends are the distance's own derivatives**,
     /// by differences, at places on each side of each kind. *Breaks if* a

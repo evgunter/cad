@@ -6,13 +6,13 @@
 
 use geom::Surface;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
+use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound};
 use geom_core::spline::compose::patch::PatchSpans;
 use geom_core::{Point3, Vec3};
 
 use super::BlendDescriptionError;
 use crate::Nappe;
-use crate::distance_form::{DistanceForm, axial};
+use crate::distance_form::{DistanceForm, Room};
 use crate::offset_fit::dot_spans;
 
 /// A support, read.
@@ -77,50 +77,24 @@ impl Support {
         self.form.jet(place(x)).turned(v)
     }
 
-    /// `x`'s distance from the support's axis, or from a sphere's centre,
-    /// and from a torus's tube's centre line. Infinite where there is none.
-    fn off(&self, x: Point3<f64>) -> (f64, f64) {
-        let x = place(x);
-        match self.form {
-            DistanceForm::Plane { .. } => (f64::INFINITY, f64::INFINITY),
-            DistanceForm::Sphere { center, .. } => ((x - center).norm(), f64::INFINITY),
-            DistanceForm::Cylinder { origin, axis, .. }
-            | DistanceForm::Cone { origin, axis, .. } => {
-                (axial(x, origin, axis).distance, f64::INFINITY)
-            }
-            DistanceForm::Torus {
-                center,
-                axis,
-                minor,
-                ..
-            } => (
-                axial(x, center, axis).distance,
-                self.form.distance(x) + minor,
-            ),
-        }
-    }
-
-    /// [`Level::size`] at the point `x` of the sheet at `level`: infinite
-    /// where the distance is smooth everywhere.
-    pub(super) fn size(&self, x: Point3<f64>, level: f64) -> f64 {
-        let (axis, tube) = self.off(x);
-        let past = match self.form {
-            DistanceForm::Cone { cos, .. } => (level * cos).max(0.0),
-            _ => 0.0,
-        };
-        (axis - past).min(tube)
+    /// [`Level::size`] at the point `x`: infinite where the distance is
+    /// smooth everywhere.
+    pub(super) fn size(&self, x: Point3<f64>) -> f64 {
+        self.form.room(place(x)).size().unwrap_or(f64::INFINITY)
     }
 
     /// How sharply the distance curves within `reach` of `x`, in radians
     /// per metre: [`Level::turning`] at a point.
     pub(super) fn curving(&self, x: Point3<f64>, reach: f64) -> f64 {
-        let (axis, tube) = self.off(x);
-        let most = match self.form {
-            DistanceForm::Cone { cos, .. } => cos,
-            _ => 1.0,
-        };
-        let within = |k: f64, off: f64| k / (off - reach).max(0.0);
-        within(most, axis).max(within(1.0, tube))
+        self.form.room(place(x)).turning(reach)
+    }
+
+    /// Whether a ball about `x` has its contact on the support: on a cone,
+    /// short of the apex.
+    pub(super) fn holds_the_contact(&self, x: Point3<f64>) -> bool {
+        self.form
+            .foot_off_axis(place(x))
+            .is_none_or(|off| off > 0.0)
     }
 
     /// Whether the support has a sheet at `level`, a signed distance from
@@ -146,19 +120,9 @@ impl Support {
         }
     }
 
-    /// The refusal of a blend of `length` at the point `x` of its spine,
-    /// with the least radius that the support bends at there.
-    pub(super) fn has_no_room(&self, x: Point3<f64>, length: f64) -> BlendDescriptionError {
-        BlendDescriptionError::NoRoom {
-            support: self.index,
-            radius: 1.0 / self.curving(x, 0.0),
-            length,
-        }
-    }
-
     /// [`Self::one_foot_each_side`] of the point `x` of the support.
     pub(super) fn has_one_foot_each_side(&self, x: Point3<f64>, d: f64) -> bool {
-        self.one_foot_each_side(Interval::point(self.off(x).0), d)
+        self.one_foot_each_side(Interval::point(self.off_axis()(x)), d)
     }
 
     /// **Whether a circle of radius `d` about a point `s` of the support,
@@ -344,9 +308,15 @@ impl Support {
         }
     }
 
-    /// The distance of a point from the axis, in `f64`.
+    /// The distance of a point from the axis, in `f64`: infinite where
+    /// there is none.
     fn off_axis(&self) -> impl Fn(Point3<f64>) -> f64 {
-        |x| self.off(x).0
+        |x| {
+            self.form
+                .room(place(x))
+                .axis
+                .map_or(f64::INFINITY, |(off, _)| off)
+        }
     }
 }
 
@@ -429,7 +399,7 @@ enum Sheet {
         off: OffAxis,
         cos: Interval,
         /// How much farther from the axis a point of the sheet stands than
-        /// its foot on the nappe.
+        /// its foot on the nappe ([`DistanceForm::foot_off_axis`]).
         past: Interval,
     },
     /// The points `size` from a circle of radius `major`.
@@ -538,60 +508,49 @@ impl Level {
         }
     }
 
-    /// An upper bound on how fast the unit normal turns, in radians per
-    /// metre, within `reach` of the cell's curve: the largest second
-    /// derivative of the distance there ([`crate::distance_form`]). The
-    /// distances from an axis, a centre and a centre line fall no faster
-    /// than the point moves.
-    pub(super) fn turning(&self, su: usize, reach: Interval) -> Interval {
-        let within = |k: Interval, off: Interval| {
-            let near = certified_lo(off - reach);
-            if near > 0.0 {
-                k / Interval::point(near)
-            } else {
-                Interval::refused()
-            }
-        };
+    /// The [`Room`] over cell `su`, each distance at least the lower
+    /// end of its enclosure.
+    fn room(&self, su: usize) -> Room<Interval> {
         let one = Interval::one();
-        let miss = || Interval::point(self.miss(su));
+        let core = |size: &Interval| *size - Interval::point(self.miss(su));
         match &self.sheet {
-            Sheet::Flat => Interval::zero(),
-            Sheet::Round { size } => within(one, *size - miss()),
-            Sheet::Cone { off, cos, .. } => within(*cos, off.length(su)),
-            Sheet::Ring { off, size, .. } => {
-                let tube = within(one, *size - miss());
-                let axis = within(one, off.length(su));
-                Interval::point(max_bound(certified_hi(tube), certified_hi(axis)))
-            }
-        }
-    }
-
-    /// How far a point can go from the cell's curve with the distance still
-    /// smooth there, and its foot on the support if it is a point of the
-    /// sheet: `None` for any way on a plane. A foot leaves a cone's nappe
-    /// at the apex, before the point is at the axis where the sheet is
-    /// outside.
-    pub(super) fn size(&self, su: usize) -> Option<Interval> {
-        let miss = || Interval::point(self.miss(su));
-        match &self.sheet {
-            Sheet::Flat => None,
-            Sheet::Round { size } => Some(*size - miss()),
-            Sheet::Cone { off, past, .. } => {
+            Sheet::Flat => Room::WHOLE,
+            Sheet::Round { size } => Room {
+                axis: Some((core(size), one)),
+                ..Room::WHOLE
+            },
+            Sheet::Cone { off, cos, past } => {
                 let off = off.length(su);
-                Some(Interval::point(min_bound(
-                    certified_lo(off),
-                    certified_lo(off - *past),
-                )))
+                Room {
+                    axis: Some((off, *cos)),
+                    foot: Some(off - *past),
+                    ..Room::WHOLE
+                }
             }
-            Sheet::Ring { off, size, .. } => Some(Interval::point(min_bound(
-                certified_lo(*size - miss()),
-                certified_lo(off.length(su)),
-            ))),
+            Sheet::Ring { off, size, .. } => Room {
+                axis: Some((off.length(su), one)),
+                tube: Some(core(size)),
+                ..Room::WHOLE
+            },
         }
     }
 
-    /// At most the curve's distance from the support's axis over the cell,
-    /// where the reading has one.
+    /// An upper bound on how fast the unit normal turns, in radians per
+    /// metre, within `reach` of the cell's curve.
+    pub(super) fn turning(&self, su: usize, reach: Interval) -> Interval {
+        self.room(su).turning(reach)
+    }
+
+    /// At least how far a point can go from the cell's curve with the
+    /// distance still smooth there, and its foot on the support if it is a
+    /// point of the sheet: `None` for any way on a plane.
+    pub(super) fn size(&self, su: usize) -> Option<Interval> {
+        self.room(su).size()
+    }
+
+    /// The curve's distance from the axis over the cell, enclosed, on a
+    /// cone and a torus, where [`Support::one_foot_each_side`] reads it.
+    /// Zero on any other kind, where it does not.
     pub(super) fn off_axis(&self, su: usize) -> Interval {
         match &self.sheet {
             Sheet::Flat | Sheet::Round { .. } => Interval::zero(),
