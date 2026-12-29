@@ -837,8 +837,18 @@ fn a_plane_faces_corner_of_a_circle_is_read_from_it_as_a_walls_is() {
     };
     let below = Point3::new(iv0(1.0), iv0(-1.0), iv0(0.0));
     // The circle about `(1, −1)` through the vertex, at its top, over `span`.
-    let circle = |ends: [u64; 2], span: (f64, f64), plus: bool| {
-        circle_rim(11, ends, (below, z, x, 1.0), span, Use { plus, ..bare })
+    let circle = |ends: [u64; 2], span: (f64, f64), plus: bool| Rim {
+        key: edge(11),
+        arc: Some(RunEdge::new(
+            Curve3::circle(below, z, geom_core::Size::fixture(iv0(1.0)), x),
+            (iv0(span.0), iv0(span.1)),
+        )),
+        ends: ends.map(vertex),
+        uses: vec![Use {
+            plus,
+            ..bare.clone()
+        }],
+        ..Rim::bare()
     };
     let half_pi = core::f64::consts::FRAC_PI_2;
     let left = circle([1, 3], (half_pi, core::f64::consts::PI), false);
@@ -857,7 +867,10 @@ fn a_plane_faces_corner_of_a_circle_is_read_from_it_as_a_walls_is() {
         key: edge(11),
         arc: Some(RunEdge::new(carrier, (iv0(0.0), iv0(1.0)))),
         ends: [vertex(3), vertex(1)],
-        uses: vec![Use { plus: true, ..bare }],
+        uses: vec![Use {
+            plus: true,
+            ..bare.clone()
+        }],
         ..Rim::bare()
     };
     // Over the second edge, where it is there: its height at `x` against the
@@ -882,7 +895,10 @@ fn a_plane_faces_corner_of_a_circle_is_read_from_it_as_a_walls_is() {
             x,
         )
     };
-    let read = |b: &Boundary, (u, v): ((f64, f64), (f64, f64))| {
+    // `None` where the corner is not read from the arc; else whether every
+    // face point of the cell off the boundary is in the region.
+    let read = |b: &Boundary, cell: ((f64, f64), (f64, f64)), over: &dyn Fn(f64, f64) -> bool| {
+        let ((u0, u1), (v0, v1)) = cell;
         let local = Local {
             edges: vec![0, 1],
             vertices: vec![vertex(1)],
@@ -893,47 +909,46 @@ fn a_plane_faces_corner_of_a_circle_is_read_from_it_as_a_walls_is() {
             surface: &surface,
             whole: false,
             boundary: b,
-            u,
-            v,
+            u: (u0, u1),
+            v: (v0, v1),
             local: &local,
-            ball: chart_ball(&surface, u, v),
+            ball: chart_ball(&surface, (u0, u1), (v0, v1)),
         };
         let tie = &b.facts.as_ref().expect("a tie").ties[&vertex(1)][0];
-        tied_rim(&piece, vertex(1), tie, band()).map(|r| r.0)
+        let got = tied_rim(&piece, vertex(1), tie, band())?;
+        let mut held = true;
+        for i in 0..=8 {
+            for j in 0..=8 {
+                let pu = u0 + (u1 - u0) * f64::from(i) / 8.0;
+                let pv = v0 + (v1 - v0) * f64::from(j) / 8.0;
+                let face = pu.hypot(pv) <= 1.0 - 2.0 * eps && over(pu, pv);
+                if face && (pu - 1.0).hypot(pv) > 2.0 * eps {
+                    held &= holds(&got.0, (pu, pv), f64::asin);
+                }
+            }
+        }
+        Some(held)
     };
     for s in SIZES {
         for cell in [((1.0 - s, 1.0 + s), (-s, s)), ((1.0 - s, 1.0), (0.0, s))] {
+            let circle_over = |x: f64, y: f64| over_circle(x, y);
             for (what, b, over) in [
                 (
                     "a circle",
                     tied(left.clone()),
-                    &over_circle as &dyn Fn(f64, f64) -> bool,
+                    &circle_over as &dyn Fn(f64, f64) -> bool,
                 ),
                 ("a spline", tied(spline.clone()), &over_spline),
             ] {
-                let got = read(&b, cell);
-                let Some(got) = got else {
-                    panic!("{what}, {s}, {cell:?}: read from the arc");
-                };
-                let ((u0, u1), (v0, v1)) = cell;
-                for i in 0..=8 {
-                    for j in 0..=8 {
-                        let pu = u0 + (u1 - u0) * f64::from(i) / 8.0;
-                        let pv = v0 + (v1 - v0) * f64::from(j) / 8.0;
-                        let face = pu.hypot(pv) <= 1.0 - 2.0 * eps && over(pu, pv);
-                        if face && (pu - 1.0).hypot(pv) > 2.0 * eps {
-                            assert!(
-                                holds(&got, (pu, pv), f64::asin),
-                                "{what}, {s}, {cell:?}: ({pu}, {pv})"
-                            );
-                        }
-                    }
-                }
+                let got = read(&b, cell, over);
+                assert_eq!(
+                    got,
+                    Some(true),
+                    "{what}, {s}, {cell:?}: read, holding the face"
+                );
             }
-            assert!(
-                read(&tied(right.clone()), cell).is_none(),
-                "{s}, {cell:?}: off"
-            );
+            let off = read(&tied(right.clone()), cell, &over_circle);
+            assert_eq!(off, None, "{s}, {cell:?}: off");
         }
     }
 }
