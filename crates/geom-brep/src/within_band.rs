@@ -18,6 +18,8 @@
 //!    carrier point whose distance from the surface is decided past the
 //!    band's escalation `Kε` disproves "every point is within the band".
 //!    It answers *off* alone.
+//!    An elliptic cylinder has its own two stages
+//!    ([`crate::elliptic_wall`]), and no third.
 //! 3. **The enclosure**: limb 2's rounds
 //!    ([`crate::pcurve_cache::limb2_offset_sup`]) decided as the edge
 //!    certificate decides them ([`crate::edge_nurbs::limb2`]).
@@ -34,17 +36,17 @@
 
 use geom::{Curve3, Surface};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Miss, decide_miss, decide_reported};
+use geom_core::k_stats::{Apart, decide_apart, decide_reported};
 use geom_core::{
     Band, Bounds, CertifiedEnclosure, Decide, Ends, Indeterminate, Interval, Margin, MarginDiag,
     Point3, Real, Sign, SpanLocate, Vec3,
 };
 
-use crate::AnalyticRung3Refusal;
 use crate::curve_face::pose;
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
 use crate::wall_touch::WallTouch;
+use crate::{AnalyticRung3Refusal, OffBy};
 
 geom_core::decisions! {
     /// Whether an edge's span lies on a surface within the band.
@@ -76,6 +78,9 @@ geom_core::decisions! {
         ConeOnSurface,
         /// A measured point stands off the surface.
         Miss,
+        /// A line's or a conic's whole range of distances from an
+        /// elliptic cylinder.
+        EllipticRange,
         /// A line's end lies on the plane, by its height over it.
         LineEnd,
     }
@@ -95,6 +100,11 @@ pub enum BandReading {
         /// The margin of the stage that decided it: the worst of a closed
         /// form's Zeros, or the enclosure's decided bound.
         margin: MarginDiag,
+        /// The carrier's distance from the surface over the whole span, as
+        /// the deciding stage read it: the enclosure's certified bound, and a
+        /// pass where a closed form, a line's two ends or an elliptic wall's
+        /// reading answered.
+        off: OffBy,
     },
     /// A point of the carrier over the span lies past the band's
     /// escalation, decided on its distance from the surface.
@@ -190,7 +200,10 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     // Stage (a) takes no `locus`: the locus picks a cone's nappe, and the
     // closed forms bound a carrier's distance from the double cone.
     if let Some(margin) = closed_form_lies(&Span::new(carrier, params), surface, band) {
-        return Ok(BandReading::Within { margin });
+        return Ok(BandReading::Within {
+            margin,
+            off: OffBy::Pass,
+        });
     }
     // Stage (b) reads the span's middle, ends and quarters.
     let (t0, t1) = params;
@@ -202,20 +215,34 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
         T::from_f64(0.75),
     ]
     .map(|k| t0 + (t1 - t0) * k);
+    if let Some((frame, section)) = crate::elliptic_wall::elliptic_section(surface) {
+        use crate::elliptic_wall::{WallReading, wall_reading};
+        let points = shares.map(|t| carrier.eval(t));
+        match wall_reading(carrier, params, points, (&frame, section), band) {
+            Ok(Some(WallReading::Within(margin))) => {
+                return Ok(BandReading::Within {
+                    margin,
+                    off: OffBy::Pass,
+                });
+            }
+            Ok(Some(WallReading::Off(margin))) => return Ok(BandReading::Off { margin }),
+            Err(cause) => return Err(BandRefusal::Gap(cause)),
+            Ok(None) => {}
+        }
+    }
     let miss =
         MissMeter::of(surface).and_then(|m| m.first_miss(shares.map(|t| carrier.eval(t)), band));
     if let Some(margin) = miss {
         return Ok(BandReading::Off { margin });
     }
-    let enclosure = crate::edge_nurbs::limb2(
-        carrier,
-        params,
-        surface,
-        crate::pcurve_cache::limb2_offset_sup(carrier, params, surface, locus, band),
-        band,
-    );
+    let offset = crate::pcurve_cache::limb2_offset_sup(carrier, params, surface, locus, band);
+    let upper = offset.as_ref().ok().map(|read| read.upper());
+    let enclosure = crate::edge_nurbs::limb2(carrier, params, surface, offset, band);
     match enclosure {
-        Ok(margin) => Ok(BandReading::Within { margin }),
+        Ok(margin) => Ok(BandReading::Within {
+            margin,
+            off: upper.map_or(OffBy::Pass, OffBy::at_most),
+        }),
         Err(AnalyticRung3Refusal::Limb { margin, .. }) => Ok(BandReading::Off { margin }),
         Err(AnalyticRung3Refusal::Escalated {
             operand: Some(_),
@@ -228,7 +255,9 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// **The reader's answer in the edge certificate's vocabulary**
 /// against `operand`: *within* passes, *off* is limb 2's measured miss,
-/// the gap its escalation on the measured value.
+/// the gap its escalation on the measured value. A pass hands on
+/// the distance as the stage that decided it read it
+/// ([`BandReading::Within`]).
 ///
 /// # Errors
 ///
@@ -236,9 +265,9 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
 pub(crate) fn as_limb(
     operand: geom::SurfaceKind,
     read: Result<BandReading, BandRefusal>,
-) -> Result<(), AnalyticRung3Refusal> {
+) -> Result<OffBy, AnalyticRung3Refusal> {
     match read {
-        Ok(BandReading::Within { .. }) => Ok(()),
+        Ok(BandReading::Within { off, .. }) => Ok(off),
         Ok(BandReading::Off { margin }) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
         Err(BandRefusal::Gap(cause)) => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
@@ -309,9 +338,7 @@ fn closed_form_lies<T: Decide>(
         // circular edges there at the kernel limit that this constant
         // reads Lies (`topo`'s `boxes` rows, `sweep`'s
         // `SessionBoxRead::Reach`, red without this arm).
-        geom::Surface::Sphere { .. }
-        | geom::Surface::Cylinder { .. }
-        | geom::Surface::Cone { .. } => {
+        geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
             let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {
                 pose::QuadricHarmonics::First(first) => (first, None),
                 pose::QuadricHarmonics::Lane { h, cone } => {
@@ -466,9 +493,10 @@ fn rests_on(ends: [Result<End, Indeterminate>; 2]) -> RestsOn {
         edge.below || edge.above
     };
     match ends {
-        [Ok(End::Within(a)), Ok(End::Within(b))] => {
-            RestsOn::Answer(BandReading::Within { margin: a.worst(b) })
-        }
+        [Ok(End::Within(a)), Ok(End::Within(b))] => RestsOn::Answer(BandReading::Within {
+            margin: a.worst(b),
+            off: OffBy::Pass,
+        }),
         [Ok(End::Off(a)), Ok(End::Off(b))] => RestsOn::Answer(BandReading::Off {
             margin: a.larger(b),
         }),
@@ -520,9 +548,21 @@ pub(crate) fn line_height<T: SpanLocate>([start, along, normal]: [Vec3<T>; 3], t
 /// one decided past the band ([`MissMeter::decide`]) is a miss of the
 /// carrier, and one in the band proves nothing. The reader's stage 2 and
 /// the search's limb 1 read and decide it here alike.
+///
+/// An elliptic cylinder's floor is its own form's
+/// ([`crate::elliptic_wall::Wall::point_floor`]), read off the wall as it is
+/// stored: it has no composite chart.
 pub(crate) struct MissMeter<T> {
-    chart: crate::curve_face::composite::Chart<Interval>,
+    form: MissForm,
     scalar: core::marker::PhantomData<fn(T)>,
+}
+
+/// What a [`MissMeter`] reads.
+enum MissForm {
+    /// The surface's canonical form in its chart frame.
+    Canonical(crate::curve_face::composite::Chart<Interval>),
+    /// An elliptic cylinder's wall.
+    Elliptic(crate::elliptic_wall::Wall<Interval>),
 }
 
 // bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
@@ -534,13 +574,23 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
         if !crate::edge_nurbs::is_analytic(surface) {
             return None;
         }
-        let twin = crate::pcurve_cache::limb2_twin(surface);
-        let chart = crate::curve_face::composite::chart(&twin, Interval::from_certified, |x| {
-            x.is_certified()
-        })
-        .ok()?;
+        let form = if let Surface::EllipticCylinder { frame, section } = surface {
+            MissForm::Elliptic(crate::elliptic_wall::Wall::of(
+                frame,
+                [section.semi_u(), section.semi_v()],
+                Interval::from_certified,
+            ))
+        } else {
+            let twin = crate::pcurve_cache::limb2_twin(surface);
+            MissForm::Canonical(
+                crate::curve_face::composite::chart(&twin, Interval::from_certified, |x| {
+                    x.is_certified()
+                })
+                .ok()?,
+            )
+        };
         Some(Self {
-            chart,
+            form,
             scalar: core::marker::PhantomData,
         })
     }
@@ -548,12 +598,18 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
     /// The floor on `p`'s distance from the surface, in metres, or
     /// `None` where the form's rows do not read there.
     pub(crate) fn floor(&self, p: geom_core::Point3<T>) -> Option<f64> {
-        let chart = &self.chart;
-        let at = geom_core::Point3::new(
+        let p = geom_core::Point3::new(
             Interval::from_certified(p.x),
             Interval::from_certified(p.y),
             Interval::from_certified(p.z),
-        ) - chart.origin;
+        );
+        let chart = match &self.form {
+            MissForm::Canonical(chart) => chart,
+            MissForm::Elliptic(wall) => {
+                return wall.point_floor(p).ends().map(|e| e.lo().max(0.0));
+            }
+        };
+        let at = p - chart.origin;
         let q = geom_core::Vec3::new(
             at.dot(chart.axes[0]),
             at.dot(chart.axes[1]),
@@ -581,10 +637,10 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
         predicate: N,
         floor: f64,
         band: Band,
-    ) -> Result<Miss, N::Escalation> {
-        decide_miss(
+    ) -> Result<Apart, N::Escalation> {
+        decide_apart(
             predicate,
-            Margin::of(Interval::from_bounds(floor, floor)),
+            geom_core::DistanceFloor::of(Interval::from_bounds(floor, floor)),
             band,
         )
     }
@@ -598,8 +654,8 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
     ) -> Option<MarginDiag> {
         points.into_iter().find_map(|p| {
             match Self::decide(WithinBandRead::Miss, self.floor(p)?, band) {
-                Ok(Miss::Shown(margin)) => Some(margin),
-                Ok(Miss::NotShown) | Err(_) => None,
+                Ok(Apart::Shown(margin)) => Some(margin),
+                Ok(Apart::NotShown(_)) | Err(_) => None,
             }
         })
     }
@@ -667,16 +723,45 @@ pub trait ValueLanes:
 
     /// **A spline chart's certified arm at `p` over `reach`, on this
     /// scalar's value channel** ([`crate::NurbsLane::chart_arm`]): an
-    /// `f64` bound (`geom-core` README, DL5.2's bound row).
+    /// `f64` bound (`geom-core` README, DL5.2's bound row). Where the chart
+    /// is a screw's wall, `screw` is its net's reading, and the arm is the
+    /// whole wall's (`crate::offset_meters`' `screw_arm`).
     ///
     /// # Errors
     ///
     /// [`crate::ChartArmRefusal`], the lane's own.
     fn chart_arm(
         chart: &geom::NurbsSurface<Self::Value>,
+        screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
         p: geom_core::Point3<Self::Value>,
         reach: Self::Value,
     ) -> Result<f64, crate::ChartArmRefusal>;
+
+    /// **Whether a blend grows from an edge to the size asked for**, on
+    /// this scalar's value channel ([`crate::growth::grow`]). Its answer is
+    /// in certification arithmetic at every scalar.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::growth::GrowthRefusal`].
+    fn grow(
+        supports: [&Surface<Self::Value>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self::Value>,
+        extent: f64,
+        ask: (crate::growth::Grown, Self::Value),
+        band: Band,
+    ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal>;
+
+    /// Whether a growth's region is of `edge` between `supports`
+    /// ([`crate::growth::Region::went_over`]), read as [`Self::grow`] read
+    /// what it was asked.
+    fn went_over(
+        region: &crate::growth::Region,
+        supports: [&Surface<Self::Value>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self::Value>,
+    ) -> bool;
 
     /// **The one point a spline wall stands on a plane at, on this
     /// scalar's value channel** ([`crate::wall_touch::wall_touch`]), the
@@ -693,6 +778,20 @@ pub trait ValueLanes:
     /// value channel** ([`crate::NurbsLane::chart_arm`]), so an edge's
     /// class is read there as a build at that scalar reads it.
     fn arm_reader() -> crate::ArmReader<Self::Value>;
+}
+
+/// [`ValueLanes::chart_arm`]'s reading: a screw's wall by its net,
+/// and any other chart by `read`.
+// sole-bounds: payload — the reach's two ends, a run of offsets that the arm is bounded over whole
+fn arm_of<T: geom_core::Bounds>(
+    screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
+    reach: T,
+    read: impl FnOnce() -> Result<f64, crate::ChartArmRefusal>,
+) -> Result<f64, crate::ChartArmRefusal> {
+    match screw {
+        Some(net) => crate::offset_meters::screw_arm(net, reach.ends()),
+        None => read(),
+    }
 }
 
 /// **A scalar whose value channel reads through the lanes too**: what code
@@ -770,7 +869,8 @@ pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
 ///   over it outside;
 /// - **torus**: the same in the distance from the core circle, at the tube
 ///   radius. (A meridian's deviation is a distance.)
-/// - **spindle**: no closed form reads it, so the enclosure alone.
+/// - **spheroid, spindle**: no closed form reads it, so the enclosure
+///   alone.
 ///
 /// The answer does not say which stage gave it, so the wider is returned:
 /// the metres a residual within `zero` allows
@@ -783,6 +883,10 @@ pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
 #[must_use]
 pub fn distance_within(surface: &Surface<Interval>, zero: f64) -> Option<f64> {
     use crate::pcurve_cache::projected::{Locus, Meters};
+    // Its stage decides distances.
+    if surface.kind() == geom::SurfaceKind::EllipticCylinder {
+        return Some(zero);
+    }
     Meters::of(surface, Locus::Carrier, |x| x)?
         .of_residual(Interval::from_bounds(zero, zero))
         .certified_bracket()
@@ -835,10 +939,13 @@ macro_rules! the_reader {
 
             fn chart_arm(
                 chart: &geom::NurbsSurface<Self>,
+                screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
                 p: geom_core::Point3<Self>,
                 reach: Self,
             ) -> Result<f64, crate::ChartArmRefusal> {
-                crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
+                arm_of(screw, reach, || {
+                    crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
+                })
             }
 
             fn arm_reader() -> crate::ArmReader<Self::Value> {
@@ -852,6 +959,26 @@ macro_rules! the_reader {
                 band: Band,
             ) -> Option<WallTouch> {
                 wall_touch_on_brackets((wall, same_sense), origin, outward, band)
+            }
+
+            fn grow(
+                supports: [&Surface<Self>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<Self>,
+                extent: f64,
+                ask: (crate::growth::Grown, Self),
+                band: Band,
+            ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
+                crate::growth::grow(supports, sides, edge, extent, ask, band)
+            }
+
+            fn went_over(
+                region: &crate::growth::Region,
+                supports: [&Surface<Self>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<Self>,
+            ) -> bool {
+                region.went_over(supports, sides, edge)
             }
         }
     )*};
@@ -883,10 +1010,13 @@ where
 
     fn chart_arm(
         chart: &geom::NurbsSurface<Self>,
+        screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
         p: geom_core::Point3<Self>,
         reach: Self,
     ) -> Result<f64, crate::ChartArmRefusal> {
-        crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
+        arm_of(screw, reach, || {
+            crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
+        })
     }
 
     fn arm_reader() -> crate::ArmReader<Self::Value> {
@@ -900,6 +1030,26 @@ where
         band: Band,
     ) -> Option<WallTouch> {
         wall_touch_on_brackets((wall, same_sense), origin, outward, band)
+    }
+
+    fn grow(
+        supports: [&Surface<Self>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self>,
+        extent: f64,
+        ask: (crate::growth::Grown, Self),
+        band: Band,
+    ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
+        crate::growth::grow(supports, sides, edge, extent, ask, band)
+    }
+
+    fn went_over(
+        region: &crate::growth::Region,
+        supports: [&Surface<Self>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self>,
+    ) -> bool {
+        region.went_over(supports, sides, edge)
     }
 }
 
@@ -924,10 +1074,11 @@ macro_rules! the_base {
 
             fn chart_arm(
                 chart: &geom::NurbsSurface<$base>,
+                screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
                 p: geom_core::Point3<$base>,
                 reach: $base,
             ) -> Result<f64, crate::ChartArmRefusal> {
-                <$base as ValueLanes>::chart_arm(chart, p, reach)
+                <$base as ValueLanes>::chart_arm(chart, screw, p, reach)
             }
 
             fn arm_reader() -> crate::ArmReader<Self::Value> {
@@ -941,6 +1092,26 @@ macro_rules! the_base {
                 band: Band,
             ) -> Option<WallTouch> {
                 <$base as ValueLanes>::wall_touch((wall, same_sense), origin, outward, band)
+            }
+
+            fn grow(
+                supports: [&Surface<$base>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<$base>,
+                extent: f64,
+                ask: (crate::growth::Grown, $base),
+                band: Band,
+            ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
+                <$base as ValueLanes>::grow(supports, sides, edge, extent, ask, band)
+            }
+
+            fn went_over(
+                region: &crate::growth::Region,
+                supports: [&Surface<$base>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<$base>,
+            ) -> bool {
+                <$base as ValueLanes>::went_over(region, supports, sides, edge)
             }
         }
     )*};

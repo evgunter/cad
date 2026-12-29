@@ -28,8 +28,11 @@
 //! - [`operands`] — the plain named bodies a boolean row puts
 //!   something else against: the shared boxes and the conic corpus's
 //!   rounded plate (body authoring, same routing);
-//! - [`beside`] — what a blend says of the solids beside the one it
-//!   blends: a check of what a door hands back, beside [`census`];
+//! - [`beside`] — what a blend or a draft says of the solids beside the
+//!   one it changes: a check of what a door hands back, beside [`census`];
+//! - [`draft_scene`] — the block, the cuts and the picks of a face that
+//!   the draft rows build and select with (body authoring plus the one
+//!   reader that goes with it);
 //! - [`approx`] — the `Surface::Approx` surgery vocabulary (body
 //!   authoring, so it routes to this module rather than to a suite);
 //! - [`cavity`] — the vented-cavity fixture vocabulary (body
@@ -111,6 +114,9 @@
 //! - [`crossing`] — which recorded predicates are the Boolean's
 //!   crossing pipeline: what a suite checks of a `k_stats` bracket, so
 //!   beside [`census`];
+//! - [`rolling`] — a fitted band against the ball it stands for, and the
+//!   rod cut off out of square: a check of a body that evaluates, so
+//!   beside [`orient`];
 //! - `revolve_common` — the revolve suites' own, and the place `eps`
 //!   presently lives despite belonging to no verb.
 //!
@@ -183,6 +189,7 @@ pub mod arc_seats;
 /// pcurve surgery itself. Body authoring, so it routes here.
 pub mod approx;
 pub mod beside;
+pub mod draft_scene;
 
 /// The vented-cavity fixture vocabulary the concave blend suites
 /// carve — brick, rod, prism, the vented cavity itself and the
@@ -369,6 +376,11 @@ pub mod frame_cost;
 /// their unions, so beside [`frame_cost`].
 pub mod departure_floor;
 
+/// A fitted band against the ball it stands for, and the rod cut off out
+/// of square whose rim no closed form takes: a check of a body, so beside
+/// [`orient`].
+pub mod rolling;
+
 use geom::NurbsCurve3;
 use geom_core::{Affine3, Band, Mat3, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::{Profile, SketchPlane, Start, start};
@@ -482,11 +494,17 @@ pub fn chain(s: f64) -> Section {
 /// cross-crate constant deduplication is LIB-U6's territory, which
 /// this module's routing rule says is deliberately not built here.
 pub fn arc_section(s: f64) -> Section {
+    // tan(π/8): a quarter-circle bulge-out.
+    bulged_section(s, 0.4142135623730951)
+}
+
+/// [`arc_section`] with its one arc of bulge `b`: lofted between two bulges
+/// its wall's weights move along `v`, and its measure takes rounds.
+pub fn bulged_section(s: f64, b: f64) -> Section {
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
     vec![bulge_loop(vec![
         v(-s, -s, 0.0),
-        // tan(π/8): a quarter-circle bulge-out.
-        v(s, -s, 0.4142135623730951),
+        v(s, -s, b),
         v(s, s, 0.0),
         v(-s, s, 0.0),
     ])]
@@ -907,7 +925,17 @@ pub fn channels(r: &geom_core::k_stats::Recorded) -> String {
 /// inside-out twin — the body an orientation check exists to catch.
 pub fn strip_section(s: f64, delta: f64, reversed: bool) -> Section {
     // tan(π/8): a quarter-circle bulge-out, as `arc_section` uses.
-    let b = 0.414_213_562_373_095_1;
+    bowed_strip_section(s, delta, reversed, 0.414_213_562_373_095_1)
+}
+
+/// [`strip_section`] with its long sides of bulge `b`. One long side is the
+/// other moved by `delta` at any bulge, so the section's area is
+/// `2·s·delta` whatever `b` is. A loft between two of them keeps that at every
+/// height, since the two long walls have the same weights and their points
+/// stay that move apart: its volume is `2·s·delta` by its height. Between two
+/// bulges a wall's weights move along `v`, so its measure takes rounds, where
+/// a wall of one bulge is read once.
+pub fn bowed_strip_section(s: f64, delta: f64, reversed: bool, b: f64) -> Section {
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
     if reversed {
         return vec![bulge_loop(vec![
@@ -923,6 +951,54 @@ pub fn strip_section(s: f64, delta: f64, reversed: bool) -> Section {
         v(s, delta, -b),
         v(-s, delta, 0.0),
     ])]
+}
+
+/// The bulge that [`moving_arc_sections`] and [`moving_strip_sections`]
+/// change to: other than the quarter circle's beside it.
+const OTHER_BULGE: f64 = 0.3;
+
+/// Three [`arc_section`]s to loft, the middle one's arc flatter, so that its
+/// wall's weights move along `v` and its measure takes rounds. A wall of
+/// weights along `u` alone is read once, to its rounding, and shows nothing of
+/// a walk.
+pub fn moving_arc_sections(s: f64) -> [Section; 3] {
+    [
+        arc_section(s),
+        bulged_section(s, OTHER_BULGE),
+        arc_section(s),
+    ]
+}
+
+/// **Six stations over a unit height, for a loft of degree 5** along its
+/// path. A wall whose weights move both ways is read by the high-order
+/// quadrature rule up to degree 4, and its first reading settles most
+/// questions. One of degree 5 is read on the grid, whose rounds a walk's rows
+/// are about.
+pub const PATH: [f64; 6] = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0];
+
+/// The degree of a loft over [`PATH`].
+pub const PATH_DEGREE: usize = 5;
+
+/// The sections over [`PATH`] of a [`strip_section`]'s loft whose walls the
+/// grid reads, its bows flatter with the height: its volume is `2·s·delta` by
+/// its height ([`bowed_strip_section`]).
+pub fn grid_strip_sections(s: f64, delta: f64, reversed: bool) -> [Section; 6] {
+    let quarter = 0.414_213_562_373_095_1;
+    PATH.map(|h| {
+        let bulge = quarter + h * (OTHER_BULGE - quarter);
+        bowed_strip_section(s, delta, reversed, bulge)
+    })
+}
+
+/// The two ends of a [`strip_section`]'s loft whose walls' weights move both
+/// ways, the far end's bows flatter: its volume is `2·s·delta` by its height
+/// ([`bowed_strip_section`]). Its walls are read by the high-order rule, to
+/// about a millionth of their flux at round 0 and by later rounds past that.
+pub fn moving_strip_sections(s: f64, delta: f64, reversed: bool) -> [Section; 2] {
+    [
+        strip_section(s, delta, reversed),
+        bowed_strip_section(s, delta, reversed, OTHER_BULGE),
+    ]
 }
 
 /// Loft placements: the given heights, each scaled by `s`, as pure

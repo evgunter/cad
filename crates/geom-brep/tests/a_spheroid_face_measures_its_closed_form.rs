@@ -3,7 +3,8 @@
 //! pole, a zone, a wedge of each, a lune), prolate and oblate to 10:1, at
 //! equal radii and a rounding from them, at home and 600 m away on a
 //! tilted axis, in either sense, at `f64`, `Interval`, `Dual64` and `Sym`;
-//! and a face that is no iso rectangle refuses by its kind.
+//! a face of other parallels and meridians, windows among them, is the sum
+//! of its rectangles; and a face with an edge aslant refuses by its kind.
 //!
 //! The flux is held to the integral `∫(p·n)dA` of the chart in closed form,
 //! which reads no loop. The areas are 50-digit quadratures of the chart's
@@ -16,14 +17,18 @@ use crate::shared::topo::edge;
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom::{Curve3, Ellipse, Frame, SpheroidRadii, Surface, SurfaceKind};
 use geom_brep::FaceSense;
+use geom_brep::props::quad::RoundWindow;
 use geom_brep::props::{
     FaceContribution, LoopEdge, PropsError, boundary_material_sign, boundary_material_sign_holding,
-    curved_face_holding, curved_face_loops, require_iso_rectangle, require_one_chart_branch,
-    seam_loops, sphere_region_cover, sphere_region_material_sign, state_vertex_points,
+    curved_face_holding, curved_face_loops, reads_by_quadrature, require_iso_rectangle,
+    require_one_chart_branch, seam_loops, sphere_region_cover, sphere_region_material_sign,
+    spheroid_face_rounds, state_vertex_points,
 };
+use geom_core::scalar_map::Reads as _;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{
-    Band, Decide, Dual64, Interval, ParamSymbol, Real, Size, Sym, SymBudget, Tol, Vec3,
+    Band, Decide, Dual64, DualInterval, Interval, ParamSymbol, Real, Size, Sym, SymBudget, Tol,
+    Vec3,
 };
 
 fn band() -> Band {
@@ -455,6 +460,12 @@ fn an_interval_reading_holds_the_closed_form() {
             worst[i] = worst[i].max((got.hi() - got.lo()) / ulp[i]);
         }
     });
+    // The widest is the thin strip of the spheroid ten times as wide as high,
+    // far and tilted: the stretch takes the rounding of its edges' planes
+    // over `c/a`, here tenfold and more on a flatter one. It is that wide
+    // with each edge about its own plane's normal, which the sphere refuses
+    // for some that lean in the band, and nearly twice as wide about the
+    // axis that both methods read.
     assert!(worst.iter().all(|&width| width <= 4e3), "{worst:?}");
 }
 
@@ -561,7 +572,8 @@ fn a_whole_spheroid_is_its_volume_thrice() {
 }
 
 /// **A face at equal radii reads as its sphere's does**: to a rounding at
-/// `f64`, and within a few times its width at `Interval`, at every band.
+/// `f64`, and within a few times its width at `Interval`, at every band: a
+/// sphere's states no distance of its edges from it, and a spheroid's does.
 #[test]
 fn a_round_spheroid_reads_as_its_sphere() {
     fn both<T: Decide>(s: &Spheroid<T>, loops: &[Vec<LoopEdge<T>>]) -> [FaceContribution<T>; 2] {
@@ -617,54 +629,860 @@ fn is_unbuilt(got: &Result<FaceContribution<f64>, PropsError>) -> bool {
     )
 }
 
-/// **A face that is no iso rectangle refuses by its kind**: a notched band,
-/// a step, and what a wedge of a cap leaves of its spheroid, which its
-/// rim alone does not tell from the wedge; and a whole cap cut by a plane
-/// that is square to no axis.
+/// An iso rectangle: its latitudes and its azimuths.
+type Rectangle = ((Lat, Lat), (f64, f64));
+
+/// The faces of parallels and meridians that are no iso rectangle, each with
+/// its loops, the point it holds off them, and the rectangles it is: those
+/// added, and those taken away.
+type Pieced<T> = (
+    &'static str,
+    Vec<Vec<LoopEdge<T>>>,
+    Vec<geom_core::Point3<T>>,
+    Vec<Rectangle>,
+    Vec<Rectangle>,
+);
+
+fn pieced<T: Decide>(s: &Spheroid<T>) -> Vec<Pieced<T>> {
+    let (lo, mid, hi) = (At(-0.3), At(0.2), At(0.7));
+    let whole = (0.0, TAU);
+    let pole = |up: f64| s.centre() + lift::<T>(s.at.k) * (s.radii.1 * T::from_f64(up));
+    let hole = |(lo, hi): (Lat, Lat), (u0, u1): (f64, f64)| {
+        s.polygon(&[(u0, lo), (u0, hi), (u1, hi), (u1, lo)])
+    };
+    vec![
+        (
+            "a notched band",
+            vec![s.polygon(&[
+                (0.0, lo),
+                (1.5, lo),
+                (1.5, hi),
+                (1.0, hi),
+                (1.0, mid),
+                (0.5, mid),
+                (0.5, hi),
+                (0.0, hi),
+            ])],
+            vec![],
+            vec![((lo, hi), (0.0, 1.5))],
+            vec![((mid, hi), (0.5, 1.0))],
+        ),
+        (
+            "a step",
+            vec![s.polygon(&[
+                (0.0, lo),
+                (1.5, lo),
+                (1.5, hi),
+                (0.7, hi),
+                (0.7, mid),
+                (0.0, mid),
+            ])],
+            vec![],
+            vec![((lo, mid), (0.0, 1.5)), ((mid, hi), (0.7, 1.5))],
+            vec![],
+        ),
+        (
+            "a zone with two windows",
+            vec![
+                s.rim(lo, true),
+                s.rim(hi, false),
+                hole((At(-0.1), mid), (0.4, 1.0)),
+                hole((At(0.3), At(0.5)), (2.0, 5.0)),
+            ],
+            vec![],
+            vec![((lo, hi), whole)],
+            vec![
+                ((At(-0.1), mid), (0.4, 1.0)),
+                ((At(0.3), At(0.5)), (2.0, 5.0)),
+            ],
+        ),
+        (
+            "what a wedge of the north cap leaves",
+            vec![hole((mid, North), (0.0, 1.0))],
+            vec![pole(-1.0)],
+            vec![((South, North), whole)],
+            vec![((mid, North), (0.0, 1.0))],
+        ),
+        (
+            "what a wedge of the south cap leaves",
+            vec![hole((South, mid), (0.0, 1.0))],
+            vec![pole(1.0)],
+            vec![((South, North), whole)],
+            vec![((South, mid), (0.0, 1.0))],
+        ),
+    ]
+}
+
+/// The area per radian of the unit-radius spheroid from the equator to the
+/// sine `s`: `∫₀ˢ √(κ² + (1 − κ²)t²) dt`.
+fn risen(polar: f64, s: f64) -> f64 {
+    let bend = (1.0 - polar) * (1.0 + polar);
+    let e = bend.abs().sqrt();
+    let turn = if bend > 0.0 {
+        (e * s / polar).asinh() / e
+    } else if bend < 0.0 {
+        (e * s / polar).asin() / e
+    } else {
+        s / polar
+    };
+    0.5 * (s * (polar * polar + bend * s * s).sqrt() + polar * polar * turn)
+}
+
+/// The loop of a face of a parallel at `v`, about the band between `lo` and
+/// `hi`: a notch's floor or a step's, or a window's; the edges that end on
+/// it, and the azimuth that it sweeps, its sign how the area goes with `v`.
+type Floored = (&'static str, Vec<(f64, Lat)>, f64);
+
+/// **The derivative of a face in the latitude of one of its parallels**, at
+/// a dual: the parallel sweeps `turn`, so the area's is `turn·cos v·w(sin v)`
+/// and the flux's `turn·κ·cos v`. It is on the equator, beside it on either
+/// side to a rounding, and far off it, to 100:1 both ways, where the edges
+/// about it move with it. A round face is read on a `Sphere` as well. The
+/// faces are of the three sizes that the sphere has a form of its own for:
+/// over a steradian, short of a radius across, and a thin one that is
+/// neither.
+fn a_parallel_carries_its_derivative<T: Decide>(
+    moving: impl Fn(f64) -> T,
+    read: impl Fn(T) -> (f64, f64),
+) {
+    for polar in [0.01, 1.0, 1.6551, 100.0] {
+        let s = Spheroid::<T> {
+            at: places()[0],
+            radii: (T::one(), T::from_f64(polar)),
+            numbers: (1.0, polar),
+        };
+        let ball = Surface::Sphere {
+            frame: Frame::new(s.centre(), lift(s.at.k), lift(s.at.x)),
+            radius: geom::Radius::fixture(T::one(), Tol::witness()),
+        };
+        for (lo, hi, wide) in [(-0.5, 0.7, 1.0), (-0.279, 0.665, 0.4), (-0.1, 0.12, 2.0)] {
+            for v in [-0.06, -1e-16, 0.0, 1e-300, 1e-9] {
+                let floor = At(v);
+                let corner = |(u, at): (f64, Lat)| (u * wide, at);
+                let faces: [Floored; 3] = [
+                    (
+                        "a notch",
+                        vec![
+                            (0.0, At(lo)),
+                            (1.5, At(lo)),
+                            (1.5, At(hi)),
+                            (1.0, At(hi)),
+                            (1.0, floor),
+                            (0.5, floor),
+                            (0.5, At(hi)),
+                            (0.0, At(hi)),
+                        ],
+                        0.5,
+                    ),
+                    (
+                        "a step",
+                        vec![
+                            (0.0, At(lo)),
+                            (1.5, At(lo)),
+                            (1.5, At(hi)),
+                            (0.7, At(hi)),
+                            (0.7, floor),
+                            (0.0, floor),
+                        ],
+                        0.7,
+                    ),
+                    (
+                        "a rectangle",
+                        vec![(0.0, floor), (1.3, floor), (1.3, At(hi)), (0.0, At(hi))],
+                        -1.3,
+                    ),
+                ];
+                for (name, corners, turn) in faces {
+                    let corners: Vec<_> = corners.into_iter().map(corner).collect();
+                    let turn = turn * wide;
+                    let mut lp = s.polygon(&corners);
+                    let v_moving = moving(v);
+                    let by = v_moving - T::from_f64(v);
+                    let n = corners.len();
+                    for (i, e) in lp.iter_mut().enumerate() {
+                        let [from, to] = [corners[i].1, corners[(i + 1) % n].1];
+                        if from == floor && to == floor {
+                            e.carrier = Curve3::circle(
+                                s.centre() + lift::<T>(s.at.k) * (s.radii.1 * v_moving.sin()),
+                                lift(s.at.k),
+                                Size::fixture(v_moving.cos()),
+                                lift(s.at.x),
+                            );
+                        } else if from == floor || to == floor {
+                            // The parallel is each side's lower end.
+                            e.t0 = e.t0 + by;
+                        }
+                    }
+                    let lp = stated(lp);
+                    let surfaces = [(s.surface(), "spheroid"), (ball.clone(), "sphere")];
+                    let kinds = if polar == 1.0 { 2 } else { 1 };
+                    for (surface, kind) in surfaces.into_iter().take(kinds) {
+                        let name = format!("{polar} {lo} {v:e} {name} by {wide} on a {kind}");
+                        let got = curved_face_loops(&surface, &[&lp], FaceSense::ALONG, band())
+                            .unwrap_or_else(|e| panic!("{name}: {e}"));
+                        let (sin, cos) = v.sin_cos();
+                        let w = (polar * polar * cos * cos + sin * sin).sqrt();
+                        // What stands over the parallel, and the rest.
+                        let over = |rise: &dyn Fn(f64) -> f64| {
+                            let above = turn * (rise(v) - rise(hi));
+                            above
+                                + if turn > 0.0 {
+                                    1.5 * wide * (rise(hi) - rise(lo))
+                                } else {
+                                    0.0
+                                }
+                        };
+                        let area = over(&|v| risen(polar, v.sin()));
+                        let flux = over(&|v| polar * v.sin());
+                        for (what, got, want) in [
+                            ("area", read(got.area), (area, turn * cos * w)),
+                            ("flux", read(got.flux), (flux, turn * polar * cos)),
+                        ] {
+                            let size = polar.max(1.0);
+                            assert!(
+                                (got.0 - want.0).abs() <= 1e-13 * size
+                                    && (got.1 - want.1).abs() <= 1e-12 * size,
+                                "{name}: the {what} is {got:?} against {want:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// [`a_parallel_carries_its_derivative`] at both duals.
 ///
-/// Mutants: a level not asked to stay above the lower extreme, or not below
-/// the upper, each of which measures one wedge's complement.
+/// Mutants, each a sign times an even form, whose rate at the equator is the
+/// other hemisphere's: the edge sum's odd term; the segment between a
+/// parallel and its chords, in the sphere's own curvature; the sphere's area
+/// over a parallel's plane, by its solid angle.
 #[test]
-fn a_face_that_is_no_iso_rectangle_refuses_by_its_kind() {
-    for radii in [(1.0, 1.0), (1.0, 3.0), (3.0, 1.0)] {
-        let s = f64_at(radii, places()[1]);
-        let (lo, mid, hi) = (At(-0.3), At(0.2), At(0.7));
-        let notched = s.polygon(&[
-            (0.0, lo),
-            (1.5, lo),
-            (1.5, hi),
-            (1.0, hi),
-            (1.0, mid),
-            (0.5, mid),
-            (0.5, hi),
-            (0.0, hi),
-        ]);
-        let step = s.polygon(&[
+fn a_dual_carries_the_derivative_of_a_parallel_through_the_equator() {
+    a_parallel_carries_its_derivative(Dual64::variable, |x| (x.value, x.deriv));
+    a_parallel_carries_its_derivative(
+        |v| DualInterval::variable(Interval::from_f64(v)),
+        |x| {
+            let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
+            (mid(x.value), mid(x.deriv))
+        },
+    );
+}
+
+/// **A loop open by less than the band is read as the straight join closes
+/// it**, by both methods: an edge of a rectangle, and of a step, stops short
+/// of its vertex along itself, by half the band, so what it leaves out is
+/// the join's and the face is the closed one's. To 100:1.
+///
+/// Mutants: the joins left out of the area's sum; read with the other sign;
+/// what a join moves a rectangle by left out.
+#[test]
+fn a_gap_in_a_loop_is_closed_by_its_join() {
+    let gap = 5e-10;
+    for polar in [0.01, 0.1, 1.0, 1.5, 10.0, 100.0] {
+        for at in places() {
+            let radii = (1.0, polar);
+            let s = interval_at(radii, at);
+            let (lo, mid, hi) = (At(-0.3), At(0.2), At(0.7));
+            let risen = |v: Lat| risen(polar, v.sin_cos().0);
+            let rectangle = [(0.0, mid), (1.0, mid), (1.0, hi), (0.0, hi)];
+            let step = [
+                (0.0, lo),
+                (1.5, lo),
+                (1.5, hi),
+                (0.7, hi),
+                (0.7, mid),
+                (0.0, mid),
+            ];
+            for (name, corners, area) in [
+                ("rectangle", &rectangle[..], risen(hi) - risen(mid)),
+                (
+                    "step",
+                    &step[..],
+                    1.5 * (risen(hi) - risen(lo)) - 0.7 * (risen(hi) - risen(mid)),
+                ),
+            ] {
+                for short in 0..corners.len() {
+                    let mut lp = s.polygon(corners);
+                    // Where it is quickest, an edge runs `max(1, κ)` metres
+                    // a radian.
+                    let by = Interval::from_f64(gap / polar.max(1.0));
+                    if lp[short].forward {
+                        lp[short].t1 = lp[short].t1 - by;
+                    } else {
+                        lp[short].t0 = lp[short].t0 + by;
+                    }
+                    let closed = curved_face_loops(&s.surface(), &[&lp], FaceSense::ALONG, band())
+                        .unwrap_or_else(|e| panic!("{polar} {name} {short}: {e}"))
+                        .area;
+                    let quadrature = spheroid_face_rounds::<f64>(
+                        &s.surface(),
+                        &[&lp],
+                        &[],
+                        FaceSense::ALONG,
+                        geom_core::Point3::origin(),
+                        band(),
+                        RoundWindow::at(0),
+                        &mut |_, _| Ok(true),
+                    )
+                    .unwrap_or_else(|e| panic!("{polar} {name} {short}: {e}"))
+                    .bounds
+                    .area;
+                    let room = 4.0 * rounding(radii, at)[0];
+                    for (how, got) in [("closed", closed), ("quadrature", quadrature)] {
+                        assert!(
+                            got.lo() - room <= area && area <= got.hi() + room,
+                            "{polar} {name} {short}, {how}: {got:?} misses {area} by {:e}",
+                            (got.lo() - area).max(area - got.hi())
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A rectangle's side in two arcs a gap apart is held by its enclosure**:
+/// one rim in two parallels that are decided one latitude, the longer of
+/// them most of a turn, on a spheroid whose element there is far from its
+/// mean. The rectangle reads the second arc's strip at its mean.
+///
+/// Mutant: what a join moves a rectangle by, taken for an arc of one radian.
+#[test]
+fn a_side_in_two_arcs_a_gap_apart_is_held() {
+    for polar in [0.01, 0.1, 10.0, 100.0] {
+        for by in [3e-10, -3e-10] {
+            let s = interval_at((1.0, polar), places()[0]);
+            // The rim's height over the equator, in metres and in radians.
+            let up = by / polar;
+            let (first, all, hi) = (0.1, 6.0, 1.2);
+            let corners = [
+                (0.0, At(0.0)),
+                (first, At(0.0)),
+                (all, At(0.0)),
+                (all, At(hi)),
+                (0.0, At(hi)),
+            ];
+            let mut lp = s.polygon(&corners);
+            let f = Interval::from_f64;
+            lp[1].carrier = Curve3::circle(
+                s.centre() + lift::<Interval>(s.at.k) * (s.radii.1 * f(up).sin()),
+                lift(s.at.k),
+                Size::fixture(f(up).cos()),
+                lift(s.at.x),
+            );
+            lp[2].t0 = lp[2].t0 + f(up);
+            // Its other end's vertex is on it, so the gap is the only one.
+            let lp = stated(lp);
+            let got = curved_face_loops(&s.surface(), &[&lp], FaceSense::ALONG, band())
+                .unwrap_or_else(|e| panic!("{polar} {by:e}: {e}"))
+                .area;
+            let risen = |v: f64| risen(polar, v.sin());
+            let area = all * risen(hi) - (all - first) * risen(up);
+            let room = 4.0 * rounding((1.0, polar), places()[0])[0];
+            assert!(
+                got.lo() - room <= area && area <= got.hi() + room,
+                "{polar} {by:e}: {got:?} misses {area} by {:e}",
+                (got.lo() - area).max(area - got.hi())
+            );
+        }
+    }
+}
+
+/// `e`'s carrier turned by `angle` about the line through `about` along
+/// `axis`.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a circle's frame, turned to build another"
+)]
+fn turned(
+    e: &LoopEdge<f64>,
+    about: geom_core::Point3<f64>,
+    axis: Vec3<f64>,
+    angle: f64,
+) -> Curve3<f64> {
+    let turn = geom_core::Affine3::rotation_about_axis(about, axis, angle);
+    let turn = geom_core::test_support::rigid(&turn, Tol::witness());
+    match &e.carrier {
+        Curve3::Circle(c) => Curve3::Circle(geom::Circle::new(
+            c.frame().moved(&turn),
+            Size::fixture(c.radius()),
+        )),
+        Curve3::Ellipse(c) => Curve3::Ellipse(c.mapped(|at| at.moved(&turn))),
+        _ => unreachable!("an iso edge is a conic"),
+    }
+}
+
+/// **One edge of a face turned by less than the band is held for its feet**:
+/// a rectangle's and a step's, each edge in turn turned about two level
+/// lines or an upright one through its middle, or moved along the axis, by
+/// `3e-10` at its carrier's farthest. The vertices stay, so the area is the face's and
+/// the strip's from its place to there, by `∫ n·(δ × dx)` along the edge.
+/// Along an arc a turn does not cancel as it does round a whole rim. Both
+/// methods' enclosures hold it.
+///
+/// Mutants: how far the iso circle stands from the edge that is decided to
+/// be it left out; what a join moves a rectangle by left out.
+#[test]
+fn an_arc_turned_within_the_band_is_held_for_its_feet() {
+    let by = 3e-10;
+    let (mut by_both, mut all) = (0, 0);
+    for polar in [0.01, 0.8, 1.5, 100.0] {
+        let at = places()[0];
+        let s = f64_at((1.0, polar), at);
+        let (lo, mid, hi) = (At(-0.3), At(0.2), At(1.2));
+        let risen = |v: Lat| risen(polar, v.sin_cos().0);
+        let rectangle = [(0.0, mid), (1.0, mid), (1.0, hi), (0.0, hi)];
+        let step = [
             (0.0, lo),
             (1.5, lo),
             (1.5, hi),
             (0.7, hi),
             (0.7, mid),
             (0.0, mid),
-        ]);
-        for (name, loops) in [
-            ("notched", vec![notched]),
-            ("step", vec![step]),
-            ("oblique", vec![oblique_rim(&s)]),
+        ];
+        for (name, corners, area) in [
+            ("rectangle", &rectangle[..], risen(hi) - risen(mid)),
+            (
+                "step",
+                &step[..],
+                1.5 * (risen(hi) - risen(lo)) - 0.7 * (risen(hi) - risen(mid)),
+            ),
         ] {
-            let got = s.measure(&loops, FaceSense::ALONG);
-            assert!(is_unbuilt(&got), "{radii:?} {name}: {got:?}");
+            let own = s.polygon(corners);
+            for (i, (how, axis)) in (0..own.len()).flat_map(|i| {
+                [("x", at.x), ("y", at.y), ("k", at.k), ("along k", at.k)].map(|how| (i, how))
+            }) {
+                let e = &own[i];
+                let (from, to) = (e.carrier.eval(e.t0), e.carrier.eval(e.t1));
+                let middle = from + (to - from) * 0.5;
+                // By which no place of the carrier moves further.
+                let angle = by / (2.0 * polar.max(1.0));
+                for sign in [1.0, -1.0] {
+                    let carrier = if how == "along k" {
+                        e.carrier.translated(at.k * (sign * by)).unwrap()
+                    } else {
+                        turned(e, middle, axis, sign * angle)
+                    };
+                    let mut lp = own.clone();
+                    lp[i].carrier = carrier;
+                    // Simpson's rule along the edge, in its traversal's way.
+                    let n = 4096_u32;
+                    let step = (e.t1 - e.t0) / f64::from(n);
+                    let strip: f64 = (0..=n)
+                        .map(|k| {
+                            let t = e.t0 + f64::from(k) * step;
+                            let x = e.carrier.eval(t);
+                            let near = 1e-4;
+                            let dx = (e.carrier.eval(t + near) - e.carrier.eval(t - near))
+                                / (2.0 * near);
+                            let out = x - s.centre();
+                            let normal = out + at.k * (out.dot(at.k) * (1.0 / polar.powi(2) - 1.0));
+                            let weight = match k {
+                                0 => 1.0,
+                                k if k == n => 1.0,
+                                k if k % 2 == 1 => 4.0,
+                                _ => 2.0,
+                            };
+                            let moved = lp[i].carrier.eval(t) - x;
+                            weight * normal.dot(moved.cross(dx)) / normal.norm()
+                        })
+                        .sum::<f64>()
+                        * step
+                        / 3.0;
+                    let want = area + if e.forward { strip } else { -strip };
+                    let boxed: Vec<LoopEdge<Interval>> =
+                        lp.iter().map(LoopEdge::read_brackets).collect();
+                    let surface = s.surface().read_brackets();
+                    // One in the band is the quadrature's alone.
+                    let closed = (!reads_by_quadrature(&surface, boxed.iter(), band()))
+                        .then(|| curved_face_loops(&surface, &[&boxed], FaceSense::ALONG, band()));
+                    by_both += usize::from(closed.is_some());
+                    let quadrature = spheroid_face_rounds::<f64>(
+                        &surface,
+                        &[&boxed],
+                        &[],
+                        FaceSense::ALONG,
+                        geom_core::Point3::origin(),
+                        band(),
+                        RoundWindow::at(0),
+                        &mut |_, _| Ok(true),
+                    );
+                    all += 1;
+                    let name = format!("{polar} {name} {i} {how} {sign}");
+                    // The band's square at its steepest, and rounding: the
+                    // finite rate's is a ten millionth of the strip.
+                    let steep = polar.max(1.0 / polar);
+                    let room = 100.0 * (by * steep).powi(2)
+                        + 4.0 * rounding((1.0, polar), at)[0]
+                        + 1e-6 * strip.abs();
+                    let closed = closed.map(|got| ("closed", got.map(|m| m.area)));
+                    let quadrature = ("quadrature", quadrature.map(|run| run.bounds.area));
+                    for (method, got) in closed.into_iter().chain([quadrature]) {
+                        let got = got.unwrap_or_else(|e| panic!("{name}, {method}: {e}"));
+                        assert!(
+                            got.lo() - room <= want && want <= got.hi() + room,
+                            "{name}, {method}: {got:?} misses {want} by {:e} of a strip {strip:e}",
+                            (got.lo() - want).max(want - got.hi())
+                        );
+                    }
+                }
+            }
         }
-        // A complement holds the other pole, a tip its loop drops, so its
-        // side is that pole's and its bit is the true one.
-        for (band_of, other) in [((mid, North), -1.0), ((South, mid), 1.0)] {
-            let (left, tip) = complement(&s, band_of, other);
-            let got = curved_face_holding(&s.surface(), &[&left], &[tip], FaceSense::ALONG, band());
+    }
+    assert!(2 * by_both > all, "{by_both} of {all}");
+}
+
+/// **A face whose rims are in the band of one latitude is measured**: two
+/// sides of a notch end `3e-9` apart, so whether it is a rectangle is not
+/// decided, and the sum over its edges reads it.
+///
+/// Mutant: the undecided latitudes refused.
+#[test]
+fn a_face_not_decided_a_rectangle_is_read_by_its_edges() {
+    for polar in [0.1, 1.5, 10.0] {
+        let s = f64_at((1.0, polar), places()[0]);
+        let (lo, mid, hi) = (At(-0.5), At(0.1), At(0.7));
+        let near = At(0.7 - 3e-9 / polar.max(1.0));
+        let lp = s.polygon(&[
+            (0.5, near),
+            (0.0, near),
+            (0.0, lo),
+            (1.5, lo),
+            (1.5, hi),
+            (1.0, hi),
+            (1.0, mid),
+            (0.5, mid),
+        ]);
+        let got = s
+            .measure(&[lp], FaceSense::ALONG)
+            .unwrap_or_else(|e| panic!("{polar}: {e}"));
+        let risen = |v: Lat| risen(polar, v.sin_cos().0);
+        let want = 0.5 * risen(near) + 0.5 * risen(hi) + 0.5 * risen(mid) - 1.5 * risen(lo);
+        assert!(
+            (got.area - want).abs() <= 1e-13 * polar.max(1.0),
+            "{polar}: {} against {want}",
+            got.area
+        );
+    }
+}
+
+/// **A thin step near a flat spheroid's pole has a width**: its element is
+/// nearly its sphere's there, and a hundredth of that at the equator, where
+/// the step would be no wider than the band.
+///
+/// Mutant: the mean sine of a face that is no rectangle read as nothing.
+#[test]
+fn a_thin_step_near_a_flat_pole_has_a_width() {
+    let polar = 0.01;
+    let s = f64_at((1.0, polar), places()[0]);
+    let thin = 2e-8;
+    let (lo, mid, hi) = (At(1.2), At(1.2 + thin), At(1.2 + 2.0 * thin));
+    let lp = s.polygon(&[
+        (0.0, lo),
+        (1.0, lo),
+        (1.0, hi),
+        (0.5, hi),
+        (0.5, mid),
+        (0.0, mid),
+    ]);
+    let got = s.measure(&[lp], FaceSense::ALONG).unwrap().area;
+    let (sin, cos) = 1.2_f64.sin_cos();
+    let want = 1.5 * thin * cos * (polar * cos).hypot(sin);
+    assert!((got / want - 1.0).abs() <= 1e-6, "{got:e} against {want:e}");
+}
+
+/// **A narrow band keeps its digits**: at `f64` a rectangle's area is read by
+/// the mean over its own latitudes, to a relative rounding of its own, where
+/// the sum over its rims is of terms as large as the whole surface's.
+///
+/// Mutant: a rectangle read by the sum.
+#[test]
+fn a_narrow_bands_area_keeps_its_digits() {
+    for polar in [0.01, 0.1] {
+        let s = f64_at((1.0, polar), places()[0]);
+        for v in [-1e-5, 0.0, 1e-4] {
+            let high = 1e-5;
+            let got = s
+                .measure(&s.face((At(v), At(v + high)), Some(2.0)), FaceSense::ALONG)
+                .unwrap()
+                .area;
+            // Simpson's rule over the sine, to the height's fourth power.
+            let w = |v: f64| (polar * v.cos()).hypot(v.sin());
+            let mid = v + 0.5 * high;
+            let mean = (w(v) + 4.0 * w(mid) + w(v + high)) / 6.0;
+            let want = 2.0 * mean * mid.cos() * 2.0 * (0.5 * high).sin();
             assert!(
-                is_unbuilt(&got),
-                "{radii:?} {band_of:?} complement: {got:?}"
+                (got / want - 1.0).abs() <= 1e-10,
+                "{polar} {v}: {got:e} against {want:e}"
             );
         }
+    }
+}
+
+/// The area and the flux about the origin of a rectangle over the azimuths
+/// `(u0, u1)`, each read by the row above.
+fn rectangle(
+    s: &Spheroid<f64>,
+    (lo, hi): (Lat, Lat),
+    (u0, u1): (f64, f64),
+) -> FaceContribution<f64> {
+    if u1 - u0 < TAU {
+        return s
+            .measure(
+                &[s.polygon(&[(u0, lo), (u1, lo), (u1, hi), (u0, hi)])],
+                FaceSense::ALONG,
+            )
+            .unwrap();
+    }
+    // A whole turn as two halves, so that no face of it is the surface.
+    let (one, other) = (
+        rectangle(s, (lo, hi), (u0, 0.5 * (u0 + u1))),
+        rectangle(s, (lo, hi), (0.5 * (u0 + u1), u1)),
+    );
+    FaceContribution {
+        flux: one.flux + other.flux,
+        area: one.area + other.area,
+    }
+}
+
+/// **A face of parallels and meridians is the rectangles it is made of**,
+/// with notches, steps and windows, holding a pole off its loops, under
+/// either bit, to 100:1; and its enclosures hold them.
+///
+/// Mutants: a parallel's part added and not taken away, left out, or read
+/// without its direction, its hemisphere or the face's bit; the loops past
+/// the first left out.
+#[test]
+fn a_face_of_parallels_and_meridians_is_the_sum_of_its_rectangles() {
+    for radii in [
+        (1.0, 1.0),
+        (1.0, 3.0),
+        (3.0, 1.0),
+        (1.0, 10.0),
+        (10.0, 1.0),
+        (1.0, 100.0),
+        (100.0, 1.0),
+    ] {
+        for at in places() {
+            let s = f64_at(radii, at);
+            let boxed = interval_at(radii, at);
+            for (face, wide) in pieced(&s).into_iter().zip(pieced(&boxed)) {
+                let (name, loops, held, added, taken) = face;
+                let sum = |pieces: &[Rectangle]| {
+                    pieces.iter().fold([0.0; 2], |sum, &(band, turn)| {
+                        let piece = rectangle(&s, band, turn);
+                        [sum[0] + piece.area, sum[1] + piece.flux]
+                    })
+                };
+                let (more, less) = (sum(&added), sum(&taken));
+                let want = [more[0] - less[0], more[1] - less[1]];
+                let slack = rounding(radii, at);
+                for (loops, sense, sign) in [
+                    (loops.clone(), FaceSense::ALONG, 1.0),
+                    (backwards(&loops), FaceSense::AGAINST, -1.0),
+                ] {
+                    let loops: Vec<&[LoopEdge<f64>]> = loops.iter().map(Vec::as_slice).collect();
+                    let got = curved_face_holding(&s.surface(), &loops, &held, sense, band())
+                        .unwrap_or_else(|e| panic!("{radii:?} {name}, {sign}: {e}"));
+                    let off = [
+                        (got.area - want[0]).abs() / slack[0],
+                        (got.flux * sign - want[1]).abs() / slack[1],
+                    ];
+                    assert!(
+                        off.iter().all(|&miss| miss <= 32.0),
+                        "{radii:?} {name}, {sign}: {off:?}"
+                    );
+                }
+                let loops: Vec<&[LoopEdge<Interval>]> = wide.1.iter().map(Vec::as_slice).collect();
+                let got = curved_face_holding(
+                    &boxed.surface(),
+                    &loops,
+                    &wide.2,
+                    FaceSense::ALONG,
+                    band(),
+                )
+                .unwrap_or_else(|e| panic!("{radii:?} {name}, boxed: {e}"));
+                for (k, (got, want)) in [got.area, got.flux].into_iter().zip(want).enumerate() {
+                    let miss = (got.lo() - want).max(want - got.hi()) / slack[k];
+                    assert!(miss <= 32.0, "{radii:?} {name}, boxed: {got:?} and {want}");
+                }
+            }
+        }
+    }
+}
+
+/// Faces whose edges come within `long` of meeting, along the spheroid, or
+/// are that far past it where it is positive: a window at its zone's rim, a
+/// notch in one loop at its band's other end, and two windows of one height,
+/// one beside the other.
+fn nearly_met<T: Decide>(s: &Spheroid<T>, polar: f64, long: f64) -> [Vec<Vec<LoopEdge<T>>>; 3] {
+    // The angle along the meridian that `long` is at `v`.
+    let past = |v: f64| long / v.sin().hypot(polar * v.cos());
+    let (top, low) = (At(1.1 + past(1.1)), At(0.4 - past(0.4)));
+    let beside = 1.0 - long / 0.8_f64.cos();
+    let window = |(lo, hi): (Lat, Lat), (u0, u1): (f64, f64)| {
+        s.polygon(&[(u0, lo), (u0, hi), (u1, hi), (u1, lo)])
+    };
+    let zone = || [s.rim(At(0.4), true), s.rim(At(1.1), false)];
+    let two = [(0.3, 1.0), (beside, 1.7)].map(|turn| window((At(0.6), At(0.8)), turn));
+    [
+        zone()
+            .into_iter()
+            .chain([window((At(0.7), top), (0.5, 1.4))])
+            .collect(),
+        vec![s.polygon(&[
+            (0.0, At(0.4)),
+            (2.0, At(0.4)),
+            (2.0, At(1.1)),
+            (1.4, At(1.1)),
+            (1.4, low),
+            (0.5, low),
+            (0.5, At(1.1)),
+            (0.0, At(1.1)),
+        ])],
+        zone().into_iter().chain(two).collect(),
+    ]
+}
+
+/// **A face whose edges meet away from their vertices has no measure**, by
+/// either method and at either scalar, though its sums are numbers
+/// ([`nearly_met`]). From 12 to a thousand ε past each other they are
+/// refused, and as far short the face is measured: in the spheroid's own
+/// metres, where a flat one's height is as little as a hundredth of that.
+///
+/// Mutants: a crossing past the band told as one in it; the question not
+/// asked, or by one method; asked of two loops'
+/// edges alone; of a height over a plane and not of a distance; an arc
+/// halved into one half; two arcs of one circle asked their own circles'
+/// planes alone.
+#[test]
+fn a_face_whose_edges_meet_has_no_measure() {
+    fn read<T: Decide>(s: &Spheroid<T>, loops: &[Vec<LoopEdge<T>>]) -> Result<(), PropsError> {
+        s.measure(loops, FaceSense::ALONG).map(|_| ())
+    }
+    for polar in [0.01, 0.1, 1.0, 1.5, 10.0, 100.0] {
+        for at in places() {
+            let (s, boxed) = (f64_at((1.0, polar), at), interval_at((1.0, polar), at));
+            for far in [12.0, 30.0, 300.0, 1000.0] {
+                for over in [-1.0, 1.0] {
+                    let long = over * far * 1e-9;
+                    let faces = nearly_met(&s, polar, long);
+                    for (k, (loops, wide)) in faces
+                        .iter()
+                        .zip(nearly_met(&boxed, polar, long))
+                        .enumerate()
+                    {
+                        let slices: Vec<&[LoopEdge<Interval>]> =
+                            wide.iter().map(Vec::as_slice).collect();
+                        let mut reads =
+                            vec![("closed", read(&s, loops)), ("boxed", read(&boxed, &wide))];
+                        // The nearest alone, since it is the row's cost.
+                        if far == 12.0 {
+                            let run = spheroid_face_rounds::<f64>(
+                                &boxed.surface(),
+                                &slices,
+                                &[],
+                                FaceSense::ALONG,
+                                geom_core::Point3::origin(),
+                                band(),
+                                RoundWindow::at(0),
+                                &mut |_, _| Ok(true),
+                            );
+                            reads.push(("quadrature", run.map(|_| ())));
+                        }
+                        for (how, got) in reads {
+                            let name = format!("{polar} face {k} at {long:e}, {how}");
+                            let met = match got {
+                                Ok(()) => false,
+                                Err(PropsError::SphereLoop { what }) => {
+                                    assert_eq!(
+                                        what,
+                                        geom_brep::SphereFaceRead::EdgesApart.key(),
+                                        "{name}"
+                                    );
+                                    true
+                                }
+                                Err(PropsError::Escalated { cause, .. }) => {
+                                    let asked = geom_brep::SphereFaceRead::EdgesApart.erased();
+                                    assert_eq!(cause.predicate, asked, "{name}");
+                                    // Two windows of one height have
+                                    // a corner on each other's edge.
+                                    let corner = k == 2;
+                                    assert!(corner || far < 1000.0, "{name}: no band's");
+                                    true
+                                }
+                                Err(e) => panic!("{name}: {e}"),
+                            };
+                            assert_eq!(met, over > 0.0, "{name}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A sector from a pole is measured at every turn**, by both methods and
+/// from each of its edges first: over half a turn, where the parallel passes
+/// a meridian's own circle again, and at half a turn to within any part of
+/// the band and past it, where the two meridians go on nearly straight
+/// through the pole and their planes tell neither from the other.
+///
+/// Mutants: two edges asked of one far end alone, either of them; two that go
+/// on nearly straight not asked by their pieces.
+#[test]
+fn a_sector_from_a_pole_is_measured_at_every_turn() {
+    let nearly = [0.0, 1e-10, 1e-9, 2e-9, 5e-9, 1e-8, 2e-8, 1e-7, 1e-5];
+    let turns = (nearly.iter()).flat_map(|x| [PI + x, PI - x]).chain([5.0]);
+    let turns: Vec<f64> = turns.collect();
+    for polar in [0.01, 0.1, 1.0, 1.5, 10.0, 100.0] {
+        let at = places()[0];
+        let (s, boxed) = (f64_at((1.0, polar), at), interval_at((1.0, polar), at));
+        for v in [-1.43, -0.3, 0.0, 1.1] {
+            let cap = s.measure(&s.face((South, At(v)), None), FaceSense::ALONG);
+            let cap = cap.unwrap().area / TAU;
+            for (i, &turn) in turns.iter().enumerate() {
+                let name = format!("{polar} {v} {turn}");
+                let corners = [(turn, At(v)), (0.0, At(v)), (0.0, South), (turn, South)];
+                for first in 0..4 {
+                    let mut corners = corners;
+                    corners.rotate_left(first);
+                    let got = s.measure(&[s.polygon(&corners)], FaceSense::ALONG);
+                    let got = got.unwrap_or_else(|e| panic!("{name}: {e}")).area;
+                    assert!((got - cap * turn).abs() <= 1e-11 * cap, "{name}: {got}");
+                }
+                let lp = boxed.polygon(&corners);
+                let got = boxed.measure(std::slice::from_ref(&lp), FaceSense::ALONG);
+                assert!(got.is_ok(), "{name}, boxed: {got:?}");
+                // The quadrature asks the same, and is the row's cost.
+                if i % 6 == 0 && v == -1.43 {
+                    let run = spheroid_face_rounds::<f64>(
+                        &boxed.surface(),
+                        &[&lp],
+                        &[],
+                        FaceSense::ALONG,
+                        geom_core::Point3::origin(),
+                        band(),
+                        RoundWindow::at(0),
+                        &mut |_, _| Ok(true),
+                    );
+                    assert!(run.is_ok(), "{name}, by quadrature: {:?}", run.err());
+                }
+            }
+        }
+    }
+}
+
+/// **A face with an edge aslant refuses by its kind**: a whole cap cut by a
+/// plane that is square to no axis.
+#[test]
+fn a_face_with_an_edge_aslant_refuses_by_its_kind() {
+    for radii in [(1.0, 1.0), (1.0, 3.0), (3.0, 1.0)] {
+        let s = f64_at(radii, places()[1]);
+        let got = s.measure(&[oblique_rim(&s)], FaceSense::ALONG);
+        assert!(is_unbuilt(&got), "{radii:?}: {got:?}");
     }
 }
 

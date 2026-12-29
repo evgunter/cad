@@ -23,6 +23,13 @@ pub(crate) fn tol() -> Tol {
     Tol::witness()
 }
 
+/// **A small size `s`, in metres, that the tolerance tells apart**: `s`
+/// where the tolerance is `1e-9` or less, and as many tolerances as `s` is
+/// at `1e-9` past that. It is the greater of the two, exact where it is `s`.
+pub(crate) fn small(s: f64) -> f64 {
+    s * (tol().eps() / 1e-9).max(1.0)
+}
+
 pub(crate) fn slab_h(loops: Vec<ProfileLoop<f64>>, h: f64) -> AtRestBody<f64> {
     finished(
         "a slab",

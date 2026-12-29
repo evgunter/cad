@@ -158,7 +158,7 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
         Some(root) => crate::fixture::against(doc, root, body, &at),
         None => {
             assert!(
-                at == editor_core::Frame::IDENTITY,
+                at.is_identity_bits(),
                 "a root member stands at its own origin"
             );
             (doc, body)
@@ -3657,8 +3657,7 @@ fn wedge_in_a_rod(degrees: f64) -> Mem {
 fn edges_on_walls(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<(topo::Relation, Vec<NamedCell>)> {
     let ev = run(doc);
     let rows = ev.stand(node).ok().unwrap().coincidences().to_vec();
-    let on_wall =
-        |row: &&editor_core::NamedCoincidence| row.site == topo::DecisionSite::LineOnCurvedFace;
+    let on_wall = |row: &&editor_core::NamedCoincidence| row.site == topo::DecisionSite::LineOnFace;
     let rows = rows.iter().filter(on_wall);
     rows.map(|row| (row.relation, row.cells.clone())).collect()
 }

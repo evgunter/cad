@@ -24,8 +24,10 @@ use crate::pair_section::spline_implicit::NurbsSectionRead;
 use geom::SurfaceJet;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo};
-use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
-use geom_core::{Band, Bounds, CertifiedBounds, Ends, Indeterminate, Interval, Margin, Vec3};
+use geom_core::k_stats::{Apart, Magnitude, decide_apart, decide_magnitude_reported};
+use geom_core::{
+    Band, Bounds, CertifiedBounds, DistanceFloor, Ends, Indeterminate, Interval, Margin, Vec3,
+};
 
 use super::enclose::{Box3, JetOrder, NurbsBoxes, Seat, UvWindow};
 use super::exhaust::UvRect;
@@ -588,9 +590,13 @@ fn isolate_split(
 /// ([`isolate`]): decided Zero as a touch or a node, not shown within
 /// the band, or not decided.
 fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band) -> Isolated {
+    decide_read(&read(jets, phi, (b[0], b[1]), JetOrder::Second), b, band)
+}
+
+/// [`read_point`] of `at`, what is read over `b`.
+fn decide_read(at: &Read, b: [Interval; 2], band: Band) -> Isolated {
     let at_mid = (mid(b[0]), mid(b[1]));
     let undecided = Isolated::Undecided(at_mid);
-    let at = read(jets, phi, (b[0], b[1]), JetOrder::Second);
     if !at.value.is_certified() {
         return undecided;
     }
@@ -696,6 +702,10 @@ pub(crate) fn node_end(
     (end, unit, domain): ((f64, f64), (f64, f64), UvRect),
     band: Band,
 ) -> Option<NodeEnd> {
+    #[cfg(test)]
+    if crate::pcurve_cache::mutants::node_end_unread() {
+        return None;
+    }
     let seed = NODE_END_SEED * band.escalate();
     let seeded = about(end, (seed * unit.0, seed * unit.1));
     let inside = strictly_inside(seeded, domain);
@@ -773,6 +783,15 @@ pub(crate) struct SideEnd {
 /// reading here is over a box, so a rigid map of the pair moves the
 /// step by its rounding alone.
 ///
+/// Where the step is shown past the band at every member
+/// ([`NurbsSectionRead::NodeApart`]) `φ` is not asked: the end has no node
+/// whatever it reads, and over a box its ceiling may stand past the band
+/// beside a member's Zero. A step open between the two leaves its
+/// escalation beside what `φ` reads, since some members ask and some do
+/// not.
+/// Its one caller ([`node_end`]) takes a step within ε alone, so an end
+/// answered `None` here is one that it would leave.
+///
 /// This places no node: how far the wall runs to `∇φ`'s zero is not read
 /// at the end, where the wall may be slow and fast beside it
 /// ([`located`]).
@@ -787,13 +806,56 @@ pub(crate) fn end_at_side(
         return None;
     }
     let b = [Interval::point(end.0), Interval::point(end.1)];
-    let at = read_point(jets, phi, b, band)
+    let at = read(jets, phi, (b[0], b[1]), JetOrder::Second);
+    let apart = step_floor(jets, &at, b)
+        .map(|floor| decide_apart(NurbsSectionRead::NodeApart, DistanceFloor::of(floor), band));
+    let shown = matches!(apart, Some(Ok(Apart::Shown(_))));
+    #[cfg(test)]
+    let shown = shown && !crate::pcurve_cache::mutants::node_end_value_first();
+    if shown {
+        return None;
+    }
+    let at = decide_read(&at, b, band)
         .decided()
         .filter(|d| d.kind == Kind::Node)?;
     let gradient = read(jets, phi, (b[0], b[1]), JetOrder::First).gradient;
     let y = inverse2(at.hessian.map(|row| row.map(mid)))?;
     let step = moved(jets, b, newton(y, gradient))?;
     Some(SideEnd { at, gradient, step })
+}
+
+/// **The least that each member's Newton step at `b` moves the wall's
+/// point**, in metres, `at` what is read there. The step `δ` has
+/// `H·δ = ∇φ`, so `‖δ‖ ≥ ‖∇φ‖/‖H‖`, and the wall's Jacobian `J` moves its
+/// point by at least `σ‖δ‖`, its least singular value `σ` at least
+/// `|S_u × S_v|/‖J‖` (Frobenius norms). No inverse is read, so a wall whose
+/// Hessian vanishes has one too: past every length beside a gradient, and
+/// zero without.
+fn step_floor(jets: &Jets<'_>, at: &Read, b: [Interval; 2]) -> Option<Interval> {
+    let norm = |x: &[Interval]| {
+        let squares = x.iter().map(|&x| Certification::powi(x, 2));
+        Certification::sqrt(squares.fold(Interval::point(0.0), |sum, x| sum + x))
+    };
+    let wall = jet(jets, b[0], b[1], JetOrder::First);
+    let (du, dv, area) = (wall.du, wall.dv, wall.du.cross(wall.dv));
+    let tilt = norm(&at.gradient) * norm(&[area.x, area.y, area.z]);
+    let turn = norm(&at.hessian.concat()) * norm(&[du.x, du.y, du.z, dv.x, dv.y, dv.z]);
+    let (tilt, turn) = (tilt.ends()?, turn.ends()?);
+    // An end over a divisor that vanishes: no length bounds it.
+    let over = |tilt: f64, turn: f64| {
+        if tilt <= 0.0 {
+            Interval::point(0.0)
+        } else if turn <= 0.0 {
+            Interval::from_bounds(f64::MAX, f64::INFINITY)
+        } else {
+            Interval::point(tilt) / Interval::point(turn)
+        }
+    };
+    let (least, most) = (over(tilt.lo(), turn.hi()), over(tilt.hi(), turn.lo()));
+    Some(Interval::from_bounds(
+        certified_lo(least),
+        certified_hi(most),
+    ))
 }
 
 /// `Y·g`, `y` a point matrix.
@@ -1042,6 +1104,10 @@ fn settle_reach(
     let reach = (super::ends::NODE_SETTLE_FLOOR * band.escalate() / sigma).sqrt();
     (reach.is_finite() && reach > 0.0).then_some(reach)
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod member_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

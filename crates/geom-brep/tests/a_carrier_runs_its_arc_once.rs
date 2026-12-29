@@ -80,10 +80,10 @@ const DIAGONAL: (Point3<f64>, Point3<f64>) =
 /// The 45° cone about `z` whose ruling in `y = 0` is the segment turned
 /// onto it.
 fn cone() -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ))
 }
 
 /// What a door said of how the carrier runs: that it certified, or the
@@ -91,7 +91,8 @@ fn cone() -> Surface<f64> {
 type Said = Result<(), OneArcRefusal>;
 
 fn analytic(c: &NurbsCurve3<f64>, a: &Surface<f64>, b: &Surface<f64>) -> Said {
-    geom_brep::analytic_rung3(c, (0.0, 1.0), a, b, band()).map_err(|e| match e {
+    let certified = geom_brep::analytic_rung3(c, (0.0, 1.0), a, b, band());
+    certified.map(|_| ()).map_err(|e| match e {
         AnalyticRung3Refusal::TubeNotOneArc { cause, .. } => cause,
         other => panic!("the refusal is the arc's: {other:?}"),
     })
@@ -284,10 +285,10 @@ fn a_carrier_runs_no_second_turn_wide_of_the_first() {
     // A flat cone about `z`, a metre under its apex's plane at radius 1.
     let half = core::f64::consts::FRAC_PI_2 - 2.0 * TILT;
     let z = 1.0 / half.tan();
-    let flat = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(half),
-    };
+    let flat = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(half),
+    ));
     let at = Point3::new(0.0, 0.0, z);
     let level = Surface::Plane {
         frame: geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x()),

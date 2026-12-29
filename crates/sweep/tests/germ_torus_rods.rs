@@ -34,20 +34,23 @@ use sweep::{Revolution, revolve};
 use test_utils::fuzz;
 use topo::{Body, BooleanResult};
 
-fn volume(b: &Body<f64>) -> f64 {
+/// An operand's volume and its pad.
+fn volume(b: &Body<f64>) -> (f64, f64) {
     measured(b).expect("an operand's volume is met")
 }
 
-/// `b`'s volume where the measurement meets its pinned resolution;
-/// `None` where it stops at its floor, a bracket and not a number met.
-fn measured(b: &Body<f64>) -> Option<f64> {
+/// `b`'s volume and its pad where the measurement meets 10 ε; `None` where
+/// it stops at its floor, a bracket and not a number met. The suites' pinned
+/// resolution is a hundred times as wide, where a pad is as wide as a thin
+/// rod's share of the donut.
+fn measured(b: &Body<f64>) -> Option<(f64, f64)> {
     let tol = Tol::witness();
     let body = topo::test_support::finished("the measured body", topo::Body::clone(b), tol);
-    topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
+    topo::mass_properties(&body, tol, topo::test_support::resolution(10.0 * tol.eps()))
         .expect("the volume integrates")
         .met()
         .ok()
-        .map(|e| e.volume)
+        .map(|e| (e.volume, e.volume_pad))
 }
 
 #[test]
@@ -104,7 +107,7 @@ fn random_rods_through_the_tube_never_answer_a_wrong_body() {
                 }
                 Ok(BooleanResult::Empty) => {
                     assert!(!want_p, "{}: empty, but p is in both operands", what(op));
-                    vols[k] = Some(0.0);
+                    vols[k] = Some((0.0, 0.0));
                     *counts.entry("Empty".into()).or_default() += 1;
                 }
                 Ok(BooleanResult::Body(b)) => {
@@ -159,9 +162,11 @@ fn random_rods_through_the_tube_never_answer_a_wrong_body() {
             (0, vol_donut, "vol(A ∖ B) + vol(A ∩ B) = vol(A)"),
             (1, vol_rod, "vol(B ∖ A) + vol(A ∩ B) = vol(B)"),
         ] {
-            if let (Some(part), Some(meet)) = (vols[k], vols[2]) {
+            if let (Some((part, part_pad)), Some((meet, meet_pad))) = (vols[k], vols[2]) {
+                let (total, total_pad) = total;
                 assert!(
-                    (part + meet - total).abs() <= 1e-8 * vol_donut,
+                    (part + meet - total).abs()
+                        <= 1e-8 * vol_donut.0 + part_pad + meet_pad + total_pad,
                     "{}",
                     what(name)
                 );

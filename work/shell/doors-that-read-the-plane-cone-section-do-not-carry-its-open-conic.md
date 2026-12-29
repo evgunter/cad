@@ -2,11 +2,13 @@
 id: doors-that-read-the-plane-cone-section-do-not-carry-its-open-conic
 kind: issue
 title: the Boolean germ, the split chord and the per-chart and general offset doors refuse the plane×cone parabola or hyperbola the axial door now rests
-status: dispatched
+status: closed
 opened: 2026-10-28
+closed: 2026-12-29
 priority: P1
 cost: H
-branch: shell/open-conic
+branch: shell/open-conic-offset
+pr: 12078
 ---
 
 
@@ -102,3 +104,23 @@ parabola and hyperbola", PR 5652) bears on how far to spread it.
     `a-plane-a-hair-steeper-than-a-cones-generator-escalates-its-section`,
     `a-hyperbolas-arc-is-not-minted-at-an-enclosure-scalar`,
     `a-site-between-a-hyperbolas-two-branches-ends-as-a-kernel-defect`.
+
+- 2026-12-24 (`shell/open-conic-split`): the split carries it. A cone
+  face's crossings are walked by their height along the branch, and each
+  chord is the arc between two of them (`splitting/join.rs`
+  `open_conic_pairs`). The readers past the chord, a half's edges and a
+  section's turn, read it as any spline.
+- 2026-12-26 (`shell/open-conic-offset`): the per-chart and the general
+  offset doors carry it. The moved edge continues on the component of the
+  section value that `offset_derive::section_components` picks for a
+  marched section too, and once its corners are known the arc is minted
+  again between them (`replace_face::pair_over_its_span`). The axial door
+  takes a cone's corner between two planes along the axis, and beside one,
+  so a chamfered nut shells. Closed: every door of this row mints the arc.
+  What each still refuses has a row:
+  `a-corner-at-a-cones-apex-ties-between-the-nappes`,
+  `an-arc-that-comes-slantwise-to-a-shared-corner-reads-as-undecided`,
+  `reanchor-does-not-extend-a-spline-carrier-the-wall-would-carry`,
+  `a-shallow-cones-cut-refuses-branches-part-when-its-apex-drops-past-the-edge`,
+  `a-steep-cones-cut-refuses-off-its-region-on-a-small-outward-move`,
+  `a-bitten-shallow-cone-refuses-its-offset-only-after-step`.

@@ -139,10 +139,14 @@ jobs:
           # `--no-run` refuses these, so the build step leaves them out.
           printf '%s\n' "${run[@]}" > "$RUNNER_TEMP/probe-run-args"
           echo "cargo nextest run ${args[*]} ${run[*]}"
+      # Its memory is capped (scripts/capped-build.sh): bare, a probe of topo,
+      # sweep and editor-core together lost its runner in this step three times
+      # on 2026-12-26 (runs 52012388247, 52017179554, 52018091738). The swap
+      # stays on for the tests.
       - name: build
         run: |
           mapfile -t args < "$RUNNER_TEMP/probe-args"
-          cargo nextest run --no-run "${args[@]}"
+          scripts/capped-build.sh 20G 12G cargo nextest run --no-run "${args[@]}"
       - name: every opt-0 test binary built went through the opt-level-0 wrapper
         run: |
           built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' -o -name 'mesh-*' \) -perm -u+x \

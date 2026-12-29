@@ -25,10 +25,6 @@ the state:
   each about the 3-D one: `back` reads about √2 times the carrier's
   distance to its seed, and each wall axis by its own chart speed rather
   than the metric.
-- **`ssi_closure_tangent`** reads `cos φ = d₁·t₀` between unit ℝ⁴ state
-  tangents, which hold the wall pcurve's direction too, not between the
-  carrier's tangents.
-
 - **The closure pop** (~:1091) drops the last marched state when it is
   "essentially the seed": the raw state distance `‖last − seed‖`, in
   mixed state units (parameter units on ℝ⁴, both charts), against
@@ -38,19 +34,22 @@ the state:
 **The return itself is read in space since 2026-12-26** (`MarchRead::ClosureReturn`,
 `ssi::march`'s `meeting`): on an oblique chart the scales read several
 times the true distance, and a trace went round again
-(`a-march-over-its-seed-goes-round-again`). What is left is which samples a
-closed trace keeps, the tangent and the pop; nothing wrong has been measured
-of those.
+(`a-march-over-its-seed-goes-round-again`). **So is the tangent since
+2026-12-29**, and with it the way a march goes on from a step (`onward`). On a
+chart a hundred times longer one way the states' directions swing right round
+within a step, and the march turned back: from 445 of 4000 seeds round a circle
+of radius 0.03 at ε 1e-6 it refused as a self-crossing
+(`a_march_runs_on_where_its_chart_swings_round`). What is left is which samples
+a closed trace keeps, and the pop; nothing wrong has been measured of those.
 
 ## Fix
 
 (For `back` this was tried and is wrong: see the last section.)
 
 Read `back`, and the pop's distance, as the carrier's
-`(point(a) − point(b)).norm()` against a length in metres, and the angle
-between the carrier's tangents (`carrier_jet`'s `C′`, the chart-A
-velocity `tangent_speed` measures). On the ℝ³ lane the state is the
-point and the scales are 1, so both are the same numbers there.
+`(point(a) − point(b)).norm()` against a length in metres. On the ℝ³ lane
+the state is the point and the scales are 1, so both are the same numbers
+there.
 
 ## Tried and taken out (PR 11476, 2026-12-26)
 
@@ -71,4 +70,3 @@ reading answers 32 and that one answered 4.
   `a_sheet_across_a_closed_walls_seam_is_one_lap` (`ssi/pair.rs`, slow set)
   hold it. The march alone is held in the fast set on each lane
   (`…_march_round_a_closed_wall_reaches_the_seam`).
-- The angle between the carrier's tangents had no test of its own.

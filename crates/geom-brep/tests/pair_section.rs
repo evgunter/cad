@@ -298,7 +298,7 @@ fn a_radius_not_definitely_positive_is_refused_where_it_is_minted() {
 }
 
 /// **The general rung carries through its door**: a marched loop is a
-/// periodic cubic with its certificate, the witness's foot on it;
+/// periodic spline with its certificate, the witness's foot on it;
 /// without the door the carrying refuses by the scalar's name. Seated
 /// at a parameter it is the same carrier over the span from there to a
 /// turn on, as a circle is, its certificate the loop's own; at its base
@@ -326,7 +326,7 @@ fn the_general_rung_carries_through_its_door() {
     );
     assert!(
         matches!(**c.carrier(), Curve3::Periodic(_)) && c.carrier().period().is_some(),
-        "a closed fitted loop is a periodic cubic: {:?}",
+        "a closed fitted loop is a periodic spline: {:?}",
         c.carrier().kind()
     );
     let witness = section.counted().expect("a counted section")[0]
@@ -520,9 +520,11 @@ fn every_other_pair_is_read_elsewhere() {
     let plane = Surface::Plane {
         frame: frame(Point3::new(0.0, 0.0, 0.0), z),
     };
-    let cone = |apex: Point3<f64>, axis: Vec3<f64>, half: f64| Surface::Cone {
-        frame: frame(apex, axis),
-        slope: geom::ConeSlope::fixture_half_angle(half),
+    let cone = |apex: Point3<f64>, axis: Vec3<f64>, half: f64| {
+        Surface::Cone(geom::Cone::at_apex(
+            frame(apex, axis),
+            geom::ConeSlope::fixture_half_angle(half),
+        ))
     };
     let k = cone(Point3::new(0.0, 0.0, -3.0), z, 0.5);
     let through = cone(Point3::new(0.0, 0.0, -3.0), Vec3::new(1.0, 0.0, 0.0), 0.4);
@@ -1275,7 +1277,7 @@ fn a_tilted_plane_counts_its_loops_on_the_torus() {
 /// **A tilted plane's loops carry through the march**, matched to the
 /// count: two closed loops round the axis (`2s < 0.5`), two round the
 /// tube, one null loop on the near tube circle and one on the far, each
-/// a certified periodic cubic; and a plane square to the axis is the
+/// a certified periodic spline; and a plane square to the axis is the
 /// closed form's, its two circles carried whole with no march.
 #[test]
 fn a_tilted_plane_carries_its_loops_through_the_march() {
@@ -1487,10 +1489,10 @@ fn a_torus_at_a_placement_that_is_no_number_escalates_against_every_kind() {
             frame: at(o),
             radius: Radius::fixture(1.0, tol),
         },
-        Surface::Cone {
-            frame: at(o),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        },
+        Surface::Cone(geom::Cone::at_apex(
+            at(o),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        )),
         Surface::Torus {
             frame: at(o),
             ring: RingTorus::fixture(2.0, 0.5, tol),
@@ -1560,11 +1562,12 @@ fn a_coaxial_tangencys_margin_is_proved_only_where_its_coaxiality_is() {
                 band(),
             )
             .expect("the pose reads")
+            .along()
             .expect("a tangent circle")
             .margin
         });
         assert_eq!(
-            margin.proven(),
+            margin.marked_proven(),
             proved,
             "the axis {x:e} off: the margin is proved where both Zeros are, {margin:?}"
         );
@@ -1606,18 +1609,18 @@ fn a_coaxial_tangency_on_a_torus_reads_its_coaxialitys_margin() {
             ring: geom::RingTorus::fixture(2.8, 0.5, Tol::witness()),
         };
         // Its wall passes a tube's radius from the tube's centre, 45° up.
-        let cone = Surface::Cone {
-            frame: frame(x, 0.5 * std::f64::consts::SQRT_2 - 2.0),
-            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            frame(x, 0.5 * std::f64::consts::SQRT_2 - 2.0),
+            geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
+        ));
         let in_cone = Surface::Sphere {
             frame: frame(x, 0.5 * std::f64::consts::SQRT_2 - 1.0),
             radius: geom::Radius::fixture(0.5 * std::f64::consts::SQRT_2, Tol::witness()),
         };
-        let cone_on_axis = Surface::Cone {
-            frame: frame(0.0, 0.5 * std::f64::consts::SQRT_2 - 2.0),
-            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
-        };
+        let cone_on_axis = Surface::Cone(geom::Cone::at_apex(
+            frame(0.0, 0.5 * std::f64::consts::SQRT_2 - 2.0),
+            geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
+        ));
         for (name, other, torus) in [
             ("a ball on it", &ball, &torus),
             ("a rod round it", &rod, &torus),
@@ -1632,6 +1635,7 @@ fn a_coaxial_tangency_on_a_torus_reads_its_coaxialitys_margin() {
                 band(),
             )
             .expect("the pose reads")
+            .along()
             .expect("a tangent circle")
             .margin;
             assert_eq!(

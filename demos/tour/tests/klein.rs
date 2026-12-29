@@ -10,7 +10,7 @@ use pncad::geom_core::{Tol, WorkAllowance};
 use pncad::prelude::{Start, start};
 use pncad::profile::End;
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{AtRestBody, OffsetAxialRead, ReplaceFaceError, ShellError, shell_open};
+use pncad::topo::{AtRestBody, ShellError, Shelled, shell_open};
 
 /// `body`'s volume and its half-width.
 fn volume(what: &str, body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
@@ -118,49 +118,62 @@ fn solid_bulb(flare: f64, tol: Tol) -> AtRestBody<f64> {
     finished("the solid bulb", turned(outline.into(), tol), tol)
 }
 
-/// `shell` does not hollow the solid bulb. Where either refusal goes, the
-/// scene's `bulb` takes the shell.
-///
-/// - At the bottle's own numbers it refuses at a smooth joint
-///   (`work/shell/a-smooth-joints-corner-refuses-on-a-gap-of-one-rounding.md`).
-/// - At a flare of 24° the joints' rounding falls well, and it refuses
-///   to open the tube's end, whose wall stands outside the opened face
-///   (`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
+/// The solid bulb of flare `flare` shelled by the wall, its flat faces at
+/// the heights `at` opened.
+fn shelled(flare: f64, at: &[f64], tol: Tol) -> Result<Shelled<f64>, ShellError<f64>> {
+    let solid = solid_bulb(flare, tol);
+    let open: Vec<_> = solid
+        .faces()
+        .filter(|&(face, _)| {
+            matches!(solid.face_surface(face), Ok(Surface::Plane { frame, .. })
+                if at.iter().any(|z| (frame.origin().z - z).abs() < 1e-9))
+        })
+        .map(|(face, _)| face)
+        .collect();
+    assert_eq!(open.len(), at.len(), "one flat face at each of {at:?}");
+    shell_open(&solid, WALL, &open, tol, WorkAllowance::ONE)
+}
+
+/// **`shell` hollows the solid bulb to the wall that the scene draws**,
+/// with a plate a wall thick over the tube's end, and over the neck's top
+/// where that is not opened.
 #[test]
-fn the_solid_bulb_does_not_shell() {
+fn the_solid_bulb_shells_to_the_drawn_wall() {
     let tol = Tol::witness();
-    let shelled = |flare: f64, at: &[f64]| {
-        let solid = solid_bulb(flare, tol);
-        let open: Vec<_> = solid
-            .faces()
-            .filter(|&(face, _)| {
-                matches!(solid.face_surface(face), Ok(Surface::Plane { frame, .. })
-                    if at.iter().any(|z| (frame.origin().z - z).abs() < 1e-9))
-            })
-            .map(|(face, _)| face)
-            .collect();
-        assert_eq!(open.len(), at.len(), "one flat face at each of {at:?}");
-        shell_open(&solid, WALL, &open, tol, WorkAllowance::ONE).map(|_| ())
-    };
-    for open in [&[][..], &[ZTOP], &[ZTUBE], &[ZTOP, ZTUBE]] {
-        let refused = shelled(FLARE, open);
-        let corner = Some(OffsetAxialRead::Corner.erased());
+    let plate = |r: f64| PI * r * r * WALL;
+    for flare in [FLARE, 24.0_f64.to_radians()] {
+        let (wall, wall_pad) = volume("the drawn wall", &bulb(flare, RRIM, tol), tol);
+        let over_the_tube = plate(RI + WALL);
+        for (open, plates) in [
+            (&[][..], over_the_tube + plate(RO - WALL)),
+            (&[ZTOP], over_the_tube),
+        ] {
+            let shell = shelled(flare, open, tol)
+                .unwrap_or_else(|e| panic!("flare {flare}, open at {open:?}: {e:?}"));
+            let (v, pad) = volume("the shelled bulb", &shell.body, tol);
+            assert!(
+                (v - wall - plates).abs() <= pad + wall_pad + 1e-9,
+                "flare {flare}, open at {open:?}: {v} against {}",
+                wall + plates
+            );
+        }
+    }
+}
+
+/// `shell` does not open the bulb at the tube's end, whose wall stands
+/// outside the opened face
+/// (`work/shell/a-wall-does-not-end-square-at-an-opening.md`). Where the
+/// refusal goes, the scene's `bulb` takes the shell.
+#[test]
+fn the_solid_bulb_does_not_open_at_the_tubes_end() {
+    let tol = Tol::witness();
+    for open in [&[ZTUBE][..], &[ZTOP, ZTUBE]] {
+        let refused = shelled(FLARE, open, tol).map(|_| ());
         assert!(
-            matches!(&refused, Err(ShellError::Face { error, .. })
-                if matches!(&**error, ReplaceFaceError::Escalated { source }
-                    if source.predicate == corner)),
+            matches!(refused, Err(ShellError::NotValid { .. })),
             "open at {open:?}: {refused:?}"
         );
     }
-    let flare = 24.0_f64.to_radians();
-    shelled(flare, &[ZTOP]).expect("the neck alone opens");
-    assert!(
-        matches!(
-            shelled(flare, &[ZTOP, ZTUBE]),
-            Err(ShellError::NotValid { .. })
-        ),
-        "the tube's end opens"
-    );
 }
 
 /// The bulb meshes at other flares and rims. Its tube's end is a ring

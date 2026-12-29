@@ -77,10 +77,10 @@ pub(super) fn whole(
         .on_grid(pose.grid());
     let form = reading.form().clone();
     let out = super::Whole::read(reading, |r| {
-        r.all().map_err(super::super::whole_reading_refused)
+        r.read_all().map_err(super::super::whole_reading_refused)
     })?;
     listed(
-        pose.clone(),
+        pose,
         Bracketed {
             surface: &partner,
             form: &form,
@@ -145,7 +145,7 @@ pub(super) fn section(
         }),
         Sweep::Declined(declined) => {
             let out = super::Whole::read(reading, |r| {
-                r.all().map_err(super::super::whole_reading_refused)
+                r.read_all().map_err(super::super::whole_reading_refused)
             })
             .inspect_err(|_| declined.rests())?;
             super::never_empty_in_band(&out, declined, (pose.net(), &form), band)?;
@@ -153,7 +153,7 @@ pub(super) fn section(
                 surface: &partner,
                 form: &form,
             };
-            listed(pose, partner, out, None, band)
+            listed(&pose, partner, out, None, band)
         }
         Sweep::Enclosing { decided } => {
             let (out, listing) = super::read_listing(reading, pose.grid(), &decided)?;
@@ -161,7 +161,7 @@ pub(super) fn section(
                 surface: &partner,
                 form: &form,
             };
-            listed(pose, partner, out, Some(&listing.of(&decided)), band)
+            listed(&pose, partner, out, Some(&listing.of(&decided)), band)
         }
         Sweep::LoopFree(decided) if super::crosses(&decided, reach) => {
             let (out, listing) = super::read_listing(reading, pose.grid(), &decided)?;
@@ -169,7 +169,7 @@ pub(super) fn section(
                 surface: &partner,
                 form: &form,
             };
-            listed(pose, partner, out, Some(&listing.of(&decided)), band)
+            listed(&pose, partner, out, Some(&listing.of(&decided)), band)
         }
         Sweep::LoopFree(decided) => {
             if decided.is_empty() && !reach.any() {

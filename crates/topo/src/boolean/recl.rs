@@ -42,11 +42,11 @@
 //! Postcondition (checked loudly): no surviving record carries an On
 //! code.
 
-use geom_core::{Band, Decide, Sign, Vec3};
+use geom_core::{Band, Decide, Sign, Vec3, structure_ascends};
 
 use super::refusal_routes::{AskedReading, Flanks, RAY_COLLINEAR};
 use super::sectors::{
-    BoolSector, BoundSupport, FaceShape, Flank, PairRecord, crossing_flank, pair_codes,
+    BoolSector, BoundSupport, FaceShape, Flank, PairRecord, Which, crossing_flank, pair_codes,
     parallel_same_as,
 };
 use super::tables::{eq15_3_lump, surviving_copy};
@@ -150,8 +150,14 @@ fn cancel_uniform(r: &mut PairRecord) {
 /// as first read, parallel to `records`, which the germ loci are derived
 /// from ([`super::sectors::germ_locus`]); a declared-`Tangent` record's
 /// is overwritten with its second-order reading.
+///
+/// `pinches` holds the fates to what a face that passes the point at two of
+/// its operand's `vertices` holds there ([`super::pinch`]): a kept edge cuts
+/// the dropped face only where it runs inside it, and a corner is named by a
+/// direction that both faces hold.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
+    (pinches, vertices): (&super::pinch::Pinches<T>, [crate::VertexKey; 2]),
     records: &mut [PairRecord],
     first_read: &mut [PairRecord],
     a_sectors: &[BoolSector<T>],
@@ -335,15 +341,32 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 }
                 cancel_uniform(rec);
             }
+            // A junction's bounds are `On` or outside, however its faces turn.
+            let opposed = class == Some(GlueClass::Junction) || {
+                let (na, nb) = (sa.plane(Operand::A)?, sb.plane(Operand::B)?);
+                structure_ascends(na.vec().dot(nb.vec()), T::zero())
+            };
+            let holds = |held_by: Operand, which| match held_by {
+                Operand::A => super::sectors::holds_bound(sa, sb, which, band),
+                Operand::B => super::sectors::holds_bound(sb, sa, which, band),
+            };
+            // A pair that speaks for no ray keeps its first reading, all On,
+            // which names none.
+            let Some(silent) = spoken([ca, cb], opposed, holds)? else {
+                records[i].intersect = false;
+                continue;
+            };
             let rec = &mut records[i];
             rec.sa = ca;
             rec.sb = cb;
+            rec.silent = silent;
             cancel_uniform(rec);
             // The first-order reading of a tangent or junction pair is all
             // On; its own reading is the first that decides anything, and
             // the germ loci are read from it.
             first_read[i].sa = ca;
             first_read[i].sb = cb;
+            first_read[i].silent = silent;
             continue;
         }
         // The pair is one carrier only as the glue door recorded it; C8:
@@ -381,7 +404,11 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 .into_iter()
                 .zip(curves)
             {
-                if super::sectors::runs_into(other, (dir, reach, curve.as_ref()), band)? {
+                let dropped = keeper.other();
+                let site = (dropped, vertices[dropped.index()]);
+                if super::sectors::runs_into(other, (dir, reach, curve.as_ref()), band)?
+                    && pinches.runs_inside(site, other, (dir, reach), band)?
+                {
                     runs = true;
                     fates.edges.push(super::fate::FateEdge {
                         holder: keeper,
@@ -398,7 +425,13 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 // dropped sector names the piece of the kept face over it,
                 // wherever the join divides that face after; the kept
                 // sector's own may lie in another piece.
-                let inside = super::fate::inside(other, Some(own), band)?;
+                // Where a corner spans more than its face, it is a direction
+                // that both faces hold.
+                let part = pinches.overlap(vertices, [sa, sb], rel.aligned(), band)?;
+                let inside = match part {
+                    super::pinch::Overlap::At(inside) => inside,
+                    _ => super::fate::inside(other, Some(own), band)?,
+                };
                 fates.corners.push(super::fate::FateCorner {
                     holder: keeper,
                     dropped: super::fate::SectorAt {
@@ -445,6 +478,71 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         rec.intersect = false;
     }
     Ok(())
+}
+
+/// **Whether a touching pair's `On`s are of rays that it speaks for**: for A's
+/// and for B's, whether it is silent of its ray. `None` where it speaks for no
+/// ray and meets nothing.
+///
+/// An `On` is a statement about one ray: the bound that carries it leaves
+/// along the other *face's surface*, as far out as it is read. The face is a
+/// sector of that surface, and the pair is read where the two sectors overlap,
+/// so it speaks for the ray only where the other sector holds it too, as a
+/// bound or inside. A wall cut anywhere but along the touch can overlap the
+/// other's off the touch alone, each reaching its line by the opposite ray,
+/// and an edge along either ray does not lie on the other face. Beside a ray
+/// that both hold, an `On` can be that of a cut whose bend is under the band.
+///
+/// `holds(X, which)` is whether operand `X`'s sector holds the bound `which`
+/// of the other's; `opposed` whether the two faces' normals are opposite ways,
+/// where both sides read of the gap between them are one code. The overlap of
+/// two sectors, neither holding the other's `On`, runs between their other
+/// bounds. Where the two codes there are of one side, the pair meets nothing.
+/// Where they part, the faces cross between them, along no bound: the codes
+/// stay as read and name no ray.
+///
+/// *Not yet*: an `On` that the other sector does not hold still names its
+/// ray where that sector has both bounds `On`, or none and is on both sides
+/// (`work/sectarms/a-slanted-cut-over-a-rod-some-thousand-eps-tall-refuses-as-a-kernel-fault.md`).
+fn spoken(
+    codes: [(SideCode, SideCode); 2],
+    opposed: bool,
+    holds: impl Fn(Operand, Which) -> Result<bool, BooleanError>,
+) -> Result<Option<[bool; 2]>, BooleanError> {
+    if codes.into_iter().any(super::sectors::one_side) {
+        return Ok(Some([false; 2])); // it meets nothing, whatever its `On` is of
+    }
+    let (mut held, mut silent) = (false, [false; 2]);
+    for (own, (codes, silent)) in [Operand::A, Operand::B]
+        .into_iter()
+        .zip(codes.into_iter().zip(&mut silent))
+    {
+        if let Some(at_start) = on_bound(codes) {
+            let which = if at_start { Which::Start } else { Which::End };
+            *silent = !holds(own.other(), which)?;
+            held |= !*silent;
+        }
+    }
+    if held || silent == [false; 2] {
+        return Ok(Some(silent));
+    }
+    let off = |codes: (SideCode, SideCode)| {
+        on_bound(codes).map(|at_start| if at_start { codes.1 } else { codes.0 })
+    };
+    let Some((a, b)) = off(codes[0]).zip(off(codes[1])) else {
+        return Ok(Some([false; 2]));
+    };
+    Ok(((a == b) != opposed).then_some(silent))
+}
+
+/// The bound that names a ray for `side`'s solid in `r`, whether its start: its
+/// `On` one ([`on_bound`]), where the pair speaks for its ray ([`spoken`]).
+fn named(r: &PairRecord, side: Operand) -> Option<bool> {
+    let codes = match side {
+        Operand::A => r.sa,
+        Operand::B => r.sb,
+    };
+    on_bound(codes).filter(|_| !r.silent[side.index()])
 }
 
 /// Which bound of the record's own-side codes is On (post-15.10 a
@@ -496,7 +594,7 @@ fn find_ref_sector(
 ) -> Option<usize> {
     records.iter().find_map(|r| {
         let (own_i, other_i) = if a_side { (r.a, r.b) } else { (r.b, r.a) };
-        let at_start = on_bound(if a_side { r.sa } else { r.sb })?;
+        let at_start = named(r, if a_side { Operand::A } else { Operand::B })?;
         (flankers(own_i, at_start, n_own).0 == f_s).then_some(other_i)
     })
 }
@@ -742,8 +840,8 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
     let mut mentions: Vec<Mention<T>> = Vec::new();
     for r in records.iter().filter(|r| r.intersect) {
         for a_side in [true, false] {
-            let codes = if a_side { r.sa } else { r.sb };
-            let Some(at_start) = on_bound(codes) else {
+            let side = if a_side { Operand::A } else { Operand::B };
+            let Some(at_start) = named(r, side) else {
                 continue;
             };
             let (secs, idx, n) = if a_side {
@@ -1106,11 +1204,11 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                 continue;
             }
             let mut hit = false;
-            if let Some(at_start) = on_bound(rec.sa) {
+            if let Some(at_start) = named(rec, Operand::A) {
                 let (f_s, _) = flankers(rec.a, at_start, n_a);
                 hit |= in_event(true, f_s);
             }
-            if let Some(at_start) = on_bound(rec.sb) {
+            if let Some(at_start) = named(rec, Operand::B) {
                 let (f_s, _) = flankers(rec.b, at_start, n_b);
                 hit |= in_event(false, f_s);
             }
@@ -1601,7 +1699,7 @@ fn laid_in_faces<'a, T: Decide>(
                 Which::End => (s.end, s.end_reach),
             };
             let m = s.plane(operand)?.vec();
-            let ray = geom_core::UnitVec3::squared(dir).get();
+            let ray = geom_core::UnitVec3::along(dir).get();
             let off = ray.dot(m);
             let along = ray - m * off;
             let across = m.cross(axis).normalize();
@@ -1611,7 +1709,7 @@ fn laid_in_faces<'a, T: Decide>(
                 band,
             )
             .map_err(|_| unclear())?;
-            let along = geom_core::UnitVec3::squared(along).get();
+            let along = geom_core::UnitVec3::along(along).get();
             let reach = match reach {
                 BoundSupport::Chord { base, far } => BoundSupport::Chord {
                     base,
@@ -2197,6 +2295,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         intersect: true,
         coincident: None,
         ray: None,
+        unplaced: None,
+        silent: [false; 2],
     };
     Ok((EdgeEdge::Germ(germ), flank_read))
 }
@@ -2428,6 +2528,8 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
         intersect: true,
         coincident: None,
         ray: None,
+        unplaced: None,
+        silent: [false; 2],
     })))
 }
 
@@ -2680,7 +2782,7 @@ mod tests {
             Vec3::new(-1.0, 0.0, 1.0) * (40.0 / 2_f64.sqrt()),
         )];
         let line = crate::link::Dir::at(
-            geom_core::UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0)),
+            geom_core::UnitVec3::along(Vec3::new(0.0, 0.0, 1.0)),
             geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0)),
         );
         let sheets = [LineSheet::Across(0)];
@@ -3710,7 +3812,7 @@ mod tests {
         let carry = |s: &mut BoolSector<f64>, operand, recorded: Option<Vec<_>>| {
             let dir = if mirrored { s.end } else { s.start };
             let edge = recorded.map(|recorded| BoundCurve {
-                carrier: geom::Curve3::line(o, geom_core::UnitVec3::squared(dir)),
+                carrier: geom::Curve3::line(o, geom_core::UnitVec3::along(dir)),
                 params: (0.0, 1.0),
                 from: geom_brep::curve_pair::SpanEnd::Start,
                 recorded,
@@ -4018,6 +4120,8 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
+            silent: [false; 2],
         }
     }
 
@@ -4480,15 +4584,15 @@ mod tests {
     /// `K = 1.4`. Flush at one point, the flank lies on A's face, and the
     /// pair, which no glue backs, refuses on the flank's own tie, Zero.
     /// Dipped `1.5·zero` at one point, the band decides the flank into A's
-    /// material, and the pass goes on to the parity arcs, which read nothing:
-    /// halfway along either sheet the two are one within the band. Dipped
-    /// `1.2·zero` at one point, in band, the reading hands no side and the
-    /// cone reads the flank in band of A's face: its side. With the tie
-    /// `0.9·zero`, the band decides the dip and the tie as slack does
-    /// not: the flank's side is unresolved, so it lies on A's face to the
-    /// orders read, and the corner refuses on what put it there: the dip
-    /// moved by the slack either way, `[d − s, d + s]`, which straddles
-    /// the band.
+    /// material and A's along the plane into B's, so each solid crosses the
+    /// other: halfway along either sheet the two are one within the band, and
+    /// at the sheet's own edge they are not. Dipped `1.2·zero` at one point, in
+    /// band, the reading hands no side and the cone reads the flank in band of
+    /// A's face: its side. With the tie `0.9·zero`, the band decides the dip
+    /// and the tie as slack does not: the flank's side is unresolved, so it
+    /// lies on A's face to the orders read, and the corner refuses on what put
+    /// it there: the dip moved by the slack either way, `[d − s, d + s]`, which
+    /// straddles the band.
     #[test]
     fn a_sheets_side_decided_within_the_cones_tie_is_the_corners() {
         use super::super::sectors::BoundSupport;
@@ -4554,8 +4658,8 @@ mod tests {
                 Wedge::at_bound(&sb, 0),
                 None,
             )
-            .expect_err("a typed refusal")
         };
+        let refused = |tie: f64, d: f64| run(tie, d).expect_err("a typed refusal");
         // The corner's own reading: its predicate, and the sign it rejected.
         let corner = |read: &BooleanError| match read {
             BooleanError::Escalated(asked) => {
@@ -4568,7 +4672,7 @@ mod tests {
             }
             _ => None,
         };
-        let flush = run(0.0, 0.0);
+        let flush = refused(0.0, 0.0);
         assert_eq!(
             corner(&flush),
             Some((
@@ -4579,7 +4683,7 @@ mod tests {
         );
         // Dipped in band at one point: no side, so the cone reads the flank
         // in band of A's face, that side, not the corner's.
-        let in_band = run(0.0, 1.2 * zero);
+        let in_band = refused(0.0, 1.2 * zero);
         assert!(
             matches!(
                 &in_band,
@@ -4590,13 +4694,14 @@ mod tests {
             ),
             "dipped in band, the flank's side: {in_band:?}"
         );
-        let dipped = run(0.0, 1.5 * zero);
+        let (dipped, inside) = run(0.0, 1.5 * zero).expect("dipped at one point, decided");
+        assert!(matches!(dipped, EdgeEdge::Germ(_)), "{dipped:?}");
         assert_eq!(
-            corner(&dipped),
-            None,
-            "dipped at one point, decided: {dipped:?}"
+            inside,
+            [[true, false], [false, true]],
+            "the two flanks along the plane, each in the other's material"
         );
-        let slack = run(0.9 * zero, 1.5 * zero);
+        let slack = refused(0.9 * zero, 1.5 * zero);
         assert_eq!(
             corner(&slack),
             Some((BooleanSiteRead::CornerSideSlackStraddle.erased(), None)),
@@ -4648,6 +4753,111 @@ mod tests {
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
         }
+    }
+
+    /// **A touching pair speaks for a ray of the touch only where both its
+    /// sectors hold it** ([`spoken`]), read on sectors in the plane `x = 0`, B's
+    /// normal opposite A's or along it, their bounds at these degrees and the
+    /// touch along the `On`s.
+    #[test]
+    fn a_touching_pair_speaks_for_the_rays_both_its_sectors_hold() {
+        use crate::entity::{FaceKey, HalfEdgeKey};
+        fn turned<T>([a, b]: [T; 2], swap: bool) -> [T; 2] {
+            if swap { [b, a] } else { [a, b] }
+        }
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let sector = |bounds: [f64; 2]| {
+            let [start, end] = bounds.map(|deg| {
+                let (sin, cos) = deg.to_radians().sin_cos();
+                chord(geom_core::Point3::origin(), Vec3::new(0.0, cos, sin))
+            });
+            plane_sector((HalfEdgeKey::default(), FaceKey::default()), start, end)
+        };
+        for (what, a, b, opposed, want) in [
+            (
+                "opposite rays, the overlap off both",
+                ([-45.0, 90.0], (Out, On)),
+                ([0.0, -90.0], (Out, On)),
+                true,
+                None,
+            ),
+            (
+                "opposite rays, one face within the other's solid",
+                ([-45.0, 90.0], (Out, On)),
+                ([-90.0, 0.0], (On, In)),
+                false,
+                None,
+            ),
+            (
+                "opposite rays, the faces crossing between them",
+                ([-45.0, 90.0], (Out, On)),
+                ([0.0, -90.0], (In, On)),
+                true,
+                Some([true, true]),
+            ),
+            (
+                "one ray",
+                ([-90.0, 45.0], (On, Out)),
+                ([0.0, -90.0], (Out, On)),
+                true,
+                Some([false, false]),
+            ),
+            (
+                "a ray inside the other's sector",
+                ([-45.0, 90.0], (Out, On)),
+                ([120.0, 0.0], (In, Out)),
+                true,
+                Some([false, false]),
+            ),
+            (
+                "a ray outside the other's sector, which has no `On`: as read",
+                ([-60.0, 90.0], (Out, On)),
+                ([0.0, -120.0], (In, Out)),
+                true,
+                Some([false, false]),
+            ),
+            (
+                "a ray inside the other's sector, whose cut is on by its short reach",
+                ([135.0, 270.0], (Out, On)),
+                ([315.0, 180.0], (On, Out)),
+                true,
+                Some([false, true]),
+            ),
+            (
+                "two `On`s name no ray, and one inside the other's sector does",
+                ([-30.0, 90.0], (On, On)),
+                ([40.0, -20.0], (Out, On)),
+                true,
+                Some([false, false]),
+            ),
+            (
+                "a sector on the touch whole, the other's `On` outside it: as read",
+                ([-30.0, 90.0], (On, On)),
+                ([40.0, -90.0], (Out, On)),
+                true,
+                Some([false, false]),
+            ),
+        ] {
+            let (sa, sb) = (sector(a.0), sector(b.0));
+            for swap in [false, true] {
+                let holds = |by: Operand, which| match (by, swap) {
+                    (Operand::A, false) | (Operand::B, true) => {
+                        super::super::sectors::holds_bound(&sa, &sb, which, band)
+                    }
+                    _ => super::super::sectors::holds_bound(&sb, &sa, which, band),
+                };
+                let got = spoken(turned([a.1, b.1], swap), opposed, holds).unwrap();
+                assert_eq!(
+                    got.map(|got| turned(got, swap)),
+                    want,
+                    "{what}, swapped {swap}"
+                );
+            }
+        }
+        // A pair on one side meets nothing, and no ray is asked of it.
+        let codes = [(Out, On), (Out, Out)];
+        let got = spoken(codes, true, |_, _| panic!("asked")).unwrap();
+        assert_eq!(got, Some([false; 2]));
     }
 
     /// **The common line, the other solid's edge, is read at this solid's
@@ -5725,6 +5935,10 @@ mod tests {
         );
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let _ = recl_sectors(
+            (
+                &super::super::pinch::Pinches::default(),
+                [crate::VertexKey::default(); 2],
+            ),
             &mut records,
             &mut first,
             &a_sectors,

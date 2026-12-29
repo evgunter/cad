@@ -1,10 +1,9 @@
 ---
 id: a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418
 kind: issue
-title: geom-brep: the branch beside a close crossing (gap 1e-4) refuses at 1e-6 since PR 9418: the uniqueness tube's narrowest box holds four boundary solutions
-status: closed
+title: geom-brep: two arms that leave a wall's side 1e-4 apart are refused at 1e-6, where they were certified before PR 9418
+status: open
 opened: 2026-12-22
-closed: 2026-12-23
 priority: P2
 cost: M
 ---
@@ -49,13 +48,42 @@ Reproduce:
 
 (the pinned row passes; take the pin off to see the refusal)
 
-## Closed (2026-12-23)
+## The wrong pairing beside it, refused since PR 11224
 
-The march at gap 1e-4 and 1e-6 first lays a carrier that doubles back
-along its own arc by 5.2 ε. Nothing read how a carrier runs along its
-arc, so that carrier went on to the later steps, and the section refused
-on a box holding four boundary solutions. The certificate now holds a
-carrier to running its arc once
-(`a-spline-carriers-reversal-between-stations-certifies-into-a-finished-body`):
-it refuses the first carrier, and the next one certifies. Both arms
-certify at 1e-6, and the pin is off.
+Near these gaps the section was also answered wrong: two branches, one
+along the wall's low side between the two bottom crossings and one from
+top to top, where the locus joins each bottom crossing to its own top.
+Between the crossings the locus dips `2·gap²` past the side, so every point
+of both carriers was within ε of it, and what was wrong is which ends were
+joined. `arms_wall` on main (13ba55f33c), of the gaps asked:
+
+| ε | main pairs wrongly at | main refuses at | both answer the two arms from |
+|---|---|---|---|
+| 1e-9 | none asked | 2e-6 to 1.5e-5 | 2e-5 |
+| 1e-7 | 5e-5, 7e-5, 1.5e-4 | 2e-5, 1e-4 | 2e-4 |
+| 1e-6 | 2e-4 | 2e-5 to 1.5e-4, 3e-4, 5e-4 | 6e-4 |
+| 1e-5 | 8e-4, 1e-3 | 1.5e-4 to 7e-4, 1.5e-3 | 2e-3 |
+
+PR 11224 refuses at every gap of the middle columns.
+
+The cause was the side rule of limb 3's one-arc proof
+(`crates/geom-brep/src/ssi/one_arc.rs`, `side_piece`): a window whose image
+runs within ε of a side holds that side's stretch as its one piece, both
+arms' crossings on it joined. A chain that comes to such a stretch or
+leaves it is now refused where the partner crosses the chain's own part of
+it at two points decided more than ε apart (`joins_two_arms`,
+`OneArcRefusal::JoinsArms`). The rows are `m5_pr7_ssi::`
+`two_arms_are_not_joined_across_the_gap_between_them` and
+`an_arm_that_ends_beside_the_side_is_not_joined_to_the_other`; the second's
+two poses main refuses, counting four solutions in a box.
+
+Two chains that rule does not read. No pose is known that reaches either,
+and 540 aimed at them (PR 11224's review) paired none wrongly:
+
+- one that starts exactly at a crossing, runs along the side to the other
+  and leaves up the other arm: one change of sign is left on its stretch;
+- one that lies along the side for its whole length, which is taken for the
+  side's own edge.
+
+What is left is this row's first question: the two arms refuse at these
+gaps, and should certify.

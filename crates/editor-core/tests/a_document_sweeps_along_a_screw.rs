@@ -14,8 +14,8 @@ use editor_core::{
     AuthoredNode, CancelToken, CapEnd, DocEdit, EditError, EvalOptions, Evaluation, Formula,
     LineMove, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PieceRole, Pose2Def,
     ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
-    ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg, SweepMotion, ValuePayload,
-    load, save, test_support::evaluate,
+    ScrewExtent, ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg, SweepMotion,
+    ValuePayload, load, save, test_support::evaluate,
 };
 use geom_core::{Dual64, Interval, Tol};
 use sweep::ScrewSweepError;
@@ -63,7 +63,7 @@ fn screw(
         motion: SweepMotion::Screw {
             stance,
             climb: len(climb),
-            turns: scl(turns),
+            extent: ScrewExtent::Turns(scl(turns)),
         },
     }
 }
@@ -117,6 +117,13 @@ fn rod(turns: f64) -> Swept {
     }
 }
 
+/// What one climb of [`rod`] holds.
+fn rod_climb() -> f64 {
+    let low = R - DEPTH;
+    let flank = PI * 0.3125 * (R * R + R * low + low * low) / 3.0;
+    P * (PI * (0.125 * R * R + 0.25 * low * low) + 2.0 * flank)
+}
+
 /// A square bar of eight millimetres, twisted about an axis across it at
 /// `at`, eighty climbed a turn.
 fn bar(at: [f64; 2], turns: f64) -> Swept {
@@ -161,12 +168,20 @@ fn holds(what: &str, ev: &Evaluation<f64>, node: RecipeNodeId, want: f64) {
 
 /// The refusal of the screw at `node`.
 fn refused(doc: &ProfileDoc, node: RecipeNodeId) -> (ScrewSweepError, String) {
-    let ev = eval(doc);
-    let e = fixture::own_failure(&ev, node).expect("the screw refuses");
+    refused_in(doc, &eval(doc), node)
+}
+
+/// [`refused`] in a run already made.
+fn refused_in(
+    doc: &ProfileDoc,
+    ev: &Evaluation<f64>,
+    node: RecipeNodeId,
+) -> (ScrewSweepError, String) {
+    let e = fixture::own_failure(ev, node).expect("the screw refuses");
     let NodeErrorKind::ScrewSweep(refusal) = &e.kind else {
         panic!("a screw's own refusal: {e}");
     };
-    (refusal.source.clone(), e.spoken(doc, &ev).to_string())
+    (refusal.source.clone(), e.spoken(doc, ev).to_string())
 }
 
 fn set(doc: &ProfileDoc, node: RecipeNodeId, slot: SlotId, value: Formula) -> ProfileDoc {
@@ -246,9 +261,7 @@ fn a_square_wire_spring_keeps_a_face_to_its_axis() {
 /// left-handed one, which is as large.
 #[test]
 fn an_outline_closes_about_its_axis_into_a_threaded_rod() {
-    let low = R - DEPTH;
-    let flank = PI * 0.3125 * (R * R + R * low + low * low) / 3.0;
-    let climb = P * (PI * (0.125 * R * R + 0.25 * low * low) + 2.0 * flank);
+    let climb = rod_climb();
     let right = rod(1.5);
     holds("right", &eval(&right.doc), right.screw, 1.5 * climb);
 
@@ -262,12 +275,96 @@ fn an_outline_closes_about_its_axis_into_a_threaded_rod() {
     holds("left", &eval(&doc), left, 1.5 * climb);
 }
 
+/// **A disc about the thread's own axis cuts it square**: a rod of a turn
+/// and a half, less all past nine tenths of a turn, is that much of it.
+#[test]
+fn a_disc_square_to_its_axis_cuts_a_rod() {
+    let whole = rod(1.5);
+    let (h, far, wide) = (0.9 * P, 2.0 * P, 4.0e-3);
+    let half = program(&[(0.0, h), (wide, h), (wide, far), (0.0, far)], true);
+    let (doc, profile) = insert(whole.doc, Node::Profile(half));
+    let (doc, disc) = insert(
+        doc,
+        Node::Revolve {
+            profile: profile.into(),
+            axis: upright(0.0).into(),
+            angle: ang(TAU),
+        },
+    );
+    let (doc, thread) = fixture::place(doc, whole.screw);
+    let (doc, disc) = fixture::place(doc, disc);
+    let (doc, cut) = insert(
+        doc,
+        Node::Subtract {
+            from: thread.into(),
+            tool: disc.into(),
+        },
+    );
+    holds("cut", &eval(&doc), cut, 0.9 * rod_climb());
+}
+
 /// **A square that turns as it goes along a straight line**: the same
 /// square at every height, as large as the straight bar.
 #[test]
 fn a_bar_twists_about_an_axis_across_its_section() {
     let s = bar([1.0e-3, 0.5e-3], 0.25);
     holds("bar", &eval(&s.doc), s.screw, 64.0e-6 * 0.02);
+}
+
+/// **A screw written by its length is that long whatever it climbs**; the
+/// form that was written is the one kept, and is in the key. A length that
+/// is not positive refuses in its own words. The wires turn little, since
+/// each number needs a body of its own, and stand well out from the axis:
+/// a section drawn in the axis's plane is thin across a steep screw.
+#[test]
+fn a_screw_is_written_by_its_length_along_the_axis() {
+    let (a, b, h) = (14.0e-3, 16.0e-3, 1.0e-3);
+    let wire = program(&[(a, -h), (b, 0.0), (a, h)], true);
+    let (doc, wire) = insert(empty(), Node::Profile(wire));
+    // One number, read as turns and read as metres.
+    let node = |extent| Node::Sweep {
+        section: wire.into(),
+        motion: SweepMotion::Screw {
+            stance: ScrewStance::Beside {
+                axis: upright(0.0).into(),
+            },
+            climb: len(0.5),
+            extent,
+        },
+    };
+    let (doc, turned) = insert(doc, node(ScrewExtent::Turns(scl(0.004))));
+    let (doc, at) = insert(doc, node(ScrewExtent::Length(len(0.004))));
+    let ev = eval(&doc);
+    let key = |node| ev.value(node).expect("a value").content_key;
+    assert_ne!(key(at), key(turned), "the form is in the key");
+    let stands = |what: &str, ev: &Evaluation<f64>, node, want: f64| {
+        let body = body(ev, node);
+        let up = |v| topo::readback::vertex_point(&body, v).expect("live").y;
+        let top = body.vertices().map(|(v, _)| up(v)).fold(0.0, f64::max);
+        assert!((top - want).abs() < 1e-12, "{what}: {top} for {want}");
+    };
+    stands("turns", &ev, turned, 0.5 * 0.004);
+    stands("length", &ev, at, 0.004);
+    assert_eq!(doc.slot(at, SlotId::Turns), None);
+    let text = save(&doc, Tol::witness()).expect("it saves");
+    let back = load(&text, Tol::witness()).expect("it loads");
+    assert_eq!(back.node(at), doc.node(at));
+
+    // Over the run before, so an edit that no key holds is red.
+    let again = |doc: &ProfileDoc, prior| {
+        let (token, opts) = (CancelToken::new(), EvalOptions::default());
+        evaluate::<f64>(doc, Some(prior), &token, &opts, Tol::witness())
+    };
+    let left = set(&doc, at, SlotId::Climb, len(-0.3));
+    let ev = again(&left, &ev);
+    stands("another climb", &ev, at, 0.004);
+
+    for length in [0.0, -P] {
+        let doc = set(&left, at, SlotId::ScrewLength, len(length));
+        let (e, said) = refused_in(&doc, &again(&doc, &ev), at);
+        assert!(matches!(e, ScrewSweepError::NoLength), "{length}: {e:?}");
+        assert!(said.contains("length along its axis"), "{said}");
+    }
 }
 
 /// A screw's slots in order, each with the number it is edited to.
