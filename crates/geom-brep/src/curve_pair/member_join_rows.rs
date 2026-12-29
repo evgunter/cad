@@ -228,9 +228,9 @@ fn drawn(rng: &mut fuzz::Rng) -> Pair {
 /// **A box about two ends that a shallow run joins answers as its members**:
 /// lines, circles and ellipses against circles and ellipses, one quantity of a
 /// pair boxed so that the box ends just past where the `f64` answer turns, which
-/// few answer, or some of the way there, which most do. A member that refuses counts against a box that answers
-/// with nothing left open. Red where a run is read from one place for a box: at
-/// one seed in eight of this size, and at each of four drawn 24 times as far.
+/// few answer, or some of the way there, which most do. A member that refuses
+/// counts against a box that answers with nothing left open. Red where a run is
+/// read from one place for a box, at some seeds alone:
 /// [`a_box_joins_no_ends_that_a_member_keeps_apart`] holds it at every run.
 #[test]
 fn a_box_about_two_ends_answers_as_its_members() {
@@ -372,10 +372,13 @@ fn a_candidates_reach_goes_with_its_meeting() {
         root: Root::Own,
         reach,
     };
-    let mut listed = [Found::default(), Found::default()];
+    let mut listed = [Found::default(), Found::default(), Found::default()];
     listed[0].read_posed(&a, &b, at(Some(window), None), band());
-    listed[1].read(&a, &b, at(None, Some(Reach::metres(far))), band());
-    for (label, found) in ["a pair", "a touch"].into_iter().zip(listed) {
+    let touch = at(None, Some(Reach::metres(far)));
+    listed[1].read(&a, &b, touch, band());
+    listed[2].read_placed(&a, &b, touch, band());
+    let labels = ["a pair", "a touch", "a touch of two in one plane"];
+    for (label, found) in labels.into_iter().zip(listed) {
         let place = every_members_place(&a, found.points[0].on_a);
         assert!(
             place.lo() <= -far && far <= place.hi(),
