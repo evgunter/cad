@@ -214,11 +214,37 @@ pub(super) enum BandEnd<T: Real> {
     /// corner, the odd band cut off in `E` and the pair's link through
     /// it.
     Patch(Option<MixedVertex>),
+    /// All three edges of a trivalent vertex requested, a circular rim
+    /// among them: the corner patch over a round wall.
+    RoundPatch(Box<RoundCorner<T>>),
     /// One edge requested: cut off in the section its end face cuts.
     CutOff(EndSection<T>),
     /// Two edges requested: the turn, mitred or overrun as its
     /// [`Turn::run_out`] says.
     Turn(Box<Turn<T>>),
+}
+
+/// **A corner with a round rim predicate 6 admitted with all three edges
+/// requested**: two rims of one plane face, at least one circular, and the
+/// edge between their walls, square to that face, all rounding one way.
+///
+/// The ball at rest there touches the face where the two rims' trims
+/// cross, so its centre stands one radius below that crossing, and each of
+/// the three bands ends on a great circle of it.
+#[derive(Clone, Debug)]
+pub struct RoundCorner<T: Real> {
+    /// The corner's vertex.
+    pub vertex: VertexKey,
+    /// The plane face the two rims share.
+    pub shared: FaceKey,
+    /// The ball's foot on that face: the two rims' trims' crossing.
+    pub foot: Point3<T>,
+    /// The two walls, each with the ball's foot on it.
+    pub walls: [(FaceKey, Point3<T>); 2],
+    /// The ball's centre at rest.
+    pub centre: Point3<T>,
+    /// The turn that the two rims make there without the third edge.
+    pub turn: Turn<T>,
 }
 
 /// **A mixed corner predicate 6 admitted with all three edges
