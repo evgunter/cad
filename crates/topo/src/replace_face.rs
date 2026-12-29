@@ -6733,7 +6733,8 @@ fn moved_region<T: Decide>(
         + geom_brep::implicit_residual(b, mid).abs())
         / sine;
     let pad = T::from_f64(2.0) * slide;
-    if let geom_brep::Reach::Region(cover) = region
+    if widths.is_empty()
+        && let geom_brep::Reach::Region(cover) = region
         && let (SurfaceKind::Plane, SurfaceKind::Cone) | (SurfaceKind::Cone, SurfaceKind::Plane) =
             (a.kind(), b.kind())
     {
