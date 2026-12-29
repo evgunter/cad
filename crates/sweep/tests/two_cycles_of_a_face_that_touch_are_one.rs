@@ -549,8 +549,8 @@ fn the_last_touch_of_a_round_is_a_record() {
 
 /// The vertex is an operand's like any other: a box over it, and a cut
 /// level through the slab below it, give what they give of the body whose
-/// join spliced it, whichever operand the body is, and the three results'
-/// volumes add up to the operands'.
+/// join spliced it, whichever operand the body is, and the results' volumes
+/// add up to the operands'. The tool less the body refuses for both.
 #[test]
 fn a_cut_after_reads_the_vertex() {
     let parts = [plate(), rod((0.0, 2.5), 0.0), slab_at_the_side()];
@@ -571,23 +571,38 @@ fn a_cut_after_reads_the_vertex() {
         let whole = volume(&spliced);
         let alone = volume(&tool);
         for swap in [false, true] {
-            let [less, common, both] = ops.map(|(name, op)| {
+            let first = if swap { alone } else { whole };
+            let results = ops.map(|(name, op)| {
                 let what = format!("{name} {what}, the tool first: {swap}");
                 let [x, y] = [&spliced, &joined].map(|body| {
                     let (a, b) = if swap { (&tool, body) } else { (body, &tool) };
-                    match op(a, b, tol()) {
-                        Ok(BooleanResult::Body(b)) => b,
-                        other => panic!("{what}: {:?}", other.map(|_| ())),
-                    }
+                    op(a, b, tol())
                 });
-                sound(&what, &x, volume(&y.body));
-                assert_eq!(counts(&x.body), counts(&y.body), "{what}");
-                volume(&x.body)
+                match (x, y) {
+                    (Ok(BooleanResult::Body(x)), Ok(BooleanResult::Body(y))) => {
+                        sound(&what, &x, volume(&y.body));
+                        assert_eq!(counts(&x.body), counts(&y.body), "{what}");
+                        Some(volume(&x.body))
+                    }
+                    (
+                        Err(topo::BooleanError::CarryRefused { .. }),
+                        Err(topo::BooleanError::CarryRefused { .. }),
+                    ) => None,
+                    (x, y) => panic!("{what}: {:?}, {:?}", x.map(|_| ()), y.map(|_| ())),
+                }
             });
-            let first = if swap { alone } else { whole };
-            assert!((less + common - first).abs() < 1e-6, "{what}: {swap}");
+            let [less, Some(common), Some(both)] = results else {
+                panic!("{what}, the tool first: {swap}: {results:?}");
+            };
             assert!(
                 (both + common - whole - alone).abs() < 1e-6,
+                "{what}: {swap}"
+            );
+            // work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md:
+            // the tool less the two parts is two crescents along their touch.
+            assert_eq!(less.is_none(), swap, "{what}: {results:?}");
+            assert!(
+                less.is_none_or(|v| (v + common - first).abs() < 1e-6),
                 "{what}: {swap}"
             );
         }
