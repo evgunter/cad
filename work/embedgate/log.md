@@ -3284,3 +3284,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 00:54Z **Every kernel run on today's main is red for one test's time:** `a_dimpled_ball_cut_by_planes_keeps_the_dimples_on_its_side`, 1.22 to 1.25 s against 1.0, since PR 12090 (SECTARMS), whose own PR 10966 lists it as slow. PR 10175 at bbd5c38ddc8 has it (20,808 tests, all pass; said on the PR); 10475 will. Ours merge by hand, after reading the log, until 10966 is in.
 
 2026-12-29 00:57Z **PR 12089: one of its two reviews is in;** held until the other is. **PR 10175:** its slow-set job is red for the same three rows of main's as before; its seam comparison is complete at two of four, 278 bodies certified on both sides, 28 gained, none lost.
+
+2026-12-29 00:59Z **PR 10438's last question is answered:** the 175 turned band poses get the same verdicts and the same splits (807,418) as on main; the "6 lost" was a mangled file. It takes PR 12028 in (a real conflict, resolved), and pushes when topo's fast set at 1e-9 is through.
