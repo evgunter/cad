@@ -213,12 +213,16 @@ impl<T: Real> CurveSelector<T> {
     }
 
     /// This selector, one of `pair`'s, with each image it states replaced
-    /// by `f`'s, in the pair's key order; a witness states none and stands.
+    /// by `f`'s, in the pair's key order, and the row of a band by `row`'s;
+    /// a witness states neither and stands.
     ///
     /// **The one walk for a selector whose surfaces' charts or whose
     /// carrier's parameter changed**: an image is a function of both, so
     /// a door that changes either restates each image by its rule for the
-    /// change ([`Pcurve::run_back`]).
+    /// change ([`Pcurve::run_back`]). A band's row states no image, since
+    /// the band's own description gives it, and says which way the carrier
+    /// runs along it: a door that runs the carrier back answers
+    /// [`BandRow::run_back`], and one that keeps the parameter the row.
     ///
     /// # Errors
     ///
@@ -228,20 +232,19 @@ impl<T: Real> CurveSelector<T> {
         &self,
         pair: SurfacePair,
         mut f: impl FnMut(SurfaceKey, &Pcurve<T>) -> Result<Pcurve<T>, E>,
+        row: impl FnOnce(BandRow) -> BandRow,
         no_row: impl FnOnce() -> E,
     ) -> Result<Self, E> {
         Ok(match self {
             CurveSelector::Witness(p) => CurveSelector::Witness(*p),
-            CurveSelector::Structural(Structural::SharedRow(row)) => {
-                let ([lo, hi], [a, b]) = (pair.keys(), row.images());
+            CurveSelector::Structural(Structural::SharedRow(shared)) => {
+                let ([lo, hi], [a, b]) = (pair.keys(), shared.images());
                 let (a, b) = (f(lo, a)?, f(hi, b)?);
                 let row = SharedRow::new(pair, (lo, a), (hi, b)).ok_or_else(no_row)?;
                 CurveSelector::Structural(Structural::SharedRow(row))
             }
-            // It names its row by the band's own description, and states no
-            // image.
-            CurveSelector::Structural(Structural::BandRow(row)) => {
-                CurveSelector::Structural(Structural::BandRow(*row))
+            CurveSelector::Structural(Structural::BandRow(on)) => {
+                CurveSelector::Structural(Structural::BandRow(row(*on)))
             }
         })
     }
@@ -304,20 +307,26 @@ impl BlendFoot {
     /// image of a carrier that is the fit's boundary row.
     #[must_use]
     pub fn image<T: Real>(self) -> Pcurve<T> {
+        self.image_run(T::one())
+    }
+
+    /// The foot's row at the parameter `rate·t`.
+    fn image_run<T: Real>(self, rate: T) -> Pcurve<T> {
         Pcurve::IsoLine {
             line: crate::ChartLine::row(match self {
                 Self::First => T::zero(),
                 Self::Second => T::one(),
             }),
             at0: T::zero(),
-            rate: T::one(),
+            rate,
         }
     }
 }
 
 /// **The row along which a blend's band meets a support** (C7): the band,
 /// and which of its description's supports the edge runs along. The edge's
-/// carrier is the fit's boundary row there, on the chart's own `u`.
+/// carrier is the fit's boundary row there, on the chart's own `u`, or
+/// that row run back ([`Self::run_back`]).
 ///
 /// It holds neither the support nor how the faces meet along it: both are
 /// the description's, read where they are asked
@@ -327,6 +336,8 @@ impl BlendFoot {
 pub struct BandRow {
     band: SurfaceKey,
     foot: BlendFoot,
+    /// Whether the carrier at `t` is the row at `−t`, not at `t`.
+    back: bool,
 }
 
 impl BandRow {
@@ -336,7 +347,11 @@ impl BandRow {
     pub fn new(pair: SurfacePair, band: SurfaceKey, foot: BlendFoot) -> Option<Self> {
         pair.other(band)
             .is_some_and(|other| other != band)
-            .then_some(Self { band, foot })
+            .then_some(Self {
+                band,
+                foot,
+                back: false,
+            })
     }
 
     /// The band.
@@ -350,9 +365,37 @@ impl BandRow {
     pub fn foot(&self) -> BlendFoot {
         self.foot
     }
+
+    /// **The same row where the edge's carrier is the fit's boundary row
+    /// run back**, at `t` the row's point at `u = −t`
+    /// ([`geom::Curve3::reversed`]).
+    ///
+    /// The direction is stated because no maker of the edge is free to
+    /// choose it. A trim is cut by a `mef` whose plus half stays in the
+    /// face that keeps its key, the support, and a carrier runs with its
+    /// edge's plus half; the two supports lie on the band's two sides, so
+    /// of a band's two trims one runs with `u` and the other against it. A
+    /// boolean's chord along an edge may also run it from its other end.
+    /// A [`SharedRow`] says the same of each of its two images, by the sign
+    /// of its rate.
+    #[must_use]
+    pub fn run_back(self) -> Self {
+        Self {
+            back: !self.back,
+            ..self
+        }
+    }
+
+    /// The edge's image on the band's chart, on its carrier's own
+    /// parameter.
+    #[must_use]
+    pub fn image<T: Real>(&self) -> Pcurve<T> {
+        self.foot
+            .image_run(if self.back { -T::one() } else { T::one() })
+    }
 }
 
-/// A key and an index: no number to walk.
+/// A key, an index and a direction: no number to walk.
 impl geom_core::scalar_map::HoldsNoScalar for BandRow {}
 
 /// **A row of each surface's chart that is the edge on both** — a rim
@@ -828,7 +871,8 @@ impl<T: Real> EdgeDescription<T> {
 
     /// This description with each image [`EdgeDescription::stated_images`]
     /// lists replaced by `f`'s, in that order, and everything else as it
-    /// stands: a form that states no image comes back as it is.
+    /// stands: a form that states no image comes back as it is. So it is
+    /// for a carrier that keeps its parameter: a band's row is kept.
     ///
     /// # Errors
     ///
@@ -842,7 +886,7 @@ impl<T: Real> EdgeDescription<T> {
         Ok(match self {
             EdgeDescription::Intersection { pair, selector } => EdgeDescription::Intersection {
                 pair: *pair,
-                selector: selector.try_map_images(*pair, f, no_row)?,
+                selector: selector.try_map_images(*pair, f, |row| row, no_row)?,
             },
             EdgeDescription::Chart(c) => EdgeDescription::Chart(ChartCurve {
                 surface: c.surface,

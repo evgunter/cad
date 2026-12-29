@@ -68,7 +68,7 @@ use crate::rows::FateRead;
 /// An edge of a kept coincident copy that bounds its region inside the
 /// dropped copy (module docs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct FateEdge {
+pub(in crate::boolean) struct FateEdge {
     /// The operand of the kept copy, whose clone holds `edge`.
     pub holder: Operand,
     /// The edge, in `holder`'s clone keys.
@@ -86,7 +86,7 @@ pub(crate) struct FateEdge {
 /// join divides its face and re-links its vertex after, so neither the
 /// half-edge's face then nor the face's own key names the piece.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct SectorAt<T: geom_core::Real> {
+pub(in crate::boolean) struct SectorAt<T: geom_core::Real> {
     /// The orbit half-edge it follows, which starts at its vertex.
     pub he: HalfEdgeKey,
     /// Its face, as the classification read it.
@@ -97,7 +97,7 @@ pub(crate) struct SectorAt<T: geom_core::Real> {
 
 /// Where a kept copy holds a dropped sector's region.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum KeptAt<T: geom_core::Real> {
+pub(in crate::boolean) enum KeptAt<T: geom_core::Real> {
     /// At the kept copy's own sector, in the holder's clone, its
     /// direction the dropped sector's, which the kept one holds: the
     /// kept sector's own direction may lie in a piece of its face the
@@ -112,7 +112,7 @@ pub(crate) enum KeptAt<T: geom_core::Real> {
 impl<T: geom_core::Real> KeptAt<T> {
     /// The kept face, in the holder's clone keys, as the classification
     /// read it.
-    pub(crate) fn face(&self) -> FaceKey {
+    pub(in crate::boolean) fn face(&self) -> FaceKey {
         match *self {
             Self::Sector(s) => s.face,
             Self::Pierced(f, ..) => f,
@@ -122,7 +122,7 @@ impl<T: geom_core::Real> KeptAt<T> {
 
 /// A dropped sector the kept copy holds wholly (module docs).
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct FateCorner<T: geom_core::Real> {
+pub(in crate::boolean) struct FateCorner<T: geom_core::Real> {
     /// The operand of the kept copy.
     pub holder: Operand,
     /// The dropped sector, in the other operand's clone: a wide corner
@@ -135,7 +135,7 @@ pub(crate) struct FateCorner<T: geom_core::Real> {
 
 /// What the classification owes the dropped copies.
 #[derive(Debug, Clone)]
-pub(crate) struct Fates<T: geom_core::Real> {
+pub(in crate::boolean) struct Fates<T: geom_core::Real> {
     /// The kept edges along which a dropped face's fate changes.
     pub edges: Vec<FateEdge>,
     /// The dropped sectors held wholly.
@@ -203,7 +203,7 @@ pub struct UncutFace {
 
 /// A one-sided chord and the kept edge it runs along.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Chord {
+pub(in crate::boolean) struct Chord {
     /// The dropped operand, whose clone holds `edge`.
     pub operand: Operand,
     /// The chord.
@@ -221,7 +221,7 @@ pub(crate) struct Chord {
 
 /// [`cut`]'s product (module docs).
 #[derive(Debug, Clone, Default)]
-pub(crate) struct FateCuts {
+pub(in crate::boolean) struct FateCuts {
     /// Every substituted fragment, sorted and deduplicated.
     pub substituted: Vec<SubstitutedFace>,
     /// Every chord, in mint order.
@@ -235,7 +235,7 @@ pub(crate) struct FateCuts {
 
 impl FateCuts {
     /// The chord `edge` of `operand`'s clone, if it is one.
-    pub(crate) fn chord(&self, operand: Operand, edge: EdgeKey) -> Option<&Chord> {
+    pub(in crate::boolean) fn chord(&self, operand: Operand, edge: EdgeKey) -> Option<&Chord> {
         self.chords
             .iter()
             .find(|c| c.operand == operand && c.edge == edge)
@@ -248,7 +248,7 @@ impl FateCuts {
     }
 
     /// Whether `face` of `operand`'s clone is substituted.
-    pub(crate) fn is_substituted(&self, operand: Operand, face: FaceKey) -> bool {
+    pub(in crate::boolean) fn is_substituted(&self, operand: Operand, face: FaceKey) -> bool {
         self.substituted
             .iter()
             .any(|s| s.operand == operand && s.face == face)
