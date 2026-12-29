@@ -1983,7 +1983,6 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         read_back.minted_edge(row)?;
     }
     seam_edges.divided(one_cycle.pieces());
-    seam_edges.retain(|&e| body.get_edge(e).is_some());
     split_from.extend(one_cycle.pieces());
     let gone = one_cycle.joins.iter().map(|j| j.gone);
     crate::lineage::record_killed_lineage(&mut killed_lineage, &split_from, gone);
