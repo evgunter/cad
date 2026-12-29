@@ -177,6 +177,8 @@ mod lane_seal {
 #[cfg(test)]
 mod admission_family_rows;
 pub mod attach;
+mod operand;
+pub use operand::Operand;
 pub mod body;
 pub mod boolean;
 pub(crate) mod bound_side;
@@ -2023,6 +2025,8 @@ pub mod test_support {
 }
 mod edge_wedge;
 #[cfg(test)]
+mod engine_pair_fixtures;
+#[cfg(test)]
 mod r2_probes;
 #[cfg(test)]
 mod role_battery_tests;
@@ -2066,16 +2070,16 @@ pub use boolean::{
     JunctionEndGap, KilledSplits, LeverArm, LineUnread, LineWedgeFault, LostParts, LostRegion,
     LostRegions, LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced,
     NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
-    NullEdgePairRecord, Operand, OperandEdge, OperandKeys, OperandRecords, OverlapRefusal,
-    PairRefusalSite, PairSite, PairTaken, PairUnread, PartedRegions, PierceRingRecord, Placed,
-    PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow, RegionCell, RegionMeeting,
-    RegionMeets, RestUnread, RimChord, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung,
-    SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOpen,
-    ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
-    SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TrimUnread, UncutFace,
-    UnreadPartner, VfContact, VvContact, WallRung, boolean_op_with, boolean_placed, boolean_reduce,
-    decision_words, flush_pair_relation, intersect, nary_boolean, nary_boolean_apart, nary_placed,
-    region_meeting, subtract, tangent_pair_relation, union,
+    NullEdgePairRecord, OperandEdge, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite,
+    PairSite, PairTaken, PairUnread, PartedRegions, PierceRingRecord, Placed, PlacedBooleanError,
+    PoisonedDatum, ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets,
+    RestUnread, RimChord, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck,
+    SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOpen, ShellOrientation, SideCode,
+    SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy,
+    TangentFaces, ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact, VvContact,
+    WallRung, boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
+    intersect, nary_boolean, nary_boolean_apart, nary_placed, region_meeting, subtract,
+    tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
