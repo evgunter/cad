@@ -1,5 +1,5 @@
 //! **A loft cut in two by a plane, and its halves united**
-//! (`work/splice/a-loft-cut-in-two-does-not-unite-again.md`): both halves
+//! (`work/sectarms/a-loft-cut-in-two-does-not-unite-again.md`): both halves
 //! build and their volumes add to the loft's; their union is the loft.
 //! And a half against bricks that hold its cut face in one of theirs.
 
@@ -154,6 +154,212 @@ fn a_cut_barrels_halves_hold_its_volume_and_unite_to_it() {
         );
         assert_eq!(cells, (6, 12, 8));
     }
+}
+
+/// One of the three lofts cut below: its sections, each of four sides with
+/// `bulge`, at `z` 0, 1 and 2, turned `turn` further at each.
+struct Loft {
+    widths: [f64; 3],
+    turn: f64,
+    bulge: f64,
+}
+
+/// Flat-sided sections, the walls curved along `z` alone.
+const SQUARE: Loft = Loft {
+    widths: [1.0, 1.2, 1.0],
+    turn: 0.0,
+    bulge: 0.0,
+};
+
+/// Sides bulged by a quarter turn's half: the sections are circles through
+/// the square's corners.
+const ROUND: Loft = Loft {
+    widths: [1.0, 1.2, 1.0],
+    turn: 0.0,
+    bulge: 0.198_912_367_379_658,
+};
+
+/// A square turned as it rises, so no wall holds a plane or a level line's
+/// direction.
+const TURNED: Loft = Loft {
+    widths: [1.0, 1.0, 1.0],
+    turn: 0.2,
+    bulge: 0.0,
+};
+
+impl Loft {
+    fn body(&self, tol: Tol) -> AtRestBody<f64> {
+        let sections: Vec<_> = (0u32..)
+            .zip(self.widths)
+            .map(|(i, w)| {
+                let (sin, cos) = (self.turn * f64::from(i)).sin_cos();
+                let corner = |x: f64, y: f64| {
+                    let at = Point2::new(w * (x * cos - y * sin), w * (x * sin + y * cos));
+                    (at, self.bulge)
+                };
+                vec![profile::test_support::bulge_loop(vec![
+                    corner(-1.0, -1.0),
+                    corner(1.0, -1.0),
+                    corner(1.0, 1.0),
+                    corner(-1.0, 1.0),
+                ])]
+            })
+            .collect();
+        let at = stacked_at(&[0.0, 1.0, 2.0]);
+        let built = sweep::loft_body::<f64>(&sections, &at, &sweep::LoftMatch::InOrder, 2, tol);
+        finished("the loft", built.unwrap().body.into_body(), tol)
+    }
+}
+
+/// Past every loft here.
+const FAR: f64 = 5.0;
+
+/// A box, by its spans in `x`, `y` and `z`.
+type Spans = [(f64, f64); 3];
+
+const ALL: (f64, f64) = (-FAR, FAR);
+const LEVEL: Spans = [ALL, ALL, (0.6, FAR)];
+const UPRIGHT: Spans = [ALL, (0.13, FAR), ALL];
+/// Out through one wall and the top, which it leaves inside each.
+const NOTCH: Spans = [(0.5, FAR), (-0.2, 0.3), (0.6, FAR)];
+
+fn block([x, y, z]: Spans, tol: Tol) -> AtRestBody<f64> {
+    finished("a block", brick::<f64>(x, y, z, tol), tol)
+}
+
+/// A body's volume and area, each with its pad.
+fn measured(body: &AtRestBody<f64>, tol: Tol) -> [(f64, f64); 2] {
+    let resolution = topo::test_support::pinned_resolution(tol);
+    let read = topo::mass_properties(body, tol, resolution)
+        .unwrap()
+        .enclosure;
+    [
+        (read.volume, read.volume_pad),
+        (read.surface_area, read.area_pad),
+    ]
+}
+
+/// Holds `got` to `want`, each a reading with its pad, and `want`'s pad to a
+/// hundredth of it.
+fn agrees(got: (f64, f64), want: (f64, f64), what: &str) {
+    assert!(want.1 < 0.02 * want.0, "{what}: {want:?} says little");
+    assert!(
+        (got.0 - want.0).abs() <= got.1 + want.1,
+        "{what}: {got:?} for {want:?}"
+    );
+}
+
+/// The two pieces that `cut` leaves of `loft`.
+fn pieces(loft: &AtRestBody<f64>, cut: Spans, tol: Tol) -> [AtRestBody<f64>; 2] {
+    let tool = block(cut, tol);
+    [
+        built(topo::subtract(loft, &tool, tol)),
+        built(topo::intersect(loft, &tool, tol)),
+    ]
+}
+
+/// Holds that the pieces `cut` leaves of `loft` add to its volume and unite
+/// to it, in either order: its volume and area, its 6 faces, 12 edges and 8
+/// vertices, and a closed mesh.
+fn unites_again(loft: &Loft, cut: Spans) {
+    let tol = Tol::witness();
+    let whole = loft.body(tol);
+    let [volume, area] = measured(&whole, tol);
+    let [rest, piece] = pieces(&whole, cut, tol);
+    let [(v, pad), (w, pad_piece)] = [&rest, &piece].map(|body| measured(body, tol)[0]);
+    agrees((v + w, pad + pad_piece), volume, "the pieces' volumes");
+    for (order, first, second) in [
+        ("piece last", &rest, &piece),
+        ("piece first", &piece, &rest),
+    ] {
+        let united = built(topo::union(first, second, tol));
+        let got = measured(&united, tol);
+        agrees(got[0], volume, order);
+        agrees(got[1], area, order);
+        let cells = (
+            united.faces().count(),
+            united.edges().count(),
+            united.vertices().count(),
+        );
+        assert_eq!(cells, (6, 12, 8), "{order}");
+        let mesh = mesh::tessellate(&united, 1e-2, tol).unwrap();
+        mesh::validate::check_mesh(&mesh).unwrap();
+    }
+}
+
+/// **A loft's pieces unite to the loft**, one row for each loft and cut
+/// ([`unites_again`]). The square loft's level cut is
+/// [`a_cut_barrels_halves_hold_its_volume_and_unite_to_it`]'s.
+#[test]
+fn a_square_loft_cut_upright_unites_again() {
+    unites_again(&SQUARE, UPRIGHT);
+}
+
+#[test]
+fn a_square_loft_and_its_notch_unite_again() {
+    unites_again(&SQUARE, NOTCH);
+}
+
+#[test]
+fn a_round_loft_cut_level_unites_again() {
+    unites_again(&ROUND, LEVEL);
+}
+
+#[test]
+fn a_round_loft_cut_upright_unites_again() {
+    unites_again(&ROUND, UPRIGHT);
+}
+
+#[test]
+fn a_round_loft_and_its_notch_unite_again() {
+    unites_again(&ROUND, NOTCH);
+}
+
+#[test]
+fn a_turned_loft_cut_level_unites_again() {
+    unites_again(&TURNED, LEVEL);
+}
+
+#[test]
+fn a_turned_loft_cut_upright_unites_again() {
+    unites_again(&TURNED, UPRIGHT);
+}
+
+#[test]
+fn a_turned_loft_and_its_notch_unite_again() {
+    unites_again(&TURNED, NOTCH);
+}
+
+/// **A reunited loft is an operand like the loft it was**: cut level at
+/// another height, and united with a block across a wall, it answers the
+/// volume and area that the uncut loft does.
+fn is_an_operand_again(loft: &Loft, cut: Spans) {
+    let tol = Tol::witness();
+    let whole = loft.body(tol);
+    let [rest, piece] = pieces(&whole, cut, tol);
+    let united = built(topo::union(&rest, &piece, tol));
+    let above = block([ALL, ALL, (1.3, FAR)], tol);
+    let across = block([(0.2, 2.0), (-0.3, 0.4), (0.3, 0.9)], tol);
+    let less = |body| built(topo::subtract(body, &above, tol));
+    let with = |body| built(topo::union(body, &across, tol));
+    for (what, got, want) in [
+        ("cut again", less(&united), less(&whole)),
+        ("with a block", with(&united), with(&whole)),
+    ] {
+        let (got, want) = (measured(&got, tol), measured(&want, tol));
+        agrees(got[0], want[0], what);
+        agrees(got[1], want[1], what);
+    }
+}
+
+#[test]
+fn a_reunited_square_loft_is_an_operand_again() {
+    is_an_operand_again(&SQUARE, LEVEL);
+}
+
+#[test]
+fn a_reunited_turned_loft_is_an_operand_again() {
+    is_an_operand_again(&TURNED, NOTCH);
 }
 
 /// **A half of the barrel cut at `y = 0.13`, against bricks holding its cut

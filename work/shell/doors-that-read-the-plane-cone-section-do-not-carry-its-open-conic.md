@@ -6,7 +6,8 @@ status: dispatched
 opened: 2026-10-28
 priority: P1
 cost: H
-branch: shell/open-conic
+branch: shell/open-conic-offset
+pr: 12078
 ---
 
 
