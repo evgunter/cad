@@ -3426,3 +3426,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 05:08Z **PR 12099 reviewed twice** (H, dual), both not mergeable as it is. No wrong volume in some 2,900 operations, but a split along the leaning seam's own plane that main builds is refused: the splitter's germ still reads the raw slope, and on main two errors cancelled. One also finds coaxial copies of a cone refused that main unites, and one wrong record that survives. Coded blind, the joint list sent.
 
 2026-12-29 05:09Z **PR 12106 (merge 6), first review in**, held until the second. **PR 12051 pushed at 2a4ce41365e**: I read the change; the corner of 294 splits is pinned as a known loss. Undrafted; merges on its hosted kernel job.
+
+2026-12-29 05:11Z **PR 10475 fixed at 137098921cd**: `shared_normal` reads main's point again, with a row. **`tied_at_vertex` accepts nothing wrong on main**: it is a cost guard, asked only at a vertex shared alone, where PR 10438's reading never comes. Held for the gap oracle. **PR 12099**: the mend goes in at `star::Departure::of`, the one door for how an edge leaves a vertex.
