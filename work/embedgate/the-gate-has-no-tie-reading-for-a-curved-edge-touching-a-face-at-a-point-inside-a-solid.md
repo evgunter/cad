@@ -1,7 +1,7 @@
 ---
 id: the-gate-has-no-tie-reading-for-a-curved-edge-touching-a-face-at-a-point-inside-a-solid
 kind: issue
-title: The at-rest gate finishes a body whose edge touches its own face at a point only where a circle's edge ends a touch line on a planar face
+title: The at-rest gate finishes a body whose edge touches its own face at a point only where a circle's edge ends a touch line on a plane or cylinder face
 status: open
 opened: 2026-12-15
 priority: P2
@@ -11,18 +11,16 @@ refs: [the-gate-has-no-tie-reading-for-two-edges-crossing-inside-a-solid, the-ga
 
 ## Finding
 
-A body finishes where a circle's edge touches a **planar** face of its own
+A body finishes where a circle's edge touches a **plane or cylinder** face of its own
 solid at one point inside both **and a touch line of that face ends there**: a rod shorter than the plate it leans on
 (`crates/sweep/tests/a_rim_touches_a_face.rs`). The edge–face record is then a
 tie (`crates/topo/README.md`, the embedding question's ties;
 `census::ties::edge_touch_of`).
 
-**A tie is made and the body still refuses**, each a row of its own:
+**A tie is made and the body still refuses**, a row of its own:
 
 - a circle that touches a planar face with no touch line there
-  (`a-circle-that-touches-a-planar-face-at-one-point-with-no-touch-line-is-refused-at-its-own-wall`);
-- a touch line that ends inside a cylinder's face
-  (`a-touch-line-that-ends-inside-a-cylinders-face-is-not-cut-behind-its-end`).
+  (`a-circle-that-touches-a-planar-face-at-one-point-with-no-touch-line-is-refused-at-its-own-wall`).
 
 **No tie is made:**
 
@@ -61,7 +59,7 @@ Each of the four waits for a body that asks for it. The line edge on a
 cylinder is the nearest: the confirm reads its point already, and the edge
 and the face are both ones the question can cut and puncture.
 
-The three rows above come first: their bodies are ones that people build.
+The rows above come first: their bodies are ones that people build.
 
 A touch of an edge and a face is kept beside a meeting of two edges, each in a
 list and with a loop of its own (`RecordTies::{meetings, edge_touches}`,
