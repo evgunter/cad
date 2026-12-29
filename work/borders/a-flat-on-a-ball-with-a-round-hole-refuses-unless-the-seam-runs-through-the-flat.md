@@ -2,8 +2,9 @@
 id: a-flat-on-a-ball-with-a-round-hole-refuses-unless-the-seam-runs-through-the-flat
 kind: issue
 title: A flat milled on a ball that has a round hole off its centre refuses, unless the ball's seam runs through the flat
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
 branch: borders/ring-through-a-wall
