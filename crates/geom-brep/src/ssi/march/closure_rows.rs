@@ -14,7 +14,7 @@ use super::{
     StepperMode, TransversalityData, march, meeting,
 };
 use crate::ssi::ends::Ends;
-use crate::ssi::{BranchEnd, SsiError, SsiOperand, TraceDecision};
+use crate::ssi::{BranchEnd, OneArcRefusal, SsiError, SsiOperand, TraceDecision};
 use core::cell::Cell;
 use core::f64::consts::{PI, TAU};
 use geom::{Frame, NurbsSurface, Surface};
@@ -251,14 +251,14 @@ fn a_march_runs_on_where_its_chart_swings_round() {
     }
 }
 
-/// **A trace that goes round twice certifies**, its carrier two laps long:
-/// the limbs prove one arc from span to span, and none reads the whole. So
-/// it is the march alone that keeps a loop to one lap.
+/// **A trace that goes round more than once is refused**: one lap of a loop
+/// certifies, and the same states written twice or three times come past
+/// their own start. The limbs prove one arc from span to span, and hold for
+/// them too.
 ///
-/// *Not yet*: a carrier that runs its arc more than once is to be refused.
-/// Row: `work/sectarms/a-carrier-that-runs-its-arc-twice-certifies.md`.
+/// Red where the carrier's way along the arc is not read (`ssi::onward`).
 #[test]
-fn a_trace_that_goes_twice_round_is_not_refused_yet() {
+fn a_trace_that_goes_twice_round_is_refused() {
     let ball = Surface::Sphere {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -277,21 +277,31 @@ fn a_trace_that_goes_twice_round_is_not_refused_yet() {
     assert!(matches!(lap.end, RectEnd::Closed));
     let operand = SsiOperand::nurbs(&wall).unwrap();
     let ends = Ends::implicit(&sys, context, &operand, band, (&[], &[]));
-    for laps in [1, 2] {
+    let round = |laps: usize| {
         let mut states = lap.states.clone();
         for _ in 1..laps {
             states.extend_from_slice(&lap.states[1..]);
         }
-        let branch = ends.finish(&states, BranchEnd::Closed).unwrap();
-        let (from, to) = branch.params();
-        let went = length((0..=20_000).map(|k| {
-            let at = f64::from(k) / 20_000.0;
-            branch.carrier().eval(from + (to - from) * at)
-        }));
+        ends.finish(&states, BranchEnd::Closed)
+    };
+    let once = round(1).unwrap();
+    let (from, to) = once.params();
+    let went = length((0..=20_000).map(|k| {
+        let at = f64::from(k) / 20_000.0;
+        once.carrier().eval(from + (to - from) * at)
+    }));
+    assert!((went / (TAU * sin) - 1.0).abs() < 1e-3, "{went} m carried");
+    for laps in [2, 3] {
+        let refused = round(laps).map(|_| ());
         assert!(
-            (went / (TAU * sin) - f64::from(laps)).abs() < 1e-3,
-            "{laps} laps traced: {:.4} carried",
-            went / (TAU * sin)
+            matches!(
+                refused,
+                Err(SsiError::TubeNotOneArc {
+                    cause: OneArcRefusal::ComesBack { .. },
+                    ..
+                })
+            ),
+            "{laps} laps: {refused:?}"
         );
     }
 }
@@ -805,7 +815,9 @@ fn a_step_that_does_not_show_where_it_meets_the_seed_is_taken_shorter() {
 
 /// A circle with a spike up to twice as high as it is wide, far narrower
 /// than a step, seeds on its top and down both its sides: the lap is one,
-/// whatever of the spike the first step over it runs past.
+/// whatever of the spike the first step over it runs past. One that leans over
+/// is not read yet
+/// (`work/sectarms/a-seed-on-a-leaning-spike-narrower-than-a-step-is-passed.md`).
 ///
 /// Red where a step that does not show where it meets the seed is taken as
 /// it stands.

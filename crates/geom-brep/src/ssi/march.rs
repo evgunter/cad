@@ -121,10 +121,10 @@
 //!   What the closure claims beyond that is the certificate's: the carrier
 //!   is fitted through the closing piece as through any other, and its one
 //!   arc is proved over the whole of it. That piece runs from before the
-//!   first of the samples near the seed ([`Arrival`]) and can be about three
-//!   steps long. The fit measures it as it does every gap, and samples it
-//!   closer where the cubic misses the branch there
-//!   (`super::refine`'s `sampled_between`).
+//!   first of the samples near the seed ([`Arrival`]) and can be several steps
+//!   long. The fit measures it as it does every gap, and samples it closer
+//!   where the cubic misses the branch there (`super::refine`'s
+//!   `sampled_between`).
 //! - **`MarchRead::ClosureTangent`** — "this branch closed, it did not merely
 //!   arrive somewhere": the margin is `cos φ · arc`, `φ` the angle
 //!   between the returning tangent and the seed tangent, `arc` the
@@ -2199,15 +2199,20 @@ const SEED_SLIDES: usize = 4;
 /// than the other by many ε, and a seed in between would be ahead of one
 /// step's end and behind the next one's start.
 ///
-/// **And a step crosses it once at most**, so its two ends say all of it.
-/// What is read at a place `p` of the trace is `(s − p)·v`, `v` the trace's
-/// direction there. Along the trace that falls wherever the seed `s` is
-/// nearer than the radius the trace bends by. A step turns by a fifth at
-/// most, twice [`SSI_STEP_RELATIVE`], and is asked of a seed within twice
-/// its length, which is two fifths of that radius. For the same reason no
-/// end runs along the plane where it meets the seed. A bend that the step's
-/// derivatives do not show puts the locus off the approximant, and the step
-/// is taken shorter.
+/// **And a step crosses it once at most, where its derivatives show how the
+/// trace bends**, so its two ends say all of it. What is read at a place `p`
+/// of the trace is `(s − p)·v`, `v` the trace's direction there. Along the
+/// trace that falls wherever the seed `s` is nearer than the radius the trace
+/// bends by. A step turns by a fifth at most, twice [`SSI_STEP_RELATIVE`],
+/// and is asked of a seed within twice its length, which is two fifths of
+/// that radius. For the same reason no end runs along the plane where it
+/// meets the seed.
+///
+/// *Not yet*: a bend that the derivatives do not show. The step is taken
+/// shorter only where the approximant is off the locus at the crossing, and
+/// under a spike that leans over it need not be: the seed on the spike is
+/// passed, and the trace goes round again, or spends its budget. Row:
+/// `work/sectarms/a-seed-on-a-leaning-spike-narrower-than-a-step-is-passed.md`.
 ///
 /// What is compared here without a band says which step is asked, and of
 /// which state, and never that a place is the seed: how near a step has to
