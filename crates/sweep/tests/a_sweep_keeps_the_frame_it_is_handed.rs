@@ -1449,7 +1449,20 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
         } else {
             Revolution::Partial(lit(1.0))
         };
-        revolve(&profile, y_axis(), r, tol()).is_ok()
+        let bracket = geom_core::k_stats::Bracket::open();
+        let ok = revolve(&profile, y_axis(), r, tol()).is_ok();
+        let got = bracket.finish();
+        let mut by = std::collections::BTreeMap::new();
+        for v in &got.verdicts {
+            *by.entry(format!("{:?}", v.predicate)).or_insert(0) += 1;
+        }
+        for e in &got.escalations {
+            *by.entry(format!("ESC {:?}", e.predicate())).or_insert(0) += 1;
+        }
+        for (k, n) in by {
+            eprintln!("ZZ {full} {k} {n}");
+        }
+        ok
     });
     (ok, counts.symbolic, counts.numeric)
 }
@@ -2097,4 +2110,12 @@ fn a_turned_slabs_planes_keep_their_unit_relations_as_identities() {
 /// A parameter boxed to `centre ± half`.
 fn about_by(id: u64, centre: f64, half: f64) -> S {
     boxed(id, centre - half, centre + half)
+}
+
+/// Throwaway.
+#[test]
+fn zz_washer() {
+    eprintln!("ZZF {:?}", washer_counts(true));
+    eprintln!("ZZP {:?}", washer_counts(false));
+    panic!("done");
 }
