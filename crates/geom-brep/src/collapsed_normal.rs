@@ -35,7 +35,7 @@
 //! which changes no point of `q`, and read again ([`LADDER`]).
 
 use geom::{NurbsCurve3, NurbsSurface};
-use geom_core::k_stats::{Magnitude, one_sided};
+use geom_core::k_stats::{Magnitude, decide_magnitude, one_sided};
 use geom_core::ladder::{Answering, Rung, climb};
 use geom_core::spline::algebra::split_points;
 use geom_core::{Band, Decide, Lever, Margin, Point3, SizedPass, UnitVec3, Vec3, is_exact_zero};
@@ -222,29 +222,29 @@ fn one_way<T: Decide>(
     }
     let sum = (spans.iter().flatten()).fold(Vec3::zero(), |sum, &(c, _)| sum + c);
     let way = UnitVec3::along(sum);
-    for products in &spans {
-        // The span opens: the farthest of its rays' ends off another ray.
-        let open = (products.iter()).fold(T::zero(), |far, &(_, off)| far.max(off));
-        let opens =
-            crate::dihedral::decide_magnitude_reported(SideRead::PoleOpens, Margin::of(open), band)
-                .map_err(geom_core::Escalation::erased)?
-                .0;
-        if opens == Magnitude::Zero {
-            return Ok(None);
-        }
-        for &(c, _) in products {
-            let turn = (c.normalize() - way.get()).norm();
-            let turns = crate::dihedral::decide_magnitude_reported(
-                SideRead::PoleTurn,
-                Margin::levered(turn, reach),
-                band,
-            )
-            .map_err(geom_core::Escalation::erased)?
-            .0;
-            if turns == Magnitude::Positive {
-                return Ok(None);
-            }
-        }
+    // Every span opens: the farthest of its rays' ends off another ray, of the
+    // span that opens least.
+    let opens = (spans.iter())
+        .map(|products| {
+            products
+                .iter()
+                .fold(T::zero(), |far, &(_, off)| far.max(off))
+        })
+        .reduce(T::min);
+    let Some(opens) = opens else {
+        return Ok(None);
+    };
+    let opens = decide_magnitude(SideRead::PoleOpens, Margin::of(opens), band);
+    if opens.map_err(geom_core::Escalation::erased)? == Magnitude::Zero {
+        return Ok(None);
+    }
+    // The widest turn is read alone: where it is in band no other is past it.
+    let turn = (spans.iter().flatten())
+        .map(|&(c, _)| (c.normalize() - way.get()).norm())
+        .fold(T::zero(), T::max);
+    let turns = decide_magnitude(SideRead::PoleTurn, Margin::levered(turn, reach), band);
+    if turns.map_err(geom_core::Escalation::erased)? == Magnitude::Positive {
+        return Ok(None);
     }
     Ok(Some(way))
 }
