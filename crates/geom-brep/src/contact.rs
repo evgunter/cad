@@ -49,7 +49,9 @@
 //!   within its tolerance and not by construction, so it holds no exact
 //!   points of a tangency: only a crossing is taken from it, but of two
 //!   planes, and of one surface on both sides, a touch too, which holds
-//!   wherever it runs ([`contact_held`]).
+//!   wherever it runs ([`contact_held`]). A spiric or a periodic spline
+//!   carrier has no such form, and only one smooth surface on both sides is
+//!   read along it.
 //! - **A row of both faces' spline charts** ([`net_cover`]): the edge, a
 //!   line, a spline or a circle, is one side of each chart's domain. `det(C′, D₊,
 //!   D₋)`, each `D` that chart's derivative across its row, is a
@@ -4467,7 +4469,10 @@ pub(crate) fn contact_over<T: Decide>(
 /// and one surface on both sides, are the exceptions**: two planes' normals
 /// are the same at every point, and a surface touches itself at each of
 /// its own, so the touch owes nothing to where the fit runs, and stands. A
-/// surface is one by its stored values, each a point. A reading
+/// surface is one by its stored values, each a point. That one asks nothing
+/// of the carrier, so it is the answer along a spiric or a periodic spline
+/// too, which no form is written along ([`carrier_pieces`]), where the surface
+/// has a normal at each of its points ([`regular`]). A reading
 /// not taken leaves nothing on the record: the turn bound's stands alone.
 #[expect(
     clippy::disallowed_methods,
@@ -4496,7 +4501,11 @@ pub(crate) fn contact_held<T: Decide>(
     );
     // One value, and a point: two boxes alike may hold two surfaces.
     let one = |x: T, y: T| x.same_value(y) && (x - y).same_value(T::zero());
-    let anywhere = planes || plus.shares_content_by(minus, one);
+    let own = plus.shares_content_by(minus, one);
+    if own && regular(plus) && matches!(carrier, Curve3::Spiric { .. } | Curve3::Periodic(_)) {
+        return Some(Ok(Contact::Touching));
+    }
+    let anywhere = planes || own;
     let arc = faces
         .iter()
         .any(|&(_, image)| image.is_some_and(HeldImage::is_arc_rim));
@@ -4515,6 +4524,22 @@ pub(crate) fn contact_held<T: Decide>(
     } else {
         let _not_taken = read.dropped_under("F84");
         None
+    }
+}
+
+/// Whether an analytic surface has a normal at each of its points: a cone's
+/// apex and a spindle's have none, and a spline may fold.
+fn regular<T: Real>(surface: &Surface<T>) -> bool {
+    match surface {
+        Surface::Plane { .. }
+        | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Torus { .. } => true,
+        Surface::Cone(_) | Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            false
+        }
     }
 }
 

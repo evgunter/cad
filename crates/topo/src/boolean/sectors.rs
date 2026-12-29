@@ -2129,6 +2129,8 @@ pub(super) fn holds_bound<T: geom_brep::ScalarLanes>(
 /// What read a direction's side of one bound ([`within_curve_signs`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ReadBy {
+    /// The two are one edge ([`one_edge`]).
+    OneEdge,
     /// The two directions ([`within_signs`]).
     Direction,
     /// The curve against the bound's wall ([`wall_side`]).
@@ -2219,8 +2221,9 @@ fn within_curve_signs<T: geom_brep::ScalarLanes>(
 /// leaves the vertex, `Zero` along it: against the bound's wall where it
 /// reads ([`wall_side`]), else by the curve's direction `dir` at its reach
 /// against the bound's, charged for the two carriers' bend
-/// ([`charged_side`]); with which of the two read it. `None` where both
-/// are lines: their directions read it exactly ([`within_signs`]).
+/// ([`charged_side`]); with which of the two read it. Two that are one edge
+/// ([`one_edge`]) have no side, and that is asked before either. `None` where
+/// both are lines: their directions read it exactly ([`within_signs`]).
 fn curve_side<T: geom_brep::ScalarLanes>(
     curve: &BoundCurve<T, PartnerFace>,
     (dir, reach): (Vec3<T>, BoundSupport<T>),
@@ -2233,10 +2236,63 @@ fn curve_side<T: geom_brep::ScalarLanes>(
     if curve.carrier.as_line().is_some() && bound.carrier.as_line().is_some() {
         return Ok(None);
     }
+    if one_edge(curve, bound, band)? {
+        return Ok(Some((Sign::Zero, ReadBy::OneEdge)));
+    }
     if let Some(side) = wall_side(curve, bound, n, at, along.lever(), band)? {
         return Ok(Some((side, ReadBy::Wall)));
     }
     charged_side(curve, (dir, reach), bound, n, band).map(|side| Some((side, ReadBy::Charged)))
+}
+
+/// **Whether two curves out of one vertex are one edge**: they end at one
+/// point, and are one curve from the vertex to it ([`one_curve_whole`]). The
+/// two halves of a cut hold their edge so, each a copy of its own, whose
+/// directions at the vertex need not agree to the band. Nothing is asked of
+/// their ends at the vertex, which is one.
+///
+/// Where a reading of it is in band it is not shown, and the caller reads the
+/// two curves' sides or directions. Nor is it asked of two lines, whose
+/// directions read that exactly.
+///
+/// # Errors
+///
+/// A kernel fault of the meeting's.
+fn one_edge<T: geom::StoresFoot>(
+    a: &BoundCurve<T, PartnerFace>,
+    b: &BoundCurve<T, PartnerFace>,
+    band: Band,
+) -> Result<bool, BooleanError> {
+    use geom_brep::curve_pair::{Sense, Span, SpanEnd};
+    // Two lines' directions read exactly whether they run along each other.
+    if a.carrier.as_line().is_some() && b.carrier.as_line().is_some() {
+        return Ok(false);
+    }
+    let [(sa, far_a), (sb, far_b)] = [a, b].map(|c| {
+        let span = Span::new(&c.carrier, c.params);
+        let mut ends = span.ends().map(|(_, p)| p);
+        let far = match c.from {
+            SpanEnd::Start => ends.last(),
+            SpanEnd::Stop => ends.next(),
+        };
+        (span, far)
+    });
+    // An endless one leaves the vertex both ways, and its ends say nothing.
+    let (Some(far_a), Some(far_b)) = (far_a, far_b) else {
+        return Ok(false);
+    };
+    if !matches!(ends_apart([(far_a, far_b)], band), Ok(false)) {
+        return Ok(false);
+    }
+    let out = if a.from == b.from {
+        Sense::Same
+    } else {
+        Sense::Opposite
+    };
+    match one_curve_whole(&sa, &sb, band) {
+        Ok(sense) => Ok(sense == Some(out)),
+        Err(why) => why.refusal().map(|_| false).map_err(|_| why),
+    }
 }
 
 /// The direction a bound leaves the vertex along: its carrier's
@@ -2784,25 +2840,10 @@ fn one_run<T: geom::StoresFoot>(
     b: &geom_brep::curve_pair::Span<'_, T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    use geom_brep::curve_pair::{MeetKind, Sense, meet};
-    let met = match meet(a, b, band) {
-        Ok(met) => met,
-        Err(refusal) => {
-            return match refusal.fault.kind() {
-                kind @ (MeetKind::Escalated(_) | MeetKind::Touch(_)) => {
-                    Err(AskedReading::held(AskedReading::of_one_cut(kind)))
-                }
-                MeetKind::Unread(_) => Ok(false),
-                MeetKind::Fault { what } => Err(BooleanError::ClassificationInvariant { what }),
-            };
-        }
-    };
-    let Some(sense) = met.shared else {
+    use geom_brep::curve_pair::Sense;
+    let Some(sense) = one_curve_whole(a, b, band)? else {
         return Ok(false);
     };
-    if !met.shares_a_run() || !met.beside.is_empty() {
-        return Ok(false);
-    }
     let mut across: Vec<_> = b.ends().map(|(_, p)| p).collect();
     if sense == Sense::Opposite {
         across.reverse();
@@ -2811,6 +2852,35 @@ fn one_run<T: geom::StoresFoot>(
     ends_apart(ends, band)
         .map(|apart| !apart)
         .map_err(|undecided| AskedReading::of_one_cuts_end(undecided).raise())
+}
+
+/// **Whether two spans are one curve sharing a run, and meet nowhere beside
+/// it**, and which way the second runs: [`one_run`] but for their ends.
+///
+/// # Errors
+///
+/// [`one_run`]'s, but for the ends.
+fn one_curve_whole<T: geom::StoresFoot>(
+    a: &geom_brep::curve_pair::Span<'_, T>,
+    b: &geom_brep::curve_pair::Span<'_, T>,
+    band: Band,
+) -> Result<Option<geom_brep::curve_pair::Sense>, BooleanError> {
+    use geom_brep::curve_pair::{MeetKind, meet};
+    let met = match meet(a, b, band) {
+        Ok(met) => met,
+        Err(refusal) => {
+            return match refusal.fault.kind() {
+                kind @ (MeetKind::Escalated(_) | MeetKind::Touch(_)) => {
+                    Err(AskedReading::held(AskedReading::of_one_cut(kind)))
+                }
+                MeetKind::Unread(_) => Ok(None),
+                MeetKind::Fault { what } => Err(BooleanError::ClassificationInvariant { what }),
+            };
+        }
+    };
+    Ok(met
+        .shared
+        .filter(|_| met.shares_a_run() && met.beside.is_empty()))
 }
 
 /// **Whether some pair of `ends` is apart** ([`one_run`]): one is enough,
@@ -3237,7 +3307,8 @@ pub(super) fn faces_at<T: Decide>(
 /// into the face off it one order down: along a bound, the edge enters
 /// the face where it stands past the bound toward `s`
 /// ([`geom_brep::parting`], decided at the shorter reach). A bound or an edge
-/// with no bend to read ([`bound_bend`]) reads no entry.
+/// with no bend to read ([`bound_bend`]) reads no entry, and neither does one
+/// that is that bound's own edge ([`one_edge`]).
 pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     (dir, reach, curve): (
@@ -3249,6 +3320,19 @@ pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
 ) -> Result<bool, BooleanError> {
     if !within_curve(s, (dir, reach, curve), band)? {
         return Ok(false);
+    }
+    if let Some(curve) = curve {
+        for (own, is_edge) in bound_curves(s)
+            .into_iter()
+            .zip([s.start_edge(), s.end_edge()])
+        {
+            if let Some(own) = own
+                && is_edge
+                && one_edge(curve, own, band)?
+            {
+                return Ok(false);
+            }
+        }
     }
     for (bound, along, is_edge) in [
         (s.start, s.start_reach, s.start_edge()),
@@ -3355,10 +3439,18 @@ enum BoundsOverlap {
     Tied(Vec<(bool, bool)>),
 }
 
+/// A sector's bound as [`bounds_overlap`] reads it: its direction, what stands
+/// behind it, and its curve.
+type Bound<'c, T> = (
+    Vec3<T>,
+    BoundSupport<T>,
+    Option<&'c BoundCurve<T, PartnerFace>>,
+);
+
 /// `sectoroverlap` — whether some bound of one sector lies strictly
 /// within the other ([`within_curve_signs`], module docs), or the two
-/// sectors' bounds are pairwise parallel, as a ladder over the six
-/// readings ([`climb`], [`Answering::Any`]: any one is an overlap), so a
+/// sectors' bounds are pairwise parallel or one edge ([`one_edge`]), as a
+/// ladder over the six readings ([`climb`], [`Answering::Any`]: any one is an overlap), so a
 /// reading in band refuses only where no other answers. Where none does,
 /// the pairs of bounds read along each other with no wall are returned
 /// for the reading one order down.
@@ -3369,37 +3461,32 @@ fn bounds_overlap<T: geom_brep::ScalarLanes>(
 ) -> Result<BoundsOverlap, BooleanError> {
     let ([a_start_curve, a_end_curve], [b_start_curve, b_end_curve]) =
         (bound_curves(a), bound_curves(b));
+    let (a_start, a_end) = (
+        (a.start, a.start_reach, a_start_curve),
+        (a.end, a.end_reach, a_end_curve),
+    );
+    let (b_start, b_end) = (
+        (b.start, b.start_reach, b_start_curve),
+        (b.end, b.end_reach, b_end_curve),
+    );
     // Each reading: the sector read against, the bound read, and which
     // pair of bounds a tie on its `start` (then its `end`) would be.
     let readings = [
-        (
-            a,
-            (b.start, b.start_reach, b_start_curve),
-            [(true, true), (false, true)],
-        ),
-        (
-            a,
-            (b.end, b.end_reach, b_end_curve),
-            [(true, false), (false, false)],
-        ),
-        (
-            b,
-            (a.start, a.start_reach, a_start_curve),
-            [(true, true), (true, false)],
-        ),
-        (
-            b,
-            (a.end, a.end_reach, a_end_curve),
-            [(false, true), (false, false)],
-        ),
+        (a, b_start, [(true, true), (false, true)]),
+        (a, b_end, [(true, false), (false, false)]),
+        (b, a_start, [(true, true), (true, false)]),
+        (b, a_end, [(false, true), (false, false)]),
     ];
     let mut tied = Vec::new();
-    let along = |(u, ru): (Vec3<T>, BoundSupport<T>), (v, rv): (Vec3<T>, BoundSupport<T>)| {
+    let along = |(u, ru, cu): Bound<'_, T>, (v, rv, cv): Bound<'_, T>| {
+        if let (Some(cu), Some(cv)) = (cu, cv)
+            && one_edge(cu, cv, band)?
+        {
+            return Ok(true);
+        }
         let lever = exact_lever(rv.lever(), Some(ru.lever()));
         parallel_same_as(u, v, lever, BOUNDS_PARALLEL, band)
     };
-    let (a_start, a_end) = ((a.start, a.start_reach), (a.end, a.end_reach));
-    let (b_start, b_end) = ((b.start, b.start_reach), (b.end, b.end_reach));
     // any-climb: pin — coplanar_sectors_overlap_past_a_bound_read_in_band
     let climbed = climb(Answering::Any, 0..readings.len() + 2, |k| {
         let held = match readings.get(k) {

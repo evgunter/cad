@@ -66,6 +66,7 @@ pub mod apart;
 mod beside;
 mod kind;
 pub mod on_surface;
+mod one_spiric;
 mod parted;
 pub mod plane;
 mod polish;
@@ -985,33 +986,7 @@ fn posed_meetings<T: geom::StoresFoot>(
                 took_in: Box::default(),
             })
         }
-        Pose::Coincident { sense, overlap } => {
-            // An end left undecided refuses where no run is found, and is
-            // said beside one ([`Meetings::undecided`]).
-            let ends = core::mem::take(&mut found.held);
-            let along = |found: Found<T>| Meetings {
-                shared: Some(sense),
-                undecided: first_unanswered(&ends, &found.points, band),
-                points: found.points,
-                beside: Box::default(),
-                took_in: Box::default(),
-            };
-            match runs_along::read((a, b), sense, overlap, &found.points, band) {
-                Ok(Some((at, length))) => {
-                    found.points.push(inside((a, b), at, length, band));
-                    return Ok(along(found));
-                }
-                Ok(None) => {}
-                Err(fault) => {
-                    return Err(MeetRefusal {
-                        shared: Some(sense),
-                        ..found.refused((a, b), fault, band)
-                    });
-                }
-            }
-            found.held.extend(ends);
-            found.finish(a, b, Some(sense), band)
-        }
+        Pose::Coincident { sense, overlap } => of_one_curve(found, (a, b), sense, overlap, band),
         Pose::Tangent(c) => {
             // A tangent pose whose root is a crossing is a touch of the
             // other's plane ([`pose`], "What the touch of a plane is"). Two
@@ -1031,6 +1006,47 @@ fn posed_meetings<T: geom::StoresFoot>(
         }
         Pose::Apart => found.finish(a, b, None, band),
     }
+}
+
+/// **The meetings of two spans read as one curve** ([`posed_meetings`]), from
+/// what their ends met: along the run they share, or where they share none
+/// at the ends alone.
+///
+/// # Errors
+///
+/// A run whose length does not decide, and [`Found::finish`]'s.
+fn of_one_curve<T: geom::StoresFoot>(
+    mut found: Found<T>,
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    sense: Sense,
+    overlap: Option<pose::Overlap<T>>,
+    band: Band,
+) -> Result<Meetings<T>, MeetRefusal<T>> {
+    // An end left undecided refuses where no run is found, and is
+    // said beside one ([`Meetings::undecided`]).
+    let ends = core::mem::take(&mut found.held);
+    let along = |found: Found<T>| Meetings {
+        shared: Some(sense),
+        undecided: first_unanswered(&ends, &found.points, band),
+        points: found.points,
+        beside: Box::default(),
+        took_in: Box::default(),
+    };
+    match runs_along::read((a, b), sense, overlap, &found.points, band) {
+        Ok(Some((at, length))) => {
+            found.points.push(inside((a, b), at, length, band));
+            return Ok(along(found));
+        }
+        Ok(None) => {}
+        Err(fault) => {
+            return Err(MeetRefusal {
+                shared: Some(sense),
+                ..found.refused((a, b), fault, band)
+            });
+        }
+    }
+    found.held.extend(ends);
+    found.finish(a, b, Some(sense), band)
 }
 
 /// **A point inside both spans by a run's `length`**, which is decided, so
