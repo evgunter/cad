@@ -454,9 +454,6 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                         (sides.minus.half_edge, s2, minus),
                     ];
                     if !keeps_its_place(body, edge, rests, pair, Unstated::Refused(&e), band)? {
-                        eprintln!(
-                            rests.map(|c| c.description())
-                        );
                         let failure = EdgeDescribeFailure::Intersection;
                         return Err(of_attachment(edge, failure, carrier, e));
                     }
