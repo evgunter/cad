@@ -33,3 +33,10 @@ path. A file included by `#[path]` stands under its includer
 stem, in order. The README case beside this
 (`a-readme-edit-marks-every-test-file-that-spells-readme-md-as-edited`) is
 the same kind of fault, by basename, in the other branch of the function.
+
+- 2026-12-29, from CANAL: again, in `geom-brep`, which has 15 files named
+  `rows.rs`. PR 12083 adds one, and `test (kernel)` went red on
+  `ssi::apart::rows::a_corner_two_walls_share_is_all_they_share` (0.259 s) and
+  `walls_that_meet_again_past_a_standing_corner_are_not_cleared` (0.262 s), in a
+  file that it does not touch. It was merged over that red. The next PR that
+  adds or edits a `rows` module there meets the same two.

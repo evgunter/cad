@@ -768,3 +768,7 @@ no other edge reads otherwise; its author is verifying.
 
 13:21Z. PR 12083 is ready at d40589b524a. Merged with main and with its row in my worktree; it is
 pushed once clippy passes there. `canal/mug` merges that head next and then opens its PR.
+
+13:51Z. PR 12083 is merged, over a red of `test (kernel)` that is a false one: every test
+passes, and the 0.25 s bar for new tests was held against two old rows, by the bare module
+name `rows`. PR 12163 adds such a module too and will meet it.
