@@ -691,6 +691,134 @@ fn a_pinch_union_publishes_one_table_in_every_member_order() {
     }
 }
 
+/// A wedge on z = 0 that rises from its tip at the world's origin along the
+/// bearing `phi`, so that the tip alone is there: what a triangle on the floor
+/// and a triangle on the side have in common.
+fn rising_wedge(doc: ProfileDoc, phi: f64) -> (ProfileDoc, RecipeNodeId) {
+    let (s, c) = phi.sin_cos();
+    let (along, across) = ([c, s, 0.0], [-s, c, 0.0]);
+    let standing = |doc, corners: [(f64, f64); 3], at| {
+        let (doc, p) = insert(
+            doc,
+            Node::Profile(crate::fixture::desc(vec![corners.to_vec()])),
+        );
+        let (doc, body) = insert(
+            doc,
+            Node::Extrude {
+                profile: p.into(),
+                distance: len(2.0),
+                slide: editor_core::straight(),
+            },
+        );
+        crate::fixture::in_world(doc, body, &at)
+    };
+    let axes = editor_core::test_support::axes_at;
+    let floor = [(0.0, 0.0), (2.2, -0.35), (2.2, 0.35)];
+    let side = [(0.0, 0.0), (2.2, -0.5), (2.2, 0.0)];
+    let (doc, plan) = standing(doc, floor, axes([0.0; 3], along, across));
+    let beside = axes(across.map(|x| -x), along, [0.0, 0.0, -1.0]);
+    let (doc, rise) = standing(doc, side, beside);
+    insert(
+        doc,
+        Node::Intersect {
+            members: editor_core::Bodies::spelled(vec![plan.into(), rise.into()]),
+        },
+    )
+}
+
+/// Two [`rising_wedge`]s, the second along `phi`, and a frame that joins their
+/// far ends, its floor flush with theirs.
+fn tips_on_a_floor(doc: ProfileDoc, phi: f64) -> (ProfileDoc, Vec<RecipeNodeId>) {
+    let (doc, one) = rising_wedge(doc, 0.0);
+    let (doc, two) = rising_wedge(doc, phi);
+    let (doc, plate) = block_of(doc, ((-3.0, 3.0), (-3.0, 3.0), 0.0, 1.0));
+    let (doc, hole) = block_of(doc, ((-1.5, 1.5), (-1.5, 1.5), -1.0, 3.0));
+    let (doc, frame) = insert(
+        doc,
+        Node::Subtract {
+            from: plate.into(),
+            tool: hole.into(),
+        },
+    );
+    (doc, vec![one, two, frame])
+}
+
+/// Two walls that close a ring on a slab. Their tops are one face, joined
+/// flush at one end, and at the other they touch along an upright line.
+fn walls_that_close_a_ring(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
+    let left = [
+        (4.0, 1.0),
+        (2.0, 2.0),
+        (2.0, 6.0),
+        (4.0, 6.0),
+        (4.0, 7.0),
+        (1.0, 7.0),
+        (1.0, 1.0),
+    ];
+    let right = [
+        (4.0, 1.0),
+        (7.0, 1.0),
+        (7.0, 7.0),
+        (4.0, 7.0),
+        (4.0, 6.0),
+        (6.0, 6.0),
+        (6.0, 2.0),
+    ];
+    let (doc, slab) = block_of(doc, ((0.0, 8.0), (0.0, 8.0), -1.0, 1.0));
+    let (doc, left) = prism(doc, Stand::World, &left, 0.0, 1.0);
+    let (doc, right) = prism(doc, Stand::World, &right, 0.0, 1.0);
+    (doc, vec![slab, left, right])
+}
+
+/// **Two members' corners that meet at a point of one joined face keep each
+/// its own name, in every member order**: the body has a vertex there for
+/// each, and the joined face, which holds a face of both members, bounds both.
+/// Red if each is read as both members' corner held twice, which no discard
+/// divides.
+#[test]
+fn two_members_corners_that_meet_on_a_joined_face_keep_their_own_names() {
+    type Fixture = fn(ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>);
+    let rows: [(&str, Fixture, Point); 3] = [
+        ("tips", |doc| tips_on_a_floor(doc, 1.6), (0, 0, 0)),
+        (
+            "tips opposite each other",
+            |doc| tips_on_a_floor(doc, std::f64::consts::PI),
+            (0, 0, 0),
+        ),
+        (
+            "walls",
+            walls_that_close_a_ring,
+            (4_000_000, 1_000_000, 1_000_000),
+        ),
+    ];
+    for (label, fixture, at) in rows {
+        let mut first: Option<NamedShape> = None;
+        for order in orders(3) {
+            let (doc, m) = fixture(ProfileDoc::empty_derived("union_pinch", Tol::witness()));
+            let members: Vec<RecipeNodeId> = order.iter().map(|&i| m[i]).collect();
+            let (doc, u) = crate::fixture::union_over(doc, &members);
+            let what = format!("{label}, member order {order:?}");
+            let ev = run(&doc);
+            if let Some(e) = failure(&ev, u) {
+                panic!("{what}: refused: {e:?}");
+            }
+            let names = names_at(&ev, u, at);
+            assert_eq!(names.len(), 2, "{what}: a name for each: {names:#?}");
+            for name in &names {
+                assert!(
+                    !name.contains("Merged") && !name.contains("Borders"),
+                    "{what}: one member's corner, whole: {name}"
+                );
+            }
+            let here = named_shape(&ev, u);
+            match &first {
+                None => first = Some(here),
+                Some(f) => same_table(&here, f, &what),
+            }
+        }
+    }
+}
+
 /// **The plate against the joined blocks: a union both ways round
 /// builds the member-order body, an intersection keeps the two
 /// footprints apart, and a subtraction refuses `LineWedges`**: the
