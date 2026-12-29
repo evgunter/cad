@@ -3578,3 +3578,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 **PR 10175 conflicts with today's main** in `injective.rs`; its lane resolves it and stops if a verdict turns on it.
 
 2026-12-29 09:31Z **PR 10438's slow rows in sweep are settled**: 2,347 rows, no solid lost beyond the five; every red is main's. The crowns' row and the rows added since still run. **PR 12098's slow rows**: 225 of sweep's 230 pass, no wrong verdict, the five reds stop before the question; topo's 176 of 223 so far, none red. The cones' run along two arcs is built (H, draft to come).
+
+2026-12-29 09:37Z **PR 12089's slow rows are through at 1e-9**: 2,264 asked, 28 red, no body embedded that a row wants refused. All 28 are being rerun on main from before it; two are looked at first (a sphere offer that reads Pass, on file since 2 December, and a large body's refinement, on no row). No revert.
