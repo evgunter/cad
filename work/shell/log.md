@@ -1876,3 +1876,4 @@ Ev said go.
 - 2026-12-29 18:41Z — PR 12256 (`shell/a-slots-air-is-no-wall`, E, one full review) frozen at c0b00c0a0db; its reviewer starts when a place on the machine is free. Next for that lane: `a-pockets-floor-level-with-a-flanges-foot-refuses-a-shell` (P1).
 - 2026-12-29 18:56Z — PR 12174's delta reviewed at a8d9a0b579e (45ab2a91dcb): M1, m1 and m2 mended, nothing blocks. It conflicts with main since PR 12068, so its lane merges main and lets the small follow-ups ride; I read those and land it.
 - 2026-12-29 20:34Z — PR 12174 merged (18d57056b46): corners of a smooth or nearly smooth joint. On the way, PR 12286 mended main's rustdoc.
+- 2026-12-29 20:43Z — PR 12187 merged (63361fa2b63): a wall's arc that comes slantwise to a joint is asked whether it meets the line again. Its lane goes to `a-flats-edge-across-a-rod-joint-refuses-as-if-its-corners-passed`, cause and cure first.
