@@ -165,6 +165,8 @@ mod a_cut_beside_a_lofts_seam_splits;
 mod a_cut_by_a_curved_seat_refuses_its_material;
 #[path = "a_cut_by_a_seated_tool_cuts_its_ball_in.rs"]
 mod a_cut_by_a_seated_tool_cuts_its_ball_in;
+#[path = "a_cut_ins_rows_name_the_inputs_edges.rs"]
+mod a_cut_ins_rows_name_the_inputs_edges;
 #[path = "a_cylinder_split_just_off_its_rim_vertex.rs"]
 mod a_cylinder_split_just_off_its_rim_vertex;
 #[path = "a_described_edge_leaves_no_stale_row.rs"]
@@ -215,6 +217,8 @@ mod a_form_names_the_zero_it_was_chosen_on;
 mod a_groove_at_a_shafts_root_continues_its_wall;
 #[path = "a_grown_bands_reach.rs"]
 mod a_grown_bands_reach;
+#[path = "a_held_locus_compares_every_number.rs"]
+mod a_held_locus_compares_every_number;
 #[path = "a_held_section_at_sym_is_the_one_derived_again.rs"]
 mod a_held_section_at_sym_is_the_one_derived_again;
 #[path = "a_join_builds_one_body_in_every_order.rs"]
@@ -267,8 +271,8 @@ mod a_lofts_wall_that_comes_back_on_itself;
 mod a_lofts_wall_that_comes_to_a_point;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
 mod a_long_bound_beside_a_short_arm;
-#[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]
-mod a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant;
+#[path = "a_long_cylinder_grazed_about_its_seam.rs"]
+mod a_long_cylinder_grazed_about_its_seam;
 #[path = "a_long_edge_over_two_bars_end_to_end_is_classed_as_over_flush_ones.rs"]
 mod a_long_edge_over_two_bars_end_to_end_is_classed_as_over_flush_ones;
 #[path = "a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones.rs"]
@@ -607,6 +611,8 @@ mod at_rest_pcurve_faces;
 mod axial_meeting_line;
 #[path = "band_apart_partners_on_a_steep_ellipse.rs"]
 mod band_apart_partners_on_a_steep_ellipse;
+#[path = "band_bolt_holes.rs"]
+mod band_bolt_holes;
 #[path = "band_chamfer_frustum.rs"]
 mod band_chamfer_frustum;
 #[path = "band_closed_mixed_chain.rs"]
@@ -2143,6 +2149,8 @@ mod review_pair_walk_names;
 
 #[path = "a_loft_whose_wall_folds_over_its_cap_is_refused.rs"]
 mod a_loft_whose_wall_folds_over_its_cap_is_refused;
+#[path = "a_plane_a_loft_only_touches.rs"]
+mod a_plane_a_loft_only_touches;
 #[path = "a_round_result_meets_its_own_operand_again.rs"]
 mod a_round_result_meets_its_own_operand_again;
 #[path = "an_elbow_unites_with_what_is_cut_from_it.rs"]

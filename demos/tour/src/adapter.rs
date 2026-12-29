@@ -164,7 +164,8 @@ pub fn wall_probe(tol: Tol) {
     let mut doc = Recording::start(&blank, tol);
     let solid = loft(&mut doc, vec![square(SIDE)], vec![circle(RADIUS)]);
     let ends = Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap)));
-    let ends = select(&evaluated(doc.doc(), tol), solid, &ends);
+    let ends =
+        select(&evaluated(doc.doc(), tol), solid, &ends).expect("a pattern that can match here");
     assert_eq!(ends.len(), 2, "a loft has two caps; got {ends:?}");
     let shelled = doc
         .insert(Node::shell(
