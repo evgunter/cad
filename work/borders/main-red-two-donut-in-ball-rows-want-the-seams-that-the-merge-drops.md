@@ -2,10 +2,11 @@
 id: main-red-two-donut-in-ball-rows-want-the-seams-that-the-merge-drops
 kind: issue
 title: Main red (slow set): The donut in the moved ball has 4 faces since PR 10527, and two slow rows ask for 7
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: E
+branch: borders/donut-in-the-moved-ball
 ---
 
 

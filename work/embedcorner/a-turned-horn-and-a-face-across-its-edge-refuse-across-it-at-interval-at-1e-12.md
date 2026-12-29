@@ -1,7 +1,7 @@
 ---
 id: a-turned-horn-and-a-face-across-its-edge-refuse-across-it-at-interval-at-1e-12
 kind: issue
-title: At ε 1e-12 and Interval, a fillet joint's horn and the prism's back face refuse Uncertified across their edge, turned, a hundred units out and mirrored
+title: At the least ε and Interval, a fillet joint's horn and the prism's back face refuse Uncertified across their edge, mirrored
 status: open
 opened: 2026-12-17
 priority: P3
@@ -81,3 +81,10 @@ over it, tangent to each other there and sharing the joint alone. Main
 3e-12 and 5e-12 refuses at a shared vertex too (`7v1`, `16v1`, `18v1`,
 not traced), embedded from 1e-11. The body row pins the first pair as
 `Pinned::WallsAtJoint(1.0)`.
+
+**2026-12-29 (EMBEDGATE, PR 12144): the mirrored cell alone is left.** At 1.37e-12
+on main `aae50539f22` the turned cell and the one a hundred units out are
+`Embedded`. The mirrored one refuses `Uncertified { a: 10v3, b: 15v1, shared:
+Edge(20v3), arm: Departure }` at depth 40, the right joint's horn against the
+prism's back face. The body row pins it as `Pinned::AcrossHornBack(1.0)`, and
+`Pinned::WallsAtJoint` is gone.

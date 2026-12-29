@@ -3539,6 +3539,9 @@ NOT_BOUND = {
     # edge inside it.
     "UnbuiltEnd": INTERIOR,
     "OddEdge": INTERIOR,
+    # `BlendError::UnbuiltRun`'s reason, which the blend's tag
+    # (`unbuilt_run`) already names at the Python seam.
+    "UnbuiltRun": INTERIOR,
     # `BlendError::WedgeUnsettled`'s payload, which the blend's tag
     # (`wedge_unsettled`) already names at the Python seam.
     "UnsettledWedge": INTERIOR,
@@ -4270,6 +4273,9 @@ MEMBERS_BOUND_AS = {
     "ValidationError::NoDihedralArm": "ValidationFinding.variant",
     "ValidationError::TransverseNotIntrinsic": "ValidationFinding.variant",
     "ValidationError::MixedDihedral": "ValidationFinding.variant",
+    "ValidationError::EdgeTurnFolds": "ValidationFinding.variant",
+    "ValidationError::TurnFolds": "ValidationFinding.variant",
+    "ValidationError::TurnUndecidedAtRest": "ValidationFinding.variant",
     "ValidationError::ScaffoldAtRest": "ValidationFinding.variant",
     "ValidationError::JoinableVertexAtRest": "ValidationFinding.variant",
     "ValidationError::JoinUndecidedAtRest": "ValidationFinding.variant",

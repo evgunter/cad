@@ -384,7 +384,7 @@ fn a_member_whose_corner_is_a_set_is_joined_by_name() {
 /// the edge between the two is gone on its side, and on the other it is inside the
 /// wedge. The line then meets two of the slab's faces at a point where the result
 /// holds none of their edge
-/// (`work/borders/a-line-across-two-flat-faces-has-no-name-where-their-edge-is-gone.md`).
+/// (`work/partorder/a-line-across-two-flat-faces-has-no-name-where-their-edge-is-gone.md`).
 #[test]
 fn a_flush_wedge_joined_with_the_slab_it_leaves_refuses_its_names() {
     let leaves = (1.0, 7.0);
