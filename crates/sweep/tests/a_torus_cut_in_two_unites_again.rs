@@ -11,7 +11,7 @@ use geom_core::{Point2, Tol};
 use sweep::Revolution;
 use sweep::test_support::{arc_polygon, brick, revolved_about_y};
 use topo::test_support::{finished, volume_at};
-use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, Coincide};
+use topo::{AtRestBody, BooleanError, BooleanResult};
 
 /// The width a volume is asked at, in metres of mean displacement of its
 /// boundary.
@@ -25,13 +25,10 @@ fn built(what: &str, got: Result<BooleanResult<f64>, BooleanError>) -> AtRestBod
 }
 
 /// The torus of radii 2 and 1 about `y`, cut by the plane `x = c`: outside its
-/// hole, on its spine and between. At the least ε each union stops before the
-/// edge is described, where a corner's sector stands in the band of the other
-/// part's faces.
+/// hole, on its spine and between.
 #[test]
 fn a_torus_cut_in_two_unites_again() {
     let tol = Tol::witness();
-    let least = test_utils::eps_row(tol.eps()) == "least";
     let (big, small) = (2.0, 1.0);
     let whole = 2.0 * PI * PI * big * small * small;
     let ring = arc_polygon(2, small, Point2::new(big, 0.0));
@@ -40,7 +37,7 @@ fn a_torus_cut_in_two_unites_again() {
         revolved_about_y(ring, Revolution::Full, tol),
         tol,
     );
-    for x in [1.5, 1.7, 2.0] {
+    for x in [1.2, 1.5, 1.7, 2.0, 2.6] {
         let block = finished(
             "the block",
             brick::<f64>((x, 5.0), (-3.0, 3.0), (-5.0, 5.0), tol),
@@ -50,18 +47,17 @@ fn a_torus_cut_in_two_unites_again() {
         let high = built("torus in block", topo::intersect(&torus, &block, tol));
         for (order, a, b) in [("low first", &low, &high), ("high first", &high, &low)] {
             let what = format!("cut at {x}, {order}");
-            let got = topo::union(a, b, tol);
-            if least {
-                let at_a_corner = matches!(&got, Err(BooleanError::Escalated(asked))
-                if matches!(
-                    asked.decision(),
-                    BooleanDecision::Coincidence(Coincide::SectorSide, _)
-                ));
-                assert!(at_a_corner, "{what}: {got:?}");
-                continue;
-            }
-            let read = volume_at(&what, &built(&what, got), tol, WIDTH);
+            let got = built(&what, topo::union(a, b, tol));
+            let read = volume_at(&what, &got, tol, WIDTH);
             let off = (read.volume - whole).abs();
+            println!(
+                "T {what}: v {} e {} f {} parts {:?} off {off:e} pad {:e}",
+                got.vertices().count(),
+                got.edges().count(),
+                got.faces().count(),
+                [a, b].map(|x| (x.vertices().count(), x.edges().count(), x.faces().count())),
+                read.volume_pad
+            );
             assert!(
                 off <= read.volume_pad,
                 "{what}: {off:e} off, pad {:e}",
