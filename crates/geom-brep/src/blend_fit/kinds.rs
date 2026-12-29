@@ -1234,10 +1234,11 @@ fn each_foot_is_as_near_its_row_as_its_cell_says() {
     assert!(read > 0, "no cell was read");
 }
 
-/// **A setback long beside its support's bend fits**: three crossings where the support's normal at a foot leans well along
-/// the setback and well along the edge. *Breaks if* the bound on how the
-/// foot's three equations lean on each other is taken as a sum, which
-/// proves nothing there however fine the fit.
+/// **A setback long beside its support's bend fits**: three crossings where
+/// the support's normal at a foot leans well along the setback and well
+/// along the edge. *Breaks if* the bound on how the foot's three equations
+/// lean on each other is taken as a sum, which proves nothing there however
+/// fine the fit.
 #[test]
 fn a_setback_long_beside_the_bend_fits() {
     let p = Point3::new;
