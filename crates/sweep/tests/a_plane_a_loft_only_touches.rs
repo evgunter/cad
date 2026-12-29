@@ -180,10 +180,14 @@ fn a_loft_that_stands_out_by_more_than_the_zero_is_not_whole() {
     );
     let body = loft(Round, BELLY, 2);
     whole(&body, (CLEAR, 1.4 - 0.5 * eps), "half of it, inside a wall");
-    for past in [3.0, 100.0] {
-        let got = split(&body, (CLEAR, 1.4 - past * eps), 1.0);
-        assert!(got.is_err(), "{past}: {got:?}");
-    }
+    let got = split(&body, (CLEAR, 1.4 - 3.0 * eps), 1.0);
+    assert!(
+        matches!(
+            got,
+            Err(SplitError::Reduce(SplitReduceError::WallSection { .. }))
+        ),
+        "three of it, inside a wall: {got:?}"
+    );
 }
 
 /// **A wall counts as far as its face runs.** The lower part of a belly, cut

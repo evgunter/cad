@@ -1,7 +1,7 @@
 //! Planes through a cylinder's cap vertex that hold a cap edge's
-//! tangent there, so the edge departs in the plane and the split reads
-//! its side by how it bends (`geom_brep::conic_bend_side`). Each side
-//! read is held to `point_in_solid` over a grid of the operand, for
+//! tangent there, so the edge departs in the plane and its side is read
+//! by how it bends (`geom_brep::conic_bend_side`). Each side the split
+//! gives is held to `point_in_solid` over a grid of the operand, for
 //! both orientations of the plane's normal.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -9,7 +9,7 @@ use geom_core::k_stats::{Bracket, Verdict};
 use geom_core::{Band, Point2, Point3, Sign, Tol, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::splitting::{SplitPart, split};
+use topo::splitting::{SplitPart, split, vertex_sides};
 use topo::{AtRestBody, SolidContainment, point_in_solid};
 
 const R: f64 = 0.5;
@@ -118,7 +118,8 @@ fn hold_membership(
 }
 
 /// Splits `body` by the plane through `origin` with normal `n`, and the
-/// verdicts the split read.
+/// verdicts its vertices' sides were decided by, which a split reads only of a
+/// body that is on both.
 fn split_reading(
     body: &AtRestBody<f64>,
     origin: Point3<f64>,
@@ -126,9 +127,12 @@ fn split_reading(
     tol: Tol,
 ) -> (topo::splitting::SplitResult<f64>, Vec<Verdict>) {
     let plane = topo::test_support::split_plane(origin, n, tol);
-    let bracket = Bracket::open();
     let parts = split(body, &plane, tol).unwrap_or_else(|e| panic!("{n:?}: {e:?}"));
-    (parts, bracket.finish().verdicts)
+    let bracket = Bracket::open();
+    let sides = vertex_sides(body, &plane, tol);
+    let verdicts = bracket.finish().verdicts;
+    assert!(sides.is_ok(), "{n:?}: {sides:?}");
+    (parts, verdicts)
 }
 
 /// **The plane along the elliptic piece's ruling, either way up.** The
