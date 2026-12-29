@@ -142,6 +142,11 @@ pub(crate) enum NappeRefusal<T: Real> {
 
 /// [`face_nappe`], read as its own type ([`NappeRefusal`]).
 ///
+/// A cone runs from its apex into its half (`docs/DESIGN.md`
+/// `[surfaces]`), so a face that is read has its corners on
+/// [`Nappe::Opening`]. A debug build checks that here: a face behind its
+/// apex was minted on the other half's cone.
+///
 /// # Errors
 ///
 /// [`NappeRefusal`].
@@ -191,19 +196,26 @@ pub(crate) fn face_nappe_reading<T: Decide>(
             })
         },
     );
-    match alone {
-        Climb::Answered { answer, .. } => return Ok(answer),
+    let nappe = match alone {
+        Climb::Answered { answer, .. } => answer,
         Climb::Undecided(cause) => return Err(NappeRefusal::Escalated(cause)),
-        Climb::Passed => {}
-    }
-    match (signs[0], signs[1]) {
-        (Sign::Zero | Sign::Positive, Sign::Positive) => Ok(Nappe::Opening),
-        (Sign::Negative, Sign::Negative | Sign::Zero) => Ok(Nappe::Mirror),
-        _ => Err(NappeRefusal::Straddles {
-            station_min,
-            station_max,
-        }),
-    }
+        Climb::Passed => match (signs[0], signs[1]) {
+            (Sign::Zero | Sign::Positive, Sign::Positive) => Nappe::Opening,
+            (Sign::Negative, Sign::Negative | Sign::Zero) => Nappe::Mirror,
+            _ => {
+                return Err(NappeRefusal::Straddles {
+                    station_min,
+                    station_max,
+                });
+            }
+        },
+    };
+    debug_assert!(
+        nappe == Nappe::Opening,
+        "{face:?} is behind the apex of its cone, whose axis runs into the half that a face is \
+         on: its corners stand {station_min:?} to {station_max:?} along it"
+    );
+    Ok(nappe)
 }
 
 /// The one nappe a chart GROUP lies on: every face decided, and the
