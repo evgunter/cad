@@ -188,3 +188,13 @@ last column is the same test on main `0ae19f465d`, the main that head was merged
 with. All are red there with the same text, so none is PR 12051's.
 
 `slow-tests-without-a-verdict-on-merge-6.tsv` counts, by file, the slow tests of topo and sweep that merge 6 holds and the census never read at any head: its lists were made on merge 5 and not made again. `.txt` beside it names them, less the thread lane's 52. A further 2,084 slow tests have a verdict at an earlier head only. The fast sets are the merge lane's and are not in either count.
+`-small-crates.txt` names those of geom-brep, geom-core, mesh and step-export. No other crate was listed.
+
+**Merge 6's counts are lower bounds**, here and in every table of it: they count the tests picked, not the slow set.
+
+## A list is made on the head it is for
+
+**No list of tests is carried over a merge.** After a merge, list the tests again on the new head, every crate, the slow profile included, and run `raw/check-list.py LIST HEAD`. It fails while a test has neither a verdict nor a stated reason. No count of a head is given as a total before it passes.
+
+- `asked.tsv`: every test asked, passes too, with the head, the ε and the verdict. `raw/verdicts.py` makes its rows from a run's log.
+- `not-asked.tsv`: the tests left out on purpose, with the reason.
