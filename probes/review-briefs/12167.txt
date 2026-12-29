@@ -1,0 +1,25 @@
+You are a reviewer of evgunter/cad PR 12167 (a Rust B-rep CAD kernel), frozen head 7efa0bffe809c4b2dc9a765f47e4b929f55ee594 (`git fetch origin refs/pull/12167/head`), merge base with its base branch `embedgate/gate` a4e61df7f2b888b24a986b47175394f2ec41153f. Check out that exact commit. Your unit is the whole diff between the two, and the style lane over it. Don't read the commit log, and ignore any other worktree or process you notice. Other agents share the machine: keep to its build lock and thread limits.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (`git show origin/main:docs/prompts/reviewer-style-lane.md`; the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/12167 --jq .body`); `crates/topo/src/link/README.md` whole; in `crates/topo/src/link.rs`, `Along::Seam`, `Seam`, `Link::cut_at_touches` with `cut_behind`, `FaceSector::cut_at` and `cut_whole_at`, `rest::rejoined`, `joined`, `stitched`, `lensed`, `one_material_tangent`, and every reader of `seamed`; the rows in `link/touch_rows.rs` and `census/line_end_on_a_wall_rows.rs`.
+
+Background. Where two parts of a solid touch, the gate reads the material round the point of touch: the "link", a list of sectors on a small sphere, one for each face there. Two sheets that touch along a line are cut at the line's ray and paired off, and what is left must be the link of a valid solid. Where the line ends inside a face, that face's sector is a whole sheet, so it is cut a second time behind the line, at a ray that says nothing of the body, and joined again before anything is judged. The PR lets a cylinder's face be cut so, and joins the halves by an id where it compared their planes.
+
+**Two sheets that cross, or material that meets itself wrongly, must not be read as a touch. Undecided must mean refused.**
+
+Falsify:
+1. **The id.** `Seam { touch, face }` is said to be held by the two halves of one cut and by no other sector. Two touch lines that end at one point; a face that holds two lines' ends; one face on both sides of a touch; a face cut twice; pairs dropped between the cut and the join. Can `rejoined` join two sectors that aren't halves of one sheet, close one that isn't whole, or leave a seam unseen by `seamed`?
+2. **The ray behind.** The PR says the cut refuses where anything else holds it. For a cylinder the sheet curves away from its tangent plane: is a sector, a horn or an edge along the ray behind read at the right order, and one that leaves it within the band?
+3. **The bend.** `FaceBend::section` along the ray, times the outward normal: its sign on the wall of a bore and of a rod, and for a ray off the ruling. The body says that no verdict rests on it. Is that so in every reader of `Bound::bend`?
+4. **`stitched` no longer gets the seams' rays.** Is anything it joined for a plane now left parted, or joined twice?
+5. **Which surfaces.** The old condition was `plane_exact` with a carrier; the new one names plane and cylinder by kind. A plane that isn't exact, or without a carrier: is it now cut where it was refused, and is that sound?
+6. **Records.** A tie is read within ε. The body certifies a rod sunk or leaning by up to 0.9 ε, and refuses 0.9 ε of both. Is the overlap that is conceded one ε in all, at the line's end and along it?
+7. **Your own oracle**, written before you read the PR's rows: a rod in a bore or beside a rod, the line's end at any place on the wall, a third body near the end (a block, a second rod, a cone) at 0 to 30 ε and at a millimetre, turned off the axes, at 1e-9, 1e-6 and 1e-12: what truly crosses must not build.
+8. **Bodies.** Unions and differences in both orders at the three ε: volumes, face counts, and what the merge base answers for the same.
+9. **Rows**: does each go red for what it says? The eight mutants in the body; add: the id's face left out, its touch left out, the ray behind turned by 90°.
+10. **The body's claims**: the reds it calls the gate's, the two losses, and what it says was not run.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the merge base before you count it.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r12167-*`. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is under 1,300 words, headed "Review report, PR 12167". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
