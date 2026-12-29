@@ -6,7 +6,7 @@
 //! at `z = 0, 1, …`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::f64::consts::PI;
+use std::f64::consts::FRAC_PI_2;
 
 use geom_core::{Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
@@ -182,8 +182,9 @@ fn a_loft_that_stands_out_by_more_than_the_zero_is_not_whole() {
     );
     let body = loft(Round, BELLY, 2);
     whole(&body, (CLEAR, 1.4 - 0.5 * eps), "half of it, inside a wall");
-    // Each wall in turn.
-    for at in [CLEAR, CLEAR + PI] {
+    // A round loft has a wall over each quarter turn.
+    for quarter in 0..4 {
+        let at = CLEAR + f64::from(quarter) * FRAC_PI_2;
         let got = split(&body, (at, 1.4 - 3.0 * eps), 1.0);
         assert!(
             matches!(
@@ -195,11 +196,11 @@ fn a_loft_that_stands_out_by_more_than_the_zero_is_not_whole() {
     }
 }
 
-/// The part of `body` below the plane through `(0, 0, z)` that rises by `lean`
-/// along `y`.
-fn below(body: &AtRestBody<f64>, z: f64, lean: f64) -> AtRestBody<f64> {
+/// The part of `body` below the plane through `(0, 0, z)` that falls by `lean`
+/// along the horizontal direction `turn` from `x`.
+fn below(body: &AtRestBody<f64>, z: f64, (turn, lean): (f64, f64)) -> AtRestBody<f64> {
     let tol = Tol::witness();
-    let up = Vec3::new(0.0, -lean, 1.0).normalize();
+    let up = Vec3::new(lean * turn.cos(), lean * turn.sin(), 1.0).normalize();
     let plane = topo::test_support::split_plane(Point3::new(0.0, 0.0, z), up, tol);
     match topo::split(body, &plane, tol).unwrap().below {
         SplitPart::Body(half) => half,
@@ -215,23 +216,22 @@ fn below(body: &AtRestBody<f64>, z: f64, lean: f64) -> AtRestBody<f64> {
 fn a_cut_loft_is_whole_by_its_faces_and_not_their_surfaces() {
     let rim = 1.0 + 0.4 * 0.6 * 1.4;
     let square = loft(Square, BELLY, 2);
-    whole(&below(&square, 0.6, 0.0), (0.0, rim), "a square rim");
-    let round = below(&loft(Round, BELLY, 2), 0.6, 0.0);
+    whole(&below(&square, 0.6, (0.0, 0.0)), (0.0, rim), "a square rim");
+    let round = below(&loft(Round, BELLY, 2), 0.6, (0.0, 0.0));
     whole(&round, (CLEAR, rim), "a round rim");
     if let Ok(got) = split(&round, (CLEAR, rim - 0.01), 1.0) {
         assert!(got.above.body().is_some() && got.below.body().is_some());
     }
 }
 
-/// **Under a leaning cut the wall's chart holds a corner that its face does
-/// not**, past the plane that touches the leaning rim between its ends.
+/// **Under a leaning cut the wall's chart holds its crest and its face does
+/// not.** The rim is lowest, at `z = 1/2`, on the side that the plane touches,
+/// and past `z = 1` where the wall ends a quarter turn on: the crest between
+/// stands past the plane, above the rim.
 #[test]
-fn a_wall_past_the_plane_over_its_leaning_rim_is_whole() {
-    let (z, lean, turn) = (0.55, 0.25, -0.1_f64);
-    let leaning = below(&loft(Square, BELLY, 2), z, lean);
-    // The side is at `x = 1 + 0.4 h (2 − h)`, and the rim at `y = (h − z) / lean`:
-    // it stands furthest along the plane's normal at this height.
-    let h = 1.0 + turn.tan() / (0.8 * lean);
-    let at = turn.cos() * (1.0 + 0.4 * h * (2.0 - h)) + turn.sin() * (h - z) / lean;
-    whole(&leaning, (turn, at), "a leaning rim");
+fn a_wall_whose_crest_is_past_the_plane_over_its_rim_is_whole() {
+    let (turn, lean) = (0.2, 0.55);
+    let (z, r) = (0.5, 1.3);
+    let leaning = below(&loft(Round, BELLY, 2), z + lean * r, (turn, lean));
+    whole(&leaning, (turn, r), "a leaning rim");
 }
