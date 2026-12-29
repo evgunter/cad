@@ -5865,6 +5865,11 @@ pub(crate) mod rest {
     pub(crate) struct Rest {
         _sealed: (),
     }
+    impl Rest {
+        pub(crate) fn forged() -> Self {
+            Self { _sealed: () }
+        }
+    }
 
     /// What the readings noted on the way: the reasons the test could
     /// not certify other than a decided crossing.
