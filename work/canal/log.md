@@ -736,3 +736,8 @@ then its gate runs.
 
 07:45Z. PR 12137 is merged on Ev's "looks good!" there: implementers carry the usual attribution,
 in every program. Draws from now on name protocol 1a309b8744c.
+
+08:09Z. canal/mug at 441026a2da0 fillets the mug, six more pairs of walls, and the mug from Python, and it
+agrees with canal/far-parts in a trial merge. Its author argues that the wrong foot of
+PR 10424 cannot change an answer; I see a gap where a ball inside a bore is over half the
+bore's radius, and asked for a body. PR 12083's last list has not been started.
