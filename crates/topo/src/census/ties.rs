@@ -554,7 +554,7 @@ fn edge_touch_of<T: crate::props::AtRestPolicy>(
         return findings
             .iter()
             .any(escalated)
-            .then(|| Err(RecordUnread::Undecided(findings)));
+            .then_some(Err(RecordUnread::Undecided(findings)));
     };
     if !cuttable(body, edge) || !reads_inside(body, face) {
         return Some(Err(RecordUnread::Kind(UnreadTie::EdgeFaceOffPlanes)));
