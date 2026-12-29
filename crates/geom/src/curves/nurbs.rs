@@ -184,7 +184,7 @@ use geom_core::{Interval, Point2, Point3, Real, Vec2, Vec3};
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
-use crate::cover::{ParamWindow, Pieced};
+use crate::cover::{Cover, ParamWindow, Pieced};
 use crate::memo::{Table, kept, session_memo};
 use crate::net;
 
@@ -358,6 +358,8 @@ pub(crate) struct SpanMemo<T: Real> {
     covers: Table<[EndKey; 2], Arc<Pieced<Interval>>>,
     /// A range's ball ([`NurbsCurve3::kept_ball`]).
     balls: Table<[u64; 2], SpanBall<T>>,
+    /// A range's pieces, hulled ([`NurbsCurve3::kept_hull`]).
+    hulls: Table<[u64; 2], Option<Cover<T>>>,
 }
 
 impl<T: Real> Default for SpanMemo<T> {
@@ -367,6 +369,7 @@ impl<T: Real> Default for SpanMemo<T> {
             derivs: Table::default(),
             covers: Table::default(),
             balls: Table::default(),
+            hulls: Table::default(),
         }
     }
 }
@@ -2676,9 +2679,10 @@ impl<T: Real> NurbsCurve3<T> {
     /// How many readings the memo holds, or `None` where this edge keeps
     /// none ([`Self::with_span_memo`]).
     pub fn memo_entries(&self) -> Option<usize> {
-        self.spans
-            .as_deref()
-            .map(|m| m.enclosures.len() + m.derivs.len() + m.covers.len() + m.balls.len())
+        self.spans.as_deref().map(|m| {
+            let nets = m.enclosures.len() + m.derivs.len() + m.balls.len();
+            nets + m.covers.len() + m.hulls.len()
+        })
     }
 
     /// `read`'s ball of this edge over the range `lo..hi`, through the memo
@@ -2692,6 +2696,29 @@ impl<T: Real> NurbsCurve3<T> {
             [lo.to_bits(), hi.to_bits()],
             read,
         )
+    }
+}
+
+impl<T: SpanLocate> NurbsCurve3<T> {
+    /// `read`'s hull of this edge's pieces over `window`, through the memo
+    /// where the edge keeps one ([`Self::with_span_memo`]) and the window's
+    /// ends are plain numbers ([`SpanLocate::plain_constant`]): an end that
+    /// carries more, a tangent or a symbol or a width, is in no key, and its
+    /// window is read afresh.
+    pub(crate) fn kept_hull(
+        &self,
+        window: ParamWindow<T>,
+        read: impl FnOnce() -> Option<Cover<T>>,
+    ) -> Option<Cover<T>> {
+        match (window.lo.plain_constant(), window.hi.plain_constant()) {
+            (Some(lo), Some(hi)) => kept(
+                self.spans.as_deref(),
+                |m| &m.hulls,
+                [lo.to_bits(), hi.to_bits()],
+                read,
+            ),
+            _ => read(),
+        }
     }
 }
 
