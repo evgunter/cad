@@ -3546,3 +3546,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 08:44Z **PR 12100 loses no slow row that pins an embedding so far**: sweep 427 of 433, the six reds all on main's list; topo 147 of 149, two rows still running. Two row gaps from the review went to the lane ahead of the list.
 
 2026-12-29 08:44Z **Plain main certifies none of the 40 crossing ball poses** (cca8107a2c8, 1e-9, both orders), and the widened `wall_row` with PR 12100's head certifies none at any ε. So no live wrong certificate from this shape, and no second hole. PR 12100 before `wall_row` stands.
+
+2026-12-29 08:46Z **Ruled local: a direction from the nearest points before the separating search** (gate lane, own PR into main on PR 12148, M). The 105,000 plane-part pairs without a witness are thin pieces truly apart by 700 ε or more, whose direction the search stops short of. Asked first at the points' own nearest direction, the two-run pierce falls from 99,520 splits to 2,402 and 47 s to 0.6 s; twelve other tests gain little or nothing. The same reader certifies the gap. Held supports wait for a new count.
