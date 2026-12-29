@@ -650,8 +650,8 @@ fn a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit() {
 /// (`work/sectarms/a-spline-walk-along-a-trim-close-by-spends-its-budget.md`):
 /// `3e-5` m from the trim an edge lying along the wall is off the face, and
 /// the boxes small enough to say so are more than the budget, or smaller
-/// than the floor where the zero is a micron. Red where it builds: move the
-/// pose to the rows above.
+/// than the floor where the zero is a micron. At the least ε it builds, and is
+/// held to its shape.
 #[test]
 fn an_edge_along_a_trim_close_by_spends_the_budget() {
     let tol = Tol::witness();
@@ -661,6 +661,17 @@ fn an_edge_along_a_trim_close_by_spends_the_budget() {
     };
     let body = kept.of(&loft(false, tol), tol).unwrap();
     let (name, at) = BY_THE_CORNER[2];
+    if tol.eps() < 1e-10 {
+        let shape = Shape {
+            round: false,
+            kept,
+            brick: at,
+        };
+        let mut wrong = Vec::new();
+        holds(&mut wrong, name, &body, shape, None, tol);
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        return;
+    }
     for united in orders(&body, &a_brick(at, tol), tol) {
         assert!(
             matches!(
