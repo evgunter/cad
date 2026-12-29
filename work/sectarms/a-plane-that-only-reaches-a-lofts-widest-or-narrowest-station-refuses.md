@@ -35,7 +35,7 @@ The first line has its own row,
 `sectarms/a-plane-on-a-lofts-narrowest-ring-cannot-order-its-germs-by-bend`.
 
 Neighbours: the degree-2 touches are
-`splice/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses`;
+`sectarms/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses`;
 the `SliverSector` pair holds a flat wall in the plane, as in
 `sectarms/a-plane-that-holds-a-spline-edge-is-not-read-as-holding-it`; the
 `Posed` pair is PR 10531's subject, not yet run there at 1.4.
