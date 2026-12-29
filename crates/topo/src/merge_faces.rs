@@ -4449,6 +4449,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     .map(|toward| (edge_key, toward))
             });
             if let Some((edge_key, toward_free)) = strut {
+                // question-mark: not-a-search — every edge left twice has to go, and a strut that
+                // stays leaves the run as it is.
                 let plan = self
                     .plan_strut_prune(rep, toward_free, band)
                     .map_err(|refusal| MergeCoplanarError::strut_stays(refusal, edge_key))?;

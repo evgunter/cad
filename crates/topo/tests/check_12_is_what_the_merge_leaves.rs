@@ -281,7 +281,7 @@ fn an_island_that_holds_the_pole_at_its_one_vertex_stays() {
         .unwrap();
         let mut body = described(body);
         assert_eq!(
-            topo::validate_geometry(&body, tol),
+            topo::validate_geometric(&body, tol),
             Ok(()),
             "a finished body"
         );
@@ -302,7 +302,7 @@ fn an_island_that_holds_the_pole_at_its_one_vertex_stays() {
             assert!(outcome.skipped.is_empty(), "{outcome:?}");
             assert_eq!(was(&body), (2, 2, 2), "the cap and the disc");
             assert_eq!(
-                topo::validate_geometry(&body, tol),
+                topo::validate_geometric(&body, tol),
                 Ok(()),
                 "finished still"
             );
