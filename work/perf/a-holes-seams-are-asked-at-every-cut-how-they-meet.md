@@ -23,7 +23,7 @@ Counted with the contacts held
 each hole at every cut, the first after an extrusion and the later ones
 alike, and nothing else of the plate is read afresh by the description or by
 check 2. At 99 holes check 2 and the description together spend 14M of a
-cut's 979M in the contact reader, and the seams are most of that.
+cut's 921M in the contact reader, and the seams are most of that.
 
 ## What to do
 

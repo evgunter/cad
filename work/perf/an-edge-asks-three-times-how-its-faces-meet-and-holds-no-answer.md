@@ -64,25 +64,25 @@ second half of
 `a-bernstein-product-allocates-ten-vectors-and-recomputes-its-binomials`: a
 third of a reading was the heap, and the rest is mostly arithmetic.
 
-Millions of instructions, one thread, release, both on main `0f02009a3cc`
-with that fix:
+Millions of instructions, one thread, release, on main `f9607d0ac83`, which
+has that fix, and with the change:
 
 | operation | before | after | change |
 |---|---:|---:|---:|
-| one more hole, 24, first cut | 313.9 | 253.9 | -19.1% |
-| one more hole, 99, first cut | 1,196.8 | 967.4 | -19.2% |
-| one more hole, 199, first cut | 2,417.1 | 1,963.0 | -18.8% |
-| one more hole, 24, second cut | 326.2 | 264.8 | -18.8% |
-| one more hole, 99, second cut | 1,208.8 | 979.4 | -19.0% |
-| one more dimple, 24 | 537.1 | 464.7 | -13.5% |
-| the finish of an extrusion, 99 holes | 749.1 | 636.1 | -15.1% |
-| one more hole, 9, at `Interval` | 1,195.9 | 1,064.0 | -11.0% |
-| the finish, 9 holes, at `Interval` | 488.8 | 435.8 | -10.8% |
+| one more hole, 24, first cut | 303.3 | 242.3 | -20.1% |
+| one more hole, 99, first cut | 1,154.8 | 921.4 | -20.2% |
+| one more hole, 199, first cut | 2,333.9 | 1,870.7 | -19.8% |
+| one more hole, 24, second cut | 315.4 | 253.0 | -19.8% |
+| one more hole, 99, second cut | 1,168.1 | 933.0 | -20.1% |
+| one more dimple, 24 | 523.6 | 459.4 | -12.3% |
+| the finish of an extrusion, 99 holes | 730.6 | 613.6 | -16.0% |
+| one more hole, 9, at `Interval` | 1,253.9 | 1,120.9 | -10.6% |
+| the finish, 9 holes, at `Interval` | 541.2 | 488.2 | -9.8% |
 
 It holds about 400 bytes for each edge at `f64`, 5.7% of a 199-hole plate
 (8.92 MB against 8.44 MB, 1,212 edges after a cut). Copies of an edge share
 it: an operand and its result, alive together, hold 10 KB more of it than the
 result alone.
 
-**Left: item 3, check 4**, which is still 12% of a cut at 99 holes (116M of
-979M).
+**Left: item 3, check 4**, whose reading is still 13% of a cut at 99 holes
+(117M of 921M).
