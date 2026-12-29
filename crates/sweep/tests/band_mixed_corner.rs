@@ -952,8 +952,8 @@ fn a_bore_behind_a_pair_edges_line_is_read_against_the_other_pair_strip() {
 /// `+y` arm `0.01` behind the `+x` edge's line, well clear of the other
 /// pair edge's strip, builds at the corner's closed form. One grazing
 /// that line within the band (half-way into it, from either side, at
-/// every ε) is not certainly behind it, and refuses `RingClearance` on the definite reading of its
-/// lowest reach past the trimline.
+/// every ε) is not certainly behind it, and builds alike: it stands past
+/// the edge's end, where the band takes nothing.
 #[test]
 fn a_bore_wholly_behind_a_pair_edges_line_clears_its_ring_meter() {
     let (body, edges) = bored(-0.5, 0.06, 0.05);
@@ -978,16 +978,9 @@ fn a_bore_wholly_behind_a_pair_edges_line_clears_its_ring_meter() {
     let mid = 0.5 * (band.zero() + band.escalate());
     for graze in [mid, -mid] {
         let (body, edges) = bored(-0.5, 0.05 + graze, 0.05);
-        for verb in [Verb::Fillet, Verb::Chamfer] {
-            let got = verb.run(&body, &edges, R);
-            assert!(
-                matches!(
-                    got,
-                    Err(BlendError::RingClearance { ref margin, .. }) if margin.sign == geom_core::Sign::Negative
-                ),
-                "a bore grazing the line by {graze} ({verb:?}), got {got:?}",
-                got = got.as_ref().map(|_| ())
-            );
+        for (verb, truth) in [(Verb::Fillet, fillet), (Verb::Chamfer, chamfer)] {
+            let what = format!("a bore grazing the line by {graze}");
+            builds(&body, &edges, (verb, R), (truth, 1), &what);
         }
     }
 }
