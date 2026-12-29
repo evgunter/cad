@@ -6446,27 +6446,16 @@ fn interior<T: crate::props::AtRestPolicy>(
     // the two share their ends at most, so none has a meeting inside it.
     let mut beside = Vec::new();
     if on_carrier && !(curve.carrier().conic().is_some() || curve.carrier().as_line().is_some()) {
-        use super::one_section::{Arcs, Crosswise, Cut};
-        let cut = |body, operand, edge| Cut {
-            body,
-            operand,
-            edge,
+        let swept = super::one_section::Cut {
+            body: x,
+            operand: x_is,
+            edge: edge_key,
         };
-        let swept = cut(x, x_is, edge_key);
-        let boundary = crate::face_boundary::face_boundary(y, face)?;
-        for of in boundary.iter().flat_map(|b| &b.edges) {
-            let of = cut(y, x_is.other(), of.key);
-            let arcs = match Crosswise::of(swept, of, declared)? {
-                Some(record) => record.arcs(band)?,
-                None => None,
-            };
-            match arcs {
-                // The edge is a part of the boundary, which meets itself at
-                // its vertices alone.
-                Some(Arcs::Same) => return Ok(Interior::Clear),
-                Some(Arcs::Beside) => beside.push(of.edge),
-                None => {}
-            }
+        match super::one_section::beside_on_section(swept, (y, face), declared, band)? {
+            Some(edges) => beside = edges,
+            // The edge is a part of the boundary, which meets itself at its
+            // vertices alone.
+            None => return Ok(Interior::Clear),
         }
     }
     let read = boundary_crossing(

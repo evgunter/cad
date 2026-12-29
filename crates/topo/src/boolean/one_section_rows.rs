@@ -2,9 +2,11 @@
 //! what two crossing cylinders leave of each other: what one keeps outside
 //! the other, and what the two share. Each operation cut its own edges.
 
-use super::{Arcs, Crosswise, Cut};
+use super::{Arcs, Crosswise, Cut, own_or_beside};
 use crate::boolean::node_probe_rows::bicylinder;
-use crate::boolean::{BooleanResult, Glue, GluedPairs, Operand, glue, verify_glued_contacts};
+use crate::boolean::{
+    BooleanError, BooleanResult, Glue, GluedPairs, Operand, glue, verify_glued_contacts,
+};
 use crate::entity::EdgeKey;
 use crate::face_boxes::Indexed;
 use crate::test_support::finished;
@@ -279,6 +281,43 @@ fn two_edges_of_other_pairs_have_no_record(([out, shared], declared): &Crossed) 
         others += 1;
     }
     assert!(others >= 4, "the caps' rims and the walls' seams: {others}");
+}
+
+/// **An edge that is one of the boundary's own is known past one left
+/// undecided**, in either order. Where none is, the undecided one refuses,
+/// and where all are decided the edges beside it are told from the rest.
+#[test]
+fn an_edge_of_the_boundary_is_known_past_an_undecided_one() {
+    let body = seamed_drum::<f64>(1.0, 1.0, tol());
+    let edges: Vec<_> = body.edges().map(|(e, _)| e).collect();
+    let [e, f, g] = edges[..] else {
+        panic!("two rims and a seam");
+    };
+    let undecided = || {
+        let off = Vec3::new(3.0 * tol().eps(), 0.0, 0.0);
+        let pair = (Point3::origin(), Point3::origin() + off);
+        let read = super::ends_apart([pair], band()).unwrap_err();
+        crate::boolean::refusal_routes::AskedReading::of_one_cuts_end(read).raise()
+    };
+    let read = |at: EdgeKey, then: Option<Arcs>| {
+        move |edge| match edge {
+            _ if edge == at => Err(undecided()),
+            _ if edge == f => Ok(then),
+            _ => Ok(None),
+        }
+    };
+    for at in [e, g] {
+        assert_eq!(
+            own_or_beside(&edges, read(at, Some(Arcs::Same))).unwrap(),
+            None
+        );
+        for then in [None, Some(Arcs::Beside)] {
+            let got = own_or_beside(&edges, read(at, then));
+            assert!(matches!(got, Err(BooleanError::Escalated(_))), "{got:?}");
+        }
+    }
+    let decided = |edge| Ok((edge == f).then_some(Arcs::Beside));
+    assert_eq!(own_or_beside(&edges, decided).unwrap(), Some(vec![f]));
 }
 
 /// Where the edges of two operations on one pair stand to each other.

@@ -453,6 +453,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "whether a face holds a piece of an edge that lies in it",
     ),
     (
+        one_section::OwnBoundaryRead::Same.erased(),
+        "whether an edge on a face's surface is one of the face's own",
+    ),
+    (
         crate::sector_shape::WithinSectorRead::RayWithin.erased(),
         "whether a direction lies within two corners at once",
     ),
