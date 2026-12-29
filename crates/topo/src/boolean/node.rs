@@ -857,6 +857,7 @@ fn no_chord_reaches<T: Decide + crate::props::AtRestPolicy>(
             continue;
         }
         let c = &section.components()[component];
+        // question-mark: not-a-search — each arc must show no germ toward the joint, so both are read.
         let speed = super::join::FootSpeed::of(c.carrier(), c.span(), band)?;
         let cmp = |&(x, _): &(T, bool), &(y, _): &(T, bool)| {
             let past = match end {
