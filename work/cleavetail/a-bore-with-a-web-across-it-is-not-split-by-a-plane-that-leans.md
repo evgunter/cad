@@ -25,8 +25,9 @@ That says that they are one curve, and not that they meet. The second reader is 
 
 A level plane cuts circles, which another reader decides, and rightly.
 
-The other readers of `shared`: only two conics are ever read as one curve while they
-stand apart, so a reader of splines or lines is not concerned.
-`census/curved.rs::meeting_at_an_end` named no end for two arcs of one circle that end
-together, against its own contract, and is mended with a row. Nobody has a body on which
-that shows.
+The other readers of `shared`: two conics are read as one curve while they stand apart,
+and two lines or two spans of one spline are not.
+`census/curved.rs::meeting_at_an_end` named no end for two arcs of one circle, or two
+straight edges, that end together on one line, against its own contract. It is mended with
+a row. A union of blocks reaches it (the review of #11467), and no name or verdict of one
+is known to change.

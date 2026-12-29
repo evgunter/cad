@@ -20,8 +20,8 @@
 //! No way is better than another: each that is read gives the one answer, so
 //! none depends on the order in which a part was read. A way that runs along a
 //! stretch, or has a reading in band, is not read, and one between two other
-//! stretches of the two loops is taken. Two loops with no way read between them
-//! are taken for one piece.
+//! stretches of the two loops is taken. Two loops with no way read between them,
+//! and of which none read between two others tells, are taken for one piece.
 //!
 //! A way lies in the part's carrier where that is a plane, and a part on any
 //! other is left whole. A line has no inside, and its loops are its pieces.
@@ -99,19 +99,55 @@ struct Answer {
     joined: Vec<[usize; 2]>,
 }
 
-/// `of` in ascending order.
-fn pair([a, b]: [usize; 2]) -> [usize; 2] {
-    [a.min(b), a.max(b)]
+/// What the ways read so far say of the loops of an outline.
+struct Pieces {
+    /// The loops that are of one piece.
+    joined: Roots<usize>,
+    /// The pairs of pieces that are not one, each piece named by its root.
+    apart: BTreeSet<[usize; 2]>,
 }
 
-/// Joins two loops' pieces, and names what is apart from either by the piece
-/// that they make.
-fn join(pieces: &mut Roots<usize>, apart: &mut BTreeSet<[usize; 2]>, [a, b]: [usize; 2]) {
-    if pieces.join(a, b) {
-        *apart = apart
-            .iter()
-            .map(|of| pair(of.map(|l| pieces.find(l))))
+impl Pieces {
+    fn new() -> Self {
+        Self {
+            joined: Roots::new(),
+            apart: BTreeSet::new(),
+        }
+    }
+
+    /// The pieces that two loops are of, in ascending order.
+    fn of(&self, loops: [usize; 2]) -> [usize; 2] {
+        let mut of = loops.map(|l| self.joined.find(l));
+        of.sort_unstable();
+        of
+    }
+
+    /// Whether it is told that the two loops are of one piece or of two.
+    fn told(&self, loops: [usize; 2]) -> bool {
+        let of = self.of(loops);
+        of[0] == of[1] || self.apart.contains(&of)
+    }
+
+    /// Takes two loops for one piece. What is apart from either is named by the
+    /// piece that they make.
+    fn join(&mut self, [a, b]: [usize; 2]) {
+        if self.joined.join(a, b) {
+            self.apart = self.apart.iter().map(|&of| self.of(of)).collect();
+        }
+    }
+
+    /// Takes what a way says.
+    fn take(&mut self, said: Answer) {
+        for joined in said.joined {
+            self.join(joined);
+        }
+        let met: BTreeSet<usize> = (said.met.into_iter())
+            .map(|l| self.joined.find(l))
             .collect();
+        for &one in &met {
+            self.apart
+                .extend(met.range(..one).map(|&other| [other, one]));
+        }
     }
 }
 
@@ -119,31 +155,28 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
     /// This part, whole as yet, as its pieces.
     pub(super) fn in_pieces(self, band: Band) -> Vec<Self> {
         let loops = self.loops(band);
-        let mut pieces = Roots::new();
-        // Pairs of loops that a way read as of two pieces, each named by the
-        // least loop of what is joined to it.
-        let mut apart: BTreeSet<[usize; 2]> = BTreeSet::new();
+        let mut pieces = Pieces::new();
         // The two farthest apart in the outline first: such a way tends to
         // cross what lies between, and it answers for every loop that it meets.
-        let pairs = (0..loops.len()).flat_map(|a| (a + 1..loops.len()).rev().map(move |b| (a, b)));
-        for (a, b) in pairs {
-            let of = pair([a, b].map(|l| pieces.find(l)));
-            if of[0] == of[1] || apart.contains(&of) {
+        let pairs = (0..loops.len()).flat_map(|a| (a + 1..loops.len()).rev().map(move |b| [a, b]));
+        let mut open = Vec::new();
+        for of @ [a, b] in pairs {
+            if pieces.told(of) {
                 continue;
             }
             let mut ways = (loops[a].iter()).flat_map(|&s| loops[b].iter().map(move |&t| (s, t)));
-            let Some(way) = ways.find_map(|ends| self.joined_along(ends, &loops, band)) else {
-                join(&mut pieces, &mut apart, of);
-                continue;
-            };
-            for joined in way.joined {
-                join(&mut pieces, &mut apart, joined);
-            }
-            let met: BTreeSet<usize> = way.met.into_iter().map(|l| pieces.find(l)).collect();
-            for &one in &met {
-                apart.extend(met.range(..one).map(|&other| [other, one]));
+            match ways.find_map(|ends| self.joined_along(ends, &loops, band)) {
+                Some(said) => pieces.take(said),
+                None => open.push(of),
             }
         }
+        // A way between two others can have told of a pair with none of its own,
+        // so each is asked again, and all of them before any is joined.
+        open.retain(|&of| !pieces.told(of));
+        for of in open {
+            pieces.join(of);
+        }
+        let pieces = pieces.joined;
         let roots = (0..loops.len()).filter(|&l| pieces.find(l) == l);
         let piece = |root| {
             let mut own = vec![false; self.stretches.len()];
@@ -205,8 +238,8 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
                         joined: Vec::new(),
                     });
                 }
-                RegionCell::Face(face) => match region.body().face_surface(face) {
-                    Ok(geom::Surface::Plane { .. }) => {}
+                RegionCell::Face(face) => match region.body().face(face).map(|f| f.surface()) {
+                    Some(Ok(geom::Surface::Plane { .. })) => {}
                     _ => return None,
                 },
             }
@@ -264,5 +297,50 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
             way.met.first().map(|&(_, of)| of == 0)
         };
         self.stretches.iter().find_map(first).unwrap_or(true)
+    }
+}
+
+#[cfg(test)]
+mod told_rows {
+    //! What is told of a pair of loops, as ways are read one after another.
+    use super::{Answer, Pieces};
+
+    fn told(said: &[(&[usize], &[[usize; 2]])]) -> Pieces {
+        let mut pieces = Pieces::new();
+        for &(met, joined) in said {
+            let (met, joined) = (met.to_vec(), joined.to_vec());
+            pieces.take(Answer { met, joined });
+        }
+        pieces
+    }
+
+    /// **What is apart from a loop is apart from all of its piece**, whichever of
+    /// the two was read first, and whichever loop comes to name the piece.
+    #[test]
+    fn what_is_apart_from_a_loop_is_apart_from_its_piece() {
+        let apart: (&[_], &[_]) = (&[2, 3], &[]);
+        let one: (&[_], &[_]) = (&[1, 2], &[[1, 2]]);
+        for said in [[apart, one], [one, apart]] {
+            let pieces = told(&said);
+            for of in [[1, 3], [2, 3], [3, 1]] {
+                let [a, b] = pieces.of(of);
+                assert!(pieces.told(of) && a != b, "{of:?} are of two pieces");
+            }
+            let [a, b] = pieces.of([1, 2]);
+            assert_eq!(a, b, "1 and 2 are of one");
+        }
+    }
+
+    /// **A way says nothing of a loop that it does not meet.**
+    #[test]
+    fn a_way_says_nothing_of_a_loop_that_it_does_not_meet() {
+        let pieces = told(&[(&[0, 2], &[]), (&[2, 3], &[[2, 3]])]);
+        assert!(
+            pieces.told([0, 3]),
+            "0 is apart from 2, whose piece 3 is of"
+        );
+        for of in [[0, 1], [1, 2], [1, 3]] {
+            assert!(!pieces.told(of), "{of:?}: no way met 1");
+        }
     }
 }

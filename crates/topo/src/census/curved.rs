@@ -1036,7 +1036,8 @@ pub(super) fn meeting_at_an_end<T: geom::StoresFoot>(
     let [one] = met.points.as_slice() else {
         return None;
     };
-    // Two arcs of one circle that end together share its curve and no run of it.
+    // Two straight edges end to end, or two arcs of one circle, share their curve
+    // and no run of it.
     if met.shares_a_run() || met.undecided.is_some() {
         return None;
     }
