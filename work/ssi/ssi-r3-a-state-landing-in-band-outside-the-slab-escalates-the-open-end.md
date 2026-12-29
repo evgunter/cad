@@ -73,3 +73,25 @@ deciding at the face crossing, as "Done when" says) is this row's.
   wider ball where the cut lands in the band (`crates/topo/src/replace_face.rs`,
   `region_width`), and none does. When this is built, that ladder has only the sweep's
   own cuts left to serve.
+- 2026-12-29 (`shell/opening-mode`, PR 12068): **a boolean of two ordinary rounds
+  that cross square refuses here at ε 1e-6**, as `GermSectionUnbuilt`, whose cause
+  is `BranchOpenEnd`, and builds at 1e-9 and 1.37e-12. The pose: a rod of radius
+  10 mm about `z`, `|z| ≤ 30 mm`, its half with `y < 0` cut 3 mm lower, and a rod
+  of radius 6 mm about `x` through `(0, 0, 30)`, either taken from it or united
+  with it. The margin is -9.549e-6 in both, inside (1e-6, 1e-5). With 9 mm and
+  5 mm it is -4.499e-6. Turning the big rod's seam does not change it. Whether it
+  builds moves with the small radius. This is the fixture
+  `crates/sweep/src/test_support/slid_seam.rs` at a tenth of its size, with that radius set, `t` its inset
+  (each round is drawn `t` smaller, and the groove `t` larger), and `✗` where some
+  boolean of it refused; the cause was read at 6 mm alone:
+
+  | small radius, mm | groove, `t` 0 | groove, `t` 1 mm | bar, `t` 0 | bar, `t` 1 mm |
+  |---|---|---|---|---|
+  | 5.8 | ✓ | ✓ | ✗ | ✓ |
+  | 5.9 | ✗ | ✓ | ✗ | ✓ |
+  | 6.0 | ✗ | ✓ | ✗ | ✗ |
+  | 6.1 | ✓ | ✓ | ✓ | ✗ |
+  | 6.2 | ✗ | ✗ | ✓ | ✗ |
+  | 6.3 | ✓ | ✗ | ✓ | ✓ |
+
+  The fixture stands at ten times this size, at 60 mm, where it builds at all three ε.
