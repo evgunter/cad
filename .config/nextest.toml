@@ -6407,6 +6407,8 @@ failure-output = "immediate-final"
 #    0.6 s  sweep::all an_edge_holds_how_its_faces_meet::a_finish_and_a_cut_read_held_contacts_at_interval
 #    0.5 s  sweep::all an_edge_holds_how_its_faces_meet::a_cut_reads_no_standing_rims_contact_again
 #    0.3 s  sweep::all an_edge_holds_how_its_faces_meet::a_moved_plates_result_holds_its_contacts
+# Two rods united and moved, to see their loops' certificates told apart (alone, at opt-level 1 on a development machine):
+#    TIME s  sweep::all a_held_locus_compares_every_number::a_loop_whose_openings_moved_reads_no_held_locus
 default-filter = """
 not (
   (binary_id(sweep::all) & (test(=encl_curved_loft_shell::a_curved_fitted_cap_moved_in_is_embedded_beside_a_side))) |
@@ -8028,7 +8030,8 @@ not (
   (binary_id(topo::all) & (test(=a_recorded_point_is_read_for_sides::touches_at_points_are_read_at_a_point_scalar) | test(=a_recorded_point_is_read_for_sides::touches_at_points_are_read_over_boxes))) |
   (binary_id(sweep::all) & (test(=a_cap_with_poles_on_its_loop_is_held::a_sheet_turned_alone_is_refused_by_the_measure_or_the_shells) | test(=a_cap_with_poles_on_its_loop_is_held::each_half_of_a_ball_is_read_through_one_pole_or_none) | test(=a_cap_with_poles_on_its_loop_is_held::a_loop_through_both_poles_with_more_to_bound_is_named_when_turned) | test(=a_cap_with_poles_on_its_loop_is_held::a_horns_bit_is_held_wherever_its_cusp_is) | test(=a_side_no_lane_reads_is_read_at_a_point::a_cone_face_between_hyperbolas_is_named_when_turned) | test(=a_short_rod_touching_another_along_a_ruling::a_short_post_beside_a_long_one_combines_at_every_height) | test(=a_short_rod_touching_another_along_a_ruling::a_post_cut_on_a_slant_over_another_combines))) |
   (binary_id(sweep::all) & (test(=a_fold_that_is_cut_is_refused_at_rest::a_strut_cut_where_its_walls_fold_is_refused_at_rest) | test(=a_fold_that_is_cut_is_refused_at_rest::a_fold_beside_an_edge_read_in_one_piece_is_refused_at_rest) | test(=a_fold_that_is_cut_is_refused_at_rest::a_crease_and_a_flat_turn_cut_by_hand_are_no_fold) | test(=a_fold_that_is_cut_is_refused_at_rest::a_strut_cut_where_a_wall_pinches_is_refused_at_rest) | test(=a_fold_that_is_cut_is_refused_at_rest::a_strut_cut_beside_its_fold_is_refused_at_rest) | test(=a_fold_that_is_cut_is_refused_at_rest::a_strut_cut_well_past_its_fold_is_refused_for_the_turn_inside_it) | test(=a_fold_that_is_cut_is_refused_at_rest::a_flat_turn_inside_an_edge_with_no_class_stands) | test(=a_fold_that_is_cut_is_refused_at_rest::a_fold_is_told_beside_an_undecided_turn_of_its_edge) | test(=a_fold_that_is_cut_is_refused_at_rest::a_turn_near_a_pinch_is_undecided_at_rest))) |
-  (binary_id(sweep::all) & (test(=an_edge_holds_how_its_faces_meet::a_finish_and_a_cut_read_held_contacts_at_interval) | test(=an_edge_holds_how_its_faces_meet::a_cut_reads_no_standing_rims_contact_again) | test(=an_edge_holds_how_its_faces_meet::a_moved_plates_result_holds_its_contacts)))
+  (binary_id(sweep::all) & (test(=an_edge_holds_how_its_faces_meet::a_finish_and_a_cut_read_held_contacts_at_interval) | test(=an_edge_holds_how_its_faces_meet::a_cut_reads_no_standing_rims_contact_again) | test(=an_edge_holds_how_its_faces_meet::a_moved_plates_result_holds_its_contacts))) |
+  (binary_id(sweep::all) & (test(=a_held_locus_compares_every_number::a_loop_whose_openings_moved_reads_no_held_locus)))
 )
 """
 
