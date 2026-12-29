@@ -1016,3 +1016,5 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - 2026-12-29 — **From EMBEDGATE:** `main-red-the-ball-and-rods-certified-curves-are-each-bounded-twice` is traced and closed (PR 12125): a curve's proved speeds were read on a copy of their own, beside the brackets it holds. (EMBEDGATE)
 
 - 2026-12-29 — **From EMBEDGATE:** the stale pins of ten slow sweep rows at 1.37e-12 are out (PR 12144), and `main-red-the-rounded-pockets-fillet-leaves-its-face-trims-undecided-at-interval` is filed, P2. The ring-winding row covers the fat rings' wide bar too, at both ε. (EMBEDGATE)
+
+- 2026-12-29 — **From EMBEDGATE:** two of the five rows of `main-red-line-contact-seam-and-bridged-tube-rows-fail-at-the-1e-6-and-1e-12-rows` are settled: the seam-at-foot rows count their offsets in tolerances. The row stays open for the three bridged-tube rows, red at 1e-6 alone: they hold no seam offset, and their small bodies are 1 to 300 ε in size there. (EMBEDGATE)
