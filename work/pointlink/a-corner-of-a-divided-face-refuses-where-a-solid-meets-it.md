@@ -13,8 +13,8 @@ An operand with two faces of one plane that meet at one vertex (`touching` and
 of the scenes there do not build at that vertex, each for a cause of its own. Neither is
 new: of the six orders in which each operand's three members can be united, four gave
 the two faces, and these refusals, before the booleans divided a face that its boundary
-cuts apart (`boolean/cut_apart.rs`). The other two gave one face of two regions, and
-built. All six give the two faces now.
+cuts apart (`boolean/cut_apart.rs`). The other two gave one face of two regions, on
+which more of the operations built. All six give the two faces now.
 
 **A wedge through the corner** (`touching(7.0, 2.0)`, and the wedge of
 `a_wedge_across_the_vertex_of_two_faces_builds_two_operations_of_six`):
