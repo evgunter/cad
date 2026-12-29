@@ -146,12 +146,9 @@ fn changes_of<T: Decide>(
     band: Band,
 ) -> Result<Vec<ChangeThere<T>>, Indeterminate> {
     let first_cuts = first.clone();
-    let read = told(
-        explore(first, arms, None, END_DEPTH, band),
-        edge,
-        arms,
-        band,
-    )?;
+    let read = explore(first, arms, None, END_DEPTH, band).into_iter();
+    let read = read.map(|piece| parting(piece, edge, arms, band)).collect();
+    let read = told(read, edge, arms, band)?;
     let crossings: Vec<(&Piece<T>, NonzeroSign)> = read
         .iter()
         .filter_map(|(p, got): &(Piece<T>, PieceRead)| got.crossing().map(|sign| (p, sign)))
@@ -187,15 +184,13 @@ fn changes_of<T: Decide>(
 /// where their coefficients past the band ([`signs_past`]) change sign once
 /// between crossings of opposite sign, or never between two of one: the
 /// rounding of a smooth seam or beside a wall's point, a dip that touches
-/// flat, and a lean that the band holds are let go so. Where they change sign more often, all that is
-/// hidden lies from the first of those changes to the last ([`Hiding`]).
-/// That stretch is let go where it is decided to be within the band by its
-/// length along the edge, and is halved otherwise, until its signs are
-/// decided or its coefficients no longer pass the band; a half that leans
-/// past the band and parts from the other face by no more than it is within
-/// it too. Between a crossing
-/// and an end of the edge any change of sign may be hidden, and the stretch
-/// runs from that end.
+/// flat, and a lean that the band holds are let go so. Where they change sign
+/// more often, all that is hidden lies from the first of those changes to the
+/// last ([`Hiding`]). That stretch is let go where it is decided to be within
+/// the band by its length along the edge, and is halved otherwise, until its
+/// signs are decided or its coefficients no longer pass the band. Between a
+/// crossing and an end of the edge any change of sign may be hidden, and the
+/// stretch runs from that end.
 ///
 /// The coefficients choose what is halved and what is refused: a change is
 /// still between two decided crossings.
@@ -246,17 +241,8 @@ fn told<T: Decide>(
                 PieceRead::Undecided(cause) if halved.binary_search(&k).is_ok() => {
                     let halves = piece.halves(piece.asks && cause.margin.is_invalid());
                     finer.extend(halves.map(|half| {
-                        let got = match aside(&half, arms, band) {
-                            // Rounding leans a wall that is a rounding wide.
-                            PieceRead::Crossing(_)
-                                if signs_past(&half, edge, arms, band)
-                                    .is_some_and(|signs| signs.is_empty()) =>
-                            {
-                                PieceRead::Touching
-                            }
-                            got => got,
-                        };
-                        (half, got)
+                        let got = aside(&half, arms, band);
+                        parting((half, got), edge, arms, band)
                     }));
                 }
                 got => finer.push((piece, got)),
@@ -264,6 +250,20 @@ fn told<T: Decide>(
         }
         read = finer;
     }
+}
+
+/// `piece` as read, but for one that leans past the band and parts from the
+/// other face by no more than it: that one is within the band. Rounding
+/// leans a wall that is a rounding wide.
+fn parting<T: Decide>(
+    (piece, got): (Piece<T>, PieceRead),
+    edge: Edge<'_, T>,
+    arms: ContactArms<'_, T>,
+    band: Band,
+) -> (Piece<T>, PieceRead) {
+    let within = matches!(got, PieceRead::Crossing(_))
+        && signs_past(&piece, edge, arms, band).is_some_and(|signs| signs.is_empty());
+    (piece, if within { PieceRead::Touching } else { got })
 }
 
 /// `piece`'s class, read aside.

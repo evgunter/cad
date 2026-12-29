@@ -294,6 +294,73 @@ fn two_turns_at_any_spacing_part_a_strut_at_both() {
     }
 }
 
+/// **A wall that comes to a point hides no turn there**: beside the point
+/// it is a rounding wide, and leans any way. A square wrapped to a circle has
+/// eight such walls and no turn. Red if a lean is asked only as the touch
+/// levers it, and not for how far it parts the walls.
+#[test]
+fn a_square_wrapped_to_a_circle_has_no_turn() {
+    let quarter = core::f64::consts::FRAC_PI_2;
+    for size in [1.0, 10.0] {
+        let side = 0.2 * size;
+        let square = section(&[[-side, -side], [side, -side], [side, side], [-side, side]]);
+        let circle = (0..4).map(|k| {
+            let at = quarter * f64::from(k);
+            let on = Point2::new(0.15 * size * at.cos(), 0.15 * size * at.sin());
+            (on, (quarter / 4.0).tan())
+        });
+        let circle = vec![profile::test_support::bulge_loop(circle.collect())];
+        let built = loft_body::<f64>(
+            &[square, circle],
+            &stacked_at(&[0.0, 0.3 * size]),
+            &LoftMatch::Wrap,
+            1,
+            Tol::witness(),
+        )
+        .unwrap();
+        let seams = built.seam_edges.iter().flatten().flatten();
+        let turns = seams
+            .filter_map(sweep::Seam::own)
+            .map(|s| s.turns().count());
+        assert_eq!(turns.sum::<usize>(), 0, "{size}");
+    }
+}
+
+/// **Nor does one whose end rounding turns over.** This pentagon
+/// wrapped to a square has a strut whose sine keeps its sign down to the
+/// wall's point, and rounds to the other within `2^-51` of it. Red if a piece
+/// there is a crossing by its lean alone.
+#[test]
+fn a_pentagon_wrapped_to_a_square_has_no_turn() {
+    let pentagon = [
+        [0.03625525051005596, 0.022840539165850774],
+        [-0.01051915506644878, 0.04153890701043639],
+        [-0.04275644587405196, 0.002831917222120206],
+        [-0.01590578172186055, -0.03978868591383991],
+        [0.03292613215230531, -0.027422677484567445],
+    ];
+    let r = 0.08043605318155711;
+    let square = [
+        [r, 0.0],
+        [4.925287753242009e-18, r],
+        [-r, 9.850575506484019e-18],
+        [-1.4775863259726028e-17, -r],
+    ];
+    let built = loft_body::<f64>(
+        &[section(&pentagon), section(&square)],
+        &stacked_at(&[0.0, 0.06481936676316893]),
+        &LoftMatch::Wrap,
+        1,
+        Tol::witness(),
+    )
+    .unwrap();
+    let seams = built.seam_edges.iter().flatten().flatten();
+    let turns = seams
+        .filter_map(sweep::Seam::own)
+        .map(|s| s.turns().count());
+    assert_eq!(turns.sum::<usize>(), 0);
+}
+
 /// **Every turn is found, in order, where the closed form has it; no fold
 /// is built; and the match that a fold's refusal offers does not fold.**
 #[test]
