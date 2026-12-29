@@ -519,6 +519,55 @@ fn a_rim_that_crosses_itself_past_its_cusp_refuses_at_the_certified_scalar() {
     a_window_with_a_cusp::<geom_core::Interval>();
 }
 
+/// **A pass over and back beside a cusp is refused where the rim's edge is read
+/// in parts**: a spline that turns 170° round the wall over a parallel, and
+/// keeps in the band of it for half the way, so that a part of it is cut there.
+/// It finishes as it is. With a dip under the parallel, three escalations
+/// deep and a twenty-fifth of the way long, it does not, wherever the dip is.
+#[test]
+fn a_dip_beside_a_cusp_refuses_on_an_edge_read_in_parts() {
+    let e = Band::linear(tol()).unwrap().escalate();
+    let round = |wall: &Wall<f64>| matches!(wall.name, "rod" | "tube");
+    for wall in round_walls::<f64>().into_iter().filter(round) {
+        let (face, frame, (foot, top)) = (wall.face, &wall.frame, wall.room);
+        let long = (frame.at(0.0, top) - frame.at(0.0, foot)).norm();
+        // An escalation at the half, and a tenth of the room at the end.
+        let steep = (0.1 * long / e).log2();
+        let found = |dip: &dyn Fn(f64) -> f64| {
+            let rise = |t: f64| (e * (2.0 * t).powf(steep) - dip(t)) / long;
+            let at = |t: f64| (3.0 * t, foot + (top - foot) * rise(t));
+            let mut body = wall.body.clone();
+            let corners = [(0.0, foot), (3.0, foot), at(1.0)];
+            plant_by(&mut body, face, frame, &corners, |body, k, a, b| {
+                if k < 2 {
+                    return side(frame, a, b);
+                }
+                drawn(body, face, |t| frame.at(at(t).0, at(t).1))
+            });
+            found_on(&body, face)
+        };
+        assert_eq!(found(&|_| 0.0), vec![], "{}: no dip", wall.name);
+        for middle in [0.1, 0.17, 0.23, 0.31, 0.38] {
+            let found = found(&|t| {
+                let near = ((t - middle) / 0.02).abs().min(1.0);
+                3.0 * e * (1.0 - near * near).powi(3)
+            });
+            let refused = |e: &_| {
+                matches!(
+                    e,
+                    ValidationError::LoopCrossesItself { .. }
+                        | ValidationError::LoopSelfMeetingUndecided { .. }
+                )
+            };
+            assert!(
+                found.iter().any(refused),
+                "{} at {middle}: {found:?}",
+                wall.name
+            );
+        }
+    }
+}
+
 fn two_windows_that_cross<T: Scalar>() {
     for wall in round_walls::<T>() {
         let (name, face) = (wall.name, wall.face);
