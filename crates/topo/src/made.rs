@@ -274,7 +274,7 @@ impl MadeCells {
             }
         };
         let held = match (self.carried.get(&x), self.carried.get(&y)) {
-            (Some(x), Some(y)) => (x[0] && y[0]) || (x[1] && y[1]),
+            (Some(x), Some(y)) => (x[0] && y[0]) || (x[1] && y[1] && !crate::review_fault(10)),
             _ => false,
         };
         apart && !held

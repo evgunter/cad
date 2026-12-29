@@ -415,6 +415,60 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
         Ok(())
     }
 
+    /// Reviewer's probe: what the records of an operand land on by the stated
+    /// lineage, against what the run's own ledger carried.
+    fn review_diff(&self, op: BooleanOp, made: &[[Lineage; 2]]) {
+        let Ok(band) = Band::linear(self.tol) else { return };
+        for (Kept { run, at }, made) in self.runs.iter().zip(made) {
+            let RunLeft::Made(out) = &run.left else { continue };
+            for s in self.pieces(op) {
+                let side = &self.sides[s];
+                for row in side.pairs.records.rows() {
+                    let cells = row.contact.cells();
+                    let inside = cells.iter().all(|&c| {
+                        let of = crate::census_cell_solid(side.pairs.body, c);
+                        at[s].iter().any(|&k| Some(side.pairs.solids[k]) == of)
+                    });
+                    if !inside {
+                        continue;
+                    }
+                    let lineage = made[s].clone().glued();
+                    let mut confirms = crate::contact_records::Confirms::new(1);
+                    let result: &crate::Body<T> = &out.body;
+                    let landed = crate::contact_records::landings(
+                        &[cells], &lineage, (&[result], None), &mut confirms, band, T::region_lane(),
+                    );
+                    let sorted = |c: Contact| { let mut c = c.cells(); c.sort(); c };
+                    let mine: Result<BTreeSet<[Cell; 2]>, _> =
+                        landed.map(|l| l.into_iter().map(|l| sorted(l.pair)).collect());
+                    let of_it = Backing::Carried { input: side.operand.input(), record: row.record };
+                    let theirs: BTreeSet<[Cell; 2]> = out.contacts().rows().iter()
+                        .filter(|r| r.cites.iter().any(|b| b == of_it))
+                        .map(|r| sorted(r.record)).collect();
+                    match mine {
+                        Ok(mine) if mine == theirs => println!("DIFF same {}", mine.len()),
+                        Err(CarryRefusal::Stale { .. }) if theirs.is_empty() => println!("DIFF same stale"),
+                        Ok(mine) if mine.is_superset(&theirs) => {
+                            let more = mine.difference(&theirs).map(|c| {
+                                let row = out.contacts().rows().iter().find(|r| sorted(r.record) == *c);
+                                let say = |c: Cell| match c {
+                                    Cell::Vertex(v) => format!("{:?}", result.get_vertex(v).and_then(|v| result.get_point(v.point))),
+                                    Cell::Edge(e) => format!("{:?}", result.edge_vertices(e).map(|(x, y)| [x, y].map(|v| result.get_vertex(v).and_then(|v| result.get_point(v.point)).copied()))),
+                                    Cell::Face(_) => String::new(),
+                                };
+                                (c.map(say), row.map(|r| r.cites.iter().collect::<Vec<_>>()))
+                            });
+                            let more: Vec<_> = more.collect();
+                            println!("DIFF more of {} than {}: {more:?}", mine.len(), theirs.len());
+                        }
+                        mine => println!("DIFF {op:?} {:?} of {cells:?}: by lineage {mine:?}, by ledger {theirs:?}; fates {:?} {:?}",
+                            side.operand, lineage.fate(cells[0]), lineage.fate(cells[1])),
+                    }
+                }
+            }
+        }
+    }
+
     /// The runs of `op`, assembled.
     fn assembled(mut self, op: BooleanOp) -> Result<SolidRuns<T>, BooleanError> {
         if self.runs.is_empty() {
@@ -429,6 +483,9 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
         let made: Vec<[Lineage; 2]> = (self.runs.iter())
             .map(|Kept { run, .. }| Operand::BOTH.map(|x| self.lineage(run, x)))
             .collect();
+        if std::env::var_os("C_DIFF").is_some() {
+            self.review_diff(op, &made);
+        }
         let mut records = self.records_within()?;
         self.carry_between(op, &made, &mut records)?;
         let mut from: [BTreeMap<SolidKey, SolidFrom>; 2] = Default::default();
@@ -437,7 +494,9 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
             for operand in Operand::BOTH {
                 let s = operand.index();
                 from[s].extend(self.from(op, run, operand)?);
-                if run.solids[s].is_empty() || !self.pieces(op).any(|of| of == s) {
+                if run.solids[s].is_empty()
+                    || !(self.pieces(op).any(|of| of == s) || crate::review_fault(4))
+                {
                     continue;
                 }
                 let made = MadeCells::of(self.sides[s].body(), &made[s], run.left.body());
@@ -469,7 +528,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
             runs: self.runs.into_iter().map(|of| of.run).collect(),
             assembled: Some(finished.body),
             rows: finished.read.rows,
-            unread: finished.read.unread,
+            unread: if crate::review_fault(8) { Vec::new() } else { finished.read.unread },
             from,
         })
     }
@@ -525,6 +584,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
                 for (solid, from) in from.iter_mut().filter(|(_, from)| from.solids.is_empty()) {
                     match holder((result, *solid), (side.body(), read), (band, self.tol)) {
                         Some(k) => from.solids.extend([k]),
+                        None if crate::review_fault(11) => {}
                         None => from.undecided.extend(read),
                     }
                 }
@@ -573,7 +633,7 @@ fn moved_to(fate: &Fate, keys: &crate::GraftKeys) -> Fate {
         Fate::Held(by) => Holders::of(all(by.cells())).map_or(Fate::Removed, Fate::Held),
         Fate::Divided(d) => Fate::Divided(Division {
             pieces: all(&d.pieces),
-            minted: all(&d.minted),
+            minted: if crate::review_fault(7) { Vec::new() } else { all(&d.minted) },
             removed: Vec::new(),
         }),
         Fate::Removed => Fate::Removed,
@@ -588,7 +648,7 @@ fn holder<T: Decide + AtRestPolicy>(
     (of, among): (&crate::Body<T>, &[SolidKey]),
     (band, tol): (Band, Tol),
 ) -> Option<SolidKey> {
-    if let [only] = among {
+    if let [only, ..] = among && (among.len() == 1 || crate::review_fault(1)) {
         return Some(*only);
     }
     let of_it = |v| crate::census_cell_solid(body, Cell::Vertex(v)) == Some(solid);
@@ -688,7 +748,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Groups<T> {
         let mut link = Links::new(base + b.len());
         for (&k, to) in &joined {
             for &(of, _) in to {
-                if !within.contains_key(&k) && !within.contains_key(&of) {
+                if !within.contains_key(&k) && (!within.contains_key(&of) || crate::review_fault(5)) {
                     link.join(k, of);
                 }
             }

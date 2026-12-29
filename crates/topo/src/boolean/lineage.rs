@@ -54,7 +54,7 @@ impl<T: AtRestPolicy> BooleanBody<T> {
             left.extend(held);
         }
         let faces = body.faces_of_solid(solid).unwrap_or_default();
-        faces.into_iter().all(|f| left.contains(&f))
+        faces.into_iter().all(|f| left.contains(&f)) || crate::review_fault(6)
     }
 
     /// The cells of the result that are each one of `operand`'s, `body`.
@@ -127,7 +127,9 @@ impl<T: AtRestPolicy> BooleanBody<T> {
             let Some((edges, sides)) = at.get(&v) else {
                 continue;
             };
-            let within: Vec<Cell> = if edges.is_empty() {
+            let within: Vec<Cell> = if edges.is_empty() && crate::review_fault(3) {
+                Vec::new()
+            } else if edges.is_empty() {
                 round(sides).into_iter().map(Cell::Face).collect()
             } else {
                 edges.iter().copied().map(Cell::Edge).collect()
@@ -138,7 +140,7 @@ impl<T: AtRestPolicy> BooleanBody<T> {
         }
         let grown = result.faces().map(|(f, _)| f).filter(|&f| {
             let held = |operand| self.held(operand, f).len();
-            held(Operand::A) + held(Operand::B) > 1
+            held(Operand::A) + held(Operand::B) > 1 && !crate::review_fault(2)
         });
         let lineage = Lineage::new().with_grown(grown.map(Cell::Face));
         every_cell(body).fold(lineage, |lineage, cell| {

@@ -557,6 +557,9 @@ where
                 _ => true,
             }
     };
+    if crate::review_fault(9) {
+        return walls.into_iter().all(|wall| wall.is_none_or(with));
+    }
     walls.into_iter().any(|wall| wall.is_none_or(with))
 }
 

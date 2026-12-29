@@ -2327,3 +2327,9 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// Reviewer's switch: whether fault `n` is planted (`C_FAULT`).
+pub(crate) fn review_fault(n: u32) -> bool {
+    static AT: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+    *AT.get_or_init(|| std::env::var("C_FAULT").ok().and_then(|x| x.parse().ok())) == Some(n)
+}
