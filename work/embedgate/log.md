@@ -3755,3 +3755,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 13:34Z **Threads, the asks' time**: a wall's derivative kept by knot span takes a 6-turn rod from 109 to 41 s, and the time then grows as the turns do (6, 20, 41 s at 1, 3, 6). Same answers on four bodies. Ruled: that alone; reading hulls first adds nothing on the rods and is dropped. Owed before the draft: what it keeps at 20 turns, and the fast sets with it on and off.
 
 2026-12-29 13:36Z **PR 12116 is read, accepted and merges on its hosted run.** LOFTMATCH asks whether it reads lofts that end at a point (PR 12194, Ev's wish), which the embedding question on main refuses. The self-touch lane builds a table of those bodies after PR 12160's push: the gate must not land refusing them.
+
+2026-12-29 13:39Z **PR 12179's fixes are read and accepted**; it merges on its hosted run. The arc's distance mend that follows it embeds the drum cut at 1e-5 rad at rest (3,166 splits); turned it still refuses at 3e-5, being traced.
