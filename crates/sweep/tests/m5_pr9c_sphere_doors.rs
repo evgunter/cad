@@ -276,7 +276,7 @@ fn curved_revert_reverts_the_ball_instead_of_refusing() {
 /// crossings path, and the join chords the section it meets there —
 /// the great circle `z = 0`, along the ball's seam edges. Every witness
 /// of both hemispheres lies on the slab's bottom face
-/// (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`),
+/// (`work/sectarms/the-uncut-shell-witness-reads-no-curved-face-interior.md`),
 /// and the join reads which section loop bounds the result at the seam
 /// instead (`boolean::join`'s `seam_germ_side`). The op stops at the
 /// top face, which meets the ball EXACTLY at its point `(0, 0, 1)`: the

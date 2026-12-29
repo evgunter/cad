@@ -61,6 +61,8 @@ mod wire;
 
 #[path = "a_ball_sunk_in_a_block_certifies_over_its_height_interval.rs"]
 mod a_ball_sunk_in_a_block_certifies_over_its_height_interval;
+#[path = "a_barrel_on_a_shaft_certifies_over_its_height_in_a_block_interval.rs"]
+mod a_barrel_on_a_shaft_certifies_over_its_height_in_a_block_interval;
 #[path = "a_bell_on_a_rod_interval.rs"]
 mod a_bell_on_a_rod_interval;
 #[path = "a_blend_refusal_names_its_edge.rs"]
@@ -149,6 +151,8 @@ mod a_path_node;
 mod a_pin_in_a_ring_certifies_over_a_box;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
 mod a_pipes_end_loops_revolve_into_an_elbow;
+#[path = "a_plug_flush_with_a_plate_is_named_for_both.rs"]
+mod a_plug_flush_with_a_plate_is_named_for_both;
 #[path = "a_readers_log_follows_from_what_it_reads.rs"]
 mod a_readers_log_follows_from_what_it_reads;
 #[path = "a_rerun_asks_again_only_what_changed.rs"]
@@ -161,6 +165,8 @@ mod a_round_ellipses_circle_answers_for_its_zero;
 mod a_run_over_a_memo_is_the_run_from_nothing;
 #[path = "a_shell_certifies_over_a_box.rs"]
 mod a_shell_certifies_over_a_box;
+#[path = "a_shell_says_how_its_walls_end.rs"]
+mod a_shell_says_how_its_walls_end;
 #[path = "a_side_read_past_an_edge_in_band_certifies_interval.rs"]
 mod a_side_read_past_an_edge_in_band_certifies_interval;
 #[path = "a_sweep_follows_a_path_whose_joints_are_checked.rs"]

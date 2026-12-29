@@ -2,8 +2,9 @@
 id: main-red-two-touch-rows-pin-widths-that-answer-otherwise-off-the-default-eps
 kind: issue
 title: main-red: two rows on a torus touching a cone pin box widths that answer otherwise at ε 1e-6 and 1.37e-12
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 ---
 
 Two rows of `crates/geom-brep/src/contact.rs` pass at ε = 1e-9 and fail at the two other tolerances the kernel is run at, on
@@ -20,3 +21,5 @@ Inferred from the values and not looked into: each row names the widths at which
 those widths move with the band, so the fixture is written for 1e-9 and the reader is not at fault.
 
 Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p geom-brep --no-fail-fast -E 'test(a_fillets_touch_on_a_cone) | test(a_touch_that_is_no_identity)'`.
+
+2026-12-29, PR 11649: closed as a duplicate of `two-wide-touch-rows-are-red-away-from-the-default-tolerance`, which has the table above.

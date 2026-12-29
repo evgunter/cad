@@ -895,6 +895,27 @@ impl<T: Real> PeriodicNurbs3<T> {
                 .all(|(p, q)| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z))
     }
 
+    /// **[`Self::same_values`] with the two openings beside**: every number
+    /// the loop is read from. The cyclic data states the openings to a
+    /// rounding, and [`Self::map_points`] maps the two apart, so two loops of
+    /// one cyclic data can hold openings that differ.
+    #[must_use]
+    pub fn same_numbers_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        let Self {
+            knots: _,
+            control: _,
+            period: _,
+            base,
+            two_turns,
+            flipped: _,
+            turned: _,
+            memo: _,
+        } = self;
+        self.same_values(other, &same)
+            && base.same_values(&other.base, &same)
+            && two_turns.same_values(&other.two_turns, &same)
+    }
+
     /// The base turn `[u₀, u₀ + T]` in the carrier's parameter, on the
     /// value channel: the span of [`Self::base_opening`].
     pub fn base_span(&self) -> (f64, f64) {
