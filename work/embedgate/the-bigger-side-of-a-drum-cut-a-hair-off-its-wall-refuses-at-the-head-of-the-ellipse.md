@@ -1,7 +1,7 @@
 ---
 id: the-bigger-side-of-a-drum-cut-a-hair-off-its-wall-refuses-at-the-head-of-the-ellipse
 kind: issue
-title: The bigger side of a drum cut a hair off its wall refuses Floor at an edge's head, where the plane and the cylinder part at 1e-5 and less
+title: The bigger side of a drum cut a hair off its wall is refused, where its wall against the cut spends the pair budget
 status: open
 opened: 2026-12-28
 priority: P2

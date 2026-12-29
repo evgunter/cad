@@ -99,6 +99,7 @@ use crate::clearance::ClearanceRead;
 use geom::cover::{Cover, least_magnitude};
 use geom_brep::curve_face::carrier_distance::{self, MedialDistance};
 use geom_brep::{NearRun, RunEdge, RunFrom, RunPart};
+use geom_core::interval::certification::Certification;
 use geom_core::{CertifiedEnclosure as _, Real as _, Vec3};
 
 use super::{
@@ -1202,11 +1203,11 @@ fn along_the_normal(s: &Stretch<'_>, surface: &geom::Surface<Interval>, cell: Ce
     let (n, _) = mid(du).cross(mid(dv)).checked_direction().ok()?;
     // from_f64: concrete — a direction the reading chose, an exact f64 per component
     let n = n.map(Interval::from_f64);
-    let step = |(a, b): (f64, f64)| Interval::from_bounds(a, b) - middle((a, b));
     let (cu, cv) = centre(cell.u, cell.v);
     let on = surface.point_jet(cu, cv).point;
     let part = s.mean((s.mid - on).dot(n), s.rate()?.dot(n));
-    let gap = (part - du.dot(n) * step(cell.u) - dv.dot(n) * step(cell.v)) / n.norm();
+    let gap =
+        (part - du.dot(n) * about_middle(cell.u) - dv.dot(n) * about_middle(cell.v)) / n.norm();
     let (low, high) = gap.certified_bracket()?.pair();
     let low = low.max(-high);
     low.is_finite().then_some(low)
@@ -2911,53 +2912,48 @@ fn rate_over(
     }
 }
 
-/// **A closed-form curve over a parameter range, enclosed two ways that
-/// meet**: its form over the range, and its middle `mid` with its rate over the
-/// range times the way from the middle.
+/// **The mean value's step**: how far a parameter of the range is from its
+/// middle, either way, rounded outward. A form that is `f(tm)` at the middle
+/// and whose derivative lies in `F′` all over the range lies in
+/// `f(tm) + F′ · step`.
+fn about_middle(t: (f64, f64)) -> Interval {
+    Interval::from_bounds(t.0, t.1) - middle(t)
+}
+
+/// **A closed-form curve's middle over a parameter range, and its box there
+/// enclosed two ways that meet**: by its form over the range, and by its
+/// middle with its rate all over the range ([`about_middle`]).
 ///
-/// The first is a sum of terms, and its box adds up their widths. On an arc of
-/// an ellipse with a far centre the terms are as steep as the half-axis is long
-/// and cancel only as numbers: at the tip of one of half-axis `1e5`, half a unit
-/// from the point it is held at, a piece `1e-8` long has a box `3e-6` wide. The
-/// second is as wide as the piece is long there, and wider than the first on a
-/// long piece, which turns.
+/// The first adds up the widths of a sum's terms. At the tip of an ellipse of
+/// half-axis `1e5` held half a unit away, they cancel as numbers alone, and the
+/// box of a piece `1e-8` long is `6e-6` wide. The second is as wide there as the
+/// piece is long, and wider than the first on a long piece, which turns.
 ///
-/// **Why the second holds every point.** Take one member of the curve, and one
-/// coordinate `f` of it. By the mean value theorem `f(t) = f(tm) + f′(ξ)·(t −
-/// tm)`, `ξ` between `t` and `tm` and so in the range. `mid` encloses `f(tm)`
-/// with its own rounding, and [`rate_over`] encloses `f′` all over the range and
-/// not at its middle, so it is a bound and no sample. The theorem wants `f`
-/// smooth all along the range, and a stretch here never crosses a knot or a
-/// piece's end: only a circle, an ellipse or a spiric is read so, each one
-/// formula, and a spline is left to its own enclosure ([`Stretch::of`]). Where a
-/// spiric's formula divides by zero its rate certifies nothing. Both
-/// readings enclose one value, so they meet
-/// ([`meet_readings`](geom_core::Real::meet_readings)); one that does not
-/// certify is left out.
+/// **Why the second holds every point.** For one member of the curve and one
+/// coordinate `f` of it, `f(t) = f(tm) + f′(ξ)·(t − tm)` with `ξ` in the range,
+/// by the mean value theorem, and the rate encloses `f′` over the whole range.
+/// The theorem wants `f` smooth there: the curve is a circle, an ellipse or a
+/// spiric, each one formula, and a spline, which has knots, is not read here
+/// ([`Stretch::of`]). Where only one of the two certifies, as where a
+/// spiric's formula divides by zero, it is the one kept
+/// ([`Certification::meet_sound`]).
 fn about_its_middle(
     carrier: &geom::Curve3<Interval>,
     t: (f64, f64),
-    mid: Point3<Interval>,
-) -> Point3<Interval> {
+) -> (Point3<Interval>, Point3<Interval>) {
     let over = Interval::from_bounds(t.0, t.1);
-    let form = carrier.eval(over);
-    let Some(rate) = rate_over(carrier, t) else {
-        return form;
-    };
-    let step = over - middle(t);
-    let met = |form: Interval, mid: Interval, rate: Interval| {
-        let mean = mid + rate * step;
-        if form.is_certified() && mean.is_certified() {
-            geom_core::Real::meet_readings(form, || mean)
-        } else {
-            form
-        }
-    };
-    Point3::new(
-        met(form.x, mid.x, rate.x),
-        met(form.y, mid.y, rate.y),
-        met(form.z, mid.z, rate.z),
-    )
+    let (mid, form, rate) = (
+        carrier.eval(middle(t)),
+        carrier.eval(over),
+        carrier.deriv(over),
+    );
+    let mean = mid + rate * about_middle(t);
+    let met = Point3::new(
+        form.x.meet_sound(mean.x),
+        form.y.meet_sound(mean.y),
+        form.z.meet_sound(mean.z),
+    );
+    (mid, met)
 }
 
 /// **A stretch of a curve, read for its distances**: the curve over a
@@ -2980,16 +2976,16 @@ impl<'a> Stretch<'a> {
     /// The stretch of `carrier` over `t`; `None` where a spline's
     /// enclosure over it does not evaluate.
     fn of(carrier: &'a geom::Curve3<Interval>, t: (f64, f64)) -> Option<Self> {
-        let mid = carrier.eval(middle(t));
-        let enc = match carrier {
-            geom::Curve3::Nurbs(n) => n.span_enclosure(t.0, t.1)?,
+        let mid = || carrier.eval(middle(t));
+        let (mid, enc) = match carrier {
+            geom::Curve3::Nurbs(n) => (mid(), n.span_enclosure(t.0, t.1)?),
             // A line's form names the parameter once, and a periodic spline
             // has knots: each is read by its form alone.
             geom::Curve3::Line(_) | geom::Curve3::Periodic(_) => {
-                carrier.eval(Interval::from_bounds(t.0, t.1))
+                (mid(), carrier.eval(Interval::from_bounds(t.0, t.1)))
             }
             geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) | geom::Curve3::Spiric { .. } => {
-                about_its_middle(carrier, t, mid)
+                about_its_middle(carrier, t)
             }
         };
         Some(Self {
@@ -3060,16 +3056,15 @@ impl<'a> Stretch<'a> {
 
     /// **The mean value**: a form of the stretch's points that is
     /// `at_mid` at its middle and whose derivative in the parameter lies
-    /// in `rate` all along it lies in `at_mid + rate · (T − tm)`. The
-    /// step `T − tm` is rounded outward, so the range holds the form from
-    /// above and from below.
+    /// in `rate` all along it lies in `at_mid + rate · (T − tm)`
+    /// ([`about_middle`]).
     fn mean<V>(&self, at_mid: V, rate: V) -> V
     where
         V: core::ops::Add<Output = V> + core::ops::Mul<Interval, Output = V>,
     {
         match self.over {
             None => at_mid,
-            Some((_, t)) => at_mid + rate * (Interval::from_bounds(t.0, t.1) - middle(t)),
+            Some((_, t)) => at_mid + rate * about_middle(t),
         }
     }
 }
@@ -3098,14 +3093,9 @@ fn forms_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> Option<Vec
             .enumerate()
             .map(|(k, ((g, _), (_, grad)))| {
                 let mean = s.mean(*g, grad.dot(rate));
-                match by_angle.as_ref().map(|forms| forms[k]) {
-                    Some(form) if !form.is_certified() => mean,
-                    Some(form) if mean.is_certified() => {
-                        geom_core::Real::meet_readings(mean, || form)
-                    }
-                    Some(form) => form,
-                    None => mean,
-                }
+                by_angle
+                    .as_ref()
+                    .map_or(mean, |forms| mean.meet_sound(forms[k]))
             })
             .collect(),
     )
@@ -4327,7 +4317,7 @@ mod axis_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod long_ellipse_rows;
+mod about_its_middle_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

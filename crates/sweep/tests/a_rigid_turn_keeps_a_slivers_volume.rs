@@ -328,8 +328,11 @@ fn a_sliver_built_at_interval_runs_its_width() {
 /// pose, on both sides of it, at rest and turned as the pose says, in a hundred
 /// splits. The cut's ellipse is `1/sin ψ` long, and at `L = 0` its tip is on the
 /// lower rim: there it leaves the end by `t²/(2ψ)`, so it is followed off its
-/// vertex before it is asked its distance (`topo::clearance`'s heads). Red at `ψ` of `1e-5` and `3e-6`, `Floor` at the
-/// head of the ellipse, where a piece of it is read by its form's box alone.
+/// vertex before it is asked its distance (`topo::clearance`'s heads).
+///
+/// Red at ε `1e-9` alone, at `ψ` of `1e-5` and `3e-6`: `Floor` at the head of the
+/// ellipse, where a piece of it is read by its form's box alone. At `1e-6` and at
+/// the least ε the row says that the ends are apart, and guards no reading.
 #[test]
 fn a_drums_ends_are_apart_from_its_wall_beside_a_cut_a_hair_off_it() {
     let tol = Tol::witness();

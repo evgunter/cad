@@ -267,11 +267,13 @@ fn a_curve_tangent_to_a_cones_axis_at_its_apex_is_read_by_its_pieces() {
 /// forms' floor), one about
 /// the axis of the cone and the lemon and one in a tilted plane off the
 /// others. In both poses the named reading is past the band and every other
-/// floor reads no distance; but off a cylinder and a ring torus at rest, along
-/// the stretch, where the piece's own box reads as much: it stands square to
-/// the axis, and is as tight as the piece is short
-/// ([`super::about_its_middle`]). Red where the reading leaves the surface
-/// unread.
+/// floor reads no distance.
+///
+/// Off a cylinder and a ring torus the reading along the stretch is asked turned
+/// alone. At rest the axis is a coordinate axis, so `ρ` and `h` are read off two
+/// coordinates of the piece, and the reading along it is the arithmetic of the
+/// piece's own box over again ([`super::about_its_middle`]): no stretch is its
+/// alone there. Red where the reading leaves the surface unread.
 #[test]
 fn each_half_plane_reading_clears_what_no_other_floor_does() {
     use Vec3 as V;
@@ -345,20 +347,18 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
             ),
         ];
         for (reading, what, surface, (curve, t)) in rows {
+            let round = matches!(what, "cylinder" | "ring torus");
+            if reading == "along" && round && *pose == "at rest" {
+                continue;
+            }
             let curve = curve.fixture_at(geom_core::lift::Certified);
             let surface = on_frame(surface, motion).fixture_at(geom_core::lift::Certified);
             let floors = floors(&curve, t, &surface);
-            let boxed = reading == "along"
-                && matches!(what, "cylinder" | "ring torus")
-                && *pose == "at rest";
-            let named = floors.iter().find(|(name, _)| *name == reading).unwrap().1;
             let right = floors.iter().all(|&(name, floor)| {
                 if name == reading {
                     past_the_band(floor, band())
-                } else if boxed && name == "box" {
-                    floor >= named
                 } else {
-                    boxed || floor <= 0.0
+                    floor <= 0.0
                 }
             });
             if !right {
