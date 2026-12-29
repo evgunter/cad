@@ -1398,7 +1398,8 @@ impl<T: Decide> Stretch<'_, T> {
             }
         }
         let p = knots.degree();
-        let twice_square = core::iter::repeat_n(T::one(), 2 * p * p).fold(T::zero(), |a, b| a + b);
+        let twice_square =
+            core::iter::repeat_n(T::one(), 2 * p.pow(2)).fold(T::zero(), |a, b| a + b);
         let arm = along.norm() * width / twice_square;
         crate::validate::decide_nonzero(EdgeJoinRead::SplineDirection, Margin::of(arm), band)
             .map_err(|e| JoinReading::Direction(e.erased()))?;
