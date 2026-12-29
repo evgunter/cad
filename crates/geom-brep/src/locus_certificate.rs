@@ -219,17 +219,23 @@ enum LineOn {
         net: Arc<ScrewNet>,
         about: AboutAxis,
     },
+    /// The plane that a line from a pole lies in, and below the sine that the
+    /// wall crosses it at beside the line.
+    ThroughPole(geom::Frame<f64>, f64),
 }
 
 impl LineRead {
     /// The limbs, and how far the wall's points on the partner stand from
     /// the line.
     fn limbs(&self, band: Band) -> Result<(SsiCertificate, f64), SsiError> {
-        use crate::ssi::known_line::{column_limbs, row_limbs};
+        use crate::ssi::known_line::{column_limbs, pole_line_limbs, row_limbs};
         let (line, wall, extent) = (&self.line, &*self.wall, self.extent);
         match &self.on {
             LineOn::Plane(plane) => row_limbs(line, (wall, plane), extent, band),
             LineOn::Cylinder { net, about } => column_limbs(line, (wall, net, about), extent, band),
+            LineOn::ThroughPole(plane, across) => {
+                pole_line_limbs(line, wall, (plane, *across), extent, band)
+            }
         }
     }
 }
@@ -1000,6 +1006,25 @@ impl LocusCertificate<f64> {
     ) -> Result<(Self, f64), SsiError> {
         let on = LineOn::Cylinder { net, about };
         Self::of_line(column, (wall, cylinder.clone()), on, extent, band)
+    }
+
+    /// **The certificate of a line of `wall`'s chart that runs from a pole on
+    /// `plane` and lies in it**, `across` below the sine that the wall crosses
+    /// it at beside the line, and how far the wall's points in the plane there
+    /// stand from it.
+    ///
+    /// # Errors
+    ///
+    /// The limbs' refusal.
+    pub(crate) fn of_pole_line(
+        line: KnownLine,
+        (wall, (plane, across)): (&geom::NurbsSurface<f64>, (&geom::Frame<f64>, f64)),
+        extent: geom_core::Lever<geom_core::Interval>,
+        band: Band,
+    ) -> Result<(Self, f64), SsiError> {
+        let partner = Surface::Plane { frame: *plane };
+        let on = LineOn::ThroughPole(*plane, across);
+        Self::of_line(line, (wall, partner), on, extent, band)
     }
 
     /// The certificate of a known line of `wall` on `partner`, whose limbs

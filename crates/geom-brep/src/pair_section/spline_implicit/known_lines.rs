@@ -109,26 +109,37 @@ fn component(
 ) -> Result<SectionComponent<f64>, SsiError> {
     let line = KnownLine::of(pose.net(), known.at, known.end)?;
     let extent = pose.ball().certified_diameter();
-    let (curve, (fixed, at), end) = (line.curve().clone(), line.at(), line.end());
-    let (certificate, pad) = if let Some(across) = known.across {
+    let of = line.clone();
+    let certified = if let Some(across) = known.across {
         let (net, about) = about_axis(pose, across).ok_or(SsiError::UnsupportedCertificate {
             what: "a known column of a wall that is no screw's",
         })?;
         let (wall, partner) = ((pose.net(), net), (&pose.partner, about));
-        LocusCertificate::of_column(line, wall, partner, extent, band)?
+        LocusCertificate::of_column(of, wall, partner, extent, band)?
     } else {
-        LocusCertificate::of_row(line, (pose.net(), pose.plane()), extent, band)?
+        LocusCertificate::of_row(of, (pose.net(), pose.plane()), extent, band)?
     };
-    let runs = runs(&curve, pad);
+    Ok(listed(pose, &line, certified))
+}
+
+/// `line` of `pose`'s wall as a component of its section, `certificate` its
+/// proof and `pad` how far from it a point of the section may stand.
+pub(super) fn listed(
+    pose: &SplineImplicitPose<f64>,
+    line: &KnownLine,
+    (certificate, pad): (LocusCertificate<f64>, f64),
+) -> SectionComponent<f64> {
+    let (fixed, at) = line.at();
+    let runs = runs(line.curve(), pad);
     let shape = ComponentShape::Open {
         ends: ComponentEnds {
-            rims: pose.order(ChartReach::default(), rims(fixed, end)),
+            rims: pose.order(ChartReach::default(), rims(fixed, line.end())),
             ..ComponentEnds::default()
         },
     };
     let (carrier, span) = (certificate.carrier().clone(), certificate.span());
     let witness = carrier.mid_point(span.0, span.1);
-    Ok(SectionComponent {
+    SectionComponent {
         shape,
         winds: [false, false],
         witness: Some(witness),
@@ -149,5 +160,5 @@ fn component(
             runs,
         }))),
         cut_ends: None,
-    })
+    }
 }

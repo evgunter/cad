@@ -12,7 +12,9 @@
 //!    on it ([`SectionError::CoincidentSurfaces`]), and one in band
 //!    escalates. Then the door: a side of the rectangle collapsed to a
 //!    point ([`crate::chart_singularity::spline_collapsed_row`]) not
-//!    decided clear of the partner refuses, named. On the plane `φ` is
+//!    decided clear of the partner refuses, named, but for a point decided
+//!    on a plane, whose section is read as whole lines of the chart
+//!    ([`pole_lines`]). On the plane `φ` is
 //!    linear, the net's control heights bound it, and both read at every
 //!    scalar and with no march door (`SplineImplicitPose::hull`); a
 //!    curved partner's `f` is not, and its hull is the Bernstein hull of
@@ -163,6 +165,11 @@ geom_core::decisions! {
         PlaneCoincident,
         /// A pole of the wall stands off the plane.
         PlanePole,
+        /// A line of the chart from a pole on the plane, at a knot, stands
+        /// off the plane.
+        PoleLine,
+        /// The wall leaves a pole on the plane at an angle to it.
+        PoleClear,
         /// The partner's residual at a critical point.
         CriticalValue,
         /// A chain's end at a side of the wall stands apart from any node.
@@ -195,6 +202,7 @@ pub(super) mod carry_rows;
 mod curved;
 mod faces;
 mod known_lines;
+mod pole_lines;
 #[cfg(test)]
 mod node_rows;
 #[cfg(test)]
@@ -235,6 +243,9 @@ pub struct SplineImplicitPose<T: Real> {
     /// The lines of a screw's wall's chart that the classification decided
     /// are the whole section ([`ScrewStand::Row`], [`ScrewStand::Columns`]).
     known: Vec<KnownAt<T>>,
+    /// The wall's collapsed sides whose point the door decided on the plane
+    /// ([`pole_lines`]).
+    poles: Vec<ChartSide>,
 }
 
 /// A line of a chart that a pair is known to meet in.
@@ -271,6 +282,7 @@ impl<T: Real> SplineImplicitPose<T> {
             partner_first,
             pass: None,
             known: Vec::new(),
+            poles: Vec::new(),
             grid: Anchor::WORLD,
         })
     }
@@ -486,23 +498,33 @@ impl<T: Decide> SplineImplicitPose<T> {
     }
 
     /// **The door's collapsed sides**: a side of the wall's rectangle
-    /// collapsed to a point
-    /// ([`crate::chart_singularity::spline_collapsed_row`]) is a pole,
-    /// and one whose row is not decided clear of the plane, every point
-    /// of it on one side, is refused before any sweep, named.
+    /// collapsed to a point ([`crate::chart_singularity::collapsed_sides`])
+    /// is a pole, whose one height over the plane is decided. Those on the
+    /// plane are handed back, and read as poles ([`pole_lines`]).
     ///
     /// # Errors
     ///
-    /// [`SectionError::Unaccounted`], naming the side.
-    fn door(&self, band: Band) -> Result<(), SectionError> {
-        door_on(&self.net, "plane", |p| {
-            decide(
+    /// [`SectionError::Unaccounted`], naming a side whose height is in band.
+    fn door(&self, band: Band) -> Result<Vec<ChartSide>, SectionError> {
+        let mut on = Vec::new();
+        for (side, pole) in crate::chart_singularity::collapsed_sides(&self.net) {
+            match decide(
                 NurbsSectionRead::PlanePole,
-                Margin::of(self.height(p)),
+                Margin::of(self.height(pole)),
                 band,
-            )
-            .ok()
-        })
+            ) {
+                Ok(Sign::Zero) => on.push(side),
+                Ok(Sign::Positive | Sign::Negative) => {}
+                Err(_) => {
+                    return Err(SectionError::Unaccounted {
+                        cause: format!(
+                            "{side} collapses to a point not decided clear of the plane"
+                        ),
+                    });
+                }
+            }
+        }
+        Ok(on)
     }
 
     /// The height of `p` over the plane, in metres, read about the
@@ -544,6 +566,7 @@ impl SplineImplicitPose<f64> {
             partner_first: self.partner_first,
             pass: self.pass.clone(),
             known: self.known.clone(),
+            poles: self.poles.clone(),
             grid: anchor,
         })
     }
@@ -907,7 +930,7 @@ pub(super) fn classified<T: Decide>(
         if pose.hull(band)? == Hull::Apart {
             return Ok(pose.section(Components::Counted(Vec::new())));
         }
-        pose.door(band)?;
+        pose.poles = pose.door(band)?;
     }
     let lane = lane.ok_or(SectionError::NoMarch { scalar: T::NAME })?;
     lane.spline(pose, band)
@@ -941,6 +964,9 @@ pub(super) fn section(
     // Nothing is searched, so there is nothing to read about an anchor.
     if !pose.known.is_empty() {
         return known_lines::section(pose, band);
+    }
+    if !pose.poles.is_empty() {
+        return pole_lines::section(pose, band);
     }
     match pose.posed() {
         Some(posed) => {

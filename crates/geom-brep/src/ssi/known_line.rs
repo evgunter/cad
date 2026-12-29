@@ -37,7 +37,7 @@
 
 use geom::surfaces::screw_fit::ScrewNet;
 use geom::{Frame, NurbsCurve3, NurbsSurface};
-use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
+use geom_core::interval::{add_up, certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::decide;
 use geom_core::lift::InclusionTarget;
 use geom_core::scalar_map::Included;
@@ -87,11 +87,10 @@ impl KnownLine {
                 .map_err(|source| SsiError::ChartRow { source })?,
             (Some(_), ChartAxis::U) => crate::nurbs_iso::boundary_iso_u(wall, high)
                 .map_err(|source| SsiError::ChartRow { source })?,
-            (None, ChartAxis::V) => crate::nurbs_iso::interior_iso_u(&wall.transposed(), at)
-                .map_err(|_| Self::unbuilt())?,
-            (None, ChartAxis::U) => {
-                crate::nurbs_iso::interior_iso_u(wall, at).map_err(|_| Self::unbuilt())?
+            (None, ChartAxis::V) => {
+                collapse_at(&wall.transposed(), at).ok_or_else(Self::unbuilt)?
             }
+            (None, ChartAxis::U) => collapse_at(wall, at).ok_or_else(Self::unbuilt)?,
         };
         Ok(Self {
             line,
@@ -127,7 +126,44 @@ fn held(p: Point3<f64>) -> Point3<Interval> {
     p.map(Interval::point)
 }
 
-/// The most that `line`'s control points are off the wall's own there.
+/// **The line `u = at` inside `wall`'s chart**, whatever its weights: each of
+/// its weights the net's own there, `Σ Nᵢ(at)·wᵢⱼ`, and each control point the
+/// weighted mean `Σ Nᵢ(at)·wᵢⱼ·Pᵢⱼ` over it. A row that is one stored point
+/// keeps it, so the line ends at a collapsed side's own point.
+///
+/// [`crate::nurbs_iso::interior_iso_u`] gives a carrier with stored weights,
+/// and only where the net's weights factor.
+fn collapse_at(wall: &NurbsSurface<f64>, at: f64) -> Option<NurbsCurve3<f64>> {
+    if let Ok(line) = crate::nurbs_iso::interior_iso_u(wall, at) {
+        return Some(line);
+    }
+    let (_, nv) = wall.control_counts();
+    let (first, _) = wall.knot_values_u().locate(at)?;
+    let basis = basis_funs_in(wall.knot_values_u().span(first.span().index())?, at);
+    let base = first.span().first_control();
+    let (mut control, mut weights) = (Vec::new(), Vec::new());
+    for j in 0..nv {
+        let pole = |r: usize| (base + r) * nv + j;
+        let row: Vec<_> = (0..basis.len()).map(|r| wall.control()[pole(r)]).collect();
+        let terms: Vec<f64> = (basis.iter().enumerate())
+            .map(|(r, n)| *n * wall.held_weights()[pole(r)])
+            .collect();
+        let weight: f64 = terms.iter().sum();
+        let mean = (terms.iter().zip(&row)).fold(Vec3::zero(), |sum, (&t, &p)| {
+            sum + (p - row[0]) * (t / weight)
+        });
+        control.push(row[0] + mean);
+        weights.push(weight);
+    }
+    NurbsCurve3::new(wall.knot_values_v().clone(), control, weights).ok()
+}
+
+/// The most that `line` is off the wall's own line there.
+///
+/// Both are rational over one basis, so they part by two amounts: the most
+/// that their control points do, and what uneven weights move a mean of one
+/// net by, which is the most that the weights' ratio strays from one over the
+/// net, twice, over what is left of one, times the net's own reach.
 fn off_the_wall(line: &KnownLine, wall: &NurbsSurface<f64>) -> Option<f64> {
     if line.end.is_some() {
         return Some(0.0);
@@ -143,16 +179,56 @@ fn off_the_wall(line: &KnownLine, wall: &NurbsSurface<f64>) -> Option<f64> {
     let (first, _) = knots.locate(at)?;
     let basis = basis_funs_in(knots.span(first.span().index())?, at);
     let base = first.span().first_control();
-    let mut most = 0.0_f64;
-    for (i, c) in line.line.control().iter().enumerate() {
-        let at = (basis.iter().enumerate()).fold(Vec3::zero(), |sum, (r, n)| {
+    let control = line.line.control();
+    let (mut most, mut reach) = (0.0_f64, 0.0_f64);
+    let mut ratios: Vec<Interval> = Vec::with_capacity(control.len());
+    for (i, c) in control.iter().enumerate() {
+        let weight = |r: usize| Interval::point(wall.held_weights()[pole(i, base + r)]);
+        let total = (basis.iter().enumerate())
+            .fold(Interval::point(0.0), |sum, (r, n)| sum + *n * weight(r));
+        let off = (basis.iter().enumerate()).fold(Vec3::zero(), |sum, (r, n)| {
             let p = held(wall.control()[pole(i, base + r)]);
-            sum + (p - Point3::origin()) * *n
+            sum + (p - held(*c)) * (*n * weight(r) / total)
         });
-        let off = (held(*c) - Point3::origin() - at).norm();
-        most = max_bound(most, certified_hi(off));
+        most = max_bound(most, certified_hi(off.norm()));
+        reach = max_bound(reach, certified_hi((held(*c) - held(control[0])).norm()));
+        ratios.push(total / Interval::point(line.line.held_weights()[i]));
     }
-    Some(most)
+    let uneven = (ratios.iter())
+        .map(|&r| strays(r / ratios[0]))
+        .fold(0.0, max_bound);
+    Some(add_up(most, reweighted(uneven, Interval::point(reach))))
+}
+
+/// How far a ratio of weights strays from one.
+fn strays(ratio: Interval) -> f64 {
+    certified_hi((ratio - Interval::point(1.0)).abs())
+}
+
+/// The most that a weighted mean of points within `reach` of each other moves
+/// where each weight changes by a factor that strays from one by `uneven`:
+/// infinite where a weight may change by all of itself.
+fn reweighted(uneven: f64, reach: Interval) -> f64 {
+    let (one, uneven) = (Interval::point(1.0), Interval::point(uneven));
+    let left = one - uneven;
+    if certified_lo(left) <= 0.0 {
+        return f64::INFINITY;
+    }
+    certified_hi(Interval::integer(2) * uneven / left * reach)
+}
+
+/// The most that `wall`, no wider than `extent`, moves where its weights are
+/// read as the products of their first row's and first column's: zero for a
+/// wall of one weight, a rounding for one that is written as a product, and
+/// past any band for one that is no product.
+fn unfactored(wall: &NurbsSurface<f64>, extent: Lever<Interval>) -> f64 {
+    let (nu, nv) = wall.control_counts();
+    let w = |i: usize, j: usize| Interval::point(wall.held_weights()[i * nv + j]);
+    let uneven = (0..nu)
+        .flat_map(|i| (0..nv).map(move |j| (i, j)))
+        .map(|(i, j)| strays(w(i, 0) * w(0, j) / (w(0, 0) * w(i, j))))
+        .fold(0.0, max_bound);
+    reweighted(uneven, extent.length())
 }
 
 /// The least that `wall` climbs along `n`, or falls, for a unit of `v`
@@ -258,9 +334,7 @@ pub(crate) fn row_limbs(
 ) -> Result<(SsiCertificate, f64), SsiError> {
     let off_wall = held_on(row, wall)?;
     let n = plane.axis().map(Interval::point).normalize();
-    let off_partner = (row.line.control().iter())
-        .map(|&c| certified_hi((held(c) - held(plane.origin())).dot(n).abs()))
-        .fold(0.0, max_bound);
+    let off_partner = off_the_plane(row, plane);
     let (slope, stretch) = climb(wall, n);
     let bounds = Bounds {
         off_partner,
@@ -272,6 +346,48 @@ pub(crate) fn row_limbs(
         "a wall does not climb through a known row's plane at every point",
     );
     bounds.certify(extent, band, words)
+}
+
+/// **The three limbs of a line of `wall`'s chart that runs from a pole on
+/// `plane`** (`pair_section::spline_implicit::pole_lines`), and how far from it
+/// a point of the wall in the plane beside it may stand. `across` is below the
+/// sine that the wall crosses the plane at there, off its net's own bound: the
+/// height and the wall's speed across the line both vanish at the pole, and
+/// their ratio does not.
+///
+/// # Errors
+///
+/// [`Bounds::certify`]'s.
+pub(crate) fn pole_line_limbs(
+    line: &KnownLine,
+    wall: &NurbsSurface<f64>,
+    (plane, across): (&Frame<f64>, f64),
+    extent: Lever<Interval>,
+    band: Band,
+) -> Result<(SsiCertificate, f64), SsiError> {
+    let off_wall = off_the_wall(line, wall).ok_or(SsiError::UnsupportedCertificate {
+        what: "a known line's parameter is in no span",
+    })?;
+    let off_wall = add_up(off_wall, unfactored(wall, extent));
+    let bounds = Bounds {
+        off_partner: off_the_plane(line, plane),
+        off_wall,
+        sine: Interval::point(across),
+    };
+    let words = (
+        "a line from a pole is off its plane or its wall by more than the tolerance",
+        "a wall does not pass through a plane beside the line that they share",
+    );
+    bounds.certify(extent, band, words)
+}
+
+/// The most that `line` is off `plane`: its weights are positive, so its
+/// control points' greatest height bounds it.
+fn off_the_plane(line: &KnownLine, plane: &Frame<f64>) -> f64 {
+    let n = plane.axis().map(Interval::point).normalize();
+    (line.line.control().iter())
+        .map(|&c| certified_hi((held(c) - held(plane.origin())).dot(n).abs()))
+        .fold(0.0, max_bound)
 }
 
 /// A cylinder about a screw's axis, as a known column is held against it.

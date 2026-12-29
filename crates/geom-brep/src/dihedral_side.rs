@@ -170,6 +170,11 @@ geom_core::decisions! {
         CreaseSide,
         /// The normals on a crease's two sides differ.
         CreaseFold,
+        /// The rays a chart leaves its collapsed side's point along are
+        /// apart.
+        PoleOpens,
+        /// The normal turns along a collapsed side.
+        PoleTurn,
     }
 }
 
@@ -1368,9 +1373,15 @@ fn normal_of_jet<T: Decide>(
 /// regular ([`regular_jet`]'s reading). Off every crease it is
 /// [`regular_jet`] then [`chart_normal_at`].
 ///
+/// **A corner at a pole of the chart**, a side of it that is one point, reads
+/// the one normal the surface has there (`crate::collapsed_normal`): no jet
+/// has it, and every line that ends on the side meets the corner, so nothing
+/// below is asked there.
+///
 /// # Errors
 ///
-/// A [`CreaseReading`]: an irregular point of a jet read; a side reach
+/// A [`CreaseReading`]: a collapsed side with no one normal; an irregular
+/// point of a jet read; a side reach
 /// the band does not decide (the side decision's own); two lines near
 /// in one direction (a crease run and a seam, or two runs), whose spans
 /// between are not read, as the first's; and a sector that may hold
@@ -1387,8 +1398,11 @@ pub fn chart_normal_beside<T: Decide>(
     ),
     reach: Lever<T>,
     band: Band,
-) -> Result<(OutwardNormal<T>, Lever<T>), CreaseReading> {
+) -> Result<OutwardNormal<T>, CreaseReading> {
     let (u, v) = crate::chart_cover::named_in_domain(chart, (u, v), band);
+    if let Some(normal) = crate::collapsed_normal::at_corner(chart, (u, v), reach, band) {
+        return Ok(OutwardNormal::from_chart(normal?, sense));
+    }
     let bounds = bounds.map(|b| crate::chart_cover::window_beside(chart, b, (u, v), band));
     let jet = chart.ders(u, v);
     let lines = creases_near(chart, jet.point, (u, v), band);
@@ -1399,7 +1413,7 @@ pub fn chart_normal_beside<T: Decide>(
         Some(first) if !lines.iter().any(elsewhere) => first,
         _ => {
             let jet = regular_jet(chart, (u, v), reach.length(), band)?;
-            return chart_normal_at(chart, sense, &jet, (u, v), reach, band);
+            return chart_normal_at(chart, sense, &jet, (u, v), reach, band).map(|(n, _)| n);
         }
     };
     if let Some(reading) = pinched(chart, jet.point, (u, v), &lines, band) {
@@ -1450,7 +1464,7 @@ pub fn chart_normal_beside<T: Decide>(
         if let Ok(shape) = crate::sector_shape::sector_shape((own, next), arm, side.0, false, band)
             && shape.bisector.is_none()
         {
-            return Ok(side);
+            return Ok(side.0);
         }
         for line in &lines {
             let both = line.sides().to_vec();
@@ -1460,8 +1474,8 @@ pub fn chart_normal_beside<T: Decide>(
             }
         }
     }
-    let own = normal_of_jet(&jet, sense, reach, band)?;
-    let arm = one_normal(
+    let (own, _) = normal_of_jet(&jet, sense, reach, band)?;
+    one_normal(
         chart,
         sense,
         (u, v),
@@ -1470,7 +1484,7 @@ pub fn chart_normal_beside<T: Decide>(
         (reach, reach, fold),
         band,
     )?;
-    Ok((own.0, own.1.min(arm)))
+    Ok(own)
 }
 
 /// The jet of `chart` at `(u, v)` beside the lines among `lines` that
@@ -2753,7 +2767,7 @@ mod tests {
             reach,
             band(),
         )
-        .map(|(normal, _)| normal.vec())
+        .map(OutwardNormal::vec)
     }
 
     /// A convex corner's chords inside the box `bound`: from the chart
