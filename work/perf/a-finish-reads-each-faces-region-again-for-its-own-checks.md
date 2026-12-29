@@ -2,11 +2,11 @@
 id: a-finish-reads-each-faces-region-again-for-its-own-checks
 kind: issue
 title: a finish reads each face's region again for its own checks
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
-branch: perf/a-finish-reads-each-faces-region-once
 pr: 11331
 ---
 
