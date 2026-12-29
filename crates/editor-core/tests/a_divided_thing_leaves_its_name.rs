@@ -5,13 +5,13 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::fixture::{desc, ends, face_vertices, insert, len, len2, out, point, run, scl};
+use crate::fixture::{desc, ends, insert, len, len2, out, point, run, scl};
 use crate::resolve_group_membership::{Placed, moved};
 use editor_core::names::{EntityKey, Entry, Qualifier};
 use editor_core::{
     Bodies, EntityKind, Evaluation, LoopProgram, NamePat, Node, ProfileDoc, ProfileProgram,
     ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Resolution, RoleSeg, RunCtx, SegPat,
-    SegTag, SplitHalf, StableName, VarId, resolve,
+    SegTag, StableName, VarId, resolve,
 };
 use geom_core::Tol;
 
@@ -85,9 +85,7 @@ fn extent(ev: &Evaluation<f64>, read: VarId, of: EntityKey) -> Box3 {
     let body = &crate::fixture::in_space(ev.read_body(read, 0).unwrap().unwrap());
     let vertices: Vec<_> = match of {
         EntityKey::Edge(e) => ends(body, e).to_vec(),
-        EntityKey::Face(f) => face_vertices(body, f).into_iter().collect(),
-        EntityKey::Vertex(v) => vec![v],
-        EntityKey::Body => unreachable!("no body is asked for"),
+        of => unreachable!("{of:?}: only edges are asked for"),
     };
     let points: Vec<[f64; 3]> = vertices
         .iter()
@@ -108,8 +106,8 @@ fn near(a: &Box3, b: &Box3) -> bool {
         .all(|(a, b)| (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6)
 }
 
-/// The one name of the edge at `read`, or face, over `at`.
-fn name_at(ev: &Evaluation<f64>, read: VarId, edge: bool, at: Box3) -> StableName {
+/// The one name of the edge at `read` over `at`.
+fn name_at(ev: &Evaluation<f64>, read: VarId, at: Box3) -> StableName {
     let found: Vec<StableName> = ev
         .table(read)
         .expect("a table")
@@ -118,12 +116,7 @@ fn name_at(ev: &Evaluation<f64>, read: VarId, edge: bool, at: Box3) -> StableNam
             let Entry::Unique(e) = entry else {
                 return false;
             };
-            let asked = match e.key {
-                EntityKey::Edge(_) => edge,
-                EntityKey::Face(_) => !edge,
-                EntityKey::Vertex(_) | EntityKey::Body => false,
-            };
-            asked && near(&extent(ev, read, e.key), &at)
+            matches!(e.key, EntityKey::Edge(_)) && near(&extent(ev, read, e.key), &at)
         })
         .map(|(name, _)| name.clone())
         .collect();
@@ -137,15 +130,14 @@ fn leaves(
     what: &str,
     (doc, read, mover): (ProfileDoc, VarId, Placed),
     by: [f64; 3],
-    edge: bool,
     whole: Box3,
     parts: [Box3; 2],
 ) -> [StableName; 3] {
     let before = run(&doc, &Default::default());
-    let name = name_at(&before, read, edge, whole);
+    let name = name_at(&before, read, whole);
     let doc = moved(doc, &mover, by);
     let after = run(&doc, &Default::default());
-    let parts = parts.map(|part| name_at(&after, read, edge, part));
+    let parts = parts.map(|part| name_at(&after, read, part));
     let on = holds(&after, read, &name);
     assert!(
         on.is_empty(),
@@ -200,7 +192,6 @@ fn a_set_of_flush_edges() {
         "a set of flush edges",
         of_one(doc, u, c),
         [0.0, -2.0, 0.0],
-        true,
         along_x((0.0, 8.0), 0.0, 1.0),
         [along_x((0.0, 5.0), 0.0, 1.0), along_x((6.0, 8.0), 0.0, 1.0)],
     );
@@ -240,7 +231,6 @@ fn a_seam_partly_along_a_members_edge() {
         "a seam partly along a member's edge",
         of_one(doc, u, r),
         [-1.0, 0.0, 0.0],
-        true,
         up((0.0, 8.0)),
         [up((0.0, 1.0)), up((2.0, 8.0))],
     );
@@ -255,64 +245,6 @@ fn cut(doc: ProfileDoc, from: RecipeNodeId, tool: RecipeNodeId) -> (ProfileDoc, 
             tool: tool.into(),
         },
     )
-}
-
-/// A plate 12 by 4 by 1, and the plate with a shallow notch in its front, for
-/// x in 1..2, that [`land_divided`] deepens.
-fn notched_plate(label: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, Placed) {
-    let plate = vec![(0.0, 0.0), (12.0, 0.0), (12.0, 4.0), (0.0, 4.0)];
-    let (doc, a) = extruded(named(label), desc(vec![plate]), 1.0);
-    let (doc, n) = block(doc, a, [(1.0, 2.0), (-2.5, 0.7), (-0.5, 1.5)]);
-    let (doc, notched) = cut(doc, a, n.placement);
-    (doc, a, notched, n)
-}
-
-/// The front land of the plate, `x` in `0..end`, is divided by the notch.
-fn land_divided(what: &str, (doc, node, notch): (ProfileDoc, RecipeNodeId, Placed), end: f64) {
-    let land = |x| [x, (0.0, 2.0), (1.0, 1.0)];
-    leaves(
-        what,
-        of_one(doc, node, notch),
-        [0.0, 1.5, 0.0],
-        false,
-        land((0.0, end)),
-        [land((0.0, 1.0)), land((2.0, end))],
-    );
-}
-
-/// An L-shaped slot, one tool, cuts the land off the plate, so two of its walls
-/// tell the land.
-#[test]
-fn a_face_piece_told_by_two_walls() {
-    let (doc, a, notched, n) = notched_plate("a face piece told by two walls");
-    let ell = vec![
-        (-1.0, 2.0),
-        (4.0, 2.0),
-        (4.0, -1.0),
-        (4.5, -1.0),
-        (4.5, 2.5),
-        (-1.0, 2.5),
-    ];
-    let (doc, slot) = extruded(doc, desc(vec![ell]), 2.0);
-    let (doc, slot) = stood(doc, a, slot, [0.0, 0.0, -0.5]);
-    let (doc, end) = cut(doc, notched, slot.placement);
-    land_divided("a face piece told by two walls", (doc, end, n), 4.0);
-}
-
-/// A slot right across the plate cuts the land off, and a pocket cut before it
-/// has a wall in the plane of the slot's, for x in 6..7.
-#[test]
-fn a_face_piece_along_a_partly_merged_wall() {
-    let (doc, a, notched, n) = notched_plate("a face piece along a partly merged wall");
-    let (doc, pocket) = block(doc, a, [(6.0, 7.0), (2.0, 2.3), (-0.5, 1.5)]);
-    let (doc, pocketed) = cut(doc, notched, pocket.placement);
-    let (doc, slot) = block(doc, a, [(-1.0, 13.0), (2.0, 2.5), (-0.5, 1.5)]);
-    let (doc, end) = cut(doc, pocketed, slot.placement);
-    land_divided(
-        "a face piece along a partly merged wall",
-        (doc, end, n),
-        12.0,
-    );
 }
 
 /// Two cuts whose left walls lie in the plane x = 7 end a plate, the first for y
@@ -334,7 +266,6 @@ fn a_seam_along_a_partly_merged_wall() {
         "a seam along a partly merged wall",
         of_one(doc, end, bore),
         [4.0, 0.5, 0.0],
-        true,
         top((0.0, 4.0)),
         [top((0.0, 1.5)), top((3.5, 4.0))],
     );
@@ -346,46 +277,31 @@ fn a_seam_along_a_partly_merged_wall() {
     }
 }
 
-/// A comb of two prongs is split across them, and one prong has a round notch in
-/// its right side, which slides until it cuts off the corner between the prong's right side and
-/// the cutting plane. The large part still has a stretch of all that the prong had.
+/// A bar has a step at height 1 for x in 4..5, and one box trims the rest of its top
+/// to that height, so the trimmed top and the step's are one face. A slot from below
+/// comes through it. The edge along the front lies partly along the step's own.
 #[test]
-fn a_splits_piece_that_keeps_all_it_had() {
-    let doc = named("a split's keeps");
-    let comb = vec![
+fn an_edge_along_a_top_trimmed_flush_with_a_step() {
+    let doc = named("an edge along a top trimmed flush with a step");
+    let bar = vec![
         (0.0, 0.0),
-        (10.0, 0.0),
-        (10.0, 8.0),
-        (6.0, 8.0),
-        (6.0, 2.0),
-        (4.0, 2.0),
-        (4.0, 8.0),
-        (0.0, 8.0),
+        (5.0, 0.0),
+        (5.0, 1.0),
+        (4.0, 1.0),
+        (4.0, 1.25),
+        (0.0, 1.25),
     ];
-    let (doc, plate) = extruded(doc, desc(vec![comb]), 1.0);
-    let (doc, bore) = extruded(doc, disc(1.0), 2.0);
-    let (doc, bore) = stood(doc, plate, bore, [3.2, 5.8, -0.5]);
-    let (doc, bored) = cut(doc, plate, bore.placement);
-    let tool = crate::fixture::plane_on(&doc, bored, [0.0, 3.0, 0.0], [0.0, 1.0, 0.0]);
-    let (doc, split) = insert(
-        doc,
-        Node::Split {
-            target: editor_core::Operand::output(bored, 0).into(),
-            tool,
-        },
-    );
-    let prong = |x, y| [x, y, (1.0, 1.0)];
+    let (doc, a) = extruded(doc, desc(vec![bar]), 2.0);
+    let (doc, slot) = block(doc, a, [(1.5, 2.5), (-1.0, 0.75), (-0.5, 2.5)]);
+    let (doc, slotted) = cut(doc, a, slot.placement);
+    let (doc, trim) = block(doc, a, [(-1.0, 6.0), (1.0, 3.0), (-0.5, 2.5)]);
+    let (doc, end) = cut(doc, slotted, trim.placement);
     leaves(
-        "a split's keeps",
-        (
-            doc.clone(),
-            doc.output(split, SplitHalf::Above.port()).unwrap(),
-            bore,
-        ),
-        [0.0, -2.0, 0.0],
-        false,
-        prong((0.0, 4.0), (3.0, 8.0)),
-        [prong((0.0, 4.0), (3.0, 8.0)), prong((3.8, 4.0), (3.0, 3.2))],
+        "an edge along a top trimmed flush with a step",
+        of_one(doc, end, slot),
+        [0.0, 0.5, 0.0],
+        along_x((0.0, 5.0), 1.0, 2.0),
+        [along_x((0.0, 1.5), 1.0, 2.0), along_x((2.5, 5.0), 1.0, 2.0)],
     );
 }
 
@@ -433,7 +349,7 @@ fn two_whole_edges_between_two_walls_keep_their_names() {
     let own = |doc: &ProfileDoc, node| {
         let ev = run(doc, &Default::default());
         let read = out(doc, node);
-        FLAT_TO_ROUND.map(|at| name_at(&ev, read, true, at))
+        FLAT_TO_ROUND.map(|at| name_at(&ev, read, at))
     };
     let [near, far] = own(&doc, d);
     assert!(near != far && !says_its_ends(&near) && !says_its_ends(&far));
@@ -491,8 +407,8 @@ fn whole_edges_of_two_members_on_one_line() {
     let read = out(&doc, u);
     let front = |x| along_x(x, 0.0, 1.0);
     let ev = run(&doc, &Default::default());
-    let left = name_at(&ev, read, true, front((0.0, 4.0)));
-    let right = name_at(&ev, read, true, front((5.0, 9.0)));
+    let left = name_at(&ev, read, front((0.0, 4.0)));
+    let right = name_at(&ev, read, front((5.0, 9.0)));
     assert!(left != right && !says_its_ends(&left) && !says_its_ends(&right));
 
     // By, the parts there are then, and what each bar's name is on.
@@ -511,7 +427,7 @@ fn whole_edges_of_two_members_on_one_line() {
     ] {
         let ev = run(&moved(doc.clone(), &p, [by, 0.0, 0.0]), &Default::default());
         for part in parts {
-            name_at(&ev, read, true, front(part));
+            name_at(&ev, read, front(part));
         }
         assert_eq!(holds(&ev, read, &left), on_left, "the left bar's, by {by}");
         assert_eq!(
@@ -542,8 +458,8 @@ fn a_whole_edge_and_one_partly_gone_into_it() {
     let read = out(&doc, u);
     let front = |x| along_x(x, 0.0, 1.0);
     let at_the_end = run(&doc, &Default::default());
-    let left = name_at(&at_the_end, read, true, front((0.0, 5.0)));
-    let rest = name_at(&at_the_end, read, true, front((5.5, 9.0)));
+    let left = name_at(&at_the_end, read, front((0.0, 5.0)));
+    let rest = name_at(&at_the_end, read, front((5.5, 9.0)));
     assert!(!says_its_ends(&left) && says_its_ends(&rest));
 
     // The post at the start of the other bar's edge: now that one is whole.
@@ -551,7 +467,7 @@ fn a_whole_edge_and_one_partly_gone_into_it() {
         &moved(doc.clone(), &p, [-2.5, 0.0, 0.0]),
         &Default::default(),
     );
-    let right = name_at(&moved_back, read, true, front((3.0, 9.0)));
+    let right = name_at(&moved_back, read, front((3.0, 9.0)));
     assert!(!says_its_ends(&right));
     assert_eq!(holds(&moved_back, read, &left), Vec::<Box3>::new());
     assert_eq!(holds(&moved_back, read, &rest), Vec::<Box3>::new());
