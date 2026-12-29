@@ -425,7 +425,7 @@ pub(crate) enum ItselfRead {
 }
 
 /// Why the meeting of `edges` is left open by `fault`.
-fn meeting_open(fault: MeetFault, [a, b]: [EdgeKey; 2]) -> SelfMeetingUnread {
+pub(crate) fn meeting_open(fault: MeetFault, [a, b]: [EdgeKey; 2]) -> SelfMeetingUnread {
     match crate::census::meeting_unread(fault, format_args!("loop edges {a:?} and {b:?}")) {
         Ok(why) => SelfMeetingUnread::Unread(why),
         Err(diag) => SelfMeetingUnread::Escalated(diag),
@@ -816,21 +816,10 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
     ///
     /// A reading neither answer stands without.
     fn two_cross(&self, x: &Sector<T>, y: &Sector<T>) -> Result<bool, SectorUnread> {
-        for sector in [x, y] {
-            self.ties.sector_turns(self.normal, sector, self.band)?;
-        }
-        let overlap = |x: &Sector<T>, y: &Sector<T>| {
-            any_true([(x, y), (y, x)].into_iter().flat_map(|(sector, other)| {
-                other
-                    .sides
-                    .iter()
-                    .map(|d| self.ties.sector_holds(self.normal, sector, d, self.band))
-            }))
-        };
-        match (overlap(x, y), overlap(&x.void(), &y.void())) {
-            (Ok(false), _) | (_, Ok(false)) => Ok(false),
-            (Ok(true), Ok(true)) => Ok(true),
-            (Err(why), _) | (_, Err(why)) => Err(why),
+        match overlaps(self.ties, self.normal, [x, y], self.band)? {
+            [Ok(false), _] | [_, Ok(false)] => Ok(false),
+            [Ok(true), Ok(true)] => Ok(true),
+            [Err(why), _] | [_, Err(why)] => Err(why),
         }
     }
 
@@ -839,6 +828,99 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             contact,
             witness: crate::census::witness(at),
         });
+    }
+}
+
+/// Whether the two sectors overlap, and whether the two voids beside them
+/// do: the one reading of two passes of a face's boundary at one place,
+/// about its outward normal.
+///
+/// # Errors
+///
+/// Where a corner's own turn is not read ([`TieReads::sector_turns`]).
+fn overlaps<T: geom::StoresFoot>(
+    ties: &TieReads<'_, T>,
+    normal: Vec3<T>,
+    [x, y]: [&Sector<T>; 2],
+    band: Band,
+) -> Result<[Result<bool, SectorUnread>; 2], SectorUnread> {
+    for sector in [x, y] {
+        ties.sector_turns(normal, sector, band)?;
+    }
+    let overlap = |x: &Sector<T>, y: &Sector<T>| {
+        any_true([(x, y), (y, x)].into_iter().flat_map(|(sector, other)| {
+            other
+                .sides
+                .iter()
+                .map(|d| ties.sector_holds(normal, sector, d, band))
+        }))
+    };
+    Ok([overlap(x, y), overlap(&x.void(), &y.void())])
+}
+
+/// One pass of a face's surface boundary through a place: the half-edge
+/// that leaves the vertex there, or the one whose inside the place is in,
+/// with the carrier's parameter.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Pass<T> {
+    /// Through a vertex.
+    Corner {
+        /// The half-edge leaving it.
+        out: HalfEdgeKey,
+        /// The one that arrives, past every dropped edge between them.
+        back: HalfEdgeKey,
+    },
+    /// Through the inside of an edge.
+    Inside(HalfEdgeKey, T),
+}
+
+/// The surface boundary of the loop `lp` as [`Pass::Corner`]s, one for
+/// each half-edge of it ([`surface_boundary`]).
+pub(crate) fn boundary_passes<T: geom_core::Real>(
+    lp: CycleLoop<'_, T>,
+) -> impl Iterator<Item = (HalfEdgeKey, HalfEdgeKey)> {
+    surface_boundary(lp).into_iter()
+}
+
+/// **Whether a face's boundary cuts the face apart where two of its passes
+/// meet**: the face lies between them on both sides, so that the two voids
+/// lie apart and the two sectors do not. A cycle that passes so is an
+/// outline drawn in to a point, whose face is two regions there, or a hole
+/// closed round an island. Two cycles that pass so are one, drawn apart at
+/// the point.
+///
+/// # Errors
+///
+/// Why no reading decided it. One that would cross whichever way an open
+/// reading fell is no such meeting, and is answered.
+pub(crate) fn cuts_apart<T: geom::StoresFoot>(
+    body: &Body<T>,
+    normal: Vec3<T>,
+    passes: [Pass<T>; 2],
+    band: Band,
+) -> Result<bool, SelfMeetingUnread> {
+    let sector = |pass| match pass {
+        Pass::Corner { out, back } => {
+            let side = |he| crate::validate::side(body, he);
+            let vertex = proven(&body.half_edges, out, EntityId::HalfEdge).start;
+            let back = crate::validate::mate(body, back).and_then(side)?;
+            Some(Sector::of_corner((vertex, [side(out)?, back])))
+        }
+        Pass::Inside(he, t) => Sector::inside_edge(body, he, t),
+    };
+    let [Some(x), Some(y)] = passes.map(sector) else {
+        return Err(SelfMeetingUnread::Unsided);
+    };
+    let ties = TieReads::at_need(body);
+    let unread = |why| match why {
+        SectorUnread::Escalated(diag) => SelfMeetingUnread::Escalated(diag),
+        SectorUnread::Tied(cause) => SelfMeetingUnread::Tied(cause),
+        SectorUnread::Unsided | SectorUnread::RefusedTie => SelfMeetingUnread::Unsided,
+    };
+    match overlaps(&ties, normal, [&x, &y], band).map_err(unread)? {
+        [Ok(false), _] | [_, Ok(true)] => Ok(false),
+        [Ok(true), Ok(false)] => Ok(true),
+        [Err(why), _] | [_, Err(why)] => Err(unread(why)),
     }
 }
 

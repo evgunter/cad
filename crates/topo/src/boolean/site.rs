@@ -529,6 +529,7 @@ macro_rules! each_cited {
             | BooleanError::CurvedFaceClosesAcrossSlit { .. }
             | BooleanError::CutOutlineUndecided { .. }
             | BooleanError::SlitFaceClosesMidSlit { .. }
+            | BooleanError::FaceCutApart { .. }
             | BooleanError::LineWedges { .. } => {}
         }
     };

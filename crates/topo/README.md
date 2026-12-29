@@ -823,7 +823,18 @@ promises. Here is how each is checked.
   no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
-  handed over. A spline edge that turns back within the band's escalation
+  handed over. Such a loop can leave the face in two regions that meet at
+  a point: the face lies between the two passes on both sides there, and
+  not the void. A boolean divides a planar face so left, as its last step
+  (`boolean/cut_apart.rs`): it joins the two passes by one vertex, at a
+  point that a record of the result states, and at no other. Where the two
+  passes are a hole's and the outline's, or two holes', the joint makes one
+  loop of the two. *Not yet*: the gate admits such a face, where its touch
+  is recorded
+  (`work/borders/the-gate-admits-a-face-of-two-regions-that-meet-at-a-recorded-point.md`),
+  and a curved face is not divided
+  (`work/borders/a-curved-face-cut-apart-at-a-point-stays-one-face.md`).
+  A spline edge that turns back within the band's escalation
   of one place is undecided, as the band cannot tell it from a cusp. So
   is one with two knots nearer each other than its control points are
   held (an `Interval` net 1e-10 m wide, at the default ε), as which way it
@@ -1009,7 +1020,9 @@ how a touch is kept.
   edge that it makes, or, where that edge's end owns the touch
   (`crates/geom-brep/README.md` C5), to the cells that hold it there. The
   carry decides which, for every operation that joins or merges
-  (`contact_records.rs`, `landings`). *Not yet*: a touch on another edge
+  (`contact_records.rs`, `landings`). A boolean fuses two vertices of
+  its result after its merges, where they cut a face apart
+  (`boolean/cut_apart.rs`), and drops the record that said they touch. *Not yet*: a touch on another edge
   that the joined one meets twice
   (`work/censusread/a-restated-touch-of-two-edges-that-meet-twice-stands-and-is-refused.md`).
 

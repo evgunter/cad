@@ -1,0 +1,425 @@
+//! **A face whose boundary cuts it apart at a point is two faces there**
+//! (`docs/DESIGN.md` `[topology.tiers]`: a face's boundary bounds one
+//! region).
+//!
+//! The boundary of a result's face can come to one point twice, at two
+//! vertices, at a vertex and the inside of an edge, or inside two edges, with
+//! the face lying between the two passes on both sides
+//! ([`crate::loop_crossing::cuts_apart`]): a post standing in the corner of a
+//! wall and a slab leaves the slab's top such an outline, one region on each
+//! side of the post. [`divide`] joins the two passes there by one vertex. Of
+//! one cycle that makes two, each the outline of a region of its own, or the
+//! hole and the island in it. Of two cycles it makes one, since a hole that
+//! touches its face's outline is no hole.
+//!
+//! **Every place it joins at is one that a record states**: the records are
+//! what it walks, and it looks for no other. Whether the two passes cut the
+//! face apart is the reading by which the validator tells a touch from a
+//! crossing. Two passes with the void between them (a zero-width slot, an
+//! arm's tip resting on the face's edge from outside) bound one region, and
+//! stay as they are, recorded.
+//!
+//! Two edges are joined through their records: the first is divided at the
+//! point, which leaves a vertex resting on the second; the second is divided
+//! on that vertex, which leaves two vertices at one point; and those are
+//! fused across the face ([`crate::fuse`]).
+//!
+//! *Not yet*: a curved face is not read
+//! (`work/borders/a-curved-face-cut-apart-at-a-point-stays-one-face.md`).
+
+use std::collections::BTreeSet;
+
+use geom_brep::curve_pair::{Hit, Span, meet};
+use geom_core::{Band, NonzeroSign, Tol, Vec3};
+
+use super::ops::{ReadBack, Unspelled};
+use super::slit::{on_span, read_on_pieces, span_of};
+use super::{BooleanError, zip};
+use crate::Cell;
+use crate::body::Body;
+use crate::coincidence::Cited;
+use crate::contact_records::{Contact, ContactKind, ContactPairError, ContactRecords};
+use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use crate::fuse::Joint;
+use crate::lineage::{Fusions, LineageRows};
+use crate::live::proven;
+use crate::loop_crossing::{Pass, SelfMeetingUnread, boundary_passes, cuts_apart, meeting_open};
+use crate::loop_winding::{LoopWinding, RunClosing};
+use crate::split::SplitEdgeCreated;
+
+/// Why a face that its boundary cuts apart at a point is not divided there
+/// ([`BooleanError::FaceCutApart`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph). Of each case a person
+/// is told in the refusal's sentence what was not read, and nothing they do
+/// differs by it; a Rust caller can name it, since `pncad` re-exports `topo`
+/// whole.
+///
+/// **The falsifier is a caller that acts on the case by itself**: a driver
+/// that asks again at a smaller ε where [`Self::Unread`] is in band. Then
+/// carry it and delete this paragraph and the disposition row with it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CutApartGap {
+    /// Whether the boundary cuts the face apart where it meets itself was
+    /// not decided.
+    Unread(SelfMeetingUnread),
+    /// The hole of the face closes round an island there, and which side of
+    /// it is the island is not read.
+    Island,
+    /// Another face that passes the same two vertices is cut apart there too:
+    /// the joint that divides the one leaves the other passing one vertex
+    /// twice, still one face.
+    TwoFaces,
+    /// A record rests the vertex on the edge, and it reads off the edge's
+    /// inside.
+    Unplaced,
+}
+
+/// What [`divide`] made of a result's faces.
+#[derive(Debug)]
+pub(super) struct Divided {
+    /// Each edge it divided, `(piece, edge)`.
+    pub(super) edges: Vec<(EdgeKey, EdgeKey)>,
+    /// Each face it divided, `(piece, face)`.
+    pub(super) faces: Vec<(FaceKey, FaceKey)>,
+    /// Each two vertices it joined, `(dead, kept)`.
+    pub(super) fused: Fusions,
+}
+
+/// A place where two passes of one face's boundary meet, by the record that
+/// states it.
+#[derive(Clone, Copy, Debug)]
+enum Place<T> {
+    /// The half-edges leaving the two vertices.
+    Vertices([HalfEdgeKey; 2]),
+    /// The vertex, and the edge with its parameter there.
+    OnEdge(VertexKey, EdgeKey, T),
+    /// The first edge, with its parameter there.
+    InEdges(EdgeKey, T),
+}
+
+/// **Divides each planar face of `body` that its boundary cuts apart at a
+/// point a record of `records` states** (module docs), and carries the
+/// records over: one that a joint made structure is dropped, and one naming
+/// an edge or a face that was divided is read on its pieces.
+///
+/// # Errors
+///
+/// [`BooleanError::FaceCutApart`] where a reading does not say;
+/// [`BooleanError::CarryRefused`] for a record the carry refuses; the
+/// division's, the fusion's and the split's refusals.
+pub(super) fn divide<T, F>(
+    body: &mut Body<T>,
+    records: &mut ContactRecords,
+    read_back: &mut ReadBack<F>,
+    (band, tol): (Band, Tol),
+) -> Result<Divided, BooleanError>
+where
+    T: geom_brep::ScalarLanes + crate::props::AtRestPolicy,
+    F: Fn(Cell) -> Result<super::ops::End, Unspelled>,
+{
+    let mut made = Divided {
+        edges: Vec::new(),
+        faces: Vec::new(),
+        fused: Fusions::new(LineageRows::Fusions),
+    };
+    // Each vertex an edge was divided at: a joint keeps the other one, which
+    // an operand may hold.
+    let mut minted: BTreeSet<VertexKey> = BTreeSet::new();
+    while let Some((face, place)) = next(body, records, band)? {
+        match place {
+            Place::InEdges(edge, at) => {
+                let split = body.split_edge(edge, at, tol)?;
+                minted.insert(split.vertex);
+                divided_edge(body, records, (edge, &split), read_back, band)?;
+                made.edges.push((split.new_edge, edge));
+            }
+            Place::OnEdge(vertex, edge, at) => {
+                let split = body.split_edge_onto(edge, at, vertex, tol)?;
+                minted.insert(split.vertex);
+                divided_edge(body, records, (edge, &split), read_back, band)?;
+                made.edges.push((split.new_edge, edge));
+            }
+            Place::Vertices(passes) => {
+                let piece = join(
+                    body,
+                    records,
+                    (face, passes),
+                    &minted,
+                    &mut made,
+                    (band, tol),
+                )?;
+                if let Some(piece) = piece {
+                    read_back.minted_face((piece, face))?;
+                    made.faces.push((piece, face));
+                }
+            }
+        }
+    }
+    Ok(made)
+}
+
+/// The first place, in the order of the records, where the boundary of a
+/// planar face cuts it apart.
+fn next<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    records: &ContactRecords,
+    band: Band,
+) -> Result<Option<(FaceKey, Place<T>)>, BooleanError> {
+    for kind in records.kinds() {
+        let cells = match kind {
+            ContactKind::VertexVertex(v, w) => [Cell::Vertex(v), Cell::Vertex(w)],
+            ContactKind::VertexEdge(v, e) => [Cell::Vertex(v), Cell::Edge(e)],
+            ContactKind::EdgeEdge(e, g) => [Cell::Edge(e), Cell::Edge(g)],
+            ContactKind::VertexFace(..) | ContactKind::EdgeFace(..) | ContactKind::FaceFace(..) => {
+                continue;
+            }
+        };
+        let [of, on] = cells.map(|c| bounded_by(body, c));
+        for face in of.intersection(&on).copied() {
+            let Some(normal) = plane_normal(body, face) else {
+                continue;
+            };
+            if let Some(place) = cut_at(body, (face, normal), kind, band)? {
+                return Ok(Some((face, place)));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// The faces a vertex or an edge bounds.
+fn bounded_by<T: geom_core::Real>(body: &Body<T>, cell: Cell) -> BTreeSet<FaceKey> {
+    match cell {
+        Cell::Vertex(v) => body.faces_of_vertex_linked(v).into_iter().collect(),
+        Cell::Edge(e) => {
+            let edge = proven(&body.edges, e, EntityId::Edge);
+            [edge.he_plus, edge.he_minus]
+                .map(|he| body.face_of_linked(he))
+                .into()
+        }
+        Cell::Face(_) => BTreeSet::new(),
+    }
+}
+
+/// The outward normal of a planar face; `None` of any other.
+fn plane_normal<T: geom_core::Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec3<T>> {
+    match body.proven_face(face).expect_described() {
+        geom::Surface::Plane { frame } => {
+            let record = proven(&body.faces, face, EntityId::Face);
+            Some(crate::face_normal::plane_outward_normal(record, frame.axis()).vec())
+        }
+        _ => None,
+    }
+}
+
+/// Where `kind`'s two cells meet and the boundary of `face` passes both, so
+/// as to cut the face apart; `None` where it does not.
+fn cut_at<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (face, normal): (FaceKey, Vec3<T>),
+    kind: ContactKind,
+    band: Band,
+) -> Result<Option<Place<T>>, BooleanError> {
+    let refused = |gap| BooleanError::FaceCutApart { face, gap };
+    let unread = |why| refused(CutApartGap::Unread(why));
+    let passes: Vec<(HalfEdgeKey, HalfEdgeKey)> = body
+        .proven_face(face)
+        .cycle_loops()
+        .flat_map(|(lp, _)| boundary_passes(lp))
+        .collect();
+    let record = |he| proven(&body.half_edges, he, EntityId::HalfEdge);
+    let corners = |v| {
+        (passes.iter())
+            .filter(move |&&(out, _)| record(out).start == v)
+            .map(|&(out, back)| (out, Pass::Corner { out, back }))
+    };
+    let half = |e| {
+        (passes.iter())
+            .map(|&(he, _)| he)
+            .find(move |&he| record(he).edge == e)
+    };
+    let cut = |x, y| cuts_apart(body, normal, [x, y], band).map_err(unread);
+    match kind {
+        ContactKind::VertexVertex(v, w) => {
+            for (x, at_x) in corners(v) {
+                for (y, at_y) in corners(w) {
+                    if cut(at_x, at_y)? {
+                        return Ok(Some(Place::Vertices([x, y])));
+                    }
+                }
+            }
+        }
+        ContactKind::VertexEdge(v, e) => {
+            let Some(he) = half(e) else {
+                return Ok(None);
+            };
+            let point = crate::readback::vertex_point(body, v).map_err(|_| desync())?;
+            let (carrier, span) = span_of(body, e).ok_or_else(desync)?;
+            let unplaced = refused(CutApartGap::Unplaced);
+            let at = on_span(&Span::new(&carrier, span), point, band, unplaced)?;
+            for (_, at_v) in corners(v) {
+                if cut(at_v, Pass::Inside(he, at))? {
+                    return Ok(Some(Place::OnEdge(v, e, at)));
+                }
+            }
+        }
+        ContactKind::EdgeEdge(e, g) => {
+            let (Some(he), Some(hg)) = (half(e), half(g)) else {
+                return Ok(None);
+            };
+            let [(a, on_a), (b, on_b)] = [
+                span_of(body, e).ok_or_else(desync)?,
+                span_of(body, g).ok_or_else(desync)?,
+            ];
+            let met = meet(&Span::new(&a, on_a), &Span::new(&b, on_b), band)
+                .map_err(|why| unread(meeting_open(why.fault, [e, g])))?;
+            for m in met.points {
+                // A meeting at an end of one is its vertex's own record.
+                let (Hit::On { t, .. }, Hit::On { t: s, .. }) = (m.on_a, m.on_b) else {
+                    continue;
+                };
+                if cut(Pass::Inside(he, t), Pass::Inside(hg, s))? {
+                    return Ok(Some(Place::InEdges(e, t)));
+                }
+            }
+        }
+        ContactKind::VertexFace(..) | ContactKind::EdgeFace(..) | ContactKind::FaceFace(..) => {}
+    }
+    Ok(None)
+}
+
+/// Carries `records` over the split of `edge`: each record naming it is read
+/// on its two pieces and the vertex between them.
+fn divided_edge<T, F>(
+    body: &Body<T>,
+    records: &mut ContactRecords,
+    (edge, split): (EdgeKey, &SplitEdgeCreated),
+    read_back: &mut ReadBack<F>,
+    band: Band,
+) -> Result<(), BooleanError>
+where
+    T: geom_brep::ScalarLanes + crate::props::AtRestPolicy,
+    F: Fn(Cell) -> Result<super::ops::End, Unspelled>,
+{
+    read_back.minted_edge((split.new_edge, edge))?;
+    let pieces = vec![Cell::Edge(edge), Cell::Edge(split.new_edge)];
+    let minted = vec![Cell::Vertex(split.vertex)];
+    reread(body, records, (Cell::Edge(edge), pieces, minted), band)
+}
+
+/// `records`, each that names `divided`'s cell read on its pieces.
+fn reread<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    records: &mut ContactRecords,
+    divided: (Cell, Vec<Cell>, Vec<Cell>),
+    band: Band,
+) -> Result<(), BooleanError> {
+    let mut kept = ContactRecords::default();
+    let mut rows: Vec<([Cell; 2], usize)> = Vec::new();
+    for (index, row) in records.rows().iter().enumerate() {
+        let cells = row.record.cells();
+        if cells.contains(&divided.0) {
+            rows.push((cells, index));
+        } else {
+            kept.push(row.clone());
+        }
+    }
+    if !rows.is_empty() {
+        for row in read_on_pieces(body, records, divided, &rows, band)? {
+            kept.push(row);
+        }
+        *records = kept;
+    }
+    Ok(())
+}
+
+/// **Joins the two vertices that `passes` leave across `face`**, and returns
+/// the face divided off it, where the two are on one cycle.
+fn join<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    records: &mut ContactRecords,
+    (face, passes): (FaceKey, [HalfEdgeKey; 2]),
+    minted: &BTreeSet<VertexKey>,
+    made: &mut Divided,
+    (band, tol): (Band, Tol),
+) -> Result<Option<FaceKey>, BooleanError> {
+    let [v, w] = passes.map(|he| proven(&body.half_edges, he, EntityId::HalfEdge).start);
+    let kind = ContactKind::VertexVertex(v, w);
+    let [of, on] = [v, w].map(|v| bounded_by(body, Cell::Vertex(v)));
+    for other in of.intersection(&on).copied().filter(|&f| f != face) {
+        let Some(normal) = plane_normal(body, other) else {
+            continue;
+        };
+        if cut_at(body, (other, normal), kind, band)?.is_some() {
+            let gap = CutApartGap::TwoFaces;
+            return Err(BooleanError::FaceCutApart { face, gap });
+        }
+    }
+    let keep = if minted.contains(&v) { w } else { v };
+    let mut joint = Joint::between(body, passes[0], passes[1]).ok_or_else(desync)?;
+    let mut cycle = None;
+    if let Joint::Chord { he1, he2 } = joint {
+        let r#loop = proven(&body.half_edges, he1, EntityId::HalfEdge).parent_loop;
+        cycle = Some(r#loop);
+        // The run from the first half-edge becomes the new face's outline:
+        // either region's of an outline, and of a hole the island's.
+        if r#loop != proven(&body.faces, face, EntityId::Face).outer {
+            let gap = BooleanError::FaceCutApart {
+                face,
+                gap: CutApartGap::Island,
+            };
+            let normal = plane_normal(body, face).ok_or_else(desync)?;
+            let last = proven(&body.half_edges, he2, EntityId::HalfEdge).prev;
+            let turn = body
+                .planar_run_winding((he1, last), RunClosing::Straight, normal, band)
+                .map_err(|_| desync())?;
+            joint = match turn {
+                LoopWinding::Wound(Ok(NonzeroSign::Positive)) => joint,
+                LoopWinding::Wound(Ok(NonzeroSign::Negative)) => {
+                    Joint::Chord { he1: he2, he2: he1 }
+                }
+                LoopWinding::Wound(Err(_))
+                | LoopWinding::EnclosesNothing
+                | LoopWinding::Unsupported(_) => return Err(gap),
+            };
+        }
+    }
+    let fused = zip::fuse_dividing(
+        body,
+        joint,
+        keep,
+        |what| BooleanError::JoinDesync { what },
+        tol,
+    )?;
+    made.fused.push((fused.dead, fused.kept))?;
+    let settle = |c| match c {
+        Cell::Vertex(v) if v == fused.dead => Cell::Vertex(fused.kept),
+        c => c,
+    };
+    let mut carried = ContactRecords::default();
+    for row in records.rows() {
+        let [x, y] = row.record.cells().map(settle);
+        match Contact::new(body, x, y) {
+            Ok(record) => carried.push(Cited::new(record, row.cites.clone())),
+            // The joint made it structure.
+            Err(ContactPairError::OneCell(_) | ContactPairError::Incident(_)) => {}
+        }
+    }
+    *records = carried;
+    if let (Some(piece), Some(cycle)) = (fused.divided, cycle) {
+        super::fate::home_whole_rings(body, (face, cycle), piece, (band, tol))?;
+        let pieces = vec![Cell::Face(face), Cell::Face(piece)];
+        reread(body, records, (Cell::Face(face), pieces, Vec::new()), band)?;
+    }
+    Ok(fused.divided)
+}
+
+/// A cell a record of the result names that no longer resolves.
+fn desync() -> BooleanError {
+    BooleanError::JoinDesync {
+        what: "a cell that a record of the result names does not resolve",
+    }
+}

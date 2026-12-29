@@ -4047,7 +4047,7 @@ fn pinch_corner_end(margin: &geom_core::MarginDiag) -> geom_brep::recourse::End<
 }
 
 /// [`ValidationError::LoopSelfMeetingUndecided`]'s ending.
-fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<'_> {
+pub(crate) fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<'_> {
     use crate::SelfMeetingUnread as Why;
     match why {
         Why::Escalated(source) => pinch_corner_end(&source.margin),
@@ -12129,7 +12129,8 @@ pub(crate) enum SectorUnread {
 /// ties tier 3 kept, and the pairs it refused.
 pub(crate) struct TieReads<'a, T: Real> {
     body: &'a Body<T>,
-    facts: &'a crate::Tier3Facts<T>,
+    /// `None` before tier 3 has run: every tie is read here.
+    facts: Option<&'a crate::Tier3Facts<T>>,
     refused: Vec<(VertexKey, [EdgeKey; 2])>,
 }
 
@@ -12149,8 +12150,18 @@ impl<'a, T: Decide> TieReads<'a, T> {
             .collect();
         Self {
             body,
-            facts,
+            facts: Some(facts),
             refused,
+        }
+    }
+
+    /// Of a body still being built, whose ties nothing has kept: each is
+    /// read where a sector asks it.
+    pub(crate) fn at_need(body: &'a Body<T>) -> Self {
+        Self {
+            body,
+            facts: None,
+            refused: Vec::new(),
         }
     }
 }
@@ -12243,7 +12254,8 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
     /// two straight sides that do not overlap, a coincidence at one vertex,
     /// two vertices on one point key
     /// (`work/restfront/the-corner-slice-arm-is-silent-on-cones-nurbs-faces-and-first-order-ties.md`),
-    /// a side with no carrier.
+    /// a side with no carrier. Before tier 3 has run ([`Self::at_need`])
+    /// every tie is read here, at one vertex too.
     ///
     /// # Errors
     ///
@@ -12274,8 +12286,8 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
         // Two places on one edge ask no overlap below: the edge's overlap with
         // itself says nothing of how the two part.
         let vertex = match (x.from, y.from) {
-            (SideFrom::Vertex(vx), SideFrom::Vertex(vy)) if vx == vy => vx,
-            _ if self.one_point_key(x, y) => return Ok(RayPair::Unread),
+            (SideFrom::Vertex(vx), SideFrom::Vertex(vy)) if vx == vy && self.facts.is_some() => vx,
+            _ if self.facts.is_some() && self.one_point_key(x, y) => return Ok(RayPair::Unread),
             _ if x.edge != y.edge && tie::both_straight(&lx, &ly) => {
                 let run = crate::census::line_overlap(self.body, x.edge, y.edge, band);
                 return Ok(run.map_or(RayPair::Unread, |_| RayPair::Along));
@@ -12303,15 +12315,15 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
         {
             return Ok(RayPair::Refused);
         }
-        let Some((found, flip)) =
-            self.facts
-                .ties(vertex)
-                .iter()
-                .find_map(|tie| match tie.sides() {
-                    s if s == [x.he, y.he] => Some((tie, false)),
-                    s if s == [y.he, x.he] => Some((tie, true)),
-                    _ => None,
-                })
+        let Some((found, flip)) = self
+            .facts
+            .iter()
+            .flat_map(|facts| facts.ties(vertex))
+            .find_map(|tie| match tie.sides() {
+                s if s == [x.he, y.he] => Some((tie, false)),
+                s if s == [y.he, x.he] => Some((tie, true)),
+                _ => None,
+            })
         else {
             return Ok(RayPair::Unread);
         };

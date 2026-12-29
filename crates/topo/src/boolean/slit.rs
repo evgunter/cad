@@ -1132,7 +1132,7 @@ fn over_parting<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
 /// record the carry refuses, a stale one among them.
-fn read_on_pieces<T: Decide + crate::props::AtRestPolicy>(
+pub(super) fn read_on_pieces<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     records: &ContactRecords,
     (cell, pieces, minted): (Cell, Vec<Cell>, Vec<Cell>),
@@ -4416,7 +4416,7 @@ struct Resting {
 }
 
 /// An edge's certified carrier and its span.
-fn span_of<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<(geom::Curve3<T>, (T, T))> {
+pub(super) fn span_of<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<(geom::Curve3<T>, (T, T))> {
     let curve = body.edge(e).and_then(crate::live::EdgeView::certified)?;
     Some((curve.carrier().clone(), curve.params()))
 }
@@ -4428,7 +4428,7 @@ fn span_of<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<(geom::Curve3<T>, (T
 ///
 /// `outside` as above; [`BooleanError::Escalated`] where the reading is
 /// in band.
-fn on_span<T: geom::StoresFoot>(
+pub(super) fn on_span<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     point: Point3<T>,
     band: Band,

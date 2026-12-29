@@ -622,6 +622,95 @@ fn every_union_of_the_emit_corpus_decides_alike_in_every_member_order() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
+/// `outline` over z from 0 to 1, placed against `root` at its own place.
+fn prism_on(
+    doc: ProfileDoc,
+    root: RecipeNodeId,
+    outline: &[(f64, f64)],
+) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, profile) = insert(doc, Node::Profile(desc(vec![outline.to_vec()])));
+    let (doc, prism) = insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.0),
+            slide: editor_core::straight(),
+        },
+    );
+    crate::fixture::slid(doc, root, prism, [0.0; 3])
+}
+
+/// A plate, a block that stands on it, and a post between the block's wall and
+/// `far` in y, where the plate's edge is at 6.
+fn post_between(doc: ProfileDoc, far: f64) -> (ProfileDoc, Vec<RecipeNodeId>) {
+    let (doc, wall) = block(doc, (0.0, 4.0), (0.0, 4.0), 3.0);
+    let (doc, plate) = block_on(doc, wall, (0.0, 4.0), (0.0, 6.0), -1.0, 1.0);
+    let post = [(1.0, 5.0), (2.0, 4.0), (3.0, 5.0), (2.0, far)];
+    let (doc, post) = prism_on(doc, wall, &post);
+    (doc, vec![wall, plate, post])
+}
+
+/// A slab, and two walls on it that close a ring where they touch along an
+/// upright line, and meet flush at its far side.
+fn ring_closed_at_a_corner(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
+    let (doc, slab) = block(doc, (0.0, 8.0), (0.0, 8.0), 1.0);
+    let (doc, slab) = block_on(doc, slab, (0.0, 8.0), (0.0, 8.0), -1.0, 1.0);
+    let low = [
+        (4.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 7.0),
+        (4.0, 7.0),
+        (4.0, 6.0),
+        (2.0, 6.0),
+        (2.0, 2.0),
+    ];
+    let high = [
+        (4.0, 1.0),
+        (7.0, 1.0),
+        (7.0, 7.0),
+        (4.0, 7.0),
+        (4.0, 6.0),
+        (6.0, 6.0),
+        (6.0, 2.0),
+    ];
+    let (doc, low) = prism_on(doc, slab, &low);
+    let (doc, high) = prism_on(doc, slab, &high);
+    (doc, vec![slab, low, high])
+}
+
+/// **A union whose members cut a face apart at a point decides alike in every
+/// member order**, the names of the two regions and of the point among the
+/// rest. In some orders the member whose face it is comes last, and the
+/// boolean divides the face after its join (`topo`'s `boolean/cut_apart.rs`);
+/// in the others the join divides it.
+#[test]
+fn a_union_that_cuts_a_face_apart_at_a_point_decides_alike_in_every_member_order() {
+    let mut failures = Vec::new();
+    let scenes: [(&str, Members, usize); 3] = [
+        (
+            "a post to the plate's edge",
+            |doc| post_between(doc, 6.0),
+            14,
+        ),
+        ("a post to the wall alone", |doc| post_between(doc, 5.5), 13),
+        ("a ring closed at a corner", ring_closed_at_a_corner, 18),
+    ];
+    for (what, fixture, count) in scenes {
+        let orders = orders(3);
+        let first = decide(&fixture, &orders[0]);
+        assert!(
+            matches!(first, Decided::Built { topology, .. } if topology.0 == count),
+            "{what}: {count} faces: {first:?}"
+        );
+        for order in &orders[1..] {
+            if let Err(why) = compare(&first, &decide(&fixture, order)) {
+                failures.push(format!("{what}, {:?} vs {order:?}: {why}", orders[0]));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
 /// The L-prism and the tilted cube of `topo`'s
 /// `records_cite_their_decision::a_pinch_records_the_vertex_identity_that_made_it`:
 /// the cube's bottom face passes through the L's reflex corner

@@ -97,6 +97,21 @@ pub(super) fn fuse_by_joint<T: Decide + crate::props::AtRestPolicy>(
     desync: fn(&'static str) -> BooleanError,
     tol: Tol,
 ) -> Result<(VertexKey, VertexKey), BooleanError> {
+    fuse_dividing(body, joint, keep, desync, tol).map(|f| (f.dead, f.kept))
+}
+
+/// [`fuse_by_joint`], with the face that a joint across one loop divided off.
+///
+/// # Errors
+///
+/// [`fuse_by_joint`]'s.
+pub(super) fn fuse_dividing<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    joint: Joint,
+    keep: VertexKey,
+    desync: fn(&'static str) -> BooleanError,
+    tol: Tol,
+) -> Result<crate::fuse::Fused, BooleanError> {
     let lost = |unresolved| {
         desync(match unresolved {
             crate::Unresolved::Walk(_) => "a joint half-edge has no end",
@@ -105,7 +120,7 @@ pub(super) fn fuse_by_joint<T: Decide + crate::props::AtRestPolicy>(
             }
         })
     };
-    crate::fuse::fuse(body, joint, keep, lost, tol).map(|f| (f.dead, f.kept))
+    crate::fuse::fuse(body, joint, keep, lost, tol)
 }
 
 /// What one seam zip did to the arena — the F9-style record the op
