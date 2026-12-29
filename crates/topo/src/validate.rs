@@ -12797,20 +12797,10 @@ fn whether_loops_meet(read: impl FnOnce() -> RingOuterVerdict) -> RingOuterVerdi
     }
 }
 
-/// The first contact between `ring` and the outer loop `outer` of the
-/// same face, in the five shapes the arms below can decide
-/// ([`RingContact`]).
-///
-/// Shared with the shell verb, which runs it as a PRECONDITION of the
-/// rim glue so the refusal names the shape rather than arriving as a
-/// generic at-rest report.
-///
-/// **Escalate-never-guess (D4 ¶3)**: the first margin that lands in
-/// the ambiguity band returns [`RingOuterVerdict::Escalated`] and stops
-/// the walk. Check 9 and the shell verb treat it as a refusal; the
-/// split's hole nesting (`splitting::finish`) reads it as "not decided
-/// disjoint" and leaves the hole its own face.
-pub(crate) fn ring_outer_contact<T: geom::StoresFoot>(
+/// [`ring_outer_contact_about_as`] in the plane of the face that `outer`
+/// bounds.
+#[cfg(test)]
+fn ring_outer_contact<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
     ring: LoopKey,
@@ -12824,10 +12814,18 @@ pub(crate) fn ring_outer_contact<T: geom::StoresFoot>(
     ring_outer_contact_about_as(body, outer, ring, normal, band)
 }
 
-/// [`ring_outer_contact`] for two loops in the plane with `normal`,
-/// whatever face they bound — the split's section loops, read before
-/// their faces wear the section plane. `None` is the recorded residue
-/// of a face with no plane: the edge-pair arm sees nothing.
+/// The first contact between `ring` and the outer loop `outer`, in the
+/// five shapes the arms below can decide ([`RingContact`]), both in the
+/// plane with `normal`, whatever face they bound: the split's section
+/// loops are read before their faces wear the section plane. `None` is the
+/// recorded residue of a face with no plane: the edge-pair arm sees
+/// nothing.
+///
+/// **Escalate-never-guess (D4 ¶3)**: the first margin that lands in
+/// the ambiguity band returns [`RingOuterVerdict::Escalated`] and stops
+/// the walk. Check 9 treats it as a refusal; the
+/// split's hole nesting (`splitting::finish`) reads it as "not decided
+/// disjoint" and leaves the hole its own face.
 pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
@@ -12856,7 +12854,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     })
 }
 
-/// Arms 1 to 3 of [`ring_outer_contact`] between two sets of vertices and
+/// Arms 1 to 3 of [`ring_outer_contact_about_as`] between two sets of vertices and
 /// half-edges: the contact or the escalation they find, or `None` where
 /// they clear the pair for the arms that compute a meeting point.
 fn strokes_contact<T: geom::StoresFoot>(
@@ -13126,7 +13124,7 @@ fn edge_trim<T: geom::StoresFoot>(
 }
 
 /// Check 9's arms 4 and 5: do `ring` and `outer` meet anywhere arms 1–3
-/// of [`ring_outer_contact`] do not name?
+/// of [`ring_outer_contact_about_as`] do not name?
 ///
 /// Run only after arms 1–3 have cleared the pair, and that order is
 /// what lets both arms read a CLOSED edge: once no vertex of either
@@ -13144,7 +13142,7 @@ fn edge_trim<T: geom::StoresFoot>(
 ///   their ends included, since arms 2 and 3 have no closed form there.
 ///
 /// They run in the plane with `normal` (`outer`'s face's, under
-/// [`ring_outer_contact`]) and are silent without one, check 9's
+/// [`ring_outer_contact_about_as`]) and are silent without one, check 9's
 /// recorded residue: a non-planar face has no plane to intersect in.
 ///
 /// A definite meeting anywhere wins over a pair not decided elsewhere —
@@ -13259,6 +13257,93 @@ fn spans_meet<T: geom::StoresFoot>(
         (Err(_), None) => RingOuterVerdict::Disjoint,
         (met, _) => met_contact(r, o, met),
     }
+}
+
+/// A place where an edge of one loop crosses an edge of another
+/// ([`loop_crossings`]): the point, and each edge with its parameter
+/// there.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LoopCrossing<T: Real> {
+    /// Where the two cross.
+    pub(crate) point: geom_core::Point3<T>,
+    /// The first loop's half-edge, and its edge's parameter.
+    pub(crate) on_a: (HalfEdgeKey, T),
+    /// The second loop's half-edge, and its edge's parameter.
+    pub(crate) on_b: (HalfEdgeKey, T),
+}
+
+/// Why two loops have no list of crossings ([`loop_crossings`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum NoCrossings {
+    /// They meet some other way as well: at a vertex, along a run, or in a
+    /// touch.
+    Meet,
+    /// Whether two of their edges meet is in the band.
+    Undecided(Indeterminate),
+    /// Whether two of their edges meet is not read: the reading of the pair
+    /// gave out, or an edge has no curve to read.
+    Unread,
+}
+
+/// **Every place where loop `a` crosses loop `b`**, each inside both of
+/// its edges, in the order of `a`'s walk and then `b`'s: every pair of their
+/// edges is read, on every carrier, and in space, so the face needs no
+/// plane. For a caller that cuts where they cross, so an edge with no curve
+/// refuses here, where check 9 passes over it.
+///
+/// # Errors
+///
+/// [`NoCrossings`].
+pub(crate) fn loop_crossings<T: geom::StoresFoot>(
+    body: &Body<T>,
+    a: LoopKey,
+    b: LoopKey,
+    band: Band,
+) -> Result<Vec<LoopCrossing<T>>, NoCrossings> {
+    use geom_brep::curve_pair::{Hit, MeetingKind};
+    let read = |r#loop: LoopKey| -> Result<Vec<(HalfEdgeKey, RingEdge<'_, T>)>, NoCrossings> {
+        loop_cycle_of(body, r#loop)
+            .ok_or(NoCrossings::Unread)?
+            .into_iter()
+            .map(|he| Some((he, RingEdge::of(body, he, band)?)))
+            .collect::<Option<_>>()
+            .ok_or(NoCrossings::Unread)
+    };
+    let (a_edges, b_edges) = (read(a)?, read(b)?);
+    let mut crossings = Vec::new();
+    for (a_he, x) in &a_edges {
+        for (b_he, y) in &b_edges {
+            let whole = crate::census::MeetingAsked::Whole;
+            let met = match crate::census::meet_unlogged(&x.span, &y.span, whole, band) {
+                Ok(met) => met,
+                refused @ Err(_) => {
+                    return Err(match met_contact(x, y, refused) {
+                        RingOuterVerdict::Escalated(source) => NoCrossings::Undecided(source),
+                        RingOuterVerdict::Unread(_) => NoCrossings::Unread,
+                        RingOuterVerdict::Contact(_) | RingOuterVerdict::Disjoint => {
+                            NoCrossings::Meet
+                        }
+                    });
+                }
+            };
+            if met.shares_a_run() || !met.beside.is_empty() {
+                return Err(NoCrossings::Meet);
+            }
+            for at in &met.points {
+                let (MeetingKind::Crossing, Hit::On { t: s, .. }, Hit::On { t, .. }) =
+                    (at.kind, at.on_a, at.on_b)
+                else {
+                    return Err(NoCrossings::Meet);
+                };
+                crossings.push(LoopCrossing {
+                    point: at.point,
+                    on_a: (*a_he, s),
+                    on_b: (*b_he, t),
+                });
+            }
+        }
+    }
+    Ok(crossings)
 }
 
 /// [`spans_meet`]'s answer, given the two spans' meetings `met`.
@@ -13864,7 +13949,7 @@ fn window<T: geom::StoresFoot>(
 }
 
 /// **Check 9's plane gate**: the frame of a face's `Plane` chart, the
-/// plane its edge-meeting arms ([`ring_outer_contact`]) and its nesting
+/// plane its edge-meeting arms ([`ring_outer_contact_about_as`]) and its nesting
 /// arm walk the face's loops in, or `None` where both are silent: there
 /// is otherwise no plane for the arms to run in. The outer loop's CLASS
 /// is not gated on: [`crate::containment::point_in_loop`]
@@ -13925,7 +14010,7 @@ enum Bounding {
 
 /// Does `ring` lie inside the region `outer` bounds, both loops of one
 /// planar face whose chart [`plane_gate`] read as `plane`? [`ring_side`]
-/// against the outer loop. Run only on a pair [`ring_outer_contact`]
+/// against the outer loop. Run only on a pair [`ring_outer_contact_about_as`]
 /// has cleared, and only behind [`plane_gate`]; the banner at check 9
 /// states both and enumerates what they leave out.
 fn ring_nesting<T: geom_brep::ScalarLanes>(

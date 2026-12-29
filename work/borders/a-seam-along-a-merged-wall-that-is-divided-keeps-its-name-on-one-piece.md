@@ -5,7 +5,7 @@ title: a seam edge along a wall that two cuts made keeps its name on one piece w
 status: dispatched
 opened: 2026-12-25
 priority: P1
-branch: borders/part-in-pieces
+branch: borders/divided-names
 ---
 
 

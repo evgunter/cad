@@ -1008,7 +1008,7 @@ mod kernel {
             CavityCrosses, CavityUncertified,
             ChartSenseMixed, Face, OpenFaceStale, OpenFaceRepeated,
             OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial,
-            Insert, OpenFaceRimNotExpressible, Rim, Escalated, RimSeamMixed,
+            Insert, OpenFaceRimNotExpressible, OpeningTouched, OpeningFilled, Rim, Escalated, RimSeamMixed,
             Join, Carry, NotValid,
         ];
     }
@@ -1030,9 +1030,9 @@ mod kernel {
         pub(super) const REPLACE_FACE_ERROR: ReplaceFaceError = [
             Band, StaleFace, BlendSupport, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
-            NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
+            NappeStraddles, ApexWindowUnknown, ApexInsideFace, NeighborPairUnroutable,
             NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedEdgesUnread,
-            MovedEdgeMeetsItself, MovedEdgeItselfUnread, MovedCornersPass, EdgeUncovered, FittedBoundaryUnsupported,
+            MovedEdgeMeetsItself, MovedEdgeItselfUnread, MovedCornersPass, CutNotLaid, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
@@ -1290,6 +1290,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | S::OpenFaceChartPartial { .. }
                 | S::Insert { .. }
                 | S::OpenFaceRimNotExpressible { .. }
+                | S::OpeningTouched { .. }
+                | S::OpeningFilled { .. }
                 | S::Rim { .. }
                 | S::Escalated { .. }
                 | S::RimSeamMixed { .. }
@@ -7641,6 +7643,14 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                 },
             ),
             (
+                "OpeningTouched",
+                S::OpeningTouched {
+                    face,
+                    thicker: true,
+                },
+            ),
+            ("OpeningFilled", S::OpeningFilled { face }),
+            (
                 "Rim",
                 S::Rim {
                     face,
@@ -8022,6 +8032,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 },
             ),
             ("ApexWindowUnknown", R::ApexWindowUnknown { face }),
+            ("ApexInsideFace", R::ApexInsideFace { face }),
             (
                 "NeighborPairUnroutable",
                 R::NeighborPairUnroutable {
@@ -8110,6 +8121,27 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                         kind: geom::SurfaceKind::Plane,
                         width: 0.0005,
                     }),
+                },
+            ),
+            (
+                "CutNotLaid",
+                R::CutNotLaid {
+                    face,
+                    why: topo::CutTrouble::Touches,
+                },
+            ),
+            (
+                "CutNotLaid",
+                R::CutNotLaid {
+                    face,
+                    why: topo::CutTrouble::ArcsUnjoined,
+                },
+            ),
+            (
+                "CutNotLaid",
+                R::CutNotLaid {
+                    face,
+                    why: topo::CutTrouble::HoleSide,
                 },
             ),
             (
