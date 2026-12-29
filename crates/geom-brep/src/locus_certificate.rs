@@ -2369,6 +2369,60 @@ mod tests {
         }
     }
 
+    /// **A line's proof is made again on its plane stated otherwise**: about
+    /// another origin, with other axes and its normal turned about. What the
+    /// line stands off the plane that is asked is charged, and one it is not
+    /// shown in is not its plane; nor is one through the line that the wall is
+    /// not shown to cross. Red against the plane asked for by its own numbers,
+    /// a height not charged, and the turn between the normals not taken off the
+    /// sine.
+    #[test]
+    fn a_lines_proof_is_made_again_on_its_plane_stated_otherwise() {
+        use crate::ssi::ChartAxis;
+        use crate::ssi::known_line::KnownLine;
+        let wall = saddle(0.0);
+        let chart = wall.spline_chart().unwrap();
+        // The saddle's line at `y = 0.5` climbs along `(1, 0, 1)`, and the wall
+        // leaves it along `(0, 1, 2x)`.
+        let line = KnownLine::of(chart, (ChartAxis::V, 0.5), None).unwrap();
+        let at = |x: f64, y: f64, z: f64, n: Vec3<f64>, u: Vec3<f64>| Surface::Plane {
+            frame: geom::Frame::new(Point3::new(x, y, z), n, u),
+        };
+        let (ex, ey, ez) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let Surface::Plane { frame } = at(0.0, 0.5, 0.0, ey, ex) else {
+            unreachable!()
+        };
+        let extent = geom_core::test_support::fixture_lever(Interval::from_bounds(1.0, 1.0));
+        let across = 0.44;
+        let (proof, _) =
+            LocusCertificate::of_pole_line(line, (chart, (&frame, across)), extent, band())
+                .unwrap();
+        let carrier = proof.carrier().clone();
+        let asked = |plane: &Surface<f64>| {
+            let again = proof.restated((&carrier, (0.0, 1.0)), [plane, &wall], band())?;
+            assert!(again.0.covers(&carrier, (0.0, 1.0), [&wall, plane], band()));
+            Some(again.0.limbs().unwrap().hull_sup)
+        };
+        for plane in [
+            at(3.0, 0.5, -2.0, ey, ex),
+            at(0.0, 0.5, 0.0, -ey, ez),
+            at(0.1, 0.5, 7.0, ey, ez),
+        ] {
+            let covered = proof.covers(&carrier, (0.0, 1.0), [&plane, &wall], band());
+            assert!(!covered, "another statement of it: {plane:?}");
+            assert!(asked(&plane).unwrap() < 1e-14, "{plane:?}");
+        }
+        let off = 0.5 * band().zero();
+        let charged = asked(&at(0.0, 0.5 + off, 0.0, ey, ex)).unwrap();
+        assert!(charged >= off && charged < 1.01 * off, "{charged:e}");
+        assert!(asked(&at(0.0, 0.5 + 2.0 * band().escalate(), 0.0, ey, ex)).is_none());
+        // Turned about the line: still through it, and past the sine at 0.5 rad.
+        let up = Vec3::new(-1.0, 0.0, 1.0).normalize();
+        let turned = |by: f64| at(0.0, 0.5, 0.0, ey * by.cos() + up * by.sin(), up);
+        assert!(asked(&turned(0.1)).is_some());
+        assert!(asked(&turned(0.5)).is_none());
+    }
+
     /// **A plane and the plane run back are one support on a spline wall**:
     /// proved against either, a cut leaves the same numbers, the same tube
     /// and the same recorded decisions, and the proof against one is read by
