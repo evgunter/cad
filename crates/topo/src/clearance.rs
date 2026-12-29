@@ -8679,7 +8679,7 @@ fn past_line(
     // On the end's side of the line, and on the other.
     let beyond = |x| if ends_below { below(x) } else { above(x) };
     let clear = |x| if ends_below { above(x) } else { below(x) };
-    let mid = t0 + (t1 - t0) * 0.5;
+    let mid = geom_core::bracket_mid((t0, t1));
     // The end's half less its last `d` of parameter, where that is clear. One
     // cut at a point still past the line holds that point, so it is not: that
     // is read first, off the one piece there, and spares the box of every
