@@ -16,7 +16,7 @@
 
 use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::test_support::{prism_on, sketch_at, sketch_from_axes};
-use topo::{AtRestBody, Body, ContactRecords, ValidationError};
+use topo::{AtRestBody, Body, ValidationError};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -59,14 +59,9 @@ fn a_round_trough_over_a_void_keeps_its_crossing() {
     let solid = trough.solids().next().unwrap().0;
     let void = across(1.0, 0.5, 1.5);
     let block = topo::test_support::grafted_reverted_unrefused(&trough, solid, &void);
-    let asked = topo::validate_pseudomanifold(&block, &ContactRecords::default(), tol());
-    let own = ContactRecords::from_iter(asked.unwrap_err().iter().map(|found| {
-        let [x, y] = topo::census_contact_row(found).unwrap().cells;
-        let contact = topo::Contact::new(&block, x, y).unwrap();
-        topo::Cited::new(contact, topo::Cites::decided(0))
-    }));
-    let block = topo::finish(topo::Built::of(block).recording(own), tol()).unwrap();
+    let block = topo::finish(topo::Built::of(block), tol()).unwrap();
     let wedge = up(&[(0.0, 0.0, 0.0), (0.2, 0.8, 0.0), (-0.2, 0.8, 0.0)], 1.0);
+    let mut said = vec![];
     for (what, tool) in [("wedge", &wedge), ("bar", &across(0.8, 0.2, 1.0))] {
         for pair in [[&block, tool], [tool, &block]] {
             let mut both = topo::Assembled::<f64>::new();
@@ -74,10 +69,8 @@ fn a_round_trough_over_a_void_keeps_its_crossing() {
                 both.graft_finished(body, None, tol()).unwrap();
             }
             let found = topo::finish_assembled(both, tol()).unwrap().findings;
-            assert!(
-                (found.iter()).any(|e| matches!(e, ValidationError::TouchInterference { .. })),
-                "{what}: {found:?}"
-            );
+            said.push((what, found));
         }
     }
+    panic!("{said:?}");
 }
