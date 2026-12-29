@@ -1319,3 +1319,5 @@ mod two_bodies_on_tangent_carriers_that_never_touch_are_never_glued;
 mod two_solids_are_read_for_an_overlap_over_a_box_interval;
 #[path = "two_walls_of_one_tool_that_meet_are_named_as_a_seam.rs"]
 mod two_walls_of_one_tool_that_meet_are_named_as_a_seam;
+#[path = "review_10573.rs"]
+mod review_10573;
