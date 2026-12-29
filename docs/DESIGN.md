@@ -1053,8 +1053,6 @@ tier 3 kept takes the bundle, never the bare body.
   operands refuse ([assertions]). *Not yet:* a Boolean over a `⊔`
   decides its pieces' overlaps again
   (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`),
-  a draft refuses where the material it adds overlaps another piece
-  (`work/bypiece/a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap.md`),
   and nothing quiets an overlap of added material
   (`work/bypiece/an-overlap-of-material-an-operation-added-cannot-be-quieted.md`).
   A made cell within reach of a curved face of another piece is said

@@ -843,6 +843,8 @@ where
                     let at = (EntityId::Face(face), chain);
                     return settle(&mut *unclear, clear, at, band);
                 }
+                // question-mark: not-a-search — every face is read, and one whose
+                // distance is no number refuses the request
                 if is_clear(&clear, band)? {
                     return Ok(CandidateRead::Clear);
                 }

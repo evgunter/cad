@@ -1328,6 +1328,15 @@ pub enum UnbuiltEnd {
         /// `BlendDecision::TurnWallsLean` decided it.
         margin: ClassifiedMargin,
     },
+    /// All three edges of a vertex requested, one of them about a circular
+    /// rim, and they do not round one way. Between flat faces that corner is
+    /// built; here it is not.
+    RoundMixedCorner {
+        /// The vertex the three bands end at.
+        vertex: VertexKey,
+        /// The edge that rounds the other way.
+        odd: OddEdge,
+    },
     /// A band would have to stop where its edge runs on smoothly: into an
     /// unrequested edge tangent to its support, or, at a vertex whose
     /// edges round both ways, into the odd edge's cut-off arc.
@@ -1370,6 +1379,7 @@ impl UnbuiltEnd {
                 BlendKind::Chamfer => SEAM_UNREAD_RECOURSE,
             },
             Self::WallsLeanApart { .. } => WALLS_LEAN_APART_RECOURSE,
+            Self::RoundMixedCorner { .. } => ROUND_MIXED_CORNER_RECOURSE,
             Self::RunOut { odd: Some(_), .. } => FILLET3_MIXED_CORNER_RECOURSE,
             Self::Valence { .. }
             | Self::Indeterminate { .. }
@@ -1401,6 +1411,7 @@ impl UnbuiltEnd {
             | Self::FootInsideAFace { .. }
             | Self::NearlyTangent { .. }
             | Self::SeamUnread { .. }
+            | Self::RoundMixedCorner { .. }
             | Self::RunOut { .. } => return None,
         };
         debug_assert_eq!(
@@ -1480,6 +1491,10 @@ impl fmt::Display for UnbuiltEnd {
                 f,
                 "the walls below a round edge and the one it meets at a corner lean differently \
                  off the face they share, so one band would run on past the other ({margin})"
+            ),
+            Self::RoundMixedCorner { .. } => f.write_str(
+                "all three edges of a mixed corner with a round edge are requested: one of them \
+                 rounds the opposite way to the other two",
             ),
             Self::RunOut { odd: None, .. } => f.write_str(PARTIAL_TANGENT_RUN),
             Self::RunOut { odd: Some(_), .. } => {
@@ -1782,6 +1797,9 @@ pub const NEARLY_TANGENT_RECOURSE: &str = "make the two edges tangent at the cor
 /// (`work/band/a-round-corner-over-walls-that-lean-refuses.md`). Held to it
 /// by `band_round_turn::walls_that_lean_differently_refuse`.
 pub const WALLS_LEAN_APART_RECOURSE: &str = "stand both walls square to the face the edges share";
+/// The recourse of [`UnbuiltEnd::RoundMixedCorner`]. Held to it by
+/// `band_round_patch::a_mixed_corner_with_a_round_rim_says_so`.
+pub const ROUND_MIXED_CORNER_RECOURSE: &str = "leave out the edge that rounds the opposite way";
 /// The recourse of an [`UnbuiltRun`] that a support's seam makes. A seam
 /// is where a wall's drawing starts, and no part of the solid, so any other
 /// start gives the same solid.
@@ -1878,12 +1896,13 @@ pub const FILLET3_SEAM_VERTEX_RECOURSE: &str = "request the rim whole, every arc
 /// surfaces of revolution.
 ///
 /// It names each termination the surgery carves: a plane–plane link
-/// ends at a trivalent vertex between planes, a RULED link (a cylinder
+/// ends at a trivalent vertex between planes, an arc of a flat
+/// face's rim at one between walls square to the face, a RULED link (a cylinder
 /// with a plane or another cylinder, along the ruling they share) ends at
 /// plane caps, and an arc of a latitude rim at flat faces that hold its
 /// axis. The sentence rides refusals of both verbs and must not speak
 /// as either (`blend6_verb_vocab`), and their closed-rim extents differ,
-/// hence "where the verb's arms cover it". Neither clause conditions on the
+/// hence "where the verb covers it". Neither clause conditions on the
 /// material side, which every band folds in.
 ///
 /// "Whole" is load-bearing on a closed rim: where ONE face carries every arc of the rim,
@@ -1893,9 +1912,9 @@ pub const FILLET3_SEAM_VERTEX_RECOURSE: &str = "request the rim whole, every arc
 /// (`ring_clearance_forms::the_bosss_top_outer_rim_carves_on_a_ringed_host`).
 /// `blend_recourse_followability` follows the clause to a carve.
 pub const FILLET3_ASSEMBLY_RECOURSE: &str = "blend chains of plane\u{2013}plane links and tangent \
-     bands of revolution, ending at trivalent vertices between planes, or single cylinder-ruling \
-     links at TRANSVERSE CAPS. Also a whole latitude rim, or an arc between flat faces through its \
-     axis, carves where the verb's arms cover it, its rings clear of the band's setback";
+     bands of revolution, ending at trivalent vertices between planes or upright walls, or single \
+     cylinder-ruling links at TRANSVERSE CAPS. A whole latitude rim, or an arc between flat faces \
+     through its axis, carves where the verb covers it, rings clear of the band's setback";
 /// The recourse for a stored geometry the surgery's closed forms do not
 /// cover. Everything the surgery decides is exact and stored, never
 /// sampled, so a carrier outside the covered shapes refuses rather than
@@ -3052,6 +3071,9 @@ impl BlendError {
             Self::ObliqueMixedCorner { vertex, odd, .. } => {
                 vec![EntityId::Edge(*odd), EntityId::Vertex(*vertex)]
             }
+            Self::UnbuiltEnd(UnbuiltEnd::RoundMixedCorner { vertex, odd }) => {
+                vec![EntityId::Edge(odd.edge), EntityId::Vertex(*vertex)]
+            }
             Self::UnbuiltEnd(UnbuiltEnd::RunOut {
                 vertex,
                 unrequested,
@@ -3902,7 +3924,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 55] = [
+pub const ALL_RECOURSES: [(&str, &str); 56] = [
     ("contact-unbuilt", CONTACT_UNBUILT_RECOURSE),
     ("contact-cap-ring", CONTACT_CAP_RING_RECOURSE),
     ("contact-caps-one-plane", CONTACT_CAPS_ONE_PLANE_RECOURSE),
@@ -3943,6 +3965,7 @@ pub const ALL_RECOURSES: [(&str, &str); 55] = [
     ("face-closes", FACE_CLOSES_RECOURSE),
     ("nearly-tangent", NEARLY_TANGENT_RECOURSE),
     ("walls-lean-apart", WALLS_LEAN_APART_RECOURSE),
+    ("round-mixed-corner", ROUND_MIXED_CORNER_RECOURSE),
     ("seam-vertex", FILLET3_SEAM_VERTEX_RECOURSE),
     ("mixed-corner", FILLET3_MIXED_CORNER_RECOURSE),
     ("run-seam", RUN_SEAM_RECOURSE),
@@ -4753,6 +4776,13 @@ mod recourse_tests {
                         -1e-3,
                         Sign::Negative,
                     ),
+                },
+                UnbuiltEnd::RoundMixedCorner {
+                    vertex,
+                    odd: OddEdge {
+                        edge,
+                        convexity: Convexity::Concave,
+                    },
                 },
                 UnbuiltEnd::RunOut {
                     vertex,

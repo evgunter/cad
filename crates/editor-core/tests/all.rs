@@ -137,6 +137,8 @@ mod a_keel_on_the_floor_names_its_two_edges;
 mod a_node_failure_carries_its_site;
 #[path = "a_node_starts_once_what_it_reads_has_settled.rs"]
 mod a_node_starts_once_what_it_reads_has_settled;
+#[path = "a_notch_that_touches_a_top_names_in_every_order.rs"]
+mod a_notch_that_touches_a_top_names_in_every_order;
 #[path = "a_part_is_built_at_its_own_values_whatever_the_box.rs"]
 mod a_part_is_built_at_its_own_values_whatever_the_box;
 #[path = "a_parted_merge_names_each_half.rs"]
@@ -1070,6 +1072,8 @@ mod a_refusals_record_is_its_own_sizes;
 mod a_revolve_turns_about_a_line_of_its_profile;
 #[path = "a_ring_through_a_wall_unites_and_names.rs"]
 mod a_ring_through_a_wall_unites_and_names;
+#[path = "a_shell_names_the_parts_of_a_recut_seam.rs"]
+mod a_shell_names_the_parts_of_a_recut_seam;
 #[path = "a_sketch_whose_walls_draw_level_certifies_over_a_box.rs"]
 mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
 #[path = "a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on.rs"]

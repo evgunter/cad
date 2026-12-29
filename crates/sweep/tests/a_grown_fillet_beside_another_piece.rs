@@ -71,10 +71,13 @@ fn beside(
     assert!((got - want).abs() < 1e-12, "{got} for {want}");
     let [got, want] = [&whole.body, &apart.body].map(|b| FinishedBody::records(b).rows().len());
     // One it found and did not record, for a round face near it that it does
-    // not read, is one all the same.
-    let found = apart.findings.iter();
-    let found = found.filter(|f| matches!(f, topo::ValidationError::UnrecordedContact { .. }));
-    let want = want + found.count();
+    // not read, is one all the same, if the bodies had it not before.
+    let unrecorded = |of: &topo::Censused<f64>| {
+        let found = of.findings.iter();
+        let one = |f: &&_| matches!(f, topo::ValidationError::UnrecordedContact { .. });
+        found.filter(one).count()
+    };
+    let want = want + unrecorded(&apart).saturating_sub(unrecorded(&before));
     assert_eq!(got, want, "the records");
     let says = said(&whole.made);
     if overlaps(&apart) > overlaps(&before) {
