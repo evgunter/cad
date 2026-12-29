@@ -2045,22 +2045,20 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     let mut resolved = Vec::with_capacity(completed.len());
     for c in completed {
         let (a_in_loop, a_out_loop) = resolve_roles_geometric(
-            red,
+            (red, uncut),
             Operand::A,
             b_pristine,
             c.a_face,
             (c.a_outer, c.a_ring),
-            uncut,
             band,
             tol,
         )?;
         let (b_in_loop, b_out_loop) = resolve_roles_geometric(
-            red,
+            (red, uncut),
             Operand::B,
             a_pristine,
             c.b_face,
             (c.b_outer, c.b_ring),
-            uncut,
             band,
             tol,
         )?;
@@ -5500,12 +5498,11 @@ fn cut_pair<T: crate::props::AtRestPolicy>(
 /// where nothing crosses the region, and may lie past a loop that the join
 /// left uncut, on the other side of the boundary.
 fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
-    red: &BooleanReduction<T>,
+    (red, uncut): (&BooleanReduction<T>, UncutLoops),
     side: Operand,
     other_pristine: &Indexed<'_, T>,
     face: FaceKey,
     (outer, ring): (LoopKey, LoopKey),
-    uncut: UncutLoops,
     band: Band,
     tol: Tol,
 ) -> Result<(LoopKey, LoopKey), BooleanError> {

@@ -4146,7 +4146,7 @@ mod tip_count_rows {
         band: Band,
     ) -> Result<bool, Option<(f64, f64)>> {
         let (body, faces) = lamina_with::<T>(rim);
-        match tip_wraps((&body, crate::Operand::A), faces[face], band) {
+        match tip_wraps((&body, Operand::A), faces[face], band) {
             Ok(wraps) => Ok(wraps),
             Err(BooleanError::SlitFaceGlued {
                 gap: SlitFaceGap::TipUnread,
@@ -4312,7 +4312,7 @@ mod declined_normal_rows {
             .map(|(f, _)| f)
             .find(|f| body.face(*f).is_none())
             .expect("the prism has a face key the cube does not resolve");
-        let got = super::normal_at(((&body, crate::Operand::A), stale, p), WHAT, band);
+        let got = super::normal_at(((&body, Operand::A), stale, p), WHAT, band);
         assert!(
             matches!(got, Err(BooleanError::ClassificationInvariant { what }) if what == WHAT),
             "a key that resolves to no face, the caller's defect: {got:?}"
