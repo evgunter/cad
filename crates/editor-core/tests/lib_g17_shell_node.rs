@@ -1531,7 +1531,7 @@ fn a_rim_is_named_for_the_arcs_a_seam_slid_between() {
         let shell = r.insert(Node::shell(
             Operand::output(part, 0),
             len(0.001),
-            vec![end.clone().into()],
+            vec![end.clone()],
         ));
         let ev = eval::<f64>(&r.doc);
         assert!(
