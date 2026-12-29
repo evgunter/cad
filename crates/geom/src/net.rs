@@ -85,7 +85,7 @@ impl<T: Real> ControlPoint<T> for Point3<T> {
     }
 }
 
-/// The count half of [`validate_counts`]: `control` points and
+/// A net's counts: `control` points and
 /// `weights` weights against the `expected` control count, in that
 /// order. The one statement of the count rule.
 ///
@@ -105,24 +105,6 @@ pub(crate) fn check_counts(
         return Err(SplineError::WeightCountMismatch { weights, control });
     }
     Ok(())
-}
-
-/// Constructor validation: counts and weight positivity/finiteness.
-/// `expected` is the control count the knot structure demands — one
-/// knot vector's `control_count` for a curve, the product of the two
-/// for a tensor-product surface. (The knot vectors validate
-/// themselves at their own construction.)
-///
-/// # Errors
-///
-/// [`SplineError`] naming the exact violation.
-pub(crate) fn validate_counts(
-    expected: usize,
-    control: usize,
-    weights: &[f64],
-) -> Result<(), SplineError> {
-    check_counts(expected, control, weights.len())?;
-    geom_core::spline::check_weight_values(weights)
 }
 
 /// The all-poison point (every coordinate the scalar's poison): the
@@ -176,45 +158,32 @@ pub(crate) fn certified_coords<T: CertifiedBounds, P: ControlPoint<T>>(
     lanes
 }
 
-/// The weights' value channel: each weight's one `f64`
-/// ([`SpanLocate::point_value`]), what every structure decision on the
-/// weights reads (C6's interim: the knot algebra's plans, the
-/// certificates). A poison weight reads as NaN, so the positivity check
-/// beside this refuses it as it refuses a NaN `f64` weight
-/// ([`SplineError::NonPositiveWeight`]).
-///
-/// A weight wider than a point is held weights' business ([`Weights`]):
-/// its sign is certified for every member there first, so a weight
-/// some members take non-positive refuses as that
-/// ([`SplineError::WeightSignUndecided`], with its margin), and only a
-/// wide weight that is certified fine reaches the carrier's own refusal.
-///
-/// The order of refusals differs by regime. With every weight a point,
-/// the door's count check runs first and the positivity check after it
-/// (`validate_counts`). With a weight wider than a point, every weight
-/// is certified here first, so a non-positive point weight elsewhere
-/// refuses before a count mismatch would.
+/// The weights as certification enclosures, in the net's order: a weight
+/// that is a number is that point, and any other its own bracket, crossed
+/// as a control point is ([`certified_coords`]).
+pub(crate) fn certified_weights<T: CertifiedBounds>(weights: &[T]) -> Vec<Interval> {
+    let point = |w: T| w.ends().and_then(geom_core::Ends::point);
+    let certified = |w: T| {
+        let held = || Interval::from_certified(w);
+        point(w).map_or_else(held, |w| Interval::from_bounds(w, w))
+    };
+    weights.iter().copied().map(certified).collect()
+}
+
+/// A net's weights at its door: `expected` of them, as many as control
+/// points, each certified strictly positive and finite for every value it
+/// stands for. The count is checked first.
 ///
 /// # Errors
 ///
-/// [`Weights::new`]'s, where some weight is wider than a point; then
-/// [`SplineError::CarrierWeightNotAPoint`] for the first such weight.
-pub(crate) fn weight_channel<T: SpanLocate>(weights: &[T]) -> Result<Vec<f64>, SplineError> {
-    let channel: Option<Vec<f64>> = weights
-        .iter()
-        .map(|w| {
-            w.point_value()
-                .or_else(|| w.is_poison().then_some(f64::NAN))
-        })
-        .collect();
-    if let Some(channel) = channel {
-        return Ok(channel);
-    }
-    let held = Weights::new(weights.to_vec())?;
-    // Certified, so no weight is poison: the wide one is the one that
-    // has no point.
-    let index = held.first_wide().unwrap_or(0);
-    Err(SplineError::CarrierWeightNotAPoint { index })
+/// [`check_counts`]'s, then [`Weights::new`]'s.
+pub(crate) fn certified_net_weights<T: SpanLocate>(
+    expected: usize,
+    control: usize,
+    weights: Vec<T>,
+) -> Result<Weights<T>, SplineError> {
+    check_counts(expected, control, weights.len())?;
+    Weights::new(weights)
 }
 
 /// A carrier's knots have their `f64` vector: its evaluation, span

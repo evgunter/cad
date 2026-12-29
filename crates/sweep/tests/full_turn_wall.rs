@@ -53,7 +53,10 @@ impl Pose {
     /// The point at radius `rho` from the axis, height `y`, azimuth `a`.
     fn at(&self, rho: f64, y: f64, a: f64) -> Point3<f64> {
         let f = self.0;
-        f.origin() + f.u().get() * (rho * a.cos()) + f.v().get() * y + f.w().get() * (rho * a.sin())
+        f.origin()
+            + f.linear().c0 * (rho * a.cos())
+            + f.linear().c1 * y
+            + f.linear().c2 * (rho * a.sin())
     }
 
     fn plane(&self) -> SketchPlane<f64> {
@@ -569,7 +572,7 @@ fn a_point_on_a_full_turn_walls_seam_is_on_its_edge() {
     ]);
     let cones: Vec<FaceKey> = frustum
         .faces()
-        .filter(|(fk, _)| matches!(frustum.face_surface(*fk), Ok(Surface::Cone { .. })))
+        .filter(|(fk, _)| matches!(frustum.face_surface(*fk), Ok(Surface::Cone(_))))
         .map(|(k, _)| k)
         .collect();
     assert_eq!(cones.len(), 1, "one full-turn cone wall");

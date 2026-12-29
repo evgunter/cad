@@ -31,7 +31,7 @@ const ULP: f64 = f64::EPSILON;
 /// further and home.
 fn hairpin(anchor: Point2<f64>, (dx, dy): (f64, f64), r: f64) -> Vec<Step<f64>> {
     vec![
-        Step::At(Point2::new(0.0, 0.0)),
+        Step::Start(Point2::new(0.0, 0.0)),
         Step::Toward { dx: 1.0, dy: 0.0 },
         Step::Fillet { radius: r },
         Step::At(anchor),

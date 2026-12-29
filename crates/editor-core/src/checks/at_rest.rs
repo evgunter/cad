@@ -941,8 +941,8 @@ fn members_of<P: crate::program::ProfilePayload, T: Decide>(
 
 /// **The pose a cell's carrier has**, as a coincidence of poses reads
 /// it: an axis off a cylinder, a cone or a torus, a centre off a sphere;
-/// `None` for any other cell. A spheroid and a spindle, which have an
-/// axis, are left out: no pair of faces is decided on one's axis or
+/// `None` for any other cell. A spheroid, a spindle and an elliptic cylinder, which have
+/// an axis, are left out: no pair of faces is decided on one's axis or
 /// centre, so no row names it.
 fn pose_kind<T: Decide + topo::AtRestPolicy>(
     (seat, ent): &(crate::eval::Seat<'_, T>, EntityRef),
@@ -1237,6 +1237,8 @@ pub(crate) fn asserted<P: crate::program::ProfilePayload>(
             MeasureReads::Pair { .. } => doc.var(held.bound).is_some_and(
                 |var| matches!(var.def(), crate::var::VarDef::Defined(zero) if zero.is_zero()),
             ),
+            // A claim is over a pair or a count, and never a diameter.
+            MeasureReads::Diameter { .. } => false,
             MeasureReads::Solids { .. } => {
                 crate::expr::eval_var_count(held.bound, doc.nominal_env())
                     == Ok(i64::from(claim.bound()))
@@ -1244,6 +1246,7 @@ pub(crate) fn asserted<P: crate::program::ProfilePayload>(
         };
         let reads = |(&var, r): (&VarId, &QuietingRef)| match primitive.reads() {
             MeasureReads::Pair { .. } => reference(doc, var).contains(r),
+            MeasureReads::Diameter { .. } => false,
             MeasureReads::Solids { .. } => (bodies(doc, var).zip(r.counted()))
                 .is_some_and(|(held, of)| held.covers(&copied(doc, of.clone()))),
         };
@@ -1521,9 +1524,10 @@ pub enum Overlap {
 /// **Why an overlap has no site.**
 #[derive(Debug, Clone, PartialEq)]
 pub enum Unlocalized {
-    /// The intersection of the two copies refused, in its own words.
+    /// The intersection of the two copies refused, or which of their faces
+    /// bound it could not be read.
     Refused {
-        /// The refusal's `Display`.
+        /// Why, in the refusing door's words.
         refusal: String,
     },
     /// The intersection is empty although the census decided an
@@ -2355,8 +2359,9 @@ fn localize(
         Ok(None) => return unlocalized(Unlocalized::Empty),
         Err(why) => return unlocalized(why),
     };
-    let Some(components) = components(product, a, b, &result) else {
-        return unlocalized(Unlocalized::Unnamed);
+    let components = match components(product, a, b, &result) {
+        Ok(components) => components,
+        Err(why) => return unlocalized(why),
     };
     // **A touch between the two copies is part of their overlap where its
     // cells bound the overlap and it lies in the overlap's closure** (D10
@@ -2561,32 +2566,42 @@ fn could_quiet(
 }
 
 /// The connected solids of `result`, each with the aggregate faces its
-/// faces descend from; `None` when a face's lineage does not reach a
-/// face of either copy.
+/// faces descend from.
+///
+/// # Errors
+///
+/// [`Unlocalized::Refused`] where which faces of the copies a face holds
+/// could not be read, and [`Unlocalized::Unnamed`] where one is no face of
+/// a copy.
 fn components<T: topo::AtRestPolicy + Decide>(
     product: &Product<T>,
     a: usize,
     b: usize,
     result: &topo::BooleanBody<T>,
-) -> Option<Vec<Component>> {
+) -> Result<Vec<Component>, Unlocalized> {
     let descent = topo::FaceDescent::of(&result.naming);
-    let merged = descent.merged();
     let mut out = Vec::new();
     for (solid, _) in result.body.solids() {
-        let faces = result.body.faces_of_solid(solid)?;
+        let faces = result
+            .body
+            .faces_of_solid(solid)
+            .ok_or(Unlocalized::Unnamed)?;
         let mut sources = BTreeSet::new();
         let mut faces_of = BTreeMap::new();
         for &face in &faces {
             let mut from = Vec::new();
-            let alone = [face];
-            let held = merged.get(&face).map_or(&alone[..], Vec::as_slice);
-            for &piece in held {
-                let source = descent.source(piece);
+            let held = descent.held(face).map_err(|why| Unlocalized::Refused {
+                refusal: held_unread(&why),
+            })?;
+            for source in held {
                 let copy = match source.operand {
                     topo::Operand::A => a,
                     topo::Operand::B => b,
                 };
-                let root = product.copies[copy].keys.face(source.root)?;
+                let root = product.copies[copy]
+                    .keys
+                    .face(source.root)
+                    .ok_or(Unlocalized::Unnamed)?;
                 sources.insert((copy, root));
                 from.push(root);
             }
@@ -2598,7 +2613,15 @@ fn components<T: topo::AtRestPolicy + Decide>(
             descent: faces_of,
         });
     }
-    Some(out)
+    Ok(out)
+}
+
+/// Why which faces of the copies a face of their overlap holds was not read.
+fn held_unread(why: &topo::HeldRefusal) -> String {
+    format!(
+        "which faces a piece of the overlap holds could not be read: {}",
+        crate::names::held_refusal_text(why)
+    )
 }
 
 /// What the quieting rule says of one component.
@@ -2705,15 +2728,16 @@ fn crossing(
     for (solid, _) in kept.body.solids() {
         let mut named = false;
         for f in kept.body.faces_of_solid(solid).unwrap_or_default() {
-            let source = descent.source(f);
-            if source.operand == topo::Operand::A
-                && let Some(&i) = result
+            let held = descent.held(f).map_err(|why| held_unread(&why))?;
+            for source in held.iter().filter(|s| s.operand == topo::Operand::A) {
+                if let Some(&i) = result
                     .body
                     .solid_of_face(source.root)
                     .and_then(|s| of_solid.get(&s))
-            {
-                out.insert(i);
-                named = true;
+                {
+                    out.insert(i);
+                    named = true;
+                }
             }
         }
         // A kept piece bounded by the beyond solid's faces alone lies
@@ -2774,7 +2798,7 @@ fn beyond(
     let span = reach + pad;
     let rectangle = |h: f64| {
         vec![
-            Step::At(Point2::new(-h, -h)),
+            Step::Start(Point2::new(-h, -h)),
             Step::LineTo(Target::Point(Point2::new(h, -h))),
             Step::LineTo(Target::Point(Point2::new(h, h))),
             Step::LineTo(Target::Point(Point2::new(-h, h))),
@@ -2841,7 +2865,7 @@ fn beyond(
                 reference: along,
                 loops: vec![if round.convex() {
                     vec![
-                        Step::At(Point2::new(0.0, -outer)),
+                        Step::Start(Point2::new(0.0, -outer)),
                         meridian(outer, 1.0),
                         Step::LineTo(Target::Point(Point2::new(0.0, radius))),
                         meridian(-radius, -1.0),
@@ -2849,7 +2873,7 @@ fn beyond(
                     ]
                 } else {
                     vec![
-                        Step::At(Point2::new(0.0, -radius)),
+                        Step::Start(Point2::new(0.0, -radius)),
                         meridian(radius, 1.0),
                         Step::LineTo(Target::Start),
                     ]

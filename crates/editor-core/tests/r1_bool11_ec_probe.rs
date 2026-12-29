@@ -6,7 +6,7 @@
 use editor_core::Formula;
 use editor_core::{LoopProgram, ProgramStep, ProgramTarget};
 use geom_core::{Point2, Tol};
-use profile::{Open, Start};
+use profile::{Start, start};
 
 /// Both continuations, the interior point target and the closer, arrive
 /// in the document program as `Tangent` then `LineTo`.
@@ -14,8 +14,7 @@ use profile::{Open, Start};
 fn r1_lifting_door_lifts_a_declared_continuation() {
     use std::f64::consts::FRAC_PI_2;
     let t = Tol::witness();
-    let closed = Open
-        .at(Point2::new(0.0, 0.0))
+    let closed = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -62,8 +61,7 @@ fn r1_lifting_door_lifts_a_declared_continuation() {
 fn r1_lifting_door_lifts_the_closer_too() {
     use std::f64::consts::FRAC_PI_2;
     let t = Tol::witness();
-    let closed = Open
-        .at(Point2::new(0.0, 0.0))
+    let closed = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)

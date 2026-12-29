@@ -54,3 +54,23 @@ partition its readers walk.
 
 The `Interval` side of the same image (`certify_projected`'s hulls, one a
 piece) was read and not measured.
+
+## Read 2026-12-26 (nothing run)
+
+How far can the skipped quarters move an edge's image? `unwrap_quarters`
+changes a quarter by multiples of four only (`d` is taken mod 4, less 4
+where over 2), so each piece's quarter mod 4 is what `choose_quarters`
+picked for it alone. The pieces an edge meets are consecutive, and the
+unwrapping between two neighbours reads those two alone. So leaving out or
+inventing the quarters before the edge's first piece shifts all of the
+edge's pieces by one common number of whole turns, and never one against
+another. `project_ending` then takes `u_off` (and a torus' `v_off`) from
+`Placement::turns` at the span's midpoint, which undoes that shift.
+
+What can differ is what the row says: the size of the shift, and so the
+rounding of the azimuth at that branch plus `u_off`, and the stored
+quarters of the outside pieces. A walk that starts at the first piece met,
+its quarter in `0..4`, makes the edge's branch independent of the net
+outside it. `refine` calls `choose_quarters` before `outside`, and `outside`
+reads the piece's ends alone, so the order can be swapped once an outside
+piece has some quarter to store.

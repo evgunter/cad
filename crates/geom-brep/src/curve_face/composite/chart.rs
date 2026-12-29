@@ -40,7 +40,7 @@ pub(crate) struct Chart<S: Real> {
 /// # Errors
 ///
 /// [`CompositeRefusal::Unread`] off an analytic chart (a spline face), on
-/// a spheroid and on a spindle sheet;
+/// an elliptic cylinder and on a spindle sheet;
 /// [`CompositeRefusal::FaceDegenerate`] where an axis does not read.
 pub(crate) fn chart<U: Real, S: Real>(
     surface: &Surface<U>,
@@ -48,8 +48,10 @@ pub(crate) fn chart<U: Real, S: Real>(
     reads: impl Fn(S) -> bool,
 ) -> Result<Chart<S>, CompositeRefusal> {
     let unread = CompositeRefusal::Unread;
-    if let Surface::Spheroid { .. } = surface {
-        return Err(unread("a spheroid's face has no composite lane yet"));
+    if let Surface::EllipticCylinder { .. } = surface {
+        return Err(unread(
+            "an elliptic cylinder's face has no composite lane yet",
+        ));
     }
     let (origin, frame) = crate::pcurve_cache::projected::chart_frame(surface)
         .ok_or(unread("a spline face has no canonical form"))?;
@@ -86,18 +88,22 @@ pub(crate) fn chart<U: Real, S: Real>(
 #[cfg(test)]
 #[allow(clippy::panic)]
 mod tests {
-    use super::{CompositeRefusal, Point3, Vec3, chart};
+    use super::{CanonicalSurface, Point3, Vec3, chart};
 
-    /// **A spheroid has no composite form**, and says so by its kind.
+    /// **A spheroid's composite form is its own two radii's.**
     #[test]
-    fn a_spheroid_has_no_composite_chart() {
+    fn a_spheroid_has_a_composite_chart() {
         let s = geom::Surface::Spheroid {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         match chart(&s, |x| x, |_: f64| true) {
-            Err(CompositeRefusal::Unread(why)) => assert!(why.contains("spheroid"), "{why}"),
-            other => panic!("not refused by its kind: {:?}", other.err()),
+            Ok(read) => assert!(matches!(
+                read.form,
+                CanonicalSurface::Spheroid { equatorial, polar }
+                    if (equatorial, polar) == (2.0, 0.5)
+            )),
+            Err(why) => panic!("refused: {why:?}"),
         }
     }
 }

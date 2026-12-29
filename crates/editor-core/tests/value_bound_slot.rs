@@ -111,7 +111,7 @@ fn a_bound_reads_the_variable_written_there() {
     let named = Formula::named(VarName::from_static("limit"), Dimension::Angle);
     let by_name = bounded(&doc, node, named).expect("a formula reads it");
     let by_read =
-        bounded(&doc, node, SlotValue::Read(Operand::Var(limit))).expect("a read reads it");
+        bounded(&doc, node, SlotValue::from(Operand::Var(limit))).expect("a read reads it");
     assert_eq!(bound(&by_name, node).1, limit);
     assert_eq!(bound(&by_read, node).1, limit);
 }
@@ -147,7 +147,7 @@ fn a_bound_of_another_dimension_refuses_as_the_insert_does() {
     // A variable of another kind, written as a read.
     let doc = declared(&doc, "tilt", FreeVar::continuous(Dimension::Angle, 2.0));
     let tilt = doc.var_named("tilt").expect("declared");
-    let refused = bounded(&doc, node, SlotValue::Read(Operand::Var(tilt)));
+    let refused = bounded(&doc, node, SlotValue::from(Operand::Var(tilt)));
     assert!(
         matches!(
             refused,
@@ -274,7 +274,7 @@ fn a_read_written_to_a_bound_whose_claim_reads_nothing_live_is_answered() {
     let (doc, node) = both_reads_deleted();
     let doc = declared(&doc, "other", FreeVar::continuous(Dimension::Length, 2.0));
     let other = doc.var_named("other").expect("declared");
-    if let Ok(doc) = bounded(&doc, node, SlotValue::Read(Operand::Var(other))) {
+    if let Ok(doc) = bounded(&doc, node, SlotValue::from(Operand::Var(other))) {
         assert_eq!(bound(&doc, node).1, other);
     }
 }

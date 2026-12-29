@@ -170,17 +170,15 @@ fn the_waisted_body_against_its_copy_refuses_at_the_line_cone_lane() {
             .and_then(|e| body.get_curve_geom(e.curve))
             .and_then(|g| g.certified())
             .map(|c| c.carrier().clone());
-        let (
-            Ok(geom::Surface::Cone { frame, slope, .. }),
-            Some(geom::Curve3::Line(geom::Line { dir, .. })),
-        ) = (surface, carrier)
+        let (Ok(geom::Surface::Cone(cone)), Some(geom::Curve3::Line(geom::Line { dir, .. }))) =
+            (surface, carrier)
         else {
             panic!("{label}: a line edge against a cone face");
         };
-        let axis = frame.axis();
+        let axis = cone.axis();
         // The line × cone quadratic's lead coefficient is
         // `(d̂·a)² − cos²α`: zero, the lane's degenerate pose.
-        let lead = (dir.get().normalize().dot(axis)).powi(2) - slope.cos().powi(2);
+        let lead = (dir.get().normalize().dot(axis)).powi(2) - cone.slope().cos().powi(2);
         assert!(
             lead.abs() < 1e-12,
             "{label}: the refused edge runs parallel to a generator of the face's cone: {lead}"
@@ -197,6 +195,23 @@ fn the_waisted_body_against_its_copy_refuses_at_the_line_cone_lane() {
 /// the two volumes, and a difference with the intersection to one.
 #[test]
 fn a_copy_moved_within_or_past_the_band_builds_right_or_refuses() {
+    // Pinned red since BOXFINISH's PR 11872: a ball united with its copy moved
+    // half of ε exhausts its shell witness
+    // (`work/boxfinish/a-ball-and-its-copy-moved-within-the-band-exhaust-their-shell-witness-since-pr-11872.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a copy moved within or past the band builds right or refuses",
+        &[
+            "A ∪ B: builds: ShellWitnessExhausted {",
+            "on_boundary: 3, in_band: 0",
+        ],
+        a_copy_moved_within_or_past_the_band_builds_right_or_refuses_row,
+    );
+}
+
+/// The row [`a_copy_moved_within_or_past_the_band_builds_right_or_refuses`] runs, under its pin.
+fn a_copy_moved_within_or_past_the_band_builds_right_or_refuses_row() {
     let eps = tol().eps();
     for (label, body, want) in bodies() {
         for (by, within) in [

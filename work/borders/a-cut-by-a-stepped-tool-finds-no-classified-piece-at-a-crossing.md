@@ -38,3 +38,13 @@ the tool, so the crossing stands on a flush pair. The words are
 ## Done when
 
 The three scenes build, with one set of names in every order of the parts.
+
+## Read 2026-12-26 (nothing run)
+
+`sense_of` finds nothing in either of two cases, and the words do not say which:
+`senses_at` (`emit_topo.rs`) made no entry for the edge, because no
+`BooleanNaming::edge_classes` row at the vertex's keys is on it, or it made one
+under another name than the crossing's line asks for (the match is on side and
+whole name). A tool edge that reads as `OperandEdge::Seam` is a third way in:
+`senses_at` puts it in the separate `fused` list, which `sense_of` is not given.
+Next step: print the vertex's keys, its class rows and the name asked for.

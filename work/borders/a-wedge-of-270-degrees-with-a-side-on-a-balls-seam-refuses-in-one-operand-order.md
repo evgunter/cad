@@ -57,3 +57,18 @@ refuse, and the hole that brings the first is in every pose of the second.
 
 Every op of both tables builds, with one volume in each order and with the seam
 turned clear.
+
+## Read 2026-12-26 (nothing run)
+
+Where the words come from: `choose_roles` calls `best_arc`
+(`crates/topo/src/boolean/join.rs`) only when both ends of the chord lie in one
+loop and that loop is the face's outer one. It refuses when `capture_rank` gives
+`Capture::Separates` for both directions. A run separates when it holds a loose
+half that has no partner, or one whose partner is outside the run and is either
+still in the loop being split or in a loop that is neither a ring of the face nor
+one the joiner says may lie in it.
+
+So the message covers several cases, and does not say which half did it. Next
+step: print, for both directions, the first half that made `capture_rank` return
+`Separates` and the loop of its partner, in the failing order of the 0 to 270
+pose. The order that builds is the control.

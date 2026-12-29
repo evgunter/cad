@@ -57,7 +57,7 @@ fn drum_lower() -> Body<f64> {
 
 /// A ring torus `(big, small)` about the axis `axis` through `c`: a full
 /// circle profile revolved about `y`, turned onto `axis` and moved.
-fn donut(big: f64, small: f64, c: Vec3<f64>, axis: Vec3<f64>) -> Body<f64> {
+pub(crate) fn donut(big: f64, small: f64, c: Vec3<f64>, axis: Vec3<f64>) -> Body<f64> {
     let at_origin = revolved_about_y(
         vec![
             (Point2::new(big, -small), 1.0),

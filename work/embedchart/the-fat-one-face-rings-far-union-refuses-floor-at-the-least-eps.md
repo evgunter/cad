@@ -32,3 +32,18 @@ or the reader stops early (then mend it). Unpin.
 
     CAD_TOLERANCE_EPS=1.37e-12 cargo test -p sweep --test all -- --exact \
       a_torus_wall_corner_against_its_cutting_plane::the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose
+
+## Read 2026-12-26 (nothing run)
+
+What does this `Floor` say? `CellFloor::Run` (`crates/topo/src/clearance.rs`) is
+the part reading beside a shared cell, a bracket of the distance from a part (here
+the rest of edge 37v1) to the other face. By its doc it is returned where neither
+the part's piece nor the face's cell halves on the `f64` grid and the bracket is
+still neither past the band nor within it. So by that contract the search ran out
+of grid, not of a budget.
+
+A hundred units out an `f64` step is 1.4e-14, about 1% of ε, so the last bracket
+is likely a few such steps wide and holds the bound it is compared with. That
+points to a distance landing on the bound at 1.37e-12, rather than an early stop.
+Not traced: the bracket's two ends, and which bound it straddles. Printing both
+ends at that return decides between the two answers under "Fix".

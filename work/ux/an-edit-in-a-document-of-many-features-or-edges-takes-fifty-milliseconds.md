@@ -65,3 +65,25 @@ lead, and not the task.
 - **A really complicated one is deferred**: what was found goes into a
   row of its own for the fix, which cites this section, and this row
   closes on it.
+
+## Read 2026-12-26 (nothing run)
+
+Why does a reused 400-edge profile cost 10 to 16 ms? Likely because the first pass is made before
+the memo can be asked. In the node's evaluation (`crates/editor-core/src/eval/mod.rs`, the
+`Node::Profile` arm that builds `OpInput::Profile`) the program is resolved whole
+(`resolve_with`), and then `wire::prepare_profile` (`crates/editor-core/src/eval/wire.rs`) replays
+every loop (`read_loop`) and validates the profile (`validate_recording`). Only after that is
+`content_key` computed and compared with the prior's. So a hit saves the op after it, and not the
+replay or the validation.
+What the key reads of it: `content_key` is given `resolved_program()` and `lane_program()`, and
+not the validated form. At `f64` the lane is the first pass (`ProfileLane::pass_one`).
+Does a hit use what the first pass made? In a release build, likely not: the fresh frame is
+finished and dropped, the served result's log is the record, and the two are compared by a
+`debug_assert!` alone. The comment there says that the resolved program and the tolerance, which the
+key fixes, are exactly what the first pass decides from.
+The plate's walk: every reused node goes through `eval_node` to its two keys before the prior or the
+store is asked, so a walk over reused nodes evaluates and hashes the slots of all of them.
+Next step: a span on `resolve_with`, `prepare_profile` and `content_key` apart. If the second is
+most of it, the lead is to key a profile on its resolved program and make the first pass on a miss
+only. Mind the lanes other than `f64`: their `ProfileForm::Lane` is resolved against the first
+pass's record (`pre.structure.replay`) and feeds the key. Not looked at: the frames.

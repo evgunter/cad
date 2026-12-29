@@ -104,9 +104,12 @@ fn tube(end: Point3<f64>) -> AtRestBody<f64> {
 ///
 /// At ε 1e-6 the union stops before the rim, in both orders: a bound's
 /// side charged for the other sector's curvature
-/// (`topo::BoundSideRead::SectorSideCurved`) reads the valid margin `1.397e-6`,
-/// inside the band `[1e-6, 1e-5]`, and escalates `PierceCurvature`;
-/// asserted, margin and band. At the default ε and at 1e-12 the union
+/// (`topo::BoundSideRead::SectorSideCurved`) is a bound, entered as one
+/// since PR 11189, so its margin reads as the enclosure `[1.471e-6, ∞)`
+/// (a value, `1.397e-6`, before PR 10554 tightened the curvature a lofted
+/// wall's chart cells bound, and `1.471e-6` until PR 11189). Its floor lies
+/// inside the band `[1e-6, 1e-5]`, and the read escalates `PierceCurvature`;
+/// asserted, floor and band. At the default ε and at 1e-12 the union
 /// passes that charge and stops at the description above.
 #[test]
 fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
@@ -118,15 +121,15 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
     ];
     if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
         for (order, _, got) in runs {
-            let in_band = crate::common::escalation::in_band_on(
+            let in_band = crate::common::escalation::lower_bound_in_band_on(
                 &got,
                 topo::BoundSideRead::SectorSideCurved.erased(),
             );
             assert_eq!(
                 in_band.as_deref(),
-                Some("1.397e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }"),
-                "{order}: at ε 1e-6 the sector side's curvature charge escalates at a valid \
-                 margin in band: {got:?}"
+                Some("≥ 1.471e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }"),
+                "{order}: at ε 1e-6 the sector side's curvature charge escalates at a bound \
+                 whose floor is in band: {got:?}"
             );
         }
         return;

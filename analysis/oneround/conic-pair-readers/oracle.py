@@ -105,7 +105,7 @@ def refusing_row(fault):
     if fault is None:
         return None
     m = re.search(r'row: "([^"]+)"', fault) or re.search(
-        r'predicate: Some\("([^"]+)"\)', fault
+        r'predicate: (?:Some\()?"([^"]+)"', fault
     )
     return m.group(1) if m else fault
 

@@ -13,9 +13,9 @@ use crate::errors::{
     ErrorClass, QuantityOpMismatch, canonical_unit, dimension_tag, reads_as_prose, var_kind_tag,
 };
 use crate::tags::{
-    expr_dimension_error_tag, normalization_kind_tag, path_error_tag, persist_error_tag,
-    promoted_curve_kind_tag, promoted_kind_tag, singularity_found_tag, step_import_error_tag,
-    workspace_error_tag,
+    expr_dimension_error_tag, normalization_kind_tag, passed_over_tag, path_error_tag,
+    persist_error_tag, promoted_curve_kind_tag, promoted_kind_tag, singularity_found_tag,
+    step_import_error_tag, workspace_error_tag,
 };
 use pncad::document::Dimension;
 use pncad::tolerance::Tol;
@@ -48,13 +48,16 @@ fn len(metres: f64) -> pncad::document::Formula {
 fn square(s: f64) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start([len(0.0), len(0.0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -1221,7 +1224,8 @@ fn resolution_status_tags_are_stable() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -1320,7 +1324,7 @@ fn select_refusal_tags_are_stable() {
     use crate::tags::select_refusal_tag;
     use pncad::document::{Dimension, RecipeNodeId};
     use pncad::geom_core::{BandError, BandField};
-    use pncad::select::{EntityKind, InterrogateError, LeanUnread, SelectRefusal};
+    use pncad::select::{EntityKind, InterrogateError, LeanUnread, SelectRefusal, TurnUnread};
 
     let name = Box::new(pncad::prelude::StableName {
         kind: EntityKind::Edge,
@@ -1344,10 +1348,22 @@ fn select_refusal_tags_are_stable() {
     );
     assert_eq!(
         select_refusal_tag(&SelectRefusal::LeanUnread {
-            name,
+            name: name.clone(),
             error: LeanUnread::Kind(pncad::prelude::SurfaceKind::Nurbs),
         }),
         "lean_unread"
+    );
+    assert_eq!(
+        select_refusal_tag(&SelectRefusal::TurnUnread {
+            name,
+            others: 0,
+            error: TurnUnread::Unclassed,
+        }),
+        "turn_unread"
+    );
+    assert_eq!(
+        select_refusal_tag(&SelectRefusal::NoTurnAsked),
+        "no_turn_asked"
     );
     assert_eq!(
         select_refusal_tag(&SelectRefusal::NotAPlane {
@@ -1725,7 +1741,7 @@ fn the_load_door_reaches_dimension_mismatch_arms_as_a_typed_dimension_refusal() 
         .expect("finite corners");
     let profile = DocEdit::InsertNode {
         node: Box::new(Node::Profile(ProfileProgram {
-            loops: vec![square],
+            loops: vec![square.into()],
             ids: Vec::new(),
             on: None,
         })),
@@ -2296,6 +2312,7 @@ fn node_error_tags_are_the_published_words() {
         Skin => "skin",
         Loft => "loft",
         PathSweep => "path_sweep",
+        ScrewSweep => "screw_sweep",
         MissingInput => "missing_input",
         ToleranceConflict => "tolerance_conflict",
         ParamBox => "param_box",
@@ -2420,8 +2437,8 @@ fn inner_arm_tags_are_stable() {
         ("tube", Some("degenerate_window"))
     );
     assert_eq!(
-        pair(&NodeErrorKind::Extrude(ExtrudeError::ObliqueExtrusion)),
-        ("extrude", Some("oblique_extrusion"))
+        pair(&NodeErrorKind::Extrude(ExtrudeError::DegenerateExtrusion)),
+        ("extrude", Some("degenerate_extrusion"))
     );
     assert_eq!(
         pair(&NodeErrorKind::Transform(TransformError::NoCarrier {
@@ -2466,6 +2483,16 @@ fn inner_arm_tags_are_stable() {
             }
         )),
         ("path_sweep", Some("no_legs"))
+    );
+    assert_eq!(
+        pair(&NodeErrorKind::ScrewSweep(Box::new(
+            pncad::document::ScrewSweepRefusal {
+                source: pncad::sweep::ScrewSweepError::OutlineOpen,
+                section: pncad::document::RecipeNodeId::new(0, 1),
+                segments: Vec::new(),
+            }
+        ))),
+        ("screw_sweep", Some("outline_open"))
     );
     // The blend's carrier word is the VERB, so the two words here are
     // "which blend" and "what it refused about" — the clearest case
@@ -2582,7 +2609,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     use crate::edit_payload::edit_payload;
     use pncad::document::{
         AttrKind, ContentPin, Dimension, DimensionError, Distribution, DocumentId, EditError as E,
-        Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
+        FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
     };
     use pncad::prelude::StableName;
     use pncad::select::{EntityKind, RoleSeg};
@@ -3144,8 +3171,11 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         &["param"],
     );
     let band = pncad::geom_core::Band::linear(Tol::witness()).expect("the witness band");
-    let axis = Frame::rotate_then_translate([0.0, 0.0, 0.0], 1.0, [0.0, 0.0, 0.0], band)
-        .expect_err("a zero axis has no definite direction");
+    let refused =
+        pncad::document::rotate_then_translate([0.0, 0.0, 0.0], 1.0, [0.0, 0.0, 0.0], band);
+    let Err(pncad::document::PlacementRefusal::Axis(axis)) = refused else {
+        panic!("a zero axis has no definite direction: {refused:?}");
+    };
     carries(&E::from(axis), &[]);
     carries(&E::EmptyWitnessBulk, &[]);
     // Two DOCUMENTS, which no attribute of this record carries — the
@@ -3276,7 +3306,8 @@ fn promoted_kind_tags_are_stable() {
 #[test]
 fn import_report_row_tags_are_stable() {
     use pncad::step_import::{
-        NormalizationKind, PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation,
+        NormalizationKind, PassedOverWhy, PromotedCurveKind, PromotedKind, SingularityFound,
+        SnapRelation,
     };
     // The snap relation's word is the kernel's own name for it, one
     // spelling in both languages.
@@ -3304,11 +3335,18 @@ fn import_report_row_tags_are_stable() {
             "face_split_at_c0_knot",
         ),
         (
-            NormalizationKind::PlacementReMinted {
+            NormalizationKind::PlacementSnappedToIdentity {
                 transform: 9002,
                 moved_by: 4.5e-9,
             },
-            "placement_re_minted",
+            "placement_snapped_to_identity",
+        ),
+        (
+            NormalizationKind::PlacementReadAsStated {
+                transform: 9002,
+                moved_by: 4.5e-9,
+            },
+            "placement_read_as_stated",
         ),
         (
             NormalizationKind::OneRecord {
@@ -3348,6 +3386,19 @@ fn import_report_row_tags_are_stable() {
     ] {
         assert_eq!(normalization_kind_tag(&kind), word);
     }
+    for (why, word) in [
+        (PassedOverWhy::Restated, "restated"),
+        (PassedOverWhy::Linked, "linked"),
+        (PassedOverWhy::NoMaterial, "no_material"),
+        (PassedOverWhy::NotThePartsShape, "not_the_parts_shape"),
+        (PassedOverWhy::Unheld, "unheld"),
+        (PassedOverWhy::StatesNoPlace, "states_no_place"),
+        (PassedOverWhy::NoShapeRead, "no_shape_read"),
+        (PassedOverWhy::PlacedMoreOften, "placed_more_often"),
+        (PassedOverWhy::Unknown, "unknown"),
+    ] {
+        assert_eq!(passed_over_tag(why), word);
+    }
     for kind in [
         PromotedKind::Plane,
         PromotedKind::Cylinder,
@@ -3384,13 +3435,12 @@ fn import_report_row_tags_are_stable() {
 
 #[test]
 fn path_error_tags_are_stable() {
-    use pncad::prelude::{End, Open, Start, circle, p2, polygon};
+    use pncad::prelude::{End, Start, circle, p2, polygon, start};
 
     let zero = circle(p2(0.0, 0.0), 0.0, Tol::witness()).expect_err("a zero radius refuses");
     assert_eq!(path_error_tag(&zero), "nonpositive_circle_radius");
 
-    let tangent = Open
-        .at(p2(0.0, 0.0))
+    let tangent = start(p2(0.0, 0.0))
         .line_to(p2(1.0, 0.0), Tol::witness())
         .expect("a leg east")
         .angle(0.0, Tol::witness())
@@ -3403,8 +3453,7 @@ fn path_error_tags_are_stable() {
     // collinear with the declared departure and BEHIND it, so the
     // tangent-chord angle is pi, the bulge unbounded, and no arc spans
     // the chord.
-    let degenerate = Open
-        .at(p2(0.0, 0.0))
+    let degenerate = start(p2(0.0, 0.0))
         .line_to(p2(1.0, 0.0), Tol::witness())
         .expect("a leg east")
         .tangent()
@@ -3416,8 +3465,7 @@ fn path_error_tags_are_stable() {
     // corner's own reason, so a caller branches on the reason without
     // parsing the sentence. A straight pair derives one corner and the
     // radius outruns the arrival leg, so the entry is the anchor fit.
-    let overrun = Open
-        .at(p2(0.0, 0.0))
+    let overrun = start(p2(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .expect("the incoming ray runs +x")
         .fillet(2.5, Tol::witness())
@@ -3516,7 +3564,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-7),
                 band,
-                predicate: Some(decision.predicate()),
+                predicate: decision.predicate(),
                 terminal_sliver: false,
             },
         };
@@ -4041,7 +4089,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
                 // The cause is threaded, not read: this crate projects
                 // the SUBJECT and has no word for the cause yet, which is
                 // LIB's row. `what` is production's own string, from
-                // `topo::boolean::contact_verify`'s Rest-ladder arm.
+                // `topo::contact_verify`'s Rest-ladder arm.
                 cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
                     what: "a glued face's surface kind is outside the Rest ladder's \
                        inventory (plane, sphere, cylinder, torus, cone)",
@@ -4091,7 +4139,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band,
-                predicate: None,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         },
@@ -4323,7 +4371,7 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a well-ordered band"),
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         })
@@ -4338,7 +4386,7 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a well-ordered band"),
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         })
@@ -4815,7 +4863,7 @@ fn the_edge_joins_refusal_is_spelled_alike_at_every_door() {
         reading: JoinReading::Regularity(Indeterminate {
             margin: MarginDiag::value(3.0e-10),
             band: Band::linear(Tol::witness()).expect("the witness band"),
-            predicate: Some(pncad::topo::EdgeJoinRead::RegularPoint.erased()),
+            predicate: pncad::topo::EdgeJoinRead::RegularPoint.erased(),
             terminal_sliver: false,
         }),
     });
@@ -7741,7 +7789,7 @@ fn the_errors_mint_reader_keys_a_trait_item_by_its_trait() {
 /// It is not repaired here because [`item_body`] is
 /// [`test_utils::source`]'s and shared: teaching it where an `impl`
 /// head ends is a widening of that module's grammar, which is a filed
-/// row (`work/census/item-body-takes-a-const-generic-brace-for-an-item-body.md`)
+/// row (`work/ciw/item-body-takes-a-const-generic-brace-for-an-item-body.md`)
 /// and not this census's to take. The sibling census
 /// `crates/test-utils/tests/hand_written_impl_census.rs` reads the
 /// same helper the same way and carries the same exposure.
