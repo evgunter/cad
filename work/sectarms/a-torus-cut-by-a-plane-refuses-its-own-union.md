@@ -46,3 +46,18 @@ reading, not at this reader: `vertex_on_plane`
 - So the first half of "Done when" is likely met. The second, the union
   building at three ε, is that row's own "Done when", and the two rows likely
   track one remaining defect. The later stop is in `describe_edges`.
+
+## Built but for the least ε
+
+With PR 10706 and `contact_held`'s reading of one surface on both sides in,
+the union builds at 1e-9 and 1e-6 in both
+orders, cut at 1.2, 1.5, 1.7, 2 and 2.6, at the torus's own volume
+(`crates/sweep/tests/a_torus_cut_in_two_unites_again.rs`). What is left is the
+least ε, 1.37e-12: every cut refuses `Coincidence(SectorSide)`, predicate
+`EntersRead::Enters`, with margins of 2e-12 to 1e-11 m, inside the band.
+PR 10907 lays a recorded edge in its own faces' planes, and does not cure that:
+with it in, all ten unions refuse the same way. The cause is
+`two-copies-of-one-cut-edge-are-measured-as-sector-bounds`: the edge's two
+copies leave the corner along one direction, and `charged_side`
+(`crates/topo/src/boolean/sectors.rs`) reads it off another spelling of the
+curve than the corner's star did, up to 7e-12 away.

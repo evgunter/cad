@@ -3771,6 +3771,8 @@ pub struct NurbsLane<T: geom_core::Certifies> {
     chart_arm_cells: ArmReader<T>,
     /// [`NurbsLane::window_normal_turn`] at `T`.
     window_normal_turn: WindowReader<T>,
+    /// [`NurbsLane::bend_radius_beside`] at `T`.
+    bend_radius_beside: BendReader<T>,
 }
 
 /// What an edge asks of its images before a spline door's limbs run: its
@@ -3835,6 +3837,14 @@ pub type WindowReader<T> = fn(
     crate::offset_meters::CellResolution,
 ) -> Option<f64>;
 
+/// **A reader of the radius that a chart bends at beside one of its lines**
+/// ([`NurbsLane::bend_radius_beside`]), as a value a pass at any scalar holds.
+pub type BendReader<T> = fn(
+    &geom::NurbsSurface<T>,
+    &crate::BesideLine<T>,
+    crate::offset_meters::CellResolution,
+) -> Option<f64>;
+
 // bounds: lane-split — M7-8's 2026-09-02 amendment, the lane split as a BOUND: the lane door value
 // NurbsLane::certified, the certification right its value stands for; reads no bracket
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
@@ -3855,6 +3865,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             chart_arm: Self::certified_chart_arm,
             chart_arm_cells: Self::certified_chart_arm_cells,
             window_normal_turn: Self::certified_window_normal_turn,
+            bend_radius_beside: Self::certified_bend_radius_beside,
         }
     }
 
@@ -3929,6 +3940,35 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         crate::offset_meters::window_normal_turn(
             &geom_core::scalar_map::Reads::read_brackets(chart),
             &hulls,
+            resolution,
+        )
+    }
+
+    /// [`crate::offset_meters::bend_radius_beside`] at `T`, the chart and the
+    /// line read as [`Self::certified_window_normal_turn`] reads them. A number
+    /// with no certified bracket reads no radius.
+    fn certified_bend_radius_beside(
+        chart: &geom::NurbsSurface<T>,
+        strip: &crate::BesideLine<T>,
+        resolution: crate::offset_meters::CellResolution,
+    ) -> Option<f64> {
+        let crate::BesideLine {
+            line,
+            run,
+            sides,
+            within,
+        } = *strip;
+        crate::offset_meters::bend_radius_beside(
+            &geom_core::scalar_map::Reads::read_brackets(chart),
+            &crate::BesideLine {
+                line: crate::ChartLine {
+                    axis: line.axis,
+                    value: line.value.ends()?,
+                },
+                run: (run.0.ends()?, run.1.ends()?),
+                sides,
+                within,
+            },
             resolution,
         )
     }
@@ -4223,6 +4263,20 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
         (self.window_normal_turn)(chart, windows, resolution)
     }
 
+    /// **A certified lower bound on the radius `chart` bends at beside a line
+    /// of it**, everywhere in `strip` (`crate::offset_meters`'
+    /// `bend_radius_beside`), `f64::MAX` where it is flat. `None` where the
+    /// strip has no bound.
+    #[must_use]
+    pub fn bend_radius_beside(
+        self,
+        chart: &geom::NurbsSurface<T>,
+        strip: &crate::BesideLine<T>,
+        resolution: crate::offset_meters::CellResolution,
+    ) -> Option<f64> {
+        (self.bend_radius_beside)(chart, strip, resolution)
+    }
+
     /// The images of a carrier of any kind on a pair with a spline side,
     /// and C2's limbs on them over `params`, `through` asked of the images
     /// before the limbs run (`edge_nurbs::spline_door`).
@@ -4459,6 +4513,9 @@ where
 ///     fn window_reader(self) -> geom_brep::WindowReader<Dual64> {
 ///         unimplemented!()
 ///     }
+///     fn bend_reader(self) -> geom_brep::BendReader<Dual64> {
+///         unimplemented!()
+///     }
 ///     fn arm_reader(self) -> geom_brep::ArmReader<Dual64> {
 ///         unimplemented!()
 ///     }
@@ -4507,6 +4564,9 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
 
     /// [`NurbsLane::window_normal_turn`], as the reader a walk holds.
     fn window_reader(self) -> WindowReader<T>;
+
+    /// [`NurbsLane::bend_radius_beside`], as the reader a pass holds.
+    fn bend_reader(self) -> BendReader<T>;
 
     /// [`NurbsLane::chart_arm`], as the reader a walk holds.
     fn arm_reader(self) -> ArmReader<T>;
@@ -4560,6 +4620,10 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
         self.window_normal_turn
     }
 
+    fn bend_reader(self) -> BendReader<T> {
+        self.bend_radius_beside
+    }
+
     fn arm_reader(self) -> ArmReader<T> {
         self.chart_arm_cells
     }
@@ -4606,6 +4670,10 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
     }
 
     fn window_reader(self) -> crate::WindowReader<T> {
+        match self {}
+    }
+
+    fn bend_reader(self) -> crate::BendReader<T> {
         match self {}
     }
 
