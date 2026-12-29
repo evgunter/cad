@@ -483,9 +483,8 @@ fn a_block_that_keeps_one_side_names_the_point_as_two_steps() {
 /// poses it has another name than the first had. With one rod's seams a quarter
 /// turn from the other's it has the same one, untied, where the block's side
 /// stands off the middle and both halves of each wall are left. A selection of
-/// the first point goes to it then and nothing says so: today's behaviour, and
-/// a fault
-/// (`work/borders/a-touch-point-whose-twin-is-cut-away-has-a-name-that-can-stand-at-the-twin.md`).
+/// the first point goes to it then and nothing says so. That is today's
+/// behaviour, and a fault: the name fits both points, and one was cut away.
 #[test]
 fn a_block_moved_to_the_other_side_carries_a_name_across_at_a_quarter_turn() {
     for (turns, carried) in [
