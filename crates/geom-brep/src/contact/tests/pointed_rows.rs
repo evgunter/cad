@@ -5,9 +5,9 @@ use super::super::{
     Bern, Contact, ContactArms, ContactRead, End, HeldImage, LazyArm, Leaving, NonzeroSign,
     contact_over, sides_along,
 };
-use super::{Debug, band, floor, held, line, wall_of};
+use super::{Debug, band, bezier, floor, held, line, wall_of};
 use geom::Surface;
-use geom_core::{Decide, Indeterminate, Interval};
+use geom_core::{Decide, Indeterminate, Interval, Real};
 
 /// The way a wall leaves the `x` axis, as `(y, z)`.
 type Way = [f64; 2];
@@ -273,4 +273,33 @@ fn a_dual_reads_the_angle_at_the_point_one_order_down() {
         assert!(at_a_point.is_some() && at_a_point == at_a_dual);
         assert_eq!((divided, whole), (Some(false), Some(true)));
     }
+}
+
+/// **A wide box written twice is no point**: the row's end and the next row's
+/// may be two members of it, so the wall may leave the edge there by what the
+/// box is wide, in any direction. The honest angle that the same wall reads
+/// about one number is undecided about the box. Red where one stored point is
+/// taken for one point.
+#[test]
+fn a_box_written_twice_is_no_point() {
+    let read_about = |width: f64| {
+        let wide = |c: f64| Interval::from_bounds(c - width, c + width);
+        let at = |x: f64, y: f64, z: Interval| {
+            geom_core::Point3::new(Interval::from_f64(x), Interval::from_f64(y), z)
+        };
+        let exact = Interval::from_f64;
+        let control = vec![
+            at(0.0, 0.0, wide(0.0)),
+            at(0.0, 0.0, wide(0.0)),
+            at(1.0, 0.0, exact(0.0)),
+            at(1.0, 1.0, exact(1.0)),
+        ];
+        let weights = vec![exact(1.0); 4];
+        let net = geom::NurbsSurface::new(bezier(2), bezier(2), control, weights);
+        let wall = Surface::Nurbs(std::sync::Arc::new(net.unwrap()));
+        read([&wall, &floor()])
+    };
+    assert_eq!(closes(&read_about(0.0)), Some(false));
+    let wide = read_about(1e-3 * band().zero()).contact;
+    assert!(wide.is_err(), "{wide:?}");
 }

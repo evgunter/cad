@@ -3503,7 +3503,10 @@ struct PosedRow<T: Real> {
     ///
     /// A side is one point where its control points are one stored point
     /// ([`collapsed_sides`](crate::chart_singularity::collapsed_sides)), with
-    /// no band, and so none is at a dual, which has no reading of that.
+    /// no band, and that point is one number in every coordinate: a wide box
+    /// written twice is one stored point, and its two members need not be
+    /// one, so nothing vanishes of their difference. No side is a point at a
+    /// dual, which has no reading of one stored point.
     /// *Not yet* read: a side whose points lie an ulp apart
     /// (`work/embedsmooth/a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner.md`).
     ways: Vec<BVec<T>>,
@@ -3634,7 +3637,9 @@ impl<T: Decide> PosedRow<T> {
                 fixed: ChartAxis::U,
                 end,
             };
-            points.iter().any(|&(at, _)| at == side)
+            points.iter().any(|&(at, p)| {
+                at == side && [p.x, p.y, p.z].iter().all(|c| c.point_value().is_some())
+            })
         };
         let mut ways = leaves.to_vec();
         if let (true, Some(first)) = (is_point(ChartEnd::Low), ways.first_mut()) {
