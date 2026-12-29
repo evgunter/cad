@@ -1146,11 +1146,7 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
         Err(refusal) => refusal,
     };
     let mut cut = refused_on(body, &first);
-    // What a move with no further cut to take off refused. The first refusal
-    // blames a cut, and the solid refuses with that cut off, so turning the
-    // wall would not help, and what is refused then says what stands in the
-    // way. A face with no width left is named all the same: a thinner wall is
-    // the way through whether or not a cut made it narrow.
+    // What a move with no further cut to take off refused.
     let used_up = matches!(
         first,
         ReplaceFaceError::MovedCornersPass {
@@ -1178,6 +1174,11 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
             None => None,
         };
         let Some(line) = line else {
+            // The first refusal blames a cut, and the solid refuses with that
+            // cut off, so turning the wall would not help: the last one says
+            // what of the solid stands in the way. A face with no width left
+            // is named all the same, since a thinner wall is the way through
+            // whether or not a cut made it narrow.
             let stands = if used_up { first } else { last };
             return Err(unjoined.unwrap_or(stands));
         };

@@ -132,7 +132,10 @@
 //! refuse there, and [`crate::cuts::move_past_cuts`] takes that line of cuts
 //! off, has this door move the rest, and lays the line again on the moved
 //! wall. Nothing below knows of it: it moves the body it is given, or
-//! refuses.
+//! refuses. *Not yet*: a cone's seam that crosses the keyway's side there
+//! leaves that side's hyperbola in two arcs that do not join, and the door
+//! refuses [`crate::cuts::CutTrouble::ArcsUnjoined`]
+//! (`work/shell/a-cones-seam-that-crosses-a-flats-edge-leaves-a-hyperbola-in-two-that-does-not-join.md`).
 //!
 //! # Every edge, and where its carrier comes from
 //!
