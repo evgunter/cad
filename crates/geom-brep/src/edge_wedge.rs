@@ -37,7 +37,7 @@ use core::ops::ControlFlow;
 use geom_core::NonzeroSign;
 use geom_core::k_stats::{AttemptEnd, Role, recorded_as};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
-use geom_core::{Arithmetic, Band, Decide, Held, Margin, Real};
+use geom_core::{Band, Decide, Held, Margin, Real};
 
 use crate::contact::{CreaseCloses, Crossed};
 use crate::dihedral::{
@@ -2250,6 +2250,7 @@ impl<T: Decide> FoldRead<T> {
         drift: &Drift<T>,
         (run, band): (geom_core::Lever<T>, Band),
     ) -> Result<(), geom_core::Indeterminate> {
+        use geom_core::Arithmetic;
         let k = match side {
             Convexity::Convex => self.k,
             Convexity::Concave => -self.k,
