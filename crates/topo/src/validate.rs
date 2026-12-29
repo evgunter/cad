@@ -9795,6 +9795,88 @@ fn end_pins<T: geom_core::Real>(
     Ok(pins)
 }
 
+/// **The image [`image_on_surface`] is asked of on the surface `of`**: the
+/// stored `row` and the `chart` it is on, or `Some(None)` for a plane that
+/// stores none, whose image is the projection.
+///
+/// `None` where nothing is asked. A spline `of`, or an approximated one, is
+/// metered against its chart or its fit, and nothing reads its carrier as a
+/// separator. A curved chart that stores no row is missing one, which is no
+/// projection.
+fn image_asked<'a, T: geom_core::Real>(
+    of: &Surface<T>,
+    (row, chart): (Option<&'a geom_brep::Pcurve<T>>, &'a Surface<T>),
+) -> Option<Option<(&'a geom_brep::Pcurve<T>, &'a Surface<T>)>> {
+    let owed = row.is_none() && !matches!(chart, Surface::Plane { .. });
+    (of.spline_chart().is_none() && !owed).then(|| row.map(|row| (row, chart)))
+}
+
+/// **How far an edge's image on one face lies off the other's surface**, where
+/// that is within ε ([`crate::Tier3Facts::on_surface`]), held as the body's scalar holds a
+/// certificate: the image's distance from the edge's carrier and the
+/// carrier's from the surface `on`, one of its pair, summed and decided once
+/// ([`geom_brep::Certificate::image_within`]). `row` is the image, and the
+/// surface of the face it is on; `None` for a plane's, which stores none.
+/// Nothing at a dual, which holds no certificate.
+///
+/// # Errors
+///
+/// [`PastTheBand`] where the sum is not within ε, or where either distance is
+/// a pass that hands no bound on. It is no finding: each alone is within ε.
+fn image_on_surface<T: geom_core::Real>(
+    curve: &geom_brep::EdgeCurve<T>,
+    certificate: &T::Carries<geom_brep::Certificate<T>>,
+    on: geom_brep::SurfaceKey,
+    row: Option<(&geom_brep::Pcurve<T>, &Surface<T>)>,
+    band: Band,
+) -> Result<T::Carries<geom_brep::SpanBound>, PastTheBand> {
+    struct Image<'a, T: geom_core::Real> {
+        curve: &'a geom_brep::EdgeCurve<T>,
+        certificate: &'a T::Carries<geom_brep::Certificate<T>>,
+        on: geom_brep::SurfaceKey,
+        row: Option<(&'a geom_brep::Pcurve<T>, &'a Surface<T>)>,
+        band: Band,
+    }
+    impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Image<'_, T> {
+        type Record = geom_brep::SpanBound;
+        type Finding = PastTheBand;
+        // bounds: certify-half — 2026-12-23, the certify half (geom-core README DL5.3): the clause on
+        // CertifyHalf::run, which makes a half no function at a dual; reads no bracket
+        fn run(self) -> Result<Self::Record, Self::Finding>
+        where
+            T: geom_core::Certifies + geom_core::CertifiedBounds,
+        {
+            let certificate = <T as geom_core::CertifiedEnclosure>::held(self.certificate);
+            // A carrier's pass leaves the image nothing, so its is not read.
+            let Some(geom_brep::OffBy::Bound(_)) = certificate.carrier_off(self.on) else {
+                return Err(PastTheBand);
+            };
+            let (span, carrier) = (self.curve.params(), self.curve.carrier());
+            let image = match self.row {
+                Some((row, chart)) => geom_brep::ImageOff::Row(geom_brep::image_off(
+                    row, span, carrier, chart, self.band,
+                )),
+                None => geom_brep::ImageOff::Projection,
+            };
+            certificate
+                .image_within(self.on, image, self.band)
+                .ok_or(PastTheBand)
+        }
+    }
+    let on_it = T::certified(Image {
+        curve,
+        certificate,
+        on,
+        row,
+        band,
+    })?;
+    Ok(on_it)
+}
+
+/// An image [`image_on_surface`] does not hold on the surface.
+#[derive(Debug)]
+struct PastTheBand;
+
 /// **Tier 3's check 3 on one face**: the vertex's point read on the face's
 /// plane by the mint's own incidence decider
 /// ([`geom_brep::read_point_incidence_held`]), a finding where it is not
@@ -10085,6 +10167,24 @@ pub(crate) fn tier3_local_checks_marked<
             Ok(certificate) => {
                 let Ok(pins) = end_pins::<T>(&certificate);
                 facts.keep_end_pins(edge_key, pins);
+                if let geom_brep::EdgeDescription::Intersection { .. } = curve.description() {
+                    // The face whose surface it is, and the one whose image
+                    // is asked on it.
+                    for (of, by) in [(sides.plus, sides.minus), (sides.minus, sides.plus)] {
+                        let kind = |f: FaceKey| body.face(f).and_then(|f| f.surface().ok());
+                        let row = body.pcurve(by.half_edge).map(|row| row.pcurve());
+                        let faces = kind(of.face).zip(kind(by.face));
+                        let Some(row) = faces.and_then(|(of, chart)| image_asked(of, (row, chart)))
+                        else {
+                            continue;
+                        };
+                        let on = of.surface;
+                        if let Ok(held) = image_on_surface::<T>(curve, &certificate, on, row, band)
+                        {
+                            facts.keep_on_surface(of.face, edge_key, held);
+                        }
+                    }
+                }
             }
             Err(error) => errors.push(ValidationError::EdgeCertification {
                 edge: edge_key,
@@ -15859,6 +15959,42 @@ mod tests {
     use crate::props::Certified;
     use crate::seqgen;
     use crate::test_support_fixtures::{declined_cube, plane_every_face, plant_ring_face};
+
+    /// **An image is asked on an analytic surface, of a stored row or of a
+    /// plane's projection** ([`image_asked`]): a circle's row on a cylinder is
+    /// asked as stored, a plane without a row as its projection, and a cylinder
+    /// without one, which is missing it, not at all; nor is anything asked on
+    /// a spline. Red if a missing row is read as a projection, or if a
+    /// spline's surface is asked.
+    #[test]
+    fn an_image_is_asked_of_an_analytic_surface_and_of_no_missing_row() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (o, z, x) = (
+            Point3::origin(),
+            geom_core::Vec3::unit_z(),
+            geom_core::Vec3::unit_x(),
+        );
+        let frame = geom::Frame::new(o, z, x);
+        let plane = Surface::Plane { frame };
+        let cylinder = Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let spline = Surface::Nurbs(std::sync::Arc::new(crate::test_support_fixtures::dome()));
+        let circle = geom::Curve3::circle(o, z, geom_core::Size::fixture(1.0), x);
+        let row = geom_brep::chart_pcurve_over(&circle, 0.0, 1.0, &cylinder, band).unwrap();
+        for (of, stored, chart, asked) in [
+            (&plane, Some(&row), &cylinder, Some(true)),
+            (&plane, None, &cylinder, None),
+            (&cylinder, None, &plane, Some(false)),
+            (&spline, Some(&row), &cylinder, None),
+            (&spline, None, &plane, None),
+        ] {
+            let got = image_asked(of, (stored, chart)).map(|row| row.is_some());
+            assert_eq!(got, asked, "{of:?} against {chart:?}");
+        }
+    }
 
     /// The straight edge from `a` to `b`, along its chord.
     fn segment(a: Point3<f64>, b: Point3<f64>) -> Side<f64> {
