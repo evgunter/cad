@@ -22,7 +22,7 @@ the first. `PoseDef::Through` already builds a frame through an axis and a
 point off it, so the reading may belong beside that. How far the two holes
 stand apart is each part's own, as a face's distance from the axis is.
 
-Found by all three designers of the fork on PR @PR@.
+Found by all three designers of the fork on PR 12232.
 
 ## Done when
 

@@ -27,7 +27,7 @@ agree.
 
 ## The design
 
-DESIGN `[variables.poses]` has the rule (PR @PR@).
+DESIGN `[variables.poses]` has the rule (PR 12232).
 
 - **Three rows in the table of finer poses.** A pivot with a direction across
   its axis is a frame: its origin the pivot's point, its `z` the axis, its `x`
@@ -52,7 +52,7 @@ DESIGN `[variables.poses]` has the rule (PR @PR@).
   is not held ("3° apart", "2 mm apart"), as it does today where a later edit
   parts the shapes. It never weakens the first pair unasked: where only the
   other order makes one mate, it asks by one press. Whether the editor lands
-  or asks first is its own to change; the reasons for each are in PR @PR@.
+  or asks first is its own to change; the reasons for each are in PR 12232.
 - **Which way a new pair opens beside an axis**: take each face's distance from
   the axis, signed along its outward normal. Like signs open level and unlike
   signs opposed, so that a D-shaped shaft fits its hub however it was drawn.

@@ -21,7 +21,7 @@ Once an axis with a direction makes a flag
 order, with the axis held and the flats' distance unsaid. This row is for the
 person who meant the flats to be held.
 
-Found by a designer of the fork on PR @PR@.
+Found by a designer of the fork on PR 12232.
 
 ## Done when
 
