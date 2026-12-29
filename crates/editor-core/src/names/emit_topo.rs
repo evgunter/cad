@@ -3831,10 +3831,8 @@ fn operand_vertex_keys(
 
 /// The operand keys at the point of the vertices `stand`
 /// ([`Fused::stands_for`]): each read through the layout ([`operand_key`]),
-/// those that the reduction had at a crossing where the vertex was put again
-/// (`BooleanNaming::recrossed`), and, transitively, every key a null edge
-/// (`BooleanNaming::null_copies`) joins to any of those: it leaves two keys of
-/// one point.
+/// and, transitively, every key a null edge (`BooleanNaming::null_copies`)
+/// joins to any of those: it leaves two keys of one point.
 fn keys_at(
     naming: &topo::BooleanNaming,
     inv_vertices: &BTreeMap<VertexKey, VertexKey>,
@@ -3844,8 +3842,6 @@ fn keys_at(
     let mut keys = BTreeSet::new();
     for &k in stand {
         keys.insert(operand_key(naming, inv_vertices, k).0.of_operand());
-        let had = naming.recrossed.iter().filter(|(v, _)| *v == k);
-        keys.extend(had.map(|&(_, had)| had));
     }
     loop {
         let new: Vec<_> = fused
@@ -4211,7 +4207,7 @@ mod fused_tests {
 
     use super::{BTreeMap, Fused, StandsFor, VertexKey, operand_vertex_keys};
     use topo::ConeCopies;
-    use topo::Operand::{A, B};
+    use topo::Operand::B;
 
     fn vk(i: u64) -> VertexKey {
         VertexKey::from(slotmap::KeyData::from_ffi((1 << 32) | i))
@@ -4292,22 +4288,6 @@ mod fused_tests {
                 k
             })
             .collect()
-    }
-
-    /// **A vertex put on a crossing again leads to the vertices that the
-    /// reduction had there**, one of each operand, and to a null copy of one.
-    #[test]
-    fn a_crossing_met_again_is_the_vertices_read_there() {
-        let (r, ka, kb, copy) = (vk(10), vk(1), vk(2), vk(3));
-        let naming = topo::BooleanNaming {
-            a_keys: topo::OperandKeys::Direct,
-            b_keys: topo::OperandKeys::Grafted,
-            recrossed: vec![(r, (A, ka)), (r, (B, kb))],
-            ..topo::BooleanNaming::default()
-        };
-        let fused = Fused::from_rows(&[], copies([]), &[(B, kb, copy)]);
-        let keys = operand_vertex_keys(&naming, &BTreeMap::new(), &fused, r).unwrap();
-        assert_eq!(keys, [(A, r), (A, ka), (B, kb), (B, copy)].into());
     }
 
     /// **A copy of a null copy of the vertex is the vertex too**: one

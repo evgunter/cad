@@ -1307,7 +1307,6 @@ impl Through {
             zipped_edges: _,
             unread_partners: _,
             null_copies: _,
-            recrossed: _,
             cone_splits: _,
             edge_joins: _,
             killed_lineage: _,
@@ -1381,11 +1380,6 @@ impl Through {
             if *operand == b {
                 *x = self.vertex(*x);
                 *y = self.vertex(*y);
-            }
-        }
-        for (_, (operand, v)) in &mut n.recrossed {
-            if *operand == b {
-                *v = self.vertex(*v);
             }
         }
         let made = self.made.iter().map(|&e| {

@@ -514,27 +514,6 @@ pub(super) struct EndCopy {
     pub(super) after: usize,
 }
 
-/// **A crossing of two input edges that a division put a vertex on again**
-/// ([`divide`]): the reduction had cut both edges there, and the output's joins
-/// had made each whole.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Recrossed {
-    /// The two vertices the division made there, one on each edge.
-    pub(super) at: [VertexKey; 2],
-    /// The two input edges, each with its operand.
-    pub(super) of: [(super::Operand, EdgeKey); 2],
-}
-
-/// What [`part_riders`] made.
-pub(super) struct Riders {
-    /// Each edge the material parted.
-    pub(super) parted: Vec<Parted>,
-    /// The records that hold after it.
-    pub(super) records: ContactRecords,
-    /// Each crossing it put a vertex on again.
-    pub(super) recrossed: Vec<Recrossed>,
-}
-
 /// One edge the material parted ([`part_riders`]).
 #[derive(Clone, Debug)]
 pub(super) struct Parted {
@@ -593,7 +572,7 @@ pub(super) fn part_riders<T, F>(
     (rows, read_back): (&mut Vec<crate::Coincidence>, &mut ReadBack<F>),
     band: Band,
     tol: Tol,
-) -> Result<Riders, BooleanError>
+) -> Result<(Vec<Parted>, ContactRecords), BooleanError>
 where
     T: Decide + crate::props::AtRestPolicy,
     F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>,
@@ -612,7 +591,6 @@ where
     // Each crossing's vertex on the edge a division divided, with the
     // edge and the face it ran past: each is joined by a parting.
     let mut crossings: Vec<(VertexKey, EdgeKey, FaceKey)> = Vec::new();
-    let mut recrossed = Vec::new();
     let mut fused = Fusions::new(LineageRows::Fusions);
     // Each parting's two coincident edges, the face it lay in, and what
     // backs them.
@@ -666,20 +644,6 @@ where
             }
             let against: Vec<FaceKey> = parting.iter().map(|&(f, ..)| f).collect();
             let division = divide(body, &mut records, edge, &against, band, tol)?;
-            for &(at, crossed) in &division.met {
-                // An edge the op minted is no input edge, and the reduction
-                // classified nothing on it.
-                let of = [edge, crossed].map(|e| match read_back.input_end(Cell::Edge(e)) {
-                    Ok((operand, Cell::Edge(input))) => Some((operand, input)),
-                    _ => None,
-                });
-                if let [Some(on), Some(other)] = of {
-                    recrossed.push(Recrossed {
-                        at,
-                        of: [on, other],
-                    });
-                }
-            }
             for &row in &division.minted {
                 read_back.minted_edge(row)?;
             }
@@ -857,11 +821,7 @@ where
     }
     if parted.is_empty() {
         read_back.debug_every_cell_reads_back(body);
-        return Ok(Riders {
-            parted,
-            records,
-            recrossed,
-        });
+        return Ok((parted, records));
     }
     let worklist: Vec<EdgeKey> = parted.iter().flat_map(|p| [p.kept, p.minted]).collect();
     crate::describe::describe_edges(body, worklist, &[], band, tol)
@@ -901,11 +861,7 @@ where
         records.push(Cited::new(contact, cites));
     }
     read_back.debug_every_cell_reads_back(body);
-    Ok(Riders {
-        parted,
-        records,
-        recrossed,
-    })
+    Ok((parted, records))
 }
 
 /// The face of `surface` each of `edges`, an edge a parting left, bounds
@@ -4286,9 +4242,6 @@ struct Division {
     /// Each edge the division minted, the edge's pieces and those of
     /// each edge of the loops it crossed, as `(new edge, divided edge)`.
     minted: Vec<(EdgeKey, EdgeKey)>,
-    /// Each edge of the loops that the edge crosses once, with the two
-    /// vertices made there: the edge's, then the crossed edge's.
-    met: Vec<([VertexKey; 2], EdgeKey)>,
 }
 
 /// **Divides `edge`, lying in `faces` along part of its length, and each
@@ -4467,7 +4420,6 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
     }
     let mut pieces = vec![edge];
     let mut ends = Vec::new();
-    let mut met = Vec::new();
     // Each crossing's two vertices, by the records naming it.
     let mut joined: Vec<(Vec<[Cell; 2]>, VertexKey, VertexKey)> = Vec::new();
     // Each divided edge's pieces along it, from its start.
@@ -4500,11 +4452,6 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
         division_minted.push((split.new_edge, edge));
         ends.push(split.vertex);
         joined.push((crossing.named.clone(), split.vertex, on_boundary));
-        if let Crossed::Edge(g, _) = crossing.crossed
-            && crossed_edges[&g].len() == 1
-        {
-            met.push(([split.vertex, on_boundary], g));
-        }
     }
     along_pieces.insert(
         edge,
@@ -4543,7 +4490,6 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
         pieces,
         crossings: ends,
         minted: division_minted,
-        met,
     })
 }
 
@@ -5881,7 +5827,7 @@ mod spline_rider {
             band(),
             Tol::witness(),
         )
-        .map(|made| made.parted.iter().map(|p| (p.kept, p.face)).collect())
+        .map(|(parted, ..)| parted.iter().map(|p| (p.kept, p.face)).collect())
     }
 
     /// Holds the keel to one reading on its line and as a spline: the edges
@@ -6243,7 +6189,7 @@ mod spline_rider {
         let edges: BTreeSet<EdgeKey> = body.edges().map(|(e, _)| e).collect();
         let faces: BTreeSet<FaceKey> = body.faces().map(|(f, _)| f).collect();
         let mut read_back = ReadBack::new(|c| Ok((crate::boolean::Operand::A, c)));
-        let super::Riders { parted, .. } = part_riders(
+        let (parted, _) = part_riders(
             &mut body,
             &contacts,
             (&mut Vec::new(), &mut read_back),
