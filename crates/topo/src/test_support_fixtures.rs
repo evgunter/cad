@@ -1160,42 +1160,51 @@ pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPoli
     body: &mut Body<T>,
     tol: Tol,
 ) {
-    let band = Band::linear(tol).unwrap();
     let edges: Vec<EdgeKey> = body.edges().map(|(k, _)| k).collect();
     for edge_key in edges {
-        let (s1, s2) = crate::readback::edge_sides(body, edge_key)
-            .unwrap()
-            .surfaces();
-        let (start, end) = crate::query::edge_ends(body, edge_key);
-        let p0 = *body
-            .get_point(body.get_vertex(start).unwrap().point)
-            .unwrap();
-        let p1 = *body.get_point(body.get_vertex(end).unwrap().point).unwrap();
-        let witness = p0.lerp(p1, T::from_f64(0.5));
-        let (surf1, surf2) = (
-            body.get_surface(s1).unwrap().clone(),
-            body.get_surface(s2).unwrap().clone(),
-        );
-        let chord = geom_brep::ExtentBall::point(p0).lever_from(p1);
-        match geom_brep::classify_dihedral(
-            &surf1,
-            &surf2,
-            witness,
-            geom_brep::ReachBounds::exact(chord),
-            band,
-        )
-        .unwrap()
-        {
-            geom_brep::Dihedral::Tangent(_) => continue,
-            geom_brep::Dihedral::Corner(_) => {}
-        }
-        let mut spec = EdgeCurveSpec::line_between(p0, p1);
-        spec.description = EdgeDescriptionSpec::Intersection {
-            pair: SurfacePair::new(s1, s2),
-            selector: geom_brep::CurveSelector::Witness(witness),
-        };
-        body.set_edge_curve(edge_key, spec, tol).unwrap();
+        describe_as_intersection(body, edge_key, tol);
     }
+}
+
+/// [`describe_as_intersections`] on one straight edge.
+fn describe_as_intersection<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    edge_key: EdgeKey,
+    tol: Tol,
+) {
+    let band = Band::linear(tol).unwrap();
+    let (s1, s2) = crate::readback::edge_sides(body, edge_key)
+        .unwrap()
+        .surfaces();
+    let (start, end) = crate::query::edge_ends(body, edge_key);
+    let p0 = *body
+        .get_point(body.get_vertex(start).unwrap().point)
+        .unwrap();
+    let p1 = *body.get_point(body.get_vertex(end).unwrap().point).unwrap();
+    let witness = p0.lerp(p1, T::from_f64(0.5));
+    let (surf1, surf2) = (
+        body.get_surface(s1).unwrap().clone(),
+        body.get_surface(s2).unwrap().clone(),
+    );
+    let chord = geom_brep::ExtentBall::point(p0).lever_from(p1);
+    match geom_brep::classify_dihedral(
+        &surf1,
+        &surf2,
+        witness,
+        geom_brep::ReachBounds::exact(chord),
+        band,
+    )
+    .unwrap()
+    {
+        geom_brep::Dihedral::Tangent(_) => return,
+        geom_brep::Dihedral::Corner(_) => {}
+    }
+    let mut spec = EdgeCurveSpec::line_between(p0, p1);
+    spec.description = EdgeDescriptionSpec::Intersection {
+        pair: SurfacePair::new(s1, s2),
+        selector: geom_brep::CurveSelector::Witness(witness),
+    };
+    body.set_edge_curve(edge_key, spec, tol).unwrap();
 }
 
 /// **Every chord stated as its pair.** A copy of `body` with each edge
@@ -2302,6 +2311,107 @@ pub(crate) fn seamed_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
         tol,
     )
     .unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    body
+}
+
+/// **Half of a solid cylinder, cut through its axis**: the unit cylinder
+/// about `+z` between `z = 0` and `z = 1`, over the azimuths from `to − π`
+/// up to `to`. Its wall's boundary has a straight rim at each of those two,
+/// and the flat between them is one plane face through the axis.
+///
+/// The wall and its twin are [`cyl_wall_sheet_keyed`]'s. The twin is the
+/// flat, once a chord across each arc has cut a cap off it.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+#[cfg(test)]
+pub(crate) fn half_drum(to: f64, tol: Tol) -> Body<f64> {
+    use geom_brep::FaceSense;
+    let from = to - core::f64::consts::PI;
+    let frame = CylFrame::canonical(1.0);
+    let mut body = Body::<f64>::new();
+    let (wall, _) = cyl_wall_sheet_keyed(
+        &mut body,
+        frame,
+        CylKey::OnSeed,
+        (from, to),
+        (0.0, 1.0),
+        tol,
+    );
+    set_sheet_sense(&mut body, wall, FaceSense::ALONG, tol);
+    let twin = body
+        .faces()
+        .map(|(f, _)| f)
+        .find(|&f| f != wall)
+        .expect("the sheet's other face");
+    let corner = |body: &Body<f64>, u: f64, v: f64| {
+        let at = frame.at(u, v);
+        body.vertex_points()
+            .find(|(_, p)| p.equals_exactly(at))
+            .map(|(k, _)| k)
+            .expect("the sheet's corner")
+    };
+    let rim_plane = |body: &Body<f64>, v: f64| {
+        body.described_surfaces()
+            .find(|(_, s)| {
+                matches!(s, Surface::Plane { frame }
+                    if frame.origin().equals_exactly(Point3::new(0.0, 0.0, v)))
+            })
+            .map(|(k, _)| k)
+            .expect("the rim's plane")
+    };
+    let caps = [
+        (0.0, [to, from], rim_plane(&body, 0.0), FaceSense::AGAINST),
+        (1.0, [from, to], rim_plane(&body, 1.0), FaceSense::ALONG),
+    ];
+    for (v, ends, key, sense) in caps {
+        let [a, b] = ends.map(|u| corner(&body, u, v));
+        let up = corner(&body, ends[1], 1.0 - v);
+        let arc = body.find_half_edge(twin, a, b).expect("the rim's arc");
+        let ruling = body
+            .find_half_edge(twin, b, up)
+            .expect("the ruling past it");
+        let chord = EdgeCurveSpec::line_between(frame.at(ends[0], v), frame.at(ends[1], v));
+        body.mef(
+            MefSite::Chords {
+                he1: arc,
+                he2: ruling,
+            },
+            chord,
+            FaceSurface::Shared { key, sense },
+            tol,
+        )
+        .unwrap();
+    }
+    // Past its arcs the twin is the flat: its edges are lines.
+    body.set_face_surface(
+        twin,
+        FaceSurface::New {
+            surface: Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::origin(),
+                    -frame.radial(to - core::f64::consts::FRAC_PI_2),
+                    Vec3::unit_z(),
+                ),
+            },
+            sense: FaceSense::ALONG,
+        },
+    )
+    .unwrap();
+    // The arcs are described as their pairs already.
+    let straight: Vec<EdgeKey> = body
+        .edges()
+        .filter(|(_, e)| {
+            let curve = body.get_curve_geom(e.curve).unwrap().certified();
+            matches!(curve.map(|c| c.carrier()), Some(geom::Curve3::Line(_)))
+        })
+        .map(|(k, _)| k)
+        .collect();
+    for edge in straight {
+        describe_as_intersection(&mut body, edge, tol);
+    }
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     body
 }
