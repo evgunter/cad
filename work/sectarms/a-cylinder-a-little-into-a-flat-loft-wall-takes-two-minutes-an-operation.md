@@ -1,0 +1,61 @@
+---
+id: a-cylinder-a-little-into-a-flat-loft-wall-takes-two-minutes-an-operation
+kind: issue
+title: A cylinder a little into a loft's flat wall, or 13 ε clear of it, takes two minutes an operation at 1e-9
+status: open
+opened: 2026-12-29
+priority: P1
+cost: M
+---
+
+## What
+
+Two plain convex solids: the middle of a square loft with flat walls (half
+width 1, cut to 0.7 < z < 1.3), and an upright cylinder of radius 0.3, 0.9 < z <
+1.2, beside its wall at x = 1. The wall is a spline face that lies in a plane.
+Where the cylinder reaches a little into the wall, or stands 13 ε clear of it,
+one operation of the two takes two minutes. The answer is right, or a refusal
+by name.
+
+Release build at `d4fb4b1cb9`, which is on main, one operation at a time, with a
+build beside it for part of the run. ε 1e-9; the common part takes as long as the
+union to within a fifth:
+
+| the cylinder | union, 1e-9 | | union, 1e-6 | |
+|---|---|---|---|---|
+| 100,000 ε in | 4.7 s | builds | 0.8 s | builds |
+| 10,000 ε in | 26 s | builds | 1.0 s | builds |
+| 1000 ε in | 104 s | builds | 1.7 s | builds |
+| 300 ε in | 118 s | builds | 2.4 s | builds |
+| 100 ε in | 138 s | builds | 5.8 s | builds |
+| 50 ε in | 130 s | builds | 10 s | builds |
+| 20 ε in | 144 s | `EdgeInFace` | 0.02 s | `SplineCrossingUnsettled` |
+| 11, 5 and 1.5 ε in, and a touch | under 0.1 s | `SplineCrossingUnsettled` | the same | the same |
+| 13 ε clear | 130 s | two solids | 134 s | two solids |
+| 100 ε clear | 0.3 s | two solids | 0.2 s | two solids |
+
+**An operation on more bodies pays it several times.** A block less the loft's
+low end and the cylinder, less the middle with a bar through it, taken as one
+n-ary subtraction with the cylinder 20 ε in, took 12 minutes to refuse. So did
+the same with the cylinder lying on its side. Both ran side by side on a 4-core
+box with builds beside them, so that is good to about a factor of two.
+
+## Where the time goes
+
+24 stack samples of two such operations at 20 ε in, over two minutes: every one
+is in the regularity sweep of the wall against the cylinder
+(`crates/geom-brep/src/pair_section/spline_implicit/sweep.rs`, `sweep_for`). None
+is in `ssi::refine`. The sweep ends: at the floor of its cells, or at
+`REGULARITY_CELLS`, 200,000 of a piece (`crates/geom-brep/src/ssi/exhaust.rs`).
+Which of the two ends it here was not read.
+
+By reading, the wall and the cylinder run near a tangency along the cylinder's
+whole height, and the sweep cuts square cells along all of it.
+
+## Done when
+
+No operation of these two solids takes more than 20 s in release at any depth.
+Two things to try: at 13 ε clear, to ask first whether the two faces stand apart,
+the wall read by the part of it that its face covers
+(`census::spline_faces_apart`); and in contact, to cut the cells long along the
+tangency.
