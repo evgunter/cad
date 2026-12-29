@@ -8,6 +8,7 @@ priority: P1
 cost: M
 closed: 2026-12-29
 branch: atrest/two-holders-named-again
+pr: 12240
 ---
 
 **Found** (BOXFINISH) comparing two heads over the frames and plugs of the
