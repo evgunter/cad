@@ -100,7 +100,7 @@ impl Poly3 {
         6.0 * self.c[3]
     }
 
-    fn add(self, o: Self) -> Self {
+    pub(super) fn add(self, o: Self) -> Self {
         Self {
             c: [
                 self.c[0] + o.c[0],
@@ -111,7 +111,7 @@ impl Poly3 {
         }
     }
 
-    fn sub(self, o: Self) -> Self {
+    pub(super) fn sub(self, o: Self) -> Self {
         Self {
             c: [
                 self.c[0] - o.c[0],
@@ -123,7 +123,7 @@ impl Poly3 {
     }
 
     /// Truncated product (ascending convolution, D9).
-    fn mul(self, o: Self) -> Self {
+    pub(super) fn mul(self, o: Self) -> Self {
         let a = self.c;
         let b = o.c;
         Self {
@@ -136,7 +136,7 @@ impl Poly3 {
         }
     }
 
-    fn scale(self, k: f64) -> Self {
+    pub(super) fn scale(self, k: f64) -> Self {
         Self {
             c: [self.c[0] * k, self.c[1] * k, self.c[2] * k, self.c[3] * k],
         }
@@ -150,7 +150,7 @@ impl Poly3 {
     /// `[∞, 0, 0, 0]`, a flat-looking series — while a marcher step
     /// that silently substituted something there would be exactly the
     /// kind of lie the untrusted-stepper discipline exists to prevent.
-    fn sqrt(self) -> Self {
+    pub(super) fn sqrt(self) -> Self {
         let c = self.c;
         if !c[0].is_finite() || c[0] <= 0.0 {
             return Self { c: [f64::NAN; 4] };

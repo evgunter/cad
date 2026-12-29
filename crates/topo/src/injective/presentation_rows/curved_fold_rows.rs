@@ -183,20 +183,32 @@ fn height(u: f64, lift: f64) -> f64 {
 /// the next edge leaves the vertex onto the face's side but down past the
 /// vertex's column, by about two thousandths at its deepest, and comes back
 /// up to `(0, 0)`, so the face reaches below the column by that much; nor
-/// is it one run with the curve, its advance changing sign. The cell is not
-/// presented.
+/// is it one run with the curve, its advance changing sign. The corner is
+/// read in columns along the next edge instead ([`along_the_next_edge`]), and
+/// that region reaches down to the next edge.
 ///
 /// Red if the fold-back drops its "within the band of the column" test: it
 /// would present `R` past the curve's end, over columns the curve has no
 /// point in.
 #[test]
 fn a_next_edge_bowed_past_the_column_beyond_the_band_is_not_folded_back() {
-    let b = spline_corner(&SQUARE, next_edge(0.0, -0.004), Vec::new());
-    assert_eq!(
-        read(&b).map(|(v, ..)| v),
-        Err(Unpresented::Local(None)),
-        "the corner is not presented"
-    );
+    let lift = -0.004;
+    let b = spline_corner(&SQUARE, next_edge(0.0, lift), Vec::new());
+    at_spline_corner(&b, CELL.0, CELL.1, |p| {
+        let Ok(Presentation::Of(q)) = &p else {
+            panic!("the corner is presented: {:?}", p.err());
+        };
+        assert!(
+            matches!(q.map, Map::Affine { .. }),
+            "in the next edge's columns, not the chart's: {:?}",
+            q.zero
+        );
+        // The face just above the next edge, below the vertex's column.
+        for u in [0.981, 0.99, 0.999] {
+            let at = in_frame(q, [u, 0.99 * height(u, lift)]);
+            assert!(holds_point(q, (at[0], at[1])), "{u}: {at:?} in R");
+        }
+    });
 }
 
 /// **A reflex square corner of two splines is not folded back.** The next

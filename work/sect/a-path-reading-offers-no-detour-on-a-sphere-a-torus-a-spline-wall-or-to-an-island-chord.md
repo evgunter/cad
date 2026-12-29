@@ -120,3 +120,20 @@ island's boundary in the zero band)" }))`
 A ball revolved about y refuses the same with the bar along z, square to its own poles, and
 builds in the other seven poses. Every body that builds has the volume of the ball less the bore. So one lone
 revolve's seam decides, and the size of the turn that cures it was read at 0.05 alone. Not traced.
+
+## A blind hole square to the poles (SECTARMS, 2026-12-29)
+
+The unit ball about the origin, less a peg along `x` from 0.5 to 1.5 at `y` = 0.2, with the ball poled on `z` and
+its seam at `x > 0`. On main at 0a429e6f53a, and at 5873a9d0559 with PR 11525 merged, alike:
+
+| peg radius | ε 1e-6 | ε 1e-9 | ε 1.37e-12 |
+|---|---|---|---|
+| 0.05 or 0.19 | `SectionInvariant` | `SectionInvariant` | `RingWinding`, in band |
+
+With the peg turned 5 degrees about `y` it builds at all three (read at radius 0.19). So the two refusals are one
+shape, and which of them comes turns on ε.
+
+The same two come from a flat 0.95 from the middle on a ball poled on `x` with a hole of radius 0.05 through its
+centre line, at 1e-6 alone: `SectionInvariant` with the flat at 0, 5, 15 or 180 degrees from the pole and the hole
+100 degrees further, `RingWinding` at 40 and 300 (read with PR 11525 merged). That the missing detour is the cause is read off the
+message, not traced.

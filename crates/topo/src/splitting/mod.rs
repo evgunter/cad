@@ -69,14 +69,14 @@
 //! scratch clone.
 
 mod classify;
-pub(crate) mod finish;
+pub(in crate::splitting) mod finish;
 mod insert;
-pub(crate) mod join;
+pub(in crate::splitting) mod join;
 #[cfg(test)]
 mod lens_rest_rows;
 #[cfg(any(test, feature = "test-support"))]
 pub mod levers;
-pub(crate) mod neighborhood;
+pub(in crate::splitting) mod neighborhood;
 pub use classify::SplitClassifyRead;
 pub use join::SplitJoinRead;
 #[cfg(any(test, feature = "test-support"))]
@@ -92,13 +92,17 @@ pub mod parallel_face;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod parallel_face_rows;
 #[cfg(test)]
-pub(crate) mod reassembly;
+mod reassembly;
 pub mod rules;
 mod section;
 mod section_cones;
 mod section_loops;
 #[cfg(test)]
+mod section_restatement_rows;
+#[cfg(test)]
 mod still_edge_rows;
+#[cfg(test)]
+mod walk_order_rows;
 mod wall_runs;
 pub use section_loops::UnplacedHole;
 pub use wall_runs::WallSectionFault;
@@ -351,7 +355,7 @@ pub struct SplitReduction<T: Real> {
     /// spline wall, with the unit direction the section leaves the site in
     /// beside it: the germ its cut was read at (`insert`), which the join
     /// puts the half on its arc of the section by.
-    pub(crate) section_germs: SecondaryMap<HalfEdgeKey, Vec3<T>>,
+    pub(in crate::splitting) section_germs: SecondaryMap<HalfEdgeKey, Vec3<T>>,
     /// The arc of the section each null-edge half on a spline wall leaves
     /// along, and the half that ends it ([`wall_runs`]).
     pub(in crate::splitting) wall_runs: wall_runs::WallRuns<T>,
@@ -901,7 +905,7 @@ impl From<EulerOpError> for SplitReduceError {
 
 /// The recourse a split's escalations carry: a split takes no
 /// declarations, so its plane is the first lever.
-pub(crate) use geom_core::SPLIT_PLANE_RECOURSE as SPLIT_COINCIDENCE_RECOURSE;
+pub(in crate::splitting) use geom_core::SPLIT_PLANE_RECOURSE as SPLIT_COINCIDENCE_RECOURSE;
 
 /// What a vertex read in band of the split plane leaves undecided.
 const VERTEX_ON_PLANE: &str = "whether a vertex lies on the split plane";
@@ -1179,7 +1183,7 @@ where
 }
 
 /// [`vertex_sides`] behind the finished-body gate.
-pub(crate) fn carrier_gate_and_sides<T: geom_brep::ScalarLanes>(
+pub(in crate::splitting) fn carrier_gate_and_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     tol: Tol,
@@ -1214,7 +1218,7 @@ where
 }
 
 /// [`split_reduce`]'s pipeline over a body.
-pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
+pub(in crate::splitting) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
     operand: &Body<T>,
     plane: &SplitPlane<T>,
     tol: Tol,
@@ -1420,7 +1424,7 @@ pub(in crate::splitting) fn split_scratch<T: geom_core::Decide + crate::props::A
 ///
 /// The reduction's or the join's refusal.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn through_the_join<T: geom_core::Decide + crate::props::AtRestPolicy>(
+pub(in crate::splitting) fn through_the_join<T: geom_core::Decide + crate::props::AtRestPolicy>(
     operand: &T::Finished,
     plane: &SplitPlane<T>,
     tol: Tol,

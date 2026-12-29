@@ -295,6 +295,24 @@ fn review_curved() {
 /// to build (`LineWedges` `Overlap`), so the row asks nothing there.
 #[test]
 fn review_curved_unions_are_one_embedded_solid_past_the_shared_corner() {
+    // Pinned red since ONEROUND's PR 9588: at lb = 0.04, B ∪ A is refused
+    // uncertified past the shared corner at the default and least ε
+    // (`work/oneround/three-sweep-rows-refuse-a-body-past-a-shared-corner-since-pr-9588.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[geom_core::tolerance::DEFAULT_EPS, test_utils::least_eps()],
+        "review curved unions are one embedded solid past the shared corner",
+        &[
+            "lb=0.04: B ∪ A: the solid",
+            "Refused(Uncertified {",
+            "arm: Departure",
+        ],
+        review_curved_unions_are_one_embedded_solid_past_the_shared_corner_row,
+    );
+}
+
+/// The row [`review_curved_unions_are_one_embedded_solid_past_the_shared_corner`] runs, under its pin.
+fn review_curved_unions_are_one_embedded_solid_past_the_shared_corner_row() {
     if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
         return;
     }

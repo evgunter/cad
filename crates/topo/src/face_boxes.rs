@@ -16,8 +16,8 @@
 //! a region can reach are not confined to the shell its own faces lie in.
 //!
 //! **A finished body carries its own** (DESIGN `[operations.local]`):
-//! [`HeldBoxes`] holds the one reading, made by the finish where its check
-//! 7 asks ([`Finishing`]) or when a search first does, and an operation
+//! [`HeldBoxes`] holds the one reading, made by the finish where a check of
+//! its asks ([`Finishing`]) or when a search first does, and an operation
 //! takes a body and its boxes as one value
 //! ([`Indexed`]), so no search reads one body's boxes against another.
 
@@ -25,6 +25,8 @@ use std::sync::{Arc, OnceLock};
 
 use bvh::{Aabb, Beam, Bvh};
 use geom::cover::{BoxAxes, Cover, Extent, padded_box};
+use geom_brep::ExtentBall;
+use geom_core::k_stats::{Got, Replayable, replay_or_derive};
 use geom_core::{Band, Bounds, Point3, Real};
 
 use crate::body::Body;
@@ -36,6 +38,19 @@ use crate::solid_contain::{BodyMaterial, PointInSolidError};
 /// A face's certified box as two corners, `lo ≤ hi` per axis — NaN at
 /// every coordinate for a poison box.
 pub type FaceBox = ([f64; 3], [f64; 3]);
+
+/// `derive`'s value, kept nowhere yet, and what it decided
+/// ([`replay_or_derive`]).
+fn derived<V: core::fmt::Debug>(derive: impl Fn() -> V) -> (V, Replayable) {
+    match replay_or_derive(None::<((), _)>, derive) {
+        Got::Derived(value, record) => (value, record),
+        // unreachable-ok: nothing was handed in.
+        Got::Held(()) => unreachable!("nothing is held yet"),
+    }
+}
+
+/// The low and high corners of a box along the world's axes.
+type WorldBox<T> = (Point3<T>, Point3<T>);
 
 /// Every face of one body with its certified box, and the tree over
 /// them (module docs).
@@ -108,26 +123,28 @@ impl FaceBoxes {
         Self::reading(body, band, |_, _, _| ())
     }
 
-    /// [`Self::of`], each face's cover and its world box, neither bracketed
-    /// nor padded, handed to `each` as it is boxed.
+    /// [`Self::of`], each face's cover with what reading it decided, and its
+    /// world box, neither bracketed nor padded, handed to `each` as it is
+    /// boxed.
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment
     fn reading<T: geom_brep::ScalarLanes + Bounds>(
         body: &Body<T>,
         band: Band,
-        mut each: impl FnMut(FaceKey, FaceCovered<T>, Option<(Point3<T>, Point3<T>)>),
+        mut each: impl FnMut(FaceKey, (FaceCovered<T>, Replayable), Option<WorldBox<T>>),
     ) -> Self {
         let pad = sweep_pad(band);
         let mut faces = Vec::new();
         let mut boxes = Vec::new();
         for (face, _) in body.faces() {
             faces.push(face);
-            // cover-reader: prunes — every face's box in one tree, for the blend's reach meter, the boolean's sweep and the point-in-solid door: loose only adds candidates, and cells until the blend's per-face cell budget refuses as uncertified
-            let cover =
-                crate::cover::off_the_cover_count(|| crate::cover::face_cover(body, face, band));
+            let (cover, record) = derived(|| {
+                // cover-reader: prunes — every face's box in one tree, for the blend's reach meter, the boolean's sweep and the point-in-solid door: loose only adds candidates, and cells until the blend's per-face cell budget refuses as uncertified
+                crate::cover::off_the_cover_count(|| crate::cover::face_cover(body, face, band))
+            });
             // As `cover_box` reads it: a face with no cover has the poison box.
             let world = cover.as_ref().ok().map(|c| c.box_in(&BoxAxes::World));
             boxes.push(world.map_or_else(Aabb::poison, |world| padded_box(world, pad)));
-            each(face, cover, world);
+            each(face, (cover, record), world);
         }
         let tree = Bvh::build(&boxes);
         Self {
@@ -266,15 +283,31 @@ pub(crate) struct BodyBoxes<T: Real> {
     reach: Result<Cover<T>, FaceKey>,
 }
 
+/// **What a body's finish alone reads of its covers** ([`Finishing`]),
+/// beside the boxes that the finished body holds.
+#[derive(Debug)]
+struct FinishReads<T: Real> {
+    /// `faces.faces()[i]`'s cover's extent, of the [`BodyBoxes`] made with
+    /// these.
+    extents: Vec<Option<Extent<T>>>,
+    /// What reading that cover decided.
+    records: Vec<Replayable>,
+    /// The world box holding every face's cover, `None` where a face has
+    /// none, or the body no face.
+    world: Option<WorldBox<T>>,
+}
+
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the box builder over a
 // body's faces, and the hull of their covers beside it
 impl<T: geom_brep::ScalarLanes + Bounds> BodyBoxes<T> {
-    fn of(body: &Body<T>, band: Band) -> Self {
+    fn of(body: &Body<T>, band: Band) -> (Self, FinishReads<T>) {
         let mut coverless = None;
-        let mut hull: Option<(Point3<T>, Point3<T>)> = None;
-        let mut covers = Vec::new();
-        let faces = FaceBoxes::reading(body, band, |face, covered, world| {
+        let mut hull: Option<WorldBox<T>> = None;
+        let (mut covers, mut extents, mut records) = (Vec::new(), Vec::new(), Vec::new());
+        let faces = FaceBoxes::reading(body, band, |face, (covered, record), world| {
+            extents.push(covered.as_ref().ok().map(Cover::extent));
             covers.push(covered);
+            records.push(record);
             let Some((lo, hi)) = world else {
                 coverless = coverless.or(Some(face));
                 return;
@@ -286,7 +319,7 @@ impl<T: geom_brep::ScalarLanes + Bounds> BodyBoxes<T> {
                 )
             }));
         });
-        let corners = |(lo, hi): (Point3<T>, Point3<T>)| {
+        let corners = |(lo, hi): WorldBox<T>| {
             let at = |x| [lo.y, hi.y].map(|y| [lo.z, hi.z].map(|z| Point3::new(x, y, z)));
             Cover::points([lo.x, hi.x].map(at).concat().concat())
         };
@@ -298,13 +331,19 @@ impl<T: geom_brep::ScalarLanes + Bounds> BodyBoxes<T> {
                 .and_then(corners)
                 .ok_or_else(|| faces.faces.first().copied().unwrap_or_default()),
         };
-        Self {
+        let boxes = Self {
             // cover-reader: two-sided — the hull of a body's covers is an operand's half of the operation's region (`BodyBoxes::region`, which states what the region levers): a longer one decides sooner, a shorter one misses section points
-            extent: crate::cover::hull_extent(&covers),
+            extent: crate::cover::hull_extent(&extents),
             faces,
             covers,
             reach,
-        }
+        };
+        let reads = FinishReads {
+            extents,
+            records,
+            world: hull.filter(|_| coverless.is_none()),
+        };
+        (boxes, reads)
     }
 }
 
@@ -432,6 +471,9 @@ const FACES_ON_A_RAY: geom_core::k_stats::QuerySite = geom_core::k_stats::QueryS
     "the faces whose boxes a ray cast at a solid meets",
 );
 
+/// The reading of a body's faces' boxes at a band ([`BodyBoxes::of`]).
+type ReadFaces<T> = fn(&Body<T>, Band) -> (BodyBoxes<T>, FinishReads<T>);
+
 /// **How a scalar's values enter a box query**: the brackets of a body's
 /// faces, of a point and of a ray, each read into `f64` boxes that prune
 /// and stop there.
@@ -445,7 +487,7 @@ const FACES_ON_A_RAY: geom_core::k_stats::QuerySite = geom_core::k_stats::QueryS
 /// those callers, none of which reads a bracket.
 #[derive(Debug)]
 pub(crate) struct BoxReads<T: Real> {
-    faces: fn(&Body<T>, Band) -> BodyBoxes<T>,
+    faces: ReadFaces<T>,
     rings: fn(&Body<T>, FaceKey, Band) -> RingBoxes,
     point: fn(Point3<T>) -> Aabb,
     ray: fn(&geom::Ray<T>) -> Beam,
@@ -490,17 +532,48 @@ impl<T: Real> Default for HeldBoxes<T> {
     }
 }
 
-/// Boxes as [`HeldBoxes`] takes them, whose text leaves out the rings' boxes:
-/// those are made as they are asked for, so one reading may hold more of them.
-struct Read<T: Real>(Arc<BodyBoxes<T>>);
+/// One reading of a body's boxes, with what its finish alone reads beside
+/// them. **Its text is the boxes'**, which a kept reading is compared with a
+/// later one by: the finished body does not hold the rest. It leaves out the
+/// rings' boxes, which are made as they are asked for, so one reading may
+/// hold more of them.
+struct Read<T: Real>(Arc<BodyBoxes<T>>, FinishReads<T>);
+
+impl<T: Real> Read<T> {
+    fn of(faces: ReadFaces<T>, body: &Body<T>, band: Band) -> Self {
+        let (boxes, reads) = faces(body, band);
+        Self(Arc::new(boxes), reads)
+    }
+}
 
 impl<T: Real> core::fmt::Debug for Read<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let b = &self.0;
+        Held(&self.0).fmt(f)
+    }
+}
+
+/// The boxes of a [`Read`], kept, with its text.
+struct Held<'b, T: Real>(&'b Arc<BodyBoxes<T>>);
+
+impl<T: Real> core::fmt::Debug for Held<'_, T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let BodyBoxes {
+            faces:
+                FaceBoxes {
+                    faces,
+                    boxes,
+                    // Built of the boxes.
+                    tree: _,
+                    band,
+                    ringed: _,
+                },
+            covers,
+            extent,
+            reach,
+        } = &**self.0;
         write!(
             f,
-            "{:?} {:?} {:?} {:?} {:?}",
-            b.faces.faces, b.faces.boxes, b.covers, b.extent, b.reach
+            "{faces:?} {boxes:?} {band:?} {covers:?} {extent:?} {reach:?}"
         )
     }
 }
@@ -508,15 +581,14 @@ impl<T: Real> core::fmt::Debug for Read<T> {
 impl<T: Real> HeldBoxes<T> {
     /// `body`'s boxes at `band`. A reading at another band is not kept.
     fn get(&self, body: &Body<T>, band: Band, reads: BoxReads<T>) -> Arc<BodyBoxes<T>> {
-        use geom_core::k_stats::{Got, replay_or_derive};
         let held = self
             .0
             .get()
             .filter(|(boxes, _)| boxes.faces.band == band)
-            .map(|(boxes, record)| (Read(Arc::clone(boxes)), record));
-        match replay_or_derive(held, || Read(Arc::new((reads.faces)(body, band)))) {
-            Got::Held(Read(boxes)) => boxes,
-            Got::Derived(Read(boxes), record) => {
+            .map(|(boxes, record)| (Held(boxes), record));
+        match replay_or_derive(held, || Read::of(reads.faces, body, band)) {
+            Got::Held(Held(boxes)) => Arc::clone(boxes),
+            Got::Derived(Read(boxes, _), record) => {
                 let _ = self.0.set((Arc::clone(&boxes), record));
                 boxes
             }
@@ -525,47 +597,61 @@ impl<T: Real> HeldBoxes<T> {
 }
 
 /// **The boxes a finish makes of the body it is finishing**, for its own
-/// questions and for the finished body to hold: made when a check first
-/// asks, on a body whose structure has passed.
+/// questions and for the finished body to hold ([`Finishing::into_boxes`]):
+/// made when a check first asks, on a body whose structure has passed.
 ///
 /// A finish's checks run in a check scope, and a record taken there does
 /// not stand for a reading an operation takes as a choice
 /// ([`geom_core::k_stats::Replayable::here`]), so the boxes are read as
 /// the finish's caller reads. The verdicts and marks of that reading are off
-/// the finish's record (ledger row F94): the finish decides nothing by them,
-/// and the operation that asks the finished body for its boxes logs them
-/// there. What it left undecided stands on every reading of the boxes
-/// ([`Finishing::boxes`]), as it does where a query reads the covers itself.
+/// the finish's record (ledger row F94), and whoever decides by a cover logs
+/// them for itself, replayed: the session box ([`Finishing::world`]), check
+/// 12 ([`Finishing::ball`]), and the operation that asks the finished body
+/// for its boxes. Check 7 decides nothing by them, and what they left
+/// undecided stands where it reads them ([`Finishing::boxes`]), as it does
+/// where a query reads the covers itself.
 ///
 /// [`Indexed`] is the other holder of a body's boxes: an operand's, whose
 /// making is on the operation's record like any reading of it. A selection
 /// queries through one of the two (`SelectionBoxes`).
 pub(crate) struct Finishing<'f, T: Real> {
-    held: &'f HeldBoxes<T>,
+    body: &'f Body<T>,
     reads: BoxReads<T>,
     caller: geom_core::k_stats::Spawner,
-    made: OnceLock<(Arc<BodyBoxes<T>>, Option<geom_core::k_stats::Undecided>)>,
+    made: OnceLock<Made<T>>,
+}
+
+/// The boxes a finish made ([`Finishing`]).
+#[derive(Debug)]
+struct Made<T: Real> {
+    boxes: Arc<BodyBoxes<T>>,
+    /// What the finish reads beside them, which goes with it.
+    reads: FinishReads<T>,
+    /// What making them decided.
+    record: Replayable,
+    /// What of it was left undecided.
+    undecided: Option<geom_core::k_stats::Undecided>,
 }
 
 impl<T: Real> core::fmt::Debug for Finishing<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self {
-            held,
+            body: _,
             reads: _,
             caller: _,
-            made: _,
+            made,
         } = self;
-        f.debug_tuple("Finishing").field(held).finish()
+        f.debug_tuple("Finishing").field(made).finish()
     }
 }
 
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: takes the box reads and reads no
 // bracket of its own
 impl<'f, T: geom_brep::ScalarLanes + Bounds> Finishing<'f, T> {
-    /// The boxes `held` will hold, read in the scope this is made in.
-    pub(crate) fn into_held(held: &'f HeldBoxes<T>) -> Self {
+    /// `body`'s boxes, read in the scope this is made in.
+    pub(crate) fn of(body: &'f Body<T>) -> Self {
         Self {
-            held,
+            body,
             reads: BoxReads::held(),
             caller: geom_core::k_stats::Spawner::here(),
             made: OnceLock::new(),
@@ -574,23 +660,141 @@ impl<'f, T: geom_brep::ScalarLanes + Bounds> Finishing<'f, T> {
 }
 
 impl<T: Real> Finishing<'_, T> {
-    /// `body`'s boxes at `band`, the finish's own body and band.
+    /// The body being finished.
+    pub(crate) fn body(&self) -> &Body<T> {
+        self.body
+    }
+
+    /// **What the body holds once it is finished**: the boxes made of it,
+    /// or none where no check asked.
+    pub(crate) fn into_boxes(self) -> HeldBoxes<T> {
+        let held = self.made.into_inner().map(|made| (made.boxes, made.record));
+        HeldBoxes(Arc::new(held.map_or_else(OnceLock::new, OnceLock::from)))
+    }
+
+    /// The boxes, made where nothing has asked for them yet.
+    ///
+    /// # Panics
+    ///
+    /// Where asked at two bands: a finish reads its body at the run's one.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F94): the finish decides nothing by its boxes, whose verdicts and marks the operation that reads them off the finished body logs; what their making left undecided stands on each reading here"
+        reason = "reader door, dropped (ledger row F94): a check that decides by a cover logs what reading it decided, replayed (`world`, `ball`), and so does the operation that reads the boxes off the finished body; what their making left undecided stands where check 7 sizes a ray by them (`boxes`)"
     )]
-    pub(crate) fn boxes(&self, body: &Body<T>, band: Band) -> &BodyBoxes<T> {
+    fn made(&self, band: Band) -> &Made<T> {
         use geom_core::k_stats::{undecided_in, unlogged};
-        let (boxes, undecided) = self.made.get_or_init(|| {
-            let read = || undecided_in(|| self.held.get(body, band, self.reads));
-            self.caller.run(|| unlogged("F94", read))
+        let made = self.made.get_or_init(|| {
+            let read = || derived(|| Read::of(self.reads.faces, self.body, band));
+            let ((Read(boxes, reads), record), undecided) =
+                self.caller.run(|| unlogged("F94", || undecided_in(read)));
+            Made {
+                boxes,
+                reads,
+                record,
+                undecided,
+            }
         });
+        assert!(
+            made.boxes.faces.band == band,
+            "a finish asked for its boxes at two bands"
+        );
+        made
+    }
+
+    /// The body's boxes at `band`, for a reader that decides nothing by
+    /// them.
+    pub(crate) fn boxes(&self, band: Band) -> &BodyBoxes<T> {
+        let made = self.made(band);
         // The reading that made them may have been set aside, and its
         // escalations with it.
-        if let Some(undecided) = undecided {
+        if let Some(undecided) = &made.undecided {
             undecided.stand();
         }
-        boxes
+        &made.boxes
+    }
+
+    /// **The world box holding every face's cover**, for a reader that
+    /// decides by it: what reading the covers decided is left on its log.
+    /// `None` where a face has no cover.
+    pub(crate) fn world(&self, band: Band) -> Option<WorldBox<T>> {
+        let made = self.made(band);
+        let held = (Held(&made.boxes), &made.record);
+        match replay_or_derive(Some(held), || Read::of(self.reads.faces, self.body, band)) {
+            Got::Held(_) => made.reads.world,
+            Got::Derived(Read(_, reads), _) => reads.world,
+        }
+    }
+
+    /// **`face`'s ball** ([`crate::face_balls::face_ball`]), what reading its
+    /// cover decided left on the log of the reader, which decides by it.
+    ///
+    /// # Panics
+    ///
+    /// On a face the body does not hold.
+    pub(crate) fn ball(&self, face: FaceKey, band: Band) -> Option<ExtentBall<T>>
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        let Made { boxes, reads, .. } = self.made(band);
+        let at = boxes.faces.at(face);
+        let held = (&boxes.covers[at], &reads.records[at]);
+        // cover-reader: two-sided — the face's ball, which `face_balls::face_ball` states
+        let derive = || crate::cover::face_cover(self.body, face, band);
+        let extent = match replay_or_derive(Some(held), derive) {
+            Got::Held(_) => reads.extents[at],
+            Got::Derived(cover, _) => cover.ok().map(|cover| cover.extent()),
+        };
+        ExtentBall::of_extent(extent?).readable()
+    }
+}
+
+/// **A body as a check reads it**: with the boxes of the finish that is
+/// finishing it, where one is. The two are one value, so no check reads one
+/// body's faces by another's boxes; an edited copy of the body is another
+/// body, and has none.
+#[derive(Debug)]
+pub(crate) struct Subject<'b, T: Real> {
+    body: &'b Body<T>,
+    finishing: Option<&'b Finishing<'b, T>>,
+}
+
+impl<T: Real> Clone for Subject<'_, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: Real> Copy for Subject<'_, T> {}
+
+/// The body alone: each check reads the covers it asks.
+impl<'b, T: Real> From<&'b Body<T>> for Subject<'b, T> {
+    fn from(body: &'b Body<T>) -> Self {
+        Self {
+            body,
+            finishing: None,
+        }
+    }
+}
+
+/// The body being finished.
+impl<'b, T: Real> From<&'b Finishing<'b, T>> for Subject<'b, T> {
+    fn from(finishing: &'b Finishing<'b, T>) -> Self {
+        Self {
+            body: finishing.body,
+            finishing: Some(finishing),
+        }
+    }
+}
+
+impl<'b, T: Real> Subject<'b, T> {
+    /// The body.
+    pub(crate) fn body(self) -> &'b Body<T> {
+        self.body
+    }
+
+    /// Its finish's boxes, where it is being finished.
+    pub(crate) fn finishing(self) -> Option<&'b Finishing<'b, T>> {
+        self.finishing
     }
 }
 
@@ -766,7 +970,7 @@ mod tests {
     #[test]
     fn a_finishs_boxes_leave_their_escalations_and_no_verdict() {
         use geom_core::k_stats::Bracket;
-        fn undecided(body: &Body<f64>, band: Band) -> BodyBoxes<f64> {
+        fn undecided(body: &Body<f64>, band: Band) -> (BodyBoxes<f64>, FinishReads<f64>) {
             let read = |x: f64| {
                 let margin = geom_core::Margin::of(x);
                 geom_core::k_stats::decide(crate::census::CensusRead::EdgeFace, margin, band)
@@ -778,12 +982,11 @@ mod tests {
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the witness band");
         let body: Body<f64> = crate::test_support::brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-        let held = HeldBoxes::default();
-        let mut finishing = Finishing::into_held(&held);
+        let mut finishing = Finishing::of(&body);
         finishing.reads.faces = undecided;
         for _ in 0..2 {
             let scope = Bracket::open();
-            let _ = finishing.boxes(&body, band);
+            let _ = finishing.boxes(band);
             let left = scope.finish();
             assert_eq!((left.verdicts.len(), left.escalations.len()), (0, 1));
             assert_eq!(left.marks.len(), 0);
@@ -809,7 +1012,7 @@ mod tests {
             let key = bad.proven_face(face).record().surface;
             *bad.surface_mut(key).expect("its surface") = crate::fixtures::poisoned_net(|_| true);
             assert!(crate::cover::face_cover(&bad, face, band).is_err());
-            let boxes = BodyBoxes::of(&bad, band);
+            let (boxes, _) = BodyBoxes::of(&bad, band);
             assert_eq!(boxes.reach().err(), Some(face));
             let others = [
                 brick(0.5),
@@ -852,9 +1055,37 @@ mod tests {
         assert_eq!(all.len(), 6, "a poison query prunes nothing");
     }
 
-    /// **A finish makes the boxes** its check 7 reads, a solid's or two
+    /// **The world box a finish holds is the least one about every face's**,
+    /// read here again of each, and none where a face has no cover. *Breaks
+    /// if* a face is left out of it.
+    #[test]
+    fn a_finishs_world_box_is_the_least_about_every_face() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness band");
+        let mut two: Body<f64> =
+            crate::test_support::brick((0.0, 1.0), (2.0, 3.0), (-1.0, 1.0), tol);
+        let far = crate::test_support::brick((3.0, 5.0), (0.0, 1.0), (0.0, 4.0), tol);
+        crate::graft_disjoint(&mut two, &far).expect("two bricks apart");
+        let ends: Vec<_> = (two.faces())
+            // cover-reader: examines — each face's box, for the test's own hull
+            .map(|(face, _)| crate::cover::face_cover(&two, face, band))
+            .map(|cover| cover.expect("a plane face's cover").box_in(&BoxAxes::World))
+            .collect();
+        let of = |at: fn(Point3<f64>) -> f64| {
+            let low = ends.iter().map(|b| at(b.0)).fold(f64::INFINITY, f64::min);
+            let high = ends.iter().map(|b| at(b.1));
+            (low, high.fold(f64::NEG_INFINITY, f64::max))
+        };
+        let (lo, hi) = Finishing::of(&two).world(band).expect("a world box");
+        assert_eq!(
+            [(lo.x, hi.x), (lo.y, hi.y), (lo.z, hi.z)],
+            [of(|p| p.x), of(|p| p.y), of(|p| p.z)]
+        );
+    }
+
+    /// **A finish makes the boxes** its checks read, a solid's or two
     /// solids' together, and the first operation on the body finds them
-    /// made. The finish's record says nothing of it.
+    /// made.
     #[test]
     fn a_finish_hands_its_boxes_to_the_next_operation() {
         let tol = Tol::witness();
@@ -875,7 +1106,7 @@ mod tests {
                     .all(|v| v.role == geom_core::k_stats::Role::Check)
             );
             let held = body.held_boxes();
-            let (made, _) = held.0.get().expect("check 7 asked for them");
+            let (made, _) = held.0.get().expect("the session box asked for them");
             assert!(Arc::ptr_eq(
                 made,
                 Indexed::<f64>::finished(&body, band).boxes()

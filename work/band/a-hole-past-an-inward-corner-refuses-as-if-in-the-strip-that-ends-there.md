@@ -51,3 +51,25 @@ it: `strip_clearance` (arm (d)) already reads outer edges and requested rings
 along the edge too, between the stations and feet of its `chord`. That one
 over-reads oblique edges
 (`a-concave-rim-round-a-skewed-boss-refuses-clearance-at-a-gap-below-minus-its-setback`).
+
+## It is ordinary round a boss or a pocket (2026-12-29)
+
+Round the foot of a boss, or the mouth of a pocket, every corner points into
+the face that is blended, so the face goes on past the end of every side. A
+bolt hole in line with a side of the boss refuses, however far off it is: a
+skewed post's foot, chamfered at 0.188, refuses for a hole 2.04 clear of it.
+
+A hole or a second boss, square or round and 0.02 to 0.4 across its half, was
+drawn at random beside the foot or the mouth of five outlines (a square with
+one clip and with four, a triangle, a skewed post, a slot), in place and
+turned, both verbs, at sizes 0.03 to 0.6. Of 6,082 that a reading of its own
+in the plane calls clear, 4,524 build, each of the right volume, and 1,545
+refuse `RingClearance`, which is one in four. (13 more refuse `FaceClearance`,
+in turned poses.) All 878 that do meet the blend refuse. None of the
+refusals is on the slot, whose rim is one closed chain and is read by another
+arm.
+
+So the read along the edge is owed for these first. `strip_clearance` has it
+for an outer cycle and for a ring with a requested edge, with the edge's own
+directions and an arc's; a ring with none needs the same reading, beside the
+one that finds a ring wholly inside a strip.

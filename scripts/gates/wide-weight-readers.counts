@@ -13,7 +13,7 @@ crates/geom-brep/src/offset_meters.rs 1 a memo key by both ends: no claim about 
 crates/geom-brep/src/one_net.rs 4 two nets' weights are one where their difference is decided zero, else not one basis; least and greatest are bounds; products and sums
 crates/geom-brep/src/patch_bound.rs 1 products and sums, over one power of two; refused where an end is outside the weight regime
 crates/geom-brep/src/pcurve_cache.rs 8 how far a seam's weights part its rows is a bound over every member, so one too wide to show the seam closed leaves it open; joint weights are one value where the difference is exactly zero, else the image states them, and what they may differ by is charged; a sub-arc's ratio is taken as it is held and decided by its margin; a seam carrier's are each positive for every member or refused, and what they may differ by from the row's is charged
-crates/geom-brep/src/pcurve_cache/projected.rs 4 products and sums; the least weight is a bound
+crates/geom-brep/src/pcurve_cache/projected.rs 3 products and sums
 crates/geom-brep/src/pcurve_cache/rate.rs 1 products and sums
 crates/geom-brep/src/pcurve_cache/spline_incidence.rs 2 products and sums
 crates/geom-brep/src/props/quad/cover.rs 3 its enclosure, copied; copied beside points widened by a moved knot's rounding; the two rows of a seam pass by equal ends, and the row kept encloses the weights of the lap on each side

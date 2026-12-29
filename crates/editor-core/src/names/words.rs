@@ -1395,10 +1395,12 @@ fn role<'n, 's>(
         ],
         RoleSeg::BandFoot(v) => vec![text("the blend band's foot at "), cites.one(v)],
         // A band's crossing and its slit each say their band: two
-        // bands can cross, or slit, one edge.
-        RoleSeg::BandCross { edge, band } => {
-            let mut items = vec![text("the crossing of "), cites.one(edge)];
-            items.push(text(" by the blend band over "));
+        // bands can cross, or slit, one edge. A crossing says its sense
+        // too: one band can cross one edge twice.
+        RoleSeg::BandCross { edge, band, sense } => {
+            let mut items = vec![text(meeting([sense])), cites.one(edge)];
+            items.extend(entering(sense, cites));
+            items.push(text(format!(" {} the blend band over ", sense_verb(sense))));
             items.extend(cites.list(band));
             items
         }
@@ -1413,6 +1415,30 @@ fn role<'n, 's>(
         RoleSeg::HoleRim { of, hole } => {
             vec![text(format!("the rim of hole {hole} in ")), cites.one(of)]
         }
+        RoleSeg::RimStrip(edges) => {
+            let mut items = vec![text("the part of the shell rim on ")];
+            items.extend(cites.list(edges));
+            items
+        }
+        RoleSeg::WallEnd(edges) => {
+            let mut items = vec![text("the end of the shell wall on ")];
+            items.extend(cites.list(edges));
+            items
+        }
+        RoleSeg::RimCrossing {
+            edge,
+            hollow,
+            enters,
+        } => vec![
+            text("the point where "),
+            cites.one(edge),
+            text(if *enters {
+                " runs over the cavity at the cavity twin of "
+            } else {
+                " leaves the cavity at the cavity twin of "
+            }),
+            cites.one(hollow),
+        ],
         // A carry or a qualifier is a role only inside a path no
         // operation mints: the walk looks through a lone carry, and a
         // qualifier never ends the head. Each still has words of its
@@ -1951,15 +1977,20 @@ mod tests {
     }
 
     /// Two bands crossing, or slitting, one edge differ only in their
-    /// band, and each says it.
+    /// band, and one band's two crossings of one edge only in their
+    /// sense: each says it.
     #[test]
-    fn a_band_crossing_and_slit_say_their_band() {
+    fn a_band_crossing_and_slit_say_what_tells_them_apart() {
         let edge = || NameRef::new(rim(1));
-        let crossing = |band: Vec<StableName>| {
+        let crossing = |band: Vec<StableName>, sense| {
             name(
                 EntityKind::Vertex,
                 OP,
-                vec![RoleSeg::BandCross { edge: edge(), band }],
+                vec![RoleSeg::BandCross {
+                    edge: edge(),
+                    band,
+                    sense,
+                }],
             )
         };
         let slit = |band: Vec<StableName>| {
@@ -1970,7 +2001,9 @@ mod tests {
             )
         };
         let (near, far) = (vec![rim(1), rim(2)], vec![rim(1), rim(3)]);
-        assert_ne!(said(&crossing(near.clone())), said(&crossing(far.clone())));
+        let into = said(&crossing(near.clone(), Sense::Enters));
+        assert_ne!(into, said(&crossing(far.clone(), Sense::Enters)));
+        assert_ne!(into, said(&crossing(near.clone(), Sense::Leaves)));
         assert_ne!(said(&slit(near)), said(&slit(far)));
     }
 

@@ -27,20 +27,21 @@ use crate::corpus::body_of;
 use editor_core::{DocEdit, FreeValue, FreeVar, Node, NodeErrorKind, RoleSeg};
 use geom_core::Tol;
 
-/// Each moved variable, as the document speaks it, with its nominal,
-/// and how far the moved pip's centre then stands from each neighbour
-/// whose ball its own meets: a 0.58 pip between two neighbours meets
-/// the one 0.08 off and the one 0.14 off, or at a face's end only the
-/// one 0.14 off.
+/// Each moved variable, by its mint ordinal (`#132` of `#132:…`, whose
+/// tail is the mint chain's digest and changes with what the chain
+/// digests), with its nominal, and how far the moved pip's centre then
+/// stands from each neighbour whose ball its own meets: a 0.58 pip
+/// between two neighbours meets the one 0.08 off and the one 0.14 off,
+/// or at a face's end only the one 0.14 off.
 const MOVED: [(&str, f64, &[f64]); 8] = [
-    ("#132:2444ffdc3dbd41c7", 0.28, &[0.08, 0.14]),
-    ("#360:ccf0bf70f4a548a1", 0.28, &[0.08, 0.14]),
-    ("#436:2e8e91740061d867", 0.5, &[0.08]),
-    ("#512:ec1552b143460284", 0.5, &[0.08]),
-    ("#747:ae9609ab3d5435b0", 0.28, &[0.14]),
-    ("#975:fb332fa487d95767", 0.28, &[0.14]),
-    ("#1355:8998922faac2bcd3", 0.28, &[0.14]),
-    ("#1507:97bbc7bf28f130f3", 0.28, &[0.14]),
+    ("#132", 0.28, &[0.08, 0.14]),
+    ("#360", 0.28, &[0.08, 0.14]),
+    ("#436", 0.5, &[0.08]),
+    ("#512", 0.5, &[0.08]),
+    ("#747", 0.28, &[0.14]),
+    ("#975", 0.28, &[0.14]),
+    ("#1355", 0.28, &[0.14]),
+    ("#1507", 0.28, &[0.14]),
 ];
 
 /// The pip ball's radius (`demos/tour/src/diefillet.rs`, `PIP_R`).
@@ -75,7 +76,10 @@ fn each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door()
         let (var, value) = d
             .doc
             .free_vars()
-            .find(|&(id, _)| editor_core::test_support::var_text(&d.doc.spoken_var(id)) == spoken)
+            .find(|&(id, _)| {
+                let text = editor_core::test_support::var_text(&d.doc.spoken_var(id));
+                text.split(':').next() == Some(spoken)
+            })
             .unwrap_or_else(|| panic!("{spoken}: a variable of the document"));
         let FreeVar::Continuous { value, .. } = value else {
             panic!("{spoken}: a continuous variable, not {value:?}");
