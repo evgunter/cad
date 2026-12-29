@@ -415,25 +415,27 @@ jobs:
       # The suite's build, first and capped (scripts/capped-build.sh says why).
       # Four crates compile at once at opt 3 and need 10 to 11 GB of swap at
       # their peak. Bare, it lost its runner on the night of 2026-12-29, and
-      # again in a trial that day. The suite step then builds nothing.
+      # again in a trial that day. The steps below build nothing after it, and
+      # wait on it: run without it, each would build bare.
       - name: demos tour build
+        id: tour-build
         if: matrix.row == 'release-default'
         run: scripts/capped-build.sh 20G 12G bash -c 'cd demos/tour && cargo nextest run --release --no-run'
       - name: demos tour suite (the #99 ε pin + the tour's own probes)
-        if: '!cancelled() && matrix.row == ''release-default'''
+        if: '!cancelled() && steps.tour-build.outcome == ''success'''
         run: cd demos/tour && cargo nextest run --release --no-fail-fast
       # The per-PR `eps_regression` runs `demo-tour certified` at the default
       # ε only (#3291: minutes per run, almost never red at one ε alone), so
       # the other two rows are re-taken here, once a day. The cells assert
       # their captions inside the narration, so exit 0 is the check.
       #
-      # The binary is the suite's own build, run by path: `cargo run` would
+      # The binary is the suite's own, from the build step, run by path: `cargo run` would
       # build the kernel a second time, without the `test-support` that the
-      # suite's dev-dependencies turn on. `--no-run` builds nothing after the
-      # suite step, whatever that step's tests said. The feature's code
+      # suite's dev-dependencies turn on. `--no-run` builds nothing here and
+      # puts that binary back at its path. The feature's code
       # records more and answers the same unless a test asks it otherwise.
       - name: the tour's certified cells at the other ε rows
-        if: '!cancelled() && matrix.row == ''release-default'''
+        if: '!cancelled() && steps.tour-build.outcome == ''success'''
         run: |
           set -uo pipefail
           cd demos/tour
@@ -451,7 +453,7 @@ jobs:
       # nextest rows, not certified cells, so the step above never reaches
       # them; the suite step runs them at the default ε only.
       - name: the teapot's and the Klein bottle's joins at the other ε rows
-        if: '!cancelled() && matrix.row == ''release-default'''
+        if: '!cancelled() && steps.tour-build.outcome == ''success'''
         run: |
           set -uo pipefail
           cd demos/tour
@@ -469,7 +471,7 @@ jobs:
       # The rim-tangent loft's joins with the Klein bulb rest on readings
       # near the band, which is ε's; the suite step runs these rows at the default ε only.
       - name: the rim-tangent loft at the other ε rows
-        if: '!cancelled() && matrix.row == ''release-default'''
+        if: '!cancelled() && steps.tour-build.outcome == ''success'''
         run: |
           set -uo pipefail
           cd demos/tour
@@ -486,7 +488,7 @@ jobs:
           fi
       # The suite's own build again, as for the certified cells.
       - name: the tour die corpus is regenerable byte-for-byte
-        if: '!cancelled() && matrix.row == ''release-default'''
+        if: '!cancelled() && steps.tour-build.outcome == ''success'''
         run: |
           cd demos/tour
           cargo nextest run --release --no-run
@@ -528,7 +530,8 @@ jobs:
           exit $rc
       - name: tessellation-budget sweep (every tour scene, per face)
         if: matrix.row == 'release-budget'
-        # Capped as the tour's build above is: the same crates at opt 3.
+        # Capped as the tour's build above is, for the same crates at opt 3,
+        # though this row has not lost a runner.
         run: scripts/capped-build.sh 20G 12G scripts/tess_budget_sweep.sh target/tess-budget-fresh.csv --sizing-only
       - name: tessellation-budget lint (gate — a grown budget fails this row)
         if: matrix.row == 'release-budget'
