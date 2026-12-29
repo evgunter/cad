@@ -26,6 +26,13 @@ One of each, at ε 1e-9, on a rod of radius 1 m, with main's reading and with th
 - **An ellipse.** The rod is cut by a plane 0.455 rad off square. A round groove of radius 0.535 m is cut 2.6e-5 m deep over a point of the
   ellipse, at 0.85 rad from its tangent, and every face moves out by 0.0369 m.
 
+**On a joint of two rods (2026-12-29,** in the review of PR 12060**).** Two rods are united, the joint is cut by one tilted flat, and the flat
+is moved out. The flat's edges are ellipses on the rods. Over 90 joints, of the moves whose direct cut keeps the same vertices, edges and
+faces, 60 are served and 47 refuse, each typed. Four of the 47 say that the crossing is found by a search, which is this row. The others are
+not traced, and are listed here because they come from the same ellipses and not from the joint's loops: `MovedEdgeOffRegion` 34,
+`MovedCornersPass` 5, `CornerSection` with `NoRoot` 3, `VertexDisagreement` 1. The family is `tilted 2` of
+`crates/step-import/examples/probe12060.rs` at 99bde7e2e2f3. Flats parallel to both rods, whose edges are lines, are all served.
+
 **What may cure it.** The table's searched place is a bracket that holds one crossing. The corner's Newton, started inside that bracket and
 ended inside it, is at that crossing: the bracket names which, and the Newton places it.
 

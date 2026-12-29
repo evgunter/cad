@@ -50,7 +50,7 @@
 //! read here reds that census and has to be said what it is for.
 
 use geom::surfaces::NurbsSurface;
-use geom_core::{Real, Tol, WorkAllowance, WorkNeed};
+use geom_core::{Point3, Real, Tol, Vec3, WorkAllowance, WorkNeed};
 
 use crate::OffsetFitError;
 use crate::blend_fit::{BlendFitError, SpineStretch};
@@ -80,6 +80,14 @@ pub struct OffsetFitLane<T: geom_core::Certifies> {
         SpineStretch<T>,
         Tol,
     ) -> Result<geom::SurfaceSpec<T>, BlendFitError>,
+    /// [`OffsetFitLane::blend_across`]'s body.
+    across: fn(
+        geom::BlendForm,
+        [geom::BlendSupport<T>; 2],
+        T,
+        Point3<f64>,
+        (Point3<T>, Vec3<T>),
+    ) -> Result<geom::BlendDescription<T>, BlendFitError>,
     /// [`OffsetFitLane::minted`]'s body: the certifier on a fresh fit.
     minted: fn(
         &geom::SurfaceDescription<T>,
@@ -135,6 +143,7 @@ impl OffsetFitLane<f64> {
         Self {
             fitting: crate::offset_fit::fit_offset_spec,
             fitting_blend: crate::blend_fit::fit_blend_spec,
+            across: crate::blend_fit::blend_across,
             minted: crate::offset_fit::certify_minted,
             certify: crate::offset_fit::certify_offset_over,
         }
@@ -209,6 +218,23 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
         tol: Tol,
     ) -> Result<geom::SurfaceSpec<T>, BlendFitError> {
         (self.fitting_blend)(description, stretch, tol)
+    }
+
+    /// Describes a blend by the point where its spine crosses a plane
+    /// ([`crate::blend_fit::blend_across`]).
+    ///
+    /// # Errors
+    ///
+    /// The fit's typed refusal.
+    pub fn blend_across(
+        self,
+        form: geom::BlendForm,
+        supports: [geom::BlendSupport<T>; 2],
+        length: T,
+        near: Point3<f64>,
+        plane: (Point3<T>, Vec3<T>),
+    ) -> Result<geom::BlendDescription<T>, BlendFitError> {
+        (self.across)(form, supports, length, near, plane)
     }
 }
 
@@ -328,6 +354,16 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
 ///     ) -> Result<SurfaceSpec<f64>, geom_brep::BlendFitError> {
 ///         unimplemented!()
 ///     }
+///     fn blend_across(
+///         self,
+///         _f: geom::BlendForm,
+///         _s: [geom::BlendSupport<f64>; 2],
+///         _l: f64,
+///         _n: geom_core::Point3<f64>,
+///         _p: (geom_core::Point3<f64>, geom_core::Vec3<f64>),
+///     ) -> Result<geom::BlendDescription<f64>, geom_brep::BlendFitError> {
+///         unimplemented!()
+///     }
 ///     fn minted(
 ///         self,
 ///         _d: &SurfaceDescription<f64>,
@@ -384,6 +420,19 @@ pub trait OffsetFitLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Syn
         stretch: SpineStretch<T>,
         tol: Tol,
     ) -> Result<geom::SurfaceSpec<T>, BlendFitError>;
+
+    /// [`OffsetFitLane::blend_across`].
+    ///
+    /// # Errors
+    /// The lane's own.
+    fn blend_across(
+        self,
+        form: geom::BlendForm,
+        supports: [geom::BlendSupport<T>; 2],
+        length: T,
+        near: Point3<f64>,
+        plane: (Point3<T>, Vec3<T>),
+    ) -> Result<geom::BlendDescription<T>, BlendFitError>;
 
     /// [`OffsetFitLane::minted`].
     ///
@@ -442,6 +491,17 @@ impl<T: geom_core::Certifies> OffsetFitLaneOf<T> for OffsetFitLane<T> {
         OffsetFitLane::fit_blend_spec(self, description, stretch, tol)
     }
 
+    fn blend_across(
+        self,
+        form: geom::BlendForm,
+        supports: [geom::BlendSupport<T>; 2],
+        length: T,
+        near: Point3<f64>,
+        plane: (Point3<T>, Vec3<T>),
+    ) -> Result<geom::BlendDescription<T>, BlendFitError> {
+        OffsetFitLane::blend_across(self, form, supports, length, near, plane)
+    }
+
     fn minted(
         self,
         description: &geom::SurfaceDescription<T>,
@@ -492,6 +552,17 @@ impl<T: Real> OffsetFitLaneOf<T> for geom_core::NoLane {
         _stretch: SpineStretch<T>,
         _tol: Tol,
     ) -> Result<geom::SurfaceSpec<T>, BlendFitError> {
+        match self {}
+    }
+
+    fn blend_across(
+        self,
+        _form: geom::BlendForm,
+        _supports: [geom::BlendSupport<T>; 2],
+        _length: T,
+        _near: Point3<f64>,
+        _plane: (Point3<T>, Vec3<T>),
+    ) -> Result<geom::BlendDescription<T>, BlendFitError> {
         match self {}
     }
 
@@ -548,6 +619,12 @@ mod wiring_rows {
             return Err("fitting_blend is not `blend_fit::fit_blend_spec`");
         }
         if !std::ptr::fn_addr_eq(
+            lane.across,
+            crate::blend_fit::blend_across as fn(_, _, _, _, _) -> _,
+        ) {
+            return Err("across is not `blend_fit::blend_across`");
+        }
+        if !std::ptr::fn_addr_eq(
             lane.minted,
             crate::offset_fit::certify_minted as fn(_, _, _, _) -> _,
         ) {
@@ -567,7 +644,7 @@ mod wiring_rows {
         assert_eq!(
             holds_the_offset_fit(),
             Ok(()),
-            "`OffsetFitLane::<f64>::fit()` holds something other than its four routines"
+            "`OffsetFitLane::<f64>::fit()` holds something other than its own routines"
         );
     }
 }
