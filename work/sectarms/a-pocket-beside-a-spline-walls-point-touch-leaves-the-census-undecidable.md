@@ -2,8 +2,10 @@
 id: a-pocket-beside-a-spline-walls-point-touch-leaves-the-census-undecidable
 kind: issue
 title: A slab with a pocket a few centimetres from a barrel's touch unions right, and the census of the result is undecidable
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
+pr: 12097
 priority: P1
 cost: M
 ---
@@ -35,3 +37,7 @@ caller, with the record in hand.
 
 It is older than that PR: with the pocket over the touch, so that there is
 none, main's census answers the same.
+
+Closed by PR 12097: the touch's certificate clears such a face
+(`point::clear_beside_touch`), and the pocket reads clear from 3 cm and
+nearer.

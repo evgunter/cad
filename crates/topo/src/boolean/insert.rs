@@ -2514,8 +2514,8 @@ enum StrutFacing {
 /// ([`StrutFacing::Unnamed`] when neither votes), and at a closed
 /// edge's lone vertex the edge key cannot say which end a germ along it
 /// runs from ([`StrutFacing::ClosedEdge`]): [`strut_faces_first`] answers
-/// `None` there and the vertex–vertex planner walks the germs, while the
-/// pierce asks [`strut_at_closed_edge`] and refuses.
+/// `None` there and the vertex–vertex planner walks the germs. The pierce
+/// asks none of this: it mints by the orbit ([`crate::star::Site::tip`]).
 ///
 /// At a wrap edge's tip (`tip`, [`strut_faces_first`] reads it) the
 /// corner's two edges are the one edge too, walked out and back, and the
@@ -2559,8 +2559,7 @@ fn strut_facing(
 
 /// **Whether a strut's `he_plus` faces its `first` germ**, the facing
 /// rule the vertex–vertex planner reads (the pierce takes the star's
-/// tip, [`crate::star::Site::tip`], and asks only
-/// [`strut_at_closed_edge`]). `he_plus` lies beside the
+/// tip, [`crate::star::Site::tip`]). `he_plus` lies beside the
 /// splice corner's `arrival` edge and `he_minus` beside its
 /// `departure` edge, so `he_plus` faces the germ the corner meets
 /// first walking from its arrival edge toward its departure. A germ
@@ -2596,33 +2595,6 @@ pub(super) fn strut_faces_first<T: Decide>(
         StrutFacing::ClosedEdge => Ok(None),
         StrutFacing::Unnamed => walk_faces_first(sectors, first.0, second.0, band).map(Some),
     }
-}
-
-/// **Whether a strut's corner is a closed edge's lone vertex with a
-/// germ along it** ([`StrutFacing::ClosedEdge`], read by
-/// [`strut_facing`]'s own rule): the corner's arrival and departure are
-/// one edge that is no wrap edge's tip, and a germ of `operand` runs
-/// along it, so the edge key names no half. The pierce asks this alone
-/// of the corner it mints a strut at, and refuses there.
-///
-/// # Errors
-///
-/// [`strut_facing`]'s: germs along the corner's two edges voting
-/// opposite facings, a strut the classification does not mint.
-pub(super) fn strut_at_closed_edge<T: Decide>(
-    (body, vertex): (&Body<T>, VertexKey),
-    operand: Operand,
-    (arrival, departure): (EdgeKey, EdgeKey),
-    first: Cells,
-    second: Cells,
-) -> Result<bool, BooleanError> {
-    let facing = strut_facing(
-        (arrival, departure),
-        arrival == departure && crate::validate::wrap_tip_at(body, vertex, arrival),
-        own_locus_edge(operand, first),
-        own_locus_edge(operand, second),
-    )?;
-    Ok(facing == StrutFacing::ClosedEdge)
 }
 
 /// Whether the corner meets germ `first` before `second`, walking its

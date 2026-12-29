@@ -169,8 +169,9 @@ pub enum BooleanDecision {
     WallRoots(WallRung),
     /// Whether the axes of a cylinder face of each solid are parallel,
     /// so the walls meet in rulings: the sine between the axes levered
-    /// across the operation's region (`geom_brep::CcDecision::Parallel`, the pair's
-    /// pose on its section value).
+    /// across the region the pair's own faces can share, read by its window
+    /// along each axis (`geom_brep::CcDecision::Parallel`, the pair's pose
+    /// on its section value).
     CylinderAxes,
     /// How a face stands to a screw's wall of the other solid: whether it
     /// keeps clear of it, whether it is a plane square to the axis, and
@@ -2339,6 +2340,16 @@ impl AskedReading {
         }
     }
 
+    /// A hole of a sphere face, its side of the cut read in band
+    /// ([`crate::chord_join::ChordJoiner::home_after_cut`]). `None` for every
+    /// refusal with no reading.
+    pub(super) const fn of_cut_in_hole(why: &crate::chord_join::JoinError) -> Option<Self> {
+        match why {
+            crate::chord_join::JoinError::Escalated { diag, .. } => Some(Self::cut_in(*diag)),
+            _ => None,
+        }
+    }
+
     /// A corner whose bound ties with the plane of the other solid's face,
     /// of a pair the glue door did not glue: whatever made the tie
     /// ([`crate::bound_side::TiedBy`]) is refused as the reading that left
@@ -2792,8 +2803,8 @@ impl BooleanDecision {
             // on to other escalations and then to the skew and
             // meeting-axes frontiers, so the lever names the parallel
             // side alone and no smaller tolerance decides it passing.
-            // The margin is the axes' drift across the operation's region, which a
-            // turn moves.
+            // The margin is the axes' drift across the region the pair's own
+            // faces can share, which a turn moves.
             Self::CylinderAxes => {
                 Ending::Lever("turn one part so the two cylinders' axes are clearly parallel")
             }

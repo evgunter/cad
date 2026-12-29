@@ -25,7 +25,7 @@ did not certify a shell `On` (`shell_witness::on_verdict`,
   undeclared aligned twin face is `UndeclaredCoincidence` at the
   continuation scan (`reduce::refuse_undeclared_continuations`). The
   likely reach is a curved face, whose interior the ladder does not
-  read (`work/sectarms/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
+  read (`work/cleave/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
 - `Mixed` was reached as `Same` was.
 - What is left is
   `a_round_result_meets_its_own_operand_again::a_plate_that_leaves_a_groove_by_a_rounded_rim_refuses_typed` (sweep), whose

@@ -226,6 +226,8 @@ mod nary;
 mod node;
 #[cfg(test)]
 mod off_touch_rows;
+#[cfg(test)]
+mod one_record_seam_rows;
 mod ops;
 mod overlap;
 #[cfg(test)]
@@ -1294,6 +1296,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::KappaOnLine => {
                 "how sharply an edge of the body bends away from a face that it touches at a point"
+            }
+            R::Behind | R::Beside => {
+                "whether a face beside a point touch stands clear of the wall that touches there"
             }
         });
     }
@@ -5998,7 +6003,7 @@ pub enum BooleanError {
     /// **A germ pair whose section is an open conic**: a plane cutting a
     /// cone face in a parabola (parallel to a generator) or a hyperbola
     /// (meeting both nappes), with no arc to carry. The section value
-    /// lists each branch as its exact arc over the operation's region
+    /// lists each branch as its exact arc over the pair's own region
     /// (`geom_brep`'s C1), and the germs ride it. This is the pair whose
     /// arc did not mint (`join::section_unbuilt`), and the pair whose
     /// region reading refused and which reads the open conic at the cone
@@ -6477,16 +6482,16 @@ pub enum BooleanError {
     },
     /// The result keeps a curved face on both sides of an operand's
     /// slit or zero-area ring, whose two edges the zip glued into one
-    /// edge of that face (`slit::close_struts`, `crate::strut`'s
-    /// `StrutRefusal::Curved`), or into a chart cut's piece
-    /// (`slit::close_cuts`), and that edge does not go: an end of it that
-    /// would go with it is a singular point of the face's chart, which needs
-    /// its vertex there, or the edge is the face's whole outline, without
-    /// which the face is a closed surface that no edge bounds. A
+    /// edge of that face with both ends free, a ring of its own
+    /// (`slit::close_struts`, `crate::strut`'s `StrutRefusal::Curved`), or
+    /// a chart cut's piece is one (`slit::close_cuts`). Deleting it leaves
+    /// a lone vertex, whose bridge to the outline is a line chord, which
+    /// lies in no curved face. A strut whose free end is a singular point of
+    /// the face's chart stops here too: the chart needs its vertex there. A
     /// construction gap, with no lever.
     ///
-    /// A limit: a face with no vertex at its chart's singular point, or with
-    /// no edge, not built (row 2).
+    /// A limit: a lone strut's deletion from a curved face not built
+    /// (row 2).
     CurvedFaceClosesAcrossSlit {
         /// The curved face, in the result's keys.
         face: FaceKey,
@@ -8519,7 +8524,7 @@ impl BooleanError {
             } => write!(
                 f,
                 "the solids do not cross, and none of the {} points tried on the {} \
-                 solid (corners, edge middles, face interiors) tells whether it \
+                 solid (corners, edge middles, flat-face interiors) tells whether it \
                  is inside the other: {on_boundary} lie on the other's boundary, \
                  {in_band} too near it to tell. Recourse: if they nearly touch, move \
                  them clearly together or apart",
@@ -8661,8 +8666,8 @@ impl BooleanError {
                 f,
                 "the result keeps curved face {face} on both sides of edge {edge}, where an \
                  operand's slit or zero-area ring lay, so the face closes across it, and \
-                 an edge that ends at a pole of a curved face's chart, or is all of the \
-                 face's outline, is not yet deleted from it. {}",
+                 an edge whose ends meet no other, or that ends at a pole of the face's \
+                 chart, is not yet deleted from a curved face. {}",
                 geom_core::NOT_YET_ENDING
             ),
             Self::RecordedEdgeUngluedFace {

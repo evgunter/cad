@@ -189,7 +189,7 @@ mod mint;
 mod site;
 mod tier3;
 
-pub(crate) use complete::{complete_faces, complete_pcurves, completed_copy};
+pub(crate) use complete::{complete_faces, complete_pcurves};
 pub use decision::PcurveJointRead;
 pub use decision::*;
 pub use lift::*;

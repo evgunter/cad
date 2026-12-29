@@ -1345,13 +1345,13 @@ impl ClosedStrut {
 ///
 /// # Errors
 ///
-/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a strut's free end is
-/// where its curved face's chart is singular, or the strut is that face's
-/// whole outline ([`crate::strut::StrutRefusal::Curved`]);
+/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a strut has both
+/// ends free in a face that is no plane, or its free end where the face's
+/// chart is singular ([`crate::strut::StrutRefusal::Curved`]);
 /// [`BooleanError::SlitFaceClosesMidSlit`] where a stretch does not part
 /// its loop into a ring of the slit ([`part_mid_slit`]);
-/// [`BooleanError::JoinDesync`] where a strut with both ends free is a
-/// plane face's outline, which the zip never leaves; the Euler operators'
+/// [`BooleanError::JoinDesync`] where a strut with both ends free is its
+/// face's outline, which the zip never leaves; the Euler operators'
 /// refusals.
 pub(super) fn close_struts<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
@@ -1387,7 +1387,7 @@ pub(super) fn close_struts<T: Decide + crate::props::AtRestPolicy>(
                         what: "a strut the zip kept with both ends free is its face's outline",
                     },
                 })?;
-        let vertices = body.prune_strut(&plan)?;
+        let vertices = body.prune_strut(&plan, tol)?;
         closed.push(ClosedStrut::Pruned {
             face,
             edge,
@@ -1501,10 +1501,12 @@ impl CutRoots {
 /// minted between its operands. Each step deletes one live piece, the
 /// first in this order of preference, and the reading starts again:
 ///
-/// - a piece between two faces goes with one of them (`kef`). The face
-///   that survives is the one in `held`, a key the operand had before the
-///   cut, where exactly one side is; where neither or both are, the face
-///   on the piece's plus half. The dying face's rings move to the
+/// - a piece between two faces goes with one of them (`kef`). Where it bounds
+///   one of them as a hole, the other lies in that hole and goes: its outline
+///   closes the hole up, and its own holes are the survivor's. Where it is on
+///   both outlines, the face that survives is the one in `held`, a key the
+///   operand had before the cut, where exactly one side is; where neither or
+///   both are, the face on the piece's plus half. The dying face's rings move to the
 ///   survivor first (`ring_move`), as the coplanar merge drains an
 ///   absorbed face, since `kef` takes a face without rings. Either way
 ///   the closing's substitution row reads the dying key onto the
@@ -1512,7 +1514,7 @@ impl CutRoots {
 ///   lands on the one face;
 /// - a piece one of whose ends dangles goes with that end (`kev`,
 ///   [`crate::strut`]), unless that end is a pole of the face's chart or
-///   the piece is a curved face's whole outline, which refuse. Two meridians of
+///   both ends are free in a curved face, which refuse. Two meridians of
 ///   one sphere meet only at its poles, which keep their own seam or wrap
 ///   edge, so no measured sphere cut leaves one;
 /// - a piece with one face on both sides and no free end parts that
@@ -1527,9 +1529,11 @@ impl CutRoots {
 /// [`BooleanError::JoinDesync`] where a piece lies between faces on two
 /// surfaces, or as [`part_cut`], which answers
 /// [`BooleanError::CutOutlineUndecided`] where no part of a face bounded
-/// by section circles alone has its chart pole beyond it;
+/// by section circles alone has its chart pole beyond it, and where a piece
+/// bounds a hole of both its faces, so neither outline is known to be the
+/// joined face's;
 /// [`BooleanError::JoinDesync`] where a
-/// piece with both ends free is a plane face's outline, and
+/// piece with both ends free is its face's outline, and
 /// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a dangling piece
 /// stays in a curved face ([`crate::strut::StrutRefusal`]); the Euler operators' refusals.
 pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
@@ -1566,16 +1570,20 @@ pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
                     what: "a chart cut's piece lies between faces on two surfaces",
                 });
             }
-            let [(_, kept), (he, dying)] =
-                if held.contains(&sides[1].1) && !held.contains(&sides[0].1) {
+            let outlines = sides.map(|(h, face)| {
+                half(body, h).parent_loop == proven(&body.faces, face, EntityId::Face).outer
+            });
+            let [(_, kept), (he, dying)] = match outlines {
+                [true, false] => [sides[1], sides[0]],
+                [false, true] => [sides[0], sides[1]],
+                [true, true] if held.contains(&sides[1].1) && !held.contains(&sides[0].1) => {
                     [sides[1], sides[0]]
-                } else {
-                    [sides[0], sides[1]]
-                };
-            // No measured pose reaches this move yet: in every cut-in row
-            // the dying piece holds no ring (PR 7664's review replaced it
-            // with a no-op and every row stayed green). The pose that does
-            // is `work/orbit/a-chart-cut-kef-onto-a-ringed-piece-has-no-row.md`.
+                }
+                [true, true] => [sides[0], sides[1]],
+                [false, false] => {
+                    return Err(BooleanError::CutOutlineUndecided { face: sides[0].1 });
+                }
+            };
             let rings = proven(&body.faces, dying, EntityId::Face).rings.clone();
             for ring in rings {
                 body.ring_move_minting(ring, kept, tol)?;
@@ -1612,7 +1620,7 @@ pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
                         what: "a chart cut's piece with both ends free is its face's outline",
                     },
                 })?;
-            let vertices = body.prune_strut(&plan)?;
+            let vertices = body.prune_strut(&plan, tol)?;
             closed.push(ClosedStrut::Pruned {
                 face,
                 edge,

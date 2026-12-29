@@ -341,9 +341,17 @@ pub(crate) fn farthest_inside<T: Decide>(
         let Some(Rect { u, v }) = cell.rect.overlap(window) else {
             continue;
         };
-        let mut grid: Vec<((f64, f64), T)> = grid_over(cell, (u, v))
-            .map(|at| (at, off(chart.eval(grid_place(at.0), grid_place(at.1)))))
-            .collect();
+        let mut grid = Vec::new();
+        for i in 1..cell.pu + 2 {
+            for j in 1..cell.pv + 2 {
+                let at = (
+                    u.0 + (u.1 - u.0) * (i as f64 / (cell.pu + 2) as f64),
+                    v.0 + (v.1 - v.0) * (j as f64 / (cell.pv + 2) as f64),
+                );
+                let p = chart.eval(grid_place(at.0), grid_place(at.1));
+                grid.push((at, off(p)));
+            }
+        }
         // The farthest first, so the trim is asked of no more points than
         // it takes to find one inside.
         grid.sort_by(|(_, a), (_, b)| b.value_channel().total_cmp(&a.value_channel()));
@@ -360,52 +368,7 @@ pub(crate) fn farthest_inside<T: Decide>(
     far
 }
 
-/// The chart points tried over the part `[u, v]` of a cell: a grid of one
-/// more point a side than the chart's degree, none on the part's own edge.
-fn grid_over<T: Decide>(
-    cell: &Patch<T>,
-    (u, v): ((f64, f64), (f64, f64)),
-) -> impl Iterator<Item = (f64, f64)> + use<T> {
-    let (nu, nv) = (cell.pu + 2, cell.pv + 2);
-    let at = |(lo, hi): (f64, f64), i: usize, n: usize| lo + (hi - lo) * (i as f64 / n as f64);
-    (1..nu).flat_map(move |i| (1..nv).map(move |j| (at(u, i, nu), at(v, j, nv))))
-}
-
-/// **A point of a spline face inside its trim**: the first of the grid
-/// [`farthest_inside`] asks that the trim places `In`, so past the band from
-/// every edge along the chart, evaluated on the chart. Beside it, whether a
-/// point tried ahead of it was left undecided. `None` where the trim itself
-/// is not read ([`Trim::of`]).
-pub(crate) fn point_inside<T: Decide>(
-    body: &Body<T>,
-    face: FaceKey,
-    band: Band,
-) -> Option<(Option<Point3<T>>, bool)> {
-    let Some(chart) = body.proven_face(face).expect_described().spline_chart() else {
-        unreachable!("the spline arm is reached on a spline chart")
-    };
-    let cells = bezier_cells(&chart.value_view())?;
-    let trim = Trim::of(body, face, chart, &cells, PIECE_VISITS, band)?;
-    let window = trim.window();
-    let mut open = false;
-    for cell in &cells {
-        let Some(Rect { u, v }) = cell.rect.overlap(window) else {
-            continue;
-        };
-        for (u, v) in grid_over(cell, (u, v)) {
-            match trim.place(&cells, Rect::point(u, v), band) {
-                Side::In => {
-                    return Some((Some(chart.eval(grid_place(u), grid_place(v))), open));
-                }
-                Side::Out => {}
-                Side::Near(_) => open = true,
-            }
-        }
-    }
-    Some((None, open))
-}
-
-/// A coordinate of a chart grid ([`grid_over`]), a place it chose, at the
+/// A coordinate of [`farthest_inside`]'s grid, a place it chose, at the
 /// chart's scalar.
 fn grid_place<T: Decide>(x: f64) -> T {
     T::from_place(x)

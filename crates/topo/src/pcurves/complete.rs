@@ -96,22 +96,6 @@ pub(crate) fn complete_faces<T: AtRestPolicy>(
     fill_faces(body, faces, band)
 }
 
-/// **A copy of `body` with `faces`' rows filled where they can be**, for a
-/// reader in the middle of an operation, whose new edges have no row yet,
-/// that is asking about a face's inside (`crate::stands`). A face that
-/// refuses is left as found, and its reader finds it unread; nothing is
-/// written to `body`, whose own completion reports the refusal.
-pub(crate) fn completed_copy<T: AtRestPolicy>(
-    body: &Body<T>,
-    faces: &[FaceKey],
-    band: Band,
-) -> Body<T> {
-    let mut copy = body.clone();
-    match fill_faces(&mut copy, faces, band) {
-        Ok(()) | Err(_) => copy,
-    }
-}
-
 /// Each of `faces` filled ([`fill_face`]) before any is written, a face
 /// that refuses left as found.
 fn fill_faces<T: AtRestPolicy>(

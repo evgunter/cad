@@ -59,7 +59,7 @@ ladder takes an interior point from planar faces only.
 A region of ball patches therefore offers only its vertices and edges.
 Likely, by inference: where the regions' edges lie on the other half's
 boundary, both loops read no side, and `seam_germ_side` gave none either.
-`work/sectarms/the-uncut-shell-witness-reads-no-curved-face-interior.md`
+`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`
 (P3) is that limit, and its Evidence records a slab less a ball stopping
 there with every witness on the boundary. The next step is to print the
 two loops' tallies at `c = 0.3`. If all are on the boundary, that row is the
