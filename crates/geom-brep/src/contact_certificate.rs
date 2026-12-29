@@ -234,7 +234,7 @@ impl<T: Decide> ContactCertificate<T> {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
+mod support_rows {
     use super::*;
     use crate::locus_certificate::counts;
     use crate::reach::ReadAbove;

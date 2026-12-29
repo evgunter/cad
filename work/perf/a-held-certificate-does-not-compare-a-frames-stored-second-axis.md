@@ -26,7 +26,7 @@ where a derivation reads it, what is held is not to the last bit what would
 be derived. Test builds derive again and would panic; a release build would
 keep the other's numbers. No body that does this has been found: the fixture
 is made with `geom_core::test_support::stated`
-(`contact_certificate::tests::a_second_axis_alone_tells_two_supports_apart`).
+(`contact_certificate::support_rows::a_second_axis_alone_tells_two_supports_apart`).
 
 ## What to do
 
