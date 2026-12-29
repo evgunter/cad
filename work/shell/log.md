@@ -1863,3 +1863,4 @@ Ev said go.
 - 2026-12-29 14:03Z — PR 12187 (`shell/slantwise-arc`, M, one full review) reviewed at 979c0c0471e, its pushed head; the merge of main, the body and the ready mark wait on an approval in the lane's own session.
 - 2026-12-29 15:21Z — PR 12235 merged: the read-back slanted holes shell on main, and rightly (two checks); the five-arc rod holds the refusal now. PR 11528's sweep rows run on main at 1e-6 (383 of 386) and 1.37e-12 (382 of 386): one red is the fixture that PR 12068 mends, the others were main's.
 - Next unit after PR 12209, stacked on it (P0, dual): a loop of a pair's section that no edge claims and that lies in both moved faces refuses the shell. By closed form it tells all 8 wrong blind holes of 100 from the 19 good ones it was held against.
+- 2026-12-29 15:34Z — PR 12242 (`shell/keyed-shaft`, M, one full review) frozen at b9e278b6f87 and with its reviewer.
