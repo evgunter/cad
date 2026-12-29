@@ -1993,9 +1993,23 @@ the member goes into the list and the whole group comes in. The button names
 what comes. A list that shows one member and nothing else is that member, and
 no group. An add of a member that the group in the product shows already is
 held, and leaves each member of the family as the list has it.
-An add of one body that a feature made of each member, a shell of one say,
-is of that member: it takes that one's place in the group that the product
-has, and leaves the others. An image of a mirror takes no place there.
+
+**An add of one body of several changes nothing in the product but this**: the
+body that is asked for comes, and each body that it was made of goes, from
+whichever group of the product lists it. Every other body stays as its list
+shows it, whatever features have made of it since. A union takes the place of
+each of its bodies that is listed. The halves of a split come together where
+what was split gives way, and one by one where nothing does. A cut's tool
+stays, and so does the body that an image or a pattern's copy is of. Only an
+add of a whole feature, one with a single body too, or of a group that the
+product does not have, brings what the listed bodies have become. The
+product's own list stays as it was written. *Not yet*:
+
+- An add of a whole feature is read through one group, so where a second one
+  shows a member of it, that is there twice
+  ([row](../../work/doors/an-add-of-a-whole-feature-over-two-groups-lists-a-body-twice.md)).
+- An add of a feature that has one body moves the group's other bodies too
+  ([row](../../work/doors/an-add-of-a-feature-with-one-body-sweeps-the-others-of-its-group.md)).
 
 **A family that a person takes out a member at a time is out.** Its entry
 goes with the last of them, whatever else the list shows, so a larger count

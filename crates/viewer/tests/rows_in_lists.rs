@@ -2123,3 +2123,6 @@ fn an_advised_shell_comes_without_the_others() {
     }
     assert_eq!(said_missing(&doc, f, "each is there"), None);
 }
+
+#[path = "one_body_at_a_time.rs"]
+mod one_body_at_a_time;
