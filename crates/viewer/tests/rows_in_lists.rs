@@ -20,11 +20,11 @@ use viewer::session::{
     BooleanSpec, DocSession, PatternDirection, PatternRuleSpec, Refusal, SessionOp,
 };
 
-const SIZE: [f64; 3] = [0.02, 0.02, 0.01];
+pub(crate) const SIZE: [f64; 3] = [0.02, 0.02, 0.01];
 /// What a shell of a box, 2 mm thick, holds of it.
-const SHELL: f64 = 1.0 - 0.8 * 0.8 * 0.6;
+pub(crate) const SHELL: f64 = 1.0 - 0.8 * 0.8 * 0.6;
 
-fn row(input: impl Into<Operand>, axis: TargetAxis, count: i64, by: f64) -> SessionOp {
+pub(crate) fn row(input: impl Into<Operand>, axis: TargetAxis, count: i64, by: f64) -> SessionOp {
     SessionOp::AddPattern {
         input: input.into(),
         count,
@@ -47,18 +47,18 @@ fn boxes(session: &DocSession, what: &str) -> f64 {
     1e6 * pncad::topo::test_support::pinned_volume(what, &body, tol).volume / 4.0
 }
 
-fn holds(session: &DocSession, want: f64, what: &str) {
+pub(crate) fn holds(session: &DocSession, want: f64, what: &str) {
     let got = boxes(session, what);
     assert!((got - want).abs() < 1e-6, "{what}: {got} boxes, not {want}");
 }
 
-fn landed(doc: Doc<ProfileProgram>) -> DocSession {
+pub(crate) fn landed(doc: Doc<ProfileProgram>) -> DocSession {
     let mut session = common::inline_without_door(doc, Tol::witness());
     session.pump();
     session
 }
 
-fn in_the_slot(doc: &Doc<ProfileProgram>, of: RecipeNodeId) -> Doc<ProfileProgram> {
+pub(crate) fn in_the_slot(doc: &Doc<ProfileProgram>, of: RecipeNodeId) -> Doc<ProfileProgram> {
     let edit = DocEdit::SetProduct {
         product: Some(of.into()),
     };
@@ -66,7 +66,7 @@ fn in_the_slot(doc: &Doc<ProfileProgram>, of: RecipeNodeId) -> Doc<ProfileProgra
     applied.expect("a product").doc
 }
 
-fn listing(
+pub(crate) fn listing(
     doc: &Doc<ProfileProgram>,
     entries: Vec<Spell<Formula>>,
 ) -> (Doc<ProfileProgram>, RecipeNodeId) {
@@ -92,13 +92,13 @@ fn a_grid(
 }
 
 /// The splice of `grid`'s row `row`, or of all of it, less `keys`.
-fn cells(grid: RecipeNodeId, row: &[i64], keys: &[&[i64]]) -> Spell<Formula> {
+pub(crate) fn cells(grid: RecipeNodeId, row: &[i64], keys: &[&[i64]]) -> Spell<Formula> {
     let key = |key: &[i64]| key.iter().map(|&i| Formula::count(i)).collect::<Vec<_>>();
     let read = BodyRead::indexed(Operand::from(grid), key(row));
     Spell::less(read, keys.iter().map(|at| key(at)).collect())
 }
 
-fn one(grid: RecipeNodeId, at: &[i64]) -> Spell<Formula> {
+pub(crate) fn one(grid: RecipeNodeId, at: &[i64]) -> Spell<Formula> {
     Spell::One(viewer::combine::member_read(grid, at))
 }
 
@@ -111,7 +111,7 @@ fn copies(session: &mut DocSession, grid: RecipeNodeId, count: i64) {
     does(session, SessionOp::SetVariable { var, value });
 }
 
-fn does(session: &mut DocSession, op: SessionOp) {
+pub(crate) fn does(session: &mut DocSession, op: SessionOp) {
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
@@ -534,7 +534,7 @@ fn a_shell_of_each(
 }
 
 /// `doc` with `node` of each member of `of`, in its binder, which yields it.
-fn of_each(
+pub(crate) fn of_each(
     doc: &Doc<ProfileProgram>,
     of: RecipeNodeId,
     node: impl FnOnce(BodyRead<Formula>) -> pncad::document::AuthoredNode,
@@ -661,7 +661,7 @@ fn a_shell(of: BodyRead<Formula>) -> pncad::document::AuthoredNode {
 
 /// What is made of the family that a group lists some of.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Made {
+pub(crate) enum Made {
     Nothing,
     Shell(i64),
     Split(i64),
@@ -743,7 +743,7 @@ fn make(
 }
 
 /// [`a_group_with`] of one feature or none.
-fn a_group_of(
+pub(crate) fn a_group_of(
     entries: Option<Vec<Spell<Formula>>>,
     (grid, made, held): (bool, Made, bool),
 ) -> (DocSession, RecipeNodeId, Option<RecipeNodeId>) {
@@ -754,7 +754,7 @@ fn a_group_of(
 /// A family of three boxes (or a grid of three by two), with `made` made of
 /// it; a group that lists `entries` of it, or no group; the product the group
 /// where `held`, else nothing. The family, and the features.
-fn a_group_with(
+pub(crate) fn a_group_with(
     entries: Option<Vec<Spell<Formula>>>,
     (grid, made, held): (bool, &[Made], bool),
 ) -> (DocSession, RecipeNodeId, Vec<RecipeNodeId>) {
@@ -802,7 +802,7 @@ fn lists_of_some() -> [(&'static str, bool, Vec<Spell<Formula>>); 5] {
 
 /// An add of `body` of `node` to `doc`, by volume where `want` is one, held as
 /// in the product where it is not, and what the button says. Undone after.
-fn an_add(
+pub(crate) fn an_add(
     doc: &Doc<ProfileProgram>,
     (node, body): (RecipeNodeId, Option<u32>),
     want: Option<f64>,
@@ -1549,7 +1549,7 @@ fn a_button_says_what_goes_from_the_product() {
 }
 
 /// `doc` after an add of each of `adds`.
-fn after_adds(
+pub(crate) fn after_adds(
     doc: &Doc<ProfileProgram>,
     adds: &[(RecipeNodeId, Option<u32>)],
 ) -> Doc<ProfileProgram> {
@@ -1735,7 +1735,7 @@ fn no_add_is_advised_where_any_has_a_box_twice() {
 
 /// The members of each family of `doc`, by the family's name; none where two
 /// nodes that are not alike have one name.
-fn members_by_name(doc: &Doc<ProfileProgram>) -> Option<BTreeMap<String, Vec<String>>> {
+pub(crate) fn members_by_name(doc: &Doc<ProfileProgram>) -> Option<BTreeMap<String, Vec<String>>> {
     let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for node in doc.ids() {
         for var in doc.outputs(node) {
@@ -1772,7 +1772,7 @@ fn members_by_name(doc: &Doc<ProfileProgram>) -> Option<BTreeMap<String, Vec<Str
 /// What the product of `doc` shows, by name and how often: each body, and each
 /// member of a family; under its own list and every group's, a copy in the
 /// world by what it is of.
-fn shown_by_name(doc: &Doc<ProfileProgram>) -> BTreeMap<String, usize> {
+pub(crate) fn shown_by_name(doc: &Doc<ProfileProgram>) -> BTreeMap<String, usize> {
     let mut found = BTreeMap::new();
     let mut next = vec![(RecipeNodeId::WORLD, viewer::lists::of_the_product(doc))];
     while let Some((list, entries)) = next.pop() {
@@ -1867,7 +1867,7 @@ fn listed_by_name(said: &str, members: &BTreeMap<String, Vec<String>>) -> Vec<St
 /// not, and each such body is named; and so for each that goes. What it says
 /// wrong, else `None`; `None` too where two bodies have one name that are not
 /// alike.
-fn said_wrong(
+pub(crate) fn said_wrong(
     before: &Doc<ProfileProgram>,
     after: &Doc<ProfileProgram>,
     label: &str,
@@ -2123,6 +2123,3 @@ fn an_advised_shell_comes_without_the_others() {
     }
     assert_eq!(said_missing(&doc, f, "each is there"), None);
 }
-
-#[path = "one_body_at_a_time.rs"]
-mod one_body_at_a_time;

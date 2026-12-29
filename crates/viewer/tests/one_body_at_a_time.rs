@@ -7,7 +7,22 @@
 //! worked out here from a table of what was made of what, and not asked of the
 //! viewer.
 
-use super::*;
+#![allow(clippy::expect_used)]
+#![allow(clippy::panic)]
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use pncad::document::{
+    Bodies, BodyRead, Doc, Formula, Node, Operand, ProfileProgram, RecipeNodeId, Spell, TargetAxis,
+};
+use pncad::geom_core::Tol;
+use viewer::session::{Refusal, SessionOp};
+
+use crate::common::{self, drawn, session_insert};
+use crate::rows_in_lists::{
+    Made, SHELL, SIZE, a_group_of, a_group_with, after_adds, an_add, cells, does, holds,
+    in_the_slot, landed, listing, members_by_name, of_each, one, row, said_wrong, shown_by_name,
+};
 
 /// A product to press in.
 struct Scene {
@@ -24,7 +39,6 @@ struct Scene {
     volumes: &'static [(&'static str, f64)],
 }
 
-const BOXES: &str = "the pattern of Extrude";
 const ABOVE: &str = "the above half of Split";
 const BELOW: &str = "the below half of Split";
 
