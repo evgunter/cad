@@ -31,10 +31,11 @@
 //!    operand is ill-conditioned at this ε). Verdicts are cached per
 //!    vertex (one predicate site, one evaluation per vertex).
 //!
-//!    **A body all on one side ends here** (`classify::on_one_side`): one
-//!    nowhere past the plane by more than the band's zero goes whole to
-//!    its side, with nothing on the other, whatever it touches the plane
-//!    at. Steps 3 to 6 read a plane that is not shown to miss.
+//!    **A body all on one side ends here** (`classify::on_one_side`), before
+//!    a coincident vertex is read against the sections at it: one nowhere
+//!    past the plane by more than the band's zero goes whole to its side,
+//!    with nothing on the other, whatever it touches the plane at. What
+//!    follows reads a plane that is not shown to miss.
 //! 3. **Crossing insertion**: edges whose cached endpoint verdicts are
 //!    strictly opposite are split by [`crate::Body::split_edge`](crate::construction::Construct::split_edge) at the
 //!    interpolated carrier parameter — the crossing goes through the
@@ -360,6 +361,39 @@ pub struct SplitReduction<T: Real> {
     /// Each edge a crossing split and the vertex and piece it minted, in
     /// mint order, checked as each was minted.
     pub edge_pieces: crate::lineage::EdgeSplits,
+}
+
+impl<T: Real> SplitReduction<T> {
+    /// `body` whole on `side`, each vertex on the plane or off it by its own
+    /// `offsets`.
+    fn uncut(
+        body: Body<T>,
+        plane: &SplitPlane<T>,
+        side: PlaneSide,
+        offsets: classify::Offsets<T>,
+    ) -> Self {
+        let classify::CrossingSplits {
+            pieces: edge_pieces,
+            lies,
+        } = classify::CrossingSplits::none();
+        Self {
+            body,
+            plane: *plane,
+            on_vertices: offsets.on_plane().collect(),
+            sides: offsets.sides,
+            whole: Some(side),
+            null_edges: Vec::new(),
+            section_germs: SecondaryMap::new(),
+            wall_runs: wall_runs::WallRuns::default(),
+            coincidences: ReducedRows {
+                rows: Vec::new(),
+                on_margins: SecondaryMap::new(),
+                lies,
+                one_run: Vec::new(),
+            },
+            edge_pieces,
+        }
+    }
 }
 
 /// **The reduce's coincidence rows** (D10): what a split records, on the
@@ -1195,30 +1229,25 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let mut body = reduced.begin_surgery();
 
     classify::carrier_gate(&body, plane, band)?;
+    let offsets = classify::vertex_offsets(&body, plane, band)?;
+    if let Some(side) = classify::on_one_side(&body, plane, &offsets, band)? {
+        body.sweep_and_close();
+        return Ok(SplitReduction::uncut(reduced, plane, side, offsets));
+    }
     let tips = crate::sector_shape::SlitTips::of(&body);
     let (mut sides, mut on_vertices, on_margins, on_plane) =
-        classify::classify_vertices_margined(&body, plane, &tips, band)?;
-    let whole = classify::on_one_side(&body, plane, &sides, band)?;
+        classify::classify_vertices_margined(&body, plane, offsets, &tips, band)?;
+    let read = (&mut sides, &mut on_vertices, &on_plane);
     let classify::CrossingSplits {
         pieces: edge_pieces,
         lies,
-    } = if whole.is_some() {
-        classify::CrossingSplits::none()
-    } else {
-        let read = (&mut sides, &mut on_vertices, &on_plane);
-        classify::insert_crossings(&mut body, plane, read, tol)?
-    };
+    } = classify::insert_crossings(&mut body, plane, read, tol)?;
 
     let mut null_edges = Vec::new();
     let mut section_germs = SecondaryMap::new();
     let mut coincidences = Vec::new();
     let mut one_run = Vec::new();
     for &v in &on_vertices {
-        if whole.is_some() {
-            // All the material round it is on the one side, in one run.
-            one_run.extend(on_margins.get(v).map(|&margin| (v, margin)));
-            continue;
-        }
         let hood = neighborhood::classify(&body, plane, &sides, v, &tips, band)?;
         let members = hood.star.moved(|k| hood.classes[k] == PlaneSide::Above);
         let runs = crate::star::runs(&members);
@@ -1252,11 +1281,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
         )?;
     }
 
-    let wall_runs = if whole.is_some() {
-        wall_runs::WallRuns::default()
-    } else {
-        wall_runs::read(&body, plane, &null_edges, &section_germs, band)?
-    };
+    let wall_runs = wall_runs::read(&body, plane, &null_edges, &section_germs, band)?;
 
     body.sweep_and_close();
     Ok(SplitReduction {
@@ -1264,7 +1289,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
         plane: *plane,
         sides,
         on_vertices,
-        whole,
+        whole: None,
         null_edges,
         section_germs,
         wall_runs,

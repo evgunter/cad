@@ -245,12 +245,12 @@ fn reach_gaps<T: Decide>((lo, hi): (T, T), width: BandWidth) -> (T, T) {
 pub(super) fn on_one_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
-    sides: &SecondaryMap<VertexKey, PlaneSide>,
+    offsets: &Offsets<T>,
     band: Band,
 ) -> Result<Option<PlaneSide>, SplitReduceError> {
     use crate::census::stands_on::one_side::{Reading, read};
     for side in [PlaneSide::Above, PlaneSide::Below] {
-        if sides.values().any(|&s| s == side.opposite()) {
+        if offsets.sides.values().any(|&at| at == side.opposite()) {
             continue;
         }
         let clear = |face| reach_clears_on(body, face, plane, side, band);
@@ -277,7 +277,8 @@ pub(super) fn classify_vertices<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<RecordedSides, SplitReduceError> {
     let tips = crate::sector_shape::SlitTips::of(body);
-    classify_vertices_margined(body, plane, &tips, band)
+    let offsets = vertex_offsets(body, plane, band)?;
+    classify_vertices_margined(body, plane, offsets, &tips, band)
         .map(|(sides, on, _, on_plane)| (sides, on, on_plane))
 }
 
@@ -300,18 +301,29 @@ pub(super) type MarginedSides = (
     SecondaryMap<VertexKey, ()>,
 );
 
-/// [`classify_vertices`], with the margin each ON vertex was decided
-/// Zero on: the coincidence a pinch records ([`crate::coincidence`]) —
-/// its section reading where one was read, else its offset. `tips` are
-/// `body`'s slit tips.
-pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
+/// Each vertex's offset from the plane, decided.
+pub(super) struct Offsets<T: geom_core::Real> {
+    /// The side each vertex's own point is on.
+    pub(super) sides: SecondaryMap<VertexKey, PlaneSide>,
+    /// Each vertex whose point is on the plane, its point and its offset, in
+    /// arena order.
+    zero: Vec<(VertexKey, geom_core::Point3<T>, T, geom_core::Decided)>,
+}
+
+impl<T: geom_core::Real> Offsets<T> {
+    /// The vertices whose points are on the plane, in arena order.
+    pub(super) fn on_plane(&self) -> impl Iterator<Item = VertexKey> {
+        self.zero.iter().map(|z| z.0)
+    }
+}
+
+/// The first reading of [`classify_vertices`]: each vertex's own point.
+pub(super) fn vertex_offsets<T: Decide>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
-    tips: &crate::sector_shape::SlitTips,
     band: Band,
-) -> Result<MarginedSides, SplitReduceError> {
-    let side_of = PlaneSide::of_sign;
-    let mut offsets = SecondaryMap::new();
+) -> Result<Offsets<T>, SplitReduceError> {
+    let mut sides = SecondaryMap::new();
     let mut zero = Vec::new();
     for (vertex_key, p) in body.vertex_points() {
         let offset = geom::plane_offset(plane.origin, plane.normal.get(), p);
@@ -327,10 +339,28 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
         if decided.sign == Sign::Zero {
             zero.push((vertex_key, p, offset, decided));
         }
-        offsets.insert(vertex_key, side_of(decided.sign));
+        sides.insert(vertex_key, PlaneSide::of_sign(decided.sign));
     }
+    Ok(Offsets { sides, zero })
+}
+
+/// [`classify_vertices`] past its `offsets`, with the margin each ON vertex was
+/// decided Zero on: the coincidence a pinch records ([`crate::coincidence`]) —
+/// its section reading where one was read, else its offset. `tips` are
+/// `body`'s slit tips.
+pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    plane: &SplitPlane<T>,
+    offsets: Offsets<T>,
+    tips: &crate::sector_shape::SlitTips,
+    band: Band,
+) -> Result<MarginedSides, SplitReduceError> {
+    let on_plane: SecondaryMap<VertexKey, ()> = offsets.on_plane().map(|v| (v, ())).collect();
+    let Offsets {
+        sides: offsets,
+        zero,
+    } = offsets;
     let mut sides = offsets.clone();
-    let on_plane: SecondaryMap<VertexKey, ()> = zero.iter().map(|z| (z.0, ())).collect();
     let mut on_vertices = Vec::new();
     let mut on_margins = SecondaryMap::new();
     let section_plane = || {
@@ -394,7 +424,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
             on_vertices.push(vertex_key);
             on_margins.insert(vertex_key, decided.margin);
         }
-        sides.insert(vertex_key, side_of(decided.sign));
+        sides.insert(vertex_key, PlaneSide::of_sign(decided.sign));
     }
     Ok((sides, on_vertices, on_margins, on_plane))
 }

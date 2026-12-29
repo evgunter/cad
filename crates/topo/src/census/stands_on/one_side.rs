@@ -4,8 +4,9 @@
 //!
 //! The faces are read one by one, after their edges:
 //!
-//! - **An edge.** A line is between its ends, which the caller has decided. A
-//!   spline is read by [`lowest`]; any other by its cover along the normal.
+//! - **An edge.** Its curve's own two ends, which can stand off its vertices
+//!   by the band's zero. A line is between them; a spline is read by
+//!   [`lowest`]; any other by its cover along the normal.
 //! - **A face ruled by lines** ([`ruled`]): each point is on a segment between
 //!   two points of its edges.
 //! - **A spline wall** ([`lowest`]): its Bézier cells, over the window its trim
@@ -21,7 +22,7 @@ use geom_core::k_stats::{Wanting, one_sided};
 use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, SizedPass, UnitVec3};
 
-use super::{Cell, Heights, Over, StandsOnRead, chart_cells, ends};
+use super::{Cell, Heights, Over, StandsOnRead, chart_cells};
 use crate::PlaneSide;
 use crate::body::Body;
 use crate::chain_parity::Side;
@@ -163,10 +164,19 @@ fn edge_reading<T: geom_brep::ScalarLanes>(
     over: Over<T>,
     band: Band,
 ) -> Result<Reading<T::Value>, RanOut> {
-    let least = (ends(body, edge).map(|(_, p)| over.height(p).without_tangent()))
-        .into_iter()
-        .reduce(T::Value::min)
-        .unwrap_or_else(|| unreachable!("an edge has two ends"));
+    let Some(curve) = body.edge(edge).and_then(|e| e.certified()) else {
+        return Ok(Reading::Unread);
+    };
+    let (t0, t1) = curve.params();
+    let own = [t0, t1].map(|t| over.height(curve.carrier().eval(t)).without_tangent());
+    for end in own {
+        match held(StandsOnRead::EdgeLeast, end, band, &mut Wanting::default()) {
+            Some(Sign::Zero) => {}
+            Some(_) => return Ok(Reading::Past),
+            None => return Ok(Reading::Unread),
+        }
+    }
+    let least = own[0].min(own[1]);
     // cover-reader: namesake — the critical points of an edge's height, and no cover
     match trough_of(body, edge) {
         Some(Trough::Ends) => Ok(Reading::Held(least)),

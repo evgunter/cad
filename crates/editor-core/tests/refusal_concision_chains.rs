@@ -956,7 +956,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `SplitReduceError`'s arms, for the `Split/Reduce/` rows.
         pub(super) const SPLIT_REDUCE_ERROR: SplitReduceError = [
-            Band, CurvedBooleanUnsupported, WallSection, CrossingEscalated,
+            Band, CurvedBooleanUnsupported, WallSection, SideSpent, CrossingEscalated,
             TangencyUnsupported, KnifeEdge, SliverVertex, SliverSection, SliverSector,
             SectionGermsEscalated,
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
@@ -2926,6 +2926,13 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 wall: face,
                 at: topo::KnifeEdgeSite::Vertex(vertex),
             }),
+        ),
+        (
+            "SideSpent",
+            R::SideSpent {
+                at: topo::EntityId::Face(face),
+                out: geom_core::work::Allowed::fixed(CELLS).ran_out(CELLS.size()),
+            },
         ),
         (
             "SliverVertex",

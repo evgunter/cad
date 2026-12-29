@@ -162,22 +162,22 @@ fn a_loft_that_stands_out_by_more_than_the_zero_is_not_whole() {
             ),
             "{out}: {got:?}"
         );
-        let ridge = split(&body, (0.0, 1.4 - 100.0 * eps), out);
-        assert!(
-            match &ridge {
-                Ok(got) => got.above.body().is_some() && got.below.body().is_some(),
-                Err(e) => matches!(e, SplitError::Finish(_)),
-            },
-            "{out}: {ridge:?}"
-        );
-        let got = split(&body, (0.0, 1.399), out).unwrap();
-        let halves = parts(got, out).map(|part| holds(part.body().expect("two halves")).2);
-        let sum = halves[0] + halves[1];
-        assert!(
-            (sum - volume).abs() < 1e-6 && halves[1] > 1e-7,
-            "{halves:?} of {volume}"
-        );
     }
+    let ridge = split(&body, (0.0, 1.4 - 100.0 * eps), 1.0);
+    assert!(
+        match &ridge {
+            Ok(got) => got.above.body().is_some() && got.below.body().is_some(),
+            Err(e) => matches!(e, SplitError::Finish(_)),
+        },
+        "{ridge:?}"
+    );
+    let got = split(&body, (0.0, 1.399), 1.0).unwrap();
+    let halves = parts(got, 1.0).map(|part| holds(part.body().expect("two halves")).2);
+    let sum = halves[0] + halves[1];
+    assert!(
+        (sum - volume).abs() < 1e-6 && halves[1] > 1e-7,
+        "{halves:?} of {volume}"
+    );
     let body = loft(Round, BELLY, 2);
     whole(&body, (CLEAR, 1.4 - 0.5 * eps), "half of it, inside a wall");
     for past in [3.0, 100.0] {

@@ -12,7 +12,10 @@ use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, extrude};
 use topo::splitting::{SplitPart, SplitPlane, split};
-use topo::{Body, KnifeEdgeSite, SplitError, SplitReduceError, mass_properties, validate_closed};
+use topo::{
+    Body, Cell, EdgeKey, Fate, KnifeEdgeSite, SplitError, SplitReduceError, mass_properties,
+    validate_closed,
+};
 
 type Loop = Vec<((f64, f64), f64)>;
 
@@ -705,7 +708,11 @@ fn segment(r: f64, d: f64) -> f64 {
 /// A boss (r = 0.5, y ∈ [1, 2]) on a disc (r = 2, y ∈ [0, 1]), the
 /// plane tangent to the boss's wall at every azimuth of [`THETAS`]: the
 /// boss lands whole on the disc's side, and the disc's far segment
-/// beyond the plane is the one piece across it.
+/// beyond the plane is the one piece across it. The boss's top circle is
+/// divided at its tangency and joined whole again: the lineage states its
+/// pieces, with the vertex between them that the join killed. Red where an edge
+/// division names only vertices on a section face: the split then refuses that
+/// vertex, `FinishDesync::CellUnstated`.
 #[test]
 fn a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step() {
     use std::f64::consts::PI;
@@ -718,6 +725,17 @@ fn a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step() {
         (0.0, 2.0),
     ]);
     let boss = sweep::test_support::finished("the boss", boss, Tol::witness());
+    let on_top = |he| {
+        let v = boss.get_half_edge(he).unwrap().start;
+        let p = topo::readback::vertex_point(&boss, v).unwrap();
+        (p.y - 2.0).abs() < 1e-9 && p.x.hypot(p.z) > 0.25
+    };
+    let tops: Vec<EdgeKey> = boss
+        .edges()
+        .filter(|(_, e)| on_top(e.he_plus) && on_top(e.he_minus))
+        .map(|(e, _)| e)
+        .collect();
+    let mut divided = 0;
     let beyond = segment(2.0, 0.5);
     let rest = 4.0 * PI + PI / 4.0 - beyond;
     for t in THETAS {
@@ -736,8 +754,20 @@ fn a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step() {
                     && (got.1.unwrap() - want.1).abs() <= 1e-7 * want.1.max(1.0),
                 "{label}: {got:?}, want {want:?}"
             );
+            let lineage = r.lineage();
+            for &e in &tops {
+                if let Fate::Divided(d) = lineage.fate(Cell::Edge(e)) {
+                    assert!(d.pieces.len() >= 2, "{label}: {:?}", d.pieces);
+                    assert!(
+                        d.minted.iter().any(|c| matches!(c, Cell::Vertex(_))),
+                        "{label}: the tangency vertex between its pieces: {d:?}"
+                    );
+                    divided += 1;
+                }
+            }
         }
     }
+    assert!(divided > 0, "the top circle is divided at some azimuth");
 }
 
 /// The 6 × 4 rectangle on `[0, 6] × [0, 4]` with its corners rounded
