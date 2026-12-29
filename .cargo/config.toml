@@ -20,3 +20,7 @@ debug = "line-tables-only"
 
 [profile.test]
 debug = "line-tables-only"
+
+[env]
+HIDDEN = "1"
+N3 = "30"

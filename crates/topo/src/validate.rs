@@ -11151,7 +11151,7 @@ pub(crate) fn tier3_local_checks_marked<
         }
         pinch_corner_errors(body, face_key, facts, band, &mut errors);
         let nrm = plane.map(|plane| plane_outward_normal(face, plane.axis()).vec());
-        loop_crossing_errors(
+        if nrm.is_some() || !crate::PROBE_OFF.load(std::sync::atomic::Ordering::Relaxed) {        loop_crossing_errors(
             body,
             (face_key, nrm),
             facts,
@@ -11159,7 +11159,7 @@ pub(crate) fn tier3_local_checks_marked<
             &mut parted,
             handed,
             &mut errors,
-        );
+        );}
     }
     // Check 6's unread turns, now that the touches are found: a slit is
     // the gate's.

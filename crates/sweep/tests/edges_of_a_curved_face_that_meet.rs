@@ -40,7 +40,7 @@ fn drawn<T: Scalar>(
 ) -> EdgeCurveSpec<T> {
     // A cubic's error falls by the fourth power of its step.
     let finer = (1e-9 / tol().eps()).powf(0.25).max(1.0).ceil();
-    let n = 256.0 * finer;
+    let n = 1024.0 * finer;
     let shares = core::iter::successors(Some(0.0), |k| (*k < n).then_some(k + 1.0));
     let through: Vec<_> = shares.map(|k| at(k / n)).collect();
     let curve = geom::NurbsCurve3::interpolate(&through, 3).unwrap();
@@ -777,3 +777,5 @@ fn a_seam_beside_a_rim_a_few_eps_wide_finishes() {
         );
     }
 }
+
+include!("rp_probe2.rs");
