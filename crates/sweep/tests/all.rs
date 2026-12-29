@@ -2111,6 +2111,10 @@ mod check_seven_over_a_box_review;
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
 mod completion_refuses_a_stale_row;
+#[path = "review_curved_sign.rs"]
+mod review_curved_sign;
+#[path = "review_curved_sign_2.rs"]
+mod review_curved_sign_2;
 #[path = "screw_walls_cut_square.rs"]
 mod screw_walls_cut_square;
 #[path = "screw_walls_turned_and_bored.rs"]
