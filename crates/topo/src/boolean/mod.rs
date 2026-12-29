@@ -226,6 +226,8 @@ mod nary;
 mod node;
 #[cfg(test)]
 mod off_touch_rows;
+#[cfg(test)]
+mod one_record_seam_rows;
 mod ops;
 mod overlap;
 #[cfg(test)]
