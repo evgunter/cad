@@ -144,6 +144,76 @@ fn a_long_probe_reads_two_tied_sheets_as_one() {
     }
 }
 
+/// **A tie of two sheets neither of whose runs is known is not read**: the
+/// corners of [`a_long_probe_reads_two_tied_sheets_as_one`], how far a face runs
+/// along any of their rays not known, by both and by either. By both, no
+/// direction is read as in the wedge that the two planes make past the corners,
+/// each that is refused names why, and some are; the reference gone past is
+/// named on the record. By one, every direction reads as before. Red where a
+/// side is read at the probe's own distance.
+#[test]
+fn a_tie_whose_runs_are_both_unknown_is_refused_and_one_known_run_reads_it() {
+    let mut state = 0x1234_5678_9abc_u64;
+    let mut draw = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        f64::from(u32::try_from(state >> 33).expect("31 bits")) / f64::from(1_u32 << 30) - 1.0
+    };
+    let o = Point3::origin();
+    let mut refused = 0;
+    for depth in [-0.95, 0.95] {
+        let corners = either_side(90.0, [1.0, 1.0], depth);
+        let mut n = 0;
+        while n < 60 {
+            let q = Vec3::new(draw(), draw(), draw()).normalize();
+            let lies = corners.map(|corner| inside(corner, q));
+            if lies.iter().any(|&(_, off)| off < 0.01) {
+                continue;
+            }
+            let want = if lies.iter().any(|&(within, _)| within) {
+                Material::In
+            } else {
+                Material::Out
+            };
+            for unknown in [[true, true], [true, false], [false, true]] {
+                let mut cone = cone(&[&corners[0], &corners[1]], n % 6);
+                for sector in &mut cone.sectors {
+                    let first = corners[0].iter().filter(|&&r| {
+                        sector.wedges.iter().any(|(a, b)| {
+                            [a, b]
+                                .iter()
+                                .any(|d| (d.unit().get() - r.normalize()).norm() < 1e-12)
+                        })
+                    });
+                    if unknown[usize::from(first.count() < 2)] {
+                        for (a, b) in &mut sector.wedges {
+                            (*a, *b) = (a.of_unknown_run(), b.of_unknown_run());
+                        }
+                    }
+                }
+                let bracket = Bracket::open();
+                let got = cone.reads_tied(super::point_ray(o, o + q * 30.0), &[], band());
+                let log = bracket.finish();
+                match got {
+                    Ok(got) => assert_eq!(got, want, "{depth} ε, {unknown:?}: {q:?}"),
+                    Err(why) => {
+                        assert!(unknown == [true, true] && why.run_unknown(), "{why:?}");
+                        assert!(
+                            log.marks
+                                .iter()
+                                .any(|m| m.site == super::REFERENCES_PASSED.site())
+                        );
+                        refused += 1;
+                    }
+                }
+            }
+            n += 1;
+        }
+    }
+    assert!(refused > 0, "a tie that is not read");
+}
+
 /// **A thin corner with one short edge is read by a direction well clear of
 /// it**, from either of its long faces and from its back. The two long faces
 /// lie a thousand ε apart at their far ends, and within the band as far out

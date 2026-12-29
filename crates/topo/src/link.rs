@@ -1496,6 +1496,12 @@ pub(crate) enum Unsettled<T> {
     /// 1(b)): it is placed at one member of a box where it is not over the
     /// box.
     Spread,
+    /// How far either of two sheets runs along a reference is not known
+    /// ([`Cone::end_on_sheets`]): a face whose boundary `star::run` does not read,
+    /// as at a sphere's pole, on a torus, or by an edge that stands as a spiric;
+    /// or one that a box spreads. No band decides it, so a reading in band speaks
+    /// ahead of it; a narrower box may.
+    RunUnknown,
     /// `q`'s side of the sector's plane was given, and the cone's own
     /// reading decided another ([`Cone::reads_given`]). An abort: two
     /// readings of one fact disagree (row 4).
@@ -1509,7 +1515,9 @@ impl<T> Unsettled<T> {
         match self {
             Self::InBand(why) => Some(why.predicate),
             Self::Zero(name, _) => Some(name.erased()),
-            Self::Slack | Self::Unplaced | Self::Spread | Self::Contradicted => None,
+            Self::Slack | Self::Unplaced | Self::Spread | Self::RunUnknown | Self::Contradicted => {
+                None
+            }
         }
     }
 
@@ -1533,6 +1541,7 @@ impl<T> Unsettled<T> {
         match self {
             Self::InBand(diag) => Ok(Refusal::Margin(*diag)),
             Self::Zero(..) | Self::Slack | Self::Unplaced | Self::Spread => Ok(Refusal::InBand),
+            Self::RunUnknown => Ok(Refusal::Unsettled),
             Self::Contradicted => Err(Aborts),
         }
     }
@@ -1592,6 +1601,11 @@ impl<T: Decide> Unread<T> {
         matches!(self.why(), Some(Unsettled::Contradicted))
     }
 
+    /// Whether the refusal is for want of a run ([`Unsettled::RunUnknown`]).
+    pub(crate) fn run_unknown(&self) -> bool {
+        matches!(self.why(), Some(Unsettled::RunUnknown))
+    }
+
     /// The sector the refusing reading was of, where it was one's.
     pub(crate) fn sector(&self) -> Option<usize> {
         match *self {
@@ -1633,6 +1647,7 @@ impl<T: Decide> Unread<T> {
             Unsettled::Slack
             | Unsettled::Unplaced
             | Unsettled::Spread
+            | Unsettled::RunUnknown
             | Unsettled::Contradicted => None,
         }
     }
@@ -2764,7 +2779,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         given: &[(usize, Sign)],
         rd: R::On,
     ) -> Result<Material, Unread<T>> {
-        self.reads_with(q, given, (&[], &[]), rd, |w, _, _| ArcEnd::at(w))
+        self.reads_with(q, given, (&[], &[]), rd, |w, _, _| Ok(ArcEnd::at(w)))
     }
 
     /// [`Cone::reads_given`], the sides of the sectors `departed` given
@@ -2779,7 +2794,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         given: &[(usize, Sign)],
         (departed, unreferenced): (&[usize], &[usize]),
         rd: R::On,
-        end: impl Fn(R, &Sector<T, R>, &Sector<T, R>) -> ArcEnd<R>,
+        end: impl Fn(R, &Sector<T, R>, &Sector<T, R>) -> Result<ArcEnd<R>, Unsettled<T>>,
     ) -> Result<Material, Unread<T>> {
         let p = self.p;
         // Every sector is read before any answer is taken, so the answer
@@ -2925,7 +2940,10 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         let references = references.enumerate();
         let climbed = climb(Answering::First, references, |(n, (arc, t, base, w))| {
             let mut refused = |why: Unread<T>| {
-                if matches!(why.why(), Some(Unsettled::Slack | Unsettled::Spread)) {
+                if matches!(
+                    why.why(),
+                    Some(Unsettled::Slack | Unsettled::Spread | Unsettled::RunUnknown)
+                ) {
                     read_candidate(REFERENCES_PASSED, [n, t], || (CandidateRead::Unread, ()));
                 }
                 match arc {
@@ -2944,8 +2962,9 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 if k == t {
                     continue;
                 }
-                let end = end(w, &self.sectors[t], s);
-                match self.crossing(s, sides[k], q, end, reach[k], rd) {
+                let crossed = end(w, &self.sectors[t], s)
+                    .and_then(|end| self.crossing(s, sides[k], q, end, reach[k], rd));
+                match crossed {
                     Ok(crossed) => held ^= crossed != 0,
                     Err(why) => {
                         return refused(Unread::Arc {
@@ -7822,7 +7841,7 @@ mod tests {
                 &[(0, given)],
                 (&[0], &[]),
                 plain.into(),
-                |w, _, _| ArcEnd::at(w),
+                |w, _, _| Ok(ArcEnd::at(w)),
             )
             .ok()
         };
@@ -8883,6 +8902,10 @@ mod standing_rows {
     fn a_band_reading_is_in_band_and_a_contradiction_aborts() {
         assert_eq!(Unsettled::<f64>::Unplaced.refusal(), Ok(Refusal::InBand));
         assert_eq!(Unsettled::<f64>::Slack.refusal(), Ok(Refusal::InBand));
+        assert_eq!(
+            Unsettled::<f64>::RunUnknown.refusal(),
+            Ok(Refusal::Unsettled)
+        );
         assert_eq!(Unsettled::<f64>::Contradicted.refusal(), Err(Aborts));
         let arc = Unread::<f64>::Arc {
             sector: Some(1),

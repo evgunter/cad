@@ -1640,7 +1640,7 @@ fn common_line<T: geom_core::Real>(
 /// not a margin a coincidence names ([`resolve_edge_edge`]): a held
 /// face's side the cone decided against, that contradiction; no
 /// reference that any band gives ([`crate::link::Unread::NoReference`]),
-/// that limit; and where no gate's margin refused (a reference a tighter
+/// that limit; two sheets of unknown run, that; and where no gate's margin refused (a reference a tighter
 /// band may give, an unplaced crossing), the line's faces too close to
 /// place it. `None` where the cause escalated on a margin, which the
 /// caller names as a coincidence.
@@ -1657,6 +1657,7 @@ fn line_unread_of<T: Decide>(
         // A reference a tighter band may give: the faces too close.
         Unread::ReferenceInBand => Some(LineUnread::Unplaced),
         _ if escalated => None,
+        _ if cause.run_unknown() => Some(LineUnread::RunUnknown),
         _ => Some(LineUnread::Unplaced),
     }
 }

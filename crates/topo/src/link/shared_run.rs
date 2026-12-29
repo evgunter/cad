@@ -1,7 +1,7 @@
 //! **How far two sheets of a gathered cone run together**, and a parity
 //! arc's end read there ([`ArcEnd`]).
 
-use super::{Cone, Dir, Sector};
+use super::{Cone, Dir, Sector, Unsettled};
 use geom_brep::{LeverBounds, Spread};
 use geom_core::{Decide, structure_ascends};
 
@@ -38,19 +38,23 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// face's tangent plane, and a direction's distance off a plane is linear
     /// in how far out it is read.
     ///
-    /// Where neither face's own run is known, the side is read at the arc's
-    /// end, over a length the sheets may not have. *Not yet*: a tie there can
-    /// still be read as a wedge
-    /// (`work/attempts/a-tie-is-read-past-the-sheets-where-neither-faces-run-is-known.md`).
+    /// # Errors
+    ///
+    /// [`Unsettled::RunUnknown`] where neither sheet is known to run any length
+    /// along `w`. A side read at the arc's own end, over a length that the sheets
+    /// may not have, would tell a tie as a wedge.
     pub(super) fn end_on_sheets(
         w: Dir<T>,
         on: &Sector<T, Dir<T>>,
         s: &Sector<T, Dir<T>>,
-    ) -> ArcEnd<Dir<T>> {
-        ArcEnd {
+    ) -> Result<ArcEnd<Dir<T>>, Unsettled<T>> {
+        if on.known_runs(w).next().is_none() && s.known_runs(w).next().is_none() {
+            return Err(Unsettled::RunUnknown);
+        }
+        Ok(ArcEnd {
             drawn_to: w,
             read_at: w.at_extent(s.runs_along(w, on.runs_along(w, w.arm()))),
-        }
+        })
     }
 }
 
@@ -67,22 +71,27 @@ impl<T: Decide> Sector<T, Dir<T>> {
     /// that holds `w` for some values alone bounds the length from below and
     /// not from above, so each value's own length lies between the two.
     pub(super) fn runs_along(&self, w: Dir<T>, length: LeverBounds<T>) -> LeverBounds<T> {
+        self.known_runs(w)
+            .fold(length, |held, (spread, holds)| spread.within(held, holds))
+    }
+
+    /// The far side along `w` of each wedge that may hold it, where both its rays'
+    /// runs are known, and whether it holds `w` for every value.
+    fn known_runs(&self, w: Dir<T>) -> impl Iterator<Item = (Spread<T>, bool)> + '_ {
         let (zero, m) = (T::zero(), self.outward);
-        self.wedges.iter().fold(length, |held, &(a, b)| {
-            let (Some(run_a), Some(run_b)) = (a.run_at(w), b.run_at(w)) else {
-                return held;
-            };
+        self.wedges.iter().filter_map(move |&(a, b)| {
+            let (run_a, run_b) = (a.run_at(w)?, b.run_at(w)?);
             let (a, b, w) = (a.unit().get(), b.unit().get(), w.unit().get());
             let turn = a.cross(b).dot(m);
             let (on_a, on_b) = (w.cross(b).dot(m) / turn, a.cross(w).dot(m) / turn);
             if structure_ascends(on_a, zero) || structure_ascends(on_b, zero) {
-                return held;
+                return None;
             }
             let spread = Spread::of_reach(run_a)
                 .weighted(on_a)
                 .plus(Spread::of_reach(run_b).weighted(on_b));
             let holds = structure_ascends(zero, on_a) && structure_ascends(zero, on_b);
-            spread.within(held, holds)
+            Some((spread, holds))
         })
     }
 }

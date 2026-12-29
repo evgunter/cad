@@ -212,6 +212,12 @@ impl<T: Decide> Dir<T> {
         })
     }
 
+    /// This ray, how far its face runs along it not known.
+    #[cfg(test)]
+    pub(super) fn of_unknown_run(self) -> Self {
+        Self { run: None, ..self }
+    }
+
     /// **This ray over its face's run** ([`Dir::run`]), and as it stands where
     /// that is not known: what a reference on the face is drawn from.
     pub(super) fn on_its_face(self) -> Self {

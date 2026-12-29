@@ -1702,7 +1702,8 @@ pub struct EdgeInBand {
     /// The K row of the gate that refused: in band, or a decided zero
     /// where a side was needed. `None` where no gate's margin refused (the
     /// distance between two vertices moved a decided reading, an arc's
-    /// crossing was left unplaced, or no reference read).
+    /// crossing was left unplaced, how far two of its faces run is not known, or
+    /// no reference read).
     pub predicate: Option<geom_core::Predicate>,
 }
 
@@ -4289,6 +4290,13 @@ pub enum LineUnread {
     /// to a reference decidedly meets the line, whatever the band
     /// (`link::Unread::NoReference`). A limit.
     NoReference,
+    /// How far the other operand's faces about the line run from it, in the
+    /// direction the side would be read by, is not known
+    /// (`link::Unsettled::RunUnknown`): a pole's, a torus's, or one beside an
+    /// edge that `star::run` does not read. Read farther than they run, two faces
+    /// within the input tolerance of each other would tell of a wedge that no
+    /// solid holds.
+    RunUnknown,
 }
 
 /// One sector read of a vertex, named in
@@ -5512,8 +5520,9 @@ pub enum BooleanError {
     /// through the other's line cone): `why` says what stopped it.
     ///
     /// A limit where the bound runs along the line ([`LineUnread::Along`], row 2) or the
-    /// other's faces give no reference to read by ([`LineUnread::NoReference`], row 2); in
-    /// band otherwise (row 1(b)), a reading within the input tolerance.
+    /// other's faces give no reference to read by ([`LineUnread::NoReference`], row 2);
+    /// unsettled, on no margin, where their run is not known
+    /// ([`LineUnread::RunUnknown`]); in band otherwise (row 1(b)), a reading within the input tolerance.
     LineMaterialUnread {
         /// A's vertex on the line: a key of A's working copy.
         a_vertex: VertexKey,
@@ -7168,6 +7177,7 @@ impl BooleanError {
                 LineUnread::Unplaced | LineUnread::EdgeByLine | LineUnread::Contradicted => {
                     Refusal::InBand
                 }
+                LineUnread::RunUnknown => Refusal::Unsettled,
             }),
             Self::VertexReadTwice { in_band, .. } => Ok(if in_band.is_some() {
                 Refusal::InBand
@@ -8120,6 +8130,10 @@ impl BooleanError {
                     LineUnread::NoReference => {
                         "the other solid's faces about it give no direction to read that side \
                          by"
+                    }
+                    LineUnread::RunUnknown => {
+                        "how far the other solid's faces about it run from there is not known \
+                         to the kernel"
                     }
                 }
             ),

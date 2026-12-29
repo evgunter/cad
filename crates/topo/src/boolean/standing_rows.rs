@@ -36,7 +36,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         EdgeKey::default(),
         VertexKey::default(),
     );
-    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 22] = [
+    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 23] = [
         (
             "an escalation",
             BooleanError::escalated_on(
@@ -140,6 +140,11 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
             "a line's faces giving no reference",
             line(LineUnread::NoReference),
             Ok(Refusal::Limit),
+        ),
+        (
+            "a line's faces of unknown run",
+            line(LineUnread::RunUnknown),
+            Ok(Refusal::Unsettled),
         ),
         ("a vertex read twice", twice(false), Ok(Refusal::Limit)),
         (
