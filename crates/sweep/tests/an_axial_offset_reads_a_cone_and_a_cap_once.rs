@@ -314,8 +314,8 @@ fn a_pair_whose_reading_is_in_band_refuses_where_each_edge_reads_alone() {
         );
         let said = refused.to_string();
         assert!(
-            said.contains("undecided over the edges between them")
-                && said.contains("starts or reaches from its apex"),
+            said.contains("how near its apex the conical face meets the flat one")
+                && said.contains("read over all their edges together, is undecided"),
             "the refusal says whose reading it is, and of what: {said}"
         );
         return;

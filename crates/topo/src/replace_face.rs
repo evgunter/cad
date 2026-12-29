@@ -1672,17 +1672,24 @@ impl<T: Real> ReplaceFaceError<T> {
                 kind,
                 other_kind,
                 verdict:
-                    crate::offset_derive::SectionVerdict::Closed(
-                        undecided @ geom_brep::SectionError::ApexStandOff(_),
-                    ),
+                    crate::offset_derive::SectionVerdict::Closed(geom_brep::SectionError::ApexStandOff(
+                        diag,
+                    )),
                 ..
             } => write!(
                 f,
-                "which curve the offset {} face meets a {} face in is undecided over the \
-                 edges between them: {}",
-                kind.adjective(),
-                other_kind.adjective(),
-                read_at(undecided, at)
+                "{}",
+                geom_brep::recourse::undecided_at(
+                    diag,
+                    format!(
+                        "how near its apex the {} face meets the {} one, read over all their \
+                         edges together,",
+                        other_kind.adjective(),
+                        kind.adjective()
+                    ),
+                    at.map(|at| geom_brep::intersect::APEX_STAND_OFF
+                        .recourse(geom_brep::recourse::RefusedArm::Undecided(diag), at)),
+                )
             ),
             Self::EdgeSection {
                 kind,
