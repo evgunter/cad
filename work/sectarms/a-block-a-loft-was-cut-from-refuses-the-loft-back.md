@@ -21,8 +21,8 @@ apart from `z` 0:
 | 1.4, 1, 1.4 | 2 | `SectionLoopUndecided` |
 | 1, 1.2, 1 | 1 | `ShellWitnessExhausted` |
 
-The last loft stands clear inside the block, so what it leaves is a cavity;
-that one owes nothing to an edge in a face. The other four refuse at
+The last loft stands clear inside the block, and is
+`a-loft-wholly-inside-a-block-refuses-to-fill-its-own-cavity`. The other four refuse at
 `loop_roles` (`crates/topo/src/boolean/join.rs`).
 
 The same at ε 1e-9, 1.37e-12 and 1e-6, on the head of PR 11663, whose change
