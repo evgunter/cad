@@ -751,6 +751,41 @@ fn a_flat_across_the_mouth_of_a_balls_hole_builds() {
     }
 }
 
+/// The vertices of `a op b`, in order.
+fn corners(op: BooleanOp, a: &Solid, b: &Solid) -> Vec<[f64; 3]> {
+    let made = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol());
+    let Ok(BooleanResult::Body(out)) = made else {
+        panic!("{op:?}: builds");
+    };
+    let mut at: Vec<_> = out
+        .body
+        .vertex_points()
+        .map(|(_, p)| [p.x, p.y, p.z])
+        .collect();
+    at.sort_by(|p, q| p.partial_cmp(q).expect("a corner is a number"));
+    at
+}
+
+/// **Both operand orders leave a flat's circle its vertex in one place**, whichever
+/// meridian the ball was cut along: with no hole the circle's own, and with a hole
+/// in its way another. A circle that nothing else meets keeps one vertex, at a
+/// crossing of the cut. *Breaks if* the turns are tried from the operands and not
+/// off the circle.
+#[test]
+fn a_flats_circle_keeps_its_vertex_in_either_order() {
+    let flat = sector([30.0, 90.0], [-0.5, 0.5], [1.1, 2.0]);
+    let hole = sector([57.0, 63.0], [-0.05, 0.05], [0.5, 1.6]);
+    for ball in [ball(), less("a ball", &ball(), &hole)] {
+        for op in [BooleanOp::Intersect, BooleanOp::Union] {
+            let [ab, ba] = [corners(op, &ball, &flat), corners(op, &flat, &ball)];
+            assert_eq!(ab.len(), ba.len(), "{op:?}");
+            for (p, q) in ab.iter().flatten().zip(ba.iter().flatten()) {
+                assert!((p - q).abs() < 1e-9, "{op:?}: {ab:?} against {ba:?}");
+            }
+        }
+    }
+}
+
 /// **A round hole across the mouth**, whose edge is no circle.
 #[test]
 fn a_flat_across_the_mouth_of_a_balls_round_hole_builds() {

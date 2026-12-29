@@ -304,11 +304,12 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
     }))
 }
 
-/// **The meridian planes a circle's cut-in may run in**, as the tangent of
-/// their turn about the sphere's axis from the plane through the circle's centre
-/// direction, tried in this order ([`closing_meridians`],
-/// [`super::apply_cut_ins`]). Each is a plane through the axis, so each meets the
-/// circle in a chord where it meets it at all. The first nine are the same turns
+/// **The meridian planes a circle's cut-in may run in.** Any meridian will do
+/// that crosses the circle and meets nothing between the two crossings: the
+/// closing deletes the cut again. Which are tried is today's means: these
+/// turns, each the tangent of its angle about the sphere's axis from the plane
+/// through the circle's centre direction, in this order ([`closing_meridians`],
+/// [`super::apply_cut_ins`]). The first nine are the same turns
 /// whatever the circle; the rest run at quarters of its half-width, `half` the
 /// tangent of the turn to its foot's distance at its rim, so a small circle has
 /// some too.

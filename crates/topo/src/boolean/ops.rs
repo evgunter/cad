@@ -9305,8 +9305,10 @@ fn meridian_plane<T: Real>(
 /// **Where the section's own meridian does not take the cut, others do**: a
 /// hole may stand in its way that a meridian beside it passes. They are tried in
 /// one fixed order ([`interior_cuts::meridian_turns`]) and the first that takes
-/// it is the cut. The closing deletes the cut again, so the result is the same
-/// face whichever it is. Where none takes it, the refusal is the own meridian's.
+/// it is the cut. The closing deletes the cut again, so the result has the same
+/// faces and edges whichever it is. What is left of it is where the circle's one
+/// conventional vertex stands, if no other edge ends on the circle: at a crossing
+/// of the cut. Where none takes it, the refusal is the own meridian's.
 ///
 /// Returns what the cuts made in each operand, A's then B's.
 fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
