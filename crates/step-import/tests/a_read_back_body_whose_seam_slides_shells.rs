@@ -82,7 +82,8 @@ fn measured(body: &AtRestBody<f64>) -> (f64, f64) {
 }
 
 /// `body` written to STEP and read back. `None` at a coarse ε where the
-/// import cannot tell an edge's end from a step of its section's march
+/// import cannot tell an edge's end from a step of its section's march, or
+/// how a short edge's section runs beside its end
 /// (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`).
 fn read_back(label: &str, body: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
     let tol = Tol::witness();
@@ -93,9 +94,13 @@ fn read_back(label: &str, body: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
         Ok(other) => panic!("{label}: no solid, {other:?}"),
         Err(e) => {
             let said = e.render();
-            let exit = said.contains("has gone past the edge's own end is undecided");
+            let undecided = [
+                "has gone past the edge's own end is undecided",
+                "how the edge's two surfaces meet is undecided",
+            ];
+            let undecided = undecided.iter().any(|words| said.contains(words));
             assert!(
-                exit && tol.eps() > 1e-7,
+                undecided && tol.eps() > 1e-7,
                 "{label}: it reads back, got {said}"
             );
             test_utils::vacuity::stood_down(label, "its import at a coarse ε");
@@ -419,4 +424,54 @@ fn read_back_seams_that_pass_on_a_slanted_loop_shell() {
             loops_wind_once(&pair, &shelled);
         }
     }
+}
+
+/// **Two arcs that no cut leaves joined refuse by the cut**, once the body is
+/// read back, where the body as it was made shells. A rod of five arcs with a
+/// hole of four: a cut comes off, and the two arcs that it parted are splines
+/// of their own in the file, which do not join. *Not yet*
+/// (`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).
+#[test]
+fn a_read_back_rod_whose_arcs_do_not_join_refuses_by_the_cut() {
+    let (label, tol, t) = ("five arcs and four", Tol::witness(), 0.000_389_9);
+    let hole = Cross {
+        r: 0.005_830_2,
+        through: true,
+        off: -0.001_306_5,
+        spin: 47.7959,
+        arcs: 4,
+        ..crossing(true, 0.0, 246.8163)
+    };
+    let run = Run {
+        half: 0.030,
+        arcs: 5,
+        seam: 30.0249,
+        crosses: &[hole],
+    };
+    let made = run.inset(0.0, tol).expect("it builds");
+    let shell = |body: &AtRestBody<f64>| topo::shell(body, t, tol, WorkAllowance::ONE);
+    let of_made = shell(&made).unwrap_or_else(|e| panic!("{label}: as made it shells, got {e:?}"));
+    let (got, want) = (measured(&of_made.body).0, run.volume(0.0) - run.volume(t));
+    let rel = 1e-9 + 6e-3 * tol.eps() / want;
+    assert!(
+        (got - want).abs() <= rel * want,
+        "{label}: {got}, want {want}"
+    );
+    let Some(back) = read_back(label, &made) else {
+        return;
+    };
+    let got = shell(&back).map(|_| ());
+    let Err(topo::ShellError::Face { error, .. }) = got else {
+        panic!("{label}: a face of it refuses, got {got:?}")
+    };
+    assert!(
+        matches!(
+            *error,
+            topo::ReplaceFaceError::CutNotLaid {
+                why: topo::CutTrouble::ArcsUnjoined,
+                ..
+            }
+        ),
+        "{label}: {error:?}"
+    );
 }

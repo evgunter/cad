@@ -1,0 +1,40 @@
+---
+id: a-plane-face-with-a-corner-on-its-own-edge-does-not-mesh
+kind: issue
+title: A plane face whose corner stands on another of its own edges refuses to mesh: UnresolvedWinding on a triangle of three points of one line
+status: open
+opened: 2026-12-28
+priority: P1
+---
+
+Found by SECTARMS' lane on `main-red-a-slab-union-builds-a-face-whose-ring-touches-its-outer-loop`, at ε 1e-9.
+
+## What
+
+A block with a slot (a U seen from above) and a square post between its arms,
+a corner on each, stand on a floor. (U + post) + floor builds: the right
+volume, valid at tier 3′ with its records. The floor's face is one cycle that
+passes one of the two touches at a vertex and touches itself at the other,
+where the post's corner stands inside the U's edge, which a vertex–edge record
+names. `mesh::tessellate` refuses it:
+
+`UnresolvedWinding { corners: [(−0.5, 0, −0.5), (−0.5, 1, −0.5), (−0.5, −0.7, −0.5)], height: 0.0 }`
+
+The three are the post's corner and the two ends of the edge that it stands
+on. The edge's chords do not stop at the corner, so the triangulation makes a
+triangle of no area across it. By reading the refusal, not traced in the code.
+
+The same touch of two edges, inside both, meshes
+(`the_last_touch_of_a_round_is_a_record`).
+
+## Poses
+
+`a_round_closed_at_a_vertex_keeps_its_record` in
+`crates/sweep/tests/two_cycles_of_a_face_that_touch_are_one.rs` builds the
+body and does not ask it to mesh.
+
+P1: a valid body from everyday operands cannot be drawn.
+
+## Done when
+
+The body meshes, watertight, and that row asks it to.
