@@ -64,3 +64,17 @@ the ring path's turn (margin `[0, 1.665]`, no terminal sliver), which an
 agreeing ladder no longer passes over a box. So no pose splits at
 `Interval` on main now; the row's second answer ("the as-built split is
 deciding a length it cannot see") is where main stands.
+
+**Since PR 12090** (2026-12-29) this tangent split builds at `Interval`, as
+built and a hundred units out at every ε, and turned and mirrored where the
+section's enclosure is inside ε
+(`work/curve/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`
+has the widths). The ring path still leaves the chord's middle open, and the
+arrivals after it read the side. So does the third pocketed pose above. The
+paragraph before this one no longer holds, and `lens_fixture::sliver` has lost
+its `None` arm. What this row still owes is the two pocketed drums of PR 10929,
+not measured again since.
+
+With the drum's touch moved by ±1e-7, 20 of 100 splits refuse
+`UnpairedCrossings` at both scalars alike (traced for SECTARMS): a refusal in
+the band, which no test pins for this drum.

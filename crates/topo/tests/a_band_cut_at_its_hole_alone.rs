@@ -12,6 +12,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point3, Tol, Vec3};
 use topo::test_support::{brick, finished, seamless_drum, split_plane};
 use topo::{AtRestPolicy, SplitPart};
@@ -115,24 +116,37 @@ fn at_interval(toward: Toward, up: f64) -> Result<topo::SplitResult<Interval>, t
     topo::split(&pocketed::<Interval>(toward, false), &plane, tol())
 }
 
-/// **At `Interval` the side is read, and one left undecided is not
-/// picked.** With the pocket at `+y` the path from the rim to the section
-/// turns a quarter of the way round. With it at `+x` the section's far
-/// point stands over the middle of the rim's one edge and half a turn from
-/// its vertex, so no path's turn is decided, and the join escalates on it.
+/// **At `Interval` the side of a divided ring is read, half a turn from
+/// the rim's vertex too.** With the pocket at `+y` the path from the rim to
+/// the section turns a quarter of the way round. With it at `+x` the
+/// section's far point stands half a turn from the rim's vertex, where a
+/// box leaves the turn open, and the arrivals off the middle of the section
+/// read the side. Each half is at rest and holds the volume it holds at
+/// `f64`, half of the drum's.
+///
+/// That an open turn is never picked is `ring_path`'s
+/// `a_half_turn_over_a_box_that_holds_both_ways_round_escalates`.
 #[test]
-fn an_undecided_side_of_a_divided_ring_escalates_at_interval() {
-    for up in [1.0, -1.0] {
-        let r = at_interval(Toward::Y, up).unwrap_or_else(|e| panic!("normal {up:+}: {e:?}"));
-        assert!(r.above.body().is_some() && r.below.body().is_some());
-        match at_interval(Toward::X, up) {
-            Err(topo::SplitError::Join(topo::JoinError::Escalated { diag, .. })) => assert_eq!(
-                diag.predicate,
-                topo::RingPathRead::Turn.erased(),
-                "normal {up:+}: {diag:?}"
-            ),
-            Err(e) => panic!("normal {up:+}: the join escalates on the side, got {e:?}"),
-            Ok(_) => panic!("normal {up:+}: the side is undecided, and one was picked"),
+fn a_divided_rings_side_is_read_at_interval() {
+    let at = topo::test_support::pinned_resolution(tol());
+    for toward in [Toward::X, Toward::Y] {
+        let whole = topo::mass_properties(&pocketed::<f64>(toward, false), tol(), at).unwrap();
+        let want = whole.enclosure.volume / 2.0;
+        for up in [1.0, -1.0] {
+            let label = format!("toward {toward:?}, normal {up:+}");
+            let r = at_interval(toward, up).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+            for part in [&r.above, &r.below] {
+                let half = part.body().expect("both sides hold material");
+                assert_eq!(topo::validate_geometric(half, tol()), Ok(()), "{label}");
+                let at = topo::test_support::pinned_resolution(tol());
+                let held = topo::mass_properties(half, tol(), at).unwrap().enclosure;
+                let volume = held.volume;
+                let slack = held.volume_pad.hi() + whole.enclosure.volume_pad + 1e-12;
+                assert!(
+                    volume.lo() - slack <= want && want <= volume.hi() + slack && slack < 1e-6,
+                    "{label}: {volume:?} within {slack}, not {want}"
+                );
+            }
         }
     }
 }
