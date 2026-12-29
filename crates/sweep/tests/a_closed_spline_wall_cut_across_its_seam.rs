@@ -418,6 +418,12 @@ fn off_the_seam(d: f64, y: (f64, f64)) {
 /// long, and is no vertex where the two are one point: two bodies, and the
 /// band does not say which.
 ///
+/// An edge that passes the seam within the band of it, and does not cross the
+/// wall there, never comes to this reading: whether a brick's edge a few ε
+/// outside the wall lies on it is asked first, and refuses
+/// (`SplineRegionRead::Carrier`, or `SplineCrossingUnsettled` where the edge
+/// bounds a face parallel to the wall).
+///
 /// *Breaks if* the corner is taken for the joint, or its edge for one that
 /// ends on the arc past the seam.
 #[test]

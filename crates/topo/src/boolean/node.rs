@@ -36,8 +36,10 @@
 //! pierce mints the germs, each from the node's arc end it leaves along.
 
 use crate::FactoredCrossingRead;
+use geom_brep::SpanEnd;
 use geom_core::k_stats::{CandidateRead, decide, sealed, try_candidate};
-use geom_core::{Band, Decide, Margin, Sign, Tol};
+use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
+use geom_core::{Band, Decide, Margin, Tol};
 
 use super::{BooleanError, Operand};
 use crate::body::Body;
@@ -652,6 +654,10 @@ fn is_spline(kind: geom::SurfaceKind) -> bool {
 /// skipped: a germ riding it refuses the same at the join, and a loop of
 /// it inside both faces, which no germ rides, is the interior-loop guard's
 /// to refuse (`ops::pair_verdict`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a joint's placement in each face, spliced where it answers; a refusal is superseded where the other face does not hold the joint, and where no chord wants it"
+)]
 pub(super) fn mint_joints<T: Decide + crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): (&mut Body<T>, &mut Body<T>),
@@ -662,7 +668,7 @@ pub(super) fn mint_joints<T: Decide + crate::props::AtRestPolicy>(
     pairs: &[crate::face_boxes::OfferedPair],
     band: Band,
     tol: Tol,
-) -> Result<(Vec<super::vtxfac::NodeOut<T>>, Vec<UnplacedJoint<T>>), BooleanError> {
+) -> Result<JointsOut<T>, BooleanError> {
     let (a_operand, b_operand) = (a_indexed.body(), b_indexed.body());
     let mut out = Vec::new();
     let mut unplaced = Vec::new();
@@ -753,6 +759,9 @@ pub(super) fn mint_joints<T: Decide + crate::props::AtRestPolicy>(
     Ok((out, unplaced))
 }
 
+/// What [`mint_joints`] leaves: each joint minted, and those unplaced.
+type JointsOut<T> = (Vec<super::vtxfac::NodeOut<T>>, Vec<UnplacedJoint<T>>);
+
 /// A joint that a face's boundary leaves unplaced ([`mint_joints`]).
 pub(super) struct UnplacedJoint<T: Decide> {
     /// The pair, A's face and B's.
@@ -801,10 +810,11 @@ pub(super) fn refuse_wanted<T: Decide + crate::props::AtRestPolicy>(
 /// nearest germ leaves away clears it. Between the joint and the first site
 /// on an arc the section is inside both faces throughout or nowhere. A germ
 /// there that leaves away from the joint has the chord on its far side, so
-/// the stretch up to the joint is outside, and the joint with it; the other arc's stretch from the joint is then outside too, up to a
-/// site whose germ leaves away. A germ toward the joint has a chord that ends
-/// there. With no germ on either arc the section passes whole, inside or out,
-/// and this says nothing. Two sites that are not told apart along the arc
+/// the stretch up to the joint is outside, and the joint with it; the other
+/// arc's stretch from the joint is then outside too, up to a site whose germ
+/// leaves away. A germ toward the joint has a chord that ends there. With no
+/// germ on either arc the section passes whole, inside or out, and this says
+/// nothing. Two sites that are not told apart along the arc
 /// read as the one nearer that leaves toward the joint.
 fn no_chord_reaches<T: Decide + crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
@@ -817,9 +827,9 @@ fn no_chord_reaches<T: Decide + crate::props::AtRestPolicy>(
     let Some(Ok(section)) = sections.carried((a, fa), (b, fb)) else {
         return Ok(false);
     };
-    // Each arc's nearest germ: its place, and whether it leaves toward the
+    // Each arc's germs: the place of each, and whether it leaves toward the
     // joint. Both operands hold each germ, at one site.
-    let mut nearest: [Option<(T, bool)>; 2] = [None; 2];
+    let mut on_arcs: [Vec<(T, bool)>; 2] = [Vec::new(), Vec::new()];
     let here = (germs.iter())
         .filter(|r| r.operand == Operand::A)
         .flat_map(|r| &r.germs)
@@ -833,35 +843,49 @@ fn no_chord_reaches<T: Decide + crate::props::AtRestPolicy>(
             .ok_or(BooleanError::JoinDesync {
                 what: "germ site has no point",
             })?;
+        // question-mark: not-a-search — the nearest is asked of every germ of the pair.
         let (foot, up) = super::join::carried_foot((sections, a, b), section, (germ, site), band)?;
-        for (nearest, (component, end)) in nearest.iter_mut().zip(joint.ends.ends) {
-            if component != foot.component {
-                continue;
-            }
-            let rising = end == geom_brep::SpanEnd::End;
-            let toward = up == rising;
-            let nearer = match nearest {
-                None => Sign::Positive,
-                Some((t, _)) => {
-                    let c = &section.components()[component];
-                    let speed = super::join::FootSpeed::of(c.carrier(), c.span(), band)?;
-                    let ahead = if rising { foot.t - *t } else { *t - foot.t };
-                    decide(
-                        super::GermJoinRead::FootAhead,
-                        Margin::metered(ahead, speed.between(*t, foot.t)),
-                        band,
-                    )?
-                }
-            };
-            match (nearer, nearest) {
-                (Sign::Positive, nearest) => *nearest = Some((foot.t, toward)),
-                (Sign::Zero, Some((_, held))) => *held |= toward,
-                (Sign::Zero | Sign::Negative, _) => {}
+        for (on_arc, (component, end)) in on_arcs.iter_mut().zip(joint.ends.ends) {
+            if component == foot.component {
+                on_arc.push((foot.t, up == (end == SpanEnd::End)));
             }
         }
     }
-    let leaves = |toward: bool| nearest.iter().flatten().any(|&(_, t)| t == toward);
-    Ok(leaves(false) && !leaves(true))
+    let mut away = false;
+    for (on_arc, (component, end)) in on_arcs.into_iter().zip(joint.ends.ends) {
+        if on_arc.is_empty() {
+            continue;
+        }
+        let c = &section.components()[component];
+        let speed = super::join::FootSpeed::of(c.carrier(), c.span(), band)?;
+        let cmp = |&(x, _): &(T, bool), &(y, _): &(T, bool)| {
+            let past = match end {
+                SpanEnd::Start => x - y,
+                SpanEnd::End => y - x,
+            };
+            let past = Margin::metered(past, speed.between(x, y));
+            decide(super::GermJoinRead::FootAhead, past, band).map_err(|why| {
+                Undecided::of(why.erased()).map(|_| Box::new(BooleanError::from(why)))
+            })
+        };
+        // Free of nothing: of two that are tied, one that leaves toward the
+        // joint is the answer.
+        let toward = match argmin_decided(on_arc, cmp, FreeOf::Nothing) {
+            Ok(nearest) => nearest.is_some_and(|(_, toward)| toward),
+            Err(unpicked) => match unpicked.carried() {
+                Ok(refused) => return Err(*refused),
+                Err(Uncarried::Tied(tied)) => tied.iter().any(|&(_, toward)| toward),
+                Err(Uncarried::Cyclic) => {
+                    unreachable!("one parameter's difference ranks in no cycle")
+                }
+            },
+        };
+        if toward {
+            return Ok(false);
+        }
+        away = true;
+    }
+    Ok(away)
 }
 
 /// Where a joint stands to one face ([`mint_joints`]).
