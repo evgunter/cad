@@ -41,9 +41,9 @@ The second and third drop a strip of the face that is presented, where the first
 
 | Arm | Asks where the edges end |
 |---|---|
-| Two pieces under one separator (`one_spread`) | Yes, in the pair's spread, at the vertices the separator passes through |
+| Two pieces under one separator (`one_spread`) | Yes, in the pair's spread, but at a vertex decided to be farther than ε off the separator |
 | A face off its partner's own surface (`first_order`) | Yes. The reflex-corner lane's pair, 1.37 ε past each other under either plane, was certified without it (`a_face_off_its_partners_own_plane_is_held_over_where_its_edges_end`) |
-| An edge into the partner's corner (`beside_into_corner`) | Yes, with the depth. No row shows that `into_corner_apart` hands the ends on |
+| An edge into the partner's corner (`beside_into_corner`) | Yes, with the depth |
 | The tie (`tied_parted`) | Yes, off its plane and along the parting |
 | A contact at order two (`contact_depth`, `corner_depth`) | No, and it need not: the face is tangent to the separator there, so an end ε away on the face is off the separator by ε times a sine whose depth is within ε |
 | A pair whose image has no value under the separator, as under a curved edge's graph | No (`a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face`) |

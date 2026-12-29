@@ -4581,7 +4581,7 @@ fn beside_into_corner(
     }
     let rate = ga / speed;
     let behind = (-certified_lo(b)).max(0.0);
-    let ended = ends.past(psi, Some(toward));
+    let ended = ends.past(psi, toward, band);
     let beside =
         |cross: Interval| ((f0 * -sigma).max(ended * grad) + at(behind) * cross.abs()) / grad;
     // The vertex's point alone.
@@ -5086,7 +5086,7 @@ mod into_corner_rows {
                 c: at_point((pose.point)(y * R)),
                 r: iv0(R),
             });
-            let v = VertexKey::default();
+            let v = at_point((pose.point)(Vec3::zero()));
             for (off, within) in [(0.9, true), (1.5, false), (-1.5, true)] {
                 let end = at_point((pose.point)(y * (off * band().zero())));
                 let got = beside_into_corner(
@@ -5094,12 +5094,107 @@ mod into_corner_rows {
                     &psi,
                     &q,
                     Side::YHi,
-                    at_point((pose.point)(Vec3::zero())),
+                    v,
                     Sign::Positive,
                     band(),
                 );
                 let (at, held) = (pose.name, got == Some(Depth::Within));
                 assert_eq!(held, within, "{at}, {off}: {got:?}");
+            }
+        }
+    }
+
+    /// **The arm hands its face's edges' ends on** ([`into_corner_apart`]): the
+    /// pair of [`an_edges_end_past_the_carrier_beside_the_vertex_is_held_to_one_eps`]
+    /// as pieces, the sphere's face with the fact that the plane's edge along `x`
+    /// leaves the vertex into its corner, the plane presented by its corner there,
+    /// and its other edge ending inside the sphere. Certified at nine tenths of the
+    /// zero, and not at one and a half. Red if the arm reads no ends.
+    #[test]
+    fn the_arm_at_an_edge_into_a_corner_asks_where_the_other_edge_ends() {
+        let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
+        let [v, far, end]: [VertexKey; 3] = [1, 2, 3].map(|n| slotmap::KeyData::from_ffi(n).into());
+        let [into, other]: [EdgeKey; 2] = [1, 2].map(|n| slotmap::KeyData::from_ffi(n).into());
+        let [round, flat]: [FaceKey; 2] = [1, 2].map(|n| slotmap::KeyData::from_ffi(n).into());
+        let local = Local {
+            edges: Vec::new(),
+            vertices: vec![v],
+        };
+        let near = Near::alone(v);
+        for pose in poses() {
+            let origin = at_point((pose.point)(Vec3::zero()));
+            let plane = plane_of(&pose, Vec3::zero(), (x, y));
+            let centre = at_point((pose.point)(y * R));
+            let [axis, zero] = [Vec3::new(0.0, 0.0, 1.0), x].map(|d| lift((pose.dir)(d)));
+            let sphere = Surface::Sphere {
+                frame: geom::Frame::new(centre, axis, zero),
+                radius: geom::Radius::fixture(iv0(R), geom_core::Tol::witness()),
+            };
+            let line = |key, from: Vec3<f64>, along: Vec3<f64>, to| Rim {
+                key,
+                arc: Some(RunEdge::new(
+                    Curve3::Line(geom::Line {
+                        origin: at_point((pose.point)(from)),
+                        dir: geom_core::UnitVec3::along(lift((pose.dir)(along))),
+                    }),
+                    (iv0(0.0), iv0(1.0)),
+                )),
+                ends: [v, to],
+                uses: vec![Use {
+                    plus: true,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                }],
+                ..Rim::bare()
+            };
+            let certified = |off: f64| {
+                let vertices = BTreeMap::from([(v, origin)]);
+                let past = y * (off * band().zero());
+                let corner = Boundary {
+                    vertices: vertices.clone(),
+                    facts: Some(Facts {
+                        into_corners: BTreeMap::from([(
+                            v,
+                            vec![crate::IntoCorner {
+                                edge: into,
+                                from_start: true,
+                                face: round,
+                                side: Sign::Positive,
+                            }],
+                        )]),
+                        ..Facts::default()
+                    }),
+                    ..Boundary::default()
+                };
+                let sector = Boundary {
+                    vertices,
+                    edges: vec![line(into, Vec3::zero(), x, far), line(other, past, -y, end)],
+                    ..Boundary::default()
+                };
+                let cell = |face, surface, boundary| Piece {
+                    toward: None,
+                    face,
+                    surface,
+                    whole: false,
+                    boundary,
+                    u: (0.0, 0.03),
+                    v: (-0.02, 0.0),
+                    local: &local,
+                    ball: Ball::holding(origin, origin),
+                };
+                let (a, b) = (cell(round, &sphere, &corner), cell(flat, &plane, &sector));
+                let zero = Zero::Point(Side::XLo, Side::YHi, CornerAt::built_at(v));
+                let q = piece(&plane, ((0.0, 0.03), (-0.02, 0.0)), zero);
+                let presented = (
+                    &Err(Unpresented::Local(None)),
+                    &Ok(Presentation::Of(Box::new(q))),
+                );
+                let got = into_corner_apart(&a, &b, &near, presented, band());
+                matches!(got, Some(Outcome::Certified { .. }))
+            };
+            for (off, parted) in [(0.0, true), (0.9, true), (1.5, false)] {
+                assert_eq!(certified(off), parted, "{}, {off}", pose.name);
             }
         }
     }
@@ -5651,8 +5746,8 @@ fn tied_parted(
         return Depth::Split;
     };
     let (x, y) = (
-        x.with_ends(&ends[0], &psi, q, tie),
-        y.with_ends(&ends[1], &psi, q, tie),
+        x.with_ends(&ends[0], (&psi, q), tie, band),
+        y.with_ends(&ends[1], (&psi, q), tie, band),
     );
     sides_parted((&x, &y), toward, band)
 }
@@ -5770,15 +5865,21 @@ impl TiedSide {
 
     /// This reading with its place at the vertex `q` taken over where all of its
     /// face's edges end there: off the plane `ψ`, and along the parting.
-    fn with_ends(self, ends: &EdgeEnds<'_>, psi: &Psi, q: Point3<Interval>, tie: &Tie) -> Self {
+    fn with_ends(
+        self,
+        ends: &EdgeEnds<'_>,
+        (psi, q): (&Psi, Point3<Interval>),
+        tie: &Tie,
+        band: Band,
+    ) -> Self {
         let along = |held, end: &Point3<Interval>| hull(held, (*end - q).dot(tie.parting_dir));
         Self {
-            level: ends.over(psi, None, self.level).0,
-            level_at: ends.over(psi, None, self.level_at).0,
+            level: ends.over(psi, self.level, band).0,
+            level_at: ends.over(psi, self.level_at, band).0,
             miss: ends
-                .points()
+                .ends()
                 .iter()
-                .filter_map(|(_, q)| q.as_ref())
+                .filter_map(|e| e.end.as_ref())
                 .fold(self.miss, along),
             ..self
         }
@@ -29261,7 +29362,7 @@ fn first_order(
                 sign_on(&psi, on.as_ref(), p, None, band)
                     .or_else(|| wall_row::departs(&psi, p, of.boundary, band))
                     .filter(|read| match read {
-                        Departs::At(side) => is_zero(ends.past(&psi, Some(*side)), band),
+                        Departs::At(side) => is_zero(ends.past(&psi, *side, band), band),
                         Departs::Clear(_) => true,
                     })
             };
@@ -29697,7 +29798,7 @@ fn slipped_apart(
         let (a, b) = (side(qx, qy)?, side(qy, qx)?);
         let off = |q| zero_off(&psi, q).ok();
         let over = certified_lo(spread(off(qx)?, off(qy)?, a)) > band.zero();
-        let held = one_spread((&psi, &on), [qx, qy], &ends, a, band);
+        let held = one_spread(&psi, [qx, qy], &ends, a, band);
         (a == flip(b)).then_some(over && held == OneSpread::Past)
     };
     let planes = planes_through(x, y, near, qx, qy).into_iter();
@@ -30096,7 +30197,7 @@ fn read_apart(
             // image within ε of it.
             (Departs::Clear(_), _) | (_, Departs::Clear(_)) => Some(OneSpread::Within),
             (Departs::At(side), Departs::At(_)) => {
-                Some(one_spread((&psi, &on), [qx, qy], ends, side, band))
+                Some(one_spread(&psi, [qx, qy], ends, side, band))
             }
         },
         _ => None,
@@ -30137,7 +30238,7 @@ impl OneSpread {
 /// three cases that [`Unread`] names
 /// (`work/embedgate/a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face.md`).
 fn one_spread(
-    (psi, on): (&Psi, &On),
+    psi: &Psi,
     zeros: [&Presented<'_>; 2],
     ends: &[EdgeEnds<'_>; 2],
     side: Sign,
@@ -30157,10 +30258,7 @@ fn one_spread(
             };
         }
     };
-    let [(x, x_read), (y, y_read)] = [
-        ends[0].over(psi, Some(on), x),
-        ends[1].over(psi, Some(on), y),
-    ];
+    let [(x, x_read), (y, y_read)] = [ends[0].over(psi, x, band), ends[1].over(psi, y, band)];
     let all = x_read && y_read;
     match (is_zero(spread(x, y, side), band), all) {
         (true, true) => OneSpread::Within,
@@ -30198,7 +30296,16 @@ fn one_spread(
 /// Read once for a pair of cells, when first asked.
 struct EdgeEnds<'p> {
     of: Option<(&'p Piece<'p>, &'p [VertexKey], Band)>,
-    read: core::cell::OnceCell<Vec<(VertexKey, Option<Point3<Interval>>)>>,
+    read: core::cell::OnceCell<Vec<EdgeEnd>>,
+}
+
+/// One edge's end at a shared vertex ([`EdgeEnds`]), each `None` where not read.
+#[derive(Clone, Copy, Debug)]
+struct EdgeEnd {
+    /// The vertex, as stored.
+    vertex: Option<Point3<Interval>>,
+    /// Where the edge ends, on the face.
+    end: Option<Point3<Interval>>,
 }
 
 impl<'p> EdgeEnds<'p> {
@@ -30218,76 +30325,65 @@ impl<'p> EdgeEnds<'p> {
         }
     }
 
-    /// The ends `points` at the vertex `v`, of a rectangle with no face behind it.
+    /// Ends at `points` of a vertex stored at `vertex`, with no face behind them.
     #[cfg(test)]
-    fn stated(v: VertexKey, points: &[Point3<Interval>]) -> Self {
+    fn stated(vertex: Point3<Interval>, points: &[Point3<Interval>]) -> Self {
+        let end = |&q| EdgeEnd {
+            vertex: Some(vertex),
+            end: Some(q),
+        };
         Self {
             of: None,
-            read: points
-                .iter()
-                .map(|&q| (v, Some(q)))
-                .collect::<Vec<_>>()
-                .into(),
+            read: points.iter().map(end).collect::<Vec<_>>().into(),
         }
     }
 
-    fn points(&self) -> &[(VertexKey, Option<Point3<Interval>>)] {
+    fn ends(&self) -> &[EdgeEnd] {
         self.read.get_or_init(|| match self.of {
             Some((face, vertices, band)) => {
-                let at = |&v: &VertexKey| edge_ends(face, v, band).into_iter().map(move |q| (v, q));
+                let at = |v: &VertexKey| {
+                    let vertex = face.boundary.vertices.get(v).copied();
+                    let ends = edge_ends(face, *v, band);
+                    ends.into_iter().map(move |end| EdgeEnd { vertex, end })
+                };
                 vertices.iter().flat_map(at).collect()
             }
             None => Vec::new(),
         })
     }
 
-    /// Whether a separator that vanishes on `on` passes through the vertex `v`: it
-    /// lists it, or an edge of this face that ends there. Two faces may share
-    /// another vertex in the same cells, off the separator, where it parts nothing.
-    fn on_it(&self, on: &On, v: VertexKey) -> bool {
-        let ends_there = |e: &EdgeKey| {
-            let b = self.of.map(|(face, ..)| face.boundary);
-            b.and_then(|b| b.edges.get(b.index(*e)?))
-                .is_some_and(|r| r.ends.contains(&v))
-        };
-        let edges = on.edges.iter().chain(&on.banded.edges);
-        on.vertices
-            .iter()
-            .chain(&on.banded.vertices)
-            .any(|w| *w == v)
-            || edges.into_iter().any(ends_there)
-    }
-
     /// How far the face lies off the separator: `off`, over its zero, and over its
-    /// edges' ends too, at the vertices the separator passes through where it lists
-    /// what it holds (`on`), and else at each; and whether every one of those was
-    /// read.
-    fn over(&self, psi: &Psi, on: Option<&On>, off: Interval) -> (Interval, bool) {
+    /// edges' ends too; and whether every one of those was read.
+    ///
+    /// **A vertex decided to be farther than ε off the separator is left out.** Two
+    /// faces may share one there in the same cells, off what the separator parts
+    /// them at, and its ends say nothing of how far they overlap.
+    fn over(&self, psi: &Psi, off: Interval, band: Band) -> (Interval, bool) {
+        let value = |q| Some(psi.corner_value(q)? / psi.gradient_norm());
+        let away = |e: &&EdgeEnd| {
+            let at = e.vertex.and_then(value);
+            at.is_some_and(|x| certified_lo(x.abs()) > band.zero())
+        };
         let mut all = true;
-        let there = self
-            .points()
+        let held = self
+            .ends()
             .iter()
-            .filter(|(v, _)| on.is_none_or(|on| self.on_it(on, *v)));
-        let held = there.fold(off, |held, (_, end)| {
-            let Some(x) = end.and_then(|q| psi.corner_value(q)) else {
-                all = false;
-                return held;
-            };
-            hull(held, x / psi.gradient_norm())
-        });
+            .filter(|e| !away(e))
+            .fold(off, |held, e| {
+                let Some(x) = e.end.and_then(value) else {
+                    all = false;
+                    return held;
+                };
+                hull(held, x)
+            });
         (held, all)
     }
 
     /// How far the ends that are read lie past the separator against the side
-    /// `toward`, and by their size where it is no one side.
-    fn past(&self, psi: &Psi, toward: Option<Sign>) -> Interval {
-        let zero = Interval::zero();
-        let (off, _) = self.over(psi, None, zero);
-        match toward {
-            Some(Sign::Positive) => (-off).max(zero),
-            Some(Sign::Negative) => off.max(zero),
-            _ => off.abs(),
-        }
+    /// `toward`, and nothing where they do not.
+    fn past(&self, psi: &Psi, toward: Sign, band: Band) -> Interval {
+        let (off, _) = self.over(psi, Interval::zero(), band);
+        spread(off, Interval::zero(), toward)
     }
 }
 
@@ -84430,7 +84526,7 @@ mod contact_depth_rows {
         );
         let held = |zeros, straight| {
             one_spread(
-                (&graph((z, x), straight), &On::through(&[])),
+                &graph((z, x), straight),
                 zeros,
                 &[EdgeEnds::none(), EdgeEnds::none()],
                 Sign::Positive,
@@ -84446,46 +84542,38 @@ mod contact_depth_rows {
         assert_eq!(held([&low, &high], false), OneSpread::Unread, "unread");
     }
 
-    /// **A pair's spread takes in where each face's edges end, at a vertex the
-    /// separator passes through and at no other** ([`EdgeEnds`]): two sides on one
-    /// line, their faces' edges ending 0.95 of the zero past it toward each other.
-    /// At a vertex the separator lists they are past the zero together, and either
-    /// alone is not, nor are both the other way. At one it does not list, which the
-    /// cells hold too, a metre off, they count for nothing. Red if either is
-    /// dropped, or a vertex off the separator is counted.
+    /// **A pair's spread takes in where each face's edges end, but at a vertex
+    /// farther than ε off the separator** ([`EdgeEnds`]): two sides on one plane,
+    /// their faces' edges ending 0.95 of the zero past it toward each other. The two
+    /// are past the zero together, and either alone is not, nor are both the other
+    /// way. So it is with their vertex stored on the plane and 0.9 of the zero off
+    /// it, either way; and stored 1.2 off it, where the cells hold a vertex the
+    /// plane does not part them at, the ends count for nothing. Red if the ends are
+    /// dropped, or a vertex is counted or left out on the wrong side of the zero.
     #[test]
-    fn a_spread_takes_in_the_ends_at_the_separators_own_vertices() {
-        let (x, z) = (v3(1.0, 0.0, 0.0), v3(0.0, 0.0, 1.0));
+    fn a_spread_takes_in_the_ends_at_a_vertex_on_the_separator() {
+        let z = v3(0.0, 0.0, 1.0);
         let sheet = sheet(&|_| 0.5);
         let side = sheet_cell(&sheet, (0.25, 0.75), 0.1);
         let psi = Psi::Linear {
             n: z,
             q: Point3::origin(),
         };
-        let on = On {
-            vertices: vec![key(1)],
-            whole: true,
-            ..On::default()
+        let place = |off: f64| p3(1.0, 0.0, off * band().zero());
+        let held = |vertex: f64, ends: [f64; 2]| {
+            let ends = ends.map(|end| EdgeEnds::stated(place(vertex), &[place(end)]));
+            let got = one_spread(&psi, [&side, &side], &ends, Sign::Positive, band());
+            got == OneSpread::Within
         };
-        let eps = band().zero();
-        let held = |v: u64, [a, b]: [f64; 2]| {
-            let ends = [a, b].map(|off| {
-                let at = Point3::origin() + x + z * iv0(off);
-                EdgeEnds::stated(key(v), &[at])
-            });
-            one_spread((&psi, &on), [&side, &side], &ends, Sign::Positive, band())
-        };
-        for (off, within) in [
-            ([-0.95, 0.95], false),
-            ([0.0, 0.95], true),
-            ([-0.95, 0.0], true),
-            ([0.95, -0.95], true),
-            ([0.95, 0.95], true),
-        ] {
-            let got = held(1, off.map(|a| a * eps));
-            assert_eq!(got == OneSpread::Within, within, "{off:?}: {got:?}");
+        for vertex in [0.0, 0.9, -0.9] {
+            assert!(!held(vertex, [-0.95, 0.95]), "{vertex}, toward each other");
+            for ends in [[0.0, 0.95], [-0.95, 0.0], [0.95, -0.95], [0.95, 0.95]] {
+                assert!(held(vertex, ends), "{vertex}, {ends:?}");
+            }
         }
-        assert_eq!(held(2, [1.0, 1.0]), OneSpread::Within, "off the separator");
+        for vertex in [1.2, -1.2] {
+            assert!(held(vertex, [-0.95, 0.95]), "{vertex}, off the plane");
+        }
     }
 
     /// **The graph's own edge says whether it is straight, and not every edge the
