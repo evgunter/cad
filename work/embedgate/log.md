@@ -3252,3 +3252,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 00:15Z **PR 12077 reviewed twice: approve with fixes both, no MAJOR**, coded blind (13 findings, 3 shared). One list sent: conditions with no row, a crossing row that doesn't reach the sign, one open row it cures, a wrong cause in its P1 row. **Rims' reader on the gate:** the three unions at tilt 0.4 build at three ε, and 16 of the 20 ellipse-rim unions; the four with two-arc rims are being traced. **PR 12089:** second review started.
 
 2026-12-29 00:18Z **PR 10175 pushed at bbd5c38ddc8**, main merged at 37effee9858; delta read and accepted (tests and the slow list). It merges on a green kernel job, the seam comparison with no body lost, and a compile with main.
+
+2026-12-29 00:20Z **The gate's last four capped tests:** three pass, and `cut_cylinder` is main's own (an open GREEN row). Of all the reds and caps on the gate's list only the barrel mesh was the gate's own, which PR 10576 should cure. **PR 12087** (a P2 row corrected, tracker only) is green and open: its lane's session was refused the merge, so Ev is asked.
