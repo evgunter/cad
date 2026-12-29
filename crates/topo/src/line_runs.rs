@@ -1072,7 +1072,12 @@ mod rows {
         let wall = body
             .faces()
             .map(|(f, _)| f)
-            .find(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+            .find(|&f| {
+                matches!(
+                    body.proven_face(f).surface(),
+                    Ok(geom::Surface::Cylinder { .. })
+                )
+            })
             .unwrap();
         let start = Point3::new(-1.0, 0.0, 1.0);
         let stated = crate::test_support_fixtures::unit_circle_from(start).carrier;

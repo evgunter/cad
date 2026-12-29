@@ -338,7 +338,7 @@ impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
         let (Some(curve), Some((first, last)), Ok(surface)) = (
             body.edge(edge).and_then(crate::live::EdgeView::certified),
             body.edge_vertices(edge),
-            body.face_surface(face),
+            body.proven_face(face).surface(),
         ) else {
             return Ok(false);
         };
@@ -410,7 +410,7 @@ impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
         };
         let (Some(curve), Ok(surface)) = (
             (self.body.edge(edge)).and_then(crate::live::EdgeView::certified),
-            self.body.face_surface(self.faces[other]),
+            self.body.proven_face(self.faces[other]).surface(),
         ) else {
             return false;
         };
