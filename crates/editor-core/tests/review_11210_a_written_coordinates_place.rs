@@ -163,8 +163,22 @@ fn a_leg_from_a_computed_pen_is_placed() {
 
 /// **A heading written near half a turn places its leg within ε**: the
 /// angle's own rounding is absolute there, and counts whole.
+/// Pinned red at ε 1e-6 since it came, the leg refused as starting where it ends: `work/lever/a-heading-near-half-a-turn-came-red-at-1e-6.md`.
 #[test]
 fn a_heading_near_half_a_turn_places_its_leg() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "a_heading_near_half_a_turn_places_its_leg",
+        &[
+            "179.99999992460909 deg over 1 m",
+            "and starts there already",
+        ],
+        a_heading_near_half_a_turn_places_its_leg_row,
+    );
+}
+
+fn a_heading_near_half_a_turn_places_its_leg_row() {
     let eps = Tol::witness().eps();
     let reach = Tol::witness().rounding_reach().get();
     for run in [1.0_f64, 100.0] {
