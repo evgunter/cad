@@ -10,7 +10,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
-use geom_core::spline::SplineError;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Arc2, Interval, Point2, Real};
 use sweep::{ArcSweepDecision, SegmentError, SketchSegment, segment_curve};
@@ -89,9 +88,8 @@ fn convert(lo: f64, hi: f64, to_itself: bool) -> Result<geom::NurbsCurve3<Interv
 /// with its margin.** At `Interval`: a sweep around the sub-arc
 /// breakpoint `(π/2)(17/16)`; one from 0; one around a full turn between
 /// two points; one around a half turn back to its start. A narrower box
-/// clear of the count's breakpoint lifts that refusal, and the arc then
-/// stops at the carrier's door, its weight `cos(Δ/2)` no point
-/// (`CarrierWeightNotAPoint`, C6's interim until S4/S5). Red where any
+/// clear of the count's breakpoint lifts that refusal, and the arc
+/// converts to its one sub-arc. Red where any
 /// of the four decisions is read off the value channel alone.
 #[test]
 fn a_sweep_decision_some_members_break_refuses_undecided_with_its_margin() {
@@ -109,33 +107,39 @@ fn a_sweep_decision_some_members_break_refuses_undecided_with_its_margin() {
         convert(PI - 0.1, PI + 0.1, true),
         ArcSweepDecision::TurnToItself,
     );
-    match convert(FRAC_PI_2 * 0.99, FRAC_PI_2 * 1.05, false) {
-        Err(SegmentError::Structure(e))
-            if matches!(
-                e.refusal(),
-                SplineError::CarrierWeightNotAPoint { index: 1 }
-            ) => {}
-        other => panic!("a narrower box lifts the count: {:?}", other.map(|_| ())),
-    }
+    let lifted = convert(FRAC_PI_2 * 0.99, FRAC_PI_2 * 1.05, false);
+    let lifted = lifted.expect("a narrower box lifts the count");
+    assert_eq!(lifted.control().len(), 3, "one sub-arc");
 }
 
-/// **An arc at `Interval` stops at the carrier's door, a recorded
-/// interim (C6 S3).** A point sweep, a quarter turn lifted, has a
-/// certified sweep (one sub-arc), but its weight `cos(π/4)` is an
-/// enclosure from rounding alone, so the curve's door refuses it as
-/// `CarrierWeightNotAPoint` at weight 1, the sub-arc's middle; C6's
-/// S4/S5 lift it. At `f64` the same arc converts.
+/// **An arc at `Interval` holds its weight as an enclosure (C6).** Its
+/// middle weight `cos(Δ/2)` is wider than a point from rounding alone at a
+/// point sweep, and by the family over a box. Every member's curve, built
+/// at `f64`, has its weight in it and its points in the enclosure's. Red
+/// where the weight is one number, or is a member's.
 #[test]
-fn an_arc_at_interval_refuses_at_the_carriers_door_until_s4_s5() {
-    match convert(FRAC_PI_2, FRAC_PI_2, false) {
-        Err(SegmentError::Structure(e))
-            if matches!(
-                e.refusal(),
-                SplineError::CarrierWeightNotAPoint { index: 1 }
-            ) => {}
-        other => panic!("a point quarter turn at Interval: {:?}", other.map(|_| ())),
+fn an_arc_at_interval_holds_every_members_weight() {
+    for (lo, hi) in [(FRAC_PI_2, FRAC_PI_2), (1.2, 1.4)] {
+        let held = convert(lo, hi, false).expect("the arc converts at Interval");
+        let w = held.held_weights();
+        assert!(held.point_weights().is_none(), "[{lo}, {hi}]: {w:?}");
+        for sweep in [lo, 0.5 * (lo + hi), hi] {
+            let member = segment_curve(arc(sweep, false)).expect("the member converts");
+            let (weight, at) = (member.weights()[1], &w[1]);
+            assert!(
+                at.lo() <= weight && weight <= at.hi(),
+                "sweep {sweep}: weight {weight} outside {at:?}"
+            );
+            for (q, p) in held.control().iter().zip(member.control()) {
+                for (q, p) in [(q.x, p.x), (q.y, p.y)] {
+                    assert!(
+                        q.lo() <= p && p <= q.hi(),
+                        "sweep {sweep}: {p} outside {q:?}"
+                    );
+                }
+            }
+        }
     }
-    assert_eq!(sub_arcs(FRAC_PI_2, false), 1);
 }
 
 /// **The turn checks read the true 2π's bracket, at both ends of the
@@ -169,7 +173,7 @@ fn the_turn_checks_read_the_true_turns_bracket_at_both_ends() {
 /// and points apart from it refuses undecided, with the endpoints'
 /// distance as its margin, rather than reading as an arc back to its
 /// start (which a quarter turn is not, definite). The same end at a
-/// point apart converts to the carrier's door. Red where the branch is
+/// point apart converts. Red where the branch is
 /// read off `structure_positive` alone.
 #[test]
 fn whether_an_arc_ends_where_it_starts_is_decided_for_every_member() {
@@ -197,14 +201,8 @@ fn whether_an_arc_ends_where_it_starts_is_decided_for_every_member() {
         }
         other => panic!("an end some members share: {:?}", other.map(|_| ())),
     }
-    match segment_curve(with_end(Point2::new(iv(0.0, 0.0), iv(1.0, 1.0)))) {
-        Err(SegmentError::Structure(e))
-            if matches!(
-                e.refusal(),
-                SplineError::CarrierWeightNotAPoint { index: 1 }
-            ) => {}
-        other => panic!("an end apart from the start: {:?}", other.map(|_| ())),
-    }
+    segment_curve(with_end(Point2::new(iv(0.0, 0.0), iv(1.0, 1.0))))
+        .expect("an end apart from the start");
 }
 
 /// **A sweep some of whose members are unbounded leaves its count

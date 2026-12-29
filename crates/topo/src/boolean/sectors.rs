@@ -84,11 +84,12 @@ use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
+use geom_core::k_stats::{self, Wanting};
 use geom_core::ladder::{
     Answering, Climb, Refusal, Rung, climb, climb_agreeing, climb_any, climb_every,
 };
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::{Band, Decide, Decided, Held, Lever, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Decided, Held, Lever, Margin, Point3, Sign, SizedPass, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::refusal_routes::{AskedReading, BOUNDS_PARALLEL, Parallelism};
@@ -217,7 +218,7 @@ impl super::refusal_routes::CoincidenceQuestion for DeclaredSectorRead {
 
 /// One (convex) sector of a vertex neighborhood.
 #[derive(Clone, Debug)]
-pub(crate) struct BoolSector<T: geom_core::Real> {
+pub(in crate::boolean) struct BoolSector<T: geom_core::Real> {
     /// The orbit half-edge the sector follows (CW-after `he`).
     pub he: HalfEdgeKey,
     /// CCW-first bound direction (the next orbit half-edge's departure,
@@ -670,18 +671,25 @@ impl<T: geom_core::Real> PartnerGlue<T> {
 /// refines a copy.
 pub(super) struct PairStars<T: geom_core::Real>(
     BTreeMap<(Operand, VertexKey), Result<Star<T>, StarFault>>,
+    /// The faces that pass one of the points more than once.
+    pub(super) super::pinch::Pinches<T>,
 );
 
 impl<T: crate::props::AtRestPolicy> PairStars<T> {
     /// The stars of `pairs`' vertices, each an A vertex and a B vertex of
     /// `bodies`. A vertex whose walk refuses is kept as its refusal, which
     /// the first pair to read it hands on.
+    ///
+    /// # Errors
+    ///
+    /// [`super::pinch::Pinches::read_point`]'s, a kernel's fault.
     pub(super) fn of(
         bodies: [(&Body<T>, &SlitTips); 2],
         pairs: &[(VertexKey, VertexKey)],
         band: Band,
-    ) -> Self {
+    ) -> Result<Self, BooleanError> {
         let mut stars = BTreeMap::new();
+        let mut pinches = super::pinch::Pinches::default();
         // The points: the vertices joined by pairs, in the pairs' order.
         let mut points: Vec<BTreeSet<(Operand, VertexKey)>> = Vec::new();
         for &(a, b) in pairs {
@@ -708,9 +716,10 @@ impl<T: crate::props::AtRestPolicy> PairStars<T> {
                 })
                 .collect();
             crate::star::place(&mut read, Around::default(), band);
+            pinches.read_point(bodies, &walked, band)?;
             stars.extend(walked);
         }
-        Self(stars)
+        Ok(Self(stars, pinches))
     }
 
     /// **A vertex–vertex pair's sectors**: each vertex's star refined
@@ -833,7 +842,7 @@ fn sector_fault(fault: SectorFault, vertex: VertexKey, face: FaceKey) -> Boolean
 impl SectorFaceError {
     /// The Boolean's refusal of a vertex of `operand` whose sector the
     /// walk could not resolve.
-    pub(crate) fn boolean_refusal(self, operand: Operand, band: Band) -> BooleanError {
+    pub(in crate::boolean) fn boolean_refusal(self, operand: Operand, band: Band) -> BooleanError {
         match self {
             Self::Pending { face } => unreachable!(
                 "{face:?} is pending in a boolean operand: operands are finished bodies, and \
@@ -895,7 +904,7 @@ pub(super) fn bisector_zero_refusal(on: OnReading, band: Band) -> BooleanError {
 /// face's own smallest radius of curvature, which its bend carries
 /// ([`crate::bound_side::FaceBend`]).
 #[allow(non_snake_case)]
-pub(crate) fn NO_CURVATURE<T: Decide>() -> T {
+pub(in crate::boolean) fn NO_CURVATURE<T: Decide>() -> T {
     T::from_f64(f64::MAX)
 }
 
@@ -1068,7 +1077,7 @@ fn measured_read<T: Decide>(
 /// bound's point itself and refuses by its own cause only where the
 /// sector holds the point: a bound in band of a face's plane far outside
 /// the face is read off it.
-pub(crate) fn given_side<T: Decide>(
+pub(in crate::boolean) fn given_side<T: Decide>(
     dir: Vec3<T>,
     reach: BoundSupport<T>,
     face: FaceDatum<T>,
@@ -1147,7 +1156,7 @@ impl<T: Decide> SheetRead<T> {
 /// **What a cone site hands for a bound tied with a face that parts from
 /// it to no order read** ([`given_side`]), each site's choice by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Unparted {
+pub(in crate::boolean) enum Unparted {
     /// On the face (`Zero`): its `On(k)` is the coincidence ladder's, or a
     /// typed refusal (recl's line cone, its held face).
     OnTheFace,
@@ -1272,7 +1281,7 @@ pub(super) struct OnReading {
 /// What reads a crossing onto that sheet is the crossing layer's
 /// far-nappe verdict, not this lever.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum PierceLever<T: geom_core::Real> {
+pub(in crate::boolean) enum PierceLever<T: geom_core::Real> {
     /// A bound on every bend the face makes.
     Everywhere(T),
     /// A cone's `ρ` at the pierce point.
@@ -1281,6 +1290,9 @@ pub(crate) enum PierceLever<T: geom_core::Real> {
     /// spline chart's certified arm, [`geom_brep::NurbsLane::chart_arm`]),
     /// which no charge reads past: it reads at most half its lever.
     Within(f64),
+    /// [`Self::Within`] formed at `T`: an elliptic wall's
+    /// ([`geom_brep::bend_radius_about`]).
+    WithinFormed(T),
 }
 
 impl<T: Decide> PierceLever<T> {
@@ -1289,6 +1301,9 @@ impl<T: Decide> PierceLever<T> {
         let at_p = geom_brep::min_radius_of_curvature(surface, p);
         match surface {
             geom::Surface::Cone(_) => Self::ConeAt(at_p),
+            geom::Surface::EllipticCylinder { frame, section } => {
+                Self::WithinFormed(geom_brep::bend_radius_about(frame, *section, p))
+            }
             _ => Self::Everywhere(at_p),
         }
     }
@@ -1298,6 +1313,7 @@ impl<T: Decide> PierceLever<T> {
         match self {
             Self::Everywhere(lever) => ChargeLever::Read(lever),
             Self::Within(arm) => ChargeLever::Bound(arm),
+            Self::WithinFormed(arm) => ChargeLever::Formed(arm),
             Self::ConeAt(rho) => ChargeLever::Read((rho - reach).max(rho * T::from_f64(2.0 / 3.0))),
         }
     }
@@ -1491,10 +1507,11 @@ pub(super) fn tangent_lump<T: Decide + geom::StoresFoot>(
 /// the pair a junction only where its two faces both end on the rim, the
 /// outward normals aligned at every station round it (the routing's π
 /// wedge), the faces leaving it on opposite sides wherever they meet,
-/// abutting points included (`rim_wedge::departures`), and each
-/// operand's own edges on the rim convex creases all along them
-/// (`rim_wedge::rim_edges_convex`). So in the plane normal to the rim at
-/// the site, the sector's face leaves along the reverse of the other
+/// abutting points included (`rim_wedge::departures`), and, but at such a
+/// point, each operand's own edges on the rim convex creases
+/// (`rim_wedge::rim_edges_convex`). A third face meets the vertex at such a
+/// point, which is refused below. So in the plane normal to the rim at the
+/// site, the sector's face leaves along the reverse of the other
 /// face's direction, and the other operand's material there lies in the
 /// wedge between the other face and its neighbour across the convex
 /// edge, below π: the reverse direction is outside it, and so is every
@@ -1665,7 +1682,10 @@ pub(super) fn junction_bound_side<T: geom::StoresFoot>(
 ///
 /// A side's run in the sliver band escalates on the pair's side reading
 /// (F6); one that does not read, or straddles, is
-/// [`BooleanError::TangencyUnsupported`]. The second order's own reading
+/// [`BooleanError::TangencyUnsupported`], and so is one whose nearer end
+/// reads no sagitta where its farther end shows one (round an elliptic
+/// cylinder the two are apart by up to the ratio of its semi-axes). The
+/// second order's own reading
 /// in band escalates, as does the bound's lean off the locus.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tangent_relative_side<T: Decide>(
@@ -1720,13 +1740,14 @@ pub(super) fn tangent_relative_side<T: Decide>(
         }
         SideArm::Unread => return Err(BooleanError::TangencyUnsupported),
     };
-    let at_near = side(near)?;
-    if side(far)? == at_near {
-        Ok(SideRead::Side(at_near))
-    } else {
-        Err(BooleanError::ClassificationInvariant {
+    match (side(near)?, side(far)?) {
+        (at_near, at_far) if at_near == at_far => Ok(SideRead::Side(at_near)),
+        // The run is known between its ends alone, and the sagitta shows at
+        // the one and not at the other.
+        (SideCode::On, _) | (_, SideCode::On) => Err(BooleanError::TangencyUnsupported),
+        _ => Err(BooleanError::ClassificationInvariant {
             what: "a tangent sector bound's side reads apart at the two ends of the faces' run",
-        })
+        }),
     }
 }
 
@@ -1937,6 +1958,13 @@ pub(super) struct PairRecord {
     /// germ read from the record's codes after reclassification is held
     /// to it (`insert::germ_dir`). `None` for any other record.
     pub ray: Option<bool>,
+    /// Where that ray is at no one vertex of an operand whose face passes the
+    /// point at two ([`super::pinch`]): a crossing that survives so refuses.
+    pub unplaced: Option<super::pinch::Unplaced>,
+    /// Whether A's bound read `On`, and B's, leaves along a ray that the other
+    /// sector does not hold: its code is not one of that ray, and names none
+    /// (`recl::spoken`).
+    pub silent: [bool; 2],
 }
 
 impl PairRecord {
@@ -1956,6 +1984,8 @@ impl PairRecord {
             intersect: true,
             coincident: Some(by),
             ray: None,
+            unplaced: None,
+            silent: [false; 2],
         }
     }
 
@@ -2082,9 +2112,27 @@ pub(super) fn within_curve<T: geom_brep::ScalarLanes>(
     Ok(within_curve_signs(s, bound, band)?.is_some())
 }
 
+/// Whether `s` holds the ray that the bound `which` of `other` leaves
+/// along, as a bound or inside ([`within_curve`]).
+pub(super) fn holds_bound<T: geom_brep::ScalarLanes>(
+    s: &BoolSector<T>,
+    other: &BoolSector<T>,
+    which: Which,
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let [start, end] = bound_curves(other);
+    let bound = match which {
+        Which::Start => (other.start, other.start_reach, start),
+        Which::End => (other.end, other.end_reach, end),
+    };
+    within_curve(s, bound, band)
+}
+
 /// What read a direction's side of one bound ([`within_curve_signs`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ReadBy {
+    /// The two are one edge ([`one_edge`]).
+    OneEdge,
     /// The two directions ([`within_signs`]).
     Direction,
     /// The curve against the bound's wall ([`wall_side`]).
@@ -2175,8 +2223,9 @@ fn within_curve_signs<T: geom_brep::ScalarLanes>(
 /// leaves the vertex, `Zero` along it: against the bound's wall where it
 /// reads ([`wall_side`]), else by the curve's direction `dir` at its reach
 /// against the bound's, charged for the two carriers' bend
-/// ([`charged_side`]); with which of the two read it. `None` where both
-/// are lines: their directions read it exactly ([`within_signs`]).
+/// ([`charged_side`]); with which of the two read it. Two that are one edge
+/// ([`one_edge`]) have no side, and that is asked before either. `None` where
+/// both are lines: their directions read it exactly ([`within_signs`]).
 fn curve_side<T: geom_brep::ScalarLanes>(
     curve: &BoundCurve<T, PartnerFace>,
     (dir, reach): (Vec3<T>, BoundSupport<T>),
@@ -2189,10 +2238,157 @@ fn curve_side<T: geom_brep::ScalarLanes>(
     if curve.carrier.as_line().is_some() && bound.carrier.as_line().is_some() {
         return Ok(None);
     }
-    if let Some(side) = wall_side(curve, bound, n, at, along.lever(), band)? {
-        return Ok(Some((side, ReadBy::Wall)));
+    let along_it = Some((Sign::Zero, ReadBy::OneEdge));
+    let same = |read: &Option<(Sign, ReadBy)>| matches!(read, Some((Sign::Zero, _)));
+    where_one_edge(Some((curve, bound)), band, (along_it, same), || {
+        if let Some(side) = wall_side(curve, bound, n, at, along.lever(), band)? {
+            return Ok(Some((side, ReadBy::Wall)));
+        }
+        charged_side(curve, (dir, reach), bound, n, band).map(|side| Some((side, ReadBy::Charged)))
+    })
+}
+
+/// What [`one_edge`] is left with where it does not show one edge.
+const NO_ONE_EDGE: &str = "a member that shows one edge where the box does not is put on the record \
+                           by `where_one_edge`, unless the box is answered alike";
+
+/// **Whether two curves out of one vertex are one edge** ([`where_one_edge`]).
+enum OneEdge {
+    /// They are: each member reads so.
+    Shown,
+    /// They are not shown to be. Where some member of the box may show it, what
+    /// was left undecided, off the record.
+    Not(Wanting),
+}
+
+/// Two curves out of one vertex, where each side of a question holds one.
+type CurvePair<'a, T> = Option<(
+    &'a BoundCurve<T, PartnerFace>,
+    &'a BoundCurve<T, PartnerFace>,
+)>;
+
+/// **What two curves out of one vertex answer where they are `one` edge, and
+/// `otherwise`.** The two halves of a cut each hold a copy of its edge, whose
+/// directions at the vertex need not agree to the band; one edge has no side of
+/// itself, and is asked before any direction is read.
+///
+/// **A question left open is no answer**, and `otherwise` gives it, with nothing
+/// on the record: a box in the band throughout has no member that shows one
+/// edge. Where some member may, and the box is not answered as it is
+/// (`alike`), the question goes on the record, so that the box is split and no
+/// leaf certifies over it.
+///
+/// # Errors
+///
+/// `otherwise`'s, and a kernel fault of the meeting's.
+fn where_one_edge<T: geom::StoresFoot, R>(
+    pair: CurvePair<'_, T>,
+    band: Band,
+    (one, alike): (R, impl Fn(&R) -> bool),
+    otherwise: impl FnOnce() -> Result<R, BooleanError>,
+) -> Result<R, BooleanError> {
+    let open = match pair {
+        None => Wanting::default(),
+        Some((a, b)) => match one_edge(a, b, band)? {
+            OneEdge::Shown => return Ok(one),
+            OneEdge::Not(open) => open,
+        },
+    };
+    let read = otherwise();
+    if !read.as_ref().is_ok_and(alike) {
+        let _ = open.rests();
     }
-    charged_side(curve, (dir, reach), bound, n, band).map(|side| Some((side, ReadBy::Charged)))
+    read
+}
+
+/// [`where_one_edge`]'s question: whether the two run together from the vertex
+/// to one far end: that end, then [`runs_along`]. Nothing is asked of their
+/// ends at the vertex, which is one, and it is asked of no pair of lines, whose
+/// directions read that exactly.
+///
+/// # Errors
+///
+/// A kernel fault of the meeting's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a road that does not show one edge is not taken, and what its members could have shown is handed back (ledger row F84)"
+)]
+fn one_edge<T: geom::StoresFoot>(
+    a: &BoundCurve<T, PartnerFace>,
+    b: &BoundCurve<T, PartnerFace>,
+    band: Band,
+) -> Result<OneEdge, BooleanError> {
+    use geom_brep::curve_pair::{EdgePairPose, MeetRead, PairWalkRead, Sense, Span};
+    let not = Ok(OneEdge::Not(Wanting::default()));
+    if a.carrier.as_line().is_some() && b.carrier.as_line().is_some() {
+        return not;
+    }
+    let [sa, sb] = [a, b].map(|c| Span::new(&c.carrier, c.params));
+    // Told by the far ends, most pairs of a corner are never met.
+    let mut open = Wanting::default();
+    if let Some((p, q)) = far_end(&sa, a.from).zip(far_end(&sb, b.from)) {
+        let gap = k_stats::one_sided(MeetRead::Same, Margin::norm3(p - q), band, NO_ONE_EDGE);
+        if gap.answers_among(SizedPass::Zero, &mut open).is_none() {
+            return Ok(OneEdge::Not(open));
+        }
+    }
+    // Which way the second runs where the two leave the vertex together: two
+    // copies of a loop can leave it opposite ways round.
+    let out = if a.from == b.from {
+        Sense::Same
+    } else {
+        Sense::Opposite
+    };
+    let run = k_stats::sealed(|| runs_along(&sa, &sb, band).map(|run| run == Some(out)));
+    match run.look() {
+        Ok(true) => return run.splice().map(|_| OneEdge::Shown),
+        Err(why) if why.refusal().is_err() => {
+            return run.splice().map(|_| OneEdge::Not(Wanting::default()));
+        }
+        // discard: not-a-search — one question is asked once, and what it left undecided is read
+        // off its record below and handed back
+        Ok(false) | Err(_) => {}
+    }
+    // Two copies are shown one curve by how far they part alone, so where every
+    // such reading left is past the zero over the whole box, no member shows it.
+    // Two spirics leave one wherever a member may.
+    let parts = [
+        EdgePairPose::OneCurve.erased(),
+        PairWalkRead::OneSpline.erased(),
+        PairWalkRead::OneSpiric.erased(),
+    ];
+    let left = run.recorded();
+    let decided = left.verdicts.iter();
+    let decided = decided.map(|v| (v.predicate, v.sign == Sign::Zero));
+    let undecided = left.escalations.iter();
+    let undecided = undecided.map(|e| (e.predicate(), e.source.may_be_zero()));
+    let mut read = decided
+        .chain(undecided)
+        .filter(|(of, _)| parts.contains(of));
+    let spirics = [a, b].map(|c| c.carrier.kind()) == [geom::CurveKind::Spiric; 2];
+    let first = read.next();
+    let no_members = match first {
+        None => spirics,
+        Some((_, zero)) => !zero && !read.any(|(_, zero)| zero),
+    };
+    let open = Wanting::left_by(run.recorded());
+    let _not_taken = run.dropped_under("F84");
+    if no_members || !open.may_settle() {
+        return not;
+    }
+    Ok(OneEdge::Not(open))
+}
+
+/// The end of `span` away from the vertex that it leaves at `from`.
+fn far_end<T: Decide>(
+    span: &geom_brep::curve_pair::Span<'_, T>,
+    from: geom_brep::curve_pair::SpanEnd,
+) -> Option<Point3<T>> {
+    let mut ends = span.ends().map(|(_, p)| p);
+    match from {
+        geom_brep::curve_pair::SpanEnd::Start => ends.last(),
+        geom_brep::curve_pair::SpanEnd::Stop => ends.next(),
+    }
 }
 
 /// The direction a bound leaves the vertex along: its carrier's
@@ -2539,12 +2735,7 @@ pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
     })
 }
 
-/// The cell of a germ that runs along `edge` ([`super::Locus`]). The
-/// boolean spells that variant here alone: `scripts/gates/engine-leaves.sh`
-/// counts names, and `containment` declares an unrelated
-/// `OnEdge`, so each spelling of the variant elsewhere would read to it
-/// as this engine naming the other's item. Listing the name `ambiguous`
-/// instead needs a row retiring one of the two, which nothing schedules.
+/// The cell of a germ that runs along `edge` ([`super::Locus`]).
 pub(super) fn germ_along(edge: crate::entity::EdgeKey) -> super::Locus {
     super::Locus::OnEdge(edge)
 }
@@ -2740,25 +2931,10 @@ fn one_run<T: geom::StoresFoot>(
     b: &geom_brep::curve_pair::Span<'_, T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    use geom_brep::curve_pair::{MeetKind, Sense, meet};
-    let met = match meet(a, b, band) {
-        Ok(met) => met,
-        Err(refusal) => {
-            return match refusal.fault.kind() {
-                kind @ (MeetKind::Escalated(_) | MeetKind::Touch(_)) => {
-                    Err(AskedReading::held(AskedReading::of_one_cut(kind)))
-                }
-                MeetKind::Unread(_) => Ok(false),
-                MeetKind::Fault { what } => Err(BooleanError::ClassificationInvariant { what }),
-            };
-        }
-    };
-    let Some(sense) = met.shared else {
+    use geom_brep::curve_pair::Sense;
+    let Some(sense) = runs_along(a, b, band)? else {
         return Ok(false);
     };
-    if !met.shares_a_run() || !met.beside.is_empty() {
-        return Ok(false);
-    }
     let mut across: Vec<_> = b.ends().map(|(_, p)| p).collect();
     if sense == Sense::Opposite {
         across.reverse();
@@ -2767,6 +2943,40 @@ fn one_run<T: geom::StoresFoot>(
     ends_apart(ends, band)
         .map(|apart| !apart)
         .map_err(|undecided| AskedReading::of_one_cuts_end(undecided).raise())
+}
+
+/// **Which way two spans run along each other**: `Some` where they are one curve
+/// that shares a run of positive length, and meet nowhere beside it. It is the
+/// core of [`one_run`] and of a corner's [`one_edge`], and says nothing of their
+/// ends: a span and a part of it read so. The one asks both ends of each, and
+/// refuses on what is undecided; the other knows one end of each for one vertex,
+/// asks which way they leave it and where they end, and is no answer where that
+/// is undecided.
+///
+/// # Errors
+///
+/// As [`one_run`], but for the ends.
+fn runs_along<T: geom::StoresFoot>(
+    a: &geom_brep::curve_pair::Span<'_, T>,
+    b: &geom_brep::curve_pair::Span<'_, T>,
+    band: Band,
+) -> Result<Option<geom_brep::curve_pair::Sense>, BooleanError> {
+    use geom_brep::curve_pair::{MeetKind, meet};
+    let met = match meet(a, b, band) {
+        Ok(met) => met,
+        Err(refusal) => {
+            return match refusal.fault.kind() {
+                kind @ (MeetKind::Escalated(_) | MeetKind::Touch(_)) => {
+                    Err(AskedReading::held(AskedReading::of_one_cut(kind)))
+                }
+                MeetKind::Unread(_) => Ok(None),
+                MeetKind::Fault { what } => Err(BooleanError::ClassificationInvariant { what }),
+            };
+        }
+    };
+    Ok(met
+        .shared
+        .filter(|_| met.shares_a_run() && met.beside.is_empty()))
 }
 
 /// **Whether some pair of `ends` is apart** ([`one_run`]): one is enough,
@@ -2896,7 +3106,9 @@ impl ClosedReach {
 ///
 /// [`BooleanError::GermEdgeCarrierUnsupported`] where no face reads it
 /// inside and the reading leaves the edge's carrier unread against some
-/// face's surface ([`super::slit::Placed::Unread`]); the reading's
+/// face's surface ([`super::slit::Placed::Unread`], or
+/// [`super::slit::Placed::EndOnly`], which leaves open whether it runs
+/// along the face's boundary); the reading's
 /// own escalations, and a trim the walk cannot read.
 fn closed_reach<T: crate::props::AtRestPolicy>(
     side: GermSide<'_, T>,
@@ -2913,7 +3125,9 @@ fn closed_reach<T: crate::props::AtRestPolicy>(
     for &face in faces {
         // question-mark: which — closed_reach names which face holds the reach.
         match super::slit::carrier_on_surface(body, curve.carrier(), curve.params(), face, band)? {
-            super::slit::Placed::Unread(_) => unread = true,
+            // On the chart's end or clear of it is not told apart. No
+            // operation is known to reach an `EndOnly` here.
+            super::slit::Placed::Unread(_) | super::slit::Placed::EndOnly => unread = true,
             super::slit::Placed::Off => {}
             // question-mark: which — closed_reach names which face holds the reach.
             super::slit::Placed::On(_) => match in_trim(body, face, p, band)? {
@@ -3189,7 +3403,8 @@ pub(super) fn faces_at<T: Decide>(
 /// into the face off it one order down: along a bound, the edge enters
 /// the face where it stands past the bound toward `s`
 /// ([`geom_brep::parting`], decided at the shorter reach). A bound or an edge
-/// with no bend to read ([`bound_bend`]) reads no entry.
+/// with no bend to read ([`bound_bend`]) reads no entry, and neither does one
+/// that is that bound's own edge ([`one_edge`]).
 pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     (dir, reach, curve): (
@@ -3202,6 +3417,24 @@ pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
     if !within_curve(s, (dir, reach, curve), band)? {
         return Ok(false);
     }
+    let [start, end] = bound_curves(s);
+    let own = |own, is_edge: bool| curve.zip(own).filter(|_| is_edge);
+    let past = || runs_past_the_bounds(s, (dir, reach), band);
+    // Along neither bound's own edge, the bounds' directions are read.
+    let not_the_end = || {
+        let end = own(end, s.end_edge());
+        where_one_edge(end, band, (false, |&runs: &bool| !runs), past)
+    };
+    let start = own(start, s.start_edge());
+    where_one_edge(start, band, (false, |&runs: &bool| !runs), not_the_end)
+}
+
+/// [`runs_into`] of an edge within the sector that is neither bound's own.
+fn runs_past_the_bounds<T: geom_brep::ScalarLanes>(
+    s: &BoolSector<T>,
+    (dir, reach): (Vec3<T>, BoundSupport<T>),
+    band: Band,
+) -> Result<bool, BooleanError> {
     for (bound, along, is_edge) in [
         (s.start, s.start_reach, s.start_edge()),
         (s.end, s.end_reach, s.end_edge()),
@@ -3307,10 +3540,18 @@ enum BoundsOverlap {
     Tied(Vec<(bool, bool)>),
 }
 
+/// A sector's bound as [`bounds_overlap`] reads it: its direction, what stands
+/// behind it, and its curve.
+type Bound<'c, T> = (
+    Vec3<T>,
+    BoundSupport<T>,
+    Option<&'c BoundCurve<T, PartnerFace>>,
+);
+
 /// `sectoroverlap` — whether some bound of one sector lies strictly
 /// within the other ([`within_curve_signs`], module docs), or the two
-/// sectors' bounds are pairwise parallel, as a ladder over the six
-/// readings ([`climb`], [`Answering::Any`]: any one is an overlap), so a
+/// sectors' bounds are pairwise parallel or one edge ([`one_edge`]), as a
+/// ladder over the six readings ([`climb`], [`Answering::Any`]: any one is an overlap), so a
 /// reading in band refuses only where no other answers. Where none does,
 /// the pairs of bounds read along each other with no wall are returned
 /// for the reading one order down.
@@ -3321,37 +3562,29 @@ fn bounds_overlap<T: geom_brep::ScalarLanes>(
 ) -> Result<BoundsOverlap, BooleanError> {
     let ([a_start_curve, a_end_curve], [b_start_curve, b_end_curve]) =
         (bound_curves(a), bound_curves(b));
+    let (a_start, a_end) = (
+        (a.start, a.start_reach, a_start_curve),
+        (a.end, a.end_reach, a_end_curve),
+    );
+    let (b_start, b_end) = (
+        (b.start, b.start_reach, b_start_curve),
+        (b.end, b.end_reach, b_end_curve),
+    );
     // Each reading: the sector read against, the bound read, and which
     // pair of bounds a tie on its `start` (then its `end`) would be.
     let readings = [
-        (
-            a,
-            (b.start, b.start_reach, b_start_curve),
-            [(true, true), (false, true)],
-        ),
-        (
-            a,
-            (b.end, b.end_reach, b_end_curve),
-            [(true, false), (false, false)],
-        ),
-        (
-            b,
-            (a.start, a.start_reach, a_start_curve),
-            [(true, true), (true, false)],
-        ),
-        (
-            b,
-            (a.end, a.end_reach, a_end_curve),
-            [(false, true), (false, false)],
-        ),
+        (a, b_start, [(true, true), (false, true)]),
+        (a, b_end, [(true, false), (false, false)]),
+        (b, a_start, [(true, true), (true, false)]),
+        (b, a_end, [(false, true), (false, false)]),
     ];
     let mut tied = Vec::new();
-    let along = |(u, ru): (Vec3<T>, BoundSupport<T>), (v, rv): (Vec3<T>, BoundSupport<T>)| {
-        let lever = exact_lever(rv.lever(), Some(ru.lever()));
-        parallel_same_as(u, v, lever, BOUNDS_PARALLEL, band)
+    let along = |(u, ru, cu): Bound<'_, T>, (v, rv, cv): Bound<'_, T>| {
+        where_one_edge(cu.zip(cv), band, (true, |&along| along), || {
+            let lever = exact_lever(rv.lever(), Some(ru.lever()));
+            parallel_same_as(u, v, lever, BOUNDS_PARALLEL, band)
+        })
     };
-    let (a_start, a_end) = ((a.start, a.start_reach), (a.end, a.end_reach));
-    let (b_start, b_end) = ((b.start, b.start_reach), (b.end, b.end_reach));
     // any-climb: pin — coplanar_sectors_overlap_past_a_bound_read_in_band
     let climbed = climb(Answering::Any, 0..readings.len() + 2, |k| {
         let held = match readings.get(k) {
@@ -3402,7 +3635,7 @@ fn bound_curves<T: geom_core::Real>(s: &BoolSector<T>) -> [Option<&BoundCurve<T,
 /// edge whose bend is uncertified (a spiric section's, a spline's). A one-order-down
 /// reading of a bound with none reads nothing, so the first-order
 /// reading stands.
-fn bound_bend<T: Decide>(reach: BoundSupport<T>) -> Option<(Vec3<T>, Lever<T>)> {
+pub(super) fn bound_bend<T: Decide>(reach: BoundSupport<T>) -> Option<(Vec3<T>, Lever<T>)> {
     match reach {
         BoundSupport::Conic { bend, .. }
             if !matches!(bend.bounds, geom_brep::BendBounds::Planar { .. }) =>
@@ -3753,7 +3986,6 @@ fn cut_ray<T: Decide>(
     a_side: bool,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    use geom_core::{SizedPass, k_stats};
     let (d, reach, which) = match codes {
         (SideCode::On, SideCode::On) => {
             // The start bound's side of `other`'s plane, which a ray would
@@ -4437,18 +4669,18 @@ fn carrier_side_code<T: geom_brep::ScalarLanes>(
     leaves: geom_brep::curve_face::carrier_distance::Leaves,
     band: Band,
 ) -> Result<Option<SideCode>, BooleanError> {
-    use geom_brep::curve_face::carrier_distance::{Leaves, distance};
+    use geom_brep::curve_face::carrier_distance::{Leaves, foot};
     let at = edge.carrier.eval(match edge.from {
         geom_brep::curve_pair::SpanEnd::Start => edge.params.0,
         geom_brep::curve_pair::SpanEnd::Stop => edge.params.1,
     });
-    let Some((_, _, along)) = distance(surface, at) else {
+    let Some(near) = foot(surface, at) else {
         return Ok(None);
     };
     let sense = decide(
         SectorPairRead::DepartureSense,
         Margin::of(
-            along
+            near.normal
                 .map(geom_core::Real::without_tangent)
                 .dot(normal.vec()),
         ),
@@ -4507,12 +4739,18 @@ pub(super) type PairSites<'a, T> = ([&'a Body<T>; 2], [VertexKey; 2]);
 /// or only touches ([`sector_overlap`], [`super::fan::fans_overlap`]).
 /// A pair's codes read each bound across `touch(a face, b face)`, the
 /// glued tangency between them where there is one ([`side_read`]).
+///
+/// A face that passes the point at another vertex of its operand too holds
+/// less than its corner here spans. A pair's record is kept only where its
+/// ray or its overlap is on an arc of each such face that ends at the pair's
+/// vertex (`pinches`, [`super::pinch`]).
 pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
     contacts: &super::ReductionContacts,
     glued: impl Fn(FaceKey, FaceKey) -> Option<super::CarrierUse>,
     touch: impl Fn(FaceKey, FaceKey) -> Option<TangentTouch<T>>,
+    pinches: &super::pinch::Pinches<T>,
     band: Band,
 ) -> Result<Vec<PairRecord>, BooleanError> {
     let mut records = Vec::new();
@@ -4548,7 +4786,16 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     } else {
                         sector_overlap(corner(0, sa), corner(1, sb), contacts, band)?
                     };
-                    if overlap {
+                    // Over directions that both faces hold, and not over
+                    // what a corner spans past its face.
+                    let part = match by {
+                        super::fan::Coincident::Glued(verdict) if overlap => {
+                            let aligned = verdict.on(sa.face, sb.face).aligned();
+                            pinches.overlap(vertices, [sa, sb], aligned, band)?
+                        }
+                        _ => super::pinch::Overlap::AsRead,
+                    };
+                    if overlap && !matches!(part, super::pinch::Overlap::None) {
                         records.push(PairRecord::coincident(i, j, by));
                     }
                     continue;
@@ -4597,6 +4844,25 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
             } else {
                 None
             };
+            let mut unplaced = None;
+            if let Some(along) = ray {
+                use super::pinch::{Holds, falls};
+                let mut elsewhere = false;
+                for (operand, s, other) in [(Operand::A, sa, sb), (Operand::B, sb, sa)] {
+                    let site = (operand, vertices[operand.index()]);
+                    let n = other.tangent().vec();
+                    match pinches.crossing(site, s, n, falls(operand, along), band)? {
+                        Holds::Here => {}
+                        Holds::Elsewhere => elsewhere = true,
+                        Holds::Unplaced(why) => {
+                            unplaced.get_or_insert(why);
+                        }
+                    }
+                }
+                if elsewhere {
+                    continue;
+                }
+            }
             records.push(PairRecord {
                 a: i,
                 b: j,
@@ -4605,6 +4871,8 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 intersect: true,
                 coincident: None,
                 ray,
+                unplaced,
+                silent: [false; 2],
             });
         }
     }
@@ -4621,7 +4889,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
 /// start to the first piece's end. Nothing is decided here: the
 /// subdivision is [`build_sectors`]'. `None` where a divider has no
 /// extent.
-pub(crate) fn fans<T: Decide>(
+pub(in crate::boolean) fn fans<T: Decide>(
     sectors: &[BoolSector<T>],
     apex: Point3<T>,
 ) -> Result<Vec<crate::link::Fan<T>>, crate::bound_side::NoReach> {
@@ -4647,7 +4915,7 @@ pub(crate) fn fans<T: Decide>(
 /// through it** ([`line_fans`]): a sector whose start bound lies along
 /// the line, one whose end bound does, or one the line runs inside.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LineSheet {
+pub(in crate::boolean) enum LineSheet {
     Start(usize),
     End(usize),
     Across(usize),
@@ -4677,7 +4945,7 @@ pub(crate) enum LineSheet {
 /// it is no direction a construction draws inside the sector, so the
 /// wedge's far side along it does not enter. Refuses with why where a
 /// divider has no extent ([`crate::bound_side::NoReach`]).
-pub(crate) fn line_fans<T: Decide>(
+pub(in crate::boolean) fn line_fans<T: Decide>(
     sectors: &[BoolSector<T>],
     sheets: &[LineSheet],
     apex: Point3<T>,
@@ -4727,7 +4995,7 @@ pub(crate) fn line_fans<T: Decide>(
 
 /// Each corner's first sector, in [`fans`]' order: its face, and that
 /// face's datum at the vertex ([`BoolSector::datum`]).
-pub(crate) fn fan_sectors<T: geom_core::Real>(
+pub(in crate::boolean) fn fan_sectors<T: geom_core::Real>(
     sectors: &[BoolSector<T>],
 ) -> impl Iterator<Item = &BoolSector<T>> {
     corners(sectors).map(|corner| &corner[0])
@@ -5087,6 +5355,7 @@ mod tests {
             &contacts,
             glued,
             |_, _| None,
+            &super::super::pinch::Pinches::default(),
             band,
         )
     }
@@ -5124,6 +5393,7 @@ mod tests {
                 &contacts,
                 |_, _| None,
                 |_, _| None,
+                &super::super::pinch::Pinches::default(),
                 band(),
             )
         };
@@ -5930,6 +6200,74 @@ mod tests {
         }
         assert_eq!(pair(1.0, 0.5), BoundsOverlap::Overlap, "the crescent");
         assert_eq!(pair(0.5, 1.0), BoundsOverlap::Touch, "swapped: a touch");
+    }
+
+    /// **Two copies of one edge, as bounds of two sectors, have no side, read
+    /// before any direction of theirs.** `a` is above one spline out of the
+    /// origin and `b` below it, each holding a copy that runs its own way. `b`'s
+    /// direction for it is turned into `a` by a lean in the band's gap, and by
+    /// one far past it. Red where the directions are read: the first refuses
+    /// and the second overlaps.
+    ///
+    /// Where the copies part by a length in the gap the question has no answer,
+    /// and the directions give theirs: nothing is refused for the asking.
+    #[test]
+    fn two_copies_of_one_edge_have_no_side_whatever_their_directions_say() {
+        use geom_brep::curve_pair::SpanEnd;
+        let b = band();
+        let spline = |lift: f64| {
+            let control = [[0.0, 0.0], [0.4, 0.0], [0.8, 0.3], [1.0, 0.7]];
+            let control = control.map(|[x, y]| Point3::new(x, y, lift * x));
+            let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+            let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+            let net = geom::NurbsCurve3::new(knots, control.to_vec(), vec![1.0; 4]).unwrap();
+            geom::Curve3::Nurbs(std::sync::Arc::new(net))
+        };
+        let bound = |carrier, params, from| BoundCurve {
+            carrier,
+            params,
+            from,
+            recorded: Vec::new(),
+            rims: Vec::new(),
+        };
+        let carried = |start, end| {
+            Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
+                start,
+                end,
+                face: None,
+                at: Point3::new(0.0, 0.0, 0.0),
+                arm: None,
+                who: (Operand::B, FaceKey::default()),
+            }))
+        };
+        let read = |lean: f64, lift: f64| {
+            let own = bound(spline(0.0), (0.0, 1.0), SpanEnd::Start);
+            let copy = bound(spline(lift).reversed(), (-1.0, 0.0), SpanEnd::Stop);
+            let above = BoolSector {
+                carried: carried(Some(own), None),
+                ..sector([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
+            };
+            let below = BoolSector {
+                carried: carried(None, Some(copy)),
+                ..sector([0.0, -1.0, 0.0], [1.0, lean, 0.0], [0.0, 0.0, 1.0])
+            };
+            [
+                bounds_overlap(&above, &below, b),
+                bounds_overlap(&below, &above, b),
+            ]
+        };
+        for lean in [0.0, 3.0 * b.zero(), 1e-3] {
+            for got in read(lean, 0.0) {
+                assert_eq!(got.unwrap(), BoundsOverlap::Touch, "a lean of {lean:e}");
+            }
+        }
+        for got in read(0.0, 3.0 * b.zero()) {
+            assert!(
+                matches!(got, Ok(BoundsOverlap::Tied(_))),
+                "in band: {got:?}"
+            );
+        }
     }
 
     /// **The curvature charge, on the R1 review's witness.** A HOLE
@@ -7419,6 +7757,19 @@ mod tests {
             ),
             "a run whose near end is in band escalates however long its far end"
         );
+        // A run whose near end reads no sagitta and whose far end shows one
+        // does not say which: refused typed.
+        let straddles = SideArm::Beside {
+            near: lever(zero_arm),
+            far: lever(0.5),
+        };
+        assert!(
+            matches!(
+                lump(sides([straddles, straddles]), 0.5),
+                Err(BooleanError::TangencyUnsupported)
+            ),
+            "a run whose sagitta shows at its far end alone"
+        );
         // A run that does not read: refused typed, no bound's reach
         // standing in.
         let unread = super::super::GluedRun::Unread;
@@ -8445,6 +8796,9 @@ mod spline_charge_dual_rows {
 }
 
 #[cfg(test)]
+#[path = "one_edge_rows.rs"]
+mod one_edge_rows;
+#[cfg(test)]
 #[path = "one_run_rows.rs"]
 mod one_run_rows;
 
@@ -9106,6 +9460,7 @@ mod edge_on_carrier_rows {
         let read = |one: &dyn Fn(FaceKey, FaceKey) -> bool| {
             let pair = (corner(&lower), corner(&upper));
             PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band())
+                .unwrap()
                 .sectors([&lower, &upper], pair, one, |_, _, _| None, band())
                 .unwrap()
         };
@@ -9181,7 +9536,7 @@ mod edge_on_carrier_rows {
         let tips = SlitTips::of_pairs([]);
         let read = |glued: Option<(FaceKey, FaceKey)>| {
             let pair = (corner(&lower), corner(&upper));
-            let stars = PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band());
+            let stars = PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band()).unwrap();
             let beside = |whose, own, partner| {
                 (whose == Operand::A && Some((own, partner)) == glued)
                     .then(|| (rim_at(0.0), Sign::Positive))
@@ -9242,6 +9597,7 @@ mod edge_on_carrier_rows {
                 &super::super::ReductionContacts::default(),
                 |_, _| None,
                 |_, _| None,
+                &super::super::pinch::Pinches::default(),
                 b,
             )
         };

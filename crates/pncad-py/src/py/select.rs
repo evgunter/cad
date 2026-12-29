@@ -173,7 +173,11 @@ pub(crate) enum SegTag {
     HostFoot,
     // Any op, appended
     ConventionalVertex,
-    Copy,
+    OfPart,
+    // Shell, appended
+    RimStrip,
+    RimCrossing,
+    WallEnd,
 }
 
 impl SegTag {
@@ -236,7 +240,10 @@ impl SegTag {
             Self::HoleRim => s::SegTag::HoleRim,
             Self::Member => s::SegTag::Member,
             Self::ConventionalVertex => s::SegTag::ConventionalVertex,
-            Self::Copy => s::SegTag::Copy,
+            Self::OfPart => s::SegTag::OfPart,
+            Self::RimStrip => s::SegTag::RimStrip,
+            Self::RimCrossing => s::SegTag::RimCrossing,
+            Self::WallEnd => s::SegTag::WallEnd,
         }
     }
 }
@@ -972,7 +979,10 @@ pub(crate) fn select_refusal(
                 error.spoken(doc)
             )
         }
-        R::Frame { name, .. } | R::LeanUnread { name, .. } | R::TurnUnread { name, .. } => {
+        R::Frame { name, .. }
+        | R::LeanUnread { name, .. }
+        | R::TurnUnread { name, .. }
+        | R::Unmarked { name, .. } => {
             let name = match crate::py::doc::name_text(py, name) {
                 Ok(t) => t,
                 Err(failed) => return failed,
@@ -1132,7 +1142,10 @@ mod growth_tripwire {
             s::SegTag::HoleRim => SegTag::HoleRim,
             s::SegTag::Member => SegTag::Member,
             s::SegTag::ConventionalVertex => SegTag::ConventionalVertex,
-            s::SegTag::Copy => SegTag::Copy,
+            s::SegTag::OfPart => SegTag::OfPart,
+            s::SegTag::RimStrip => SegTag::RimStrip,
+            s::SegTag::RimCrossing => SegTag::RimCrossing,
+            s::SegTag::WallEnd => SegTag::WallEnd,
         }
     }
 
@@ -1167,7 +1180,7 @@ mod growth_tripwire {
             s::CurveKind::Circle => CurveKind::Circle,
             s::CurveKind::Ellipse => CurveKind::Ellipse,
             s::CurveKind::Spiric => CurveKind::Spiric,
-            // An edge on a periodic cubic reads as its clamped view, a
+            // An edge on a periodic spline reads as its clamped view, a
             // spline: the kind a selection sees.
             s::CurveKind::Nurbs | s::CurveKind::Periodic => CurveKind::Nurbs,
         }

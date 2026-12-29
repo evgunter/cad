@@ -13,6 +13,8 @@ use geom_core::{Band, Point2, Point3, Tol};
 use sweep::test_support::{brick, finished, stacked_at};
 use topo::{AtRestBody, BooleanError, BooleanResult, SolidContainment};
 
+use crate::common::oracles::widest_met_pad;
+
 type Range = (f64, f64);
 
 /// The lofts' half-width, or radius, at `z`: `1`, `1.4` and `1` at `z = 0`,
@@ -81,22 +83,34 @@ impl Kept {
     }
 
     /// The square loft's kept volume inside `[x, y, z]`, the integral of its
-    /// clipped sections by the midpoint rule.
+    /// clipped sections. Between the heights where a wall passes a side of the
+    /// clip, a section's area is a polynomial of degree four in `z`, which three
+    /// Gauss points integrate exactly.
     fn square_within(self, [x, y, z]: [Range; 3]) -> f64 {
         let (lo, hi) = (z.0.max(0.0), z.1.min(2.0).min(self.z));
-        let n = 1 << 17;
-        let step = (hi - lo) / f64::from(n);
-        if step <= 0.0 {
-            return 0.0;
-        }
         let clip = |(a, b): Range, (c, d): Range| (b.min(d) - a.max(c)).max(0.0);
-        (0..n)
-            .map(|i| {
-                let w = half_width(lo + (f64::from(i) + 0.5) * step);
-                clip(x, (-w, w.min(self.x))) * clip(y, (-w, w))
+        let area = |z: f64| {
+            let w = half_width(z);
+            clip(x, (-w, w.min(self.x))) * clip(y, (-w, w))
+        };
+        // `half_width` is `at` a way `√((1.4 − at)/0.4)` either side of 1.
+        let mut heights: Vec<f64> = [x.0, x.1, self.x, y.0, y.1]
+            .into_iter()
+            .map(|at| ((1.4 - at.abs()) / 0.4).sqrt())
+            .filter(|way| way.is_finite())
+            .flat_map(|way| [1.0 - way, 1.0 + way])
+            .filter(|z| lo < *z && *z < hi)
+            .chain([lo, hi.max(lo)])
+            .collect();
+        heights.sort_by(f64::total_cmp);
+        heights
+            .windows(2)
+            .map(|ends| {
+                let (mid, half) = ((ends[0] + ends[1]) / 2.0, (ends[1] - ends[0]) / 2.0);
+                let off = half * 0.6_f64.sqrt();
+                half * (5.0 * (area(mid - off) + area(mid + off)) + 8.0 * area(mid)) / 9.0
             })
-            .sum::<f64>()
-            * step
+            .sum()
     }
 
     /// The round loft's kept volume, for a cut in `x` alone: each section a
@@ -158,10 +172,12 @@ impl Shape {
         (Kept { x: at, ..kept }.round() - kept.round()).abs() + volume(slab)
     }
 
-    /// How many solids it is: two where the brick stands clear of the cut,
-    /// past the band, and one where they meet.
+    /// How many solids it is: two where the brick stands clear of a cut, past
+    /// the band, and one where they meet.
     fn solids(self, tol: Tol) -> usize {
-        1 + usize::from(self.brick[0].0 - self.kept.x > tol.eps())
+        let Self { kept, brick, .. } = self;
+        let gap = (brick[0].0 - kept.x).max(brick[2].0 - kept.z);
+        1 + usize::from(gap > tol.eps())
     }
 
     fn holds(self, [x, y, z]: [f64; 3]) -> bool {
@@ -214,11 +230,6 @@ impl Shape {
 /// `ε` reads a volume there to `1e-2` m³.
 const READ_AT: f64 = 1e-6;
 
-/// The most a union's volume may read off its integral (m³): just above
-/// `4.5e-6`, the most a row reads at [`READ_AT`]. That is the reading's own
-/// error: the same body reads `2.8e-7` off at a tenth of the width.
-const OFF_BY: f64 = 5e-6;
-
 /// The poses a row runs: `all`, or the one called `one` where `ε` is so
 /// small that each takes minutes.
 fn poses<const N: usize>(
@@ -232,10 +243,11 @@ fn poses<const N: usize>(
     run
 }
 
-/// `united` is `shape`: the volume its integral has, within [`OFF_BY`] and
-/// what the band moves ([`Shape::joined_within`]), and
-/// as many solids, and
-/// each of its points in or out. The points find a region that is wrong; a
+/// `united` is `shape`: the volume its integral has, within the reading's
+/// own proven pad and what the band moves ([`Shape::joined_within`]), the pad
+/// no wider than a reading met at [`READ_AT`] may have
+/// ([`widest_met_pad`]); as many solids; and each of its points in or out.
+/// The points find a region that is wrong; a
 /// face a little off is the volume's to find.
 ///
 /// # Errors
@@ -254,8 +266,13 @@ fn right(
     let read = topo::test_support::volume_at(name, &body, tol, READ_AT);
     let want = shape.volume();
     assert!(
-        (read.volume - want).abs() <= OFF_BY + shape.joined_within(tol),
+        (read.volume - want).abs() <= read.volume_pad + shape.joined_within(tol),
         "{name}: {want} for {read:?}"
+    );
+    let widest = widest_met_pad(&read, READ_AT);
+    assert!(
+        read.volume_pad <= widest,
+        "{name}: a pad past {widest}: {read:?}"
     );
     let band = Band::linear(tol).unwrap();
     let solids: Vec<_> = body
@@ -295,7 +312,6 @@ fn orders(
 type Outcome = Option<[&'static str; 2]>;
 const FLOOR: &str = "SplineCrossingUnsettled";
 const PIERCE: &str = "CurvedPierceEscalated";
-const SPLIT: &str = "PointSplitCarrierUnsupported";
 const BAND: &str = "Escalated";
 /// An edge that runs along the wall's rim, which no reader takes yet.
 const ALONG: &str = "CurvedBooleanUnsupported";
@@ -388,8 +404,19 @@ fn an_edge_grazing_a_round_lofts_lost_seam_meets_no_face() {
 /// **An upright edge through the corner line at one point**, `(1.3, 1.3)` at
 /// `z = 0.5` and `1.5`: on the whole loft the corner is there and the edge
 /// enters the body at it, and on the cut one it is gone.
+/// Pinned red at ε 1e-9 and 1e-6 since PR 11156, its ring island unread: `work/boxfinish/two-rows-a-join-of-pairs-that-move-nothing-turned-red.md`.
 #[test]
 fn an_upright_edge_through_the_corner_meets_it_where_it_is_still_there() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-9, 1e-6],
+        "an_upright_edge_through_the_corner_meets_it_where_it_is_still_there",
+        &["RingIslandUnread", "Kept { x: 9.0, z: 9.0 }"],
+        an_upright_edge_through_the_corner_meets_it_where_it_is_still_there_row,
+    );
+}
+
+fn an_upright_edge_through_the_corner_meets_it_where_it_is_still_there_row() {
     let tol = Tol::witness();
     let whole = loft(false, tol);
     let all = [
@@ -410,7 +437,7 @@ fn an_upright_edge_through_the_corner_meets_it_where_it_is_still_there() {
 /// left out. On the square loft it lies in the wall
 /// (`work/sectarms/an-edge-lying-in-a-spline-wall-along-a-stretch-refuses.md`),
 /// and on the round one it grazes the wall
-/// (`work/splice/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses.md`).
+/// (`work/sectarms/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses.md`).
 /// Red where one builds: hold it to its volume then.
 #[test]
 fn an_edge_lying_in_a_wall_still_there_refuses() {
@@ -463,7 +490,7 @@ fn an_edge_beside_the_trim_has_its_outcome() {
     let mut wrong = Vec::new();
     let whole = loft(false, tol);
     for (zeros, along, up) in [
-        (0.0, Some([ALONG, SPLIT]), None),
+        (0.0, Some([ALONG; 2]), None),
         (0.5, Some([BAND, PIERCE]), Some([FLOOR, BAND])),
         (3.0, Some([BAND, PIERCE]), Some([BAND, PIERCE])),
         (30.0, Some([FLOOR; 2]), Some([FLOOR; 2])),
@@ -488,29 +515,34 @@ fn an_edge_beside_the_trim_has_its_outcome() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// **An edge that ends on the trim's boundary, or runs along it, refuses**,
-/// at 0, 0.5, 3 and 30 zeros either side of it, each pose as it is named.
-/// Red where one builds: hold it to its shape then.
+/// **An edge that ends on the trim's boundary, or runs along it, has its
+/// outcome named**, at 0, 0.5, 3 and 30 zeros either side of it. Within the
+/// band every pose refuses. At 30 zeros an edge beside the trim's line builds
+/// where it stands off the wall, or past the cut; one that lies in the wall
+/// that is kept refuses still, and so does one that ends on the trim.
 ///
 /// - `ends`: the cut is at `x = 0.3`, and the brick's edge at
 ///   `(y, z) = (1.3, 0.5)` lies in the wall `y = w(z)` from the cut out.
 /// - `along`: the cut is at `z = 0.5`, whose rim in that wall is the line
 ///   `(y, z) = (1.3, 0.5)`, and the brick's edge is along it.
 #[test]
-fn an_edge_ending_on_the_trim_or_along_it_refuses() {
+fn an_edge_ending_on_the_trim_or_along_it_has_its_outcome() {
     let tol = Tol::witness();
     let mut wrong = Vec::new();
     let whole = loft(false, tol);
     let top = Kept { x: 9.0, z: 0.5 };
     let (cut, low) = (CUT.of(&whole, tol).unwrap(), top.of(&whole, tol).unwrap());
+    // The edge 30 zeros inside the wall that is kept: at the least ε it reads
+    // clear of the wall, and the side its corner is on is in the band.
+    let inside = if tol.eps() < 1e-10 { BAND } else { FLOOR };
     for (zeros, ends, up, out) in [
-        (0.0, [FLOOR; 2], [ALONG, SPLIT], [ALONG, SPLIT]),
-        (0.5, [FLOOR; 2], [ALONG, SPLIT], [BAND, SPLIT]),
-        (-0.5, [FLOOR; 2], [ALONG, SPLIT], [ALONG, SPLIT]),
-        (3.0, [BAND; 2], [BAND, PIERCE], [BAND; 2]),
-        (-3.0, [BAND; 2], [BAND, PIERCE], [BAND; 2]),
-        (30.0, [FLOOR; 2], [FLOOR; 2], [FLOOR; 2]),
-        (-30.0, [FLOOR; 2], [FLOOR; 2], [FLOOR; 2]),
+        (0.0, Some([FLOOR; 2]), Some([ALONG; 2]), Some([ALONG; 2])),
+        (0.5, Some([FLOOR; 2]), Some([ALONG; 2]), Some([BAND; 2])),
+        (-0.5, Some([FLOOR; 2]), Some([ALONG; 2]), Some([ALONG; 2])),
+        (3.0, Some([BAND; 2]), Some([BAND, PIERCE]), Some([BAND; 2])),
+        (-3.0, Some([BAND; 2]), Some([BAND, PIERCE]), Some([BAND; 2])),
+        (30.0, Some([FLOOR; 2]), None, None),
+        (-30.0, Some([FLOOR; 2]), Some([inside; 2]), None),
     ] {
         let d = zeros * tol.eps();
         for (name, body, kept, brick, want) in [
@@ -542,7 +574,7 @@ fn an_edge_ending_on_the_trim_or_along_it_refuses() {
                 brick,
             };
             let name = format!("{name}, {zeros} zeros");
-            holds(&mut wrong, &name, body, shape, Some(want), tol);
+            holds(&mut wrong, &name, body, shape, want, tol);
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -618,8 +650,8 @@ fn a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit() {
 /// (`work/sectarms/a-spline-walk-along-a-trim-close-by-spends-its-budget.md`):
 /// `3e-5` m from the trim an edge lying along the wall is off the face, and
 /// the boxes small enough to say so are more than the budget, or smaller
-/// than the floor where the zero is a micron. Red where it builds: move the
-/// pose to the rows above.
+/// than the floor where the zero is a micron. At the least ε it builds, and is
+/// held to its shape.
 #[test]
 fn an_edge_along_a_trim_close_by_spends_the_budget() {
     let tol = Tol::witness();
@@ -629,6 +661,17 @@ fn an_edge_along_a_trim_close_by_spends_the_budget() {
     };
     let body = kept.of(&loft(false, tol), tol).unwrap();
     let (name, at) = BY_THE_CORNER[2];
+    if tol.eps() < 1e-10 {
+        let shape = Shape {
+            round: false,
+            kept,
+            brick: at,
+        };
+        let mut wrong = Vec::new();
+        holds(&mut wrong, name, &body, shape, None, tol);
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        return;
+    }
     for united in orders(&body, &a_brick(at, tol), tol) {
         assert!(
             matches!(

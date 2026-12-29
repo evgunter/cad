@@ -357,10 +357,19 @@ pub(crate) fn elliptic_distance_floor<T: Real>(
     section: geom::SectionAxes<T>,
     p: Point3<T>,
 ) -> T {
-    let two = T::from_f64(2.0);
     let form = StretchedForm::elliptic(frame, section, p);
-    let (off, g2) = (form.g.abs(), form.grad.norm_squared());
-    two * off / (g2.sqrt() + (g2 + two * off / section.least().powi(2)).sqrt())
+    elliptic_reach(
+        T::from_f64(2.0) * form.g.abs(),
+        form.grad.norm_squared(),
+        section.least(),
+    )
+}
+
+/// [`elliptic_distance_floor`]'s bound off `2|G|`, `|g|²` and the shorter
+/// semi-axis: it rises with the first and falls with the second, so a lower
+/// bound on the one and an upper bound on the other bound it from below.
+pub(crate) fn elliptic_reach<T: Real>(twice: T, slope2: T, least: T) -> T {
+    twice / (slope2.sqrt() + (slope2 + twice / least.powi(2)).sqrt())
 }
 
 /// **How far `p` stands off an elliptic cylinder's wall at least**
@@ -424,9 +433,18 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
         Surface::EllipticCylinder { frame, section } => {
             let form = StretchedForm::elliptic(frame, section, p);
             let w = p - frame.origin();
-            form.residual()
-                .max(w.dot(frame.u_ref()).abs() - section.semi_u())
-                .max(w.dot(frame.v_ref()).abs() - section.semi_v())
+            let (x, y) = (w.dot(frame.u_ref()), w.dot(frame.v_ref()));
+            let flat = (x.abs() - section.semi_u()).max(y.abs() - section.semi_v());
+            let steep = form.grad.norm();
+            if (T::one() / steep).is_bounded() {
+                form.residual().max(flat)
+            } else {
+                // The gradient is zero on the axis, where `flat` is the
+                // greater. Inside the wall both are negative, and the
+                // greater is `G` over the greater of `|∇G|` and `G/flat`,
+                // which no enclosure about the axis holds zero in.
+                form.g / steep.max(form.g / flat)
+            }
         }
         // STAYS poison after M5 PR 3 gave the variant a payload: a NURBS
         // carrier has no implicit form — foot-point machinery (C2.1,
@@ -959,7 +977,8 @@ pub fn conic_cone_form<T: Real>(
 /// **A bound on a conic's chart form `|f|` over its whole turn**, in the
 /// form's own units, which the projected row converts to metres
 /// (`pcurve_cache::projected::Meters`): on a sphere or a wall
-/// `|⊥(p − o)|² − r²` (m²), on a cone `cos²α·|⊥q|² − sin²α·(q·â)²` (m²),
+/// `|⊥(p − o)|² − r²` (m²), on an elliptic cylinder its round image's
+/// ([`crate::RoundWall::of`]), on a cone `cos²α·|⊥q|² − sin²α·(q·â)²` (m²),
 /// on a torus `F` (m⁴, [`ConicTorusForm`]). Each is the form's range over
 /// the turn ([`geom::ConicPoly::range_over_turn`]), which holds every
 /// coefficient's rounding and the evaluation's: on a quadric times
@@ -967,7 +986,7 @@ pub fn conic_cone_form<T: Real>(
 /// [`conic_cone_form`]), on a torus as it stands ([`conic_torus_form`]).
 /// The charge is what makes the bound hold at `f64`: the torus's
 /// degree-four form cancels to `R⁴·ε` of its terms, which is `R²·ε/r`
-/// in metres. `None` off those four kinds.
+/// in metres. `None` off those five kinds.
 #[must_use]
 pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>) -> Option<T> {
     let sup = |f: &geom::ConicPoly<T>| {
@@ -1016,8 +1035,11 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
             );
             sup(&h.f)
         }
+        Surface::EllipticCylinder { frame, section } => {
+            let (lo, hi) = crate::elliptic_wall::conic_form(conic, &frame, section);
+            lo.abs().max(hi.abs()) * section.greatest().powi(2)
+        }
         Surface::Plane { .. }
-        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)

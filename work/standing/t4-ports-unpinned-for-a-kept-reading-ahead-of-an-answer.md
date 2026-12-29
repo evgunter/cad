@@ -58,7 +58,7 @@ A new `Any` ladder reds until it is named there. So **the register is this row's
 A pin's name is checked by the gate (it must be a `#[test]` or `#[rstest]` fn); that it reaches the answer past a kept rung is checked by `scripts/any-first-mutant.sh`, nightly, which runs every pin under `--cfg any_first_mutant` (`climb_evidence` refusing an `Any` ladder at its first kept rung) and reds one that stays green. A new pin is run under it before it is registered.
 
 The 17 beyond the seven above (`measured_ends` and `loop_circle` are gone), each with the fixture its pin needs (a kept rung read ahead of an answering one, through the production function):
-- `geom-brep` `chart_singularity::holds`: a chart point whose first bounding reading is in band of the singular point, a later one decided outside.
+- `geom-brep` `chart_singularity::holds`: pinned since 2026-12-26 by `a_loop_that_leaves_a_pole_outside_answers_past_one_in_band` (`crates/geom-brep/src/pole_question_rows.rs`), two circles of a sphere, the first in band of the pole.
 - `topo` `boolean::fate::rehome`: a ring whose first vertex reads in band of the run's loop, a later one decided.
 - `topo` `rim_wedge::rim_exists` and `departures` (the abut climb): rim ends, one pair in band ahead of one that abuts.
 - `topo` `boolean::sectors::crescent`: a sector pair whose first bound pair is in band, a later one opening a crescent.
@@ -79,7 +79,7 @@ The 17 beyond the seven above (`measured_ends` and `loop_circle` are gone), each
 
 ## Pinned in batch 1 (`onecopy/refusal-standing`, after PR 6774)
 
-Seven sites, each checked under `scripts/any-first-mutant.sh` (green plain, red mutated). Since PR 6783's review the script runs every pin with the mutant restricted to its own registered sites (the plan `AFM_PLAN`, compiled in; the caller read through `#[track_caller]`), so a test red only for another site it passes through fails as a pin.
+Seven sites, each checked under `scripts/any-first-mutant.sh` (green plain, red mutated). Since PR 6783's review the script runs every pin with the mutant restricted to its own registered sites (the plan, read from the file `AFM_PLAN_FILE` names; the caller read through `#[track_caller]`), so a test red only for another site it passes through fails as a pin.
 - `chord_join::ring_side`: `sibling_escalation_rows::a_planar_ring_vertex_escalating_hands_re_homing_to_the_next`, red under its own site's mutant.
 - `splitting::finish::shell_side`: `whole_body_side_rows::an_in_band_edge_refuses_typed_only_where_no_edge_decides`, red under its own site's mutant.
 - `slit::holding`'s ladder is `pieces_hold` (its pieces' readings, lazily), pinned by `piece_rung_rows::an_unread_piece_refuses_ahead_of_an_earlier_in_band_one`, which now calls it.

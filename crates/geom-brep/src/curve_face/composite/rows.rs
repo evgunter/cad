@@ -19,7 +19,7 @@ use geom_core::{Band, Interval, Point3, Vec3};
 
 use super::test_support_end_window::ground;
 use crate::curve_face::{CrossWhy, OnSpan, cross};
-use crate::curve_pair::{MeetFault, Span};
+use crate::curve_pair::{MeetFault, Span, SpanEnd};
 use crate::roots::Unsettled;
 
 const ZERO: f64 = 1e-9;
@@ -178,6 +178,55 @@ fn a_crossing_on_a_knot_is_the_knots() {
     let roots = read(&net, &ground()).unwrap();
     assert_eq!(roots, vec![0.5]);
     assert_eq!(senses(&net, &ground(), &roots), vec![true]);
+}
+
+/// A span that ends on the plane a hair past a knot, or starts a hair short
+/// of one, meets it at that end alone: the piece between the two has no side
+/// of its own. *Red where* the walk reads that piece as one the carrier may
+/// be tangent on. A carrier that turns back at the knot still refuses.
+#[test]
+fn a_span_that_ends_beside_a_knot_meets_at_its_end() {
+    let knots = [0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0];
+    let x = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let through = |z: [f64; 5]| {
+        let xz: Vec<_> = x.into_iter().zip(z).collect();
+        geom::Curve3::Nurbs(std::sync::Arc::new(spline(3, &knots, &xz)))
+    };
+    let rising = through([-1.0, -1.0, 0.0, 1.0, 1.0]);
+    let level = |z: f64| Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    // From a rounding past the knot to well past the band.
+    for by in [
+        f64::EPSILON,
+        1e-3 * ZERO,
+        0.3 * ZERO,
+        ZERO,
+        3.0 * ZERO,
+        30.0 * ZERO,
+    ] {
+        for (span, want) in [
+            ((0.0, 0.5 + by), SpanEnd::Stop),
+            ((0.5 - by, 1.0), SpanEnd::Start),
+        ] {
+            let end = if want == SpanEnd::Start {
+                span.0
+            } else {
+                span.1
+            };
+            let plane = level(geom::Curve3::eval(&rising, end).z);
+            let found = cross(&Span::new(&rising, span), &plane, band())
+                .unwrap_or_else(|e| panic!("{by:e}: {e:?}"));
+            assert!(
+                matches!(&found.meetings[..], [m] if matches!(m.on_span, OnSpan::End(e) if e == want)),
+                "{by:e}: {:?}",
+                found.meetings
+            );
+        }
+    }
+    let turning = through([-1.0, -0.5, 0.0, -0.5, -1.0]);
+    let at_apex = level(geom::Curve3::eval(&turning, 0.5).z);
+    assert!(cross(&Span::new(&turning, (0.0, 1.0)), &at_apex, band()).is_err());
 }
 
 /// A quadratic with a double interior knot: a crease at `t = ½`, where

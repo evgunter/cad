@@ -1,5 +1,5 @@
 //! **Which nappe a cone face lies on — decided once for the offset
-//! lane.**
+//! lane, and for tier 3′ at a cone's apex.**
 //!
 //! A cone is a double cone, and `geom_brep::offset_surface` moves it by
 //! sliding the apex along the axis: the pushforward along the
@@ -20,6 +20,13 @@
 //! window, per door — is a sign that can disagree with itself, which is
 //! the whole hazard.
 //!
+//! The census asks it too, of a face with a corner at its apex
+//! (`census::tangent_sectors`), since the way an edge leaves the apex may
+//! point at the other nappe. The boolean's, the splitter's and the star
+//! walk's readers of such a corner do take it from that, *not yet* from
+//! here
+//! (`work/embedgate/the-booleans-readers-of-a-cones-apex-take-its-half-from-an-edges-slope.md`).
+//!
 //! **The tree at large reads the nappe in four more places**, none of
 //! them this lane's and none of them this module's to unify:
 //! `geom-brep/src/pcurve_cache.rs` (`geom_brep::ChartClass::ConeNappe`, per
@@ -37,9 +44,12 @@
 //! extremes bound every other corner, so deciding the two decides the
 //! set.
 //!
-//! A corner whose station decides Zero is the apex itself, the one
+//! A corner whose station decides Zero is taken for the apex, the one
 //! point of a cone at its apex station, and it is on both nappes, so it
-//! decides neither. A face that REACHES its apex lies on the nappe its
+//! decides neither. The station is a height: a corner of the cone within ε
+//! of the apex's stands up to `ε/cos α` from the apex, 560 ε at a
+//! half-angle of 1.569. It decides neither nappe there either, and the
+//! face's other corners do. A face that REACHES its apex lies on the nappe its
 //! other corners stand on, and its apex corner moves with the apex: the
 //! offset slides the apex along the axis, so the moved apex is where
 //! that corner lands, whichever nappe the face is on. A face with

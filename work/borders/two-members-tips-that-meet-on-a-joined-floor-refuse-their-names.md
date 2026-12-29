@@ -2,10 +2,11 @@
 id: two-members-tips-that-meet-on-a-joined-floor-refuse-their-names
 kind: issue
 title: Two members whose tips meet at a point of a floor that a third member joins flush refuse their union as a kernel bug
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: borders/split-crossing-names
 ---
 
 ## What a user meets

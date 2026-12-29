@@ -55,9 +55,7 @@ use geom_core::k_stats::{SearchSite, mark_search, screen_candidate};
 use geom_core::ladder::{climb_any_found, climb_every};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
-pub(super) use geom_brep::curve_face::carrier_distance::{
-    MedialDistance, distance, foot, reach, reach_over,
-};
+pub(super) use geom_brep::curve_face::carrier_distance::{MedialDistance, foot, reach, reach_over};
 
 use super::BooleanError;
 use super::TrimUnread;
@@ -78,8 +76,11 @@ geom_core::decisions! {
         BallClear,
         /// The ball's radius is within the carrier's reach.
         BallInReach,
-        /// The face may hold a stretch of an edge that nothing placed on
-        /// its surface or off it, asked of all of them together.
+        /// The face may hold some crossing of an edge with its surface,
+        /// asked of all of them together: of each stretch that nothing
+        /// placed on the surface or off it, and on a curved face of each
+        /// crossing that was placed as well (`super::reduce`,
+        /// `wall_crossing`).
         WindowHeld,
     }
 }
@@ -174,8 +175,9 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
     }
     let carrier = span.carrier();
     // The first window the face may hold refuses. Asked only where there is
-    // one, so that the record of a span with a window is never that of a
-    // span with none (`windowed`, below).
+    // one, so that this reading's record of a span with a window is never
+    // that of a span with none (`windowed`, below). `wall_crossing` leaves one
+    // record for both, to callers that go on alike from both.
     if !windows.is_empty() {
         let read = |w: &Undecided<T, CrossWhy>| {
             window_off_face(y, face, surface, span, w.window, band).map(|off| !off)

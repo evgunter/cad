@@ -38,7 +38,7 @@ have no detour:
   nothing refuses `SectionInvariant` ("no outer-loop point ... reads
   which side of a ring-lane island it is on").
 
-No body has been seen to reach either case.
+No body had been seen to reach either case until 2026-12-27 (below).
 
 ## Candidate
 
@@ -99,3 +99,41 @@ the missing detour is the cause is read off the message, not traced.
 
 A ball cut in three re-homes a ring on the sphere past a chord, and builds
 at every pole (`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`).
+
+## 2026-12-27: a body reaches it (from BOXFINISH, PR 11920)
+
+A ball bored at right angles to its poles. `f64`, default ε, on main at 3b289eb4f8c: the ball of
+radius `√2` poled along z (`sweep::test_support::ball_poled_z`), less a round bar of radius 0.1 along
+y through its centre, the bar a full revolve about its own axis. It refuses
+
+`Join(BooleanJoin(SectionInvariant { what: "no outer-loop point of a cylinder, sphere, cone, torus or
+spline face reads which side of a ring-lane island it is on (every path to the closing chord meets the
+island's boundary in the zero band)" }))`
+
+| the bar | answer |
+|---|---|
+| along y, or turned 0.05 or 0.3 about z, so still square to the poles | refuses |
+| along y turned 0.05, 0.3 or 1.1 about x, or 0.3 about y | builds |
+| along z, through the poles | builds |
+| the same bar extruded from a circle of two arcs, in each of these poses | builds |
+
+A ball revolved about y refuses the same with the bar along z, square to its own poles, and
+builds in the other seven poses. Every body that builds has the volume of the ball less the bore. So one lone
+revolve's seam decides, and the size of the turn that cures it was read at 0.05 alone. Not traced.
+
+## A blind hole square to the poles (SECTARMS, 2026-12-29)
+
+The unit ball about the origin, less a peg along `x` from 0.5 to 1.5 at `y` = 0.2, with the ball poled on `z` and
+its seam at `x > 0`. On main at 0a429e6f53a, and at 5873a9d0559 with PR 11525 merged, alike:
+
+| peg radius | ε 1e-6 | ε 1e-9 | ε 1.37e-12 |
+|---|---|---|---|
+| 0.05 or 0.19 | `SectionInvariant` | `SectionInvariant` | `RingWinding`, in band |
+
+With the peg turned 5 degrees about `y` it builds at all three (read at radius 0.19). So the two refusals are one
+shape, and which of them comes turns on ε.
+
+The same two come from a flat 0.95 from the middle on a ball poled on `x` with a hole of radius 0.05 through its
+centre line, at 1e-6 alone: `SectionInvariant` with the flat at 0, 5, 15 or 180 degrees from the pole and the hole
+100 degrees further, `RingWinding` at 40 and 300 (read with PR 11525 merged). That the missing detour is the cause is read off the
+message, not traced.

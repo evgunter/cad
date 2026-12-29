@@ -23,7 +23,9 @@
 //! the enclosure's reach ([`crate::ssi::pair::branch_witness`]): limb 3
 //! proves the section in the box one arc, the branch's, so the root is a
 //! point of the branch. A branch no slice isolates a root of carries no
-//! witness.
+//! witness. No branch here is asked again on shorter spans, for a witness
+//! or for cells that refuse it, as a marched one is (`ssi::refine`): *not
+//! yet*, `work/sect/what-the-fitted-spans-left.md`.
 //!
 //! **A branch is carried as the reading fitted it**, as a spline wall's
 //! against an implicit partner is ([`super::ClassCarrier::Fitted`]): on its
@@ -64,6 +66,8 @@ use crate::ssi::{
 
 #[cfg(test)]
 pub(super) mod carry_rows;
+#[cfg(test)]
+mod turned_rows;
 
 /// **A row the caller hands in as known**: each wall's image of one
 /// curve over one parameter span, certified on that wall against that
@@ -156,6 +160,7 @@ impl<T: Real> SplinePairPose<T> {
             components,
             nodes: Vec::new(),
             node_sets: Vec::new(),
+            joints: Vec::new(),
             lever,
         }
     }
@@ -213,7 +218,11 @@ pub(super) fn section(
         .nets
         .clone()
         .map(|n| Surface::Nurbs(std::sync::Arc::new(n)));
-    section_read(posed, grid, band)?.written_back(PairPose::SplinePair(Box::new(pose)), &pair, grid)
+    section_read(posed, grid, band)?.written_back(
+        PairPose::SplinePair(Box::new(pose)),
+        &[pair],
+        grid,
+    )
 }
 
 /// [`section`] on the pose as it is read, about `grid`.

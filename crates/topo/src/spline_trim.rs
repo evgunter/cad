@@ -290,23 +290,31 @@ impl<T: Decide<Value = T>> Patch<T> {
         Margin::of((gx.powi(2) + gy.powi(2) + gz.powi(2)).sqrt())
     }
 
-    /// The diagonal of the control net's box, read on its value channel:
-    /// a cell narrower than half the band's zero is not quartered again,
-    /// since its centre already stands for every point of it. NaN where a
-    /// point has no value, which leaves the cell a leaf.
+    /// **How small the cell is at any member of a box**: the diagonal of its
+    /// control net's box, no greater than any member's own. Along each axis a
+    /// member's coordinates reach at least from the least far end of their
+    /// enclosures to the greatest near one, and rounding keeps the steps of the
+    /// diagonal in order. At a point scalar it is the cell's own, to the bit.
+    ///
+    /// A cell narrower than half the band's zero is not quartered again, since
+    /// its centre already stands for every point of it. Over a box a walk stops
+    /// where some member's may: gone on, it would answer off cells that this
+    /// member never reads. NaN where a coordinate has no value or no bound,
+    /// which leaves the cell a leaf.
     pub(crate) fn extent(&self) -> f64 {
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for p in self.points() {
             for (k, x) in [p.x, p.y, p.z].into_iter().enumerate() {
-                let x = x.value_channel();
-                if x.is_nan() {
+                let bounded = |e: &geom_core::Ends| e.lo().is_finite() && e.hi().is_finite();
+                let Some(x) = x.structure_ends().filter(bounded) else {
                     return f64::NAN;
-                }
-                lo[k] = lo[k].min(x);
-                hi[k] = hi[k].max(x);
+                };
+                lo[k] = lo[k].min(x.hi());
+                hi[k] = hi[k].max(x.lo());
             }
         }
-        (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt()
+        let side = |k: usize| (hi[k] - lo[k]).max(0.0).powi(2);
+        (0..3).map(side).sum::<f64>().sqrt()
     }
 
     /// The cell split at `cut` of its `u` range (`along_u`) or its `v`

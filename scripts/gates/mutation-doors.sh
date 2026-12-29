@@ -59,8 +59,8 @@
 # no whole-body debug assertion; a door that does none of these and
 # carries no tier1 marker; a tier1 marker on a door that asserts or
 # scopes, or on no door (stale). And two pins against over-stripping:
-# `mev` must still read as asserting, and `merge_coplanar_faces_staged`
-# (the scope the merge doors compose, one call below the walk) as
+# `mev` must still read as asserting, and `glued_copy`
+# (the scope the merge doors compose, below what the walk sees) as
 # opening and closing one with `close_gated`. A scope opened through
 # the RAII guard cannot be left open at all; what this adds is the
 # guardless pair, lexically, for the doors the walk sees (two opens
@@ -145,9 +145,9 @@ merge = os.path.join(root, "crates/topo/src/merge_faces.rs")
 staged = []
 if os.path.exists(merge):
     code = rust_strip.blank(open(merge, encoding="utf-8").read())
-    staged = [f for f in mutation_doors.fns(code, merge) if f["name"] == "merge_coplanar_faces_staged"]
+    staged = [f for f in mutation_doors.fns(code, merge) if f["name"] == "glued_copy"]
 if not any(mutation_doors.names(f["own"], "begin_surgery") and mutation_doors.names(f["own"], "close_gated") for f in staged):
-    print("PIN `merge_coplanar_faces_staged` no longer reads as opening and closing a surgery scope")
+    print("PIN `glued_copy` no longer reads as opening and closing a surgery scope")
 seen = {(rel, line) for rel, line, _, _ in doors}
 rows = [(rel, line, name, " ".join(reached)) for rel, line, name, reached in doors]
 for name, line in ring:
@@ -280,7 +280,7 @@ gate_plant_clean() {
     printf '    fn mfkrh_piece_with(&mut self) {\n        self.mfkrh_with();\n    }\n}\n'
   } > "$src/euler_kill.rs"
   printf 'impl Body<f64> {\n    // pcurve-posture: Neither — a primitive\n    pub fn mev(&mut self) {\n        self.assert_euler_postcondition();\n    }\n}\n' > "$src/euler.rs"
-  printf 'fn merge_coplanar_faces_staged(b: &mut Body<f64>) {\n    let s = b.begin_surgery();\n    s.close_gated();\n}\n' > "$src/merge_faces.rs"
+  printf 'fn glued_copy(b: &mut Body<f64>) {\n    let s = b.begin_surgery();\n    s.close_gated();\n}\n' > "$src/merge_faces.rs"
 }
 
 plant_unmarked() {

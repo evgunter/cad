@@ -336,7 +336,7 @@ impl<T: geom_core::Real> core::fmt::Display for OffsetError<T> {
             ),
             Self::ApproxNesting => write!(
                 f,
-                "the surface is already a fitted offset, and offsetting one again is not \
+                "the surface is already a fitted one, and offsetting one again is not \
                  built. {NOT_YET_ENDING}"
             ),
             Self::ScrewWall => write!(
@@ -521,7 +521,7 @@ fn kind_refusal<T: geom_core::Real>(surface: &Surface<T>) -> OffsetError<T> {
 /// [`OffsetDistanceError::Offset`] carrying [`offset_surface`]'s own
 /// refusal of `from`'s kind, where it has one independent of `d`:
 /// [`OffsetError::NotClosedUnderOffset`] for a NURBS,
-/// [`OffsetError::ApproxNesting`] for a fitted offset,
+/// [`OffsetError::ApproxNesting`] for a fitted offset or blend,
 /// [`OffsetError::ScrewWall`] for a screw's wall,
 /// [`OffsetError::SpindleSheet`] for a spindle sheet,
 /// [`OffsetError::Spheroid`] for a spheroid,
@@ -586,7 +586,7 @@ pub fn offset_distance<T: geom_core::Real>(
 /// Why an approximating surface has no offset here, by what it describes.
 pub fn no_offset_of<T: geom_core::Real>(a: &geom::ApproxSurface<T>) -> OffsetError<T> {
     match a.description().kind() {
-        geom::DescribedKind::Offset => OffsetError::ApproxNesting,
+        geom::DescribedKind::Offset | geom::DescribedKind::Blend => OffsetError::ApproxNesting,
         geom::DescribedKind::Screw => OffsetError::ScrewWall,
     }
 }

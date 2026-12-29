@@ -2,11 +2,13 @@
 id: a-substitution-row-names-a-kept-face-the-dropped-one-does-not-meet
 kind: issue
 title: A substitution row names a kept face that the dropped one does not meet, and the union loses its names
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-27
 priority: P1
 cost: M
 branch: boxfinish/a-substitution-names-a-face-it-meets
+pr: 11877
 ---
 
 **Found** by the lane on `which-operand-faces-a-booleans-face-holds-follows-how-the-operand-was-written`, in the drawn family `chain` (boxes and wedges on a quarter grid, united and cut in turn), seed 5223, step 10, a union, on main at f870f95e46.
@@ -67,3 +69,20 @@ at, the volume is the one that each order of the pieces gives.
 **Not kin.** `arcplug/12` and `/20` write 2 or 3 rows as the join's segments are
 ordered, for the same two pairs of operand faces: one of the two is cut into two
 pieces under some orders. No holding refuses there (24 orders each).
+
+## Closed (2026-12-27)
+
+The false row came of reading a face by its corner at one vertex, where the
+face holds less. The pair search and its fates now read the face's arcs, so no
+row is written over a part that is no face. The least document is the row
+`a_boolean_where_a_face_touches_itself::a_corner_over_what_the_face_does_not_hold_neither_crosses_nor_coincides`,
+which holds every face named. In `chain` 5000 to 5600 the one union that lost
+its names (seed 5223) keeps them.
+
+Beside a horn, two edges of the face that are tangent at the point, the face's
+arcs did not read at first and the corners stood for it: 27 operations on
+2,647 documents drawn beside arcs and slanted prisms lost their names on main, so
+or as above. The two edges are now ordered by their bends, and the row is
+`a_boolean_where_a_face_touches_itself::a_union_beside_a_horn_keeps_its_names`.
+What is left is where the other solid's edge leaves by the horn's own ray
+([its row](../pointlink/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md)).

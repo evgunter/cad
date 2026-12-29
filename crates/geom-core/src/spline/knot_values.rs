@@ -20,8 +20,7 @@
 //! caller's closure reaches them: the one closure door, each type's
 //! `fixture_at`, compiles in test builds only. A caller whose map may
 //! move a value builds anew through the checked doors ([`Knots::map`],
-//! [`Knots::new`], [`super::Weights::new`],
-//! [`super::Weights::points`]).
+//! [`Knots::new`], [`super::Weights::new`]).
 //!
 //! ```compile_fail,E0277
 //! use geom_core::scalar_map::MapScalar;

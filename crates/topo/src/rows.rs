@@ -21,10 +21,12 @@ use crate::census::{CensusRead, LineWedgeRead};
 use crate::chart_region::ChartRegionRead;
 use crate::contain::ContainRead;
 use crate::containment::LoopRead;
+use crate::cuts::CutRead;
 use crate::ruled_region::RuledRegionRead;
 use crate::side_reader::SideAtInfinityRead;
 use crate::solid_contain::SolidPointRead;
 use crate::sphere_region::SphereRegionRead;
+use crate::tied_vertex::TiedVertexRead;
 use crate::torus_region::TorusRegionRead;
 use crate::validate::AtRestRead;
 
@@ -713,6 +715,30 @@ pub(crate) const FATE_CORNER: WedgeNames<FateRead> = WedgeNames {
     straddle: FateRead::WedgeStraddle,
     bend: FateRead::WedgeBend,
     bend_straddle: FateRead::WedgeBendStraddle,
+};
+
+/// Which corner of a moved round wall a straight cut leaves by
+/// (`cuts::corner_holding`).
+pub(crate) const CUT_CORNER: WedgeNames<CutRead> = WedgeNames {
+    after_leaving: CutRead::AfterLeaving,
+    before_arriving: CutRead::BeforeArriving,
+    turn: CutRead::Turn,
+    straight: CutRead::Straight,
+    straddle: CutRead::Straddle,
+    bend: CutRead::Bend,
+    bend_straddle: CutRead::BendStraddle,
+};
+
+/// Tier 3's reading of an edge into a face's corner
+/// (`tied_vertex::into_corner_errors`).
+pub(crate) const INTO_CORNER: WedgeNames<TiedVertexRead> = WedgeNames {
+    after_leaving: TiedVertexRead::IntoCornerAfterLeaving,
+    before_arriving: TiedVertexRead::IntoCornerBeforeArriving,
+    turn: TiedVertexRead::IntoCornerTurn,
+    straight: TiedVertexRead::IntoCornerStraight,
+    straddle: TiedVertexRead::IntoCornerStraddle,
+    bend: TiedVertexRead::IntoCornerWedgeBend,
+    bend_straddle: TiedVertexRead::IntoCornerWedgeBendStraddle,
 };
 
 /// Tier 3's pinch-corner reading (`validate::wedge_holds_tied`).

@@ -479,8 +479,23 @@ const THIN: f64 = 0.03;
 ///
 /// Red against: a thin piece's volume lost to its half-width's floor, or a
 /// cut that builds a body of the wrong volume near the touch.
+/// Pinned red at the least ε since PR 10478, refused uncertified: `work/sectarms/two-rows-moved-when-a-corner-is-cut-clear.md`.
 #[test]
 fn a_clipped_belly_thins_to_nothing() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_clipped_belly_thins_to_nothing",
+        &[
+            "1.37e-8 wide refuses as a near touch",
+            "DescriptionUncertified",
+            "ResidualExceeded",
+        ],
+        a_clipped_belly_thins_to_nothing_row,
+    );
+}
+
+fn a_clipped_belly_thins_to_nothing_row() {
     let eps = tol().eps();
     let loft = BARREL.body();
     for width in [0.4, 1e-2, 1e-4, 1e4 * eps, 10.0 * eps] {
