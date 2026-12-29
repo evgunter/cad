@@ -3342,3 +3342,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 02:19Z **PR 10438 is in main** as 0a1a4536497. Its slow refusal rows go on: 206 of 511 at last look, three red, all main's.
 
 2026-12-29 02:21Z **Check-in:** no lane stuck. The P0 on `fold_back` is open as draft PR 12100 and still being probed; it goes to the head of every review queue when frozen. Merge 6's PR text is being written. 12067's full checks run to about 02:40Z; 12066 found its distance bound (6e-12 on a 5:1 ellipse) wider than main's least ε and asks the leaned bodies there; the carry lane dropped the own circle for a sum of two distances. Next check-in 03:50Z.
+
+2026-12-29 02:25Z **Census, merge 6's 128 refused sweep tests asked on main 9d6cc2903a0** (`probes/landing-census/merge-6-against-main-9d6cc2903a.tsv`): 10 embedded there, 60 refused the same way, 17 with another body refused, 21 main can't tell, 20 ties only, of which 9 pass on the gate's tip. At most 103 still need a reading. To be asked again once the seven PRs in flight are on main. To look at first: main says CROSSES of a few bodies whose tests want them sound.
