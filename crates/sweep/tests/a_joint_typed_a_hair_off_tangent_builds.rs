@@ -742,7 +742,7 @@ fn zz_scan() {
                     let up = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, by));
                     say(
                         op,
-                        topo::transform_rigid(&body, &up)
+                        topo::transform_rigid(&body, &up.unwrap())
                             .map_err(|e| format!("{e:?}"))
                             .and_then(|b| {
                                 let b = topo::finish(topo::Built::of(b), tol)
