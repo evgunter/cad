@@ -83,6 +83,9 @@ fn two_rods_that_cross_unite_at_their_volume() {
         let whole = core::f64::consts::PI * (4.0 * WIDE * WIDE + 6.0 * thin * thin);
         let want = whole - shared(WIDE, thin);
         let bound = tol.eps().max(1e-9);
-        assert!((volume - want).abs() < bound, "{thin}: {volume}, not {want}");
+        assert!(
+            (volume - want).abs() < bound,
+            "{thin}: {volume}, not {want}"
+        );
     }
 }
