@@ -7,6 +7,7 @@ opened: 2026-12-29
 closed: 2026-12-29
 priority: P1
 cost: E
+pr: 12256
 branch: shell/a-slots-air-is-no-wall
 ---
 
