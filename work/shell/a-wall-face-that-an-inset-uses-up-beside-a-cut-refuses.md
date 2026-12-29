@@ -2,10 +2,11 @@
 id: a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses
 kind: issue
 title: a round wall refuses to shell where an inset parts one of its faces in two beside a straight cut, joins two into one, or uses one up
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
-cost: M
+cost: H
+branch: shell/inset-with-other-faces
 ---
 
 Where a move refuses on a round wall's straight cut, the offset door takes that

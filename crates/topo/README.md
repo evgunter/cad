@@ -251,11 +251,14 @@ of touch it is follows from the two cells.
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside
-  the face. The edge has no normal of its own to face the other way, so
-  its side is its material wedge, which must lie clear of the face's
-  material. *Not yet*: a curved edge that lies in a face has no reading,
-  nor has the side of an edge whose own face is tangent to the other face
-  where one of the two is a cone
+  the face. Against a plane the edge may leave the surface past the
+  face, so long as it is on it at both ends of that piece. One that
+  leaves it over the face touches the face at a point, however slight
+  the angle, and is no curve touch. The edge has no normal of its own
+  to face the other way, so its side is its material wedge, which must
+  lie clear of the face's material. *Not yet*: a curved edge that lies
+  in a face has no reading, nor has the side of an edge whose own face
+  is tangent to the other face where one of the two is a cone
   (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`,
   `work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`).
 - **A point touch** is two cells whose insides meet at separate points
@@ -1157,7 +1160,9 @@ it.
   spline faces it is read so, and elsewhere by its size, which is no
   less.
 - The error of the shared vertex or edge itself is held within ε
-  separately.
+  separately. Of an edge read over a family against a plane, that error is one
+  sum: how far the edge is held from the plane, and the other face's image from
+  the edge.
   It is one error for the pair. Each face holds its own image of the
   vertex or edge, off the separator either way, and what lets the two
   overlap is how far the one's image lies past the other's, read the way
@@ -1179,7 +1184,7 @@ it.
   is added to it, and the sum is within ε. *Not yet*: an edge that tier 3
   passed with no bound on its distance, as almost every edge on a cone,
   keeps no such fact
-  (`work/embedchart/an-edge-read-by-a-closed-form-hands-on-no-distance-so-its-shared-row-keeps-no-fact.md`).
+  (`work/embedgate/an-edge-read-by-a-closed-form-hands-on-no-distance-so-its-shared-row-keeps-no-fact.md`).
 - A face that passes a vertex more than once is read one corner each
   time, off the order of its own loops. The two faces meet in one of
   those corners at a time, so what is conceded is still one corner's.

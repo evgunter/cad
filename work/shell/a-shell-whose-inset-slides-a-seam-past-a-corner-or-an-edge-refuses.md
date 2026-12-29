@@ -7,7 +7,7 @@ opened: 2026-12-24
 priority: P1
 cost: H
 branch: shell/seam-slides
-closed: 2026-12-25
+closed: 2026-12-29
 pr: 11443
 ---
 
