@@ -362,3 +362,94 @@ fn with_no_touch_on_record_the_two_do_not_interfere() {
         "{found:?}"
     );
 }
+
+/// The edges of `body` that hold `p` between their ends.
+fn edges_through(body: &Body<f64>, p: P, pose: &Pose) -> Vec<topo::EdgeKey> {
+    let p = pose.at(p);
+    let holds = |e: &topo::EdgeKey| {
+        let (a, b) = body.edge_vertices(*e).unwrap();
+        let [a, b] = [a, b].map(|v| topo::readback::vertex_point(body, v).unwrap() - p);
+        a.norm() > 1e-6 && b.norm() > 1e-6 && a.cross(b).norm() < 1e-12 && a.dot(b) < 0.0
+    };
+    body.edges().map(|(e, _)| e).filter(holds).collect()
+}
+
+/// **The crossing itself is a rest exactly where the two solids share nothing
+/// beside the point.** Tools an edge of which goes through the origin, of two
+/// turns of the edge and any wedge about it on a 15 degree grid, against
+/// [`depth`]; each small enough that only the walls through the origin reach
+/// it. The grid has walls and edges that lie in one plane.
+#[test]
+fn the_crossing_agrees_with_what_the_solids_share_there() {
+    let band = Band::linear(tol()).unwrap();
+    let pose = &poses()[1];
+    let (mut rests, mut elsewhere, mut crossings, mut open) = (0, 0, 0, 0);
+    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut next = |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n) as f64
+    };
+    for (what, tunnels) in tunnelled() {
+        let cuts = [vec![groove()], tunnels].concat();
+        let a = cut(&cuts, pose);
+        for _ in 0..150 {
+            let way = ((next(7) - 3.0) * 0.2, (next(9) - 4.0) * 0.35);
+            let from = 15.0 * next(24);
+            let wide = 15.0 * (1.0 + next(11));
+            let ray = |deg: f64| {
+                let (s, c) = f64::to_radians(deg).sin_cos();
+                (0.1 * c, 0.1 * s)
+            };
+            let tool = Bar::through(way, &[(0.0, 0.0), ray(from), ray(from + wide)], (-0.1, 0.1));
+            let deep = depth(&block(), &cuts, &tool);
+            let b = tool.body(pose);
+            for first in [true, false] {
+                let mut both: Body<f64> = if first { (*a).clone() } else { (*b).clone() };
+                topo::graft_disjoint_all_keyed(&mut both, if first { &b } else { &a }).unwrap();
+                let through = edges_through(&both, [0.0; 3], pose);
+                let solid = |e: topo::EdgeKey| {
+                    let he = both.get_edge(e).unwrap().he_plus;
+                    both.solid_of_face(both.face_of_half_edge(he).unwrap())
+                };
+                let line = |e: topo::EdgeKey| {
+                    let (a, b) = both.edge_vertices(e).unwrap();
+                    let [a, b] = [a, b].map(|v| topo::readback::vertex_point(&both, v).unwrap());
+                    (b - a).normalize()
+                };
+                for (i, &x) in through.iter().enumerate() {
+                    for &y in &through[i + 1..] {
+                        if solid(x) == solid(y) || line(x).cross(line(y)).norm() < 1e-9 {
+                            continue;
+                        }
+                        let read = topo::test_support::crossed_edges_rest(&both, (x, y), band);
+                        let say = format!("{what}, {way:?}, {from} by {wide}: {deep}, {read:?}");
+                        assert!(!(1e-12..1e-6).contains(&deep), "between the two: {say}");
+                        match read {
+                            Some(true) if deep < 1e-12 => rests += 1,
+                            // The two edges alone rest, and leave the solids'
+                            // other cells to other touches.
+                            Some(true) => {
+                                assert!(!together(&[&a, &b]).is_empty(), "{say}");
+                                elsewhere += 1;
+                            }
+                            Some(false) => {
+                                assert!(deep > 1e-6, "{say}");
+                                crossings += 1;
+                            }
+                            None => open += 1,
+                        }
+                        if deep < 1e-12 {
+                            assert_eq!(read, Some(true), "{say}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        rests > 50 && crossings > 200 && open == 0,
+        "{rests} rests, {elsewhere} with an overlap elsewhere, {crossings} crossings, {open} open"
+    );
+}

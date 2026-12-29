@@ -1803,6 +1803,18 @@ pub mod test_support {
         crate::census::face_holds_point(body, face, p, band)
     }
 
+    /// Whether an edge of one solid and an edge of another that cross inside
+    /// both are read as a rest; `None` where that is not decided
+    /// ([`crate::census::cells_at::crossed_edges_rest`]).
+    #[must_use]
+    pub fn crossed_edges_rest<T: geom_brep::ScalarLanes>(
+        body: &crate::Body<T>,
+        edges: (crate::EdgeKey, crate::EdgeKey),
+        band: geom_core::Band,
+    ) -> Option<bool> {
+        crate::census::cells_at::crossed_edges_rest(body, edges, band)
+    }
+
     /// [`crate::point_in_solid`] over `body` read as given, asked twice:
     /// of selections that read every face, and of ones that read what is
     /// near ([`crate::face_boxes::Indexed::material`]), in that order. The

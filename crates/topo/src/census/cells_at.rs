@@ -316,6 +316,23 @@ fn whole_links<T: geom_brep::ScalarLanes>(
     })))
 }
 
+/// Whether two crossed edges of two solids are read as a rest, for
+/// [`crate::test_support`]: `None` where the reading is not decided.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn crossed_edges_rest<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    band: Band,
+) -> Option<bool> {
+    let geo = super::snapshot(body);
+    let site = super::TouchSite::EdgeCross(a, b);
+    match site.verdict(body, &geo, &super::Ties::default(), band) {
+        TouchSides::Rest(_) => Some(true),
+        TouchSides::Crossing => Some(false),
+        TouchSides::Unread(_) => None,
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod rows {
