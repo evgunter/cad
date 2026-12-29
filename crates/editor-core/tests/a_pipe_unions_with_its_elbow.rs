@@ -799,3 +799,9 @@ fn an_elbow_drawn_with_its_rim_vertices_off_the_pipes_unions() {
         }
     }
 }
+
+/// Scratch: the turned elbow, outside the slow set's list.
+#[test]
+fn zz_the_turned_elbow() {
+    an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction();
+}
