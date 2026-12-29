@@ -326,8 +326,8 @@
 //!   same: at `10⁻⁵` off tangent the gap is `10⁻¹⁰` and the roots `10⁻⁵`
 //!   apart. So the gap says only that the roots are ill placed, and never
 //!   that the corner is the point between them;
-//! - **two circles that the body states meet smoothly**, along an edge at
-//!   the corner: they have one normal there, and a wall's thickness takes
+//! - **two circles that meet smoothly along an edge at the corner**, as the
+//!   edge states or its faces' wedge reads: they have one normal there, and a wall's thickness takes
 //!   the corner to one point of both. Two that only come near each other
 //!   have no such point, and refuse.
 //!
@@ -858,7 +858,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 }
             }
             arms.extend(corner_arms(body, *vertex)?);
-            touching.extend(tangent_pairs(body, *vertex));
+            touching.extend(tangent_pairs(body, *vertex, band));
             here.get_or_insert(*at_here);
         }
         let here = here.unwrap_or_else(|| {
@@ -1852,18 +1852,26 @@ fn corner_arms<T: Decide>(
     Ok(out)
 }
 
-/// The surface pairs an edge ending at `vertex` states as smooth along
-/// it: tangent there ([`EdgeDescription::TangentIntersection`]), or
-/// agreeing to a higher order still ([`EdgeDescription::OnPair`]).
-fn tangent_pairs<T: Decide>(body: &Body<T>, vertex: VertexKey) -> Vec<SurfacePair> {
+/// The surface pairs smooth along an edge ending at `vertex`: tangent
+/// there ([`crate::edge_wedge::states_or_reads_tangent`]), or agreeing to a
+/// higher order still ([`EdgeDescription::OnPair`]).
+fn tangent_pairs<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    band: Band,
+) -> Vec<SurfacePair> {
     body.vertex_orbit_linked(vertex)
         .into_iter()
         .filter_map(|he| {
             let key = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-            let edge = body.linked_edge(key, EntityId::HalfEdge(he), "edge");
-            match edge.certified()?.description() {
+            match body.edge(key)?.certified()?.description() {
+                EdgeDescription::OnPair { pair } => Some(*pair),
                 EdgeDescription::TangentIntersection { pair, .. }
-                | EdgeDescription::OnPair { pair } => Some(*pair),
+                | EdgeDescription::Intersection { pair, .. }
+                    if crate::edge_wedge::states_or_reads_tangent(body, key, band) =>
+                {
+                    Some(*pair)
+                }
                 _ => None,
             }
         })
@@ -2740,7 +2748,7 @@ fn carried_corner<T: Decide>(
 ///   gap moves one by its own root. The old corner places it. One that the
 ///   moves did not carry is left to its roots;
 /// - **two circles that meet smoothly here**, as `smooth` says of the
-///   profiles' places in the list: an edge of the corner states it. Two
+///   profiles' places in the list: an edge of the corner is smooth. Two
 ///   that cross have no solve;
 /// - **any pair whose crossing does not resolve.**
 ///
