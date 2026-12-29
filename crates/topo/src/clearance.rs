@@ -13413,9 +13413,9 @@ mod extent_rows {
     /// **A cut still past the line is told by its point, and the row's rest is
     /// the one every box would give, to the bit** ([`super::past_line`]): on a
     /// row of 32 pieces that ends 1e-15 to a tenth of a radian past the seam, on
-    /// either side of it, at either end of its span. The row's box restricts
-    /// every piece, 32 times at each of up to 52 halvings; the point restricts
-    /// one. Red if a cut is passed over that a box would have cleared, or if
+    /// either side of it, at either end of its span. The rest's box restricts
+    /// every piece it reaches, at each of up to 52 halvings, up to 4,854
+    /// restrictions here; the point restricts one piece, and the most is 276. Red if a cut is passed over that a box would have cleared, or if
     /// every box is read.
     #[test]
     fn a_cut_still_past_the_line_is_passed_over_by_its_point_alone() {
@@ -13441,8 +13441,7 @@ mod extent_rows {
                         rest_by_every_box(&posed.0, high).map(ends),
                         "{over:e} past, side {side}, high {high}"
                     );
-                    let (every, _) = restrictions::taken_by(|| rest_by_every_box(&posed.0, high));
-                    eprintln!("ZZ {over:e} {side} {high} {taken} {every}");
+                    assert!(taken <= 300, "{over:e} past: {taken} restrictions");
                 }
             }
         }
