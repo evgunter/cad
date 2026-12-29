@@ -154,11 +154,18 @@ fn swept(
     (from, by): (f64, f64),
     steps: Vec<ProgramStep<Formula>>,
 ) -> (ProfileDoc, BodyRead<Formula>) {
-    let frame = Operand::Pose(Box::new(PoseDef::Spin {
-        pose: RoleRead::plain(world.clone()),
-        about: RoleRead::through(world.clone(), PoseRole::Y),
-        by: ang(from),
-    }));
+    // Drawn on the world's own frame where there is no turn: one of zero leaves
+    // another reading open
+    // (`work/attempts/a-frame-turned-by-zero-leaves-an-edge-pairs-distance-open.md`).
+    let frame = if from == 0.0 {
+        world.clone()
+    } else {
+        Operand::Pose(Box::new(PoseDef::Spin {
+            pose: RoleRead::plain(world.clone()),
+            about: RoleRead::through(world.clone(), PoseRole::Y),
+            by: ang(from),
+        }))
+    };
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
