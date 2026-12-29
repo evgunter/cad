@@ -86,12 +86,19 @@
 //! pose the least room was told 3 % of the size too small. So
 //! [`Growth::fold`] may say less there than the edge has, and never more.
 //!
+//! **A closed edge's band is shown to keep clear of itself** ([`apart`]): it
+//! folds at no size on the way, and no two stations far apart along the edge
+//! have their arcs meet. No pair of supports is known where a band that does
+//! not fold meets itself, so what is not shown is undecided, and is told so
+//! only once nothing else stops the growth.
+//!
 //! **A flat** fills the same strip by its setback, station by station, with
 //! its two feet for the ball's two contacts. It stops where a support
 //! reaches no farther from the edge, and where the two feet meet: a larger
 //! setback carries them through each other, and its flat, though it can be
 //! drawn, is not one that the edge grows into ([`flat`]).
 
+mod apart;
 mod ask;
 mod flat;
 mod read;
@@ -245,7 +252,8 @@ pub enum GrowthRefusal {
     EndNotCrossed(Point3<f64>),
     /// The growth stops.
     Stops(Stop),
-    /// The growth is neither proved nor refuted within the work allowed.
+    /// The growth is neither proved nor refuted within the work allowed, or
+    /// the band it carries is not shown to keep clear of itself.
     Undecided {
         /// The size up to which it is proved.
         grown: f64,
@@ -434,6 +442,7 @@ pub fn grow<T: CertifiedBounds>(
         extent,
         size,
         band,
+        never: apart::never(supports, sides),
         along: region::Along {
             from,
             toward: support::vector(edge.toward),
@@ -453,6 +462,9 @@ struct Run {
     extent: f64,
     size: Interval,
     band: Band,
+    /// Whether the supports' kinds alone say that no band between them runs
+    /// into a far part of itself ([`apart::never`]).
+    never: bool,
     along: region::Along,
 }
 
@@ -622,6 +634,12 @@ impl Run {
             .layer(there, (low, high), work)
             .map_err(|at| Self::undecided(low, lift(at)))?;
         let (chord, fold) = read::ball(self, &last, work);
+        // A band that folds is no blend, whatever its far parts do, and an
+        // open edge's are not read.
+        if self.along.to.is_none() && least(fold.least) > self.band.escalate() {
+            apart::of_itself(self, &swept, self.never)
+                .map_err(|(shown, at)| Self::undecided(shown, at))?;
+        }
         let sections = last
             .cells
             .iter()

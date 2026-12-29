@@ -56,7 +56,7 @@ pub(super) struct Support {
 }
 
 /// Whether two enclosures have the same ends; a refusal is the same as none.
-fn one_enclosure(a: Interval, b: Interval) -> bool {
+pub(super) fn one_enclosure(a: Interval, b: Interval) -> bool {
     a.ends()
         .zip(b.ends())
         .is_some_and(|(a, b)| a.lo() == b.lo() && a.hi() == b.hi())

@@ -1,0 +1,423 @@
+//! **Whether a band runs into a far part of itself**: that it does not at
+//! any size it grew through, by an argument over the supports' kinds, or by
+//! a reading of the growth's cells two at a time.
+//!
+//! **Where it would begin.** The band of size `ρ` is the arcs of that
+//! radius, one at each station of a closed edge. Small enough, it runs
+//! beside the edge and crosses itself nowhere. Suppose that no size up to
+//! `r` folds it ([`room`]), so that it is a smooth sheet at each, and take
+//! the first size `ρ` at which two of its stations share a point `p`. Off
+//! the supports the two sheets are tangent there, or they had crossed at a
+//! smaller size. On a support `p` would be the contact of both balls, whose
+//! centres would be one. Tangent, the two balls have one centre, which a
+//! path that goes once round has at one station, or they stand on either
+//! side of `p`. So the centres `c₁` and `c₂` are `2ρ` apart, and `u`, the way
+//! from the one to the other, points between the contacts of the first ball
+//! and `−u` between those of the second: with `m₁` and `m₂` the supports'
+//! slopes at `c₁`,
+//!
+//! `−u = α·m₁ + β·m₂`, `α, β > 0`, so that `α + β > 1`,
+//!
+//! and the like with `u` at `c₂`. **Where no pair of centres of one size
+//! stands so, the band meets itself at no size.**
+//!
+//! **Pairs of supports that have none** ([`never`]):
+//!
+//! - *Both distances convex*: the ball outside a sphere, a cylinder or a
+//!   cone, or on a plane. At a point `x` of the edge both are nought, and
+//!   neither is under its tangent at `c₁`: `0 ≥ ρ + mᵢ·(x − c₁)`. Weighed by
+//!   `α` and `β` that says `u·(x − c₁) ≥ (α + β)·ρ > ρ`. From `c₂` it says
+//!   `u·(c₂ − x) > ρ`, and together `u·(c₂ − c₁) > 2ρ`.
+//! - *Both concave*: the ball inside. A distance that is `ρ` at both centres
+//!   is no less between them, so `u·mᵢ ≥ 0` at `c₁`, and
+//!   `1 = u·u = −(α·u·m₁ + β·u·m₂) ≤ 0`.
+//! - *A plane or a sphere, with anything*. The plane of the arc at `c₁`
+//!   holds `u` and the slope there, and so does that at `c₂`. A plane has one
+//!   slope, and a sphere's lies in the plane of its own centre, `c₁` and
+//!   `c₂`. So the two arcs lie in one plane, as two circles that touch from
+//!   outside. At size `ρ` the first arc is on its way toward `c₁`, at the
+//!   rate `α + β − 1`, and the second toward `c₂`. A moment before, each was
+//!   past the other at `p` and short of it to either side: they had crossed.
+//!
+//! The rest are a cylinder or a cone with the ball inside and one with the
+//! ball outside, and a torus with any but a plane or a sphere. They are read
+//! ([`far`]).
+//!
+//! *Not yet*: a flat, whose feet are not kept on the way
+//! (`work/canal/a-grown-chamfers-region-is-not-kept.md`), and an open edge,
+//! whose end arcs may be met by a point of the band's side
+//! (`work/canal/an-open-bands-far-parts-are-not-read-against-each-other.md`).
+
+use geom::Surface;
+use geom_core::interval::certification::Certification;
+use geom_core::interval::middle_of;
+use geom_core::{Bounds, CertifiedBounds, Interval};
+
+use super::read::bend_toward_the_arc;
+use super::region::Part;
+use super::support::{Jet, one_enclosure, square};
+use super::tube::{Cell, Pair, jets};
+use super::{Run, V3, Work, greatest, least};
+use crate::SurfaceSide;
+
+/// How many pieces of the growth, and pairs of them, may be cut.
+// work-bound: cap — the growth is told undecided past the sizes that are shown clear
+const CUTS: u32 = 40_000;
+
+/// Whether a support's distance is convex, and whether it is concave, over
+/// all of space.
+fn bows<T: CertifiedBounds>(s: &Surface<T>, side: SurfaceSide) -> (bool, bool) {
+    match s {
+        Surface::Plane { .. } => (true, true),
+        Surface::Sphere { .. } | Surface::Cylinder { .. } | Surface::Cone(_) => {
+            (side == SurfaceSide::Outer, side == SurfaceSide::Inner)
+        }
+        _ => (false, false),
+    }
+}
+
+/// **Whether the supports' kinds alone say that no band between them runs
+/// into a far part of itself**, by the argument on the module's page.
+pub(super) fn never<T: CertifiedBounds>(
+    supports: [&Surface<T>; 2],
+    sides: [SurfaceSide; 2],
+) -> bool {
+    let [a, b] = [0, 1].map(|i| bows(supports[i], sides[i]));
+    let in_one_plane = |s: &Surface<T>| matches!(s, Surface::Plane { .. } | Surface::Sphere { .. });
+    (a.0 && b.0) || (a.1 && b.1) || supports.into_iter().any(in_one_plane)
+}
+
+/// Some stations of one cell at some sizes: the centres, and the supports'
+/// slopes and bends there.
+#[derive(Clone, Copy)]
+struct Bit<'a> {
+    cell: &'a Cell,
+    /// Its cell's place round the edge.
+    place: usize,
+    stations: Interval,
+    x: V3,
+    jets: [Jet; 2],
+    /// `∇φ₁ × ∇φ₂`, along the path.
+    along: V3,
+}
+
+impl<'a> Bit<'a> {
+    fn new(
+        pair: &Pair,
+        (place, cell): (usize, &'a Cell),
+        stations: Interval,
+        size: Interval,
+    ) -> Self {
+        let x = cell.over(pair, stations, cell.offsets(size));
+        let jets = jets(pair, x);
+        Self {
+            cell,
+            place,
+            stations,
+            x,
+            jets,
+            along: jets[0].m.cross(jets[1].m),
+        }
+    }
+
+    fn at(&self, pair: &Pair, stations: Interval, size: Interval) -> Self {
+        Self::new(pair, (self.place, self.cell), stations, size)
+    }
+
+    /// Whether it is the same stretch as `other`, both at the same sizes.
+    fn is(&self, other: &Self) -> bool {
+        self.place == other.place && one_enclosure(self.stations, other.stations)
+    }
+}
+
+/// The two halves of `x`, `None` where no number lies between its ends.
+fn halves(x: Interval) -> Option<[Interval; 2]> {
+    let (e, mid) = (x.ends()?, middle_of(x));
+    (e.lo() < mid && mid < e.hi()).then(|| {
+        [
+            Interval::from_bounds(e.lo(), mid),
+            Interval::from_bounds(mid, e.hi()),
+        ]
+    })
+}
+
+/// **That the band asked for runs into no far part of itself**, by the parts
+/// the growth went through, `known` where [`never`] says so of the supports.
+/// The error is a size up to which it is shown, and a centre beside which it
+/// is not past that.
+pub(super) fn of_itself(run: &Run, swept: &[Part], known: bool) -> Result<(), (f64, V3)> {
+    let work = &mut Work(CUTS);
+    for layer in swept.chunk_by(|a, b| a.cell.rho == b.cell.rho) {
+        let Some(first) = layer.first() else { continue };
+        let size = (Interval::point(first.cell.rho) + first.radii).clamped_to(0.0, f64::MAX);
+        let bits: Vec<Bit> = layer
+            .iter()
+            .enumerate()
+            .map(|(i, part)| Bit::new(&run.pair, (i, &part.cell), part.stations, size))
+            .collect();
+        let read = room(&run.pair, &bits, size, work).and_then(|()| match known {
+            true => Ok(()),
+            false => far(&run.pair, (layer, &bits), size, work),
+        });
+        read.map_err(|at| (least(size), at))?;
+    }
+    Ok(())
+}
+
+/// **That the band folds at no size of the layer**: the path's bend toward
+/// the arc is short of one over the size. The error is a centre beside
+/// which that is not shown.
+fn room(pair: &Pair, bits: &[Bit], size: Interval, work: &mut Work) -> Result<(), V3> {
+    let mut left: Vec<(Bit, Interval)> = bits.iter().map(|b| (*b, size)).collect();
+    while let Some((bit, size)) = left.pop() {
+        if least(Interval::one() - size * bend_toward_the_arc(&bit.jets)) > 0.0 {
+            continue;
+        }
+        if !work.spend() {
+            return Err(bit.x);
+        }
+        if bit.stations.width() >= size.width() {
+            let cut = halves(bit.stations).ok_or(bit.x)?;
+            left.extend(cut.map(|s| (bit.at(pair, s, size), size)));
+        } else {
+            let cut = halves(size).ok_or(bit.x)?;
+            left.extend(cut.map(|size| (bit.at(pair, bit.stations, size), size)));
+        }
+    }
+    Ok(())
+}
+
+/// **That no two centres of one size in the layer stand as two balls that
+/// touch between their contacts do**: every pair of its cells is halved
+/// until it is shown. The error is a centre beside which it is not.
+fn far(
+    pair: &Pair,
+    (layer, bits): (&[Part], &[Bit]),
+    size: Interval,
+    work: &mut Work,
+) -> Result<(), V3> {
+    let mut left: Vec<([Bit; 2], Interval)> = Vec::new();
+    for (i, a) in bits.iter().enumerate() {
+        for b in &bits[i..] {
+            if !clear(layer, [a, b], size) {
+                left.push(([*a, *b], size));
+            }
+        }
+    }
+    while let Some(([a, b], size)) = left.pop() {
+        if !work.spend() {
+            return Err(a.x);
+        }
+        let (long, other) = if a.stations.width() >= b.stations.width() {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        let cut: Vec<([Bit; 2], Interval)> = if size.width() > long.stations.width() {
+            halves(size)
+                .ok_or(a.x)?
+                .map(|size| ([a, b].map(|x| x.at(pair, x.stations, size)), size))
+                .into()
+        } else {
+            let two = halves(long.stations)
+                .ok_or(long.x)?
+                .map(|s| long.at(pair, s, size));
+            if a.is(&b) {
+                // One stretch against itself is its halves', and theirs
+                // with each other.
+                let [one, two] = two;
+                [[one, one], [one, two], [two, two]]
+                    .map(|x| (x, size))
+                    .into()
+            } else {
+                two.map(|half| ([half, other], size)).into()
+            }
+        };
+        left.extend(
+            cut.into_iter()
+                .filter(|([a, b], size)| !clear(layer, [a, b], *size)),
+        );
+    }
+    Ok(())
+}
+
+/// Whether the path from the one stretch to the other lies in the two.
+fn joined(layer: &[Part], a: &Bit, b: &Bit) -> bool {
+    let ends = |x: Interval| x.ends().map_or((f64::NAN, f64::NAN), |e| (e.lo(), e.hi()));
+    let ((a0, a1), (b0, b1)) = (ends(a.stations), ends(b.stations));
+    if a.place == b.place {
+        return a0 <= b1 && b0 <= a1;
+    }
+    let runs_on = |a: &Bit, b: &Bit| {
+        (a.place + 1) % layer.len() == b.place
+            && ends(a.stations).1 == ends(layer[a.place].stations).1
+            && ends(b.stations).0 == ends(layer[b.place].stations).0
+    };
+    runs_on(a, b) || runs_on(b, a)
+}
+
+/// **Whether no centre of the one and centre of the other, of one size among
+/// `size`, stand as the module's page says**: they are not two radii apart,
+/// or the line between them is not square to the path, or it does not run
+/// between the contacts, at one of them.
+fn clear(layer: &[Part], [a, b]: [&Bit; 2], size: Interval) -> bool {
+    let way = b.x - a.x;
+    let off = square(way) - (Interval::point(2.0) * size).sqr();
+    if least(off) > 0.0 || greatest(off) < 0.0 {
+        return true;
+    }
+    let misses = |at: &Bit, way: V3| {
+        let across = way.dot(at.along);
+        let [m, n] = [at.jets[0].m, at.jets[1].m];
+        let (toward, cos) = ([-way.dot(m), -way.dot(n)], m.dot(n));
+        least(across) > 0.0
+            || greatest(across) < 0.0
+            || greatest(toward[0] - cos * toward[1]) < 0.0
+            || greatest(toward[1] - cos * toward[0]) < 0.0
+    };
+    if misses(a, way) || misses(b, -way) {
+        return true;
+    }
+    // Along a path that turns by less than a right angle from any of its
+    // places to any other, a chord is square to it at neither end.
+    joined(layer, a, b) && {
+        let [x, y, z] = [|v: V3| v.x, |v: V3| v.y, |v: V3| v.z]
+            .map(|c: fn(V3) -> Interval| Interval::hull(c(a.along), c(b.along)));
+        let all = V3::new(x, y, z);
+        least(all.dot(all)) > 0.0
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rows {
+    use super::*;
+    use crate::SurfaceSide::{Inner, Outer};
+    use crate::growth::lift;
+    use crate::growth::support::Support;
+    use geom_core::{Point3, Tol, Vec3};
+
+    fn frame(at: [f64; 3], axis: [f64; 3], u: [f64; 3]) -> geom::Frame<f64> {
+        let v = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
+        geom::Frame::new(Point3::new(at[0], at[1], at[2]), v(axis), v(u))
+    }
+
+    fn round(at: [f64; 3], axis: [f64; 3], u: [f64; 3], r: f64) -> Surface<f64> {
+        Surface::Cylinder {
+            frame: frame(at, axis, u),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        }
+    }
+
+    const X: [f64; 3] = [1.0, 0.0, 0.0];
+    const Z: [f64; 3] = [0.0, 0.0, 1.0];
+
+    /// **A distance that the argument takes for convex is**, and one that it
+    /// takes for concave: half way between two points it is no more, or no
+    /// less, than the mean of theirs.
+    #[test]
+    fn a_distance_bows_as_the_argument_has_it() {
+        let cone = geom::Cone::at_apex(frame([0.0; 3], Z, X), geom::ConeSlope::fixture(0.5));
+        let of = [
+            Surface::Plane {
+                frame: frame([0.0; 3], Z, X),
+            },
+            Surface::Sphere {
+                frame: frame([0.0; 3], Z, X),
+                radius: geom::Radius::fixture(1.0, Tol::witness()),
+            },
+            round([0.0; 3], Z, X, 1.0),
+            Surface::Cone(cone),
+        ];
+        let places: Vec<V3> = (0..27)
+            .map(|i| {
+                let c = |k: i32| f64::from(i / k % 3 - 1) * 2.0 + 0.3;
+                lift(Vec3::new(c(1), c(3), c(9)))
+            })
+            .collect();
+        let half = Interval::point(0.5);
+        for (kind, s) in of.iter().enumerate() {
+            for side in [Outer, Inner] {
+                let it = Support::of(s, side, places[13]).unwrap();
+                let (convex, concave) = bows(s, side);
+                assert!(convex || concave, "{kind} {side:?}");
+                for (a, b) in places
+                    .iter()
+                    .flat_map(|a| places.iter().map(move |b| (*a, *b)))
+                {
+                    let over = it.value((a + b) * half) - (it.value(a) + it.value(b)) * half;
+                    assert!(!convex || least(over) <= 1e-12, "{kind} {side:?}: {over:?}");
+                    assert!(
+                        !concave || greatest(over) >= -1e-12,
+                        "{kind} {side:?}: {over:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Two bars of radius 0.5 that lean by `lean` either way out of one
+    /// direction, on either side of the origin and so far apart that the unit
+    /// balls about `(0, 0, ±1)` rest on both. Those touch at the origin,
+    /// between their contacts. The bars themselves do not cross.
+    fn bars(lean: f64) -> Pair {
+        let (sin, cos) = lean.sin_cos();
+        let off = (1.5_f64 * 1.5 - cos * cos).sqrt();
+        assert!(off > 0.5);
+        [1.0, -1.0].map(|k: f64| {
+            let s = round([k * off, 0.0, 0.0], [0.0, cos, k * sin], X, 0.5);
+            Support::of(&s, Outer, lift(Vec3::new(0.0, 0.0, 1.0))).unwrap()
+        })
+    }
+
+    /// The cells about the two balls of [`bars`], `h` long either way.
+    fn ends(pair: &Pair, h: f64) -> Vec<Part> {
+        [-1.0, 1.0]
+            .map(|z| Part {
+                cell: Cell::new(pair, Vec3::new(0.0, 0.0, z), 1.0, h, (1.0, 0.02)).unwrap(),
+                stations: Interval::from_bounds(-h, h),
+                radii: Interval::from_bounds(-0.02, 0.02),
+            })
+            .into()
+    }
+
+    /// **Two balls that touch between their contacts are found**, at the
+    /// size where they do and at no size clear of it.
+    #[test]
+    fn two_balls_that_touch_between_their_contacts_are_found() {
+        let pair = bars(0.4);
+        let layer = ends(&pair, 0.02);
+        let read = |(from, to): (f64, f64)| {
+            let size = Interval::from_bounds(from, to);
+            let bits: Vec<Bit> = layer
+                .iter()
+                .enumerate()
+                .map(|(i, part)| Bit::new(&pair, (i, &part.cell), part.stations, size))
+                .collect();
+            far(&pair, (&layer, &bits), size, &mut Work(CUTS))
+        };
+        assert!(read((0.995, 1.005)).is_err());
+        // The two centres part more slowly than the balls grow.
+        assert!(read((0.985, 0.99)).is_ok());
+        assert!(read((1.01, 1.015)).is_ok());
+    }
+
+    /// **A band that folds is not passed over**: at the thin side of a hole
+    /// of radius 3 through a shaft of 10, where it folds at a little over 3.
+    #[test]
+    fn a_size_at_which_the_band_folds_is_not_passed_over() {
+        let read = |r: f64| {
+            let (y, h) = (3.0 + r, 0.01);
+            let c = Vec3::new(((10.0 - r).powi(2) - y * y).sqrt(), y, 0.0);
+            let pair = [(Z, X, 10.0, Inner), (X, Z, 3.0, Outer)].map(|(axis, u, of, side)| {
+                Support::of(&round([0.0; 3], axis, u, of), side, lift(c)).unwrap()
+            });
+            let cell = Cell::new(&pair, c, 1.0, h, (r, 0.001)).unwrap();
+            let size = Interval::from_bounds(r - 0.001, r + 0.001);
+            let bit = Bit::new(&pair, (0, &cell), Interval::from_bounds(-h, h), size);
+            room(&pair, &[bit], size, &mut Work(CUTS))
+        };
+        assert!(read(2.9).is_ok());
+        assert!(read(3.2).is_err());
+    }
+}

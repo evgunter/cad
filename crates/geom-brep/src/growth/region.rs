@@ -62,10 +62,10 @@ pub struct Region {
 /// What of the edge's stretch one cell holds, at the radii of its layer.
 #[derive(Clone, Debug)]
 pub(super) struct Part {
-    cell: Cell,
-    stations: Interval,
+    pub(super) cell: Cell,
+    pub(super) stations: Interval,
     /// As offsets from the cell's own radius.
-    radii: Interval,
+    pub(super) radii: Interval,
 }
 
 /// The parts of a layer, up to the radius `size`: none of one above it.
