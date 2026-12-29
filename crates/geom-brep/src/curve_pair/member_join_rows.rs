@@ -444,6 +444,11 @@ fn a_place_on_the_second_ellipse_of_a_plane_holds_every_members() {
         ("a run of a part of each", [[0.1, 1.1], [0.3, 1.4]], true),
     ] {
         let held = places_in_one_plane(Interval::from_bounds(-half, half), spans, one);
+        let widest = held.iter().flatten().map(|p| p.hi() - p.lo());
+        assert!(
+            widest.fold(0.0, f64::max) < 40.0 * half,
+            "{label}: {held:?}"
+        );
         // The run's middle, and its two ends.
         assert_eq!(held.len(), if one { 3 } else { 1 }, "{label}");
         for by in [-1.0, -0.5, 0.5, 1.0] {

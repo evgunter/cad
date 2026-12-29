@@ -887,6 +887,7 @@ fn a_reach_along_a_curve_holds_every_parameter_within_it() {
     assert!(!bounded(places(0.2, 4.0)), "it can stop on the way");
     assert!(!bounded(places(0.15, 2.5)), "it can leave the window");
     assert!(!bounded(places(f64::NAN, 0.0)), "it bounds nothing");
+    assert_eq!(places(0.0, 4.0), (0.0, 0.0), "it reaches nowhere");
 }
 
 /// **Two reaches that a place may lack hold together as far as their sum**

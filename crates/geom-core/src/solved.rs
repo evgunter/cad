@@ -274,6 +274,10 @@ impl Reach {
     /// only where it has ([`Decide::enclosure_hull`]).
     #[must_use]
     pub fn along<T: Decide>(self, t: T, speed: impl Fn(T) -> T) -> T {
+        // One of nothing has no window that its own rounding stays in.
+        if self.0 == 0.0 {
+            return t;
+        }
         let reach = T::from_bound(HeldBound::of_a_reach(self));
         let about = |by: T| t + (-by).enclosure_hull(by);
         let window = reach / speed(t) * T::from_f64(2.0);
