@@ -2,7 +2,7 @@
 id: meta
 kind: program
 title: META — the tracker and the process instruments
-status: active
+status: ready
 opened: 2026-09-04
 group: infra
 prefix: meta/

@@ -15,7 +15,7 @@
 use geom_core::sym::with_session_rules;
 use geom_core::{Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol};
 use profile::{
-    ArcCarrierScalar, ConstructedLoop, ConstructedProfile, Open, PathError, SketchPlane, Start,
+    ArcCarrierScalar, ConstructedLoop, ConstructedProfile, PathError, SketchPlane, Start, start,
 };
 use sweep::test_support::taken;
 use sweep::{ExtrudeSide, Extrusion, extrude};
@@ -30,8 +30,7 @@ fn ell<T: ArcCarrierScalar>(
 ) -> Result<ConstructedLoop<T>, PathError<T>> {
     let k = T::from_f64;
     let at = |x: f64, y: f64| Point2::new(k(x), k(y));
-    let p = Open
-        .at(at(0.0, 0.0))
+    let p = start(at(0.0, 0.0))
         .line_to(at(3.0, 0.0), t)?
         .line_to(at(3.0, 1.0), t)?
         .toward(dx, k(0.0), t)?
