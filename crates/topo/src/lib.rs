@@ -378,6 +378,7 @@ pub mod rows;
 pub mod screw_turns;
 mod seat;
 pub use seat::Seat;
+mod cavity_measure;
 pub(crate) mod sector_face;
 pub(crate) mod sector_shape;
 #[cfg(test)]

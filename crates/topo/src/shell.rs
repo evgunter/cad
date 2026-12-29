@@ -2061,6 +2061,41 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     tol: Tol,
     allowance: WorkAllowance,
 ) -> Result<Shelled<T>, ShellError<T>> {
+    let from = std::time::Instant::now();
+    let out = shell_open_at_unmeasured(operand, thickness, opening, tol, allowance);
+    let whole_s = from.elapsed().as_secs_f64();
+    if matches!(CavityGate::at::<T>(), CavityGate::WaitsOnTheEngineRows) {
+        let body: &Body<T> = operand;
+        let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
+        let said = match &out {
+            Ok(_) => "Ok".to_owned(),
+            Err(e) => format!("{e:?}").chars().take(400).collect(),
+        };
+        crate::cavity_measure::log(
+            "SHELL",
+            &[
+                std::any::type_name::<T>().to_owned(),
+                crate::cavity_measure::body_name(body),
+                format!("{thickness:?}"),
+                opening.map_or(0, |o| o.faces.len()).to_string(),
+                format!("{:e}", tol.eps()),
+                crate::cavity_measure::kinds(body, &faces),
+                format!("{whole_s:.6}"),
+                said,
+            ],
+        );
+    }
+    out
+}
+
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: shell_open_at's body, at its bound
+fn shell_open_at_unmeasured<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    operand: &T::Finished,
+    thickness: T,
+    opening: Option<&Opening>,
+    tol: Tol,
+    allowance: WorkAllowance,
+) -> Result<Shelled<T>, ShellError<T>> {
     let open_faces: &[FaceKey] = match opening {
         None => &[],
         Some(Opening { faces, mode }) if mode.is_built() => faces,
@@ -5466,7 +5501,16 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
 ) -> Result<(), ShellError<T>> {
     match CavityGate::at::<T>() {
         CavityGate::Asks => {}
-        CavityGate::WaitsOnTheEngineRows => return Ok(()),
+        CavityGate::WaitsOnTheEngineRows => match crate::cavity_measure::mode() {
+            crate::cavity_measure::Mode::Off => return Ok(()),
+            crate::cavity_measure::Mode::On => {}
+            crate::cavity_measure::Mode::Log => {
+                let asked =
+                    geom_core::k_stats::sealed(|| cavity_read(cavity, scope, solids, tol, band));
+                drop(asked);
+                return Ok(());
+            }
+        },
     }
     passing_leaves_nothing(|| cavity_read(cavity, scope, solids, tol, band))
 }
@@ -5502,7 +5546,20 @@ fn cavity_read<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     band: Band,
 ) -> Result<(), ShellError<T>> {
     use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
-    let geometric = crate::geometric(cavity, tol).map_err(|findings| ShellError::NotValid {
+    let from = std::time::Instant::now();
+    let battery = crate::geometric(cavity, tol);
+    let battery_s = from.elapsed().as_secs_f64();
+    if let Err(findings) = &battery {
+        crate::cavity_measure::log(
+            "BATTERY",
+            &[
+                crate::cavity_measure::body_name(cavity),
+                format!("{battery_s:.6}"),
+                format!("{findings:?}").chars().take(600).collect(),
+            ],
+        );
+    }
+    let geometric = battery.map_err(|findings| ShellError::NotValid {
         findings: crate::NotFinished::new(findings),
     })?;
     let budgets = Budgets {
@@ -5511,7 +5568,53 @@ fn cavity_read<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     };
     for &solid in solids {
         scope.re_scope(cavity, &[solid]);
-        match embedded(&geometric, scope.faces_in_scope(), band, budgets).verdict {
+        let asked = scope.faces_in_scope();
+        let from = std::time::Instant::now();
+        let report = embedded(&geometric, asked.clone(), band, budgets);
+        let door_s = from.elapsed().as_secs_f64();
+        if matches!(CavityGate::at::<T>(), CavityGate::WaitsOnTheEngineRows) {
+            let pair = |a: FaceKey, b: FaceKey| {
+                let say = |f| {
+                    let carrier = cavity
+                        .get_face(f)
+                        .and_then(|x| cavity.get_surface(x.surface).ok());
+                    format!("{f:?} {carrier:?}")
+                };
+                format!("{} || {}", say(a), say(b))
+            };
+            let (word, faces, whole) = match &report.verdict {
+                Embedding::Embedded => ("Embedded", String::new(), String::new()),
+                Embedding::Crosses(c) => {
+                    let (a, b) = c.faces();
+                    ("Crosses", pair(a, b), format!("{c:?}"))
+                }
+                Embedding::Refused(refusal) => {
+                    let faces = crate::cavity_measure::faces_of(refusal)
+                        .map_or(String::new(), |(a, b)| pair(a, b));
+                    ("Refused", faces, format!("{refusal:?}"))
+                }
+            };
+            let r = &report.receipt;
+            crate::cavity_measure::log(
+                "ASK",
+                &[
+                    std::any::type_name::<T>().to_owned(),
+                    crate::cavity_measure::body_name(cavity),
+                    crate::cavity_measure::kinds(cavity, &asked),
+                    word.to_owned(),
+                    format!("{battery_s:.6}"),
+                    format!("{door_s:.6}"),
+                    format!(
+                        "{} {} {} {}",
+                        r.discharged, r.splits, r.outside, r.certified
+                    ),
+                    format!("{:e}", tol.eps()),
+                    faces,
+                    whole.chars().take(500).collect(),
+                ],
+            );
+        }
+        match report.verdict {
             Embedding::Embedded => {}
             Embedding::Crosses(crossing) => {
                 let (face, other) = crossing.faces();

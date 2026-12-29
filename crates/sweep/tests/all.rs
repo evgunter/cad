@@ -2165,5 +2165,7 @@ mod a_round_result_meets_its_own_operand_again;
 mod an_elbow_unites_with_what_is_cut_from_it;
 #[path = "bodies_flush_at_the_size_of_the_box.rs"]
 mod bodies_flush_at_the_size_of_the_box;
+#[path = "cavity_gate_known_wrong.rs"]
+mod cavity_gate_known_wrong;
 #[path = "what_a_band_adds_is_read_whole.rs"]
 mod what_a_band_adds_is_read_whole;
