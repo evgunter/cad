@@ -31,7 +31,10 @@ fn run<P: core::fmt::Debug>(
     let (mut tally, mut said) = (Tally::default(), BTreeMap::new());
     for _ in 0..count {
         let pose = pose(&mut draw);
-        let half = halves.map_or_else(|| draw.half(tol), |halves| draw.pick(&halves) * tol.eps());
+        let half = match halves {
+            Some(halves) => draw.pick(&halves) * tol.eps(),
+            None => draw.half(tol),
+        };
         trial(
             &mut tally,
             (half, tol),
