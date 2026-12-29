@@ -1013,3 +1013,12 @@ in `seat7_sweep_lowering` and `seat8_split_lowering` (GREEN's row
 `restfront/smooth-joints-kept`, review tier single: the readers are known, and
 what is asked is a cause. The first look is whether PR 12084 is red on it too.
 `a_plane_cuts_a_wall_at_any_height` passes at 1e-9 on both sides of the merge.
+
+## 2026-12-29 14:50Z — PR 12206 merged
+
+One red on its gate, `shipped_geom_brep_code_spells_no_indeterminate_literal`,
+was main's and is fixed there by PR 12233. After the review `wall_row` was
+made to name every surface kind, so that a new kind does not compile until
+it is placed. That is how this red arose, so it is worth doing wherever a
+kind falls through `_` to a refusal. The lantern's own row passed on the head
+before that; probe 52542009280 asks it again.
