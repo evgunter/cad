@@ -4197,7 +4197,10 @@ pub fn cone_ruled_ssi(
 /// (the counted components' witnesses), over `domain`: each branch ends
 /// at the region the sweep cut the section by
 /// ([`crate::pair_section::ConeRuledPose::region`]) for a cylinder or cone partner, and
-/// closes inside a sphere's own ball. No seeding or accounting sweep runs:
+/// closes inside a sphere's own ball; where the pose was read over a cover,
+/// at the cover's window along the ruled cone's axis too, which cut the
+/// sweep with the ball (`ConeRuledPose::window`, [`march::BallExit`],
+/// [`march::WindowExit`]). No seeding or accounting sweep runs:
 /// the pose counted the section, and the carry matches these branches one
 /// to one to the count's cut ends and witnesses. Where the apex is a node
 /// of the section ([`ConeStance::Node`](crate::pair_section::ConeStance)),
@@ -4214,10 +4217,11 @@ pub fn cone_ruled_ssi(
 /// here is the caller's defect.
 ///
 /// In a debug build the count is held against the ruling angle's coverage
-/// ([`coverage_of_either`](crate::pair_section::ruling::coverage_of_either)),
-/// which panics on a meeting proved in no branch's tube. A coverage that runs
-/// out of cells or halvings on both walls says nothing, so it checks the
-/// sections it closes on and no other.
+/// ([`coverage_of_either`](crate::pair_section::ruling::coverage_of_either),
+/// over the window too where there is one), which panics on a meeting
+/// proved in no branch's tube. A coverage that runs out of cells or
+/// halvings on both walls says nothing, so it checks the sections it
+/// closes on and no other.
 ///
 /// # Errors
 ///

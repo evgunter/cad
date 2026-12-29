@@ -258,15 +258,18 @@ accounting of the whole domain shows that none was missed.
   apex of a frustum's cone, is not read. *Today's means*: the region is
   the hull of where the covers of each of the pair's face pairs meet,
   padded by the band, and it is held as a cover. A cone reads it as a
-  window along its axis from its apex, two cylinders read it by its
-  window along each axis, and a pose levered over a ball reads the
-  cover's ball. *Not yet*: two kinds are still read over one ball for
-  the whole operation: the cone pairs (a cone against a cylinder of
-  either kind or another cone), which decide their apex where no face
-  holds it
-  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`),
-  and a plane against a cylinder of either kind
-  (`work/sectcone/a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot.md`);
+  window along its axis from its apex: against a plane, and against a
+  cylinder, a cone or a sphere, where the window cuts the ruling sweep
+  and its march with the ball and the apex's form is read only where
+  the cover reaches the apex (at a node there, the ball alone cuts the
+  sweep). Two cylinders read it by its window along each axis, and a
+  pose levered over a ball reads the cover's ball. *Not yet*: a plane
+  against a cylinder of either kind is still read over one ball for
+  the whole operation
+  (`work/sectcone/a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot.md`),
+  and a cone pair's node at an apex its region holds cuts its far
+  nappe by the ball alone
+  (`work/sectcone/a-cone-pairs-node-at-a-held-apex-cuts-its-far-nappe-by-the-ball-alone.md`);
   inside the Boolean a held plane × cone pair is still read again at
   other reaches: the plane wall lane's chord, the vertex fan at a cone's
   apex and the pierce germ there, each through `chord_join` at the cone

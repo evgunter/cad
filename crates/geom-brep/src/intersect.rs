@@ -395,7 +395,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             rung: Rung::Closed,
             implemented: true,
             note: "every pose on the section value (geom_brep::pair_section), its pose \
-                   read over the operation's region at the apex: a cylinder sharing the \
+                   read over the pair's own region from the apex: a cylinder sharing the \
                    cone's axis cuts each nappe in a closed-form Circle of the CYLINDER's \
                    own radius, at ±R·cot α from the apex (cone_cylinder_section's rows), \
                    each listed unless the region's window along the cone's axis is \
@@ -433,7 +433,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             rung: Rung::General,
             implemented: true,
             note: "classified by the section value (geom_brep::pair_section) on the \
-                   sweep along one cone's rulings over the operation's region, its \
+                   sweep along one cone's rulings over the pair's own region, its \
                    tangency the sweep's double root decided on the rulings' clearance \
                    ceiling, and marched in ℝ³ on the IMPLICIT PAIR from the count's \
                    witnesses (geom_brep::ssi::cone_ruled_ssi), both cones read through \
@@ -610,7 +610,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             rung: Rung::General,
             implemented: true,
             note: "classified on the section value (pair_section) by the ruling sweep over the \
-                   operation's region, the cone's rulings read on the round image of the wall, \
+                   pair's own region, the cone's rulings read on the round image of the wall, \
                    each component marched from its witness",
         },
         (EllipticCylinder, Spheroid | Spindle | Nurbs | Approx)
