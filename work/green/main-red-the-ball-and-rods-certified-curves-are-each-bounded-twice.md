@@ -4,7 +4,7 @@ kind: issue
 title: main red at 1e-9: the unit ball and the rod's union bounds each certified curve's speed twice
 status: closed
 closed: 2026-12-29
-pr: PRNUM
+pr: 12125
 opened: 2026-12-27
 priority: P2
 cost: M
@@ -30,7 +30,7 @@ twice from the start.
 **A cure** has the second reader use the first's bound. Raising the pin would
 only hide the work.
 
-## Resolution (EMBEDGATE, 2026-12-29, PR PRNUM)
+## Resolution (EMBEDGATE, 2026-12-29, PR 12125)
 
 The second copy was `geom::NurbsCurve3::proved_speeds`'s, since `6968520a7aa`
 (2026-12-26). It lifted the curve to `Interval` for itself, beside the brackets
