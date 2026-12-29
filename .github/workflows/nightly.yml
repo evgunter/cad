@@ -412,6 +412,13 @@ jobs:
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
+      # The suite's build, first and capped (scripts/capped-build.sh says why).
+      # Four crates compile at once at opt 3 and need 10 to 11 GB of swap at
+      # their peak. Bare, it lost its runner on the night of 2026-12-29, and
+      # again in a trial that day. The suite step then builds nothing.
+      - name: demos tour build
+        if: matrix.row == 'release-default'
+        run: scripts/capped-build.sh 20G 12G bash -c 'cd demos/tour && cargo nextest run --release --no-run'
       - name: demos tour suite (the #99 ε pin + the tour's own probes)
         if: '!cancelled() && matrix.row == ''release-default'''
         run: cd demos/tour && cargo nextest run --release --no-fail-fast
@@ -521,7 +528,8 @@ jobs:
           exit $rc
       - name: tessellation-budget sweep (every tour scene, per face)
         if: matrix.row == 'release-budget'
-        run: scripts/tess_budget_sweep.sh target/tess-budget-fresh.csv --sizing-only
+        # Capped as the tour's build above is: the same crates at opt 3.
+        run: scripts/capped-build.sh 20G 12G scripts/tess_budget_sweep.sh target/tess-budget-fresh.csv --sizing-only
       - name: tessellation-budget lint (gate — a grown budget fails this row)
         if: matrix.row == 'release-budget'
         # One finding, pinned red at main's reading while its row stays
