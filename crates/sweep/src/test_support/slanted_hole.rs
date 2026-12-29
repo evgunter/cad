@@ -72,6 +72,34 @@ impl SlantedHole {
         }
     }
 
+    /// **Whether the corners keep their order round the hole's loop** as every
+    /// wall is inset by `inset`: none passes another, and no seam of the rod
+    /// comes onto the loop or leaves it. Read off the seams' angles alone.
+    ///
+    /// Across both axes, the hole's seam at `φ` stands at `off + r·sin φ` and
+    /// the rod's at `β` at `R·sin β`, so the rod's crosses the loop where
+    /// `sin φ` is `(R·sin β − off) / r`, while that is within ±1. On walls
+    /// moved by `s` it is a ratio of two linear functions of `s`, and so goes
+    /// one way: its two ends tell what it passed.
+    #[must_use]
+    pub fn corners_keep_their_order(self, inset: f64) -> bool {
+        let sines = |n: usize, spin: f64| {
+            (0..n).map(move |k| {
+                // period: fixture — seams evenly round a rod.
+                geom_core::Real::sin(spin + 2.0 * PI * (k as f64) / (n as f64))
+            })
+        };
+        let side = |x: f64| i8::from(x > 1e-9) - i8::from(x < -1e-9);
+        let crosses = |sine: f64, by: f64| ((ROD.0 - by) * sine - self.off) / (self.hole + by);
+        sines(self.seams.1, self.spins.1).all(|rod| {
+            let (old, new) = (crosses(rod, 0.0), crosses(rod, inset));
+            [-1.0, 1.0]
+                .into_iter()
+                .chain(sines(self.seams.0, self.spins.0))
+                .all(|hole| side(old - hole) == side(new - hole))
+        })
+    }
+
     /// The volume with every wall inset by `inset`.
     ///
     /// A hole of radius `r` that crosses a rod of radius `R` square, its

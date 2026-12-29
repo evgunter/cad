@@ -391,9 +391,14 @@ fn a_drilled_rod_whose_seam_stands_clear_shells() {
     assert!(mesh.is_ok(), "it meshes: {:?}", mesh.map(|_| ()));
 }
 
-/// `drilled` shelled by `t`, against the wall's closed volume.
+/// `drilled` shelled by `t`, against the wall's closed volume. Its corners
+/// keep their order, or there would be no such body to shell to.
 fn a_slanted_hole_shells(drilled: SlantedHole, t: f64) {
     let tol = Tol::witness();
+    assert!(
+        drilled.corners_keep_their_order(t),
+        "the pose has a shell: {drilled:?}, by {t}"
+    );
     let want = drilled.volume(0.0) - drilled.volume(t);
     let rel = 1e-9 + 6e-3 * tol.eps() / want;
     let label = format!("{drilled:?}, by {t}");
@@ -443,7 +448,7 @@ fn a_loop_of_many_corners_is_told_by_their_order() {
         hole: 0.001,
         off: -0.001,
         seams: (3, 3),
-        spins: (0.67, 0.009),
+        spins: (PI + 0.67, PI + 0.009),
     };
     a_slanted_hole_shells(drilled, 0.0025);
 }
@@ -467,8 +472,12 @@ fn an_arc_at_a_loops_tip_keeps_its_loop() {
 fn two_seams_that_pass_on_a_slanted_loop_refuse() {
     for (degrees, inset) in [(25.0, 0.0005), (60.0, 0.0025)] {
         let label = format!("{degrees}° by {inset}");
-        let body = SlantedHole::crossing(degrees, 0.0015, (0.6, 0.1)).body(Tol::witness());
-        let error = face_refusal(&label, &body, inset);
+        let drilled = SlantedHole::crossing(degrees, 0.0015, (0.6, 0.1));
+        assert!(
+            !drilled.corners_keep_their_order(inset),
+            "{label}: two pass"
+        );
+        let error = face_refusal(&label, &drilled.body(Tol::witness()), inset);
         assert!(
             matches!(
                 error,
