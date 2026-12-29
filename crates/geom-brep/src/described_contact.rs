@@ -247,28 +247,27 @@ impl<T: Decide> Toward<T> {
         (carrier, span): (&geom::Curve3<T>, (T, T)),
         p: Point3<T>,
     ) -> Option<Self> {
-        let least = |axis| {
-            crate::contact::parallel_radii_along(axis, carrier, span).map(|(least, _)| least)
-        };
         let toward = match side {
             NormalSide::Along => SurfaceSide::Outer,
             NormalSide::Against => SurfaceSide::Inner,
         };
         Some(match (support, side) {
             (Surface::Cone(cone), NormalSide::Against) => {
-                let off = least((cone.held_point(), cone.axis()))?;
+                let (off, _) = crate::curvature_arm::arms_along(support, carrier, span)?;
                 Self {
-                    bend: cone.slope().cos() / off,
-                    within: Some(Lever::curvature_radius(off)),
+                    bend: cone.slope().cos() / off.length(),
+                    within: Some(off),
                 }
             }
             (Surface::Torus { frame, ring }, NormalSide::Along) => {
                 let (major, minor) = (ring.major_radius(), ring.minor_radius());
                 let hole = major - minor;
-                let off = least((frame.origin(), frame.axis())).map_or(hole, |off| off.max(hole));
+                let axis = (frame.origin(), frame.axis());
+                let off = crate::contact::parallel_radii_along(axis, carrier, span)
+                    .map_or(hole, |(least, _)| least.max(hole));
                 Self {
                     bend: ((major - off) / (off * minor)).max(T::zero()),
-                    within: Some(Lever::curvature_radius(off * (minor / major).sqrt())),
+                    within: Some(crate::curvature_arm::round_a_ring(ring, off)),
                 }
             }
             _ => Self {
