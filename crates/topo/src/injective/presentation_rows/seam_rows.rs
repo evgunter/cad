@@ -406,47 +406,48 @@ fn a_side_along_an_edge_the_pair_does_not_share_is_no_seam_of_it() {
     assert_eq!(seam_of(&x, &near, &px, &read(&other)), None, "another edge");
 }
 
-/// **A side of no width has no parameters** ([`has_width`]): in a cell
-/// sixteen ulps of one wide [`covered`] answers without reading an edge, so the
-/// side is said to lie on the two arcs where it runs eight ulps past the end
-/// of the second. It is given no parameters there, nor inside the arcs, so the
-/// graph over their circle does not read it ([`Along::under_graph`]); a side on
-/// them forty ulps wide has them. A cell as narrow a tenth of a radian past
-/// them names neither: no arc reaches it ([`reach`]). Red if the side's
-/// width is not asked, or if a narrow cell is taken as reached by every edge.
+/// **A side past an arc's end lies on no edge, however short of the end the cell
+/// starts and however narrow it is**: two arcs of one parallel, and the cell beside
+/// it whose low end is eight ulps short of the second arc's end. It is not read, at
+/// 16 ulps wide as at a tenth of a radian, where a cell inside the arcs as narrow
+/// lies on both and has their circle's parameters. One a tenth of a radian past
+/// them names neither: no arc reaches it ([`reach_into`]). Red if a side is covered
+/// by an arc that stops short of its end, or a narrow cell is taken as reached by
+/// every edge.
 #[test]
-fn a_side_of_no_width_has_no_parameters() {
+fn a_side_past_an_arcs_end_lies_on_no_edge_at_any_width() {
     let s = ring(2.0);
     let v = FRAC_PI_2;
     let b = along_both([((0.2, 0.7), [2, 1]), ((0.7, 1.5), [1, 3])], v, true);
     let local = at_the_corner();
-    let read = |at: f64, ulps: i32| {
-        let cell = (
-            (at, at + f64::from(ulps) * f64::EPSILON),
-            (v - 0.1, v + 0.1),
-        );
+    let read = |at: f64, width: f64| {
+        let cell = ((at, at + width), (v - 0.1, v + 0.1));
         on_wall(&s, &b, &local, (&[0, 1], &[vertex(1)]), cell)
     };
-    assert!(
-        matches!(
-            read(1.6, 16),
-            Ok(Presentation::Of(q)) if matches!(q.zero, Zero::None)
-        ),
-        "past both arcs, neither is a side"
-    );
     let end = 1.5 - 8.0 * f64::EPSILON;
-    for (at, ulps, has) in [(end, 16, false), (1.0, 16, false), (1.0, 40, true)] {
-        let read = read(at, ulps);
+    for width in [16.0 * f64::EPSILON, 0.1] {
+        assert!(
+            matches!(
+                read(1.6, width),
+                Ok(Presentation::Of(q)) if matches!(q.zero, Zero::None)
+            ),
+            "past both arcs, neither is a side, {width:e} wide"
+        );
+        assert!(
+            matches!(read(end, width), Err(Unpresented::Local(_))),
+            "across the second arc's end, {width:e} wide"
+        );
+        let read = read(1.0, width);
         let Ok(Presentation::Of(q)) = read else {
-            panic!("at {at}, {ulps}: not read: {:?}", read.err());
+            panic!("inside, {width:e} wide: not read: {:?}", read.err());
         };
         let Zero::Side(_, a) = &q.zero else {
-            panic!("at {at}, {ulps}: {:?}", q.zero);
+            panic!("inside, {width:e} wide: {:?}", q.zero);
         };
         assert_eq!(
             (a.edges.len(), a.on_edges, a.params.is_some()),
-            (2, true, has),
-            "at {at}, {ulps} ulps"
+            (2, true, true),
+            "inside, {width:e} wide"
         );
     }
 }

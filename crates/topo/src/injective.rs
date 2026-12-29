@@ -106,9 +106,7 @@
 //! - at a plane face's two-line corner, in the sliver past a rim not
 //!   spelled from its edge, within that edge's miss of the rim ("The
 //!   sliver past a corner's unspelled rim", below);
-//! - within a few ulps, in the chart, of a line the face's boundary is
-//!   placed on, where the cover still allows them, or of a
-//!   singular latitude ([`chart_slack`]);
+//! - within a few ulps, in the chart, of a singular latitude ([`chart_slack`]);
 //! - within the rounding of `τ`, in the curve's parameter, of a closed
 //!   edge's vertex.
 //!
@@ -140,9 +138,10 @@
 //!   In a pose ([`present_posed`]) a line is a hull of its edge's lift's
 //!   values, not one value's enclosure, and is read by the same rule
 //!   (`work/embedchart/a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is.md`);
-//! - **the cover** ([`covered`], of [`Cover`]s): an edge whose range stops
-//!   within [`few_ulps`] of the cell's side covers it ([`inward`],
-//!   `work/embedchart/the-covers-want-is-taken-few-ulps-in-at-each-end.md`),
+//! - **the cover** ([`covered`], of [`Cover`]s): an edge covers a cell's side
+//!   only as far as it certainly reaches, or to the end of the side that is its
+//!   own joint's far bound ([`Copied::joint_reaches`]) or the collapsed side it ends on
+//!   ([`run_onto_collapse`]),
 //!   and an edge covers its own end's enclosure where that is a
 //!   [`JointEnd`] and what is given up there lies in its box
 //!   ([`JointEnd::gives_up`]). A side's edge run on past a corner to the far bound of
@@ -152,7 +151,9 @@
 //! - **the reach** ([`reach_into`], read by [`present_chart`]): an edge that
 //!   runs into the cell only inside its end's [`JointEnd`]
 //!   ([`Reach::Joint`]) reaches none of it, so its line neither clips the
-//!   cell nor has it on its face side. A wider end that may run into the
+//!   cell nor has it on its face side, but where that end is a convex corner
+//!   whose other edge certainly bounds the cell ([`bounds_at`]), which concedes
+//!   nothing. A wider end that may run into the
 //!   cell puts the face in it, and names nothing ([`Reach::Perhaps`]).
 //!   Neither lets another line drop the face beside the edge ([`Behind`]),
 //!   and a joint's edge that may run through the whole of a cell keeps it from
@@ -6452,14 +6453,11 @@ const PIECES: usize = 64;
 // work-bound: cap — a face whose loops are not shown to keep to an open chart's domain has no window for the embedding question, and is refused by that name
 const KEPT_PIECES: usize = 1 << 12;
 
-/// **A few ulps of `x`**, never less than a few of 1: the slack the
-/// cover's want reads a cell's side with ([`inward`]), where a line placed
-/// by whole turns, or an edge's end read as its joint's enclosure, can pass a
-/// side the walk cut at another reading of the same value by a rounding. Every reading that grants it as a slack is an ε concession
-/// and says so where it does (the module docs list them). [`hair`] uses it
-/// otherwise: it widens a point's range by it into a box that still holds
-/// the point, so an enclosure over the box holds the point's value and
-/// nothing is conceded.
+/// **A few ulps of `x`**, never less than a few of 1. A reading that grants it
+/// as a slack concedes that much and says so where it does (the module docs
+/// list them: [`chart_slack`]). [`hair`] uses it otherwise: it widens a point's
+/// range by it into a box that still holds the point, so an enclosure over the
+/// box holds the point's value and nothing is conceded.
 pub(crate) fn few_ulps(x: f64) -> f64 {
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     8.0 * f64::EPSILON * x.abs().max(1.0)
@@ -8193,27 +8191,10 @@ fn along(u: &Use, iso: Iso) -> Option<Interval> {
     ))
 }
 
-/// `want` with its ends taken [`few_ulps`] in, as a range placed by whole
-/// turns ([`wrap`]) is rounded outward: what [`covered`] reads a range
-/// against.
-///
-/// The one allowance the cover makes: every other comparison of a line or
-/// an end with a cell is read three ways. The row that removes it is
-/// `work/embedchart/the-covers-want-is-taken-few-ulps-in-at-each-end.md`.
-fn inward(want: (f64, f64)) -> (f64, f64) {
-    (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1))
-}
-
-/// Whether [`inward`] leaves any of `want`: where it leaves none, [`covered`]
-/// answers without reading a range.
-fn has_width(want: (f64, f64)) -> bool {
-    let want = inward(want);
-    want.0 < want.1
-}
-
 /// **A copy of a chart range a whole number of turns on** ([`copies_near`]).
 /// Its two readings differ by the turns' rounding, and which one is sound
 /// is the claim's: a reader says which it asks.
+#[derive(Clone, Copy)]
 struct Turned {
     /// All the copy may hold, its ends outward: what a reader asks that
     /// must miss no place the range can be.
@@ -8222,6 +8203,8 @@ struct Turned {
     /// that says the range is there. (A stored range is not moved, and both
     /// are it.)
     certain: (f64, f64),
+    /// The turns it was moved by.
+    turns: f64,
 }
 
 /// **The copies of the range `(lo, hi)` that a span about `near` is read
@@ -8239,12 +8222,14 @@ fn copies_near(range: (f64, f64), near: f64, periodic: bool) -> impl Iterator<It
             Turned {
                 possible: (certified_lo(lo), certified_hi(hi)),
                 certain: (certified_hi(lo), certified_lo(hi)),
+                turns: k,
             }
         })
     });
     let stored = Turned {
         possible: range,
         certain: range,
+        turns: 0.0,
     };
     core::iter::once(stored).chain(turned.into_iter().flatten())
 }
@@ -8254,41 +8239,80 @@ fn span_of(x: Interval) -> (f64, f64) {
     (certified_lo(x), certified_hi(x))
 }
 
-/// Whether `want` lies in the union of `ranges`' [`copies_near`]. Its ends
-/// are taken [`inward`]: an ε concession, since an edge that truly stops
-/// that short of the side reads as covering it.
+/// **Whether `want`, a stretch along `along`, lies in the union of `ranges`'
+/// [`copies_near`].** A copy covers an end of `want` only where it certainly
+/// reaches it ([`Turned::certain`]), so an edge that stops any distance short of a
+/// cell's side does not cover the side. Where the range runs to its joint's far
+/// bound ([`Cover::edge`]) the joint is moved whole, and the copy reaches to its far
+/// bound there too, where that is still no wider than a joint
+/// ([`Copied::joint_reaches`]).
 ///
-/// **The copies are taken outward** ([`Turned::possible`]), though this says
-/// that the ranges are there. Two ranges that meet at one stored place meet
-/// there after any one turn, and their inward copies would leave a gap of
-/// the turn's rounding between them that is in neither. At the union's own
-/// ends the outward copy claims that rounding too much, no more than
-/// [`inward`] already takes off `want` there.
-fn covered(want: (f64, f64), ranges: &[Cover], periodic: bool) -> bool {
-    let want = inward(want);
-    if want.0 >= want.1 {
-        return true;
-    }
+/// **Two copies join only at one place** ([`Copied::joins`]), and never for
+/// being near.
+fn covered(want: (f64, f64), ranges: &[Cover], along: Axis, lines: Lines<'_>) -> bool {
     let near = geom::mid_param(want.0, want.1);
-    let mut rs: Vec<(f64, f64)> = ranges
+    let periodic = lines.periodic[along.index()];
+    let mut rest: Vec<Copied> = ranges
         .iter()
-        .map(|r| r.span())
-        .filter(|(lo, hi)| lo <= hi)
-        .flat_map(|r| copies_near(r, near, periodic))
-        .map(|r| r.possible)
+        .filter(|of| of.span().0 <= of.span().1)
+        .flat_map(|&of| copies_near(of.span(), near, periodic).map(move |at| Copied { of, at }))
+        .filter(|c| c.at.possible.0 <= want.1 && want.0 <= c.at.possible.1)
         .collect();
-    rs.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut upto = want.0;
-    for (a, b) in rs {
-        if a > upto {
-            break;
-        }
-        upto = upto.max(b);
-        if upto >= want.1 {
+    let starts = |c: &Copied| {
+        c.at.certain.0 <= want.0
+            || c.at.possible.0 <= want.0 && c.joint_reaches(End::Start, along, lines)
+    };
+    let ends = |c: &Copied| {
+        want.1 <= c.at.certain.1
+            || want.1 <= c.at.possible.1 && c.joint_reaches(End::Finish, along, lines)
+    };
+    // The copies joined, one to the next, to one that covers the low end.
+    let mut run: Vec<Copied> = rest.extract_if(.., |c| starts(c)).collect();
+    let mut read = 0;
+    while let Some(&c) = run.get(read) {
+        if ends(&c) {
             return true;
         }
+        run.extend(rest.extract_if(.., |next| c.joins(next)));
+        read += 1;
     }
     false
+}
+
+/// A copy of a [`Cover`] ([`copies_near`]).
+#[derive(Clone, Copy)]
+struct Copied {
+    of: Cover,
+    at: Turned,
+}
+
+impl Copied {
+    /// Whether the range's end `end` is its joint's far bound, and the joint, moved
+    /// with it, is no wider than a joint still.
+    fn joint_reaches(&self, end: End, along: Axis, lines: Lines<'_>) -> bool {
+        let joint = match end {
+            End::Start => self.of.joints()[0],
+            End::Finish => self.of.joints()[1],
+        };
+        joint.is_some_and(|j| {
+            j.moved(lines.surface, along, self.at.turns, lines.band)
+                .is_some()
+        })
+    }
+
+    /// **Whether `next` goes on along the line from this copy**, no place of the
+    /// line between them: they overlap as stored and were moved by one turn,
+    /// whatever its rounding; or they certainly overlap where they were moved to; or
+    /// this one's high end and `next`'s low one are one vertex, by key, and the two
+    /// readings of it meet. Two that are only near are not joined.
+    fn joins(&self, next: &Self) -> bool {
+        let one_turn = self.at.turns == next.at.turns && next.of.span().0 <= self.of.span().1;
+        let certain = next.at.certain.0 <= self.at.certain.1;
+        let vertex = self.of.vertices()[1].is_some()
+            && self.of.vertices()[1] == next.of.vertices()[0]
+            && next.at.possible.0 <= self.at.possible.1;
+        one_turn || certain || vertex
+    }
 }
 
 /// One line a presentation clips its rectangle by.
@@ -10593,7 +10617,7 @@ fn joints(
                 continue;
             }
             let lo = if periodic { wrap(lo, mid(hi)) } else { lo };
-            out.push((i, j, Cover::across_vertex(hi, lo)));
+            out.push((i, j, Cover::across_vertex(v, hi, lo)));
         }
     }
     let alone = |&(i, j, _): &(usize, usize, Cover)| {
@@ -10631,6 +10655,34 @@ enum EndsAt {
     Near,
 }
 
+/// **Every reading of the vertex `v` in the face's loops, on the copy of the
+/// chart `own` is on**: `own`, one edge's reading of it, and each other edge's end
+/// there, moved to it by whole turns. A loop that comes back to a vertex across a
+/// seam reads it on two lifts, a turn's rounding apart, and a cell may be cut at
+/// either. That they are one place is the key's; how far apart they may be is asked
+/// of their hull, by [`JointEnd::of`]. A chart with no period has one lift, and
+/// `own` is the reading there: a closed spline net may carry one point at two
+/// parameters.
+fn readings_at(b: &Boundary, v: VertexKey, own: ChartRect, periodic: [bool; 2]) -> ChartRect {
+    if periodic == [false; 2] {
+        return own;
+    }
+    let on = |x: Interval, near: (f64, f64), periodic: bool| {
+        span_of(if periodic {
+            wrap(x, geom::mid_param(near.0, near.1))
+        } else {
+            x
+        })
+    };
+    b.edges
+        .iter()
+        .flat_map(|e| e.uses.iter().filter_map(|u| u.image).map(move |i| (e, i)))
+        .flat_map(|(e, image)| e.ends.into_iter().zip(image))
+        .filter(|&(w, _)| w == v)
+        .map(|(_, q)| (on(q.x, own.0, periodic[0]), on(q.y, own.1, periodic[1])))
+        .fold(own, hull_of)
+}
+
 /// **The ranges a line's edges cover together**, `held` the axis the line
 /// holds: each edge from its low end to its high one, each at the bound
 /// `ends` says, a whole turn's image covering everything, and across each
@@ -10654,8 +10706,10 @@ fn line_run(
         EndsAt::Near => None,
     };
     let conceded = |v: VertexKey, end: Point2<Interval>| {
-        let end = (span_of(end.x), span_of(end.y));
-        cut.and_then(|_| JointEnd::of(lines.surface, v, end, lines.band))
+        cut?;
+        let own = (span_of(end.x), span_of(end.y));
+        let joint = |end| JointEnd::of(lines.surface, v, end, lines.band);
+        joint(readings_at(b, v, own, lines.periodic)).or_else(|| joint(own))
     };
     let mut out = Vec::new();
     for &ei in run.as_deref().unwrap_or(edges) {
@@ -10679,7 +10733,7 @@ fn line_run(
             let read = |(v, end)| {
                 let at = iso.moving(end);
                 at.ends()?;
-                Some((at, conceded(v, end)))
+                Some((v, at, conceded(v, end)))
             };
             out.push(Cover::edge(
                 held.other(),
@@ -10867,10 +10921,8 @@ fn sides_are_the_faces(
                 return Some(false);
             }
             let axis = c.side.axis().other();
-            let covers =
-                run_on(b, lines, c, merged, cut_off(c.side, whole, rect)).is_some_and(|ranges| {
-                    covered(axis.of(rect), &ranges, lines.periodic[axis.index()])
-                });
+            let covers = run_on(b, lines, c, merged, cut_off(c.side, whole, rect))
+                .is_some_and(|ranges| covered(axis.of(rect), &ranges, axis, lines));
             if covers {
                 Some(false)
             } else {
@@ -10981,44 +11033,63 @@ fn run_on(
     cut: (f64, f64),
 ) -> Option<Vec<Cover>> {
     let held = c.side.axis();
-    let periodic = lines.periodic[held.other().index()];
     let mut out = line_ranges(b, lines, &c.edges, held, cut)?;
-    // The end `k` of the edge `ei`, run on to `d`'s line's far bound.
-    let mut run = |ei: usize, k: usize, d: &Clip| -> Option<()> {
-        let e = b.edges.get(ei)?;
-        for u in &e.uses {
-            let iso = u.iso?;
-            if iso.held != held || iso.full {
-                continue;
-            }
-            let end = iso.moving(u.image?[k]);
-            let end = if periodic {
-                wrap(end, geom::mid_param(certified_lo(d.at), certified_hi(d.at)))
-            } else {
-                end
-            };
-            // Off the end, along the line.
-            let away = forward(u, iso)? * if k == 0 { 1.0 } else { -1.0 };
-            out.extend(d.behind.and_then(|b| Cover::past_corner(end, away, b)));
-        }
-        Some(())
-    };
     for d in merged.iter().filter(|d| d.side.axis() != held) {
         if d.collapsed.is_some() {
-            // An edge that ends on the collapsed side, by its end vertex's
-            // key ([`ends_on_collapse`]).
-            for &(ei, k) in d.ends_here.iter().filter(|(ei, _)| c.edges.contains(ei)) {
-                run(ei, k, d)?;
-            }
+            out.extend(run_onto_collapse(b, lines, c, d)?);
             continue;
         }
         let at = corners(b, c, d);
         for &ei in &c.edges {
             let e = b.edges.get(ei)?;
             for (k, _) in e.ends.iter().enumerate().filter(|(_, v)| at.contains(v)) {
-                run(ei, k, d)?;
+                out.extend(run_end(b, lines, held, (ei, k), d)?);
             }
         }
+    }
+    Some(out)
+}
+
+/// The end `k` of the edge `ei`, on a line held on `held`, run on to `d`'s
+/// line's far bound ([`Cover::past_corner`]), once for each use.
+fn run_end(
+    b: &Boundary,
+    lines: Lines<'_>,
+    held: Axis,
+    (ei, k): (usize, usize),
+    d: &Clip,
+) -> Option<Vec<Cover>> {
+    let mut out = Vec::new();
+    for u in &b.edges.get(ei)?.uses {
+        let iso = u.iso?;
+        if iso.held != held || iso.full {
+            continue;
+        }
+        let end = iso.moving(u.image?[k]);
+        let end = if lines.periodic[held.other().index()] {
+            wrap(end, geom::mid_param(certified_lo(d.at), certified_hi(d.at)))
+        } else {
+            end
+        };
+        // Off the end, along the line.
+        let away = forward(u, iso)? * if k == 0 { 1.0 } else { -1.0 };
+        let vertex = b.edges.get(ei)?.ends[k];
+        out.extend(
+            d.behind
+                .and_then(|past| Cover::past_corner((vertex, end), away, past)),
+        );
+    }
+    Some(out)
+}
+
+/// **The edges of `c` that end on the collapsed side `d`**, by their end
+/// vertex's key ([`ends_on_collapse`]), run on to it. The chart has no place
+/// past a pole, an apex or a spline's collapsed side, so an edge that ends there
+/// covers its line to the window's end, wherever the window puts it.
+fn run_onto_collapse(b: &Boundary, lines: Lines<'_>, c: &Clip, d: &Clip) -> Option<Vec<Cover>> {
+    let mut out = Vec::new();
+    for &end in d.ends_here.iter().filter(|(ei, _)| c.edges.contains(ei)) {
+        out.extend(run_end(b, lines, c.side.axis(), end, d)?);
     }
     Some(out)
 }
@@ -11139,6 +11210,10 @@ fn whole_space() -> Vec3<Interval> {
 ///   side must be one line, and a low bound above a high
 ///   one is a face that re-enters the cell (a slot), which a rectangle
 ///   does not present.
+/// - An edge that reaches the cell only inside the joint of a convex corner
+///   bounds it too, where the corner's other edge certainly does
+///   ([`bounds_at`]): the two are one run, and the corner is in the cell or
+///   beside it.
 /// - A cell holds none of the face ([`Presentation::Vacuous`]) only
 ///   when it misses the face's extent ([`sheets`]), or every near line
 ///   whose edges reach it ([`reach_into`]) puts it on its non-face side and
@@ -11302,6 +11377,7 @@ fn present_chart<'a>(
     // Every line whose edges may reach the cell, read or not.
     let mut reaching: Vec<(Side, Interval)> = Vec::new();
     let mut at_a_joint = Vec::new();
+    let mut from_a_corner = Vec::new();
     for &(side, line, ei, clips_it) in &beside {
         let same = same_side(side, beside.iter().map(|&(s, _, e, _)| (s, e)));
         let Some(reached) = reach_into(b, lines, &same, side.axis(), ei, (x, y)) else {
@@ -11328,6 +11404,10 @@ fn present_chart<'a>(
                 inside |= ends.iter().any(|end| {
                     end.spans(along, along.of(rect)) && end.gives_up(rect, lines.periodic).is_none()
                 });
+                let one = |end: &&JointEnd| ends.iter().all(|e| e.vertex() == end.vertex());
+                if clips_it && let Some(end) = ends.first().filter(one) {
+                    from_a_corner.push((Clip::line(side, line, vec![ei]), end.vertex()));
+                }
                 if clips_it && near_edges.contains(&ei) {
                     at_a_joint.push((side, line, ei, ends));
                 }
@@ -11336,6 +11416,14 @@ fn present_chart<'a>(
             // The face may be in the cell, so it is not read empty, and
             // the line neither clips it nor is named in it.
             Reach::Perhaps => inside = true,
+        }
+    }
+    // An edge that reaches the cell from a convex corner of the face, inside its
+    // joint, bounds it there where the corner's other edge certainly does.
+    let certain = clips.len();
+    for (d, v) in from_a_corner {
+        if clips[..certain].iter().any(|c| bounds_at(b, c, &d, v)) {
+            clips.push(d);
         }
     }
     // A shared edge that reaches the cell only inside its own ends' joints
@@ -11367,7 +11455,9 @@ fn present_chart<'a>(
                 .any(|end| end.gives_up(part, lines.periodic).is_some())
         {
             inside = true;
-            clips.push(Clip::line(side, line, vec![ei]));
+            if !clips.iter().any(|c| c.side == side && c.edges == [ei]) {
+                clips.push(Clip::line(side, line, vec![ei]));
+            }
         }
     }
     let behind = |side: Side, line: Interval| {
@@ -11544,18 +11634,27 @@ fn present_chart<'a>(
     let at_corners = rect_corners(piece.surface, b, sheet, near_vertices, (x, y), band);
     // A side lies on its edges only where they cover it without the
     // run-on past a vertex ([`run_on`]), whose far bound is the other
-    // line's enclosure, off the edge's span.
+    // line's enclosure, off the edge's span. The run-on to a collapsed side
+    // is read: there is no place of the chart past the edge's end there.
     let on_edges = |side: Side| {
         let held = side.axis();
-        merged.iter().find(|c| c.side == side).is_some_and(|c| {
-            line_ranges(b, lines, &c.edges, held, (0.0, 0.0)).is_some_and(|ranges| {
-                covered(
-                    held.other().of((x, y)),
-                    &ranges,
-                    periodic(piece.surface, held.other()),
-                )
-            })
-        })
+        let Some(c) = merged.iter().find(|c| c.side == side) else {
+            return false;
+        };
+        let Some(mut ranges) = line_ranges(b, lines, &c.edges, held, (0.0, 0.0)) else {
+            return false;
+        };
+        for d in merged
+            .iter()
+            .filter(|d| d.side.axis() != held && d.collapsed.is_some())
+        {
+            let Some(on) = run_onto_collapse(b, lines, c, d) else {
+                return false;
+            };
+            ranges.extend(on);
+        }
+        let along = held.other();
+        covered(along.of((x, y)), &ranges, along, lines)
     };
     let zero = match zero_of(
         piece.surface,
@@ -11612,10 +11711,8 @@ fn present_chart<'a>(
                 // For a whole side, as one edge's are ([`Along::over`]): any
                 // other is zero under the graph by its edges
                 // ([`Along::under_graph`]), and given parameters would be
-                // asked by them. Nor for a side no wider than [`inward`]
-                // takes off its ends: [`covered`] reads no edge there, and
-                // says so of a side on neither arc.
-                Some(&[e, o]) if on_edges && a.whole && has_width(range) => {
+                // asked by them.
+                Some(&[e, o]) if on_edges && a.whole => {
                     let params = b
                         .edges
                         .get(e)
@@ -12914,6 +13011,40 @@ fn convex(b: &Boundary, c: &Clip, d: &Clip) -> bool {
     corners(b, c, d)
         .into_iter()
         .all(|v| ok(c, d, v) && ok(d, c, v))
+}
+
+/// **Whether the line `d` bounds a cell from the vertex `v`**, where its edge
+/// reaches the cell only inside `v`'s joint and `c`'s, a line on the other axis,
+/// certainly does: `v` is a corner of their two edges alone, a convex one.
+///
+/// **What the clip cuts off is off the face.** Wherever in its enclosure `v` is,
+/// `d`'s edge begins there and runs on past the cell, as no other end of it is in
+/// reach, and `c`'s begins there too: the two are one run through the cell, with
+/// the face on one side. The corner is convex by signs alone ([`convex`]), which no
+/// tolerance decides, as two lines on different axes are square; so the face is the
+/// quadrant between them, and a place behind `d` is across that run from it. Any
+/// other edge that may put the face there has a line of its own, and `d` is asked
+/// about it as every clip is: with the proof that none of the face is behind it
+/// ([`Behind`]) it is a side of the cell, and without one it is no zero and no edge
+/// is run on to it ([`PastTheSide`]), or the cell is split. The clip is at the
+/// line's bound away from the face. So nothing is conceded.
+///
+/// Every half-edge at `v` is counted. A third is another sheet of the face or
+/// another corner of it, and the face may be behind `d`. A seam's two are among
+/// them: a seam is a coordinate line with the face on both sides, and none lies
+/// inside a square corner.
+fn bounds_at(b: &Boundary, c: &Clip, d: &Clip, v: VertexKey) -> bool {
+    let half_edges = b
+        .edges
+        .iter()
+        .map(|e| e.uses.len() * e.ends.iter().filter(|&&w| w == v).count())
+        .sum::<usize>();
+    let one_end = |ei: &usize| b.edges.get(*ei).is_some_and(|e| e.ends[0] != e.ends[1]);
+    c.side.axis() != d.side.axis()
+        && half_edges == 2
+        && d.edges.iter().all(one_end)
+        && corners(b, c, d).contains(&v)
+        && convex(b, c, d)
 }
 
 /// **A rectangle's corner at a shared vertex its edges run along no
@@ -33510,35 +33641,53 @@ fn signed(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
-    use super::{Cover, covered};
+    use super::{Axis, Cover, Lines, covered};
+    use geom::Surface;
+    use geom_core::interval::Interval;
+    use geom_core::{Band, Point3, Tol, Vec3};
 
     /// Coverage reads a union of ranges, and a periodic range a turn
     /// away.
     #[test]
     fn coverage_reads_unions_and_turns() {
-        use geom_core::interval::Interval;
+        let r = Cover::stated;
         let at = |x: f64| Interval::from_bounds(x, x);
-        let r = |a: f64, b: f64| Cover::across_vertex(at(a), at(b));
+        let axis = |x: f64, z: f64| Vec3::new(at(x), at(0.0), at(z));
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(at(0.0), at(0.0), at(0.0)),
+                axis(0.0, 1.0),
+                axis(1.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(at(1.0), Tol::witness()),
+        };
+        let band = Band::linear(Tol::witness()).unwrap();
+        // A cylinder's azimuth has a period, and its height none.
+        let over = |want, ranges: &[Cover], periodic: bool| {
+            let along = if periodic { Axis::U } else { Axis::V };
+            covered(want, ranges, along, Lines::of(&wall, band))
+        };
         assert!(
-            covered((0.2, 0.8), &[r(0.0, 0.5), r(0.5, 1.0)], false),
+            over((0.2, 0.8), &[r(0.0, 0.5), r(0.5, 1.0)], false),
             "a joined union"
         );
         assert!(
-            !covered((0.2, 0.8), &[r(0.0, 0.4), r(0.5, 1.0)], false),
+            !over((0.2, 0.8), &[r(0.0, 0.4), r(0.5, 1.0)], false),
             "a gap"
         );
         let turn = core::f64::consts::TAU;
         assert!(
-            covered(
+            over(
                 (turn - 0.1, turn + 0.1),
-                &[r(0.0, 1.0), r(turn - 1.0, turn)],
+                &[r(-0.5, 1.0), r(turn - 1.0, turn)],
                 true
             ),
             "a periodic range through the seam"
         );
         assert!(
-            covered((5.5, 6.9), &[r(0.5, 6.0), r(5.9, 6.85)], true),
+            over((5.5, 6.9), &[r(0.5, 6.0), r(5.9, 6.85)], true),
             "a long range read at its nearest copy and a turn on"
         );
     }
@@ -37350,7 +37499,7 @@ mod presentation_rows {
         let (end, line) = (Interval::from_bounds(0.4, 0.5), iv0(0.3));
         let on = |away, side| {
             let none = Behind::of(side, line, ((0.4, 0.5), (0.0, 1.0)), &[]).unwrap();
-            Cover::past_corner(end, away, none).map(Cover::span)
+            Cover::past_corner((vertex(1), end), away, none).map(Cover::span)
         };
         assert_eq!(on(1.0, Side::XLo), Some((0.3, 0.5)));
         assert_eq!(on(-1.0, Side::XHi), Some((0.4, 0.5)));
@@ -37714,8 +37863,9 @@ mod presentation_rows {
         let end = (0.5, 0.5 + e);
         let joint = JointEnd::of(&cylinder(), vertex(1), (end, end), band());
         assert!(joint.is_some(), "no larger than a joint");
-        let high = (Interval::from_bounds(end.0, end.1), joint);
-        let cover = |cut| Cover::edge(Axis::V, (iv0(0.0), None), high, cut, [true, false]).span();
+        let low = (vertex(2), iv0(0.0), None);
+        let high = (vertex(1), Interval::from_bounds(end.0, end.1), joint);
+        let cover = |cut| Cover::edge(Axis::V, low, high, cut, [true, false]).span();
         assert_eq!(cover((0.5, 0.5 + 0.5 * e)), (0.0, end.1));
         assert_eq!(cover((0.4, 0.5)), (0.0, end.0));
     }
@@ -76564,6 +76714,8 @@ mod presentation_rows {
     mod closed_line_rows;
     #[cfg(test)]
     mod corner_on_its_edge_rows;
+    #[cfg(test)]
+    mod cover_end_rows;
     #[cfg(test)]
     mod curved_fold_rows;
     #[cfg(test)]

@@ -21,9 +21,9 @@ for them. `within_touch` and `meets`, named below, no longer exist.
 ## What is left, and what was measured (EMBEDGATE, 2026-12-28)
 
 PR 9588 as it landed took `few_ulps` out of `vacuous` too: a cell is empty by a
-line only where every value of the line lies past it. So **the cover (`inward`)
-is the one chart slack left that bounds a face by a line**, and
-`the-covers-want-is-taken-few-ulps-in-at-each-end` is the row that removes it;
+line only where every value of the line lies past it. The cover's slack
+(`inward`) went with `the-covers-want-is-taken-few-ulps-in-at-each-end`. So **no
+chart slack that bounds a face by a line is left**;
 `on_canonical_sheet` keeps `chart_slack`, and drops nothing, since the cells and
 the extent both run out to the rows' own end. "Owed" below is of the strips that
 went with the touch, the reach and the overlap.
