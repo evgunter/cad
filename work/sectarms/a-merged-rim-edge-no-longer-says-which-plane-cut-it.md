@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-29
 priority: P2
 cost: H
-refs: [a-pocket-filled-again-on-a-whole-turn-wall-keeps-its-rim]
 ---
 
 
