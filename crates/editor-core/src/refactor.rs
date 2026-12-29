@@ -1047,11 +1047,10 @@ fn resourced(
             mapped,
             out_map,
         )?;
-        let of = pick
-            .of
-            .iter()
-            .map(|step| out_map.get(step).copied().unwrap_or(*step))
-            .collect();
+        // A step that this finds no read for stays, and the pick's own door
+        // refuses it.
+        let of = carried_path(source, pick.placement, &pick.of, out_map)
+            .unwrap_or_else(|_| pick.of.clone());
         return Ok(crate::Operand::pick(placement, of));
     }
     // A source chain that repeats (which no door or load admits) is

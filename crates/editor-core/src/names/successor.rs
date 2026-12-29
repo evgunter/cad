@@ -96,7 +96,8 @@ pub fn successors(
 /// **Where a rewrite carries a name carried in from a read**: the name
 /// `of`, carried in from `read`, carries instead, or `None` where it
 /// stays. The one question [`recarried`]'s walk asks: the takeover
-/// answers it from a successor map, a delete's splice from the names themselves (`continuation`).
+/// answers it from a successor map, a delete's splice from the names
+/// themselves (`continuation`).
 pub(crate) trait Carries {
     /// What `of`, carried in from `read`, carries instead.
     fn carried(&self, read: VarId, of: &StableName) -> Option<StableName>;

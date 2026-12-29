@@ -2230,29 +2230,31 @@ pub(crate) fn pick_fault<P>(doc: &Doc<P>, copy: VarId, of: &[VarId]) -> Option<O
 /// ([`pick_fault`] says how the walk goes).
 pub(crate) fn own_steps<P>(doc: &Doc<P>, mut at: VarId, path: &[VarId]) -> Result<usize, usize> {
     // What a read denotes once its placements and picks are walked: the
-    // body it copies, or a body inside an instance's part.
-    enum Reached {
+    // body it copies, or a body inside an instance's part. A pick's path can
+    // enter a part at any of its steps, so its last says which by all of them.
+    enum Copied {
         Body(VarId),
         Part,
     }
     let reach = |mut var: VarId| loop {
         if let Some(pick) = doc.pick(var) {
+            let own = own_steps(doc, pick.placement, &pick.of);
             match pick.of.last() {
-                Some(&piece) if !inside_part(doc, pick.placement) => var = piece,
-                _ => return Reached::Part,
+                Some(&piece) if own.is_err() || own == Ok(pick.of.len()) => var = piece,
+                _ => return Copied::Part,
             }
             continue;
         }
         match doc.operation_of(var).and_then(|at| doc.node(at)) {
             Some(Node::Place { source, .. }) => var = doc.through_sources(source.read).read,
-            Some(Node::InstantiatePart { .. }) => return Reached::Part,
-            _ => return Reached::Body(var),
+            Some(Node::InstantiatePart { .. }) => return Copied::Part,
+            _ => return Copied::Body(var),
         }
     };
     for (k, &step) in path.iter().enumerate() {
         let var = match reach(at) {
-            Reached::Part => return Ok(k),
-            Reached::Body(var) => var,
+            Copied::Part => return Ok(k),
+            Copied::Body(var) => var,
         };
         let members = match doc.operation_of(var).and_then(|at| doc.node(at)) {
             Some(Node::Assemble { members }) => members.seated(),
@@ -2264,22 +2266,6 @@ pub(crate) fn own_steps<P>(doc: &Doc<P>, mut at: VarId, path: &[VarId]) -> Resul
         at = step;
     }
     Ok(path.len())
-}
-
-/// Whether the copy `copy` reads, through its placements and picks, is
-/// inside an instance's part.
-fn inside_part<P>(doc: &Doc<P>, mut copy: VarId) -> bool {
-    loop {
-        if let Some(pick) = doc.pick(copy) {
-            copy = pick.placement;
-            continue;
-        }
-        match doc.operation_of(copy).and_then(|at| doc.node(at)) {
-            Some(Node::Place { source, .. }) => copy = doc.through_sources(source.read).read,
-            Some(Node::InstantiatePart { .. }) => return true,
-            _ => return false,
-        }
-    }
 }
 
 /// **The entity kind a selection of `names` at a seat of `expected`
