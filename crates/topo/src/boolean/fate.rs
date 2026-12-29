@@ -3907,7 +3907,15 @@ mod held_on_a_spline_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let (body, around, inner) = divided(&[]);
         let divisions = FaceDivisions::from_rows([(inner, around)]).unwrap();
-        let read = |p| lies(&body, around, (&divisions, &NullCopies::default()), p, band);
+        let read = |p| {
+            lies(
+                (&body, crate::Operand::A),
+                around,
+                (&divisions, &NullCopies::default()),
+                p,
+                band,
+            )
+        };
         for (p, home) in [(at(0.25, 0.5, 0.0), around), (at(0.5, 0.45, 0.0), inner)] {
             let read = read(p);
             assert!(matches!(read, Ok(Lies::Inside(f)) if f == home), "at {p:?}");
