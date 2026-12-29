@@ -1139,13 +1139,14 @@ fn two_faces_with_arcs_that_share_an_edge_alone_are_joined() {
     }
 }
 
-/// **A seat a thousand tolerances deep under an arc is refused as a seat**, and
-/// not as a pair left unread: a round post stands over a block's edge but for a
-/// lens that deep, thinner than any tolerance at its two ends. A bar joins the
-/// two beside it.
+/// **A seat thirty tolerances deep under an arc is refused as a seat**, and not
+/// as a pair left unread: a round post stands over a block's edge but for a lens
+/// that deep. No point is certified inside both faces there, so the area that
+/// the two outlines bound is what says so. A bar joins the two beside it. Red
+/// where the op reads no area off an outline with an arc.
 #[test]
 fn a_thin_lens_of_a_seat_is_refused_as_the_seat() {
-    let deep = 1e3 * tol().eps();
+    let deep = 30.0 * tol().eps();
     let block = brick((0.0, 3.0), (0.0, 2.0), (0.0, 1.0), tol());
     let x = 3.5 - deep;
     let post = prism::<f64>(&[(x, 0.5, 1.0), (x, 1.5, 1.0)], 1.0, 1.0);
