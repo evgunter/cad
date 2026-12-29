@@ -11715,7 +11715,7 @@ mod tests {
     fn a_gaps_note_is_the_answer_kept_for_the_tools_pair() {
         use super::{FaceSelection, PatternDirection, PatternRuleSpec, SessionOp};
         use crate::combine::{AssertionMeasure, AssertionTool, LOOK_AWAY};
-        use pncad::select::{EntityKind, NamePat, Selector, select};
+        use pncad::select::{EntityKind, NamePat, Selector};
         let tol = Tol::witness();
         for copied in [false, true] {
             let (doc, [block, _], [left, _]) = crate::test_support::two_blocks_apart(tol);
@@ -11739,7 +11739,7 @@ mod tests {
             let doc = session.committed_doc();
             let read = doc.read_of_body(node, 0).expect("a body");
             let eval = session.evaluation().expect("landed");
-            let faces = select(
+            let faces = editor_core::test_support::selected(
                 eval,
                 read,
                 &Selector::of(NamePat::of_kind(EntityKind::Face)),

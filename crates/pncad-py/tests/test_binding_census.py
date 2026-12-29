@@ -2725,14 +2725,7 @@ NOT_BOUND = {
     # sentence keeps to go on saying it: the speaker's own reading, which
     # every spoken message has made already.
     "held_within": SHAPE,
-    "PassedOn": SHAPE,
     "SiteSpeaker": SHAPE,
-    "Spelled": SHAPE,
-    # The same question as the document's own doors ask it, of a name and
-    # of each level it carries. Every door a script calls has asked it.
-    "Level": SHAPE,
-    "ReadIn": SHAPE,
-    "Whose": SHAPE,
     # The name tables a speaker says names within: the binding speaks
     # each door's message itself, so the table it scopes by is its own.
     "NameTables": SHAPE,
@@ -3331,6 +3324,9 @@ NOT_BOUND = {
     # name from parts: a run wall's name is the opaque text `select`
     # answers, and the one-piece run is what `band(node, piece)` spells.
     "PieceRun": SHAPE,
+    # The mark an instance puts on a part's name, which only builds a name
+    # from parts: Python asks `select` with an `OfPart` pattern instead.
+    "PlacedPart": SHAPE,
     # What one section gives a loft wall: a part of `RoleSeg::LoftWall`.
     "LoftRim": SHAPE,
     # What a wrapped loft's strut faces as, and where a part between two
@@ -4264,6 +4260,7 @@ MEMBERS_BOUND_AS = {
     "SelectRefusal::Frame": "SelectRefusal.reason",
     "SelectRefusal::Family": "SelectRefusal.reason",
     "SelectRefusal::NoMember": "SelectRefusal.reason",
+    "SelectRefusal::Unmarked": "SelectRefusal.reason",
     # The one door that reports MANY faults at once, so the word rides
     # the FINDING rather than the exception: `len(findings) ==
     # failure_count`, one `variant` each (`crates/pncad-py/src/
