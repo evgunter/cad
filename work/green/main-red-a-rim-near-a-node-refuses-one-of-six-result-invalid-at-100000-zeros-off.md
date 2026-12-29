@@ -2,11 +2,12 @@
 id: main-red-a-rim-near-a-node-refuses-one-of-six-result-invalid-at-100000-zeros-off
 kind: issue
 title: Main red (slow set): bisector_nodes' rim near a node, at 100,000 zeros off, builds in five of six cells and refuses A less B ResultInvalid
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
 cost: M
 refs: [main-red-a-rim-near-a-node-answers-differently-by-operand-order-since-pr-9446, a-seam-near-a-node-on-a-rim-refuses-by-sweep-order]
+closed: 2026-12-29
 ---
 
 ## Finding
@@ -57,3 +58,8 @@ On main `ad477898b2b`, with a print of each refused cell:
 - **1e-6:** stops earlier, at `OneCapPast, 94.87 zeros off` (`0.03·√escalate`), whose cells answer by order, `[ArcTangent, ArcInBand, ArcTangent, ArcInBand, ArcTangent, ArcInBand]`. The 12-28 nightly had this same 1e-6 failure, so it is older than this row's.
 
 In the 12-28 nightly (`2d867c8eb8`) the test passed at the default and least ε.
+
+## Settled (GREEN, lane B, round 14)
+
+- **Default and least ε:** turned at EMBEDCORNER's PR 11495 (`2ff978d5abe`; green at its first parent `8460d1c22c6`), whose new tier-3 check reads the edge's bend into each corner in band, at the lune's own sagitta. The finish refuses the boolean's body, so no wrong body leaves `A ∖ B`. It is a refusal of the wrong kind where the row owes a build: P2 on `embedcorner/a-rim-near-a-node-at-root-escalate-refuses-a-less-b-on-its-into-corner-bend-since-pr-11495`, pinned at the default and least ε.
+- **1e-6:** an older red, in the 12-27, 12-28 and 12-29 nightlies, turned at BOXFINISH's PR 11156 (`bd104e0bf97`; green at `0baf723a35c`). It is added to BOXFINISH's open `two-rows-a-join-of-pairs-that-move-nothing-turned-red` (P2) and pinned at 1e-6.
