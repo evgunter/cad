@@ -2,8 +2,9 @@
 id: a-groove-that-reaches-a-pockets-floor-refuses-its-names
 kind: issue
 title: An intersect with a groove from below that just reaches a pocket's floor refuses its names as a kernel bug, in both orders
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
 ---
@@ -53,3 +54,10 @@ before the parting has no class at all, and needs a refusal of its own or a read
 ## Done when
 
 The scene names in both orders, each name in one place.
+
+## Closed
+
+As "Next" has it: a parting that divides an edge where vertices had stood records which (`BooleanNaming::restood`), and
+the naming reads them as it reads a copy (`Fused::stands_for`). Two crossings of one pair of edges are told apart by
+their order along the edge, and where that order does not read, neither is said to be of either. The rows are
+`a_groove_that_reaches_a_pockets_floor_names` and `stood_at_rows` (`crates/topo/src/boolean/slit.rs`).
