@@ -7,7 +7,9 @@ use core::f64::consts::PI;
 
 use crate::common::approx::band;
 use crate::common::bulge;
-use crate::common::oracles::{frustum_wedge_cavity, frustum_wedge_cavity_area, volume_slack};
+use crate::common::oracles::{
+    bitten_cone, frustum_wedge_cavity, frustum_wedge_cavity_area, volume_slack,
+};
 use geom::Surface;
 use geom_core::{Point2, Tol, Vec2};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
@@ -384,10 +386,7 @@ fn a_needles_wedge_hollows_on_its_arcs_own_speeds() {
 /// **An arc is halved until its pieces' balls are decided zero.** Three
 /// quarters of a wide cone, whose arcs come down on the corner slantwise: a
 /// ball left as wide as the band's undecided stretch reaches past the corner
-/// by more than the crossing gate allows a shared corner. A wider turn's
-/// arcs come nearer to along the caps' line, and are left undecided at some
-/// walls and tolerances
-/// (`work/shell/an-arc-that-comes-slantwise-to-a-shared-corner-reads-as-undecided.md`).
+/// by more than the crossing gate allows a shared corner.
 #[test]
 fn a_wide_reflex_wedge_hollows_once_its_arcs_are_halved_to_zero() {
     for up in [true, false] {
@@ -395,29 +394,61 @@ fn a_wide_reflex_wedge_hollows_once_its_arcs_are_halved_to_zero() {
     }
 }
 
-/// **A reflex wedge of the whole cone refuses at the crossing gate.** Its
-/// moved caps cross behind the axis, and each hyperbolic arc runs over its
-/// vertex and comes down on the apex corner slantwise. So it stays within
-/// the band of the caps' crossing line for longer than the gate allows a
-/// shared corner, and the gate reads the pair in band
-/// (`work/shell/an-arc-that-comes-slantwise-to-a-shared-corner-reads-as-undecided.md`).
+/// **A slim cone's reflex wedge hollows.** Its moved caps cross behind the
+/// axis, and each hyperbolic arc runs over its vertex and comes down on the
+/// corner at the tip nearly along the caps' crossing line. So it stays within
+/// the band of that line for many bands past the corner, and no width that a
+/// shared corner is given holds it. What the crossing gate asks is whether
+/// the arc meets the line again.
 #[test]
-fn a_reflex_wedge_of_the_whole_cone_is_undecided_at_its_apex_corner() {
+fn a_slim_cones_reflex_wedge_hollows() {
+    for (cone, wall) in [((0.2, 1.0), 0.012), ((4.0 / 64.0, 8.0 / 64.0), T)] {
+        for turn in [1.5 * PI, 11.0 / 6.0 * PI] {
+            for up in [true, false] {
+                hollows(cone, turn, up, wall);
+            }
+        }
+    }
+}
+
+/// **A slim cone with a quarter bitten out past its axis hollows**, at walls
+/// from a fifth of a millimetre to sixteen. Its two flat walls meet in a
+/// re-entrant edge, and its tip is gone with the bite. Where the edge comes
+/// out of the cone, each flat's arc comes to the corner nearly along it.
+#[test]
+fn a_bitten_slim_cone_hollows_at_every_wall() {
     let tol = Tol::witness();
-    for up in [true, false] {
-        let body = whole_cone_wedge((4.0 / 64.0, 8.0 / 64.0), 1.5 * PI, up, tol);
-        let got = topo::shell(&body, T, tol, geom_core::WorkAllowance::ONE);
-        let Err(topo::ShellError::Escalated { source }) = &got else {
-            panic!(
-                "apex up {up}: the gate reads the caps in band, got {:?}",
-                got.err()
-            );
-        };
-        assert_eq!(
-            source.predicate,
-            topo::ShellRead::MovedWallsOverlap.erased(),
-            "apex up {up}"
-        );
+    let ((r0, h), (a, b)) = ((0.2, 1.0), (0.02, 0.03));
+    let cone = finished(
+        "the cone",
+        revolved(
+            bulge_loop(vec![
+                (Point2::new(0.0, 0.0), 0.0),
+                (Point2::new(r0, 0.0), 0.0),
+                (Point2::new(0.0, h), 0.0),
+            ]),
+            Revolution::Full,
+        ),
+        tol,
+    );
+    let bite = finished(
+        "the bite",
+        sweep::test_support::brick::<f64>((-a, 0.6), (-1.0, 2.0), (-b, 0.6), tol),
+        tol,
+    );
+    let Ok(topo::BooleanResult::Body(bitten)) = topo::subtract(&cone, &bite, tol) else {
+        panic!("the bite leaves a body")
+    };
+    for t in [0.0002, 0.001, 0.004, 0.012, 0.016] {
+        let topo::Shelled { body: hollow, .. } =
+            topo::shell(&bitten.body, t, tol, geom_core::WorkAllowance::ONE).unwrap_or_else(|e| {
+                panic!(
+                    "wall {t}: {}",
+                    e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
+        let want = bitten_cone(r0, h, (a, b), 0.0) - bitten_cone(r0, h, (a, b), t);
+        crate::common::oracles::weighs(&format!("bitten, wall {t}"), &hollow, want);
     }
 }
 
