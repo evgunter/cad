@@ -47,7 +47,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom::Surface;
 use geom::SurfaceKind;
-use geom_brep::recourse::{RefusedArm, Unsized};
+use geom_brep::recourse::{
+    LeverOnly, Reading, RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized,
+};
 use geom_core::k_stats::{AttemptEnd, Ended, detached, read_in_turn, splice};
 use geom_core::{Band, BandError, Indeterminate, NonzeroSign, Sign, Tol};
 use slotmap::SecondaryMap;
@@ -1521,7 +1523,7 @@ pub enum MergeDecision {
     /// A rung of the plane identity reading two unglued planar
     /// faces either side of an edge, as the Boolean's maximal-faces
     /// gate reads an operand's
-    /// ([`crate::boolean::BooleanDecision::Neighbours`]).
+    /// ([`crate::BooleanDecision::Neighbours`]).
     Neighbours(PlaneRung),
     /// Whether two unglued faces either side of an edge lie on one
     /// carrier: their coincidence margin, or the bound of their
@@ -1534,6 +1536,45 @@ pub enum MergeDecision {
     /// which decides the outline among its loops, and why that is not read
     /// ([`crate::LoopTurnUnread`]).
     LoopTurn(crate::LoopTurnWhy),
+}
+
+/// The maximal-faces gate's lever: the one move that takes two
+/// neighbouring faces off the question, whichever rung asked it.
+pub(crate) const NEIGHBOUR_LEVER: &str = "merge the two faces into one \
+                               (merge_coplanar_faces), or \
+                               tilt one to meet at a clear angle along an edge spanning \
+                               clearly more than the tolerance";
+
+/// Whether two neighbouring faces meet at an angle: the margin is the
+/// normals' sine over the shared edge's extent, and a definitely positive
+/// one (a clear angle) passes.
+pub(crate) const NEIGHBOUR_BEND: SizedDecision = SizedDecision {
+    lever: NEIGHBOUR_LEVER,
+    size: "bend across their shared edge",
+    passes: SizedPass::Positive,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// Whether two neighbouring faces of one operand lie on one plane, as
+/// the maximal-faces gate reads the offset between their planes (F7):
+/// either definite sign passes, a decided zero is a pair the producing
+/// operation should have merged (`crate::BooleanError::NonMaximalFaces`), and
+/// an offset in band refuses (`BooleanError::CoplanarNeighbours`).
+/// Declarations name pairs across the operands, so none settles it.
+pub(crate) const NEIGHBOUR_OFFSET: SizedDecision = SizedDecision {
+    lever: NEIGHBOUR_LEVER,
+    size: "offset between the two faces' planes",
+    passes: SizedPass::NonZero,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// The maximal-faces gate's ending for an offset in band: the lever,
+/// and the tolerance its margin gives.
+pub(crate) fn neighbour_ending(offset: &Indeterminate) -> String {
+    // reads-at: build — the maximal-faces gate runs inside the Boolean's build
+    NEIGHBOUR_OFFSET.recourse(RefusedArm::Undecided(offset), Reading::Build)
 }
 
 impl MergeDecision {
@@ -1552,12 +1593,22 @@ impl MergeDecision {
 
     /// The one ending an escalation of this decision carries, read at
     /// `at`.
-    fn ending(self, diag: &Indeterminate, at: geom_brep::recourse::ReadAt) -> String {
+    pub(crate) fn ending(self, diag: &Indeterminate, at: geom_brep::recourse::ReadAt) -> String {
         match self {
             Self::Neighbours(rung) => {
-                crate::boolean::BooleanDecision::Neighbours(rung).recourse(diag)
+                let arm = RefusedArm::Undecided(diag);
+                // reads-at: build — both doors that ask it build
+                let built = Reading::Build;
+                match rung {
+                    PlaneRung::Parallel => NEIGHBOUR_BEND.recourse(arm, built),
+                    PlaneRung::Orientation => LeverOnly {
+                        lever: NEIGHBOUR_LEVER,
+                    }
+                    .recourse(arm, built),
+                    PlaneRung::Norm => Unsized::Defect.recourse(arm, built),
+                }
             }
-            Self::NeighbourCoincidence => crate::boolean::refusal_routes::neighbour_ending(diag),
+            Self::NeighbourCoincidence => neighbour_ending(diag),
             Self::LoopTurn(why) => why.end(diag, None).render(at),
         }
     }

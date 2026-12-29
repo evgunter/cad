@@ -195,6 +195,8 @@ pub(crate) mod chord_join;
 mod clear_point;
 pub mod clearance;
 pub mod coincidence;
+#[cfg(test)]
+pub(crate) mod conic_walk;
 pub mod construction;
 pub mod contact;
 pub(crate) mod contact_records;
@@ -2024,6 +2026,8 @@ mod edge_wedge;
 mod r2_probes;
 #[cfg(test)]
 mod role_battery_tests;
+#[cfg(test)]
+mod sheet_fixtures;
 #[cfg(test)]
 mod tier3_tests;
 pub(crate) mod torus_region;

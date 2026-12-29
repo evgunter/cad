@@ -1088,7 +1088,7 @@ geom_brep::ended_by_write!(CensusUnsupportedCause);
 pub enum OrientationUnread {
     /// A ray aimed at one of the solid's faces met two of them in band
     /// of each other, and no other aimed ray read the side.
-    Pair(Box<crate::boolean::AimedPair>),
+    Pair(Box<crate::AimedPair>),
     /// No aimed ray read the side, and the certified enclosure of the
     /// solid's volume, taken about the solid, holds zero: its sign is
     /// read off that enclosure alone (D10), so this is the kernel's or
@@ -18016,10 +18016,7 @@ mod tests {
                 "check 4, definite",
                 no_arm.render(geom_brep::recourse::Reading::AtRest),
             ),
-            (
-                "boolean seam",
-                crate::boolean::LeverArm::Seam.subject().to_owned(),
-            ),
+            ("boolean seam", crate::LeverArm::Seam.subject().to_owned()),
             (
                 "merge, kept boundary",
                 merge.render(geom_brep::recourse::Reading::Build),
@@ -25477,6 +25474,18 @@ pub mod unconfirmed {
         records.extend(extra.rows().iter().cloned());
         AtRestBody {
             records,
+            ..finished.clone()
+        }
+    }
+
+    /// `finished` with the torn `body` in its place, which no gate would pass:
+    /// for the release sweep that drives a door of finished bodies over one.
+    /// What the finish kept is `finished`'s own, so only a door that reads the
+    /// body alone may be handed the result.
+    #[cfg(all(test, not(debug_assertions)))]
+    pub(crate) fn torn(finished: &AtRestBody<f64>, body: Body<f64>) -> AtRestBody<f64> {
+        AtRestBody {
+            body,
             ..finished.clone()
         }
     }
