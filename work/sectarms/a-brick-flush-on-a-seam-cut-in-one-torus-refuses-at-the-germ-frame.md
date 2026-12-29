@@ -53,5 +53,10 @@ flush with it and round one oval (`0.5 ≤ x ≤ 1.3`, `|y| ≤ 3`, `0 ≤ z ≤
 - the block united with the half builds, and **the half united with the block
   refuses**, `GermFrame`, as the block less the half does.
 
-A block on the far side of the plane refuses in both orders, which is
+With the planar lane reading a spiric, such a block across one oval
+(`0.5 ≤ x ≤ 1.3`, `−3 ≤ y ≤ 0.3`, `1.7 ≤ z ≤ 5`) parts the same way: the half's
+common part with the block builds, and the block's with the half refuses, at
+the three ε.
+
+A block on the far side of the plane refuses its union in both orders, which is
 `work/sectarms/a-half-torus-standing-on-a-block-refuses-its-union.md`.
