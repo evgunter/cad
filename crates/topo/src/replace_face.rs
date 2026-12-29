@@ -3021,7 +3021,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     let (joins, moved) = crate::cuts::move_past_cuts(
         body,
         ("offset_charts_staged", &faces),
-        |key, line, at| carried(&charts, key, line, at, band),
+        |_, key, line, at| carried(&charts, key, line, at, band),
         |body, taken, join| {
             let Some(taken) = taken else {
                 return move_charts(body, &charts, (band, tol), join);

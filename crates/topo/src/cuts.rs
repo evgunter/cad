@@ -1103,7 +1103,7 @@ impl<T: geom_core::Real> From<ReplaceFaceError<T>> for NotMoved<T> {
 /// `join` asks for them, and what each cell is of the body before.
 ///
 /// `door` names the door, and the faces it moves. `carried` is the
-/// translation the move gives a line of a chart through a point of it
+/// translation the move of a body gives a line of a chart through a point of it
 /// ([`CutLine::through`]). `try_move` is the move itself, of the body it is
 /// handed and with the lines off that it is handed ([`TakenOff::standing`]
 /// says which faces are left); it writes that body only where it goes through,
@@ -1115,7 +1115,7 @@ impl<T: geom_core::Real> From<ReplaceFaceError<T>> for NotMoved<T> {
 pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     door: (&'static str, &[FaceKey]),
-    carried: impl Fn(SurfaceKey, &Line<T>, Point3<T>) -> Option<Vec3<T>>,
+    carried: impl Fn(&Body<T>, SurfaceKey, &Line<T>, Point3<T>) -> Option<Vec3<T>>,
     mut try_move: impl FnMut(
         &mut Body<T>,
         Option<&TakenOff<T>>,
@@ -1143,7 +1143,10 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
         let new = |cut: &EdgeKey| !lines.iter().chain(&spent).any(|line| line.holds(*cut));
         let line = match cut.filter(new) {
             // question-mark: not-a-search — the one line that this refusal is about.
-            Some(cut) => CutLine::through(body, cut, &carried, band)?,
+            Some(cut) => {
+                let carried = |chart, line: &Line<T>, at| carried(body, chart, line, at);
+                CutLine::through(body, cut, carried, band)?
+            }
             None => None,
         };
         let Some(line) = line else {
