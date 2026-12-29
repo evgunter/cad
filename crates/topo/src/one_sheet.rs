@@ -50,9 +50,10 @@ type Cell = [(f64, f64); 2];
 
 /// **The most that is read before the question is left**, in readings of one
 /// coefficient along one direction by plain values, or as many of anything
-/// slower as take that long. A second or two in a release build.
+/// slower as take that long. In a release build, about three seconds on the
+/// slowest net tried, and under one on a torus.
 // work-bound: cap — the surface is not shown to keep to one sheet, and the pair refuses
-const WORK: usize = 6_000_000;
+const WORK: usize = 10_000_000;
 
 /// How often the cells of a pair are halved before it is given up: a crossing's
 /// own pair is never cleared, however small.
@@ -262,11 +263,16 @@ impl<'a> Asked<'a> {
                 continue;
             }
             // Two that touch are cut by their turn, which is what stops the
-            // rectangle; others by their length, which is what stops a parting.
+            // rectangle, until that is little beside the angle between the
+            // tangents. What is left is slack in the bound on a rational net's
+            // slopes, and that goes with a cell's length on both axes: a cone's
+            // tangents do not turn along its rulings. Two that do not touch are
+            // cut by their length, which is what stops a parting.
             // `clearance::part_distance` cuts by length alone, off a surface it
             // evaluates again.
             let worst = |h: &Held| {
-                let by = if touch && h.most_turn() > 1e-9 {
+                let angle = h.along[0].cross(h.along[1]).norm();
+                let by = if touch && h.most_turn() > 0.25 * angle {
                     h.turn
                 } else {
                     h.length
@@ -396,10 +402,11 @@ impl<'a> Asked<'a> {
         let (both, one, lean) = (lift(both), lift(one), point(self.lean));
         let leans =
             |d: Vec3<Interval>, w: Vec3<Interval>| certified_lo(d.dot(w) - d.norm() * lean) > 0.0;
+        // A rational piece's slopes are quotients, twice the work.
         let each = if self.net.constant_weight().is_some() {
             20
         } else {
-            10
+            40
         };
         us.iter().all(|&u| {
             vs.iter().all(|&v| {
@@ -618,6 +625,49 @@ mod rows {
         assert_eq!(asked(padded), SHOWN);
     }
 
+    /// **A round wall is shown however long it is for its width**, and however
+    /// it tapers. Along its rulings its tangents do not turn, so what is left to
+    /// cut there is how loosely a rational net's slopes are read.
+    #[test]
+    fn a_round_wall_is_shown_however_long_it_is() {
+        let w = core::f64::consts::FRAC_1_SQRT_2;
+        let round = [
+            [1.0, 0.0],
+            [1.0, 1.0],
+            [0.0, 1.0],
+            [-1.0, 1.0],
+            [-1.0, 0.0],
+            [-1.0, -1.0],
+            [0.0, -1.0],
+            [1.0, -1.0],
+            [1.0, 0.0],
+        ];
+        // The ellipse `1` by `flat`, scaled by `tip` over the height `tall`.
+        let wall = |count: usize, flat: f64, tip: f64, tall: f64| {
+            let mut knots = vec![0.0, 0.0, 0.0];
+            for arc in 1..count / 2 {
+                knots.extend([f64::from(u32::try_from(arc).unwrap()); 2]);
+            }
+            knots.extend([f64::from(u32::try_from(count / 2).unwrap()); 3]);
+            let points = (round[..count].iter())
+                .flat_map(|&[x, y]| {
+                    [(1.0, 0.0), (tip, tall)].map(|(r, z)| Point3::new(r * x, r * flat * y, z))
+                })
+                .collect();
+            let weights = (0..count)
+                .flat_map(|i| [if i % 2 == 1 { w } else { 1.0 }; 2])
+                .collect();
+            let across = KnotVector::clamped(knots, 2).unwrap();
+            NurbsSurface::new(across, uniform(2, 1), points, weights).unwrap()
+        };
+        assert_eq!(asked(wall(3, 0.75, 0.5, 1.0)), SHOWN, "a quarter of a cone");
+        assert_eq!(asked(wall(5, 0.75, 0.5, 1.0)), SHOWN, "half a cone");
+        for tall in [0.01, 1.0, 100.0] {
+            assert_eq!(asked(wall(9, 1.0, 1.0, tall)), SHOWN, "a tube {tall} tall");
+            assert_eq!(asked(wall(9, 1.0, 0.01, tall)), SHOWN, "a cone {tall} tall");
+        }
+    }
+
     /// **Every piece laid over a seam is read.** The strip closes. Its end is
     /// straight, and its start turns back over it, so the end's piece alone would
     /// clear the two.
@@ -637,7 +687,7 @@ mod rows {
             [0.0, 0.0],
         ];
         let net = strip(&row, 2, 0.5);
-        assert_eq!(asked_turned(&net), COMES_NEAR);
+        assert_eq!(asked(net.clone()), COMES_NEAR);
         let (net, band) = (net.included::<Interval>(), Band::new(1e-9, 1e-8).unwrap());
         let mut asked = Asked::of(&net, band).unwrap();
         assert_eq!(asked.closed, [true, false]);
