@@ -162,7 +162,7 @@ Two things break when it meets the gate, both met on a local merge:
 
 `raw/rerun-on-main.sh COMMIT` asks the 89 tests of `main-same-refusal-names.txt` again, on any main commit: those refused alike on merge 6 and on main 9d6cc2903a (60 red, 27 that pass over a refusal, 2 without a verdict).
 
-The rerun's list is `main-rerun-names.txt` since 29 December: those 89 and the 14 embedded on 9d6cc2903a. `over-a-box-files.txt` names the sweep, topo and mesh test files whose bodies hold a value over a box (`param_over`): where a loss like PR 12028's would show; not asked whole.
+The rerun's list is `main-rerun-names.txt` since 29 December: those 89, the 14 embedded on 9d6cc2903a, and the 30 where main refuses a body but not as merge 6 does (133 in all). `main-sliver-where-merge-6-stops-otherwise.tsv` names the 12 of them main refuses `Sliver`. `over-a-box-files.txt` names the sweep, topo and mesh test files whose bodies hold a value over a box (`param_over`): where a loss like PR 12028's would show; not asked whole.
 
 `solids-before-12036-against-main-5dbd3b19450.tsv`: main's own question of every
 finished `f64` solid of 62 tests of mesh and sweep (the ball, rod, cone and donut

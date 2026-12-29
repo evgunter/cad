@@ -1,0 +1,14 @@
+# The 12 sweep tests whose body merge 6 (a0016677372) refuses for another reason and main 9d6cc2903a refuses `Sliver`, a body of the same face count; 1e-9. From merge-6-against-main-9d6cc2903a.tsv. All 12 are in main-rerun-names.txt.
+test	refused on merge 6	refused on main
+sweep::all a_closed_conic_in_the_partners_face::a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends	SecondOrder at Edge Cylinder/Cylinder 6f x1	Sliver at Vertex Cylinder/Cylinder 6f x4
+sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip	Departure at Edge Plane/Plane 12f x2	Sliver at Vertex Plane/Plane 12f x24
+sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_turned_tip_at_the_finest_band	Departure at Edge Plane/Plane 12f x2	Sliver at Vertex Plane/Plane 12f x24
+sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_holes	Budget/Pairs Cylinder/Cylinder 9f x1	Sliver at Vertex Cylinder/Cylinder 5f x4; Sliver at Vertex Cylinder/Cylinder 7f x4; Sliver at Vertex Cylinder/Cylinder 9f x2; Sliver at Vertex Cylinder/Cylinder 11f x2
+sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose	Budget/Pairs Cylinder/Cylinder 8f x1	Sliver at Vertex Cylinder/Cylinder 4f x8; Sliver at Vertex Cylinder/Cylinder 6f x8; Sliver at Vertex Cylinder/Cylinder 8f x4; Sliver at Vertex Cylinder/Cylinder 10f x4
+sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_turned	Budget/Pairs Cylinder/Cylinder 8f x1	Sliver at Vertex Cylinder/Cylinder 4f x4; Sliver at Vertex Cylinder/Cylinder 8f x2
+sweep::all join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	Departure at Edge Plane/Plane 14f x6	Sliver at Edge Plane/Plane 14f x6; Sliver at Vertex Plane/Plane 14f x6
+sweep::all review_4831_probes::p10_the_sliver_family	SecondOrder at Edge Cylinder/Cylinder 6f x1	Sliver at Vertex Cylinder/Cylinder 6f x2
+sweep::all review_4831_probes::p11_the_new_rows_in_the_other_order	SecondOrder at Edge Cylinder/Cylinder 6f x1	Sliver at Vertex Cylinder/Cylinder 6f x1
+sweep::all review_4831_probes::p2_a_bore_inside_a_bigger_bore	SecondOrder at Edge Cylinder/Cylinder 6f x1	Sliver at Vertex Cylinder/Cylinder 6f x1
+sweep::all review_4831_probes::p6_the_nested_aligned_touch_by_membership	SecondOrder at Edge Cylinder/Cylinder 6f x1	Sliver at Vertex Cylinder/Cylinder 6f x1
+sweep::all review_4831_probes::p8_a_long_thin_disc_nested_in_a_fat_one	SecondOrder at Edge Cylinder/Cylinder 6f x1	Sliver at Vertex Cylinder/Cylinder 6f x1
