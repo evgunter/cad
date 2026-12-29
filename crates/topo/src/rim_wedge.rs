@@ -1472,6 +1472,7 @@ fn crossings<T: geom::StoresFoot>(
         Some(crate::census::Past {
             ends: &[],
             on: None,
+            whole: None,
             asked: crate::census::ApartAsked::WhereOpen,
         }),
         crate::census::MeetingAsked::Whole,

@@ -822,6 +822,11 @@ pub(crate) struct Past<'e, 'a, T: Decide> {
     /// The two as edges of one face, `None` where the caller's are none: two
     /// that leave a shared end along one ray are then not shown apart.
     pub(crate) on: Option<[&'e geom_brep::curve_pair::EdgeOnFace<'a, T>; 2]>,
+    /// Where the two are parts of longer ones: whether those stand apart past
+    /// the ends *they* share, asked where the parts are not shown to. A part
+    /// that a cut ends beside a shared end stands in the other's band there and
+    /// shares no end with it, so the two alone never read apart.
+    pub(crate) whole: Option<&'e dyn Fn() -> bool>,
     /// When it is asked.
     pub(crate) asked: ApartAsked,
 }
@@ -880,8 +885,10 @@ pub(crate) fn meet_or_apart_unlogged<T: geom::StoresFoot>(
         "F54",
         || {
             let apart = || {
-                past.as_ref()
-                    .is_some_and(|past| apart_past_ends(a, b, past.ends, past.on, band))
+                past.as_ref().is_some_and(|past| {
+                    apart_past_ends(a, b, past.ends, past.on, band)
+                        || past.whole.is_some_and(|apart| apart())
+                })
             };
             let asked_first = |past: &Past<'_, '_, T>| past.asked == ApartAsked::First;
             let first = walked(a, b) || past.as_ref().is_some_and(asked_first);
@@ -968,6 +975,7 @@ pub(crate) fn meet_off_joints<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     let past = Past {
         ends: &shared,
         on: on.as_ref().map(|(x, y)| [x, y]),
+        whole: None,
         asked: ApartAsked::WhereOpen,
     };
     let (met, open) = meet_or_apart_unlogged(&sa, &sb, Some(past), MeetingAsked::Whether, band);

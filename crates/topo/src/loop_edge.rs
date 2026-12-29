@@ -122,6 +122,11 @@ impl<'a, T: Decide> LoopEdge<'a, T> {
         })
     }
 
+    /// Whether it is less than its edge: a cut ends it.
+    pub(crate) fn is_a_part(&self) -> bool {
+        self.ends.iter().any(|end| end.vertex().is_none())
+    }
+
     /// Whether it is a line.
     pub(crate) fn straight(&self) -> bool {
         self.span.carrier().kind() == CurveKind::Line
@@ -251,11 +256,14 @@ impl<'a, T: Decide> LoopEdge<'a, T> {
 
     /// The meeting of this and `other`, `on` the two as edges of one face,
     /// with the fault that leaves it open, where one does. Two parts of one
-    /// edge that are parted ([`Self::parted_from`]) have none.
+    /// edge that are parted ([`Self::parted_from`]) have none. `whole` says of
+    /// parts of two edges whether the edges stand apart past the ends they
+    /// share ([`Past::whole`]).
     pub(crate) fn meeting(
         &self,
         other: &Self,
         on: Option<[&EdgeOnFace<'_, T>; 2]>,
+        whole: Option<&dyn Fn() -> bool>,
         asked: ApartAsked,
         band: Band,
     ) -> MeetingRead<T>
@@ -266,7 +274,13 @@ impl<'a, T: Decide> LoopEdge<'a, T> {
             return (Ok(crate::census::no_meetings()), None);
         }
         let ends = &self.shared_ends(other);
-        self.read(other, Past { ends, on, asked }, MeetingAsked::Whole, band)
+        let past = Past {
+            ends,
+            on,
+            whole,
+            asked,
+        };
+        self.read(other, past, MeetingAsked::Whole, band)
     }
 
     /// Whether this and `other`, an edge of another loop of the face, meet,
@@ -282,9 +296,15 @@ impl<'a, T: Decide> LoopEdge<'a, T> {
     where
         T: geom::StoresFoot,
     {
-        let ends = &[];
-        let whether = MeetingAsked::Whether;
-        self.read(other, Past { ends, on, asked }, whether, band)
+        // Two loops' edges are read whole, never as parts, so no cut of one
+        // stands beside the other.
+        let past = Past {
+            ends: &[],
+            on,
+            whole: None,
+            asked,
+        };
+        self.read(other, past, MeetingAsked::Whether, band)
     }
 
     /// The one reading of two edges of a face, of one loop

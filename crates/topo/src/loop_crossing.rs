@@ -69,7 +69,9 @@
 //!
 //! **An edge against itself.** An edge that may meet itself is read as the
 //! parts of it that run on ([`geom_brep::curve_pair::parts_that_run_on`]),
-//! each against the others. Two parts beside each other share a cut, which
+//! each against the others and against every other edge of the loop. Where a
+//! part and another edge, or its part, are not shown apart, the two whole
+//! edges are asked (`Arm::wholes_apart`). Two parts beside each other share a cut, which
 //! is no corner and no meeting. An edge with no such parts is undecided,
 //! and says why ([`PartsUnread`]). A door that moves a face's edges reads
 //! each one it moved so before it adopts the body ([`edge_meets_itself`]).
@@ -226,7 +228,7 @@ pub(crate) fn edge_meets_itself<T: geom::StoresFoot + geom_brep::ScalarLanes>(
     let mut open: Option<SelfMeetingUnread> = None;
     for (k, b) in reads.iter().enumerate() {
         for (m, a) in reads[..k].iter().enumerate() {
-            let (met, fault) = a.meeting(b, both(&on, m, k), ApartAsked::WhereOpen, band);
+            let (met, fault) = a.meeting(b, both(&on, m, k), None, ApartAsked::WhereOpen, band);
             let (points, shared) = match met {
                 Ok(met) => (met.points, met.shared),
                 Err(refusal) => (refusal.found, refusal.shared),
@@ -361,6 +363,9 @@ struct Arm<'a, 'b, T: geom_core::Real> {
     surrounded: BTreeSet<PointKey>,
     /// What each place at a vertex came to, for every pair that has it.
     read: BTreeMap<[Cell; 2], At>,
+    /// What two whole edges came to, for every pair of their parts that asks
+    /// ([`Self::wholes_apart`]).
+    wholes: BTreeMap<[HalfEdgeKey; 2], bool>,
     touches: Vec<SelfTouch>,
     undecided: Option<SelfMeeting>,
 }
@@ -430,6 +435,7 @@ pub(crate) fn loop_self_meetings<
         corners,
         surrounded,
         read: BTreeMap::new(),
+        wholes: BTreeMap::new(),
         touches: Vec::new(),
         undecided: None,
     };
@@ -456,7 +462,7 @@ pub(crate) fn loop_self_meetings<
     (arm.undecided, arm.touches)
 }
 
-impl<T: geom::StoresFoot> Arm<'_, '_, T> {
+impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
     /// Keeps the first undecided meeting.
     fn undecide(&mut self, cells: [Cell; 2], why: SelfMeetingUnread) {
         self.undecided
@@ -495,6 +501,29 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         }
     }
 
+    /// **Whether the edges of `x` and `y`, each read whole, share an end and
+    /// stand apart but beside those they share**
+    /// ([`geom_brep::curve_pair::apart_past_ends`]).
+    ///
+    /// An edge is cut into parts to be read against itself, and a cut falls
+    /// where the edge has turned, which can be beside a cusp's vertex. The
+    /// part past that cut starts within the band of the cusp's other edge and
+    /// shares no end with it. Beside the vertex the two edges are shown apart
+    /// by the side that one keeps to of the other, which only two that share
+    /// the vertex are asked, so there the whole edges answer for their parts.
+    /// It is so on a plane as on any surface.
+    fn wholes_apart(&self, x: HalfEdgeKey, y: HalfEdgeKey) -> bool {
+        let whole = |he| LoopEdge::of(self.body, he, self.band);
+        let (Some(a), Some(b)) = (whole(x), whole(y)) else {
+            return false;
+        };
+        let ends = a.shared_ends(&b);
+        let on = a.on_face(self.body).zip(b.on_face(self.body));
+        let on = on.as_ref().map(|(x, y)| [x, y]);
+        !ends.is_empty()
+            && geom_brep::curve_pair::apart_past_ends(&a.span, &b.span, &ends, on, self.band)
+    }
+
     /// Two edges of the loop read against each other: the two parts that
     /// cross, where they do, beside the pair as the search's candidate. It
     /// stands where they meet or run together away from their own corners,
@@ -515,7 +544,18 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             Some(_) => ApartAsked::WhereOpen,
             None => ApartAsked::First,
         };
-        let (met, fault) = a.meeting(b, on, asked, self.band);
+        let parts = a.edge != b.edge && (a.is_a_part() || b.is_a_part());
+        let held = core::cell::Cell::new(self.wholes.get(&[a.he, b.he]).copied());
+        let apart = || {
+            let answer = held.get().unwrap_or_else(|| self.wholes_apart(a.he, b.he));
+            held.set(Some(answer));
+            answer
+        };
+        let whole = parts.then_some(&apart as &dyn Fn() -> bool);
+        let (met, fault) = a.meeting(b, on, whole, asked, self.band);
+        if let Some(answer) = held.get() {
+            self.wholes.insert([a.he, b.he], answer);
+        }
         let mut open = fault.is_some();
         if let Some(fault) = fault {
             let edges = [a.edge, b.edge];

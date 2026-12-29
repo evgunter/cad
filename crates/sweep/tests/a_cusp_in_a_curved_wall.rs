@@ -110,13 +110,13 @@ fn fin(r: f64, h: f64, x0: f64) -> ProfileLoop<f64> {
         .into()
 }
 
-/// **The crescent** between a circle of radius 0.1 and one of 0.2 that
-/// touches it from outside.
-fn crescent() -> ProfileLoop<f64> {
-    start(Point2::new(0.0, 0.4))
+/// **The crescent** between a circle of radius `r` and one of `by` times that,
+/// which touches it from outside.
+fn crescent(r: f64, by: f64) -> ProfileLoop<f64> {
+    start(Point2::new(0.0, 2.0 * r * by))
         .angle(-FRAC_PI_2, tol())
         .unwrap()
-        .line(0.2, tol())
+        .line(2.0 * r * (by - 1.0), tol())
         .unwrap()
         .turn(FRAC_PI_2, tol())
         .unwrap()
@@ -263,9 +263,51 @@ fn a_fin_cut_out_of_a_spline_wall_finishes() {
 /// The crescent run through the rod.
 #[test]
 fn a_crescent_through_a_rod_finishes() {
-    let pin = tool(37.0, (0.9, 2.0), crescent());
+    let pin = tool(37.0, (0.9, 2.0), crescent(0.1, 2.0));
     for op in EVERY {
         finishes("the crescent", op, &rod(), &pin);
+    }
+}
+
+/// **An edge is cut into parts beside the cusp, and the body finishes**
+/// (`topo`'s `loop_crossing`, `wholes_apart`): the arc wall's edge turns so
+/// far that it is read as parts, and a cut falls where it is still in the band
+/// of the edge it leaves the cusp with. A fin 0.1 m high through a cone and
+/// crescents of 30 mm through a rod are so at ε = 1e-6, and at any ε a fin of a
+/// hundred escalations is.
+#[test]
+fn a_cusp_with_a_cut_beside_it_finishes() {
+    // A fin's outline by its height, its arc's radius over that and its place.
+    let fin_of =
+        |h: f64, by: f64, x0: f64, degrees: f64| tool(degrees, (-0.75, 0.0), fin(by * h, h, x0));
+    let told = Band::linear(tol()).unwrap().escalate();
+    let rod = turned(&[(0.0, -1.0), (1.0, -1.0), (1.0, 1.0), (0.0, 1.0)].map(|(r, y)| (r, y, 0.0)));
+    let cone =
+        turned(&[(1.2, -1.0), (0.4, 1.0), (0.0, 1.0), (0.0, -1.0)].map(|(r, y)| (r, y, 0.0)));
+    let cut = [BooleanOp::Subtract, BooleanOp::Union];
+    for op in cut {
+        finishes(
+            "a fin through a cone",
+            op,
+            &cone,
+            &fin_of(0.1, 1.25, -0.3, 60.0),
+        );
+    }
+    let small = 100.0 * told;
+    if small > 1e-7 {
+        for op in cut {
+            finishes("a small fin", op, &rod, &fin_of(small, 1.05, 0.1, 37.0));
+        }
+    }
+    for by in [1.05, 1.02, 1.01] {
+        let along = Vec3::new(37_f64.to_radians().cos(), 0.0, -37_f64.to_radians().sin());
+        let across = Vec3::unit_y().cross(along);
+        let sketch = sketch_from_axes(Point3::origin(), Vec3::unit_y(), -across, tol());
+        let pin = at_rest(
+            &extruded(sketch, vec![crescent(0.03, by)], 4.0, tol()),
+            tol(),
+        );
+        finishes("a crescent", BooleanOp::Subtract, &rod, &pin);
     }
 }
 
