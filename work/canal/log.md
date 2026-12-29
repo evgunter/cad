@@ -728,3 +728,8 @@ before or after, with volumes that agree with a quadrature. Its author found a s
 carve as merged: at a drilled hole's wall the foot that picks the slit's start is taken on the
 wrong side of the ball. No wrong body is known from it. The fix lands with the mug, and the
 row of PR 10424 has it as a later escape.
+
+07:26Z. PR 12083's second review is in: approve with fixes, no MAJOR. No wrong answer in
+some 1,000 contacts of a ball and 900 chamfers. A last list is with its author, for the ring's cap
+that no row holds and three sentences that say too much. I read that delta, and
+then its gate runs.
