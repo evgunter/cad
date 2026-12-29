@@ -23,44 +23,80 @@ geom_core::decisions! {
     }
 }
 
+/// A cone's frame at its apex, and its slope.
 fn cone<T: Real>(s: &Surface<T>) -> Option<(Frame<T>, ConeSlope<T>)> {
     match *s {
-        Surface::Cone { frame, slope } => Some((frame, slope)),
+        Surface::Cone(cone) => Some((cone.apex_frame(), cone.slope())),
         _ => None,
     }
 }
 
-/// **The circle two cones on one axis cross in, on the nappes `at`
-/// stands beside**, on the first cone's own frame; `Ok(None)` for cones on
-/// two axes or whose meridians on those nappes do not meet, and for any
-/// other pair. Two such cones cross in up to two circles, and the point
-/// chooses the nappes and is read for nothing else.
+/// **The circle two cones cross in if they stand on one axis**
+/// ([`coaxial_cones_circle`]), placed and not yet read. Whether they cross
+/// in it is [`Self::shared`]'s to answer.
+#[derive(Clone, Debug)]
+pub(crate) struct ConesCircle<T: Real> {
+    circle: Curve3<T>,
+    radius: T,
+    /// How far the two axes stand apart across the reach, at most.
+    miss: T,
+    /// How far the two meridians part across the reach.
+    parting: T,
+}
+
+impl<T: Real> ConesCircle<T> {
+    /// The circle, on the first cone's own frame.
+    pub(crate) const fn circle(&self) -> &Curve3<T> {
+        &self.circle
+    }
+
+    /// The circle where the cones cross in it; `None` where they do not.
+    ///
+    /// # Errors
+    ///
+    /// A reading in the band.
+    pub(crate) fn shared(&self, band: Band) -> Result<Option<Curve3<T>>, Indeterminate>
+    where
+        T: Decide,
+    {
+        for (reading, x, wanted) in [
+            (CoaxialConesRead::Axes, self.miss, Sign::Zero),
+            (
+                CoaxialConesRead::MeridiansPart,
+                self.parting,
+                Sign::Positive,
+            ),
+            (CoaxialConesRead::Radius, self.radius, Sign::Positive),
+        ] {
+            if decide(reading, Margin::of(x), band).map_err(|e| e.erased())? != wanted {
+                return Ok(None);
+            }
+        }
+        Ok(Some(self.circle.clone()))
+    }
+}
+
+/// **The circle two cones cross in if they stand on one axis, on the nappes
+/// `at` stands beside**, on the first cone's own frame; `None` for cones
+/// whose meridians on those nappes do not meet, and for any other pair. Two
+/// such cones cross in up to two circles, and the point chooses the nappes
+/// and is read for nothing else: any point of the circle's plane chooses as
+/// the circle does.
 ///
 /// The axes are read across `reach` as one sum: how far they stand apart
 /// there and what their lean adds.
-///
-/// # Errors
-///
-/// A reading in the band.
-pub fn coaxial_cones_circle<T: Decide>(
+pub(crate) fn coaxial_cones_circle<T: Real>(
     a: &Surface<T>,
     b: &Surface<T>,
     at: Point3<T>,
     reach: ExtentBall<T>,
-    band: Band,
-) -> Result<Option<Curve3<T>>, Indeterminate> {
-    let (Some((frame, slope)), Some((next, next_slope))) = (cone(a), cone(b)) else {
-        return Ok(None);
-    };
-    let read =
-        |name: CoaxialConesRead, x: T| decide(name, Margin::of(x), band).map_err(|e| e.erased());
+) -> Option<ConesCircle<T>> {
+    let (frame, slope) = cone(a)?;
+    let (next, next_slope) = cone(b)?;
     let (axis, apex) = (frame.axis(), frame.origin());
     let foot = reach.foot_on(frame.axis_line());
     let miss = next.axis_line().distance(foot)
         + axis.cross(next.axis()).norm() * reach.lever_from(foot).length();
-    if read(CoaxialConesRead::Axes, miss)? != Sign::Zero {
-        return Ok(None);
-    }
     // Each cone's radius grows along the axis by its own slope, signed by
     // the nappe: `h·m₁ = (h − c)·m₂` at the circle.
     let one = T::one();
@@ -68,17 +104,15 @@ pub fn coaxial_cones_circle<T: Decide>(
     let (h, c) = ((at - apex).dot(axis), (next.origin() - apex).dot(axis));
     let (m1, m2) = (run(h, slope), run(h - c, next_slope));
     let parting = (m2 - m1).abs() * reach.lever_from(apex).length();
-    if read(CoaxialConesRead::MeridiansPart, parting)? != Sign::Positive {
-        return Ok(None);
-    }
     let h = c * m2 / (m2 - m1);
     let radius = h * m1;
-    if read(CoaxialConesRead::Radius, radius)? != Sign::Positive {
-        return Ok(None);
-    }
-    Ok(Size::new(radius)
-        .ok()
-        .map(|radius| Curve3::Circle(Circle::new(frame.with_origin(apex + axis * h), radius))))
+    let circle = Circle::new(frame.with_origin(apex + axis * h), Size::new(radius).ok()?);
+    Some(ConesCircle {
+        circle: Curve3::Circle(circle),
+        radius,
+        miss,
+        parting,
+    })
 }
 
 #[cfg(test)]
@@ -93,15 +127,15 @@ mod tests {
 
     /// The cone of slope `slope` with its apex at `apex`, along `axis`.
     fn cone(apex: (f64, f64, f64), axis: Vec3<f64>, slope: f64) -> Surface<f64> {
-        let axis = UnitVec3::squared(axis);
-        Surface::Cone {
-            frame: Frame::of_motion(&RigidMotion::squared_about_stated(
+        let axis = UnitVec3::along(axis);
+        Surface::Cone(geom::Cone::at_apex(
+            Frame::of_motion(&RigidMotion::squared_about_stated(
                 Point3::new(apex.0, apex.1, apex.2),
                 axis,
                 axis.orthonormal_basis().0,
             )),
-            slope: ConeSlope::fixture(slope),
-        }
+            ConeSlope::fixture(slope),
+        ))
     }
 
     fn circle(
@@ -113,9 +147,10 @@ mod tests {
         let half = Vec3::new(0.3, 0.3, 0.3);
         let reach = ExtentBall::of_box(at - half, at + half);
         [
-            coaxial_cones_circle(a, b, at, reach, band()),
-            coaxial_cones_circle(b, a, at, reach, band()),
+            coaxial_cones_circle(a, b, at, reach),
+            coaxial_cones_circle(b, a, at, reach),
         ]
+        .map(|circle| circle.map_or(Ok(None), |circle| circle.shared(band())))
     }
 
     /// The circle on the nappes the point stands beside, of one aperture
@@ -185,7 +220,7 @@ mod tests {
         }
         let off = cone((3.0 * band().zero(), 0.0, 4.0), up, 0.5);
         for circle in circle(&one, &off, (1.0, 2.0)) {
-            let predicate = circle.err().and_then(|e| e.predicate);
+            let predicate = circle.err().map(|e| e.predicate);
             assert_eq!(predicate, Some(CoaxialConesRead::Axes.erased()));
         }
     }

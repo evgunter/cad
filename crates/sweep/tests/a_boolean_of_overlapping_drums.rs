@@ -12,10 +12,15 @@ use crate::common::germ_pair::{cyl, spin};
 use core::f64::consts::{FRAC_PI_2, PI};
 use geom_core::{Affine3, Point3, Tol, Vec3};
 use sweep::test_support::finished;
-use topo::{AtRestBody, BooleanOp, BooleanResult, SweepStrategy};
+use topo::{AtRestBody, BooleanError, BooleanOp, BooleanResult, Censused, Operand, SweepStrategy};
 
 /// `⊔` of `pieces`.
 fn assembled(pieces: &[&AtRestBody<f64>]) -> AtRestBody<f64> {
+    censused(pieces).body
+}
+
+/// `⊔` of `pieces`, with what its census found between them.
+fn censused(pieces: &[&AtRestBody<f64>]) -> Censused<f64> {
     let tol = Tol::witness();
     let mut all = topo::Assembled::<f64>::new();
     for piece in pieces {
@@ -24,7 +29,6 @@ fn assembled(pieces: &[&AtRestBody<f64>]) -> AtRestBody<f64> {
     }
     topo::finish_assembled(all, tol)
         .unwrap_or_else(|e| panic!("the `⊔` finishes: {:?}", e.as_slice()))
-        .body
 }
 
 /// The solids of `a op tool`, their shells and their volume.
@@ -196,48 +200,119 @@ fn crossed_drums_are_cut_and_met_each_by_itself() {
     }
 }
 
-/// **Round pieces that only touch are cut out as they stand**: balls that
-/// kiss, a ball and a rod, two rods that cross, each pair tangent at a point,
-/// inside a block. The at-rest census decides none of these, and the ball and
-/// the rod, tangent off the rod's seam, refuse their own meet too: a direction
-/// along which one ends where the other begins says that they hold nothing in
-/// common. Red where every pair not certified apart is united, which the union
-/// refuses.
+/// **A Boolean by solid settles how the pieces that it joins meet, or refuses**
+/// (DESIGN `[topology.tiers]`), as the pair Boolean does: two balls that kiss,
+/// where no record says so, joined by a bar over both, and cut out of a block.
+/// Clear of each other, both build.
 #[test]
-fn a_cut_by_round_pieces_that_kiss_leaves_a_cavity_each() {
+fn a_boolean_by_solid_refuses_to_join_pieces_whose_touch_nothing_states() {
     let tol = Tol::witness();
-    let ball = |x: f64, y: f64| {
-        let ball = sweep::test_support::ball_poled_z_at(0.4, Vec3::new(x, y, 0.0), tol);
+    let ball = |x: f64| {
+        let at = Vec3::new(x, 0.0, 0.0);
+        finished(
+            "a ball",
+            sweep::test_support::ball_poled_z_at(0.4, at, tol),
+            tol,
+        )
+    };
+    let bar = block([-0.2, -0.1, 0.2], [1.0, 0.1, 0.6]);
+    let around = block([-2.0; 3], [2.0; 3]);
+    for (gap, kiss) in [(0.0, true), (0.01, false)] {
+        let two = assembled(&[&ball(0.0), &ball(0.8 + gap)]);
+        for (what, op, a, b, side) in [
+            ("a union", BooleanOp::Union, &two, &bar, Operand::A),
+            ("a cut", BooleanOp::Subtract, &around, &two, Operand::B),
+        ] {
+            let sweep = SweepStrategy::Realized;
+            let by_solid = topo::boolean_by_solid(op, a, b, sweep, tol).map(drop);
+            let pair = topo::boolean_op_with(op, a, b, sweep, tol).map(drop);
+            for (door, end) in [("by solid", by_solid), ("one run", pair)] {
+                match end {
+                    Ok(()) => assert!(!kiss, "{what}, {door}: built"),
+                    Err(BooleanError::JoinedTouchUnsettled { operand, .. }) => {
+                        assert!(kiss && operand == side, "{what}, {door}");
+                    }
+                    Err(e) => panic!("{what}, {door}, {gap}: {e:?}"),
+                }
+            }
+        }
+    }
+}
+
+/// **Round pieces that the census leaves undecided are cut out as they
+/// stand**: two balls, a ball and a rod, two rods that cross, each pair inside
+/// a block and set askew, so that their boxes meet. A direction along which one
+/// ends where the other begins says that they hold nothing in common, and
+/// their union is not asked.
+///
+/// Twelve ε apart, a gap that the faces' own error brings into the band, the
+/// census leaves each pair open and each piece leaves a cavity. So does each
+/// twenty ε apart, whatever the census makes of them. Tangent at a point, the two would be
+/// two walls of one solid that touch where nothing states it, so the cut
+/// refuses and names them (DESIGN `[topology.tiers]`). Red where every pair not
+/// certified apart is united first: the union refuses the touch in its own
+/// words.
+#[test]
+fn a_cut_by_round_pieces_near_each_other_leaves_a_cavity_each_unless_they_kiss() {
+    let tol = Tol::witness();
+    let block = block([-2.0; 3], [2.0; 3]);
+    let of_a_ball = 4.0 / 3.0 * PI * 0.064;
+    let of_a_rod = PI * 0.16 * 1.8;
+    let ball = |d: f64| {
+        let at = Vec3::new(d * 0.6_f64.cos(), d * 0.6_f64.sin(), 0.0);
+        let ball = sweep::test_support::ball_poled_z_at(0.4, at, tol);
         finished("a ball", ball, tol)
     };
-    let of_a_ball = 4.0 / 3.0 * PI * 0.064;
     let rod = drum(0.4, 0.9, Vec3::new(0.0, 0.0, 0.0));
-    let of_a_rod = PI * 0.16 * 1.8;
-    let across = topo::transform_rigid(
-        &cyl(0.4, 0.9),
-        &geom_core::test_support::rigid(&Affine3::translation(Vec3::new(0.8, 0.0, 0.0)), tol),
-    )
-    .unwrap();
-    let across = finished(
-        "a rod across",
-        spin(&across, Vec3::unit_x(), FRAC_PI_2),
-        tol,
-    );
-    let block = block([-2.0; 3], [2.0; 3]);
-    for (what, x, y, less) in [
-        ("two balls", ball(0.0, 0.0), ball(0.8, 0.0), 2.0 * of_a_ball),
-        (
-            "a ball and a rod",
-            ball(0.8 * 0.6_f64.cos(), 0.8 * 0.6_f64.sin()),
-            rod.clone(),
-            of_a_ball + of_a_rod,
-        ),
-        ("two rods across", rod, across, 2.0 * of_a_rod),
-    ] {
-        for pieces in [[&x, &y], [&y, &x]] {
-            let (shells, volume) = built(what, BooleanOp::Subtract, &block, &assembled(&pieces));
-            assert_eq!(shells, [3], "{what}: two cavities");
-            assert!((volume - (64.0 - less)).abs() < 1e-5, "{what}: {volume}");
+    let across = |d: f64| {
+        let lying = spin(&cyl(0.4, 0.9), Vec3::unit_x(), FRAC_PI_2);
+        let by = Affine3::translation(Vec3::new(d, 0.0, 0.0));
+        let by = geom_core::test_support::rigid(&by, tol);
+        let beside = topo::transform_rigid(&lying, &by).unwrap();
+        finished("a rod across", spin(&beside, Vec3::unit_z(), 0.6), tol)
+    };
+    for (gap, open) in [(0.0, true), (12.0, true), (20.0, false)] {
+        let gap = gap * tol.eps();
+        let d = 0.8 + gap;
+        for (what, x, y, less) in [
+            ("two balls", ball(0.0), ball(d), 2.0 * of_a_ball),
+            (
+                "a ball and a rod",
+                ball(d),
+                rod.clone(),
+                of_a_ball + of_a_rod,
+            ),
+            ("two rods across", rod.clone(), across(d), 2.0 * of_a_rod),
+        ] {
+            for pieces in [[&x, &y], [&y, &x]] {
+                let what = format!("{what}, {gap:e} apart");
+                let tool = censused(&pieces);
+                if open {
+                    assert!(!tool.findings.is_empty(), "{what}: the census decides it");
+                }
+                let tool = tool.body;
+                if gap > 0.0 {
+                    let (shells, volume) = built(&what, BooleanOp::Subtract, &block, &tool);
+                    assert_eq!(shells, [3], "{what}: two cavities");
+                    assert!((volume - (64.0 - less)).abs() < 1e-5, "{what}: {volume}");
+                    continue;
+                }
+                let sweep = SweepStrategy::Realized;
+                let cut = topo::boolean_op_with(BooleanOp::Subtract, &block, &tool, sweep, tol);
+                let Err(BooleanError::JoinedTouchUnsettled {
+                    operand: Operand::B,
+                    solids,
+                    ..
+                }) = cut
+                else {
+                    panic!("{what}: {cut:?}")
+                };
+                let both: Vec<_> = tool.solids().map(|(solid, _)| solid).collect();
+                assert!(
+                    both.iter().all(|s| solids.contains(s)),
+                    "{what}: {solids:?}"
+                );
+            }
         }
     }
 }

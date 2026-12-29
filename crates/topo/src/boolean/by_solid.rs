@@ -23,7 +23,7 @@
 //! rows and its holdings are about the operands as the caller holds them.
 //!
 //! **A record between solids of two runs** is in neither run. It is carried
-//! here, by the one carry of records ([`super::records::landings`]), through
+//! here, by the one carry of records ([`crate::contact_records::landings`]), through
 //! what each run made of the record's two cells, and cites the operand's
 //! record: the operand decided that touch, and it is not decided again. A cut's
 //! tool has none such, since every run reads it whole and as one material: a
@@ -44,14 +44,14 @@ use geom_core::{Band, Bounds, Decide, Tol};
 use super::material::Own;
 use super::solid_pairs::{Links, PairStands, SolidPairs};
 use super::{
-    BooleanBody, BooleanError, BooleanInputs, BooleanOp, BooleanResult, CarryRefusal, Cell, Cited,
-    Cites, Contact, ContactRecords, Held, Operand, OperandRecords, SweepStrategy,
+    BooleanBody, BooleanError, BooleanInputs, BooleanOp, BooleanResult, Cell, Cited, Cites,
+    Contact, ContactRecords, Held, Operand, OperandRecords, SweepStrategy,
 };
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::lineage::{Division, Fate, Holders};
 use crate::made::MadeCells;
 use crate::props::AtRestPolicy;
-use crate::{Backing, SolidKey};
+use crate::{Backing, CarryRefusal, SolidKey};
 
 /// **What a Boolean made of each piece, and their `⊔`**
 /// ([`boolean_by_solid`]).
@@ -298,7 +298,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
                 let cites = cites.unwrap_or_else(|never| match never {});
                 all.push(Cited::new(contact, cites.ok_or_else(unheld)?));
             }
-            before += super::reduce::index(run.rows().len());
+            before += crate::coincidence::index(run.rows().len());
         }
         Ok(all)
     }
@@ -325,7 +325,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
         records: &mut ContactRecords,
     ) -> Result<(), BooleanError> {
         let band = Band::linear(self.tol)?;
-        let mut confirms = super::records::Confirms::new(1);
+        let mut confirms = crate::contact_records::Confirms::new(1);
         for (s, side) in self.pieces(op).map(|s| (s, &self.sides[s])) {
             for row in side.pairs.records.rows() {
                 let cells = row.contact.cells();
@@ -349,7 +349,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
                         .with(cells[0], fate(0))
                         .and_then(|lineage| lineage.with(cells[1], fate(1)))
                         .unwrap_or_else(|e| unreachable!("two cells, each stated once: {e:?}"));
-                    let landed = super::records::landings(
+                    let landed = crate::contact_records::landings(
                         &[cells],
                         &lineage,
                         (&[&self.body], None),
@@ -429,7 +429,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
         let solids = self.runs.iter().map(|run| run.keys.solids().to_vec());
         let made = crate::Made {
             cells: several.then(|| MadeCells::of_runs(carried, solids)),
-            rows_before: super::reduce::index(rows_before),
+            rows_before: crate::coincidence::index(rows_before),
             added: match op {
                 BooleanOp::Subtract | BooleanOp::Intersect => crate::AddedMaterial::Nothing,
                 // A solid that the other operand's overlaps is one with it, so

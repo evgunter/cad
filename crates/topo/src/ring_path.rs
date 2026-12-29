@@ -158,6 +158,8 @@ geom_core::decisions! {
         SameCircle,
         /// An edge in the path's plane stands off it.
         CoplanarApart,
+        /// Which way a ring's run and its chord wind about the face.
+        Winds,
         /// Two edges of a loop run along one curve.
         OneCurve,
         /// A loop runs back along itself, within the band.
@@ -212,9 +214,9 @@ impl<T: Decide> Quadric<T> {
                     arm: geom_brep::uniform_curvature_arm(surface),
                 })
             }
-            geom::Surface::Cone { slope, .. } => Some(Self::Cone {
-                axis: surface.axis_line()?,
-                slope,
+            geom::Surface::Cone(cone) => Some(Self::Cone {
+                axis: cone.apex_frame().axis_line(),
+                slope: cone.slope(),
             }),
             geom::Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();
@@ -471,8 +473,12 @@ impl<T: Decide> Quadric<T> {
     ///   cone).
     ///
     /// A path is asked only where the piece it arrives along has a length,
-    /// so its arrival is a direction it travels; its first piece may have
-    /// none, and is kept so the pieces meet exactly. Each turn is placed on the parallel the next
+    /// so its arrival is a direction it travels. On a cylinder a turn read as
+    /// none is no piece of the path that ends along `to`'s ruling, which then runs
+    /// from `from` itself: an arc of no length goes no way round, so over a box
+    /// that holds both ways its plane's normal is no direction, and every reading
+    /// against it is open. Any other first piece may have no length, and is kept so
+    /// the pieces meet exactly. Each turn is placed on the parallel the next
     /// piece runs round, at that parallel's own radius, so the pieces meet
     /// exactly: the ends lie on the carrier only up to the band, and a
     /// turn at the carrier's ratio would leave a gap of that offset at
@@ -499,7 +505,7 @@ impl<T: Decide> Quadric<T> {
         let (rise, ruling_at_to) = match *self {
             Self::Cone { .. } => {
                 let e = to - base;
-                (e.norm() - (below - base).norm(), UnitVec3::squared(e))
+                (e.norm() - (below - base).norm(), UnitVec3::along(e))
             }
             _ => (ht - hf, axis),
         };
@@ -536,14 +542,21 @@ impl<T: Decide> Quadric<T> {
             });
         }
         if rise != Sign::Zero {
-            let round = parallel(
-                (base + axis.get() * hf, axis.get()),
-                rf,
-                (from, below),
-                band,
-            )?;
+            // On a cone the turn is read at `to`'s radius, which says nothing of
+            // the arc's length at `from`'s.
+            let pieces = if turn == Sign::Zero && matches!(self, Self::Cylinder { .. }) {
+                vec![piece(from, to, to)]
+            } else {
+                let round = parallel(
+                    (base + axis.get() * hf, axis.get()),
+                    rf,
+                    (from, below),
+                    band,
+                )?;
+                vec![Piece::Arc(round), piece(below, to, to)]
+            };
             paths.push(Path {
-                pieces: vec![Piece::Arc(round), piece(below, to, to)],
+                pieces,
                 arrival: if rise == Sign::Positive {
                     ruling_at_to.get()
                 } else {
@@ -617,15 +630,14 @@ impl<T: Real> Path<T> {
 /// **A great circle's frame** on the axis `axis`, the direction of
 /// `a × b`, whose sine the path decided positive, levered over the arc
 /// (`RingPathRead::Span`), and `a`, one end's direction from the
-/// centre: the frame they state about the axis held as the unit it was
-/// squared to ([`geom_core::UnitVec3::held`],
-/// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
+/// centre: the frame they state about the axis
+/// ([`geom_core::RigidMotion::squared_about_stated`]), its stated-point
 /// read at an enclosure scalar kept. The decision is the path's own, so
 /// nothing is decided again here.
 fn great_circle<T: Real>(centre: Point3<T>, axis: Vec3<T>, a: Vec3<T>) -> geom::Frame<T> {
     geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
         centre,
-        geom_core::UnitVec3::held(axis),
+        geom_core::UnitVec3::along(axis),
         a,
     ))
 }
@@ -672,10 +684,10 @@ fn parallel<T: Decide>(
     let normal = axis * phi.select_le_zero(-T::one(), T::one());
     Ok(CircleArc {
         circle: geom::Circle::new(
-            // The caller's unit axis, turned by an exact sign, held.
+            // The caller's unit axis, turned by an exact sign.
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 centre,
-                geom_core::UnitVec3::held(normal),
+                geom_core::UnitVec3::along(normal),
                 u,
             )),
             radius,
@@ -1175,8 +1187,8 @@ impl<T: Decide> SplineArc<T> {
     }
 
     /// The arc of `curve`, a certified spline edge described as the
-    /// intersection of `surface` (the face's) and another; `None` for
-    /// any other edge.
+    /// intersection of `surface` (the face's) and another, or as an image
+    /// in its chart; `None` for any other edge.
     pub(crate) fn of_edge(
         curve: &geom_brep::EdgeCurve<T>,
         surface: crate::geometry::SurfaceKey,
@@ -1185,20 +1197,65 @@ impl<T: Decide> SplineArc<T> {
             geom_brep::EdgeDescription::Intersection { pair, .. } if pair.contains(surface) => {
                 Self::spline(curve.carrier(), curve.params())
             }
+            geom_brep::EdgeDescription::Chart(row) if row.surface == surface => {
+                Self::spline(curve.carrier(), curve.params())
+            }
             _ => None,
         }
     }
 
-    /// The arc of `component`, a fitted component of a section of the
-    /// face's surface, over `params`: a piece of its own carrier that its
-    /// certificate covers ([`geom_brep::CarriedComponent::certified_piece`]);
-    /// `None` for a component with no certificate, or a span it does not
-    /// cover.
+    /// The arc of `curve`, a certified edge stated as a column of `wall`'s
+    /// chart, a screw's, where that column lies on `surface`, the face's
+    /// ([`geom_brep::screw_stand::column_on`]); `None` for any other.
+    pub(crate) fn of_column(
+        curve: &geom_brep::EdgeCurve<T>,
+        wall: &geom::Surface<T>,
+        surface: &geom::Surface<T>,
+        band: Band,
+    ) -> Option<Self> {
+        let geom_brep::EdgeDescription::Chart(row) = curve.description() else {
+            return None;
+        };
+        let geom_brep::Pcurve::IsoLine { line, .. } = &*row.pcurve else {
+            return None;
+        };
+        (line.axis == geom_brep::ssi::ChartAxis::U
+            && geom_brep::screw_stand::column_on(wall, line.value, surface, band) == Some(true))
+        .then(|| Self::spline(curve.carrier(), curve.params()))?
+    }
+
+    /// The arc of `component`, a component of a section of the face's
+    /// surface, over `params`, on its own carrier: a fitted one's, where
+    /// its certificate covers the piece
+    /// ([`geom_brep::CarriedComponent::certified_piece`]), and an exact
+    /// one's whose carrier is a spline (a plane × cone parabola's or
+    /// hyperbola's arc, [`geom_brep::ConicBranch::arc`]), on its closed
+    /// form ([`geom_brep::CarriedComponent::is_exact`]). `None` for a
+    /// carrier with no spline arc ([`Self::spline`]), for a component that
+    /// is neither exact nor certified, and for a span its certificate does
+    /// not cover.
     pub(crate) fn of_section(
         component: &geom_brep::CarriedComponent<T>,
         params: (T, T),
     ) -> Option<Self> {
-        Self::spline(component.certified_piece(params).ok()?, params)
+        let carrier = if component.is_exact() {
+            component.carrier()
+        } else {
+            component.certified_piece(params).ok()?
+        };
+        Self::spline(carrier, params)
+    }
+
+    /// **The arc on the round wall that an elliptic one shrinks to**
+    /// ([`geom_brep::RoundWall::shrunk`]), the arc one of the elliptic wall.
+    /// The map lengthens no distance, so an arc within the band of the wall
+    /// has its image within the band of the image, and its evidence is the
+    /// image's.
+    pub(crate) fn shrunk(&self, wall: &geom_brep::RoundWall<T>, band: Band) -> Option<Self> {
+        Some(Self {
+            carrier: wall.curve(&self.carrier, band)?,
+            span: self.span,
+        })
     }
 
     /// A fixture's arc, whose spline lies on the surface by construction.
@@ -1235,7 +1292,7 @@ impl<T: Real> LoopArc<T> {
         Self::Line {
             line: geom::Line {
                 origin: from,
-                dir: UnitVec3::squared(d),
+                dir: UnitVec3::along(d),
             },
             span: (T::zero(), length),
         }
@@ -1401,7 +1458,7 @@ impl<T: Real> LoopSplit<T> {
             geom_brep::PlaneTorusSection::ConcentricCircles { .. } => Some(Self::Radius {
                 axis: geom::Line {
                     origin: centre,
-                    dir: UnitVec3::squared(axis),
+                    dir: UnitVec3::along(axis),
                 },
                 radius: major,
             }),
@@ -2895,6 +2952,86 @@ mod tests {
         }
     }
 
+    /// **Two points a hair apart round a cylinder are joined straight up the
+    /// ruling**, and each edge of the square is read: up through its foot, or
+    /// through both its foot and its top, `turn` round by a drawn part of the
+    /// band's zero either way. Every parity is decided, and is the oracle's.
+    #[test]
+    fn a_path_up_a_ruling_a_hair_round_reads_the_square_it_crosses() {
+        let cylinder = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let quadric = Quadric::of(&cylinder).unwrap();
+        let (arcs, _, inside) = cylinder_square(false);
+        let at = |u: f64, z: f64| Point3::new(u.cos(), u.sin(), z);
+        let mut rng = test_utils::fuzz::start("ring_path::a_hair_round");
+        for _ in 0..test_utils::fuzz::scaled(200) {
+            let (u, by) = (rng.range(0.0, 1.5), rng.range(-0.9, 0.9) * band().zero());
+            if [0.5, 1.0].iter().any(|edge: &f64| (u - edge).abs() < 0.01) {
+                continue;
+            }
+            for (low, high) in [(0.0, 0.5), (0.0, 1.0), (0.4, 0.6), (0.5, 1.0)] {
+                for (from, to) in [(low, high), (high, low)] {
+                    let (from, to) = (at(u, from), at(u + by, to));
+                    let paths = quadric.paths((from, to), band()).unwrap();
+                    assert_eq!(paths.len(), 1, "the turn is none");
+                    let got = path_parity(&paths[0], &arcs, None, band()).unwrap();
+                    let want = Some(inside(from) != inside(to));
+                    assert_eq!(
+                        got,
+                        want,
+                        "{from:?} to {to:?}; {}",
+                        test_utils::fuzz::replay()
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A path up a ruling is read over a box that turns it either way**: its two
+    /// ends on one ruling to a part of the band's zero, past a straight edge a
+    /// radian round. Red where the turn of no length is kept as an arc: whether it
+    /// runs across the edge is left open.
+    #[test]
+    fn a_path_up_a_ruling_is_read_over_a_box_that_turns_it_either_way() {
+        use geom_core::{Interval, ParamSymbol, Real, Sym, SymBudget};
+        type Boxed = Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        geom_core::sym::with_session(budget, || {
+            let k = Boxed::from_f64;
+            let half = 0.1 * band().zero();
+            let by = Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("a_hair_round")),
+                Interval::from_bounds(-half, half),
+                -half,
+                half,
+            );
+            let quadric = Quadric::of(&geom::Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(k(1.0), geom_core::Tol::witness()),
+            })
+            .unwrap();
+            let at = |u: f64, by: Boxed, z: f64| {
+                let (cos, sin) = (k(u.cos()), k(u.sin()));
+                Point3::new(cos - sin * by, sin + cos * by, k(z))
+            };
+            let none = k(0.0);
+            let edge = [LoopArc::segment(at(1.0, none, -1.0), at(1.0, none, 1.0))];
+            for z in [0.2, -0.2] {
+                let paths = quadric
+                    .paths((at(2.0, none, 0.0), at(2.0, by, z)), band())
+                    .unwrap();
+                assert_eq!(paths.len(), 1, "the turn is none");
+                let got = path_parity(&paths[0], &edge, None, band());
+                assert_eq!(got.unwrap(), Some(false), "up to {z}");
+            }
+        });
+    }
+
     /// **A segment from a point on an arc's plane, off the arc, meets
     /// the arc nowhere.** The unit cylinder about `z` cut by a plane
     /// tilted `atan 2.5` about `y`, in an ellipse, its arc between
@@ -4164,11 +4301,11 @@ mod tests {
         let diag = || Indeterminate {
             margin: geom_core::MarginDiag::value(0.5 * band().escalate()),
             band: band(),
-            predicate: Some(RingPathRead::SplinePiece.erased()),
+            predicate: RingPathRead::SplinePiece.erased(),
             terminal_sliver: false,
         };
         assert!(
-            matches!(meet_refused(MeetFault::Escalated(diag())), Err(d) if d.predicate == Some(RingPathRead::SplinePiece.erased())),
+            matches!(meet_refused(MeetFault::Escalated(diag())), Err(d) if d.predicate == RingPathRead::SplinePiece.erased()),
             "an escalation of the reader escalates"
         );
         for (fault, what) in [

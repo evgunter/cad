@@ -1754,6 +1754,110 @@ fn a_pair_that_no_reading_decides_is_cut_each_by_itself() {
     assert!(left.iter().all(|v| (v - 0.875).abs() < 1e-4), "{left:?}");
 }
 
+/// What a Boolean says that it lost, in no key: each discard's operand, whether
+/// it is a face, and which ends each stretch that it borders reaches; and the
+/// same of each step of each fold that fused a cut's tool.
+fn says_it_lost(out: &topo::BooleanBody<f64>) -> Vec<Vec<String>> {
+    let of = |naming: &topo::BooleanNaming| {
+        let mut rows: Vec<String> = (naming.discards.iter())
+            .map(|d| {
+                let reaches = |of: &[topo::LostStretch]| {
+                    let mut ends: Vec<_> = of
+                        .iter()
+                        .map(|s| [s.reaches.0, s.reaches.1])
+                        .map(|[x, y]| (x & y, x | y))
+                        .collect();
+                    ends.sort_unstable();
+                    ends
+                };
+                let face = matches!(d.region, topo::RegionCell::Face(_));
+                let (bordered, through) = (reaches(&d.bordered), reaches(&d.bordered_through));
+                format!("{:?} {face} {bordered:?} {through:?}", d.operand)
+            })
+            .collect();
+        rows.sort_unstable();
+        rows
+    };
+    let folds = out.lost.fused().iter().flat_map(|fold| &fold.steps);
+    core::iter::once(of(&out.naming))
+        .chain(folds.map(|step| of(&step.naming)))
+        .collect()
+}
+
+/// **What a run by solid lost, it says as the Boolean of its solid alone does**:
+/// a region that borders a part of a seam alone, in a meet of two wedges that
+/// end on a line of a block's top, read in one run beside two bricks that
+/// overlap; and each fold of a cut's tool that is fused in two places.
+#[test]
+fn a_run_by_solid_says_what_it_lost_as_its_solid_alone_does() {
+    let tol = Tol::witness();
+    let wedge = |profile: &[(f64, f64)], (from, to)| {
+        let body = common::prism_z::<f64>(profile, from, to, tol).body;
+        topo::finish(Built::of(body), tol).expect("a wedge finishes")
+    };
+    let through = wedge(&[(2.0, 1.0), (1.5, 1.5), (1.5, 0.5)], (0.0, 1.0));
+    let under = wedge(&[(2.0, 1.0), (2.5, 0.5), (2.5, 1.0)], (0.25, 0.75));
+    let BooleanResult::Body(lump) = op(BooleanOp::Union, &through, &under).unwrap() else {
+        panic!("a lump");
+    };
+    let feet = |z: f64| -> [Brick; 3] {
+        [
+            [(-1.5, -1.0), (-1.0, 1.0), (z - 0.1, z + 0.1)],
+            [(1.0, 1.5), (-1.0, 1.0), (z - 0.1, z + 0.1)],
+            [(-2.0, 2.0), (-0.2, 0.2), (z + 0.1, z + 0.3)],
+        ]
+    };
+    let block = brick(&[(1.0, 2.5), (0.0, 1.0), (0.0, 1.0)]);
+    let beside = [
+        brick(&[(1.1, 1.3), (0.2, 0.5), (0.2, 0.5)]),
+        brick(&[(1.2, 1.4), (0.3, 0.6), (0.3, 0.6)]),
+    ];
+    let blocks = [
+        brick(&[(-3.0, 3.0), (-0.5, 0.5), (0.05, 1.4)]),
+        brick(&[(-3.0, 0.5), (-0.4, 4.0), (0.05, 1.35)]),
+    ];
+    let tool = bricks(&[feet(0.0), feet(1.0)].concat());
+    for (what, verb, of, other, folds, in_part) in [
+        (
+            "two wedges and two bricks",
+            BooleanOp::Intersect,
+            core::iter::once(lump.body)
+                .chain(beside)
+                .collect::<Vec<_>>(),
+            block,
+            0,
+            true,
+        ),
+        (
+            "a tool in two places",
+            BooleanOp::Subtract,
+            blocks.to_vec(),
+            tool,
+            2,
+            false,
+        ),
+    ] {
+        let runs = by_solid(verb, &assembled(&of), &other)
+            .unwrap_or_else(|e| panic!("{what}: {e:?}"))
+            .runs;
+        assert_eq!(runs.len(), of.len(), "{what}");
+        let mut parts = 0;
+        for (run, alone) in runs.iter().zip(&of) {
+            let (topo::RunLeft::Made(run), Ok(BooleanResult::Body(alone))) =
+                (&run.left, op(verb, alone, &other))
+            else {
+                panic!("{what}: a body each");
+            };
+            assert_eq!(run.lost.fused().len(), folds, "{what}");
+            assert_eq!(says_it_lost(run), says_it_lost(&alone), "{what}");
+            let stretches = (run.naming.discards.iter())
+                .flat_map(|d| d.bordered.iter().chain(&d.bordered_through));
+            parts += stretches.filter(|s| !s.whole()).count();
+        }
+        assert_eq!(parts > 0, in_part, "{what}: a part of a seam");
+    }
+}
+
 /// **An edge of one piece in a face of another that it overlaps stays one
 /// edge**, where a third piece's records tie the two at a point: a wedge `p`,
 /// a prism `q` across its nose, and a prism `s` that rests on `p` at a corner
@@ -2013,22 +2117,24 @@ fn overlap(pieces: &[Brick]) -> bool {
 
 /// The refusals that bricks with flush faces and shared corners meet, one
 /// solid a side as well as several: a vertex on two faces or beside a partner,
-/// edges and faces met along each other, a solid whose whole boundary lies on
-/// the other's, a section whose side no point off a boundary reads, a tool
-/// whose record or whose own union says less than the cut needs.
-///
-/// A solid whose whole boundary lies on the other's (`CoincidentShell`) is
-/// [2, 4] × [1, 2] × [3, 4] cut by itself with [3, 4] × [1, 3] × [2, 3] below
-/// it. A section whose side no such point reads (`Join`) is
+/// edges and faces met along each other, a section whose side no point off a
+/// boundary reads, a tool whose record or whose own union says less than the
+/// cut needs. A section whose side no such point reads (`Join`) is
 /// [1, 2] × [3, 4] × [0, 4] met with [1, 2] × [3, 4] × [0, 2] and
 /// [0, 4] × [3, 4] × [2, 3]. A cut that refuses so is
 /// [2, 4] × [0, 3] × [2, 3] cut by [3, 4] × [3, 4] × [0, 4],
 /// [2, 3] × [1, 3] × [1, 4] and [0, 4] × [2, 3] × [3, 4], alike when the
 /// three are united first
 /// (`work/bypiece/a-cut-by-three-flush-pieces-refuses-in-the-join.md`).
+///
+/// Two bricks of one operand that share a face hold one point of an edge
+/// twice, where each pierces a face of the other operand that the two are flush
+/// with (`HeldPierceUnbuilt`): [1, 4] × [1, 3] × [0, 4] and
+/// [1, 4] × [3, 4] × [0, 4] met with [3, 4] × [2, 4] × [1, 2] and
+/// [2, 4] × [2, 4] × [2, 4].
 const FLUSH_REFUSALS: [BooleanErrorKind; 13] = [
     BooleanErrorKind::Join,
-    BooleanErrorKind::CoincidentShell,
+    BooleanErrorKind::HeldPierceUnbuilt,
     BooleanErrorKind::VertexReadTwice,
     BooleanErrorKind::PartnerAlongFace,
     BooleanErrorKind::LineWedges,
@@ -2055,12 +2161,28 @@ const FLUSH_REFUSALS: [BooleanErrorKind; 13] = [
 /// one that would fuse two bricks of one operand that overlap.
 #[test]
 fn a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one() {
-    let mut rng = fuzz::start("a_boolean_of_overlapping_solids");
+    drawn_bricks(&mut fuzz::start(DRAWN_BRICKS));
+}
+
+/// The label of [`a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one`]'s
+/// stream.
+const DRAWN_BRICKS: &str = "a_boolean_of_overlapping_solids";
+
+/// **The same on a found seed**, whose meet of lattice bricks refuses
+/// `HeldPierceUnbuilt`, which the random row meets on few others.
+#[test]
+fn a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one_on_a_found_seed() {
+    drawn_bricks(&mut fuzz::pinned_sweep(DRAWN_BRICKS, 0x5181_d277_3b79_6b45));
+}
+
+/// The draws [`a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one`]
+/// reads.
+fn drawn_bricks(rng: &mut Rng) {
     for _ in 0..fuzz::scaled(1) {
         for draw in [Draw::Loose, Draw::Deep, Draw::Lattice, Draw::Sized] {
             for (m, n) in [(1, 2), (2, 1), (2, 2), (1, 3)] {
-                let a: Vec<Brick> = (0..m).map(|_| draw.brick(&mut rng)).collect();
-                let b: Vec<Brick> = (0..n).map(|_| draw.brick(&mut rng)).collect();
+                let a: Vec<Brick> = (0..m).map(|_| draw.brick(rng)).collect();
+                let b: Vec<Brick> = (0..n).map(|_| draw.brick(rng)).collect();
                 let (body_a, body_b) = (bricks(&a), bricks(&b));
                 let general = general(a.iter().chain(&b));
                 // Flush bricks reach a panic of the union's own:

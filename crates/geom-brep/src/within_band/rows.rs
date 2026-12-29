@@ -83,7 +83,10 @@ fn what_within_bounds_is_a_distance() {
         );
     }
     let slope = geom::ConeSlope::fixture_half_angle(0.7);
-    for surface in [Surface::Plane { frame }, Surface::Cone { frame, slope }] {
+    for surface in [
+        Surface::Plane { frame },
+        Surface::Cone(geom::Cone::at_apex(frame, slope)),
+    ] {
         assert_eq!(super::distance_within(&lift(&surface), eps), Some(eps));
     }
 }
@@ -400,12 +403,18 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
             [&[], &[]],
         ),
         // Three kilometres out, the ring's meridian is under the
-        // carrier's own width there and above the band, and neither
-        // stage reads it; at `Interval` neither reads its outer equator.
+        // carrier's own width there and above the band, so its enclosure
+        // alone refuses (below). The closed form keeps it, at `f64` and at
+        // `Interval`, since ONEROUND PR 11570 took the meridian deviation's
+        // hand rounding charge off (it holds the admission floor, at 2.3 of
+        // its 32·u·D); at `Interval` neither stage reads the outer equator.
         (
             (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3),
-            [&[OUT, IN, SMALL, SPHERE], &[IN, SMALL, SPHERE]],
-            [&[MERIDIAN], &[OUT, MERIDIAN]],
+            [
+                &[OUT, IN, MERIDIAN, SMALL, SPHERE],
+                &[IN, MERIDIAN, SMALL, SPHERE],
+            ],
+            [&[], &[OUT]],
         ),
         (
             (Vec3::new(700.0, 700.0, -700.0), 200.0, 0.005),
@@ -488,8 +497,9 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
             assert_eq!(found[1][at], neither[at], "{tag}: read by neither");
         }
     }
-    // The 450 m ring's meridian three kilometres out, read by neither:
-    // limb 2's bound there is under the carrier's own width.
+    // The 450 m ring's meridian three kilometres out, which the enclosure
+    // alone does not read: limb 2's bound there is under the carrier's own
+    // width.
     let far = needed(Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3);
     let (_, c, s, p) = far.iter().find(|row| row.0 == "torus × meridian").unwrap();
     let alone = enclosure(c, *p, s, band);
@@ -516,6 +526,140 @@ fn enclosure<T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEncl
         crate::pcurve_cache::limb2_offset_sup(c, p, s, Limb2Locus::Carrier, band),
         band,
     )
+}
+
+/// **A measured miss is asked one question at a point scalar and at an
+/// enclosure**: whether the distance measured at a break shows a miss
+/// (`SectionLimbRead::HullValue`), and nothing of the bound over the
+/// span. Where the miss is shown the two records are one, so an `f64` witness
+/// and its replay on the zero-width box at its point do not part here. In the
+/// gap neither is a witness: both escalate on the value, and the point scalar's
+/// record holds beside it that the floor showed no miss.
+///
+/// A polyline zigzags off the plane `z = 0`, on it at every eighth and
+/// `h` off it halfway between, so that no fixed point of the reader's
+/// second stage sees `h` and the reader reaches the enclosure too. `h`
+/// lies past the band or in its gap. Red where either scalar states the
+/// bound beside the value, or in its place.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, assertion: the row reads the log a reading leaves, held as a value"
+)]
+fn a_measured_miss_states_one_decision_at_both_scalars() {
+    use crate::pcurve_cache::projected::Offset;
+    use crate::ssi::certify::SectionLimbRead;
+
+    /// Whether the rounds stopped on a break with the bound read, limb 2's
+    /// ending there, what it logged, and the reader's own ending.
+    // bounds: within-band — PR 7898 (2026-11-30), the within-band reader: the rows reading limb 2
+    // alone at the reader's bound
+    fn told<T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
+        c: &Curve3<T>,
+        p: (T, T),
+        s: &Surface<T>,
+        band: Band,
+    ) -> (bool, &'static str, geom_core::k_stats::Recorded, bool) {
+        let offset = crate::pcurve_cache::limb2_offset_sup(c, p, s, Limb2Locus::Carrier, band);
+        let on_a_break = matches!(
+            offset.as_ref().unwrap().offset,
+            Offset::Miss { bound: Ok(_), .. }
+        );
+        let (ending, log) =
+            geom_core::k_stats::detached(|| crate::edge_nurbs::limb2(c, p, s, offset, band));
+        let ending = match ending {
+            Err(AnalyticRung3Refusal::Limb { .. }) => "off",
+            Err(AnalyticRung3Refusal::Escalated {
+                limb: crate::Rung3Limb::HullValue,
+                ..
+            }) => "gap",
+            _ => "other",
+        };
+        let reader = match read(c, p, s, Limb2Locus::Carrier, band) {
+            Ok(BandReading::Off { .. }) => ending == "off",
+            Err(BandRefusal::Gap(_)) => ending == "gap",
+            _ => false,
+        };
+        (on_a_break, ending, log.recorded().clone(), reader)
+    }
+
+    let band = Band::linear(Tol::witness()).unwrap();
+    let plane = Surface::Plane {
+        frame: fr(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let iv = <Interval as Real>::from_f64;
+    for (h, ending) in [
+        (4.0 * band.escalate(), "off"),
+        (0.5 * (band.zero() + band.escalate()), "gap"),
+    ] {
+        let at = |i: u32| f64::from(i) / 16.0;
+        let mut knots = vec![0.0];
+        knots.extend((0..=16).map(at));
+        knots.push(1.0);
+        let control = (0..=16)
+            .map(|i| Point3::new(at(i), 0.0, if i % 2 == 1 { h } else { 0.0 }))
+            .collect();
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, 1).unwrap(),
+            control,
+            vec![1.0; 17],
+        )
+        .unwrap();
+        let c = Curve3::Nurbs(std::sync::Arc::new(net));
+        let point = told(&c, (0.0, 1.0), &plane, band);
+        let enclosure = told(
+            &c.fixture_at(geom_core::lift::Embed),
+            (iv(0.0), iv(1.0)),
+            &plane.fixture_at(geom_core::lift::Embed),
+            band,
+        );
+        let value = SectionLimbRead::HullValue.erased();
+        for (scalar, (on_a_break, told, log, reader)) in [("f64", &point), ("Interval", &enclosure)]
+        {
+            let tag = format!("{h:e} off at {scalar}: {log:?}");
+            assert!(on_a_break, "{tag}: the rounds stop on a break");
+            assert_eq!(*told, ending, "{tag}");
+            assert!(
+                reader,
+                "{tag}: the reader reaches the limb and ends as it does"
+            );
+            let asked: Vec<_> = (log.verdicts.iter().map(|v| v.predicate))
+                .chain(log.escalations.iter().map(|e| e.predicate()))
+                .collect();
+            // At a point the floor is asked whether it shows a miss, and one in
+            // the gap that shows none escalates on itself: its answer and its
+            // escalation. An enclosure is asked for one sign.
+            let short = scalar == "f64" && ending == "gap";
+            let want: &[_] = if short { &[value, value] } else { &[value] };
+            assert_eq!(asked, want, "{tag}");
+            if ending == "gap" {
+                assert_eq!(log.escalations.len(), 1, "{tag}");
+            }
+        }
+        if ending == "gap" {
+            let read = crate::pcurve_cache::limb2_offset_sup(
+                &c,
+                (0.0, 1.0),
+                &plane,
+                Limb2Locus::Carrier,
+                band,
+            );
+            let got = crate::edge_nurbs::limb2(&c, (0.0, 1.0), &plane, read, band);
+            let Err(AnalyticRung3Refusal::Escalated { cause, .. }) = got else {
+                unreachable!("told as the gap above: {got:?}");
+            };
+            assert!(cause.in_band() && !cause.may_be_zero(), "{cause:?}");
+            assert!(
+                matches!(
+                    cause.margin.diagnostic_f64_for_error_text(),
+                    geom_core::ErrorTextReading::Value(at) if (at - h).abs() <= 1e-6 * h
+                ),
+                "the escalation reads {h:e}: {cause:?}"
+            );
+        } else {
+            assert_eq!(point.2.verdicts, enclosure.2.verdicts, "{h:e} off");
+        }
+    }
 }
 
 /// **A coaxial circle a gap off its torus is not read within**: its

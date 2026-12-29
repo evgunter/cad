@@ -578,7 +578,7 @@ fn lune(r: f64, turn: f64) -> Body<f64> {
 /// margin: −0.7068583470577036 } } } } }` — the span `−π·r′` of a rim
 /// whose inner-equator end `param_on` read on `atan2`'s branch cut. One
 /// door earlier it was the equator seams' re-author
-/// (`TogetherAxialEdge` on `EdgeKey(3v1)`, `topo::OffsetAxialRead::ReauthorPlane`),
+/// (on `EdgeKey(3v1)`, `topo::OffsetRestateRead::ReauthorPlane`),
 /// and before that the latitude mint's `topo::OffsetAxialRead::Centre`.
 ///
 /// **What answers now.** The moved cap stands `t` off the axis and

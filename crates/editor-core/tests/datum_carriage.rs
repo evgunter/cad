@@ -35,7 +35,8 @@ fn tilted_block(tilt: f64, height: f64) -> (ProfileDoc, RecipeNodeId, RecipeNode
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -110,7 +111,8 @@ fn boss_on(
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: Some(DrawnOn {
@@ -582,7 +584,8 @@ fn a_boss_on_a_flush_datum_agrees_with_the_same_boss_on_the_faces_chart() {
                 Node::Profile(ProfileProgram {
                     loops: vec![
                         LoopProgram::polygon([(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)])
-                            .expect("finite corners"),
+                            .expect("finite corners")
+                            .into(),
                     ],
                     ids: Vec::new(),
                     on: Some(DrawnOn {
@@ -850,7 +853,7 @@ fn cube_on_frame(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileD
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::from(source),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let (doc, placed) = fixture::insert(
@@ -1246,7 +1249,7 @@ fn a_measure_from_a_point_to_a_datums_plane_is_levered_at_its_foot() {
         let editor_core::ValuePayload::Datum(d) = &v.payload else {
             panic!("the datum's value is a frame")
         };
-        let (o, u) = (d.frame().origin(), d.frame().u().get());
+        let (o, u) = (d.frame().origin(), d.frame().linear().c0);
         let got = outcome(&ev, measure);
         if builds {
             let Ok(m) = ev.usable(measure) else {

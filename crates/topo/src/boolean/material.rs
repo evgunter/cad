@@ -21,14 +21,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::holdings::{Held, Holdings};
+use super::descent::{FaceDescent, FaceSource, PartedRegions, StatedRead, met_by};
+use super::holdings::{Held, HeldRefusal, Holdings};
 use super::nary::ToolMaterial;
 use super::ops::{BooleanBody, FusedEdge, FusedTool, KilledSplits, OperandKeys};
+use super::overlap::{CarrierRegion, RegionCell, RegionMeets};
 use super::{BooleanError, Cell, Operand, OperandRecords, ToolFold, ToolStep};
 use crate::body::Body;
 use crate::coincidence::{Backing, RowCell};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::props::AtRestPolicy;
+use geom_core::Band;
 use slotmap::Key;
 
 /// **The material of a cut's tool, as one body**: each fused group's
@@ -152,12 +155,13 @@ impl<T: AtRestPolicy> Assembled<T> {
     pub(super) fn restate(
         self,
         out: &mut BooleanBody<T>,
-        tool: &Body<T>,
+        bodies: [&Body<T>; 2],
+        band: Band,
     ) -> Result<(), BooleanError> {
         let Self {
             through, mut folds, ..
         } = self;
-        through.restate(out, tool)?;
+        through.restate(out, bodies, band)?;
         for (_, e) in folds.iter_mut().flat_map(|fold| &mut fold.edges) {
             *e = through.edge(*e);
         }
@@ -214,7 +218,7 @@ impl Images {
 /// A refusal's key read back to the tool's where the material's cell is
 /// exactly one cell of the tool ([`Through::images`]), and to the null
 /// key, which names nothing in any body, where it is several or none.
-impl super::site::ReadBack for Through {
+impl crate::keys_back::KeysBack for Through {
     fn back_face(&self, f: FaceKey) -> FaceKey {
         match self.one(Cell::Face(f)) {
             Some(Cell::Face(t)) => t,
@@ -937,7 +941,7 @@ impl Through {
                 places.push(vec![c.record]);
                 super::CarriedRecord {
                     contact: c.contact,
-                    record: super::reduce::index(places.len() - 1),
+                    record: crate::coincidence::index(places.len() - 1),
                 }
             })
             .collect();
@@ -1043,7 +1047,7 @@ impl Through {
             .extend(many_vertices.into_iter().filter_map(|v| keys.vertex(v)));
         let base = self.records.len();
         self.records.extend(tool_records);
-        let at = |r: u32| super::reduce::index(base + r as usize);
+        let at = |r: u32| crate::coincidence::index(base + r as usize);
         let face = |f| keys.face(f).ok_or_else(unread);
         let edge = |e| keys.edge(e).ok_or_else(unread);
         let vertex = |v| keys.vertex(v).ok_or_else(unread);
@@ -1055,7 +1059,7 @@ impl Through {
         for c in carried.rows() {
             let [x, y] = c.contact.cells();
             records.push(super::CarriedRecord {
-                contact: super::Contact::of(cell(x)?, cell(y)?).map_err(|_| unread())?,
+                contact: crate::Contact::of(cell(x)?, cell(y)?).map_err(|_| unread())?,
                 record: at(c.record),
             });
         }
@@ -1098,7 +1102,7 @@ impl Through {
                 let image = cell(c)?;
                 self.whole((tool, c), (fused, image)).then_some(image)
             });
-            match x.zip(y).and_then(|(a, b)| super::Contact::of(a, b).ok()) {
+            match x.zip(y).and_then(|(a, b)| crate::Contact::of(a, b).ok()) {
                 Some(contact) => out.push(self.cited(contact, vec![row.record])),
                 None => moved.push(row),
             }
@@ -1140,11 +1144,11 @@ impl Through {
     }
 
     /// A record of the material that carries the tool's records `tool`.
-    fn cited(&mut self, contact: super::Contact, tool: Vec<u32>) -> super::CarriedRecord {
+    fn cited(&mut self, contact: crate::Contact, tool: Vec<u32>) -> super::CarriedRecord {
         self.records.push(tool);
         super::CarriedRecord {
             contact,
-            record: super::reduce::index(self.records.len() - 1),
+            record: crate::coincidence::index(self.records.len() - 1),
         }
     }
 
@@ -1177,7 +1181,7 @@ impl Through {
             crate::FinishedBody::records(&body),
             |records| P::census_at_rest(&body, records, tol),
             &|solid| solids.get(&solid).copied(),
-            geom_core::Band::linear(tol)?,
+            Band::linear(tol)?,
         );
         for row in read.records.rows() {
             let [x, y] = row
@@ -1350,10 +1354,13 @@ impl Through {
     fn restate<T: AtRestPolicy>(
         &self,
         out: &mut BooleanBody<T>,
-        tool: &Body<T>,
+        [kept, tool]: [&Body<T>; 2],
+        band: Band,
     ) -> Result<(), BooleanError> {
         let unread = || BooleanError::JoinDesync { what: UNREAD };
         let b = Operand::B;
+        // Read while the naming is still the material's.
+        let (parted, held) = self.read_regions(out, tool, band);
         // Every field of the naming, by the key space it is in: a field in
         // result keys, or in A's clone keys, reads nothing of the tool and
         // is left as it is; every field in B's clone keys is read back
@@ -1368,6 +1375,7 @@ impl Through {
             seam_edges: _,
             vertex_merges: _,
             merge_groups: _,
+            parted: _,
             substitutions: _,
             merge_skipped: _,
             face_fragments_a: _,
@@ -1407,6 +1415,7 @@ impl Through {
                     .map(|&(new, from)| (new, self.face(from))),
             ),
         )?;
+        n.parted = parted;
         for row in &mut n.discards {
             if row.operand == b {
                 // The row's region, and its stretches' own edges, are cells
@@ -1497,7 +1506,16 @@ impl Through {
         for row in &mut out.coincidences {
             self.respell(row, tool)?;
         }
-        out.holdings = self.holdings(&out.holdings);
+        out.holdings = held;
+        // The parts that the cut read are the material's faces'.
+        let discards = &out.naming.discards;
+        out.lost.read_parts(
+            super::BooleanOp::Subtract,
+            discards,
+            &out.holdings,
+            [kept, tool],
+            band,
+        );
         if out
             .holdings
             .named()
@@ -1599,26 +1617,138 @@ impl Through {
         Ok(())
     }
 
-    /// `held`, each operand-B face the tool's faces the material's face
-    /// holds.
-    fn holdings(&self, held: &Holdings) -> Holdings {
-        let one = |h: &Held| match h {
-            Held::Faces(faces) => Held::Faces(
-                faces
-                    .iter()
-                    .flat_map(|&(place, f)| match (place, self.held.get(&f)) {
-                        (1, Some(tool)) => tool.iter().map(|&t| (1, t)).collect::<Vec<_>>(),
-                        _ => vec![(place, f)],
-                    })
-                    .collect(),
-            ),
-            refused @ Held::Refused(_) => refused.clone(),
+    /// **What each region of the cut holds, in the tool's faces**: `out`, the
+    /// cut by the material, before its naming is restated. A face of the
+    /// material that holds several of the tool's is a merge of them, and the
+    /// region that holds it lies in some of them. Which ones is read
+    /// ([`met_by`]): the region as `out` holds it, against the tool's face as
+    /// `tool` holds it. Nothing moved the region between the two: the union
+    /// moves no face that it merges, and the cut moves nothing.
+    ///
+    /// The holdings and the descent each say what a region holds of the
+    /// material, and mostly say the same. Both are stated from one reading of
+    /// the region against each face of the material that either names.
+    ///
+    /// An uncut row's region is no face, so where it held several of the tool's
+    /// faces it is refused, as a fold's is ([`HeldRefusal::UncutRemainder`]).
+    fn read_regions<T: AtRestPolicy>(
+        &self,
+        out: &BooleanBody<T>,
+        tool: &Body<T>,
+        band: Band,
+    ) -> (PartedRegions, Holdings) {
+        let descent = FaceDescent::of(&out.naming);
+        let standing = |t| {
+            let turned = super::BooleanOp::Subtract.holds_turned(Operand::B);
+            CarrierRegion::new(tool, RegionCell::Face(t), turned)
         };
-        Holdings::from_parts(
-            held.faces().map(|(f, h)| (f, one(h))).collect(),
-            held.lost_rows().iter().map(one).collect(),
-            held.uncut_rows().iter().map(one).collect(),
-        )
+        let tool_faces = |s: FaceSource| match (s.operand, self.held.get(&s.root)) {
+            (Operand::B, Some(of)) => of.iter().map(|&root| FaceSource { root, ..s }).collect(),
+            _ => BTreeSet::from([s]),
+        };
+        let back = |why: &HeldRefusal| {
+            why.with_member_face(|(place, f)| match Operand::BOTH[place] {
+                Operand::A => (place, f),
+                Operand::B => (place, self.face(f)),
+            })
+        };
+        type Sources = Result<BTreeSet<FaceSource>, HeldRefusal>;
+        // What a region said to hold `source` of the material holds of the tool.
+        let of_one = |region: CarrierRegion<'_, T>, how, source: FaceSource| -> Sources {
+            let among = tool_faces(source);
+            let several = among.first().filter(|_| among.len() > 1);
+            let Some(first) = several.map(|s| s.member_face()) else {
+                return Ok(among);
+            };
+            let roots = among.iter().map(|s| s.root);
+            let met = met_by(region, how, roots, standing, band).map_err(|(f, refusal)| {
+                HeldRefusal::Overlap {
+                    member_face: (first.0, f),
+                    refusal,
+                }
+            })?;
+            if met.is_empty() {
+                return Err(HeldRefusal::NotUnder { member_face: first });
+            }
+            Ok(met
+                .into_iter()
+                .map(|root| FaceSource { root, ..source })
+                .collect())
+        };
+        let sources = |held: &Held| -> Sources {
+            match held {
+                Held::Faces(faces) => Ok(faces
+                    .iter()
+                    .map(|&(place, root)| FaceSource {
+                        operand: Operand::BOTH[place],
+                        root,
+                    })
+                    .collect()),
+                Held::Refused(why) => Err(why.clone()),
+            }
+        };
+        let stated = |read: Sources| match read {
+            Ok(held) => Held::Faces(held.into_iter().map(FaceSource::member_face).collect()),
+            Err(why) => Held::Refused(why),
+        };
+        // What a region holds, as the holdings and as the descent state it.
+        let of_both =
+            |region: CarrierRegion<'_, T>, how, held: &Held, by_key: Sources| -> (Held, Sources) {
+                let mut read: BTreeMap<FaceSource, Sources> = BTreeMap::new();
+                let mut state = |of: Sources| -> Sources {
+                    let mut all = BTreeSet::new();
+                    for source in of.map_err(|why| back(&why))? {
+                        let one = read.entry(source);
+                        let one = one.or_insert_with(|| of_one(region, how, source));
+                        all.extend(one.clone()?);
+                    }
+                    Ok(all)
+                };
+                (stated(state(sources(held))), state(by_key))
+            };
+        let all = |of: &BTreeSet<FaceSource>| of.iter().flat_map(|&s| tool_faces(s)).collect();
+        // A key's history says what a region holds where it may hold one face.
+        let several = |(may, _): &StatedRead| may.len() > 1;
+        let (mut faces, mut made_of) = (BTreeMap::new(), Vec::new());
+        for (f, held) in out.holdings.faces() {
+            let region = CarrierRegion::face(&out.body, f);
+            let (held, made) = of_both(region, RegionMeets::Area, held, descent.held(f));
+            faces.insert(f, held);
+            made_of.push((f, (all(&descent.among(f)), made)));
+        }
+        let (mut lost, mut lost_by) = (Vec::new(), Vec::new());
+        for (place, (row, held)) in (out.naming.discards.iter())
+            .zip(out.holdings.lost_rows())
+            .enumerate()
+        {
+            let region = out.lost.of(row);
+            let how = match row.region {
+                RegionCell::Face(_) => RegionMeets::Area,
+                RegionCell::Line(_) => RegionMeets::Edges,
+            };
+            let (held, by_key) = of_both(region.region(), how, held, descent.lost(place));
+            lost.push(held);
+            lost_by.push((place, (all(&descent.lost_among(place)), by_key)));
+        }
+        let uncut = (out.naming.uncut.iter())
+            .zip(out.holdings.uncut_rows())
+            .map(|(row, held)| {
+                stated(sources(held).map_err(|why| back(&why)).and_then(|held| {
+                    let of: BTreeSet<FaceSource> = all(&held);
+                    if of.len() > held.len() {
+                        return Err(HeldRefusal::UncutRemainder {
+                            face: self.face(row.face),
+                        });
+                    }
+                    Ok(of)
+                }))
+            });
+        let holdings = Holdings::from_parts(faces, lost, uncut.collect());
+        let parted = PartedRegions::stated(
+            made_of.into_iter().filter(|(_, r)| several(r)),
+            lost_by.into_iter().filter(|(_, r)| several(r)),
+        );
+        (parted, holdings)
     }
 }
 
@@ -1699,9 +1829,9 @@ mod tests {
 
     use super::{Hop, OperandRecords, Through};
     use crate::body::Body;
-    use crate::boolean::site::ReadBack;
     use crate::boolean::{BooleanError, Operand, SweepStrategy};
     use crate::entity::{EdgeKey, FaceKey, VertexKey};
+    use crate::keys_back::KeysBack;
     use crate::readback::{face_pose, vertex_point};
     use crate::test_support::meeting::{Pose, posed_boxes};
     use crate::{AtRestBody, Cell, ContactRecords};

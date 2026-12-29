@@ -383,6 +383,7 @@ fn same_door_matches_a_rejection_by_its_reading() {
                 Decided {
                     sign,
                     margin: MarginDiag::value(m),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 band,
                 passes,
@@ -418,6 +419,7 @@ fn same_door_matches_a_rejection_by_its_reading() {
                 Decided {
                     sign: zero,
                     margin: MarginDiag::value(0.5 * band.zero()),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 band,
                 passes,

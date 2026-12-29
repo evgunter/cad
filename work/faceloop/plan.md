@@ -11,7 +11,7 @@ unit's body is its spec.
    `topo::face_loop_joints`, the joint at each vertex of a face's loop,
    corner or tangent, at every lane.
 2. **U2** `a-profile-on-a-face-holds-that-faces-outline-or-a-hole` (H,
-   open): `LoopProgram::Boundary(Outer | Through(edge))`, its
+   open): a third arm of `LoopEntry` (`Outer`, or `Through(edge)`), its
    read, its lowering at each lane, its typed refusals, and the names
    of the walls it sweeps (step id plus source edge).
 

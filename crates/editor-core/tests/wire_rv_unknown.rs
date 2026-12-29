@@ -77,3 +77,37 @@ fn wire_rv_an_unknown_field_in_a_step_refuses() {
         .expect_err("an unknown step field is refused");
     assert!(err.to_string().contains("dz"), "{err}");
 }
+
+/// **A document that writes an `arc_onto` in two steps does not load, and
+/// says so**: a target that is a bare point or the bare start, the arrival
+/// a step of its own after it. None is read as a target with some
+/// direction.
+#[test]
+fn an_arc_onto_without_its_direction_refuses_typed() {
+    let number = |value: &str, dim: &str| {
+        format!(r#"{{"Quantity":{{"value":{value},"dim":"{dim}","unit":""}}}}"#)
+    };
+    let (x, y) = (number("0.5", "Length"), number("1.5", "Length"));
+    let (dx, dy) = (number("0.0", "Scalar"), number("1.0", "Scalar"));
+    let director = format!(r#"{{"Toward":{{"dx":{dx},"dy":{dy}}}}},"#);
+    for (target, says) in [
+        (
+            r#""Start""#.to_owned(),
+            "invalid type: unit variant, expected struct variant",
+        ),
+        (
+            format!(r#"{{"Point":[{x},{y}]}}"#),
+            "invalid type: map, expected an array of length 2",
+        ),
+    ] {
+        let steps = format!(r#"{{"ArcOnto":{target}}},{director}"#);
+        match load(&doctored("\"Chain\": [", &steps), Tol::witness()) {
+            Err(err @ PersistError::Unreadable { .. }) => {
+                let msg = err.to_string();
+                assert!(msg.contains(says), "{target}: {msg}");
+                assert_eq!(msg.matches(REGENERATE_RECOURSE).count(), 1, "{msg}");
+            }
+            other => panic!("{target}: the two-step form did not refuse typed: {other:?}"),
+        }
+    }
+}
