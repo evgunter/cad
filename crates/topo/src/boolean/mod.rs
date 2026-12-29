@@ -1265,8 +1265,11 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether two parts overlap where an edge of one crosses an edge of the other"
             }
             R::TouchedMaterials
+            | R::TouchEdgeStands
             | R::TouchEdgeRises
             | R::TouchEdgeSinks
+            | R::TouchWallsCross
+            | R::TouchWallClears
             | R::TouchWallBends
             | R::TouchWallLeans
             | R::TouchWallDips

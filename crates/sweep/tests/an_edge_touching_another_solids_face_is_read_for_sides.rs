@@ -363,7 +363,12 @@ fn a_rim_on_a_face() {
 fn a_wall_a_hair_past_the_tangent_plane() {
     let turn = |depth: f64| (2.0 * depth * tol().eps()).sqrt().to_degrees();
     for (name, face) in [("sphere", sphere()), ("cone", cone())] {
-        for (depth, pose) in [(-1e3, Rests), (-3.0, Rests), (0.2, Rests), (1e3, Overlaps)] {
+        for (depth, pose) in [
+            (-1e3_f64, Rests),
+            (-3.0, Rests),
+            (0.2, Rests),
+            (1e3, Overlaps),
+        ] {
             let past = turn(depth.abs()) * depth.signum();
             let what = format!("{name}, {depth} eps deep");
             stand(&what, &wedge(-90.0 - past, 0.0), &face, 0.7, pose);

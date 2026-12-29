@@ -513,11 +513,17 @@ geom_core::decisions! {
         CrossedMaterials,
         /// Whether two materials keep apart where an edge touches a face.
         TouchedMaterials,
+        /// Whether an edge touching a face rises off it or sinks behind it.
+        TouchEdgeStands,
         /// An edge touching a face rises off it.
         TouchEdgeRises,
         /// An edge touching a face sinks behind it.
         TouchEdgeSinks,
-        /// Which way a wall of such an edge bends off the face.
+        /// Whether the solid about such an edge is behind the face.
+        TouchWallsCross,
+        /// Whether a wall of such an edge is clear of the face.
+        TouchWallClears,
+        /// Which way it bends off the face.
         TouchWallBends,
         /// Which way it leans off the face.
         TouchWallLeans,
