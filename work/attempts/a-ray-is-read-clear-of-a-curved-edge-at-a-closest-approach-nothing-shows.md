@@ -59,7 +59,7 @@ it the least.
   members go elsewhere or nowhere, so `passes` alone read a box met, at an advance,
   or clear, where a member read another thing. A box is asked now whether each of its
   members' steps shrinks to nine tenths, over twice as far as their places lie. In
-  223,000 boxes on eleven carriers, two fifths of them within a factor of 6 of that
+  182,000 boxes on eleven carriers, two fifths of them within a factor of 6 of that
   sine, the clean boxes that hold a member which differs fell from 1,957 to 56, 10 of
   those read clear, and none has an advance that misses a member's by ε, where 535
   had. **The 56 are not cured**: 4 to 7 of about 10,000 clean boxes on each of the
