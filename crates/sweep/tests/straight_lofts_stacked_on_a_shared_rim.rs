@@ -6,7 +6,7 @@
 use geom_core::{Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{brick, finished, prism, stacked_at};
-use topo::test_support::pinned_volume;
+use topo::test_support::{pinned_volume, volume_at};
 use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult};
 
 type Op = fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, BooleanError>;
@@ -54,19 +54,41 @@ fn holds_within(
     want: f64,
     slack: f64,
 ) {
+    let body = built(what, got, faces);
+    let v = pinned_volume(what, &body, tol());
+    weighs_and_meshes(what, &body, &v, want, slack);
+}
+
+/// `got`'s body, of `faces` faces.
+fn built(
+    what: &str,
+    got: Result<BooleanResult<f64>, BooleanError>,
+    faces: usize,
+) -> AtRestBody<f64> {
     let body = match got {
         Ok(BooleanResult::Body(b)) => b.body,
         other => panic!("{what}: {other:?}"),
     };
     assert_eq!(body.faces().count(), faces, "{what}: faces");
-    let v = pinned_volume(what, &body, tol());
+    body
+}
+
+/// `body`'s volume, measured as `v`, is `want` to `slack` beyond its pad,
+/// and its mesh is closed.
+fn weighs_and_meshes(
+    what: &str,
+    body: &AtRestBody<f64>,
+    v: &topo::MassProperties<f64>,
+    want: f64,
+    slack: f64,
+) {
     assert!(
         (v.volume - want).abs() <= v.volume_pad + slack,
         "{what}: {} against {want} within {:e} and {slack:e}",
         v.volume,
         v.volume_pad
     );
-    let mesh = mesh::tessellate(&body, 5e-3, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    let mesh = mesh::tessellate(body, 5e-3, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: mesh {e:?}"));
 }
 
@@ -173,10 +195,17 @@ fn a_smooth_union_is_cut_across_its_seam() {
         ("a brick", peg, 0.09, [15, 7]),
     ] {
         let cut = finished(what, brick::<f64>(x, y, z, tol()), tol());
+        let part = |what: String, got, faces, want| {
+            let body = built(&what, got, faces);
+            // A wall trimmed across its rulings is measured by cells, which
+            // run out before they meet the pinned resolution at the least ε.
+            let measured = volume_at(&what, &body, tol(), 1e-6);
+            weighs_and_meshes(&what, &body, &measured, want, 1e-12);
+        };
         let less = topo::subtract(&whole.body, &cut, tol());
-        holds(&format!("less {what}"), less, kept, v - inside);
+        part(format!("less {what}"), less, kept, v - inside);
         let common = topo::intersect(&whole.body, &cut, tol());
-        holds(&format!("within {what}"), common, taken, inside);
+        part(format!("within {what}"), common, taken, inside);
     }
 }
 
