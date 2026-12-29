@@ -258,7 +258,11 @@ mod tests {
                 (1.1, 0.4),
             ),
             ("cone", cone(), (2.0, 0.8)),
-            ("cone, its other half", cone().opposite(), (2.0, 0.8)),
+            (
+                "cone, its other half",
+                geom::test_support::half(&cone(), -1.0),
+                (2.0, 0.8),
+            ),
             (
                 "sphere",
                 Surface::Sphere {

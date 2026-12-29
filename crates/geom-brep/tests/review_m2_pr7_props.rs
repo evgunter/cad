@@ -461,7 +461,7 @@ fn cone_patch_matches_oracle_on_both_halves_and_sides() {
     let rect = [0.3, 2.4, 0.5, 1.7];
     // A cone and the other half of its double cone: the flux's sign must
     // hold for all four (half × side) cases.
-    for s in [cone_s(), cone_s().opposite()] {
+    for s in [cone_s(), geom::test_support::half(&cone_s(), -1.0)] {
         for &sigma in &[1.0, -1.0] {
             check_patch(
                 &format!("{s:?} {rect:?} sigma={sigma}"),
