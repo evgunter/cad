@@ -16,3 +16,7 @@ A stage is a directory with a built `pncad.so`, made as
   (`STAGE=<stage>`). `w0` is a ball whose two orders keep different seam pieces.
 - `tight.py`: three volumes at finer measuring steps.
 - `CAD_TOLERANCE_EPS=1e-6 EPS=1e-6` with module `bwe` runs a third of the scenes at another tolerance.
+- `br-refusals-89b76c202b67.tsv`: the 412 of `br.py`'s 2,844 results that PR 12210's head refuses at 1e-9.
+  `br-hole-first-refuses.txt`: the 57 scenes where the hole then the flat (`N`) refuses and the flat then the
+  hole (`M`) builds. Operations: `D` ball less flat, `E` flat less ball, `I` `J` their intersection, `U` `V`
+  their union, both orders. One scene: `F=<scene> SEC=600 python3 hq.py <stage> <out.json> br`.
