@@ -2515,10 +2515,10 @@ failure-output = "immediate-final"
 #    3.2 s  sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_steep_holes_rim_builds_sound
 # Two plane faces whose rims touch: the reading's rows, and the tilted hole's
 # union off the axes (local, gate env, opt 1, alone):
-#    T0 s  topo injective::presentation_rows::two_rims_that_touch_are_parted_by_a_surface_between_them
-#    T1 s  topo injective::presentation_rows::two_rims_that_touch_are_read_beside_it_by_a_surface_between_them
-#    T2 s  topo injective::presentation_rows::a_touchs_places_and_depths_are_one_distance_within_eps
-#    T3 s  sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound_off_the_axes
+#  2.7 s  topo injective::presentation_rows::two_rims_that_touch_are_parted_by_a_surface_between_them
+#  1.0 s  topo injective::presentation_rows::two_rims_that_touch_are_read_beside_it_by_a_surface_between_them
+#  0.7 s  topo injective::presentation_rows::a_touchs_places_and_depths_are_one_distance_within_eps
+#  1.6 s  sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound_off_the_axes
 # A face's loop read joint by joint at the symbolic lanes, and the
 # filleted box at every lane (this box, debug, alone):
 #    2.2 s  editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_pipes_end_cap_reads_each_joint_a_seam_by_identity_over_its_box_and_in_the_replay
