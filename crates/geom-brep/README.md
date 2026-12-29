@@ -1681,10 +1681,11 @@ passes another, or it runs into another edge of its face. The cuts on its
 line then come off, those of every line found before them too, the rest of
 the wall moves, and all of them are laid again between the loops the moved
 wall has. Where taking a cut off leaves a corner between two arcs that do not
-join, the cut that passes it comes off in its place. The face has the parts it had. An edge of the result can be a part
-of an edge of the operand, or several of them in one, and the door returns
-which (`MovedCells`); a move that took no cut off returns the identity, and
-every reader reads the map (`topo/src/cuts.rs`, `topo/src/moved_cells.rs`).
+join, the cut that passes it comes off in its place. The face has the parts
+it had. An edge of the result can be a part of an edge of the operand, or
+several of them in one, and the door returns which (`MovedCells`); a move
+that took no cut off returns the identity, and every reader reads the map
+(`topo/src/cuts.rs`, `topo/src/moved_cells.rs`).
 Where a part of the wall has nothing left on the moved wall, the door returns
 what the move first refused on, and a cut that the band cannot tell from a
 touch refuses as undecided. *Not yet*: a cut that touches a moved loop and

@@ -113,7 +113,7 @@ fn a_read_back_body_shells(pair: &Pair) {
 /// `run`, read back, shells by `t` to the drawing's own volume.
 fn a_read_back_run_shells(label: &str, run: &Run, t: f64) {
     let made = run
-        .inset(0.0)
+        .inset(0.0, Tol::witness())
         .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"));
     shells_read_back(label, &made, (t, run.volume(0.0) - run.volume(t)));
 }
@@ -132,7 +132,7 @@ fn shells_read_back(label: &str, made: &AtRestBody<f64>, (t, want): (f64, f64)) 
     let shelled = shell(&back);
     let got = shelled.body;
     let said = topo::test_support::SaidOrigins::of_shell(&shelled.naming);
-    let stand = topo::test_support::origins_stand(&back, &got, &said, 5.0 * t);
+    let stand = topo::test_support::origins_stand(&back, &got, &said, 5.0 * t, tol);
     assert_eq!(stand, Ok(()), "{label}");
     assert_eq!(topo::validate_geometric(&got, tol), Ok(()), "{label}");
     let (volume, area) = measured(&got);

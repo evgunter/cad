@@ -726,7 +726,6 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
                 } else {
                     (*b_now, *a_now)
                 };
-                // question-mark: not-a-search — every pair on the edge is read.
                 if !ahead(far - near)? || !ahead(T::one() - (far - near))? {
                     let mut pair = [a.vertex, b.vertex];
                     pair.sort();
@@ -1366,7 +1365,6 @@ fn goes_round<T: Decide + crate::props::AtRestPolicy>(
     let mine: BTreeSet<HalfEdgeKey> = halves.iter().copied().collect();
     let once = |he: &HalfEdgeKey| !body.mate(*he).is_some_and(|m| mine.contains(&m));
     for cycle in chained(body, halves.into_iter().filter(once).collect()) {
-        // question-mark: not-a-search — a loop's cycles turn or do not, each off the band.
         let turn =
             turn_of(body, (surface, &chart), &cycle, band).map_err(|unread| match unread {
                 TurnUnread::Undecided(source) => ReplaceFaceError::Escalated { source },
@@ -1424,10 +1422,10 @@ fn corner_holding<T: Decide + crate::props::AtRestPolicy>(
         let side = |he| crate::validate::side(body, he)?.2;
         let bounds = side(he).zip(body.mate(before).and_then(side));
         let (out, back) = bounds.ok_or_else(unread)?;
+        // question-mark: which — the one corner that holds the cut.
         let normal = crate::validate::corner_normal(body, face, v, band)
             .map_err(|source| ReplaceFaceError::Escalated { source })?
             .ok_or_else(unread)?;
-        // question-mark: which — the one corner that holds the cut.
         if crate::validate::wedge_holds_named(
             &crate::rows::CUT_CORNER,
             normal,

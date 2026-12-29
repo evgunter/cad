@@ -320,7 +320,7 @@ fn origins_stand(
     said: &topo::test_support::SaidOrigins,
     (by, lean): (f64, f64),
 ) {
-    let stand = topo::test_support::origins_stand(body, out, said, lean * by.abs());
+    let stand = topo::test_support::origins_stand(body, out, said, lean * by.abs(), Tol::witness());
     assert_eq!(stand, Ok(()), "{label}");
 }
 
@@ -341,7 +341,7 @@ fn shells_as_said(
 /// Shells `run` by `t`: the body, and the shell.
 fn run_shells(run: &Run, label: &str, t: f64) -> (AtRestBody<f64>, topo::Shelled<f64>) {
     let body = run
-        .inset(0.0)
+        .inset(0.0, Tol::witness())
         .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"));
     let want = run.volume(0.0) - run.volume(t);
     let rel = 1e-9 + 6e-3 * Tol::witness().eps() / want;
@@ -453,7 +453,7 @@ fn a_shell_does_not_depend_on_where_the_seams_are() {
             run.seam,
             test_utils::fuzz::replay()
         );
-        let body = match run.inset(0.0) {
+        let body = match run.inset(0.0, Tol::witness()) {
             Ok(body) => body,
             Err(e) => {
                 refused.push(format!("{label}: it does not build: {e:?}"));
@@ -595,7 +595,7 @@ fn two_seams_that_pass_on_a_loop_round_both_walls_shell() {
         // The rod's seam meets the loop 1.4395 rad round from the way it
         // tilts, and on the inset walls 1.4185. The frustum's is between.
         let cone = placed(&cone, Vec3::unit_z(), 1.429, still);
-        let rod = rod_of_arcs(0.006 - t, (0.0, 0.040 - t), 1, 90.0);
+        let rod = rod_of_arcs(0.006 - t, (0.0, 0.040 - t), 1, 90.0, Tol::witness());
         let hole = rod_x(0.002 + t, (-0.012, 0.012), 0.0, still);
         let hole = placed(
             &hole,
@@ -691,7 +691,7 @@ fn a_crosss_corners_are_told_apart_by_their_side() {
     run_shells(&run(&cross), "a cross", 0.0009746);
     for by in [0.001, -0.001] {
         let label = format!("its branch moved by {by}");
-        let before = run(&cross).inset(0.0).unwrap();
+        let before = run(&cross).inset(0.0, Tol::witness()).unwrap();
         let mut body: Body<f64> = (*before).clone();
         let moved = wall_moved(&label, &mut body, 0.005978, by).moved;
         let said = topo::test_support::SaidOrigins::of_move(&body, &moved);
@@ -715,11 +715,23 @@ fn a_cross_with_a_hole_in_its_branch_shells_as_said() {
     let (t, tol) = (0.0005, Tol::witness());
     let still = Vec3::new(0.0, 0.0, 0.0);
     let of = |inset: f64| {
-        let run = rod_of_arcs(BIG - inset, (inset - REACH, REACH - inset), 2, 50.0);
+        let run = rod_of_arcs(
+            BIG - inset,
+            (inset - REACH, REACH - inset),
+            2,
+            50.0,
+            Tol::witness(),
+        );
         let arm = 0.040 - inset;
-        let arm = rod_of_arcs(0.006 - inset, (-arm, arm), 2, 200.0);
+        let arm = rod_of_arcs(0.006 - inset, (-arm, arm), 2, 200.0, Tol::witness());
         let arm = placed(&arm, Vec3::unit_y(), FRAC_PI_2, still);
-        let drill = rod_of_arcs(0.0025 + inset, (0.001 - inset, 0.010), 2, 100.0);
+        let drill = rod_of_arcs(
+            0.0025 + inset,
+            (0.001 - inset, 0.010),
+            2,
+            100.0,
+            Tol::witness(),
+        );
         let drill = placed(&drill, Vec3::unit_z(), 0.0, Vec3::new(0.025, -0.0006, 0.0));
         let cross = united(&finished("the run", run, tol), &arm);
         match topo::subtract(&cross, &drill, tol) {

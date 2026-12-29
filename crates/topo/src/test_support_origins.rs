@@ -72,6 +72,7 @@ pub fn origins_stand(
     after: &Body<f64>,
     said: &SaidOrigins,
     reach: f64,
+    tol: geom_core::Tol,
 ) -> Result<(), String> {
     let mut taken = BTreeSet::new();
     for (v, origin) in &said.vertices {
@@ -181,7 +182,7 @@ pub fn origins_stand(
         if sides.len() == 1 {
             turned.entry(sides).or_insert(*e);
         }
-        records_run(before, after, (*e, origin))?;
+        records_run(before, after, (*e, origin), tol)?;
     }
     if turned.len() > 1 {
         return Err(format!(
@@ -220,6 +221,7 @@ fn records_run(
     before: &Body<f64>,
     after: &Body<f64>,
     (edge, origin): (EdgeKey, &EdgeOrigin),
+    tol: geom_core::Tol,
 ) -> Result<(), String> {
     let record = |body: &Body<f64>, e| {
         let curve = body.edge(e)?.certified()?;
@@ -235,7 +237,7 @@ fn records_run(
     let points = stations(after, edge).unwrap_or_default();
     for (i, (at, _)) in (0..).zip(&points) {
         let gap = own.eval(f64::from(i) / 200.0).distance(*at);
-        if gap > geom_core::Tol::witness().eps() {
+        if gap > tol.eps() {
             return Err(format!("{edge:?}'s sketch record is {gap} off it"));
         }
     }

@@ -3035,6 +3035,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         let carried = |key, line: &geom::Line<T>, at| carried(&charts, key, line, at, band);
         let new = |cut: &EdgeKey| !lines.iter().chain(&spent).any(|line| line.holds(*cut));
         let line = match cut.filter(new) {
+            // question-mark: not-a-search — the one line that this refusal is about.
             Some(cut) => crate::cuts::CutLine::through(body, cut, carried, band)?,
             None => None,
         };
