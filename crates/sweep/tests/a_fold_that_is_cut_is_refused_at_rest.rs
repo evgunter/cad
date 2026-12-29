@@ -384,6 +384,31 @@ fn a_cut_fold_is_not_told_beside_another_finding() {
     }
 }
 
+/// **An edge with no class is read at the end that the vertex is on**: a strut
+/// that folds twice, cut at one fold and a little past the other, so that the
+/// piece between them turns one way beside the one cut and the other way beside
+/// the other. Only the vertex at a fold is told. Tier 3 whole refuses that
+/// piece for the fold inside it, so the vertices are asked alone. Red if the
+/// piece's other end is read: then the vertex at no fold is told.
+#[test]
+fn a_piece_that_turns_inside_is_read_at_the_vertex_it_is_asked_at() {
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    for at_first in [true, false] {
+        let (mut body, struts, mut parts) = rectangles([8.0, 20.0], 20_f64.to_radians());
+        parts.sort_by(f64::total_cmp);
+        if at_first {
+            parts[1] += 1e-5;
+        } else {
+            parts[0] -= 1e-5;
+        }
+        let cuts = cut_strut(&mut body, struts[1], &parts);
+        let findings = topo::test_support::turned_vertices(&body, &[], band);
+        let told: Vec<_> = turns(&findings).iter().map(|t| (t.0, t.2)).collect();
+        let fold = cuts[usize::from(!at_first)];
+        assert_eq!(told, [(fold, ChangeKind::Fold)], "{at_first}: {findings:?}");
+    }
+}
+
 /// **A turn that is not told refuses as undecided**: near enough to a pinch
 /// that a wall is some 3 ε wide at the turn, neither a fold nor a flat turn is
 /// decided, and nearer yet each is a pinch. The vertices are all that is wrong

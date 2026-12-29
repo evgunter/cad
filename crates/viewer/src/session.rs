@@ -69,7 +69,7 @@ use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
-use pncad::topo::AtRestBody;
+use pncad::topo::{AtRestBody, OpenFaces, Opening, OpeningMode};
 use pncad::workspace::{HistoryArea, Missing, Replaces, WorkspaceError};
 
 use crate::blend::BlendKindChoice;
@@ -4709,6 +4709,10 @@ impl DocSession {
             SessionOp::DrawFree { node } => {
                 self.commit_written(DocEdit::SetDrawnOn { node, on: None })
             }
+            SessionOp::SetOpeningMode { node, mode } => match self.opening_mode_edit(node, mode) {
+                Ok(edit) => self.commit_written(edit),
+                Err(refusal) => OpOutcome::refused(refusal),
+            },
             // The node changed is what the person is at, whatever they
             // picked for it.
             SessionOp::Repick { node, slot, pick } => {
@@ -6852,6 +6856,16 @@ impl DocSession {
 
     /// **The re-pick's write** ([`SessionOp::Repick`]).
     fn repick(&mut self, node: RecipeNodeId, slot: OperandSlot, pick: Repicked) -> OpOutcome {
+        if let Repicked::Opening { target, open } = pick {
+            return match self.shell_open(target, open) {
+                Ok(open) => self.commit_written(DocEdit::SetShellOpen {
+                    node,
+                    open,
+                    fresh: Vec::new(),
+                }),
+                Err(refusal) => OpOutcome::refused(refusal),
+            };
+        }
         match self.repicked(slot, pick) {
             Ok(read) if slot == OperandSlot::Frame => {
                 let frame = read.parts().0.clone();
@@ -6861,6 +6875,48 @@ impl DocSession {
             Ok(read) => self.commit_written(crate::combine::repick_write(node, slot, read)),
             Err(refusal) => OpOutcome::refused(refusal),
         }
+    }
+
+    /// **What a shell re-picked opens**: `open` as picked on `target`.
+    fn shell_open(
+        &self,
+        target: RecipeNodeId,
+        open: Option<Opening<OpenFaces<StableName>>>,
+    ) -> Result<pncad::document::ShellOpen<Formula>, Refusal> {
+        let read = self.body_picked_on(target)?;
+        let (names, mode) = open.map_or((Vec::new(), None), |open| {
+            (open.faces.into_vec(), Some(open.mode))
+        });
+        let (body, names) = self.names_on(target, read, names)?;
+        let open = mode.and_then(|mode| Opening::of_list(names, mode));
+        Ok(pncad::document::ShellOpen::authored(body, open))
+    }
+
+    /// **How a shell's walls end, written** ([`SessionOp::SetOpeningMode`]):
+    /// the faces it opens stay the ones it reads.
+    fn opening_mode_edit(
+        &self,
+        node: RecipeNodeId,
+        mode: OpeningMode,
+    ) -> Result<DocEdit<ProfileProgram>, Refusal> {
+        let doc = self.committed_doc();
+        let opened = match doc.node(node) {
+            Some(Node::Shell { open, .. }) => open.opening(),
+            _ => None,
+        };
+        let faces = opened
+            .ok_or_else(|| Refusal::NothingOpened {
+                node: doc.spoken(node),
+            })?
+            .faces;
+        Ok(DocEdit::SetShellOpen {
+            node,
+            open: pncad::document::ShellOpen::Faces(Opening {
+                faces: Operand::Var(faces),
+                mode,
+            }),
+            fresh: Vec::new(),
+        })
     }
 
     /// **What a re-pick writes into `slot`** ([`SessionOp::Repick`]): the
@@ -6931,6 +6987,9 @@ impl DocSession {
                 )
             }
             Repicked::Seat(seat) => plain(self.asserted(seat)),
+            Repicked::Opening { .. } => {
+                unreachable!("what a shell opens is written whole (`Self::repick`)")
+            }
             Repicked::Entities { target, names } => {
                 let read = self.body_picked_on(target)?;
                 let (body, names) = self.names_on(target, read, names)?;
@@ -7517,9 +7576,13 @@ impl DocSession {
         &self,
         target: RecipeNodeId,
         thickness: Formula,
-        open: Vec<StableName>,
+        open: Option<Opening<OpenFaces<StableName>>>,
     ) -> Result<Creating, Refusal> {
-        let (body, open, takeover) = self.picked_on(target, open)?;
+        let (faces, mode) = open.map_or((Vec::new(), None), |open| {
+            (open.faces.into_vec(), Some(open.mode))
+        });
+        let (body, faces, takeover) = self.picked_on(target, faces)?;
+        let open = mode.and_then(|mode| Opening::of_list(faces, mode));
         let node = Node::shell(body, thickness, open);
         Ok(taking_over(takeover, move |run| {
             let result = run.insert(node)?;
@@ -8224,6 +8287,7 @@ impl DocSession {
             | DocEdit::DeleteNode { .. }
             | DocEdit::SetMembers { .. }
             | DocEdit::SetDrawnOn { .. }
+            | DocEdit::SetShellOpen { .. }
             // What the document makes: structure, not a panel field.
             | DocEdit::SetProduct { .. }
             | DocEdit::SetYields { .. }
@@ -11651,7 +11715,7 @@ mod tests {
     fn a_gaps_note_is_the_answer_kept_for_the_tools_pair() {
         use super::{FaceSelection, PatternDirection, PatternRuleSpec, SessionOp};
         use crate::combine::{AssertionMeasure, AssertionTool, LOOK_AWAY};
-        use pncad::select::{EntityKind, NamePat, Selector, select};
+        use pncad::select::{EntityKind, NamePat, Selector};
         let tol = Tol::witness();
         for copied in [false, true] {
             let (doc, [block, _], [left, _]) = crate::test_support::two_blocks_apart(tol);
@@ -11675,7 +11739,7 @@ mod tests {
             let doc = session.committed_doc();
             let read = doc.read_of_body(node, 0).expect("a body");
             let eval = session.evaluation().expect("landed");
-            let faces = select(
+            let faces = editor_core::test_support::selected(
                 eval,
                 read,
                 &Selector::of(NamePat::of_kind(EntityKind::Face)),

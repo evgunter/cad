@@ -218,6 +218,9 @@ mod over_base_delta_rows;
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod over_base_review_rows;
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod turning_wall_rows;
 pub use over_base::OverBase;
 #[cfg(test)]
 mod convex_wall_rows;
@@ -935,6 +938,11 @@ pub mod test_support {
         pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
     }
     pub use crate::star::with_ring_root;
+    /// `faces` opened flat, or `None`, a closed shell, where there are none.
+    pub fn flat<K>(faces: Vec<K>) -> Option<crate::Opening<crate::OpenFaces<K>>> {
+        crate::Opening::of_list(faces, crate::OpeningMode::Flat)
+    }
+
     pub use crate::test_support_closed_wall::{
         barrel, barrel_moved, barrel_section, barrel_segment, barrel_solid, barrel_solid_at,
         barrel_solid_closed_in, barrel_solid_cut_along, barrel_solid_one_face,
@@ -1137,8 +1145,21 @@ pub mod test_support {
         crate::side_reader::each_aim_report(body, band)
     }
 
+    /// The ray through `aim` along `dir`, against the solid holding `face`, read
+    /// as an aimed ray is (`side_reader`).
+    pub fn ray_along<T: geom_brep::ScalarLanes>(
+        body: &Body<T>,
+        face: crate::FaceKey,
+        aim: geom_core::Point3<T>,
+        dir: geom_core::Vec3<T>,
+        band: geom_core::Band,
+    ) -> String {
+        crate::side_reader::ray_along_report(body, face, aim, dir, band)
+    }
+
     /// One aimed ray at `aim` on `face`, at the aimed incidence to
-    /// `normal` (`side_reader`): the probes aim it at and about an edge.
+    /// `normal`, so 10° off it (`side_reader`): the probes aim it at and about
+    /// an edge.
     pub fn ray_at<T: geom_brep::ScalarLanes>(
         body: &Body<T>,
         face: crate::FaceKey,
@@ -2091,17 +2112,17 @@ pub use boolean::{
     CompletedPolygonPair, DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap,
     EdgePieceClass, EeContact, EfContact, EndAtFace, FaceDescent, FaceSource, FusedTool, Fusions,
     GlueVerdict, Held, HeldPart, HeldRefusal, HeldStretch, Holdings, JoinedPieces, JudgedRow,
-    JunctionEndGap, KilledSplits, LeverArm, LineUnread, LineWedgeFault, LostParts, LostRegion,
-    LostRegions, LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced,
-    NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
-    NullEdgePairRecord, OperandEdge, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite,
-    PairSite, PairTaken, PairUnread, PartedRegions, PierceRingRecord, Placed, PlacedBooleanError,
-    PoisonedDatum, ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets,
-    RestUnread, RimChord, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck,
-    SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOpen, ShellOrientation, SideCode,
-    SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy,
-    TangentFaces, ToolFold, ToolFuseRefusal, ToolStep, TrimUnread, UncutFace, UnreadPartner,
-    VfContact, VvContact, WallRung, boolean_op_with, boolean_placed, boolean_reduce,
+    JunctionEndGap, KilledSplits, LeverArm, LineUnread, LostParts, LostRegion, LostRegions,
+    LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun,
+    NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, OperandEdge,
+    OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
+    PartedPair, PartedRegions, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
+    ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord,
+    ScrewMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling,
+    SharedRim, SharedStarts, ShellOpen, ShellOrientation, SideCode, SiteEntry, SlitFaceGap,
+    SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces, ToolFold,
+    ToolFuseRefusal, ToolStep, TrimUnread, UncutFace, UnreadPartner, VfContact, VvContact,
+    WallRung, WedgeFault, WedgeRun, boolean_op_with, boolean_placed, boolean_reduce,
     decision_words, flush_pair_relation, intersect, nary_boolean, nary_boolean_apart, nary_placed,
     region_meeting, subtract, tangent_pair_relation, union,
 };
@@ -2367,8 +2388,9 @@ pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
 pub use session_box::{BoxAxis, BoxFinding, BoxWall, PastWall, PastWalls};
 pub use shell::ShellRead;
 pub use shell::{
-    RimCrossing, RimNaming, RimOutline, RimPart, RimPlace, RimShell, ShellError, ShellNaming,
-    ShellRetired, Shelled, ThicknessRefusal, ThicknessVerdict, shell, shell_open,
+    NoFlatEnd, OpenFaces, Opening, OpeningMode, RimCrossing, RimNaming, RimOutline, RimPart,
+    RimPlace, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, ThicknessRefusal,
+    ThicknessVerdict, shell, shell_open,
 };
 pub use side_reader::SideAtInfinityRead;
 pub use solid_contain::SolidPointRead;

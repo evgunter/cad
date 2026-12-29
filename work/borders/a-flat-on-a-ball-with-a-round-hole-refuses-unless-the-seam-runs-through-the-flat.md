@@ -2,8 +2,9 @@
 id: a-flat-on-a-ball-with-a-round-hole-refuses-unless-the-seam-runs-through-the-flat
 kind: issue
 title: A flat milled on a ball that has a round hole off its centre refuses, unless the ball's seam runs through the flat
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
 branch: borders/ring-through-a-wall
@@ -57,3 +58,17 @@ with the volumes of the same cut turned onto the seam.
 
 Merged in scratch over PR 12090, it builds every pose of the table above, at the row's pole and ε, with one volume
 for each operation. What it leaves refused at other poles is in `work/splitdoor/log.md`, 2026-12-29.
+
+## Done (2026-12-29)
+
+An edge of any other carrier is no hit where the region it can occupy, its
+certified cover, is clear of the cut's half-meridian
+(`interior_cuts::clear_of_meridian`). So the table builds, and so do holes before
+and past the flat, two at once, one that stops in the ball, one through it, one
+askew, one that tapers, and one across the seam. Rows: `sweep`'s
+`a_flat_on_a_ball_leaves_its_round_holes_alone`,
+`a_flat_on_a_ball_bored_through_leaves_both_rims` and
+`a_flat_on_a_ball_with_a_tapered_hole_leaves_it`.
+
+A round hole that the meridian runs into still refuses, as a square one there
+does: `a-flat-across-the-mouth-of-a-balls-hole-refuses`.
