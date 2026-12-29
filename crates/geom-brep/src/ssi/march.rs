@@ -113,12 +113,18 @@
 //!   A trace of the locus that comes round passes through the seed itself,
 //!   so the step that passes it comes within its own length of it and is
 //!   asked, and the answers are the close, another strand or a refusal. No
+//!   seed falls between two steps: which of them is asked is read at the
+//!   settled state that they share ([`meeting`]). No
 //!   length by which a trace should be back is assumed; one that never is
 //!   spends the step budget ([`SsiError::StepBudget`]).
 //!
 //!   What the closure claims beyond that is the certificate's: the carrier
 //!   is fitted through the closing piece as through any other, and its one
-//!   arc is proved over the whole of it.
+//!   arc is proved over the whole of it. That piece runs from before the
+//!   first of the samples near the seed ([`Arrival`]) and can be about three
+//!   steps long. The fit measures it as it does every gap, and samples it
+//!   closer where the cubic misses the branch there
+//!   (`super::refine`'s `sampled_between`).
 //! - **`MarchRead::ClosureTangent`** — "this branch closed, it did not merely
 //!   arrive somewhere": the margin is `cos φ · arc`, `φ` the angle
 //!   between the returning tangent and the seed tangent, `arc` the
@@ -1720,9 +1726,7 @@ where
         // ---- 3. the tangent, oriented along the march ----
         let mut d1 = svd.null_direction();
         if let Some(prev) = prev_tangent {
-            if dot(&d1, &prev) < 0.0 {
-                d1 = neg(&d1);
-            }
+            d1 = along(d1, &prev);
         } else {
             if direction < 0.0 {
                 d1 = neg(&d1);
@@ -1894,7 +1898,7 @@ where
         if out_of_budget {
             break;
         }
-        let longest_with_this = Real::max(longest_step, h_meters);
+        longest_step = Real::max(longest_step, h_meters);
         // The stepper must be able to move at this tolerance.
         match decide(MarchRead::StepProgress, Margin::of(h_meters), band) {
             Ok(Sign::Positive) => {}
@@ -1925,12 +1929,15 @@ where
             return Err(unusable(StepFault::DoesNotMove));
         }
 
+        // ---- 7. Newton refinement to the surface pair ----
+        let settled = newton_refine(sys, next, ctx.tol);
+
         // ---- the closure ----
         if left_start {
             let ahead = Ahead {
                 from: x,
+                to: settled.as_ref().map_or(next, |settled| settled.state),
                 jet: [d1, jet[0], jet[1]],
-                end: (h_meters / speed, dx),
                 h_meters,
                 reach: match mode {
                     StepperMode::Realized => Some(ctx.tol.meters() + x_residual),
@@ -1940,8 +1947,7 @@ where
             // question-mark: not-a-search — the return is read once per step, and a pass by the
             // seed that neither closes nor goes on refuses the trace.
             match meeting(sys, &ahead, (&seed_state, seed_residual), ctx.tol, band)? {
-                Meeting::Away => {}
-                Meeting::Past => arrived = None,
+                Meeting::Away | Meeting::Past => {}
                 // The other stepper has no shorter step to take.
                 Meeting::Unread if last_kept.is_none() => {}
                 Meeting::Unread => {
@@ -1976,7 +1982,7 @@ where
                     let closed = arrived.unwrap_or(Arrival {
                         samples: states.len(),
                         steps,
-                        longest_step: longest_with_this,
+                        longest_step,
                         held,
                     });
                     states.truncate(closed.samples);
@@ -2008,10 +2014,7 @@ where
             }
         }
 
-        longest_step = longest_with_this;
-
-        // ---- 7. Newton refinement to the surface pair ----
-        let refined = match newton_refine(sys, next, ctx.tol) {
+        let refined = match settled {
             Ok(refined) => refined,
             Err(unsettled) => {
                 // A step that will not settle is a step into nothing:
@@ -2116,16 +2119,31 @@ fn nearby(margin: f64, band: Band) -> Result<bool, SsiError> {
 struct Ahead<const N: usize> {
     /// The settled state it steps from.
     from: [f64; N],
+    /// The settled state it steps to, which is where the next step starts;
+    /// the approximant's end where that does not settle.
+    to: [f64; N],
     /// The approximant's derivatives there, the first the unit tangent.
     jet: [[f64; N]; 3],
-    /// The approximant's parameter at the step's end, and its whole move.
-    end: (f64, [f64; N]),
     /// The step's length in metres.
     h_meters: f64,
     /// The residual, in metres, within which a state of the approximant is
     /// on the locus; `None` for the stepper that asks no such thing of its
     /// step.
     reach: Option<f64>,
+}
+
+/// The locus's direction `d`, the way that `before` runs.
+fn along<const N: usize>(d: [f64; N], before: &[f64; N]) -> [f64; N] {
+    if dot(&d, before) < 0.0 { neg(&d) } else { d }
+}
+
+/// The tangent that a march takes at `x` after a step along `before`.
+fn tangent_after<const M: usize, const N: usize>(
+    sys: &impl LocalSystem<M, N>,
+    x: &[f64; N],
+    before: &[f64; N],
+) -> [f64; N] {
+    along(Svd::<M, N>::new(sys.jacobian(x)).null_direction(), before)
 }
 
 /// What a step meets of the march's seed ([`meeting`]).
@@ -2150,10 +2168,20 @@ const SEED_SLIDES: usize = 4;
 /// (`MarchRead::ClosureReturn`, module docs), read where the trace crosses
 /// the plane through the seed square to its own direction there.
 ///
+/// **A crossing of the plane belongs to exactly one of the two steps that
+/// share a state**: a step is asked where the plane lies ahead of the state
+/// it starts from and not ahead of the state it ends at. Both are read by
+/// one function, at the settled state and along the tangent the march takes
+/// there, so where one step ends short of the seed the next one starts
+/// short of it. The end is not read off the approximant: the settle moves
+/// it along the locus as well as onto it, on a chart much longer one way
+/// than the other by many ε, and a seed in between would be ahead of one
+/// step's end and behind the next one's start.
+///
 /// What is compared here without a band says which step is asked, and of
 /// which state, and never that a place is the seed: how near a step has to
-/// come to be asked, whether the plane lies ahead of it and before its end,
-/// and which of a chart's places the crossing is.
+/// come to be asked, whether the plane lies between its two states, and
+/// which of a chart's places the crossing is.
 ///
 /// # Errors
 ///
@@ -2177,13 +2205,19 @@ where
         (start - sys.point(at)).dot(velocity) / velocity.dot(velocity)
     };
     // A step comes to nothing farther off than its own arc, and its terms
-    // past the linear one hold that well within twice its length.
-    if (start - sys.point(&ahead.from)).norm() > 2.0 * ahead.h_meters {
+    // past the linear one hold that well within twice its length, as they
+    // do its chord where the settle has moved its end.
+    let from = sys.point(&ahead.from);
+    let chord = (sys.point(&ahead.to) - from).norm();
+    if (start - from).norm() > 2.0 * Real::max(ahead.h_meters, chord) {
         return Ok(Meeting::Away);
     }
     let mut t = left(&ahead.from, d1);
     if t <= 0.0 {
         return Ok(Meeting::Past);
+    }
+    if left(&ahead.to, &tangent_after(sys, &ahead.to, d1)) > 0.0 {
+        return Ok(Meeting::Away);
     }
     let on = |t: f64| -> [f64; N] {
         core::array::from_fn(|i| {
@@ -2193,12 +2227,6 @@ where
     for _ in 0..SEED_SLIDES {
         let along = core::array::from_fn(|i| d1[i] + t * d2[i] + 0.5 * t * t * d3[i]);
         t += left(&on(t), &along);
-    }
-    // Past the step's end by more than the settle can move that end: the
-    // next step's to ask.
-    let speed = ahead.h_meters / ahead.end.0;
-    if (t - ahead.end.0) * speed > band.escalate() {
-        return Ok(Meeting::Away);
     }
     let mut at = on(t);
     // Whether the approximant shows the locus there: not off it, nor at a
@@ -2215,7 +2243,7 @@ where
         };
         (at, residual) = (settled.state, settled.residual);
         if slide < SEED_SLIDES {
-            let along = Svd::<M, N>::new(sys.jacobian(&at)).null_direction();
+            let along = tangent_after(sys, &at, d1);
             let on = left(&at, &along);
             at = core::array::from_fn(|i| at[i] + on * along[i]);
         }
@@ -2232,8 +2260,7 @@ where
         // One point of space may be two of a chart, where the wall comes
         // back to itself.
         Ok(Sign::Zero | Sign::Negative) => {
-            let step = add(&ahead.from, &ahead.end.1);
-            if distance_meters(sys, &at, seed) <= distance_meters(sys, &ahead.from, &step) {
+            if distance_meters(sys, &at, seed) <= distance_meters(sys, &ahead.from, &ahead.to) {
                 Ok(Meeting::Seed)
             } else {
                 Ok(Meeting::Past)

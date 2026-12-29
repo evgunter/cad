@@ -187,6 +187,124 @@ fn a_strand_that_runs_back_past_the_seed_does_not_close_the_loop() {
     }
 }
 
+/// The unit ball cut in a circle of radius 0.3 by a flat wall whose chart is
+/// much longer one way than the other, from seeds that the lap's last sample
+/// lands on: one lap each, at either side of each such seed.
+///
+/// On such a chart the settle moves a step's end along the circle by many ε,
+/// so whether the seed is short of that end has to be read where the next
+/// step starts. Red where it is read off the approximant's end: up to
+/// fourteen laps, or the whole step budget.
+#[test]
+fn a_seed_that_a_step_ends_at_is_not_passed_between_two_steps() {
+    let ball = Surface::Sphere {
+        frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
+    let sin = 0.3f64;
+    let height = (1.0 - sin * sin).sqrt();
+    let side = 3.0 * sin;
+    let lap = TAU * sin;
+    for (eps, stretch, reach) in [
+        (1.0e-6, 100.0, 1.0),
+        (1.0e-6, 1.0, 100.0),
+        (1.0e-6, 10.0, 1.0),
+        (1.0e-9, 100.0, 1.0),
+    ] {
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let what = format!("ε {eps:e}, {stretch} times as wide, over {reach}");
+        let k = |reach| KnotVector::clamped(vec![0.0, 0.0, reach, reach], 1).unwrap();
+        let (h, w) = (0.5 * side, 0.5 * side * stretch);
+        let control = [(-w, -h), (-w, h), (w, -h), (w, h)]
+            .map(|(x, y)| Point3::new(x, y, height))
+            .to_vec();
+        let wall = NurbsSurface::new(k(1.0), k(reach), control, vec![1.0; 4]).unwrap();
+        let sys = ImplicitChartR2::new(&ball, &wall);
+        let from = |seed: [f64; 2]| {
+            let context = MarchContext {
+                tol: MarchTol::of(band),
+                ..context([[0.0, 1.0], [0.0, reach]])
+            };
+            let trace = march(
+                &sys,
+                &RectExit::chart_with(&[]),
+                seed,
+                context,
+                StepperMode::Realized,
+                1.0,
+                band,
+            )
+            .unwrap_or_else(|e| panic!("{what}, from {seed:?}: {e:?}"));
+            assert!(
+                matches!(trace.end, RectEnd::Closed),
+                "{what}, from {seed:?}: a loop"
+            );
+            trace.states
+        };
+        let seed = |angle: f64| {
+            let (s, c) = angle.sin_cos();
+            [0.5 + sin * c / (2.0 * w), reach * (0.5 + sin * s / side)]
+        };
+        // How far along the circle from its seed the nearest of a lap's
+        // samples is. A trace keeps none of the last few, so they are read
+        // off a second march, from the last that it does keep.
+        let lands = |angle: f64| {
+            let states = from(seed(angle));
+            let [.., last, _] = states.as_slice() else {
+                panic!("{what}: a trace of samples")
+            };
+            from(*last)
+                .iter()
+                .take(5)
+                .map(|x| {
+                    let p = sys.point(x);
+                    let off = p.y.atan2(p.x) - angle;
+                    off - TAU * (off / TAU).round()
+                })
+                .min_by(|a, b| a.abs().total_cmp(&b.abs()))
+                .unwrap()
+        };
+        // The circle runs along the wall's long way at its top. Between two
+        // seeds a step or so apart one is landed on.
+        let (first, last, n) = (0.5 * PI - 0.12, 0.5 * PI + 0.12, 60);
+        let angle = |k: u32| first + (last - first) * f64::from(k) / f64::from(n);
+        let mut landed = 0;
+        let mut before = lands(angle(0));
+        for k in 1..=n {
+            let after = lands(angle(k));
+            let (sign, gap) = (before, (after - before).abs());
+            before = after;
+            // From one side of the seed to the other, and not from one
+            // sample's being the nearest to the next one's.
+            if sign.signum() == after.signum() || gap > 0.01 {
+                continue;
+            }
+            let (mut lo, mut hi) = (angle(k - 1), angle(k));
+            for _ in 0..40 {
+                let m = 0.5 * (lo + hi);
+                if lands(m).signum() == sign.signum() {
+                    lo = m;
+                } else {
+                    hi = m;
+                }
+            }
+            landed += 1;
+            for off in [1.0e-12, 1.0e-10, 1.0e-9, 1.0e-8, 1.0e-7, 1.0e-6] {
+                for at in [lo - off, lo + off] {
+                    let went = length(from(seed(at)).iter().map(|x| sys.point(x)));
+                    assert!(
+                        (went / lap - 1.0).abs() < 2e-3,
+                        "{what}, from {at}: {:.4} laps",
+                        went / lap
+                    );
+                }
+            }
+        }
+        println!("{what}: {landed} landed");
+        assert!(landed > 3, "{what}: {landed} seeds are landed on");
+    }
+}
+
 /// Two unit spheres a hair apart cross in a circle at an angle as small,
 /// where two settled states of one place stand a thousand ε apart along the
 /// surfaces: the residuals over the angle's sine. The loop closes after one
@@ -556,8 +674,8 @@ fn met_within(seed: [f64; 3], bend: f64, residual: f64) -> Result<Meeting, SsiEr
     let axis = Written(move |[x, y, z]: [Poly3; 3]| [y.sub(x.mul(x).scale(bend)), z]);
     let ahead = Ahead {
         from: [0.0; 3],
+        to: [0.1, bend * 0.01, 0.0],
         jet: [[1.0, 0.0, 0.0], [0.0; 3], [0.0; 3]],
-        end: (0.1, [0.1, 0.0, 0.0]),
         h_meters: 0.1,
         reach: Some(1.0e-9),
     };
@@ -682,6 +800,44 @@ impl TransversalityData<2> for ComesRound {
     }
 }
 
+/// How far apart two settled states of one place may stand is read on the
+/// angle the surfaces cross at, and not on the length that a chart gives its
+/// wall's normal: across a flat wall ten times and a tenth as wide as its
+/// chart is long, a seed known to `4e-9` is met `3.9e-9` off and another
+/// strand `5e-8` off is not.
+///
+/// Red where that normal is taken as long as the chart makes it.
+#[test]
+fn a_chart_does_not_say_how_far_apart_two_states_of_a_place_may_stand() {
+    let across = Surface::Plane {
+        frame: Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+    };
+    for (side, reach) in [(1.0, 1.0), (10.0, 0.1), (0.1, 10.0)] {
+        let wall = flat(0.0, side, reach);
+        let sys = ImplicitChartR2::new(&across, &wall);
+        let at = |x: f64, y: f64| [x, y].map(|x| reach * (0.5 + x / side));
+        let ahead = Ahead {
+            from: at(0.0, 0.0),
+            to: at(0.01, 0.0),
+            jet: [[1.0, 0.0], [0.0; 2], [0.0; 2]],
+            h_meters: 0.01,
+            reach: Some(1.0e-9),
+        };
+        let met = |off: f64| {
+            let seed = (&at(0.005, off), 2.0e-9);
+            meeting(&sys, &ahead, seed, MarchTol::of(band()), band())
+        };
+        assert!(
+            matches!(met(3.9e-9), Ok(Meeting::Seed)),
+            "{side} wide over {reach}: the seed"
+        );
+        assert!(
+            matches!(met(5.0e-8), Ok(Meeting::Past)),
+            "{side} wide over {reach}: another strand"
+        );
+    }
+}
+
 /// The seed's point met again a turn on in the chart is not the seed: a
 /// state there is another place of the wall's chart, and closing onto the
 /// seed would jump back across it.
@@ -690,8 +846,8 @@ fn a_point_met_across_a_walls_seam_is_not_the_seed() {
     for (turns, back) in [(0.0, true), (1.0, false)] {
         let ahead = Ahead {
             from: [turns - 0.005, 0.0],
+            to: [turns + 0.005, 0.0],
             jet: [[1.0, 0.0], [0.0; 2], [0.0; 2]],
-            end: (0.01, [0.01, 0.0]),
             h_meters: 0.01 * TAU,
             reach: Some(1.0e-9),
         };
