@@ -1339,7 +1339,8 @@ impl core::fmt::Display for CertifyError {
             } => write!(
                 f,
                 "surface {surface}, the support that the band's description names, is a {}, \
-                 and an edge along a blend is certified on a plane, a cylinder or a sphere",
+                 and an edge along a blend is certified on a plane, a cylinder, a sphere, a cone or \
+                 a ring torus",
                 kind.name()
             ),
             Self::Row {

@@ -2122,7 +2122,6 @@ fn name_parted(
             operand,
             face,
             region: super::RegionCell::Line(p.kept),
-            united: None,
             bordered: vec![super::LostStretch {
                 edge: p.kept,
                 ends: p.ends,
@@ -3152,7 +3151,7 @@ impl<'r, T: Real> FaceRow<'r, T> {
     /// # Panics
     ///
     /// On a face that is not the body's.
-    fn of(body: &'r Indexed<'_, T>, face: FaceKey) -> Self
+    pub(super) fn of(body: &'r Indexed<'_, T>, face: FaceKey) -> Self
     where
         T: geom_brep::ScalarLanes,
     {

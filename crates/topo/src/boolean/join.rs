@@ -723,6 +723,7 @@ impl SolidJoin {
             partner_key: self.aux.get(&datum).copied(),
             lever: seated.lever,
             nodes: seated.nodes.clone(),
+            joints: seated.joints,
         };
         let curve = self.curve(body, plan, JoinLane::Carried(&mut ctx), leave)?;
         if let Some(k) = ctx.partner_key {
@@ -3162,7 +3163,8 @@ pub(super) fn pair_section_straight<T: Decide>(
 }
 
 /// **The loop a germ rides** ([`SectionPick`]), decided where the germ
-/// is minted, at its site `site` (the A copy's point) with its face pair
+/// is minted, at its site `site` (the A copy's point), leaving it along
+/// `dir`, with its face pair
 /// `(face_a, face_b)` and its loci: a germ along an edge rides that
 /// edge's own curve ([`germ_locus`]). A germ inside a face of
 /// each operand on a pair the operation's section table holds rides the
@@ -3170,6 +3172,8 @@ pub(super) fn pair_section_straight<T: Decide>(
 /// ([`geom_brep::CarriedSection::site`], [`SectionPick::Component`]),
 /// the pair carried here if no germ carried it before. Every other pair
 /// rides its section's one loop or one straight line, read at the join.
+/// At a joint of the section, where two arc ends are one point
+/// ([`geom_brep::SectionJoint`]), it is the end `dir` leaves along.
 /// A germ leaving a node names no arc here: the node's own reader
 /// takes the arc its direction leaves along.
 ///
@@ -3184,7 +3188,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
     (body_a, face_a): (&Body<T>, FaceKey),
     (body_b, face_b): (&Body<T>, FaceKey),
     (locus_a, locus_b): (super::Locus, super::Locus),
-    site: Point3<T>,
+    (site, dir): (Point3<T>, Vec3<T::Value>),
     band: Band,
 ) -> Result<SectionPick, BooleanError> {
     let kind = |body: &Body<T>, f: FaceKey| keyed_surface(body, f).1.kind();
@@ -3238,11 +3242,11 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
             (body_b, face_b),
             band,
         );
-        return match section.site(site, band).map_err(refused)? {
-            geom_brep::SiteReading::OnArc(foot) => Ok(SectionPick::Component(foot.component)),
+        return match section.left(site, dir, band).map_err(refused)? {
+            geom_brep::LeftAlong::Arc { foot, .. } => Ok(SectionPick::Component(foot.component)),
             // A germ the sweep mints at a node (an operand's edge through
             // it) names no arc there; the node pass mints the node's own.
-            geom_brep::SiteReading::AtNode(_) => Err(BooleanError::NodeUnbuilt {
+            geom_brep::LeftAlong::Node(_) => Err(BooleanError::NodeUnbuilt {
                 a_face: face_a,
                 b_face: face_b,
                 why: super::NodeWhy::GermOnNode,
@@ -3356,16 +3360,17 @@ fn carried_seats<T: crate::props::AtRestPolicy>(
                 .a
                 .half_edge_start_point(here.he)
                 .ok_or(desync("germ site has no point"))?;
-            let t = match section.site(site, band).map_err(site_refusal)? {
-                geom_brep::SiteReading::OnArc(foot) if foot.component == k => foot.t,
-                geom_brep::SiteReading::OnArc(_) => {
+            let left = section.left(site, here.dir, band).map_err(site_refusal)?;
+            let t = match left {
+                geom_brep::LeftAlong::Arc { foot, .. } if foot.component == k => foot.t,
+                geom_brep::LeftAlong::Arc { .. } => {
                     return Err(desync(
                         "a carried segment's site lies on another component than its germ's \
                          branch names",
                     ));
                 }
                 // A site at a node stands at its arc's end there.
-                geom_brep::SiteReading::AtNode(n) => {
+                geom_brep::LeftAlong::Node(n) => {
                     match section.end_at(k, n, section.ray_along(n, here.dir)) {
                         Ok(geom_brep::ArcPlace::AtEnd { t, .. }) => t,
                         Ok(geom_brep::ArcPlace::At(_)) => {
@@ -3398,6 +3403,8 @@ struct SeatedCarried<T: geom_core::Real> {
     component: geom_brep::CarriedComponent<T>,
     lever: geom_core::Lever<T>,
     nodes: Vec<geom_brep::SectionNode<T>>,
+    /// The joints its start and its end stand at.
+    joints: geom_brep::EndJoints<T>,
 }
 
 /// **Component `k` of `germ`'s carried section, seated** at its seat
@@ -3422,6 +3429,7 @@ fn carried_component<T: crate::props::AtRestPolicy>(
             component: component.clone(),
             lever: section.lever(),
             nodes: section.nodes().to_vec(),
+            joints: section.joints_of(k),
         }),
         Some(Err(why)) => Err(faces_section_unbuilt(why, faces.0, faces.1)),
     }
@@ -3881,11 +3889,12 @@ fn carried_foot<T: crate::props::AtRestPolicy>(
     use super::section_table::{FootLane, FootRefusal, GermFoot};
     let desync = |what| BooleanError::JoinDesync { what };
     let read = |germ: &HalfGerm<T>, p| -> Result<GermFoot<T>, FootRefusal> {
-        let foot = match section.site(p, band).map_err(FootRefusal::Site)? {
-            geom_brep::SiteReading::OnArc(foot) => foot,
+        let left = section.left(p, germ.dir, band).map_err(FootRefusal::Site)?;
+        let (foot, up) = match left {
+            geom_brep::LeftAlong::Arc { foot, up } => (foot, up),
             // A germ at a node was minted from its arc's end there, which
             // fixes its foot and the way it leaves.
-            geom_brep::SiteReading::AtNode(n) => {
+            geom_brep::LeftAlong::Node(n) => {
                 let SectionPick::Component(k) = germ.branch else {
                     return Err(FootRefusal::Desync(
                         "a germ at a node names no arc of its section",
@@ -3913,6 +3922,9 @@ fn carried_foot<T: crate::props::AtRestPolicy>(
             return Err(FootRefusal::Desync(
                 "a germ's site has its foot on another component than its branch names",
             ));
+        }
+        if let Some(up) = up {
+            return Ok(GermFoot { foot, up });
         }
         match section.heading(GermJoinRead::FootHeading, &foot, germ.dir, band) {
             Ok(Sign::Positive) => Ok(GermFoot { foot, up: true }),
