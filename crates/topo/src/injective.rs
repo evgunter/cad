@@ -90892,6 +90892,44 @@ mod crease_rows {
         }
     }
 
+    /// **How far the faces' other edges end past the vertex toward each other along
+    /// the parting is of the one concession too** ([`TiedSide::with_ends`]), on one
+    /// side of the plane: the tied sides at the vertex, and an edge of the first
+    /// ending three fifths of the zero along the parting and one of the second three
+    /// fifths against it, are refused; either alone is not, nor both away from each
+    /// other. On opposite sides of the plane the parting orders nothing. Red if the
+    /// tied sides' own places are read alone.
+    #[test]
+    fn edges_that_end_past_each_other_along_the_parting_are_held_to_one_eps() {
+        let end = |off: f64| {
+            let at = origin() + v3(0.0, off * band().zero(), 0.0);
+            EdgeEnds::stated(origin(), &[at])
+        };
+        for ((hx, hy), one_side) in [(ONE_SIDE, true), (OPPOSITE, false)] {
+            let (sx, sy) = (plane(dir(hx.0, hx.1)), plane(dir(hy.0, hy.1)));
+            let (x, y) = (corner(&sx), curve(&sy, 1.0, 1.0, 0.0));
+            for (first, second, past) in [
+                (0.6, -0.6, true),
+                (0.6, 0.0, false),
+                (0.0, -0.6, false),
+                (-0.6, 0.6, false),
+            ] {
+                let got = tied_parted(
+                    &[end(first), end(second)],
+                    &x,
+                    &y,
+                    key(1),
+                    origin(),
+                    &tie(1.0),
+                    Sign::Positive,
+                    band(),
+                );
+                let parted = got == Depth::Within;
+                assert_eq!(parted, !(one_side && past), "{first}, {second}: {got:?}");
+            }
+        }
+    }
+
     /// **The two tied sides' places off the plane are one concession**
     /// ([`tied_parted`], "What is conceded"): the corner, and the unit circle
     /// bending toward `+y`, each moved off `ψ` by its own distance, in units of
