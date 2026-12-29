@@ -47,6 +47,20 @@ fn scene(name: &str, lines: &[String]) {
             "rod" => solid(doc, &mut minted, LoopProgram::Circle { centre: [len(0.0), len(0.0)], radius: len(f(11)) }, Some(f(12)), &at(2)),
             // torus id frame(9) R r : about the frame's y axis
             "torus" => solid(doc, &mut minted, LoopProgram::Circle { centre: [len(f(11)), len(0.0)], radius: len(f(12)) }, None, &at(2)),
+            // arcs id frame(9) h r deg deg .. : a circle in arcs of these angles, each joint said smooth
+            "arcs" => {
+                let r = f(12);
+                let ds: Vec<f64> = w[13..].iter().map(|d| d.parse::<f64>().unwrap()).collect();
+                let mut steps = vec![ProgramStep::Start(len2([r, 0.0]))];
+                let mut a = 0.0f64;
+                for (k, d) in ds.iter().enumerate() {
+                    a += d;
+                    let (s, c) = a.to_radians().sin_cos();
+                    let target = if k + 1 == ds.len() { ProgramTarget::StartArriving } else { ProgramTarget::Point(len2([r * c, r * s])) };
+                    if k == 0 { steps.push(ProgramStep::ArcTo(ProgramArcData::Bulge { target, b: scl((d / 4.0).to_radians().tan()) })); } else { steps.push(ProgramStep::Tangent); steps.push(ProgramStep::ArcTo(ProgramArcData::End { target })); }
+                }
+                solid(doc, &mut minted, LoopProgram::Chain(steps), Some(f(11)), &at(2))
+            }
             // ext id frame(9) h x,y,b ...      rev id frame(9) x,y,b ...
             "ext" | "rev" => {
                 let first = if w[0] == "ext" { 12 } else { 11 };
@@ -68,10 +82,11 @@ fn scene(name: &str, lines: &[String]) {
     for a in asks {
         let id = ids[&a];
         if ev.value(id).is_none() {
-            let own = failure(&ev, id).map_or_else(|| "upstream".to_owned(), |e| e.to_string());
+            let own = failure(&ev, id).map_or_else(|| minted.iter().find_map(|&n| failure(&ev, n)).map_or_else(|| "upstream".to_owned(), |e| format!("upstream: {e}")), |e| e.to_string());
             println!("X\t{name}\t{a}\t{}", clean(own).chars().take(600).collect::<String>());
             continue;
         }
+        if matches!(ev.value(id).map(|v| &v.payload), Some(editor_core::ValuePayload::Boolean(editor_core::BooleanValue::Empty { .. }))) { println!("X\t{name}\t{a}\tempty"); continue; }
         let body = corpus::body_of(&ev, id);
         let pt = |v| { let p = topo::readback::vertex_point(&body, v).unwrap(); format!("{:.6},{:.6},{:.6}", p.x + 0.0, p.y + 0.0, p.z + 0.0).replace("-0.000000", "0.000000") };
         let geo = topo::validate_geometric(&body, Tol::witness()).is_ok();

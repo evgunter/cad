@@ -104,6 +104,23 @@ elif which=='tori':
         B=ext('k',(0,0,0),X,0,2.,[(-2.,-2.,0.),(2.,-2.,0.),(2.,2.,0.),(-2.,2.,0.)],Y)
         P=lambda i,d_,turn,L: pipe(i,(0,0,0),d_,.6,.4,L,turn,X)
         scene('pipehalf_'+n,[P('a',Z,tz,4.),P('b',Y,ty,4.4),B],['I =Iakb a k b','I =Ikab k a b','I =Iabk a b k','I h a k','I =Ihb h b','U =Uhb h b','S =Sbh b h','S =Sabk a b k'])
+elif which=='blocks':
+    q=random.Random(17); u=lambda a,b:round(q.uniform(a,b),2)
+    for k in range(int(sys.argv[2])):
+        G=np.eye(3) if q.random()<.7 else rot((u(-1,1),u(-1,1),1),u(0,90))
+        tz,ty=q.choice([0,0,30,45,90,135,180,200]),q.choice([0,0,30,45,90,120,180])
+        def bl(i):
+            d=q.choice([X,(-1,0,0),X,(-1,0,0),Z,Y,(1,0,1),(1,1,0)]); o=q.choice([-.7,-.3,0.,.1,.4]); ref=Y if d!=Y else X
+            return box(i,np.array(d,float)/np.linalg.norm(d)*o,d,q.choice([0,0,20]),2.5,2.5,3.,ref)
+        A=[f'I =I{"".join(p)} '+' '.join(p) for p in itertools.permutations('abk')]
+        A+=['I p a b','I =Ipk p k','I =Ikp k p','S =Spk p k','I w a k','I =Iwb w b','I =Ibw b w','I v b k','I =Iva v a','U =Uabk a b k','S =Sabk a b k','S =Sakb a k b','I =Iab a b']
+        scene(f'blocks{k}_{tz}_{ty}',[rod('a',(0,0,0),Z,tz,.6,4.,X),rod('b',(0,0,0),Y,ty,.6,4.4,X),bl('k')],A)
+elif which=='moves':
+    # an edit of the block, a slot or the radius, with the rods still
+    for tz,ty in [(0,0),(0,90),(180,0),(90,0),(45,0),(0,30)]:
+        for lab,(x0,x1,r,h) in dict(base=(-2,2,.6,4.),right=(-.3,2,.6,4.),left=(-2,.3,.6,4.),right2=(.2,2,.6,4.),left2=(-2,-.2,.6,4.),cut=(-.5,.5,.6,4.),thick=(-2,2,.7,4.),long=(-2,2,.6,5.)).items():
+            rs=[rod('a',(0,0,0),Z,tz,r,h,X),rod('b',(0,0,0),Y,ty,r,4.4,X),box('k',(x0,0,0),X,0,2.5,2.5,float(x1-x0),Y)]
+            scene(f'moves_{tz}_{ty}_{lab}',rs,[f'I =I{"".join(p)} '+' '.join(p) for p in itertools.permutations('abk')])
 elif which=='edit':
     for tz,ty in [(0,0),(45,0),(0,45),(45,45),(90,90)]:
         base=dict(r1=.6,r2=.6,h1=4.,h2=4.4,dz=0.,tz=tz,ty=ty,c=0.)
