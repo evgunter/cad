@@ -130,3 +130,4 @@ PR 10452 was taken out of the queue unreviewed at 2026-12-24 11:23Z (it waits fo
 - **12202** (H, byte 150, **OO**): drawn 2026-12-29 12:32Z, frozen head 914aa46261d, base `main` 8f7041e281d. Protocol 1a309b8744c. Pair on one frozen head, each on the orchestrator's machine or the host session as places come free.
 - PR 12159: both reviews in, coded blind (byte 5, A = R2, B = R1): 10 findings, 5 both, 1 R2 only, 4 R1 only; one MAJOR, R1 only (demonstrated); demonstrated R1 8 of 9, R2 5 of 6; no flat contradiction.
 - PR 12167: both reviews in, coded blind (byte 107, A = R2, B = R1): 8 findings, 2 both, 3 R2 only, 3 R1 only, no MAJOR; demonstrated R1 1 of 5, R2 4 of 5; no contradiction.
+- **12193** (H, byte 171, **OF**): drawn 2026-12-29 13:10Z, frozen head dc442f3be56, base `main` 5214e997c2. Protocol 1a309b8744c. Pair on one frozen head, both on the orchestrator's machine.
