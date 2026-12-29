@@ -68,7 +68,7 @@ fn pose(draw: &mut Draw) -> Pose {
 fn a_points_place_in_a_sector_records_what_every_member_records() {
     let half = |draw: &mut Draw| draw.half(Tol::witness());
     let site = ("place", 0x1127_0004, 20_000);
-    let tally = draws(site, half, pose, |p, at| read(p, at), |p, at| read(p, at));
+    let tally = draws(site, half, pose, read, read);
     tally.holds_beside("place", 2_000);
 }
 
