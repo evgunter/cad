@@ -168,23 +168,23 @@ fn a_face_folded_back_over_its_neighbour_between_two_stations_is_refused() {
     assert!(is_folded(&got), "{got:?}");
 }
 
-/// **It is refused as well where the chart's rows past the edge are light, or all
-/// of them heavy**, neither of which moves a point of the face.
+/// **What a face's rows weigh is no part of its body's verdict where it moves no
+/// point of the face**: the slab whose face runs on from its neighbour passes, and
+/// the one whose face folds back is refused, with the rows past their edge light,
+/// and with every row heavy or light.
 #[test]
-fn a_folded_face_is_refused_whatever_its_rows_weigh() {
+fn a_slab_reads_alike_whatever_its_rows_weigh() {
     // Much lighter rows have no certified edges at an ε near rounding.
-    let light = if Tol::witness().eps() < 1e-10 {
-        [0.1, 0.03]
+    let w = if Tol::witness().eps() < 1e-10 {
+        0.03
     } else {
-        [1e-3, 3e-4]
+        3e-4
     };
-    for weights in light
-        .map(|w| [1.0, w, w * w])
-        .into_iter()
-        .chain([[1e4; 3], [1e-4; 3]])
-    {
-        let got = validate_geometric(&slab(dipping(0.02), weights), Tol::witness());
-        assert!(is_folded(&got), "weights {weights:?}: {got:?}");
+    for weights in [[1.0, w, w * w], [1e4; 3], [1e-4; 3]] {
+        let got = [-0.1, 0.02]
+            .map(|dip| validate_geometric(&slab(dipping(dip), weights), Tol::witness()));
+        assert_eq!(got[0], Ok(()), "weights {weights:?}");
+        assert!(is_folded(&got[1]), "weights {weights:?}: {got:?}");
     }
 }
 

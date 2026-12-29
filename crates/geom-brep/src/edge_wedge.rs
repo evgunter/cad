@@ -3194,26 +3194,30 @@ mod tests {
 
     /// **What a wall's weights are all multiplied by is no part of the answer**: it
     /// moves no point. A wall flush with the floor keeps its seam and one square to
-    /// it its crease, and one whose next row lies some ε from the edge gains no
-    /// class.
+    /// it its crease, one folded back over the floor is refused, and one whose next row
+    /// lies some ε from the edge gains no class.
     #[test]
     fn a_wall_reads_alike_at_every_scale_of_its_weights() {
         let (floor, upright) = (plane(Vec3::unit_z()), plane(Vec3::unit_y()));
         let near = 4.0 * band().zero();
         let xs = [0.0, 1.0];
-        let read = |y: f64, other: &Surface<f64>, scale: f64| {
-            let (wall, axis) = weighted_wall(&xs, [&[scale; 2]; 2], &[y; 2]);
+        let read = |y: [f64; 2], other: &Surface<f64>, scale: f64| {
+            let (wall, axis) = weighted_wall(&xs, [&[scale; 2]; 2], &y);
             let senses = [crate::FaceSense::ALONG, crate::FaceSense::AGAINST];
             senses.map(|sense| beside_along(&wall, other, sense, true, &axis))
         };
         for scale in [1e-6, 1e-4, 1e-2, 0.1, 1.0, 1e2, 1e4, 1e6] {
-            let flush = read(0.3, &floor, scale);
+            let flush = read([0.3; 2], &floor, scale);
             let seams = |got: &WedgeVerdict| matches!(got, WedgeVerdict::Seam { .. });
             assert!(flush.iter().any(seams), "scale {scale}: {flush:?}");
-            let square = read(0.3, &upright, scale);
+            let square = read([0.3; 2], &upright, scale);
             let creases = |got: &WedgeVerdict| matches!(got, WedgeVerdict::Crease { .. });
             assert!(square.iter().all(creases), "scale {scale}: {square:?}");
-            let close = read(near, &upright, scale);
+            let folded = read([-0.03, 0.97], &floor, scale);
+            let folds =
+                |got: &WedgeVerdict| matches!(got, WedgeVerdict::Mixed(MixedStations::Fold { .. }));
+            assert!(folded.iter().any(folds), "scale {scale}: {folded:?}");
+            let close = read([near; 2], &upright, scale);
             let open = |got: &WedgeVerdict| matches!(got, WedgeVerdict::InBand(_));
             assert!(close.iter().all(open), "scale {scale}: {close:?}");
         }

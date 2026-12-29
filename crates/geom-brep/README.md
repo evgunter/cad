@@ -960,7 +960,7 @@ reader.
   whose row it is not, one with a place that the reader cannot match between the
   faces' charts, one whose folds are too narrow or too many for the reader's work
   (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`), and one
-  whose wall touches it, or clears it by little more than the band, other than at
+  whose wall touches it, or clears it by up to some 100 ε, other than at
   an end, or comes to it at an end to an order past the second or not cleanly
   (`work/sectarms/an-honest-flush-edge-ends-unread-where-its-wall-all-but-touches-zero.md`).
 - **A crease changes sign at a vertex, and only where the faces lie
