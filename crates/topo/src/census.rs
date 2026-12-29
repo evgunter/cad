@@ -7792,13 +7792,13 @@ enum TouchPart<'a, T: Real> {
 }
 
 /// **Whether the plane of a face beside a touch parts the two materials
-/// there**: a rest where one of the faces is a wall whose plane
-/// has its own material behind it and the other in front, to within the
-/// zero band, and unread otherwise. It names no crossing.
+/// there**: a rest where one of the faces is a wall whose plane has its own
+/// material behind it and the other in front, to within the zero band, and
+/// unread otherwise. It names no crossing.
 ///
 /// Of a wall `f` with outward normal `n`, one length is read: from the lowest
-/// corner of the other's faces to the highest of `f` and the face
-/// beside it, along `n`. A polygon lies in the hull of its corners, so where
+/// corner of the other's faces to the highest of `f` and the face beside it,
+/// along `n`. A polygon lies in the hull of its corners, so where
 /// that length is zero (or less) no face at the touch reaches further than
 /// that past the plane, on either side of it. In front of that slab there is no
 /// boundary of `f`'s material at the touch, so `n` out of its wedge says that
@@ -7812,13 +7812,12 @@ enum TouchPart<'a, T: Real> {
 ///
 /// The length is over the whole of each face, and never over a stretch that
 /// a ray is cut to, nor past the face's end: a wall that leans past the band
-/// by its far corner is not
-/// zero, however near the touch the two still look flush, and one that
-/// leans within it as far as it goes is, however long the touch. It is what
-/// decides an edge that ends some tens of `ε` from the touch, whose direction
-/// carried a metre on would pass through the other solid
-/// ([`Faces::in_turn`]), and two tall blocks side by side whose narrow sides
-/// lean, by an angle that is past the band over the blocks' height.
+/// by its far corner is not zero, however near the touch the two still look
+/// flush, and one that leans within it as far as it goes is, however long the
+/// touch. It is what decides an edge that ends some tens of `ε` from the
+/// touch, whose direction carried a metre on would pass through the other
+/// solid ([`Faces::in_turn`]), and two tall blocks side by side whose narrow
+/// sides lean by an angle that is past the band over the blocks' height.
 ///
 /// A face that the touch is inside is a wall for an edge lying in it, and
 /// the edge's own faces are none for it.
@@ -10437,10 +10436,9 @@ fn ee_collinear_lane<T: geom_brep::ScalarLanes>(
 /// one line are disjoint (D1), so an overlap refuses whatever backs the
 /// pair. The wedges are read at the edges' length, which their faces may
 /// stop well short of, so the plane of a face that parts the two over the
-/// whole of their faces answers for them ([`or_a_wall_parts`]). A
-/// pair that nothing parts, and a reading not taken refuses named, with the edge whose
-/// wedge did not read where one did not ([`WedgeRefusal`]). `None`
-/// where the wedges are disjoint.
+/// whole of their faces answers for them ([`or_a_wall_parts`]). A reading
+/// not taken refuses named, with the edge whose wedge did not read where one
+/// did not ([`WedgeRefusal`]). `None` where the materials are apart.
 fn ee_overlap_sides<T: Decide>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -10448,23 +10446,32 @@ fn ee_overlap_sides<T: Decide>(
     (lo, hi): (T, T),
     band: Band,
 ) -> Option<ValidationError> {
-    let kept = core::cell::RefCell::new(None);
-    let own = || {
-        let (at, read) = ee_wedges(body, (ea, eb), (lo, hi), band);
-        let sides = wedge_sides(read.clone()).0;
-        *kept.borrow_mut() = Some((at, read));
-        sides
-    };
-    let edges = (TouchPart::Edge(ea), TouchPart::Edge(eb));
-    let wall = || parted_by_a_wall(body, geo, edges, span_mid(ea, (lo, hi)), band);
-    let sides = or_a_wall_parts(own, Crossed::WhereNoWallParts, wall);
-    let (at, read) = kept.into_inner()?;
+    let (at, read, sides) = ee_line_sides(body, geo, (ea, eb), (lo, hi), band);
     match sides {
         TouchSides::Rest(_) => None,
         TouchSides::Crossing | TouchSides::Unread(_) => {
             sides_finding(ordered(ea.key, eb.key), at, read)
         }
     }
+}
+
+/// The sides of two coincident line edges: what their wedges read, where, and
+/// the verdict once a wall is asked as well ([`or_a_wall_parts`]).
+fn ee_line_sides<T: Decide>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    (ea, eb): (&EdgeGeo<T>, &EdgeGeo<T>),
+    span: (T, T),
+    band: Band,
+) -> (Point3<T>, WedgeTest, TouchSides) {
+    let (at, read) = ee_wedges(body, (ea, eb), span, band);
+    let edges = (TouchPart::Edge(ea), TouchPart::Edge(eb));
+    let sides = or_a_wall_parts(
+        || wedge_sides(read.clone()).0,
+        Crossed::WhereNoWallParts,
+        || parted_by_a_wall(body, geo, edges, at, band),
+    );
+    (at, read, sides)
 }
 
 /// **Two coincident line edges' wedges** ([`line_wedges`]), read at the
@@ -15237,7 +15244,7 @@ impl TouchSite {
     /// **Two solids meeting along a line, read by the wedge reading**
     /// where it answers alone ([`wedges_answer_alone`]): two coincident
     /// line edges by [`line_wedges`] at the middle of the span they share,
-    /// as pass 5 reads a pair it certified ([`ee_wedges`]); an edge lying
+    /// as pass 5 reads a pair it certified ([`ee_line_sides`]); an edge lying
     /// in a planar face by [`edge_in_face_sides`] at the middle of every
     /// cell of the overlap, the cells being separate pieces of the face,
     /// so no one answers for another ([`TouchSides::of_points`]). `None`
@@ -15260,8 +15267,8 @@ impl TouchSite {
                     Ok(false) => return None,
                     Err(why) => return Some((TouchSides::Unread(why), Some(mid))),
                 }
-                let (at, read) = ee_wedges(body, (ea, eb), span, band);
-                Some((wedge_sides(read).0, Some(at)))
+                let (at, _, sides) = ee_line_sides(body, geo, (ea, eb), span, band);
+                Some((sides, Some(at)))
             }
             Self::EdgeInFace(e, f) => {
                 let (edge, fg) = (geo.line_edge(e)?, planar_face(geo, f)?);
