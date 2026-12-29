@@ -1268,7 +1268,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     // it reads every face of each other solid, and certifies it clear or notes
     // it.
     let lineage = rec.lineage();
-    let covered = rec.strips.iter().filter(|strip| strip.covered);
+    let covered = rec.covered_strips(source);
     let covered: Vec<topo::Cell> = covered.map(|s| topo::Cell::Face(s.face)).collect();
     let records = topo::FinishedBody::records(operand);
     let asked = (&covered[..], &cut_in[..]);
@@ -1303,14 +1303,20 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     })
 }
 
+/// How many times the edges of another solid are halved toward a corner that
+/// rested on the source, in search of a place in what the blend added
+/// ([`added_material`]). Spent, the pair is said undecided.
+// work-bound: cap — the pair is left undecided, and said so (`AddedMaterial::Reaching`)
+const BESIDE_A_CORNER: i32 = 10;
+
 /// **What the material the blend added does to the other pieces of the
 /// body** ([`super::reach::Neighbour`]), each named by the face the blend
 /// minted there and one of the other piece that the blend left. Where the
 /// band's clearance did not read, as beside a curved support or against a
 /// piece the request blends too, the two are read as the blend left them: a
-/// corner of the other piece, or the middle of an edge, that lies in the
-/// `blended` body's own solid and outside the `source`'s is in what the blend
-/// added, so the two overlap.
+/// corner of the other piece, the middle of an edge, or a place beside a corner
+/// that rested on the source, that lies in the `blended` body's own solid and
+/// outside the `source`'s is in what the blend added, so the two overlap.
 ///
 /// # Errors
 ///
@@ -1355,14 +1361,56 @@ fn added_material<T: Decide + topo::AtRestPolicy>(
             let (carrier, t0, t1) = super::battery::carrier_of(blended, edge).ok()?;
             Some(carrier.eval(geom::mid_param(t0, t1)))
         };
-        corner().or_else(|| {
-            blended
+        // A corner that rested on the source is on its boundary, so a place
+        // beside it is asked, nearer and nearer: on each edge that leaves it,
+        // and between those, where that is in the other solid.
+        let beside = |corner: VertexKey| {
+            let at = *blended.get_point(blended.get_vertex(corner)?.point)?;
+            if read(blended, own, at) != Some(topo::SolidContainment::In) {
+                return None;
+            }
+            let edges: Vec<_> = blended
                 .edges()
-                .map(|(edge, _)| edge)
-                .filter(|&edge| of_other(topo::Cell::Edge(edge)))
-                .find(|&edge| middle(edge).is_some_and(added))
-                .map(|edge| topo::edge_faces(blended, edge)[0])
-        })
+                .filter_map(|(edge, _)| {
+                    let (from, to) = blended.edge_vertices(edge)?;
+                    let (carrier, t0, t1) = super::battery::carrier_of(blended, edge).ok()?;
+                    match (from == corner, to == corner) {
+                        (true, false) => Some((carrier, t0, t1)),
+                        (false, true) => Some((carrier, t1, t0)),
+                        _ => None,
+                    }
+                })
+                .collect();
+            let count = u32::try_from(edges.len()).ok().filter(|n| *n > 0)?;
+            let share = T::one() / T::from_f64(f64::from(count));
+            let near = |k: i32| {
+                let step = T::from_f64(0.5_f64.powi(k));
+                let on: Vec<Point3<T>> = (edges.iter())
+                    .map(|(carrier, end, far)| carrier.eval(*end + (*far - *end) * step))
+                    .collect();
+                let between = on.iter().fold(at, |p, q| p + (*q - at) * share);
+                on.into_iter().any(added)
+                    || added(between)
+                        && read(blended, other, between) == Some(topo::SolidContainment::In)
+            };
+            (2..=BESIDE_A_CORNER).any(near).then_some(corner)
+        };
+        corner()
+            .or_else(|| {
+                blended
+                    .edges()
+                    .map(|(edge, _)| edge)
+                    .filter(|&edge| of_other(topo::Cell::Edge(edge)))
+                    .find(|&edge| middle(edge).is_some_and(added))
+                    .map(|edge| topo::edge_faces(blended, edge)[0])
+            })
+            .or_else(|| {
+                let corners = blended.vertices().map(|(v, _)| v);
+                corners
+                    .filter(|&v| of_other(topo::Cell::Vertex(v)))
+                    .find_map(beside)
+                    .and_then(|v| blended.faces_of_vertex(v)?.first().copied())
+            })
     };
     let mut found = Vec::new();
     for n in neighbours {

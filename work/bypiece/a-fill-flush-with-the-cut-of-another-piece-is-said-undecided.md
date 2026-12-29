@@ -1,7 +1,7 @@
 ---
 id: a-fill-flush-with-the-cut-of-another-piece-is-said-undecided
 kind: issue
-title: A fill clear of the cut that the same request makes of another piece, or flush with it, is said undecided
+title: A fill that is clear of another piece, or flush with it, because of a cut in the same request is said undecided
 status: open
 opened: 2026-12-26
 priority: P3
@@ -29,7 +29,18 @@ The rows that hold it today: `two_pieces_cut_alike_rest_on_each_other` and
 `a_rest_that_the_request_itself_takes_out_of_the_fill_is_in_no_fill`
 (`crates/editor-core/tests/a_blend_over_an_assembly_is_each_pieces_blend.rs`).
 
+**The other piece need not be cut** (2026-12-29, PR 11327's confirming read).
+An L's concave edge and the two edges of its top that meet it, all chamfered at
+0.2: a corner with one fill and two cuts. A block on the crease's wall at x 1 to
+1.02, y 1.01 to 1.02, z 0.95 to 0.97 is in the air, since the cuts took the fill
+away there. The blend says it did not decide, and the assembly says nothing. Of
+90 random scenes at such corners 26 say so, each of a block that is clear. The reach
+reads the fill without the cuts at its ends, and what is certain is then looked
+for on the other piece alone (`added_material`, `crates/sweep/src/blend/surgery.rs`).
+The row that holds it: `a_piece_on_a_wall_by_a_mixed_corner_is_in_the_fill_that_is_left`.
+
 ## Done when
 
 - A chamfer's surface on another piece is read against the fill as a flat face
   of that piece is, and the rows expect nothing undecided.
+- The fill at a corner is read with what the request's other bands take of it.

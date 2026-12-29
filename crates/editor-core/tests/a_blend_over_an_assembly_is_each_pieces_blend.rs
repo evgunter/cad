@@ -822,7 +822,7 @@ fn a_piece_at_the_edge_of_a_strip_taken_off_touches_that_edge() {
             ..beside_the_bar("from it on", on((-1.0, 1.0), (0.3, 0.8)), ALONG)
         },
         Scene {
-            by_a_round: Some((&[], 9)),
+            by_a_round: Some((&[], 7)),
             ..beside_the_bar(
                 "from it on, end to end",
                 on((-2.0, 2.0), (0.3, 0.8)),
@@ -899,9 +899,9 @@ fn a_block_clear_of_the_fill_round_a_foot_rests_as_it_did() {
 /// a plate, its foot's two edges filled and the upright between them cut, and a
 /// block on the plate in the pocket between the two strips, or past it. Then
 /// the L, two edges of its top cut and its crease filled, and a block on the top
-/// in the pocket that goes. A chamfer's band ends on the straight line between
-/// the strips, through the corner, and leaves no pocket. Red where the pocket is
-/// named as no part of what was cut off.
+/// in the pocket that goes. A chamfer's band ends on a straight line there, and
+/// its pocket is less. Red where the pocket is named as no part of what was cut
+/// off.
 #[test]
 fn a_piece_in_the_pocket_of_a_mixed_corner_is_in_what_the_bands_did() {
     let post = || {
@@ -1003,5 +1003,135 @@ fn a_piece_beside_a_band_on_a_round_wall_is_read_as_beside_a_flat_one() {
         flat("clear of the corner", (-0.3, -0.2), (-0.1, 0.1), &["FF"]),
     ];
     let wrong: Vec<String> = scenes.iter().flat_map(|scene| scene.wrong(true)).collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A rod whose top rim is cut at 0.2, so that its top ends at 0.3 from the axis,
+/// and `q` on the top.
+fn on_a_cut_rod(what: &'static str, q: Piece, left: &'static [&'static str]) -> Scene {
+    Scene {
+        what,
+        pieces: vec![Piece::Rod((0.0, 0.0), 0.5, TALL), q],
+        blend: (vec![Pick::Rim((0.0, 0.0), 1.0, 0.5)], 0.2),
+        ..beside_the_fill(what, slab((0.0, 1.0), (0.0, 1.0), TOP), 0, left)
+    }
+}
+
+/// **A piece that rests clear of a band about a round rim rests as it did**: on
+/// a rod's top inside the trim, and beside a post's filled foot. Red where the
+/// new trim, which does not read against the piece's flat face, refuses a touch
+/// that is on record by the two faces.
+#[test]
+fn a_piece_clear_of_a_round_band_rests_as_it_did() {
+    let square = |r: f64| slab((-r, r), (-r, r), TOP);
+    hold(vec![
+        on_a_cut_rod("a square in the middle", square(0.1), &["FF"]),
+        on_a_cut_rod("a square up to near the trim", square(0.2), &["FF"]),
+        on_a_cut_rod(
+            "a block to one side",
+            slab((-0.05, 0.19), (0.09, 0.19), TOP),
+            &["FF"],
+        ),
+        on_a_cut_rod(
+            "a rod on the axis",
+            Piece::Rod((0.0, 0.0), 0.1, TOP),
+            &["FF"],
+        ),
+        round_the_foot("beside a foot", ((0.8, 1.2), (0.1, 0.5)), 0, &["FF"]),
+    ]);
+}
+
+/// **Two pieces that share an edge alone, cut alike at its end, share what is
+/// left of it**: two cubes one over the other and beside it, and two side by
+/// side. Then one of the two cut, and two that rest on each other. Red where two
+/// corners that the request made, one on each piece, refuse.
+#[test]
+fn two_pieces_on_one_edge_cut_alike_share_what_is_left() {
+    let unit = || slab((0.0, 1.0), (0.0, 1.0), TALL);
+    let over = |y| slab((0.0, 1.0), y, (1.0, 2.0));
+    let two = |what, q: Piece, picks: Vec<Pick>, left, by_a_round| Scene {
+        what,
+        pieces: vec![unit(), q],
+        blend: (picks, 0.2),
+        by_a_round: Some(by_a_round),
+        ..beside_the_fill(what, unit(), 0, left)
+    };
+    let low = upright(1.0, 1.0, TALL);
+    let high = upright(1.0, 1.0, (1.0, 2.0));
+    hold(vec![
+        two(
+            "both cut",
+            over((1.0, 2.0)),
+            vec![low, high],
+            &["EE", "VV", "VV"],
+            (&["EE", "VV"], 7),
+        ),
+        two(
+            "one cut",
+            over((1.0, 2.0)),
+            vec![low],
+            &["EE", "EV", "VV"],
+            (&["EE", "EV", "VV"], 2),
+        ),
+        two(
+            "side by side",
+            slab((1.0, 2.0), (1.0, 2.0), TALL),
+            vec![
+                Pick::Edge([1.0, 0.0, 1.0], [1.0, 1.0, 1.0]),
+                Pick::Edge([1.0, 1.0, 1.0], [1.0, 2.0, 1.0]),
+            ],
+            &["EE", "VV", "VV"],
+            (&["EE", "VV"], 7),
+        ),
+        two(
+            "stacked",
+            over((0.0, 1.0)),
+            vec![low, high],
+            &["FF"],
+            (&["FF"], 4),
+        ),
+    ]);
+}
+
+/// **A wall by a mixed corner is under the fill only where no other band went**:
+/// the L, its crease filled and the two edges of its top that meet it cut, and a
+/// small block on the crease's wall, low enough to be in what is left of the fill
+/// or up where the cut took it away. There the blend does not decide, and the
+/// assembly reads nothing to say. Red where a block in the air is said to
+/// overlap, and where one in the fill is said undecided.
+#[test]
+fn a_piece_on_a_wall_by_a_mixed_corner_is_in_the_fill_that_is_left() {
+    let block = |what, x, y, z, overlaps, undecided| Scene {
+        blend: (
+            vec![
+                crease(),
+                Pick::Edge([1.0, 1.0, 1.0], [2.0, 1.0, 1.0]),
+                Pick::Edge([1.0, 1.0, 1.0], [1.0, 2.0, 1.0]),
+            ],
+            0.2,
+        ),
+        undecided,
+        ..beside_the_fill(what, slab(x, y, z), overlaps, &[])
+    };
+    let (thin, by) = ((1.0, 1.02), (1.01, 1.02));
+    let scenes = [
+        block("in the air", thin, by, (0.95, 0.97), 0, 1),
+        block("in the fill", thin, by, (0.88, 0.92), 1, 0),
+        block("half in it", thin, (1.0, 1.1), (0.9, 1.0), 1, 0),
+        block("on both walls", (1.0, 1.1), (1.0, 1.1), (0.9, 1.0), 1, 0),
+    ];
+    let wrong: Vec<String> = scenes.iter().flat_map(|scene| scene.wrong(false)).collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// **A rod tangent to the wall at the trimline leans into the chamfer**, so the
+/// two overlap and nothing refuses. Red where a record on the trimline stands
+/// beside the curved pairs that do not read.
+#[test]
+fn a_rod_against_the_wall_at_a_chamfers_edge_is_in_it() {
+    let rod = |what, r: f64| {
+        beside_the_fill(what, Piece::Rod((1.0 + r, 1.5), r, MID), 1, &[]).wrong(false)
+    };
+    let wrong = [rod("a thin rod", 0.6), rod("a thick one", 0.8)].concat();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

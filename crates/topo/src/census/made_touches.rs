@@ -18,7 +18,12 @@ use geom_core::{Band, Bounds, Decide, Tol};
 ///
 /// One is let go only where that reason is there to see: where the door says
 /// that the two solids overlap or may, or where a rest of two of their faces is
-/// on record, and no finding is left of the two.
+/// on record. Where a pair of the two did not read, which the gate says, one
+/// that its confirm stands by stays.
+///
+/// This is a reading of its own and not the one that the gate then records
+/// from: that one runs beside records that are confirmed, and which of these
+/// are is what this one finds.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
 // spatial-index driver code over the C10 tree
 pub(crate) fn less_what_the_gate_reads_otherwise<
@@ -85,12 +90,22 @@ pub(crate) fn less_what_the_gate_reads_otherwise<
             pair.is_some_and(|(a, b)| [a.min(b), a.max(b)] == of)
         })
     };
-    let let_go = |pair: [Cell; 2]| {
+    // Beside a pair of the two that did not read, the record may be right: it
+    // goes only where the gate's confirm would refuse the body for it.
+    let refused = |row: &crate::Cited<crate::Contact>| {
+        let beside = others().map(|(row, _)| row.clone());
+        let beside = beside.chain([row.clone()]).collect();
+        let read = super::confirm_only(body, &beside, band, region);
+        !read.refused.is_empty()
+    };
+    let let_go = |row: &crate::Cited<crate::Contact>| {
+        let pair = row.record.cells();
         let mut found = read.records.rows().iter().map(|row| row.record.cells());
-        !found.any(|found| found == pair) && solids_of(pair).is_some_and(|of| said(of) && !left(of))
+        !found.any(|found| found == pair)
+            && solids_of(pair).is_some_and(|of| said(of) && (!left(of) || refused(row)))
     };
     let stays = rows.iter().zip(&asked);
-    let stays = stays.filter(|(row, asked)| !**asked || !let_go(row.record.cells()));
+    let stays = stays.filter(|(row, asked)| !**asked || !let_go(row));
     let records = stays.map(|(row, _)| row.clone()).collect();
     built.records = records;
     built

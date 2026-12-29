@@ -113,7 +113,7 @@ pub enum CarryRefusal {
     },
     /// Two cells the op minted, one on each of input record `record`'s
     /// two cells, meet at a point, and the op cannot back the meeting
-    /// (D1): only a cut that made both, or an op that decides the
+    /// (`[topology.records]`): only a cut that made both, or an op that decides the
     /// meeting at its door, can.
     MintedMeeting {
         /// The record's index in the input's list.
@@ -379,7 +379,7 @@ pub(crate) fn conventional_edge<T: Real>(body: &Body<T>, cell: Cell) -> Cell {
 /// A body that an op cut in, with the members it cut off that are read there.
 type CutIn<'b, T> = (&'b Body<T>, Vec<Cell>);
 
-/// **A body's contact records** (D1): one list, deterministic in
+/// **A body's contact records** (`[topology.records]`): one list, deterministic in
 /// discovery order and deduplicated, each record citing the decisions
 /// that back it. A record's index in [`Self::rows`] is what a
 /// [`Backing::Carried`] names.
@@ -586,7 +586,7 @@ impl ContactRecords {
         Self { rows }
     }
 
-    /// **The one carry** (D1): these records as an op's that made
+    /// **The one carry** (`[topology.records]`): these records as an op's that made
     /// `result` from its input `input`, through `lineage`, what the op
     /// made of each input cell. Each record citing this list's record
     /// ([`Backing::Carried`]) lands as [`landings`] places it: on its
@@ -610,7 +610,7 @@ impl ContactRecords {
     /// where the op moved one of them whole; so too a vertex–vertex
     /// record whose two vertices the op made one, and, for an op that
     /// glues cells, one an image of whose one cell is an image of the
-    /// other (D1's strict record-drop rule, structure needing no
+    /// other (`[topology.records]`'s strict record-drop rule, structure needing no
     /// record). It is never dropped because no witness
     /// turned up: a removal elsewhere on its cells does not consume it,
     /// and otherwise it refuses. This door has no body holding removed
@@ -693,10 +693,15 @@ impl ContactRecords {
     /// record's two cells are read as themselves, a divided one with its
     /// pieces and members too.
     ///
-    /// Answered with the cells of `result` that a record's touch was left
-    /// unread on, because a member that the op removed holds it. What the touch
-    /// is on such a cell the carry does not know, so the op has its gate read
-    /// the cell afresh ([`crate::Lineage::with_grown`]).
+    /// Answered with the pieces in `result` that a record's touch was left
+    /// unread on, because a member that the op removed holds it. Each is a piece
+    /// of a cell that the op cut, so what touches it is the op's to decide, and
+    /// the op has its gate read it ([`crate::Lineage::with_grown`]). A cell that
+    /// the op did not change is never among them: it keeps its record, or the
+    /// carry refuses.
+    ///
+    /// For a caller whose gate reads what the op made
+    /// ([`crate::AtRestPolicy::finish_made`]), and that alone.
     ///
     /// # Errors
     ///
@@ -989,7 +994,7 @@ pub(crate) struct Landing<T: Real> {
     /// the pair's cells in its own order, on cells no lineage row names.
     pub(crate) owned: bool,
     /// Whether the two are cells the op minted, one on each of the
-    /// record's cells, meeting at a point (D1): only a cut that made
+    /// record's cells, meeting at a point (`[topology.records]`): only a cut that made
     /// both, or an op that decides the meeting at its door, backs one.
     pub(crate) minted: bool,
     /// Whether the two are each on the bound of a face, and the row lands on
@@ -1276,7 +1281,7 @@ fn faces_beside(
         .collect()
 }
 
-/// **The one carry's placement** (D1): each of `rows`, a record's two
+/// **The one carry's placement** (`[topology.records]`): each of `rows`, a record's two
 /// input cells, put on the pairs drawn from its cells' images under
 /// `lineage` that a side holds. Where the lineage held both cells
 /// whole, and every image holds its cell's geometry where the op
@@ -1322,6 +1327,14 @@ fn faces_beside(
 /// point alone hold nothing of the piece's bound but there, and a minted cell
 /// beside such a touch keeps its record.
 ///
+/// **Where the caller's gate reads what the op made** (it is handed the cells
+/// left unread, [`ContactRecords::carried_through_removing`]), a cell that the
+/// op minted is new, and what it does to another solid is the gate's to decide.
+/// So a pair with one, of two solids, asks this carry only whether the touch
+/// went there: one that does not read is no lost touch where the row landed
+/// elsewhere, and two of them that meet at a point land nothing. The gate
+/// records each, or says that it did not read it.
+///
 /// A row that lands nowhere, every pair read definitely, is **consumed**
 /// where:
 ///
@@ -1337,7 +1350,7 @@ fn faces_beside(
 /// - a cell held whole has an image that does not hold
 ///   its geometry (the touch went with what the op moved; a moved piece
 ///   of a division consumes nothing);
-/// - its two vertices became one vertex (D1's strict record-drop rule);
+/// - its two vertices became one vertex (`[topology.records]`'s strict record-drop rule);
 /// - for an op that glues cells ([`crate::Lineage::glued`]), every pair
 ///   of its images is structure, or an image of one record cell is
 ///   itself an image of the other (the record's edge, now the section
@@ -1422,7 +1435,11 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
         let mut on_structure = false;
         let mut held_by: [bool; 2] = [false, false];
         let mut held_at: [Vec<(usize, Cell)>; 2] = [Vec::new(), Vec::new()];
+        // The pairs of images that did not read, each cell in its record
+        // cell's place, those with a cell that the op minted apart: a gate that
+        // reads what the op made reads those itself, between two solids.
         let mut kept_unread: Vec<[Cell; 2]> = Vec::new();
+        let mut made_unread: Vec<[Cell; 2]> = Vec::new();
         for (s, &body) in sides.iter().enumerate() {
             // Each held image as the cell a record lands on, whether the
             // op minted it, and whether it is a point: read before a
@@ -1476,7 +1493,7 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
                             // section the cut ran along it, or the piece a
                             // glue made of two overlapping edges) holds the
                             // touch as structure, which needs no record
-                            // (D1). An image merely incident to an image of
+                            // (`[topology.records]`). An image merely incident to an image of
                             // the other cell holds nothing.
                             on_structure |=
                                 lineage.glues() && matches!(error, ContactPairError::OneCell(_));
@@ -1489,6 +1506,9 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
                         cells: pair.cells(),
                     };
                     let both_minted = a_minted && b_minted;
+                    let gate_reads = confirms.unread.is_some()
+                        && (a_minted || b_minted)
+                        && crate::census_cell_solid(body, a) != crate::census_cell_solid(body, b);
                     let mut meeting = None;
                     let grew = !both_minted
                         && (lineage.grew(cells[0], a_image) || lineage.grew(cells[1], b_image));
@@ -1527,9 +1547,18 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
                             // and whether at one point or along a run.
                             (Cell::Edge(x), Cell::Edge(y)) if both_minted => {
                                 use crate::census::{EdgesMeeting, EdgesUnread};
-                                let read = confirm
-                                    .edges_meet(x, y)
-                                    .map_err(|_: EdgesUnread| unread_pair())?;
+                                let read = match confirm.edges_meet(x, y) {
+                                    Ok(read) => read,
+                                    Err(EdgesUnread::NotOne | EdgesUnread::Finding(_))
+                                        if gate_reads =>
+                                    {
+                                        made_unread.push([a, b]);
+                                        continue;
+                                    }
+                                    Err(EdgesUnread::NotOne | EdgesUnread::Finding(_)) => {
+                                        return Err(unread_pair());
+                                    }
+                                };
                                 match read.meeting {
                                     EdgesMeeting::Nowhere => continue,
                                     // A landing names the pair of edges, so
@@ -1543,6 +1572,10 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
                                     EdgesMeeting::Along {
                                         only_runs: false, ..
                                     } => {
+                                        if gate_reads {
+                                            made_unread.push([a, b]);
+                                            continue;
+                                        }
                                         return Err(unread_pair());
                                     }
                                     EdgesMeeting::Point(met) => meeting = Some(met),
@@ -1553,8 +1586,12 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
                                     Ok(true) => {}
                                     Ok(false) => continue,
                                     // What the op removed may settle it, below.
+                                    Err(_) if gate_reads => {
+                                        made_unread.push([a, b]);
+                                        continue;
+                                    }
                                     Err(_) => {
-                                        kept_unread.push(pair.cells());
+                                        kept_unread.push([a, b]);
                                         continue;
                                     }
                                 }
@@ -1563,6 +1600,10 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
                     }
                     let at_a_point = meeting.is_some() || a_point || b_point;
                     landed = true;
+                    // Two cells that the op made, which its gate decides.
+                    if both_minted && at_a_point && gate_reads {
+                        continue;
+                    }
                     out.push(Landing {
                         row: k,
                         side: s,
@@ -1599,6 +1640,10 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
         let kept = out.split_off(first);
         let one_side = |l: &Landing<T>| (0..2).any(|i| !minted[i].contains(&l.at[i]));
         out.extend(kept.into_iter().filter(|l| !(l.held && one_side(l))));
+        // The touch is on record where it landed, and the gate reads the rest.
+        if !landed {
+            kept_unread.append(&mut made_unread);
+        }
         if kept_unread.is_empty() && (landed || on_structure) {
             continue;
         }
@@ -1626,10 +1671,15 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
             continue;
         }
         if on_removed && let Some(unread) = &mut confirms.unread {
-            unread.extend(kept_unread.iter().flatten());
+            // Of a cell that the op cut its gate reads the piece: the op
+            // changed that cell. One that it did not change keeps its record.
+            for i in (0..2).filter(|&i| fates[i].division().is_some()) {
+                unread.extend(kept_unread.iter().map(|pair| pair[i]));
+            }
             continue;
         }
-        if let Some(&cells) = kept_unread.first() {
+        if let Some(&[a, b]) = kept_unread.first() {
+            let cells = [a.min(b), a.max(b)];
             return Err(CarryRefusal::Unread { record, cells });
         }
         if let Some(refusal) = unread {
@@ -1647,7 +1697,7 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
         if let Some(error) = structure {
             let fused = matches!(error, ContactPairError::OneCell(Cell::Vertex(_)))
                 && matches!(cells, [Cell::Vertex(_), Cell::Vertex(_)]);
-            // Structure needs no record (D1): two vertices made one, or
+            // Structure needs no record (`[topology.records]`): two vertices made one, or
             // cells an op glued ([`crate::Lineage::glued`]).
             if fused || lineage.glues() {
                 continue;

@@ -30,9 +30,10 @@ pub struct Strip {
     pub by: EdgeKey,
     /// The blended edge whose band goes there.
     pub crease: EdgeKey,
-    /// Whether the band covers the strip, adding material on it, and does not
-    /// take it away.
-    pub covered: bool,
+    /// Whether the blended edge is one that its band fills, and does not take
+    /// off. Whether the strip is then under material, the other bands at its
+    /// ends have a say in ([`super::naming::BlendNaming::covered_strips`]).
+    pub filled: bool,
 }
 
 /// **Where a carve split an edge of the source**, for one piece to go with its
@@ -54,8 +55,9 @@ pub(super) struct Strips<T: Real> {
     /// Each with what the carve cut off there, where a record is to be read
     /// against that.
     cut: Vec<(Body<T>, Vec<Cell>)>,
-    /// How many of the record's strips and edge pieces an earlier carve cut.
-    before: (usize, usize),
+    /// What a carve cut off along a trim whose own curve its body refused. It is
+    /// read in no body, so a touch that lay there refuses as unread.
+    unshaped: Vec<Cell>,
     /// Whether the operand has a record to read against what is cut off.
     recorded: bool,
 }
@@ -67,7 +69,7 @@ impl<T: Decide> Strips<T> {
     pub(super) fn of(recorded: bool) -> Self {
         Self {
             cut: Vec::new(),
-            before: (0, 0),
+            unshaped: Vec::new(),
             recorded,
         }
     }
@@ -76,20 +78,24 @@ impl<T: Decide> Strips<T> {
     /// kept, with the strips and the edge pieces that `rec` names since the
     /// last carve.
     pub(super) fn hold(&mut self, body: &Body<T>, rec: &BlendNaming) {
-        let (strips, splits) = self.before;
-        let strips = rec.strips.iter().skip(strips).map(|s| Cell::Face(s.face));
-        let pieces = rec.splits.iter().skip(splits).map(|s| Cell::Edge(s.off));
-        if self.recorded {
-            self.cut
-                .push((body.clone(), strips.chain(pieces).collect()));
+        if !self.recorded {
+            return;
         }
-        self.before = (rec.strips.len(), rec.splits.len());
+        let strips = rec.strips.iter().map(|s| Cell::Face(s.face));
+        let cut_off = strips.chain(rec.splits.iter().map(|s| Cell::Edge(s.off)));
+        let before = |cell: &Cell| {
+            let mut held = self.cut.iter().flat_map(|(_, members)| members);
+            held.any(|m| m == cell) || self.unshaped.contains(cell)
+        };
+        let members = cut_off.filter(|cell| !before(cell)).collect();
+        self.cut.push((body.clone(), members));
     }
 
     /// **The kept bodies get the trims' own curves**: `trims` are edges that a
     /// carve cut with a straight stand-in, and `body` has the curve of each
     /// now. In a kept body a trim lies in one support, so it is described
-    /// there. Where that is refused, what it bounds is read in no body.
+    /// there. Where that is refused, what it bounds is read in no body
+    /// ([`Self::unshaped`]).
     pub(super) fn shape(&mut self, body: &Body<T>, trims: &[EdgeKey], tol: Tol)
     where
         T: topo::AtRestPolicy,
@@ -125,7 +131,10 @@ impl<T: Decide> Strips<T> {
                     cut.set_edge_curve(trim, spec, tol).is_ok()
                 });
                 if !done {
-                    members.retain(|m| !sides.iter().any(|s| Cell::Face(*s) == *m));
+                    let lost = |m: &Cell| sides.iter().any(|s| Cell::Face(*s) == *m);
+                    self.unshaped
+                        .extend(members.iter().copied().filter(|m| lost(m)));
+                    members.retain(|m| !lost(m));
                 }
             }
             cut.sweep_and_close();

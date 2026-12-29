@@ -397,11 +397,32 @@ impl BlendNaming {
             of,
             by: cut.edge,
             crease,
-            covered: convexity == Convexity::Concave,
+            filled: convexity == Convexity::Concave,
         });
     }
 
-    /// **What the blend made of each source cell** (D1), read through the
+    /// **The strips that the request leaves under material whole**: those of an
+    /// edge of `source` that a band fills, where no band that takes material off
+    /// meets the edge. At a corner that one does, it takes some of what the
+    /// first adds, and may leave a part of the strip bare: a mixed corner's cut
+    /// goes over the walls beside it. There what is under the fill is read of
+    /// the added material itself ([`super::reach`]).
+    pub(super) fn covered_strips<T: geom_core::Real>(
+        &self,
+        source: &topo::Body<T>,
+    ) -> impl Iterator<Item = &super::strips::Strip> {
+        let ends = |edge| source.edge_vertices(edge).map(|(a, b)| [a, b]);
+        let cut: std::collections::BTreeSet<VertexKey> = (self.strips.iter())
+            .filter(|s| !s.filled)
+            .filter_map(|s| ends(s.crease))
+            .flatten()
+            .collect();
+        self.strips.iter().filter(move |s| {
+            s.filled && ends(s.crease).is_some_and(|of| of.iter().all(|v| !cut.contains(v)))
+        })
+    }
+
+    /// **What the blend made of each source cell** (`[topology.records]`), read through the
     /// closing join. The blend keeps every key it does not carve away,
     /// in place. It removes each edge it replaces with a band
     /// ([`Self::blends`]), each corner it

@@ -214,3 +214,17 @@ fn a_piece_round_a_whole_grown_fill_overlaps_it() {
     let (says, _, _) = beside(&host, &edges, &block);
     assert_eq!(says, Said::Overlap);
 }
+
+/// **A piece that rests clear of a grown band rests as it did**, beside a root
+/// that is filled and a rim that is taken off. Red where the band's new trim,
+/// which does not read against a flat face, refuses the touch.
+#[test]
+fn a_piece_resting_clear_of_a_grown_band_rests_as_it_did() {
+    for drilled in [false, true] {
+        let (host, edges) = leaning(drilled);
+        let y = (BRANCH + 2.5 * BALL, BRANCH + 4.0 * BALL);
+        let block = brick((-BALL, BALL), y, (0.0, BALL), tol());
+        let (says, _, records) = beside(&host, &edges, &block);
+        assert_eq!((says, records), (Said::Clear, 1), "drilled {drilled}");
+    }
+}

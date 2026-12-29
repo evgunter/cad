@@ -1,4 +1,4 @@
-//! **What an op made of each cell it touched** (D1). An op's
+//! **What an op made of each cell it touched** (`[topology.records]`). An op's
 //! [`Lineage`] states, for each input cell it touched, one [`Fate`]:
 //! held whole, by each of the cells it names, every one holding its
 //! interior (the cell itself, its copies, or a cell that took it in);
@@ -136,7 +136,7 @@ pub enum LineageError {
     },
 }
 
-/// **One op's lineage** (D1): the [`Fate`] of each input cell it
+/// **One op's lineage** (`[topology.records]`): the [`Fate`] of each input cell it
 /// touched, read through the joins it ended with. A cell no row names
 /// is held by itself. The carry lands a record on held cells unread,
 /// relying on each image being on its input cell's carrier and holding its
