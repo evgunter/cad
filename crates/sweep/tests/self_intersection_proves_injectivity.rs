@@ -13420,29 +13420,88 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
 }
 
-/// `body` turned about `(1, 2, 3)` by `0.7` and finished, or what the finish
-/// refuses.
-fn turned_about_1_2_3<T: Scalar>(body: &topo::AtRestBody<T>) -> Result<Body<T>, topo::NotFinished> {
+/// The turn about `(1, 2, 3)` by `0.7`.
+fn turn_1_2_3() -> geom_core::RigidMotion<f64> {
     let axis = geom_core::Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
     let turn = geom_core::Affine3::rotation_about_axis(Point3::origin(), axis, 0.7);
-    let rigid = geom_core::test_support::rigid(&turn, tol()).fixture_at(T::from_f64);
+    geom_core::test_support::rigid(&turn, tol())
+}
+
+/// `body` turned ([`turn_1_2_3`]) and finished, or what the finish refuses.
+fn turned_about_1_2_3<T: Scalar>(body: &topo::AtRestBody<T>) -> Result<Body<T>, topo::NotFinished> {
+    let rigid = turn_1_2_3().fixture_at(T::from_f64);
     let turned = topo::transform_rigid(body, &rigid).expect("the turn moves the body");
     topo::finish(topo::Built::of(turned), tol()).map(topo::AtRestBody::into_body)
 }
 
+/// Asserts that `a` and `b`, turned together ([`turn_1_2_3`]) where `turned`,
+/// unite to one embedded body whichever is named first, and with the finished
+/// union moved along `y` by `moved` where it is given.
+fn embedded_in_either_order<T: Scalar + geom_core::Certifies>(
+    what: &str,
+    (a, b): (&topo::AtRestBody<T>, &topo::AtRestBody<T>),
+    turned: bool,
+    moved: Option<T>,
+) {
+    use sweep::test_support::finished;
+    let what = format!("{what}, turned {turned}, moved {moved:?}");
+    let pose = |x: &topo::AtRestBody<T>| {
+        turned.then(|| {
+            let body = topo::transform_rigid(x, &turn_1_2_3().fixture_at(T::from_f64));
+            finished("a turned body", body.expect("the turn moves it"), tol())
+        })
+    };
+    let (ta, tb) = (pose(a), pose(b));
+    let (a, b) = (ta.as_ref().unwrap_or(a), tb.as_ref().unwrap_or(b));
+    for (order, a, b) in [("as named", a, b), ("the second first", b, a)] {
+        let united = topo::union(a, b, tol())
+            .unwrap_or_else(|e| panic!("{what}, {order}: they unite: {e:?}"));
+        let topo::BooleanResult::Body(both) = united else {
+            panic!("{what}, {order}: the union is one body");
+        };
+        let both = match moved {
+            Some(by) => {
+                let by = geom_core::RigidMotion::translation(geom_core::Vec3::unit_y() * by)
+                    .expect("the box is finite");
+                let body = topo::transform_rigid(&both.body, &by).expect("it moves");
+                finished("the moved union", body, tol())
+            }
+            None => both.body,
+        };
+        let report = embedding_of_finished(&both);
+        assert!(
+            matches!(report.verdict, topo::clearance::Embedding::Embedded)
+                && report.receipt.splits < 100,
+            "{what}, {order}: {:?} {:?}",
+            report.verdict,
+            report.receipt
+        );
+    }
+}
+
+/// `body` spun by 0.3 on the `y` axis and lifted `up` along it.
+fn spun_on_y<T: Scalar>(body: &topo::AtRestBody<T>, up: f64) -> topo::AtRestBody<T> {
+    use geom_core::{Affine3, Vec3};
+    let place = Affine3::translation(Vec3::unit_y() * T::from_f64(up))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), T::from_f64(0.3));
+    let place = geom_core::test_support::rigid(&place, tol());
+    let spun = topo::transform_rigid(body, &place).expect("the place moves it");
+    sweep::test_support::finished("the spun body", spun, tol())
+}
+
 /// **Two bushings, spigot in socket and one spun on their axis, are embedded
-/// whichever is named first**, at both scalars and over a box that moves the
-/// whole body by a tenth of ε either way along the axis. Each bore is two half
-/// walls, and the seams of the two are 0.3 apart, so where the bores meet two
-/// coaxial walls share both arcs of a circle. With the spun one named first the union
-/// restates that circle in its frame, whose axis at `Interval` is an enclosure,
-/// and the two arcs are then no one value. Red there, on a departure between
-/// two bore walls, where an arc is not held to the other's plane by the band
-/// (`topo::injective`'s `planes_through`).
+/// whichever is named first**, at both scalars, at rest and turned about
+/// `(1, 2, 3)`, and over a box that moves the whole body by a tenth of ε either
+/// way along the axis. Each bore is two half walls, and the seams of the two are
+/// 0.3 apart, so where the bores meet two coaxial walls share both arcs of a
+/// circle. With the spun one named first the union restates that circle in its
+/// frame, whose axis at `Interval` is an enclosure, and the two arcs are then no
+/// one value. Red there, on a departure between two bore walls, where an arc is
+/// not held to the other's plane by the band (`topo::injective`'s
+/// `planes_through`).
 #[test]
 fn two_bushings_spun_on_one_axis_are_embedded_in_either_order() {
-    use geom_core::{Affine3, Vec3};
-    fn row<T: Scalar + geom_core::Certifies>(scalar: &str, moved: Option<T>) {
+    fn row<T: Scalar + geom_core::Certifies>(asks: &[(bool, Option<T>)]) {
         use sweep::test_support::{finished, revolved_about_y_at};
         let at = T::from_f64;
         let section = [
@@ -13458,43 +13517,51 @@ fn two_bushings_spun_on_one_axis_are_embedded_in_either_order() {
         .map(|(x, y)| (Point2::new(at(x), at(y)), T::zero()));
         let bushing = revolved_about_y_at::<T>(section.to_vec(), Revolution::Full, tol());
         let bushing = finished("the bushing", bushing, tol());
-        let place = Affine3::translation(Vec3::unit_y())
-            * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), at(0.3));
-        let place = geom_core::test_support::rigid(&place, tol());
-        let spun = topo::transform_rigid(&bushing, &place).expect("the place moves it");
-        let spun = finished("the spun bushing", spun, tol());
-        for (order, a, b) in [
-            ("spun last", &bushing, &spun),
-            ("spun first", &spun, &bushing),
-        ] {
-            let united = topo::union(a, b, tol())
-                .unwrap_or_else(|e| panic!("{order} at {scalar}: they unite: {e:?}"));
-            let topo::BooleanResult::Body(both) = united else {
-                panic!("{order} at {scalar}: the union is one body");
-            };
-            let both = match moved {
-                Some(by) => {
-                    let by = geom_core::RigidMotion::translation(Vec3::unit_y() * by)
-                        .expect("the box is finite");
-                    let body = topo::transform_rigid(&both.body, &by).expect("it moves");
-                    finished("the moved union", body, tol())
-                }
-                None => both.body,
-            };
-            let report = embedding_of_finished(&both);
-            assert!(
-                matches!(report.verdict, topo::clearance::Embedding::Embedded)
-                    && report.receipt.splits < 100,
-                "{order} at {scalar}: {:?} {:?}",
-                report.verdict,
-                report.receipt
-            );
+        let spun = spun_on_y(&bushing, 1.0);
+        for &(turned, moved) in asks {
+            embedded_in_either_order("the bushings", (&bushing, &spun), turned, moved);
         }
     }
-    row::<f64>("f64", None);
-    row::<Interval>("Interval", None);
+    row::<f64>(&[(false, None), (true, None)]);
     let by = 0.1 * tol().eps();
-    row("a box", Some(Interval::from_bounds(-by, by)));
+    let boxed = Interval::from_bounds(-by, by);
+    row(&[(false, None), (true, None), (false, Some(boxed))]);
+}
+
+/// **Two bored zones of one ball, one on the other and one spun on their axis,
+/// are embedded whichever is named first**, at both scalars, at rest and turned
+/// about `(1, 2, 3)`: the ball's two walls share both arcs of the circle the
+/// zones meet at, as the bore's do ([`two_bushings_spun_on_one_axis_are_embedded_in_either_order`]).
+/// Red at `Interval` as that row is, turned in either order and at rest with the
+/// spun one named first.
+#[test]
+fn two_sphere_zones_spun_on_one_axis_are_embedded_in_either_order() {
+    fn row<T: Scalar + geom_core::Certifies>() {
+        let at = T::from_f64;
+        let zone = |lo: f64, hi: f64| {
+            let out = |y: f64| (1.0 - y * y).sqrt();
+            let bulge = ((hi.asin() - lo.asin()) / 4.0).tan();
+            let section = [
+                (0.25, lo, 0.0),
+                (out(lo), lo, bulge),
+                (out(hi), hi, 0.0),
+                (0.25, hi, 0.0),
+            ]
+            .map(|(x, y, b)| (Point2::new(at(x), at(y)), at(b)));
+            let zone = sweep::test_support::revolved_about_y_at::<T>(
+                section.to_vec(),
+                Revolution::Full,
+                tol(),
+            );
+            sweep::test_support::finished("the zone", zone, tol())
+        };
+        let (low, high) = (zone(0.0, 0.6), spun_on_y(&zone(0.6, 0.9), 0.0));
+        for turned in [false, true] {
+            embedded_in_either_order("the zones", (&low, &high), turned, None);
+        }
+    }
+    row::<f64>();
+    row::<Interval>();
 }
 
 // ------------------------------------------- a loft cut across its seams
