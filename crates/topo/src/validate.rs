@@ -11488,7 +11488,7 @@ fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
     };
     // A sphere's pole is singular in its chart alone.
     let without_normal = |face: FaceKey, vertex| {
-        let sphere = matches!(body.face_surface(face), Ok(Surface::Sphere { .. }));
+        let sphere = matches!(body.proven_face(face).surface(), Ok(Surface::Sphere { .. }));
         !sphere && facts.singular(face).contains(&vertex)
     };
     // An edge that check 4 gave no class still turns one way beside its end.

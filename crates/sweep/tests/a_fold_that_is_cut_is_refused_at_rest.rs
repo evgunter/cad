@@ -207,7 +207,7 @@ fn a_crease_and_a_flat_turn_cut_by_hand_are_no_fold() {
 /// degrees one wall of each strut has no direction off it at one height: the
 /// rectangle's side, 30 or 40 long, runs opposite to the way that the arc
 /// starts, whose tangent there is `8 * sqrt 2` long, and the two blend to
-/// nothing.
+/// nothing. The vertices are all that is wrong with the body.
 #[test]
 fn a_strut_cut_where_a_wall_pinches_is_refused_at_rest() {
     let pinch = |k: usize| {
@@ -218,6 +218,7 @@ fn a_strut_cut_where_a_wall_pinches_is_refused_at_rest() {
         let (findings, cuts) = cut((0.0, over), pinch, 0.0);
         let told = turns(&findings);
         assert_eq!(told.len(), cuts.len(), "{findings:?}");
+        assert_eq!(findings.len(), told.len(), "nothing else: {findings:?}");
         assert!(told.iter().all(|t| t.2 == ChangeKind::Pinch), "{told:?}");
     }
 }
