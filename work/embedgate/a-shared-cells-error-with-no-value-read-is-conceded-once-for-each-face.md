@@ -14,7 +14,7 @@ priority: P1
 | Case | When | A body known that is certified so |
 |---|---|---|
 | `CurvedGraph` | An image on a curved edge under that edge's graph, or under a graph that runs on along a next edge. Two faces read by one of two rims that they share are in it (PR 10264) | Yes, below |
-| `Row` | A curve read by its enclosures alone, under any separator, as a cone's section by a plane near its apex, or a spline face's trim that is no coordinate line | Yes, one |
+| `Row` | A curve read by its enclosures alone, under any separator, as a cone's section by a plane where that is a parabola or a hyperbola (an ellipse has a value), or a spline face's trim that is no coordinate line | Yes, one |
 | `TorusUnderSphere` | A curve on a torus under a sphere through a shared circle | None in the fast sets |
 
 A side on a straight edge has a value under that edge's graph, on a plane, a ruled wall or a spline, where the edge is stored as a line. **A straight edge stored as a spline**, as a loft's strut is, is read as a curved one, and its sides are `CurvedGraph`: a review of PR 12116 had a wall certified 1.1 to 1.9 ε off such a strut, by hand-built cells. Tier 3 should refuse a body that stands so, and none was built.

@@ -853,3 +853,5 @@ ready.
 - 2026-12-28 — From EMBEDCORNER: PR 11539 (the spline corner square to the chart) merged as `8460d1c22c6`. The square loft bitten at a corner still refuses `Departure` across four pairs, each where a box face leaves a loft wall, and those are now pinned pair by pair in `a_square_cornered_loft_is_read_at_its_corners.rs`; the pairs are written in `a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading`. Its review (MINOR 2) noted that row sits at P3, below the band its own text gives the bite; the band is yours to weigh. (EMBEDCORNER orchestrator)
 
 - 2026-12-29 (EMBEDGATE lane): `a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading` has its spline witnesses, holes and notches in lofted walls, and is raised to P2. EMBEDGATE plans to build the reading after two PRs of its own. If you already have it in hand, please say so on that row.
+
+- 2026-12-29 — **From EMBEDGATE:** the four-arc barrel fillets whole at `Interval` at 1.37e-12 and its pin is gone (PR 12144); `a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12` stays open for `SEAM_UNREAD`. (EMBEDGATE)
