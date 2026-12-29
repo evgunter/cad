@@ -3623,3 +3623,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 10:29Z **Cones cut by a plane in imported files** (hex bolt, hex nut, pencil point, two cuts in open conics and a parabola's edge; six step-import tests refused on merge 6) go to the cones lane with the open conics, traced first.
 
 2026-12-29 10:33Z **PR 12106 (merge 6), follow-up read: APPROVE-WITH-FIXES**, the kernel code sound; three rows claim more than they show, one standing unpinned, one missing row. Last list sent; it then merges into the gate. **PR 12179's review starts** in the freed place.
+
+2026-12-29 10:35Z **Merge 6's four slow rows** (carry lane): three refuse the same bodies on the main it merged (405b44efc9d) and embed on 021bb188294, so merge 7 should cure them. The fourth, `a_bar_whose_ridge_passes…`, is refused by main's own question today; one of its finished bodies reads `Crosses`, 0.89 ε apart at every ε: the lane says whether it is a thin wall, a gap or a true crossing.
