@@ -13,6 +13,7 @@ use geom_core::{
 };
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
 use sweep::{Revolution, RevolveAxis};
+use topo::construction::Construct as _;
 use topo::{Body, FaceContainment, LeafBody as _};
 
 /// What tier 3 finds, at a scalar.
