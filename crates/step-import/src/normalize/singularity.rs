@@ -1433,7 +1433,7 @@ mod meetings_are_the_kernels {
     use geom::{Curve3, Surface};
     use geom_core::{Point3, Vec3};
 
-    use super::{Chart, Hit, Read, first_hit, meridian_ray};
+    use super::{Chart, Hit, Read, Span, curve_pair, first_hit, landings, meridian_ray};
     use crate::entities::{EdgeSpec, EdgeUse, FaceSpec, LoopSpec, SolidSpec};
     use crate::error::{SingularityBand, StepImportError};
 
@@ -1801,8 +1801,12 @@ mod meetings_are_the_kernels {
     /// **A boundary spline along the ray is met where it crosses the ray
     /// before the run.** The edge leaves the cone's generator's point at slant
     /// 2, runs along it, turns away and comes back over it at slant 1, the
-    /// first point the ray reaches. Red where the run's ends are all that is
-    /// read of it: slant 2.
+    /// first point the ray reaches.
+    ///
+    /// The ray is read out past the whole boundary, where the run ends at a knot
+    /// and is not read as one. So the reading of a run is asked too of a ray that
+    /// stops inside it, at slant 2.5, and that is red where the run's ends are
+    /// all that it offers.
     #[test]
     fn a_boundary_spline_along_the_ray_is_met_where_it_comes_back() {
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
@@ -1841,6 +1845,20 @@ mod meetings_are_the_kernels {
             panic!("the crossing at slant 1: {}", shown(&got))
         };
         assert!((t - 3.5).abs() < 1e-9, "met where it comes back: t {t}");
+
+        let (short, read) = (ray.span(2.5), read_at(1e-9));
+        let edge = &solid.edges[&11];
+        let along = Span::new(&edge.carrier, (edge.t0, edge.t1));
+        let met = curve_pair::meet(&short, &along, read.band()).unwrap();
+        assert!(met.shares_a_run(), "a run from slant 2: {met:?}");
+        let (landings, unread) = landings(&solid, &ray, &short, 11, &met, &read, 101);
+        assert!(unread.is_none());
+        let mut slants: Vec<f64> = landings.iter().map(|l| l.0).collect();
+        slants.sort_by(f64::total_cmp);
+        assert!(
+            matches!(slants[..], [a, b] if (a - 1.0).abs() < 1e-9 && (b - 2.0).abs() < 1e-9),
+            "where it comes back and the run's end: {slants:?}"
+        );
     }
 }
 
