@@ -3883,7 +3883,11 @@ Notes (verified honest, kept for the design conversation):
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
   record, or, where `bound_or_identity` runs inside a question (`contact.rs`
-  `touch`), by the question's. The one left was undecided, or does not bear on it. That rests on
+  `touch`), by the question's. The one left was undecided, or does not bear on it. *Not yet*: of two
+  spans shown apart it bears on whether they are said to be one curve (`conic_conic`,
+  `closed_or_parted`), where a box drops it undecided and a member can say that they are
+  (`work/attempts/a-box-says-that-two-spans-apart-are-not-one-curve-where-a-member-says-they-are.md`).
+  For the rest it rests on
   another being taken, in each of these: whatever is read after a contact not
   taken is recorded by itself, and the road that a place chooses reads its own: a
   shared run's witness reads its two places again, two spans that share none

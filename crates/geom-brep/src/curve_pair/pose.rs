@@ -1255,7 +1255,9 @@
 //! the inequality is false.
 //!
 //! A reading that does not answer leaves nothing on the log, and the pose
-//! solves for the rest.
+//! solves for the rest. But for a touch: whether two curves touch stays there
+//! where a box leaves it open, since a member shown to touch can list fewer
+//! meetings, or fewer places taken in, than the box ([`in_zero`]).
 //!
 //! # The band
 //!
@@ -2705,13 +2707,9 @@ fn held_off<T: Decide>(rate: T, [lo, hi]: [Vec3<T>; 2], noise: T, band: Band) ->
     let least = lo.dot(toward).min(hi.dot(toward));
     let drift = rate.abs() * screen_pad(noise, band);
     let floor = DistanceFloor::of(least).less(drift);
-    let why = "a proof: two lines that this holds apart have no crossing on both spans, which is all the tilt offers";
+    let why = "a proof: two lines that this holds apart are not one line, and have no crossing on both spans, which is all the tilt offers";
     let row = EdgePairPose::Parallel;
-    step(
-        why,
-        || shown_apart(row, floor, band),
-        |apart| *apart != Ok(true),
-    ) == Ok(true)
+    read_first(why, Ok(true), || shown_apart(row, floor, band))
 }
 
 /// Two lines as their arm reads them, and where the second's span lies along
@@ -3404,9 +3402,8 @@ fn line_beside_conic<T: geom::StoresFoot>(
     // What a root past a span's end leaves on the spans, that end answers for
     // (module docs, "A root past a span's end").
     let past = |s: &Span<'_, T>, t: T| {
-        let why = "a proof: a root not read past an end is offered, and is read on both spans";
-        let past = Ok(super::Place::Past);
-        step(why, || s.place_param(t, band), |place| *place != past) == past
+        let why = "a proof: a root past an end is not on both spans, so offered it is no meeting and no place taken in";
+        read_first(why, Ok(super::Place::Past), || s.place_param(t, band))
     };
     let place = |theta: T, root: Root<T>| -> Result<Option<Candidate<T>>, MeetFault> {
         let point = k.point_at(theta);
@@ -3538,6 +3535,16 @@ pub(super) fn shown_first(read: OneSided, by: SizedPass) -> bool {
     shown
 }
 
+/// Whether `read` gives `answer`, as [`shown_first`] asks a test of one margin:
+/// for a reading of more than one, whose record stays where it does.
+pub(super) fn read_first<R: PartialEq>(
+    why: &'static str,
+    answer: R,
+    read: impl FnOnce() -> R,
+) -> bool {
+    step(why, read, |got| *got != answer) == answer
+}
+
 /// **Whether a root past an end of either span leaves what the spans hold of
 /// its stretch to that end** (`EdgePairPose::PastEnd`, a proof's inequalities;
 /// module docs, "A root past a span's end"): every end of either is proved
@@ -3549,7 +3556,7 @@ fn an_end_answers<T: geom::StoresFoot>(
     band: Band,
 ) -> bool {
     let e = band.escalate_width().at::<T>();
-    let why = "a proof: a root that no end answers for is offered, and is a meeting only where the spans have one there";
+    let why = "a proof: the root is past an end, so offered it is no meeting and no place taken in";
     let settled = |s: &Span<'_, T>, other: &Span<'_, T>| {
         s.ends().all(|(_, end)| {
             let near = other.carrier().eval(foot(other, end, band));
@@ -3589,7 +3596,14 @@ fn zero_proof<T: Decide>(gap: T, band: Band) -> Result<Sign, geom_core::Indeterm
 fn in_zero<T: Decide>(gap: T, band: Band) -> bool {
     let room = Margin::of(band.zero_width().at::<T>() - gap);
     let why = "a member that touches may list fewer meetings than its box";
-    let read = prove_one_sided(EdgePairPose::TouchZero, room, why);
+    proved_or_parted(EdgePairPose::TouchZero, room, why)
+}
+
+/// [`proved`] of a test whose yes has an answer of its own
+/// ([`OneSided::answers`]): one that some members of a box show and others do not
+/// stands beside whatever is read after it. `why` says what the two answer.
+fn proved_or_parted<T: Decide>(name: EdgePairPose, room: Margin<T>, why: &'static str) -> bool {
+    let read = prove_one_sided(name, room, why);
     let shown = read.prunes(SizedPass::Positive).is_some();
     if shown {
         let _ = read.rests();
@@ -3609,12 +3623,17 @@ fn in_zero<T: Decide>(gap: T, band: Band) -> bool {
 /// the spans rests on [`super::Found::finish`], which refuses the pair on an
 /// end left undecided (`one_curve_rows`'
 /// `an_end_in_the_gap_is_not_passed_over_for_another` goes red without it).
+///
+/// It says that there is no second meeting, and not where the crossing stands,
+/// which can be past the found one's ring. Offered, the crossing is a place that
+/// the meeting's stretch takes in ([`super::Meetings::took_in`]), and here none
+/// is. So a box whose members part on this leaves it open.
 fn one_stretch<T: Decide>(k: &dyn Conic<T>, den: T, band: Band) -> bool {
     let two = T::from_f64(2.0);
     let e = band.escalate_width().at::<T>();
     let room = den.powi(2) / (two * k.curvature_hi()) - (e + two * e / den.abs());
-    let why = "a proof: the crossing that is offered elsewhere is on the found meeting's stretch";
-    proved(EdgePairPose::FoundOne, room, why)
+    let why = "a member shown this takes no place into the found meeting's stretch, where its box can take in the crossing";
+    proved_or_parted(EdgePairPose::FoundOne, Margin::of(room), why)
 }
 
 /// **A line and a conic in one plane, the line over it by a slant**
@@ -3671,7 +3690,7 @@ impl<T: Decide> Slant<T> {
     fn found_run(&self, j: &Candidate<T>, (speed, swing): (T, T), band: Band) -> bool {
         let run = T::pi() * speed * self.r.slope(j.tb).abs() / swing;
         let reach = Margin::of(self.gap(j.tb) + run);
-        let why = "a proof: where a member's reflection is the found meeting, the one that its box offers is ringed by that meeting, or open";
+        let why = "a proof: where a member's reflection is the found meeting, the one that its box offers is ringed by that meeting, and so no place taken in, or open";
         let read = one_sided(EdgePairPose::FoundRun, reach, band, why);
         shown_first(read, SizedPass::Zero)
     }
@@ -3683,7 +3702,7 @@ impl<T: Decide> Slant<T> {
     /// span's end"): `None` where neither is, the line leaning over a tip tighter
     /// than the band. `den` is the line's cosine with the conic's axis.
     fn way_out(&self, k: &dyn Conic<T>, den: T, gap: T) -> Option<T> {
-        let why = "a proof: with no bound the root is offered, and is read on both spans";
+        let why = "a proof: with no bound a root past an end is offered, where it is no meeting and no place taken in. Of a touch that is no proof: a few drawn boxes, and none that differs";
         let held = |turn: T| proved(EdgePairPose::Turn, self.zero - turn, why);
         let apart = |off: T| (self.e.powi(2) + off.powi(2)).sqrt();
         let (bend, across) = (k.curvature_hi(), self.e + gap + self.zero);
@@ -3892,6 +3911,9 @@ pub(super) fn apart_bounds<T: geom::StoresFoot>(
 /// the carriers' readings answer. So at `Sym` no proof of a zero gap is asked
 /// ([`Margin::zero_as_read`]), which would expand both covers to show that
 /// the stage has nothing to say.
+///
+/// It says that two spans have no meeting, and not whether they are of one curve
+/// ([`super::Meetings::shared`]), which [`one_curve_left_open`] is asked for.
 pub(super) fn spans_apart<T: geom::StoresFoot>(
     a: (&Span<'_, T>, Vec3<T>),
     b: (&Span<'_, T>, Vec3<T>),
@@ -3900,7 +3922,7 @@ pub(super) fn spans_apart<T: geom::StoresFoot>(
 ) -> bool {
     apart_bounds(a, b, ends).into_iter().any(|gap| {
         let gap = Margin::of(gap).zero_as_read();
-        let why = "a proof: two spans past the band of each other have no meeting, whatever the carriers read";
+        let why = "a proof that there is no meeting, whatever the carriers read. Whether the two are said to be one curve is asked by itself";
         let read = one_sided(EdgePairPose::SpanClear, gap, band, why);
         shown_first(read, SizedPass::Positive)
     })
@@ -4167,7 +4189,7 @@ pub(super) fn one_curve<T: Decide>(
             .is_ok_and(one_by_identity)
     };
     // The proof is the answer where there is one, and on the record.
-    if step(why, proven, |&proven| !proven) {
+    if read_first(why, true, proven) {
         return Ok(true);
     }
     let gap = Margin::of(one_curve_gap(e, f));
@@ -4446,6 +4468,7 @@ fn coplanar_circles<T: Decide>(
     // the chord between them on the first (module docs, "A root at a found
     // meeting").
     let flatter = ra.max(rb);
+    // No row was found that goes red where this drops what it leaves open.
     let one_with = |at: T, root: T| {
         let rise = ra.powi(2) * (T::one() - (root - at).cos()) / flatter;
         in_zero(rise, band)
@@ -4711,6 +4734,7 @@ fn cut_deep<T: Decide>(
     let cut = [t.clear.0, t.clear.1].map(|clear| {
         let share = deep / (residual(clear).abs() + deep);
         let apart = rise(conics, &nearest, &place(clear, Root::Unread)) * share;
+        // No row was found that goes red where this drops what it leaves open.
         let at = t.at + (clear - t.at) * share.sqrt();
         (in_zero(apart, band), at)
     });
@@ -5303,7 +5327,7 @@ fn owed<'c, T: Decide>(
     let side = |c: &Candidate<T>| (angle(c) - r.at_hi).sin();
     let across = |c: &Candidate<T>| {
         let sides = Margin::of(side(first) * side(c));
-        let why = "a meeting whose side a box leaves open is at the extreme at some member, which is then within the zero, and `touches` keeps that; and `roots_owed_rows` draws it";
+        let why = "a meeting whose side a box leaves open is at the extreme at some member, which is then within the zero, and `touches` keeps that. An argument: no row draws it";
         let read = prove_one_sided(EdgePairPose::RootSide, sides, why);
         shown_first(read, SizedPass::Negative)
     };

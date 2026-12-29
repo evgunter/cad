@@ -27,7 +27,7 @@ reading included. The roads are `EdgePairPose::FoundOne`, `FoundRun`,
 `TouchZero`, `RootSide`, `Bend`, `Turn`, `PastEnd` and `Place::Past`. A
 member that a road answers and a box that straddles it leave two records of
 one pair, and the leaf is refused as `Parted`, never bisected. Pinned by
-`found_meeting_rows::both_runs_leave_one_record_beside_the_crossings_threshold`.
+`found_meeting_rows::a_box_across_the_crossings_threshold_is_left_open`.
 Two roads that both hold part the same way where the run and the box take
 different ones.
 
@@ -69,7 +69,7 @@ are outside this row.
 
 ## Acceptance
 
-- `both_runs_leave_one_record_beside_the_crossings_threshold` holds, its pin
+- `a_box_across_the_crossings_threshold_is_left_open` holds, its pin
   gone, with the box undecided there or recording what the member does.
 - The review's draw of 20,000 boxes (22 parted) reads none parted.
 - The leaf counts of a document that logs a line against a conic over a box
@@ -113,8 +113,9 @@ log (`crates/geom-brep/src/curve_pair.rs`, "What the record holds"). What a
 reading leaves undecided stands beside the answer. So the question proposed
 above, whether the found meetings are all of them, was not needed.
 
-- `both_runs_leave_one_record_beside_the_crossings_threshold` holds with its
-  pin gone.
+- The pinned pose's box is left open now, since a member past the threshold takes in
+  no place where the box can
+  (`found_meeting_rows::a_box_across_the_crossings_threshold_is_left_open`).
 - The draw of boxes against their members, before and after, is on the pull
   request.
 - What a reader beside `meet` still leaves is
