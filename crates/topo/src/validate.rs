@@ -7590,7 +7590,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    A vertex where two edges of opposite turn meet alone, between the
 ///    same two faces, is asked how the faces stand there, and one where
 ///    they do not lie flat is refused ([`ValidationError::TurnFolds`],
-///    [`ValidationError::TurnUndecidedAtRest`]; vertices, arena order).
+///    [`ValidationError::TurnUndecidedAtRest`]; vertices, arena order,
+///    where checks 1 to 6 found nothing).
 ///    An edge whose class is not read along its whole length is asked the
 ///    same of each turn inside it ([`ValidationError::EdgeTurnFolds`]).
 ///    **The material arm** (D1's ratified wedge table, the #131
@@ -10590,8 +10591,12 @@ pub(crate) fn tier3_local_checks_marked<
     }
 
     // Check 4 at the vertices, now that check 6 has said which of them are
-    // singular points of their faces.
-    errors.extend(turned_vertex_errors(body, facts, &reaches, band));
+    // singular points of their faces. Gated on checks 1 to 6, as check 7 is:
+    // that a corner closes where it turns rests on the faces' charts and on
+    // the edges' lying on their faces.
+    if errors.is_empty() {
+        errors.extend(turned_vertex_errors(body, facts, &reaches, band));
+    }
 
     // ------------------------------------------------------------------
     // Tier 3, check 7: the +V global orientation invariant (M2 PR 7).

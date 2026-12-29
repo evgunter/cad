@@ -3508,6 +3508,8 @@ pub(crate) mod standing_tests {
         ("SameSideInterference", "two instances decided overlapping"),
         ("TouchInterference", "two instances decided overlapping"),
         ("LaminaWedge", "two faces decided flat against each other"),
+        ("TurnFolds", "two faces decided folded where their corner turns"),
+        ("EdgeTurnFolds", "two faces decided folded inside an edge"),
         ("SliverInsideOut", "a solid decided inside-out"),
         ("InsideOut", "a solid decided inside-out"),
         ("SingularTurn", "a corner decided on a pole"),

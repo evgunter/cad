@@ -685,7 +685,8 @@ promises. Here is how each is checked.
   (`TurnUndecidedAtRest`).
   - *The vertex* is one that two edges between the same two faces share
     with nothing else, the corner turned one way on the one and the other
-    way on the other. A face has one normal there, since no face chart
+    way on the other. It is asked where checks 1 to 6 found nothing. A face
+    has one normal there, since no face chart
     holds a crease (check 1, `CreasedSurface`), so a corner that turns
     there closes there. At a cone's or a spindle's apex, or where a side of
     a spline chart is one point, a face has no normal: a corner may turn
