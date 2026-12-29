@@ -559,6 +559,82 @@ fn curls() {
         }
     }
 }
+/// Planes that lean across the joint, one set of them through a tangent of
+/// the joint's circle.
+fn tilted() {
+    for f in families() {
+        if !f.name.contains("ball") {
+            continue;
+        }
+        let full = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
+        for lean in [0.3, -0.3, 0.8, -0.8] {
+            for off in [1.0, 1.0 + 3.0 * tol().eps(), 0.999, 0.9, 0.5, -0.4] {
+                let tool = moved(&slab(&full, 0.0, 20.0), turn(UnitVec3::exact_x(), lean));
+                let tool = moved(&tool, shift(0.0, off * f.r, f.z));
+                chain(
+                    &format!("{} lean{lean} off{off}", f.name),
+                    &f.body,
+                    &tool,
+                    f.whole,
+                );
+            }
+        }
+    }
+}
+/// A round body in sectors about its axis, united in every rotation of their
+/// order: several pairs share a point of the joint, and the rest none of it.
+fn sectors() {
+    for f in families() {
+        if f.z == 1.0 {
+            continue;
+        }
+        for n in [3_u32, 4, 5] {
+            let step = 2.0 * PI / f64::from(n);
+            let parts: Vec<Option<Solid>> = (0..n)
+                .map(|i| {
+                    let at = |a: f64| (Point2::new(30.0 * a.cos(), 30.0 * a.sin()), 0.0);
+                    let a = 0.2 + step * f64::from(i);
+                    let o = vec![(Point2::new(0.0, 0.0), 0.0), at(a), at(a + step)];
+                    let plane = SketchPlane::from_frame(shift(0.0, 0.0, -20.0));
+                    let p = Profile::new(plane, vec![bulge_loop(o)])
+                        .validate(tol())
+                        .unwrap();
+                    let d = Extrusion::Distance {
+                        depth: 40.0,
+                        side: ExtrudeSide::Along,
+                        slide: None,
+                    };
+                    let tool = extrude(&p, d, tol()).unwrap().body;
+                    let what = format!("{} sector {i}/{n}", f.name);
+                    say(
+                        &what,
+                        topo::intersect(&f.body, &tool, tol()),
+                        f.whole / f64::from(n),
+                    )
+                })
+                .collect();
+            for order in [
+                [0, 1, 2, 3, 4],
+                [0, 2, 1, 3, 4],
+                [2, 0, 3, 1, 4],
+                [4, 3, 2, 1, 0],
+                [1, 3, 0, 2, 4],
+            ] {
+                let order: Vec<usize> = order.into_iter().filter(|&i| i < n as usize).collect();
+                let mut one = parts[order[0]].clone();
+                for (k, &i) in order.iter().enumerate().skip(1) {
+                    let (Some(a), Some(b)) = (&one, &parts[i]) else {
+                        break;
+                    };
+                    #[allow(clippy::cast_precision_loss)]
+                    let want = f.whole * (k + 1) as f64 / f64::from(n);
+                    let what = format!("{} {n} sectors {order:?} step {k}", f.name);
+                    one = say(&what, topo::union(a, b, tol()), want);
+                }
+            }
+        }
+    }
+}
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     std::panic::set_hook(Box::new(|why| println!("panic {why}")));
@@ -569,6 +645,8 @@ fn main() {
     };
     match args.get(1).map_or("", String::as_str) {
         "overlap" => run("overlap", &overlap),
+        "tilted" => run("tilted", &tilted),
+        "sectors" => run("sectors", &sectors),
         "shifted" => run("shifted", &shifted),
         "curls" => run("curls", &curls),
         "families" => {
