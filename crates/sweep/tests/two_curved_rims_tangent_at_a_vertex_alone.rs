@@ -723,6 +723,82 @@ fn r_child_planes() {
     }
 }
 
+fn r_child_tilts() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    println!(
+        "R12113|__band|zero {:e} escalate {:e}",
+        band.zero(),
+        band.escalate()
+    );
+    let eps = tol().eps();
+    let turn =
+        Affine3::rotation_about_axis(Point3::new(0.3, -0.2, 0.7), Vec3::new(1.0, 2.0, 3.0), 0.7);
+    let phi = (-0.5_f64).atan2(0.2);
+    let half: RDims = ((-0.1, 2.0), (-2.0, 2.0), (-0.4, 0.4));
+    let y = Vec3::new(0.0, 1.0, 0.0);
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let d = Vec3::new(0.5, 0.2, 0.0);
+    for elliptic in [false, true] {
+        for mult in [
+            0.0, 0.125, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 16.0, 32.0, 64.0, 256.0,
+        ] {
+            for sgn in [1.0, -1.0] {
+                if mult == 0.0 && sgn < 0.0 {
+                    continue;
+                }
+                let t = sgn * mult * eps;
+                for turned in [false, true] {
+                    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let rod = r_rod(elliptic, 1.0);
+                        let mut cut = r_cutter(half, elliptic.then_some((z, phi)));
+                        if mult != 0.0 {
+                            let about = if elliptic { d } else { y };
+                            let m = Affine3::rotation_about_axis(Point3::origin(), about, t);
+                            let m = geom_core::test_support::rigid(&m, tol());
+                            cut = finished("cut", topo::transform_rigid(&cut, &m).unwrap(), tol());
+                        }
+                        if turned {
+                            let t = geom_core::test_support::rigid(&turn, tol());
+                            (
+                                finished("rod", topo::transform_rigid(&rod, &t).unwrap(), tol()),
+                                finished("cut", topo::transform_rigid(&cut, &t).unwrap(), tol()),
+                            )
+                        } else {
+                            (rod, cut)
+                        }
+                    }));
+                    let Ok((rod, cut)) = made else {
+                        println!(
+                            "R12113|e{elliptic} t {mult}eps s{sgn} turned{turned} build|PANIC"
+                        );
+                        continue;
+                    };
+                    for op in ["i_rc", "u_cr"] {
+                        let sig = r_catch(|| {
+                            let r = if op == "i_rc" {
+                                topo::intersect(&rod, &cut, tol())
+                            } else {
+                                topo::union(&cut, &rod, tol())
+                            };
+                            match r {
+                                Ok(r) => match r.body() {
+                                    Some(b) => r_body_sig(&b.body.clone()),
+                                    None => "EMPTY".to_string(),
+                                },
+                                Err(e) => format!(
+                                    "ERR {}",
+                                    format!("{e:?}").chars().take(600).collect::<String>()
+                                ),
+                            }
+                        });
+                        println!("R12113|e{elliptic} t {mult}eps s{sgn} turned{turned} {op}|{sig}");
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn r_child_rows() {
     let rows: [(&str, fn()); 2] = [
         (
@@ -754,6 +830,7 @@ fn r12113_child() {
     match scen.as_str() {
         "bosses" => r_child_bosses(),
         "planes" => r_child_planes(),
+        "tilts" => r_child_tilts(),
         _ => r_child_rows(),
     }
     println!("R12113|__done|done");
@@ -925,4 +1002,14 @@ fn r12113_drive_existing() {
         "a_keel_ring_in_an_elliptic_section::",
         "band_apart_partners_on_a_steep_ellipse::",
     ]);
+}
+
+#[test]
+fn r12113_drive_tilts() {
+    let mut runs: Vec<(&str, u8)> = ["default", "1e-6", "1.37e-12"]
+        .into_iter()
+        .flat_map(|e| [0, 7].map(|m| (e, m)))
+        .collect();
+    runs.push(("default", 1));
+    r_drive("tilts", &runs);
 }
