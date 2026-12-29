@@ -249,7 +249,7 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
                 _ => Ok(Err(RunOutcome::Unread)),
             };
         }
-        let meetings = at_both_ends(span, (&spans, &lone), located.meetings(), band);
+        let meetings = at_both_ends(span, &spans, &lone, located.meetings(), band);
         Ok(Ok(Self {
             cut: Cut::of(span, &meetings).ok_or(BooleanError::ClassificationInvariant {
                 what: "a meeting of the stretched boundary pass with no stretch",
@@ -409,10 +409,8 @@ fn run_side<T: geom_brep::ScalarLanes>(
 /// each.
 fn at_both_ends<T: geom_brep::ScalarLanes>(
     span: &Span<'_, T>,
-    (edges, lone): (
-        &[(geom_core::Point3<T>, Span<'_, T>)],
-        &[geom_core::Point3<T>],
-    ),
+    edges: &[(geom_core::Point3<T>, Span<'_, T>)],
+    lone: &[geom_core::Point3<T>],
     meetings: &[BoundaryMeeting<T>],
     band: Band,
 ) -> Vec<BoundaryMeeting<T>> {
