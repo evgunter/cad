@@ -2703,20 +2703,24 @@ impl NurbsCurve3<Interval> {
     }
 
     fn read_span_enclosure(&self, lo: f64, hi: f64) -> Option<Point3<Interval>> {
-        let mut acc: Option<Point3<Interval>> = None;
-        for (net, _) in self.restricted(lo, hi, &|_, _| Some(Point3::origin()))? {
-            for [x, y, z, w] in net {
-                let p = Point3::new(x / w, y / w, z / w);
-                acc = Some(acc.map_or(p, |a| {
-                    Point3::new(
-                        a.x.enclosure_hull(p.x),
-                        a.y.enclosure_hull(p.y),
-                        a.z.enclosure_hull(p.z),
-                    )
-                }));
-            }
-        }
-        acc
+        let hull = |a: Point3<Interval>, b: Point3<Interval>| {
+            Point3::new(
+                a.x.enclosure_hull(b.x),
+                a.y.enclosure_hull(b.y),
+                a.z.enclosure_hull(b.z),
+            )
+        };
+        self.over_spans(
+            (lo, hi),
+            |m| &m.enclosures,
+            |piece| {
+                let net = piece.net(Point3::origin())?;
+                net.into_iter()
+                    .map(|[x, y, z, w]| Point3::new(x / w, y / w, z / w))
+                    .reduce(hull)
+            },
+            hull,
+        )
     }
 
     /// **The first derivative over the parameter range `lo..hi`**,
@@ -2747,93 +2751,135 @@ impl NurbsCurve3<Interval> {
     }
 
     fn read_span_deriv(&self, lo: f64, hi: f64) -> Option<Vec3<Interval>> {
-        let about = |a: f64, b: f64| {
-            let m = geom_core::mid_param(a, b);
-            net::cell_origin(self.eval(Interval::from_bounds(m, m)))
+        let fold = |net: Vec<[Interval; 4]>| {
+            net.into_iter()
+                .reduce(|x, y| [0, 1, 2, 3].map(|c| x[c].enclosure_hull(y[c])))
         };
-        let mut acc: Option<Vec3<Interval>> = None;
-        for (net, slope) in self.restricted(lo, hi, &about)? {
-            let fold = |it: &mut dyn Iterator<Item = [Interval; 4]>| {
-                it.reduce(|x, y| [0, 1, 2, 3].map(|c| x[c].enclosure_hull(y[c])))
-            };
-            let piece = net::rational_slope(
-                fold(&mut net.iter().copied())?,
-                fold(&mut slope.iter().copied())?,
-            )?;
-            acc = Some(acc.map_or(piece, |x| {
+        self.over_spans(
+            (lo, hi),
+            |m| &m.derivs,
+            |piece| {
+                let (a, b) = piece.over;
+                let m = geom_core::mid_param(a, b);
+                let about = net::cell_origin(self.eval(Interval::from_bounds(m, m)))?;
+                net::rational_slope(fold(piece.net(about)?)?, fold(piece.slope(about)?)?)
+            },
+            |a, b| {
                 Vec3::new(
-                    x.x.enclosure_hull(piece.x),
-                    x.y.enclosure_hull(piece.y),
-                    x.z.enclosure_hull(piece.z),
+                    a.x.enclosure_hull(b.x),
+                    a.y.enclosure_hull(b.y),
+                    a.z.enclosure_hull(b.z),
                 )
-            }));
-        }
-        acc
+            },
+        )
     }
 
-    /// Each knot span's piece over `lo..hi`: its homogeneous Bernstein
-    /// net about the point `origin` names for the piece's own parameter
-    /// range ([`net::homogeneous_about`]), every weight certified
-    /// positive, and its derivative's
-    /// ([`geom_core::spline::SpanRow::restrict_derivative`]).
-    /// `None` for a range with no extent or past the domain, a
-    /// restriction the blossom door refuses, an uncertified weight, and a
-    /// piece `origin` names no point for.
-    #[allow(clippy::type_complexity)]
-    fn restricted(
+    /// The `hull` of `read` on each knot span's piece of `lo..hi`.
+    ///
+    /// **A whole span inside a longer range is read once**, kept in the
+    /// memo's `table` under its own two knots, which is where the span asked
+    /// for itself is kept: the piece is the same, so the reading is.
+    ///
+    /// `None` for a range with no extent or past the domain, and where
+    /// `read` has none for a piece.
+    fn over_spans<V: Clone>(
         &self,
-        lo: f64,
-        hi: f64,
-        origin: &dyn Fn(f64, f64) -> Option<Point3<f64>>,
-    ) -> Option<Vec<(Vec<[Interval; 4]>, Vec<[Interval; 4]>)>> {
+        (lo, hi): (f64, f64),
+        table: impl Fn(&SpanMemo) -> &Table<[u64; 2], Option<V>>,
+        read: impl Fn(&SpanPiece<'_>) -> Option<V>,
+        hull: impl Fn(V, V) -> V,
+    ) -> Option<V> {
         use geom_core::Bounds as _;
         let (start, end) = self.domain();
         if !(lo < hi && start <= lo && hi <= end) {
             return None;
         }
         let (s0, s1) = self.knot_values().locate(Interval::from_bounds(lo, hi))?;
-        let (first, last) = (s0.span().index(), s1.span().index());
-        let at = |x: f64| Interval::from_bounds(x, x);
-        let mut out = Vec::new();
-        for index in first..=last {
-            let Some(win) = self.span(index) else {
+        let values = self.knot_values().values();
+        let mut acc = None;
+        for index in s0.span().index()..=s1.span().index() {
+            let Some(window) = self.span(index) else {
                 continue;
             };
-            let values = self.knot_values().values();
             // The knot ends only clip: the restriction re-admits `a` and
             // `b` to the span's own knots (`blossom`'s `admit`) and
             // refuses one outside it.
-            let a = lo.max(values.get(index)?.ends()?.lo());
-            let b = hi.min(values.get(index + 1)?.ends()?.hi());
+            let (k0, k1) = (
+                values.get(index)?.ends()?.lo(),
+                values.get(index + 1)?.ends()?.hi(),
+            );
+            let (a, b) = (lo.max(k0), hi.min(k1));
             if a.total_cmp(&b).is_ge() {
                 continue;
             }
-            let p = win.degree();
-            let origin = origin(a, b)?;
-            let homogeneous = |k: usize| {
-                let i = win.first_control() + k;
-                net::homogeneous_about(self.held_weights()[i], self.control()[i], origin)
+            let piece = SpanPiece {
+                curve: self,
+                window,
+                over: (a, b),
             };
-            let mut net = vec![[Interval::zero(); 4]; p + 1];
-            let mut slope = vec![[Interval::zero(); 4]; p.max(1)];
-            for c in 0..4 {
-                let row: Vec<Interval> = (0..=p).map(|k| homogeneous(k)[c]).collect();
-                let row = win.span().with_window(&row)?;
-                let restricted = row.restrict((at(a), at(b))).ok()?;
-                for (slot, x) in net.iter_mut().zip(restricted) {
-                    slot[c] = x;
-                }
-                let derived = row.restrict_derivative((at(a), at(b))).ok()?;
-                for (slot, x) in slope.iter_mut().zip(derived) {
-                    slot[c] = x;
-                }
-            }
-            if !net.iter().all(|h| certainly_positive(&[h[3]])) {
-                return None;
-            }
-            out.push((net, slope));
+            // The range that is one span is kept by the caller.
+            let whole = lo <= k0 && k1 <= hi && (lo, hi) != (k0, k1);
+            let memo = self.spans.as_deref().filter(|_| whole);
+            let got = kept(memo, &table, [a.to_bits(), b.to_bits()], || read(&piece))?;
+            acc = Some(match acc {
+                None => got,
+                Some(acc) => hull(acc, got),
+            });
         }
-        (!out.is_empty()).then_some(out)
+        acc
+    }
+}
+
+/// **A knot span's piece of a curve over a range inside the span**, as
+/// homogeneous Bernstein nets about a point ([`net::homogeneous_about`]).
+/// `None` for a restriction the blossom door refuses.
+struct SpanPiece<'c> {
+    curve: &'c NurbsCurve3<Interval>,
+    window: CurveWindow3<'c, Interval>,
+    over: (f64, f64),
+}
+
+impl SpanPiece<'_> {
+    /// The piece's net about `origin`, every weight certified positive;
+    /// `None` where one is not.
+    fn net(&self, origin: Point3<f64>) -> Option<Vec<[Interval; 4]>> {
+        let net = self.cut(origin, |rows, over| rows.restrict(over))?;
+        net.iter()
+            .all(|h| certainly_positive(&[h[3]]))
+            .then_some(net)
+    }
+
+    /// Its derivative's
+    /// ([`geom_core::spline::SpanRow::restrict_derivative`]).
+    fn slope(&self, origin: Point3<f64>) -> Option<Vec<[Interval; 4]>> {
+        self.cut(origin, |rows, over| rows.restrict_derivative(over))
+    }
+
+    /// The span's net about `origin`, its four channels cut to the piece's
+    /// range by `to`.
+    #[allow(clippy::type_complexity)]
+    fn cut(
+        &self,
+        origin: Point3<f64>,
+        to: fn(
+            geom_core::spline::SpanChannels<'_, 4>,
+            (Interval, Interval),
+        ) -> Result<[Vec<Interval>; 4], geom_core::spline::BlossomError>,
+    ) -> Option<Vec<[Interval; 4]>> {
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let first = self.window.first_control();
+        let net: Vec<[Interval; 4]> = (first..=first + self.window.degree())
+            .map(|i| {
+                let (weight, control) = (self.curve.held_weights()[i], self.curve.control()[i]);
+                net::homogeneous_about(weight, control, origin)
+            })
+            .collect();
+        let rows: [Vec<Interval>; 4] = core::array::from_fn(|c| net.iter().map(|h| h[c]).collect());
+        let rows = rows.each_ref().map(Vec::as_slice);
+        let ends = (at(self.over.0), at(self.over.1));
+        let [x, y, z, w] = to(self.window.span().with_channels(rows)?, ends).ok()?;
+        let xyz = x.into_iter().zip(y).zip(z);
+        Some(xyz.zip(w).map(|(((x, y), z), w)| [x, y, z, w]).collect())
     }
 }
 
