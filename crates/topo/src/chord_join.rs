@@ -422,14 +422,14 @@ pub enum JoinError {
     /// Neither section loop of a null face reads which side of the other
     /// solid it lies on: every witness the role probe holds for either
     /// loop's regions lies on the other solid's boundary or within its
-    /// band of it. A crossing's two flanks can both read that way only
-    /// where no face of either offers a point of its interior: a
-    /// curved face, the frontier of
-    /// `work/cleave/the-uncut-shell-witness-reads-no-curved-face-interior`,
-    /// or a planar one none of whose interior candidates certifies
-    /// (`crate::stands`, rung 3) — or where the two solids' faces lie
-    /// within the band of each other (a settled in-band coincidence).
-    /// No kernel defect.
+    /// band of it, or is not read. A crossing's two flanks can both read the boundary only
+    /// where no face of either offers a point of its interior, none of its
+    /// candidates certifying (`crate::stands`, rungs 3 and 4), or where the
+    /// one it offers lies on the other solid too — or where the two solids' faces lie
+    /// within the band of each other (a settled in-band coincidence). A
+    /// point inside a spline face is not read where a section loop may cross
+    /// that face uncut: it may lie past it, and both loops' points on one side
+    /// (`boolean::join`, `resolve_roles_geometric`). No kernel defect.
     SectionLoopUndecided {
         /// The null face whose loops' roles went unread.
         face: FaceKey,
@@ -1048,8 +1048,8 @@ impl JoinError {
             Self::SectionLoopUndecided { .. } => write!(
                 f,
                 "which of a section's two loops bounds the result cannot be read: every \
-                 point it is read at lies on a face's boundary or too near the other \
-                 part. {}",
+                 point it could be read at lies on a face's boundary or too near the other \
+                 part, or may lie past another loop of the section. {}",
                 geom_core::NOT_YET_ENDING
             ),
             Self::SectionLoopMixed { face } => write!(
@@ -1825,6 +1825,9 @@ pub(crate) struct CarriedCtx<T: Real> {
     /// The section's nodes ([`geom_brep::CarriedSection::nodes`]), which a
     /// chord's ends are read at first.
     pub(crate) nodes: Vec<geom_brep::SectionNode<T>>,
+    /// The joints the component's start and its end stand at
+    /// ([`geom_brep::CarriedSection::joints_of`]).
+    pub(crate) joints: geom_brep::EndJoints<T>,
 }
 
 /// The section conic — the curve both chord lanes take an arc
@@ -2508,9 +2511,8 @@ fn chord_arc<T: Decide>(
 }
 
 /// **A chord's arc of an open conic**, from `p1` to `p2`: the exact arc
-/// of the branch `p1` stands on ([`geom_brep::ConicBranch::arc`]) over
-/// its whole span. An open curve has one arc between two of its points,
-/// so no departure picks it.
+/// of the branch `p1` stands on ([`geom_brep::OpenConicSection::arc_beside`])
+/// over its whole span, so no departure picks it.
 ///
 /// # Errors
 ///
@@ -2523,13 +2525,10 @@ pub(crate) fn open_conic_arc<T: Decide>(
     (p1, p2): (Point3<T>, Point3<T>),
     band: Band,
 ) -> Result<(StatedCurve<T>, T, T), JoinError> {
-    let arc = section
-        .branch_at(p1, band)
-        .and_then(|branch| branch.arc_spline(p1, p2, band))
+    let (arc, (t0, t1)) = section
+        .arc_beside(p1, (p1, p2), band)
         .map_err(|e| open_conic_refusal(face, section, e))?;
-    let (t0, t1) = arc.knot_values().domain();
-    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(arc));
-    Ok((StatedCurve::new(carrier), t0, t1))
+    Ok((StatedCurve::new(arc), t0, t1))
 }
 
 /// The join's refusal of an open conic's branch or arc on `face`: an
@@ -3965,6 +3964,11 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             _ => Ok(false),
         }
     };
+    // Which ends of an open component joined to an arc stand at `p`.
+    let at_joint = |p: Point3<T>| -> Result<[bool; 2], JoinError> {
+        let at = ctx.joints.at(p, band);
+        at.map_err(|refused| (face, refused).into())
+    };
     // The section's reading of a site, asked of this component: at a
     // node, its arc's end there, which fixes the way it leaves; off every
     // node, its foot.
@@ -3996,12 +4000,23 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             .map(|j| geom_brep::SectionNode::<T>::RAYS[j])),
         _ => Ok(None),
     };
-    let left = place(p1, &leaving)?;
-    let seat1 = at_seat(&left)?;
-    let (from, at_end) = match left {
-        geom_brep::ArcPlace::AtEnd { t, end } => (t, Some(end == geom_brep::SpanEnd::Start)),
-        geom_brep::ArcPlace::At(_) if seat1 => (lo, None),
-        geom_brep::ArcPlace::At(t) => (t, None),
+    // An arc both of whose ends are one joint is left there by its
+    // direction, as a closed one is at its seat: the section runs on
+    // through the joint, so its start's tangent is its end's.
+    let (seat1, from, at_end) = match at_joint(p1)? {
+        [true, true] => (true, lo, None),
+        [true, false] => (false, lo, Some(true)),
+        [false, true] => (false, hi, Some(false)),
+        [false, false] => {
+            let left = place(p1, &leaving)?;
+            match left {
+                geom_brep::ArcPlace::AtEnd { t, end } => {
+                    (false, t, Some(end == geom_brep::SpanEnd::Start))
+                }
+                geom_brep::ArcPlace::At(_) if at_seat(&left)? => (true, lo, None),
+                geom_brep::ArcPlace::At(t) => (false, t, None),
+            }
+        }
     };
     let tangent = carrier.deriv(from);
     let up = match at_end {
@@ -4038,12 +4053,17 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         let far = if up { ends.nodes.end } else { ends.nodes.start };
         Ok(far.filter(|e| e.node == n).map(|e| (e.line, e.sense)))
     };
-    let arrived = place(p2, &arriving)?;
-    let t2 = if at_seat(&arrived)? {
+    // The end the chord arrives at, where a joint stands there.
+    let t2 = if at_joint(p2)?[usize::from(up)] {
         stop
     } else {
-        match arrived {
-            geom_brep::ArcPlace::AtEnd { t, .. } | geom_brep::ArcPlace::At(t) => t,
+        let arrived = place(p2, &arriving)?;
+        if at_seat(&arrived)? {
+            stop
+        } else {
+            match arrived {
+                geom_brep::ArcPlace::AtEnd { t, .. } | geom_brep::ArcPlace::At(t) => t,
+            }
         }
     };
     let undescribed = |_| invariant("a carried chord's surface is not described");

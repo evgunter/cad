@@ -296,6 +296,24 @@ accounting of the whole domain shows that none was missed.
   wall.** A section along that seam is listed once, and reaches both
   sides, and the two sides of the other channel, where its ends lie. A
   wall that is not decided closed keeps two lines.
+- **A section that crosses such a seam does not end there.** The seam is
+  the chart's edge and not the wall's, so where one arc ends on the
+  channel's one side and another starts on its other, the two ends are one
+  point of the section, and the listing says so (`SectionJoint`). They are
+  joined only where that is decided: they stand at one point within the
+  band, no other arc ends there, they leave it in opposite directions, and
+  they cross the seam at an angle that the band does not hold. Anywhere
+  else the point is listed with why its ends are not joined
+  (`Unjoined`), and a Boolean that needs it refuses by that name. A
+  direction is read from the two surfaces' normals, since a fitted curve is
+  held to its place at its ends and not to its tangent. Two arcs that are
+  joined may meet inside a box round their joint, and nowhere else. The
+  Boolean puts a vertex at a joint inside both its faces, so an edge that
+  runs smoothly over a seam is left in two there
+  (`work/sectarms/an-edge-that-runs-smoothly-across-a-closed-walls-seam-is-left-in-two.md`).
+  *Not yet* where both surfaces are splines: that section lists no joint,
+  and its arcs end at the seam
+  (`work/sectarms/a-section-of-two-spline-walls-lists-no-joint-at-a-seam.md`).
 - **More spans go only where the fit or the certificate asked for
   them.** The fitted curve holds none of the march's samples, and a span
   of it that misses them is halved. When limb 1 or 2 refuses, it names
@@ -312,6 +330,17 @@ accounting of the whole domain shows that none was missed.
   divided until each cell is shown to be empty, or to lie in the tube of
   a branch already found. A cell that is neither at the smallest size
   refuses.
+- **Two splines are shown apart in their own frames**, along each wall's
+  normal and tangent near the cell as well as along the world's axes, so
+  that whether they are turns less on how the pair is placed
+  (`src/ssi/own_frames.rs`). *Not yet*: a pair that is clear along a
+  world's axis and along no direction of either chart can refuse once it
+  is turned
+  (`work/sectarms/two-flat-strips-clear-along-no-chart-direction-refuse-once-turned.md`).
+  An arc's certificate is read along the world's axes, so a turned pair
+  can take several times the cells, and one that crosses at a low angle
+  can refuse
+  (`work/sectarms/a-low-angle-pairs-arc-certifies-as-drawn-and-escalates-once-turned.md`).
 - **Near a tangency** the angle between the surfaces is too small to
   measure over the room there is, and the search refuses toward C7. The
   room at a point is the smaller of the operation's size and the
@@ -958,14 +987,37 @@ reader.
   that stretch runs from an end and the faces are decided to open steadily
   from it, and refuses any other
   (`work/restfront/check-4-refuses-a-fold-that-thins-into-the-band-between-an-edges-ends.md`).
+- **Two sides that are smooth on one stretch and folded on another are not
+  one edge.** A tangency says that the faces' tangent planes agree, and not
+  which way each face leaves the edge, so a face that turns over inside the
+  edge touches its neighbour on both sides of the place. Whether the faces go
+  on across the edge or lie folded back is therefore read over the whole
+  edge, as the class is, and the stations' reading of it is taken only where
+  that agrees. Today's means, beside a row of a spline chart: each chart's
+  normal about the edge is bounded off zero on every piece, halving where it is
+  not, and then the two
+  compared (`contact::sides_along`), and an edge where they turn refuses
+  (`MixedStations::Fold`). At an end where a chart comes to a point, the
+  order that its normal vanishes to is divided out, and a turn that shows then
+  is one only where the normal itself shows it, past the band. *Not yet*: some
+  edges end unread, and check 4 lets those stand, folded or not. Today they are
+  an edge whose chart is past the reader's degree along it (14 where the edge is
+  a line, 7 where it is a spline), one beside a curved analytic face or a face
+  whose row it is not, one with a place that the reader cannot match between the
+  faces' charts, one whose folds are too narrow or too many for the reader's work
+  (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`), and one
+  whose wall touches it, or clears it by up to some 100 ε, other than at
+  an end, or comes to it at an end to an order past the second or not cleanly
+  (`work/sectarms/an-honest-flush-edge-ends-unread-where-its-wall-all-but-touches-zero.md`).
 - **A crease changes sign at a vertex, and only where the faces lie
   flat.** The sine of the dihedral is also zero where they fold back on
   each other, and it changes sign without a tangency where one face has
   no normal (a *pinch*). Past a fold the faces pass through each other,
   and a pinch is where flat turns to fold, so both refuse. The three are
-  told apart before the edge is cut: each piece is by itself a crease
-  that closes toward its end, so no reading of a piece can tell them
-  apart afterwards. One operation cuts, for whichever door gives the edge
+  told apart before the edge is cut, since each piece is by itself a crease
+  that closes toward its end. Once it is cut, the vertex tells them: tier 3
+  reads the faces there in the same way (`crates/topo/README.md`, "How the
+  wedge at an edge is read"). One operation cuts, for whichever door gives the edge
   its description. It returns the pieces in order and the vertex between
   them, which is what names them. A crease that goes flat and returns to
   its own side has not changed, and has no vertex there. Today's means:
@@ -984,7 +1036,11 @@ reader.
   on its faces within its tolerance and not by construction, so along one
   only a crease is read and never a tangency. Two planes, and one surface
   on both sides of the edge, are the exceptions: they touch the same
-  wherever the fit runs.
+  wherever the fit runs. No form is written along a spiric or a periodic
+  spline, and one thing is read there: one smooth sheet on both sides of the
+  edge touches itself (`contact_held`'s `one_sheet`). A surface that passes a
+  point twice, or has a point with no normal, is no such sheet: a cone, a
+  spindle or a spline wall, whose two sides may be two sheets that cross.
   A span is read only once the edge is decided to run along it and each
   spline chart to leave it, past the band; a sine that is exactly zero
   is then conceded as it stands.
@@ -994,8 +1050,20 @@ is within ε of the surface that it stands for, and says nothing exact of
 that surface's normal. So a tangency that the described surface has by
 construction can never be proved from the fit, and stations on the fit
 would answer with its error. Where a fitted face's description makes one
-of its edges the contact with a named surface, the class is read there: a
-rolling ball's band touches its supports, and a chamfer's crosses them.
+of its edges the contact with a named surface, what that says of the
+class is read there: a rolling ball's band touches its supports. A
+chamfer's is never read as a touch. That it crosses, and which way it
+turns, is proved over the whole edge as for any crease, since a chamfer's
+chord can go through its support's tangent plane on the way along, and the
+edge there turns from a ridge to a valley. Where that is not proved, the
+class is undecided, and a verb that needs the class refuses. *Not yet*:
+
+- a wide chamfer that turns one way is not always proved to
+  (`work/canal/a-chamfers-edge-that-turns-one-way-is-not-always-proved.md`);
+- tier 3 says nothing of a body with an edge left undecided so
+  (`work/canal/a-chamfers-edge-that-turns-from-ridge-to-valley-stands-in-silence.md`).
+
+What a description says is held to these rules:
 
 - It holds while the face across the edge lies on the surface that the
   description names. Everywhere else the edge is read as any other.
@@ -1003,7 +1071,9 @@ rolling ball's band touches its supports, and a chamfer's crosses them.
   whatever is known of its bend. Where the faces fold back on each other
   the bend tells a slit from a cusp, and one that is not decided leaves
   the class undecided, which tier 3 reports. A bend that reads no number
-  decides neither.
+  decides neither. It is a claim about the whole edge, so where the
+  support's own bend changes along it, as inside a cone, that is bounded
+  over the edge and never read at a point.
 - The edge keeps no record of it.
 - An operation that changes the named surface restates the description and
   certifies the fit again, or refuses.
@@ -1011,20 +1081,21 @@ rolling ball's band touches its supports, and a chamfer's crosses them.
 The edge says only which support of which band it runs along
 (`BandRow`), and `DescribedContact` is the one test of whether the face
 across still lies there: the same stored numbers, whatever holds them
-(`geom::Surface::same_values`). So the same plane in another frame, or with
-`−0.0` for `0.0`, is another surface to it, and the edge is measured. The
-stations still read which way the two materials lie, and can refute a
-chamfer's crossing. Every door that changes a face's surface asks which
-bands beside the face name the old one (`Body::bands_on`), whatever the
-edge between is stored as. A glue restates those bands on the kept record
-and refuses where one does not certify there. The other doors restate
-none and refuse, naming the blend (`BandUnrestated`; `BlendSupport` at the
-offsets and the draft).
+(`geom::Surface::same_values`). So the same plane in another frame, or
+with `−0.0` for `0.0`, is another surface to it, and the edge is
+measured. The stations still read which way the two materials lie. Every
+door that changes a face's surface asks which bands beside the face name
+the old one (`Body::bands_on`), whatever the edge between is stored as.
+A glue restates those bands on the kept record and refuses where one
+does not certify there. The other doors restate none and refuse, naming
+the blend (`BandUnrestated`; `BlendSupport` at the offsets and the
+draft).
 *Not yet*:
 
-- a support that is no plane, cylinder or sphere refuses at the edge's
-  certificate (`UnservedSupport`;
-  `work/canal/a-bands-edge-on-a-cone-or-a-torus-has-no-certificate.md`);
+- a support that is a spline, a spindle or a stretched quadric refuses at
+  the edge's certificate (`UnservedSupport`), since no band is fitted
+  against one
+  (`work/canal/a-blend-against-a-spline-or-a-spindle-is-not-fitted.md`);
 - a scalar that cannot say that two stored numbers are the same (a dual,
   the symbolic one) reads every such edge as any other
   (`work/canal/a-fitted-band-is-derived-only-at-f64.md`).
@@ -1633,13 +1704,26 @@ and shell is its caller. Any other operation that thickens faces calls the
 same one. The result is as closed as any body. What opens is the shape, and
 not the topology.
 
-*Not yet*: the choice, and every end but the flat one
+The mode and the faces are one value (`topo::Opening`), which no opening is
+without and no closed shell has.
+
+*Not yet*: every end but the flat one
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
-`work/shell/a-shell-has-no-mitred-rim.md`). Every opening is flat. An
-opening of several faces that share an edge refuses. At first the square end
-will refuse along an edge that is neither straight nor a circle, beside a
-round whose radius is no more than `t`, and where two curved walls that lean
-differently meet at the rim.
+`work/shell/a-shell-has-no-mitred-rim.md`). The other two modes can be
+written, and refuse by name before any geometry is read (`ModeNotBuilt`).
+Where flat has no one place to end, the refusal says so (`NoFlatEnd`), and
+that a square end would have one where that is so. A flat wall that rises from the
+opened face's edge ends in that face's surface too, facing down into the
+cavity. An opening of several faces that share an edge refuses
+(`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
+and so do one on a curved surface where a hole's outline runs into an outer
+boundary
+(`work/shell/an-opening-on-a-curved-face-refuses-where-its-rims-outlines-cross.md`),
+and a wall that goes all the way round between two flanges, or beside one
+(`work/shell/a-flanged-tube-does-not-open-at-its-narrow-wall.md`).
+At first the square end will refuse along an edge that is neither straight
+nor a circle, beside a round whose radius is no more than `t`, and where two
+curved walls that lean differently meet at the rim.
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, a moved face two of whose edges meet away from a corner
@@ -1649,7 +1733,10 @@ inside out, a moved face two of whose edges meet away from a corner
 two parallel planar walls closer than `2t`, or a wall no
 further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
-and a cavity that crosses itself (`CavityCrosses`).
+and a cavity that crosses itself (`CavityCrosses`). And beside an opened face,
+walls that leave none of the opening (`OpeningFilled`), and two walls of which
+one's outside just touches the other's inside, since something there is exactly
+`t` away (`OpeningTouched`).
 
 - *Not yet*: the last is asked only in the interval lanes. At `f64`
   **two curved walls closer than `2t` make a body that crosses itself
@@ -1673,17 +1760,18 @@ and a cavity that crosses itself (`CavityCrosses`).
 
 *Crossing curved walls.* The edge between two analytic walls whose section
 has no closed form follows the marched section of the moved pair, off the
-section value's one carry: the component that continues the old edge, read
-at three points of it, runs as it ran about the two surfaces. Points that
-name different components, or two equally near, refuse. A corner where
-another wall crosses an edge stays at a crossing of its own sense, into that
-wall or out of it. *Not yet*: on a long thin loop the edge's end at that
-corner is not always found, and the shell refuses. A loop's arc between two
-corners is the one that holds the old arc's middle and none of the loop's
-other arcs. *Not yet*: on a long thin loop that arc can be missed or leave its
-reading, at a wall of 0.1 mm too, and a shell that exists refuses, at some
-poses as if the corners had passed each other
-(both: `work/shell/a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed.md`).
+section value's one carry: the component shown nearest the old edge, read at
+three points of it, run as the edge ran about the two surfaces. Points that
+name different components, or two equally near, refuse. A corner where another
+wall crosses an edge stays at a crossing of its own sense, into that wall or
+out of it. A loop's arc between two corners is told by the order of the corners
+round the loop, and, where only two are known, by where the walls face as they
+did at the old arcs' middles. An arc is held inside the region its section was
+read over, and read again over a wider one where it leaves the first. *Not
+yet*: a region that cuts a long thin loop open is not always read again, nor is
+the second always wide enough. A drilled rod whose shell exists then refuses,
+in words that are not so, unless a cut that ends on the loop can come off
+(`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
 A corner on that pair alone lands on their moved section, and at its node
 where the walls are tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls
@@ -1739,7 +1827,11 @@ What shows it is an argument about the stored numbers, written where the
 code decides it, and never that two supports are near each other. Today's
 means are such as these:
 
-- **The same support, bit for bit** (`LocusCertificate::covers`).
+- **The same support, bit for bit** (`LocusCertificate::covers`; for how an
+  edge's two faces meet, `ContactCertificate::covers`): every number
+  stored, a frame's second axis and a loop's openings among them. The sign
+  of a zero in a second axis is no difference: it says which way a
+  placement was written.
 - **A piece of the span** that a curve was proved over: what holds at
   every point of a curve holds at every point of a piece of it. So a
   proof may stand where proving the piece alone would stop at a limit of

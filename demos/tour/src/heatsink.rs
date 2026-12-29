@@ -182,7 +182,7 @@ fn top_of(ev: &Evaluation<f64>, body: RecipeNodeId, extrude: RecipeNodeId) -> St
     let top = NamePat::of_kind(EntityKind::Face)
         .node(extrude)
         .seg(SegPat::tag(SegTag::Cap).side(CapEnd::End));
-    let mut found = select(ev, body, &Selector::of(top));
+    let mut found = select(ev, body, &Selector::of(top)).expect("a pattern that can match here");
     assert_eq!(found.len(), 1, "an extrude has one top: {found:?}");
     found.remove(0)
 }
@@ -299,7 +299,8 @@ fn build_doc(tol: Tol, meets: Seat) -> Result<Recipe, Box<dyn Error>> {
             NamePat::of_kind(EntityKind::Edge)
                 .seg(SegPat::tag(SegTag::From).of([NamePat::any().node(base)])),
         ),
-    );
+    )
+    .expect("a pattern that can match here");
     assert_eq!(edges.len(), 12, "the plate's edges: {edges:#?}");
     let solid = rec.insert(Node::fillet(union, mm(R), edges))?;
     let pieces = rec.measure(&[MeasurePrimitive::Solids {

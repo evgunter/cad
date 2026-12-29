@@ -61,7 +61,7 @@ use crate::body::Body;
 use crate::draft::{Draft, DraftError, Drafted};
 use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, SolidKey, VertexKey};
 use crate::live::{AreaLoops, AreaMiss, CycleLoop, FaceView};
-use crate::shell::{ShellError, Shelled};
+use crate::shell::{Opening, ShellError, Shelled};
 use crate::validate::ValidationError;
 
 /// A volume and the surface area beside it: of a walk's closed-form faces,
@@ -10351,7 +10351,13 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
 pub struct ShellDoor<T: geom_core::Certifies + AtRestPolicy> {
     /// [`ShellDoor::open`]'s body — `crate::shell_open`, and nothing
     /// else can be written here (`wiring_rows` pins the pointer).
-    open: fn(&T::Finished, T, &[FaceKey], Tol, WorkAllowance) -> Result<Shelled<T>, ShellError<T>>,
+    open: fn(
+        &T::Finished,
+        T,
+        Option<&Opening>,
+        Tol,
+        WorkAllowance,
+    ) -> Result<Shelled<T>, ShellError<T>>,
 }
 
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: ShellDoor's constructor,
@@ -10359,8 +10365,8 @@ pub struct ShellDoor<T: geom_core::Certifies + AtRestPolicy> {
 impl<T: CertifiedPolicy + geom_core::CertifiedBounds> ShellDoor<T> {
     /// The certified hollowing door — the whole inventory of this
     /// door, and the only constructor there is. Its body is
-    /// [`crate::shell_open`], so the sealed hollow ([`crate::shell()`],
-    /// an empty designation) is reached through the same door.
+    /// [`crate::shell_open`]'s, so the sealed hollow ([`crate::shell()`],
+    /// no opening) is reached through the same door.
     #[must_use]
     pub const fn certified() -> Self {
         Self {
@@ -10386,7 +10392,7 @@ impl<T: geom_core::Certifies + AtRestPolicy> Copy for ShellDoor<T> {}
 ///
 /// ```compile_fail,E0277
 /// use geom_core::{Tol, WorkAllowance};
-/// use topo::{AtRestBody, FaceKey, ShellError, Shelled};
+/// use topo::{AtRestBody, Opening, ShellError, Shelled};
 /// #[derive(Clone, Copy)]
 /// struct Mine;
 /// impl topo::ShellDoorOf<f64> for Mine {
@@ -10394,7 +10400,7 @@ impl<T: geom_core::Certifies + AtRestPolicy> Copy for ShellDoor<T> {}
 ///         self,
 ///         _body: &AtRestBody<f64>,
 ///         _thickness: f64,
-///         _open: &[FaceKey],
+///         _opening: Option<&Opening>,
 ///         _tol: Tol,
 ///         _allowance: WorkAllowance,
 ///     ) -> Result<Shelled<f64>, ShellError<f64>> {
@@ -10412,7 +10418,7 @@ pub trait ShellDoorOf<T: AtRestPolicy>: crate::lane_seal::Sealed + Copy + Send +
         self,
         body: &T::Finished,
         thickness: T,
-        open_faces: &[FaceKey],
+        opening: Option<&Opening>,
         tol: Tol,
         allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>>;
@@ -10423,11 +10429,11 @@ impl<T: geom_core::Certifies + AtRestPolicy> ShellDoorOf<T> for ShellDoor<T> {
         self,
         body: &T::Finished,
         thickness: T,
-        open_faces: &[FaceKey],
+        opening: Option<&Opening>,
         tol: Tol,
         allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>> {
-        (self.open)(body, thickness, open_faces, tol, allowance)
+        (self.open)(body, thickness, opening, tol, allowance)
     }
 }
 
@@ -10436,7 +10442,7 @@ impl<T: AtRestPolicy> ShellDoorOf<T> for geom_core::NoLane {
         self,
         _body: &T::Finished,
         _thickness: T,
-        _open_faces: &[FaceKey],
+        _opening: Option<&Opening>,
         _tol: Tol,
         _allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>> {
