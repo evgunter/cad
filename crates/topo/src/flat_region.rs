@@ -179,12 +179,12 @@ impl<T: Real> FlatFace<T> {
     ///
     /// The face, or the cell of its boundary, that does not resolve.
     pub fn of(body: &Body<T>, face: FaceKey) -> Result<Option<Self>, EntityId> {
-        let surface = body.face_surface(face).map_err(|_| EntityId::Face(face))?;
+        let view = body.face(face).ok_or(EntityId::Face(face))?;
+        let surface = view.surface().map_err(|_| EntityId::Face(face))?;
         let Surface::Plane { frame } = surface else {
             return Ok(None);
         };
         let mut cycles = Vec::new();
-        let view = body.face(face).ok_or(EntityId::Face(face))?;
         for (lp, l, role) in view.loops() {
             let cycle = match l.boundary {
                 crate::LoopBoundary::Empty { .. } => None,

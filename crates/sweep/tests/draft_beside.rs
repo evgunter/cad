@@ -366,6 +366,13 @@ fn a_finding_names_its_wall_and_the_face_beside_it() {
     }
 }
 
+/// How thick a plate is whose every place is too near a face to be read inside
+/// it: its middle is 6 ε from both, well inside the band's 1 to 10. A plate
+/// 20 ε thick has its middle at 10, where a rounding says whether it reads.
+fn too_thin() -> f64 {
+    12.0 * tol().eps()
+}
+
 /// **A finding names its wall where the walls' planes do not tell**: two
 /// prongs that end on one plane, both drafted, with a post by one; and a plate
 /// on one wall's old plane, too thin to say on which side of it, which leaves
@@ -389,7 +396,7 @@ fn a_finding_names_the_wall_by_its_place_and_by_its_planes() {
     };
     assert_eq!(ends.len(), 2, "each prong's end is a face");
     let want = *ends.iter().find(|&&wall| by(wall) > 1.5).unwrap();
-    let plate = boxed((4.0, 4.0 + 20.0 * tol().eps()), (1.0, 2.0), (1.0, 1.8));
+    let plate = boxed((4.0, 4.0 + too_thin()), (1.0, 2.0), (1.0, 1.8));
     let plated = beside::<f64>(&[block(), plate]).body;
     let left = facing::<f64>(&plated, [-1.0, 0.0, 0.0], [0.0, 0.0, 0.0]);
     let on_it = right::<f64>(&plated);
@@ -426,7 +433,7 @@ fn a_box_about_a_wall_the_draft_leaves_is_clear() {
 fn a_plate_as_thin_as_the_band_does_not_go_unsaid() {
     let eps = tol().eps();
     let mut undecided = 0;
-    for thick in [1e-3, 1e4 * eps, 100.0 * eps, 20.0 * eps] {
+    for thick in [1e-3, 1e4 * eps, 100.0 * eps, too_thin()] {
         for x in [4.1, 4.0] {
             let plate = boxed::<f64>((x, x + thick), (1.0, 2.0), (1.0, 1.8));
             let read = leaned_at(&[plate], 0.5);
