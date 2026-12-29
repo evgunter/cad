@@ -304,7 +304,7 @@ fn clear(pair: &Pair, parts: &[Part], [a, b]: [&Bit; 2], size: Interval) -> bool
 mod rows {
     use super::*;
     use crate::SurfaceSide::{Inner, Outer};
-    use crate::growth::read::first_order;
+    use crate::growth::moved::first_order;
     use crate::growth::region::Along;
     use crate::growth::tube::{self, Track};
     use crate::growth::{GrowthRefusal, Reading, Run, lift};

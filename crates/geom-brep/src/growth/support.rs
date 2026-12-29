@@ -4,7 +4,7 @@
 
 use geom::Surface;
 use geom_core::interval::certification::Certification;
-use geom_core::{Bounds, CertifiedBounds, DualInterval, Interval, Point3, Vec3};
+use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Vec3};
 
 use super::{V3, greatest, least};
 use crate::distance_form::{DistanceForm, DistanceJet};
@@ -16,9 +16,9 @@ use crate::{Nappe, SurfaceSide};
 /// the unit direction from the contact to the centre.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Support {
-    form: DistanceForm<Interval>,
+    pub(super) form: DistanceForm<Interval>,
     /// `φ` over the distance along the chart's normal: one or minus one.
-    sign: Interval,
+    pub(super) sign: Interval,
 }
 
 /// Whether two enclosures have the same ends; a refusal is the same as none.
@@ -128,12 +128,6 @@ impl Support {
     /// the box reaches a point at which `φ` is not smooth.
     pub(super) fn jet(&self, x: V3) -> Jet {
         self.form.jet(x).times(self.sign)
-    }
-
-    /// [`Self::jet`] of a centre that moves, and how it moves with it.
-    pub(super) fn jet_moved(&self, x: Vec3<DualInterval>) -> DistanceJet<DualInterval> {
-        let sign = DualInterval::constant(self.sign);
-        self.form.still().jet(x).times(sign)
     }
 
     /// Every slope that `φ` has over the box `x`, on a support's axis too

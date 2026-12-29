@@ -206,6 +206,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/growth.rs
   crates/geom-brep/src/growth/apart.rs
   crates/geom-brep/src/growth/flat.rs
+  crates/geom-brep/src/growth/moved.rs
   crates/geom-brep/src/growth/read.rs
   crates/geom-brep/src/growth/region.rs
   crates/geom-brep/src/growth/stop.rs

@@ -5,13 +5,12 @@
 use std::collections::BinaryHeap;
 
 use geom_core::interval::certification::Certification;
-use geom_core::interval::middle_of;
-use geom_core::{Bounds, Dual, DualInterval, Interval, Vec3, bracket_mid};
+use geom_core::{Bounds, Interval, bracket_mid};
 
+use super::moved::first_order;
 use super::support::{Jet, length};
 use super::tube::{Cell, Layer, Pair, jets};
 use super::{Reading, Run, V3, Work, greatest, least, middle, point_at};
-use crate::distance_form::whole_bend;
 
 /// A range of one cell's stations, and what is known of the blend over it.
 pub(super) type Stations<K> = (usize, (f64, f64), K);
@@ -232,45 +231,6 @@ pub(super) fn turned(
         },
         by_station: Some(by_station),
     }
-}
-
-/// **The square of the size times the whole of the path's bend**, by its
-/// first order over the ranges: its value at their middle, and its
-/// derivatives over them times how far they reach from there. Its error goes
-/// with the square of the ranges' width, where that of its formula goes with
-/// the width. Beside it, whether the stations' range leaves more of it
-/// unknown than the sizes'.
-pub(super) fn first_order(
-    pair: &Pair,
-    (cell, stations): (&Cell, Interval),
-    size: Interval,
-    (x, jets_over): (V3, &[Jet; 2]),
-) -> Option<(Interval, bool)> {
-    let mid = |x: Interval| x.is_certified().then(|| Interval::point(middle_of(x)));
-    let (s0, size0) = (mid(stations)?, mid(size)?);
-    let still = DualInterval::constant;
-    let at = cell.over(pair, s0, cell.offsets(size0));
-    let bent = |x: Vec3<DualInterval>, size: DualInterval| {
-        whole_bend([0, 1].map(|i: usize| pair[i].jet_moved(x)), size)
-    };
-    let value = bent(at.map(still), still(size0)).value;
-    let [by_s, by_size] = cell.ways(jets_over);
-    let slope = |way: V3, grows: Interval| {
-        let x = Vec3::new(
-            Dual::new(x.x, way.x),
-            Dual::new(x.y, way.y),
-            Dual::new(x.z, way.z),
-        );
-        bent(x, Dual::new(size, grows)).deriv
-    };
-    let off = [
-        slope(by_s, Interval::zero()) * (stations - s0),
-        slope(by_size, Interval::one()) * (size - size0),
-    ];
-    let whole = value + off[0] + off[1];
-    whole
-        .is_certified()
-        .then(|| (whole, off[0].width() >= off[1].width()))
 }
 
 /// The ball's chord and its room before it folds.

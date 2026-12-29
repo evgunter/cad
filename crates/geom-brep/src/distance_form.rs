@@ -16,7 +16,7 @@
 //! | ring torus | `D − r`, `D = \|(\|q\| − R, h)\|` | `((\|q\| − R)e + h·a)/D` | `1/D` round the tube, `(\|q\| − R)/(D\|q\|)` round the axis |
 
 use geom::Surface;
-use geom_core::{DualInterval, Interval, Real, Vec3};
+use geom_core::{Interval, Real, Vec3};
 
 use crate::Nappe;
 
@@ -406,56 +406,6 @@ impl<T: Real> DistanceForm<T> {
 }
 
 impl DistanceForm<Interval> {
-    /// The same distance at a scalar that carries a derivative, its own
-    /// numbers held still.
-    pub(crate) fn still(self) -> DistanceForm<DualInterval> {
-        let one = DualInterval::constant;
-        let all = |v: Vec3<Interval>| Vec3::new(one(v.x), one(v.y), one(v.z));
-        match self {
-            Self::Plane { origin, normal } => DistanceForm::Plane {
-                origin: all(origin),
-                normal: all(normal),
-            },
-            Self::Sphere { center, radius } => DistanceForm::Sphere {
-                center: all(center),
-                radius: one(radius),
-            },
-            Self::Cylinder {
-                origin,
-                axis,
-                radius,
-            } => DistanceForm::Cylinder {
-                origin: all(origin),
-                axis: all(axis),
-                radius: one(radius),
-            },
-            Self::Cone {
-                origin,
-                rise,
-                axis,
-                sin,
-                cos,
-            } => DistanceForm::Cone {
-                origin: all(origin),
-                rise: one(rise),
-                axis: all(axis),
-                sin: one(sin),
-                cos: one(cos),
-            },
-            Self::Torus {
-                center,
-                axis,
-                major,
-                minor,
-            } => DistanceForm::Torus {
-                center: all(center),
-                axis: all(axis),
-                major: one(major),
-                minor: one(minor),
-            },
-        }
-    }
-
     /// **Every slope that the distance has over the box `x`**: its gradient
     /// where it is smooth, and on the axis of a cone or a torus the hull of
     /// the gradients beside it. The distance is Lipschitz there, so its
