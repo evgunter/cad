@@ -5925,6 +5925,9 @@ failure-output = "immediate-final"
 #    9.9 s  topo clearance::cone_window_rows::a_cone_window_holds_its_face_and_ends_where_it_does
 #    6.8 s  topo clearance::cone_window_rows::a_ball_through_a_cones_wall_beside_its_windows_end_is_never_cleared
 #    0.32 s  sweep::all band_closed_mixed_chain_shapes::two_quarter_cones_a_thin_strip_apart_are_embedded
+# A face's point door, kept for many points against one built for each (this box, a debug build, beside other work):
+#   17   s  sweep::all a_face_is_read_once_for_many_points::a_drilled_balls_faces_are_read_once
+#   20   s  sweep::all a_face_is_read_once_for_many_points::a_cut_rings_and_a_cut_cones_faces_place_as_they_do_alone
 # A wall's slab against a face, on every closed channel at three ε and on a donut in 72 poses (this box, dev, beside another lane's build):
 #    5.1 s  topo chart_region::inf_arms::a_face_on_a_walls_seam_is_read_against_the_wall_as_a_slab_at_every_eps
 #   10.2 s  sweep::all a_loop_round_its_wall_bounds_no_chart_region::every_pose_of_a_quadrant_pad_from_a_donuts_seam_answers_right
@@ -6536,6 +6539,7 @@ not (
   (binary_id(sweep::all) & (test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_hold_whole))) |
   (binary_id(topo) & (test(=injective::edge_piece_rows::the_piece_holds_every_parameter_whose_point_is_in_a_box) | test(=injective::presentation_rows::wall_corner_alone_rows::a_wall_corners_quadrant_holds_the_faces_part_of_its_cell) | test(=injective::presentation_rows::wall_corner_alone_rows::a_line_and_a_wall_at_a_vertex_alone_are_a_quadrant_where_convex) | test(=injective::presentation_rows::wall_corner_alone_rows::two_wall_corners_at_a_vertex_alone_certify_only_where_apart))) |
   (binary_id(sweep::all) & test(=germ_coplanar_conic::a_torus_and_a_plane_at_a_spirics_end_on_the_equator_are_embedded)) |
+  (binary_id(sweep::all) & (test(=a_face_is_read_once_for_many_points::a_drilled_balls_faces_are_read_once) | test(=a_face_is_read_once_for_many_points::a_cut_rings_and_a_cut_cones_faces_place_as_they_do_alone))) |
   (binary_id(topo) & (test(=injective::presentation_rows::a_toruss_corner_at_a_vertex_alone_is_its_quadrant_where_convex) | test(=injective::presentation_rows::a_toruss_corner_no_quadrant_holds_is_refused_in_every_cell) | test(=injective::focal_rows::a_cones_corner_at_a_vertex_alone_is_its_quadrant_where_convex) | test(=injective::focal_rows::a_cones_quadrant_holds_the_faces_part_of_its_cell) | test(=injective::focal_rows::two_cone_corners_at_a_vertex_alone_certify_only_where_apart))) |
   (binary_id(sweep::all) & (test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64) | test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_interval))) |
   (binary_id(geom-brep) & test(=curve_face::ellipse_torus::torus_rows::a_large_ellipse_beside_its_stored_point_is_answered_truly)) |

@@ -598,3 +598,56 @@ fn an_edge_that_keeps_its_cover_reads_every_point_off_one_restriction() {
         assert_eq!(entries(&keeps), before + 1, "the {what} end: its own entry");
     }
 }
+
+/// **An edge that keeps what it reads covers each window as the plain edge
+/// does, and cuts its net once for it**, at `f64` and at `Interval`: the
+/// circle's whole domain, a window across a knot, that window moved an ulp at
+/// either end, and one run backward. Red where a cover is keyed by less than
+/// both ends, or is taken again.
+#[test]
+fn an_edge_that_keeps_its_covers_cuts_each_window_once() {
+    use geom_core::spline::restrictions;
+    fn at<T: geom_core::SpanLocate>(plain: geom::NurbsCurve3<T>) {
+        let plain = geom::Curve3::Nurbs(std::sync::Arc::new(plain));
+        let keeps = plain.with_span_memo();
+        let windows = [
+            (0.0, 1.0),
+            (0.1, 0.6),
+            (0.1, 0.6f64.next_up()),
+            (0.1f64.next_up(), 0.6),
+            (0.6, 0.1),
+        ];
+        let all = |edge: &geom::Curve3<T>| {
+            windows.map(|(a, b)| {
+                let window = geom::cover::ParamWindow::new(T::from_f64(a), T::from_f64(b));
+                format!("{:?}", edge.cover_over(window))
+            })
+        };
+        let want = all(&plain);
+        assert!(want[1] != want[2] && want[1] != want[3], "an ulp is told");
+        let (first, got) = restrictions::taken_by(|| all(&keeps));
+        assert_eq!(got, want, "first read");
+        let (second, got) = restrictions::taken_by(|| all(&keeps));
+        assert_eq!(got, want, "second read");
+        assert!(first > 0 && second == 0, "{first} cuts, then {second}");
+    }
+    at(nurbs_circle());
+    at(nurbs_circle().included::<geom_core::Interval>());
+}
+
+/// **A window whose end carries a tangent is read afresh**: a cover holds
+/// its window's tangents, and the memo's key holds numbers alone. Red where a
+/// window is keyed by its values.
+#[test]
+fn a_window_that_carries_a_tangent_is_served_no_kept_cover() {
+    let plain = geom::Curve3::Nurbs(std::sync::Arc::new(
+        nurbs_circle().fixture_at(Dual::from_f64),
+    ));
+    let keeps = plain.with_span_memo();
+    for rate in [0.0, 1.0, -2.0] {
+        let end = Dual::new(0.6, rate);
+        let window = geom::cover::ParamWindow::new(Dual::from_f64(0.1), end);
+        let read = |edge: &geom::Curve3<Dual<f64>>| format!("{:?}", edge.cover_over(window));
+        assert_eq!(read(&keeps), read(&plain), "moving at {rate}");
+    }
+}

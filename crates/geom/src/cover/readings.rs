@@ -489,13 +489,14 @@ fn spline_pieces<T: SpanLocate>(
     window: ParamWindow<T>,
     entity: Entity,
 ) -> Covered<T> {
-    nets_over(spline, window)
-        .and_then(|nets| {
-            nets.into_iter()
-                .map(Cover::net)
-                .reduce(|a, b| Some(a?.hull(b?)))
-                .flatten()
-        })
+    let read = || {
+        let nets = nets_over(spline, window)?;
+        (nets.into_iter().map(Cover::net))
+            .reduce(|a, b| Some(a?.hull(b?)))
+            .flatten()
+    };
+    spline
+        .kept_hull(window, read)
         .ok_or_else(|| Uncovered::new(entity, Unknown::NonFinite))
 }
 

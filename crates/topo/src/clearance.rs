@@ -211,7 +211,7 @@ use crate::Body;
 use crate::FaceContainment;
 use crate::cell_region::{
     Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, path_on_face,
-    station_on_its_sheet,
+    station_in_chart,
 };
 use crate::census::depth_gap;
 use crate::cover::TurnWindow;
@@ -6490,6 +6490,9 @@ struct Window<'b, T: Real> {
     /// window in this engine widens by, the window's own and its
     /// cover's in depth ([`parted_in_depth`]).
     allowance: crate::cover::RowAllowance<T>,
+    /// The face's point door, its loops and region built once in the ask
+    /// ([`crate::contain::FaceReader`]).
+    reader: crate::contain::FaceReader<'b, T>,
     /// The face's poses, built once in the ask, when a cell is first read
     /// in one ([`injective::FacePoses`]).
     poses: injective::FacePoses,
@@ -6620,8 +6623,7 @@ impl RegionMemo {
                         .entry((side_b, index))
                         .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
                     cell_region_lifted(
-                        w.body,
-                        w.face,
+                        &w.reader,
                         (
                             stored,
                             w.placed.as_ref().map_or(&w.surface, |p| &p.own),
@@ -6694,7 +6696,7 @@ impl RegionMemo {
                         .lifted
                         .entry((side_b, index))
                         .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
-                    crate::cell_region::witness(w.body, w.face, (stored, boundary), uv, self.band)
+                    crate::cell_region::witness(&w.reader, (stored, boundary), uv, self.band)
                 }
             },
         };
@@ -6725,13 +6727,7 @@ impl RegionMemo {
                     .lifted
                     .entry((side_b, index))
                     .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
-                path_on_face(
-                    w.body,
-                    w.face,
-                    (stored, &w.surface, boundary),
-                    path,
-                    self.band,
-                )
+                path_on_face(&w.reader, (stored, &w.surface, boundary), path, self.band)
             }
             (Region::Trimmed, _) => false,
         }
@@ -6751,7 +6747,7 @@ impl RegionMemo {
         *self
             .stations
             .entry((side_b, index, u.to_bits(), v.to_bits()))
-            .or_insert_with(|| station_on_its_sheet(w.body, w.face, (u, v), self.band))
+            .or_insert_with(|| station_in_chart(&w.reader, (u, v), self.band))
     }
 
     /// How many readings of a face's region the answer rests on: cells
@@ -7311,6 +7307,7 @@ fn window_on<'b, T: geom_core::Certifies + CertifiedBounds>(
     }
     Ok(Window {
         face,
+        reader: crate::contain::FaceReader::keeping(body, face),
         record: f.record().surface,
         cap,
         region,
