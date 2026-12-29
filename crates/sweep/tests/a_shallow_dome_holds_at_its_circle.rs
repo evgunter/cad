@@ -228,18 +228,23 @@ const DISCHARGED: usize = 2_000;
 /// a bracket that stalls with its lower end in the band. The row is pinned to
 /// that known loss: to the refusal, the two faces and the lower end, which is
 /// the height between their two circles. The upper end is not pinned: it is
-/// read at stations that follow where a face's window starts.
+/// read at stations that follow where a face's window starts. Since
+/// ONEROUND's PR 9588 the hollow stops instead at a refused cell
+/// of its enclosure read, and the pin names that stop.
 #[test]
 fn a_shallow_dome_holds_along_its_circle_at_f64() {
     // A known loss, pinned red at 1e-6
     // (`work/embedwalk/a-shallow-domes-hollow-refuses-bandgap-on-a-stalled-bracket-at-1e-6-since-the-share-nothing-bracket.md`).
+    // Since ONEROUND's PR 9588 the hollow refuses a cell there, where the
+    // BandGap was
+    // (`work/oneround/three-sweep-rows-refuse-a-body-past-a-shared-corner-since-pr-9588.md`).
     test_utils::pinned_red::row(
         tol().eps(),
         &[1e-6],
         "the shallow dome's hollow at gap 1e-9",
         &[
-            "f64 gap 1e-9 as built: its hollow is embedded",
-            "BandGap { predicate: \"topo::ClearanceRead::SelfGap\", a: FaceKey(2v1), b: FaceKey(5v5), separation: (1.62",
+            "f64 gap 1e-9 as built: its hollow is embedded (CellReceipt {",
+            "refused: 1",
         ],
         a_shallow_dome_holds_along_its_circle_at_f64_row,
     );

@@ -80,7 +80,8 @@
 //! face's edges on their own carriers in model space and its point
 //! door, on every carrier kind this engine admits, so the same rule
 //! holds on a plane, a cylinder, a cone, a sphere and a torus. A cell
-//! straddling the boundary, within `K · ε` of it, or one whose station
+//! straddling the boundary, one no farther from it than the trim's certified
+//! error (`K · ε` where it carries none), or one whose station
 //! the point door does not place, is kept: the set the sweep covers
 //! still contains the face. A NURBS face's window, and an approximated
 //! face's (its fit being its geometry), is its knot domain, read the
@@ -5826,7 +5827,9 @@ pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
         // precisely what comes out.
         let lo = hi.map_or(floor, |hi| floor.min(hi));
         // A face holds a point, and a cell holding a point of its face is
-        // never decided `Outside`. Every root cell holds its whole face, and
+        // never decided `Outside`, however near a cone's apex it is: a cell
+        // that holds the apex is undecided, and one that does not is `Outside`
+        // only clear of the whole trim. Every root cell holds its whole face, and
         // the halves of a split cell hold its points between them, so some
         // pair holding points of both faces is refused, abandoned or pruned
         // by a witnessed `hi`, and each of those leaves `lo` finite.
@@ -5937,7 +5940,9 @@ impl Bracket {
     /// stations, when each lies on its face. A station lies on its face
     /// when its cell is decided [`CellRegion::Inside`], whose verdict
     /// placed that very station `In`; not when the cell is decided
-    /// `Outside`, whose verdict placed it `Out`; and otherwise when the
+    /// `Outside`, whose verdict placed it `Out`, a station beside a cone's
+    /// apex included that the point door has within the band of the face; and
+    /// otherwise when the
     /// face's point door places it `In`, `OnEdge` or `OnVertex`.
     ///
     /// `OnEdge` and `OnVertex` are decisions within the band: such a

@@ -349,17 +349,18 @@ impl<T: Real> Memo<T> {
     }
 }
 
-/// **How many ranges' balls a memoised edge keeps** ([`SpanMemo`]), some half a
-/// megabyte. The ranges come by halving, the wide ones that every reader starts
-/// from first, so what is left out is read by few.
+/// **How many ranges' balls a memoised edge keeps** ([`SpanMemo`]): some
+/// hundred kilobytes. The ranges come by halving, the wide ones that every
+/// reader starts from first, so what is left out is read by few.
 // work-bound: unspendable — a range past these is read again at each ask, and answers the same
-const KEPT_BALLS: usize = 4096;
+const KEPT_BALLS: usize = 1024;
 
-/// **How many windows' hulls a memoised edge keeps** ([`SpanMemo`]): a hull is a
-/// few kilobytes. On four solids with spline sections a question was as fast
-/// with this many as with 4,096.
+/// **How many windows' hulls a memoised edge keeps** ([`SpanMemo`]). A hull
+/// over a long spline holds much of its net, and a question keeps several
+/// copies of an edge, so they are few: on four solids with spline sections the
+/// time an embedding question takes stops falling here.
 // work-bound: unspendable — a window past these is read again at each ask, and answers the same
-const KEPT_HULLS: usize = 64;
+const KEPT_HULLS: usize = 16;
 
 /// What a memoised edge has read, range by range
 /// ([`NurbsCurve3::with_span_memo`]), keyed by `[lo, hi]`'s bits.

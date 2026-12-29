@@ -33,14 +33,14 @@ the header of the module that meets it.
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/carrier_pair.rs` |
 | C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`; the closed-form curves two walls share, `shared_curves.rs` (`curve_kinds`), read in `locus.rs`, `pair_section/coaxial.rs`, `section_circle.rs`, `shared_ruling.rs`, `coaxial_cones.rs`; a spline wall on a plane at one point, `wall_touch.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
-| C8 fillets | `src/growth.rs`, `src/growth/` (whether an edge grows into a blend); `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
+| C8 fillets | `src/growth.rs`, `src/growth/` (whether an edge grows into a blend); `src/distance_form.rs` (the supports' distances, which the growth and the fit read); `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs`, `interval.rs`, `spline/hull.rs`, `spline/compose/`; who may use it is in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
 | C11 NURBS substrate | `crates/geom/src/{curves,surfaces}/nurbs.rs`, `curves/fit.rs`, `*/projection.rs`; lofts in `crates/sweep/src/{loft,skin}.rs` |
 | C12 consumers | `crates/topo/src/splitting/`, `boolean/`, `merge_faces.rs`; `src/props/quad/`; `crates/geom-core/src/linalg/{svd,lsq}.rs`; `src/chart_singularity.rs` |
 | O1 analytic offset mint | `src/offset.rs` |
 | O2 approximating surface | `crates/geom/src/surfaces/approx.rs` (`Surface::Approx`) |
-| O3 meters and fit | `src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs`; a blend's in `blend_fit.rs` |
+| O3 meters and fit | `src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs`; a blend's in `blend_fit.rs`, `blend_fit/` |
 | O4 shell | `crates/topo/src/shell.rs`, `voids.rs`, `replace_face.rs`, `offset_together.rs`, `offset_axial.rs` |
 | O5 validator posture | `crates/topo/src/validate.rs` (`OffsetFitLane::recertify`) |
 
@@ -385,6 +385,21 @@ the geometry does not say which turn it is on.
 - **At a pole or an apex** all angles are one point. The element there
   is the turn on the face's side, and an end that cannot be decided
   refuses.
+- **An edge that ends on a pole or an apex has its limit angle there.**
+  The angle near that end is read off the edge's distance from the axis
+  with the factor that vanishes at the end divided out, which gives the
+  same direction and is not zero there. The error bound pays for what the
+  division drops. *Today's means*: a circle or an ellipse that ends on a
+  sphere's pole, and a spline that ends on a sphere's pole or a cone's
+  apex, where the edge's producer has decided that it does
+  (`SingularEnds`). *Not yet*: a spline whose end there is not the end of
+  its own knots
+  (`work/sectcone/an-apex-end-inside-a-nets-domain-takes-no-reduced-radial.md`),
+  a spline of one knot span at `Interval`
+  (`work/sectarms/a-one-span-net-from-a-spheres-pole-certifies-at-f64-and-refuses-at-interval.md`),
+  and the volume of a face with a circle through its pole beside a spline
+  edge
+  (`work/sectarms/a-conic-through-a-spheres-pole-beside-a-spline-arc-has-no-azimuth-rate-in-the-volume.md`).
 - **The loop's coordinates are sums of those elements**, so nothing
   stored depends on which half-edge a loop starts from. A seam needs
   this: both of its halves are on one surface, with one image and two
@@ -1007,7 +1022,7 @@ offsets and the draft).
 
 - a support that is no plane, cylinder or sphere refuses at the edge's
   certificate (`UnservedSupport`;
-  `work/canal/a-blend-against-a-cone-or-a-torus-is-not-fitted.md`);
+  `work/canal/a-bands-edge-on-a-cone-or-a-torus-has-no-certificate.md`);
 - a scalar that cannot say that two stored numbers are the same (a dual,
   the symbolic one) reads every such edge as any other;
 - no operation makes such an edge
@@ -1551,8 +1566,8 @@ once along the band, and that it is the branch described. The argument is
 in `src/blend_fit/certificate.rs`. That the blend exists is asked before
 anything is fitted (C8), and is not part of this claim.
 
-*Not yet*: a support that is a cone, a torus or a spline
-(`work/canal/a-blend-against-a-cone-or-a-torus-is-not-fitted.md`).
+*Not yet*: a support that is a spline, a spindle or a stretched quadric
+(`work/canal/a-blend-against-a-spline-or-a-spindle-is-not-fitted.md`).
 
 **O4 — A shell is a boolean by definition, and is not run as one.**
 `shell(B, t) = B − offset_inward(B, t)`. An open shell of zero thickness

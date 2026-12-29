@@ -613,7 +613,8 @@ impl<T: Decide> RuledFaceRegion<T> {
     /// # Errors
     ///
     /// [`RegionRefusal`]: `p` in the band of an edge, `p`'s distance from
-    /// the axis or the apex in band, no path decided ([`ray_walk::walk`]),
+    /// the axis or the apex in band, a `p` off a cone's apex whose height over
+    /// it does not say its nappe, no path decided ([`ray_walk::walk`]),
     /// or an arc that bounds nothing.
     pub(crate) fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal>
     where
@@ -658,11 +659,22 @@ impl<T: Decide> RuledFaceRegion<T> {
                 .map_err(|e| esc(e.erased()))?;
         }
         let foot = QueryFoot::read(self.charted.surface(), p, band);
+        // A cone's boundary and apex are read at `p`'s own foot. Where its
+        // height does not say its nappe, that is the nearer nappe's, and the
+        // chart's is on the opening one by convention ([`QueryFoot::read`]),
+        // where an edge near it is none that is near `p`.
+        let near = match self.surface {
+            Ruled::Cylinder { .. } => foot.at(),
+            Ruled::Cone { .. } => {
+                let own = self.charted.surface().foot(p);
+                own.unwrap_or_else(|| foot.at())
+            }
+        };
         // The boundary is read on the face's own surface.
         let at = self
             .stretched
             .as_ref()
-            .map_or(foot.at(), |s| s.wall.preimage(foot.at()));
+            .map_or(near, |s| s.wall.preimage(near));
         if self.on_boundary(RuledRegionRead::OnBoundary, at, band)? {
             return Ok(None);
         }
@@ -672,7 +684,7 @@ impl<T: Decide> RuledFaceRegion<T> {
             Ruled::Cone { apex, .. } => {
                 decide(
                     RuledRegionRead::Frame,
-                    Margin::of((foot.at() - apex).norm()),
+                    Margin::of((near - apex).norm()),
                     band,
                 )
                 .map_err(|e| esc(e.erased()))?
@@ -691,10 +703,26 @@ impl<T: Decide> RuledFaceRegion<T> {
             )
             .map(|side| Some(side == Strict::In));
         }
-        if let Ruled::Cone { .. } = self.surface
-            && !self.reaches_nappe(foot.at(), band)?
-        {
-            return Ok(Some(false));
+        if let Ruled::Cone { .. } = self.surface {
+            // **The nappe is `p`'s own, by its height.** Where that does not
+            // decide it, the height of the chart's foot says nothing of `p`:
+            // read there, a face on the mirror nappe is answered as one with
+            // no edge near `p`.
+            let (own, margin) = self.nappe_reported(p, band)?;
+            // Where it does and the chart's own reading of it, a rounding
+            // away, did not, the foot may stand on the other nappe, and no
+            // path from there is `p`'s: the height is as good as in band.
+            if self.nappe(foot.at(), band)? != own {
+                return Err(esc(geom_core::Indeterminate {
+                    margin,
+                    band,
+                    predicate: RuledRegionRead::Nappe.erased(),
+                    terminal_sliver: false,
+                }));
+            }
+            if !self.reaches_nappe(own, band)? {
+                return Ok(Some(false));
+            }
         }
         region::walk(self, foot, &placed, band).map(Some)
     }
@@ -744,18 +772,17 @@ impl<T: Decide> RuledFaceRegion<T> {
         )
     }
 
-    /// Whether any edge may lie on `p`'s nappe of the cone: one not
-    /// definitely on the other. A spline is read over its whole run
+    /// Whether any edge may lie on the nappe `own` of the cone, the query's
+    /// (`true` the opening one): one not definitely on the other. A spline is read over its whole run
     /// ([`Self::rises_onto`]). A conic edge, a bounded plane section,
     /// lies on one nappe and is read at its middle. A line edge, a
     /// generator, may run through the apex onto both and is read at its
     /// two ends: a segment lies on its ends' nappes and the apex, which
     /// is on neither, so an end within the band's zero of the apex says
-    /// nothing. Whatever of the edge lies on `p`'s nappe within that zero
-    /// bounds nothing as far from the apex as `p`, which its own nappe
+    /// nothing. Whatever of the edge lies on that nappe within that zero
+    /// bounds nothing as far from the apex as the query, which its own nappe
     /// reading places clear of it.
-    fn reaches_nappe(&self, p: Point3<T>, band: Band) -> Result<bool, RegionRefusal> {
-        let own = self.nappe(p, band)?;
+    fn reaches_nappe(&self, own: bool, band: Band) -> Result<bool, RegionRefusal> {
         for edge in &self.edges {
             if let geom::Curve3::Nurbs(ref spline) = edge.carrier {
                 if self.rises_onto(spline, edge, own, band) {
@@ -811,12 +838,19 @@ impl<T: Decide> RuledFaceRegion<T> {
     /// Which nappe of the cone `a`, a point clear of the apex, lies on:
     /// `true` the opening one.
     fn nappe(&self, a: Point3<T>, band: Band) -> Result<bool, RegionRefusal> {
+        self.nappe_reported(a, band).map(|(opening, _)| opening)
+    }
+
+    /// [`Self::nappe`], and the margin that decided it.
+    fn nappe_reported(
+        &self,
+        a: Point3<T>,
+        band: Band,
+    ) -> Result<(bool, geom_core::MarginDiag), RegionRefusal> {
         let h = (a - self.surface.base()).dot(self.surface.axis());
-        Ok(
-            crate::validate::decide_nonzero(RuledRegionRead::Nappe, Margin::of(h), band)
-                .map_err(|e| RegionRefusal::Escalated(e.erased()))?
-                == geom_core::NonzeroSign::Positive,
-        )
+        geom_core::k_stats::decide_nonzero_reported(RuledRegionRead::Nappe, Margin::of(h), band)
+            .map(|(sign, margin)| (sign == geom_core::NonzeroSign::Positive, margin))
+            .map_err(|e| RegionRefusal::Escalated(e.erased()))
     }
 
     /// This region, each edge's own carrier on a stretched wall keeping what

@@ -2,10 +2,12 @@
 id: a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed
 kind: issue
 title: A drilled rod whose loop's corners keep their order still refuses at some poses, in words that are false
-status: open
+status: review
 opened: 2026-12-26
 priority: P1
 cost: M
+pr: 12102
+branch: shell/thin-loops
 ---
 
 Found by the review of PR 11538, which made most rods with a slanted hole
