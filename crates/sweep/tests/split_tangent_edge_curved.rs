@@ -591,48 +591,94 @@ fn cone_tangent(r0: f64, slope: f64, u: (f64, f64), s: f64) -> SplitPlane<f64> {
 /// **A split records each edge its join killed with the edge it was
 /// split from** (`SplitNaming::joined_lineage`): the cone graze cuts the
 /// frustum's rims where the plane touches them, and the side the
-/// frustum lands on joins those pieces back. The rows are pinned whole,
-/// in arena keys, at each azimuth class of [`THETAS`]: none where the
-/// ruling is the seam's, and elsewhere two, the join killing both rims'
-/// cut pieces (each rim is one closed edge, cut once at the touch). Red
-/// if the split drops a row, adds one, or records a parent other than
-/// the killed edge's record. On this fixture every row's parent is also the edge the join
-/// kept; the topo pin `a_child_killed_before_its_parent_is_recorded_with_it`
-/// holds rows where the two differ.
+/// frustum lands on joins those pieces back, at every azimuth of [`THETAS`]
+/// but the seam's, where the touch is at the rims' own vertices. The rows are
+/// held to the split's own divisions (`SplitNaming::edge_pieces`). Red if the
+/// split drops a row, adds one, or records a parent other than the edge the
+/// killed one was cut from.
+///
+/// A collar on a stem at the frustum's wide end is cut by the plane, which
+/// reads no graze of a body on one side of it.
 #[test]
 fn a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from() {
-    let both: &[&str] = &["EdgeKey(1v3) ← EdgeKey(5v1)", "EdgeKey(3v3) ← EdgeKey(4v1)"];
-    let want: [&[&str]; 10] = [&[], both, both, both, both, both, both, both, both, both];
+    let narrowing = [
+        (0.0, -2.0),
+        (3.0, -2.0),
+        (3.0, -1.5),
+        (0.25, -1.5),
+        (0.25, 0.0),
+        (1.0, 0.0),
+        (0.5, 1.0),
+        (0.0, 1.0),
+    ];
+    let widening = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (1.0, 1.0),
+        (0.25, 1.0),
+        (0.25, 2.5),
+        (3.0, 2.5),
+        (3.0, 3.0),
+        (0.0, 3.0),
+    ];
     for (name, body, r0, slope) in [
-        (
-            "narrowing",
-            revolved(&[(0.0, 0.0), (1.0, 0.0), (0.5, 1.0), (0.0, 1.0)]),
-            1.0,
-            -0.5,
-        ),
-        (
-            "widening",
-            revolved(&[(0.0, 0.0), (0.5, 0.0), (1.0, 1.0), (0.0, 1.0)]),
-            0.5,
-            0.5,
-        ),
+        ("narrowing", revolved(&narrowing), 1.0, -0.5),
+        ("widening", revolved(&widening), 0.5, 0.5),
     ] {
-        for (t, want) in THETAS.into_iter().zip(want) {
+        let body = sweep::test_support::finished("the operand", body, Tol::witness());
+        // The frustum's rims, at `y` 0 and 1, by the radius of each.
+        let rims: Vec<EdgeKey> = body
+            .edges()
+            .filter(|(_, e)| {
+                [e.he_plus, e.he_minus].into_iter().all(|he| {
+                    let v = body.get_half_edge(he).unwrap().start;
+                    let p = topo::readback::vertex_point(&body, v).unwrap();
+                    let r = p.x.hypot(p.z);
+                    [0.0, 1.0]
+                        .iter()
+                        .any(|y| (p.y - y).abs() < 1e-9 && (r - (r0 + slope * y)).abs() < 1e-9)
+                })
+            })
+            .filter(|(e, _)| {
+                body.edge(*e)
+                    .and_then(|e| e.certified())
+                    .is_some_and(|c| c.carrier().conic().is_some())
+            })
+            .map(|(e, _)| e)
+            .collect();
+        assert_eq!(rims.len(), 2, "{name}: a rim at each end");
+        for t in THETAS {
             for s in [1.0, -1.0] {
                 let label = format!("{name}, θ = {t}, s = {s}");
-                let r = split(
-                    &sweep::test_support::finished("the operand", body.clone(), Tol::witness()),
-                    &cone_tangent(r0, slope, unit(t), s),
-                    Tol::witness(),
-                )
-                .unwrap_or_else(|e| panic!("{label}: {e:?}"));
-                let got: Vec<String> = r
-                    .naming
-                    .joined_lineage
-                    .iter()
-                    .map(|(gone, from)| format!("{gone:?} ← {from:?}"))
+                let r = split(&body, &cone_tangent(r0, slope, unit(t), s), Tol::witness())
+                    .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+                let pieces = &r.naming.edge_pieces;
+                let gone = r.naming.edge_joins.iter().map(|(_, j)| j.gone);
+                let want: std::collections::BTreeMap<EdgeKey, EdgeKey> = gone
+                    .clone()
+                    .filter_map(|e| Some((e, pieces.from(e)?)))
                     .collect();
-                assert_eq!(got, want, "{label}: the joined-away rows");
+                assert_eq!(
+                    r.naming.joined_lineage, want,
+                    "{label}: the joined-away rows"
+                );
+                let joined: Vec<EdgeKey> = r
+                    .naming
+                    .edge_joins
+                    .iter()
+                    .map(|(_, j)| {
+                        core::iter::successors(Some(j.gone), |&e| pieces.from(e))
+                            .last()
+                            .unwrap()
+                    })
+                    .collect();
+                for rim in &rims {
+                    assert_eq!(
+                        joined.contains(rim),
+                        t != 0.0,
+                        "{label}: the rim {rim:?} is joined again off the seam: {joined:?}"
+                    );
+                }
             }
         }
     }

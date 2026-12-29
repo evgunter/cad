@@ -324,9 +324,9 @@ fn an_edge_that_comes_back_to_the_plane_is_cut_beside() {
     }
 }
 
-/// **A spline wall that lies in the plane** is no crossing: the split and
-/// the Booleans refuse it by name, where the loft stands on one side of the
-/// wall's plane and where it stands on both.
+/// **A spline wall that lies in the plane** is no crossing: the Booleans refuse
+/// it by name, where the loft stands on one side of the wall's plane and where
+/// it stands on both. The split leaves the first whole and refuses the second.
 #[test]
 fn a_spline_wall_in_the_plane_refuses_by_name() {
     type Outline = fn(f64) -> Vec<(f64, f64)>;
@@ -348,11 +348,16 @@ fn a_spline_wall_in_the_plane_refuses_by_name() {
             RawLoop::polygon(corners)
         };
         let body = loft([1.0, 1.4, 1.0].map(section), 2);
-        let refused = refusal(&body, ORIGIN, told);
-        assert!(
-            matches!(refused, SplitReduceError::TangencyUnsupported { .. }),
-            "{told}: {refused:?}"
-        );
+        if told == "one side" {
+            let got = split(&body, ORIGIN, Y).unwrap();
+            assert!(got.above.body().is_some() && got.below.body().is_none());
+        } else {
+            let refused = refusal(&body, ORIGIN, told);
+            assert!(
+                matches!(refused, SplitReduceError::TangencyUnsupported { .. }),
+                "{told}: {refused:?}"
+            );
+        }
         let ops: [Op; 3] = [topo::subtract, topo::intersect, topo::union];
         for op in ops {
             let got = op(&body, &cut, tol());
