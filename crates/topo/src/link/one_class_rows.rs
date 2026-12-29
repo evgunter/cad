@@ -149,7 +149,7 @@ struct Tally {
 /// Draws a pose of `family`: 0, one corner of three to six rays about an
 /// axis; 1, two corners either side of one plane, the second past it by
 /// `depth` of the band's zero at its rays' reach; 2, two corners that share
-/// material by any depth; 3, [`aimed`].
+/// material by any depth; 3, [`aimed`]; 4, [`uneven`].
 fn draw(rng: &mut Rng, family: usize, depth: f64) -> Pose {
     if family == 3 {
         let q = [
@@ -158,6 +158,9 @@ fn draw(rng: &mut Rng, family: usize, depth: f64) -> Pose {
             rng.range(-1.1, -0.1),
         ];
         return aimed(q, depth);
+    }
+    if family == 4 {
+        return uneven(rng, depth);
     }
     let mut s = || rng.range(-1.0, 1.0);
     let mut lean = [s(), s(), s()];
@@ -253,11 +256,37 @@ fn aimed(q: P, depth: f64) -> Pose {
     }
 }
 
+/// Two corners as family 1's, the second past the plane by `depth`, whose
+/// rays run to lengths of their own, twentyfold apart and more.
+fn uneven(rng: &mut Rng, depth: f64) -> Pose {
+    let past = depth * band().zero();
+    let l = [0; 4].map(|_| [0.05, 0.3, 1.0, 1.0, 3.0][rng.below(5)]);
+    let (y, z) = (rng.range(0.1, 0.9), rng.range(0.1, 0.9));
+    let far = [-l[0], rng.range(-0.6, 0.6), rng.range(-0.3, 0.3)];
+    let mut corners = vec![
+        vec![[l[0], 0.0, 0.0], [0.0, l[1], 0.0], [0.0, 0.0, l[2]]],
+        vec![[past, l[3], y * l[3]], far, [past, z * l[3], l[3]]],
+    ];
+    for corner in &mut corners {
+        corner.rotate_left(rng.below(3));
+    }
+    if rng.below(2) == 0 {
+        corners.reverse();
+    }
+    let long = [0.3, 1.0, 10.0][rng.below(3)];
+    Pose {
+        corners,
+        moved: (rng.below(2), rng.below(3)),
+        lean: [0; 3].map(|_| rng.range(-1.0, 1.0)),
+        q: [0; 3].map(|_| long * rng.range(-1.0, 1.0)),
+    }
+}
+
 fn tally(rng: &mut Rng, family: usize, depth: f64, boxes: usize) -> Tally {
     let mut sum = Tally::default();
     for _ in 0..boxes {
         let pose = draw(rng, family, depth);
-        let half = [1e-3, 0.02, 0.1, 0.3, 0.6][rng.below(5)];
+        let half = [1e-6, 1e-3, 0.02, 0.1, 0.3, 0.6][rng.below(6)];
         let (witness, said) = pose.side(0.0_f64);
         let (boxed, leaf) = over(half, |t| pose.side(t));
         sum.drawn += 1;
@@ -300,7 +329,9 @@ fn a_box_of_one_side_holds_no_member_of_another() {
     let mut rng = test_utils::fuzz::start("a_box_of_one_side_holds_no_member_of_another");
     let depths = [-3.0, 0.0, 0.95, 3.0, 30.0, 1e3, 1e6, 1e8];
     let families = [(0, 0.0), (2, 0.0)].into_iter();
-    for (family, depth) in families.chain([1, 3].into_iter().flat_map(|f| depths.map(|d| (f, d)))) {
+    for (family, depth) in
+        families.chain([1, 3, 4].into_iter().flat_map(|f| depths.map(|d| (f, d))))
+    {
         let sum = tally(&mut rng, family, depth, boxes);
         println!("family {family} depth {depth}: {sum:?}");
         assert_eq!((sum.another, sum.unread), (0, 0), "family {family}");
