@@ -70,7 +70,7 @@ Each module's header has its own rules and what it does not do yet.
 | Clearance between two sets of faces | `clearance.rs` |
 | Splitting by a plane | `splitting/`, `chord_join.rs`, `ring_path.rs`, `null.rs` |
 | The solid that some shells make | `carve.rs` |
-| Booleans | `boolean/`: `mod.rs` and `reduce.rs` (find the events), `vtxfac.rs`, `sectors.rs`, `recl.rs`, `tables.rs` (classify), `insert.rs`, `join.rs`, `finish.rs`, `zip.rs`, `slit.rs` (build), `glue.rs`, `records.rs`, `nary.rs`, `material.rs`, `combine.rs`, `voids.rs`, `ops.rs`; and `meeting.rs` (which pairs the join takes, and what to advise for the others) |
+| Booleans | `boolean/`: `mod.rs` and `reduce.rs` (find the events), `vtxfac.rs`, `sectors.rs`, `recl.rs`, `tables.rs` (classify), `insert.rs`, `join.rs`, `finish.rs`, `zip.rs`, `one_cycle.rs`, `slit.rs` (build), `glue.rs`, `records.rs`, `nary.rs`, `material.rs`, `combine.rs`, `voids.rs`, `ops.rs`; and `meeting.rs` (which pairs the join takes, and what to advise for the others) |
 | Whether a point is in a face or a solid | `contain.rs`, `region.rs` and its arms `{sphere,spheroid,torus,ruled,spline}_region.rs`, `solid_contain.rs`, `rim_wedge.rs`, `surface_group.rs` |
 | Placed parts | `instance.rs`, `transform.rs`, `separation.rs`, `separating.rs` |
 | Shell, draft and offset surgery | `shell.rs`, `draft.rs` and `draft/added.rs`, what a draft adds against the other solids (`docs/DRAFT-DESIGN.md`), `replace_face.rs`, `offset_general.rs`, `offset_together.rs`, `offset_axial.rs`, `cuts.rs`, `moved_cells.rs`, `merge_faces.rs`; the rules are in `crates/geom-brep/README.md` (O1–O6) |
@@ -240,7 +240,20 @@ cells touch. It does not say that the materials keep apart, and it
 excuses no meeting and no face from being read. So every meeting of two
 solids is read for its sides, whether a sweep found it or a record named
 it. At a point, it is read once for the pair of solids, from every face
-that each has there.
+that each has there. *Not yet*: a point inside an edge of each is read
+from the faces of those two edges alone
+(`work/censusread/a-point-read-from-some-of-its-faces-can-be-called-a-crossing.md`),
+and a touch whose curved face or edge no reading reaches is held on its
+record, or on the confirmed pair that answers for it
+(`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).
+
+The census reads all of these. The gate reads them but for a point that
+two solids share. At a vertex, or where two edges cross, it confirms the
+point, and where the solids lie is asked of the whole pieces (*Two solids
+are each outside the other*, below). *Not yet*: where an edge of one
+touches a face of the other inside both, it confirms the point, and
+nothing asks where the solids lie
+(`work/censusread/the-gate-reads-no-side-where-an-edge-touches-another-solids-face.md`).
 
 A refusal advises moving the geometry until the faces clearly touch or
 clearly part (`CONTACT_RECOURSE`). It does not mention a tolerance,
@@ -871,7 +884,15 @@ promises. Here is how each is checked.
   no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
-  handed over. A spline edge that turns back within the band's escalation
+  handed over. Two parts that touch leave touching sections on a face
+  that a boolean cuts across them. Where a record it carries names two
+  cycles of one face that meet at a point, the boolean makes them one
+  cycle that passes a vertex there twice (`boolean/one_cycle.rs`). Where a
+  circle had only the vertex the op gave it, the touch's vertex replaces that
+  one. A touch of a cycle with itself is left as its record. So where touches
+  close a round (three rods, each on the other two), the last of them has
+  no vertex, and which one is last hangs on the order the records are
+  listed in. A spline edge that turns back within the band's escalation
   of one place is undecided, as the band cannot tell it from a cusp. So
   is one with two knots nearer each other than its control points are
   held (an `Interval` net 1e-10 m wide, at the default ε), as which way it
@@ -1323,11 +1344,27 @@ escalates. A yes or no would lose the difference.
   of a cone, beside its own ruling is read as its chord, no farther out
   than its verdict allows, because at the edge's length the arc may have
   bent back.
-- **At a point between two solids**, the touch analysis (`rest::judge`).
-- **At a point where one solid touches itself**, all its faces there
-  together (`rest::one_material`). Where it cannot decide, it refuses,
+- **At a point inside two faces**, on which side of each the other lies
+  (`point::Sides`): each clear of the other's material is a rest, and one
+  clear and the other not is a crossing. Neither clear is the crescent
+  between them, which two solids would share and one solid may hold. A
+  third face between the two at the point parts them, and its own two
+  pairs are read instead. A spline wall's touch on a plane is always a rest:
+  its certificate reads the wall over the plane's outward side and the
+  wall's outward side facing the plane, and a wall that lies any other way
+  has no certificate and no lane. *Not yet*: a third face that has the point on its
+  boundary
+  (`work/censusread/a-point-read-from-some-of-its-faces-can-be-called-a-crossing.md`).
+- **At any other point between two solids**, the touch analysis
+  (`rest::judge`).
+- **At any other point where one solid touches itself**, all its faces
+  there together (`rest::one_material`), at a vertex or where two of its
+  edges cross or one touches a face. Where it cannot decide, it refuses,
   and never passes the point (`BoundaryCrossesItselfUndecided`;
-  `TouchUnread` has the causes).
+  `TouchUnread` has the causes). *Not yet*, at the gate: a recorded point
+  with a curved face or edge that no reading reaches is held on its
+  record, and the body's bar is tier 3
+  (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`).
 
 Every other use of a normal in the census does not depend on the sense.
 `src/link/README.md` has the arguments for these readings: the tangent
@@ -1338,9 +1375,16 @@ lenses and lunes, a cone's apex, and the chord.
 confirms their record, or where they are planar faces of two solids that
 it finds meeting over an area. It is decided once. A touch between a
 cell beside one and a cell beside the other belongs to the pair where it
-is in the closure of their overlap, and the pair answers for it, in the
-band too. Elsewhere it is decided by itself. A record whose pair is not
-confirmed answers for nothing.
+is in the closure of their overlap, and is decided by itself anywhere
+else. The pair answers for the record of a touch that it holds, in the
+band too, and not for its sides. Those are read once for the pair where
+every face beside its two, at the touch, is behind them: each solid is
+then on its own side of one plane (`Declared::parted_by_a_seat`). Where
+one is not, as where a web goes on through the plane that its flange
+rests on, they are read as any touch's are. *Not yet*: the sides of a
+touch whose own meeting is read in the band
+(`work/censusread/a-touch-in-band-beside-a-confirmed-pair-is-read-for-no-side.md`).
+A record whose pair is not confirmed answers for nothing.
 
 **Pairs that cannot be read.** Two planes in the band of each other are
 one finding, `CensusUndecidable`, and not one for each of their edges
