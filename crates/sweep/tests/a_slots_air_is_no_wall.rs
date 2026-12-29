@@ -175,11 +175,11 @@ fn an_undercut_slot_shells_whichever_side_leans() {
         (0.0, 30.0),
         (-20.0, 30.0),
     ]
-    .map(|(x, z)| (x * MM, z * MM));
+    .map(|(x, z)| (x / 10.0, z / 10.0));
     let mut mirrored = outline.map(|(x, z)| (-x, z));
     mirrored.reverse();
     for (label, outline) in [("undercut", outline), ("its mirror image", mirrored)] {
-        prism_shells(label, &outline, 10.0 * MM, 2.0 * MM);
+        prism_shells(label, &outline, 1.0, 0.2);
     }
 }
 

@@ -6,7 +6,7 @@ status: open
 opened: 2026-11-12
 priority: P0
 cost: E
-refs: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
+refs: [the-verdict-door-probes-a-crossing-only-at-a-candidates-root-and-the-depth-floor, a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
 ---
 
 Split out of lane A of `the-at-rest-gate-certifies-embedding` (PR
@@ -43,6 +43,11 @@ wall of 0.15:
 - so does a void whose ends lean 0.06 to 0.1 apart, 0.06 to 0.24 high. Two
   walls that lean by more than one wall across the pair are not read by
   `wall_clearance`, and the pair reached no gate on main either.
+
+A round void off its rod's axis that runs through the wall is refused only
+after 16 to 27 s in a release build, some for the pair budget
+(`the-verdict-door-probes-a-crossing-only-at-a-candidates-root-and-the-depth-floor`).
+The switch will meet the same bodies.
 
 **What it will catch.** Two rows that pin main's behaviour turn into
 refusals, and their pins move with the switch:

@@ -355,7 +355,7 @@
 
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Wanting, decide, gate_measured};
+use geom_core::k_stats::{OneSided, SizedPass, Wanting, decide, gate_measured, one_sided};
 use geom_core::ladder::{
     Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb, climb_any,
 };
@@ -5414,28 +5414,26 @@ fn wall_clearance<T: Decide>(
             // admits is not measured as parallel.
             let gap = geom::plane_offset(a.origin, a.normal, b.origin).abs();
             let needed = depth_of(a.face) + depth_of(b.face);
-            let (holds_two_walls, short) = Wanting::reading(
-                "a wall that holds both offsets answers, and with none shown air may stand between",
-                || {
-                    let wall = Margin::of(gap - drift - needed);
-                    matches!(
-                        decide(ShellRead::WallClearance, wall, band),
-                        Ok(Sign::Positive)
-                    )
-                },
+            let mut open = Wanting::default();
+            let mut shown = |read: OneSided| {
+                open.note(&read);
+                read.prunes(SizedPass::Positive).is_some()
+            };
+            let holds_two_walls = one_sided(
+                ShellRead::WallClearance,
+                Margin::of(gap - drift - needed),
+                band,
+                "a pair that does not hold two walls clears across air, and refuses with neither",
             );
-            if holds_two_walls {
+            if shown(holds_two_walls) {
                 continue;
             }
-            let (across_air, unread) = Wanting::reading(
-                "either way round answers, and with neither the pair refuses on what is undecided",
-                || lies_outside(body, a, b, band) || lies_outside(body, b, a, band),
-            );
-            if across_air {
+            // Air between them, either way round.
+            if shown(lies_outside(body, a, b, band)) || shown(lies_outside(body, b, a, band)) {
                 narrow_air = true;
                 continue;
             }
-            return Err(match short.then(unread).rests() {
+            return Err(match open.rests() {
                 Some(source) => ShellError::Escalated { source },
                 None => ShellError::WallClearance {
                     face: a.face,
@@ -5811,13 +5809,16 @@ fn lies_outside<T: Decide>(
     a: &PlanarFace<T>,
     b: &PlanarFace<T>,
     band: Band,
-) -> bool {
-    let Some([(nearest, _)]) = reach_along(body, b.face, a.origin, [a.normal]) else {
-        return false;
+) -> OneSided {
+    let nearest = match reach_along(body, b.face, a.origin, [a.normal]) {
+        Some([(nearest, _)]) => nearest,
+        None => unreachable!("{:?} has the footprint that it is read by", b.face),
     };
-    matches!(
-        decide(ShellRead::WallOutside, Margin::of(nearest), band),
-        Ok(Sign::Positive)
+    one_sided(
+        ShellRead::WallOutside,
+        Margin::of(nearest),
+        band,
+        "a pair with no air shown between it refuses, on what is undecided",
     )
 }
 
