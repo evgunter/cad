@@ -64,3 +64,42 @@ fn two_leaning_blocks_are_split_as_flush_ones() {
         }
     }
 }
+
+/// **A narrow block beside a wide one assembles and splits as flush ones do**,
+/// the lean within ε where the narrow one ends and past it farther along the
+/// wide side, where nothing stands beside it.
+#[test]
+fn a_narrow_block_beside_a_wide_one_is_split_as_a_flush_one() {
+    let tol = Tol::witness();
+    let across = Point3::new(0.0, 0.4, 0.0);
+    let plane = topo::test_support::split_plane(across, Vec3::new(0.0, 1.0, 0.0), tol);
+    for (widths, swapped) in [
+        ([0.5, 4.0], false),
+        ([0.5, 4.0], true),
+        ([4.0, 0.5], false),
+        ([4.0, 0.5], true),
+    ] {
+        let pose = format!("{widths:?} wide, {swapped}");
+        let [w0, w1] = widths;
+        let slope = 0.9 * tol.eps() / 0.5;
+        let first = [(-0.5, 0.0), (0.0, 0.0), (0.0, w0), (-0.5, w0)];
+        let second = [(0.0, 0.0), (0.5, 0.0), (0.5, w1), (-slope * w1, w1)];
+        let mut blocks = [first, second];
+        if swapped {
+            blocks.reverse();
+        }
+        let mut both = topo::Assembled::<f64>::new();
+        for corners in &blocks {
+            both.graft_finished(&block(corners, 20.0), None, tol)
+                .expect("a solid");
+        }
+        let both = topo::finish_assembled(both, tol).expect("two solids").body;
+        let halves = split(&both, &plane, tol).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        for half in [halves.above, halves.below] {
+            let SplitPart::Body(half) = half else {
+                panic!("{pose}: a half on each side")
+            };
+            assert_eq!(half.solids().count(), 2, "{pose}");
+        }
+    }
+}

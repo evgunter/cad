@@ -106,6 +106,49 @@ fn a_narrow_side_that_leans_past_the_band_is_no_rest() {
     }
 }
 
+/// What tier 3′ finds of the sides up the foot, the first block
+/// `widths[0]` wide and the second `widths[1]`, its side leaning into the first
+/// by `lean` where the narrower of the two ends.
+fn sides_of_widths(widths: [f64; 2], lean: f64, swapped: bool) -> Option<ValidationError> {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let [w0, w1] = widths;
+    let slope = lean / w0.min(w1);
+    let first = [(-0.5, 0.0), (0.0, 0.0), (0.0, w0), (-0.5, w0)];
+    let second = [(0.0, 0.0), (0.5, 0.0), (0.5, w1), (-slope * w1, w1)];
+    let mut sections: [&[(f64, f64)]; 2] = [&first, &second];
+    if swapped {
+        sections.reverse();
+    }
+    let body = beside_each_other(&sections);
+    let geo = snapshot(&body);
+    let edges = up_the_foot(&geo);
+    let [a, b] = edges[..] else {
+        panic!("two edges: {}", edges.len())
+    };
+    ee_overlap_sides(&body, (a, b), (0.0, a.len), band)
+}
+
+/// **A narrow side beside a wide one is weighed where both run**: a lean within
+/// the zero band at the narrower's end rests, however far past the band the
+/// wide side leans beyond it, and a lean past the band there never rests. Red
+/// where the sides are weighed over one block's side alone.
+#[test]
+fn a_narrow_side_beside_a_wide_one_is_weighed_where_both_run() {
+    let zero = Band::linear(Tol::witness()).unwrap().zero();
+    for widths in [[0.5, 4.0], [4.0, 0.5], [0.5, 40.0], [40.0, 0.5]] {
+        for swapped in [false, true] {
+            for lean in [0.0, 0.3, 0.9, -0.3, -0.9] {
+                let sides = sides_of_widths(widths, lean * zero, swapped);
+                assert_eq!(sides, None, "{widths:?} {lean} zeros, {swapped}");
+            }
+            for lean in [1.5, 3.0, 9.0, 11.0, 100.0, 1e4] {
+                let sides = sides_of_widths(widths, lean * zero, swapped);
+                assert!(sides.is_some(), "{widths:?} {lean} zeros, {swapped}");
+            }
+        }
+    }
+}
+
 /// **The sides at a seam answer for the materials beside it, and for nothing
 /// else of the two solids**: the second block's sides rest at the foot, and an arm
 /// of it that comes over the first's end and down into it is found by the
