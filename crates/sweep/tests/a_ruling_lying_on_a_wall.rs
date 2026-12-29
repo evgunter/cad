@@ -459,9 +459,9 @@ fn a_continuation_on_a_wall_bounded_by_an_ellipse_builds_every_op() {
         topo::transform_rigid(&rod_z(1.0, H), &geom_core::test_support::rigid(&spin, tol)).unwrap(),
         tol,
     );
-    // The union's two wall pairs meet on a four-arc circle; every other
-    // result is a two-faced wall between two caps.
-    let (whole, part): (Census, Census) = ((6, 12, 8, 1), (4, 6, 4, 1));
+    // The two walls overlap all the way round, so the union's wall is one
+    // wall in two faces, as every other result's is, between two caps.
+    let (whole, part): (Census, Census) = ((4, 10, 8, 1), (4, 6, 4, 1));
     for (op, res, volume, census) in [
         ("t ∪ r", topo::union(&t, &r, tol), 2.5 * PI, whole),
         ("r ∪ t", topo::union(&r, &t, tol), 2.5 * PI, whole),
@@ -506,11 +506,15 @@ fn a_continuation_on_a_wall_bounded_by_an_ellipse_builds_every_op() {
 /// circle's plane meets the ellipse's. The overlap is the tube less the
 /// part under `z = 0.5`, `1.5π − 2/15`; `t ∖ r` is that part, `2/15`,
 /// `r ∖ t` the rod above `z = 2` and the part under the slant,
-/// `0.5π + 2/15`, and the union `2π + 2/15`. Whichever member's wall a
-/// union keeps, the piece of the other's rim lying across it (the
-/// ellipse's arc over `x > 0` in `t ∪ r`, the circle's over `x < 0` in
-/// `r ∪ t`) rests in the one wall record's chart, derived
-/// ([`across_a_wall`]).
+/// `0.5π + 2/15`, and the union `2π + 2/15`. The two walls overlap all
+/// the way round, so a union's is one wall in two faces, in both orders.
+/// Which stretch of a member's outline parts them is the order's
+/// (`work/borders/a-closed-wall-whose-members-overlap-all-the-way-round-keeps-a-rim-that-turns-on-the-order.md`):
+/// a piece of the ellipse's arc over `x > 0` in `t ∪ r`, and of the
+/// circle's over `x < 0` in `r ∪ t`, each resting in the one wall
+/// record's chart, derived ([`across_a_wall`]). Rulings alone part them
+/// where the rod's seam lines up with the tube's (both orders), and in
+/// `r ∪ t` also where it stands at the two crossings.
 #[test]
 fn a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders() {
     let tol = Tol::witness();
@@ -526,18 +530,20 @@ fn a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders() {
         );
         let label = |op: &str| format!("turn {turn}: {op}");
         let union = 2.0 * PI + 2.0 / 15.0;
+        let (sin, cos) = turn.sin_cos();
+        let (lined_up, at_the_crossings) = (sin.abs() < 1e-9, cos.abs() < 1e-9);
         for (op, res, volume, across) in [
             (
                 "t ∪ r",
                 topo::union(&t, &r, tol),
                 union,
-                Some(CurveKind::Ellipse),
+                (!lined_up).then_some(CurveKind::Ellipse),
             ),
             (
                 "r ∪ t",
                 topo::union(&r, &t, tol),
                 union,
-                Some(CurveKind::Circle),
+                (!lined_up && !at_the_crossings).then_some(CurveKind::Circle),
             ),
             ("t ∖ r", topo::subtract(&t, &r, tol), 2.0 / 15.0, None),
             (
@@ -566,7 +572,18 @@ fn a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders() {
                 m.enclosure.volume,
                 m.enclosure.volume_pad
             );
+            if op.contains('∪') {
+                assert_eq!(
+                    bb.body.faces().count(),
+                    5,
+                    "{}: one wall in two faces",
+                    label(op)
+                );
+            }
             let kinds = across_a_wall(&bb.body, &label(op), &[0.0, turn]);
+            if op.contains('∪') && across.is_none() {
+                assert!(kinds.is_empty(), "{}: rulings alone: {kinds:?}", label(op));
+            }
             if let Some(kind) = across {
                 assert!(
                     holds(&kinds, kind),
