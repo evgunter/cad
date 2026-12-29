@@ -136,6 +136,16 @@ failure-output = "immediate-final"
 #   79   s  sweep::all a_cut_loft_unites_again::a_round_loft_cut_on_its_walls_knots_holds_its_halves (opt 1)
 #   23.5 s  sweep::all a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_unite_to_it
 #   22.8 s  sweep::all a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut
+#   20.6 s  sweep::all a_cut_loft_unites_again::a_square_loft_cut_upright_unites_again
+#   26.9 s  sweep::all a_cut_loft_unites_again::a_square_loft_and_its_notch_unite_again
+#   78.5 s  sweep::all a_cut_loft_unites_again::a_round_loft_cut_level_unites_again
+#   36.5 s  sweep::all a_cut_loft_unites_again::a_round_loft_cut_upright_unites_again
+#   37.9 s  sweep::all a_cut_loft_unites_again::a_round_loft_and_its_notch_unite_again
+#   48.6 s  sweep::all a_cut_loft_unites_again::a_turned_loft_cut_level_unites_again
+#   22.0 s  sweep::all a_cut_loft_unites_again::a_turned_loft_cut_upright_unites_again
+#   27.4 s  sweep::all a_cut_loft_unites_again::a_turned_loft_and_its_notch_unite_again
+#   38.5 s  sweep::all a_cut_loft_unites_again::a_reunited_square_loft_is_an_operand_again
+#   27.7 s  sweep::all a_cut_loft_unites_again::a_reunited_turned_loft_is_an_operand_again
 # A bent loft whose legs touch, tuned to its gap by building it, and slotted (this
 # box, opt 0, beside each other; the slotted one is 793 s at 1.37e-12):
 #   37 s    sweep::all a_lofts_wall_that_comes_back_on_itself::a_bar_whose_legs_touch_passes_at_rest
@@ -1146,7 +1156,7 @@ failure-output = "immediate-final"
 # (this box, debug):
 #    0.68 s  topo boolean::carrier_touch::carrier_touch_rows::a_span_leaving_a_straight_edge_at_a_grazing_slope
 #    0.42 s  topo boolean::carrier_touch::carrier_touch_rows::a_span_leaving_the_rim_is_off_the_face_at_interval
-#     3.8 s  topo boolean::recl::tests::two_recorded_edges_off_their_wall_answer_as_on_it
+#     6.0 s  topo boolean::recl::tests::two_recorded_edges_off_their_wall_answer_as_on_it
 #    0.34 s  sweep::all a_cone_apex_meets_a_vertex::two_parts_of_a_cone_refuse_their_union_by_name_at_the_apex
 #    6.5 s  sweep::all a_cone_apex_meets_a_vertex::a_cone_less_a_shorter_one_tipped_at_its_apex_is_embedded
 # A split edge's description beside its rows: two prisms built once per
@@ -6200,7 +6210,7 @@ not (
   (binary_id(geom-brep) & (test(=props::rational_rim::tests::a_rational_rims_strip_encloses_its_definition) | test(=props::spiric::tests::a_spirics_strip_encloses_its_definition_at_every_resolution))) |
   (binary_id(sweep::all) & (test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_through_a_square_lofts_lost_corner_meets_no_face) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_grazing_a_round_lofts_lost_seam_meets_no_face) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_upright_edge_through_the_corner_meets_it_where_it_is_still_there) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_lying_in_a_wall_still_there_refuses) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_in_the_wall_past_a_cut_clear_of_it_meets_no_face) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_beside_the_trim_has_its_outcome) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_ending_on_the_trim_or_along_it_refuses) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_along_a_trim_close_by_spends_the_budget) | test(=a_brick_through_what_a_cut_took_from_a_loft::a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it) | test(=a_brick_through_what_a_cut_took_from_a_loft::a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit))) |
   (binary_id(geom-brep) & (test(=curve_face::spline_face::off_the_face_rows::an_unprovable_meeting_off_the_face_is_none_of_its) | test(=curve_face::spline_face::off_the_face_rows::a_lying_span_on_the_face_or_beside_its_rim_refuses))) |
-  (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_unite_to_it) | test(=a_lofts_wall_that_comes_back_on_itself::a_bar_whose_legs_touch_passes_at_rest) | test(=a_lofts_wall_that_comes_back_on_itself::a_bar_is_embedded_once_its_legs_stand_clear) | test(=a_lofts_wall_that_comes_back_on_itself::two_rings_that_touch_in_space_pass_at_rest) | test(=a_cut_loft_unites_again::a_point_on_a_cut_walls_carrier_reads_by_the_wall) | test(=a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut) | test(=a_cut_loft_unites_again::a_round_loft_cut_on_its_walls_knots_holds_its_halves))) |
+  (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_unite_to_it) | test(=a_cut_loft_unites_again::a_square_loft_cut_upright_unites_again) | test(=a_cut_loft_unites_again::a_square_loft_and_its_notch_unite_again) | test(=a_cut_loft_unites_again::a_round_loft_cut_level_unites_again) | test(=a_cut_loft_unites_again::a_round_loft_cut_upright_unites_again) | test(=a_cut_loft_unites_again::a_round_loft_and_its_notch_unite_again) | test(=a_cut_loft_unites_again::a_turned_loft_cut_level_unites_again) | test(=a_cut_loft_unites_again::a_turned_loft_cut_upright_unites_again) | test(=a_cut_loft_unites_again::a_turned_loft_and_its_notch_unite_again) | test(=a_cut_loft_unites_again::a_reunited_square_loft_is_an_operand_again) | test(=a_cut_loft_unites_again::a_reunited_turned_loft_is_an_operand_again) | test(=a_lofts_wall_that_comes_back_on_itself::a_bar_whose_legs_touch_passes_at_rest) | test(=a_lofts_wall_that_comes_back_on_itself::a_bar_is_embedded_once_its_legs_stand_clear) | test(=a_lofts_wall_that_comes_back_on_itself::two_rings_that_touch_in_space_pass_at_rest) | test(=a_cut_loft_unites_again::a_point_on_a_cut_walls_carrier_reads_by_the_wall) | test(=a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut) | test(=a_cut_loft_unites_again::a_round_loft_cut_on_its_walls_knots_holds_its_halves))) |
   (binary_id(sweep::all) & (test(=straight_lofts_stacked_on_a_shared_rim::a_square_loft_turned_over_unites_with_the_one_below) | test(=straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_almost_smoothly_unite) | test(=straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_at_a_crease_unite) | test(=straight_lofts_stacked_on_a_shared_rim::square_lofts_whose_rims_are_apart_refuse) | test(=straight_lofts_stacked_on_a_shared_rim::square_lofts_a_rounding_off_smooth_are_not_refused_at_the_rims_vertices))) |
   (binary_id(topo) & test(=boolean::reduce::crossing_review_a::a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal)) |
   (binary_id(sweep::all) & (test(=contact_edge_must_carry::a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor) | test(=reach_cone_root_lane::a_ring_on_a_cone_wall_whose_winding_sums_to_rounding_answers))) |
