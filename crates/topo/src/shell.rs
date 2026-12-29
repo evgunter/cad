@@ -5654,7 +5654,7 @@ fn footprints_may_overlap<T: Decide>(
 /// ([`ArcPiece`]): each piece crosses at its chord's ends' sides, and a
 /// piece whose ball reaches `L` adds the ball's cut, since the region
 /// between an arc and its chord lies in that ball. Pieces that reach
-/// `L` are halved until their ball is within the band or
+/// `L` are halved until their ball is zero to the band or
 /// [`ARC_SPLIT_BUDGET`] is spent, so the set read holds the true one.
 /// While the budget lasts it exceeds it by a few bands; past it, by as
 /// much as the leftover pieces' balls reach, which costs refusals,
@@ -6054,7 +6054,7 @@ impl<T: Decide> MovedWall<T> {
                 // crossing leaves no other coarser than its neighbours.
                 // A piece whose ball misses `L` is on one side with its
                 // chord; one that reaches it splits until its ball is
-                // within the band, or the budget or the parameter runs
+                // zero to the band, or the budget or the parameter runs
                 // out, and then adds the ball's cut to the set. Either
                 // way the piece's chord crosses at its ends' sides.
                 let mut work = std::collections::VecDeque::from([(
@@ -6075,9 +6075,15 @@ impl<T: Decide> MovedWall<T> {
                         Ok(Sign::Negative)
                     ) {
                         let half = ((rho - perp) * (rho + perp)).max(T::zero()).sqrt();
-                        let wide = matches!(
+                        // Split until the radius is decided Zero, an in-band
+                        // one still split: a piece beside the arc's end on
+                        // `L` reaches past that end by several radii where
+                        // the arc runs slantwise or its ball is loose, and
+                        // that must stay within the joint's widening, twice
+                        // the escalation width ([`walls_cross`]).
+                        let wide = !matches!(
                             decide(ShellRead::WallBallRadius, Margin::of(rho), band),
-                            Ok(Sign::Positive)
+                            Ok(Sign::Zero)
                         );
                         if wide && splits < ARC_SPLIT_BUDGET {
                             let (left, mid, right) = piece.split();
