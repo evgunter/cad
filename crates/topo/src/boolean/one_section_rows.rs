@@ -257,6 +257,94 @@ fn an_edge_that_ends_at_a_node_is_not_read() {
     }
 }
 
+/// A body of one edge: `t0` to `t1` along the first ellipse of two equal
+/// cylinders ([`crate::node_lens::pair`]), with one vertex where that is a
+/// whole turn.
+fn along_the_ellipse((t0, t1): (f64, f64)) -> (Body<f64>, EdgeKey) {
+    use crate::construction::{FaceSurface, MefSite, MevSite};
+    let (sa, _, ellipse, _) = crate::node_lens::pair();
+    // The edge is stated as its own plane's cut of the one cylinder: no edge is
+    // certified as the two cylinders' section past a node of it.
+    let [p, q, r] = [0.0, 1.0, 2.0].map(|t| ellipse.eval(t));
+    let own_plane = geom::Surface::Plane {
+        frame: geom::Frame::new(p, (q - p).cross(r - p).normalize(), (q - p).normalize()),
+    };
+    let along = geom_brep::FaceSense::ALONG;
+    let mut body = Body::new();
+    let seed = body.mvfs(ellipse.eval(t0), along).unwrap();
+    let on_a = FaceSurface::New {
+        surface: sa,
+        sense: along,
+    };
+    let ka = body.set_face_surface(seed.face, on_a).unwrap();
+    let pair = geom_brep::SurfacePair::new(ka, body.add_surface(own_plane));
+    let spec = crate::node_lens::arc(pair, &ellipse, (t0, t1));
+    let r#loop = seed.r#loop;
+    if t1 - t0 == core::f64::consts::TAU {
+        let on_a = FaceSurface::Shared {
+            key: ka,
+            sense: along,
+        };
+        body.mef(MefSite::Lone { r#loop }, spec, on_a, tol())
+            .unwrap();
+    } else {
+        body.mev(MevSite::Lone { r#loop }, ellipse.eval(t1), spec, tol())
+            .unwrap();
+    }
+    let edge = body.edges().next().unwrap().0;
+    (body, edge)
+}
+
+/// **Only an edge that runs from its one foot to its other along one component
+/// has an arc.** The section of two equal cylinders is two ellipses that cross
+/// at two nodes, so it has four components, and the first ellipse holds two of
+/// them, about its parameters `0` and `π`. An edge of it that passes a node has
+/// none, though both of its ends are on one component, and neither has one that
+/// ends off the section.
+#[test]
+fn an_edge_has_an_arc_only_along_one_component() {
+    use core::f64::consts::{PI, TAU};
+    let lens = finished("the bicylinder", bicylinder(true), tol());
+    let declared = glued(&lens, &lens);
+    fn cut(body: &Body<f64>, edge: EdgeKey) -> Cut<'_, f64> {
+        Cut {
+            body,
+            operand: Operand::A,
+            edge,
+        }
+    }
+    let own = cuts(&lens)[0];
+    let other = Cut {
+        operand: Operand::B,
+        ..cut(&lens, own)
+    };
+    let record = Crosswise::of(cut(&lens, own), other, &declared).unwrap();
+    let section = record.unwrap().section().unwrap();
+    assert_eq!(section.components().len(), 4);
+    let arc = |body: &Body<f64>, edge| super::arc(section, cut(body, edge), band()).unwrap();
+    let mut on = Vec::new();
+    for middle in [0.0, PI] {
+        let (body, edge) = along_the_ellipse((middle - 0.3, middle + 0.3));
+        on.push(arc(&body, edge).expect("it passes no node").component);
+    }
+    assert_ne!(on[0], on[1]);
+    for (what, span) in [
+        (
+            "past both nodes, back to its own component",
+            (0.3, TAU - 0.3),
+        ),
+        ("the whole ellipse, with one vertex", (0.3, TAU + 0.3)),
+        ("past one node, onto the other component", (0.3, PI)),
+    ] {
+        let (body, edge) = along_the_ellipse(span);
+        assert!(arc(&body, edge).is_none(), "{what}");
+    }
+    let drum = seamed_drum(0.4, 4.0, tol());
+    for (edge, _) in drum.edges() {
+        assert!(arc(&drum, edge).is_none(), "off both cylinders: {edge:?}");
+    }
+}
+
 /// **Two edges whose faces are not glued crosswise have no record**: the
 /// edge at a wall's end is cut by the wall and the cap, and no cap is on the
 /// rod's wall.

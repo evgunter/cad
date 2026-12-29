@@ -140,7 +140,7 @@ impl<'a, T: crate::props::AtRestPolicy> Crosswise<'a, T> {
     /// **How the two edges stand on their section**, by the section that the
     /// operation holds for the pair ([`super::section_table`]). Each edge's
     /// arc is the component that its ends have their feet on, and the way that
-    /// the edge leaves them along the component's own tangent. No curve is
+    /// the edge leaves the first along the component's own tangent. No curve is
     /// read against the other, and no point of either but its ends.
     ///
     /// No component runs through a node, so an arc between two feet on one
@@ -165,7 +165,12 @@ impl<'a, T: crate::props::AtRestPolicy> Crosswise<'a, T> {
             .map_or(Ok(None), |section| self.arcs_on(section, band))
     }
 
-    /// The section that the operation carries for the two edges' faces.
+    /// The section that the operation carries for the two edges' faces, by
+    /// whichever two of them it holds one for.
+    ///
+    /// A section that was refused is no section here, and its refusal is not
+    /// raised: the two edges are then read as two with no record, by readings
+    /// that take nothing from it.
     fn section(&self) -> Option<&'a geom_brep::CarriedSection<T>> {
         let [a, b] = self.cuts;
         let sections = &self.declared.sections;
@@ -278,7 +283,6 @@ fn arc<T: crate::props::AtRestPolicy>(
     )?;
     let (t0, t1) = curve.params();
     let ends = [t0, t1].map(|t| curve.carrier().eval(t));
-    let (leaves, arrives) = curve.walk_tangents(true);
     let foot = |p| -> Result<Option<SiteFoot<T>>, BooleanError> {
         match section.site(p, band) {
             Ok(SiteReading::OnArc(foot)) => Ok(Some(foot)),
@@ -289,18 +293,16 @@ fn arc<T: crate::props::AtRestPolicy>(
     let (Some(f0), Some(f1)) = (foot(ends[0])?, foot(ends[1])?) else {
         return Ok(None);
     };
-    let runs = |foot: &SiteFoot<T>, along: geom_core::Vec3<T>| {
-        let along = along.map(Real::without_tangent).normalize();
-        section.heading(GermJoinRead::FootHeading, foot, along, band)
-    };
-    let up = match (runs(&f0, leaves)?, runs(&f1, arrives)?) {
-        (Sign::Positive, Sign::Positive) => true,
-        (Sign::Negative, Sign::Negative) => false,
-        _ => return Ok(None),
-    };
     if f0.component != f1.component {
         return Ok(None);
     }
+    let (leaves, _) = curve.walk_tangents(true);
+    let leaves = leaves.map(Real::without_tangent).normalize();
+    let up = match section.heading(GermJoinRead::FootHeading, &f0, leaves, band)? {
+        Sign::Positive => true,
+        Sign::Negative => false,
+        Sign::Zero => return Ok(None),
+    };
     let component = &section.components()[f0.component];
     let (start, stop) =
         cut.body

@@ -2708,8 +2708,9 @@ fn germ_curve<T: Decide>(
 ///   carriers can meet in two branches tangent at a point, so the
 ///   identity is structure only where one of the two is a plane.
 /// - On any other pair glued so, each edge's arc is read on the section
-///   itself ([`super::one_section::Crosswise::arcs`]), and two edges on one
-///   arc are one curve, however far apart their two fits run.
+///   itself ([`super::one_section::Crosswise::arcs`]). Two edges on one arc are
+///   one curve, however far apart their two fits run, and two on two arcs are
+///   not, however near. Two that it says nothing of are read by their curves.
 ///
 /// The first two are structure, not a test: no reading of the two curves
 /// could answer otherwise. Any other conic or spline can meet such a
@@ -2749,12 +2750,17 @@ fn one_segment<'a, T: crate::props::AtRestPolicy>(
     if simple(ca) && simple(cb) {
         return one;
     }
-    if let Some(record) = &record
-        && record.arcs(band)? == Some(super::one_section::Arcs::Same)
-    {
-        return one;
-    }
-    if one_run(&span_of(ca), &span_of(cb), band)? {
+    let on_section = match &record {
+        Some(record) => record.arcs(band)?,
+        None => None,
+    };
+    // Only two edges that the section says nothing of are read by their curves.
+    let one_curve = match on_section {
+        Some(super::one_section::Arcs::Same) => true,
+        Some(super::one_section::Arcs::Beside) => false,
+        None => one_run(&span_of(ca), &span_of(cb), band)?,
+    };
+    if one_curve {
         return one;
     }
     let (side, e) = if simple(ca) { (b, eb) } else { (a, ea) };
