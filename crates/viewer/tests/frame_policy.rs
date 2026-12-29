@@ -4283,7 +4283,11 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
         (
             "mate: a held pick lost",
             ToolNotice::Place(PlacementEvent::PickLost {
-                row: 0,
+                row: viewer::placement::RowAt {
+                    row: 0,
+                    mate: 1,
+                    pair: None,
+                },
                 side: MateSide::To,
                 seat: viewer::placement::MateSeat::One,
                 pick: viewer::nodes::HeldPick::new(

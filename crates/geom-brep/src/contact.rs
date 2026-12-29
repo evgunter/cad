@@ -94,7 +94,10 @@
 mod change;
 mod coefficients;
 
-pub(crate) use change::{ChangeThere, at_vertex, changes_over, place_at, reach_past};
+pub(crate) use change::{
+    ChangeThere, NormalThere, at_vertex, changes_over, crossing_beside, faces_at_end, place_at,
+    reach_past,
+};
 
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -790,7 +793,15 @@ enum Along<T> {
     /// over for the tangent `×` the way from the row to the next one
     /// ([`PosedRow::weight_products`]): it vanishes where the chart does not leave the
     /// row.
-    Chart(BVec<T>, Bern<T>),
+    Chart {
+        /// The tangent `× D`.
+        normal: BVec<T>,
+        /// The chart's weight on its row.
+        weight: Bern<T>,
+        /// The chart's derivative across the row over its whole width there,
+        /// in `D`s ([`PosedRow::widths`]).
+        widths: T,
+    },
     /// A plane's unit normal, component by component.
     Plane([T; 3]),
 }
@@ -798,13 +809,17 @@ enum Along<T> {
 impl<T: Real> Along<T> {
     /// A posed chart's `normal`, turned back to its face's own chart normal
     /// where the pose `flips` it.
-    fn chart(normal: &BVec<T>, weight: Bern<T>, flips: bool) -> Self {
+    fn chart(normal: &BVec<T>, weight: Bern<T>, widths: T, flips: bool) -> Self {
         let normal = if flips {
             normal.each_ref().map(|c| c.scaled(-T::one()))
         } else {
             normal.clone()
         };
-        Self::Chart(normal, weight)
+        Self::Chart {
+            normal,
+            weight,
+            widths,
+        }
     }
 
     /// The two faces' normals where `wall` meets a plane of unit normal `n`,
@@ -3564,6 +3579,23 @@ impl<T: Decide> PosedRow<T> {
         }))
     }
 
+    /// **How many of the row's `D`s the chart's rate across it comes to over
+    /// the chart's whole width**: `p·W / h`, its degree there times its width
+    /// over its first knot span. The rate at the row is `p·D / h`, so a net
+    /// row that is close by only because its knot span is short leaves the
+    /// chart as steep, and its normal as sound, as one far off.
+    fn widths(&self) -> T {
+        let across = self.row.chart.knot_values_v();
+        let mut at = across.breakpoints();
+        let (first, last) = (at.next(), across.breakpoints().last());
+        match (first, at.next(), last) {
+            (Some(first), Some(next), Some(last)) => {
+                T::integer(across.degree()) * (last - first) / (next - first)
+            }
+            _ => unreachable!("a chart's knots run over a span"),
+        }
+    }
+
     /// Where the edge's parameter `t` lies in the row's knot span `j`.
     fn place(&self, j: usize, t: T) -> Place<T> {
         let Run::Arc {
@@ -4374,7 +4406,8 @@ fn net_pieces<T: Decide>(
             })
             .collect();
         let normal_of = |k: usize, normal: &BVec<T>| {
-            Along::chart(normal, products[k].clone(), rows[k].row.flips)
+            let row = rows[k];
+            Along::chart(normal, products[k].clone(), row.widths(), row.row.flips)
         };
         let leaves = |k: usize| {
             let row = rows[k];
