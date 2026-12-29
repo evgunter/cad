@@ -3701,3 +3701,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 12:22Z **PR 12148's fix pass is read and accepted** (638e40ac7e6): two near points that show no direction parts a pair spare the search, and discharge nothing. topo fast 7,641 at three ε, nine mutants red. It merges on its hosted run. The nearest-corner direction follows on it.
 
 2026-12-29 12:22Z **The drum cut nearly along itself stays refused as a whole** with the arcs' distance mended: its flat end against the cut, two planes that share the ellipse's tip alone, is undecided at any depth. P2, to be filed and traced after the distance mend. **PR 12179's list is written**, last checks running.
+
+2026-12-29 12:33Z **PR 12167's first review is in**: approve with fixes, no crossing certified in 841 rows at three ε, no wrong body; the second is running. **PR 12202 is drawn** and its first review starts on the host session; the second follows at the next free place.
