@@ -326,7 +326,7 @@ pub(crate) fn crossed_edges_rest<T: geom_brep::ScalarLanes>(
 ) -> Option<bool> {
     let geo = super::snapshot(body);
     let site = super::TouchSite::EdgeCross(a, b);
-    match site.verdict(body, &geo, &super::Ties::default(), band) {
+    match site.verdict_at(body, &geo, &super::Ties::default(), band).0 {
         TouchSides::Rest(_) => Some(true),
         TouchSides::Crossing => Some(false),
         TouchSides::Unread(_) => None,
