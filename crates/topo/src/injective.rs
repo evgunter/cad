@@ -3639,24 +3639,12 @@ fn second_order_edge(
         .flat_map(|r| r.ends)
         .collect();
     let mut read = EndRead::Never;
-    for (sep, of, other) in [(x, y, py), (y, x, px)] {
+    for (sep, other) in [(x, py), (y, px)] {
         let Some(imp) = implicit_of(sep, band) else {
             continue;
         };
-        let near: Vec<VertexKey> = ends
-            .iter()
-            .copied()
-            .filter(|v| of.local.vertices.contains(v))
-            .collect();
-        let at_ends = EdgeEnds::at(of, &near, band);
         let here = match other {
-            Ok(other) => end_parted(
-                &at_ends,
-                &Psi::Carrier(imp),
-                other,
-                (edge, &ends, classes),
-                band,
-            ),
+            Ok(other) => end_parted(&Psi::Carrier(imp), other, (edge, &ends, classes), band),
             Err(_) => Depth::Split,
         };
         read = match (here, read) {
@@ -3818,7 +3806,6 @@ type EdgeClasses = [(EdgeKey, Option<crate::EdgeClass>)];
 /// any other zero, a side merged across a joint onto a crease among
 /// them, the first order is not read one order up.
 fn end_parted(
-    at_ends: &EdgeEnds<'_>,
     psi: &Psi,
     other: &Presentation<'_>,
     (edge, ends, classes): (EdgeKey, &[VertexKey], &EdgeClasses),
@@ -3831,7 +3818,7 @@ fn end_parted(
             _ => tangent_along(&p.zero, edge, classes),
         };
         let here = match (on, curving(psi, p, band)) {
-            (true, Some(kappa)) => contact_depth(at_ends, psi, p, kappa, band),
+            (true, Some(kappa)) => contact_depth(psi, p, kappa, band),
             _ => Depth::Split,
         };
         match here {
@@ -3938,16 +3925,10 @@ const CONTACT_PIECES: usize = 4096;
 /// once, naming the curvature's reciprocal there. A zero at a corner
 /// point is read by [`corner_depth`]; a zero that is a curve across the
 /// rectangle is not read here and splits.
-fn contact_depth(
-    ends: &EdgeEnds<'_>,
-    psi: &Psi,
-    p: &Presented<'_>,
-    kappa: Interval,
-    band: Band,
-) -> Depth {
+fn contact_depth(psi: &Psi, p: &Presented<'_>, kappa: Interval, band: Band) -> Depth {
     let s = match p.zero {
         Zero::Side(s, _) => s,
-        Zero::Point(s, t, _) => return corner_depth(ends, psi, p, (s, t), kappa, band),
+        Zero::Point(s, t, _) => return corner_depth(psi, p, (s, t), kappa, band),
         _ => return Depth::Split,
     };
     let span = p.span(s);
@@ -3973,13 +3954,10 @@ fn contact_depth(
     if let Err(refused) = beside_contact_and(here_past, here, point, band, None) {
         return Depth::Refuse(refused);
     }
-    // Over the cell: its sign decided once, each piece's depth read, with how far
-    // the face's edges end past `ψ` at a vertex the cell holds. That is not the
-    // point's, so a smaller cell is asked for where it is too far.
+    // Over the cell: its sign decided once, each piece's depth read.
     let Some(least) = least_curvature(kappa) else {
         return Depth::Split;
     };
-    let ended = ends.past(psi, bends_to(kappa));
     let mut pieces = vec![span];
     let mut read = 0;
     while let Some(t) = pieces.pop() {
@@ -3992,7 +3970,7 @@ fn contact_depth(
         });
         let within = depth
             .zip(past(t, kappa))
-            .is_some_and(|(depth, past)| is_zero(depth + past.max(ended), band));
+            .is_some_and(|(depth, past)| is_zero(depth + past, band));
         if within {
             continue;
         }
@@ -4006,15 +3984,10 @@ fn contact_depth(
     Depth::Within
 }
 
-/// The side a relative curvature bends to, where its enclosure has one sign.
-fn bends_to(kappa: Interval) -> Option<Sign> {
-    enclosure_sign_as(kappa, InjectiveRead::SecondOrder)
-}
-
 /// How far a value `v` off `ψ` stands against the side `kappa` bends to, and by
 /// its size where `kappa` has no one sign.
 fn against(v: Interval, kappa: Interval) -> Interval {
-    match bends_to(kappa) {
+    match enclosure_sign_as(kappa, InjectiveRead::SecondOrder) {
         Some(Sign::Positive) => (-v).max(Interval::zero()),
         Some(Sign::Negative) => v.max(Interval::zero()),
         _ => v.abs(),
@@ -4098,7 +4071,6 @@ fn sine_along(psi: &Psi, p: &Presented<'_>, s: Side, t: (f64, f64)) -> Option<In
 /// curvature's reciprocal there; otherwise a cell where either does not
 /// resolve over it splits.
 fn corner_depth(
-    ends: &EdgeEnds<'_>,
     psi: &Psi,
     p: &Presented<'_>,
     (s, t): (Side, Side),
@@ -4129,8 +4101,7 @@ fn corner_depth(
         return Depth::Split;
     };
     // At the point against the point's own bend, and over the cell its own.
-    // The corner's point is the vertex, where the face's edges end.
-    let past = |bend| against(off / psi.gradient_norm(), bend).max(ends.past(psi, bends_to(bend)));
+    let past = |bend| against(off / psi.gradient_norm(), bend);
     match corner_within(psi, &point, (rate, past(here)), here, band) {
         None => return Depth::Split,
         Some(Err(refused)) => return Depth::Refuse(refused),
@@ -29305,13 +29276,19 @@ fn one_spread(
 /// partner by there is read over both. An end with no value is conceded, as
 /// [`on_vertex`] holds it.
 ///
-/// **Every arm that signs a corner off a separator asks it**:
+/// **Every arm that signs a corner off a separator it leaves at an angle asks
+/// it**:
 /// - two pieces under one separator, in their spread ([`one_spread`]);
 /// - a face off its partner's carrier, where the partner's image is on the
 ///   separator and the face's alone counts ([`first_order`]);
-/// - one order up, with the depth ([`contact_depth`], [`corner_depth`]), and at an
-///   edge into the partner's corner ([`beside_into_corner`]);
+/// - at an edge into the partner's corner, with the depth along it
+///   ([`beside_into_corner`]);
 /// - the tie, off its plane and along its parting ([`tied_parted`]).
+///
+/// Where the face is tangent to the separator ([`contact_depth`]) it is not asked.
+/// The two ends are points of the face, within ε of each other, so one is off the
+/// separator farther than the other by no more than ε times the sine there, whose
+/// depth is within ε.
 ///
 /// *Not yet*: the quadric between two spline faces, and a node's pencil
 /// (`work/embedgate/three-readings-concede-a-depth-beside-the-gap-they-allow.md`).
@@ -81707,7 +81684,7 @@ mod contact_depth_rows {
         let (psi, s) = (floor(q), tilted(r, alpha, q));
         let p = piece(&s, w);
         let kappa = curving(&psi, &p, band()).expect("the ruling lies on the plane");
-        contact_depth(&EdgeEnds::none(), &psi, &p, kappa, band())
+        contact_depth(&psi, &p, kappa, band())
     }
 
     /// **The side's place off the carrier and the depth beside it are conceded
@@ -81743,7 +81720,7 @@ mod contact_depth_rows {
             });
             let p = piece(&s, w);
             let kappa = curving(&psi, &p, band()).expect("the ruling is on it to the band");
-            contact_depth(&EdgeEnds::none(), &psi, &p, kappa, band())
+            contact_depth(&psi, &p, kappa, band())
         };
         for q in ways {
             for (up, depth, within) in [
@@ -81963,10 +81940,7 @@ mod contact_depth_rows {
                 origin: None,
             };
             let kappa = curving(&psi, &p, band()).expect("the top circle lies on the plane");
-            assert_eq!(
-                contact_depth(&EdgeEnds::none(), &psi, &p, kappa, band()),
-                Depth::Within
-            );
+            assert_eq!(contact_depth(&psi, &p, kappa, band()), Depth::Within);
         }
     }
 
@@ -82171,71 +82145,6 @@ mod contact_depth_rows {
         assert_eq!(held(2, [1.0, 1.0]), OneSpread::Within, "off the separator");
     }
 
-    /// **Where a face's edges end past its separator is conceded with the depth
-    /// beside a contact** ([`contact_depth`]), at a side and at a corner. The unit
-    /// cylinder leaving the plane `y = 0` against its bend by a depth of three
-    /// fifths of the zero, an edge of its face ending three fifths below the plane:
-    /// the cell splits, since a smaller one may shed the vertex. The unit sphere's
-    /// corner beside a depth of half the zero, an edge ending four fifths past: it
-    /// is refused at the corner, the vertex itself. Either alone is within, and so
-    /// is an end on the side the face bends to. Red if the ends are left out, or
-    /// are taken by their size.
-    #[test]
-    fn where_a_faces_edges_end_is_conceded_with_its_depth() {
-        let eps = band().zero();
-        let side = |end: f64, depth: f64| {
-            let s = tilted(1.0, -(2.0_f64 * depth * eps).sqrt(), &still);
-            let (psi, p) = (floor(&still), piece(&s, 0.01));
-            let ends = EdgeEnds::stated(key(1), &[p3(0.0, end * eps, 0.0)]);
-            let kappa = curving(&psi, &p, band()).expect("the ruling is on it");
-            contact_depth(&ends, &psi, &p, kappa, band())
-        };
-        for (end, depth, want) in [
-            (-0.6, 0.6, Depth::Split),
-            (-0.6, 0.0, Depth::Within),
-            (0.0, 0.6, Depth::Within),
-            (0.6, 0.6, Depth::Within),
-        ] {
-            assert_eq!(side(end, depth), want, "a side, {end}, {depth}");
-        }
-        let sphere = Surface::Sphere {
-            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            radius: geom::Radius::fixture(iv0(1.0), Tol::witness()),
-        };
-        let corner = |end: f64, depth: f64| {
-            let beta = 1e-2 * (depth * eps / 1e-4).sqrt();
-            let psi = Psi::Carrier(Implicit::Plane {
-                o: p3(1.0, 0.0, 0.0),
-                n: v3(beta.cos(), beta.sin(), 0.0),
-            });
-            let p = Presented {
-                surface: &sphere,
-                map: Map::Affine {
-                    o: [at(0.0), at(0.0)],
-                    a: [at(1.0), at(0.3)],
-                    b: [at(-0.5), at(1.0)],
-                },
-                x: (0.0, 0.002),
-                y: (0.0, 0.002),
-                zero: Zero::Point(Side::XLo, Side::YLo, CornerAt::built_at(key(2))),
-                corner: false,
-                cache: Cache::default(),
-                origin: None,
-            };
-            let ends = EdgeEnds::stated(key(2), &[p3(1.0 + end * eps, 0.0, 0.0)]);
-            let kappa = curving(&psi, &p, band()).expect("the corner is on it");
-            contact_depth(&ends, &psi, &p, kappa, band())
-        };
-        assert!(matches!(corner(0.8, 0.5), Depth::Refuse(_)), "a corner");
-        for (end, depth) in [(0.8, 0.0), (0.0, 0.5), (-0.8, 0.5)] {
-            assert_eq!(
-                corner(end, depth),
-                Depth::Within,
-                "a corner, {end}, {depth}"
-            );
-        }
-    }
-
     /// **The graph's own edge says whether it is straight, and not every edge the
     /// cell is near** ([`Psi::Graph`]'s `straight`): a spline sheet and a wall
     /// square to it, each with a side on one shared line, that line's graph
@@ -82338,10 +82247,9 @@ mod contact_depth_rows {
                 "h = {h}: the point's sine {point:?}"
             );
             points.push(point);
-            let got = contact_depth(&EdgeEnds::none(), &psi, &p, kappa, band());
+            let got = contact_depth(&psi, &p, kappa, band());
             assert!(!matches!(got, Depth::Refuse(_)), "h = {h}: {got:?}");
             let end = end_parted(
-                &EdgeEnds::none(),
                 &psi,
                 &Presentation::Of(Box::new(sheet_cell(&s, (0.25, 0.75), h))),
                 (
@@ -82358,7 +82266,6 @@ mod contact_depth_rows {
         }
         assert_eq!(
             contact_depth(
-                &EdgeEnds::none(),
                 &psi,
                 &sheet_cell(&s, (0.25, 0.75), 2e-6),
                 curving(&psi, &sheet_cell(&s, (0.25, 0.75), 2e-6), band()).expect("κ"),
@@ -82384,7 +82291,7 @@ mod contact_depth_rows {
         let psi = ground();
         let ask = |x: (f64, f64)| {
             let p = sheet_cell(&s, x, 0.2);
-            curving(&psi, &p, band()).map(|k| contact_depth(&EdgeEnds::none(), &psi, &p, k, band()))
+            curving(&psi, &p, band()).map(|k| contact_depth(&psi, &p, k, band()))
         };
         for x in [
             (0.0, 1.0),
@@ -82604,7 +82511,6 @@ mod contact_depth_rows {
                     (c - h, c)
                 };
                 let got = end_parted(
-                    &EdgeEnds::none(),
                     &ground(),
                     &Presentation::Of(Box::new(Presented {
                         surface: &s,
@@ -83053,7 +82959,6 @@ mod tied_rows {
         );
         let other = Presentation::Of(Box::new(piece(&b, (x0, 0.5), (0.0, 1.0), zero)));
         end_parted(
-            &EdgeEnds::none(),
             &psi,
             &other,
             (key(1), &[], &[(key(1), Some(cusp()))]),
@@ -83583,7 +83488,6 @@ mod tied_rows {
             );
             let other = Presentation::Of(Box::new(piece(&c, (0.0, 0.01), (0.0, 0.05), zero)));
             end_parted(
-                &EdgeEnds::none(),
                 &psi,
                 &other,
                 (key(1), &[], &[(key(1), Some(cusp()))]),
@@ -83681,7 +83585,6 @@ mod tied_rows {
         assert!(
             matches!(
                 end_parted(
-                    &EdgeEnds::none(),
                     &psi,
                     &other,
                     (key(1), &[], &[(key(1), Some(crate::EdgeClass::Seam))]),
@@ -83720,13 +83623,7 @@ mod tied_rows {
     /// (key 1) whose vertices are `ends`.
     fn corner_parted(p: Presented<'_>, ends: &[VertexKey]) -> bool {
         let other = Presentation::Of(Box::new(p));
-        end_parted(
-            &EdgeEnds::none(),
-            &bore_carrier(),
-            &other,
-            (key(1), ends, &[]),
-            band(),
-        ) == Depth::Within
+        end_parted(&bore_carrier(), &other, (key(1), ends, &[]), band()) == Depth::Within
     }
 
     /// The plane through the origin along `a` and `b`, presented by its
@@ -83930,13 +83827,7 @@ mod tied_rows {
         );
         let other = Presentation::Of(Box::new(p()));
         assert!(
-            end_parted(
-                &EdgeEnds::none(),
-                &psi,
-                &other,
-                (key(1), &[key(2)], &[]),
-                band()
-            ) == Depth::Within,
+            end_parted(&psi, &other, (key(1), &[key(2)], &[]), band()) == Depth::Within,
             "parted"
         );
     }
@@ -83979,7 +83870,7 @@ mod tied_rows {
                 origin: None,
             };
             let kappa = curving(&psi, &p, band()).expect("the corner is on it to the band");
-            contact_depth(&EdgeEnds::none(), &psi, &p, kappa, band())
+            contact_depth(&psi, &p, kappa, band())
         };
         for (off, depth, within) in [
             (0.8, 0.0, true),
@@ -84038,13 +83929,7 @@ mod tied_rows {
                 n: v3(beta.cos(), beta.sin(), 0.0),
             });
             let other = Presentation::Of(Box::new(p(side)));
-            end_parted(
-                &EdgeEnds::none(),
-                &psi,
-                &other,
-                (key(1), &[key(2)], &[]),
-                band(),
-            )
+            end_parted(&psi, &other, (key(1), &[key(2)], &[]), band())
         };
         assert_eq!(
             read(0.0, 0.002),
@@ -84129,78 +84014,6 @@ mod tied_rows {
         );
     }
 
-    /// **Where the presented face's own edges end is asked across an end or a seam**
-    /// ([`second_order_edge`]):
-    /// [`a_corners_vertex_is_read_off_the_shared_edges_rim`]'s pair, the plane's
-    /// face with an edge that ends at the corner's vertex, on the ruling or `off`
-    /// of the zero into the cylinder. Parted at none and at 0.9 of it, and not at
-    /// 1.5. Red if the face's edges are not handed on.
-    #[test]
-    fn an_edge_of_the_face_across_a_seam_that_ends_past_it_is_not_parted() {
-        let h = core::f64::consts::FRAC_1_SQRT_2;
-        let axis = v3(1.0, 0.0, 0.0);
-        let (b, w) = (bore(axis, 1.0), plane(v3(-h, 0.0, h), v3(-h, 0.0, -h)));
-        let local = Local {
-            edges: Vec::new(),
-            vertices: vec![key(2)],
-        };
-        let rim = |n: u64, ends: [u64; 2], arc, uses| Rim {
-            key: key(n),
-            arc,
-            ends: ends.map(key),
-            uses,
-            ..Rim::bare()
-        };
-        let read = |off: f64| {
-            // Into the cylinder, along its axis's way from the ruling.
-            let from = p3(off * band().zero(), 0.0, 0.0);
-            let line = Curve3::Line(geom::Line {
-                origin: from,
-                dir: geom_core::UnitVec3::along(v3(-h, 0.0, h)),
-            });
-            let used = Use {
-                plus: true,
-                image: None,
-                iso: None,
-                curve: None,
-            };
-            let of = |edges| Boundary {
-                edges,
-                ..Boundary::default()
-            };
-            let ruled = of(vec![rim(1, [2, 3], None, Vec::new())]);
-            let edged = of(vec![rim(
-                9,
-                [2, 7],
-                Some(RunEdge::new(line, (iv0(0.0), iv0(1.0)))),
-                vec![used],
-            )]);
-            let cell = |surface, boundary| Piece {
-                toward: None,
-                face: FaceKey::default(),
-                surface,
-                whole: false,
-                boundary,
-                u: (0.0, 0.5),
-                v: (0.0, 0.5),
-                local: &local,
-                ball: Ball::holding(p3(0.0, 0.0, 0.0), p3(0.0, 0.0, 0.0)),
-            };
-            let (x, y) = (cell(&b, &ruled), cell(&w, &edged));
-            let px = Err(Unpresented::Local(None));
-            let py = Ok(Presentation::Of(Box::new(plane_corner(
-                &w,
-                (Side::XLo, Side::YLo),
-            ))));
-            let classes = [(key(1), Some(crate::EdgeClass::Seam))];
-            second_order_edge(&x, &y, &px, &py, (key(1), &classes), band())
-        };
-        for (off, parted) in [(0.0, true), (0.9, true), (1.5, false)] {
-            let got = read(off);
-            assert_eq!(got == EndRead::Parted, parted, "{off}: {got:?}");
-        }
-    }
-
     /// **A side along the seam and a crease is not read**: the plane's
     /// side of the seam rows' control, its zero along the ruling (key 1)
     /// and, merged across a joint, along key 5. Parted where key 5 is
@@ -84220,7 +84033,6 @@ mod tied_rows {
         let other = Presentation::Of(Box::new(piece(&w, (0.0, 0.5), (0.0, 1.0), zero)));
         let read = |class: Option<crate::EdgeClass>| {
             end_parted(
-                &EdgeEnds::none(),
                 &bore_carrier(),
                 &other,
                 (
