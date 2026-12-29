@@ -74,6 +74,8 @@ impl<T: Real> DescribedContact<T> {
     pub fn serves(support: &Surface<T>) -> bool {
         use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere, Torus};
         matches!(support.kind(), Plane | Cylinder | Sphere | Cone | Torus)
+            || (std::env::var_os("REVM_SPINDLE").is_some()
+                && support.kind() == geom::SurfaceKind::Spindle)
     }
 
     /// The row the edge is, which outlives any one reading of its class.
@@ -198,6 +200,7 @@ impl<T: Decide> DescribedContact<T> {
         let Some((radius, cap)) = self.least_radius(support, walk, station.point()) else {
             return Ok(None);
         };
+        let cap = cap.filter(|_| std::env::var_os("REVM_NOCAP").is_none());
         let arm = cap.map_or(arm, |cap| arm.folded(cap));
         let bend = T::one() / self.length - T::one() / radius;
         let decided = crate::dihedral::tube_separation(bend, T::zero(), arm, band)?;
@@ -227,6 +230,11 @@ impl<T: Decide> DescribedContact<T> {
                 let (carrier, span) = walk.course();
                 let (least, _) = crate::curvature_arm::arms_along(support, carrier, span)?;
                 return Some((least.length() / cone.slope().cos(), Some(least)));
+            }
+            (Surface::Torus { ring, .. }, NormalSide::Along)
+                if std::env::var_os("REVM_RING").is_some() =>
+            {
+                return Some((ring.major_radius(), None));
             }
             (_, NormalSide::Along) => SurfaceSide::Outer,
             (_, NormalSide::Against) => SurfaceSide::Inner,
