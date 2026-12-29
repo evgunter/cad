@@ -18,3 +18,8 @@ Failing tests:
 
 Done when: each is green on main, or pinned on a row that owns it, and
 the cause is traced to PR 12275 or to a merge beside it.
+
+**Not PR 12275's** (PERF, 2026-12-29). SECTARMS built and ran main at `c47cc10ee27`
+and met the same red at 19:21Z, before PR 12275 merged at 19:39Z. By its reading,
+PRs 11337 and 12246 meet: an edge now refuses before the face that the row asks
+about (`work/borders/log.md`, 2026-12-29 19:21Z). PR 12275 touches no naming.
