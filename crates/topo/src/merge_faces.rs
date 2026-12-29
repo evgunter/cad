@@ -684,19 +684,26 @@ pub enum MergeCoplanarError {
     ///   torus, a spline chart not decided open both ways), any that does
     ///   not dangle, since it may be the cut that keeps the face's period
     ///   open, and one that dangles too but on a cylinder or a torus;
-    /// - on one that is, a strut that is the whole outline
-    ///   ([`crate::strut`]), one that joins two loops, or any where the
-    ///   face's lift does not single out the run's outline.
+    /// - on one that is, any whose delete leaves loops that do not close in
+    ///   the chart, so that the face's lift does not single out the run's
+    ///   outline: the rims of a sphere's zone, once its meridian is gone.
     PeriodClosure {
         /// The shared edge whose kill would close the period.
         edge: EdgeKey,
     },
-    /// A curved run whose last edge would take with it a vertex on a
-    /// singular point of the face's chart (a pole, an apex, a collapsed
-    /// side), or in the band of one: a strut's end, or the one vertex of a
+    /// A curved run whose last edge would take with it a vertex that is not
+    /// shown to stand off every singular point of the face's chart (a pole,
+    /// an apex, a collapsed side): a strut's end, or the one vertex of a
     /// closed edge. A face over such a point holds it at a vertex
     /// ([`crate::strut`]), so the edge stays. Always a recorded skip.
     ChartVertex {
+        /// The edge that stays.
+        edge: EdgeKey,
+    },
+    /// An edge that the merge would remove is the last of its face's
+    /// outline. Without it the outline would be a lone vertex, which bounds
+    /// no area, or the face a closed surface that no edge bounds.
+    WholeOutline {
         /// The edge that stays.
         edge: EdgeKey,
     },
@@ -1718,7 +1725,13 @@ impl MergeCoplanarError {
                 f,
                 "an edge between curved faces ends where the parametrization of their \
                  surface comes to a point (a sphere's pole, a cone's apex), and the merged \
-                 face needs that vertex: the coplanar merge keeps the edge{}",
+                 face needs a vertex there: the coplanar merge keeps the edge{}",
+                not_yet()
+            ),
+            Self::WholeOutline { .. } => write!(
+                f,
+                "an edge the coplanar merge would remove is all that is left of the merged \
+                 face's outline, and a face with no outline is not one it makes{}",
                 not_yet()
             ),
             Self::CapWithNoVertex { .. } => write!(
@@ -1944,8 +1957,7 @@ impl MergeCoplanarError {
         use crate::strut::StrutRefusal;
         match refusal {
             StrutRefusal::Singular => Self::ChartVertex { edge },
-            StrutRefusal::Curved => Self::PeriodClosure { edge },
-            StrutRefusal::LoneOutline => Self::UnsupportedConfiguration { edge },
+            StrutRefusal::Curved | StrutRefusal::LoneOutline => Self::WholeOutline { edge },
         }
     }
 }
@@ -3986,6 +3998,12 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// regular chart, once `kills` are gone: the first, again and again,
     /// that dangles ([`crate::strut`]), at one end, or at both where it is
     /// not the whole of `rep`'s outline.
+    ///
+    /// The surgery ([`Body::merge_group`]) is the authority, and this
+    /// foretells it. Were the two to differ, no body would be wrong: an
+    /// edge named here that the surgery would prune leaves the run skipped
+    /// in its pieces, and one missed here is refused by the surgery on the
+    /// run's own trial, which is thrown away.
     fn undangled(&self, rep: FaceKey, kills: &[EdgeKey], mut left: Vec<EdgeKey>) -> Vec<EdgeKey> {
         let ends = |e: EdgeKey| {
             let edge = proven(&self.edges, e, EntityId::Edge);
@@ -4176,7 +4194,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// Refuses, before any write, a surgery that would leave `rep`'s
     /// outline a lone vertex: `ring` is the loop the surgery is about
     /// to reduce to one, and an outline bounds the face's area, so it
-    /// is never one ([`MergeCoplanarError::UnsupportedConfiguration`]
+    /// is never one ([`MergeCoplanarError::WholeOutline`]
     /// on `edge`, the edge whose kill would do it).
     fn refuse_lone_outline(
         &self,
@@ -4186,7 +4204,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ) -> Result<(), MergeCoplanarError> {
         let outline = proven(&self.faces, rep, EntityId::Face).outer;
         if ring == outline {
-            return Err(MergeCoplanarError::UnsupportedConfiguration { edge });
+            return Err(MergeCoplanarError::WholeOutline { edge });
         }
         Ok(())
     }
@@ -4336,8 +4354,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 self.refuse_lone_outline(rep, kept_loop, edge_key)?;
                 let at =
                     self.linked_vertex_point(dying.start, EntityId::HalfEdge(dying_he), "start");
-                self.chart_spares_vertex(rep, at, band)
-                    .map_err(|refusal| MergeCoplanarError::strut_stays(refusal, edge_key))?;
+                if !self.chart_spares_vertex(rep, at, band) {
+                    return Err(MergeCoplanarError::ChartVertex { edge: edge_key });
+                }
             }
             #[cfg(test)]
             tear_before_kef(self, dying_he, edge_key, other);
@@ -4442,11 +4461,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             }
             let (edge_key, (he_plus, hp), (he_minus, hm)) = duplicates[0];
             if hp.r#loop != hm.r#loop {
-                return Err(if kind == MergeKind::Curved {
-                    MergeCoplanarError::PeriodClosure { edge: edge_key }
-                } else {
-                    MergeCoplanarError::UnsupportedConfiguration { edge: edge_key }
-                });
+                return Err(MergeCoplanarError::UnsupportedConfiguration { edge: edge_key });
             }
             // The fact `kemr` could contradict, re-read at the call.
             debug_assert!(
@@ -6477,7 +6492,7 @@ mod tests {
         );
         assert_eq!(
             body.merge_group(survivor, &rest, MergeKind::Curved, tol),
-            Err(MergeCoplanarError::UnsupportedConfiguration {
+            Err(MergeCoplanarError::WholeOutline {
                 edge: pillow.edges[0]
             })
         );

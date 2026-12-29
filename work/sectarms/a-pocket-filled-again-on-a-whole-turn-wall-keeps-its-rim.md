@@ -27,7 +27,9 @@ for the ball's 1, 1 and 2. The one skip leaves every island that is in the run
 with it, so with several pockets the result depends on the order they are filled
 in. Four pockets, one of them on the seam, over 120 orders of filling: 2 faces
 in 30 of them, 3 in 20 and 4 in 70, at the ball's volume each time. The maximal
-faces that `[topology.conventions]` asks for are one complex and not three. Read
+faces that `[topology.conventions]` asks for are one complex and not three, and
+an answer that depends on the order of the operands is a defect by
+`[operations.operators]`. Read
 by the review of PR 12234, on its base as on its head.
 
 ## Why
@@ -53,6 +55,13 @@ Which reading refuses across the ball's seam is not traced.
   settles whether the skip is the design. Read it before the cure.
 - A cone's pocket, cut and filled the same way, refuses instead:
   `a-pocket-filled-again-on-a-cone-refuses`.
+
+## The first part
+
+One skip leaves the whole run. A run with one member that cannot merge should
+still lose the others: the rims that do not cross the seam. That alone makes the
+ball's four pockets one answer, 2 faces, in every order, and can go before the
+seam itself.
 
 ## Done when
 

@@ -55,13 +55,12 @@ pub(crate) struct StrutPrune {
 /// Why [`Body::plan_strut_prune`] does not delete a strut.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StrutRefusal {
-    /// A vertex that would go is on a singular point of the face's chart, or
-    /// not decided off one ([`Body::chart_spares_vertex`]).
+    /// The face's chart is not shown to spare a vertex that would go
+    /// ([`Body::chart_spares_vertex`]).
     Singular,
     /// The face is curved, both ends are free and the strut is the face's
     /// outline, so that what is left is a closed surface with no edge on
-    /// it. Or the face's surface is not described, and neither this nor its
-    /// singular points are read.
+    /// it.
     Curved,
     /// The face is a plane, both ends are free and the strut is its
     /// outline: the face would be left with a lone vertex for its outline,
@@ -104,33 +103,19 @@ impl<T: geom_core::Real> Body<T> {
 impl<T: crate::props::AtRestPolicy> Body<T> {
     /// **Can `face` lose its vertex at `at`**, as far as its chart goes? It
     /// can where `at` is decided at `band` off every singular point of the
-    /// chart.
-    ///
-    /// # Errors
-    ///
-    /// [`StrutRefusal::Singular`] where `at` is, or may be, on one, and
-    /// [`StrutRefusal::Curved`] where `face`'s surface is not described.
+    /// chart, and not where `face`'s surface is not described, since that
+    /// shows nothing of its chart.
     ///
     /// # Panics
     ///
     /// Where `face` does not resolve.
     #[track_caller]
-    pub(crate) fn chart_spares_vertex(
-        &self,
-        face: FaceKey,
-        at: Point3<T>,
-        band: Band,
-    ) -> Result<(), StrutRefusal> {
-        let Ok(surface) = self.proven_face(face).surface() else {
-            return Err(StrutRefusal::Curved);
-        };
-        let needed = singular_points(surface)
-            .into_iter()
-            .any(|(_, point)| vertex_at_singular_point(at, point, band) != Ok(false));
-        if needed {
-            return Err(StrutRefusal::Singular);
-        }
-        Ok(())
+    pub(crate) fn chart_spares_vertex(&self, face: FaceKey, at: Point3<T>, band: Band) -> bool {
+        self.proven_face(face).surface().is_ok_and(|surface| {
+            singular_points(surface)
+                .into_iter()
+                .all(|(_, point)| vertex_at_singular_point(at, point, band) == Ok(false))
+        })
     }
 
     /// **Plans the delete of a strut of `face`** by `toward_free`, its
@@ -139,7 +124,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// # Errors
     ///
-    /// [`Body::chart_spares_vertex`]'s for each end that would go.
+    /// [`StrutRefusal::Singular`] where the face's chart does not spare an
+    /// end that would go ([`Body::chart_spares_vertex`]).
     /// [`StrutRefusal::Curved`] where both ends are free and the strut is
     /// the outline of a curved face. [`StrutRefusal::LoneOutline`]
     /// where both ends are free and the strut is the outline of a plane
@@ -166,7 +152,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let holder = EntityId::HalfEdge(toward_free);
         let ends = core::iter::once((free, "end")).chain(lone.map(|(other, _)| (other, "start")));
         for (end, field) in ends {
-            self.chart_spares_vertex(face, self.linked_vertex_point(end, holder, field), band)?;
+            let at = self.linked_vertex_point(end, holder, field);
+            if !self.chart_spares_vertex(face, at, band) {
+                return Err(StrutRefusal::Singular);
+            }
         }
         if lone.is_some() && ring == view.record().outer {
             return Err(
@@ -208,7 +197,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
 
     /// **Deletes the lone-vertex ring `ring` with its vertex**, and returns
     /// the vertex. It is `mekr` of the ring to its face's outline and `kev`
-    /// of that bridge, as one step in which the bridge is never made. The
+    /// of that bridge, as one step in which the bridge is never made (the
+    /// blend's `consume` makes one still: it deletes such a ring of a plane
+    /// face, from outside the crate). The
     /// two undo each other's edge, so what is left of the pair is one loop
     /// and one vertex fewer (`v −1, r −1`, which keeps the Euler–Poincaré
     /// count), and no question about a curve arises: not whether one lies in
@@ -258,6 +249,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         record.rings.retain(|&l| l != ring);
         self.loops.remove(ring);
         self.loop_provenance.remove(ring);
+        // The boolean's own records, which no body it hands to a merge
+        // holds. Dropped all the same, as every step that removes a loop does.
         self.drop_null_face_records_naming(ring);
         self.vertices.remove(vertex);
         self.vertex_provenance.remove(vertex);
@@ -315,7 +308,7 @@ mod tests {
         }
         let (body, seed, _, strut) = ops_strutted(tol);
         let plan = body.plan_strut_prune(seed.face, strut.he_plus, band);
-        assert_eq!(plan.map(|plan| plan.free), Err(StrutRefusal::Curved));
+        assert_eq!(plan.map(|plan| plan.free), Err(StrutRefusal::Singular));
     }
 
     /// **A lone strut that is its face's whole outline stays, and why is by

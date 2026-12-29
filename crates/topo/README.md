@@ -715,7 +715,8 @@ an Euler operator. It moves a hole from face to face within a shell,
 because `mef` does not sort the holes of the face that it divides.
 Inside the crate one more step deletes topology: `delete_lone_ring`
 (`strut.rs`), a ring that is a lone vertex, with its vertex. It is `mekr`
-and the `kev` of its bridge taken as one, so that no bridge is drawn.
+and the `kev` of its bridge taken as one, so that no bridge is drawn. It
+proves everything before it writes, and leaves the body that the pair does.
 
 - **An operator does all or nothing.** Everything that can fail is
   checked before anything changes, and a refusal uses no key.

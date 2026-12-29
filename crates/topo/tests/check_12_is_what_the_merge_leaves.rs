@@ -236,58 +236,76 @@ fn a_split_dome_with_its_charts_pole_in_one_half_stays_split() {
 /// **An island whose one vertex is the chart's pole stays**: a dome poled
 /// inside its cap, and a circle through the pole cut out of it, its one
 /// vertex there. The circle gone, the cap would hold its chart's pole at no
-/// vertex, which tier 3 refuses.
+/// vertex, which tier 3 refuses. The same island goes from the same cap with
+/// the sphere poled at the rim's corner, where the outline holds the pole.
 ///
-/// *Breaks if* a closed rim's vertex goes with its ring wherever it stands.
+/// *Breaks if* a closed rim's vertex goes with its ring wherever it stands,
+/// or never does.
 #[test]
 fn an_island_that_holds_the_pole_at_its_one_vertex_stays() {
     let tol = Tol::witness();
     let tilt = 0.2f64;
-    let (mut body, [he0, _]) = dome(Vec3::unit_z(), Vec3::unit_x());
-    let (x, z) = (Vec3::<f64>::unit_x(), Vec3::unit_z());
-    let axis = x * tilt.sin() + z * tilt.cos();
-    let centre = Point3::origin() + axis * tilt.cos();
-    let pole = Point3::new(0.0, 0.0, 1.0);
-    // The great circle from the rim's corner over the pole.
-    let turn = core::f64::consts::PI;
-    let spec = |curve, from, to| {
-        geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(curve), from, to)
-            .unwrap()
-    };
-    let strut = body
-        .mev(
-            MevSite::Fan { he1: he0, he2: he0 },
-            pole,
-            spec(upright(), turn / 6.0, turn / 2.0),
+    let corner = Vec3::new(0.75f64.sqrt(), 0.0, 0.5);
+    for (axis, seam, stays) in [
+        (Vec3::unit_z(), Vec3::unit_x(), true),
+        (corner, Vec3::unit_y(), false),
+    ] {
+        let (mut body, [he0, _]) = dome(axis, seam);
+        let (x, z) = (Vec3::<f64>::unit_x(), Vec3::unit_z());
+        let axis = x * tilt.sin() + z * tilt.cos();
+        let centre = Point3::origin() + axis * tilt.cos();
+        let top = Point3::new(0.0, 0.0, 1.0);
+        // The great circle from the rim's corner over the top.
+        let turn = core::f64::consts::PI;
+        let spec = |curve, from, to| {
+            geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(curve), from, to)
+                .unwrap()
+        };
+        let strut = body
+            .mev(
+                MevSite::Fan { he1: he0, he2: he0 },
+                top,
+                spec(upright(), turn / 6.0, turn / 2.0),
+                tol,
+            )
+            .unwrap();
+        let ring = body.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
+        let arm = (top - centre) / tilt.sin();
+        let circle = geom::Curve3::circle(centre, -axis, geom_core::Size::fixture(tilt.sin()), arm);
+        body.mef(
+            MefSite::Lone { r#loop: ring },
+            spec(circle, 0.0, 2.0 * turn),
+            FaceSurface::Inherit,
             tol,
         )
         .unwrap();
-    let ring = body.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
-    let arm = (pole - centre) / tilt.sin();
-    let circle = geom::Curve3::circle(centre, -axis, geom_core::Size::fixture(tilt.sin()), arm);
-    body.mef(
-        MefSite::Lone { r#loop: ring },
-        spec(circle, 0.0, 2.0 * turn),
-        FaceSurface::Inherit,
-        tol,
-    )
-    .unwrap();
-    let mut body = described(body);
-    assert_eq!(
-        topo::validate_geometry(&body, tol),
-        Ok(()),
-        "a finished body"
-    );
-    let was = |b: &Body<f64>| (b.faces().count(), b.edges().count(), b.vertices().count());
-    assert_eq!(was(&body), (3, 3, 3), "the cap, the island and the disc");
-    let outcome = body.merge_coplanar_faces(tol).expect("a curved run skips");
-    assert!(
-        outcome.groups.is_empty()
-            && matches!(
-                &outcome.skipped[..],
-                [skip] if matches!(skip.reason, MergeCoplanarError::ChartVertex { .. })
-            ),
-        "{outcome:?}"
-    );
-    assert_eq!(was(&body), (3, 3, 3), "the island stays");
+        let mut body = described(body);
+        assert_eq!(
+            topo::validate_geometry(&body, tol),
+            Ok(()),
+            "a finished body"
+        );
+        let was = |b: &Body<f64>| (b.faces().count(), b.edges().count(), b.vertices().count());
+        assert_eq!(was(&body), (3, 3, 3), "the cap, the island and the disc");
+        let outcome = body.merge_coplanar_faces(tol).expect("a curved run skips");
+        if stays {
+            assert!(
+                outcome.groups.is_empty()
+                    && matches!(
+                        &outcome.skipped[..],
+                        [skip] if matches!(skip.reason, MergeCoplanarError::ChartVertex { .. })
+                    ),
+                "{outcome:?}"
+            );
+            assert_eq!(was(&body), (3, 3, 3), "the island stays");
+        } else {
+            assert!(outcome.skipped.is_empty(), "{outcome:?}");
+            assert_eq!(was(&body), (2, 2, 2), "the cap and the disc");
+            assert_eq!(
+                topo::validate_geometry(&body, tol),
+                Ok(()),
+                "finished still"
+            );
+        }
+    }
 }
