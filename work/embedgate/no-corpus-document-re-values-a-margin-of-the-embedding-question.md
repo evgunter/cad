@@ -13,7 +13,7 @@ priority: P2
 that re-enters the symbolic lane as a constant. Since main's PR 10051 a part
 beside a face it is clear of is read by its feet at `Interval`, which its
 recorder does not see. Of the documents its rows build, only `plate_param`
-still decides inside the embedding question on the scalar (`ASKED`'s table):
+decided inside the embedding question on the scalar when this was counted:
 310 decisions, read for 7, all opaque, none moved and re-valued. So a constant
 that enters what the question still decides on the scalar shows in no row.
 
@@ -27,6 +27,9 @@ places a station. That is one document and one reading.
 Add a corpus document whose question decides on the scalar past the feet:
 `by_feet` hands a part on to the cells where the carrier has no closed form
 (a spline face), so a body with a spline wall beside another face is one.
-Name it in `ASKED` with its floor.
+Give its row a floor on the decisions inside the question. The file has none
+today: since merge 6 it is main's, which sorts every decision as a choice, a
+check or a step, and a row's floor counts its choices alone. The question is
+asked as a check.
 `topo`'s `every_caller_of_the_embedding_question_asks_it_as_a_check` still
 sees decisions on this code, so the role the question is asked in is guarded.

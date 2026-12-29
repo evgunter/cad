@@ -61,8 +61,12 @@ Where the clip leaves the touch or less, that is all of the face the cell
 holds, and it is dropped only where it is within ε as a distance
 (`within_eps_along`). The touch is a rounding of the parameter, and grows
 with it: at `v = 1e3` on a cylinder it is 1.8e-12 m, past an ε of 1e-12.
-There the cell reads `Local`, as before
-(`injective::presentation_rows::a_sliver_wider_than_eps_at_a_corner_is_not_dropped`).
+There the cell read `Local`, as before.
+
+*Since merge 6* `within_eps_along` is gone from `injective.rs`, and the row that pinned the wider
+sliver (`a_sliver_wider_than_eps_at_a_corner_is_not_dropped`) with it: a reader
+claims what is true of every value in an enclosure (main's PR 9588).
+
 An edge that runs the touch into a cell the clip leaves room in is
 conceded whatever its length, as before.
 

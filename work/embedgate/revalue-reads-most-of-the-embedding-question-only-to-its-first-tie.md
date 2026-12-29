@@ -7,11 +7,20 @@ opened: 2026-12-23
 priority: P2
 ---
 
+## Since merge 6
+
+The file is main's. It has no `compare_question` and no `ASKED` table: every
+decision is a choice, a check or a step, and the question's are checks. The four
+rows planted on an ask went with them (`an_ask_ends_at_a_tie_…`,
+`an_ask_that_shows_nothing_…`, `an_ask_past_the_builds_parting_…`,
+`a_pick_answered_apart_…`). What follows was measured on the gate's file before
+that. The tie in `clearance::split_axis` is as it was.
+
 ## Finding
 
-`crates/editor-core/tests/revalue_corpus.rs` re-values the embedding
+`crates/editor-core/tests/revalue_corpus.rs` re-valued the embedding
 question's margins ask by ask, each to the first decision the two builds
-answer apart (`compare_question`, `ASKED`'s table). boss_union's asks are read
+answered apart (`compare_question`, `ASKED`'s table). boss_union's asks are read
 whole with the copy picks left out (audit row F31's, `COPY_PICKS`).
 plate_param's and cut_cylinder's are read as taken, and end at their first
 tie. A constant that should have moved, first read past it, goes unseen.
