@@ -341,6 +341,10 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 //   branches, which
 //   is exactly CUR3's test. What a built end IS stays the blend's own:
 //   no end-kind type is public.
+// - `UnbuiltRun` is `BlendError::UnbuiltRun`'s: how the walls' seams, or
+//   another edge, meet a closed edge in a way that is not carved. Most ask
+//   for a wall drawn with its seam elsewhere, two for another order of
+//   making, and one for an edge left out.
 // - `OddEdge` is the run-out's payload at a vertex whose edges round
 //   both ways: the edge that rounds the other way, and its convexity.
 // - `BlendSite` is `Escalated`'s: link, joint, or the chain whole —
@@ -397,7 +401,7 @@ pub use geom_core::Sign;
 pub use sweep::blend::{
     BlendDecision, BlendLever, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, ClearanceFit,
     ContactUnbuilt, Convexity, Crescent, GrowthEnd, KnifeRefusal, Meet, OddEdge, PairMiss, Room,
-    UnbuiltEnd, Ungrown, UngrownWhy, UnsettledWedge,
+    UnbuiltEnd, UnbuiltRun, Ungrown, UngrownWhy, UnsettledWedge,
 };
 // **`RevolvedKind` is `Revolved::kind`**, and it is the same claim one
 // value over: the payloads above are what a carried REFUSAL says, this

@@ -22,8 +22,15 @@
 //!   ε of the face's surface.
 //! - **An edge's end pins**: the carrier's distance from its vertex at
 //!   each end, as its re-certification (check 2) decided it.
+//! - **How far a plane face's conics stand from its plane, at most**: a
+//!   bound over each one's span, kept beside check 5's reading, which
+//!   decides samples of it ([`geom_brep::conic_off_plane`]).
+//! - **How far a face's image of each edge stands from it, at most**: the
+//!   envelope check 8 certified each row with, over the edge's span.
 //!
-//! The last three keep, beside the verdict and where the scalar
+//! The last two are bounds and no residuals: they are kept at an enclosure
+//! scalar alone, and no check of tier 3 reads them. The three before them
+//! keep, beside the verdict and where the scalar
 //! certifies, the residual the check decided zero and how it was decided
 //! ([`HeldResidual`], [`geom_brep::Recorded`]), so a read that needs two of them
 //! at one point composes them and decides the sum once at its own level.
@@ -297,6 +304,15 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// its span, at every member at the body's scalar, with the residual
     /// the check decided where the scalar certifies ([`HeldResidual`]).
     on_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, HeldResidual<T>>>,
+    /// **How far each plane face's conics stand from its plane, at most**,
+    /// over the span ([`geom_brep::conic_off_plane`]), where an enclosure
+    /// scalar bounds it: check 5 decides their samples alone. A bound, on
+    /// which no check rests.
+    conics_off_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, T::Carries<Option<f64>>>>,
+    /// **How far each face's image of an edge stands from it, at most**, over
+    /// the edge's span: the envelope check 8 certified the row with, at an
+    /// enclosure scalar. One for each use, as a slit's edge has two.
+    images: SecondaryMap<FaceKey, BTreeMap<EdgeKey, Vec<crate::pcurves::HeldImage<T>>>>,
     /// **Each face's edges whose image on the other face check 2 decided on
     /// this one's surface**: within ε of it over the whole span, as one
     /// distance. That is the image's from the edge's carrier (its row
@@ -403,6 +419,8 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             ties: SecondaryMap::new(),
             into_corners: SecondaryMap::new(),
             on_plane: SecondaryMap::new(),
+            conics_off_plane: SecondaryMap::new(),
+            images: SecondaryMap::new(),
             on_surface: SecondaryMap::new(),
             vertices_on_surface: SecondaryMap::new(),
             end_pins: SecondaryMap::new(),
@@ -439,6 +457,29 @@ impl<T: geom_core::Real> Tier3Facts<T> {
 
     pub(crate) fn keep_on_plane(&mut self, face: FaceKey, edge: EdgeKey, held: HeldResidual<T>) {
         keep_first(&mut self.on_plane, face, edge, held);
+    }
+
+    pub(crate) fn keep_conic_off_plane(
+        &mut self,
+        face: FaceKey,
+        edge: EdgeKey,
+        held: T::Carries<Option<f64>>,
+    ) {
+        keep_first(&mut self.conics_off_plane, face, edge, held);
+    }
+
+    /// Every use's envelope is kept, where the facts beside this one keep
+    /// their first: a slit's two rows are two images of one edge.
+    pub(crate) fn keep_image(
+        &mut self,
+        face: FaceKey,
+        edge: EdgeKey,
+        held: crate::pcurves::HeldImage<T>,
+    ) {
+        if !self.images.contains_key(face) {
+            self.images.insert(face, BTreeMap::new());
+        }
+        self.images[face].entry(edge).or_default().push(held);
     }
 
     pub(crate) fn keep_on_surface(
@@ -542,6 +583,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             ties,
             into_corners,
             on_plane,
+            conics_off_plane,
+            images,
             on_surface,
             vertices_on_surface,
             end_pins,
@@ -560,6 +603,26 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         for (f, edges) in on_plane {
             keep_fresh(
                 &mut self.on_plane,
+                face(f),
+                edges
+                    .iter()
+                    .map(|(&e, held)| (edge(e), held.clone()))
+                    .collect(),
+            );
+        }
+        for (f, edges) in conics_off_plane {
+            keep_fresh(
+                &mut self.conics_off_plane,
+                face(f),
+                edges
+                    .iter()
+                    .map(|(&e, held)| (edge(e), held.clone()))
+                    .collect(),
+            );
+        }
+        for (f, edges) in images {
+            keep_fresh(
+                &mut self.images,
                 face(f),
                 edges
                     .iter()
@@ -724,6 +787,18 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held)))
     }
 
+    /// The edges of `face`, a plane, that are no lines, each with a bound on
+    /// its distance from the plane where one is held.
+    pub(crate) fn conics_off_plane(
+        &self,
+        face: FaceKey,
+    ) -> impl Iterator<Item = (EdgeKey, &T::Carries<Option<f64>>)> {
+        self.conics_off_plane
+            .get(face)
+            .into_iter()
+            .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held)))
+    }
+
     /// The edges check 2 decided within ε of `face`'s surface over their
     /// whole spans, each with the distance's bound as the scalar holds it.
     pub fn on_surface(
@@ -734,6 +809,18 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             .get(face)
             .into_iter()
             .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held)))
+    }
+
+    /// The envelopes of `face`'s images of its edges, one for each use; empty
+    /// at a point scalar and for a face that stores no row.
+    pub(crate) fn images(
+        &self,
+        face: FaceKey,
+    ) -> impl Iterator<Item = (EdgeKey, &[crate::pcurves::HeldImage<T>])> {
+        self.images
+            .get(face)
+            .into_iter()
+            .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held.as_slice())))
     }
 
     /// The vertices check 3 read within ε of `face`'s surface, each with its
