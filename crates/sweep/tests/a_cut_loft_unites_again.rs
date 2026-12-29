@@ -2,11 +2,14 @@
 //! (`work/sectarms/a-loft-cut-in-two-does-not-unite-again.md`): both halves
 //! build and their volumes add to the loft's; their union is the loft.
 //! And a half against bricks that hold its cut face in one of theirs.
+//!
+//! What a cut takes from the loft and what the loft takes from the cut's tool
+//! touch along the cut's edge alone, and their union is the two.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
-use sweep::test_support::{brick, finished, stacked_at};
+use sweep::test_support::{ball_poled, brick, finished, lofted_cylinder, stacked_at, swept_elbow};
 use topo::{AtRestBody, BooleanError, BooleanResult};
 
 /// The square barrel: squares of half-width 1, 1.2 and 1 at `z` 0, 1 and
@@ -285,6 +288,82 @@ fn a_turned_loft_cut_upright_unites_again() {
 #[test]
 fn a_turned_loft_and_its_notch_unite_again() {
     unites_again(&TURNED, NOTCH);
+}
+
+/// Holds that `a` less `b`, and `b` less `a`, unite to the two, in either
+/// order: two solids, and the two volumes. They touch along the edge where
+/// the two boundaries cross, which lies on a spline wall of `a`.
+///
+/// Red where the result gate asks of such an edge the proof that no sheet
+/// beside it crosses another: it is made on the image of the edge in the
+/// wall, and an image fitted to a cut has no enclosure to make it on.
+fn what_each_leaves_of_the_other_unites(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> f64 {
+    let tol = Tol::witness();
+    let left = [(a, b), (b, a)].map(|(x, y)| built(topo::subtract(x, y, tol)));
+    let [(v, pad), (w, other)] = left.each_ref().map(|body| measured(body, tol)[0]);
+    let [first, second] = &left;
+    for (order, x, y) in [("a first", first, second), ("b first", second, first)] {
+        let both = built(topo::union(x, y, tol));
+        assert_eq!(both.solids().count(), 2, "{order}");
+        agrees(measured(&both, tol)[0], (v + w, pad + other), order);
+    }
+    v + w
+}
+
+/// The blocks that `cut` parts a loft from: the one it holds, and the other
+/// side of its plane at `at`, which bounds `axis`.
+fn sides(cut: Spans, axis: usize, at: f64) -> [Spans; 2] {
+    let mut far = cut;
+    far[axis] = (-FAR, at);
+    [cut, far]
+}
+
+/// **The barrel's lower half stands in the pocket that the barrel leaves in
+/// a block**, and the two are the halves' closed forms: the barrel below
+/// `z = 0.6`, and the block above it less the barrel's upper half.
+#[test]
+fn a_barrel_and_a_block_less_each_other_unite_to_the_two() {
+    let tol = Tol::witness();
+    let block = block([(-2.0, 2.0), (-2.0, 2.0), (0.6, 3.0)], tol);
+    let got = what_each_leaves_of_the_other_unites(&barrel(tol), &block);
+    let want = barrel_below(0.6) + 16.0 * 2.4 - (barrel_below(2.0) - barrel_below(0.6));
+    assert!((got - want).abs() < 1e-4 * want, "{got} for {want}");
+}
+
+/// **So do a round loft and a turned one**, each cut level and upright, with
+/// the block on either side of the cut.
+#[test]
+fn a_loft_and_a_block_less_each_other_unite_to_the_two() {
+    let tol = Tol::witness();
+    for loft in [&ROUND, &TURNED] {
+        let whole = loft.body(tol);
+        for spans in [sides(LEVEL, 2, 0.6), sides(UPRIGHT, 1, 0.13)].concat() {
+            what_each_leaves_of_the_other_unites(&whole, &block(spans, tol));
+        }
+    }
+}
+
+/// **So do a lofted cylinder and a block or a ball, and a swept elbow and a
+/// block.**
+#[test]
+fn a_swept_body_and_its_partner_less_each_other_unite_to_the_two() {
+    let tol = Tol::witness();
+    let cylinder = finished("the cylinder", lofted_cylinder(2.0, tol), tol);
+    let elbow = finished("the elbow", swept_elbow(tol), tol);
+    let ball = ball_poled(
+        1.25,
+        geom_core::Vec3::new(0.0, 0.0, 2.0),
+        geom_core::Vec3::unit_z(),
+        tol,
+    );
+    let ball = finished("the ball", ball, tol);
+    for (a, b) in [
+        (&cylinder, &block(LEVEL, tol)),
+        (&cylinder, &ball),
+        (&elbow, &block([ALL, ALL, (0.7, FAR)], tol)),
+    ] {
+        what_each_leaves_of_the_other_unites(a, b);
+    }
 }
 
 /// **A reunited loft is an operand like the loft it was**: cut level at
