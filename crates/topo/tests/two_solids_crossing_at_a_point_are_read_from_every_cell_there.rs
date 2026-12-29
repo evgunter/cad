@@ -42,7 +42,7 @@ fn cross(a: P, b: P) -> P {
 
 /// A convex prism: `section` in the plane of `u` and `v`, along `u × v` over
 /// `span`.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Bar {
     section: Vec<(f64, f64)>,
     span: (f64, f64),
@@ -375,9 +375,10 @@ fn edges_through(body: &Body<f64>, p: P, pose: &Pose) -> Vec<topo::EdgeKey> {
 }
 
 /// **The crossing itself is a rest exactly where the two solids share nothing
-/// beside the point.** Tools an edge of which goes through the origin, of two
-/// turns of the edge and any wedge about it on a 15 degree grid, against
-/// [`depth`]; each small enough that only the walls through the origin reach
+/// beside the point.** Tools an edge of which goes through the origin, with a
+/// wedge about it on a 15 degree grid, against [`depth`]: every narrow wedge
+/// about the floor line and about a tunnel's ridge, where a tool can rest, and
+/// others about edges drawn at any angle. Each is small enough that only the walls through the origin reach
 /// it. The grid has walls and edges that lie in one plane.
 #[test]
 fn the_crossing_agrees_with_what_the_solids_share_there() {
@@ -394,15 +395,33 @@ fn the_crossing_agrees_with_what_the_solids_share_there() {
     for (what, tunnels) in tunnelled() {
         let cuts = [vec![groove()], tunnels].concat();
         let a = cut(&cuts, pose);
-        for _ in 0..150 {
-            let way = ((next(7) - 3.0) * 0.2, (next(9) - 4.0) * 0.35);
-            let from = 15.0 * next(24);
-            let wide = 15.0 * (1.0 + next(11));
+        let ring = |from: f64, wide: f64| {
             let ray = |deg: f64| {
                 let (s, c) = f64::to_radians(deg).sin_cos();
                 (0.1 * c, 0.1 * s)
             };
-            let tool = Bar::through(way, &[(0.0, 0.0), ray(from), ray(from + wide)], (-0.1, 0.1));
+            [(0.0, 0.0), ray(from), ray(from + wide)]
+        };
+        let small = (-0.1, 0.1);
+        let mut tools = vec![];
+        for turn in 0..24 {
+            for wide in 1..6 {
+                let ring = ring(15.0 * f64::from(turn), 15.0 * f64::from(wide));
+                tools.push(Bar::up(&ring, small));
+                let along = &cuts[1];
+                tools.push(Bar {
+                    section: ring.to_vec(),
+                    span: small,
+                    ..along.clone()
+                });
+            }
+        }
+        for _ in 0..150 {
+            let way = ((next(7) - 3.0) * 0.2, (next(9) - 4.0) * 0.35);
+            let ring = ring(15.0 * next(24), 15.0 * (1.0 + next(11)));
+            tools.push(Bar::through(way, &ring, small));
+        }
+        for tool in tools {
             let deep = depth(&block(), &cuts, &tool);
             let b = tool.body(pose);
             for first in [true, false] {
@@ -424,7 +443,7 @@ fn the_crossing_agrees_with_what_the_solids_share_there() {
                             continue;
                         }
                         let read = topo::test_support::crossed_edges_rest(&both, (x, y), band);
-                        let say = format!("{what}, {way:?}, {from} by {wide}: {deep}, {read:?}");
+                        let say = format!("{what}, {tool:?}: {deep}, {read:?}");
                         assert!(!(1e-12..1e-6).contains(&deep), "between the two: {say}");
                         match read {
                             Some(true) if deep < 1e-12 => rests += 1,
