@@ -69,12 +69,49 @@ not traced.
 traced: 57.3°, `r` 1, `off` 0.5, `t` 2.5, one hole seam at 0.83 and two run seams
 from 0.011, 0.95 apart. The review met it as cause 4.
 
-Where the seams do pass, the verdict of cause 4 is right to refuse and has the
-wrong words:
-`work/shell/a-shell-whose-moved-loop-is-lost-says-there-is-no-way-through.md`.
+**6.** An edge of a flat across two crossed rods refuses in the same words, and
+is no loop's:
+`work/shell/a-flats-edge-across-a-rod-joint-refuses-as-if-its-corners-passed.md`.
+
+**7. A loop with every cut off finds no place for its one corner**
+(`CornerSection`, `CornerVerdict::NoRoot`), not traced. The offset takes off
+the cuts that a move refuses on (`crates/topo/src/cuts.rs`), and here all four
+that end on the loop come off, which leaves it one closed edge with one vertex.
+A run whose outline is four arcs, the first corner at 1.6880621690890871 rad; a
+hole of `r` 1.51695653956777 at 31.434° (0.5486326783046854 rad), its axis `off`
+2.3643964491696146 in `y`, two seams from 4.233435355016305; `t`
+1.8137296696642462, closed and opened. Written to STEP and read back it shells.
+
+Where the seams do pass, the offset takes the cuts that pass off and lays them
+again on the moved loop, and the body shells (`crates/topo/src/cuts.rs`).
 
 ## Done when
 
 Each pose above shells to its closed volume and passes tier 3, with one row a
-cause (for the third, a unit row that starts a loop beside the foot), and a
-loop whose seams do pass still refuses.
+cause (for the third, a unit row that starts a loop beside the foot). A loop
+whose seams do pass shells as it does now.
+
+## What mended each
+
+1. The edge is read again over a ball that holds its own points
+   (`replace_face::over_a_wider_ball`).
+2. A loop's arcs are told by the order of its corners where three or more are
+   known, and otherwise by where on the loop its walls face as they did at the
+   old middles (`replace_face::on_its_turn`).
+3. Nothing: no pose shows it, and neither did 2,300 readings of thin loops
+   whose corners stand at, just before and just after the place where the
+   parameter starts. `replace_face::net_about` opens a loop half a turn from the
+   foot it seeks from, and a unit row now holds it to that
+   (`a_corner_just_past_its_loops_start_is_found`).
+4. The section's component was picked by its tangent at the foot nearest the
+   old point. By a loop's tip that foot is on the flank, so the right loop was
+   passed over, and the one at the run's far side taken where the ball held it.
+   The direction there is no longer asked: the component shown nearest over its
+   whole run is taken (`offset_derive::continuing_at`).
+5. The same as 4: the edge was put on the far side's loop.
+6. Not mended here, and on its own row.
+7. The body shells closed, natively and read back, with the mends above and the
+   cuts taken off as they were. Which of the mends does it is not traced.
+
+Loops that a ball cuts open still refuse, at other poses than these:
+`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`.
