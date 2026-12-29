@@ -3274,3 +3274,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 00:30Z **The `fold_back` P0 is wider than first measured:** a second probe (the spline-cusp lane's, 6,000 draws) finds 11 of 1,132 production folds leaving out part of the face, for next edges of 29 to 113 ε and angles of 129° to 179°. PR 10475 calls the same arm over a turned axis: 170 forced folds, none with a hole, and production has none at all, so it lands without waiting. **PR 12051:** its fix is about to be pushed, some rows still running.
 
 2026-12-29 00:31Z **PR 12093 (gate: place and depth in one ε at every tangent reading) is frozen** at e3a666e6583; M, one reviewer, brief written, first free place after 12051's fix.
+
+2026-12-29 00:42Z **PR 12081: one of its two reviews is in;** nothing of it goes to anyone until the other is. **PR 12093 is in review** (M, one reviewer), in the place that freed. PR 10175's demos red is main's bearing plate, on file and already named on the PR.
