@@ -285,13 +285,8 @@ impl<T: Decide> Pinched<T> {
             let (Some(k), Some(l)) = (leaves.bend, comes.bend) else {
                 return Err(TouchUnread::Curved(CurvedUnread::Unreadable).into());
             };
-            crate::link::tied(
-                normal.get(),
-                (rays[out].0, Some(k)),
-                (rays[back].1, Some(l)),
-                band,
-            )
-            .map_err(ArcsUnread::Unread)
+            crate::link::tied(normal.get(), (rays[out].0, k), (rays[back].1, l), band)
+                .map_err(ArcsUnread::Unread)
         };
         let arcs = arc::arcs(
             passes[0].at,
@@ -686,7 +681,7 @@ impl<T: Decide> Pinches<T> {
                 Stands::Tied => {
                     let off = TouchUnread::Curved(CurvedUnread::Unreadable);
                     let bend = super::sectors::bound_bend(support).ok_or_else(|| unread(off))?;
-                    let own = (ray, Some(bend.0));
+                    let own = (ray, bend.0);
                     let edge = if arc.out == k {
                         pinched.passes[arc.back].ends[1]
                     } else {
@@ -694,7 +689,7 @@ impl<T: Decide> Pinches<T> {
                     };
                     let other = (
                         dir(edge.ray).map_err(unread)?,
-                        Some(edge.bend.ok_or_else(|| unread(off))?),
+                        edge.bend.ok_or_else(|| unread(off))?,
                     );
                     let (leaves, comes) = if arc.out == k {
                         (own, other)
