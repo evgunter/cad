@@ -194,11 +194,11 @@ fn a_point_far_from_a_cone_is_outside_it() {
     let profile = [(0.0, 0.0), (1.0, 0.0), (0.3, 1.0), (0.0, 1.0)];
     let profile = profile.map(|(r, y)| (Point2::new(r, y), 0.0)).to_vec();
     let cone = revolved_about_y_at(profile, sweep::Revolution::Full, tol);
-    let turn = geom_core::Mat3::from_cols(
-        Vec3::new(0.30475378709462986, 0.8017891542700357, 0.5140615540442819),
-        Vec3::new(0.3055775473551959, 0.428890180472153, -0.8501032735185458),
-        Vec3::new(-0.902079537404471, 0.4161578609007709, -0.11430285651124637),
-    );
+    let turn = geom_core::Mat3 {
+        c0: Vec3::new(0.30475378709462986, 0.8017891542700357, 0.5140615540442819),
+        c1: Vec3::new(0.3055775473551959, 0.428890180472153, -0.8501032735185458),
+        c2: Vec3::new(-0.902079537404471, 0.4161578609007709, -0.11430285651124637),
+    };
     let cone = moved(&cone, Affine3::from_parts(turn, Vec3::zero()), tol);
     let q = Point3::new(-654549.758911348, -93659.4488605035, 1001061.5458154685);
     let got = topo::point_in_solid(&cone, q, band, tol);
