@@ -42,11 +42,16 @@ fn turned<T: geom_core::Decide + topo::AtRestPolicy<Finished = AtRestBody<T>>>(
 fn asked<T: geom_core::Decide>(body: &Body<T>, face: topo::FaceKey) -> Vec<Point3<T>> {
     let f = T::from_f64;
     let surface = body.face_surface(face).unwrap();
-    let mut points: Vec<_> = [(0.31, 0.45), (1.71, -0.2), (3.11, 0.1)]
-        .into_iter()
-        .flat_map(|(u, v)| [(u, v), (u + 2.6, -2.0 * v)])
-        .map(|(u, v)| surface.eval(f(u), f(v)))
-        .collect();
+    let mut points = [
+        (0.31, 0.45),
+        (2.91, -0.9),
+        (1.71, -0.2),
+        (4.31, 0.4),
+        (3.11, 1.3),
+        (5.71, -1.3),
+    ]
+    .map(|(u, v)| surface.eval(f(u), f(v)))
+    .to_vec();
     let eps = Tol::witness().eps();
     for (key, _) in body.edges() {
         let Some(curve) = body.edge(key).unwrap().certified() else {
