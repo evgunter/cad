@@ -115,7 +115,11 @@ tells apart only what that variable holds.
     silence (`work/borders/a-divided-face-or-edge-leaves-its-name-on-one-piece.md`),
     as a piece of a face that an earlier cut divides does
     (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`).
-    N2's rule on what a name cites bare is the cure, and is built for edges. It
+    N2's rule on what a name cites bare is the cure, and is built for edges, but
+    not for a seam along a wall that an earlier operation divided: the parts of
+    the wall then hold no member face in common, and one piece of the seam can
+    keep its name, in silence
+    (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`). It
     does not hear a tool that is moved so that the parts share nothing that
     the name cites
     (`work/borders/a-moved-tool-can-divide-a-face-with-no-wall-left-in-common.md`).
@@ -651,6 +655,9 @@ one.
   it. Which operand a side came from is in the side's own name. Where the
   merged face is divided, the seam's pieces can lie along different
   constituents. They share a line all the same, and state their ends (N2).
+  *Not yet:* where an earlier operation divided a wall, one piece can keep the
+  whole seam's name, in silence
+  (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`).
 - **Merges change only at a re-evaluation.** Nothing rebinds itself. A
   coincidence glues at the current values whether or not it was
   intended, and the lint reports one the document does not establish

@@ -2036,11 +2036,9 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
 
     // 5. Vanished. N3 structural offers first (merge/unmerge), then
     //    the diagnosis ladder.
-    offers.extend(merge_offers(new.eval, name));
-    if name.kind == EntityKind::Edge
-        && let Some(base) = fragment_base(name)
-    {
-        for offer in merge_offers(new.eval, &base) {
+    let base = (name.kind == EntityKind::Edge).then(|| fragment_base(name));
+    for merged in std::iter::once(name).chain(base.flatten().as_ref()) {
+        for offer in merge_offers(new.eval, merged) {
             if !offers.contains(&offer) {
                 offers.push(offer);
             }
