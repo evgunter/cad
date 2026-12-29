@@ -2671,8 +2671,9 @@ fn germ_curve<T: Decide>(
 /// **Two edges leaving a site along the germ, with paired far ends,
 /// are one segment** when they are one curve from end to end: by
 /// structure where both are lines or circles, or both are sections of one
-/// plane and one cylinder or cone, and otherwise where the two curves
-/// read so ([`one_run`]). Each is tangent to the germ at the site, and
+/// plane and one cylinder or cone; by the pair's section where the glue
+/// has them on one ([`super::one_section`]); and otherwise where the two
+/// curves read so ([`one_run`]). Each is tangent to the germ at the site, and
 /// the sweep splits an edge at every crossing of the partner, so neither
 /// passes the other's far end.
 ///
@@ -2681,7 +2682,7 @@ fn germ_curve<T: Decide>(
 ///   ends make them one.
 /// - Where the glue door verified each edge's two faces one carrier
 ///   with the partner's two, crosswise, one a plane and the other a
-///   cylinder or cone ([`same_construction`]), both edges lie on that
+///   cylinder or cone, both edges lie on that
 ///   plane's section of the quadric. That section is one conic, which
 ///   has one branch through the site along the germ; or a line pair
 ///   (the plane through a cone's apex, or along a cylinder's rulings),
@@ -2689,7 +2690,10 @@ fn germ_curve<T: Decide>(
 ///   directions, so the two edges leaving the site along one direction
 ///   are on one line. Either way they are one curve. Two curved
 ///   carriers can meet in two branches tangent at a point, so the
-///   identity is read only where one of the two is a plane.
+///   identity is structure only where one of the two is a plane.
+/// - On any other pair glued so, each edge's arc is read on the section
+///   itself ([`super::one_section::Crosswise::arcs`]), and two edges on one
+///   arc are one curve, however far apart their two fits run.
 ///
 /// The first two are structure, not a test: no reading of the two curves
 /// could answer otherwise. Any other conic or spline can meet such a

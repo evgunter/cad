@@ -45,3 +45,10 @@ is answered. The glue door reads whether two faces share area
 prototyped.
 
 PR 11582 changes `ops.rs` and `glue.rs`, so this waits for it.
+
+## Other walls (2026-12-29)
+
+With a cylinder, a cone's frustum or a torus for the ball, `(A ∪ B) ∖ (A ∩ B)`
+refuses `FallbackExtentUnsupported`: "tangent or near-tangent carriers and no
+crossing layer saw an event". The volume is the same sum. The poses are those
+of `crates/sweep/tests/a_body_cut_by_a_rod_combines_again.rs`. Not traced.

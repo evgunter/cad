@@ -20,7 +20,7 @@ use core::f64::consts::{PI, TAU};
 use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::test_support::{ball_poled, finished, revolved_about_y};
 use sweep::{ExtrudeSide, Extrusion, Revolution, extrude};
-use topo::{AtRestBody, BooleanError, BooleanResult};
+use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, Coincide};
 
 /// A `z` rod from `-2` to `2`: its axis `(x, y)` and its radius.
 struct Rod {
@@ -102,6 +102,14 @@ impl Pose {
     /// Each operation on `x` and `y`, in both orders, is the union of the
     /// parts that it keeps, and empty where it keeps none.
     fn combine(&self, x: Parts, y: Parts) {
+        assert_eq!(self.combine_past_a_corner(x, y), 0);
+    }
+
+    /// [`Self::combine`], but where an operation stops at a corner that two
+    /// copies of one cut edge bound
+    /// (`work/splice/two-copies-of-one-cut-edge-are-measured-as-sector-bounds.md`):
+    /// how many do.
+    fn combine_past_a_corner(&self, x: Parts, y: Parts) -> usize {
         let tol = Tol::witness();
         let (p, q) = (self.solid(x, tol), self.solid(y, tol));
         type Keeps = fn(bool, bool) -> bool;
@@ -113,7 +121,16 @@ impl Pose {
             ("x ∩ y", topo::intersect(&p, &q, tol), |x, y| x && y),
             ("y ∩ x", topo::intersect(&q, &p, tol), |x, y| x && y),
         ];
+        let mut stopped = 0;
         for (what, got, keeps) in ops {
+            let at_a_corner = matches!(&got, Err(BooleanError::Escalated(asked)) if matches!(
+                asked.decision(),
+                BooleanDecision::Coincidence(Coincide::SectorSide, _)
+            ));
+            if at_a_corner {
+                stopped += 1;
+                continue;
+            }
             let want: Parts = core::array::from_fn(|i| keeps(x[i], y[i]));
             if want == [false; 3] {
                 assert!(matches!(got, Ok(BooleanResult::Empty)), "{what}: {got:?}");
@@ -140,6 +157,7 @@ impl Pose {
                 read.volume_pad
             );
         }
+        stopped
     }
 }
 
@@ -273,12 +291,27 @@ combine! {
     a_rod_tilted_in_a_ball_and_the_shared: ball(TILTED), B, BOTH;
     a_ball_and_a_rod_tilted_in_it_each_cut: ball(TILTED), A_LESS_B, B_LESS_A;
     a_rod_across_a_cylinder_and_the_shared: cylinder(), B, BOTH;
-    a_cylinder_and_a_rod_each_cut: cylinder(), A_LESS_B, B_LESS_A;
     a_rod_across_a_cone_and_the_shared: cone(), B, BOTH;
-    a_cone_and_a_rod_each_cut: cone(), A_LESS_B, B_LESS_A;
     a_rod_across_a_torus_and_the_shared: torus(), B, BOTH;
     a_rod_across_a_torus_cut_and_the_shared: torus(), B_LESS_A, BOTH;
 }
 
 /// An axis of the ball's that the rod is neither along nor across.
 const TILTED: Vec3<f64> = Vec3::new(0.6, 0.48, 0.64);
+
+/// At the least ε, and there alone, some of these stop at a corner.
+fn each_cut(pose: &Pose) {
+    let least = test_utils::eps_row(Tol::witness().eps()) == "least";
+    let stopped = pose.combine_past_a_corner(A_LESS_B, B_LESS_A);
+    assert_eq!(stopped > 0, least, "{stopped} stop at a corner");
+}
+
+#[test]
+fn a_cylinder_and_a_rod_each_cut() {
+    each_cut(&cylinder());
+}
+
+#[test]
+fn a_cone_and_a_rod_each_cut() {
+    each_cut(&cone());
+}

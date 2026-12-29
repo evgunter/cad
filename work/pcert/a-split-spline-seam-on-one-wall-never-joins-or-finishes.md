@@ -32,3 +32,13 @@ refusal leaves as an image that did not derive.
 With an answer of `None` the two pieces would finish as two edges and would not
 join, though they hold one statement of one carrier. Joining them on that
 statement is the other cure.
+
+## Ordinary booleans that reach it (SECTARMS, 2026-12-29)
+
+A body cut by a rod and what the two share do not unite, and refuse with this
+`ImageMismatch`: `(A ∖ B) ∪ (A ∩ B)`, `(A ∖ B) ∪ A`, `(A ∩ B) ∪ A`,
+`(A ∪ B) ∩ A` and `(A ∪ B) ∖ (B ∖ A)`, for A a ball with its poles off the rod's
+axis, a cylinder, a cone's frustum and a torus. With two more of the torus's they are 25 of 336 operations
+at 1e-9. The poses are those of
+`crates/sweep/tests/a_body_cut_by_a_rod_combines_again.rs`. The
+first refuses in both orders, but for the torus, and the others in the one written.

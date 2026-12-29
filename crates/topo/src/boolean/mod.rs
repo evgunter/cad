@@ -4221,7 +4221,9 @@ pub enum EdgeCarrierSite {
     /// operand.
     CurvedCrossing,
     /// The join's section frame for a germ that runs along an edge of
-    /// one solid alone. An edge of both has its two ends, on any carrier.
+    /// one solid alone, inside a face of the other, where the operation
+    /// carries no section of the two faces for the germ to ride. An edge of
+    /// both has its two ends, on any carrier.
     GermFrame,
     /// The join's ring lane, winding the run of a face's loop that a new
     /// face is walled off along.
@@ -5177,7 +5179,8 @@ pub enum BooleanError {
     /// segment for lines and circles, which meet a line or circle tangent
     /// to them at the site nowhere else, for two sections of one plane and
     /// one cylinder or cone, the faces either side of each edge on
-    /// carriers the glue door verified one with the other's, and for two
+    /// carriers the glue door verified one with the other's, for two on one
+    /// arc of any other pair's section (`one_section`), and for two
     /// curves that read as one from end to end (`sectors::one_run`). Any
     /// other conic or spline can meet such a partner again, so the paired
     /// ends do not make the two edges one, and nothing here says that

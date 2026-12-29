@@ -314,7 +314,12 @@ that touch. A pair shown apart is no contact, however near its surfaces.
 face that would move with them (`[topo.one-record.boolean]`). Its class
 is that record, and every later step reads it from there and measures
 nothing. So an edge that bounds a face glued to F as one surface lies on
-F's surface, at every later step. Where it lies in F is still read. So
+F's surface, at every later step. Where both faces beside an edge are
+glued so to the two beside an edge of the other solid, both edges lie on
+one section, that of the two surfaces. Whether they are one arc of it is
+read on the section, from the ends of each and the way it leaves them,
+and never from how near the two fits run
+(`crates/topo/src/boolean/one_section.rs`). Where it lies in F is still read. So
 what such an edge's tangent measures off F is an error of the tangent, and
 not a side. The reader of faces about a shared line reads the edge in its
 own face's plane, and refuses where the edge stands no clearer of the line

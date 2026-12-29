@@ -5256,6 +5256,32 @@ failure-output = "immediate-final"
 #   20.3 s  sweep::all a_cut_body_answers_its_own_tool_again::a_cone_cut_by_a_rod
 #   33.1 s  sweep::all a_cut_body_answers_its_own_tool_again::a_torus_cut_by_a_rod
 #   15.6 s  sweep::all a_cut_body_answers_its_own_tool_again::a_torus_cut_by_a_plane_answers_the_brick_again
+# A body and a rod across it, and the four solids that the two leave, two at
+# a time, six operations a row; and two operations' edges on one section (this
+# box, four at once, debug):
+#     87 s  sweep::all a_body_cut_by_a_rod_combines_again::a_ball_and_a_rod_tilted_in_it_each_cut
+#     93 s  sweep::all a_body_cut_by_a_rod_combines_again::a_rod_across_a_cone_and_the_shared
+#     99 s  sweep::all a_body_cut_by_a_rod_combines_again::a_cylinder_and_a_rod_each_cut
+#    148 s  sweep::all a_body_cut_by_a_rod_combines_again::a_cone_and_a_rod_each_cut
+#     71 s  sweep::all a_body_cut_by_a_rod_combines_again::a_rod_across_a_cylinder_and_the_shared
+#     45 s  sweep::all a_body_cut_by_a_rod_combines_again::the_ball_and_the_ball_cut
+#    115 s  sweep::all a_body_cut_by_a_rod_combines_again::a_rod_across_a_torus_and_the_shared
+#     64 s  sweep::all a_body_cut_by_a_rod_combines_again::a_rod_tilted_in_a_ball_and_the_shared
+#     41 s  sweep::all a_body_cut_by_a_rod_combines_again::the_ball_and_the_rod_cut
+#     43 s  sweep::all a_body_cut_by_a_rod_combines_again::the_ball_and_the_shared
+#     44 s  sweep::all a_body_cut_by_a_rod_combines_again::the_ball_and_the_union
+#     89 s  sweep::all a_body_cut_by_a_rod_combines_again::the_ball_cut_and_the_rod_cut
+#    107 s  sweep::all a_body_cut_by_a_rod_combines_again::the_ball_cut_and_the_shared
+#    268 s  sweep::all a_body_cut_by_a_rod_combines_again::a_rod_across_a_torus_cut_and_the_shared
+#    115 s  sweep::all a_body_cut_by_a_rod_combines_again::the_ball_cut_and_the_union
+#     40 s  sweep::all a_body_cut_by_a_rod_combines_again::the_rod_and_the_ball_cut
+#     55 s  sweep::all a_body_cut_by_a_rod_combines_again::the_rod_and_the_rod_cut
+#     58 s  sweep::all a_body_cut_by_a_rod_combines_again::the_rod_and_the_shared
+#     60 s  sweep::all a_body_cut_by_a_rod_combines_again::the_rod_and_the_union
+#     95 s  sweep::all a_body_cut_by_a_rod_combines_again::the_rod_cut_and_the_shared
+#    118 s  sweep::all a_body_cut_by_a_rod_combines_again::the_rod_cut_and_the_union
+#    118 s  sweep::all a_body_cut_by_a_rod_combines_again::the_shared_and_the_union
+#     36 s  topo boolean::one_section::one_section_rows::two_operations_edges_on_one_section
 # A spline edge laid on the wall that its face is glued on, and a touch
 # read over an enclosure against each of its members (hosted, the per-PR
 # job):
@@ -7577,6 +7603,8 @@ filter = '''(binary_id(sweep::all) & (
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds_where_they_are_clear) |
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_on_a_curved_seat_refuses) |
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::an_op_that_refuses_two_resting_pieces_builds_with_one_at_a_time) |
+  (binary_id(sweep::all) & (test(=a_body_cut_by_a_rod_combines_again::a_ball_and_a_rod_tilted_in_it_each_cut) | test(=a_body_cut_by_a_rod_combines_again::a_rod_across_a_cone_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::a_cylinder_and_a_rod_each_cut) | test(=a_body_cut_by_a_rod_combines_again::a_cone_and_a_rod_each_cut) | test(=a_body_cut_by_a_rod_combines_again::a_rod_across_a_cylinder_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::the_ball_and_the_ball_cut) | test(=a_body_cut_by_a_rod_combines_again::a_rod_across_a_torus_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::a_rod_tilted_in_a_ball_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::the_ball_and_the_rod_cut) | test(=a_body_cut_by_a_rod_combines_again::the_ball_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::the_ball_and_the_union) | test(=a_body_cut_by_a_rod_combines_again::the_ball_cut_and_the_rod_cut) | test(=a_body_cut_by_a_rod_combines_again::the_ball_cut_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::a_rod_across_a_torus_cut_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::the_ball_cut_and_the_union) | test(=a_body_cut_by_a_rod_combines_again::the_rod_and_the_ball_cut) | test(=a_body_cut_by_a_rod_combines_again::the_rod_and_the_rod_cut) | test(=a_body_cut_by_a_rod_combines_again::the_rod_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::the_rod_and_the_union) | test(=a_body_cut_by_a_rod_combines_again::the_rod_cut_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::the_rod_cut_and_the_union) | test(=a_body_cut_by_a_rod_combines_again::the_shared_and_the_union))) |
+  (binary_id(topo) & test(=boolean::one_section::one_section_rows::two_operations_edges_on_one_section)) |
   test(=verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly) |
   test(=verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume) |
   test(=verbs_germarms2::the_fenced_poses_keep_their_own_outcomes)
