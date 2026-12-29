@@ -375,8 +375,8 @@ use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
 use crate::{ContactKind, ContactRecords};
 
 use crate::link::{
-    ChordReach, CrossingReach, CurvedUnread, Drift, FaceSector, Faces, Germ, Hold, Link,
-    Materials, Planar, RestReach, TouchUnread, TouchVerdict, rest,
+    ChordReach, CrossingReach, CurvedUnread, Drift, FaceSector, Faces, Germ, Hold, Link, Materials,
+    Planar, RestReach, TouchUnread, TouchVerdict, rest,
 };
 #[cfg(test)]
 use crate::link::{PieceAt, Sector, face_piece};
