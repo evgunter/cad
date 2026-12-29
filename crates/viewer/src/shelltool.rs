@@ -14,6 +14,14 @@
 //!   is the body alone ([`SeatError::Empty`] naming
 //!   [`crate::seats::Seat::ShelledBody`]).
 //!
+//! # How the walls end
+//!
+//! A shell that opens faces says how its walls end beside them
+//! (`topo::OpeningMode`), and one that opens none says nothing. The tool
+//! holds the mode beside the faces ([`ShellTool`]), starting at
+//! [`STARTS_AT`], and the panel offers it only while a face is held. A
+//! shell's re-pick holds the same, starting at the mode the shell has.
+//!
 //! # The selection freezes (#217)
 //!
 //! As a fillet's edges do: the stored faces are a commitment that no
@@ -24,11 +32,60 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{DimensionError, Formula};
+use pncad::prelude::StableName;
 use pncad::quantity::LengthUnit;
 
+use pncad::topo::{OpenFaces, Opening, OpeningMode};
+
 use crate::facelist::FaceList;
-use crate::seats::SeatError;
+use crate::seats::{Seat, SeatError};
 use crate::session::SessionOp;
+
+/// **How the walls end beside a face opened here**, until a person picks
+/// another: the one mode that is built
+/// (`work/shell/a-wall-does-not-end-square-at-an-opening.md` moves it).
+pub const STARTS_AT: OpeningMode = OpeningMode::Flat;
+
+/// **What the shell tool holds**: the body, the faces it opens, and how
+/// the walls end beside them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShellTool {
+    /// The body and the faces opened, in pick order.
+    pub faces: FaceList,
+    /// How the walls end beside the faces, where there are any.
+    pub mode: OpeningMode,
+}
+
+impl ShellTool {
+    /// The tool as it opens, holding nothing.
+    pub const fn new() -> Self {
+        Self {
+            faces: FaceList::new(Seat::ShelledBody),
+            mode: STARTS_AT,
+        }
+    }
+
+    /// **What it opens**: the held faces in their order, and the mode;
+    /// `None`, a closed shell, where no face is held.
+    pub fn opens(&self) -> Option<Opening<OpenFaces<StableName>>> {
+        Opening::of_list(self.faces.faces(), self.mode)
+    }
+}
+
+impl Default for ShellTool {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// **What the mode does to the walls**, said on its choice's hover.
+pub const fn mode_says(mode: OpeningMode) -> &'static str {
+    match mode {
+        OpeningMode::Flat => "every rim lies flat in the face that was opened",
+        OpeningMode::Square => "each wall ends straight in from its edge, square to itself",
+        OpeningMode::Mitred => "each wall ends on a slope, like a corner of a picture frame",
+    }
+}
 
 /// **What the tool's panel says about the freeze** (#217), while the
 /// faces are being chosen.
@@ -57,18 +114,19 @@ pub fn default_thickness(
 }
 
 /// **The one committed edit**: the shell of the held body at
-/// `thickness`, opening the held faces in their order.
+/// `thickness`, opening the held faces in their order and the held mode,
+/// or closed where none is held.
 ///
 /// # Errors
 ///
 /// [`SeatError::Empty`] naming [`crate::seats::Seat::ShelledBody`] while no body
 /// is held. The body's kind refuses at the session door; a face it
 /// no longer has, or a wall it cannot take, at evaluation.
-pub fn op(faces: &FaceList, thickness: Formula) -> Result<SessionOp, SeatError> {
-    let target = faces.require_target()?;
+pub fn op(tool: &ShellTool, thickness: Formula) -> Result<SessionOp, SeatError> {
+    let target = tool.faces.require_target()?;
     Ok(SessionOp::AddShell {
         target: target.node(),
         thickness,
-        open: faces.faces(),
+        open: tool.opens(),
     })
 }

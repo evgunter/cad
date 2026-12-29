@@ -1341,8 +1341,7 @@ fn the_combine_moves_no_copy_the_product_reads_through() {
     let tol = Tol::witness();
     let (mut session, bolt, plate, _, _) = bolts_and_plate("target-combine-product", tol);
     let c3 = placed(&mut session, bolt);
-    let shell_of =
-        |node: RecipeNodeId| Node::shell(Operand::Node(node), common::len(0.001), Vec::new());
+    let shell_of = |node: RecipeNodeId| Node::shell(Operand::Node(node), common::len(0.001), None);
     let to_product = |session: &mut DocSession, node| {
         let out = session.perform(SessionOp::AddToProduct { node, body: None });
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
@@ -1386,7 +1385,7 @@ fn the_combine_places_no_body_its_move_brings_along() {
     let c3 = placed(&mut session, bolt);
     let (mut session, shell) = with(
         &session,
-        Node::shell(Operand::Node(c3), common::len(0.001), Vec::new()),
+        Node::shell(Operand::Node(c3), common::len(0.001), None),
         tol,
     );
     let before = session.committed_doc().clone();

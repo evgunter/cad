@@ -482,6 +482,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "whether a section loop crosses a sphere's meridian",
     ),
     (
+        ops::interior_cuts::InteriorCutRead::EdgeClear.erased(),
+        "whether an edge of a sphere's face stands clear of a meridian",
+    ),
+    (
         face_reading::FaceReadingRead::WindowHeld.erased(),
         "whether a face holds a point where an edge may meet its surface",
     ),
@@ -6634,10 +6638,11 @@ pub enum BooleanError {
         other: FaceKey,
     },
     /// A chart cut's piece parts a sphere face bounded by section circles
-    /// alone, neither part has the chart's pole beyond one of its circles, and
-    /// neither or both have a vertex at a pole, so which part keeps the face's
-    /// outline is not decided (`slit::close_cuts`, `slit::part_cut`): a circle
-    /// through the chart's poles that no vertex marks leaves none to read.
+    /// alone, and which part keeps the face's outline is not decided
+    /// (`slit::close_cuts`, `slit::part_cut`): both have a pole of the chart
+    /// beyond one of their circles, or neither has and neither or both have a
+    /// vertex at a pole. A circle through the chart's poles that no vertex marks
+    /// leaves none to read.
     /// Or a cut's piece bounds a hole of both the faces it parts, so neither
     /// outline is known to be that of the face they make.
     /// The no-crossings path's cut-ins hold the pole by construction. A
