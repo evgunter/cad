@@ -2,8 +2,9 @@
 id: a-flats-edge-across-a-rod-joint-refuses-as-if-its-corners-passed
 kind: issue
 title: A flat across two crossed rods refuses to move, as if its corners passed, where the direct cut keeps every edge
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P1
 cost: M
 ---

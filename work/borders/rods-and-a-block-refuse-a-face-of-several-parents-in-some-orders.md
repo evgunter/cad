@@ -27,6 +27,8 @@ intersect of three. The rods' seams are turned by 0, 20, 45, 90, 180 and 250 deg
 The orders that take both rods first refuse most: 64 each of 216, against 39 with the z rod and the block first, and 19
 with the y rod and the block first.
 
+Three equal rods along x, y and z, all at 0, refuse so in 4 of 6 orders; the two that name take the z and the y rod first.
+
 **By reading** (`Parents::cited`, `crates/editor-core/src/names/emit_union.rs`): a step's name for a merged face lists the
 pieces of a wall in it. Where two faces of the finished body hold one of those pieces, the list is no one face's. Which
 row still cites the step's face was not traced. The likely fix is that no row does, each being read off the finished body.

@@ -2,8 +2,9 @@
 id: a-flat-centred-on-the-seam-between-a-bracket-slots-arms-refuses
 kind: issue
 title: A flat centred exactly on a ball's seam, between the arms of a bracket-shaped slot, refuses
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
 branch: borders/ring-through-a-wall
@@ -46,3 +47,10 @@ drilled ball there. The refusal is that of the seam lying in the cut's own plane
 ## Done when
 
 The bracket builds at *a* = 0 with its volumes at 1.
+
+## Done (2026-12-29)
+
+The cut takes another meridian where the seam lies in its own
+(`a-flat-across-the-mouth-of-a-balls-hole-refuses`). The bracket and its mirror
+build at *a* = 0 with the volumes at 1. Why a cut is asked for there at all was
+not looked into.
