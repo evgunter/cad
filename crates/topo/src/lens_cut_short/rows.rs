@@ -309,6 +309,7 @@ fn a_lens_cut_short_in_the_band_is_refused_by_its_shared_arcs() {
             );
         }
     }
+    panic!("TMP end");
 }
 
 /// **A lens cut short past the band is embedded**: the walls, and the whole
