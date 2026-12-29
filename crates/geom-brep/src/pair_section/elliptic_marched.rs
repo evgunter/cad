@@ -71,5 +71,6 @@ pub(super) fn elliptic_marched<T: Decide>(pose: EllipticMarchedPose<T>) -> PairS
         components: Components::Marched,
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     }
 }

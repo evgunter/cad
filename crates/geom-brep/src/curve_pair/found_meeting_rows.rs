@@ -449,6 +449,7 @@ fn found_at_the_origin() -> Found<Boxed> {
     let on = Hit::On {
         t: Boxed::zero(),
         margin: MarginDiag::value(0.0),
+        members: crate::curve_pair::Members::Enclosed,
     };
     let mut found = Found::default();
     found.points.push(Meeting {
@@ -490,6 +491,7 @@ fn a_candidate_in_an_open_ring_is_held_or_off() {
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
+                members: [crate::curve_pair::Members::Enclosed; 2],
             };
             posed(&mut found, &a, &b, c, band());
             (found.points.len(), found.held.is_empty())
@@ -547,6 +549,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
+                members: [crate::curve_pair::Members::Enclosed; 2],
             };
             let bracket = Bracket::open();
             posed(&mut found, &a, &b, c, band());
@@ -589,6 +592,7 @@ fn a_candidate_in_a_found_ring_leaves_its_places_windowed_or_not() {
                 spans: WindowSpans::Held,
             }),
             root: crate::curve_pair::Root::Own,
+            members: [crate::curve_pair::Members::Enclosed; 2],
         };
         let bracket = Bracket::open();
         let places = [&a, &b].map(|span| PlaceRead::of(span, k(0.0), band()));
@@ -684,10 +688,10 @@ fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
 /// **Beside the crossing's threshold the box's record parts from its
 /// member's**, pinned as it stands: the member answers by
 /// `EdgePairPose::FoundOne`, the box straddles the row and solves, and
-/// both read the one meeting with nothing undecided. A touch
-/// (`EdgePairPose::TouchZero`), two meetings' sides (`EdgePairPose::RootSide`)
-/// and a root past an end (`EdgePairPose::PastEnd`) part the records the same
-/// way, 22 boxes of 20,000 drawn, and no answer with them. An answering
+/// both read the one meeting with nothing undecided. Two meetings' sides
+/// (`EdgePairPose::RootSide`) and a root past an end (`EdgePairPose::PastEnd`)
+/// part the records the same way. A touch (`EdgePairPose::TouchZero`) that the box
+/// leaves open is undecided there. An answering
 /// reading that a box cannot take is
 /// `work/attempts/a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record.md`'s.
 #[test]
