@@ -119,7 +119,7 @@ use crate::names::defer::{Lineage, TieRows, mint_candidates};
 use crate::names::discriminate::{NameRead, band};
 use crate::names::emit::{
     DisagreeShape, Incidence, NamingError, SeamSidesShape, SeamVertexShape, UnionNameShape,
-    edge_ends, ent, face_half_edges, read_held, vertex_point,
+    edge_ends, ent, face_half_edges, lost_held, read_held, vertex_point,
 };
 use crate::names::emit_topo::{
     CornerCopies, Cover, EdgeCarrier, EdgePieces, EdgeReading, HeldFace, Lone, ParentEntities,
@@ -158,9 +158,7 @@ pub(crate) fn member_view(
     // cache through the wrapper.
     table.seal_order();
     let wrap = |name: &NameRef| keyed(union, member, name.clone(), name.kind);
-    // The mark of a placed part stands on what an operation continues, and
-    // a gather continues none of its members.
-    let mut view = NameTable::made_from(table, None, |n| NameRef::new(wrap(n)), |e| Fate::Here(*e));
+    let mut view = NameTable::made_from(table, |n| NameRef::new(wrap(n)), |e| Fate::Here(*e));
     for (name, entry) in table.iter_refs() {
         put_entry(&mut view, wrap(name), entry)?;
     }
@@ -180,8 +178,7 @@ pub(crate) fn cut_piece_view(
 ) -> Result<NameTable, NamingError> {
     table.seal_order();
     let name_of = |name: &NameRef| KeyMinted { cut, piece }.name(name);
-    // The cut put a placed part's mark on already.
-    let mut view = NameTable::made_from(table, None, name_of, |e| Fate::Here(*e));
+    let mut view = NameTable::made_from(table, name_of, |e| Fate::Here(*e));
     for (name, row) in table.rows() {
         super::defer::narrow_into(&mut view, name_of(name), row.pairs().collect())?;
     }
@@ -284,8 +281,7 @@ pub(crate) fn name_lone_member(
         Some(member) => NameRef::new(keyed(union, member, name.clone(), name.kind)),
         None => name.clone(),
     };
-    // As in [`member_view`], or marked before it came here.
-    let mut out = NameTable::made_from(table, None, wrap, |e| Fate::Here(*e));
+    let mut out = NameTable::made_from(table, wrap, |e| Fate::Here(*e));
     out.insert(
         StableName {
             kind: EntityKind::Body,
@@ -331,31 +327,25 @@ pub(crate) fn pass_on_kept<T: geom_core::Decide>(
     (table, groups): (&NameTable, Rederived),
     (kept, edges): (&Arc<NameTable>, &EdgeDescent),
 ) -> Result<(Arc<NameTable>, Rederived), NamingError> {
-    let bare = kept.bare().cloned();
-    let passed = |name: &StableName| passed_on(node, bare.as_ref(), name);
+    let passed = |name: &StableName| passed_on(node, name);
     let mut out = NameTable::new();
     for (name, entry) in table.iter() {
         put_entry(&mut out, passed(name), entry)?;
     }
-    out.keep_left(&*super::placed::continued_table(kept)?, edges);
+    out.keep_left(kept, edges);
     let out = super::emit::finish(out, body, 0)?;
     let groups = Rederived {
         groups: groups.groups.rebased(passed),
         by_fold: groups.by_fold.iter().map(passed).collect(),
-        kept: bare.clone(),
     };
     Ok((Arc::new(out), groups))
 }
 
 /// One name of a cut's fold with every name carried in from the body it
 /// continues passed on ([`pass_on_kept`]). A name that holds none is
-/// itself. `kept` is whose names that body holds bare.
-pub(crate) fn passed_on(
-    node: RecipeNodeId,
-    kept: Option<&super::placed::Bare>,
-    name: &StableName,
-) -> StableName {
-    let mut rewrite = PassOn { node, kept };
+/// itself.
+pub(crate) fn passed_on(node: RecipeNodeId, name: &StableName) -> StableName {
+    let mut rewrite = PassOn { node };
     match name.clone().rewrite_path(&mut rewrite) {
         Ok(walked) => rewrite.unseated(walked),
         Err(never) => match never {},
@@ -363,22 +353,18 @@ pub(crate) fn passed_on(
 }
 
 /// [`passed_on`]'s walk: into every name the cut minted, and no deeper.
-struct PassOn<'a> {
+struct PassOn {
     node: RecipeNodeId,
-    kept: Option<&'a super::placed::Bare>,
 }
 
-impl PassOn<'_> {
+impl PassOn {
     /// `name`, its own names already passed on, off the kept seat.
     fn unseated(&self, name: StableName) -> StableName {
         match name.path.split_first() {
             Some((RoleSeg::From { read, of }, tail))
                 if name.node == self.node && *read == FOLD_KEPT =>
             {
-                let mut passed = match self.kept {
-                    Some(bare) => bare.passed(of).name().clone(),
-                    None => of.name().clone(),
-                };
+                let mut passed = of.name().clone();
                 passed.path.extend(tail.iter().cloned());
                 canonical::form(passed)
             }
@@ -387,7 +373,7 @@ impl PassOn<'_> {
     }
 }
 
-impl SegRewrite for PassOn<'_> {
+impl SegRewrite for PassOn {
     type Error = core::convert::Infallible;
 
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
@@ -455,7 +441,7 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     let t = collapse_table(node, folded)?;
     let parents = Parents::of(node, body, members, fold.holdings())?;
     let flush = Flush::of(node, body, members, &parents, bnd)?;
-    let by_parents = name_by_parents(node, &t, body, &parents, fold, &flush)?;
+    let by_parents = name_by_parents(node, &t, &parents, &flush)?;
     let (member_edges, member_lines) = group_member_edges(by_parents.held, &flush)?;
     let t = by_parents.table;
     let lines = EdgeLines {
@@ -469,7 +455,6 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     let mut groups = Rederived {
         groups: by_parents.groups,
         by_fold: BTreeSet::new(),
-        kept: None,
     };
     let mut t = cite_member_edges(
         t,
@@ -494,6 +479,16 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
         );
     }
     pieces.mint(&mut t, &mut tie)?;
+    tie.flush(&mut t)?;
+    // The faces come last, as the pair boolean's do.
+    name_held_faces(
+        &mut t,
+        &mut tie,
+        body,
+        &by_parents.faces,
+        &fold.obstacles,
+        bnd,
+    )?;
     tie.flush(&mut t)?;
     // No record follows a member's edge through the fold.
     for m in members {
@@ -2083,6 +2078,17 @@ fn cite_member_edges<T: geom_core::Decide>(
         .iter()
         .map(|(name, entry)| (name.clone(), entry.clone()))
         .chain(vertex_rows);
+    // Vertices that a step tied, since the same seams run through each, are
+    // read one at a time, as they are where no step held two at once.
+    let rows = rows.flat_map(|(name, entry)| {
+        let held = match entry {
+            Entry::Tied(held) if is_junction(&name) => {
+                held.iter().copied().map(Entry::Unique).collect()
+            }
+            whole => vec![whole],
+        };
+        held.into_iter().map(move |entry| (name.clone(), entry))
+    });
     for (name, entry) in rows {
         // The vertex a row names, when it names one vertex, and its
         // row's entity.
@@ -2512,13 +2518,7 @@ impl<'l, T: geom_core::Decide> Fold<'l, T> {
         (holdings, parts): (&'l topo::Holdings, &[topo::LostParts<T>]),
     ) -> Result<(), NamingError> {
         self.obstacles.record(naming, lost, result, |row| {
-            let Some(fs) = read_held(holdings.lost(row), None)? else {
-                unreachable!(
-                    "a union fold step's discard row {row} has no holdings: the n-ary door \
-                         reads one for every row of every step (`topo::NaryStep::holdings`)"
-                )
-            };
-            Ok((fs.clone(), parts[row].clone()))
+            Ok((lost_held(holdings, row)?.clone(), parts[row].clone()))
         })?;
         self.holdings = Some(holdings);
         Ok(())
@@ -2718,8 +2718,11 @@ impl Parents {
 
 /// What [`name_by_parents`] hands on.
 struct ByParents {
-    /// Every face, and every row but an edge or a vertex.
+    /// Every row but a face, an edge or a vertex.
     table: NameTable,
+    /// Every face by its parent, to be named once the edges are
+    /// ([`name_held_faces`]).
+    faces: BTreeMap<topo::FaceKey, HeldFace<MemberFace>>,
     /// The edges that are pieces of member edges, for
     /// [`group_member_edges`].
     held: Vec<HeldEdge>,
@@ -2745,9 +2748,10 @@ fn parent_name(union: RecipeNodeId, from: &BTreeSet<MemberEntity>) -> StableName
 /// finished body** (N2, N3).
 ///
 /// - **Faces.** Each is named for exactly the member faces whose area it
-///   holds, its parent ([`Parents`]), with one `Fragment(Borders)` over
+///   holds, its parent ([`Parents`]), and returned apart for
+///   [`name_held_faces`], which adds one `Fragment(Borders)` over
 ///   its divider walls where another face holds area of one of them
-///   ([`name_held_faces`], over every fold step's discards). Faces one
+///   (over every fold step's discards). Faces one
 ///   name does not tell apart are N2's tie.
 /// - **Edges.** A finished edge is a piece of member edges where it lies
 ///   within or along them ([`Flush`]), returned apart for
@@ -2767,13 +2771,10 @@ fn parent_name(union: RecipeNodeId, from: &BTreeSet<MemberEntity>) -> StableName
 fn name_by_parents<T: geom_brep::ScalarLanes>(
     union: RecipeNodeId,
     t: &NameTable,
-    body: &topo::Body<T>,
     parents: &Parents,
-    fold: &Fold<'_, T>,
     flush: &Flush<'_, T>,
 ) -> Result<ByParents, NamingError> {
     let mut out = NameTable::new();
-    let mut tie = TieRows::default();
     let mut rec = GroupRecord::new();
     let mut held: Vec<HeldEdge> = Vec::new();
 
@@ -2881,7 +2882,7 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
         });
     }
 
-    // ---- Faces: each named for exactly the member faces it holds. ----
+    // ---- Faces: each by exactly the member faces it holds. ----
     let mut held_faces = BTreeMap::new();
     for parent in &parents.all {
         rec.record(
@@ -2904,15 +2905,6 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
             );
         }
     }
-    name_held_faces(
-        &mut out,
-        &mut tie,
-        body,
-        &held_faces,
-        &fold.obstacles,
-        flush.bnd,
-    )?;
-
     // ---- Every other row: a vertex, named over the finished body
     // ([`cite_member_edges`]), or the body. ----
     let seam_heads = respelled
@@ -2927,9 +2919,9 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
             _ => put_entry(&mut out, name.clone(), entry)?,
         }
     }
-    tie.flush(&mut out)?;
     Ok(ByParents {
         table: out,
+        faces: held_faces,
         held,
         vertices,
         seam_heads,

@@ -135,8 +135,10 @@ pub struct NaryPlaced<'m, T: crate::props::AtRestPolicy> {
 /// each `(a, b)`, `a < b`, a pair whose two bodies are rigid images of
 /// one body that its separation certificate separates
 /// ([`crate::Separation::apart`]). A pair certified apart cannot meet,
-/// so its judgement would find nothing and is not run; every other pair
-/// whose hulls meet is judged.
+/// so its judgement would glue nothing and is not run, nor is any pair of
+/// faces it would show apart on one carrier ([`super::PartedPair`]) handed to
+/// the fold: a step that asks after one is refused as an undecided pair is.
+/// Every other pair whose hulls meet is judged.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Apart(BTreeSet<(usize, usize)>);
 
@@ -302,7 +304,7 @@ pub struct NaryStep<T: crate::props::AtRestPolicy> {
     /// not be read (module docs).
     pub holdings: Holdings,
     /// Per discard row of [`Self::body`]'s naming whose region several member
-    /// faces hold between them, the part that each holds
+    /// faces hold between them, the part that each holds, in its pieces
     /// ([`super::HeldPart`]), or why it could not be read; empty for a region
     /// that one member face holds whole.
     pub parts: Vec<LostParts<T>>,
@@ -311,7 +313,7 @@ pub struct NaryStep<T: crate::props::AtRestPolicy> {
 /// The parts of one lost region, by the member face that holds each
 /// ([`NaryStep::parts`]).
 pub type LostParts<T> =
-    BTreeMap<MemberFace, Result<super::HeldPart<T>, super::overlap::OverlapRefusal>>;
+    BTreeMap<MemberFace, Result<Vec<super::HeldPart<T>>, super::overlap::OverlapRefusal>>;
 
 impl<T: crate::props::AtRestPolicy> NaryStep<T> {
     /// The judged rows the step's row `row` restates; `None` for a row
@@ -419,7 +421,8 @@ pub enum NaryRefusal {
     /// Two judgements' verdicts glue one accumulation face to one face
     /// of the member a step joins under two relations: two decisions
     /// from values, of two member pairs, that a merge across their
-    /// faces brought onto one pair.
+    /// faces brought onto one pair. Or one verdict shows apart a pair of
+    /// member faces that another glues, which no judgement states.
     VerdictsDisagree {
         /// The member the step joins.
         member: usize,
@@ -527,7 +530,7 @@ impl core::error::Error for NaryRefusal {}
 /// **One carrier pair a step is given**: the two members and a face of
 /// each, `a`'s then `b`'s, the decision, and the judgement row that
 /// recorded it, none for a face–face record's meaning
-/// ([`tool_parts`]).
+/// ([`tool_parts`]) and for a pair shown apart ([`super::PartedPair`]).
 struct GivenPair<T: Real> {
     a: usize,
     b: usize,
@@ -587,7 +590,8 @@ pub fn nary_boolean<T: Decide + Bounds + AtRestPolicy>(
 
 /// [`nary_boolean`] over members some pairs of which are certified
 /// apart ([`Apart`]): those pairs are not judged, and the run is the
-/// one a judgement of each, finding nothing, would make.
+/// one a judgement of each, gluing nothing, would make, except where a step
+/// asks after two faces of such a pair on one carrier ([`Apart`]).
 ///
 /// # Panics
 ///
@@ -844,6 +848,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                     row: verdict_row(&body.coincidences, verdict, (a, b)),
                 }),
             }));
+            judged.extend(parted_verdicts(&body, (a, b)));
             judgements.push(NaryJudgement { a, b, body });
         }
     }
@@ -966,7 +971,8 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
     let mut moves: BTreeMap<Node, BTreeSet<FaceKey>> = BTreeMap::new();
     let mut links: Vec<(Node, Node, bool, MemberFace, MemberFace)> = Vec::new();
     for v in verdicts {
-        let Some(aligned) = v.decision.class().aligned() else {
+        // Two faces shown apart move no record, so they link no class.
+        let Some(aligned) = v.decision.class().and_then(|class| class.aligned()) else {
             continue;
         };
         let (fa, fb) = v.faces;
@@ -1285,22 +1291,28 @@ const JUDGED_PAIRS: SearchSite = SearchSite::new(
     "the members whose hulls meet, judged against each other",
 );
 
-/// **Whether a judgement found its two members meeting**: it is clear
-/// where the two stand apart, so that the fold takes nothing from it. It
-/// glues no pair, records no coincidence, classifies no edge of either
-/// member and lists no vertex whose partner it could not read, and what it
-/// built is the two side by side, or the kept body whole. A member inside
-/// the other is no such pair. It is the judgement that
-/// [`nary_boolean_apart`] leaves out for a pair certified apart, whose run
-/// is the same without it.
+/// **What the fold is handed of a judgement**: it is clear where the two
+/// members stand apart and the run holds nothing for a step to read, no pair
+/// that it showed apart on one carrier among them ([`super::PartedPair`]). It
+/// is the judgement that [`nary_boolean_apart`] leaves out for a pair
+/// certified apart, whose run is the same without it.
 ///
-/// `Clear` rests on two things: that the run ended without a refusal, which is
+/// Whether the two meet is another question ([`meet_nowhere`]): two solids
+/// shown apart by such a pair meet nowhere, and their judgement stands.
+fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> CandidateRead {
+    CandidateRead::of(!(meet_nowhere(op, body) && body.parted.is_empty()))
+}
+
+/// **Whether `body`, `op`'s own of two operands, says that the two meet
+/// nowhere.** The run glued no pair, recorded no coincidence, classified no
+/// edge of either and lists no vertex whose partner it could not read, and
+/// what it built is the two side by side, or the kept body whole. An operand
+/// inside the other is no such pair.
+///
+/// It rests on two things: that the run ended without a refusal, which is
 /// the caller's to see, and that it recorded no meeting, which is read here. A
 /// Boolean answers for every meeting of its operands by one or the other.
-pub(super) fn judged_read<T: AtRestPolicy>(
-    op: BooleanOp,
-    body: &super::BooleanBody<T>,
-) -> CandidateRead {
+pub(super) fn meet_nowhere<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> bool {
     use super::BooleanResultKind as Kind;
     // Whole, so that a field to come is weighed here. The body and its
     // holdings say where the two lie, which is what `kind` sums up.
@@ -1311,6 +1323,8 @@ pub(super) fn judged_read<T: AtRestPolicy>(
         naming,
         coincidences,
         verdicts,
+        // Two faces shown apart are no meeting.
+        parted: _,
         holdings: _,
         lost: _,
         // Asked for only at the vertex of an edge class or of an unread
@@ -1323,12 +1337,11 @@ pub(super) fn judged_read<T: AtRestPolicy>(
         BooleanOp::Subtract => *kind == Kind::OperandA,
         BooleanOp::Intersect => false,
     };
-    let apart = side_by_side
+    side_by_side
         && verdicts.is_empty()
         && coincidences.is_empty()
         && naming.edge_classes.is_empty()
-        && naming.unread_partners.is_empty();
-    CandidateRead::of(!apart)
+        && naming.unread_partners.is_empty()
 }
 
 /// **The member pairs judged, as (operand A, operand B), in the order
@@ -1378,6 +1391,21 @@ fn verdict_row<T: Real>(
         })
 }
 
+/// The pairs `body`, the judgement of members `a` and `b`, holds on one
+/// carrier and shown apart ([`super::PartedPair`]): a fact with no row.
+fn parted_verdicts<T: AtRestPolicy>(
+    body: &BooleanBody<T>,
+    (a, b): (usize, usize),
+) -> impl Iterator<Item = GivenPair<T>> + '_ {
+    body.parted.iter().map(move |pair| GivenPair {
+        a,
+        b,
+        faces: (pair.a(), pair.b()),
+        decision: pair.decision(),
+        row: None,
+    })
+}
+
 /// The face of `v` on `member`'s side and the other member's face, or
 /// `None` where `v` is not on `member`: which side of the verdict the
 /// accumulation holds, the other member's face, and `member`'s face.
@@ -1401,12 +1429,16 @@ type Handed<T> = (GluedPair<T>, Vec<JudgedRow>);
 /// The judgement's operand A may be either member, so either face may be
 /// `member`'s. One accumulation face and one member face are one pair,
 /// under the first verdict's decision, with the judged rows of every
-/// verdict on it, in judgement order.
+/// verdict on it, in judgement order. A pair that a judgement showed apart
+/// is given as that alone where no verdict on it is a meeting: a face's
+/// lineage holds every member face whose area it has, so where none of them
+/// meets the joining face, it does not.
 ///
 /// # Errors
 ///
 /// [`NaryRefusal::VerdictsDisagree`] where two verdicts glue one pair
-/// under two relations; [`NaryRefusal::Step`] with
+/// under two relations, or one shows a pair of member faces apart that
+/// another glues; [`NaryRefusal::Step`] with
 /// [`BooleanError::TangencyUnsupported`] where a rim junction would be
 /// given through a face the accumulation holds turned.
 fn given_pairs<T: geom_brep::ScalarLanes>(
@@ -1418,6 +1450,7 @@ fn given_pairs<T: geom_brep::ScalarLanes>(
 ) -> Result<Vec<Handed<T>>, NaryRefusal> {
     let mut given: BTreeMap<(FaceKey, FaceKey), (GivenDecision<T>, Vec<JudgedRow>)> =
         BTreeMap::new();
+    let mut parted: BTreeMap<(MemberFace, FaceKey), bool> = BTreeMap::new();
     for (f, _) in acc.faces() {
         let parents = lineage.of(f);
         for v in verdicts {
@@ -1443,12 +1476,21 @@ fn given_pairs<T: geom_brep::ScalarLanes>(
             let (prior, rows) = given
                 .entry((f, joining))
                 .or_insert_with(|| (decision, Vec::new()));
-            if prior.class() != decision.class() {
+            // One pair of member faces is apart or it meets.
+            let apart = decision.is_parted();
+            let contradicted = *parted.entry((at, joining)).or_insert(apart) != apart;
+            if contradicted || prior.read_as() != decision.read_as() {
                 return Err(NaryRefusal::VerdictsDisagree {
                     member,
                     face: f,
                     joining,
                 });
+            }
+            // The accumulation's face may hold several members' faces: one
+            // that stands apart from the joining face and another that meets
+            // it are two pairs, and the whole face meets it.
+            if prior.is_parted() {
+                *prior = decision;
             }
             if let Some(row) = v.row
                 && !rows.contains(&row)
@@ -1766,6 +1808,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
                     row: verdict_row(&united.coincidences, verdict, (i, j)),
                 }),
             }));
+            verdicts.extend(parted_verdicts(united, (local(i), local(j))));
             // The union that judged a group's one pair is its fold.
             folded = (places.len() == 2).then_some(step);
         }
@@ -1887,7 +1930,7 @@ pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
     records: &OperandRecords,
     sweep: SweepStrategy,
     tol: Tol,
-) -> Result<Option<super::material::AsMaterial<T>>, BooleanError> {
+) -> Result<Option<super::material::Assembled<T>>, BooleanError> {
     super::validate_carried(b, records, Operand::B)?;
     let Some(parts) = tool_parts::<T>(a, b, records, sweep, tol)? else {
         return Ok(None);
@@ -1980,18 +2023,16 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
     sweep: SweepStrategy,
     tol: Tol,
 ) -> Result<Option<BooleanResult<T>>, BooleanError> {
-    let Some((fused, records_b, through)) =
-        tool_material::<T>(a, b, &inputs.records_b, sweep, tol)?
-    else {
+    let Some(material) = tool_material::<T>(a, b, &inputs.records_b, sweep, tol)? else {
         return Ok(None);
     };
     let cut = boolean_op_given(
         BooleanOp::Subtract,
         a,
-        &fused,
+        &material.body,
         &BooleanInputs {
             records_a: inputs.records_a.clone(),
-            records_b,
+            records_b: material.records.clone(),
         },
         None,
         sweep,
@@ -2000,13 +2041,13 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
     // Every `B` key the cut cites is the material's: a refusal in the
     // tool's own keys (`ToolSeatUnread`) is raised before it, never by it.
     .map_err(|mut refused| {
-        refused.read_back_b(&through);
+        refused.read_back_b(&material.through);
         refused
     })?;
     let BooleanResult::Body(mut out) = cut else {
         return Ok(Some(cut));
     };
-    through.restate(&mut out, [a, b], Band::linear(tol)?)?;
+    material.restate(&mut out, [a, b], Band::linear(tol)?)?;
     Ok(Some(BooleanResult::Body(out)))
 }
 
@@ -2059,6 +2100,89 @@ mod tests {
             .is_none(),
             "a junction read through a turned face is no junction"
         );
+    }
+
+    /// **One accumulation pair answers for every pair of member faces behind
+    /// it**: a face merged from faces of members 0 and 1, of which member
+    /// 2's face meets the second and stands apart from the first, is given
+    /// as meeting it, on the meeting's margin, in either order of the
+    /// verdicts; where no verdict is a meeting it is given as apart. One and
+    /// the same pair of member faces both apart and meeting is refused, in
+    /// either order, and so is one pair apart under two senses. Red where
+    /// the first verdict on a pair answers for all, or where a contradiction
+    /// picks a side.
+    #[test]
+    fn a_merged_face_meets_what_any_face_in_it_meets() {
+        use super::super::GivenDecision;
+        use super::{GivenPair, MemberLineage, NaryRefusal, given_pairs};
+        let tol = Tol::witness();
+        let pose = poses().into_iter().next().expect("a pose");
+        let acc = posed_boxes("a box", &[[(0.0, 1.0); 3]], &pose, tol);
+        let keys: Vec<_> = acc.faces().map(|(f, _)| f).collect();
+        let (face, low, high, joining) = (keys[0], keys[1], keys[2], keys[3]);
+        // Every other face descends from one that no verdict names.
+        let mut lineage = MemberLineage {
+            faces: keys.iter().map(|&f| (f, [(0, joining)].into())).collect(),
+        };
+        lineage.faces.insert(face, [(0, low), (1, high)].into());
+        let margin = geom_core::MarginDiag::value;
+        let apart = |aligned| GivenDecision::<f64>::Parted {
+            aligned,
+            margin: margin(1.0),
+        };
+        let meets = GivenDecision::<f64>::Continuation {
+            margin: Some(margin(2.0)),
+        };
+        let from = |member, at, decision| GivenPair {
+            a: member,
+            b: 2,
+            faces: (at, joining),
+            decision,
+            row: None,
+        };
+        let given = |verdicts: &[GivenPair<f64>]| {
+            given_pairs(NaryOp::Union, verdicts, 2, &lineage, &acc).map(|given| {
+                given
+                    .iter()
+                    .map(|(pair, _)| (pair.a, pair.b, pair.given().expect("a given pair")))
+                    .collect::<Vec<_>>()
+            })
+        };
+        for verdicts in [
+            [from(0, low, apart(true)), from(1, high, meets)],
+            [from(1, high, meets), from(0, low, apart(true))],
+        ] {
+            let given = given(&verdicts).expect("two pairs of member faces");
+            assert!(
+                matches!(
+                    given[..],
+                    [(f, j, GivenDecision::Continuation { margin: Some(m) })]
+                        if f == face && j == joining && m == margin(2.0)
+                ),
+                "the merged face meets the joining one: {given:?}"
+            );
+        }
+        let both = given(&[from(0, low, apart(true)), from(1, high, apart(true))])
+            .expect("two pairs apart");
+        assert!(
+            matches!(both[..], [(f, _, d)] if f == face && d.is_parted()),
+            "neither face meets the joining one: {both:?}"
+        );
+        for verdicts in [
+            [from(0, low, apart(true)), from(0, low, meets)],
+            [from(0, low, meets), from(0, low, apart(true))],
+            [from(0, low, apart(true)), from(0, low, apart(false))],
+        ] {
+            assert!(
+                matches!(
+                    given(&verdicts),
+                    Err(NaryRefusal::VerdictsDisagree { member: 2, face: f, joining: j })
+                        if f == face && j == joining
+                ),
+                "one pair both ways is refused: {:?}",
+                given(&verdicts)
+            );
+        }
     }
 
     /// **A cut's tool is fused on its seat's record, decided nowhere**:
