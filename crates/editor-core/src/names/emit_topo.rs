@@ -32,7 +32,7 @@ use super::role::{
 use super::seam_pair;
 use super::split_crossings::{HalfEdges, SplitCrossings};
 use super::table::{EdgeDescent, EntityKey, EntityRef, Entry, NameTable, Stretch};
-use super::tool_edges::{Lies, On, ToolEdges};
+use super::tool_edges::{Kept, Lain, Lies, ToolEdges};
 use crate::node::RecipeNodeId;
 use geom_core::Tol;
 
@@ -2240,8 +2240,8 @@ fn name_boolean_edges<T: Decide>(
             topo::Operand::B => tool_edges.lies(root)?,
         };
         Ok(match lies {
-            Some(Lies::Within(on)) => EdgeRoot::Operand(OpSide::B(on.edge)),
-            Some(Lies::Along { on, .. }) => EdgeRoot::Fused(on),
+            Some(Lies::Within(l)) => EdgeRoot::Operand(OpSide::B(l.edge)),
+            Some(Lies::Along { edges, .. }) => EdgeRoot::Fused(edges),
             Some(Lies::Untold) => EdgeRoot::Untold,
             None if named(root) => EdgeRoot::Operand(side.with(root)),
             None => EdgeRoot::Unnamed,
@@ -2415,24 +2415,20 @@ fn name_boolean_edges<T: Decide>(
     let covers = topo::join_covers(&naming.edge_joins);
     // An edge split off one of a fused tool's that no one edge of the tool
     // holds is read by where it lies itself, as a joined edge is.
-    let mut fused_on: BTreeMap<EdgeKey, Vec<On>> = BTreeMap::new();
+    let mut off_fused: BTreeMap<EdgeKey, Vec<Lain>> = BTreeMap::new();
     if naming.fused_tool.is_some() {
         for (e, _) in body.edges() {
             if !joined.contains(&e)
                 && !seam_set.contains(&e)
-                && let EdgeRoot::Fused(on) = root_of(e)?
-                && !on.is_empty()
+                && let EdgeRoot::Fused(lain) = root_of(e)?
+                && !lain.is_empty()
             {
-                fused_on.insert(e, on);
+                off_fused.insert(e, lain);
             }
         }
     }
-    for (&e, on) in &fused_on {
-        let [d0, d1] = held_of_operands(e, inc, descend_face, held_faces)?.map(|ds| {
-            let of_b = ds.into_iter().filter(|(o, _)| *o == topo::Operand::B);
-            of_b.map(|(_, f)| f).collect::<Vec<_>>()
-        });
-        let cover = tool_edges.cover((body, e), on, [&d0, &d1])?;
+    for (&e, lain) in &off_fused {
+        let cover = tool_edges.cover((body, e), lain)?;
         match cover.within[..] {
             [r] => {
                 joined_one.insert(e, OpSide::B(r));
@@ -2684,7 +2680,7 @@ enum EdgeRoot {
     /// An edge of a cut's fused tool that lies within no one edge of the
     /// tool ([`Lies::Along`]): along these for part of it or all, or a seam
     /// along which the tool's solids were fused.
-    Fused(Vec<On>),
+    Fused(Vec<Lain>),
     /// An edge of a cut's fused tool that nothing tells of the tool
     /// ([`Lies::Untold`]).
     Untold,
@@ -2794,10 +2790,10 @@ fn joined_cover<T: Decide>(
     if !fused.is_empty() {
         let whole = candidates.iter().filter(|(r, _)| !is_fused(r));
         let stretches = whole.map(|(r, arc)| (vec![*r], arc.clone())).chain(
-            tool_edges.kept_of(&fused)?.into_iter().map(|(rims, arc)| {
-                let rims = rims.into_iter().map(OpSide::B);
-                (rims.collect(), arc)
-            }),
+            tool_edges
+                .kept_of(&fused)?
+                .into_iter()
+                .map(|Kept { rims, stretch }| (rims.into_iter().map(OpSide::B).collect(), stretch)),
         );
         let Cover {
             within,
@@ -3449,16 +3445,17 @@ fn name_boolean_vertices<T: Decide>(
                 put(t, tie, from_tie, name, ent(0, EntityKey::Vertex(v)))?;
                 continue;
             }
-            // Operand edges where seam lines meet, no one edge pair being
-            // the parentage: a pinch, where several edges of one operand
-            // pierce a face of the other, or a point edges of both
-            // operands run through, one of them on one side. N2 names it
+            // Operand edges, no one edge pair being the parentage: a
+            // pinch where seam lines meet, several edges of one operand
+            // piercing a face of the other, or a point edges of both
+            // operands run through, one of them on one side, where the
+            // other's can lie flush along one line. N2 names it
             // by its lines: each side's edges, those flush on one line as
             // the set of them ([`flush_lines`]). One line and one face
             // of the other operand is that line's `Crossing`; two or more
             // lines are their run.
             (aes, bes, ..)
-                if seam_lines.len() >= 2
+                if (seam_lines.len() >= 2 || !aes.is_empty() && !bes.is_empty())
                     && match (aes.len(), bes.len()) {
                         (n, 0) | (0, n) => n >= 1,
                         (1, _) | (_, 1) => true,
@@ -3943,13 +3940,16 @@ fn senses_at<'n, T: Decide>(
         // way.
         let of = match lies {
             None => vec![(edge, true)],
-            Some(Lies::Within(on)) => vec![(on.edge, on.same_way)],
-            Some(Lies::Along { on, sides: faces }) => {
+            Some(Lies::Within(l)) => vec![(l.edge, l.same_way)],
+            Some(Lies::Along {
+                edges,
+                sides: faces,
+            }) => {
                 let of = [BTreeSet::new(), BTreeSet::new()];
                 let seam = fused.entry(edge).or_insert(FusedSense { faces, of });
                 seam.of[usize::from(row.starts)].insert(in_body);
-                let on = tool_edges.at(&on, p)?.into_iter();
-                on.map(|on| (on.edge, on.same_way)).collect()
+                let here = tool_edges.at(&edges, p)?.into_iter();
+                here.map(|l| (l.edge, l.same_way)).collect()
             }
             // Its line would drop out of the crossing unseen, so the point
             // is not named.

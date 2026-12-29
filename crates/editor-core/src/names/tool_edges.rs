@@ -16,7 +16,7 @@ use geom_core::{Band, Decide, Point3};
 use topo::{Body, EdgeKey, FaceKey, Operand};
 
 use super::discriminate::NameRead;
-use super::emit::{NamingError, lost_held, read_held};
+use super::emit::{NamingError, read_held};
 use super::emit_topo::{
     CarrierArc, Cover, EdgeCarrier, carrier_arc, chord_within, edge_holds_as, joined_along,
     joined_candidates, live_edge_sides,
@@ -59,7 +59,7 @@ impl<T: Decide> MaterialEdge<'_, T> {
 
 /// An edge of the tool that an edge of its material lies along.
 #[derive(Clone, Copy)]
-pub(super) struct On {
+pub(super) struct Lain {
     pub(super) edge: EdgeKey,
     /// Whether the two are stored running the same way.
     pub(super) same_way: bool,
@@ -68,12 +68,12 @@ pub(super) struct On {
 /// What an edge of the material lies along ([`ToolEdges::lies`]).
 pub(super) enum Lies<'e> {
     /// Within this one edge of the tool: a piece of it.
-    Within(On),
+    Within(Lain),
     /// Along these, over a length each, and within no one of them alone;
     /// along none, it is a seam from end to end. `sides` are the tool's
     /// faces beside it, the side whose loop runs it as stored first.
     Along {
-        on: Vec<On>,
+        edges: Vec<Lain>,
         sides: &'e [Vec<FaceKey>; 2],
     },
     /// Nothing says: it is no edge the folds are recorded to have ended
@@ -82,9 +82,14 @@ pub(super) enum Lies<'e> {
     Untold,
 }
 
-/// The edges of the tool that an edge of the material lies along, with its
-/// own stretch ([`ToolEdges::kept_of`]).
-type Kept<T> = (Vec<EdgeKey>, CarrierArc<T>);
+/// One edge of the material that lies along rims of the tool
+/// ([`ToolEdges::kept_of`]).
+pub(super) struct Kept<T: Decide> {
+    /// The rims that it lies along.
+    pub(super) rims: Vec<EdgeKey>,
+    /// Its own stretch.
+    pub(super) stretch: CarrierArc<T>,
+}
 
 impl<'n, T: Decide> ToolEdges<'n, T> {
     /// Those of the cut whose naming is `naming`, `folds` having fused its
@@ -93,7 +98,7 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
     /// # Errors
     ///
     /// [`NamingError::HoldingsUnread`] where the kernel could not read what
-    /// a face of the material, or a region its fusing lost, held.
+    /// a face of the material holds.
     pub(super) fn of(
         folds: &'n [topo::ToolFold<T>],
         naming: &'n topo::BooleanNaming,
@@ -102,11 +107,6 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
     ) -> Result<Self, NamingError> {
         let (mut edges, mut fused) = (BTreeMap::new(), BTreeSet::new());
         for fold in folds {
-            for step in &fold.steps {
-                for row in 0..step.holdings.lost_rows().len() {
-                    fused.extend(lost_held(&step.holdings, row)?.iter().map(|&(_, f)| f));
-                }
-            }
             let Some(last) = fold.steps.last() else {
                 unreachable!("a tool that was fused was fused in a step")
             };
@@ -197,27 +197,27 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
         // Between a face of the tool and another, each the one its side
         // holds, all of the edge is an edge of both: the one they share.
         if let ([[_], [_]], [(r, _)]) = (m.sides.each_ref().map(Vec::as_slice), &candidates[..]) {
-            return Ok(Some(Lies::Within(self.on(m, *r, key)?)));
+            return Ok(Some(Lies::Within(self.lain(m, *r, key)?)));
         }
-        let along = |on| Lies::Along {
-            on,
+        let along = |edges| Lies::Along {
+            edges,
             sides: &m.sides,
         };
         if let EdgeCarrier::Unread = EdgeCarrier::of_edge(m.body, m.edge)? {
             return Ok(Some(match candidates.as_slice() {
                 [] => along(Vec::new()),
-                [(r, _)] if self.told(key) == Some(*r) => Lies::Within(self.on(m, *r, key)?),
+                [(r, _)] if self.told(key) == Some(*r) => Lies::Within(self.lain(m, *r, key)?),
                 _ => Lies::Untold,
             }));
         }
         let cover = joined_along(m.body, m.edge, candidates, self.bnd)?;
-        let on = |rs: Vec<EdgeKey>| -> Result<Vec<On>, NamingError> {
-            rs.into_iter().map(|r| self.on(m, r, key)).collect()
+        let each = |rs: Vec<EdgeKey>| -> Result<Vec<Lain>, NamingError> {
+            rs.into_iter().map(|r| self.lain(m, r, key)).collect()
         };
         Ok(Some(match cover.within[..] {
-            [r] => Lies::Within(self.on(m, r, key)?),
-            [] => along(on(cover.along)?),
-            _ => along(on(cover.within)?),
+            [r] => Lies::Within(self.lain(m, r, key)?),
+            [] => along(each(cover.along)?),
+            _ => along(each(cover.within)?),
         }))
     }
 
@@ -230,7 +230,7 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
     /// lies along: they run one way where their loops run their faces on the
     /// same sides. Where a side of `m` holds both faces of `r`, that says
     /// nothing, and the two are read along their carrier.
-    fn on(&self, m: &MaterialEdge<'_, T>, r: EdgeKey, key: EdgeKey) -> Result<On, NamingError> {
+    fn lain(&self, m: &MaterialEdge<'_, T>, r: EdgeKey, key: EdgeKey) -> Result<Lain, NamingError> {
         let same_way = match m.holds(self.faces(r)) {
             (true, false) => true,
             (false, true) => false,
@@ -244,7 +244,7 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
                     .ok_or(NamingError::Emission { what: UNPLACED_WAY })?
             }
         };
-        Ok(On { edge: r, same_way })
+        Ok(Lain { edge: r, same_way })
     }
 
     /// The edges of the material whose two faces hold the two faces of
@@ -304,15 +304,17 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
             } = joined_along(m.body, m.edge, rims, self.bnd)?;
             within.extend(along);
             if !within.is_empty() {
-                out.push((within, carrier_arc(m.body, m.edge)));
+                out.push(Kept {
+                    rims: within,
+                    stretch: carrier_arc(m.body, m.edge),
+                });
             }
         }
         Ok(out)
     }
 
     /// **How `e`, an edge of the cut's result `body` split off an edge of
-    /// the material that lies along `on`, lies along those itself**, by
-    /// those of them between two faces that `e`'s two faces hold (`sides`).
+    /// the material that lies along `lain`, lies along those itself**.
     ///
     /// # Errors
     ///
@@ -320,32 +322,29 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
     pub(super) fn cover(
         &self,
         (body, e): (&Body<T>, EdgeKey),
-        on: &[On],
-        sides: [&[FaceKey]; 2],
+        lain: &[Lain],
     ) -> Result<Cover<EdgeKey>, NamingError> {
-        let [x, y] = sides;
-        let held = on.iter().map(|on| on.edge).filter(|&r| {
-            let (f, g) = self.faces(r);
-            (x.contains(&f) && y.contains(&g)) || (x.contains(&g) && y.contains(&f))
-        });
+        let rims = lain.iter().map(|l| l.edge);
         joined_along(
             body,
             e,
-            held.map(|r| (r, carrier_arc(self.tool, r))),
+            rims.map(|r| (r, carrier_arc(self.tool, r))),
             self.bnd,
         )
     }
 
-    /// Those of `on` that hold point `p`.
+    /// Those of `lain` that hold point `p`: a vertex there can be named by
+    /// every edge classified at it, so one that `lain` holds further along
+    /// is not to be among them.
     ///
     /// # Errors
     ///
     /// As [`edge_holds_as`].
-    pub(super) fn at(&self, on: &[On], p: Point3<T>) -> Result<Vec<On>, NamingError> {
+    pub(super) fn at(&self, lain: &[Lain], p: Point3<T>) -> Result<Vec<Lain>, NamingError> {
         let mut out = Vec::new();
-        for &o in on {
-            if edge_holds_as(self.tool, o.edge, p, NameRead::OnMemberEdge, self.bnd)? {
-                out.push(o);
+        for &l in lain {
+            if edge_holds_as(self.tool, l.edge, p, NameRead::OnMemberEdge, self.bnd)? {
+                out.push(l);
             }
         }
         Ok(out)

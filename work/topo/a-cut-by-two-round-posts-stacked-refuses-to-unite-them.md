@@ -2,10 +2,11 @@
 id: a-cut-by-two-round-posts-stacked-refuses-to-unite-them
 kind: issue
 title: A cut whose tool is two parts stacked on one round rim, two drilled plates or two posts of one radius, refuses while it unites them, and their Union builds
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P0
 cost: M
+branch: borders/stacked-round-tools
 ---
 
 ## What a user meets
