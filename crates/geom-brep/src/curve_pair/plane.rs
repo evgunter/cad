@@ -553,11 +553,8 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             return read.splice();
         }
         read.dropped_under("F84").or_else(|refusal| {
-            // The carriers' refusal may be of whether the two are one curve,
-            // which the answer still says.
-            if refusal.shared.is_none() {
-                whether_one_left_open((a, b), band)?;
-            }
+            // Whether the two are one curve is still the carriers' to say.
+            whether_one_left_open((a, b), refusal.shared.is_some(), band)?;
             Ok(Meetings {
                 shared: refusal.shared,
                 points: refusal.found,

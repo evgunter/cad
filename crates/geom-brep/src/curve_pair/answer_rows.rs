@@ -362,6 +362,29 @@ fn whether_two_arcs_that_the_spans_part_are_one_is_left_open_over_a_box() {
     is_left_open(&boxed, &[slid(0.0), slid(1.6 * Z)]);
 }
 
+/// **The same of two segments of one sketch line with a gap between that a box
+/// carries past the escalation**: past it the two stand apart, and nothing asks
+/// whether they are one line; short of it they are one. The one starts nearly a
+/// zero beside the other's line, so that the spans part them at every member. Red
+/// where the box says that they are one with nothing open.
+#[test]
+fn whether_two_segments_that_the_spans_part_are_one_is_left_open_over_a_box() {
+    fn gap<T: StoresFoot>(p: T) -> Said {
+        let k = T::from_f64;
+        let segment = |(from, to): (T, T), y: f64| {
+            let (from, to) = (Point2::new(from, k(y)), Point2::new(to, k(y)));
+            SketchSpan::line(&SketchLine::through(from, to).unwrap(), to)
+        };
+        let one = segment((k(0.0), k(1e-4)), 0.0);
+        let other = segment((k(1e-4) + p, k(1e-3)), 0.9 * Z);
+        heard(|| InOnePlane::in_sketch(one, other).meet(band()))
+    }
+    // Past the escalation from each other, along the line or not.
+    let (short, past) = (9.97 * Z, 17.0 * Z);
+    let boxed = over_a_box(0.5 * (short + past), 0.5 * (past - short), gap);
+    is_left_open(&boxed, &[gap(short), gap(past)]);
+}
+
 /// **The same of two ellipses, one grown.**
 #[test]
 fn whether_two_ellipses_apart_are_one_is_left_open_over_a_box() {

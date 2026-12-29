@@ -3031,7 +3031,7 @@ impl<T: Decide> Laid<T> {
         let may_be_one = |of: &Self| {
             let [unit1, unit2] = of.unit_lines();
             let one = one_line((of.ends[0], unit1), (of.ends[1], unit2), band);
-            one.map_or_else(|open| open.may_be_zero(), |one| one)
+            one.unwrap_or_else(|open| open.may_be_zero())
         };
         let why = "read along one of the two, no member is one line";
         let _may = step(
@@ -3105,6 +3105,14 @@ impl<T: Decide> Laid<T> {
         past.map(|past| !past)
     }
 
+    /// The router's screens, along each of the two ([`screened`]).
+    fn screened(&self, band: Band) -> Screen {
+        let other = self.turned();
+        let [u1, u2] = self.units.map(UnitVec3::get);
+        let rate = u1.cross(u2).norm();
+        screened(rate, &[&|| self.read(), &|| other.read()], band)
+    }
+
     /// What the router's screens read along the first line.
     fn read(&self) -> LineRead<T> {
         let [_, second] = self.unit_lines();
@@ -3160,8 +3168,6 @@ fn line_line<T: Decide>(
 ) -> Result<Pose<T>, MeetFault> {
     let laid = Laid::of(a, b)?;
     let [la, lb] = laid.lines;
-    let [u1, u2] = laid.units;
-    let s = u1.get().cross(u2.get()).norm();
     let mid = laid.middle();
     let crossing = || {
         let owed = known.is_empty();
@@ -3174,8 +3180,7 @@ fn line_line<T: Decide>(
         bound: None,
         root: Root::Own,
     };
-    let other = laid.turned();
-    let end_to_end = match screened(s, &[&|| laid.read(), &|| other.read()], band) {
+    let end_to_end = match laid.screened(band) {
         Screen::Apart => return Ok(Pose::Apart),
         Screen::Open { end_to_end } => end_to_end,
     };
@@ -4031,10 +4036,6 @@ fn across_other<T: Decide>(pose: Pose<T>) -> Pose<T> {
 /// record stands, and else it is dropped. None may where no member holds the two
 /// in one plane, which `level` says: of two in planes square to each other the
 /// reading is no number, since neither way up is the nearer.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: the one-curve reading of a pair that is parted is not what answers, where no member may read one curve (ledger row F84); where one may, it is spliced whole"
-)]
 fn one_curve_left_open(one: OneLook, level: impl FnOnce() -> bool) {
     let may = matches!(one.look(), Err(MeetFault::Escalated(open)) if open.may_be_zero());
     let _read = if may && level() {
@@ -4044,11 +4045,16 @@ fn one_curve_left_open(one: OneLook, level: impl FnOnce() -> bool) {
     };
 }
 
-/// **Leaves open whether two spans that answer as apart are of one curve**, where
-/// some member may read them so ([`one_curve_left_open`],
-/// [`Laid::one_line_left_open`]): for an answer that is not the pose's
-/// ([`super::InOnePlane::meet`]'s, of two spans in one plane read apart by
-/// themselves). A line and a conic are never one.
+/// **Leaves open whether two spans that answer as apart are said to be of one
+/// curve**, `said_one` of them where the carriers refused: for an answer that is
+/// not the pose's ([`super::InOnePlane::meet`]'s, of two spans in one plane read
+/// apart by themselves). A line and a conic are never one.
+///
+/// - **Not said so**, a member may read them one ([`one_curve_left_open`],
+///   [`Laid::one_line_left_open`]).
+/// - **Said so**, two conics are at every member. Of two lines a member's gap may
+///   be past the escalation where the box's is not, and the screens then say
+///   that they stand apart and ask no more ([`screened`]).
 ///
 /// # Errors
 ///
@@ -4059,11 +4065,15 @@ fn one_curve_left_open(one: OneLook, level: impl FnOnce() -> bool) {
 )]
 pub(super) fn whether_one_left_open<T: Decide>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
+    said_one: bool,
     band: Band,
 ) -> Result<(), MeetFault> {
     match (a.carrier().as_line(), b.carrier().as_line()) {
+        (Some(_), Some(_)) if said_one => {
+            let _open = Laid::of(a, b)?.screened(band);
+        }
         (Some(_), Some(_)) => Laid::of(a, b)?.one_line_left_open(band),
-        (None, None) => {
+        (None, None) if !said_one => {
             let (ka, kb) = (conic_of(a.carrier())?, conic_of(b.carrier())?);
             let one = geom_core::k_stats::sealed(|| one_curve(&ka, &kb, band));
             one_curve_left_open(one, || true);
