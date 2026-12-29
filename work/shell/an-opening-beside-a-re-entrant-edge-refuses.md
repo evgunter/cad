@@ -2,9 +2,11 @@
 id: an-opening-beside-a-re-entrant-edge-refuses
 kind: issue
 title: A face beside a re-entrant edge does not open, as an L-shaped part's inner side
-status: open
+status: closed
 opened: 2026-12-26
 priority: P0
+closed: 2026-12-29
+pr: 11528
 ---
 
 Opening a face refused where one of its edges is re-entrant. The simplest body

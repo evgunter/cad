@@ -5653,8 +5653,9 @@ pub fn schedule_param<T: Real>(t0: T, t1: T, i: u32, samples: u32) -> T {
 ///
 /// A curved certified carrier ([`Curve3::is_curved`]) is kept with its
 /// interval — only the description changes — and is read at its
-/// [`EdgeCurve::mid_point`]. Anything else (a line, or no certified
-/// carrier yet) becomes the chord `p0 → p1`
+/// [`EdgeCurve::mid_point`], and so is a line that something is stated
+/// over ([`IntersectionDraft::keeping`]). Anything else (another line, or no
+/// certified carrier yet) becomes the chord `p0 → p1`
 /// ([`EdgeCurveSpec::line_between`]), whose midpoint is on it. A row of
 /// both walls is stated over the edge's own certified interval, straight
 /// or curved ([`IntersectionDraft::shared_row`]).
@@ -5734,22 +5735,26 @@ fn held_near<T: Real>(
 }
 
 impl<T: SpanLocate> IntersectionDraft<T> {
+    /// The draft on the edge's own carrier and interval, a line's too:
+    /// for an edge whose image on a chart is stored over them.
+    pub fn keeping(edge: &EdgeCurve<T>) -> Self {
+        let (t0, t1) = edge.params();
+        Self {
+            witness: edge.mid_point(),
+            carrier: edge.carrier().clone(),
+            param_start: t0,
+            param_end: t1,
+            kept: true,
+            own: Some((t0, t1)),
+        }
+    }
+
     /// Reads the edge from its certified curve, if it has one, and the
     /// points of `start(he_plus)` and `end(he_plus)`.
     pub fn of(existing: Option<&EdgeCurve<T>>, p0: Point3<T>, p1: Point3<T>) -> Self {
         let own = existing.map(EdgeCurve::params);
         match existing.filter(|c| c.carrier().is_curved()) {
-            Some(c) => {
-                let (t0, t1) = c.params();
-                Self {
-                    witness: c.mid_point(),
-                    carrier: c.carrier().clone(),
-                    param_start: t0,
-                    param_end: t1,
-                    kept: true,
-                    own,
-                }
-            }
+            Some(c) => Self::keeping(c),
             None => {
                 let chord = EdgeCurveSpec::line_between(p0, p1);
                 Self {

@@ -2508,9 +2508,8 @@ fn chord_arc<T: Decide>(
 }
 
 /// **A chord's arc of an open conic**, from `p1` to `p2`: the exact arc
-/// of the branch `p1` stands on ([`geom_brep::ConicBranch::arc`]) over
-/// its whole span. An open curve has one arc between two of its points,
-/// so no departure picks it.
+/// of the branch `p1` stands on ([`geom_brep::OpenConicSection::arc_beside`])
+/// over its whole span, so no departure picks it.
 ///
 /// # Errors
 ///
@@ -2523,13 +2522,10 @@ pub(crate) fn open_conic_arc<T: Decide>(
     (p1, p2): (Point3<T>, Point3<T>),
     band: Band,
 ) -> Result<(StatedCurve<T>, T, T), JoinError> {
-    let arc = section
-        .branch_at(p1, band)
-        .and_then(|branch| branch.arc_spline(p1, p2, band))
+    let (arc, (t0, t1)) = section
+        .arc_beside(p1, (p1, p2), band)
         .map_err(|e| open_conic_refusal(face, section, e))?;
-    let (t0, t1) = arc.knot_values().domain();
-    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(arc));
-    Ok((StatedCurve::new(carrier), t0, t1))
+    Ok((StatedCurve::new(arc), t0, t1))
 }
 
 /// The join's refusal of an open conic's branch or arc on `face`: an

@@ -120,6 +120,7 @@ pub(crate) mod known_line;
 pub mod march;
 pub(crate) mod node;
 pub(crate) mod one_arc;
+pub(crate) mod own_frames;
 pub(crate) mod pair;
 pub(crate) mod pose;
 mod refine;
