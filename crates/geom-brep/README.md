@@ -259,14 +259,13 @@ accounting of the whole domain shows that none was missed.
   the hull of where the covers of each of the pair's face pairs meet,
   padded by the band, and it is held as a cover. A cone reads it as a
   window along its axis from its apex, two cylinders read it by its
-  window along each axis, and a pose levered over a ball reads the
-  cover's ball. *Not yet*: two kinds are still read over one ball for
+  window along each axis, a plane and a cylinder of either kind by its
+  window along the wall's axis, and a pose levered over a ball reads the
+  cover's ball. *Not yet*: one kind is still read over one ball for
   the whole operation: the cone pairs (a cone against a cylinder of
   either kind or another cone), which decide their apex where no face
   holds it
-  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`),
-  and a plane against a cylinder of either kind
-  (`work/sectcone/a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot.md`);
+  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`);
   inside the Boolean a held plane × cone pair is still read again at
   other reaches: the plane wall lane's chord, the vertex fan at a cone's
   apex and the pierce germ there, each through `chord_join` at the cone

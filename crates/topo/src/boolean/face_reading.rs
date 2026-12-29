@@ -322,15 +322,33 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                     "a touch's arc is ascending: {arc:?}"
                 );
                 let (a, b) = span.params();
-                let inside = (arc.0.max(a.min(b)), arc.1.min(a.max(b)));
-                // question-mark: which — a touch's arc inside the span: which meeting the face
-                // holds first is the event.
-                // One that does not certify is not certified empty.
-                if matches!(
-                    certified_hi(inside.0).partial_cmp(&certified_hi(inside.1)),
-                    None | Some(core::cmp::Ordering::Less)
-                ) && !window_off_face(y, face, surface, span, inside, band)?
-                {
+                // On a closed carrier the arc a turn either way is the same
+                // points, so each copy's part inside the span is read: at the
+                // seam of a whole turn the arc runs on past one end into the
+                // other, and both of its sides are the span's, whichever
+                // copy the pose named the touch on and wherever the closed
+                // curve starts.
+                let turn = span
+                    .carrier()
+                    .period()
+                    .map(geom_core::period::Period::length);
+                let copies = turn.map_or(vec![T::zero()], |p| vec![T::zero() - p, T::zero(), p]);
+                let mut held = false;
+                for by in copies {
+                    let inside = ((arc.0 + by).max(a.min(b)), (arc.1 + by).min(a.max(b)));
+                    // question-mark: which — a touch's arc inside the span: which meeting the
+                    // face holds first is the event.
+                    // One that does not certify is not certified empty.
+                    if matches!(
+                        certified_hi(inside.0).partial_cmp(&certified_hi(inside.1)),
+                        None | Some(core::cmp::Ordering::Less)
+                    ) && !window_off_face(y, face, surface, span, inside, band)?
+                    {
+                        held = true;
+                        break;
+                    }
+                }
+                if held {
                     out.push(FaceMeeting::TouchOnFace(None));
                     break;
                 }

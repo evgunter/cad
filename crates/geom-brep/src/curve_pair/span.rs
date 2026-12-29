@@ -1133,6 +1133,20 @@ impl<'a, T: Decide> Span<'a, T> {
             .map_err(Escalation::erased)
     }
 
+    /// **Whether the span is a whole turn of its closed carrier, its two
+    /// ends one point** ([`Self::whole_turn`], on the record): `false` on an
+    /// open carrier and for an endless span.
+    ///
+    /// # Errors
+    ///
+    /// The turn rule's undecided reading.
+    pub fn is_whole_turn(&self, band: Band) -> Result<bool, Indeterminate> {
+        match self.carrier.period() {
+            Some(period) if self.ended => self.whole_turn(period, band),
+            _ => Ok(false),
+        }
+    }
+
     /// **The run a search for a place on this span is held to**, `None` where
     /// nothing holds it: the span's ends, but of an endless span, and of one
     /// that is a whole turn ([`Self::whole_turn`]). Past either end such a span
