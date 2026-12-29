@@ -5,19 +5,20 @@
 //! turns, found by halving.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{Caps, Reading, none_within};
+use super::{Caps, Reading, SplineRegionRead, none_within};
 use crate::spline_trim::{Patch, Piece, Rect, Trim, bezier_cells};
 use geom::NurbsSurface;
+use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::spline::KnotVector;
 use geom_core::test_support::members::{Draw, Tally, band, trial};
-use geom_core::{Decide, Interval, Point3, Tol};
+use geom_core::{Decide, Interval, Point3, Predicate, Sign, Tol};
 
 /// The trim's rectangle, `u` then `v`.
 const TRIM: [(f64, f64); 2] = [(0.2, 0.8), (0.3, 0.7)];
 
 /// Each wall, and whether it moves whole or at one corner. The straight one
 /// has no corner of its own height.
-const MOVES: [(usize, bool); 7] = [
+const MOVES: [(usize, bool); 9] = [
     (0, true),
     (1, true),
     (1, false),
@@ -25,6 +26,8 @@ const MOVES: [(usize, bool); 7] = [
     (2, false),
     (3, true),
     (3, false),
+    (4, true),
+    (4, false),
 ];
 
 fn knots(degree: usize, inner: &[f64]) -> KnotVector {
@@ -37,7 +40,8 @@ fn knots(degree: usize, inner: &[f64]) -> KnotVector {
 const LEVEL: f64 = 10.0;
 
 /// A wall over the unit square of `x` and `y`: level, twisted, curved and
-/// rational, or creased. Its heights alone reach [`LEVEL`], which is how
+/// rational, creased, or folded back over itself five tolerances up, so that a
+/// point beside it is near two sheets, of which the trim may hold one. Its heights alone reach [`LEVEL`], which is how
 /// [`moved`] tells them from the rest of its numbers.
 fn wall(which: usize) -> NurbsSurface<f64> {
     let bent = vec![[10.0, 10.1], [10.3, 10.2], [10.1, 10.6]];
@@ -49,14 +53,24 @@ fn wall(which: usize) -> NurbsSurface<f64> {
             vec![1.0; 4],
         ),
         2 => (knots(2, &[]), bent, vec![1.0, 1.25, 0.7, 1.1, 1.0, 0.9]),
-        _ => (knots(1, &[0.4]), bent, vec![1.0; 6]),
+        3 => (knots(1, &[0.4]), bent, vec![1.0; 6]),
+        _ => {
+            let gap = 5.0 * Tol::witness().eps();
+            let folded = vec![[LEVEL; 2], [LEVEL + 0.5 * gap; 2], [LEVEL + gap; 2]];
+            (knots(1, &[0.4]), folded, vec![1.0; 6])
+        }
     };
     let last = (heights.len() - 1) as f64;
     let control = heights
         .iter()
         .enumerate()
         .flat_map(|(i, z)| {
-            let x = i as f64 / last;
+            // The folded wall comes back to where it began.
+            let x = if which == 4 {
+                f64::from(i == 1)
+            } else {
+                i as f64 / last
+            };
             [Point3::new(x, 0.0, z[0]), Point3::new(x, 1.0, z[1])]
         })
         .collect();
@@ -98,16 +112,37 @@ fn at<S: Decide>(q: [f64; 3]) -> Point3<S> {
 
 /// What the walk reads of `q`, and nothing where it is unsettled.
 fn placed<S: Decide<Value = S>>(moves: (usize, bool), p: S, q: [f64; 3]) -> Option<&'static str> {
+    said(&reading(moves, p, q))
+}
+
+/// The walk's reading of `q`, as [`super::read`] asks it.
+fn reading<S: Decide<Value = S>>(moves: (usize, bool), p: S, q: [f64; 3]) -> Reading {
     let band = band(Tol::witness());
     let (chart, trim) = (moved(moves, p), trim::<S>());
     let cells = bezier_cells(&chart).unwrap();
     let place = |r| trim.place(&cells, r, band);
-    match super::carrier_walk(&chart, &cells, at(q), band, Caps::READ, place) {
+    super::asked(|| super::carrier_walk(&chart, &cells, at(q), band, Caps::READ, place))
+}
+
+fn said(reading: &Reading) -> Option<&'static str> {
+    match reading {
         Reading::In(_) => Some("in"),
         Reading::Out => Some("out"),
         Reading::OffCarrier => Some("off"),
         Reading::Unsettled(_) => None,
     }
+}
+
+/// `read`'s reading, and what it left on the record.
+fn logged(read: impl FnOnce() -> Reading) -> (Reading, Recorded) {
+    let bracket = Bracket::open();
+    let read = read();
+    (read, bracket.finish())
+}
+
+/// The verdicts of `log`, by name and sign.
+fn verdicts(log: &Recorded) -> Vec<(Predicate, Sign)> {
+    log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect()
 }
 
 /// Whether the face is shown clear of the ball, and nothing where it is not.
@@ -159,9 +194,7 @@ fn reach<O: PartialEq>(
 
 /// **A box that places a point off a moving wall, on it or beside its trim
 /// has every member place it so** ([`super::carrier_walk`]), a member that
-/// is unsettled counted against it. A member may leave another record, of a
-/// cell more or fewer, and a leaf then parts on it
-/// (`work/attempts/a-cut-or-united-lofts-searches-leave-their-prunes-open-at-f64.md`).
+/// is unsettled counted against it.
 #[test]
 fn a_moving_wall_places_a_point_as_every_member_does() {
     let tol = Tol::witness();
@@ -183,6 +216,84 @@ fn a_moving_wall_places_a_point_as_every_member_does() {
     }
     tally.answers_alike("a moving wall", 20);
     assert!(turned >= 10, "{turned} boxes end at a turn");
+}
+
+/// **A reading leaves its answer, and only what the answer rests on.** Boxes of
+/// a moving wall against their members:
+///
+/// - off the wall, and on it outside the trim, nothing is open and each member
+///   leaves the box's very record, however many cells more or fewer it walked;
+/// - in the trim, a member that hands on another foot than its box's leaves an
+///   escalation beside the box's answer or its own.
+///
+/// Red where a cell's floor, its place or its middle stays open beside the first
+/// two, and where the middles are dropped beside the third.
+#[test]
+fn a_moving_walls_reading_leaves_what_its_answer_rests_on() {
+    let tol = Tol::witness();
+    let mut draw = Draw(0x10f7_0005);
+    let mut clean = [("off", 0), ("out", 0)];
+    let mut parted = 0;
+    for moves in MOVES {
+        for n in 0..test_utils::fuzz::scaled(16) {
+            let (u, v) = spot(&mut draw, tol);
+            let s = wall(moves.0).eval(u, v);
+            let q = [s.x, s.y, s.z + draw.near(tol)];
+            let (half, _) = reach(n, &mut draw, tol, |p: f64| placed(moves, p, q));
+            let half = half * draw.pick(&[1.0, 0.1, 1e-3]);
+            let over = Interval::from_bounds(-half, half);
+            let (boxed, log) = logged(|| reading(moves, over, q));
+            let Some(answer) = said(&boxed) else { continue };
+            for p in [-half, -0.37 * half, 0.0, 0.61 * half, half] {
+                let what = format!("{moves:?} at {q:?} ±{half:e}, the member {p:e}");
+                let (member, own) = logged(|| reading(moves, p, q));
+                assert_eq!(said(&member), Some(answer), "{what}");
+                assert_eq!(verdicts(&own), verdicts(&log), "{what}");
+                if let (Reading::In(a), Reading::In(b)) = (&boxed, &member) {
+                    let open = log.left_open().any() || own.left_open().any();
+                    assert!(a.uv == b.uv || open, "{what}: another foot, and none open");
+                    parted += usize::from(a.uv != b.uv);
+                } else {
+                    assert!(!log.left_open().any(), "{what}: {:?}", log.escalations);
+                    assert!(!own.left_open().any(), "{what}: {:?}", own.escalations);
+                }
+            }
+            for (_, count) in clean.iter_mut().filter(|(of, _)| *of == answer) {
+                *count += 1;
+            }
+        }
+    }
+    eprintln!("answered clean {clean:?}, members on another foot {parted}");
+    assert!(clean.iter().all(|&(_, n)| n >= 5), "{clean:?}");
+    assert!(parted >= 1, "{parted}");
+}
+
+/// **A box that is unsettled leaves one escalation, and a narrower box may
+/// settle it**: a wall that moves by more than the band, under a point just off
+/// its lowest place, is unsettled over the whole and answered over parts of it.
+/// Red where a reading that was passed over stays off the record of a refusal.
+#[test]
+fn an_unsettled_box_is_split_by_the_name_it_leaves() {
+    let eps = Tol::witness().eps();
+    for moves in [(0, true), (1, true), (4, true)] {
+        let s = wall(moves.0).eval(0.55, 0.51);
+        let q = [s.x, s.y, s.z + 30.0 * eps];
+        let over = |lo: f64, hi: f64| {
+            logged(|| reading(moves, Interval::from_bounds(lo * eps, hi * eps), q))
+        };
+        let (whole, log) = over(-30.0, 30.0);
+        assert!(matches!(whole, Reading::Unsettled(Some(_))), "{whole:?}");
+        let named: Vec<_> = log.escalations.iter().map(|e| e.source).collect();
+        assert_eq!(named.len(), 1, "{moves:?}: {named:?}");
+        assert_eq!(named[0].predicate, SplineRegionRead::Face.erased());
+        assert!(
+            !named[0].terminal_sliver,
+            "{moves:?}: a smaller box decides"
+        );
+        assert!(log.verdicts.is_empty(), "{:?}", verdicts(&log));
+        let (below, _) = over(-30.0, 0.0);
+        assert_eq!(said(&below), Some("off"), "{moves:?}");
+    }
 }
 
 /// **A ball shown clear of a moving wall is clear of every member's**
@@ -333,7 +444,9 @@ fn a_wall_is_read_over_a_box() {
             let off = read(moves, half, 0.43, 100.0 * eps);
             assert_eq!(off, Some("off"), "{moves:?} ±{half:e}");
         }
-        assert_eq!(read(moves, 1e-4, 0.43, 0.0), None, "{moves:?}");
+        // The folded wall's far sheet moves alone, and the near one holds the point.
+        let near = (moves == (4, false)).then_some("in");
+        assert_eq!(read(moves, 1e-4, 0.43, 0.0), near, "{moves:?}");
         assert_eq!(read(moves, 1e-4, 0.43, 0.01), Some("off"), "{moves:?}");
     }
 }
