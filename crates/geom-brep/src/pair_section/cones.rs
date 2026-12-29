@@ -2110,3 +2110,151 @@ mod wall_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod cover_rows {
+    use geom::Surface;
+    use geom::cover::Cover;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::super::{ClassCarrier, ComponentShape, Components, NoCarrier};
+    use super::{ConeRead, ConeRuledPose, ConeStance, cone_ruled};
+    use crate::ExtentBall;
+    use crate::extent::Reach;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The cone of half-angle 0.4 about `+z`, its apex at the origin.
+    fn cone() -> Surface<f64> {
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.4),
+        ))
+    }
+
+    /// The wall of radius `r` along `y` about `(x, 0, z)`.
+    fn wall(x: f64, z: f64, r: f64) -> Surface<f64> {
+        Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(x, 0.0, z), Vec3::unit_y(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        }
+    }
+
+    /// A cone face's stand-in cover, from `z = lo` to `z = hi` along the
+    /// axis with a bar of half-width `w` across at `hi`, widened by `0.05`:
+    /// its window along the axis is `[lo, hi]` and its ball reaches
+    /// below `lo`.
+    fn face(lo: f64, hi: f64, w: f64) -> Cover<f64> {
+        let axis = Cover::segment(Point3::new(0.0, 0.0, lo), Point3::new(0.0, 0.0, hi)).unwrap();
+        let bar = Cover::segment(Point3::new(-w, 0.0, hi), Point3::new(w, 0.0, hi)).unwrap();
+        axis.hull(bar).within(0.05)
+    }
+
+    fn pose(reach: &Reach<f64>, partner: &Surface<f64>) -> ConeRuledPose<f64> {
+        match ConeRuledPose::decide_over(&cone(), partner, reach, band()) {
+            Some(Ok(ConeRead::Pose(pose))) => pose,
+            other => panic!("a cone × wall pose: {other:?}"),
+        }
+    }
+
+    /// **The cover's window along the cone's axis cuts the far nappe's
+    /// sheet**: a wall of radius `½` under the apex, its top ruling through
+    /// it, touches the near nappe at the apex alone and meets the far one in
+    /// a loop, round `z ≈ −0.85`. A face's cover over `z ∈ [0, 1]` with a bar
+    /// of half-width 2 holds the apex, and its ball (centre `z = ½`, radius
+    /// past 2) holds that loop: read over the cover the section is the apex
+    /// touch alone; over the cover's ball it is the touch and the loop.
+    /// Red where the cover is read as its ball, or the window cuts no sheet.
+    #[test]
+    fn a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+        let cover = face(0.0, 1.0, 2.0);
+        let rod = wall(0.0, -0.5, 0.5);
+        let ball = ExtentBall::of_cover(&cover);
+        assert!(
+            ball.stand_off(Point3::new(0.36, 0.0, -0.85)) < -0.1,
+            "the cover's ball holds the far loop: {ball:?}"
+        );
+        for (over, reach, loops) in [
+            ("the cover", Reach::Region(cover.clone()), 0),
+            ("its ball", Reach::Ball(ball), 1),
+        ] {
+            let pose = pose(&reach, &rod);
+            assert!(
+                matches!(pose.stance(), ConeStance::Touch { .. }),
+                "{over}: the apex touches the wall: {:?}",
+                pose.stance()
+            );
+            let section = cone_ruled(pose, band()).unwrap();
+            let Components::Counted(listed) = section.components() else {
+                panic!("{over}: the sweep counts its components");
+            };
+            let touches = listed
+                .iter()
+                .filter(|c| {
+                    c.shape == ComponentShape::Point
+                        && matches!(c.carrier, ClassCarrier::Unminted(NoCarrier::ApexTouch))
+                })
+                .count();
+            let found = listed
+                .iter()
+                .filter(|c| c.shape == ComponentShape::Loop)
+                .count();
+            assert_eq!(
+                (touches, found, listed.len()),
+                (1, loops, 1 + loops),
+                "{over}: the apex touch and {loops} loop(s): {listed:?}"
+            );
+        }
+    }
+
+    /// **An apex the cover stands clear of is not read**: a wall of radius
+    /// `√½` about `(½, 0, ½)` runs through the apex, its tangent plane there
+    /// tipped `45°` off the axis, so the cone's form on it is definite: a
+    /// touch over a ball that holds the apex. A frustum's cover over
+    /// `z ∈ [1, 2]` with a bar of half-width `2.5` stands clear of the apex
+    /// while its ball holds it, and over the cover the pose is
+    /// `ConeStance::Clear`, its section listing nothing at the apex and its
+    /// arcs cut by the window. Red where the apex's form is read whatever
+    /// the cover.
+    #[test]
+    fn an_apex_the_cover_stands_clear_of_is_not_read() {
+        let cover = face(1.0, 2.0, 2.5);
+        let rod = wall(0.5, 0.5, 0.5f64.sqrt());
+        assert!(
+            ExtentBall::of_cover(&cover).stand_off(Point3::origin()) < -0.1,
+            "the cover's ball holds the apex"
+        );
+        let clear = pose(&Reach::Region(cover.clone()), &rod);
+        assert!(
+            matches!(clear.stance(), ConeStance::Clear),
+            "the cover: {:?}",
+            clear.stance()
+        );
+        assert!(clear.window().is_some(), "the cover cuts the sweep");
+        let held = pose(
+            &Reach::Ball(ExtentBall::fixture(Point3::origin(), 3.0)),
+            &rod,
+        );
+        assert!(
+            matches!(held.stance(), ConeStance::Touch { .. }),
+            "a ball holding the apex: {:?}",
+            held.stance()
+        );
+        let section = cone_ruled(clear, band()).unwrap();
+        assert!(section.nodes().is_empty(), "no node: {:?}", section.nodes());
+        let Components::Counted(listed) = section.components() else {
+            panic!("the sweep counts its components");
+        };
+        assert!(
+            !listed.is_empty()
+                && listed.iter().all(|c| {
+                    c.shape != ComponentShape::Point
+                        && c.witness.is_some_and(|w| (0.9..=2.1).contains(&w.z))
+                }),
+            "the arcs inside the window, none at the apex: {listed:?}"
+        );
+    }
+}

@@ -5937,8 +5937,12 @@ failure-output = "immediate-final"
 # Two cylinders read by their cover's window, and a row beside the file PR 12050 edits (PR 12050's hosted gate, alone, fastest of three):
 #    0.32 s  sweep::all parallel_cylinder_join::near_parallel_walls_read_their_cover_by_its_window
 #    0.37 s  geom-brep pair_section::spline_implicit::faces::rows::a_loop_on_the_edge_is_the_edges_to_answer
+# A rod or a ball through a frustum's virtual apex, the cone pairs read over their own region (this box, dev, the two beside each other and another lane's build):
+#  780 s  sweep::all a_partner_through_a_frustums_virtual_apex::a_rod_through_a_frustums_virtual_apex_builds_every_op
+#  780 s  sweep::all a_partner_through_a_frustums_virtual_apex::a_ball_through_a_frustums_virtual_apex_builds_every_op
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=a_partner_through_a_frustums_virtual_apex::a_rod_through_a_frustums_virtual_apex_builds_every_op) | test(=a_partner_through_a_frustums_virtual_apex::a_ball_through_a_frustums_virtual_apex_builds_every_op))) |
   (binary_id(sweep::all) & test(=parallel_cylinder_join::near_parallel_walls_read_their_cover_by_its_window)) |
   (binary_id(geom-brep) & test(=pair_section::spline_implicit::faces::rows::a_loop_on_the_edge_is_the_edges_to_answer)) |
   (binary_id(sweep::all) & (test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joint_extrudes) | test(=a_joint_typed_a_hair_off_tangent_builds::every_operation_takes_a_typed_tangent_joint_in_either_operand) | test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joints_walls_are_embedded) | test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joint_is_worked_beside) | test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joint_revolves) | test(=a_joint_typed_a_hair_off_tangent_builds::a_typed_tangent_joint_revolves_in_part) | test(=a_joint_typed_a_hair_off_tangent_builds::a_typed_tangent_joints_walls_are_embedded))) |
