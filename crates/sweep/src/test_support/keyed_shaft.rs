@@ -180,7 +180,7 @@ impl Turned<'_> {
         let slots: Vec<Slot> = self.slots.iter().map(|s| s.grown(t)).collect();
         let sum = |(r0, z0): (f64, f64), (r1, z1): (f64, f64)| {
             let r = |z: f64| r0 + (r1 - r0) * (z - z0) / (z1 - z0);
-            let whole = PI * (z1 - z0) * (r0 * r0 + r0 * r1 + r1 * r1) / 3.0;
+            let whole = PI * (z1 - z0) * (r0.powi(2) + r0 * r1 + r1.powi(2)) / 3.0;
             let taken = |slot: &Slot| {
                 let (a, b) = (slot.span.0.max(z0), slot.span.1.min(z1));
                 if a < b {
@@ -199,6 +199,8 @@ impl Turned<'_> {
 
 /// The integral of `f`, smooth over `(a, b)`.
 fn simpson(f: impl Fn(f64) -> f64, (a, b): (f64, f64)) -> f64 {
+    // work-bound: unspendable — every step is summed, and the volume a row holds a shell to is
+    // exact to rounding at this many
     const STEPS: i32 = 256;
     let h = (b - a) / f64::from(STEPS);
     let weight = |k| match k {
