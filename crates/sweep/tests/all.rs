@@ -103,6 +103,8 @@ mod a_boxed_fillets_joints_are_read_by_the_census;
 mod a_boxed_loft_records_alike_at_every_scalar;
 #[path = "a_boxed_lofts_finish_reads_every_crease.rs"]
 mod a_boxed_lofts_finish_reads_every_crease;
+#[path = "a_boxed_pins_caps_are_signed.rs"]
+mod a_boxed_pins_caps_are_signed;
 #[path = "a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn.rs"]
 mod a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn;
 #[path = "a_brick_through_what_a_cut_took_from_a_loft.rs"]
@@ -599,6 +601,8 @@ mod band_mixed_corner_odd_plus_one;
 mod band_mixed_corner_reach;
 #[path = "band_mixed_rim_shared_supports.rs"]
 mod band_mixed_rim_shared_supports;
+#[path = "band_round_patch.rs"]
+mod band_round_patch;
 #[path = "band_round_turn.rs"]
 mod band_round_turn;
 #[path = "band_subdivided_side_walls.rs"]
@@ -2085,6 +2089,8 @@ mod shell_measured_common;
 mod shell_part_rounded_prism;
 #[path = "shell_rounded_box.rs"]
 mod shell_rounded_box;
+#[path = "shell_smooth_joints.rs"]
+mod shell_smooth_joints;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]
 mod the_walk_cuts_where_its_cells_read;
 #[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
