@@ -1480,6 +1480,36 @@ mod rung_three_rows {
         assert!(offered(&body, wall).is_none());
     }
 
+    /// **A spline face that shows no point of its inside is left unread**, and
+    /// not as one that has none: the rim that a wide notch leaves of a cube's
+    /// domed top, a fiftieth wide, is passed by every point of the chart's
+    /// grid.
+    #[test]
+    fn a_spline_face_past_its_charts_grid_is_left_unread() {
+        use crate::test_support_notched_dome::{iso, leaving, split_front, strut, unminted_dome};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (mut body, top) = unminted_dome(tol);
+        let key = body.get_face(top).unwrap().surface;
+        let [near, far] = [0.02, 0.98];
+        split_front(&mut body, top, far, tol);
+        split_front(&mut body, top, near, tol);
+        let [a, b, c, d] = [[near, 0.0], [near, far], [far, far], [far, 0.0]];
+        let from = leaving(&body, top, a);
+        let up = strut(&mut body, key, from, [a, b], tol);
+        let across = strut(&mut body, key, up.he_minus, [b, c], tol);
+        let chords = crate::construction::MefSite::Chords {
+            he1: leaving(&body, top, d),
+            he2: across.he_minus,
+        };
+        let inherit = crate::construction::FaceSurface::Inherit;
+        let cut = body.mef(chords, iso(key, d, c), inherit, tol).unwrap().face;
+        crate::mint_pcurves(&mut body, tol).unwrap();
+        let [notch, rim] = [top, cut].map(|f| spline_offer(&body, f, (&[f], &mut None), band));
+        assert!(rim.at.is_none() && rim.left == Left::Unshown);
+        assert!(notch.at.is_some() && notch.left == Left::Nothing);
+    }
+
     /// **A spline face's point is read last, and only adds a side.** A cube
     /// with a domed top against a probe that every edge of its top and of one
     /// wall lies on: with that wall's inside off the probe the top is never

@@ -10169,6 +10169,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             pairs,
             riding,
             working,
+            uncut: UncutLoops::Excluded,
         }
     };
     let a_sides = classify_shells(&red.a, b_pristine, Operand::A, settled(&red.b), band, tol)?;

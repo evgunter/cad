@@ -189,6 +189,32 @@ fn two_balls_that_swell_through_a_patch_leave_its_role_unread() {
     assert_undecided("met", topo::intersect(&held, &piece, tol()));
 }
 
+/// **Nor does it side a shell**: a lens scooped from the wall, of one body
+/// with a far block that the wall crosses, is a shell that no crossing cuts.
+/// A ball swells through its patch in a loop left uncut, and the point the
+/// patch offers is inside the ball. Read, it drops the lens for a cavity, and
+/// the gate finds a body inside-out (`ResultInvalid`).
+#[test]
+fn a_ball_that_swells_through_a_lens_leaves_its_shell_unread() {
+    let what = "a square loft";
+    let whole = a_loft(what, 1.2, 0.0, 0.0);
+    let ball = |r, c: [f64; 3], pole: [f64; 3]| {
+        let v = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
+        finished("a ball", ball_poled(r, v(c), v(pole), tol()), tol())
+    };
+    let scoop = ball(0.4, [1.2, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let [rest, lens] = halves(what, &whole, &scoop);
+    let far = block((-3.0, -0.9), (-0.31, 0.27), (0.63, 1.41));
+    let two = body("the lens and the block", topo::union(&lens, &far, tol()));
+    for pole in [Y, Z] {
+        let swells = ball(0.25, [1.2, -0.05, 0.95], pole);
+        let held = body("the ball on the rest", topo::union(&rest, &swells, tol()));
+        let left = topo::subtract(&held, &two, tol());
+        let unread = matches!(left, Err(BooleanError::CoincidentShell { .. }));
+        assert!(unread, "the ball poled {pole:?}: {left:?}");
+    }
+}
+
 /// **A fate cut that ends inside a wall the join has divided refuses typed**:
 /// the ball's rim, poled across the wall, runs into the notch's mouth, and the
 /// wall's new edges have no chart image to place its end by. That is a limit,

@@ -11,7 +11,7 @@ test_utils::gated_to![
     "crates/topo/src/edge_wedge.rs",
 ];
 
-use super::super::join::out_of_boundary;
+use super::super::join::{UncutLoops, out_of_boundary};
 use super::{Against, Beside, Settled, beside_edges, complex_side};
 use crate::body::Body;
 use crate::boolean::{Operand, RidingEdge};
@@ -139,6 +139,7 @@ fn a_face_over_a_rise_and_a_drop_takes_neither_side() {
             pairs: &[],
             riding: &riding,
             working: &other,
+            uncut: UncutLoops::Excluded,
         };
         beside_edges(&slab, &[face], (&indexed, Operand::B), edges, band()).unwrap()
     };
@@ -238,6 +239,7 @@ fn beside_the_crease<T: Decide + Bounds + crate::props::AtRestPolicy>(
         pairs: &[],
         riding: &riding,
         working: &other,
+        uncut: UncutLoops::Excluded,
     };
     let shell = slab.get_face(face).unwrap().shell;
     let other = (&indexed, Operand::B);

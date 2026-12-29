@@ -1501,6 +1501,9 @@ pub(super) struct Connected {
     /// The cuts dividing each dropped coincident face where its fate
     /// changes, made after the join ([`super::fate::cut`]).
     pub fates: super::fate::FateCuts,
+    /// Whether a section loop may cross either operand uncut: what the
+    /// finish's reading of a shell may rest on.
+    pub uncut: UncutLoops,
 }
 
 #[cfg(feature = "sweep-testing")]
@@ -1538,7 +1541,7 @@ fn in_armed_order<S: Copy>(segments: Vec<S>) -> Vec<S> {
 /// (`ops::Joined::Connected`'s `interior_loops`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum UncutLoops {
-    /// The guard read every pair, and none holds one.
+    /// The guard read every pair but the declared ones, and none holds one.
     Excluded,
     /// The guard refused: it found one, or could not exclude it.
     Possible,
@@ -2105,6 +2108,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         absorbed: [sa.joiner.take_absorbed(), sb.joiner.take_absorbed()],
         along: [sa.along, sb.along],
         fates: super::fate::FateCuts::default(),
+        uncut,
     })
 }
 

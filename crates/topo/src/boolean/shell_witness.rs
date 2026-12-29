@@ -39,9 +39,9 @@
 //! refusal is raised only once the body is built and gated
 //! (`ops::Joined::Connected`'s `interior_loops`). So a side read here of a
 //! complex that such a loop crosses may be wrong, and the operation then
-//! refuses: no result rests on it. A wrong role would first stop the zip as a
-//! kernel fault, so where the guard refused, a role is read off no point that
-//! a loop may part from its seam (`join::UncutLoops`).
+//! refuses: no result rests on it. A wrong side would first stop the zip or
+//! the gate as a kernel fault, so where the guard refused, no point inside a
+//! spline face is asked, for a role or for a shell (`join::UncutLoops`).
 //!
 //! # The side: the witness ladder
 //!
@@ -132,7 +132,7 @@ use geom_core::{Band, Decide, Tol};
 use std::collections::BTreeSet;
 
 use super::CarrierUse;
-use super::join::{Across, BesideLine, Line};
+use super::join::{Across, BesideLine, Line, UncutLoops};
 use super::overlap::{
     CarrierRegion, OverlapRefusal, OverlapUnread, RegionCell, RegionMeets, region_meeting,
 };
@@ -283,11 +283,17 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         let beside = beside_edges(body, faces, (other, other_operand), settled, band);
         match beside.map_err(Unsided::Refused)? {
             Beside::Side(side) => Ok(Said(Some(side))),
-            nothing @ (Beside::Along | Beside::Undecided) => match climb(Rungs::SplineAlone)? {
-                Reading::Side(side) => Ok(Said(Some(side))),
-                Reading::Undecided(_) if matches!(nothing, Beside::Along) => along(t),
-                Reading::Undecided(_) => Err(Unsided::Undecided(t)),
-            },
+            nothing @ (Beside::Along | Beside::Undecided) => {
+                if settled.uncut == UncutLoops::Excluded
+                    && let Reading::Side(side) = climb(Rungs::SplineAlone)?
+                {
+                    return Ok(Said(Some(side)));
+                }
+                match nothing {
+                    Beside::Along => along(t),
+                    _ => Err(Unsided::Undecided(t)),
+                }
+            }
             Beside::Parted(edges) => Err(Unsided::Refused(BooleanError::ShellWitnessExhausted {
                 operand: other_operand.other(),
                 shell,
@@ -327,6 +333,10 @@ pub(super) struct Settled<'a, T: geom_core::Real> {
     pub riding: &'a [RidingEdge],
     /// The other operand's working copy, whose edges they name.
     pub working: &'a Body<T>,
+    /// Whether a section loop may cross the shell uncut: then no point inside
+    /// a spline face of it is asked. None can where the boundaries have no
+    /// crossing.
+    pub uncut: UncutLoops,
 }
 
 /// What [`beside_edges`] read.
@@ -537,7 +547,8 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
     // The premise: the containment fallback runs only where the operands'
     // boundaries were found to have no crossing. `setopfinish` asks of a
     // component that met none of those the join cut, and a loop that crosses
-    // it inside a face refuses the operation after (module docs).
+    // it inside a face refuses the operation after (module docs): `settled`
+    // says whether one may.
     let t = match complex_side(
         body,
         faces,
