@@ -2,8 +2,9 @@
 id: the-mouth-of-a-turned-slot-refuses-from-half-its-width
 kind: issue
 title: "blend: the mouth of a rounded slot refuses from half the slot's width up where the body is turned in space, and builds in place"
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P1
 cost: E
 refs: [11205]
@@ -27,4 +28,19 @@ boss's foot, which changes nothing here.
 face to the distance between them, whichever sides their strips run to, unless
 `strip_decided` or the `apart` list takes the pair off. In place one of the
 two takes this pair off, and in this pose neither does. Which one, and on what
-reading, is not yet looked at.
+reading, is below.
+
+## Closed
+
+The reading was `battery::chain_apart`'s: two links joined by a run that turns
+less than a half turn are no question, and a slot's round end turns by a half
+turn exactly. The sum fell below it by a rounding in place and not in that
+pose. So a slot open at one side, its arc run the other way, refused in both.
+
+Two links of one chain on a flat face are now read by the way their strips run
+as well (`blend::strips`): where the whole of one strip lies on the far side of
+the other's edge, the pair is no question. It is read on lines and circles, so
+a slot that goes round a curve has it too. A bar as wide as the slot still
+closes at half its width.
+
+Held to volumes by `crates/sweep/tests/band_slots.rs`, in place and turned.

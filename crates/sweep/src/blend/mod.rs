@@ -156,6 +156,7 @@ pub mod naming;
 mod open;
 pub(crate) mod reach;
 mod seam;
+mod strips;
 pub mod surgery;
 mod trihedron;
 

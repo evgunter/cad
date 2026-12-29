@@ -607,6 +607,8 @@ mod band_mixed_rim_shared_supports;
 mod band_round_patch;
 #[path = "band_round_turn.rs"]
 mod band_round_turn;
+#[path = "band_slots.rs"]
+mod band_slots;
 #[path = "band_subdivided_side_walls.rs"]
 mod band_subdivided_side_walls;
 #[path = "bisector_lane_stubs.rs"]

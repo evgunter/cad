@@ -1,0 +1,160 @@
+//! **A slot's two sides stand a half turn apart**, joined by its round end,
+//! and which way their strips run decides whether the width between them is a
+//! question. Round the slot's mouth, over the block, they run away from each
+//! other and any size goes; over a bar as wide as the slot they run toward
+//! each other and meet at half its width (`blend::strips`). The volumes are
+//! those of [`super::band_feet_and_mouths`] and [`super::band_round_turn`].
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+test_utils::gated_to![
+    "crates/sweep/src/blend/",
+    "crates/sweep/tests/band_feet_and_mouths.rs",
+    "crates/sweep/tests/band_round_turn.rs",
+];
+
+use geom_core::{Point3, Vec3};
+use sweep::blend::{BlendError, UnbuiltEnd};
+use sweep::test_support::{at_rest, sketch_from_axes};
+use topo::validate_geometric;
+
+use super::band_feet_and_mouths::{block, holds};
+use super::band_round_turn::{Outline, VERBS, arc, edges_where, moves_by, prism, tol};
+
+/// A straight slot 0.8 wide with round ends.
+fn slot() -> Outline {
+    vec![
+        (0.0, 0.0, 0.0),
+        (1.0, 0.0, 1.0),
+        (1.0, 0.8, 0.0),
+        (0.0, 0.8, 1.0),
+    ]
+}
+
+/// A slot 0.8 wide that goes a quarter round the origin.
+fn curved() -> Outline {
+    vec![
+        (2.8, 0.0, arc(90.0)),
+        (0.0, 2.8, 1.0),
+        (0.0, 2.0, -arc(90.0)),
+        (2.0, 0.0, 1.0),
+    ]
+}
+
+#[test]
+fn a_slots_whole_mouth_and_foot_build_past_half_its_width() {
+    for (what, o) in [("a straight slot", slot()), ("a curved slot", curved())] {
+        for boss in [true, false] {
+            for turned in [true, false] {
+                let sizes = [0.1, 0.45, 0.7];
+                holds(what, (&o, boss), &block(0.3), turned, &sizes);
+            }
+        }
+    }
+}
+
+/// Three poses of a sketch plane.
+fn poses() -> [(Point3<f64>, Vec3<f64>, Vec3<f64>); 3] {
+    [
+        (Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0)),
+        (Vec3::new(0.3, -0.5, 0.8), Vec3::new(0.2, 1.0, 0.1)),
+        (Vec3::new(-0.7, 0.2, -0.4), Vec3::new(0.1, 0.3, 1.0)),
+    ]
+    .map(|(n, y)| {
+        let n = n.normalize();
+        let u = y.cross(n).normalize();
+        (Point3::new(0.3, -0.2, 0.7), u, n.cross(u))
+    })
+}
+
+/// **A slot open at one side of a plate**: the chain is its two sides and the
+/// round end between, cut off at the plate's front, and neither end square
+/// where the front runs aslant.
+#[test]
+fn a_slot_in_a_plates_side_builds_past_half_its_width() {
+    for slant in [0.0, 0.5] {
+        // The slot runs up from the front, 0.8 wide, its round end on top.
+        let o: Outline = vec![
+            (-3.0, -3.0 * slant, 0.0),
+            (-0.4, -0.4 * slant, 0.0),
+            (-0.4, 1.2, -1.0),
+            (0.4, 1.2, 0.0),
+            (0.4, 0.4 * slant, 0.0),
+            (3.0, 3.0 * slant, 0.0),
+            (3.0, 5.0, 0.0),
+            (-3.0, 5.0, 0.0),
+        ];
+        for (foot, u, v) in poses() {
+            let n = u.cross(v);
+            let body = at_rest(
+                &prism::<f64>(&o, sketch_from_axes(foot, u, v, tol()), 1.5),
+                tol(),
+            );
+            let run = edges_where(&body, |p| {
+                let p = p - foot;
+                (p.dot(n) - 1.5).abs() < 1e-9
+                    && o[1..5]
+                        .iter()
+                        .any(|&(x, y, _)| (p - u * x - v * y - n * 1.5).norm() < 1e-9)
+            });
+            let run: Vec<_> = run
+                .into_iter()
+                .filter(|&e| {
+                    let (a, b) = body.edge_vertices(e).unwrap();
+                    let across = |v| (super::band_round_turn::point(&body, v) - foot).dot(u);
+                    (across(a) + across(b)).abs() > 0.7
+                        || super::band_round_turn::point(&body, a)
+                            .distance(super::band_round_turn::point(&body, b))
+                            < 0.81
+                })
+                .collect();
+            assert_eq!(run.len(), 3, "FIXTURE: two sides and the round end");
+            for verb in VERBS {
+                for size in [0.1, 0.45, 0.6] {
+                    let what = format!("slant {slant}, {verb:?} {size}");
+                    let out = verb
+                        .apply::<f64>(&body, &run, size)
+                        .unwrap_or_else(|e| panic!("{what}: {e}"));
+                    validate_geometric(&out.body, tol())
+                        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                    let truth = verb.moves_along(&o, &|i| (1..4).contains(&i), size, 1.0);
+                    moves_by::<f64>(&what, &body, &out, truth);
+                }
+            }
+        }
+    }
+}
+
+/// **A bar with round ends still closes at half its width**, in every pose.
+#[test]
+fn a_bar_as_wide_as_the_slot_closes_at_half_its_width() {
+    for o in [slot(), curved()] {
+        for (foot, u, v) in poses() {
+            let n = u.cross(v);
+            let body = at_rest(
+                &prism::<f64>(&o, sketch_from_axes(foot, u, v, tol()), 1.5),
+                tol(),
+            );
+            let rim = edges_where(&body, |p| ((p - foot).dot(n) - 1.5).abs() < 1e-9);
+            assert_eq!(rim.len(), 4, "FIXTURE: the rim");
+            for verb in VERBS {
+                verb.apply::<f64>(&body, &rim, 0.19).expect("room for it");
+                let e = match verb.apply::<f64>(&body, &rim, 0.41) {
+                    Err(e) => e,
+                    Ok(_) => panic!("{verb:?}: built past the middle"),
+                };
+                assert!(
+                    matches!(
+                        e,
+                        BlendError::FaceClearanceUncertified { .. }
+                            | BlendError::FaceClearance { .. }
+                            | BlendError::SpineIrregular { .. }
+                            | BlendError::RadiusHeadroom { .. }
+                            | BlendError::UnbuiltEnd(UnbuiltEnd::FaceCloses { .. })
+                    ),
+                    "{verb:?}: {e:?}"
+                );
+            }
+        }
+    }
+}
