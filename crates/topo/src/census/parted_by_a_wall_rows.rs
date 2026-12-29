@@ -1,5 +1,6 @@
-//! Rows of [`parted_by_a_wall`]: a bar whose ridge crosses a brick's rim.
-#![allow(clippy::unwrap_used)]
+//! Rows of [`parted_by_a_wall`]: a bar whose ridge crosses a brick's rim, and
+//! two tall blocks side by side.
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::*;
 use crate::test_support_fixtures::{FaceGeometry, brick, describe_as_intersections, prism_ops};
@@ -56,13 +57,25 @@ fn over_the_rim(
     (body, edges)
 }
 
+/// What the wall reading says of two edges' faces.
+fn wall_between(
+    body: &Body<f64>,
+    geo: &Geo<f64>,
+    (a, b): (EdgeKey, EdgeKey),
+    band: Band,
+) -> TouchSides {
+    let (a, b) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
+    let sides = (TouchPart::Edge(a), TouchPart::Edge(b));
+    parted_by_a_wall(body, geo, sides, ee_cross_point(a, b), band)
+}
+
 /// What the wall reading says of the crossing, and what the touch does.
 fn read((body, (a, b)): &(Body<f64>, (EdgeKey, EdgeKey))) -> (TouchSides, TouchSides) {
     let band = Band::linear(Tol::witness()).unwrap();
     let geo = snapshot(body);
     let site = TouchSite::EdgeCross(*a, *b);
     (
-        parted_by_a_wall(body, &geo, (*a, *b), band),
+        wall_between(body, &geo, (*a, *b), band),
         site.verdict(body, &geo, &Ties::default(), band),
     )
 }
@@ -119,5 +132,95 @@ fn a_groove_over_the_rim_is_no_rest() {
         let (wall, touch) = read(&over_the_rim(&GROOVE, (from, 0.0), 0.0));
         assert!(!wall.is_rest(), "from {from}: {wall:?}");
         assert!(!touch.is_rest(), "from {from}: {touch:?}");
+    }
+}
+
+/// Two blocks 20 tall side by side, their touching sides 0.5 wide on `x = 0`
+/// and the second's leaning by `lean` into the first at its far end; the
+/// first's side starts `before` ahead of the seam's foot.
+fn side_by_side(before: f64, lean: f64) -> Body<f64> {
+    let mut body = Body::<f64>::new();
+    for section in [
+        [(-0.5, -before), (0.0, -before), (0.0, 0.5), (-0.5, 0.5)],
+        [(0.0, 0.0), (0.5, 0.0), (0.5, 0.5), (-lean, 0.5)],
+    ] {
+        let mut block = Body::<f64>::new();
+        prism_ops(
+            &mut block,
+            &section,
+            (0.0, 20.0),
+            Point3::new,
+            FaceGeometry::Certified,
+            Tol::witness(),
+        );
+        describe_as_intersections(&mut block, Tol::witness());
+        crate::instance::graft_disjoint(&mut body, &block).unwrap();
+    }
+    body
+}
+
+/// The line edges of `body` up the seam's foot.
+fn up_the_foot(geo: &Geo<f64>) -> Vec<&EdgeGeo<f64>> {
+    let near = |p: Point3<f64>| p.x.abs() < 1e-12 && p.y.abs() < 1e-12;
+    let edges = geo.edges.iter();
+    edges.filter(|e| near(e.p0) && near(e.p1)).collect()
+}
+
+/// What tier 3′ finds of the sides of the two blocks' edges up the foot.
+fn foot_sides(lean: f64) -> Option<ValidationError> {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let body = side_by_side(0.0, lean);
+    let geo = snapshot(&body);
+    let edges = up_the_foot(&geo);
+    let [a, b] = edges[..] else {
+        panic!("two edges: {}", edges.len())
+    };
+    ee_overlap_sides(&body, &geo, (a, b), (0.0, a.len), band)
+}
+
+/// What the second block's edge reads of the first's side that it lies in.
+fn side_beside_the_foot(lean: f64) -> TouchSides {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let body = side_by_side(0.5, lean);
+    let geo = snapshot(&body);
+    let edges = up_the_foot(&geo);
+    let [edge] = edges[..] else {
+        panic!("one edge: {}", edges.len())
+    };
+    let mut faces = geo.faces.iter().filter(|f| {
+        let on_side = |p: &Point3<f64>| p.x.abs() < 1e-12;
+        f.normal.x > 0.5 && f.boundary.iter().all(|v| on_side(&geo.vmap[v]))
+    });
+    let side = faces.find(|f| ![edge.f_plus, edge.f_minus].contains(&f.key));
+    let p = Point3::new(0.0, 0.0, 10.0);
+    edge_in_face_sides(&body, &geo, edge, side.unwrap().key, p, band)
+}
+
+/// **Two tall blocks whose narrow sides lean within the zero band as far as
+/// they run rest on each other**, along the edges they share and where one's
+/// edge lies in the other's side. Red where the sides are read by their
+/// directions at the seam's length alone, over which the lean is 40 times as
+/// far.
+#[test]
+fn a_narrow_side_that_leans_within_the_band_rests_up_a_tall_seam() {
+    let zero = Band::linear(Tol::witness()).unwrap().zero();
+    for lean in [0.0, 0.1, 0.3, 0.5, 0.9] {
+        let sides = foot_sides(lean * zero);
+        assert_eq!(sides, None, "{lean} zeros");
+        let side = side_beside_the_foot(lean * zero);
+        assert!(side.is_rest(), "{lean} zeros, in the side: {side:?}");
+    }
+}
+
+/// **No lean past the zero band rests**: the second block's far corner in the
+/// band's gap within the first, and past it. Red where a wall is taken to part
+/// two faces that it does not part over the whole of them.
+#[test]
+fn a_narrow_side_that_leans_past_the_band_is_no_rest() {
+    let zero = Band::linear(Tol::witness()).unwrap().zero();
+    for lean in [1.5, 3.0, 9.0, 11.0, 20.0, 1e3, 1e5] {
+        assert!(foot_sides(lean * zero).is_some(), "{lean} zeros");
+        let side = side_beside_the_foot(lean * zero);
+        assert!(!side.is_rest(), "{lean} zeros, in the side: {side:?}");
     }
 }

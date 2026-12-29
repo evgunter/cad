@@ -56,7 +56,7 @@ Two crossed edges of two solids that these readings leave in band are read over
 their whole faces: a face's plane with one solid's faces behind it and the
 other's in front, to within the zero band, parts them
 (`census::parted_by_a_wall`). It says that two solids rest, and never that they
-cross.
+cross. A line touch read by its wedges at the edge's length asks the same.
 
 *Not yet*: where an edge some tens of ε long, or a ledge as narrow, takes part
 in any other touch, or in a crossing that no face's plane parts, its rays are

@@ -1350,6 +1350,12 @@ escalates. A yes or no would lose the difference.
   of a cone, beside its own ruling is read as its chord, no farther out
   than its verdict allows, because at the edge's length the arc may have
   bent back.
+  A flat face can stop well short of the edge's length too: two tall
+  blocks side by side whose narrow sides lean within ε as far as they run
+  part by many ε over their height. So where the wedges are not read apart,
+  the whole of the faces beside the line is: the plane of one that has its
+  own material behind it and the other in front, to within the zero band, is
+  a rest (`census::parted_by_a_wall`).
 - **At a point inside two faces**, on which side of each the other lies
   (`point::Sides`): each clear of the other's material is a rest, and one
   clear and the other not is a crossing. Neither clear is the crescent

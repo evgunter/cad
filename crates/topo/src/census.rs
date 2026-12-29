@@ -505,12 +505,13 @@ geom_core::decisions! {
         PastASeat,
         /// Whether a face beside one that two solids rest on lies behind it.
         BehindASeat,
-        /// How deep the faces at a crossing of two solids' edges reach past
-        /// one of their planes.
+        /// How deep the faces beside a touch reach past the plane of one of
+        /// them.
         PastAWall,
-        /// Whether the plane of one of those faces parts the two solids.
+        /// Whether the plane of one of those faces parts the two materials.
         PartedByAWall,
-        /// Whether two materials keep apart where two edges cross.
+        /// Whether two materials keep apart where two edges cross, or along
+        /// a line.
         CrossedMaterials,
         /// A vertex a record names is on the face.
         ConfirmVertexFace,
@@ -6923,7 +6924,33 @@ fn floor_and_wedge<T: Decide>(
 ///
 /// A sheet on the plane, a wall tangent to the face, leaves its side to
 /// the touch analysis ([`touch_reading`]).
+///
+/// Each sheet is read at the edge's length, which it may stop well short of,
+/// so where the edge's faces keep to the front of the plane over the whole of
+/// them, that answers for a sheet read behind it ([`or_a_wall_parts`]).
 fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    e: &EdgeGeo<T>,
+    face: FaceKey,
+    p: Point3<T>,
+    band: Band,
+) -> TouchSides {
+    or_a_wall_parts(
+        || edge_in_face_wedge_sides(body, geo, e, face, p, band),
+        Crossed::WhereNoWallParts,
+        || match planar_face(geo, face) {
+            Some(f) => {
+                let parts = (TouchPart::Edge(e), TouchPart::Face(f));
+                parted_by_a_wall(body, geo, parts, p, band)
+            }
+            None => TouchSides::Unread(TouchUnread::InBand),
+        },
+    )
+}
+
+/// [`edge_in_face_sides`] by the wedge at the edge's length alone.
+fn edge_in_face_wedge_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     e: &EdgeGeo<T>,
@@ -7696,50 +7723,128 @@ fn ef_cells_or_refusal<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **Whether the plane of a face at a crossing of two edges parts the two
-/// solids there**: a rest where one of the four faces is a wall whose plane
-/// has its own solid behind it and the other solid in front, to within the
+/// What a crossing that a touch's own reading decides is worth beside
+/// [`parted_by_a_wall`]'s ([`or_a_wall_parts`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Crossed {
+    /// It was read on the faces themselves, where they are.
+    Stands,
+    /// It was read of the faces' planes as far out as the touch is long, and
+    /// a face can stop short of that: it stands where no wall parts the two.
+    WhereNoWallParts,
+}
+
+/// **Two materials at a touch, read by `own` and then by a wall**
+/// ([`parted_by_a_wall`]), one question ([`CensusRead::CrossedMaterials`]):
+/// the wall is asked where `own` leaves the touch unread, and where it
+/// decides a crossing that `crossed` says a wall can answer. Where neither
+/// answers, `own`'s cause is the touch's.
+fn or_a_wall_parts(
+    own: impl Fn() -> TouchSides,
+    crossed: Crossed,
+    wall: impl Fn() -> TouchSides,
+) -> TouchSides {
+    let read =
+        k_stats::read_in_turn_with(CensusRead::CrossedMaterials, [true, false], |first, _| {
+            let read = if first { own() } else { wall() };
+            let read = match read {
+                TouchSides::Crossing if first && crossed == Crossed::WhereNoWallParts => {
+                    match wall() {
+                        parted @ TouchSides::Rest(_) => parted,
+                        _ => read,
+                    }
+                }
+                read => read,
+            };
+            match read {
+                TouchSides::Rest(rest) => Ok(Ok(Answered::with(Materials::Apart, rest))),
+                TouchSides::Crossing => Ok(Ok(Answered::bare(Materials::Cross))),
+                TouchSides::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand)) => {
+                    Ok(Err(Ended {
+                        ending: AttemptEnd::Unsettled,
+                        report: why,
+                    }))
+                }
+                TouchSides::Unread(why) => Err(why),
+            }
+        });
+    match read {
+        Ok(Ok(Answered {
+            value: Some(rest), ..
+        })) => TouchSides::Rest(rest),
+        Ok(Ok(Answered { value: None, .. })) => TouchSides::Crossing,
+        Ok(Err(open)) => {
+            // reader_door: refusal — neither reading answered: the touch's own cause stands
+            let first = open.into_attempts().into_iter().next();
+            TouchSides::Unread(first.map_or(TouchUnread::InBand, |(_, why)| why))
+        }
+        Err(why) => TouchSides::Unread(why),
+    }
+}
+
+/// One of two materials at a touch, as [`parted_by_a_wall`] reads it.
+#[derive(Clone, Copy)]
+enum TouchPart<'a, T: Real> {
+    /// The two faces of an edge that the touch is on.
+    Edge(&'a EdgeGeo<T>),
+    /// One face that the touch is inside.
+    Face(&'a FaceGeo<T>),
+}
+
+/// **Whether the plane of a face beside a touch parts the two materials
+/// there**: a rest where one of the faces is a wall whose plane
+/// has its own material behind it and the other in front, to within the
 /// zero band, and unread otherwise. It names no crossing.
 ///
 /// Of a wall `f` with outward normal `n`, one length is read: from the lowest
-/// corner of the other edge's two faces to the highest of `f` and the face
+/// corner of the other's faces to the highest of `f` and the face
 /// beside it, along `n`. A polygon lies in the hull of its corners, so where
 /// that length is zero (or less) no face at the touch reaches further than
 /// that past the plane, on either side of it. In front of that slab there is no
-/// boundary of `f`'s solid at the touch, so `n` out of its wedge says that
-/// all of it is empty of that solid; and behind it the same of the other
-/// solid, with `-n` out of its wedge. So the materials share no more than
+/// boundary of `f`'s material at the touch, so `n` out of its wedge says that
+/// all of it is empty of that material; and behind it the same of the
+/// other, with `-n` out of its wedge. So the materials share no more than
 /// the slab, which is the zero band's.
 ///
 /// The length is over the whole of each face, and never over a stretch that
-/// a ray is cut to: a wall that leans past the band by its far corner is not
-/// zero, however near the touch the two still look flush. It is what decides
-/// an edge that ends some tens of `ε` from the touch, whose direction carried
-/// a metre on would pass through the other solid ([`Faces::in_turn`]).
-fn parted_by_a_wall<T: geom_brep::ScalarLanes>(
+/// a ray is cut to, nor past the face's end: a wall that leans past the band
+/// by its far corner is not
+/// zero, however near the touch the two still look flush, and one that
+/// leans within it as far as it goes is, however long the touch. It is what
+/// decides an edge that ends some tens of `ε` from the touch, whose direction
+/// carried a metre on would pass through the other solid
+/// ([`Faces::in_turn`]), and two tall blocks side by side whose narrow sides
+/// lean, by an angle that is past the band over the blocks' height.
+///
+/// A face that the touch is inside is a wall for an edge lying in it, and
+/// the edge's own faces are none for it.
+fn parted_by_a_wall<T: Decide>(
     body: &Body<T>,
     geo: &Geo<T>,
-    (a, b): (EdgeKey, EdgeKey),
+    (a, b): (TouchPart<'_, T>, TouchPart<'_, T>),
+    p: Point3<T>,
     band: Band,
 ) -> TouchSides {
     let unread = TouchSides::Unread(TouchUnread::InBand);
-    let (Some(ea), Some(eb)) = (geo.line_edge(a), geo.line_edge(b)) else {
-        return unread;
+    let walls = [(a, b), (b, a)].into_iter().flat_map(|(own, other)| {
+        let faces = match (own, other) {
+            (TouchPart::Edge(e), TouchPart::Edge(_)) => [Some(e.f_plus), Some(e.f_minus)],
+            (TouchPart::Face(f), TouchPart::Edge(_)) => [Some(f.key), None],
+            (_, TouchPart::Face(_)) => [None; 2],
+        };
+        faces.into_iter().flatten().map(move |f| (f, own, other))
+    });
+    let polygons = |side: TouchPart<'_, T>| -> Option<Vec<&FaceGeo<T>>> {
+        let faces = match side {
+            TouchPart::Edge(e) => vec![planar_face(geo, e.f_plus)?, planar_face(geo, e.f_minus)?],
+            // Found again by its key, so that every face here is of `geo`.
+            TouchPart::Face(f) => vec![planar_face(geo, f.key)?],
+        };
+        (faces.iter().all(|f| f.polygon && f.walked.is_ok())).then_some(faces)
     };
-    let p = ee_cross_point(ea, eb);
-    let walls = [
-        (ea.f_plus, ea, eb),
-        (ea.f_minus, ea, eb),
-        (eb.f_plus, eb, ea),
-        (eb.f_minus, eb, ea),
-    ];
-    let polygons = |e: &EdgeGeo<T>| {
-        let face = |f| planar_face(geo, f).filter(|f| f.polygon && f.walked.is_ok());
-        Some([face(e.f_plus)?, face(e.f_minus)?])
-    };
-    // Whether `wall`, of the edge `own`, parts it from the edge `other`; a
+    // Whether `wall`, one of `own`'s, parts it from `other`; a
     // refusal is that wall's, and another may part the two.
-    let parts = |(wall, own, other): (FaceKey, &EdgeGeo<T>, &EdgeGeo<T>)| {
+    let parts = |(wall, own, other): (FaceKey, TouchPart<'_, T>, TouchPart<'_, T>)| {
         let (Some(mine), Some(theirs), Some(n)) = (
             polygons(own),
             polygons(other),
@@ -7748,7 +7853,7 @@ fn parted_by_a_wall<T: geom_brep::ScalarLanes>(
             return Ok(false);
         };
         let n = n.vec();
-        let heights = |faces: [&FaceGeo<T>; 2]| {
+        let heights = |faces: Vec<&FaceGeo<T>>| {
             faces
                 .into_iter()
                 .flat_map(|f| &f.boundary)
@@ -7768,10 +7873,13 @@ fn parted_by_a_wall<T: geom_brep::ScalarLanes>(
         if decide(CensusRead::PastAWall, past, band)? == Sign::Positive {
             return Ok(false);
         }
-        let holds = |e, away| {
-            wedge(body, &EdgeAt::line(e), p, band)
+        // A face's own material is behind it, and only its own normal is
+        // asked of it.
+        let holds = |side: TouchPart<'_, T>, away| match side {
+            TouchPart::Edge(e) => wedge(body, &EdgeAt::line(e), p, band)
                 .and_then(|w| strictly_inside(&w, away, band))
-                .map_err(|_| AttemptEnd::Unread)
+                .map_err(|_| AttemptEnd::Unread),
+            TouchPart::Face(_) => Ok(false),
         };
         Ok::<_, AttemptEnd>(!holds(own, n)? && !holds(other, -n)?)
     };
@@ -9024,7 +9132,7 @@ fn pair_edge_edge<T: geom_brep::ScalarLanes>(
                 ee_collinear_lane(body, (ea, eb), (span, margin), geo, declared, band, errors)
             });
             if (certified || answered) && !declared.overlap_holds(touch) {
-                errors.extend(ee_overlap_sides(body, (ea, eb), span, band));
+                errors.extend(ee_overlap_sides(body, geo, (ea, eb), span, band));
             }
         }
         Some(None) => return CandidateRead::Clear,
@@ -10323,17 +10431,36 @@ fn ee_collinear_lane<T: geom_brep::ScalarLanes>(
 /// edges' material wedges, read by [`line_wedges`] at the middle of
 /// their shared span `[lo, hi]` on `ea`'s axis. The material sectors on
 /// one line are disjoint (D1), so an overlap refuses whatever backs the
-/// pair, and a reading not taken refuses named, with the edge whose
+/// pair. The wedges are read at the edges' length, which their faces may
+/// stop well short of, so the plane of a face that parts the two over the
+/// whole of their faces answers for them ([`or_a_wall_parts`]). A
+/// pair that nothing parts, and a reading not taken refuses named, with the edge whose
 /// wedge did not read where one did not ([`WedgeRefusal`]). `None`
 /// where the wedges are disjoint.
 fn ee_overlap_sides<T: Decide>(
     body: &Body<T>,
+    geo: &Geo<T>,
     (ea, eb): (&EdgeGeo<T>, &EdgeGeo<T>),
     (lo, hi): (T, T),
     band: Band,
 ) -> Option<ValidationError> {
-    let (at, read) = ee_wedges(body, (ea, eb), (lo, hi), band);
-    sides_finding(ordered(ea.key, eb.key), at, read)
+    let kept = core::cell::RefCell::new(None);
+    let own = || {
+        let (at, read) = ee_wedges(body, (ea, eb), (lo, hi), band);
+        let sides = wedge_sides(read.clone()).0;
+        *kept.borrow_mut() = Some((at, read));
+        sides
+    };
+    let edges = (TouchPart::Edge(ea), TouchPart::Edge(eb));
+    let wall = || parted_by_a_wall(body, geo, edges, span_mid(ea, (lo, hi)), band);
+    let sides = or_a_wall_parts(own, Crossed::WhereNoWallParts, wall);
+    let (at, read) = kept.into_inner()?;
+    match sides {
+        TouchSides::Rest(_) => None,
+        TouchSides::Crossing | TouchSides::Unread(_) => {
+            sides_finding(ordered(ea.key, eb.key), at, read)
+        }
+    }
 }
 
 /// **Two coincident line edges' wedges** ([`line_wedges`]), read at the
@@ -15090,39 +15217,16 @@ impl TouchSite {
         let Self::EdgeCross(a, b) = self else {
             return (links().into(), at.get());
         };
-        let read = k_stats::read_in_turn_with(
-            CensusRead::CrossedMaterials,
-            [CrossingBy::Links, CrossingBy::AWall],
-            |by, _| {
-                let read = match by {
-                    CrossingBy::Links => links().into(),
-                    CrossingBy::AWall => parted_by_a_wall(body, geo, (a, b), band),
-                };
-                match read {
-                    TouchSides::Rest(rest) => Ok(Ok(Answered::with(Materials::Apart, rest))),
-                    TouchSides::Crossing => Ok(Ok(Answered::bare(Materials::Cross))),
-                    TouchSides::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand)) => {
-                        Ok(Err(Ended {
-                            ending: AttemptEnd::Unsettled,
-                            report: why,
-                        }))
-                    }
-                    TouchSides::Unread(why) => Err(why),
-                }
-            },
-        );
-        let sides = match read {
-            Ok(Ok(Answered {
-                value: Some(rest), ..
-            })) => TouchSides::Rest(rest),
-            Ok(Ok(Answered { value: None, .. })) => TouchSides::Crossing,
-            Ok(Err(open)) => {
-                // reader_door: refusal — neither reading answered: the links' cause is the touch's
-                let first = open.into_attempts().into_iter().next();
-                TouchSides::Unread(first.map_or(TouchUnread::InBand, |(_, why)| why))
+        let wall = || match (geo.line_edge(a), geo.line_edge(b)) {
+            (Some(ea), Some(eb)) => {
+                let edges = (TouchPart::Edge(ea), TouchPart::Edge(eb));
+                parted_by_a_wall(body, geo, edges, ee_cross_point(ea, eb), band)
             }
-            Err(why) => TouchSides::Unread(why),
+            _ => TouchSides::Unread(TouchUnread::InBand),
         };
+        // A crossing is read on the faces themselves, inside the ball that
+        // they fill, so no wall parts it.
+        let sides = or_a_wall_parts(|| links().into(), Crossed::Stands, wall);
         (sides, at.get())
     }
 
@@ -15275,16 +15379,6 @@ impl TouchSite {
             }
         })
     }
-}
-
-/// What a crossing of two solids' edges is read by, in turn
-/// ([`TouchSite::touch_verdict_at`]).
-#[derive(Clone, Copy, Debug)]
-enum CrossingBy {
-    /// The two links there.
-    Links,
-    /// The plane of a face there that parts the two ([`parted_by_a_wall`]).
-    AWall,
 }
 
 /// A touch's reading, taken once per unit ([`TouchSite::unit`]) and kept
@@ -19362,7 +19456,7 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
                         let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) else {
                             unreachable!("a run of two lines is read on two line edges of `geo`")
                         };
-                        errors.extend(ee_overlap_sides(body, (ex, ey), span, band));
+                        errors.extend(ee_overlap_sides(body, geo, (ex, ey), span, band));
                     }
                     Run::Curved(met) => {
                         errors.extend(curved_overlap_sides(body, (x, y), &met, band));
