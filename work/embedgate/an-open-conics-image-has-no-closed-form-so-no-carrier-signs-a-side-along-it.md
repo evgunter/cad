@@ -65,6 +65,7 @@ passes the pocket's corner in two arcs. The cut's face reads them as one run, th
 corner there is read by nothing, and the cone was not asked whether it holds both arcs.
 Now it is asked (`surface_holds` in `crates/topo/src/injective.rs`), and all four are
 embedded: `reach_cone_split::the_halves_of_a_pockets_corner_on_the_arc_are_embedded`.
+The bitten wall, asked by itself there, is embedded too.
 
 The four `Sliver`s are the turned pocket's, rightly: it touches itself along an edge.
 
