@@ -3524,3 +3524,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 08:09Z **PR 12156 (a face's edges read once a question; main, M, one review) is read by me and in review.** 5.0 to 3.8 s on the ball and donut, 45.3 to 35.3 s on the ball drilled twelve times, same splits.
 
 2026-12-29 08:13Z **PR 12089 (a boxed cap signed by two held numbers) is on main: fccbb4541d2.** Every hosted job of the gate green. Its slow rows run at the lane; a body embedded that a row wants refused means a revert.
+
+2026-12-29 08:17Z **PR 12106 (merge 6): the joint list is worked through at the lane, and pushed once sweep's fast set is read.** Topo's fast set at 1e-9 and 1e-6 is red for one body, known. 23 of 50 reds it had rerun weren't in its body; the new list is made by script. A fifth row for Ev, a mate made from picks: PR 12158, on UX's ground.
