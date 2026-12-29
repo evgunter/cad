@@ -6499,11 +6499,19 @@ mod tests {
             let got = read_spline([&resting, &floor()], &carrier);
             assert!(got.is_none(), "{}: a touch: {got:?}", T::NAME);
             // The carrier runs along a ruling of the cylinder, so it is on it.
+            // One record is one surface at every scalar; two alike are shown
+            // one by their values, which a dual does not show.
             let got = read_spline([&resting, &resting], &carrier);
+            assert!(
+                got.as_ref().is_some_and(touching),
+                "{}: one cylinder twice: {got:?}",
+                T::NAME
+            );
+            let got = read_spline([&resting, &resting.clone()], &carrier);
             assert_eq!(
                 got.as_ref().is_some_and(touching),
                 T::NAME != geom_core::Dual64::NAME,
-                "{}: one cylinder twice: {got:?}",
+                "{}: two cylinders alike: {got:?}",
                 T::NAME
             );
             // The middle span's points one point, its weights not: its

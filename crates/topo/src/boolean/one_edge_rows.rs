@@ -12,7 +12,6 @@ use crate::boolean::Operand;
 use crate::boolean::overlap::ladder_question_rows::sector;
 use crate::entity::FaceKey;
 use geom_brep::curve_pair::SpanEnd;
-use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3, Real, Sign, Tol, Vec3};
 
 fn v(x: f64, y: f64, z: f64) -> Vec3<Interval> {
