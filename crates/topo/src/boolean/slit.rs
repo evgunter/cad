@@ -5034,6 +5034,63 @@ mod beside_a_spline_wall_rows {
         }
     }
 
+    /// **Two straight edges whose ends are the same points are twins by either
+    /// record**: one naming the two edges, or one putting each two ends at one
+    /// point. An edge named with this one that leaves it at an end is none.
+    /// Red where either record is not read, and where a named edge is not asked
+    /// for its ends.
+    #[test]
+    fn two_edges_on_one_line_are_twins_by_either_record() {
+        use crate::coincidence::{Cited, Cites};
+        use crate::{Cell, Contact, ContactRecords};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let brick = |at| crate::test_support_fixtures::brick::<f64>(at, at, (0.0, 1.0), tol);
+        let mut body = brick((0.0, 1.0));
+        crate::instance::graft_disjoint(&mut body, &brick((1.0, 2.0))).unwrap();
+        let at = |v| crate::readback::vertex_point(&body, v).unwrap();
+        // The edges with an end at the foot of the line the bricks meet on.
+        let foot = |v| {
+            let p: Point3<f64> = at(v);
+            (p.x, p.y, p.z) == (1.0, 1.0, 0.0)
+        };
+        let from_the_foot: Vec<_> = body
+            .edges()
+            .filter_map(|(e, _)| {
+                let (p, q) = body.edge_vertices(e)?;
+                let (near, far) = if foot(p) { (p, q) } else { (q, p) };
+                foot(near).then_some((e, near, far))
+            })
+            .collect();
+        let (on, off): (Vec<_>, Vec<_>) = from_the_foot
+            .into_iter()
+            .partition(|&(_, _, far)| at(far).z == 1.0);
+        let [(e, e0, e1), (x, x0, x1)] = on[..] else {
+            panic!("an upright edge of each brick: {on:?}")
+        };
+        assert_eq!(off.len(), 4, "two level edges of each brick");
+        let record = |a, b| Contact::new(&body, a, b).unwrap();
+        let none = ContactRecords::default();
+        let twins = |records: &ContactRecords, named: &[&Contact]| {
+            super::twins(&body, records, (e, named), band)
+        };
+
+        assert!(twins(&none, &[]).is_empty(), "nothing names the two");
+        let pair = record(Cell::Edge(e), Cell::Edge(x));
+        assert!(twins(&none, &[&pair]).into_iter().eq([x]));
+        let ends: ContactRecords = [(e0, x0), (e1, x1)]
+            .map(|(v, w)| record(Cell::Vertex(v), Cell::Vertex(w)))
+            .map(|contact| Cited::new(contact, Cites::decided(0)))
+            .into_iter()
+            .collect();
+        assert!(twins(&ends, &[]).into_iter().eq([x]));
+        for (side, _, _) in off {
+            let pair = record(Cell::Edge(e), Cell::Edge(side));
+            let got = twins(&none, &[&pair]);
+            assert!(got.is_empty(), "{side:?} leaves {e:?}: {got:?}");
+        }
+    }
+
     /// The body, the two pieces of its edge from `x = 0` on, and its top.
     fn divided() -> (Body<f64>, [EdgeKey; 2], FaceKey) {
         let tol = Tol::witness();
