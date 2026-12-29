@@ -39,7 +39,6 @@ use geom_core::scalar_map::Reads as _;
 use geom_core::{Band, Bounds as _, CertifiedBounds, Interval, Point3, Real, Vec3};
 
 use super::WedgeRefusal;
-use super::ground::beside_a_spline;
 use crate::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey};
 use crate::link::{CurvedUnread, TouchUnread};
@@ -128,6 +127,19 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
         }
         Ok(())
     }
+}
+
+/// Whether a face beside `edge` is a spline's.
+fn beside_a_spline<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<bool, TouchUnread> {
+    let sides = crate::readback::edge_sides(body, edge).map_err(|_| TouchUnread::Corrupt)?;
+    let (plus, minus) = sides.faces();
+    let spline = |face: FaceKey| {
+        let surface = body.face(face).and_then(|f| f.surface().ok());
+        surface
+            .map(|s| s.spline_chart().is_some())
+            .ok_or(TouchUnread::Corrupt)
+    };
+    Ok(spline(plus)? || spline(minus)?)
 }
 
 /// What a face's normal beside an edge is read off, its numbers' brackets

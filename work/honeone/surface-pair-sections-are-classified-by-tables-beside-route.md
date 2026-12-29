@@ -2,11 +2,10 @@
 id: surface-pair-sections-are-classified-by-tables-beside-route
 kind: issue
 title: Surface-pair sections are classified by five tables beside intersect::route, which only replace_face consults
-status: parked
+status: open
 opened: 2026-10-14
 priority: P1
 cost: H
-blocked_on: [10418, 11236]
 ---
 
 Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.
@@ -89,3 +88,7 @@ Report: `pair-pose-and-section.md` on `analysis/honeone/re-read-1225`. Where it 
 Ev approved `[one-way.region]` (how a pair's section is chosen, once in an operation, over where the pair's faces can meet, and held) and C5's lane choice (in the band, where only the formula is in question, the exact curve). PR 10890 is merged.
 
 SECTCONE's PR 11236 builds plane × cone over the pair's own region inside the Boolean, retires the join's second reading, and files rows for the chord, the sectors, the guard and the other arms. Those rows hold that much of this one. What is left here once it lands: `offset_derive` and `replace_face::pair_over_its_span` outside the Boolean, the lane choice in band (it needs PR 10418's open conic), and the smaller sites listed above. Re-cut this row then.
+
+## 2026-12-28: its blockers are merged
+
+PRs 10418 and 11236 are on main. The row is to be re-cut against them before a lane builds it.

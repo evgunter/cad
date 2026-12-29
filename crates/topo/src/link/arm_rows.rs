@@ -47,7 +47,7 @@ fn a_turn_is_read_at_the_lesser_arm_and_a_corners_turned_rays_at_its_lesser_boun
         "against the short bound, at its arm 1"
     );
     let Ok(CornerTurn::Fan(fan)) =
-        corner_fan(p, m, (long, short), [Some(Vec3::zero()); 2], false, band())
+        corner_fan(p, m, (long, short), [Vec3::zero(); 2], false, band())
     else {
         panic!("half a turn is a fan")
     };
