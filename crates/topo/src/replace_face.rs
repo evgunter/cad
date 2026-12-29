@@ -2217,10 +2217,9 @@ struct EdgePlan<T: Real> {
     /// pair holds it: the arc is trimmed to the edge's ends once those are
     /// read ([`trimmed_to_its_ends`]).
     open_conic: Option<geom_brep::OpenConicSection<T>>,
-    /// The ball a derived section's poses were read across: the edge it
-    /// became must lie inside it once its ends are read
-    /// ([`inside_its_reading`]).
-    read_over: Option<geom_brep::ExtentBall<T>>,
+    /// What a derived section's poses were read over: the edge it became
+    /// must lie inside it once its ends are read ([`inside_its_reading`]).
+    read_over: Option<crate::offset_derive::ReadOver<T>>,
     /// Whether a derived section's carrier runs on past the edge
     /// (`Sectioned::over`): a marched section's component, or an open
     /// conic's arc over the region.
@@ -2798,33 +2797,34 @@ fn chart_slots<T: Real>(charts: &[MovedChart<'_, T>]) -> ChartSlots {
 
 /// **The operation's slots for the sections its edges are parts of**
 /// ([`crate::offset_derive::PairSections`]): each `boundary` edge between
-/// two analytic surfaces as moved, with the balls its section may be read
-/// across, one for each width ([`moved_region`], [`region_widths`]), about
+/// two analytic surfaces as moved, with the regions its section may be read
+/// over, one for each width ([`moved_region`], [`region_widths`]), about
 /// the old edge and the moved `corners` of it that are known. An edge with
-/// no such ball is left out: its own plan refuses it.
+/// no such region is left out: its own plan refuses it.
 fn pair_sections<T: Decide>(
     body: &Body<T>,
     boundary: &[EdgeKey],
     (charts, slots): (&[MovedChart<'_, T>], &ChartSlots),
     corners: &BTreeMap<EdgeKey, [Point3<T>; 2]>,
     band: Band,
-) -> crate::offset_derive::PairSections<T> {
+) -> crate::offset_derive::MovedSections<T> {
     let moved = |key| {
         let chart = slots.get(&key).and_then(|&slot| charts.get(slot));
         chart.map_or_else(|| body.get_surface(key).ok(), |c| Some(c.new_surface()))
     };
-    crate::offset_derive::PairSections::new(boundary.iter().filter_map(|&edge| {
+    crate::offset_derive::MovedSections::new(boundary.iter().filter_map(|&edge| {
         let data = body.proven_edge(edge);
         let sides = edge_side_keys(body, edge, data.record());
+        let pair = SurfacePair::new(sides[0], sides[1]);
         let (a, b) = moved(sides[0]).zip(moved(sides[1]))?;
         if sides[0] == sides[1] || !geom_brep::is_analytic(a) || !geom_brep::is_analytic(b) {
             return None;
         }
         if !crate::offset_derive::chosen_over_a_region(a.kind(), b.kind()) {
-            return Some((sides, Vec::new()));
+            return Some((pair, Vec::new()));
         }
         let curve = data.certified()?;
-        // cover-reader: two-sided — the old edge's cover, with its moved corners where they are known, is the region its section's balls are sized about, each held in the one ball the pair's section is read over: a looser cover reads the pair over a wider ball, which levers its poses longer (one near the band decides or refuses the other way, for every edge of the pair alike), may list more loops of a march or be read in band; no cover leaves the edge out of the slot
+        // cover-reader: two-sided — the old edge's cover, with its moved corners where they are known, is the region its section is read over, widened by its slide, or that its balls are sized about, each held in the one region the pair's section is read over: a looser cover reads the pair over a wider region, which levers its poses longer (one near the band decides or refuses the other way, for every edge of the pair alike), may list more loops of a march or be read in band; no cover leaves the edge out of the slot
         let cover = crate::cover::edge_cover_linked(body, data).ok()?;
         let landed = corners.get(&edge);
         let cover = match landed.and_then(|at| geom::cover::Cover::points(at.to_vec())) {
@@ -2841,7 +2841,7 @@ fn pair_sections<T: Decide>(
             &region_widths((a, b)),
             band,
         ) {
-            Ok(Ok(balls)) if !balls.is_empty() => Some((sides, balls)),
+            Ok(Ok(regions)) if !regions.is_empty() => Some((pair, regions)),
             _ => None,
         }
     }))
@@ -3241,7 +3241,7 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
     let walls = wall_charts::<T>(body, charts.len());
     let slots = chart_slots(charts);
     let pairs = pair_sections(body, &boundary, (charts, &slots), &BTreeMap::new(), band);
-    let planned = |edge, pairs: &crate::offset_derive::PairSections<T>| {
+    let planned = |edge, pairs: &crate::offset_derive::MovedSections<T>| {
         plan_edge(
             body,
             edge,
@@ -3275,8 +3275,8 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
     // A pair with an edge whose corner landed past its reading is read
     // again, over a region that holds the corner, for every edge of it.
     let mut landed: BTreeMap<EdgeKey, [Point3<T>; 2]> = BTreeMap::new();
-    let mut again: std::collections::BTreeSet<[SurfaceKey; 2]> = std::collections::BTreeSet::new();
-    let pair_of = |plan: &EdgePlan<T>| SurfacePair::new(plan.sides[0], plan.sides[1]).keys();
+    let mut again: std::collections::BTreeSet<SurfacePair> = std::collections::BTreeSet::new();
+    let pair_of = |plan: &EdgePlan<T>| SurfacePair::new(plan.sides[0], plan.sides[1]);
     for plan in &mut plans {
         if let Some(refused) = plan.refused.take() {
             return Err(refused);
@@ -4116,7 +4116,9 @@ fn plan_edge<'s, T: crate::props::AtRestPolicy>(
         // moved surface against the untouched one is the pair's reading,
         // or, for a pair that holds none, is read over the edge's own reach.
         let walls = (new_surface, other_surface);
-        let slot = marches.pairs.and_then(|pairs| pairs.of(old_key, other));
+        let slot = marches
+            .pairs
+            .and_then(|pairs| pairs.of(SurfacePair::new(old_key, other)));
         if let Some(held) = slot.and_then(|slot| slot.held(marches.general, walls, band)) {
             return held
                 .read
@@ -4653,15 +4655,15 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
         scalar: T::NAME,
     };
     let walls = (new_surface, neighbour);
-    // The edge's own ball: a pair in which it has none refuses here.
+    // The edge's own region: a pair in which it has none refuses here.
     let own = moved_region(old, (t0, t1), walls, &region, &region_widths(walls), band)
         .map_err(esc)?
         .map_err(|cause| ReplaceFaceError::MovedEdgeOffRegion { edge, cause })?;
     // An edge that no operation planned is a pair of its own.
-    let alone = crate::offset_derive::PairSection::new(&[own]);
+    let alone = crate::offset_derive::PairSection::new(vec![own]);
     let pair = marches
         .pairs
-        .and_then(|p| p.of(old_key, other_key))
+        .and_then(|p| p.of(SurfacePair::new(old_key, other_key)))
         .or(Some(&alone));
     let held = pair.and_then(|pair| pair.held(marches.general, walls, band));
     match held {
@@ -4672,7 +4674,7 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
         }
         None => arm_serves(edge, walls, &region, band)?,
     }
-    let read_over = held.map(|held| held.ball);
+    let read_over = held.map(|held| held.over.clone());
     let section = crate::offset_derive::section_of(
         || marches.walls.ok_or_else(unlaned),
         (marches.general, pair),
@@ -6422,8 +6424,8 @@ fn place_on_pair<T: geom::StoresFoot>(
             let Some(plan) = plans.iter().find(|p| p.edge == first.edge) else {
                 unreachable!("{:?} is derived, so it was planned", first.edge)
             };
-            let region = match plan.read_over {
-                Some(ball) => ball,
+            let region = match &plan.read_over {
+                Some(over) => over.ball(),
                 None => its_own_reach(plan)?.ball(),
             };
             match crate::offset_derive::node_near((a, b), region, old, band).map_err(esc)? {
@@ -6770,7 +6772,7 @@ fn region_widths<T: Real>((a, b): (&Surface<T>, &Surface<T>)) -> Vec<T> {
     }
 }
 
-/// **The ball a moved edge asks its pair's section to be read across**, for
+/// **The region a moved edge asks its pair's section to be read over**, for
 /// a pair whose section turns on its reader's region
 /// ([`crate::offset_derive::chosen_over_a_region`]; most with a sphere or
 /// torus side read its own ball, two planes their line, a spline wall its
@@ -6781,6 +6783,12 @@ fn region_widths<T: Real>((a, b): (&Surface<T>, &Surface<T>)) -> Vec<T> {
 /// for each of `widths`, that many times over ([`region_widths`]). The pair
 /// is read over a ball that holds every such ball of its edges
 /// ([`crate::offset_derive::PairSections`]).
+///
+/// **A plane and a cone take the old edge's cover itself**, widened by the same
+/// twice the slide. Their reading turns on how near the region comes to the
+/// apex along the cone's axis, and a ball round edges that lie far apart comes
+/// nearer to it than any of them does. Nothing cuts their section by a ball:
+/// an open conic's arc is trimmed to its edge's own ends.
 ///
 /// **The radius is a hit-rate heuristic, not a bound.** It is read at
 /// one point and to first order: the slide is larger where `sin θ` dips
@@ -6805,7 +6813,7 @@ fn moved_region<T: Decide>(
     region: &geom_brep::Reach<T>,
     widths: &[T],
     band: Band,
-) -> Result<Result<Vec<geom_brep::ExtentBall<T>>, MovedEdgeCause>, Indeterminate> {
+) -> Result<Result<Vec<geom_brep::Reach<T>>, MovedEdgeCause>, Indeterminate> {
     if !crate::offset_derive::chosen_over_a_region(a.kind(), b.kind()) {
         return Ok(Ok(Vec::new()));
     }
@@ -6826,7 +6834,16 @@ fn moved_region<T: Decide>(
     let slide = (geom_brep::implicit_residual(a, mid).abs()
         + geom_brep::implicit_residual(b, mid).abs())
         / sine;
-    let reach = ball.radius() + T::from_f64(2.0) * slide;
+    let pad = T::from_f64(2.0) * slide;
+    if let geom_brep::Reach::Region(cover) = region
+        && let (SurfaceKind::Plane, SurfaceKind::Cone) | (SurfaceKind::Cone, SurfaceKind::Plane) =
+            (a.kind(), b.kind())
+    {
+        let finite = geom_core::is_finite_length(ball.radius() + pad);
+        let over = finite.then(|| geom_brep::Reach::Region(cover.clone().within(pad)));
+        return Ok(Ok(over.into_iter().collect()));
+    }
+    let reach = ball.radius() + pad;
     let balls: Vec<_> = widths
         .iter()
         // Unsourced lever: the old edge's cover ball inflated by twice the
@@ -6840,7 +6857,11 @@ fn moved_region<T: Decide>(
     let finite = balls
         .iter()
         .all(|ball| geom_core::is_finite_length(ball.radius()));
-    Ok(Ok(if finite { balls } else { Vec::new() }))
+    Ok(Ok(if finite {
+        balls.into_iter().map(geom_brep::Reach::Ball).collect()
+    } else {
+        Vec::new()
+    }))
 }
 
 /// **A moved edge's corners keep their order along the curve it moves
@@ -7227,7 +7248,7 @@ fn is_used_up<T: Decide>(
 
 /// **A derived edge ends at its corners, inside its reading**: a plane and a
 /// cone's open conic is trimmed to them ([`trimmed_to_its_ends`]), and the
-/// edge is held inside the ball its pair's section was read across
+/// edge is held inside the region its pair's section was read over
 /// ([`inside_its_reading`]).
 fn held_to_its_reading<T: Decide>(
     plan: &mut EdgePlan<T>,
@@ -7245,7 +7266,7 @@ fn held_to_its_reading<T: Decide>(
 fn its_own_reach<T: Decide>(
     plan: &EdgePlan<T>,
 ) -> Result<geom_brep::Reach<T>, ReplaceFaceError<T>> {
-    // cover-reader: refuses — the moved carrier's cover over its own span is the edge the containment holds inside the ball its pair's section was read across (inside_its_reading, the farthest it stands from that ball's centre), where a looser cover only refuses more (MovedEdgeOffRegion); no cover refuses the edge typed
+    // cover-reader: refuses — the moved carrier's cover over its own span is the edge the containment holds inside the region its pair's section was read over (inside_its_reading, the room it leaves there), where a looser cover only refuses more (MovedEdgeOffRegion); no cover refuses the edge typed
     region_reach(
         plan.edge,
         crate::cover::arc_cover(
@@ -7255,12 +7276,12 @@ fn its_own_reach<T: Decide>(
     )
 }
 
-/// **A derived section's edge lies inside the ball its poses were read
-/// across.** Every pose reading levers its margins at that ball
+/// **A derived section's edge lies inside the region its poses were read
+/// over.** Every pose reading levers its margins at that region
 /// ([`moved_region`]), so a reading is sound for the edge only where the
-/// edge, `reach` its cover over its own span, lies inside it:
-/// `ReplaceFaceRead::MovedEdgeInRegion`, the ball's radius less the
-/// farthest the cover stands from its centre, decided positive. Otherwise
+/// edge, `reach` its cover over its own span, lies inside what the reading
+/// measured of it: `ReplaceFaceRead::MovedEdgeInRegion`, the room it leaves
+/// there ([`crate::offset_derive::ReadOver::room`]), decided positive. Otherwise
 /// the moved edge left the region its section was read over: refused
 /// ([`MovedEdgeCause::OffItsReading`]), in band escalated.
 fn inside_its_reading<T: Decide>(
@@ -7274,8 +7295,7 @@ fn inside_its_reading<T: Decide>(
     let geom_brep::Reach::Region(cover) = reach else {
         unreachable!("an edge's own reach is its cover")
     };
-    let (_, farthest) = cover.distance_range(&geom::cover::Site::Point(read_over.center()));
-    let margin = Margin::of(read_over.radius() - farthest);
+    let margin = Margin::of(read_over.room(cover));
     match decide(ReplaceFaceRead::MovedEdgeInRegion, margin, band).map_err(|source| {
         ReplaceFaceError::Escalated {
             source: source.erased(),
@@ -7290,27 +7310,27 @@ fn inside_its_reading<T: Decide>(
 }
 
 /// **The corners of a derived edge whose section was read short of one of
-/// them**: where they landed, if either stands outside the ball the
-/// section was read across ([`moved_region`]), and `None` where both are
-/// inside it or the section was read across no ball.
+/// them**: where they landed, if either stands outside what the section was
+/// read over ([`moved_region`]), and `None` where both are inside it or the
+/// section was read over no region.
 ///
-/// The ball is sized by the slide at the old edge's middle, before the
+/// The region is sized by the slide at the old edge's middle, before the
 /// corners are known. Two walls crossing at a shallow angle meet in a long
 /// thin loop, whose tips slide farther than its middle, so a corner on a
-/// tip can land past the ball, and the section then ends before it. The
+/// tip can land past it, and the section then ends before it. The
 /// section is read again over a region that holds the corners
 /// ([`plan_edge`]).
 ///
 /// # Errors
 ///
 /// [`ReplaceFaceError::Escalated`] for a corner within the band of the
-/// ball's edge.
+/// region's edge.
 fn past_its_reading<T: Decide>(
     plan: &EdgePlan<T>,
     moved: &BTreeMap<VertexKey, Point3<T>>,
     band: Band,
 ) -> Result<Option<[Point3<T>; 2]>, ReplaceFaceError<T>> {
-    let Some(ball) = plan.read_over else {
+    let Some(over) = &plan.read_over else {
         return Ok(None);
     };
     let corners = [plan.start, plan.end].map(|v| {
@@ -7320,7 +7340,10 @@ fn past_its_reading<T: Decide>(
         at
     });
     for at in corners {
-        let inside = Margin::of(ball.radius() - ball.center().distance(at));
+        let Some(corner) = geom::cover::Cover::points(vec![at]) else {
+            unreachable!("one point has a cover")
+        };
+        let inside = Margin::of(over.room(&corner));
         match decide(ReplaceFaceRead::MovedCornerInRegion, inside, band) {
             Ok(Sign::Positive) => {}
             Ok(Sign::Zero | Sign::Negative) => return Ok(Some(corners)),
@@ -7913,10 +7936,10 @@ mod pose_reach_rows {
         (old, over): (&Curve3<f64>, (f64, f64)),
         marches: (
             Option<<f64 as crate::AtRestPolicy>::SsiLane>,
-            Option<&crate::offset_derive::PairSection<f64>>,
+            Option<&crate::offset_derive::MovedPair<f64>>,
         ),
     ) -> Result<crate::offset_derive::Sectioned<f64>, crate::offset_derive::SectionVerdict> {
-        let alone = crate::offset_derive::PairSection::new(&[own_balls(
+        let alone = crate::offset_derive::PairSection::new(vec![own_regions(
             &(old.clone(), over),
             &[a.clone(), b.clone()],
         )]);
@@ -8025,9 +8048,10 @@ mod pose_reach_rows {
         }
     }
 
-    /// Two surfaces' keys, of no body.
-    fn pair_keys() -> [crate::SurfaceKey; 2] {
-        [1, 2].map(|n| slotmap::KeyData::from_ffi((1_u64 << 32) | n).into())
+    /// A pair of surfaces' keys, of no body.
+    fn pair_keys() -> super::SurfacePair {
+        let [a, b] = [1, 2].map(|n| slotmap::KeyData::from_ffi((1_u64 << 32) | n).into());
+        super::SurfacePair::new(a, b)
     }
 
     /// Each loop of the section of `old` cut into two edges.
@@ -8040,12 +8064,12 @@ mod pose_reach_rows {
         marched(&old[0], &old[1]).iter().flat_map(halved).collect()
     }
 
-    /// The balls that the section of `new` may be read over for the one edge
+    /// The regions that the section of `new` may be read over for the one edge
     /// `(c, over)`, none where it reads no region.
-    fn own_balls(
+    fn own_regions(
         (c, over): &(Curve3<f64>, (f64, f64)),
         new: &[Surface<f64>; 2],
-    ) -> Vec<geom_brep::ExtentBall<f64>> {
+    ) -> Vec<geom_brep::Reach<f64>> {
         let walls = (&new[0], &new[1]);
         let widths = super::region_widths(walls);
         super::moved_region(c, *over, walls, &span(c, *over), &widths, band())
@@ -8072,14 +8096,14 @@ mod pose_reach_rows {
     /// torus over none.
     #[test]
     fn the_edges_of_a_pair_pick_from_one_march() {
-        use crate::offset_derive::PairSections;
+        use crate::offset_derive::MovedSections;
         let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
         let torus = |r: f64| Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), z, x),
             ring: geom::RingTorus::fixture(2.0 * CM, r * CM, Tol::witness()),
         };
         let rod = |r: f64| wall(r, x, (0.2, 0.1));
-        let keys = pair_keys();
+        let pair = pair_keys();
         for (label, old, new) in [
             (
                 "two rods",
@@ -8093,8 +8117,9 @@ mod pose_reach_rows {
             ),
         ] {
             let edges = halves(&old);
-            let pairs = PairSections::new(edges.iter().map(|edge| (keys, own_balls(edge, &new))));
-            let slot = pairs.of(keys[1], keys[0]).expect("several edges");
+            let pairs =
+                MovedSections::new(edges.iter().map(|edge| (pair, own_regions(edge, &new))));
+            let slot = pairs.of(pair).expect("several edges");
             for (i, (curve, over)) in edges.iter().enumerate() {
                 let label = format!("{label}, edge {i}");
                 let walls = if i % 2 == 0 {
@@ -8606,7 +8631,11 @@ mod pose_reach_rows {
         ] {
             let mut plan = derived_ruling(a, b, &old)
                 .unwrap_or_else(|e| panic!("({label}): the ruling derives, got {e:?}"));
-            let ball = plan.read_over.expect("a section read over a ball");
+            let ball = plan
+                .read_over
+                .as_ref()
+                .expect("a section read over a ball")
+                .ball();
             let true_slide = (on - Point3::new(phi.cos(), phi.sin(), 0.5)).norm();
             assert!(
                 true_slide > d / phi.sin() && true_slide < ball.radius() - 0.5,
@@ -8725,7 +8754,9 @@ mod pose_reach_rows {
         let mut plan = derived_ruling(&moved, &cylinder, &old).expect("the ruling derives");
         end(&mut plan).unwrap_or_else(|e| panic!("inside its reading, got {e:?}"));
         let mut plan = derived_ruling(&moved, &cylinder, &old).expect("the ruling derives");
-        plan.read_over = Some(geom_brep::ExtentBall::fixture(old.eval(0.5), 0.01));
+        plan.read_over = Some(crate::offset_derive::ReadOver::Ball(
+            geom_brep::ExtentBall::fixture(old.eval(0.5), 0.01),
+        ));
         let got = end(&mut plan);
         assert!(
             matches!(
@@ -8748,7 +8779,9 @@ mod pose_reach_rows {
         let phi: f64 = 0.1;
         let (moved, cylinder, old) = ruling_pose(phi, 0.45 * phi.sin() * phi.sin());
         let mut plan = derived_ruling(&moved, &cylinder, &old).expect("the ruling derives");
-        plan.read_over = Some(span(&old, (0.0, 1.0)).ball());
+        plan.read_over = Some(crate::offset_derive::ReadOver::Ball(
+            span(&old, (0.0, 1.0)).ball(),
+        ));
         let reach = super::its_own_reach(&plan).expect("a line's cover");
         let got = super::inside_its_reading(&mut plan, &reach, band());
         assert!(
@@ -8779,7 +8812,9 @@ mod pose_reach_rows {
         let centre = middle + Vec3::unit_x() * (2.0 * half);
         let radius = 5.0_f64.sqrt() * half + 0.01;
         assert!(3.0 * half > radius, "the edge's own ball reaches past it");
-        plan.read_over = Some(geom_brep::ExtentBall::fixture(centre, radius));
+        plan.read_over = Some(crate::offset_derive::ReadOver::Ball(
+            geom_brep::ExtentBall::fixture(centre, radius),
+        ));
         let reach = super::its_own_reach(&plan).expect("a line's cover");
         super::inside_its_reading(&mut plan, &reach, band()).expect("the edge is inside");
     }
@@ -9523,7 +9558,7 @@ mod place_on_pair_rows {
                 sides,
                 refused: None,
                 open_conic: None,
-                read_over: Some(ball),
+                read_over: Some(crate::offset_derive::ReadOver::Ball(ball)),
                 runs_past: false,
             };
             let got = place_on_pair(
@@ -9659,7 +9694,7 @@ mod held_to_its_reading_rows {
                 sides: [SurfaceKey::default(); 2],
                 refused: None,
                 open_conic: None,
-                read_over: Some(ball),
+                read_over: Some(crate::offset_derive::ReadOver::Ball(ball)),
                 runs_past: false,
             };
             let got = held_to_its_reading(&mut plan, band);

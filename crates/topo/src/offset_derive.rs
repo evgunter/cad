@@ -32,7 +32,7 @@ use geom_brep::ssi::{
 use geom_core::decision::Escalation;
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
 
-use crate::SurfaceKey;
+use crate::{SurfaceKey, SurfacePair};
 use geom_core::k_stats::{Answered, AttemptEnd, Wanting, decide, decide_reported};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed, Vec3,
@@ -723,12 +723,12 @@ pub(crate) struct SectionMarches<'p, T: Real, S, M> {
     /// The general rung's march ([`crate::AtRestPolicy::ssi_lane`]).
     pub(crate) general: Option<M>,
     /// The operation's sections, each read once for its pair.
-    pub(crate) pairs: Option<&'p PairSections<T>>,
+    pub(crate) pairs: Option<&'p MovedSections<T>>,
 }
 
 /// The marches the scalar `T` has, reading into `pairs`.
 pub(crate) fn section_marches<T: crate::props::AtRestPolicy>(
-    pairs: &PairSections<T>,
+    pairs: &MovedSections<T>,
 ) -> SectionMarches<'_, T, T::SectionLane, T::SsiLane> {
     SectionMarches {
         walls: T::section_lane(),
@@ -737,81 +737,140 @@ pub(crate) fn section_marches<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// **One operation's sections**: a slot per pair of surfaces that an edge
-/// the operation moves stands on, holding what the pair's section was read
-/// as, so which curve stands for it is chosen once for all of its edges
-/// (`docs/DESIGN.md` `[one-way.region]`) and each edge takes its part. Built
-/// and dropped by the operation's own frame, as [`WallCharts`] is, and keyed
-/// as it is by structure alone: the two old surface keys, in either order.
-#[derive(Debug, Default)]
-pub(crate) struct PairSections<T: Real> {
-    slots: BTreeMap<(SurfaceKey, SurfaceKey), PairSection<T>>,
+/// **One operation's sections, each chosen once for its pair of surfaces**
+/// (`docs/DESIGN.md` `[one-way.region]`): a slot for each pair that an edge the
+/// operation moves stands on, holding what the pair's section was read as, `S`,
+/// over the region of all of its edges. Each edge takes its part of that.
+/// Every offset door holds its pairs in one, built and dropped by the
+/// operation's own frame, as [`WallCharts`] is, and keyed as it is by
+/// structure alone: the two old surface keys.
+#[derive(Debug)]
+pub(crate) struct PairSections<T: Real, S> {
+    slots: BTreeMap<SurfacePair, PairSection<T, S>>,
 }
 
-impl<T: Real> PairSections<T> {
-    /// Empty slots for the pairs that `edges` stand on: each edge's two
-    /// surfaces, and the balls its section may be read over, one for each
+/// The general doors' sections ([`PairSections`]).
+pub(crate) type MovedSections<T> = PairSections<T, MovedSection<T>>;
+
+/// One pair's of them.
+pub(crate) type MovedPair<T> = PairSection<T, MovedSection<T>>;
+
+impl<T: Real, S> PairSections<T, S> {
+    /// Empty slots for the pairs that `edges` stand on: each edge's pair, and
+    /// the regions that it asks its section to be read over, one for each
     /// width in turn, or none where the pair's section reads no region
     /// ([`chosen_over_a_region`]).
     pub(crate) fn new(
-        edges: impl IntoIterator<Item = ([SurfaceKey; 2], Vec<geom_brep::ExtentBall<T>>)>,
+        edges: impl IntoIterator<Item = (SurfacePair, Vec<geom_brep::Reach<T>>)>,
     ) -> Self {
-        let mut balls: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        for ([a, b], own) in edges {
-            balls.entry((a.min(b), a.max(b))).or_default().push(own);
+        let mut asked: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for (pair, own) in edges {
+            asked.entry(pair).or_default().push(own);
         }
-        let slots = balls
+        let slots = asked
             .into_iter()
-            .map(|(key, balls)| (key, PairSection::new(&balls)))
+            .map(|(pair, edges)| (pair, PairSection::new(edges)))
             .collect();
         Self { slots }
     }
 
-    /// The slot of the pair of `a` and `b`.
-    pub(crate) fn of(&self, a: SurfaceKey, b: SurfaceKey) -> Option<&PairSection<T>> {
-        self.slots.get(&(a.min(b), a.max(b)))
+    /// The slot of `pair`.
+    pub(crate) fn of(&self, pair: SurfacePair) -> Option<&PairSection<T, S>> {
+        self.slots.get(&pair)
     }
 }
 
 /// A pair's section, read once ([`PairSections`]).
 #[derive(Debug)]
-pub(crate) struct PairSection<T: Real> {
-    /// For each width in turn, the ball that holds every one of the pair's
-    /// edges' balls; none where the section reads no region.
-    over: Vec<geom_brep::ExtentBall<T>>,
-    /// What a pair read over a region was read as.
-    held: OnceCell<HeldSection<T>>,
-    /// The march of a pair that reads no region.
-    marched: OnceCell<Marched<T>>,
+pub(crate) struct PairSection<T: Real, S> {
+    /// For each width in turn, the region that holds every one of the pair's
+    /// edges' regions ([`joined`]); none where the section reads no region.
+    over: Vec<geom_brep::Reach<T>>,
+    /// What the section was read as.
+    held: OnceCell<S>,
 }
 
-impl<T: Real> PairSection<T> {
-    /// The empty slot of a pair whose edges have the balls `edges`, each
+impl<T: Real, S> PairSection<T, S> {
+    /// The empty slot of a pair whose edges ask for the regions `edges`, each
     /// edge's one for each width ([`PairSections::new`]).
-    pub(crate) fn new(edges: &[Vec<geom_brep::ExtentBall<T>>]) -> Self {
+    pub(crate) fn new(edges: Vec<Vec<geom_brep::Reach<T>>>) -> Self {
         let widths = edges.iter().map(Vec::len).min().unwrap_or(0);
-        let over = (0..widths)
-            .filter_map(|w| {
-                let at: Vec<_> = edges.iter().map(|own| own[w]).collect();
-                geom_brep::ExtentBall::enclosing(&at)
-            })
-            .collect();
+        let mut at: Vec<Vec<_>> = (0..widths).map(|_| Vec::new()).collect();
+        for own in edges {
+            for (at, region) in at.iter_mut().zip(own) {
+                at.push(region);
+            }
+        }
         Self {
-            over,
+            over: at.into_iter().filter_map(joined).collect(),
             held: OnceCell::new(),
-            marched: OnceCell::new(),
+        }
+    }
+
+    /// What the section was read as, once it was.
+    pub(crate) fn read(&self) -> Option<&S> {
+        self.held.get()
+    }
+
+    /// **The section read over the pair's first region**, by the first asker;
+    /// the rest find it read. A pair that reads no region is not read.
+    ///
+    /// # Errors
+    ///
+    /// What `read` refuses, and the slot stays empty.
+    pub(crate) fn read_with<E>(
+        &self,
+        read: impl FnOnce(&geom_brep::Reach<T>) -> Result<S, E>,
+    ) -> Result<(), E> {
+        if let (None, Some(region)) = (self.held.get(), self.over.first()) {
+            let section = read(region)?;
+            self.held.get_or_init(|| section);
+        }
+        Ok(())
+    }
+}
+
+/// **The region that holds each of `parts`**: the hull of covers, whose window
+/// along any line is the parts' own, and otherwise a ball round all of them.
+/// `None` for no parts.
+fn joined<T: Real>(parts: Vec<geom_brep::Reach<T>>) -> Option<geom_brep::Reach<T>> {
+    use geom_brep::Reach;
+    let covers: Option<Vec<_>> = parts
+        .iter()
+        .map(|part| match part {
+            Reach::Region(cover) => Some(cover.clone()),
+            _ => None,
+        })
+        .collect();
+    match covers {
+        Some(covers) => covers
+            .into_iter()
+            .reduce(geom::cover::Cover::hull)
+            .map(Reach::Region),
+        None => {
+            let balls: Vec<_> = parts.iter().map(Reach::ball).collect();
+            geom_brep::ExtentBall::enclosing(&balls).map(Reach::Ball)
         }
     }
 }
 
-impl<T: geom_brep::ScalarLanes> PairSection<T> {
-    /// **What the pair's section is read as**, over the ball that holds all
-    /// of its edges' balls, or `None` where it reads no region. The first
-    /// asker reads it and the rest take that answer.
+/// What the general doors read a pair's section as.
+#[derive(Debug)]
+pub(crate) enum MovedSection<T: Real> {
+    /// Over a region of the pair's.
+    Over(HeldSection<T>),
+    /// Over no region: its march.
+    Whole(Marched<T>),
+}
+
+impl<T: geom_brep::ScalarLanes> MovedPair<T> {
+    /// **What the pair's section is read as**, over the region that holds all
+    /// of its edges' regions, or `None` where it reads none. The first asker
+    /// reads it and the rest take that answer.
     ///
     /// A ball cuts a ruled pair's loops, and a cut can land in the band
     /// wherever the ball's edge happens to fall. The ball is the door's
-    /// choice, so where a march may be asked the balls are read in turn, and
+    /// choice, so where a march may be asked the regions are read in turn, and
     /// the first that is not read in the band is the pair's, or the first of
     /// all where every one is.
     pub(crate) fn held(
@@ -823,30 +882,44 @@ impl<T: geom_brep::ScalarLanes> PairSection<T> {
         use geom_core::ladder::{Answering, Climb, Rung, climb};
         let widths = if march.is_some() { self.over.len() } else { 1 };
         let over = self.over.get(..widths).filter(|over| !over.is_empty())?;
-        Some(self.held.get_or_init(|| {
-            match climb(Answering::First, over.iter().copied(), |ball| {
-                let got = HeldSection::read(march, walls, ball, band);
-                if got.in_band() {
-                    Rung::InBand(got)
-                } else {
-                    Rung::Answers(got)
-                }
-            }) {
-                Climb::Answered { answer: got, .. } | Climb::Undecided(got) => got,
-                Climb::Passed => unreachable!("a region's reading answers or is kept"),
-            }
-        }))
+        let read = self.held.get_or_init(|| {
+            MovedSection::Over(
+                match climb(Answering::First, over.iter(), |region| {
+                    let got = HeldSection::read(march, walls, region, band);
+                    if got.in_band() {
+                        Rung::InBand(got)
+                    } else {
+                        Rung::Answers(got)
+                    }
+                }) {
+                    Climb::Answered { answer: got, .. } | Climb::Undecided(got) => got,
+                    Climb::Passed => unreachable!("a region's reading answers or is kept"),
+                },
+            )
+        });
+        match read {
+            MovedSection::Over(held) => Some(held),
+            MovedSection::Whole(_) => unreachable!("a pair with a region is read over it"),
+        }
+    }
+
+    /// The march of a pair that reads no region: `march`'s, once.
+    fn whole(&self, march: impl FnOnce() -> Marched<T>) -> &Marched<T> {
+        match self.held.get_or_init(|| MovedSection::Whole(march())) {
+            MovedSection::Whole(marched) => marched,
+            MovedSection::Over(_) => unreachable!("a pair with a region is read over it"),
+        }
     }
 }
 
 #[cfg(test)]
-impl<T: Decide> PairSection<T> {
+impl<T: Decide> MovedPair<T> {
     /// The components of the section marched into the slot, if one was.
     pub(crate) fn components(&self) -> Option<&[geom_brep::CarriedComponent<T>]> {
-        let held = self.held.get().and_then(|h| h.read.as_ref().ok());
-        let marched = held
-            .and_then(|served| served.marched.as_ref())
-            .or_else(|| self.marched.get())?;
+        let marched = match self.read()? {
+            MovedSection::Over(held) => held.read.as_ref().ok()?.marched.as_ref()?,
+            MovedSection::Whole(marched) => marched,
+        };
         Some(marched.as_ref().ok()?.as_ref().ok()?.components())
     }
 }
@@ -863,20 +936,21 @@ pub(crate) fn chosen_over_a_region(a: geom::SurfaceKind, b: geom::SurfaceKind) -
 }
 
 /// What the march of a pair's section gave ([`march_pair`]).
-type Marched<T> = Result<Result<geom_brep::CarriedSection<T>, SectionVerdict>, Indeterminate>;
+pub(crate) type Marched<T> =
+    Result<Result<geom_brep::CarriedSection<T>, SectionVerdict>, Indeterminate>;
 
 /// The closed-form branches of a pair's section ([`closed_candidates`]).
 type ClosedRead<T> = Result<Result<Vec<Branch<T>>, SectionVerdict>, geom_brep::SectionError>;
 
 /// What the pose of a pair was read as ([`geom_brep::intersect::route_pose`]).
-type PoseRead = Result<geom_brep::intersect::PairRoute, geom_brep::SectionError>;
+pub(crate) type PoseRead = Result<geom_brep::intersect::PairRoute, geom_brep::SectionError>;
 
-/// **What a pair's section was read as over one ball**: the choice that
+/// **What a pair's section was read as over one region**: the choice that
 /// every edge of the pair holds ([`PairSection::held`]).
 #[derive(Debug)]
 pub(crate) struct HeldSection<T: Real> {
-    /// The ball it was read over.
-    pub(crate) ball: geom_brep::ExtentBall<T>,
+    /// What it was read over.
+    pub(crate) over: ReadOver<T>,
     /// The section, or what the pose reading said where no arm serves it.
     pub(crate) read: Result<ServedSection<T>, PoseRead>,
 }
@@ -891,23 +965,79 @@ pub(crate) struct ServedSection<T: Real> {
     marched: Option<Marched<T>>,
 }
 
+/// **What a pair's reading measured of its region**, which an edge has to lie
+/// inside for the reading to be its own.
+#[derive(Clone, Debug)]
+pub(crate) enum ReadOver<T: Real> {
+    /// A ball: the poses are levered at it, and a march is cut by it.
+    Ball(geom_brep::ExtentBall<T>),
+    /// A cover, of which a plane and a cone's reading takes two things alone:
+    /// its window along the cone's axis and its farthest reach from the apex.
+    FromApex {
+        /// The cover.
+        region: geom::cover::Cover<T>,
+        /// The cone's apex.
+        apex: Point3<T>,
+        /// The cone's axis.
+        axis: Vec3<T>,
+    },
+}
+
+impl<T: Real> ReadOver<T> {
+    fn new(region: &geom_brep::Reach<T>, (a, b): (&Surface<T>, &Surface<T>)) -> Self {
+        match (region, plane_and_cone(a, b)) {
+            (geom_brep::Reach::Region(cover), Some((_, Surface::Cone(cone)))) => Self::FromApex {
+                region: cover.clone(),
+                apex: cone.apex(),
+                axis: cone.axis_unit().get(),
+            },
+            _ => Self::Ball(region.ball()),
+        }
+    }
+
+    /// A ball that holds what the section was read over.
+    pub(crate) fn ball(&self) -> geom_brep::ExtentBall<T> {
+        match self {
+            Self::Ball(ball) => *ball,
+            Self::FromApex { region, .. } => geom_brep::Reach::Region(region.clone()).ball(),
+        }
+    }
+
+    /// **How far `edge` stands inside what was measured**: the least room it
+    /// leaves in any of the measures, below zero where it is past one.
+    pub(crate) fn room(&self, edge: &geom::cover::Cover<T>) -> T {
+        use geom::cover::Site;
+        match self {
+            Self::Ball(ball) => ball.radius() - edge.farthest_from(&Site::Point(ball.center())),
+            Self::FromApex { region, apex, axis } => {
+                let ((lo, hi), (from, to)) = (
+                    region.range_along(*apex, *axis),
+                    edge.range_along(*apex, *axis),
+                );
+                let far = |c: &geom::cover::Cover<T>| c.farthest_from(&Site::Point(*apex));
+                (from - lo).min(hi - to).min(far(region) - far(edge))
+            }
+        }
+    }
+}
+
 impl<T: geom_brep::ScalarLanes> HeldSection<T> {
     fn read(
         march: Option<impl geom_brep::SsiLaneOf<T>>,
         (a, b): (&Surface<T>, &Surface<T>),
-        ball: geom_brep::ExtentBall<T>,
+        region: &geom_brep::Reach<T>,
         band: Band,
     ) -> Self {
-        let region = geom_brep::Reach::Ball(ball);
-        let pose = geom_brep::intersect::route_pose(a, b, &region, band);
+        let over = ReadOver::new(region, (a, b));
+        let pose = geom_brep::intersect::route_pose(a, b, region, band);
         if !matches!(&pose, Ok(route) if route.implemented) {
             return Self {
-                ball,
+                over,
                 read: Err(pose),
             };
         }
         let read = plane_and_cone(a, b).map(|(plane, cone)| {
-            geom_brep::intersect::plane_cone_section(plane, cone, &region, band)
+            geom_brep::intersect::plane_cone_section(plane, cone, region, band)
         });
         let (open_conic, closed) = match read {
             Some(Ok(section)) => {
@@ -920,20 +1050,20 @@ impl<T: geom_brep::ScalarLanes> HeldSection<T> {
             }
             Some(Err(e)) => (None, Err(e)),
             None => {
-                let door = geom_brep::DoorReach::Region(&region);
-                (None, closed_candidates(a, b, &region, door, band))
+                let door = geom_brep::DoorReach::Region(region);
+                (None, closed_candidates(a, b, region, door, band))
             }
         };
         let marched = match (&closed, march) {
             (Err(geom_brep::SectionError::RoutesToGeneralRung { .. }), march @ Some(_))
             | (Ok(Err(SectionVerdict::Value(ValueAnswer::GeneralRung))), march @ Some(_))
             | (Ok(Err(SectionVerdict::OpenConic { .. })), march) => {
-                Some(march_pair(march, (a, b), ball, band))
+                Some(march_pair(march, (a, b), region.ball(), band))
             }
             _ => None,
         };
         Self {
-            ball,
+            over,
             read: Ok(ServedSection {
                 open_conic,
                 closed,
@@ -942,7 +1072,7 @@ impl<T: geom_brep::ScalarLanes> HeldSection<T> {
         }
     }
 
-    /// Whether the reading refused in the band, which another ball may not.
+    /// Whether the reading refused in the band, which another region may not.
     fn in_band(&self) -> bool {
         let undecided = |diag: Indeterminate| !diag.margin.is_invalid();
         let refused = |e: &geom_brep::SectionError| match e {
@@ -1754,10 +1884,7 @@ const SPAN_STEPS: u32 = 8;
 /// and its section is refused as the value's answer
 /// ([`ValueAnswer::GeneralRung`]).
 fn section_components<T: geom_brep::ScalarLanes>(
-    (march, pair): (
-        Option<impl geom_brep::SsiLaneOf<T>>,
-        Option<&PairSection<T>>,
-    ),
+    (march, pair): (Option<impl geom_brep::SsiLaneOf<T>>, Option<&MovedPair<T>>),
     walls: (&Surface<T>, &Surface<T>),
     seed: (&Curve3<T>, (T, T)),
     region: &geom_brep::Reach<T>,
@@ -1765,7 +1892,7 @@ fn section_components<T: geom_brep::ScalarLanes>(
 ) -> Result<Result<Sectioned<T>, SectionVerdict>, Indeterminate> {
     let marched = || march_pair(march, walls, region.ball(), band);
     match pair {
-        Some(pair) => component_of(pair.marched.get_or_init(marched), walls, seed, band),
+        Some(pair) => component_of(pair.whole(marched), walls, seed, band),
         None => component_of(&marched(), walls, seed, band),
     }
 }
@@ -2039,10 +2166,7 @@ pub(crate) struct SectionIso<T: Real> {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn section_of<'w, 's, T: geom_brep::ScalarLanes, E, L: SectionLaneOf<T>>(
     lane: impl FnOnce() -> Result<L, E>,
-    (general, pair): (
-        Option<impl geom_brep::SsiLaneOf<T>>,
-        Option<&PairSection<T>>,
-    ),
+    (general, pair): (Option<impl geom_brep::SsiLaneOf<T>>, Option<&MovedPair<T>>),
     (a, slot_a): (&'s Surface<T>, WallSlot<'w, 's>),
     (b, slot_b): (&'s Surface<T>, WallSlot<'w, 's>),
     (old, span): (&Curve3<T>, (T, T)),
