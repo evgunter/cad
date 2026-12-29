@@ -437,11 +437,14 @@ pub use sweep::blend::{
 // `Lofted::one_wall_junctions`' reason, why a wall–wall junction is
 // stated on one wall, so a caller reading that record can match it.
 // `Seam` is the element of `Lofted::seam_edges` and `joint_edges`.
+// `LoftPlaces`, `LoftEnds` and `LoftEnd` are how `loft_body` is told where
+// its sections stand and that an end is a point, and `LoftEndCell` is what
+// `Lofted::top` and `bottom` hold there, a cap or a vertex.
 pub use sweep::{
-    BandWall, Cavity, CavityOrigin, ExtrudeError, ExtrudeSide, Extruded, Extrusion, LoftError,
-    Lofted, OneWall, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, Seam, SideWall,
-    TubeError, TubeWindow, extrude, loft_body, revolve, sweep_body, tube_along_arc,
-    tube_along_arc_hollow,
+    BandWall, Cavity, CavityOrigin, ExtrudeError, ExtrudeSide, Extruded, Extrusion, LoftEnd,
+    LoftEndCell, LoftEnds, LoftError, LoftPlaces, Lofted, OneWall, Revolution, RevolveAxis,
+    RevolveError, Revolved, RevolvedKind, Seam, SideWall, TubeError, TubeWindow, extrude,
+    loft_body, revolve, sweep_body, tube_along_arc, tube_along_arc_hollow,
 };
 
 // --- 4. Bodies and Booleans -----------------------------------
