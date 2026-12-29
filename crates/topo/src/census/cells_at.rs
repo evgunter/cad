@@ -315,3 +315,55 @@ fn whole_links<T: geom_brep::ScalarLanes>(
         }
     })))
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rows {
+    use super::*;
+    use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
+    use geom_core::Tol;
+
+    /// **Every cell at a point is named, and one in band of it is never left
+    /// out**, on a slab over `z = 0` with a trench whose keel runs in its floor
+    /// (`y = 2`). The keel's place holds the keel and the floor's inside. Red
+    /// where the floor is not asked, where a cell in band is taken as off, and
+    /// where a place far off is.
+    #[test]
+    fn a_keel_in_a_floor_is_two_cells_and_none_in_band_is_dropped() {
+        let ring = [
+            (0.0, 0.0),
+            (4.0, 0.0),
+            (4.0, 1.0),
+            (2.3, 1.0),
+            (2.0, 0.0),
+            (1.7, 1.0),
+            (0.0, 1.0),
+        ];
+        let mut body = Body::<f64>::new();
+        let at = |y, z, x| Point3::new(x, y, z);
+        let tol = Tol::witness();
+        prism_ops(
+            &mut body,
+            &ring,
+            (0.0, 4.0),
+            at,
+            FaceGeometry::Certified,
+            tol,
+        );
+        describe_as_intersections(&mut body, tol);
+        let band = Band::linear(tol).unwrap();
+        let solid = body.solids().next().unwrap().0;
+        let cells = |z: f64| every_cell_at(&body, solid, at(2.0, z, 1.0), band);
+        for z in [0.0, 0.5 * band.zero()] {
+            let found = cells(z).unwrap();
+            assert!(
+                matches!(found[..], [Cell::Edge(_), Cell::Face(_)]),
+                "{z}: {found:?}"
+            );
+        }
+        for z in [-3.0, 3.0] {
+            assert_eq!(cells(z * band.zero()), Err(TouchUnread::InBand), "{z}");
+        }
+        assert_eq!(cells(0.5), Ok(vec![]));
+    }
+}

@@ -24,7 +24,7 @@ both orders:
   tunnel.
 
 Pinned by `a_round_trough_over_a_tunnel_keeps_its_crossing`
-(`crates/topo/tests/two_solids_crossing_at_a_point_are_read_from_every_cell_there.rs`).
+(`crates/sweep/tests/a_round_trough_over_a_tunnel_keeps_its_crossing.rs`).
 
 ## Where
 

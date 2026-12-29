@@ -12,7 +12,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use crate::common::meeting::Pose;
-use geom_core::{Band, Point3, RigidMotion, Tol, Vec3};
+use geom_core::{Band, Tol};
 use topo::test_support::{FaceGeometry, describe_as_intersections, prism_ops};
 use topo::{
     Assembled, AtRestBody, Body, BooleanOp, BooleanResult, Built, ContactRecords, SweepStrategy,
@@ -361,33 +361,4 @@ fn with_no_touch_on_record_the_two_do_not_interfere() {
         )),
         "{found:?}"
     );
-}
-
-/// **A curved wall at the point leaves the crossing of the two edges
-/// standing.** The groove is a round trough, and the ridge touches its bottom.
-/// A wedge in the trough and a bar in the tunnel share nothing with the block,
-/// and both are refused, because no reading puts a round wall beside flat ones.
-///
-/// *Not yet*
-/// (`work/censusread/a-round-wall-over-a-ridge-leaves-a-sound-pair-a-crossing.md`).
-#[test]
-fn a_round_trough_over_a_tunnel_keeps_its_crossing() {
-    let pose = Pose::rest();
-    let (drum, _) =
-        crate::an_aimed_ray_beside_a_boxed_cylinders_moving_rim::cylinder::<f64>(1.0, 8.0, tol());
-    let drum = topo::finish(Built::of(drum), tol()).unwrap();
-    let to = RigidMotion::squared(Point3::new(0.0, 1.0, -4.0), Vec3::unit_z(), Vec3::unit_y());
-    let drum = drum.moved_by(&topo::Isometry::Proper(to), tol()).unwrap();
-    let trough = less(&block().body(&pose), &drum);
-    let a = less(&trough, &tunnel((0.0, 0.0)).body(&pose));
-    let section = [(0.0, 0.0), (-0.8, 0.2), (-0.8, -0.2)];
-    let bar = Bar::through((0.0, 0.0), &section, (-6.0, 6.0));
-    for (what, tool) in [("wedge", stood(0.2)), ("bar", bar)] {
-        for found in both_orders(&a, &tool.body(&pose)) {
-            assert!(
-                (found.iter()).any(|e| matches!(e, ValidationError::TouchInterference { .. })),
-                "{what}: {found:?}"
-            );
-        }
-    }
 }
