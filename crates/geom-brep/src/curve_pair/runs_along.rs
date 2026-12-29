@@ -13,6 +13,11 @@
 //! and metered at the speeds between them. Over a box each end is on every
 //! member's own copy.
 //!
+//! **Two spirics read as one** ([`super::one_spiric`]) name each place by one
+//! parameter, turned over where the two run opposite ways. An end's place on
+//! the other is that parameter, and no foot is asked. They are cut and metered
+//! as two arcs are.
+//!
 //! **The copies.** The second arc can overlap the first on up to two of its
 //! copies a turn apart, each with its own length. A run is one copy past the
 //! band's escalation at every member of a box; its middle is then inside both
@@ -29,7 +34,7 @@
 //! over a wide box its remainder would leave the joint open. Two joints are
 //! the turn's two, and leave none.
 
-use geom::{Curve3, StoresFoot};
+use geom::{Curve3, CurveKind, StoresFoot, carrier_speed};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Says, Value, ask, decide_reported, step, straddle,
@@ -41,7 +46,7 @@ use geom_core::{
 };
 
 use super::pose::{Candidate, EdgePairPose, Overlap, Root, Sense, conic_of, speeds_within};
-use super::{BandEdge, Hit, MeetFault, Meeting, Span, SpanEnd};
+use super::{BandEdge, Hit, MeetFault, Meeting, Members, Span, SpanEnd};
 
 /// Whether `found`, the meetings of two spans' ends, holds the joint at the
 /// first span's `end` (module docs).
@@ -117,6 +122,11 @@ impl<T: StoresFoot> Off<T> {
             reach: Reach::both(self.reach, other.reach),
         }
     }
+
+    /// Where a member's own place lies.
+    fn members(self) -> Members {
+        Members::Within(Reach::of(self.charge)).and(Members::of_search(self.reach))
+    }
 }
 
 /// A stretch's length from below and from above, each true of every member,
@@ -139,19 +149,18 @@ impl<T: StoresFoot> Common<T> {
         geom::mid_param(self.lo, self.hi)
     }
 
-    /// Its length from below and from above, at the speeds between its ends,
-    /// negative where it has none.
-    fn length(&self, k: &dyn geom::Conic<T>) -> Length<T> {
+    /// Its length from below and from above on the carrier `on`, at the speeds
+    /// between its ends, negative where it has none.
+    fn length(&self, way: Way, on: &Curve3<T>) -> Result<Length<T>, MeetFault> {
         let over = self.hi - self.lo;
-        let half = geom::mid_param(T::zero(), over).abs();
-        let (slow, fast) = speeds_within(k, self.middle(), half);
+        let (slow, fast) = way.speeds(on, self)?;
         let (x, y) = (over * slow, over * fast);
         let Off { charge, reach } = self.off;
-        Length {
+        Ok(Length {
             below: x.min(y) - charge,
             above: x.max(y) + charge,
             reach,
-        }
+        })
     }
 }
 
@@ -269,6 +278,79 @@ fn end_along<T: StoresFoot>(
     )
 }
 
+/// **How a place of one carrier is named on the other, and metered** (module
+/// docs), by the two carriers' kind.
+#[derive(Clone, Copy)]
+enum Way {
+    /// Two conics': by the point's nearest place.
+    Feet,
+    /// Two spirics', read as one that run so: by the parameter itself.
+    Named(Sense),
+}
+
+impl Way {
+    /// The way of two carriers of `on`'s kind that run as `sense` says.
+    fn of<T: Decide>(on: &Curve3<T>, sense: Sense) -> Self {
+        if on.kind() == CurveKind::Spiric {
+            Self::Named(sense)
+        } else {
+            Self::Feet
+        }
+    }
+
+    /// Where `of`'s place `t` lies along `on`, on the copy beside `near`, and
+    /// how far along it could be off ([`end_along`]).
+    fn place<T: StoresFoot>(
+        self,
+        (on, of): (&Span<'_, T>, &Span<'_, T>),
+        (t, near): (T, T),
+        band: Band,
+    ) -> Result<(T, Off<T>), MeetFault> {
+        let t = match self {
+            Self::Feet => return end_along((on, of), (t, near), band),
+            Self::Named(Sense::Same) => t,
+            Self::Named(Sense::Opposite) => T::zero() - t,
+        };
+        Ok((beside(on.carrier(), t, near), Off::none()))
+    }
+
+    /// [`Self::place`] of a place that names a copy and enters no length: a
+    /// conic's azimuth, with no foot asked.
+    fn mark<T: StoresFoot>(
+        self,
+        (on, of): (&Span<'_, T>, &Span<'_, T>),
+        (t, near): (T, T),
+        band: Band,
+    ) -> Result<T, MeetFault> {
+        match self {
+            Self::Feet => {
+                let q = of.carrier().eval(t);
+                Ok(conic_of(on.carrier())?.azimuth(q).near(near))
+            }
+            Self::Named(_) => self.place((on, of), (t, near), band).map(|(at, _)| at),
+        }
+    }
+
+    /// The least and the greatest speed of `on` over `common`.
+    fn speeds<T: StoresFoot>(
+        self,
+        on: &Curve3<T>,
+        common: &Common<T>,
+    ) -> Result<(T, T), MeetFault> {
+        let (lo, hi) = (common.lo, common.hi);
+        Ok(match self {
+            Self::Feet => {
+                let half = geom::mid_param(T::zero(), hi - lo).abs();
+                speeds_within(conic_of(on)?, common.middle(), half)
+            }
+            Self::Named(_) => (
+                carrier_speed::speed_inf_between(on, lo, hi).get(),
+                carrier_speed::speed_sup_between(on, lo, hi).get(),
+            ),
+        })
+    }
+}
+
 /// `q`'s angle on a conic, on the copy beside `near`.
 fn angle_beside<T: StoresFoot>(on: &Curve3<T>, q: Point3<T>, near: T) -> T {
     on.param_beside(q, near)
@@ -308,7 +390,7 @@ pub(super) fn read<T: StoresFoot>(
     Ok(run_of(past_joints, band)?.map(|(_, margin)| (middle, margin)))
 }
 
-/// [`read`] of two arcs of one conic, `joints` whether the two meet at a joint
+/// [`read`] of two arcs of one conic or spiric, `joints` whether the two meet at a joint
 /// at the first's start and at its stop.
 fn read_arcs<T: StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
@@ -318,14 +400,15 @@ fn read_arcs<T: StoresFoot>(
 ) -> Result<Option<(Candidate<T>, MarginDiag)>, MeetFault> {
     // Where one is the whole turn the run is all of the other, on its own
     // carrier.
+    let way = Way::of(a.carrier(), sense);
     let (on_b, copies) = match (a.ended(), b.ended()) {
         (true, true) => (false, copies((a, b), sense, joints, band)?),
         (false, true) => (true, vec![Common::whole(b.params())]),
         (_, false) => (false, vec![Common::whole(a.params())]),
     };
     let (on, other) = if on_b { (b, a) } else { (a, b) };
-    let k = conic_of(on.carrier())?;
-    let lengths: Vec<_> = copies.iter().map(|copy| copy.length(k)).collect();
+    let lengths = copies.iter().map(|copy| copy.length(way, on.carrier()));
+    let lengths = lengths.collect::<Result<Vec<_>, _>>()?;
     let Some((which, length)) = run_of(&lengths, band)? else {
         return Ok(None);
     };
@@ -333,14 +416,20 @@ fn read_arcs<T: StoresFoot>(
     let point = on.carrier().eval(t);
     // The run is inside the other too, so within half a turn of its middle.
     let (s0, s1) = other.params();
-    let (s, _) = end_along((other, on), (t, geom::mid_param(s0, s1)), band)?;
+    let (s, off) = way.place((other, on), (t, geom::mid_param(s0, s1)), band)?;
+    // A foot moves by no more than twice what its point does, where the curve
+    // bends no tighter than twice its gap from the other.
+    let mine = copies[which].off.members();
+    let others = off.members().and(mine).and(mine);
     let (ta, tb) = if on_b { (s, t) } else { (t, s) };
+    let members = if on_b { [others, mine] } else { [mine, others] };
     let at = Candidate {
         point,
         ta,
         tb,
         bound: None,
         root: Root::Own,
+        members,
     };
     Ok(Some((at, length)))
 }
@@ -359,7 +448,8 @@ fn copies<T: StoresFoot>(
         Sense::Same => (b0, b1),
         Sense::Opposite => (b1, b0),
     };
-    let along = |t: T, near: T| end_along((a, b), (t, near), band);
+    let way = Way::of(a.carrier(), sense);
+    let along = |t: T, near: T| way.place((a, b), (t, near), band);
     let width = b1 - b0;
     Ok(match joints {
         [true, true] => vec![],
@@ -379,9 +469,9 @@ fn copies<T: StoresFoot>(
             // Over a box that is asked, on a period of two turns. `near`
             // names it half a turn from the first's middle at most, and this
             // mark is a whole one away, so naming it again moves no point.
-            let middle = b.carrier().eval(geom::mid_param(b0, b1));
+            let middle = geom::mid_param(b0, b1);
             let from = geom::mid_param(a0, a1);
-            let at = conic_of(a.carrier())?.azimuth(middle).near(from);
+            let at = way.mark((a, b), (middle, from), band)?;
             let at = Period::new(T::tau() + T::tau()).beside(at, from);
             let half = geom::mid_param(T::zero(), width);
             let (lo, off_lo) = along(first, at - half)?;
@@ -600,10 +690,9 @@ mod rows {
         let (up, along) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let at = Point3::new(0.0, 0.0, 0.0);
         let unit = geom::Curve3::circle(at, up, Size::fixture(1.0), along);
-        let k = super::conic_of(&unit).unwrap();
         let read = |hi: f64, off: Off<f64>| {
             let copy = Common { lo: 0.0, hi, off };
-            run_of(&[copy.length(k)], band).map(|run| run.is_some())
+            run_of(&[copy.length(super::Way::Feet, &unit).unwrap()], band).map(|run| run.is_some())
         };
         for (length, run) in [(12e-9, true), (8e-9, false)] {
             assert_eq!(read(length, Off::none()), Ok(run));

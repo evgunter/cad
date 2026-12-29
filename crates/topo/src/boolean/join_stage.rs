@@ -10,7 +10,7 @@ use geom_core::{Band, Decide, Tol};
 use super::ops::{Descendants, of_describe, seam_refusal};
 use super::{BooleanError, Cell};
 use crate::body::Body;
-use crate::edge_join::{ClassZero, EdgeJoin, JoinFault, free_vertices, join_all};
+use crate::edge_join::{ClassZero, EdgeJoin, Freed, JoinFault, free_vertices, join_all};
 use crate::entity::{EdgeKey, VertexKey};
 
 /// Joins every joinable vertex of `body` ([`Body::join_edges`](crate::construction::Construct::join_edges)) and
@@ -35,7 +35,7 @@ use crate::entity::{EdgeKey, VertexKey};
 pub(super) fn join_stage<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     desc: &mut Descendants,
-    recorded: &BTreeSet<VertexKey>,
+    (recorded, pairs): (&BTreeSet<VertexKey>, BTreeSet<[VertexKey; 2]>),
     split_from: &BTreeMap<EdgeKey, EdgeKey>,
     lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
     band: Band,
@@ -43,8 +43,11 @@ pub(super) fn join_stage<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<(Vec<EdgeJoin>, Vec<ClassZero>), BooleanError> {
     // The boolean's own surgery body, its rows completed at the gate
     // after the carry: no staging and no mint here.
-    let free = free_vertices(body, recorded);
-    let (joined, _, zeros) = join_all(body, band, tol, &|_| true, &free)?;
+    let freed = Freed {
+        alone: free_vertices(body, recorded),
+        pairs,
+    };
+    let (joined, _, zeros) = join_all(body, band, tol, &|_| true, &freed)?;
     for j in &joined {
         desc.substitute((Cell::Vertex(j.vertex), Cell::Edge(j.kept)))?;
         desc.substitute((Cell::Edge(j.gone), Cell::Edge(j.kept)))?;
