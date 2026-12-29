@@ -965,6 +965,15 @@ pub enum Refusal {
         /// What it has become.
         now: Vec<VarId>,
     },
+    /// **Add to the product** was asked of a group whose list has a body that
+    /// features made several versions of, and the click was on none of them
+    /// ([`crate::group::Versions`]).
+    WhichVersion {
+        /// The body listed, or the family of which one member has several.
+        was: VarId,
+        /// That member, and the versions.
+        versions: crate::group::Versions,
+    },
     /// **Add to the product** was asked of bodies mated together, one of
     /// which the world holds as it was before a feature
     /// ([`crate::group::NoOnePress::OfAnEarlierBody`]).
@@ -1122,6 +1131,7 @@ impl Refusal {
                 copies: copies.into_iter().map(again).collect(),
             },
             Self::WhichBody { was, now } => Self::WhichBody { was, now },
+            Self::WhichVersion { was, versions } => Self::WhichVersion { was, versions },
             Self::CopiesAnEarlierBody { copy, now } => Self::CopiesAnEarlierBody {
                 copy: again(copy),
                 now: again(now),
@@ -1275,6 +1285,7 @@ impl Refusal {
             | Self::GroupApart { .. }
             | Self::WhichCopy { .. }
             | Self::WhichBody { .. }
+            | Self::WhichVersion { .. }
             | Self::CopiesAnEarlierBody { .. }
             | Self::NotBroughtIn { .. }
             | Self::NoValue { .. }
@@ -1348,6 +1359,7 @@ impl Refusal {
             | Self::GroupApart { .. }
             | Self::WhichCopy { .. }
             | Self::WhichBody { .. }
+            | Self::WhichVersion { .. }
             | Self::CopiesAnEarlierBody { .. }
             | Self::NotBroughtIn { .. }
             | Self::NoValue { .. }
@@ -2276,6 +2288,17 @@ impl Refusal {
                 each(copies),
                 ": click the one they are to join, once it is in the product"
             ),
+            Self::WhichVersion { was, versions } => {
+                let member = versions.member.as_deref().unwrap_or_default();
+                let now = versions.now.iter().map(|(now, key)| by.body(*now, key));
+                say!(
+                    out,
+                    by.body(*was, member),
+                    " is now ",
+                    Sentence::joined(now, " or "),
+                    ": add the one that is meant"
+                )
+            }
             Self::WhichBody { was, now } => say!(
                 out,
                 by.read(*was),

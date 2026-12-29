@@ -272,6 +272,8 @@ impl Door {
         let group = match Group::of(doc, standing, (read, asked), &reads, None) {
             // What has its members is said of it, ahead of which is meant.
             Err(NoOnePress::Several(_)) if used_up => return already(node),
+            // One of the versions is there: the body that is listed stays beside it.
+            Err(NoOnePress::Several(several)) if several.has_one(&shows) => return already(node),
             group => group.map_err(|held| no_press(doc, held))?,
         };
         // With no list that has it, and so what features made of it, a family used up
@@ -1832,9 +1834,15 @@ fn no_press(doc: &Doc<ProfileProgram>, held: NoOnePress) -> Refusal {
     let spoken =
         |copies: Vec<RecipeNodeId>| copies.into_iter().map(|copy| doc.spoken(copy)).collect();
     match held {
-        NoOnePress::Several(several) => Refusal::WhichBody {
-            was: several.was,
-            now: several.now,
+        NoOnePress::Several(several) => match several.listed {
+            Some(versions) => Refusal::WhichVersion {
+                was: several.was,
+                versions,
+            },
+            None => Refusal::WhichBody {
+                was: several.was,
+                now: several.now,
+            },
         },
         NoOnePress::Apart(copies) => Refusal::GroupApart {
             copies: spoken(copies),

@@ -791,6 +791,7 @@ test_utils::f6_variants! {
         GroupApart,
         WhichCopy,
         WhichBody,
+        WhichVersion,
         CopiesAnEarlierBody,
         NotBroughtIn,
         NoValue,
