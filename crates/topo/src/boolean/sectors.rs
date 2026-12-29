@@ -2937,7 +2937,9 @@ impl ClosedReach {
 ///
 /// [`BooleanError::GermEdgeCarrierUnsupported`] where no face reads it
 /// inside and the reading leaves the edge's carrier unread against some
-/// face's surface ([`super::slit::Placed::Unread`]); the reading's
+/// face's surface ([`super::slit::Placed::Unread`], or
+/// [`super::slit::Placed::EndOnly`], which leaves open whether it runs
+/// along the face's boundary); the reading's
 /// own escalations, and a trim the walk cannot read.
 fn closed_reach<T: crate::props::AtRestPolicy>(
     side: GermSide<'_, T>,
@@ -2954,7 +2956,9 @@ fn closed_reach<T: crate::props::AtRestPolicy>(
     for &face in faces {
         // question-mark: which — closed_reach names which face holds the reach.
         match super::slit::carrier_on_surface(body, curve.carrier(), curve.params(), face, band)? {
-            super::slit::Placed::Unread(_) => unread = true,
+            // On the chart's end or clear of it is not told apart. No
+            // operation is known to reach an `EndOnly` here.
+            super::slit::Placed::Unread(_) | super::slit::Placed::EndOnly => unread = true,
             super::slit::Placed::Off => {}
             // question-mark: which — closed_reach names which face holds the reach.
             super::slit::Placed::On(_) => match in_trim(body, face, p, band)? {
