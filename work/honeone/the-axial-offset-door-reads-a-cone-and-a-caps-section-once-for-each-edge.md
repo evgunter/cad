@@ -2,7 +2,8 @@
 id: the-axial-offset-door-reads-a-cone-and-a-caps-section-once-for-each-edge
 kind: issue
 title: The axial offset door reads what a moved cone and a moved cap meet in once for each edge, not once for the pair
-status: open
+status: dispatched
+branch: honeone/offset-section-once
 opened: 2026-12-29
 priority: P2
 cost: E
