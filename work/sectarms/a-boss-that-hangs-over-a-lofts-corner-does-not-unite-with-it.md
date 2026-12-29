@@ -29,6 +29,11 @@ So the two walls share part of a side, and the plinth's corner stands inside a
 straight side of the boss. A boss whose foot ends short of the corner by 1.8e-3
 or more unites.
 
+Nearer in, `SplineCrossingUnsettled` came before the guard. An edge beside a
+wall now reads clear, and the guard is what refuses at 1e-3 too, at ε 1e-9 in
+both orders. The pair it names there, as at 1e-2 and 5e-2, is a wall of each
+loft.
+
 ## Not traced
 
 The refusal is the interior-loop guard's, on a pair of spline walls. Which
