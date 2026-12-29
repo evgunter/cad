@@ -922,6 +922,15 @@ impl NameTable {
         }
     }
 
+    /// Every name that [`Self::denotes`] answers for one entity or a tie, each
+    /// row's and each shortened edge's.
+    pub(crate) fn denoting(&self) -> impl Iterator<Item = &StableName> {
+        (self.forward.keys())
+            .chain(self.left.keys().filter(|&n| !self.forward.contains_key(n)))
+            .map(NameRef::name)
+            .filter(|name| self.denotes(name).is_some())
+    }
+
     /// The edges here that hold a stretch of the shortened edge `name`:
     /// all that its record follows. Empty where there is no record of it.
     pub(crate) fn stretches_of(&self, name: &StableName) -> impl Iterator<Item = &EntityRef> {

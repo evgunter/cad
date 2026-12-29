@@ -1041,6 +1041,10 @@ BOUND_AS = {
     # tolerance: the claim is that they are the same computation, and
     # an almost-equality would pass for two different ones that agreed.
     "StepImport": "ImportReport",
+    # What a shell opens: the faces cross inside `Opening`, which refuses
+    # none of them, and the closed arm is `None`.
+    "OpenFaces": "Opening.faces",
+    "ShellOpen": "Node.shell",
     # The record vocabulary the `Solid` arm names —
     # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` with
     # its `HeldBy`, `PassedOver`, and the `FaceCensus` pair a normalization

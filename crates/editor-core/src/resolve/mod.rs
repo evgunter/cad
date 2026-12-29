@@ -356,8 +356,8 @@ impl ResolveError {
     }
 
     /// **`name` is a part's, and does not say whose copy it is on**: `table`,
-    /// that of the body it is read in, holds it with an instance's mark, or
-    /// with one more. Asked of the table, wherever the copy's names went on
+    /// that of the body it is read in, holds it with the marks that it leaves
+    /// out, an instance's of this document among them. Asked of the table, wherever the copy's names went on
     /// to, and before rung 1, which would read the part's id as this
     /// document's ([`crate::names::left_out`]). With the refusal, the name
     /// that the table holds, to offer, where it is one.
@@ -3011,6 +3011,11 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
             names.extend(on.frame.selected_names().into_iter().map(sited));
             for face in &on.faces {
                 names.extend(face.selected_names().into_iter().map(sited));
+            }
+        }
+        DocEdit::SetShellOpen { open, .. } => {
+            if let Some(opening) = open.opening() {
+                names.extend(opening.faces.selected_names().into_iter().map(sited));
             }
         }
         DocEdit::Rebind { to, .. } => names.push(to),

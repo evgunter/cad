@@ -338,10 +338,12 @@ part's name bare. No migration respells it. It loads, and what reads the
 name refuses by name where it is evaluated, until a `Rebind` at the copy puts
 the marked name in its place. The refusal says that the mark is missing and
 offers the marked name wherever the body's table has the name but for the
-marks, at any depth. It says neither where this document minted all of those
-ids for something else, since the name is then this document's for all that it
-says, nor past an operation that changed more of the name than the mark. So the load door lets through a name whose node nothing
-minted, which a door that writes a name refuses.
+marks, a mark of one of this document's instances among them. It says neither
+where this document minted all of those ids for something else, since the name
+is then this document's for all that it says, nor past an operation that
+changed more of the name than the mark. A name that lacks only a mark inside a
+part, which no save wrote, is not told so either. So the load door lets through
+a name whose node nothing minted, which a door that writes a name refuses.
 
 ## The profile-parameter lift (PP1–PP6)
 

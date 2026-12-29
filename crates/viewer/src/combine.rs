@@ -30,7 +30,7 @@ use pncad::document::{
 };
 use pncad::geom_core::{Tol, Vec3};
 use pncad::select::SplitHalf;
-use pncad::topo::BooleanOp;
+use pncad::topo::{BooleanOp, OpenFaces, Opening};
 
 use crate::nodes::HeldPick;
 use crate::seats::{
@@ -41,6 +41,7 @@ use crate::session::{
     AssertedClaim, AssertedSeat, BooleanSpec, FaceSelection, PartSelectSpec, PatternDirection,
     PatternRuleSpec, Relation, Repicked, Selection, SessionOp, ToolPlane,
 };
+use crate::shelltool::ShellTool;
 use crate::vocab::vocabulary;
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{SpokenVar, VarDecl, VarDef, VarId, VarKind, VarName};
@@ -1330,9 +1331,10 @@ pub enum Repicking {
     /// A set of edges on one body, held as the blend tool holds them: a
     /// fillet's or a chamfer's.
     Edges(crate::blend::BlendTool),
-    /// A list of faces on one body: a shell's open faces, or a draft's
-    /// walls.
+    /// A list of faces on one body: a draft's walls.
     Faces(crate::facelist::FaceList),
+    /// What a shell opens, held as the shell tool holds it.
+    Opening(ShellTool),
 }
 
 /// **A frame held for a profile to be drawn on** ([`Repicking::Frame`]).
@@ -1377,9 +1379,7 @@ impl Repicking {
             O::Frame => Some(Self::Frame(None)),
             O::Traced(_) | O::Cleared(_) | O::Measured(..) => reference(FaceRole::Referenced),
             O::Selection => Some(Self::Edges(crate::blend::BlendTool::new())),
-            O::Open => Some(Self::Faces(crate::facelist::FaceList::new(
-                Seat::ShelledBody,
-            ))),
+            O::Open => Some(Self::Opening(ShellTool::new())),
             O::Walls => Some(Self::Faces(crate::facelist::FaceList::new(
                 Seat::DraftedBody,
             ))),
@@ -1413,13 +1413,28 @@ impl RepickTool {
         // A free profile reads no frame, and is put on one all the same.
         let drawn = slot == pncad::document::OperandSlot::Frame
             && matches!(held, pncad::document::Node::Profile(_));
+        // A shell's faces are picked on the body it reads, whichever of the
+        // two it holds: the faces it opens, or the body of a closed one.
+        let slot = match held {
+            pncad::document::Node::Shell { open, .. } => match open.opening() {
+                Some(_) => pncad::document::OperandSlot::Open,
+                None => pncad::document::OperandSlot::Target,
+            },
+            _ => slot,
+        };
         if !drawn && !held.operand_rows().iter().any(|(at, _)| *at == slot) {
             return None;
         }
+        let held = match held {
+            pncad::document::Node::Shell { .. } => {
+                Repicking::of(pncad::document::OperandSlot::Open)
+            }
+            _ => Repicking::of(slot),
+        }?;
         Some(Self {
             node: doc.spoken(node),
             slot,
-            held: Repicking::of(slot)?,
+            held,
             followed: None,
             set_on: None,
             tol,
@@ -1563,6 +1578,27 @@ impl RepickTool {
                     self.set_on = Some(body);
                 }
             }
+            Repicking::Opening(tool) => {
+                let read = match self.slot {
+                    // A closed shell's body, with no face of it.
+                    pncad::document::OperandSlot::Target => match node.body_read(self.slot) {
+                        Some(read) if read.is_indexed() => drawn_member(doc, reader, var, &read.at),
+                        _ => crate::world::read_body(doc, var),
+                    }
+                    .map(|body| (body, Vec::new())),
+                    _ => crate::session::read_selection(doc, eval, reader, var),
+                };
+                if let Some((body, names)) = read {
+                    tool.faces =
+                        crate::facelist::FaceList::holding(tool.faces.seat(), doc, body, names);
+                    self.set_on = Some(body);
+                }
+                if let pncad::document::Node::Shell { open, .. } = node
+                    && let Some(open) = open.opening()
+                {
+                    tool.mode = open.mode;
+                }
+            }
         }
         self.followed = self.pick().ok();
         self
@@ -1588,7 +1624,11 @@ impl RepickTool {
     pub(crate) fn holds_its_read(&self) -> bool {
         match &self.followed {
             Some(read) => self.pick().is_ok_and(|pick| same_read(&pick, read)),
-            None => Repicking::of(self.slot).as_ref() == Some(&self.held),
+            None => match &self.held {
+                Repicking::Faces(tool) => *tool == crate::facelist::FaceList::new(tool.seat()),
+                Repicking::Opening(tool) => *tool == ShellTool::new(),
+                held => Repicking::of(self.slot).as_ref() == Some(held),
+            },
         }
     }
 
@@ -1605,6 +1645,7 @@ impl RepickTool {
         if self.holds_its_read() {
             *self = now;
         } else {
+            self.slot = now.slot;
             self.followed = now.followed;
             self.set_on = now.set_on;
         }
@@ -1630,6 +1671,23 @@ impl RepickTool {
     pub fn faces(&self) -> Option<&crate::facelist::FaceList> {
         match &self.held {
             Repicking::Faces(tool) => Some(tool),
+            Repicking::Opening(tool) => Some(&tool.faces),
+            _ => None,
+        }
+    }
+
+    /// What a shell opens, held at the slot that says it.
+    pub fn opening(&self) -> Option<&ShellTool> {
+        match &self.held {
+            Repicking::Opening(tool) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// [`Self::opening`], for the panel's choice of how the walls end.
+    pub(crate) fn opening_mut(&mut self) -> Option<&mut ShellTool> {
+        match &mut self.held {
+            Repicking::Opening(tool) => Some(tool),
             _ => None,
         }
     }
@@ -1643,7 +1701,8 @@ impl RepickTool {
             Repicking::Frame(_)
             | Repicking::Seat(_)
             | Repicking::Edges(_)
-            | Repicking::Faces(_) => None,
+            | Repicking::Faces(_)
+            | Repicking::Opening(_) => None,
         }
     }
 
@@ -1657,7 +1716,9 @@ impl RepickTool {
     pub(crate) fn clear(&mut self) -> bool {
         match &mut self.held {
             Repicking::Edges(tool) => tool.clear(),
-            Repicking::Faces(tool) => tool.clear(),
+            Repicking::Faces(tool) | Repicking::Opening(ShellTool { faces: tool, .. }) => {
+                tool.clear();
+            }
             Repicking::Seat(_)
             | Repicking::Plane(_)
             | Repicking::Pull { .. }
@@ -1745,7 +1806,9 @@ impl RepickTool {
             Repicking::Frame(_) | Repicking::Plane(_) | Repicking::Pull { .. } => {
                 PickKinds::FacesAndDatums
             }
-            Repicking::Reference { .. } | Repicking::Faces(_) => PickKinds::FacesOnly,
+            Repicking::Reference { .. } | Repicking::Faces(_) | Repicking::Opening(_) => {
+                PickKinds::FacesOnly
+            }
             Repicking::Edges(_) => PickKinds::EdgesOnly,
         }
     }
@@ -1861,15 +1924,17 @@ impl RepickTool {
                 .edge()
                 .and_then(|edge| tool.pick(doc, edge, index))
                 .map(RepickEvent::Blend),
-            Repicking::Faces(tool) => match selection {
-                Selection::Face(face) => tool.pick(doc, face).map(RepickEvent::Faces),
-                Selection::Node(node) => tool.pick_body(doc, *node).map(RepickEvent::Faces),
-                Selection::Body(_)
-                | Selection::Edge(_)
-                | Selection::Vertex(_)
-                | Selection::None
-                | Selection::Variable(_) => None,
-            },
+            Repicking::Faces(tool) | Repicking::Opening(ShellTool { faces: tool, .. }) => {
+                match selection {
+                    Selection::Face(face) => tool.pick(doc, face).map(RepickEvent::Faces),
+                    Selection::Node(node) => tool.pick_body(doc, *node).map(RepickEvent::Faces),
+                    Selection::Body(_)
+                    | Selection::Edge(_)
+                    | Selection::Vertex(_)
+                    | Selection::None
+                    | Selection::Variable(_) => None,
+                }
+            }
         }
     }
 
@@ -2039,7 +2104,7 @@ impl RepickTool {
                 .into_iter()
                 .map(RepickEvent::Blend)
                 .collect(),
-            Repicking::Faces(tool) => tool
+            Repicking::Faces(tool) | Repicking::Opening(ShellTool { faces: tool, .. }) => tool
                 .reconcile(doc, landed)
                 .into_iter()
                 .map(RepickEvent::Faces)
@@ -2065,7 +2130,9 @@ impl RepickTool {
             Repicking::Frame(Some(HeldFrame::Defined(var))) => *var = var.respoken(doc),
             Repicking::Frame(None) => {}
             Repicking::Edges(tool) => tool.respeak(doc),
-            Repicking::Faces(tool) => tool.respeak(doc),
+            Repicking::Faces(tool) | Repicking::Opening(ShellTool { faces: tool, .. }) => {
+                tool.respeak(doc)
+            }
         }
     }
 
@@ -2083,7 +2150,9 @@ impl RepickTool {
             }
             Repicking::Frame(_) => Vec::new(),
             Repicking::Edges(tool) => tool.held(),
-            Repicking::Faces(tool) => tool.held(),
+            Repicking::Faces(tool) | Repicking::Opening(ShellTool { faces: tool, .. }) => {
+                tool.held()
+            }
         }
     }
 
@@ -2097,7 +2166,9 @@ impl RepickTool {
     pub(crate) fn count(&self) -> usize {
         match &self.held {
             Repicking::Edges(tool) => tool.count(),
-            Repicking::Faces(tool) => tool.faces().len(),
+            Repicking::Faces(tool) | Repicking::Opening(ShellTool { faces: tool, .. }) => {
+                tool.faces().len()
+            }
             Repicking::Seat(_)
             | Repicking::Plane(_)
             | Repicking::Pull { .. }
@@ -2127,7 +2198,9 @@ impl RepickTool {
                     Said(&target, by).sentence()
                 )
             }),
-            Repicking::Faces(tool) => tool.target().map(|_| tool.line(by)),
+            Repicking::Faces(tool) | Repicking::Opening(ShellTool { faces: tool, .. }) => {
+                tool.target().map(|_| tool.line(by))
+            }
         };
         (label, said)
     }
@@ -2208,6 +2281,10 @@ impl RepickTool {
                 target: tool.require_target()?.node(),
                 names: tool.faces(),
             },
+            Repicking::Opening(tool) => Repicked::Opening {
+                target: tool.faces.require_target()?.node(),
+                open: tool.opens(),
+            },
         })
     }
 }
@@ -2226,6 +2303,18 @@ fn same_read(one: &Repicked, other: &Repicked) -> bool {
                 names: others,
             },
         ) => target == on && set(names) == set(others),
+        (
+            Repicked::Opening { target, open },
+            Repicked::Opening {
+                target: on,
+                open: other,
+            },
+        ) => {
+            let read = |open: &Option<Opening<OpenFaces<StableName>>>| {
+                (open.as_ref()).map(|open| (set(&open.faces), open.mode))
+            };
+            target == on && read(open) == read(other)
+        }
         _ => one == other,
     }
 }

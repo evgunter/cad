@@ -1048,11 +1048,10 @@ fn resourced(
             mapped,
             out_map,
         )?;
-        let of = pick
-            .of
-            .iter()
-            .map(|step| out_map.get(step).copied().unwrap_or(*step))
-            .collect();
+        // A step that this finds no read for stays, and the pick's own door
+        // refuses it.
+        let of = carried_path(source, pick.placement, &pick.of, out_map)
+            .unwrap_or_else(|_| pick.of.clone());
         return Ok(crate::Operand::pick(placement, of));
     }
     // A source chain that repeats (which no door or load admits) is
@@ -2437,6 +2436,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::LoftShape { .. }
             | EditError::SetProgramOnNonProfile { .. }
             | EditError::SetDrawnOnNonProfile { .. }
+            | EditError::SetShellOpenOnNonShell { .. }
             | EditError::StepIdsRefused { .. }
             | EditError::SectionIdsRefused { .. }
             | EditError::StrutIdsRefused { .. }
@@ -3118,7 +3118,17 @@ fn remap_node(
         },
         Node::Shell { thickness, open } => Node::Shell {
             thickness: *thickness,
-            open: rd(crate::OperandSlot::Open, *open)?,
+            open: match open {
+                crate::ShellOpen::Closed { target } => crate::ShellOpen::Closed {
+                    target: br(crate::OperandSlot::Target, target)?,
+                },
+                crate::ShellOpen::Faces(topo::Opening { faces, mode }) => {
+                    crate::ShellOpen::Faces(topo::Opening {
+                        faces: rd(crate::OperandSlot::Open, *faces)?,
+                        mode: *mode,
+                    })
+                }
+            },
         },
         Node::Draft {
             walls,

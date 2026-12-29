@@ -3525,7 +3525,13 @@ pub enum NodeErrorKind {
     /// and every number — at `f64` the fold is the identity, and at a
     /// bracket scalar each number is the infimum the kernel's own gates
     /// meter. The node never passes its input body through.
-    Shell(Box<topo::ShellError<f64>>),
+    Shell {
+        /// The op's refusal.
+        error: Box<topo::ShellError<f64>>,
+        /// The faces its sentence names ([`topo::ShellError::site`]), in
+        /// the operand's names. Boxed, as the other sites are.
+        site: Box<Site>,
+    },
     /// **This evaluation scalar cannot form the shell door's call.**
     /// The door validates what it built with a certified claim, so it
     /// is formed only at a scalar with certification rights; a dual
@@ -3753,15 +3759,16 @@ impl NodeErrorKind {
     }
 
     /// **Where this refusal stands**, in its operands' names
-    /// ([`SiteEntry`]): a boolean's, a blend's and a draft's own site, read
-    /// through a refusal that quotes one ([`Self::raised`]). Empty for every
+    /// ([`SiteEntry`]): a boolean's, a blend's, a shell's and a draft's own
+    /// site, read through a refusal that quotes one ([`Self::raised`]). Empty for every
     /// other arm, and for a refusal that cites no entity.
     #[must_use]
     pub fn site(&self) -> &[SiteEntry] {
         match self.raised() {
-            Self::Blend { site, .. } | Self::Boolean { site, .. } | Self::Draft { site, .. } => {
-                &site.entries
-            }
+            Self::Blend { site, .. }
+            | Self::Boolean { site, .. }
+            | Self::Shell { site, .. }
+            | Self::Draft { site, .. } => &site.entries,
             _ => &[],
         }
     }
@@ -4460,12 +4467,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 "): ",
                 Said(refusal.as_ref(), by)
             ),
-            Self::Shell(e) => write!(
-                f,
-                "the shell op refused: {}",
-                // reads-at: build — a node's refusal is read at the build that ran it
-                e.render(geom_brep::recourse::Reading::Build)
-            ),
+            Self::Shell { error, site } => crate::verbs::shell::say_refusal(f, by, error, site),
             Self::ShellLaneUnsupported { scalar } => write!(
                 f,
                 "the shell door has no lane at the {scalar} scalar: hollowing validates what it \
@@ -4572,7 +4574,7 @@ impl NodeErrorKind {
             }),
             // The operation that an allowance reaches
             // (`verbs::VerbOut::need`).
-            Self::Shell(refusal) => Holds::Own(refusal.capped()),
+            Self::Shell { error, .. } => Holds::Own(error.capped()),
             Self::NotFinished { findings } | Self::UnfinishedLeaf { findings, .. } => {
                 Holds::Own(findings.capped())
             }
@@ -9876,6 +9878,13 @@ mod tag {
         slide {
             STATED = 1,
         }
+        /// The mode of a shell's opening ([`topo::OpeningMode`]), written
+        /// only by an opened one.
+        opening_mode {
+            FLAT = 1,
+            SQUARE = 2,
+            MITRED = 3,
+        }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
         /// each index and value; a family's is `FAMILY`, then each
@@ -10618,6 +10627,9 @@ where
                 crate::verbs::blend::CHAMFER_SLOTS,
             );
         }
+        // A closed shell feeds no name, and an opened one its names, at
+        // least one, and then its mode.
+        //
         // The open list feeds IN ORDER, because the order is meaning:
         // the first designated face of a chart carries the rim, so two
         // shells naming the same faces in different orders mint
@@ -10633,9 +10645,17 @@ where
                 &mut h,
                 node,
                 defs,
-                selected(selections, *open),
+                open.opening()
+                    .map_or(&[], |opening| selected(selections, opening.faces)),
                 crate::verbs::shell::SHELL_SLOTS,
             );
+            if let Some(opening) = open.opening() {
+                h.write_tag(match opening.mode {
+                    topo::OpeningMode::Flat => tag::opening_mode::FLAT,
+                    topo::OpeningMode::Square => tag::opening_mode::SQUARE,
+                    topo::OpeningMode::Mitred => tag::opening_mode::MITRED,
+                });
+            }
         }
         // The walls, as the shell's open faces; the plane and the pull
         // are pose reads, fed as a split's tool is.

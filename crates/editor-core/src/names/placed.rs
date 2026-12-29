@@ -96,8 +96,11 @@ pub(crate) struct LeftOut {
 }
 
 /// **Whether `name`, which `table` does not hold, is a name in it with
-/// marks left out**, at any depth: what a document saved before an instance
-/// marked its copy's names holds.
+/// marks left out**, the mark of an instance of this document's among them:
+/// what a document saved before an instance marked its copy's names holds.
+/// The marks may be missing wherever in the name they stand. A name that has
+/// every mark of this document's and lacks one inside a part is another
+/// name, and no document that a save wrote holds one.
 ///
 /// Not where this document has `minted` every id that this would take for a
 /// part's: a part and its host can have minted one, and the name is then the
@@ -114,7 +117,7 @@ pub(crate) fn left_out(
     let (bare, has) = Bared::of(name);
     let own = Own::of(name);
     let mut found: Option<LeftOut> = None;
-    for (held, _) in table.iter().filter(|(held, _)| held.kind == name.kind) {
+    for held in table.denoting().filter(|held| held.kind == name.kind) {
         let (held_bare, marks) = Bared::of(held);
         if held_bare != bare || !has.is_subset(&marks) {
             continue;
@@ -233,4 +236,75 @@ impl SegRewrite for Own {
     }
 
     locators_stay!();
+}
+
+#[cfg(test)]
+mod a_mark_left_out {
+    #![allow(clippy::expect_used)]
+    use super::*;
+    use crate::names::role::{CapEnd, EntityKind, Qualifier};
+    use crate::names::table::{EntityKey, EntityRef};
+
+    /// Two instances of this document's, and a node that only a part minted.
+    const HERE: [RecipeNodeId; 2] = [RecipeNodeId::new(0, 1), RecipeNodeId::new(0, 2)];
+    const THEIRS: RecipeNodeId = RecipeNodeId::new(0, 9);
+
+    /// The part's own names, as it spells them.
+    fn theirs(end: CapEnd) -> StableName {
+        StableName {
+            kind: EntityKind::Body,
+            node: THEIRS,
+            path: vec![RoleSeg::Cap(end)],
+        }
+    }
+
+    fn on(copy: usize, name: StableName) -> StableName {
+        let instance = HERE[copy];
+        PlacedPart { instance }.marked(name)
+    }
+
+    /// `a`, the part of it bordering `b`.
+    fn bordering(mut a: StableName, b: StableName) -> StableName {
+        a.path.push(RoleSeg::Fragment(Qualifier::Borders(vec![b])));
+        a
+    }
+
+    fn asked(rows: &[StableName], name: &StableName) -> Option<LeftOut> {
+        let mut table = NameTable::new();
+        for (body, row) in (0..).zip(rows) {
+            let key = EntityKey::Body;
+            table
+                .insert(row.clone(), EntityRef { body, key })
+                .expect("one row each");
+        }
+        left_out(&table, name, &|id| HERE.contains(&id))
+    }
+
+    /// **The one name that it can be is offered, and of two neither**: the
+    /// refusal still says that the mark is missing. Red where the first that
+    /// is found is offered.
+    #[test]
+    fn a_name_that_two_copies_have_is_offered_neither() {
+        let bare = theirs(CapEnd::End);
+        let copies = [0, 1].map(|copy| on(copy, bare.clone()));
+        let one = asked(&copies[..1], &bare).expect("told");
+        assert_eq!(one.marked.as_ref(), Some(&copies[0]));
+        let two = asked(&copies, &bare).expect("told");
+        assert_eq!(two.marked, None);
+    }
+
+    /// **A name that says another copy is not one with a mark left out**,
+    /// although it leaves out one elsewhere. Red where the marks that a name
+    /// has are not held to the row's.
+    #[test]
+    fn a_name_of_another_copy_lacks_no_mark_of_this_one() {
+        let (end, start) = (theirs(CapEnd::End), theirs(CapEnd::Start));
+        let row = |copy| bordering(on(copy, end.clone()), on(copy, start.clone()));
+        let of = |copy| bordering(on(copy, end.clone()), start.clone());
+        let told = asked(&[row(0)], &of(0));
+        assert!(told.is_none(), "its own instance's mark is on it");
+        assert!(asked(&[row(0)], &of(1)).is_none());
+        let bare = bordering(end.clone(), on(1, start.clone()));
+        assert!(asked(&[row(0)], &bare).is_none());
+    }
 }

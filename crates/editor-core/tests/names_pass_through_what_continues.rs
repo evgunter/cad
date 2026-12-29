@@ -1504,10 +1504,11 @@ fn put(run: &mut Run, tools: &[RecipeNodeId], op: Op) -> Result<RecipeNodeId, St
             distance: len(R),
             selection: select(run, EntityKind::Edge, on),
         },
-        Op::Shell => Node::Shell {
-            thickness: len(0.05),
-            open: select(run, EntityKind::Face, BOTTOM),
-        },
+        Op::Shell => Node::shell(
+            run.end,
+            len(0.05),
+            fixture::flat(vec![run.of_plate(EntityKind::Face, BOTTOM)]),
+        ),
     };
     run.end = run.insert(node);
     let ev = eval(&run.doc);
@@ -1846,10 +1847,11 @@ fn a_seam_that_a_shell_divides_is_the_piece_that_a_cut_leaves() {
     };
     // The one straight edge there is the seam.
     let (seam, wall) = (on_the_wall(EntityKind::Edge), on_the_wall(EntityKind::Face));
-    let shell = run.insert(Node::Shell {
-        thickness: len(0.0625),
-        open: Operand::select(tube, vec![wall]),
-    });
+    let shell = run.insert(Node::shell(
+        tube,
+        len(0.0625),
+        crate::fixture::flat(vec![wall]),
+    ));
     let cut = run.cut_of(shell, &[end]);
     let ev = eval(&run.doc);
     assert!(ev.stand(cut).is_ok(), "{:?}", ev.node_error(cut));
@@ -1999,10 +2001,11 @@ fn a_shortened_edges_selection_holds_past_every_carrier() {
             }
             "a shell" => {
                 let open = one_on(&eval(&run.doc), first, EntityKind::Face, BOTTOM);
-                read(run.insert(Node::Shell {
-                    thickness: len(0.05),
-                    open: Operand::select(first, vec![open]),
-                }))
+                read(run.insert(Node::shell(
+                    first,
+                    len(0.05),
+                    crate::fixture::flat(vec![open]),
+                )))
             }
             other => panic!("{other}"),
         };
@@ -2947,11 +2950,16 @@ fn a_split_below_a_picked_assembly_keeps_the_paint_past_it() {
         .filter(|name| name.kind == EntityKind::Face)
         .collect();
     assert!(faces.len() >= 12, "{}", faces.len());
-    for name in &faces {
+    // A colour for each, to know it by when its name is another.
+    let colours: Vec<_> = (1u8..)
+        .zip(&faces)
+        .map(|(i, name)| (name.clone(), Attr::Color(Rgba8::opaque(i, 2, 3))))
+        .collect();
+    for (name, attr) in &colours {
         run.apply(&DocEdit::SetAppearance {
             body,
             name: name.clone(),
-            attr: Attr::Color(Rgba8::opaque(1, 2, 3)),
+            attr: attr.clone(),
         });
     }
     let painted = |doc: &ProfileDoc, store: &PartStore| {
@@ -2961,12 +2969,18 @@ fn a_split_below_a_picked_assembly_keeps_the_paint_past_it() {
             ..run.clone()
         };
         assert!(ev.stand(cut).is_ok(), "{:?}", ev.node_error(cut));
-        assert_eq!(doc.appearance().iter().count(), faces.len());
-        for key in doc.appearance().keys() {
-            assert!(resolves(&run, &ev, cut, &key.name), "{}", key.name);
-        }
+        // Where each colour is.
+        let lies = |(key, look): (&editor_core::appearance::AppearanceKey, _)| {
+            let pts = denotes(&run, &ev, cut, &key.name).expect("a painted face");
+            (format!("{look:?}"), sorted(&pts))
+        };
+        doc.appearance()
+            .iter()
+            .map(lies)
+            .collect::<BTreeMap<_, _>>()
     };
-    painted(&run.doc, &q.store);
+    let before = painted(&run.doc, &q.store);
+    assert_eq!(before.len(), faces.len());
     let resolver = |store: &PartStore| {
         std::sync::Arc::new(store.clone()) as std::sync::Arc<dyn editor_core::PartResolver>
     };
@@ -2981,7 +2995,7 @@ fn a_split_below_a_picked_assembly_keeps_the_paint_past_it() {
     .unwrap_or_else(|refused| panic!("{refused}"));
     let mut store = q.store.clone();
     store.insert(split.part.clone(), Tol::witness());
-    painted(&split.remainder, &store);
+    assert_eq!(painted(&split.remainder, &store), before);
     let back = editor_core::inline(
         &split.remainder,
         split.instance,
@@ -2989,15 +3003,16 @@ fn a_split_below_a_picked_assembly_keeps_the_paint_past_it() {
         Tol::witness(),
     )
     .unwrap_or_else(|refused| panic!("{refused}"));
-    painted(&back.doc, &store);
+    assert_eq!(painted(&back.doc, &store), before);
 }
 
 /// **Every name past a cut of a placed part has the instance's mark,
 /// whatever the part's product is that holds pieces**: a `⊔`, a `⊔` that the
 /// part cut, and a piece that is an assembly, as its pick reads it and
 /// placed. Each stands here twice. What the cut keeps has the name that the
-/// copy gives it, and no name of the one cut is a name of the other. Red where a product hands on its pieces with fewer marks than
-/// its own names have, or a cut leaves out those of what it is of.
+/// copy gives it, and no name of the one cut is a name of the other. Red
+/// where a product hands on its pieces with fewer marks than its own names
+/// have, or a cut leaves out those of what it is of.
 #[test]
 fn a_cut_of_a_placed_part_marks_what_each_piece_holds() {
     let q = Assembled::new();
@@ -3203,8 +3218,9 @@ fn eval_with(run: &Run, opts: &EvalOptions) -> Evaluation<f64> {
 /// is in the ids of the inner part, which the part between minted too, for
 /// its own plate. An instance is inlined that a piece is picked out of, and
 /// a placement of an assembly, picked out of alike, is split into a part of
-/// its own. A cut and a family read the pick. Red where the second step is
-/// carried as the document's own.
+/// its own. A cut and a family read the pick, and each has the faces that it
+/// had, where they were. Red where the second step is carried as the
+/// document's own.
 #[test]
 fn a_pick_two_parts_deep_is_carried_as_it_is_spelled() {
     let q = Assembled::new();
@@ -3249,7 +3265,9 @@ fn a_pick_two_parts_deep_is_carried_as_it_is_spelled() {
                 value: SlotValue::from(Operand::source(BodyRead::plain(pick))),
                 fresh: Vec::new(),
             });
-            family
+            let (doc, member) = fixture::member(run.doc.clone(), family, 1);
+            run.doc = doc;
+            member
         } else {
             let hole = run.tool(3.0, 2.0, 0.2);
             run.insert(Node::Subtract {
@@ -3258,8 +3276,19 @@ fn a_pick_two_parts_deep_is_carried_as_it_is_spelled() {
             })
         };
         let what = format!("inlined {inlined}, over a family {over_family}");
-        let ev = eval_with(&run, &with_resolver(store.clone()));
-        assert!(ev.stand(end).is_ok(), "{what}: {:?}", ev.node_error(end));
+        let faces = |ev: &Evaluation<f64>| {
+            assert!(ev.stand(end).is_ok(), "{what}: {:?}", ev.node_error(end));
+            let table = ev.table_at(end).expect("a table");
+            let at = |(name, entry): (&StableName, &Entry)| match entry {
+                Entry::Unique(e) if name.kind == EntityKind::Face => {
+                    Some(sorted(&points(ev, end, e.key).expect("a face")))
+                }
+                _ => None,
+            };
+            table.iter().filter_map(at).collect::<BTreeSet<_>>()
+        };
+        let before = faces(&eval_with(&run, &with_resolver(store.clone())));
+        assert!(before.len() >= 6, "{what}");
         let resolver =
             std::sync::Arc::new(store.clone()) as std::sync::Arc<dyn editor_core::PartResolver>;
         let mut store = store.clone();
@@ -3290,8 +3319,132 @@ fn a_pick_two_parts_deep_is_carried_as_it_is_spelled() {
             store.insert(split.part, Tol::witness());
             split.remainder
         };
-        let ev = fixture::run(&doc, &with_resolver(store));
-        assert!(ev.stand(end).is_ok(), "{what}: {:?}", ev.node_error(end));
+        assert_eq!(faces(&fixture::run(&doc, &with_resolver(store))), before);
+    }
+}
+
+/// **A path that enters a part past its first step is walked as far as it is
+/// this document's**: a piece `[t, x]`, where `t` is an instance in a list and
+/// `x` a piece of its part, is placed, and picked out of again. The edit goes
+/// in, and a split of all below the last pick carries it, where this document
+/// has minted the part's ids for a list of its own too, and where that list
+/// goes along. Red where the last step of a pick is taken for the document's
+/// own because the pick's body is, or is carried by its id alone.
+#[test]
+fn a_pick_out_of_a_pick_that_enters_a_part_is_carried() {
+    // `x`, a placed list of two boxes, beside a box.
+    let q = |id: &str| {
+        let (doc, _, one) = stood_plate(id);
+        let far = |doc, x| {
+            let (doc, far) = block(doc, (x, x + 1.0), (0.0, 1.0), 1.0);
+            fixture::insert(doc, fixture::stood(far))
+        };
+        let list = |doc, members: [RecipeNodeId; 2]| {
+            let members = Bodies::spelled(members.map(read).to_vec());
+            fixture::insert(doc, Node::Assemble { members })
+        };
+        let (doc, two) = far(doc, 20.0);
+        let (doc, inner) = list(doc, [one, two]);
+        let (doc, x) = fixture::insert(doc, fixture::stood(inner));
+        let (doc, box_) = far(doc, 40.0);
+        let (doc, all) = list(doc, [x, box_]);
+        let reads = [x, one].map(|n| doc.output(n, 0).unwrap());
+        (doc, all, reads)
+    };
+    let mut store = PartStore::new();
+    let (part, all, [x, one]) = q("entered-part");
+    let part = store.insert(producing(part, all), Tol::witness());
+    for (alike, along) in [(false, false), (true, false), (true, true)] {
+        let doc = if alike {
+            let (doc, _, ids) = q("entered-host");
+            assert_eq!(ids, [x, one], "the premise: one id in both");
+            doc
+        } else {
+            ProfileDoc::empty_derived("entered-host", Tol::witness())
+        };
+        let (doc, t) = fixture::insert(doc, fixture::mated_instance(part));
+        let (doc, own) = block(doc, (90.0, 91.0), (0.0, 1.0), 1.0);
+        let (doc, own) = fixture::insert(doc, fixture::stood(own));
+        let members = Bodies::spelled(vec![read(t), read(own)]);
+        let (doc, list) = fixture::insert(doc, Node::Assemble { members });
+        let (doc, copy) = fixture::insert(doc, fixture::stood(list));
+        let path = vec![doc.output(t, 0).unwrap(), x];
+        let piece = BodyRead::plain(Operand::pick(Operand::Node(copy), path));
+        let (doc, placed) = fixture::insert(doc, fixture::stood(piece));
+        let last = BodyRead::plain(Operand::pick(Operand::Node(placed), vec![one]));
+        let (doc, end) = fixture::insert(doc, fixture::stood(last));
+        let ev = fixture::run(&doc, &with_resolver(store.clone()));
+        assert!(
+            ev.stand(end).is_ok(),
+            "{alike}, {along}: {:?}",
+            ev.node_error(end)
+        );
+        let faces = names_at(&ev, end).len();
+        // The host's own list, whose reads the part's have the ids of.
+        let own = doc.operation_of(x).filter(|_| along);
+        let mut above: Vec<_> = own.into_iter().chain([placed]).collect();
+        let mut below: BTreeSet<_> = above.iter().copied().collect();
+        while let Some(id) = above.pop() {
+            above.extend(doc.upstream(id).into_iter().filter(|&up| below.insert(up)));
+        }
+        let resolver =
+            std::sync::Arc::new(store.clone()) as std::sync::Arc<dyn editor_core::PartResolver>;
+        let split = editor_core::split(
+            &doc,
+            &below,
+            editor_core::DocumentId::derive("entered-split"),
+            Tol::witness(),
+            Some(&resolver),
+            &editor_core::Stop::default(),
+        )
+        .unwrap_or_else(|refused| panic!("{alike}, {along}: {refused}"));
+        let mut store = store.clone();
+        store.insert(split.part, Tol::witness());
+        let ev = fixture::run(&split.remainder, &with_resolver(store));
+        assert!(
+            ev.stand(end).is_ok(),
+            "{alike}, {along}: {:?}",
+            ev.node_error(end)
+        );
+        assert_eq!(names_at(&ev, end).len(), faces, "{alike}, {along}");
+    }
+}
+
+/// **An edge that the part shortened is told so too**: the copy's table has
+/// no row of the name, and denotes it as what is left of the edge. Asked at
+/// the instance and at a placement of it. Red where the rows alone are asked.
+#[test]
+fn a_shortened_edges_name_without_its_mark_is_told_so() {
+    let mut part = Run::plate();
+    let whole = names_at(&eval(&part.doc), part.plate);
+    let corner = part.bar((10.0, L + 1.0), (-1.0, 1.0));
+    let cut = part.cut(&[corner]);
+    let stood = part.insert(fixture::stood(cut));
+    let mut store = PartStore::new();
+    let kept = store.insert(producing(part.doc.clone(), stood), Tol::witness());
+    let doc = ProfileDoc::empty_derived("shortened-host", Tol::witness());
+    let (doc, copy) = fixture::insert(doc, fixture::mated_instance(kept));
+    let (doc, placed) = fixture::insert(doc, fixture::stood(copy));
+    let ev = fixture::run(&doc, &with_resolver(store));
+    let ctx = RunCtx {
+        doc: &doc,
+        eval: &ev,
+    };
+    for node in [copy, placed] {
+        let table = ev.table_at(node).expect("a table");
+        let mut asked = 0;
+        for bare in &whole {
+            let marked = fixture::marked(copy, bare.clone());
+            if table.lookup(&marked).is_some() || table.denotes(&marked).is_none() {
+                continue;
+            }
+            let Ok(Resolution::Failed(failed)) = resolve(ctx, out(&doc, node), bare) else {
+                panic!("{bare} denotes nothing")
+            };
+            assert_eq!(failed.offers, [marked]);
+            asked += 1;
+        }
+        assert_eq!(asked, 4, "the premise: two edges of each large face");
     }
 }
 
@@ -3345,7 +3498,7 @@ fn a_rim_named_for_its_edges_has_their_marks() {
     };
     let shells = [a, b].map(|copy| {
         let open = vec![fixture::marked(copy, floor.clone())];
-        run.insert(Node::shell(copy, len(0.125), open))
+        run.insert(Node::shell(copy, len(0.125), fixture::flat(open)))
     });
     let ev = fixture::run(&run.doc, &with_resolver(store));
     let rims = shells.map(|shell| -> BTreeSet<StableName> {
