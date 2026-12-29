@@ -228,7 +228,9 @@ const DISCHARGED: usize = 2_000;
 /// a bracket that stalls with its lower end in the band. The row is pinned to
 /// that known loss: to the refusal, the two faces and the lower end, which is
 /// the height between their two circles. The upper end is not pinned: it is
-/// read at stations that follow where a face's window starts.
+/// read at stations that follow where a face's window starts. Since
+/// ONEROUND's PR 9588 the hollow stops instead at a refused cell
+/// of its enclosure read, and the pin names that stop.
 #[test]
 fn a_shallow_dome_holds_along_its_circle_at_f64() {
     // A known loss, pinned red at 1e-6
@@ -241,7 +243,8 @@ fn a_shallow_dome_holds_along_its_circle_at_f64() {
         &[1e-6],
         "the shallow dome's hollow at gap 1e-9",
         &[
-            "f64 gap 1e-9 as built: its hollow is embedded",
+            "f64 gap 1e-9 as built: its hollow is embedded (CellReceipt {",
+            "refused: 1",
         ],
         a_shallow_dome_holds_along_its_circle_at_f64_row,
     );
