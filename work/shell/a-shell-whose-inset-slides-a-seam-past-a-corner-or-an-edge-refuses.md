@@ -8,6 +8,7 @@ priority: P1
 cost: H
 branch: shell/seam-slides
 closed: 2026-12-25
+pr: 11443
 ---
 
 Found by `shell/marched-moved-edge`; the last two by its review.
