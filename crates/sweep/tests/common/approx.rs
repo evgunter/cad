@@ -698,12 +698,11 @@ pub fn reattach_certifies_at(body: &Body<f64>, edge: EdgeKey, eps: f64) -> bool 
 /// - outward at ε ≤ 1e-9: the old seam's middle settles onto the section
 ///   outside the fit's window, so the moved fit no longer meets the held
 ///   wall there (`NoBranch`);
-/// - outward at ε = 1e-6, where `d` is far inside ε: on the loft the
-///   boundary pass refuses as inward; on the prism the middle settles
-///   inside and the trace loses the section at the side, one seam with
-///   no crossing to end at (`CrossingUnmatched`), the other by the
-///   step-progress decision (`Escalated { StepProgress }`).
-pub fn assert_seam_verdict(name: &str, curved: bool, d: f64, e: &topo::ReplaceFaceError<f64>) {
+/// - outward at ε = 1e-6, where `d` is far inside ε: the middle settles
+///   inside and the trace loses the section at the side, a seam with no
+///   crossing to end at (`CrossingUnmatched`), or by the step-progress
+///   decision (`Escalated { StepProgress }`), as one of the prism's does.
+pub fn assert_seam_verdict(name: &str, d: f64, e: &topo::ReplaceFaceError<f64>) {
     use geom_brep::{SsiError, TraceDecision};
     use topo::SectionVerdict;
     let topo::ReplaceFaceError::EdgeSection {
@@ -720,7 +719,7 @@ pub fn assert_seam_verdict(name: &str, curved: bool, d: f64, e: &topo::ReplaceFa
     };
     let eps = Tol::witness().eps();
     let traced = |want: &dyn Fn(&SsiError) -> bool| matches!(verdict, SectionVerdict::FromMiddle(ssi) if want(ssi));
-    let ok = if d < 0.0 || (curved && eps > 1e-8) {
+    let ok = if d < 0.0 {
         traced(&|ssi| matches!(ssi, SsiError::PairBoundaryUnresolved { .. }))
     } else if eps > 1e-8 {
         traced(&|ssi| {

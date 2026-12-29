@@ -1,7 +1,7 @@
 ---
 id: main-red-a-drilled-rod-read-back-refuses-its-import-at-1e-6
 kind: issue
-title: Main red at 1e-6: three rows of a drilled rod read back refuse at the import
+title: Main red: a drilled rod read back refuses at the import, three rows at 1e-6 and one at the default eps
 status: open
 opened: 2026-12-27
 priority: P1
@@ -26,6 +26,14 @@ the branch of PR 11709 with the same three refusals. They came with
 the ε rows of `.github/workflows/ci.yml:623` leave out (`--profile ci`), so a
 pull request's gate does not show them.
 
+**It refuses at the default ε too.** `a_corner_nearer_the_far_side` is red there
+on main, hosted run 52435829990 at 0ae19f465d6 (2026-12-29): "whether the march
+of the section of an edge's surfaces has gone past the edge's own end is
+undecided", margin -8.8e-9. It is a class and not one pose: the review of PR
+12102 wrote 200 random drilled rods out and read them back at the default ε, and
+7 refuse at the import in those words, with margins from -2.3e-9 to -9.4e-9.
+They shell before they are written.
+
 The two refusals are the ones that
 `work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`
-describes. Either that is cured, or the rows stand down at 1e-6 and name it.
+describes. Either that is cured, or the rows stand down where they refuse and name it.
