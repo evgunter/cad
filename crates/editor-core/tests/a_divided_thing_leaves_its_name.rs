@@ -247,10 +247,64 @@ fn cut(doc: ProfileDoc, from: RecipeNodeId, tool: RecipeNodeId) -> (ProfileDoc, 
     )
 }
 
+/// `members` in one union.
+fn united(doc: ProfileDoc, members: &[RecipeNodeId]) -> (ProfileDoc, RecipeNodeId) {
+    let members = members.iter().map(|&m| m.into()).collect();
+    insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(members),
+        },
+    )
+}
+
+/// What comes after the operation that names the edge.
+#[derive(Clone, Copy, Debug)]
+enum Then {
+    Nothing,
+    /// A pocket in the top.
+    Cut,
+    /// A block standing on the top.
+    Union,
+}
+
+/// `body` with `then` done to its top, at z = 1, over x and y from `at`.
+fn then(
+    doc: ProfileDoc,
+    (root, body): (RecipeNodeId, RecipeNodeId),
+    at: (f64, f64),
+    then: Then,
+) -> (ProfileDoc, RecipeNodeId) {
+    let over = |z| [(at.0, at.0 + 0.5), (at.1, at.1 + 0.5), z];
+    match then {
+        Then::Nothing => (doc, body),
+        Then::Cut => {
+            let (doc, pocket) = block(doc, root, over((0.75, 1.5)));
+            cut(doc, body, pocket.placement)
+        }
+        Then::Union => {
+            let (doc, post) = block(doc, root, over((0.75, 1.5)));
+            united(doc, &[body, post.placement])
+        }
+    }
+}
+
 /// Two cuts whose left walls lie in the plane x = 7 end a plate, the first for y
-/// in 0..1 alone, and the bore of a hole comes to stand across the edge there.
+/// in 0..1 alone, and the bore of a hole comes to stand across the edge there. The
+/// refusal offers both parts past an operation that wraps their names, too.
 #[test]
 fn a_seam_along_a_partly_merged_wall() {
+    seam_along_a_partly_merged_wall(Then::Nothing);
+}
+
+#[test]
+fn a_seam_along_a_partly_merged_wall_and_an_operation_after() {
+    for after in [Then::Cut, Then::Union] {
+        seam_along_a_partly_merged_wall(after);
+    }
+}
+
+fn seam_along_a_partly_merged_wall(after: Then) {
     let plate = vec![(0.0, 0.0), (12.0, 0.0), (12.0, 4.0), (0.0, 4.0)];
     let doc = named("a seam along a partly merged wall");
     let (doc, a) = extruded(doc, desc(vec![plate]), 1.0);
@@ -261,20 +315,153 @@ fn a_seam_along_a_partly_merged_wall() {
     let (doc, stepped) = cut(doc, bored, first.placement);
     let (doc, second) = block(doc, a, [(7.0, 13.0), (-1.0, 5.0), (-0.5, 1.5)]);
     let (doc, end) = cut(doc, stepped, second.placement);
+    let (doc, end) = then(doc, (a, end), (0.5, 0.5), after);
     let top = |y| [(7.0, 7.0), y, (1.0, 1.0)];
     let names = leaves(
-        "a seam along a partly merged wall",
+        &format!("a seam along a partly merged wall, then {after:?}"),
         of_one(doc, end, bore),
         [4.0, 0.5, 0.0],
         top((0.0, 4.0)),
         [top((0.0, 1.5)), top((3.5, 4.0))],
     );
     // A pattern leaves out which stretch a name is of, so it finds all three.
-    let seam = SegPat::tag(SegTag::Seam).of([NamePat::any(), NamePat::any()]);
-    let seam = NamePat::of_kind(EntityKind::Edge).seg(seam);
-    for name in &names {
-        assert!(seam.matches(name), "{name:?}");
+    if matches!(after, Then::Nothing) {
+        let seam = SegPat::tag(SegTag::Seam).of([NamePat::any(), NamePat::any()]);
+        let seam = NamePat::of_kind(EntityKind::Edge).seg(seam);
+        for name in &names {
+            assert!(seam.matches(name), "{name:?}");
+        }
     }
+}
+
+/// A plate with a post against its side, and a pocket cut in from that side. The
+/// post hides a stretch of the edge between the side and the pocket's floor, once
+/// it is slid there, and a second cut through the post shows a part of that again.
+/// So the edge that the first cut made has company only in the second's result.
+fn a_pocket_beside_a_post(after: Then) -> (ProfileDoc, RecipeNodeId, Placed) {
+    let doc = named("a seam of an earlier cut");
+    let plate = vec![(0.0, 0.0), (8.0, 0.0), (8.0, 8.0), (0.0, 8.0)];
+    let (doc, a) = extruded(doc, desc(vec![plate]), 1.0);
+    let (doc, post) = block(doc, a, [(-1.0, 0.0), (4.0, 7.5), (0.25, 2.0)]);
+    let (doc, u) = united(doc, &[a, post.placement]);
+    let (doc, pocket) = block(doc, a, [(0.0, 4.0), (1.0, 4.0), (0.5, 1.5)]);
+    let (doc, first) = cut(doc, u, pocket.placement);
+    let (doc, through) = block(doc, a, [(-1.0, 0.0), (3.0, 4.25), (0.25, 2.25)]);
+    let (doc, second) = cut(doc, first, through.placement);
+    let (doc, end) = then(doc, (a, second), (6.0, 6.0), after);
+    (doc, end, post)
+}
+
+/// The edge between a plate's side and its pocket's floor, over `y`.
+fn along_the_pocket(y: (f64, f64)) -> Box3 {
+    [(0.0, 0.0), y, (0.5, 0.5)]
+}
+
+/// **An edge that an earlier operation named as a seam is asked what a seam is
+/// asked**: its name cites the two walls still.
+#[test]
+fn a_seam_of_an_earlier_cut() {
+    seam_of_an_earlier_cut(Then::Nothing);
+}
+
+#[test]
+fn a_seam_of_an_earlier_cut_and_an_operation_after() {
+    for after in [Then::Cut, Then::Union] {
+        seam_of_an_earlier_cut(after);
+    }
+}
+
+fn seam_of_an_earlier_cut(after: Then) {
+    let (doc, end, post) = a_pocket_beside_a_post(after);
+    leaves(
+        &format!("a seam of an earlier cut, then {after:?}"),
+        of_one(doc, end, post),
+        [0.0, -2.0, 0.0],
+        along_the_pocket((1.0, 4.0)),
+        [along_the_pocket((1.0, 2.0)), along_the_pocket((3.0, 4.0))],
+    );
+}
+
+/// A seam of an earlier cut that has its line to itself keeps its name past a cut
+/// elsewhere.
+#[test]
+fn a_seam_of_an_earlier_cut_alone_on_its_line() {
+    let (doc, end, _) = a_pocket_beside_a_post(Then::Nothing);
+    let one = |doc: &ProfileDoc, node| {
+        let ev = run(doc, &Default::default());
+        name_at(&ev, out(doc, node), along_the_pocket((1.0, 4.0)))
+    };
+    let name = one(&doc, end);
+    assert!(!says_its_ends(&name));
+    let (doc, after, _) = a_pocket_beside_a_post(Then::Cut);
+    assert_eq!(one(&doc, after).path, name.path);
+}
+
+/// Two flush bars and a post in one union, whose set-named edge a later cut gives
+/// company: it takes a part of the post away, over the second bar's edge.
+#[test]
+fn a_set_of_an_earlier_union() {
+    set_of_an_earlier_union(Then::Nothing);
+}
+
+#[test]
+fn a_set_of_an_earlier_union_and_an_operation_after() {
+    for after in [Then::Cut, Then::Union] {
+        set_of_an_earlier_union(after);
+    }
+}
+
+fn set_of_an_earlier_union(after: Then) {
+    let doc = named("a set of an earlier union");
+    let bar = vec![(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
+    let (doc, a) = extruded(doc, desc(vec![bar]), 1.0);
+    let (doc, b) = block(doc, a, [(4.0, 8.0), (0.0, 4.0), (0.0, 1.0)]);
+    let (doc, post) = block(doc, a, [(5.0, 8.0), (-1.0, 0.0), (-0.75, 0.75)]);
+    let (doc, u) = united(doc, &[a, b.placement, post.placement]);
+    let (doc, through) = block(doc, a, [(6.0, 8.5), (-1.0, 0.0), (0.25, 2.25)]);
+    let (doc, end) = cut(doc, u, through.placement);
+    let (doc, end) = then(doc, (a, end), (1.0, 2.0), after);
+    let front = |x| along_x(x, 0.0, 1.0);
+    leaves(
+        &format!("a set of an earlier union, then {after:?}"),
+        of_one(doc, end, post),
+        [0.0, 0.0, 1.25],
+        front((0.0, 8.0)),
+        [front((0.0, 5.0)), front((6.0, 8.0))],
+    );
+}
+
+/// The inner edge of a rebate runs along an edge of the body for z in 0..4 and
+/// along one of the tool that cuts the rest of it for z in 4..8. The same tool has
+/// a block that comes to stand across it.
+#[test]
+fn a_set_of_an_edge_and_a_tools() {
+    let doc = named("a set of an edge and a tool's");
+    let ell = vec![
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 2.0),
+        (2.0, 2.0),
+        (2.0, 4.0),
+        (0.0, 4.0),
+    ];
+    let (doc, a) = extruded(doc, desc(vec![ell]), 4.0);
+    let (doc, rest) = block(doc, a, [(0.0, 4.0), (0.0, 4.0), (4.0, 8.0)]);
+    let (doc, body) = united(doc, &[a, rest.placement]);
+    let (doc, rebate) = block(doc, a, [(2.0, 5.0), (2.0, 5.0), (4.0, 9.0)]);
+    let (doc, bridge) = block(doc, a, [(4.5, 5.0), (4.5, 5.0), (0.5, 9.0)]);
+    let (doc, across) = block(doc, a, [(3.0, 7.0), (3.0, 7.0), (1.0, 2.0)]);
+    let tool = [rebate.placement, bridge.placement, across.placement];
+    let (doc, tool) = united(doc, &tool);
+    let (doc, end) = cut(doc, body, tool);
+    let up = |z| [(2.0, 2.0), (2.0, 2.0), z];
+    leaves(
+        "a set of an edge and a tool's",
+        of_one(doc, end, across),
+        [-2.0, -2.0, 0.0],
+        up((0.0, 8.0)),
+        [up((0.0, 1.0)), up((2.0, 8.0))],
+    );
 }
 
 /// A bar has a step at height 1 for x in 4..5, and one box trims the rest of its top

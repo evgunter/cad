@@ -137,6 +137,9 @@ pub(crate) struct Rederived {
     /// Whose names the body that a cut continues holds bare, which the
     /// cut marks (`names::placed`).
     pub(crate) kept: Option<super::placed::Bare>,
+    /// The edges that share the line their name cites with another
+    /// (`names::shared_lines`), which the fold's own steps may not see.
+    pub(crate) shared: BTreeSet<topo::EdgeKey>,
 }
 
 /// One group's count, as the rung reads it: the distinct entities of

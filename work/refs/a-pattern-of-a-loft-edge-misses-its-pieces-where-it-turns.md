@@ -46,9 +46,9 @@ wherever another shares its line, divided or not
 (`RoleSeg::left_out_after`). What is asked here is about the rest: a loft's
 seams and rims, and section lines.
 
-**Where.** `RoleSeg::is_piece` (`crates/editor-core/src/names/role.rs`) is the
-one place that says what a pattern may leave out, and `fits_in_order`
-(`names/select.rs`) reads it.
+**Where.** `RoleSeg::left_out_after` (`crates/editor-core/src/names/role.rs`) is
+the one place that says what a pattern may leave out, by `RoleSeg::is_piece` and
+the segment before, and `fits_in_order` (`names/select.rs`) reads it.
 
 **Done when** `seg(tag(LoftSeam))` on a loft whose seam turns selects the
 seam's pieces, and the *Not yet* is gone from `names/README.md`,

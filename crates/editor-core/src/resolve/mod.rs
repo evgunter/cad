@@ -1956,8 +1956,8 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     if name.kind == EntityKind::Edge
         && let Some(table) = new.eval.table(site)
     {
-        let line = piece_line(name);
-        let line = line.as_ref().unwrap_or(name);
+        let line = crate::names::edge_line(&crate::names::NameRef::new(name.clone()));
+        let line = line.name();
         let rows = table.on_line(line).iter().map(|row| row.name());
         let left = [name, line]
             .into_iter()
@@ -1965,9 +1965,9 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
             .filter_map(|edge| table.name_of(edge));
         let faces = |ix, e| {
             let body = new.eval.read_body(site, ix).ok()?.ok()?.body();
-            Some(topo::readback::edge_sides(body, e).ok()?.faces())
+            crate::names::shared_lines::beside(body, e)
         };
-        let sharing = crate::names::shared_lines::rows_sharing(table, faces, line);
+        let sharing = crate::names::shared_lines::rows_sharing(table, faces, name);
         for row in rows.chain(left).chain(sharing) {
             if matches!(table.lookup(row), Some(Entry::Unique(_))) && !offers.contains(row) {
                 offers.push(row.clone());
@@ -2185,18 +2185,6 @@ fn fragment_base(name: &StableName) -> Option<StableName> {
     let mut base = name.clone();
     base.path.pop();
     (!base.path.is_empty()).then_some(base)
-}
-
-/// **The line an edge piece lies on**: its base, where its qualifier is
-/// `Ends` (N2).
-fn piece_line(name: &StableName) -> Option<StableName> {
-    (name.kind == EntityKind::Edge
-        && matches!(
-            name.path.last(),
-            Some(RoleSeg::Fragment(Qualifier::Ends(_)))
-        ))
-    .then(|| fragment_base(name))
-    .flatten()
 }
 
 /// **The rows that lie on `line` in the read `site`** (N5, "A cited

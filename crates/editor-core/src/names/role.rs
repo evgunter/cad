@@ -634,7 +634,7 @@ pub(crate) fn wrapped_edge(seg: &RoleSeg) -> Option<&NameRef> {
 }
 
 /// [`wrapped_edge`], mutably.
-fn wrapped_edge_mut(seg: &mut RoleSeg) -> Option<&mut NameRef> {
+pub(super) fn wrapped_edge_mut(seg: &mut RoleSeg) -> Option<&mut NameRef> {
     wrapped_edge_of!(seg)
 }
 
@@ -2303,7 +2303,8 @@ impl RoleSeg {
     ///   there is no whole beside it, and a pattern that leaves the leg out
     ///   finds none of them rather than some.
     /// - [`RoleSeg::Fragment`] is relied on to tell a divided thing from a
-    ///   whole one, but after a seam ([`RoleSeg::left_out_after`])
+    ///   whole one, but after a seam or an edge's set
+    ///   ([`RoleSeg::left_out_after`])
     ///   (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
     ///
     /// Exhaustive, so that a new variant answers here.
