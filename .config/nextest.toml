@@ -4613,6 +4613,14 @@ failure-output = "immediate-final"
 #   2.1 s  viewer::all finer_mate::a_reload_gives_each_pair_back_its_own
 #   0.42 s  viewer::all finer_mate::a_whole_offset_is_added_to_the_one_a_pair_left_has
 #   1.2 s  viewer::all finer_mate::an_axis_that_makes_no_pivot_says_how_it_stands
+#   28 s  viewer::all finer_mate::an_end_opens_level_beside_a_post_and_opposed_into_it
+#   10 s  viewer::all finer_mate::an_upright_edge_and_a_side_beside_it_join_in_either_order
+#   10 s  viewer::all finer_mate::undo_and_redo_leave_each_row_its_key
+#   2.3 s  viewer::all finer_mate::a_row_is_found_by_what_it_reads_before_its_place
+#   2.1 s  viewer::all finer_mate::a_removal_held_by_a_pair_that_cannot_be_read_says_so
+#   3 s  viewer::all finer_mate::a_side_opens_level_however_the_foot_stands_off
+#   0.55 s  viewer app::properties_pane_tests::mate_rows::an_editor_opened_again_keeps_its_rows_keys
+#   2.7 s  editor-core::all two_faces_share_area_once_one_is_moved::faces_share_area_by_their_own_outlines
 #   0.65 s  editor-core::all a_cut_makes_a_finer_pose::a_cut_mate_comes_apart_into_the_mates_it_says
 #   2.4 s  editor-core::all a_cut_makes_a_finer_pose::a_plane_and_an_edge_of_its_face_are_one_flag
 #   1.9 s  editor-core::all a_cut_makes_a_finer_pose::an_offset_beside_an_edge_stands_the_edge_off_too
@@ -6594,6 +6602,14 @@ not (
   (binary_id(viewer::all) & test(=finer_mate::a_reload_gives_each_pair_back_its_own)) |
   (binary_id(viewer::all) & test(=finer_mate::a_whole_offset_is_added_to_the_one_a_pair_left_has)) |
   (binary_id(viewer::all) & test(=finer_mate::an_axis_that_makes_no_pivot_says_how_it_stands)) |
+  (binary_id(viewer::all) & test(=finer_mate::an_end_opens_level_beside_a_post_and_opposed_into_it)) |
+  (binary_id(viewer::all) & test(=finer_mate::an_upright_edge_and_a_side_beside_it_join_in_either_order)) |
+  (binary_id(viewer::all) & test(=finer_mate::undo_and_redo_leave_each_row_its_key)) |
+  (binary_id(viewer::all) & test(=finer_mate::a_row_is_found_by_what_it_reads_before_its_place)) |
+  (binary_id(viewer::all) & test(=finer_mate::a_removal_held_by_a_pair_that_cannot_be_read_says_so)) |
+  (binary_id(viewer::all) & test(=finer_mate::a_side_opens_level_however_the_foot_stands_off)) |
+  (binary_id(viewer) & test(=app::properties_pane_tests::mate_rows::an_editor_opened_again_keeps_its_rows_keys)) |
+  (binary_id(editor-core::all) & test(=two_faces_share_area_once_one_is_moved::faces_share_area_by_their_own_outlines)) |
   (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_cut_mate_comes_apart_into_the_mates_it_says)) |
   (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_plane_and_an_edge_of_its_face_are_one_flag)) |
   (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::an_offset_beside_an_edge_stands_the_edge_off_too)) |

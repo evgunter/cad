@@ -1367,7 +1367,8 @@ fn a_second_pair_of_faces_opens_with_neither_body_in_the_other() {
 }
 
 /// **A foot sunk or lifted by an offset is no reason to turn a side over**:
-/// it opens level all the same, and the copy stays as far off the plate.
+/// it opens level all the same, and the copy stays as far off the plate. One
+/// that lifts the block clear of a wall lets it stand level with that.
 #[test]
 fn a_side_opens_level_however_the_foot_stands_off() {
     for by in [0.002, -1e-7, -0.002] {
@@ -1383,6 +1384,18 @@ fn a_side_opens_level_however_the_foot_stands_off() {
             (off - by).abs() < 1e-9 && facing < 0.0,
             "stood off by {by}: {off}"
         );
+    }
+    // Lifted over the wall's head, the block has nothing beside it.
+    for (by, level) in [(0.05, true), (0.01, false)] {
+        let mut scene = ell();
+        let mut tool = scene.editor();
+        let foot = vec![scene.face(RIGHT, FRONT), scene.inner(REAR)];
+        scene.pick_pair(&mut tool, foot);
+        tool.set_offset(0, Some(len(by)));
+        scene.lands(&mut tool);
+        let wall = vec![scene.face(RIGHT, X), scene.inner(X)];
+        scene.pick_pair(&mut tool, wall);
+        assert_eq!(tool.rows()[1].flip(), !level, "lifted by {by}");
     }
 }
 
