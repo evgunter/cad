@@ -12,8 +12,8 @@ refs: [a-point-read-from-some-of-its-faces-can-be-called-a-crossing]
 ## Finding
 
 A block has a round trough of radius 1 along its top, and a void under it whose
-ridge touches the trough's bottom from below at one point. It is one solid at rest,
-with that touch on record. It is built by hand: cutting such a tunnel through is
+ridge touches the trough's bottom from below at one point. It finishes as one
+solid, and no record is asked of that touch. It is built by hand: cutting such a tunnel through is
 refused, since the ridge touches a round face (`CurvedPierceUnsupported`).
 Two tools share nothing with it, and each is said to interfere
 (`TouchInterference`), in both orders:

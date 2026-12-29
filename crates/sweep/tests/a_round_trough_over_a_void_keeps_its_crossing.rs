@@ -102,9 +102,8 @@ fn a_wedge_in_a_round_trough_keeps_its_crossing() {
 fn a_bar_under_a_round_trough_crosses_it_on_record() {
     for first in [true, false] {
         let both = beside(&across(0.8, 0.2, 1.0), first);
-        let round = |f: &topo::FaceKey| {
-            matches!(both.face_surface(*f), Some(geom::Surface::Cylinder { .. }))
-        };
+        let round =
+            |f: &topo::FaceKey| matches!(both.face_surface(*f), Ok(geom::Surface::Cylinder { .. }));
         let trough = both.faces().map(|(f, _)| f).find(round).unwrap();
         let ridge = |e: &topo::EdgeKey| {
             let (a, b) = both.edge_vertices(*e).unwrap();
