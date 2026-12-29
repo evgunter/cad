@@ -313,8 +313,8 @@ accounting of the whole domain shows that none was missed.
   a branch already found. A cell that is neither at the smallest size
   refuses.
 - **Two splines are shown apart in their own frames**, along each wall's
-  normal and tangent near the cell, and not along the world's axes, so
-  that how many cells it takes does not turn on how the pair is placed
+  normal and tangent near the cell as well as along the world's axes, so
+  that whether they are does not turn on how the pair is placed
   (`src/ssi/own_frames.rs`). *Not yet*: an arc's certificate is read
   along the world's axes, so a turned pair can take several times the
   cells, and one that crosses at a low angle can refuse

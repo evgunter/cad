@@ -199,7 +199,7 @@ pub(super) struct OneWall<'a> {
 
 /// Two spline walls: a cell is a box of the product of their charts. It is
 /// cleared where the walls stand farther than [`Self::past`] apart over it,
-/// read in their own frames ([`OwnFrames::apart`]). Its image is what the
+/// ([`OwnFrames::apart`]). Its image is what the
 /// first wall's enclosure holds within that distance of the second's.
 pub(super) struct TwoWalls<'a> {
     walls: OwnFrames<'a, f64>,

@@ -56,8 +56,8 @@ exclusion that reads the walls' difference along their common normal.
 ## Closed (2026-12-26)
 
 Two spline walls are held apart along each wall's own normal and tangent, the
-first wall's and then the second's, at 4 stations a side of its chart, and
-the world's axes are not read (`crates/geom-brep/src/ssi/own_frames.rs`).
+first wall's and then the second's, at 4 stations a side of its chart, as well
+as along the world's axes (`crates/geom-brep/src/ssi/own_frames.rs`).
 The search's cells, the walk of the pair's faces and a carried arc's cells
 all ask that one reader. The same table at 1e-9, `Section::all`:
 

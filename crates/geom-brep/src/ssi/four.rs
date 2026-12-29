@@ -176,13 +176,6 @@ impl<'a, T: CertifiedBounds> PairBoxes<'a, T> {
         self.own.apart([x.window_a()?, x.window_b()?], 0.0)
     }
 
-    /// [`Self::apart`] on the world's axes, for a box that is refused
-    /// unless it is cleared ([`OwnFrames::apart_in_the_world`]).
-    pub(crate) fn apart_in_the_world(&self, x: Box4) -> bool {
-        let both = x.window_a().zip(x.window_b());
-        both.is_some_and(|(a, b)| self.own.apart_in_the_world([a, b], 0.0))
-    }
-
     /// An enclosure of `F = S₁ − S₂` over `x`, per component.
     pub(crate) fn residual(&self, x: Box4) -> [Interval; 3] {
         let read = |n: &NurbsBoxes<'_, T>, w: Option<UvWindow>| {
@@ -454,9 +447,6 @@ fn face_walk<T: CertifiedBounds>(
             None => {}
         }
         if depth >= deepest {
-            if pair.apart_in_the_world(x) {
-                return Step::Settled;
-            }
             return Step::Stop(x);
         }
         let a = pair.widest(x, &free);
@@ -1227,7 +1217,7 @@ pub(in crate::ssi) mod tests {
 
     use super::super::ChartedNurbs;
     use super::super::one_arc::Shortfall;
-    use super::{Box4, EXIT_PIECES, PairBoxes, face_roots, face_walk, narrow, one_arc_pair};
+    use super::{Box4, EXIT_PIECES, PairBoxes, face_roots, narrow, one_arc_pair};
 
     /// The bilinear patch through `corner(i, j)` at `(u, v) = (i, j)`.
     pub(in crate::ssi) fn bilinear(corner: impl Fn(f64, f64) -> [f64; 3]) -> NurbsSurface<f64> {
@@ -1252,47 +1242,6 @@ pub(in crate::ssi) mod tests {
         );
         let (sa, sb) = (na.speeds(), nb.speeds());
         PairBoxes::new(&na, &nb, [sa.u.get(), sa.v.get(), sb.u.get(), sb.v.get()])
-    }
-
-    /// **A box that a walk cuts no further is read on the world's axes
-    /// too**, as walls in no frame of their own were. Two slanted strips
-    /// beside one another in one plane, a gap between them along the world's
-    /// `y` and along no axis of either's own frame: each is ten long and a
-    /// tenth wide, its chart's `u` running at 45° across it. The second
-    /// bends away from the first, by a tenth, so that the face walk's own
-    /// test, a mean-value form on the same axes, is as wide as the gap.
-    ///
-    /// Red against: the search's floor, or the face walk's last cut, read in
-    /// the walls' own frames alone.
-    #[test]
-    fn a_walk_that_cuts_no_further_reads_the_worlds_axes() {
-        use crate::ssi::exhaust::{FloorKind, PairCell, SweepFloor, account_pair};
-        let strip = |y: f64, bend: f64| {
-            let (ku, kv) = (vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
-            let control = [0.0, 0.1].map(|u| {
-                [(0.0, 0.0), (5.0, 2.0 * bend), (10.0, 0.0)]
-                    .map(|(v, off)| Point3::new(u + v, u + y + off, 0.0))
-            });
-            let (ku, kv) = (KnotVector::clamped(ku, 1), KnotVector::clamped(kv, 2));
-            NurbsSurface::new(ku.unwrap(), kv.unwrap(), control.concat(), vec![1.0; 6]).unwrap()
-        };
-        let (a, b) = (strip(0.0, 0.0), strip(0.15, 0.1));
-        let pair = boxed(&a, &b);
-        let whole = Box4::of_charts(&a, &b);
-        assert_eq!(pair.apart(whole), Some(false));
-        assert!(pair.apart_in_the_world(whole));
-
-        let root = PairCell {
-            b: whole,
-            scale: [1.0; 4],
-        };
-        let speed = geom_core::SupSpeed::new(1.0);
-        let floor = SweepFloor::pair(root, 1.0, speed, FloorKind::Accounting).unwrap();
-        assert_eq!(account_pair(&pair, &[], &[], floor).unwrap().examined, 1);
-
-        let (mut roots, mut budget) = (Vec::new(), EXIT_PIECES);
-        let walked = face_walk(&pair, (whole, 0), &mut roots, &mut budget, 0, &[]);
-        assert!(walked.is_ok() && roots.is_empty());
     }
 
     /// [`one_arc_pair`] over the one box that is the two charts' whole

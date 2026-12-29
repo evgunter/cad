@@ -189,8 +189,8 @@ fn a_wide_windows_box_holds_the_walls_points() {
 /// **Knots that stand together leave a search as short as it was.** A
 /// bicubic wall and its copy, 0.03 m off, are cleared in some fifty cells. So
 /// they are with a knot of the middle twice or three times on either axis or
-/// both, and with three knots there a nanometre apart, in some hundreds: one shape in one
-/// chart, cut into cells of no size or next to none.
+/// both, and with three knots there a nanometre apart, in some hundreds: one
+/// shape in one chart, cut into cells of no size or next to none.
 ///
 /// Red against: a window's empty spans counted as cells of it, and a window
 /// read off its control points however far they reach.
@@ -228,6 +228,28 @@ fn walls_with_knots_that_stand_together_are_cleared_as_soon() {
             assert!(cells < 400, "{us:?} by {vs:?}, {turn:?}: {cells} cells");
         }
     }
+}
+
+/// **What the world's axes clear is cleared**: two flat strips beside one
+/// another in one plane, half a millimetre between them along `y` and along
+/// no axis of either's own frame. Each is ten metres long and a tenth wide,
+/// its chart's `u` running at 45° across it. One cell clears them as drawn;
+/// in the walls' own frames a cell has to be as short as the gap.
+///
+/// Red against: the walls' own frames alone, which spend the budget.
+#[test]
+fn walls_apart_along_an_axis_of_the_worlds_are_cleared_in_one_cell() {
+    let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let strip = |y: f64| {
+        let control = [0.0, 0.1].map(|u| [0.0, 10.0].map(|v| pt(u + v, u + y, 0.0)));
+        NurbsSurface::new(k(), k(), control.concat(), vec![1.0; 4]).unwrap()
+    };
+    let [a, b] = [0.0, 0.1005].map(strip);
+    let about = domain_about(pt(5.0, 0.0, 0.0), 6.0, 12.0);
+    let read = Section::of(&a, &b, about, band()).and_then(|s| s.all());
+    let read = read.unwrap();
+    assert!(read.branches.is_empty());
+    assert_eq!(read.exhaustiveness.examined, 1);
 }
 
 /// **Where a wall refuses its box, nothing is known**: a wall across the

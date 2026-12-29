@@ -1988,10 +1988,8 @@ const OWN_STATIONS: u32 = 4;
 /// The most cells of a window whose nets are written in a frame that is one
 /// of many ([`NurbsBoxes::framed_read`]); a window over more is read off its
 /// control points where they lie about it ([`FRAMED_REACH`]). Either box
-/// holds the wall, and a piece that a search would refuse on is read on the
-/// world's axes too
-/// ([`super::own_frames::OwnFrames::apart_in_the_world`]), so what turns on
-/// this is how much of its budget a search spends.
+/// holds the wall, so what turns on this is how much of its budget a search
+/// spends.
 // work-bound: unspendable — no loop: which of two readings a window gets, and how wide its box is turns on it
 const FRAMED_CELLS: usize = 4;
 

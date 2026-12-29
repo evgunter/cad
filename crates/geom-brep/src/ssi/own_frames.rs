@@ -14,9 +14,9 @@
 //! chart near the window that is read ([`NurbsBoxes::own_seat`]). A
 //! wall that bends stands clear along its partner's normal where its own
 //! shows nothing, so each wall's frame is asked. The world's axes are read
-//! for a wall that is a line's width alone, which has no normal, and where
-//! a search would else refuse, on a piece it cuts no further
-//! ([`OwnFrames::apart_in_the_world`]). No
+//! as well, and first: they are one direction more, and what they clear
+//! costs no frame. So a pair costs more or less by how it is placed only
+//! where they clear a cell that the walls' own frames do not. No
 //! direction is read that both walls make together, such as the line that
 //! their two normals share, which vanishes where the walls are nearly
 //! parallel.
@@ -26,7 +26,7 @@ use std::rc::Rc;
 
 use geom_core::{Bounds as _, CertifiedBounds, Interval};
 
-use super::enclose::{Box3, NurbsBoxes, UvWindow};
+use super::enclose::{Box3, NurbsBoxes, RectRead, UvWindow};
 
 /// The two walls written in one frame.
 type Framed<'a, T> = [NurbsBoxes<'a, T>; 2];
@@ -35,8 +35,9 @@ type Framed<'a, T> = [NurbsBoxes<'a, T>; 2];
 type FrameOf = (usize, (u32, u32));
 
 /// What the frames kept for a pair may hold, in span cells of the walls
-/// written in them ([`Kept`]): a cell holds up to some twenty kilobytes once
-/// it has been read, so this is some eighty megabytes. Walls of a few spans
+/// written in them ([`Kept`]): a cell of a cubic wall holds up to some twenty kilobytes
+/// once it has been read, so this is some eighty megabytes, and more for a wall
+/// of a higher degree. Walls of a few spans
 /// keep every frame they are read in. A pair of finer ones finds a frame
 /// again that it let go, which costs time alone.
 // work-bound: unspendable — no loop: what is kept, and only the time to find it again turns on it
@@ -106,32 +107,40 @@ impl<'a, T: CertifiedBounds> OwnFrames<'a, T> {
     }
 
     /// **Whether the walls stand more than `past` apart over their windows
-    /// `w`**, along an axis of one's own frame. `None` where that is not
-    /// shown and a box was refused, so that nothing is known.
+    /// `w`**, along one of the world's axes or an axis of one's own frame.
+    /// `None` where that is not shown and a box in one of those frames was
+    /// refused, so that nothing is known.
+    ///
+    /// The world's axes come first: they cost one box of each wall, in nets
+    /// that are written already.
     pub(crate) fn apart(&self, w: [UvWindow; 2], past: f64) -> Option<bool> {
+        if shown(&[0, 1].map(|k| self.walls[k].rect_read(w[k])), past) == Some(true) {
+            return Some(true);
+        }
         let mut read = true;
         for i in 0..2 {
             let framed = self.about(i, w[i]);
-            let reads = [0, 1].map(|k| framed[k].framed_read(w[k]));
-            if clear(reads.each_ref().map(|r| r.first()), past) {
-                return Some(true);
+            match shown(&[0, 1].map(|k| framed[k].framed_read(w[k])), past) {
+                Some(true) => return Some(true),
+                Some(false) => {}
+                None => read = false,
             }
-            let met = reads.each_ref().map(|r| r.met());
-            if clear(met, past) {
-                return Some(true);
-            }
-            read &= met.iter().all(|b| b.is_certified());
         }
         read.then_some(false)
     }
+}
 
-    /// **Whether the walls stand more than `past` apart over `w` along the
-    /// world's axes**: asked of a piece that [`Self::apart`] does not clear
-    /// and that a search cuts no further. So no frame and no choice of a box
-    /// in one refuses a piece that the walls' own boxes clear.
-    pub(crate) fn apart_in_the_world(&self, w: [UvWindow; 2], past: f64) -> bool {
-        clear([0, 1].map(|k| self.walls[k].rect_box(w[k])), past)
+/// Whether the boxes read stand more than `past` apart along an axis of
+/// the frame that both are in; `None` where that is not shown and one of
+/// them was refused.
+fn shown<T: CertifiedBounds>(reads: &[RectRead<'_, '_, T>; 2], past: f64) -> Option<bool> {
+    if clear(reads.each_ref().map(RectRead::first), past) {
+        return Some(true);
     }
+    let met = reads.each_ref().map(RectRead::met);
+    let read = met.iter().all(|b| b.is_certified());
+    let apart = clear(met, past);
+    (read || apart).then_some(apart)
 }
 
 /// Whether the boxes stand more than `past` apart along an axis.
