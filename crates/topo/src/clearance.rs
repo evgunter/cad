@@ -859,10 +859,15 @@ const FINE_SPLITS: usize = 2048;
 /// shrink as a body has more of them; two faces that spend theirs can still
 /// refuse ahead of a finding that others come to later.
 ///
-/// Twice the most that one pair of faces was measured to need, 130, for a
-/// crossing just past a corner's short edge at an ε of 1e-9
-/// (`near_run_bodies`), up to a power of two. One that needs more may be told as
-/// a refusal.
+/// The number is a trade, and no bound on what a finding takes. Of crossings
+/// just past a corner's short edge at an ε of 1e-9, one pair of faces was measured
+/// to take 130 of these splits, and another 294: the first is told, and the second
+/// is told as a refusal (`near_run_bodies`). Twice the number would tell it, and
+/// make the refusals this order is for a sixth dearer.
+///
+/// **It gains nothing where no two faces come to their count**: a question of
+/// many corners, each of them read in fewer splits, is refused or answered in as
+/// many as level by level.
 ///
 /// The pair taken down is the first cut past the budget after them, in the
 /// walk's order, which is that of the question's faces.
@@ -18756,12 +18761,13 @@ mod depth_budget_rows {
     }
 
     /// Halves every pair twice, noting the candidate and depth of each as it
-    /// is taken and whether it is its parent's second half, and ends the walk at the `stop`th, or at the first the pair
-    /// budget has no room to halve. The first halving is past the depth
-    /// budget, and the second too unless `above`.
+    /// is taken and whether it is its parent's second half, and ends the walk at
+    /// the `stop`th, or at the first the pair budget has no room to halve. The
+    /// first halving is past the depth budget, and the second too, but for the
+    /// candidates from `above` on.
     struct Order {
         by_level: usize,
-        above: bool,
+        above: usize,
         stop: usize,
         taken: Vec<(usize, u32, bool)>,
     }
@@ -18784,7 +18790,7 @@ mod depth_budget_rows {
                 w.receipt.discharged += 1;
                 return ControlFlow::Continue(());
             }
-            let above = self.above && pair.depth == 1;
+            let above = task.k >= self.above && pair.depth == 1;
             let half = |fresh| CellPair {
                 depth: pair.depth + 1,
                 fresh,
@@ -18821,13 +18827,14 @@ mod depth_budget_rows {
     /// three are halved, and then each half is finished before the next; with
     /// three it is the level-synchronous walk. Two cells of one candidate are
     /// taken in their cut's order. A pair going down is finished through the
-    /// halvings of it above the budget too. The splits and leaves are the
+    /// halvings of it above the budget too, and the pairs after it are by level
+    /// again. The splits and leaves are the
     /// same in every order, the pair budget counts what is still to go down,
     /// and a walk that ends early has counted every pair it held. Red where a
     /// pair taken down, or a part of it above the budget, is left for the
     /// level's end, where one is taken down a split early or late, or its second
-    /// half first, where one candidate's splits are counted to another, or where
-    /// a pair is not counted, by the pair budget or when the walk ends.
+    /// half first, where the pairs after one that went down go down too, where one
+    /// candidate's splits are counted to another, or where a pair is not counted, by the pair budget or when the walk ends.
     #[test]
     fn past_the_depth_budget_one_pair_goes_down_first_after_the_splits_by_level() {
         let mut body = crate::Body::<f64>::new();
@@ -18846,7 +18853,7 @@ mod depth_budget_rows {
         let [x, y] = windows.of.as_slice() else {
             panic!("two walls")
         };
-        let asked_within = |max_cell_pairs: usize, by_level: usize, above: bool, stop: usize| {
+        let asked_within = |max_cell_pairs: usize, by_level: usize, above: usize, stop: usize| {
             let frontier = (0..3)
                 .map(|k| Task {
                     k,
@@ -18885,7 +18892,7 @@ mod depth_budget_rows {
             assert_eq!(
                 r.discharged + r.refused + r.abandoned,
                 3 + r.splits,
-                "{by_level} by level, above {above}, stopped at {stop}: {r:?}"
+                "{by_level} by level, above from {above}, stopped at {stop}: {r:?}"
             );
             (q.taken, r.splits)
         };
@@ -18896,31 +18903,30 @@ mod depth_budget_rows {
         let end = usize::MAX;
         let each_whole = [whole(0), whole(1), whole(2)].concat();
         let roots: Vec<_> = level(0).collect();
-        for above in [false, true] {
+        let by_level: Vec<_> = (0..3).flat_map(level).collect();
+        let halves = |k| [part(k, false), part(k, true)].concat();
+        for above in 0..=3 {
             assert_eq!(asked(0, above, end), (each_whole.clone(), 9));
-            let by_level: Vec<_> = (0..3).flat_map(level).collect();
             assert_eq!(asked(3, above, end), (by_level.clone(), 9));
-            // One each: every root is cut by level. What is left of it is cut
-            // past the budget again, or above it and so by level.
-            let halves = (0..3).flat_map(|k| [part(k, false), part(k, true)].concat());
-            let one_each = if above {
-                by_level
-            } else {
-                roots.iter().copied().chain(halves).collect()
-            };
-            assert_eq!(asked(1, above, end), (one_each, 9));
+            // One each: every root is cut by level. What is left of it goes
+            // down where it is cut past the budget again, and by level where
+            // it is cut above it, after a pair that went down as before one.
+            let down = (0..above).flat_map(halves);
+            let rest = (1..3).flat_map(|d| level(d).filter(|t| t.0 >= above));
+            let one_each: Vec<_> = roots.iter().copied().chain(down).chain(rest).collect();
+            assert_eq!(asked(1, above, end), (one_each, 9), "above from {above}");
         }
         for stop in 1..=21 {
-            for (by_level, above) in [(0, false), (0, true), (1, false), (2, false), (9, false)] {
+            for (by_level, above) in [(0, 3), (0, 0), (1, 3), (1, 1), (2, 3), (9, 3)] {
                 assert_eq!(asked(by_level, above, stop).0.len(), stop);
             }
         }
         // Three pairs, and one more by each split: the pair budget admits
         // the rest of itself and no more, whatever is held where.
         for pairs in 3..=12 {
-            for (by_level, above) in [(0, false), (0, true), (1, false), (2, false), (9, false)] {
+            for (by_level, above) in [(0, 3), (0, 0), (1, 3), (1, 1), (2, 3), (9, 3)] {
                 let (_, splits) = asked_within(pairs, by_level, above, end);
-                assert_eq!(splits, pairs - 3, "{by_level} by level, above {above}");
+                assert_eq!(splits, pairs - 3, "{by_level} by level, above from {above}");
             }
         }
     }

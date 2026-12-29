@@ -563,13 +563,55 @@ fn a_crossing_just_past_a_corners_short_edge_is_never_certified() {
 }
 
 /// **[`the_short_corner`] crossing, with its triangle's far end low**: `G` is
-/// six short edges across, and its free end `Q2` a fifth of that up. The
-/// crossing takes the most splits past the depth budget that one pair of faces
-/// was measured to take, 130.
+/// six short edges across, and its free end `Q2` a fifth of that up.
 fn the_low_corner(d: f64, pose: Pose) -> Built {
     let at = |p: P| p.map(|x| 6.0 * d * x);
     let (q1, q2) = (at([-0.5, 0.0, -0.75]), at([0.875, -0.375, 0.2]));
     corner_with(d, (q1, q2), pose)
+}
+
+/// **A short corner on a triangle**: `F` has three sides, two units long each
+/// and joined by short ones, and [`the_short_corner`]'s corner is in the
+/// middle of the first. `G` crosses `F`, six short edges across.
+fn the_corner_on_a_triangle(d: f64, pose: Pose) -> Built {
+    let r = 1.0 / (core::f64::consts::PI / 3.0).tan() + 0.6;
+    let side = |i: usize, x: f64| {
+        #[allow(clippy::cast_precision_loss)] // one or two
+        let (s, c) = (core::f64::consts::TAU * i as f64 / 3.0).sin_cos();
+        [c * x - s * r, s * x + c * r - r, 0.0]
+    };
+    let at = |p: P| p.map(|x| 6.049 * d * x);
+    polyhedron(
+        &[
+            ("V", [0.0, 0.0, 0.0]),
+            ("W", [0.0, -d, 0.0]),
+            ("X", [1.0, -d, 0.0]),
+            ("E", [-1.0, 0.0, 0.0]),
+            ("Q1", at([-0.5, 0.0, -0.75])),
+            ("Q2", at([0.875, -0.412, 0.238])),
+            ("X1", side(1, 1.0)),
+            ("E1", side(1, -1.0)),
+            ("X2", side(2, 1.0)),
+            ("E2", side(2, -1.0)),
+            ("N", [0.125, 0.1 - r, -1.375]),
+        ],
+        &[
+            ("F", &["X", "W", "V", "E", "X1", "E1", "X2", "E2"]),
+            ("S", &["V", "W", "Q2"]),
+            ("G", &["V", "Q2", "Q1"]),
+            ("B", &["V", "Q1", "E"]),
+            ("T", &["W", "X", "Q2"]),
+            ("n1", &["Q2", "X", "N"]),
+            ("n2", &["E", "Q1", "N"]),
+            ("n3", &["Q1", "Q2", "N"]),
+            ("n4", &["X1", "E", "N"]),
+            ("n5", &["E1", "X1", "N"]),
+            ("n6", &["X2", "E1", "N"]),
+            ("n7", &["E2", "X2", "N"]),
+            ("n8", &["X", "E2", "N"]),
+        ],
+        pose,
+    )
 }
 
 /// **[`the_short_corner`] crossing twice on one `F`**: at `V` with a short edge
@@ -620,11 +662,12 @@ fn two_short_corners(d: [f64; 2], pose: Pose) -> Built {
 }
 
 /// **A crossing that takes many splits past the depth budget is told as one, and
-/// so in either order of the faces**: the corner whose crossing takes the most,
-/// and two corners on one face, whose splits come to 137 and 146 between them
-/// where the order is all by level. Red where the walk takes one pair down first
-/// after 128 splits of the question's (`FINE_BY_LEVEL`): each is then refused, the
-/// last two in one order of the faces and not in the other.
+/// so in either order of the faces**: a corner whose crossing takes 130 in its one
+/// pair of faces, and two corners on one face, whose splits come to 137 and 146
+/// between them, where the order is all by level. Red where the walk takes a pair of
+/// two faces down first after 128 of theirs (`FINE_BY_LEVEL`): the first is then
+/// refused. Red too where the 128 are the question's: the last two are then refused in
+/// one order of the faces and not in the other.
 #[test]
 fn a_crossing_deep_past_the_depth_budget_is_told_in_either_order_of_the_faces() {
     let eps = tol().eps();
@@ -669,6 +712,36 @@ fn a_crossing_deep_past_the_depth_budget_is_told_in_either_order_of_the_faces() 
                 };
                 assert!(as_said, "{what}, {}: {got:?}", pose.name);
             }
+        }
+    }
+}
+
+/// **A crossing that takes more than its two faces' splits by level may be told as
+/// a refusal**, which is what [`the_corner_on_a_triangle`] takes: 294 past the depth
+/// budget, either face first, where the order is all by level. The walk then ends at
+/// a pair within the band that it took down first. Turned or mirrored the same
+/// crossing takes 125 at most and is told. Never `Embedded` in any. Red where the
+/// count (`FINE_BY_LEVEL`) is 294 or more, which is a crossing gained, or under 125.
+#[test]
+fn a_crossing_past_the_splits_by_level_is_told_as_a_refusal() {
+    let row = "a crossing past the splits by level";
+    let eps = tol().eps();
+    if eps > 1.1e-9 {
+        test_utils::vacuity::stood_down(row, "no split is past the depth budget at so large an ε");
+        return;
+    }
+    let generic = [POSES[1].name, POSES[3].name];
+    for pose in short_corner_poses(row) {
+        let built = the_corner_on_a_triangle(74.087 * eps, pose);
+        for faces in [["F", "G"], ["G", "F"]] {
+            let of = faces.map(|name| built.faces[name]).to_vec();
+            let got = ask(pose.name, &built, of);
+            let as_said = if generic.contains(&pose.name) {
+                matches!(got, Embedding::Crosses(_))
+            } else {
+                matches!(got, Embedding::Refused(_))
+            };
+            assert!(as_said, "{}, {faces:?}: {got:?}", pose.name);
         }
     }
 }

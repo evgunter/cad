@@ -77,9 +77,13 @@ Next step: find which pairs take the 1,070 splits, at `Taken::Past`, and whether
 
 **One pair of cells is now taken down first, after each two faces have taken 256 splits past the floor level by level** (`FINE_BY_LEVEL` in `crates/topo/src/clearance.rs`). Taken from the first split, the order loses crossings: the walk comes to a pair it cannot settle before it comes to the crossing, and refuses.
 
-**The count is each two faces' own.** The most that one pair of faces was measured to need for a crossing is 130, a corner's short edge of 60 ε crossed 6 edges along. With two such corners on one face the question needs up to 173. A count of 128 for the whole question loses all of those, and in some of them which answer is told turned on the order of the faces. 256 is twice the 130, up to a power of two. The bodies are `near_run_bodies`' `a_crossing_deep_past_the_depth_budget_is_told_in_either_order_of_the_faces`.
+**The count is each two faces' own.** A corner's short edge of 60 ε, crossed 6 edges along, takes 130 splits past the floor in its one pair of faces. With two such corners on one face the question takes up to 173. A count of 128 for the whole question loses those crossings, and in some of them which answer is told turned on the order of the faces. The bodies are `near_run_bodies`' `a_crossing_deep_past_the_depth_budget_is_told_in_either_order_of_the_faces`.
 
-A crossing that takes more than 256 may still be told as a refusal, and so may two places verified to coincide. The questions of topo's and sweep's tests were asked in both orders, and no answer differs. The numbers are in the PR.
+**256 loses some crossings, and that is known.** A crossing that takes more in its pair may be told as a refusal, and so may two places verified to coincide. One corner of about 580 drawn at random does: a short edge of 74.087 ε on a triangle takes 294, and is refused. 512 would tell it, and was measured to cost 17% more splits over the refusals that the order is for, with none of them dearer than before. `a_crossing_past_the_splits_by_level_is_told_as_a_refusal` holds the corner.
+
+**It gains nothing where no pair of faces comes to its count.** Questions of 8, 16 and 26 clean corners take the splits that they did.
+
+The questions of topo's and sweep's tests were asked in both orders, and no answer differs. The numbers are in the PR.
 
 The two bodies of this row, `f64`, on main:
 
