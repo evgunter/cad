@@ -2,7 +2,9 @@
 id: a-blends-band-is-fitted-and-certified
 kind: issue
 title: The band of a blend with no closed form: its description, the fit, and the certificate against the two supports
-status: dispatched
+status: closed
+closed: 2026-12-28
+pr: 10442
 opened: 2026-12-24
 priority: P0
 cost: H
@@ -36,3 +38,8 @@ The bands of both witnesses, fillet and chamfer, fit and certify at every
 ε the suite runs at `f64`, in seconds. A fit moved past ε, on the wrong
 side, on the wrong branch, or slipped along its support by more than ε,
 does not certify.
+
+## Closed
+
+PR 10442, between planes, cylinders and spheres. PR 12072 adds a cone and a
+ring torus.
