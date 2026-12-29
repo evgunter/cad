@@ -3885,8 +3885,10 @@ Notes (verified honest, kept for the design conversation):
 - **F86** (added with `k_stats::Sealed`) how a contact's cover is cut, and what
   its pieces read, `geom-brep/src/contact.rs`: a piece's reading and its
   ends' (`classify`, `end_read`), whether halving it could settle it
-  (`unread_throughout`), which factor touches (`factor_touch`), and one
-  decision of all the pieces that does not decide (`take_all`).
+  (`unread_throughout`), which factor touches (`factor_touch`), one
+  decision of all the pieces that does not decide (`take_all`), and which way
+  the faces leave a piece, or one point of it that may show a turn
+  (`decide_side`).
 
   **Kind: search.** The pieces that are kept are decided again in the
   caller's frame, in their own order (`record`), and one left undecided is

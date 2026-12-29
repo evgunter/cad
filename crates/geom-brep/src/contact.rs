@@ -849,14 +849,15 @@ enum Regular {
 
 impl Regular {
     /// Decided past the band ([`ContactRead::RowRegular`]) in metres: how far
-    /// the edge runs, and how far each wall's next row lies from it square to it,
-    /// `|C′ × D| / |C′|`, from the squares `run` of `C′`'s numerator, at most
-    /// `under` its denominator, and `normals` of each `C′ × D`, each wall's
-    /// over the product of its two rows' weights ([`PosedRow::weight_products`]). The greatest coefficient of a square stands for it: a square is
-    /// identically zero only where all of them are, and a chart collapsed at
-    /// one end alone keeps the others. A chart whose second net row is its
-    /// first, or slides along it, leaves the edge nowhere and has no normal
-    /// there.
+    /// the edge runs, and how far each wall's next row lies from it square to
+    /// it, `|C′ × D| / |C′|`, from the squares `run` of `C′`'s numerator, at
+    /// most `under` its denominator, and `normals` of each `C′ × D`, each
+    /// wall's over the product of its two rows' weights
+    /// ([`PosedRow::weight_products`]). The greatest coefficient of a square
+    /// stands for it: a square is identically zero only where all of them
+    /// are, and a chart collapsed at one end alone keeps the others. A chart
+    /// whose second net row is its first, or slides along it, leaves the edge
+    /// nowhere and has no normal there.
     ///
     /// The run is how far the edge would go at the span's greatest rate
     /// over `over` of the span's lengths in the parameter, the whole
@@ -4655,15 +4656,16 @@ pub(crate) enum Leaving {
 /// decided opposite ways, and are undecided where the part turned over is too
 /// short to hold one ([`DEPTH`]).
 ///
-/// **At an end of the edge an `N` may vanish**, as at a pole or an apex, where a
-/// chart comes to a point. There it is `x` or `x²` times a form that does not
-/// ([`Sides::first`]), and that form is read in its place: it has `N`'s
-/// direction everywhere but at the vertex, up to the coefficient that is taken for
-/// zero there. That one moves the chart's next row by less than the band, and so
-/// can turn it over where it lies within the band of the edge. **So a turn that
-/// the form shows is one only where `N` shows it too**, at a point on either side of
-/// it where the chart is farther from the edge than the band ([`Sides::shown`]),
-/// and is undecided where `N` does not. An end where an `N` vanishes to a higher order is undecided.
+/// **At an end of the edge an `N` may vanish**, as at a pole or an apex, where
+/// a chart comes to a point. There it is `x` or `x²` times a form that does
+/// not ([`Sides::first`]), and that form is read in its place: it has `N`'s
+/// direction everywhere but at the vertex, up to the coefficient that is taken
+/// for zero there. That one moves the chart's next row by less than the band,
+/// and so can turn it over where it lies within the band of the edge. **So a
+/// turn that the form shows is one only where `N` shows it too**, at a point
+/// on either side of it where the chart is farther from the edge than the band
+/// ([`Sides::shown`]), and is undecided where `N` does not. An end where an
+/// `N` vanishes to a higher order is undecided.
 ///
 /// `None` where neither face is a spline chart whose row the edge is
 /// ([`row_pieces`]). An analytic face's normal vanishes nowhere along an edge
