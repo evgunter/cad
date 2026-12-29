@@ -118,4 +118,4 @@ elif which=='plain':
             c=(u(-.4,.4),u(-.4,.4),u(-.4,.4)) if q.random()<.6 else (0,0,0); d=q.choice([X,Y,Z]); ref=Y if d==X else X; r=q.choice([.4,.5,.6]); t=q.choice([0,30,45,90])
             return q.choice([lambda:rod(i,c,d,t,r,3.,ref),lambda:rod(i,c,d,t,r,3.,ref),lambda:box(i,np.array(c)-np.array(d)*.6,d,t,r,q.choice([.4,.5]),1.2,ref),lambda:ball(i,c,r+.2,d,t,ref),lambda:pipe(i,c,d,r,r-.15,3.,t,ref),lambda:frustum(i,np.array(c)-np.array(d)*.6,d,r,r-.2,1.3,t,ref)])()
         scene(f'plain{k}',[s('a'),s('b'),s('c')],ALL()+['U =Uabc a b c','U =Ucab c a b','I =Iabc a b c','S =Sabc a b c'])
-print('\n'.join(out))
+if __name__=='__main__': print('\n'.join(out))
