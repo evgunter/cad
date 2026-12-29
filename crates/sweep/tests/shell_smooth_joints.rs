@@ -578,9 +578,14 @@ fn pieces_that_meet_at_an_angle_shell() {
         }
     }
     for off in [0.6, -0.5] {
-        // So wide an angle turns some of them down onto their own floor.
+        // So wide an angle turns some of them down, onto their own floor or
+        // to a top edge as sharp as a blade, whose sides the wall uses up.
         let tall = (arc_into_arc(off).into_iter())
-            .filter(|outline| outline.pieces[outline.pieces.len() - 1].start()[1] > 0.3)
+            .filter(|outline| {
+                let top = outline.pieces.len() - 1;
+                let blade = outline.pieces[top - 1].heading(1.0).cos() > 0.9;
+                outline.pieces[top].start()[1] > 0.3 && !blade
+            })
             .collect::<Vec<_>>();
         assert!(tall.len() > 3, "FIXTURE: {} outlines at {off}", tall.len());
         for outline in tall.iter().step_by(3) {
