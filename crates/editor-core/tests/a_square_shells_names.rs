@@ -99,8 +99,8 @@ fn ends(tub: &Tub, ev: &Evaluation<f64>) -> [usize; 6] {
         [edge.he_plus, edge.he_minus].map(|he| body.face_of_half_edge(he).expect("bounds a face"))
     };
     let ends_of = |of| {
-        let edge = body.get_edge(of).expect("live");
-        [edge.he_plus, edge.he_minus].map(|he| body.get_half_edge(he).expect("live").start)
+        let (from, to) = body.edge_vertices(of).expect("live");
+        [from, to]
     };
     // An edge that a neighbour's flat end divides is there in its pieces.
     let pieces = |of: &StableName| {

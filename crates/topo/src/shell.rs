@@ -2213,6 +2213,32 @@ where
     shell_open_at(body, thickness, Some(opening), tol, allowance)
 }
 
+/// What `first` makes of `by`, and where it is not to be had what `then`
+/// does. `there` says which of the two are, one at least. The record holds the
+/// readings of the one taken: a `first` that refuses leaves its verdicts and
+/// no escalation.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: spliced whole where it stands, superseded where the other takes its place"
+)]
+fn first_to_stand<B, R, E>(
+    by: &mut B,
+    there: (bool, bool),
+    first: impl FnOnce(&mut B) -> Result<R, E>,
+    then: impl FnOnce(&mut B) -> Result<R, E>,
+) -> Result<R, E> {
+    if !there.0 {
+        return then(by);
+    }
+    let (made, reading) = geom_core::k_stats::detached(|| first(by));
+    if there.1 && made.is_err() {
+        geom_core::k_stats::supersede(reading, "the other takes its place");
+        return then(by);
+    }
+    geom_core::k_stats::splice(reading);
+    made
+}
+
 /// [`shell`], with no `opening`, or [`shell_open`] at its scalar: the body
 /// of both doors ([`crate::ShellDoor`] holds it).
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: the shell door at the certified
@@ -2505,17 +2531,11 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // as far as their deepest ([`square`]).
     // Where a kept face is on an opened one's surface, only the second is to
     // be had.
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "spliced whole where this cavity stands, superseded where the second takes its place"
-    )]
-    let (level, reading) = geom_core::k_stats::detached(|| ends.stays().then(|| move_in(&flat)));
-    let (mut cavity_body, need, cells) = match level {
-        None | Some(Err(_)) if ends.any() => {
-            geom_core::k_stats::supersede(
-                reading,
-                "the cavity is moved again, with the opened faces at the deepest strip",
-            );
+    let (mut cavity_body, need, cells) = first_to_stand(
+        &mut move_in,
+        (ends.stays(), ends.any()),
+        |move_in| move_in(&flat),
+        |move_in| {
             let deep = |face: FaceKey| {
                 if open_faces.contains(&face) {
                     ends.depth(face)
@@ -2527,14 +2547,9 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 wall_clearance(body, &partition, &deep, thickness, band),
                 open_faces,
             )?;
-            move_in(&deep)?
-        }
-        Some(level) => {
-            geom_core::k_stats::splice(reading);
-            level?
-        }
-        None => unreachable!("an opened face with a kept one on its surface goes in"),
-    };
+            move_in(&deep)
+        },
+    )?;
     let mut cavity = cavity_body.begin_surgery();
 
     // ---- The mouths, cut up to where the walls end. ----

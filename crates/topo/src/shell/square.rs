@@ -32,7 +32,8 @@ use geom::{Curve3, Surface};
 use geom_brep::{
     EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, StatedCurve, implicit_outward_normal,
 };
-use geom_core::{Point3, Size, Vec3, mid_param};
+use geom_core::k_stats::one_sided;
+use geom_core::{Point3, Size, SizedPass, Vec3, mid_param};
 
 use super::*;
 use crate::attach::{Rechart, Redescription};
@@ -314,7 +315,8 @@ fn height<T: Decide>(surface: &geom::Surface<T>, p: Point3<T>) -> T {
 
 /// The steps between the places where a wall's lean is read along an edge that
 /// neither face turns with.
-const STATIONS: u32 = 32;
+// work-bound: unspendable — every step is read, and how finely turns on how many
+const STATIONS: usize = 32;
 
 /// How far below the opened face the wall's strip reaches along the edge of
 /// `he`, a half-edge of that face, where it does.
@@ -357,20 +359,20 @@ fn lowest_foot<T: Decide + crate::props::AtRestPolicy>(
             })
     };
     if turns_with(surface(face), carrier, site)? && turns_with(surface(wall), carrier, site)? {
+        if !stands(below(middle))? {
+            return Ok(None);
+        }
         // A wall that runs smoothly into the opened face has its foot the
         // whole thickness in, and the two stay smooth only moved as one.
-        let whole = Margin::of(middle.2 - site.thickness);
-        let smooth = matches!(
-            decide(ShellRead::StripStands, whole, site.band),
-            Ok(Sign::Zero)
-        );
-        let depth = if smooth { site.thickness } else { middle.2 };
-        return Ok(stands(below(middle))?.then_some(depth));
+        let short = Margin::of(middle.2 - site.thickness);
+        let why = "the foot is at its own depth, whether or not that is the whole thickness";
+        let read = one_sided(ShellRead::StripStands, short, site.band, why);
+        let whole = read.answers(SizedPass::Zero).is_some();
+        return Ok(Some(if whole { site.thickness } else { middle.2 }));
     }
     let edge = || barred(face, wall, SquareEndBar::Edge);
-    let step = (span.1 - span.0) / T::from_f64(f64::from(STATIONS));
     let along: Vec<_> = (0..=STATIONS)
-        .map(|k| reads(span.0 + step * T::from_f64(f64::from(k))))
+        .map(|k| reads(T::station(span.0, span.1, k, STATIONS)))
         .collect();
     if !geom_brep::edge_nurbs::is_analytic(surface(face)) {
         let leans = along.iter().map(|at| at.1).reduce(T::max);
@@ -1587,8 +1589,9 @@ fn between<T: Decide + crate::props::AtRestPolicy>(
     let (from, to) = (line.eval(span.0), line.eval(span.1));
     let middle = line.eval(mid_param(span.0, span.1));
     let zero = |off: T| {
-        let read = decide(ShellRead::ChordOnEnd, Margin::of(off), site.band);
-        matches!(read, Ok(Sign::Zero))
+        let why = "the section is the curve, whether or not its chord is on both";
+        let read = one_sided(ShellRead::ChordOnEnd, Margin::of(off), site.band, why);
+        read.answers(SizedPass::Zero).is_some()
     };
     let held = [a, b].iter().all(|surface| {
         let on = || zero(geom_brep::implicit_residual(surface, middle));
