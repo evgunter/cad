@@ -150,7 +150,8 @@ fn a_flat_moved_by_less_than_eps_keeps_its_arcs() {
         is_the_joint_under(&moved, SQUARE, 0.1 + d, &what, tol);
         let spans = |b| arcs(b).into_iter().map(|a| a.span).collect::<Vec<_>>();
         assert_eq!(spans(&moved), spans(&body), "{what}: the arcs");
-        let on = push_flat(&moved, 0.1, 0.15, tol).unwrap_or_else(|e| panic!("{what}, on: {e:?}"));
+        let on =
+            push_flat(&moved, 0.1 + d, 0.15, tol).unwrap_or_else(|e| panic!("{what}, on: {e:?}"));
         is_the_joint_under(&on, SQUARE, 0.25 + d, &format!("{what}, and on"), tol);
     }
 }
