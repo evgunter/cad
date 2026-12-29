@@ -6597,10 +6597,10 @@ pub(crate) type FlatLoop<T> = (Vec<LoopEdge<T>>, Vec<HalfEdgeKey>);
 /// and back, [`runs_out_and_back`]). Empty where none does.
 fn flat_loops<T: Decide>(face: FaceView<'_, T>) -> Result<Vec<FlatLoop<T>>, MassPropsError> {
     let mut loops = Vec::new();
-    for (lp, _) in area_of(face)?.cycles() {
+    for (lp, role) in area_of(face)?.cycles() {
         let image = chart_image_edges(lp.cycle_loop())?;
         if geom_brep::chart_image::bounds_area(&image.0)
-            && !runs_out_and_back(face.body(), &image.1)
+            && (role == crate::entity::LoopRole::Outer || !runs_out_and_back(face.body(), &image.1))
         {
             loops.push(image);
         }

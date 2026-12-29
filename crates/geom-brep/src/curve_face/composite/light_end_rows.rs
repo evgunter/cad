@@ -9,6 +9,9 @@
 //! its tangent, so each end's contact is a window and no meeting. What is
 //! within the band is read by an oracle of its own: the surface's residual
 //! at the carrier's point, sampled ever closer to each end.
+//!
+//! A light carrier may keep to the surface from end to end within the band's
+//! zero. That one lies in it, by the pose, and is one meeting, its whole span.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -218,6 +221,15 @@ fn holds_every_contact(
     on.len()
 }
 
+/// Whether `c` lies in `s`, by its pose: then no sample stands past the band's
+/// zero of it.
+fn lies(c: &Curve3<f64>, s: &Surface<f64>, got: &Answer, b: Band) -> bool {
+    let lies = matches!(got, Ok(read) if matches!(read.pose, Pose::Lies(_)));
+    let off = |t: f64| crate::implicit_residual(s, c.eval(t)).abs();
+    assert!(!lies || samples().all(|t| off(t) <= b.zero()), "{got:?}");
+    lies
+}
+
 /// Whether a window of `got` holds `t`.
 fn windowed(got: &Answer, t: f64) -> bool {
     matches!(got, Err(r) if r.windows.iter().any(|w| w.window.0 <= t && t <= w.window.1))
@@ -242,6 +254,10 @@ fn a_light_end_is_a_window_at(placed: &Placed) {
                 let [(_, plane), ..] = partners(off * zero, placed);
                 let got = cross(&Span::new(&c, (0.0, 1.0)), &plane, b);
                 let label = format!("zero {zero:e}, {w:?}, {z:?}, back {back}, {off}");
+                if lies(&c, &plane, &got, b) {
+                    assert!(held, "{label}: {got:?}");
+                    continue;
+                }
                 let on = holds_every_contact(&label, &c, &plane, &got, b);
                 assert_eq!(on > 0, held, "{label}");
                 if !held {
@@ -295,6 +311,10 @@ fn a_light_end_at_the_bands_edges_is_a_window_until_the_escalation() {
             let [(_, plane), ..] = partners(off * zero, &Placed::HOME);
             let got = cross(&Span::new(&c, (0.0, 1.0)), &plane, band(zero));
             let label = format!("zero {zero:e}, {w:?}, {off}: {got:?}");
+            if lies(&c, &plane, &got, band(zero)) {
+                assert!(held, "{label}");
+                continue;
+            }
             holds_every_contact(&label, &c, &plane, &got, band(zero));
             if held {
                 assert!(windowed(&got, 0.0) && windowed(&got, 1.0), "{label}");
@@ -320,6 +340,9 @@ fn a_light_end_on_every_partner_is_a_window() {
             for (name, s) in partners(0.0, &Placed::HOME) {
                 let got = cross(&Span::new(&c, (0.0, 1.0)), &s, band(zero));
                 let label = format!("{name}, zero {zero:e}, {w:?}, back {back}");
+                if lies(&c, &s, &got, band(zero)) {
+                    continue;
+                }
                 assert!(
                     holds_every_contact(&label, &c, &s, &got, band(zero)) > 0,
                     "{label}"

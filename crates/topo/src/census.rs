@@ -36107,11 +36107,15 @@ mod edges_meet_rows {
         (matches!(read, Ok(None)), left)
     }
 
-    /// What of an edge from the unit wall at azimuth 0, `z = 0.5`, going up by
-    /// 0.3 and out of the wall by `out`, a face of the wall holds as a run
-    /// ([`super::run_on_curved::run_in_curved_face`]): whether it answers that it
-    /// holds none, and what it leaves undecided, by whether it is terminal.
-    fn runs_on_a_wall<T: crate::props::AtRestPolicy>(out: T) -> (bool, Vec<bool>) {
+    /// What of an edge at azimuth 0 beside the unit wall, whose sides are `z = 0`
+    /// and `z = 1`, a face of the wall holds as a run
+    /// ([`super::run_on_curved::run_in_curved_face`]): how many it answers, and what
+    /// it leaves undecided, by whether it is terminal. The edge goes from height
+    /// `z[0]`, `off[0]` over the wall, to `z[1]`, `off[1]` over it.
+    fn runs_on_a_wall<T: crate::props::AtRestPolicy>(
+        z: [f64; 2],
+        off: [T; 2],
+    ) -> (Option<usize>, Vec<bool>) {
         use crate::test_support_fixtures as fixtures;
         let wall = |tol| {
             let mut body = Body::<T>::new();
@@ -36122,14 +36126,14 @@ mod edges_meet_rows {
         };
         let (body, face) = wall(Tol::witness());
         let c = geom_core::test_support::fixture::<T>;
-        let foot = Point3::new(c(1.0), T::zero(), c(0.5));
-        let e = edge_between(foot, foot + Vec3::new(out, T::zero(), c(0.3)));
+        let at = |off: T, z: f64| Point3::new(T::one() + off, T::zero(), c(z));
+        let e = edge_between(at(off[0], z[0]), at(off[1], z[1]));
         let errors = super::PairFindings::stand_in();
         let frame = geom_core::k_stats::Bracket::open();
         let read = super::run_on_curved::run_in_curved_face(&body, &e, face, band(), &errors);
         let left = frame.finish().escalations;
         let left = left.iter().map(|e| e.source.terminal_sliver).collect();
-        (matches!(read, Ok(runs) if runs.is_empty()), left)
+        (read.ok().map(|runs| runs.len()), left)
     }
 
     /// **An edge that touches a curved wall at its own end and leaves it holds no
@@ -36142,11 +36146,56 @@ mod edges_meet_rows {
         use geom_core::Interval;
         for (lo, hi) in [(0.1, 0.11), (0.03, 0.03), (0.4, 0.5)] {
             for out in [lo, hi] {
-                assert_eq!(runs_on_a_wall(out), (true, vec![]), "{out}");
+                let none = runs_on_a_wall([0.5, 0.8], [0.0, out]);
+                assert_eq!(none, (Some(0), vec![]), "{out}");
             }
-            let over = runs_on_a_wall(Interval::from_bounds(lo, hi));
-            assert_eq!(over, (true, vec![]), "{lo} {hi}");
+            let over = runs_on_a_wall(
+                [0.5, 0.8],
+                [
+                    Interval::from_bounds(0.0, 0.0),
+                    Interval::from_bounds(lo, hi),
+                ],
+            );
+            assert_eq!(over, (Some(0), vec![]), "{lo} {hi}");
         }
+    }
+
+    /// **An edge that comes no nearer to a curved wall than the band's gap holds
+    /// none there, and leaves no sliver on the record**, and at a member nothing: a
+    /// smaller box that is in band answers alike. Red where the ends' readings
+    /// stand beside the answer.
+    #[test]
+    fn an_edge_in_band_of_a_wall_leaves_no_sliver_beside_its_answer() {
+        use geom_core::Interval;
+        let zero = band().zero();
+        for ends in [[-20.0, -5.0], [-5.0, -20.0]] {
+            let off = ends.map(|k| k * zero);
+            assert_eq!(
+                runs_on_a_wall([0.5, 0.8], off),
+                (Some(0), vec![]),
+                "{ends:?}"
+            );
+            let over = runs_on_a_wall([0.5, 0.8], off.map(|x| Interval::from_bounds(1.1 * x, x)));
+            assert_eq!(over.0, Some(0), "{ends:?}");
+            assert!(!over.1.contains(&true), "{ends:?}: {over:?}");
+        }
+    }
+
+    /// **A side that is unread is no cut where the stretch it is unread over
+    /// ends**: an edge from beside a wall's rim, in the band's gap of it, goes in
+    /// over the face and leaves the wall there. The face holds no stretch of it from
+    /// cut to cut, however far over the face that stretch ends. One that stays on
+    /// the wall as far as its other rim is held between the two. Red where the end of the
+    /// unread stretch bounds a run.
+    #[test]
+    fn an_edge_that_leaves_a_wall_past_an_unread_rim_holds_no_run() {
+        let zero = band().zero();
+        for off in [20.0, -20.0, 200.0, -200.0] {
+            let read = runs_on_a_wall([-5.0 * zero, 0.4], [-0.5 * zero, off * zero]);
+            assert_eq!(read.0, None, "{off}: refused, by the side");
+        }
+        let stays = runs_on_a_wall([-5.0 * zero, 31.0], [-0.2 * zero, 15.3 * zero]);
+        assert!(stays.0.is_some_and(|held| held > 0), "{stays:?}");
     }
 
     /// **An edge too steep to be on a face's plane for a length rests nowhere,

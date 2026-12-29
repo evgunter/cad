@@ -55,3 +55,27 @@ union to each other: they agree to the last figure printed.
 
 "Refused, now right" counts a result that main never reached, since an operand
 of it refused. No refusal of the second set is of a record or its carry.
+
+## Near a wall, and at a corner on a rim
+
+`near.rs`: 500 random poses a run, each with a third solid, in 23 orders of `∪`
+and `∖`. It is appended as `chain.rs` is, with a `main` that calls
+`near_battery("near")` or `near_battery("corner")`; `NEAR_SEED`, `NEAR_N` and
+`NEAR_ONLY` choose the poses. Every result is held to a volume from chords of the
+half-spaces and the wall, on a grid whose lines hold the wall's and the slab's
+flat sides.
+
+- `near`: a block's edge from a point of a cylinder, a cone or a bore to another,
+  each within 0.95 of the zero band of it, 20 bands to 0.3 m long.
+- `corner`: a block with a corner on the bottom rim, an edge of its end face from
+  `√ε` to 0.3 rad off the rim's tangent.
+
+COUNTS
+
+`wall_box.rs` asks the census's run of an edge on a wall
+(`run_on_curved::run_in_curved_face`) over boxes of the heights of the edge's two
+ends, against their members: 5,376 boxes about an edge well inside the wall, from
+its rim, from beside its rim, over its rim, along a short chord, and 30 bands
+long. No box parts its members without a reading on the record, and none stops as
+a sliver where a member answers with a clean record. It is appended to
+`crates/topo/src/census.rs` as a `#[cfg(test)]` module.

@@ -10,6 +10,7 @@
 use geom_brep::curve_face::carrier_distance::{Between, foot};
 use geom_brep::curve_face::{Pose, Stored, cross};
 use geom_brep::curve_pair::Span;
+use geom_core::k_stats::{self, Wanting};
 use geom_core::{Band, Margin, Sign};
 
 use super::{CensusRead, EdgeGeo, PairFindings, in_band, placed, runs_in_curved_face};
@@ -37,11 +38,40 @@ use crate::validate::{CensusUnsupportedCause, decide};
 /// and its boundary is not asked: so for every edge that meets the surface at
 /// more than a slight angle, most of those that the carry asks about.
 ///
+/// Where a side of the face is unread, the ends of the stretch that it is unread
+/// over ([`geom_brep::curve_face::Located::undecided_over`]) stand for the cut
+/// that it may make between them. One of them is no cut itself: where the edge
+/// leaves the surface past it, over the face, it holds no stretch by it.
+///
+/// It is one question on the record. An answer beside readings that the band holds
+/// at every member of a box leaves none of them: every member answers so, and a
+/// smaller box has nothing more to say. Where a smaller box may settle one, they
+/// leave one between them, which says that it may ([`Wanting`]).
+///
 /// # Errors
 ///
-/// What refused, where no stretch is held: an end of a stretch in band, and a
-/// stretch that is on the surface and not placed.
+/// What refused, where no stretch is held: an end of a stretch in band, a
+/// stretch that is on the surface and not placed, and one that only an unread
+/// side of the face bounds.
 pub(super) fn run_in_curved_face<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    e: &EdgeGeo<T>,
+    face: FaceKey,
+    band: Band,
+    errors: &PairFindings,
+) -> Result<Vec<(T, T)>, PairFindings> {
+    let run = k_stats::sealed(|| stretches(body, e, face, band, errors));
+    let left = Wanting::left_by(run.recorded());
+    if left.may_settle() {
+        let runs = run.superseded();
+        let _ = left.rests();
+        return runs;
+    }
+    run.splice_where(Result::is_err)
+}
+
+/// [`run_in_curved_face`], with all that it read on the record.
+fn stretches<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
     face: FaceKey,
@@ -64,16 +94,29 @@ pub(super) fn run_in_curved_face<T: crate::props::AtRestPolicy>(
             continue;
         }
         let near = from.part_about(&span, surface, band);
-        let mut cuts = match crate::line_runs::boundary_cuts(body, face, &carrier, near, band) {
-            Ok(located) => located.cuts(),
-            // The stretch is read against the boundary again, which refuses.
-            Err(_) => Vec::new(),
+        // Unlocated, the stretch is read against the boundary again, which refuses.
+        let located = crate::line_runs::boundary_cuts(body, face, &carrier, near, band).ok();
+        let found = located.as_ref().map(|l| l.cuts()).unwrap_or_default();
+        let cuts =
+            crate::line_runs::ordered_cuts(near, found.into_iter().chain([T::zero(), e.len]));
+        let on: Vec<Between> = cuts.iter().map(|&s| until(s)).collect();
+        // Whether the edge leaves the surface past cut `i`, on the way that `past`
+        // goes from it, before another cut.
+        let loose = |i: usize, past: &mut dyn Iterator<Item = usize>| {
+            let mut last = i;
+            for j in past {
+                if on[j] != Between::Stays {
+                    let way = Margin::of((cuts[last] - cuts[i]).abs());
+                    return !matches!(decide(CensusRead::SpanGap, way, band), Ok(Sign::Positive));
+                }
+                last = j;
+            }
+            false
         };
-        cuts.extend([T::zero(), e.len]);
-        for cell in crate::line_runs::ordered_cuts(near, cuts).windows(2) {
-            let (a, b) = (cell[0], cell[1]);
+        for i in 1..cuts.len() {
+            let (a, b) = (cuts[i - 1], cuts[i]);
             let mut unread = errors.again();
-            match (until(a), until(b)) {
+            match (on[i - 1], on[i]) {
                 (Between::Leaves, _) | (_, Between::Leaves) => continue,
                 (Between::Undecided(Some(diag)), _) | (_, Between::Undecided(Some(diag))) => {
                     open.get_or_insert(in_band(errors, diag));
@@ -95,6 +138,31 @@ pub(super) fn run_in_curved_face<T: crate::props::AtRestPolicy>(
                 Ok(_) => continue,
                 Err(cause) => {
                     open.get_or_insert(in_band(errors, cause.erased()));
+                    continue;
+                }
+            }
+            let side_unread = located.as_ref().is_some_and(|l| {
+                l.undecided_over(&Span::new(&carrier, near), (a, b), band)
+                    .is_some()
+            });
+            if side_unread {
+                let ends = [
+                    (a, loose(i - 1, &mut (0..i - 1).rev())),
+                    (b, loose(i, &mut (i + 1..cuts.len()))),
+                ];
+                let over_the_face = |s: T| {
+                    let at = placed(body, face, carrier.eval(s), band, &mut errors.again());
+                    !matches!(at, Some(Some(FaceContainment::Out)))
+                };
+                if ends
+                    .into_iter()
+                    .any(|(s, leaves)| leaves && over_the_face(s))
+                {
+                    unread.unread(
+                        EntityId::Face(face),
+                        not_certifiable("where a curved face's side cuts an edge that leaves it"),
+                    );
+                    open.get_or_insert(unread);
                     continue;
                 }
             }
