@@ -80,7 +80,6 @@ halves of the cone at ε 1e-9: the 420 operations that answer with the leaning s
 have the straight one's volume, faces and classes. The rest refuse beside the spline
 itself, which runs within a few ε of the plane through the apex square to the axis.
 
-**Left**: the slope still says where round the axis a spline bound is. An error there
-turns the bound about the axis, by no more than the spline strays. It is the fitted
-slope of every spline edge
-([three-kinds-of-edge-keep-a-splines-fitted-slope-with-no-error](../censusread/three-kinds-of-edge-keep-a-splines-fitted-slope-with-no-error.md)).
+**Left**: the slope still says where round the axis a spline bound is, and on a narrow
+cone it can be far off
+([a-spline-seams-slope-says-where-round-the-axis-it-leaves-an-apex](a-spline-seams-slope-says-where-round-the-axis-it-leaves-an-apex.md)).
