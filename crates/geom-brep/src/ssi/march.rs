@@ -1984,7 +1984,6 @@ where
         }
 
         // ---- the node a step enters, before it is settled ----
-        // question-mark: not-a-search — each step's read is the next one's premise.
         if let Some(end) = exit.enters(sys, &mut states, x, next, &ctx)? {
             held.count(bound);
             return Ok(Trace {
