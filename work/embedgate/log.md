@@ -3370,3 +3370,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 03:09Z **The thin-halving rule is not taken as written:** over 174 sweep tests it embeds 32 asks more and refuses 59 that embed on main, all a plane against a torus. Both tables go in the micron-fillet row. A second try waits for PR 12089 and the bend's cap, and starts from a trace of one of the 59 beside one it cures.
 
 2026-12-29 03:18Z **PR 12045 read whole** (head 65f80fcedd1), its row filled (7691a37d257), undrafted; it merges on a green hosted kernel run. PR 12081's second mend (only a piece decided rising from the vertex counts) takes the reviewer's 3,000-corner draw from 1,599 faces dropped to none; its body count is running.
+
+2026-12-29 03:20Z **PR 12077 read whole** at a359eed66ce, after its joint list: 24 elbows with a seam cut in two are embedded besides the darts. Its row's figures are being filled, then its hosted run. The pointed wall comes next from that lane (H, dual).
