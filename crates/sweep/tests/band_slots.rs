@@ -21,14 +21,19 @@ use topo::validate_geometric;
 use super::band_feet_and_mouths::{block, holds};
 use super::band_round_turn::{Outline, VERBS, arc, edges_where, moves_by, prism, tol};
 
-/// A straight slot 0.8 wide with round ends.
-fn slot() -> Outline {
+/// A straight slot 0.8 wide with round ends of the bulge `end`.
+fn slot_ended(end: f64) -> Outline {
     vec![
         (0.0, 0.0, 0.0),
-        (1.0, 0.0, 1.0),
+        (1.0, 0.0, end),
         (1.0, 0.8, 0.0),
-        (0.0, 0.8, 1.0),
+        (0.0, 0.8, end),
     ]
+}
+
+/// The slot whose ends turn by a half turn exactly.
+fn slot() -> Outline {
+    slot_ended(1.0)
 }
 
 /// A slot 0.8 wide that goes a quarter round the origin.
@@ -43,7 +48,15 @@ fn curved() -> Outline {
 
 #[test]
 fn a_slots_whole_mouth_and_foot_build_past_half_its_width() {
-    for (what, o) in [("a straight slot", slot()), ("a curved slot", curved())] {
+    for (what, o) in [
+        ("a straight slot", slot()),
+        // `tan(180°/4)`, a rounding short of the half turn.
+        (
+            "its ends drawn by their angle",
+            slot_ended(1.0_f64.next_down()),
+        ),
+        ("a curved slot", curved()),
+    ] {
         for boss in [true, false] {
             for turned in [true, false] {
                 let sizes = [0.1, 0.45, 0.7];

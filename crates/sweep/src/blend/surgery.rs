@@ -3295,8 +3295,10 @@ fn ring_clearance_pass<T: Decide + Bounds>(
 /// has classified the band's ends, and the strip's extent along the
 /// edge is set by their feet (a cut-off's foot on its rim, a corner's
 /// on its trimline), which only the plan holds. The `gap` the refusal
-/// reports is the margin plus `across`: how far the edge clears the
-/// requested edge before the band's setback is taken off.
+/// reports is the margin plus `across`. Where the margin is the one along
+/// `m`, that is how far the edge clears the requested edge before the band's
+/// setback is taken off; where it is another direction's, it is no distance
+/// between the two edges.
 ///
 /// **Nor is arm (b) its home**, though both meter a support's outer
 /// boundary against what a band removes: a closed rim's band removes an
@@ -3455,8 +3457,8 @@ fn strip_clearance<T: Decide + Bounds>(
             // The claim's room is the first term's, `lo_m`: the strip's
             // near side from the edge, against the setback `across`. Under
             // `size · (lo_m − escalate) / across` that term decides positive
-            // ([`super::battery::ClearanceClaim::share`]); the other three
-            // may still refuse there, so the bound is a candidate the blend
+            // ([`super::battery::ClearanceClaim::share`]); the other
+            // separations are no part of that, so the bound is a candidate the blend
             // door tries just under before stating it.
             let claim = super::battery::ClearanceClaim {
                 size: size.map(certified_lo),
