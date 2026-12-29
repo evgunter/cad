@@ -1707,3 +1707,76 @@ fn flat_faces_whose_rims_run_on_through_a_shared_node_are_embedded() {
         }
     }
 }
+
+#[test]
+fn zz_rim_probe() {
+    let tol = Tol::witness();
+    let zero = geom_core::Band::linear(tol).unwrap().zero();
+    let half = 0.5_f64.atan();
+    let rod_y = |turn: f64| {
+        across(&spin(
+            &rod(-4.0, 4.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            turn - phi(),
+        ))
+    };
+    let ks = [0.0, 0.3, 0.9, -0.9];
+    for k in ks {
+        let turn = k * zero;
+        for (what, x, y) in [
+            ("steep-end", end_at(2.0_f64.atan(), turn), rod_y(OFF)),
+            ("mouth-half", mouth_at(half, OFF), rod_y(turn)),
+            ("foot-half", foot_at(half, OFF), rod_y(turn)),
+            ("mouth-sq", mouth_at(0.0, OFF), rod_y(turn)),
+            ("foot-sq", foot_at(0.0, OFF), rod_y(turn)),
+        ] {
+            let (x, y) = (fin(x), fin(y));
+            for (op, ab, ba) in [
+                ("uni", topo::union(&x, &y, tol), topo::union(&y, &x, tol)),
+                (
+                    "int",
+                    topo::intersect(&x, &y, tol),
+                    topo::intersect(&y, &x, tol),
+                ),
+                (
+                    "sub",
+                    topo::subtract(&x, &y, tol),
+                    topo::subtract(&y, &x, tol),
+                ),
+            ] {
+                for (o, r) in [("xy", ab), ("yx", ba)] {
+                    print!("{k} {what} {op} {o}: ");
+                    match r {
+                        Ok(BooleanResult::Body(b)) => {
+                            let b = b.body;
+                            println!(
+                                "OK census {:?}",
+                                b.validate_pseudomanifold(b.records(), tol).map_err(|e| e
+                                    .iter()
+                                    .map(|e| format!("{e:?}").chars().take(200).collect::<String>())
+                                    .collect::<Vec<_>>())
+                            );
+                            zz_show(&b);
+                        }
+                        Ok(_) => println!("EMPTY"),
+                        Err(e) => println!(
+                            "ERR {}",
+                            format!("{e:?}").chars().take(600).collect::<String>()
+                        ),
+                    }
+                }
+            }
+        }
+    }
+    panic!("printed");
+}
+fn zz_show(b: &topo::AtRestBody<f64>) {
+    for r in b.records().rows() {
+        println!("   rec {:?}", r.record.cells());
+    }
+    for (v, p) in b.vertex_points() {
+        if (p.x.abs() - 1.0).abs() < 1e-6 && p.y.abs() < 1e-6 && p.z.abs() < 1e-6 {
+            println!("   v {v:?} {p:?} faces {:?}", b.faces_of_vertex(v));
+        }
+    }
+}
