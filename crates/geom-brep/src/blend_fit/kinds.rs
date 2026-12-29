@@ -1059,6 +1059,16 @@ impl Rough {
         }
     }
 
+    /// The one point `at`, and guessed from `guess` beside it.
+    fn still(at: Point3<f64>, guess: Vec3<f64>) -> Self {
+        let curve = geom::curves::NurbsCurve3::new(cubic(), vec![at; 6], vec![1.0; 6]).unwrap();
+        Self {
+            curve,
+            points: vec![at + guess; 6],
+            from: O,
+        }
+    }
+
     /// The same curve, its places counted from where `other`'s are.
     fn beside(self, other: &Self) -> Self {
         Self {
@@ -1171,13 +1181,12 @@ fn in_the_plane_of(case: &Case, c: Point3<f64>, held: [Vec3<f64>; 2]) -> Point3<
 /// in the plane of the arm and the edge, so a foot can be far out and still
 /// nearly answer its three equations. Each row is moved the way that they
 /// see least. *Breaks if* the three are taken to be square to each other,
-/// what the held normals are out by is left out of where the edge's normal
-/// plane is, or a foot is taken on either side.
+/// or a foot is taken on either side.
 #[test]
 fn each_foot_is_as_near_its_row_as_its_cell_says() {
     let mut rng = fuzz::start("rough-feet");
     let mut read = 0;
-    for _ in 0..fuzz::scaled(1200) {
+    for _ in 0..fuzz::scaled(600) {
         let mut case = any_case(&mut rng, true);
         case.form = Chamfer;
         let small = case.bodies.iter().map(|b| match b {
@@ -1198,11 +1207,18 @@ fn each_foot_is_as_near_its_row_as_its_cell_says() {
             drawn.sides = case.sides.map(NormalSide::flipped);
         }
         let feet = Oracle::feet_at(&drawn, d.witness);
-        // How far the curves wander, how poor their guesses are, and how far
-        // the rows are moved, each up to a share of the setback.
-        let [wide, poor, by] =
-            [1e-2, 0.3, 1e-2].map(|most| case.length * most * rng.log_uniform(1e-4, 1.0));
-        let centre = Rough::about(&mut rng, d.witness, (wide, poor));
+        // How far the edge's curve wanders, and each row's, how poor the
+        // guesses of each are, and how far the rows are moved. One of the
+        // five is much the largest, so that what it adds to the bound is not
+        // covered by what the others do.
+        let largest = rng.below(5);
+        let mut sizes = [1e-2, 1e-2, 0.3, 0.3, 1e-2];
+        for (k, size) in sizes.iter_mut().enumerate() {
+            let share = if k == largest { 1.0 } else { 1e-3 };
+            *size *= case.length * share * rng.log_uniform(0.03, 1.0);
+        }
+        let [astray, wide, poor, poorer, by] = sizes;
+        let centre = Rough::about(&mut rng, d.witness, (astray, poor));
         let rows = [0, 1].map(|k| {
             let arm = (feet[k] - d.witness).normalize();
             let n = case.bodies[k].foot(feet[k]).1;
@@ -1211,40 +1227,9 @@ fn each_foot_is_as_near_its_row_as_its_cell_says() {
             let p = (arm * n.dot(arm) + along * n.dot(along)).normalize();
             let least = (n - p).normalize();
             let at = feet[k] + least * (by * [1.0, -1.0][rng.below(2)]);
-            Rough::about(&mut rng, at, (wide, poor)).beside(&centre)
+            Rough::about(&mut rng, at, (wide, poorer)).beside(&centre)
         });
-        let cells: Vec<_> = centre.read(|edge| {
-            let spine = Spine::along(&band, edge);
-            let feet = [0, 1]
-                .map(|k| rows[k].read(|row| foot_reading(&band, k, &spine, &edge.channels, row)));
-            let cell = |su| {
-                let s = spine.cell(&band, su, Interval::zero())?;
-                chamfer_cell(&band, &spine, &s, &feet, su).ok()
-            };
-            (0..CELLS.len() - 1)
-                .map(|su| (cell(su), spine.levels.each_ref().map(|l| l.normal.clone())))
-                .collect()
-        });
-        for ((su, w), (cell, normals)) in CELLS.windows(2).enumerate().zip(&cells) {
-            let Some(cell) = cell else { continue };
-            read += 1;
-            for share in [0.0, 0.5, 1.0] {
-                let u = w[0] + (w[1] - w[0]) * share;
-                let held = normals
-                    .each_ref()
-                    .map(|n| held_normal(n, su, share).normalize());
-                let s = in_the_plane_of(&case, centre.curve.eval(u), held);
-                let feet = Oracle::feet_at(&case, s);
-                for k in 0..2 {
-                    let (off, most) = (rows[k].curve.eval(u).distance(feet[k]), cell.feet[k]);
-                    assert!(
-                        off <= most + 1e-12,
-                        "{case:?}, {wide} {poor} {by}, cell {su}, foot {k}: {off} past {most}, {}",
-                        fuzz::replay()
-                    );
-                }
-            }
-        }
+        read += rows_are_as_near_as_said(&band, &case, &centre, &rows);
     }
     assert!(read > 0, "no cell was read");
 }
@@ -1372,6 +1357,82 @@ fn a_deep_fold_is_refused_as_one() {
     };
     let e = case.fitted(3e-4).unwrap_err();
     assert!(matches!(e, BlendFitError::Folds { .. }), "{e:?}");
+}
+
+/// A chamfer's cells, read of a curve beside its edge and of two beside its
+/// feet: at places of each, the row is no further from the oracle's foot
+/// than that cell says. How many cells were read.
+fn rows_are_as_near_as_said(band: &Band, case: &Case, centre: &Rough, rows: &[Rough; 2]) -> usize {
+    let cells: Vec<_> = centre.read(|edge| {
+        let spine = Spine::along(band, edge);
+        let feet =
+            [0, 1].map(|k| rows[k].read(|row| foot_reading(band, k, &spine, &edge.channels, row)));
+        let cell = |su| {
+            let s = spine.cell(band, su, Interval::zero())?;
+            let cell = chamfer_cell(band, &spine, &s, &feet, su).ok()?;
+            Some((cell, spine.levels.each_ref().map(|l| l.normal.clone())))
+        };
+        (0..CELLS.len() - 1).map(cell).collect()
+    });
+    let read = CELLS.windows(2).zip(&cells).enumerate();
+    for (su, (w, cell)) in read {
+        let Some((cell, normals)) = cell else {
+            continue;
+        };
+        for share in [0.0, 0.5, 1.0] {
+            let u = w[0] + (w[1] - w[0]) * share;
+            let held = normals
+                .each_ref()
+                .map(|n| held_normal(n, su, share).normalize());
+            let s = in_the_plane_of(case, centre.curve.eval(u), held);
+            let feet = Oracle::feet_at(case, s);
+            for k in 0..2 {
+                let (off, most) = (rows[k].curve.eval(u).distance(feet[k]), cell.feet[k]);
+                assert!(
+                    off <= most + 1e-12,
+                    "{case:?}, cell {su}, foot {k}: {off} past {most}, {}",
+                    fuzz::replay()
+                );
+            }
+        }
+    }
+    cells.iter().flatten().count()
+}
+
+/// **A foot's cell counts what the reading of its edge is out by**, where
+/// nothing else is out. *Breaks if* a foot's equations leave out how far
+/// the held normals turn the plane that it is sought in, or how far the
+/// edge is from its curve.
+#[test]
+fn a_foot_counts_what_its_edges_reading_is_out_by() {
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let read = |bodies, length, edge: Point3<f64>, (off, guess): (Vec3<f64>, _), drawn: Vec3<_>| {
+        let case = Case {
+            form: Chamfer,
+            bodies,
+            sides: [Along; 2],
+            length,
+            near: edge,
+        };
+        let centre = Rough::still(edge + off, guess);
+        let [p, q] = Oracle::feet_at(&case, edge + off);
+        let rows = [p, q + drawn].map(|foot| Rough::still(foot, Vec3::zero()));
+        let band = Band::of(&case.described().0).unwrap();
+        assert_eq!(rows_are_as_near_as_said(&band, &case, &centre, &rows), 3);
+    };
+    // A ring cut across its tube, at the tube's top, where the edge runs
+    // straight out from the ring's axis. By a guess at that distance a
+    // six-thousandth out, the ring's normal leans that much along the edge.
+    // The foot on the floor is drawn in the plane square to the edge so
+    // read, a setback of 1.6 times the tube's radius up.
+    let ring = Body::Ring(O, z, 6.0, 1.0);
+    let top = Point3::new(6.0, 0.0, 1.0);
+    let guessed = (Vec3::zero(), x * 1e-3);
+    read([ring, Body::Plane(O, y)], 1.6, top, guessed, x * 1.6e-3);
+    // Two floors, whose readings have nothing to be out by, and a curve
+    // held beside their edge with its feet drawn from there.
+    let floors = [Body::Plane(O, z), Body::Plane(O, y)];
+    read(floors, 1.0, O, (z * 1e-3, Vec3::zero()), Vec3::zero());
 }
 
 /// The fit of `case`'s band through its sections beside `n` points of a

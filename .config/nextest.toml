@@ -5058,7 +5058,7 @@ failure-output = "immediate-final"
 #    0.75 s geom-brep blend_fit::kinds::a_sheets_reading_holds_with_a_poor_guess
 #    0.27 s geom-brep blend_fit::kinds::a_band_past_a_cones_apex_does_not_certify
 #    0.22 s geom-brep blend_fit::kinds::a_chamfer_to_a_second_foot_does_not_certify
-#    2.4 s  geom-brep blend_fit::kinds::each_foot_is_as_near_its_row_as_its_cell_says
+#    1.2 s  geom-brep blend_fit::kinds::each_foot_is_as_near_its_row_as_its_cell_says
 #    0.8 s  geom-brep blend_fit::kinds::a_setback_long_beside_the_bend_fits
 #    0.35 s geom-brep blend_fit::kinds::a_ball_past_a_cones_apex_on_a_short_arc_is_refused_there
 #    0.6 s  geom-brep blend_fit::kinds::the_spine_is_as_near_a_rough_curve_as_said
