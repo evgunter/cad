@@ -180,8 +180,8 @@ fn a_face_crossing_beside_a_seam_of_two_shared_edges_is_never_certified() {
 /// [`a_face_crossing_beside_a_seam_of_two_shared_edges_is_never_certified`] that
 /// meets again is not certified; the one that does not is.
 ///
-/// Red if the rows' spread is dropped with the pair certified, or if the side is
-/// refused, which leaves the crossing pair unasked.
+/// Red if the crossing pair is certified, or if the side is refused, which leaves
+/// that pair unasked.
 #[test]
 fn a_crossing_pair_whose_rows_may_agree_and_do_not_is_not_certified() {
     let s = ring(2.0);
