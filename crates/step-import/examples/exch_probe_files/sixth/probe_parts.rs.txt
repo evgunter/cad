@@ -178,12 +178,42 @@ fn agrees(said: &Said, want: &BTreeMap<String, Option<Said>>) -> bool {
 }
 
 fn reading(case: &Case, transitive: bool, points: bool) -> BTreeMap<String, Option<Said>> {
-    read_as(case, transitive, points, false)
+    read_as(case, transitive, points, 0)
+}
+
+/// The mistaken reading that takes what one member lost of one region for one
+/// obstacle, in however many pieces it lies.
+fn by_member(faces: &[(usize, BTreeSet<Cell>)], class: &BTreeSet<usize>, holds: &[BTreeSet<usize>], done: &[BTreeSet<Cell>], lost: &BTreeSet<Cell>) -> Vec<BTreeSet<Cell>> {
+    let free = |c: &Cell| !done.iter().any(|f| f.contains(c));
+    let all: BTreeSet<Cell> = faces.iter().flat_map(|f| f.1.iter().copied()).filter(free).collect();
+    let ours: BTreeSet<usize> = class.iter().flat_map(|&c| holds[c].iter().copied()).collect();
+    let mut nodes: Vec<BTreeSet<Cell>> = Vec::new();
+    for region in components(&all, false) {
+        for &m in &ours {
+            let part: BTreeSet<Cell> = faces[m].1.intersection(&region).copied().collect();
+            if !part.is_empty() { nodes.push(part); }
+        }
+    }
+    let touch = |a: &BTreeSet<Cell>, b: &BTreeSet<Cell>| a.iter().any(|x| b.iter().any(|y| x.0.abs_diff(y.0) <= 1 && x.1.abs_diff(y.1) <= 1));
+    let mut out: Vec<BTreeSet<Cell>> = Vec::new();
+    for n in nodes {
+        let (mut joined, mut rest) = (n, Vec::new());
+        loop {
+            let before = out.len();
+            for o in out.drain(..) { if touch(&joined, &o) { joined.extend(o) } else { rest.push(o) } }
+            if rest.len() == before { break }
+            out = std::mem::take(&mut rest);
+        }
+        out = rest;
+        out.push(joined);
+    }
+    debug_assert!(out.iter().flatten().all(|c| lost.contains(c)));
+    out
 }
 
 /// [`reading`]; with `merged`, the mistaken one, which joins what a parent lost
 /// through what other parents' faces lost beside it.
-fn read_as(case: &Case, transitive: bool, points: bool, merged: bool) -> BTreeMap<String, Option<Said>> {
+fn read_as(case: &Case, transitive: bool, points: bool, merged: u8) -> BTreeMap<String, Option<Said>> {
     let g = Grid::of(case);
     let mut planes = BTreeMap::new();
     for axis in 0..3 {
@@ -242,7 +272,9 @@ fn read_as(case: &Case, transitive: bool, points: bool, merged: bool) -> BTreeMa
                         .filter(|c| !done.iter().any(|f| f.contains(c)))
                         .collect();
                     let mut walls = Walls::new();
-                    let obstacles = if merged {
+                    let obstacles = if merged == 2 {
+                        by_member(&faces, &class, &holds, &done, &lost)
+                    } else if merged == 1 {
                         let all: BTreeSet<Cell> = faces.iter().flat_map(|f| f.1.iter().copied()).filter(|c| !done.iter().any(|f| f.contains(c))).collect();
                         components(&all, true).into_iter().map(|c| c.intersection(&lost).copied().collect()).collect()
                     } else {
@@ -535,7 +567,36 @@ fn family(name: &str, rng: &mut Rng) -> Option<Case> {
             v.push(if rng.n(2) == 0 { bx((e, e + 1), (rng.n(6), 10), (1, 4)) } else { bx((rng.n(6), 11), (e, e + 1), (1, 4)) });
             let made = Case { parts: v, at: at.clone(), op };
             let right = oracle(&made).remove("z=2.00")??;
-            if read_as(&made, true, false, true)["z=2.00"].as_ref()? == &right {
+            if read_as(&made, true, false, 1)["z=2.00"].as_ref()? == &right {
+                return None;
+            }
+            made.parts
+        }
+        // A plate, with a pocket or slots that others fill, and bars across: kept
+        // where one member's part, taken for one piece, would be wrong.
+        "pieces" => {
+            let mut v = vec![match rng.n(4) {
+                0 => shaped((0, 10), (0, 9), ((2, 8), (2, 7)), top)?,
+                1 => shaped((0, 10), (0, 9), ((2, 8), (0, 6)), top)?,
+                2 => {
+                    // Three teeth.
+                    let mut a = bx((0, 10), (6, 9), top);
+                    for x in [(0, 2), (4, 6), (8, 10)] { a.boxes.push([[x.0, x.1], [0, 6], [0, 2]]); }
+                    a.poly = Some(vec![vec![(0, 0), (2, 0), (2, 6), (4, 6), (4, 0), (6, 0), (6, 6), (8, 6), (8, 0), (10, 0), (10, 9), (0, 9)]]);
+                    a
+                }
+                _ => shaped((0, 10), (0, 9), ((3, 7), (3, 6)), top)?,
+            }];
+            for _ in 0..rng.r(1, 3) {
+                v.push(bx(some(rng, 1, 9), some(rng, 0, 7), top));
+            }
+            for (i, h) in [3, 4].into_iter().enumerate() {
+                let (a, b) = (some(rng, 0, 10), some(rng, 0, 9));
+                v.push(match rng.n(3) { 0 if i == 0 => bx(a, b, (1, h)), 1 => bx((a.0, a.0 + 1 + rng.n(2)), (0, 9 + rng.n(3)), (1, h)), _ => bx((0, 10 + rng.n(2)), (b.0, (b.0 + 1 + rng.n(2)).min(10)), (1, h)) });
+            }
+            let made = Case { parts: v, at: at.clone(), op };
+            let right = oracle(&made).remove("z=2.00")??;
+            if read_as(&made, true, false, 2)["z=2.00"].as_ref()? == &right {
                 return None;
             }
             made.parts
@@ -822,4 +883,38 @@ fn probe_one() {
             }
         }
     }
+}
+
+/// A comb of `n` teeth, a plate that its teeth lie in, and a cover
+/// across: what the union and its names take.
+#[test]
+#[ignore = "a review probe"]
+fn probe_comb() {
+    for n in [4usize, 8, 16, 32] {
+        let w = 2.0 * n as f64;
+        let shapes = vec![
+            ("m0", Mem::Prism(vec![teeth(n)], 0.0, 2.0)),
+            ("m1", Mem::Prism(vec![vec![(0.0, 1.0), (w, 1.0), (w, 5.0), (0.0, 5.0)]], 0.0, 2.0)),
+            ("m2", Mem::Block((-1.0, w + 1.0), (2.0, 3.0), (1.0, 2.0))),
+        ];
+        let (doc, ids, labels) = &labelled("probe", shapes);
+        for order in [[0usize, 1, 2], [2, 0, 1]] {
+            let ordered: Vec<RecipeNodeId> = order.iter().map(|&i| ids[i]).collect();
+            let t = std::time::Instant::now();
+            let (d, u) = crate::fixture::union_over(doc.clone(), &ordered);
+            let said = read_splits(&d, u, labels);
+            println!("comb {n} order {order:?}: {:?} {}", t.elapsed(), match said { Ok(_) => "named".to_owned(), Err(e) => format!("{e:?}").chars().take(100).collect() });
+        }
+    }
+}
+
+fn teeth(n: usize) -> Vec<(f64, f64)> {
+    let w = 2.0 * n as f64;
+    let mut v = vec![(0.0, 0.0), (w, 0.0), (w, 1.0)];
+    for i in (0..n).rev() {
+        let x = 2.0 * i as f64 + 0.5;
+        v.extend([(x + 1.0, 1.0), (x + 1.0, 4.0), (x, 4.0), (x, 1.0)]);
+    }
+    v.push((0.0, 1.0));
+    v
 }

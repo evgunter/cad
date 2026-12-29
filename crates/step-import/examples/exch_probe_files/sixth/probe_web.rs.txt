@@ -31,4 +31,88 @@ fn main() {
                 match sect { Ok(s) => format!("ok, holes {:?}", s.regions.iter().map(|r| r.holes.len()).collect::<Vec<_>>()), Err(e) => format!("REFUSED {}", format!("{e:?}").chars().take(200).collect::<String>()) });
         }
     }
+
+    // Two bores side by side, `gap` of rock between them, and two rods in one bore's place.
+    for eps_gap in [0.5, 3.0, 30.0, 300.0, 1e6] {
+        let gap = eps_gap * tol.eps();
+        let made = std::panic::catch_unwind(|| {
+            use geom_core::Point2;
+            let block = brick(Point3::new(-4.0, -2.0, 0.0), Point3::new(4.0, 2.0, 2.5));
+            let one = common::cavity::cut("one", &block, &common::cavity::rod(Point2::new(-1.0, 0.0), 1.0, -0.5, 3.5));
+            common::cavity::cut("two", &one, &common::cavity::rod(Point2::new(1.0 + gap, 0.0), 1.0, -0.5, 3.5))
+        });
+        let Ok(body) = made else { println!("bores {eps_gap} eps apart: not made"); continue };
+        let Ok(body) = std::panic::catch_unwind(|| finished("bores", body, tol)) else { println!("bores {eps_gap} eps apart: not finished"); continue };
+        for n in [(0.3, 0.0), (0.0, 0.3), (1.5, 0.0)] {
+            let plane = topo::test_support::split_plane(Point3::new(0.0, 0.0, 1.25), Vec3::new(n.0, n.1, 1.0), tol);
+            let cut = topo::splitting::split(&body, &plane, tol);
+            println!("bores {eps_gap} eps apart, lean {n:?}: {}", match cut { Ok(_) => "ok".to_owned(), Err(e) => format!("REFUSED {}", format!("{e:?}").chars().take(160).collect::<String>()) });
+        }
+    }
+
+    // Bodies whose loops hold arcs of one curve that stand apart, split on slants.
+    use geom_core::Point2;
+    use common::cavity::{cut, rod};
+    let vol = |b: &topo::AtRestBody<f64>| topo::test_support::pinned_volume("v", b, tol).volume;
+    let r = || rod(Point2::new(0.0, 0.0), 1.0, 0.0, 2.5);
+    let slab = |x: (f64, f64), y: (f64, f64)| brick(Point3::new(x.0, y.0, -1.0), Point3::new(x.1, y.1, 4.0));
+    let made: Vec<(&str, topo::Body<f64>)> = vec![
+        ("rod with two flats", cut("b", &cut("a", &r(), &slab((0.6, 2.0), (-2.0, 2.0))), &slab((-2.0, -0.7), (-2.0, 2.0)))),
+        ("rod parted by a slot", cut("s", &r(), &slab((-0.1, 0.1), (-2.0, 2.0)))),
+        ("rod parted by two slots", cut("t", &cut("s", &r(), &slab((-0.1, 0.1), (-2.0, 2.0))), &slab((-2.0, 2.0), (-0.2, 0.15)))),
+        ("bored brick", bored_brick(0.0, 0.0, 1.0)),
+        ("webbed bore", webbed(&[slab25((-0.1, 0.1), (-2.0, 2.0))])),
+        ("bore with a cross in it", webbed(&[slab25((-0.1, 0.1), (-2.0, 2.0)), slab25((-2.0, 2.0), (-0.3, 0.05))])),
+        ("bore with two webs", webbed(&[slab25((-0.4, -0.2), (-2.0, 2.0)), slab25((0.3, 0.6), (-2.0, 2.0))])),
+    ];
+    for (what, body) in made {
+        let body = finished("a body", body, tol);
+        println!("{what}: tier 3 {:?}", topo::validate_geometric(&body, tol).is_ok());
+        for n in [(0.0, 0.0), (0.3, 0.0), (0.0, 0.3), (0.2, 0.25), (-0.7, 0.4)] {
+            let plane = topo::test_support::split_plane(Point3::new(0.0, 0.0, 1.25), Vec3::new(n.0, n.1, 1.0), tol);
+            match topo::splitting::split(&body, &plane, tol) {
+                Ok(s) => {
+                    let v: Vec<f64> = [s.below, s.above].into_iter().map(|p| match p { topo::splitting::SplitPart::Body(b) => { if topo::validate_geometric(&b, tol).is_err() { println!("   half fails tier 3") } vol(&b) } _ => 0.0 }).collect();
+                    println!("   lean {n:?}: ok, volume off by {:.2e}", v[0] + v[1] - vol(&body));
+                }
+                Err(e) => println!("   lean {n:?}: REFUSED {}", format!("{e:?}").chars().take(160).collect::<String>()),
+            }
+        }
+    }
+
+    // Random slants.
+    let bodies = [("webbed", webbed(&[slab25((-0.1, 0.1), (-2.0, 2.0))])), ("cross", webbed(&[slab25((-0.1, 0.1), (-2.0, 2.0)), slab25((-2.0, 2.0), (-0.3, 0.05))])), ("flats", cut("b", &cut("a", &r(), &slab((0.6, 2.0), (-2.0, 2.0))), &slab((-2.0, -0.7), (-2.0, 2.0)))), ("off-centre bore", bored_brick(0.8, 0.3, 1.0))];
+    let mut x = 12345u64;
+    let mut u = |a: f64, b: f64| { x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); a + (b - a) * ((x >> 11) as f64 / (1u64 << 53) as f64) };
+    for (what, body) in bodies {
+        let body = finished("a body", body, tol);
+        let whole = vol(&body);
+        let (mut ok, mut off, mut bad) = (0, 0.0f64, std::collections::BTreeMap::<String, usize>::new());
+        for _ in 0..60 {
+            let plane = topo::test_support::split_plane(Point3::new(u(-0.5, 0.5), u(-0.5, 0.5), u(0.3, 2.2)), Vec3::new(u(-2.0, 2.0), u(-2.0, 2.0), 1.0), tol);
+            match topo::splitting::split(&body, &plane, tol) {
+                Ok(s) => {
+                    ok += 1;
+                    let v: f64 = [s.below, s.above].into_iter().map(|p| match p { topo::splitting::SplitPart::Body(b) => { if topo::validate_geometric(&b, tol).is_err() { *bad.entry("half fails".into()).or_default() += 1; } vol(&b) } _ => 0.0 }).sum();
+                    off = off.max((v - whole).abs());
+                }
+                Err(e) => *bad.entry(format!("{e:?}").chars().take(60).collect()).or_default() += 1,
+            }
+        }
+        println!("random {what}: {ok} of 60 split, volume off by at most {off:.1e}; {bad:?}");
+    }
+}
+
+fn slab25(x: (f64, f64), y: (f64, f64)) -> topo::Body<f64> {
+    brick(Point3::new(x.0, y.0, 0.0), Point3::new(x.1, y.1, 2.5))
+}
+
+fn webbed(webs: &[topo::Body<f64>]) -> topo::Body<f64> {
+    let tol = Tol::witness();
+    let mut body = finished("bored", bored_brick(0.0, 0.0, 1.0), tol);
+    for w in webs {
+        let whole = topo::union(&body, &finished("web", w.clone(), tol), tol).unwrap();
+        body = topo::AtRestBody::clone(&whole.body().unwrap().body);
+    }
+    body.into_body()
 }
