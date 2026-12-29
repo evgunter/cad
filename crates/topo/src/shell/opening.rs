@@ -45,8 +45,8 @@ impl OpeningMode {
     #[must_use]
     pub const fn is_built(self) -> bool {
         match self {
-            Self::Flat => true,
-            Self::Square | Self::Mitred => false,
+            Self::Flat | Self::Square => true,
+            Self::Mitred => false,
         }
     }
 }

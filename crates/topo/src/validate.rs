@@ -13076,6 +13076,16 @@ pub(crate) struct LoopCrossing<T: Real> {
     pub(crate) on_b: (HalfEdgeKey, T),
 }
 
+/// Where two loops are known to meet, by how they were made, and are not read
+/// ([`loop_crossings`]): the first loop's entity, then the second's.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct KnownMeetings<'a> {
+    /// Edges that run along each other from end to end.
+    pub(crate) edges: &'a [(EdgeKey, EdgeKey)],
+    /// Vertices on one point.
+    pub(crate) vertices: &'a [(VertexKey, VertexKey)],
+}
+
 /// Why two loops have no list of crossings ([`loop_crossings`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum NoCrossings {
@@ -13102,6 +13112,7 @@ pub(crate) fn loop_crossings<T: geom::StoresFoot>(
     body: &Body<T>,
     a: LoopKey,
     b: LoopKey,
+    known: &KnownMeetings<'_>,
     band: Band,
 ) -> Result<Vec<LoopCrossing<T>>, NoCrossings> {
     use geom_brep::curve_pair::{Hit, MeetingKind};
@@ -13117,6 +13128,9 @@ pub(crate) fn loop_crossings<T: geom::StoresFoot>(
     let mut crossings = Vec::new();
     for (a_he, x) in &a_edges {
         for (b_he, y) in &b_edges {
+            if known.edges.contains(&(x.edge, y.edge)) {
+                continue;
+            }
             let whole = crate::census::MeetingAsked::Whole;
             let met = match crate::census::meet_unlogged(&x.span, &y.span, whole, band) {
                 Ok(met) => met,
@@ -13134,6 +13148,11 @@ pub(crate) fn loop_crossings<T: geom::StoresFoot>(
                 return Err(NoCrossings::Meet);
             }
             for at in &met.points {
+                if let (Some(u), Some(v)) = (x.vertex(at.on_a), y.vertex(at.on_b))
+                    && known.vertices.contains(&(u, v))
+                {
+                    continue;
+                }
                 let (MeetingKind::Crossing, Hit::On { t: s, .. }, Hit::On { t, .. }) =
                     (at.kind, at.on_a, at.on_b)
                 else {
