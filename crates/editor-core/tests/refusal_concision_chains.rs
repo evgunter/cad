@@ -1032,7 +1032,7 @@ mod kernel {
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
             NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedEdgesUnread,
-            MovedEdgeMeetsItself, MovedEdgeItselfUnread, MovedCornersPass, EdgeUncovered, FittedBoundaryUnsupported,
+            MovedEdgeMeetsItself, MovedEdgeItselfUnread, MovedCornersPass, CutNotLaid, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
@@ -5133,6 +5133,16 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             }),
         ),
         (
+            "UnbuiltEnd(RoundMixedCorner)",
+            E::UnbuiltEnd(UnbuiltEnd::RoundMixedCorner {
+                vertex,
+                odd: OddEdge {
+                    edge,
+                    convexity: sweep::blend::Convexity::Concave,
+                },
+            }),
+        ),
+        (
             "UnbuiltEnd(FeetCross)",
             E::UnbuiltEnd(UnbuiltEnd::FeetCross {
                 edge,
@@ -8100,6 +8110,27 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                         kind: geom::SurfaceKind::Plane,
                         width: 0.0005,
                     }),
+                },
+            ),
+            (
+                "CutNotLaid",
+                R::CutNotLaid {
+                    face,
+                    why: topo::CutTrouble::Touches,
+                },
+            ),
+            (
+                "CutNotLaid",
+                R::CutNotLaid {
+                    face,
+                    why: topo::CutTrouble::ArcsUnjoined,
+                },
+            ),
+            (
+                "CutNotLaid",
+                R::CutNotLaid {
+                    face,
+                    why: topo::CutTrouble::HoleSide,
                 },
             ),
             (

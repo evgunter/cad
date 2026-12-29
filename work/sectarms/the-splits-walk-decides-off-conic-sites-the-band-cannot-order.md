@@ -29,8 +29,8 @@ decides an order the band cannot support.
 
 Measured, with an ellipse of aspect 30 on a cylinder (`cot ψ` ≈ 15 at
 `θ = π/4`), a flank pair moved 0.9ε to opposite sides of the conic,
-between a germ and one more site (`join_walk_order_rows.rs`
-`off_a_steep_flank_the_lanes_refuse_rather_than_order_two_ways`):
+between a germ and one more site (`conic_walk::off_a_steep_flank`; the split's
+red is in `splitting/walk_order_rows.rs`):
 
 | Δ (bands of arc) | split's walk | boolean's turn |
 |---|---|---|

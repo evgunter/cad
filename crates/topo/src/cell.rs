@@ -15,7 +15,7 @@ use crate::live::linked;
 ///
 /// It is also the live cell a point lies inside: where a Boolean's
 /// result settles a vertex a later stage deleted without moving its
-/// point ([`crate::boolean::Settler::settle`]).
+/// point ([`crate::Settler::settle`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Cell {
     /// A vertex.
