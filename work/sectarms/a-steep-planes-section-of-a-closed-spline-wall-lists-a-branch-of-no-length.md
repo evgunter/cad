@@ -22,4 +22,10 @@ and 270° it refuses `PadsMeet`, another cause of that row. At 100° it loses a
 branch (`a-steep-planes-section-of-a-closed-spline-wall-loses-a-branch`). Not
 traced; run at 1e-6 alone.
 
-Done when the pose builds with its volume against a second path.
+**More poses of the refusal**, from the lane that joins a loop across the seam (PR
+12075), which leaves them as they are: half spaces through (1, 0, h) with normal
+(0, 1, a), for a up to about 0.01; and at ε 1e-6 a brick that leans 1.3 rad across
+the seam of `straight_barrel()` cut at 0.05 and 0.55. The march refuses these
+before a branch is listed.
+
+Done when these poses build, each with its volume against a second path.

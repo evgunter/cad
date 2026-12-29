@@ -16,7 +16,7 @@ use geom_core::{Band, Indeterminate, Point2, Point3, Real, Tol};
 use crate::describe::describe_edges;
 use crate::entity::EdgeKey;
 use crate::merge_faces::{DescribeRefusal, EdgeDescribeFailure};
-use crate::test_support::{barrel, barrel_solid, straight_barrel};
+use crate::test_support::{barrel, barrel_solid, barrel_solid_one_face, straight_barrel};
 use crate::{Body, SurfaceKey};
 
 fn band() -> Band {
@@ -188,6 +188,41 @@ fn a_generator_on_the_charts_seam_rests_where_the_wall_is_smooth_all_along_it() 
             assert!(got.is_ok(), "{name}: {got:?}");
             assert!(in_chart(&body, edge, key), "{name}");
         }
+    }
+}
+
+/// **The seam that one face is slit along is read as the seam between two is**:
+/// the wall's one face uses the edge twice, at either end of the chart, and the
+/// edge rests in the chart, still a wrap edge, where the wall closes smoothly, and
+/// refuses where it turns a corner over a stretch.
+#[test]
+fn a_seam_that_one_face_uses_twice_rests_where_the_wall_is_smooth_all_along_it() {
+    for (out, last) in [(0.0, false), (0.0, true), (0.15, false), (0.15, true)] {
+        let wall = closing_at_a_corner(3..=6, out);
+        let mut body =
+            barrel_solid_one_face(&wall, geom_brep::ChartAxis::U, last, Tol::witness()).unwrap();
+        let slit = |body: &Body<f64>| {
+            body.edges().find_map(|(e, data)| {
+                let sides = crate::readback::edge_sides_of(body, e, data);
+                (sides.plus.face == sides.minus.face).then_some((e, sides.plus.surface))
+            })
+        };
+        let (edge, key) = slit(&body).expect("the edge the wall is slit along");
+        let got = describe(&mut body, edge);
+        if out > 0.0 {
+            assert!(refused_unread(&got), "last {last}: {got:?}");
+            continue;
+        }
+        assert!(got.is_ok(), "last {last}: {got:?}");
+        assert!(in_chart(&body, edge, key), "last {last}");
+        let curve = body.edge(edge).unwrap().certified().unwrap();
+        assert!(
+            matches!(curve.description(), EdgeDescription::Chart(c) if c.wrap),
+            "last {last}: {:?}",
+            curve.description()
+        );
+        let at_rest = crate::validate_geometric(&body, Tol::witness());
+        assert!(at_rest.is_ok(), "last {last}: {at_rest:?}");
     }
 }
 
