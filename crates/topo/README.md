@@ -251,9 +251,10 @@ of touch it is follows from the two cells.
   runs on to a recorded meeting with the other face, and on the way every
   point of it is certified in that face's zero band and is in the face or
   on its boundary. No point between the two is off the face, so they are
-  one meeting. Where the edge runs in band of the face's boundary on the
-  way, a stretch no longer than the band itself is no gap, and over a longer
-  one the end refuses undecided. A record names cells and not places: an
+  one meeting. The edge between two crossings of the boundary is on one side
+  of it, so where the way there is in band of the boundary, the edge past it
+  may tell the side. Where none of it does, a stretch no longer than the band
+  itself is no gap, and over a longer one the end refuses undecided. A record names cells and not places: an
   edge that crosses the curve twice has one record with the other face,
   which bounds both ends. An end whose cells read in the band refuses
   undecided.
