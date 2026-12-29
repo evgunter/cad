@@ -90,3 +90,5 @@ circle).
 
 Probe: `review_12287.rs` (`rk_sib`, `rk_three`, `rk_touch`, `rk_fuzz`), registered
 as a test of `editor-core` with `switch.patch` applied; `RV_OFF=1` is "before".
+
+**After the first report**, on a merge with main at `a299242cae`, whose `merge_after_parting` can join at the vertices a parting makes: the author's six rows, the nine on two rods and the five on the notch pass at 1e-9, 1e-6 and 1.37e-12, and 285 scenes answer as they did.

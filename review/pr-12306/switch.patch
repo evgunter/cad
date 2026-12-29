@@ -1,0 +1,81 @@
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index 5efcf4403e..d8d90ec494 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -2167,7 +2167,15 @@ fn name_parted(
+ /// [`BooleanNaming::restood`] of the partings' `stood`, each vertex made with
+ /// the dead vertices it stands for.
+ fn restood_rows(stood: Vec<(VertexKey, Vec<VertexKey>)>) -> BTreeMap<VertexKey, Vec<VertexKey>> {
+-    stood.into_iter().collect()
++    if std::env::var_os("RV_OFF").is_some() {
++        return BTreeMap::new();
++    }
++    let n = stood.len();
++    let made: BTreeMap<_, _> = stood.into_iter().collect();
++    if made.len() != n {
++        println!("RSTD twice {n} {}", made.len());
++    }
++    made
+ }
+ 
+ /// The faces the partings divided off, for the reading of what each holds.
+@@ -2807,6 +2815,7 @@ fn name_the_inputs_edges(naming: &mut BooleanNaming, cuts: &CutsPerOperand) {
+         unread_partners: _,
+         null_copies: _,
+         cone_splits: _,
++        restood: _,
+         edge_joins: _,
+         killed_lineage: _,
+         carved_lineage: _,
+diff --git a/crates/topo/src/boolean/ops/interior_cuts.rs b/crates/topo/src/boolean/ops/interior_cuts.rs
+index 0dd3c6869c..7423c02597 100644
+--- a/crates/topo/src/boolean/ops/interior_cuts.rs
++++ b/crates/topo/src/boolean/ops/interior_cuts.rs
+@@ -348,6 +348,7 @@ fn turned_normal<T: Real>(k0: Vec3<T>, axis: Vec3<T>, rho: T, at: usize) -> Vec3
+ /// marched loop, whose tube is read along its own alone.
+ pub(super) fn turns_left<T: Real>(cut: &SphereCutIn<T>) -> usize {
+     match cut.section {
++        CutSection::Circle { .. } if std::env::var_os("RV_ONE").is_some() => 0,
+         CutSection::Circle { .. } => MERIDIANS.saturating_sub(cut.turn),
+         CutSection::Loop { .. } => 0,
+     }
+@@ -541,7 +542,8 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
+                 // blocked does the op go on uncut, to the guard's refusal.
+                 let mut in_band = None;
+                 let mut chosen = None;
+-                for at in 0..MERIDIANS {
++                let most = if std::env::var_os("RV_ONE").is_some() { 9 } else { MERIDIANS };
++                for at in 0..most {
+                     let k = turned_normal(k0, axis, rho, at);
+                     match meridian_reads((center, axis), (foot, rho, normal), k, &clear, sign) {
+                         Ok(Some(k)) => {
+diff --git a/crates/topo/src/boolean/slit.rs b/crates/topo/src/boolean/slit.rs
+index 830cd6618c..8e73db1a9e 100644
+--- a/crates/topo/src/boolean/slit.rs
++++ b/crates/topo/src/boolean/slit.rs
+@@ -4306,13 +4306,24 @@ fn stood_at<T: geom::StoresFoot>(
+             .filter(|&k| ordered[k].named.contains(&named))
+             .collect();
+         if at.len() != of.len() || at.iter().any(|&k| ordered[k].named.len() != 1) {
++            println!("RSTD unsaid: {} crossings, {} contacts", at.len(), of.len());
+             continue;
+         }
+         let of = match in_order(along, of, points, band) {
+             Some(of) => of,
+-            None => continue,
++            None => {
++                println!("RSTD unsaid: no order");
++                continue;
++            }
+         };
++        println!("RSTD said {} {}", at.len(), if matches!(along.carrier(), geom::Curve3::Line(_)) { "line" } else { "curve" });
+         for (k, one) in at.into_iter().zip(of) {
++            for v in one.iter().flat_map(|(_, s)| s) {
++                if let Some(p) = points.get(v) {
++                    let far = (*p - ordered[k].point).norm();
++                    println!("RSTD off {far:?}");
++                }
++            }
+             out[k] = Some(one);
+         }
+     }
