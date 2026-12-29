@@ -300,7 +300,7 @@ impl<T: geom_core::Real> Read<'_, T> {
         if self.parted_from(other, band) {
             return (Ok(crate::census::no_meetings()), None);
         }
-        crate::census::meet_unlogged_past(
+        crate::census::meet_or_apart_unlogged(
             &self.span,
             &other.span,
             Some((&self.shared_ends(other), Some(normal))),

@@ -2,10 +2,11 @@
 id: two-pockets-that-touch-a-blocks-walls-refuse-as-the-tools-of-one-subtract
 kind: issue
 title: One Subtract by two pockets whose corners touch the block's walls refuses naming, though the same two cuts one after the other build
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: borders/split-crossing-names
 ---
 
 ## Scene

@@ -835,7 +835,7 @@ pub(super) fn record_feet(
 ) {
     rec.rim_feet.push((host_foot, vertex));
     rec.meridian_splits
-        .push((split.vertex, split.source, band.to_vec()));
+        .push((split.vertex, split.source, band.to_vec(), split.sense));
 }
 
 /// **What a retired junction leaves, recorded**: the section described
@@ -1200,8 +1200,13 @@ mod tests {
         let [chain] = &verdict.chains[..] else {
             panic!("one chain, got {}", verdict.chains.len());
         };
-        let open = OpenBand::admit(&body, chain, &verdict.end_faces, &verdict.turns)
-            .expect("the open door admits the run");
+        let open = OpenBand::admit(
+            &body,
+            chain,
+            &verdict.end_faces,
+            (&verdict.turns, &verdict.round_corners),
+        )
+        .expect("the open door admits the run");
         let opens: Vec<AdmittedOpen<'_, f64>> = open.links().collect();
         let plans: Vec<_> = open
             .junctions()

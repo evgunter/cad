@@ -142,24 +142,14 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
         let (hp, hm) = halves_of(body, edge)
             .ok_or_else(|| unresolved(EntityId::Edge(edge), "a ruled link's edge"))?;
         for (face, half) in [(l.face_a, hp), (l.face_b, hm)] {
-            let fd = body
-                .get_face(face)
-                .ok_or_else(|| unresolved(EntityId::Face(face), "a ruled link's support"))?;
             if body.face_of_half_edge(half) != Some(face) {
                 return Err(disagrees(
                     EntityId::Edge(edge),
                     "a ruled link's half-edges do not lie in the faces the verdict names",
                 ));
             }
-            let planar = matches!(body.face_surface(face), Ok(Surface::Plane { .. }));
-            if !planar && !fd.rings.is_empty() {
-                return Err(unbuilt_chain(
-                    edge,
-                    "a ruled band's support face carries a ring, which its curved support cannot \
-             carry through",
-                ));
-            }
         }
+        curved_supports_ringless(body, l)?;
 
         let mut ends = Vec::with_capacity(2);
         for v in [l.start(), l.end()] {
@@ -215,6 +205,32 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
     pub(in crate::blend) fn slivers(&self) -> impl Iterator<Item = &CapSliver<T>> {
         self.ends.iter().map(|e| &e.sliver)
     }
+}
+
+/// **A ruled link's curved supports carry no ring**, which neither of its
+/// carves carries through.
+///
+/// # Errors
+///
+/// [`BlendError::UnsupportedChain`] where one does.
+pub(in crate::blend) fn curved_supports_ringless<T: Decide>(
+    body: &Body<T>,
+    link: &crate::blend::chain::Link<T>,
+) -> Result<(), BlendError> {
+    for face in [link.face_a, link.face_b] {
+        let fd = body
+            .get_face(face)
+            .ok_or_else(|| unresolved(EntityId::Face(face), "a ruled link's support"))?;
+        let planar = matches!(body.face_surface(face), Ok(Surface::Plane { .. }));
+        if !planar && !fd.rings.is_empty() {
+            return Err(unbuilt_chain(
+                link.edge(),
+                "a ruled band's support face carries a ring, which its curved support cannot \
+             carry through",
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// **Carve one ruled link**: the band between its two plane caps.

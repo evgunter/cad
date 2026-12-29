@@ -5,6 +5,7 @@
 use geom::curves::fit::interpolate_columns;
 use geom::curves::{NurbsCurve3, PeriodicNurbs3, interpolate_periodic_columns};
 use geom::{BlendDescription, BlendForm, NormalSide, NurbsSurface};
+use geom_core::period::Period;
 use geom_core::spline::{Built, KnotVector};
 use geom_core::{Point3, Real, Vec3};
 
@@ -19,6 +20,11 @@ const NEWTON_STEPS: usize = 64;
 /// How short a step has to be, as a share of the length solved in, for a
 /// solve that has stopped shrinking its steps to have settled.
 const SETTLED: f64 = 1e-6;
+
+/// How many places round the circle about a chamfer's two feet are tried
+/// for its point of the edge.
+// work-bound: unspendable — always all of them; it picks where a solve starts
+const CIRCLE_PLACES: usize = 64;
 
 /// The most the spine may turn between two points of the march, and the
 /// turn below which the next step grows, in radians. The march only has
@@ -118,7 +124,6 @@ impl Band {
             return Err(BlendDescriptionError::Length { length });
         }
         let [a, b] = &description.supports;
-        let supports = [Support::of(0, &a.surface)?, Support::of(1, &b.surface)?];
         let signs = [a.side, b.side].map(|s| match s {
             NormalSide::Along => 1.0,
             NormalSide::Against => -1.0,
@@ -127,11 +132,13 @@ impl Band {
             BlendForm::Ball => signs.map(|s| s * length),
             BlendForm::Chamfer => [0.0; 2],
         };
+        let witness = description.witness;
+        let supports = [
+            Support::of(0, &a.surface, witness, levels[0])?,
+            Support::of(1, &b.surface, witness, levels[1])?,
+        ];
         for (support, level) in supports.iter().zip(levels) {
             support.admits_level(level)?;
-            if description.form == BlendForm::Chamfer {
-                support.one_foot_each_side(length)?;
-            }
         }
         Ok(Self {
             form: description.form,
@@ -139,7 +146,7 @@ impl Band {
             signs,
             length,
             levels,
-            witness: description.witness,
+            witness,
         })
     }
 
@@ -185,7 +192,12 @@ impl Band {
     }
 
     /// The spine point near `x` in the plane through `p` square to `n`.
-    fn in_plane(&self, x: Point3<f64>, p: Point3<f64>, n: Vec3<f64>) -> Option<Point3<f64>> {
+    pub(super) fn in_plane(
+        &self,
+        x: Point3<f64>,
+        p: Point3<f64>,
+        n: Vec3<f64>,
+    ) -> Option<Point3<f64>> {
         self.spine_point(x, |x| (n, (p - x).dot(n)))
     }
 
@@ -204,13 +216,50 @@ impl Band {
     /// The spine point whose section holds both feet, for the certifier:
     /// near where the feet say it is, in its own normal plane through the
     /// point halfway between them.
+    ///
+    /// A ball's feet say where its centre is. A chamfer's stand a setback
+    /// from their point of the edge, so it is on the circle of the points
+    /// that far from both, where that is on both supports. It is sought
+    /// from each place where the circle comes nearest to being so, and the
+    /// point nearest to being a setback from both feet is taken, of two as
+    /// near either one, which the branch limb then answers for. From
+    /// between the feet the solve could end on another curve of the
+    /// crossing, where the supports meet at a small angle.
     pub(super) fn spine_of_feet(&self, feet: [Point3<f64>; 2]) -> Option<Point3<f64>> {
         let middle = feet[0].mid(feet[1]);
-        let near = match self.form {
-            BlendForm::Ball => feet[0] + self.supports[0].normal(feet[0]) * self.levels[0],
-            BlendForm::Chamfer => middle,
+        let from = |near| self.square_to_spine(self.onto_spine(near)?, middle);
+        if self.form == BlendForm::Ball {
+            return from(feet[0] + self.supports[0].normal(feet[0]) * self.levels[0]);
+        }
+        let half = (feet[1] - feet[0]) * 0.5;
+        let radius = (self.length.powi(2) - half.norm_squared()).max(0.0).sqrt();
+        // Any direction square to the line through the feet: the circle is
+        // gone round whole.
+        let least = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
+            .into_iter()
+            .min_by(|a, b| a.dot(half).abs().total_cmp(&b.dot(half).abs()))?;
+        let up = least.cross(half).normalize();
+        let across = up.cross(half).normalize();
+        #[allow(clippy::cast_precision_loss)]
+        let round = (0..CIRCLE_PLACES).map(|k| {
+            let turn = Period::<f64>::angle().length() * k as f64 / CIRCLE_PLACES as f64;
+            let (sin, cos) = Real::sin_cos(turn);
+            let x = middle + (up * cos + across * sin) * radius;
+            let [f, g] = self.residuals(x);
+            (f.abs().max(g.abs()), x)
+        });
+        let round: Vec<(f64, Point3<f64>)> = round.collect();
+        let off = |s: &Point3<f64>| {
+            let off = |p: Point3<f64>| ((*s - p).norm() - self.length).abs();
+            off(feet[0]).max(off(feet[1]))
         };
-        self.square_to_spine(self.onto_spine(near)?, middle)
+        (0..round.len())
+            .filter(|&k| {
+                let beside = [k + 1, k + round.len() - 1].map(|j| round[j % round.len()].0);
+                round[k].0 < beside[0] && round[k].0 <= beside[1]
+            })
+            .filter_map(|k| from(round[k].1))
+            .min_by(|a, b| off(a).total_cmp(&off(b)))
     }
 
     /// Whether the certificate's branch limb can hold at the spine point
@@ -218,20 +267,50 @@ impl Band {
     /// point and in plain floats, so it is a necessary condition.
     fn witness_is_beside(&self, s: Point3<f64>) -> bool {
         let away = (s - self.witness).norm();
-        let room = 0.25
-            * [0, 1].iter().fold(self.length, |room, &i| {
-                self.supports[i]
-                    .radius()
-                    .map_or(room, |r| room.min(r + self.levels[i]))
-            });
-        let curving =
-            |reach: f64| [0, 1].map(|i| self.supports[i].curving(self.levels[i], reach + away));
+        let room = 0.25 * self.size(s).min(self.length);
+        let curving = |reach: f64| {
+            let [k, l] = self.supports.map(|b| b.curving(s, reach + away));
+            (k.powi(2) + l.powi(2)).sqrt()
+        };
         let cos = self.supports[0].normal(s).dot(self.supports[1].normal(s));
-        let [k, l] = curving(room);
-        let sigma = (1.0 - cos.abs() - (k + l) * away).sqrt();
+        let sigma = (1.0 - cos.abs()).sqrt() - curving(0.0) * away;
         let near = 2.0 * core::f64::consts::SQRT_2 * away / sigma;
-        let [k, l] = curving(near);
-        near <= room && (k.powi(2) + l.powi(2)).sqrt() * near / sigma <= 0.5
+        sigma > 0.0 && near <= room && curving(near) * near / sigma <= 0.5
+    }
+
+    /// How far a point can go from the spine point `x` with both distances
+    /// smooth and both feet on their supports.
+    fn size(&self, x: Point3<f64>) -> f64 {
+        [0, 1]
+            .iter()
+            .fold(f64::INFINITY, |size, &i| size.min(self.supports[i].size(x)))
+    }
+
+    /// Whether the section at the spine point `x` has its two feet: a
+    /// ball's each on its support, and a chamfer's one on each. The refusal
+    /// names the first support where that is not so, or not shown.
+    pub(super) fn has_feet(&self, x: Point3<f64>) -> Result<(), BlendFitError> {
+        let (length, at) = (self.length, x.to_array());
+        let refusal = |support| match self.form {
+            BlendForm::Ball => BlendFitError::PastTheApex {
+                support,
+                length,
+                at,
+            },
+            BlendForm::Chamfer => BlendFitError::FeetNotShown {
+                support,
+                length,
+                at,
+            },
+        };
+        let has = |support: &Support| match self.form {
+            BlendForm::Ball => support.holds_the_contact(x),
+            BlendForm::Chamfer => support.has_one_foot_each_side(x, length),
+        };
+        self.supports
+            .iter()
+            .position(|support| !has(support))
+            .map_or(Ok(()), |support| Err(refusal(support)))
     }
 
     /// The section at the spine point `x`.
@@ -305,6 +384,7 @@ impl Guide {
         let start = band
             .onto_spine(stretch.start)
             .ok_or_else(|| lost(stretch.start))?;
+        band.has_feet(start)?;
         let sense = if band.tangent(start).dot(stretch.along) < 0.0 {
             -1.0
         } else {
@@ -320,11 +400,7 @@ impl Guide {
             return Err(BlendFitError::EndsMeet { gap, tolerance });
         }
         let ahead = tangent(end);
-        let scale = band
-            .supports
-            .iter()
-            .filter_map(Support::radius)
-            .fold(f64::INFINITY, f64::min);
+        let scale = band.size(start);
         let mut h = if scale.is_finite() {
             scale * MARCH_GROW
         } else {
@@ -429,6 +505,26 @@ impl Guide {
         band.in_plane(p, p, n)
             .and_then(|x| band.station(x))
             .ok_or_else(|| BlendFitError::SpineLost { at: p.to_array() })
+    }
+
+    /// A point of the spine where the band folds over itself, as the
+    /// sections at `params` have it: a foot of the next section is further
+    /// back.
+    pub(super) fn folds(&self, band: &Band, params: &[f64]) -> Option<[f64; 3]> {
+        let feet = |u: f64| self.station(band, u).map(|s| s.feet).ok();
+        let mut before = params.first().and_then(|u| feet(*u));
+        for w in params.windows(2) {
+            let after = feet(w[1]);
+            let (from, to) = (self.at(w[0]).0, self.at(w[1]).0);
+            let back = before
+                .zip(after)
+                .is_some_and(|(p, q)| p.iter().zip(q).any(|(p, q)| (q - *p).dot(to - from) < 0.0));
+            if back {
+                return Some(from.to_array());
+            }
+            before = after;
+        }
+        None
     }
 
     /// **The fit through the sections at `params`**: cubic along the band

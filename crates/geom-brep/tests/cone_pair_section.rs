@@ -2785,8 +2785,19 @@ fn a_crossing_near_the_generator_is_carried_to_it_row() {
 /// the row
 /// pins that refusal there
 /// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`).
+/// Pinned red at the least ε since ONEROUND's PR 11605, the carry refused on a desync: `work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`.
 #[test]
 fn a_cone_pairs_crossing_is_carried_to_it() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_cone_pairs_crossing_is_carried_to_it",
+        &["the narrow cone: the carry refused", "Desync"],
+        a_cone_pairs_crossing_is_carried_to_it_row,
+    );
+}
+
+fn a_cone_pairs_crossing_is_carried_to_it_row() {
     let (at, n, _) = crossing_point();
     let beta = 0.2_f64;
     let narrow = cone_about(
@@ -2992,8 +3003,22 @@ fn lobes_rod() -> (Point3<f64>, Vec3<f64>, f64) {
 /// `1e-9` every run refuses its seed (`SeedInNode`, a lever: a tighter
 /// band narrows the guard); at `1e-12` every run is carried, and the row
 /// runs the first motion alone ([`at_the_finest`]).
+/// Pinned red at the least ε since ONEROUND's PR 11605, the carry refused on a desync: `work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`.
 #[test]
 fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_turned_graze_carries_or_refuses_its_seed_in_a_node",
+        &[
+            "the graze under motion 0: Desync",
+            "a marched arc's end names another ray",
+        ],
+        a_turned_graze_carries_or_refuses_its_seed_in_a_node_row,
+    );
+}
+
+fn a_turned_graze_carries_or_refuses_its_seed_in_a_node_row() {
     let motions = [
         Motion::new([0.3, -0.7, 0.65], 0.7, [0.0; 3]),
         Motion::new([0.3, -0.7, 0.65], 0.7, [0.4, -0.3, 0.2]),

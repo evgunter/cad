@@ -1675,6 +1675,8 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::BallDoesNotFit { .. } => "ball_does_not_fit",
         BlendError::SetbackDoesNotFit { .. } => "setback_does_not_fit",
         BlendError::SpineIrregular { .. } => "spine_irregular",
+        BlendError::Unfitted { .. } => "unfitted",
+        BlendError::UnbuiltRun { .. } => "unbuilt_run",
         BlendError::Ungrown(ungrown) => match ungrown.why {
             UngrownWhy::Stops { .. }
             | UngrownWhy::ContactsMeet { .. }
@@ -1728,6 +1730,7 @@ pub fn unbuilt_end_tag(end: UnbuiltEnd) -> &'static str {
         UnbuiltEnd::SeamUnread { .. } => "unbuilt_end_seam_unread",
         UnbuiltEnd::WallsLeanApart { .. } => "unbuilt_end_walls_lean_apart",
         UnbuiltEnd::FaceCloses { .. } => "unbuilt_end_face_closes",
+        UnbuiltEnd::RoundMixedCorner { .. } => "unbuilt_end_round_mixed_corner",
         UnbuiltEnd::RunOut { .. } => "unbuilt_end_run_out",
     }
 }
@@ -2237,6 +2240,8 @@ pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
         ShellError::OpenFaceChartPartial { .. } => "open_face_chart_partial",
         ShellError::Insert { .. } => "insert",
         ShellError::OpenFaceRimNotExpressible { .. } => "open_face_rim_not_expressible",
+        ShellError::OpeningTouched { .. } => "opening_touched",
+        ShellError::OpeningFilled { .. } => "opening_filled",
         ShellError::Rim { .. } => "rim",
         ShellError::Escalated { .. } => "escalated",
         ShellError::RimSeamMixed { .. } => "rim_seam_mixed",

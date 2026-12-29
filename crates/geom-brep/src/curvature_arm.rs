@@ -368,6 +368,14 @@ fn across_a_cylinder<T: Real>(axis: geom_core::Vec3<T>, carrier: &Curve3<T>) -> 
     lean.min(T::one()).powi(2)
 }
 
+/// **The arm of a ring's bend round its axis** at the distance `off` from
+/// it: `off·√(r/R)`, whose square is one over how fast that bend,
+/// `(R − off)/(off·r)`, changes with `off`.
+#[must_use]
+pub(crate) fn round_a_ring<T: Real>(ring: &geom::RingTorus<T>, off: T) -> Lever<T> {
+    Lever::curvature_radius(off * (ring.minor_radius() / ring.major_radius()).sqrt())
+}
+
 /// An arm over an edge, as one cut of a spline chart's cells bounds it
 /// ([`chart_arm_over`]).
 #[derive(Clone, Copy, Debug)]
