@@ -187,8 +187,8 @@ fn turned(pair: &Pair, jets: &[Jet; 2], size: Interval) -> Interval {
     most_over_the_arc(([share(0), share(1)], cos, sin))
 }
 
-/// **That the band folds at no size of the layer** ([`turned`]). The error is a centre beside
-/// which that is not shown.
+/// **That the band folds at no size of the layer** ([`turned`]). The error
+/// is a centre beside which that is not shown.
 fn room(pair: &Pair, bits: &[Bit], size: Interval, work: &mut Work) -> Result<(), V3> {
     let mut left: Vec<(Bit, Interval)> = bits.iter().map(|b| (*b, size)).collect();
     while let Some((bit, size)) = left.pop() {
@@ -516,7 +516,7 @@ mod rows {
         let r = 0.5;
         let ways: Vec<V3> = (0..64)
             .map(|i| {
-                let (a, z) = (f64::from(i % 16) * 0.4, f64::from(i / 16) * 0.3);
+                let (a, z) = (f64::from(i % 16) * 0.4, f64::from(i / 16) / 3.0);
                 let w = (1.0 - z * z).sqrt();
                 lift(Vec3::new(w * a.cos(), w * a.sin(), z))
             })
@@ -567,7 +567,7 @@ mod rows {
         let c = Vec3::new(3.1, 0.0, -3.0);
         let pair = [(&plate, Inner), (&hole, Outer)]
             .map(|(s, side)| Support::of(s, side, lift(c)).unwrap());
-        let swept = [part(&pair, c, 0.2, (3.0, 0.2))];
+        let swept = [part(&pair, c, 0.2, (3.0, 0.1))];
         assert!(of_itself(&pair, &swept, true, &mut Work(FEW)).is_ok());
     }
 
