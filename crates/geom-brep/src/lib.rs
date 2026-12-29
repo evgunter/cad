@@ -80,6 +80,7 @@ pub mod described_contact;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
+mod distance_form;
 mod door_margin;
 pub mod edge_crossing;
 pub mod edge_nurbs;
@@ -204,8 +205,8 @@ pub use certify::{
     DraftedIntersection, EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept,
     NurbsLane, NurbsLaneOf, RowRefusal, SideCurve, SpanTurn, SplineFoot, SplineFootAt,
     SplineFootOf, StatedImage, StatedSpan, StraightEdge, WindingReading, WindowReader,
-    certify_side_row, chart_side_curve, is_side_row, line_through, sample_param, schedule_param,
-    side_row,
+    certify_side_row, chart_side_curve, is_side_row, line_through, reading_of, sample_param,
+    schedule_param, side_row,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
@@ -396,14 +397,14 @@ pub use pcurve_cache::{
     IncidenceRead, IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, LiftedImage,
     NoChartSup, NoSecondRate, NoSpeedBound, OffMargin, Pcurve, PcurveCache, PcurveCertificate,
     PcurveCertifyError, PcurveCheck, PcurveKind, Period, PoleEnd, ProjectedChart, ProjectedImage,
-    RowAtRest, RowCertificate, RowImage, Ruling, SectorChannel, SingularEnds, SpiricImage,
-    WalkStop, WallTorus, angle_rate, azimuth_lever_inf, chart_iso_family, chart_pcurve,
-    chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_ends, chart_stretch_inf,
-    chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of,
-    harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal,
-    read_edge_incidence, read_edge_incidence_held, read_incidence, read_point_incidence,
-    read_point_incidence_held, reads_singular_ends, ruling_miss, spline_net_closes,
-    spline_net_opens, stretch_ends,
+    RowAtRest, RowCertificate, RowEnvelope, RowImage, Ruling, SectorChannel, SingularEnds,
+    SpiricImage, WalkStop, WallTorus, angle_rate, azimuth_lever_inf, chart_iso_family,
+    chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_ends, chart_stretch_inf,
+    chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, check_channels, conic_off_plane,
+    harmonic_form_of, harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans,
+    minted_refusal, read_edge_incidence, read_edge_incidence_held, read_incidence,
+    read_point_incidence, read_point_incidence_held, reads_singular_ends, ruling_miss,
+    spline_net_closes, spline_net_opens, stretch_ends,
 };
 pub use pcurve_cache::{
     ChartClass, ChartClosure, ChartIncidence, ClosedBoundRead, EnvelopeRead, FocalSectionRead,

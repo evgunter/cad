@@ -25,32 +25,39 @@ given. Each exists: its corners keep their order, by the closed forms.
 
 | Body | `t` | Refuses |
 |---|---|---|
-| a blind hole down to the run's axis, 21.9°, `r` 1.26, `off` 0; hole 1 seam from 1.11, run 2 from 0.9 | 1.96 | `MovedCornersPass` |
-| through, 15.002°, `r` 0.9774, `off` −6.7925; hole 2 from 1.9995, run 2 from 5.9295 | 0.9804 | `MovedCornersPass` |
-| through, 19.371°, `r` 2.3543, `off` 6.8057; hole 2 from 3.6130, run 3 from 4.8230 | 0.3624 | `MovedCornersPass` |
-| through, 13.861°, `r` 2.5704, `off` −4.5402; hole 2 from 5.1338, run 2 from 0.0211 | 0.21 | `VertexDisagreement`, 1.86 mm |
+| a blind hole down to the run's axis, 21.9°, `r` 1.26, `off` 0; hole 1 seam from 1.11, run 2 from 0.9 | 1.96 | `CornerSection`, `NoRoot` |
+| through, 15.002°, `r` 0.9774, `off` −6.7925; hole 2 from 1.9995, run 2 from 5.9295 | 0.9804 | `CornerSection`, `NoRoot` |
+| through, 19.371°, `r` 2.3543, `off` 6.8057; hole 2 from 3.6130, run 3 from 4.8230 | 0.3624 | shells, a cut off |
+| through, 13.861°, `r` 2.5704, `off` −4.5402; hole 2 from 5.1338, run 2 from 0.0211 | 0.05, 0.21 | shells, a cut off |
 
 - An open curve has no turn to name an end on (`replace_face::on_its_turn`), and
   an edge that does not run forward is not read again
   (`replace_face::over_a_wider_ball`), so `replace_face::corners_in_order`
-  refuses. In the first body the loop has one corner, which has nothing to pass.
+  refuses with `MovedCornersPass`. In the first body the loop has one corner,
+  which has nothing to pass.
 - In the last, a corner stands on the part that was cut away, and
-  `replace_face::read_ends` refuses before a second reading is asked for. That
-  body shells at 0.1, 0.15, 0.18, 0.25, 0.3, 0.6 and 1.0 mm, and refuses at 0.05
-  and 0.21.
+  `replace_face::read_ends` refuses before a second reading is asked for.
+- Each refusal names a corner that a cut ends at, so the offset takes that line
+  of cuts off and moves the body again (`replace_face::ReplaceFaceError::may_turn_on`,
+  `crates/topo/src/cuts.rs`). The last two then shell to their closed volumes.
+  In the first two the only corners of the loop go with the cuts, and the one
+  that stays finds no root.
 - Read over a ball of three radii, each builds to its closed volume and passes
-  tier 3. For the last, the ends must be sought again there too.
+  tier 3 with no cut off. For the last, the ends must be sought again there too.
 
 **The second reading is cut open, where the first was not**: `MovedEdgeOffRegion`,
 "There is no way through yet".
 
+- Through, 16.936°, `r` 2.3523, `off` 0; hole 1 from 4.4729, run 2 from 0.3251;
+  `t` 0.1588, and 0.15, at this size and at 100 times it. It shells at 0.1, 0.13,
+  0.17, 0.2, 0.25, 0.3 and 0.4.
+  `shell_pipe_tee::a_loop_that_its_second_ball_cuts_open_refuses` holds today's
+  refusal.
 - Through, 13.247°, `r` 2.9054, `off` 6.5854; hole 2 from 2.8301, run 1 from
-  0.7654; `t` 0.1961. `shell_pipe_tee::a_loop_that_its_second_ball_cuts_open_refuses`
-  holds today's refusal.
-- 100 times as large: through, 16.936°, `r` 2.3523, `off` 0; hole 1 from
-  4.4729, run 2 from 0.3251; `t` 0.1588.
+  0.7654; `t` 0.1961. It shells with a cut off
+  (`shell_pipe_tee::a_loop_that_its_ball_cuts_open_shells_with_a_cut_off`).
 
-In the first of these the loop was marched over the ball that holds every edge
+In the last of these the loop was marched over the ball that holds every edge
 of its pair (`offset_derive::section_marched`), and is whole. The edge leaves its
 own ball of 19.1 mm, and is read again over one of 20.8 mm that holds its own
 points. The second ball is wider than the edge's first, and still cuts the loop.
@@ -69,6 +76,7 @@ second reading wider than every reading before it.
 
 ## Done when
 
-Each body above shells to its closed volume and passes tier 3, or refuses in
-words that are true, with a row for each of the two kinds; and one place decides
+Each body above shells to its closed volume and passes tier 3 with no cut taken
+off for its ball, or refuses in words that are true, with a row for each of the
+two kinds; and one place decides
 the ball that a loop is read over.
