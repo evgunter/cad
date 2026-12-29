@@ -324,21 +324,21 @@ fn rounded_square_exercises_tangent_line_arc_joins() {
         .filter(|(_, s)| matches!(s, Surface::Cylinder { .. }))
         .count();
     assert_eq!(cylinders, 4);
-    // All eight joins are smooth at first order — and since M5 PR 9
-    // the upgrade pass descends one order (OQ7's must-carry at
-    // construction): a line–arc tangency is JET-DETERMINATE (the
-    // plane and cylinder DETERMINE the ruling; κ_rel = 1/r definite),
-    // so the eight struts now carry the intrinsic TangentIntersection
-    // description — the fillet-grade class, upgraded exactly as
-    // transverse joins upgrade to Intersection.
+    // All eight joins are smooth, and each states the ruling its two walls
+    // share, which tier 3 marks a tangency that determines its locus.
+    let marks = topo::contact_marks(&t.body, Tol::witness()).unwrap();
     for edge in t.strut_edges()[0].iter().map(|e| e.unwrap()) {
         assert!(matches!(
             description(&t.body, edge),
-            EdgeDescription::TangentIntersection { .. }
+            EdgeDescription::Intersection {
+                selector: geom_brep::CurveSelector::Structural(_),
+                ..
+            }
         ));
+        assert_eq!(marks.get(edge), Some(&topo::ContactMark::Tangent));
     }
-    // The sixteen cap-wall rims are all transverse and upgrade to
-    // Intersection (the ratified rim decision, M2 PR 4 fix pass).
+    // The sixteen cap-wall rims are transverse, and every edge states its
+    // two surfaces' intersection.
     let intersections = t
         .body
         .curves()
@@ -349,7 +349,7 @@ fn rounded_square_exercises_tangent_line_arc_joins() {
             )
         })
         .count();
-    assert_eq!(intersections, 16);
+    assert_eq!(intersections, 24);
     // Adjacent walls at each tangent join really are distinct surfaces.
     for j in 0..8 {
         let a = t.body.get_face(t.side_faces()[0][j]).unwrap().surface;
