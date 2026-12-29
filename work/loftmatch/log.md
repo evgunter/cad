@@ -186,3 +186,7 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   `loftmatch/turn-ends`.
 
 - 2026-12-26 — (CURVE orchestrator) PR 11604, in review, touches ground of this program: an oblique end face and the section of two equal cylinders hold a point of their arc and not a far centre, `geom_brep::TiltedSection` is the one mint of a plane's tilted section of a cylinder, and clippy disallows `Curve3::ellipse` and `Ellipse::new` in production. The parameter's zero of those ellipses moves to the anchor.
+- 2026-12-29 — **The tour's spring cell is built** (`springs`): the spring the
+  path sweep makes beside the one a screw makes, out of the project box. Its
+  row closes, and with it what this program had of the square-wire spring.
+- 2026-12-29 — **From EMBEDGATE, at Ev's word in chat:** `a-loft-cannot-end-at-a-point` is filed, P1: Ev asked whether a loft can go to a single point, and it cannot. It has a design question first: how the point is written.

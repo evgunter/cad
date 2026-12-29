@@ -114,12 +114,10 @@ fn section(flare: f64, rim: f64, tol: Tol) -> ConstructedLoop<f64> {
 /// axis: the wall's section turned about ẑ.
 //
 // GAP: this is one solid, shelled open at the neck's top and at the tube's
-// end, with the wall's thickness said once. The shell refuses twice, and
-// `tests/klein.rs` pins both: where the rim runs smoothly into its
-// neighbours
-// (work/shell/a-smooth-joints-corner-refuses-on-a-gap-of-one-rounding.md),
-// and at the tube's end, whose wall stands outside the face that is opened
-// (work/shell/a-wall-does-not-end-square-at-an-opening.md).
+// end, with the wall's thickness said once. The shell refuses at the tube's
+// end, whose wall stands outside the face that is opened
+// (work/shell/a-wall-does-not-end-square-at-an-opening.md), and
+// `tests/klein.rs` pins that.
 pub fn bulb(flare: f64, rim: f64, tol: Tol) -> AtRestBody<f64> {
     finished("the bulb", turned(section(flare, rim, tol), tol), tol)
 }

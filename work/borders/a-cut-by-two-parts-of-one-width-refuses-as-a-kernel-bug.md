@@ -2,10 +2,11 @@
 id: a-cut-by-two-parts-of-one-width-refuses-as-a-kernel-bug
 kind: issue
 title: A cut by two parts, one lying right across the other's top, refuses its names as a kernel bug: a piece of a face held as several borders no recorded discard
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P0
 cost: M
+branch: borders/a-fused-tools-steps-are-named
 ---
 
 ## What a user meets

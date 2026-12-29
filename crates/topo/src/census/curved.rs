@@ -18,8 +18,8 @@
 //! escalations on it (ledger row F54). A closed edge whose
 //! vertex is conventional reads as a span with no ends. A meeting at an
 //! end of either edge is not one, and a refusal past the band's own
-//! escalation is pushed typed on both edges. Tier 3′'s pass 5′ sweeps
-//! with the same reading ([`interiors_meeting`]), and pass 5 reads by it
+//! escalation is pushed typed on both edges. Tier 3′'s pass 5′ asks about
+//! every such meeting ([`interior_meetings`]), and pass 5 reads by it
 //! the line pairs that [`super::lines_meeting`] gives it, each edge as the
 //! segment between its vertices ([`segments_meeting`]). A meeting at an end
 //! takes its whole stretch, so the in-band points about a vertex event
@@ -1033,9 +1033,14 @@ pub(super) fn meeting_at_an_end<T: geom::StoresFoot>(
     };
     let (sa, sb) = joined((span(body, &ra), ra.ends), (span(body, &rb), rb.ends), band);
     let met = meet_unlogged(&sa, &sb, MeetingAsked::Whether, band).ok()?;
-    let ([one], None) = (met.points.as_slice(), met.shared) else {
+    let [one] = met.points.as_slice() else {
         return None;
     };
+    // Two straight edges end to end, or two arcs of one circle, share their curve
+    // and no run of it.
+    if met.shares_a_run() || met.undecided.is_some() {
+        return None;
+    }
     let end = |edge, hit| {
         let (start, stop) = crate::query::edge_ends(body, edge);
         match hit {
@@ -1161,25 +1166,10 @@ fn meetings_of<T: geom::StoresFoot>(
     let (a, b) = joined((span(body, ra), ra.ends), (span(body, rb), rb.ends), band);
     let refusal = match meet_unlogged(&a, &b, asked, band) {
         Ok(met) => {
-            if met.undecided.is_some() && std::env::var("R2_TRACE").is_ok() {
-                eprintln!("R2 end beside run {:?} {:?}", ra.edge, rb.edge);
-            }
             let left = met.undecided.map(|_| Unlisted::EndBesideRun);
-            // Review probe: a reading that gives up after it placed some.
-            if super::seat_between::planted("giveup") && !met.points.is_empty() {
-                let fault = MeetFault::Unsupported { pose: "planted" };
-                let found = all(&met.points, &met.beside, met.shared);
-                return Some((found, Some(Unlisted::Refused(fault))));
-            }
             return Some((all(&met.points, &met.beside, met.shared), left));
         }
         Err(refusal) => {
-            if std::env::var("R2_TRACE").is_ok() {
-                eprintln!(
-                    "R2 meet refused {:?} {:?}: {:?}",
-                    ra.edge, rb.edge, refusal.fault
-                );
-            }
             let found = all(&refusal.found, &refusal.beside, refusal.shared);
             if !found.is_empty() {
                 return Some((found, Some(Unlisted::Refused(refusal.fault))));
@@ -1773,6 +1763,49 @@ mod tests {
             "no meeting on both interiors: {:?}",
             met.map(|m| m.map(|m| m.point))
         );
+    }
+
+    /// **Two arcs of one circle that end together meet there**, each its own
+    /// lamina with its own vertices: the touch is their ends'. Two that run along
+    /// each other, or stand apart, name none.
+    #[test]
+    fn two_arcs_of_one_circle_that_end_together_meet_at_their_ends() {
+        let tol = Tol::witness();
+        let circle = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let mut body = Body::<f64>::new();
+        let mut arc = |t0: f64, t1: f64| {
+            let born = body
+                .mvfs(circle.eval(t0), geom_brep::FaceSense::ALONG)
+                .unwrap();
+            let spec =
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle.clone()), t0, t1);
+            body.mev(
+                MevSite::Lone {
+                    r#loop: born.r#loop,
+                },
+                circle.eval(t1),
+                spec.unwrap(),
+                tol,
+            )
+            .unwrap()
+            .edge
+        };
+        let [first, next, across, apart] =
+            [(0.0, 1.0), (1.0, 2.0), (0.5, 1.5), (2.5, 3.0)].map(|(t0, t1)| arc(t0, t1));
+        let at = |a, b| super::meeting_at_an_end(&body, (a, b), None, band());
+        let ends = |edge| crate::query::edge_ends(&body, edge);
+        assert_eq!(
+            at(first, next),
+            Some([Some(ends(first).1), Some(ends(next).0)]),
+            "end to end"
+        );
+        assert_eq!(at(first, across), None, "along each other");
+        assert_eq!(at(first, apart), None, "apart");
     }
 
     /// **An end on another edge's interior, on its own point key, is no

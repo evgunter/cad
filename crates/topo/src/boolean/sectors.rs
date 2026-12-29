@@ -217,7 +217,7 @@ impl super::refusal_routes::CoincidenceQuestion for DeclaredSectorRead {
 
 /// One (convex) sector of a vertex neighborhood.
 #[derive(Clone, Debug)]
-pub(crate) struct BoolSector<T: geom_core::Real> {
+pub(in crate::boolean) struct BoolSector<T: geom_core::Real> {
     /// The orbit half-edge the sector follows (CW-after `he`).
     pub he: HalfEdgeKey,
     /// CCW-first bound direction (the next orbit half-edge's departure,
@@ -841,7 +841,7 @@ fn sector_fault(fault: SectorFault, vertex: VertexKey, face: FaceKey) -> Boolean
 impl SectorFaceError {
     /// The Boolean's refusal of a vertex of `operand` whose sector the
     /// walk could not resolve.
-    pub(crate) fn boolean_refusal(self, operand: Operand, band: Band) -> BooleanError {
+    pub(in crate::boolean) fn boolean_refusal(self, operand: Operand, band: Band) -> BooleanError {
         match self {
             Self::Pending { face } => unreachable!(
                 "{face:?} is pending in a boolean operand: operands are finished bodies, and \
@@ -903,7 +903,7 @@ pub(super) fn bisector_zero_refusal(on: OnReading, band: Band) -> BooleanError {
 /// face's own smallest radius of curvature, which its bend carries
 /// ([`crate::bound_side::FaceBend`]).
 #[allow(non_snake_case)]
-pub(crate) fn NO_CURVATURE<T: Decide>() -> T {
+pub(in crate::boolean) fn NO_CURVATURE<T: Decide>() -> T {
     T::from_f64(f64::MAX)
 }
 
@@ -1076,7 +1076,7 @@ fn measured_read<T: Decide>(
 /// bound's point itself and refuses by its own cause only where the
 /// sector holds the point: a bound in band of a face's plane far outside
 /// the face is read off it.
-pub(crate) fn given_side<T: Decide>(
+pub(in crate::boolean) fn given_side<T: Decide>(
     dir: Vec3<T>,
     reach: BoundSupport<T>,
     face: FaceDatum<T>,
@@ -1155,7 +1155,7 @@ impl<T: Decide> SheetRead<T> {
 /// **What a cone site hands for a bound tied with a face that parts from
 /// it to no order read** ([`given_side`]), each site's choice by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Unparted {
+pub(in crate::boolean) enum Unparted {
     /// On the face (`Zero`): its `On(k)` is the coincidence ladder's, or a
     /// typed refusal (recl's line cone, its held face).
     OnTheFace,
@@ -1280,7 +1280,7 @@ pub(super) struct OnReading {
 /// What reads a crossing onto that sheet is the crossing layer's
 /// far-nappe verdict, not this lever.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum PierceLever<T: geom_core::Real> {
+pub(in crate::boolean) enum PierceLever<T: geom_core::Real> {
     /// A bound on every bend the face makes.
     Everywhere(T),
     /// A cone's `ρ` at the pierce point.
@@ -2583,12 +2583,7 @@ pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
     })
 }
 
-/// The cell of a germ that runs along `edge` ([`super::Locus`]). The
-/// boolean spells that variant here alone: `scripts/gates/engine-leaves.sh`
-/// counts names, and `containment` declares an unrelated
-/// `OnEdge`, so each spelling of the variant elsewhere would read to it
-/// as this engine naming the other's item. Listing the name `ambiguous`
-/// instead needs a row retiring one of the two, which nothing schedules.
+/// The cell of a germ that runs along `edge` ([`super::Locus`]).
 pub(super) fn germ_along(edge: crate::entity::EdgeKey) -> super::Locus {
     super::Locus::OnEdge(edge)
 }
@@ -4705,7 +4700,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
 /// start to the first piece's end. Nothing is decided here: the
 /// subdivision is [`build_sectors`]'. `None` where a divider has no
 /// extent.
-pub(crate) fn fans<T: Decide>(
+pub(in crate::boolean) fn fans<T: Decide>(
     sectors: &[BoolSector<T>],
     apex: Point3<T>,
 ) -> Result<Vec<crate::link::Fan<T>>, crate::bound_side::NoReach> {
@@ -4731,7 +4726,7 @@ pub(crate) fn fans<T: Decide>(
 /// through it** ([`line_fans`]): a sector whose start bound lies along
 /// the line, one whose end bound does, or one the line runs inside.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LineSheet {
+pub(in crate::boolean) enum LineSheet {
     Start(usize),
     End(usize),
     Across(usize),
@@ -4761,7 +4756,7 @@ pub(crate) enum LineSheet {
 /// it is no direction a construction draws inside the sector, so the
 /// wedge's far side along it does not enter. Refuses with why where a
 /// divider has no extent ([`crate::bound_side::NoReach`]).
-pub(crate) fn line_fans<T: Decide>(
+pub(in crate::boolean) fn line_fans<T: Decide>(
     sectors: &[BoolSector<T>],
     sheets: &[LineSheet],
     apex: Point3<T>,
@@ -4811,7 +4806,7 @@ pub(crate) fn line_fans<T: Decide>(
 
 /// Each corner's first sector, in [`fans`]' order: its face, and that
 /// face's datum at the vertex ([`BoolSector::datum`]).
-pub(crate) fn fan_sectors<T: geom_core::Real>(
+pub(in crate::boolean) fn fan_sectors<T: geom_core::Real>(
     sectors: &[BoolSector<T>],
 ) -> impl Iterator<Item = &BoolSector<T>> {
     corners(sectors).map(|corner| &corner[0])

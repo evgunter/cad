@@ -785,6 +785,7 @@ test_utils::f6_variants! {
         Stopped,
         StrandedPick,
         InTheProduct,
+        UsedUp,
         NotInTheProduct,
         PieceRead,
         GroupApart,

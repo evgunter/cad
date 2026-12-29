@@ -2,10 +2,11 @@
 id: a-drilled-ball-less-a-wedge-with-a-far-face-refuses-as-a-kernel-defect
 kind: issue
 title: A drilled ball less a wedge whose far face cuts it too refuses, in five ways that turn on the hole and the seam
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: borders/ring-through-a-wall
 ---
 
 

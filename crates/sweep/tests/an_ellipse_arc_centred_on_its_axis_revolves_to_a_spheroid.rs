@@ -484,32 +484,16 @@ fn a_thin_bowl_between_two_spheroids_is_embedded() {
     }
 }
 
-/// **A wedge of a bowl whose rim is thin for its size is read as its sphere's
-/// is**: embedded, and at an ε under `10⁻¹¹` refused by the departure arm,
-/// between its end and its rim, both planes. The refusal is
-/// `work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`'s;
-/// a wedge embedded there closes this row's second arm.
+/// **A wedge of a bowl whose rim is thin for its size is embedded, as its
+/// sphere's is**, at the least ε too, where its end and its rim, both planes,
+/// are read apart across the straight edge as long as the wall is thick.
 #[test]
 fn a_wedge_with_a_thin_rim_is_read_as_its_spheres() {
-    use topo::clearance::{CertificateArm, Embedding, EngineRefusal};
     for (radii, wall) in [((10.0, 1.0), 0.1), ((10.0, 10.0), 0.1), ((1.0, 1.0), 0.001)] {
         let what = format!("{radii:?}, wall {wall}");
         let bowl = bowl(radii, wall, false);
         let read = embedding(&revolved(&what, bowl, 0.0, Revolution::Partial(1.0)));
-        if tol().eps() > 1e-11 {
-            assert_eq!(read, Embedding::Embedded, "{what}");
-        } else {
-            assert!(
-                matches!(
-                    read,
-                    Embedding::Refused(EngineRefusal::Uncertified {
-                        arm: CertificateArm::Departure,
-                        ..
-                    })
-                ),
-                "{what}: {read:?}"
-            );
-        }
+        assert_eq!(read, topo::clearance::Embedding::Embedded, "{what}");
     }
 }
 

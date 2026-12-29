@@ -361,7 +361,7 @@ fn debug_assert_unwritten<T: geom_core::Real>(
 /// normal, its shape, and the lever its side verdicts charge
 /// ([`super::sectors::pierce_side`]).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct PierceDatum<T: geom_core::Real> {
+pub(in crate::boolean) struct PierceDatum<T: geom_core::Real> {
     pub normal: OutwardNormal<T>,
     pub bend: super::sectors::FaceBend<T>,
     pub lever: PierceLever<T>,
@@ -629,7 +629,7 @@ fn read_partner_side<T: Decide>(
 /// **One partner of a vertex**: the other operand's vertex at its point,
 /// where that vertex stands, and its sectors.
 #[derive(Debug, Clone)]
-pub(crate) struct Partner<T: geom_core::Real> {
+pub(in crate::boolean) struct Partner<T: geom_core::Real> {
     pub vertex: VertexKey,
     pub at: Point3<T>,
     pub sectors: Vec<BoolSector<T>>,
@@ -638,7 +638,7 @@ pub(crate) struct Partner<T: geom_core::Real> {
 /// The face a vertex touches, as [`cone_classes`] reads it: the face, its
 /// outward normal at the point, and each edge with the datum its pierce
 /// read its side against ([`VtxFacOut::read_against`]).
-pub(crate) type Touched<'a, T> = (
+pub(in crate::boolean) type Touched<'a, T> = (
     FaceKey,
     OutwardNormal<<T as geom_core::Real>::Value>,
     &'a [(HalfEdgeKey, PierceDatum<<T as geom_core::Real>::Value>)],
@@ -667,7 +667,7 @@ pub(crate) type Touched<'a, T> = (
 /// ([`EdgeInBand`]). Refuses as an invariant where an
 /// edge of `edges` is no edge of the vertex's own sectors (`own`), or a
 /// touched face carries no datum for one.
-pub(crate) fn cone_classes<T: Decide>(
+pub(in crate::boolean) fn cone_classes<T: Decide>(
     p: Point3<T>,
     own: &[BoolSector<T>],
     edges: &[HalfEdgeKey],
