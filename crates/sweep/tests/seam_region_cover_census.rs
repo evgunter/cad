@@ -361,8 +361,10 @@ fn slotted(at: f64, width: f64, tol: Tol) -> Result<Body<f64>, Vec<ValidationErr
 /// refused for it wherever it lies: inside one lune by that face's own ring,
 /// across the seam of two, where no face has a ring, by the count. The faces'
 /// areas then make one whole ball either way round, within the band, so
-/// nothing tells the turned ones from the right ones. A wider slot is read, and
-/// turned it is claimed twice.
+/// nothing tells the turned ones from the right ones. The slot's two long sides
+/// may be undecided too: over so many bands of length the search for a place
+/// where they meet runs out. A wider slot is read, and turned it is claimed
+/// twice.
 #[test]
 fn a_slot_in_the_band_is_refused_across_a_seam_as_it_is_inside_a_face() {
     let tol = Tol::witness();
@@ -371,7 +373,11 @@ fn a_slot_in_the_band_is_refused_across_a_seam_as_it_is_inside_a_face() {
     assert!(
         matches!(
             across.as_slice(),
-            [ValidationError::SeamRegionCoverUnresolved { .. }]
+            [ValidationError::SeamRegionCoverUnresolved { .. }, rest @ ..]
+                if rest.iter().all(|e| matches!(
+                    e,
+                    ValidationError::LoopSelfMeetingUndecided { .. }
+                ))
         ),
         "{across:?}"
     );
