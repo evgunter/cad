@@ -5015,10 +5015,14 @@ class Doc:
         mate. `held` is held whole, and `by` places only what `held`
         leaves open. A pivot mate keeps `held`'s sense; in a flag or a
         frame mate, a `to` pose is flipped where its mate is opposed.
-        Three plane mates are one frame mate, asked twice.
+        Three plane mates are one frame mate, asked twice. A plane mate and
+        an axis mate read off an edge of each plane's own face are a flag
+        mate.
 
         It evaluates the document and writes the mate only where every
-        place it leaves the copy holds both. `resolver=` reads an
+        place it leaves the copy holds both. The one exception is that
+        flag where the plane mate stands off: its two edges stand off by
+        as much, one over the other, and are not on one line. `resolver=` reads an
         instance's part. Raises NoFinerMate."""
 
     def constrain(self, placement: NodeId, mate: Mate) -> MateRef:
@@ -6034,6 +6038,9 @@ class SegTag:
     HostFoot: Final[SegTag]
     ConventionalVertex: Final[SegTag]
     OfPart: Final[SegTag]
+    RimStrip: Final[SegTag]
+    RimCrossing: Final[SegTag]
+    WallEnd: Final[SegTag]
 
 class OpGroup:
     """The op group a role segment belongs to (`SegPat.group`).
@@ -6044,7 +6051,7 @@ class OpGroup:
     What a subtract, a blend or a shell keeps of its body has the name
     that it had there. The tag names the shape, and which op carried it
     is the minting node's business. `Shell` groups the hollowing verb's cavity twins and rims
-    (`Inner`, `Rim`, `HoleRim`), and `Repetition` a family's `Member`.
+    (`Inner`, `Rim`, `HoleRim`, `RimStrip`, `RimCrossing`, `WallEnd`), and `Repetition` a family's `Member`.
     """
 
     Shared: Final[OpGroup]

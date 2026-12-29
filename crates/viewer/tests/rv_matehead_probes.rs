@@ -59,7 +59,11 @@ fn an_edge_named_pick_is_refused_by_a_plane_mate() {
 fn the_kind_refusal_says_the_entity_and_what_the_kind_reads() {
     let said = |kind, entity| {
         PlacementError::KindDoesNotRead {
-            row: 0,
+            row: viewer::placement::RowAt {
+                row: 0,
+                mate: 1,
+                pair: None,
+            },
             side: MateSide::To,
             kind,
             entity,

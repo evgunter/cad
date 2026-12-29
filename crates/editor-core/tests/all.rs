@@ -1307,6 +1307,8 @@ mod a_corpus_variable_moved_alone_certifies_interval;
 mod a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into;
 #[path = "a_turned_lofts_sensitivity.rs"]
 mod a_turned_lofts_sensitivity;
+#[path = "a_webbed_bore_splits_on_a_slant.rs"]
+mod a_webbed_bore_splits_on_a_slant;
 #[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
 mod a_wrapped_lofts_names_stay_where_they_were;
 #[path = "an_edges_turn_is_its_angle_of_material.rs"]
@@ -1319,6 +1321,8 @@ mod review_10701_b_time;
 mod two_bodies_on_one_plane_that_never_touch_are_never_glued;
 #[path = "two_bodies_on_tangent_carriers_that_never_touch_are_never_glued.rs"]
 mod two_bodies_on_tangent_carriers_that_never_touch_are_never_glued;
+#[path = "two_faces_share_area_once_one_is_moved.rs"]
+mod two_faces_share_area_once_one_is_moved;
 #[path = "two_solids_are_read_for_an_overlap_over_a_box_interval.rs"]
 mod two_solids_are_read_for_an_overlap_over_a_box_interval;
 #[path = "two_walls_of_one_tool_that_meet_are_named_as_a_seam.rs"]
