@@ -416,7 +416,13 @@ fn a_cut_across_a_bore_moves_along_its_loops() {
     }
     let past = moved(-0.5);
     assert!(
-        matches!(past, Err(ReplaceFaceError::ReanchorCollapse { offset, .. }) if offset == -0.5),
+        matches!(
+            past,
+            Err(ReplaceFaceError::CornerSection {
+                verdict: topo::CornerVerdict::ComesBack { offset: -0.5 },
+                ..
+            })
+        ),
         "past the bore: {past:?}"
     );
 }
@@ -635,7 +641,7 @@ fn a_corner_whose_section_comes_back_refuses_and_takes_no_next_branch() {
         matches!(
             refused,
             Err(ReplaceFaceError::CornerSection {
-                verdict: topo::CornerVerdict::NoRoot,
+                verdict: topo::CornerVerdict::ComesBack { offset: -0.5 },
                 ..
             })
         ),

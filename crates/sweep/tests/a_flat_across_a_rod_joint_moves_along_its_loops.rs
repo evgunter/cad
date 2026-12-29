@@ -203,7 +203,13 @@ fn a_flat_moved_past_its_loops_feet_uses_their_arcs_up() {
     for d in [-0.65, -0.9] {
         let got = push_flat(&body, 0.1, d, tol);
         assert!(
-            matches!(got, Err(ReplaceFaceError::ReanchorCollapse { offset, .. }) if offset == d),
+            matches!(
+                got,
+                Err(ReplaceFaceError::CornerSection {
+                    verdict: topo::CornerVerdict::ComesBack { offset },
+                    ..
+                }) if offset == d
+            ),
             "in by {d}: {got:?}"
         );
     }

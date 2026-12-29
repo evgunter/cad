@@ -1538,6 +1538,14 @@ impl<T: Real> ReplaceFaceError<T> {
                  the corner"
             ),
             Self::CornerSection {
+                verdict: verdict @ crate::offset_derive::CornerVerdict::ComesBack { .. },
+                ..
+            } => write!(
+                f,
+                "a corner of the face has no place on an edge beside it: {verdict}. Recourse: \
+                 use a smaller offset"
+            ),
+            Self::CornerSection {
                 verdict:
                     verdict @ (crate::offset_derive::CornerVerdict::PathUnread { .. }
                     | crate::offset_derive::CornerVerdict::ReturnUnread { .. }),
@@ -5313,10 +5321,11 @@ impl<S> Rooting<S> {
     /// ([`corner_of_root`]).
     ///
     /// A held edge's loop has no end for a corner to run off: one turn of it
-    /// holds every root. A corner that sets out along its edge and meets none
-    /// has used the edge up ([`ReplaceFaceError::ReanchorCollapse`]), and one
-    /// that sets out past its end has no root
-    /// ([`CornerVerdict::NoRoot`](crate::offset_derive::CornerVerdict::NoRoot)).
+    /// holds every root, and a corner that goes round it and meets none has
+    /// none ([`CornerVerdict::NoRoot`](crate::offset_derive::CornerVerdict::NoRoot)).
+    /// One that sets out along its edge and comes back through the old plane
+    /// first says so with the distance
+    /// ([`CornerVerdict::ComesBack`](crate::offset_derive::CornerVerdict::ComesBack)).
     fn of<T: Decide>(
         &self,
         carrier: &Curve3<T>,
@@ -5340,15 +5349,21 @@ impl<S> Rooting<S> {
             && made == Made::Kept
             && matches!(root, Ok(Ok(SplineRoot::Short { near: true, .. })))
         {
-            return Err(match sought {
-                Sought::Along(travel) if !travel.outward => {
-                    ReplaceFaceError::ReanchorCollapse { edge, offset: d }
-                }
-                Sought::Along(_) | Sought::Beside(_) => ReplaceFaceError::CornerSection {
-                    vertex,
-                    edge,
-                    verdict: CornerVerdict::NoRoot,
-                },
+            return Err(ReplaceFaceError::CornerSection {
+                vertex,
+                edge,
+                verdict: CornerVerdict::NoRoot,
+            });
+        }
+        // An inward walk is denied a root for its return alone.
+        if made == Made::Kept
+            && matches!(sought, Sought::Along(travel) if !travel.outward)
+            && matches!(root, Ok(Err(CornerVerdict::NoRoot)))
+        {
+            return Err(ReplaceFaceError::CornerSection {
+                vertex,
+                edge,
+                verdict: CornerVerdict::ComesBack { offset: d },
             });
         }
         corner_of_root(root, (vertex, edge, made), d, self.band, self.tol)

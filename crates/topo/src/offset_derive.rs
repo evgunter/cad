@@ -324,6 +324,12 @@ pub enum CornerVerdict<T: Real> {
     },
     /// The surface does not meet the carrier near the corner.
     NoRoot,
+    /// The corner sets out along its edge, and the edge goes back through the
+    /// face's old plane before it reaches the new one.
+    ComesBack {
+        /// The distance the face moves by, in meters.
+        offset: T,
+    },
     /// A stretch of the carrier the crossing table did not read, away
     /// from its ends, or meetings read beside an unread end: a limit of
     /// the reading, never a fault or a reading in the band.
@@ -381,6 +387,12 @@ impl<T: Real> core::fmt::Display for CornerVerdict<T> {
                 sine = geom_core::prose::computed(sine, geom_core::Dimension::Dimensionless)
             ),
             Self::NoRoot => f.write_str("the moved surface does not meet the edge near the corner"),
+            Self::ComesBack { offset } => write!(
+                f,
+                "with an offset of {offset} the edge turns back through the face's old plane \
+                 before it reaches the new one",
+                offset = geom_core::prose::computed(offset, geom_core::Dimension::Length)
+            ),
             Self::Unread { why } => write!(
                 f,
                 "the edge's crossing with the moved surface was not read: {}",
