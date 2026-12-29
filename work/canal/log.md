@@ -664,3 +664,9 @@ a ball inside one cylinder and outside the other. **The mug waits for this**: a 
 with a cylinder is not proved either. A test change and the PR wait on the
 permission. PR 10424's first reviewer confirms its fix pass, with two sentences and
 a guard's row to put right; the second is still at it.
+
+03:25Z. The search hits that `canal/far-parts` had left open, 23 of
+them, are artefacts of its steps, and 48,470 ring and cylinder shapes like a
+handle on a cup show no true touch. The reading accepts the plain mug at 1 to
+8 mm. It gives up on a few leaning handles near the stop, after about 20 s: filed
+as `the-far-parts-reading-gives-up-on-some-sound-handles`.
