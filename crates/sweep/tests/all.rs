@@ -435,6 +435,8 @@ mod a_spheroid_is_cut_by_a_plane_face;
 mod a_spheroids_body_measures_its_closed_form;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
+#[path = "a_spline_edge_lying_in_a_face.rs"]
+mod a_spline_edge_lying_in_a_face;
 #[path = "a_spline_seam_on_a_round_wall_is_cut.rs"]
 mod a_spline_seam_on_a_round_wall_is_cut;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
