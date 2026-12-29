@@ -39,36 +39,23 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
-use sweep::ExtrudeSide;
 
 use crate::common::germ_pair::cyl;
 use crate::revolve_common::{axis_y, validated};
 
 use geom_core::{Band, Point2, Point3, Tol, Vec3};
 use profile::{ProfileLoop, RawLoop, test_support::bulge_loop};
-use sweep::test_support::finished;
+use sweep::test_support::{corners, finished};
 use sweep::{Revolution, revolve};
 use topo::{AtRestBody, Body, SolidContainment};
 
 fn boxed(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
-    let lp = ProfileLoop::polygon([
-        Point2::new(x.0, y.0),
-        Point2::new(x.1, y.0),
-        Point2::new(x.1, y.1),
-        Point2::new(x.0, y.1),
-    ]);
-    let plane = profile::SketchPlane::xy_at(Point3::new(0.0, 0.0, z.0));
-    let vp = profile::Profile::new(plane, vec![lp])
-        .validate(Tol::witness())
-        .expect("the box profile validates");
-    sweep::extrude(
-        &vp,
-        sweep::Extrusion::straight(z.1 - z.0, ExtrudeSide::Along),
+    sweep::test_support::prism_at(
+        corners(&[(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]),
+        z.0,
+        z.1 - z.0,
         Tol::witness(),
     )
-    .expect("the box extrudes")
-    .body
-    .into_body()
 }
 
 fn revolved(lp: ProfileLoop<f64>) -> Body<f64> {
@@ -272,6 +259,50 @@ fn fixtures() -> Vec<Fixture> {
             ],
         },
     ]
+}
+
+/// **A torus and a plane that share a vertex alone, where the torus turns from
+/// a parallel onto a spiric, are embedded**: every torus and plane face of the
+/// equator donut joined with its box, and of the donut less it, that share no
+/// edge, each pair asked as the at-rest gate asks a solid
+/// (`clearance::embedded`, depth 40, 65,536 pairs). The box's side planes cut
+/// the lower tube face in spirics that leave the outer equator square to it, at
+/// two vertices it shares alone with a plane face. Red, `Uncertified` at one of
+/// the two on the departure arm, where that corner has no reading there.
+#[test]
+fn a_torus_and_a_plane_at_a_spirics_end_on_the_equator_are_embedded() {
+    use geom::SurfaceKind;
+    let tol = Tol::witness();
+    let fx = &fixtures()[1];
+    let band = Band::linear(tol).expect("the run's band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    for (op, built) in [
+        ("A ∪ B", topo::union(&fx.a, &fx.b, tol)),
+        ("A ∖ B", topo::subtract(&fx.a, &fx.b, tol)),
+    ] {
+        let built = built.expect("the op builds");
+        let at = &built.body().expect("a body").body;
+        let of = |kind| {
+            let faces = at.faces().map(|(f, _)| f);
+            faces.filter(move |&f| topo::query::face_surface_kind(at, f) == Some(kind))
+        };
+        let pairs: Vec<_> = of(SurfaceKind::Torus)
+            .flat_map(|t| of(SurfaceKind::Plane).map(move |p| (t, p)))
+            .filter(|&(t, p)| topo::query::edges_between(at, t, p).is_none_or(|e| e.is_empty()))
+            .collect();
+        assert!(!pairs.is_empty(), "{op}: a pair with no shared edge");
+        for (t, p) in pairs {
+            let verdict =
+                topo::clearance::embedded(&at.geometric(), vec![t, p], band, budgets).verdict;
+            assert!(
+                matches!(verdict, topo::clearance::Embedding::Embedded),
+                "{op}, {t:?} and {p:?}: {verdict:?}"
+            );
+        }
+    }
 }
 
 /// One op: its name, its answer, its closed-form volume, and its set

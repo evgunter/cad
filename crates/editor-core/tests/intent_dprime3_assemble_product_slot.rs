@@ -20,9 +20,9 @@ use std::sync::Arc;
 use crate::fixture;
 use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
-    Bodies, BodyRead, DocEdit, DocumentId, EditError, EntityKind, EvalOptions, Evaluation, Frame,
-    NameRef, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, Sense, SplitHalf, StableName,
-    ValuePayload, VarId, apply,
+    Bodies, BodyRead, DocEdit, DocumentId, EditError, EntityKind, EvalOptions, Evaluation, NameRef,
+    Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, Sense, SplitHalf, StableName, ValuePayload,
+    VarId, apply,
 };
 use fixture::{len, on_frame, run, square};
 use geom_core::Tol;
@@ -752,6 +752,21 @@ impl Fused {
         Self::of_prisms(label, parts, prism(from))
     }
 
+    /// `parts` cut from the union of the boxes `from`.
+    fn from_boxes(label: &str, parts: &[[[f64; 2]; 3]], from: &[[[f64; 2]; 3]]) -> Self {
+        let (mut doc, frame) = block(doc(label), [0.0; 2], 1.0, 1.0);
+        let mut laid = Vec::new();
+        for &[x, y, z] in parts.iter().chain(from) {
+            let part;
+            (doc, part) = laid_out(doc, frame, oblong(x, y), z);
+            laid.push(part);
+        }
+        let from = laid.split_off(parts.len());
+        let members = spelled(&from);
+        let (doc, from) = put(doc, Node::Union { members });
+        Self::less(doc, laid, from)
+    }
+
     fn of_prisms(label: &str, parts: Vec<Prism>, from: Prism) -> Self {
         let (mut doc, frame) = block(doc(label), [0.0; 2], 1.0, 1.0);
         let mut laid = Vec::new();
@@ -1058,9 +1073,10 @@ fn an_edge_through_a_fused_seam_is_an_edge_crossing_of_both() {
     let (doc, plate) = block(doc("dprime3-tilt"), [0.0; 2], 1.0, 0.2);
     let (doc, body) = block(doc, [0.15, 0.15], 0.15, 0.5);
     let down = 0.2 - 0.15 * FRAC_1_SQRT_2;
-    let tilt = Frame::rotate_then_translate([1.0, 0.0, 0.0], -FRAC_PI_4, [0.05, down, down], band);
-    let spin = Frame::rotate_then_translate([0.0, 0.0, 1.0], -FRAC_PI_6, [0.0; 3], band);
-    let at = tilt.unwrap().compose(&spin.unwrap());
+    let tilt =
+        editor_core::rotate_then_translate([1.0, 0.0, 0.0], -FRAC_PI_4, [0.05, down, down], band);
+    let spin = editor_core::rotate_then_translate([0.0, 0.0, 1.0], -FRAC_PI_6, [0.0; 3], band);
+    let at = tilt.unwrap().compose(spin.unwrap()).unwrap();
     let (doc, from) = fixture::against(doc, plate, body, &at);
     let fused = Fused::cut(doc, plate, &[([0.0, 0.0, 0.2], 0.2, 0.5)], from);
     let names = fused.names("tilted");
@@ -1120,6 +1136,73 @@ fn a_bar_over_its_supports_edges_is_a_piece_of_a_piece() {
         let wide = Fused::of_boxes("dprime3-bar-wide", parts, wide);
         assert_eq!(wide.points(label), made, "{label}");
     }
+}
+
+/// **An edge that uniting two parts split, and uniting a third split again,
+/// is on record as split from one edge.** A bar lies on two feet and a block is
+/// cut by the three, whose bottom rims cross the feet's top ones inside it: the
+/// cut refuses by that point's name.
+///
+/// *Breaks if* the record gives such an edge a second parent.
+#[test]
+fn a_bar_on_two_feet_refuses_for_the_point_alone() {
+    let parts = [
+        [[-1.5, -1.0], [-1.0, 1.0], [-0.1, 0.1]],
+        [[1.0, 1.5], [-1.0, 1.0], [-0.1, 0.1]],
+        [[-2.0, 2.0], [-0.2, 0.2], [0.1, 0.3]],
+    ];
+    let from = [[-3.0, 3.0], [-0.5, 0.5], [0.05, 0.4]];
+    for why in Fused::of_boxes("dprime3-feet", &parts, from).refusals() {
+        assert!(why.ends_with(PARTS_MEET), "{why}");
+    }
+}
+
+/// **The same where a cut takes a slab out of the assembly first**: a post on
+/// a plate, a slab cut out through both, and a block cut by what is left. It is
+/// named, and the same in both orders of the parts.
+#[test]
+fn a_cut_by_an_assembly_that_was_cut_first_is_named() {
+    let (mut doc, frame) = block(doc("dprime3-slotted"), [0.0; 2], 1.0, 1.0);
+    let mut laid = Vec::new();
+    for [x, y, z] in [
+        [[-0.4, 0.4], [-0.4, 0.4], [0.0, 0.4]],
+        [[-1.0, 1.0], [-1.0, 1.0], [-0.1, 0.1]],
+        [[-0.2, 0.2], [-0.2, 0.2], [0.1, 0.5]],
+        [[-1.0, 1.0], [-0.05, 0.05], [-1.0, 1.0]],
+    ] {
+        let part;
+        (doc, part) = laid_out(doc, frame, oblong(x, y), z);
+        laid.push(part);
+    }
+    let [from, plate, post, slab] = laid[..] else {
+        unreachable!("four are laid out")
+    };
+    let subtract = |doc, from: RecipeNodeId, tool: RecipeNodeId| {
+        let (from, tool) = (from.into(), tool.into());
+        put(doc, Node::Subtract { from, tool })
+    };
+    let parts = vec![plate, post];
+    let (doc, seat) = assembled(doc, &parts);
+    let members = spelled(&parts);
+    let (doc, union) = put(doc, Node::Union { members });
+    let (doc, slotted) = subtract(doc, seat, slab);
+    let (doc, whole) = subtract(doc, union, slab);
+    let (doc, cut) = subtract(doc, from, slotted);
+    let (doc, by_union) = subtract(doc, from, whole);
+    let fused = Fused {
+        doc,
+        parts,
+        from,
+        seat,
+        union,
+        cut,
+        by_union,
+    };
+    let names = fused.names("a slotted assembly");
+    assert!(
+        names.keys().any(|n| n.kind == EntityKind::Edge),
+        "{names:#?}"
+    );
 }
 
 /// **A part flush with its plate's edge.** The part's foot runs along the
@@ -1251,6 +1334,28 @@ fn an_edge_the_fusing_joined_is_named_by_the_stretch_the_cut_holds() {
     }
 }
 
+/// **A block that ends within the band of a change-over refuses in every
+/// order**, to either side of it: whether its edge has any of the seam is
+/// undecided, so no name is right. [`ell_on_bars`] has one at `z` = 1.
+///
+/// *Breaks if* an order names the edge for the part whose key it kept.
+#[test]
+fn a_block_that_ends_in_the_band_of_a_change_over_refuses_in_every_order() {
+    for end in [1.0 - 3e-9, 1.0 + 3e-9] {
+        let cut = ell_on_bars([0.4, end]);
+        for order in crate::emit_shared_rim_several::permutations(&[0, 1, 2]) {
+            let parts = order.iter().map(|&n| cut.parts[n]).collect();
+            let ev = run(&cut.ordered(parts), &EvalOptions::default());
+            let refused = ev.node_error(cut.cut).map(|e| e.kind.to_string());
+            assert!(
+                (refused.as_ref())
+                    .is_some_and(|why| why.contains("lies inside the ambiguity band")),
+                "{end} {order:?}: {refused:?}"
+            );
+        }
+    }
+}
+
 /// **An edge along flush edges of several parts is `Merged` of them**, and
 /// of one of them alone where the cut holds that part's stretch: equal
 /// blocks stacked, a small one in the corner of a large one, and two halves
@@ -1366,6 +1471,55 @@ fn a_stepped_tools_glued_rim_names_no_edge_of_the_cut() {
     cut.one_table("slotted");
 }
 
+/// **An edge that the cut itself joins lies along what the united tool
+/// still has.** The block's bottom at `z` = 0.2 stands on the plate at one
+/// end and hangs beside it at the other, and its walls at `y` = -0.6 meet
+/// the plate's side below. So the two faces of the edge from `x` = 0 to 1
+/// hold the two faces of the plate's rim. But a post stands flush on that
+/// rim for `x` in 0..0.3, where the edge runs along no part's edge.
+///
+/// *Breaks if* a rim is counted where the uniting took it: the edge is then
+/// `Merged` of the plate's rim and the block's own edge.
+#[test]
+fn an_edge_that_the_cut_joins_past_a_glued_rim_is_a_seam() {
+    let parts = [
+        [[-0.6, 0.6], [-0.6, 0.6], [0.0, 0.2]],
+        [[0.0, 0.3], [-0.6, -0.1], [0.2, 0.8]],
+    ];
+    let from = [
+        [[0.0, 1.2], [-0.9, -0.6], [0.2, 0.8]],
+        [[0.0, 0.3], [-0.6, -0.2], [0.2, 0.8]],
+        [[-0.4, 0.0], [-0.9, 0.0], [0.2, 0.8]],
+        [[1.0, 1.2], [-0.9, -0.6], [-0.2, 0.2]],
+        [[0.2, 1.0], [-0.9, -0.6], [-0.2, 0.1]],
+    ];
+    let cut = Fused::from_boxes("dprime3-hook", &parts, &from);
+    let along = [0.0, 1.0].map(|x| [x, -0.6, 0.2]);
+    assert_eq!(cut.lies("past the post", along), Lies::Seam);
+}
+
+/// **A block with a notch that two overlapping bars run flush along** has an
+/// edge along both bars' edges. It is `Merged` of the two where the cut joins
+/// it to the notch's own edge, and where the notch's upright edge ends it,
+/// the point is the crossing of the two lines.
+///
+/// *Breaks if* one bar is chosen by its place in the tool, or if an edge of
+/// the block that meets several flush edges at a point has no name for it.
+#[test]
+fn a_notch_flush_with_two_overlapping_bars_is_of_both() {
+    let bar = |x| [x, [-0.6, 0.6], [0.0, 0.2]];
+    let bars = [bar([0.0, 1.0]), bar([0.5, 1.5])];
+    let whole = [[0.6, 0.8], [-1.0, 0.0], [-0.3, 0.5]];
+    let behind = [[0.8, 0.95], [-1.0, -0.6], [-0.3, 0.5]];
+    let above = [[0.8, 0.95], [-0.6, 0.0], [0.2, 0.5]];
+    for (from, end) in [(&[whole, behind, above][..], 0.95), (&[whole, behind], 0.8)] {
+        let cut = Fused::from_boxes("dprime3-notch", &bars, from);
+        let along = [0.6, end].map(|x| [x, -0.6, 0.2]);
+        let at = format!("to x = {end}");
+        assert_eq!(cut.lies(&at, along), Lies::Merged(2), "{at}");
+    }
+}
+
 /// **A cut names its edges the same where a copy carries the tool, or the
 /// cut**: the tool of [`ell_on_bars`] copied and cut from a block at the
 /// copy, and one copy of a row of such cuts.
@@ -1458,7 +1612,7 @@ fn round_posts_of_one_radius_stacked_refuse_to_be_united() {
         let (d, profile) = put(
             doc,
             Node::Profile(editor_core::ProfileProgram {
-                loops: vec![circle],
+                loops: vec![circle.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -1478,7 +1632,7 @@ fn round_posts_of_one_radius_stacked_refuse_to_be_united() {
     let (doc, from) = laid_out(doc, frame, oblong([-0.5, 0.5], [-0.5, 0.5]), [0.1, 0.3]);
     for why in Fused::less(doc, parts, from).refusals() {
         assert!(
-            why.contains("fusing the cut's resting tool pieces into one material refused"),
+            why.contains("fusing the cut's tool pieces into one material refused"),
             "{why}"
         );
     }
@@ -2038,7 +2192,7 @@ fn a_kept_verdict_is_reused_only_with_its_cone() {
     let inside = fixture::pin(
         base,
         again,
-        &editor_core::Frame::translation([5.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([5.0, 0.0, 0.0]),
         &EvalOptions::default(),
     );
     let moved = evaluate(&inside, Some(&first));

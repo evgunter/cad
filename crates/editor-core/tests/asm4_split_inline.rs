@@ -773,9 +773,8 @@ fn row3_further_typed_refusals() {
         .expect("the new placement solves");
     // The whole placement, exactly: the pin wrote the slide it means and
     // no turn.
-    assert_eq!(
-        landed,
-        editor_core::Frame::translation([3.0, 0.0, 0.0]),
+    assert!(
+        landed.bit_eq(&editor_core::test_support::shift([3.0, 0.0, 0.0])),
         "the inlined copy takes the instance's pose"
     );
     // The same instance at IDENTITY inlines too.
@@ -1680,7 +1679,7 @@ fn reshaped_component(
             Node::shell(
                 e2,
                 len(0.01),
-                vec![fixture::fname(e2, RoleSeg::Lateral(dropped.into()))],
+                crate::fixture::flat(vec![fixture::fname(e2, RoleSeg::Lateral(dropped.into()))]),
             ),
         );
         (doc, Some(id))
@@ -1696,7 +1695,7 @@ fn reshaped_component(
             loops: program
                 .loops
                 .iter()
-                .map(editor_core::LoopProgram::authored)
+                .map(editor_core::LoopEntry::authored)
                 .collect(),
             ids,
             fresh: Vec::new(),
@@ -1790,9 +1789,11 @@ fn a_name_on_a_dropped_step_refuses_a_split_and_an_inline() {
     let doc = labelled(doc, e2, "walled block");
     let shell = shell.expect("the stranded shell");
     let dropped = match doc.node(shell) {
-        Some(Node::Shell { open, .. }) => {
-            doc.selection(*open).expect("a face selection").names[0].clone()
-        }
+        Some(Node::Shell { open, .. }) => doc
+            .selection(open.opening().expect("an opened shell").faces)
+            .expect("a face selection")
+            .names[0]
+            .clone(),
         other => panic!("a shell, got {other:?}"),
     };
     let dropped_step = match dropped.path.as_slice() {
@@ -2161,7 +2162,7 @@ fn an_inline_keeps_each_profiles_order_and_re_sorts_a_run_across_two() {
             loops: program
                 .loops
                 .iter()
-                .map(editor_core::LoopProgram::authored)
+                .map(editor_core::LoopEntry::authored)
                 .collect(),
             ids,
             fresh: Vec::new(),
@@ -2331,9 +2332,8 @@ fn inline_at_a_pose_carries_a_copy_seated_on_a_construction() {
     let landed = fixture::solve(&inlined.doc, &EvalOptions::default(), Tol::witness())
         .placement(&inlined.doc, inlined.placement)
         .expect("the new placement solves");
-    assert_eq!(
-        landed,
-        editor_core::Frame::translation([0.0, 0.0, 5.0]),
+    assert!(
+        landed.bit_eq(&editor_core::test_support::shift([0.0, 0.0, 5.0])),
         "the union's copy takes the instance's pose"
     );
 }
@@ -2398,7 +2398,10 @@ fn lofted_component(
             _ => false,
         })
         .expect("a wall over the last two sections");
-    let (doc, shell) = insert(doc, Node::shell(loft, len(0.01), vec![wall.clone()]));
+    let (doc, shell) = insert(
+        doc,
+        Node::shell(loft, len(0.01), crate::fixture::flat(vec![wall.clone()])),
+    );
     let doc = if drop_last {
         step(
             doc,
@@ -2423,7 +2426,7 @@ fn lofted_component(
 fn opened(doc: &ProfileDoc, shell: RecipeNodeId) -> Vec<StableName> {
     match doc.node(shell) {
         Some(Node::Shell { open, .. }) => doc
-            .selection(*open)
+            .selection(open.opening().expect("an opened shell").faces)
             .expect("a face selection")
             .names
             .clone(),

@@ -173,8 +173,8 @@ pub const FILLET_FLATTENED_RECOURSE: &str = "turn the corner further, or use a L
 ///
 /// A joint's turn is read off its legs' headings, each a difference of
 /// coordinates at the scene's magnitude `M` over the length it is taken
-/// across, so levered by the joint's arm it resolves only to about
-/// `M·2⁻⁵²`; when that is coarser than ε the joint cannot be classified
+/// across, so levered by the joint's arm it is read to no better than the
+/// rounding of `M`; when that is coarser than ε the joint cannot be classified
 /// whatever the turn is. The lever is the magnitude. Followed by
 /// `the_scene_resolution_recourse_is_followed_by_a_smaller_radius_and_a_nearer_scene`.
 #[cfg_attr(

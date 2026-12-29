@@ -57,3 +57,12 @@ ways to do that:
 in `definition`, `crates/editor-core/src/eval/wire/pose.rs`). What this row
 finds holds of it unchanged. `crossing`, which gives a pivot's and a frame's
 point, divides once by the sine of the angle, off one line's point.
+
+## Read 2026-12-26 (nothing run)
+
+Is the cancelling form still the one solved? Yes. It is in `meeting_line`
+(`crates/editor-core/src/eval/wire/pose.rs`), the `None` arm after `claimed()`:
+`(ca (nb × d) + cb (d × na)) / |d|²`. The direction is decided first
+(`UnitVec3::new(d, …)` refuses a `|d|` that is not definitely nonzero), so the
+exposed poses are those whose `|d|` clears the band and that no construction
+claims. A new spelling has this one arm to replace.

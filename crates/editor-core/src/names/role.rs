@@ -1350,6 +1350,18 @@ pub(crate) fn is_fold_side(read: VarId) -> bool {
     read == FOLD_A || read == FOLD_B
 }
 
+/// The crease past a [`RoleSeg::Turn`]: before it, the edge is the
+/// other.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum EdgeTurnTo {
+    /// Its two faces meet at a convex corner past it.
+    Convex,
+    /// At a concave one.
+    Concave,
+}
+
 /// One op-typed role segment (N1; closed enum, spec D2). Grouped by
 /// op; each group versions with its op's contract.
 #[derive(
@@ -1393,18 +1405,19 @@ pub enum RoleSeg {
     /// A vertex of an interior section: the section's id, and the
     /// profile vertex it lies on there.
     LoftSectionVertex(SectionId, ProfileVertexRef),
-    /// **One sub-arc piece of a loft entity**, composed AFTER the
+    /// **One sub-arc piece of a loft or screw sweep entity**, composed AFTER the
     /// segment that names the whole (`[LoftWall(..), SubArc(q)]` a face,
     /// `[RimEdge(..), SubArc(q)]` or `[LoftSectionEdge(..), SubArc(q)]`
     /// an edge): piece `q`, counting from zero along the segment, of a
     /// segment the loft cuts at its wall's sub-arc joints
     /// (`crates/sweep/README.md`, "Walls"). A segment of one piece
-    /// carries none.
+    /// carries none. A screw sweep cuts the segment that is all of its
+    /// loop, and no other, in two: its faces are `[Lateral(..), SubArc(q)]`.
     SubArc(u32),
-    /// **A sub-arc joint of a loft entity**, composed after the segment
+    /// **A sub-arc joint of a loft or screw sweep entity**, composed after the segment
     /// that names the whole, as [`RoleSeg::SubArc`]: the joint between
     /// pieces `q − 1` and `q`. After `LoftWall` it is the seam edge
-    /// between those two walls, after `RimEdge` the cap vertex, and
+    /// between those two walls (after `Lateral`, a screw's), after `RimEdge` the cap vertex, and
     /// after `LoftSectionEdge` the interior section's vertex.
     SubArcJoint(u32),
     /// **A part of a loft entity between two struts**, composed after the
@@ -1425,6 +1438,14 @@ pub enum RoleSeg {
     /// one does. Where several sections have a piece that does, it is the
     /// one of the least id.
     AtFacing(SectionId, LoftFacing),
+    /// **The vertex where a loft's edge ends because the way its two
+    /// faces meet changes** (DESIGN `[topology.conventions]`), composed
+    /// after every segment that names the whole edge: which way the edge
+    /// turns there, a seam's from the first section on and a rim's or an
+    /// interior section's edge's the way its loop is walked. The edge's
+    /// pieces are named by their ends ([`Qualifier::Ends`]), as any
+    /// edge's are.
+    Turn(EdgeTurnTo),
     /// **One leg's piece of a path sweep entity**, composed after the
     /// extrude role that names the whole along the path:
     /// `[Lateral(..), Leg(k)]` the wall leg `k` sweeps, and
@@ -1696,7 +1717,10 @@ pub enum RoleSeg {
     /// edge running off the rim (on a ladder rim, a cap meridian). Both
     /// arguments are needed, for the reason [`RoleSeg::BandSlit`]
     /// states: two rims at the two ends of one meridian segment each
-    /// cross that segment's seam, once per band.
+    /// cross that segment's seam, once per band. One band can cross one
+    /// line twice, at the two ends of the stretch it takes, so the
+    /// crossing carries the line's sense, as every crossing of a line by
+    /// a face does (N2). Crossings that share all three tie (N4).
     BandCross {
         /// The source edge the trimline crossed.
         edge: NameRef,
@@ -1707,6 +1731,9 @@ pub enum RoleSeg {
         /// carried across a cut names its face by the run alone
         /// (`sweep::blend::BlendNaming::bands`).
         band: Vec<StableName>,
+        /// The line's sense against the stretch the band takes: a
+        /// trimline cuts it, so it crosses and never touches.
+        sense: Sense,
     },
     /// The surviving piece of a source edge the band's trimline cut —
     /// on a ladder rim a cap meridian, on a ruled band a cap rim edge.
@@ -1752,18 +1779,40 @@ pub enum RoleSeg {
     /// as twins of the boundary edges — a ring is a cycle of twins, not
     /// a role of its own.
     Inner(NameRef),
-    /// **The annular rim a designated chart became**, named for the
+    /// **The rim at the opened face's outer boundary**, named for the
     /// FIRST face designated on that chart — the face the chart's
     /// members merged onto, whose own name vanishes with the merge.
     /// `Rim(mouth)` is what a selector says for "the mouth's rim".
+    ///
+    /// **The rule for a rim's faces**, written here alone. A name says which
+    /// outline the face stands at, read from the far side of its walls: the
+    /// one whose walls end in it (`topo::RimPlace`).
+    ///
+    /// - The face at the outer boundary, where that is one face, is the
+    ///   `Rim`, whole or cut short by a wall that rises beside it.
+    /// - The face at a hole and not at the outer boundary, where the opened
+    ///   face has one hole and that is one face, is the [`Self::HoleRim`],
+    ///   whole or cut short.
+    /// - Any other is a [`Self::RimStrip`], by its edges.
+    /// - The end of a wall that rises from the opened face's edge is no part
+    ///   of that face, and is a [`Self::WallEnd`] by its edges, always.
+    ///
+    /// So an edit that leaves no face at an outline, or several, takes the
+    /// name away, and what stands at another outline never gets it. The
+    /// count of an outline's faces decides whether it has a name, and never
+    /// which outline's a name is.
+    /// A name goes where its outline does: where walls rise from all of the
+    /// outer boundary but one side, the `Rim` is the face at that side, and
+    /// an edit that opens another side in its place takes it there.
     Rim(NameRef),
-    /// **The promoted rim of a designated face's HOLE**: the annulus
-    /// between a hole's boundary and its cavity twin, one per hole, in
-    /// the kernel's pairing order.
+    /// **The rim at the opened face's one hole** ([`Self::Rim`] has the
+    /// rule). On a chart that wraps between two boundaries it is the band at
+    /// the second.
     HoleRim {
         /// The first designated face of the chart the hole is in.
         of: NameRef,
-        /// The hole's index in the kernel's pairing order.
+        /// Always zero, as there is one hole: the field is in the hash of
+        /// every stored name.
         hole: u32,
     },
 
@@ -1807,6 +1856,32 @@ pub enum RoleSeg {
     /// whose copy it continues, as the instance's own table holds its
     /// part's names bare; and a placement and a mirror write none.
     Copy(NameRef),
+
+    // ---- Shell (appended: a variant's index feeds a name's hash) ----
+    /// **Any other face of the rim** ([`Self::Rim`] has the rule), named for
+    /// the edges that bound it, a sorted set: an edge of the opened face by
+    /// its own name, and an edge of the hollow by its [`Self::Inner`].
+    RimStrip(Vec<StableName>),
+    /// **A vertex where the opened face's outline crosses the hollow's.**
+    RimCrossing {
+        /// The opened face's edge there.
+        edge: NameRef,
+        /// The source edge whose cavity twin crosses it. Where the inset made
+        /// one twin of several edges, their [`Self::Merged`] set, and where it
+        /// parted an edge's twin, that edge, whichever piece crosses.
+        hollow: NameRef,
+        /// Whether the opened face's outline, walked with the face on its
+        /// left, runs into the hollow's there: an arc can cross a line
+        /// twice.
+        enters: bool,
+    },
+    /// **The end of a wall that rises from the opened face's edge**, which
+    /// looks into the hollow: named as a [`Self::RimStrip`] is, for the
+    /// edges that bound it, whether the wall stands all the way round, a
+    /// pocket's, or along a part of the edge. On a void, whose hollow is round it,
+    /// the two change places: the rim is what the hollow covers past the
+    /// opened face, and this is what is left of the face itself.
+    WallEnd(Vec<StableName>),
 }
 
 /// **Where a member stands in its family** ([`RoleSeg::Member`]), or
@@ -1932,6 +2007,9 @@ pub(crate) fn read_edge(seg: &RoleSeg) -> Option<VarId> {
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
+        | RoleSeg::RimStrip(_)
+        | RoleSeg::RimCrossing { .. }
+        | RoleSeg::WallEnd(_)
         | RoleSeg::Copy(_) => None,
     }
 }
@@ -2064,7 +2142,12 @@ pub fn verbatim_edge<'n, P>(
         Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => {
             Some(continued(doc, *selection))
         }
-        Node::Shell { open, .. } => Some(continued(doc, *open)),
+        Node::Shell { open, .. } => Some(match open {
+            crate::ShellOpen::Closed { target } => VerbatimEdge::Continued {
+                body: Some(target.read),
+            },
+            crate::ShellOpen::Faces(opening) => continued(doc, opening.faces),
+        }),
         Node::Subtract { from, .. } => Some(VerbatimEdge::Continued {
             body: Some(from.read),
         }),
@@ -2151,14 +2234,16 @@ macro_rules! inert_seg {
             | $crate::names::RoleSeg::SectionFace
             | $crate::names::RoleSeg::SubArc(_)
             | $crate::names::RoleSeg::SubArcJoint(_)
+            | $crate::names::RoleSeg::Turn(_)
             | $crate::names::RoleSeg::Leg(_)
             | $crate::names::RoleSeg::LegJoint(_)
     };
 }
 
 /// The [`RoleSeg`] variants that carry a [`ProfileEdgeRef`] or a
-/// [`ProfileVertexRef`] DIRECTLY — the ones an extrude, revolve or
-/// loft emitter mints, the ones `eval::anchor` re-anchors and the ones
+/// [`ProfileVertexRef`] DIRECTLY — the ones the emitters of the swept
+/// verbs mint (an extrude, a revolve, a loft, a sweep along a path or a
+/// screw; which of them is the minting node's to say), the ones `eval::anchor` re-anchors and the ones
 /// the whole-program edit's segment map moves. The other half of
 /// [`name_free_seg`]: none of them embeds a name. A variant that
 /// begins to carry a locator has to be added here or every rewrite
@@ -2191,6 +2276,89 @@ macro_rules! strut_seg {
     () => {
         $crate::names::RoleSeg::AtStrut(_)
     };
+}
+
+impl RoleSeg {
+    /// **Whether this segment says which PIECE a name is**: a part of the
+    /// same thing that the segments before it name, of its kind and in its
+    /// role (`names/README.md`, N1). A name pattern may leave it out
+    /// ([`NamePat`](super::NamePat)'s `path`).
+    ///
+    /// - A joint, a strut's end and a turn are where a part ends, and no
+    ///   part. `names::words`' `cuts` asks the wider question, whether a
+    ///   segment is *said* of the whole before it, and so takes them in.
+    /// - Every wall and strut of a path sweep says its [`RoleSeg::Leg`], so
+    ///   there is no whole beside it, and a pattern that leaves the leg out
+    ///   finds none of them rather than some.
+    /// - [`RoleSeg::Fragment`] is relied on to tell a divided thing from a
+    ///   whole one
+    ///   (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+    ///
+    /// Exhaustive, so that a new variant answers here.
+    pub(crate) fn is_piece(&self) -> bool {
+        match self {
+            Self::SubArc(_) | Self::Between(..) => true,
+            Self::OutputBody
+            | Self::Cap(..)
+            | Self::Lateral(..)
+            | Self::RimEdge(..)
+            | Self::LateralEdge(..)
+            | Self::CapVertex(..)
+            | Self::LoftWall(..)
+            | Self::LoftSeam(..)
+            | Self::LoftSectionEdge(..)
+            | Self::LoftSectionVertex(..)
+            | Self::SubArcJoint(..)
+            | Self::AtStrut(..)
+            | Self::AtFacing(..)
+            | Self::Turn(..)
+            | Self::Leg(..)
+            | Self::LegJoint(..)
+            | Self::Band(..)
+            | Self::BandRim(..)
+            | Self::Meridian(..)
+            | Self::MeridianVertex(..)
+            | Self::RevolveCap(..)
+            | Self::Pole(..)
+            | Self::AxisEdge(..)
+            | Self::From { .. }
+            | Self::Seam { .. }
+            | Self::Crossing { .. }
+            | Self::EdgeCrossing(..)
+            | Self::Merged(..)
+            | Self::Fragment(..)
+            | Self::SplitBody
+            | Self::SectionFace
+            | Self::SectionEdge { .. }
+            | Self::SplitFragment { .. }
+            | Self::CrossingVertex { .. }
+            | Self::OnToolVertex { .. }
+            | Self::BlendFace(..)
+            | Self::CornerFace(..)
+            | Self::TrimEdge { .. }
+            | Self::FootVertex { .. }
+            | Self::EndArc { .. }
+            | Self::Mitre { .. }
+            | Self::TurnFoot { .. }
+            | Self::BandFace(..)
+            | Self::BandTrim { .. }
+            | Self::BandFoot(..)
+            | Self::BandCross { .. }
+            | Self::BandCut(..)
+            | Self::BandSection { .. }
+            | Self::BandSlit { .. }
+            | Self::Inner(..)
+            | Self::Rim(..)
+            | Self::HoleRim { .. }
+            | Self::RimStrip(..)
+            | Self::RimCrossing { .. }
+            | Self::WallEnd(_)
+            | Self::Member { .. }
+            | Self::HostFoot { .. }
+            | Self::ConventionalVertex(..)
+            | Self::Copy(..) => false,
+        }
+    }
 }
 
 pub(crate) use inert_seg;
@@ -2712,9 +2880,10 @@ impl RoleSeg {
                 support: *support,
             },
             R::BandFoot(n) => R::BandFoot(rewrite_ref(n, w)?),
-            R::BandCross { edge, band } => R::BandCross {
+            R::BandCross { edge, band, sense } => R::BandCross {
                 edge: rewrite_ref(edge, w)?,
                 band: rewrite_set(band, w)?,
+                sense: rewrite_sense(sense, w)?,
             },
             R::BandCut(n) => R::BandCut(rewrite_ref(n, w)?),
             R::BandSlit { edge, band } => R::BandSlit {
@@ -2726,6 +2895,17 @@ impl RoleSeg {
             R::HoleRim { of, hole } => R::HoleRim {
                 of: rewrite_ref(of, w)?,
                 hole: *hole,
+            },
+            R::RimStrip(v) => R::RimStrip(rewrite_set(v, w)?),
+            R::WallEnd(v) => R::WallEnd(rewrite_set(v, w)?),
+            R::RimCrossing {
+                edge,
+                hollow,
+                enters,
+            } => R::RimCrossing {
+                edge: rewrite_ref(edge, w)?,
+                hollow: rewrite_ref(hollow, w)?,
+                enters: *enters,
             },
             R::Member { at, of } => R::Member {
                 at: {
@@ -2989,6 +3169,9 @@ impl RoleSeg {
             | R::HoleRim { .. }
             | R::Member { .. }
             | R::ConventionalVertex(_)
+            | R::RimStrip(_)
+            | R::RimCrossing { .. }
+            | R::WallEnd(_)
             | R::Copy(_) => Vec::new(),
         }
     }
@@ -3036,6 +3219,7 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::LoftSectionVertex(..)
             | $crate::names::RoleSeg::SubArc(_)
             | $crate::names::RoleSeg::SubArcJoint(_)
+            | $crate::names::RoleSeg::Turn(_)
             | $crate::names::RoleSeg::AtStrut(_)
             | $crate::names::RoleSeg::Between(..)
             | $crate::names::RoleSeg::AtFacing(..)
@@ -3073,6 +3257,9 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::Rim(_)
             | $crate::names::RoleSeg::HoleRim { .. }
             | $crate::names::RoleSeg::Member { .. }
+            | $crate::names::RoleSeg::RimStrip(_)
+            | $crate::names::RoleSeg::RimCrossing { .. }
+            | $crate::names::RoleSeg::WallEnd(_)
             | $crate::names::RoleSeg::Copy(_)
     };
 }

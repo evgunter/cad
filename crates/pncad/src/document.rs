@@ -91,6 +91,9 @@
 // `EditError::SectionIdsRefused`, and `StrutId` and `StrutIdFault` for
 // its match's struts; `BoundShapeFault` for
 // `EditError::BoundShape`.
+// `ShellOpen` is what `Node::Shell` and `DocEdit::SetShellOpen` hold, and
+// the kernel's `Opening`, `OpenFaces` and `OpeningMode` are what it is
+// written with.
 // `AuthoredStep` is how an author who recorded a step reaches its id
 // and its pieces (`ProfileProgram::step`, `ProfileProgram::piece`) and
 // keeps it across a reshaping (`keep_grid`); `StepHandleRefusal` is
@@ -99,8 +102,8 @@
 pub use editor_core::{
     Applied, AttrKind, BoundShapeFault, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord,
     LoftFault, Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, PathFault,
-    ProductReadFault, ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, SlotValue,
-    StepId, StepIdFault, StraySeat, StrutId, StrutIdFault, Took, apply, apply_replayed,
+    ProductReadFault, ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, ShellOpen,
+    SlotValue, StepId, StepIdFault, StraySeat, StrutId, StrutIdFault, Took, apply, apply_replayed,
     slot_admits,
 };
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
@@ -152,13 +155,13 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftMatch, LoftSection,
     LoftStrut, LoftStrutEnd, MintId, Node, Operand, OperandSlot, OutputPort, PortKind,
-    RecipeNodeId, SlotDimension, SlotId, SlotKind, Spell, StationMove, TubeWindow,
-    extrude_translation, key_covers, straight,
+    RecipeNodeId, ScrewExtent, ScrewStance, SeatRead, SlotDimension, SlotId, SlotKind, Spell,
+    StationMove, SweepMotion, TubeWindow, extrude_translation, key_covers, straight,
 };
 // The line of its profile a revolve turns about (`Operand::Pose2`): along
 // a straight piece, or the x or y axis moved, its numbers addressed by
 // `SlotId::AxisLine`.
-pub use editor_core::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
+pub use editor_core::{DrawnPiece, LineFault, LineMove, LineReader, Pose2Def, SketchAxis};
 pub use editor_core::{
     Index, IndexFault, IndexSeat, KeptMember, MemberAt, MemberCountFault, MemberEnv, Reached,
     SourceFault, YieldsFault,
@@ -351,7 +354,7 @@ pub use editor_core::DocParamField;
 // there too) is the only way a pose direction is rejected.
 // `PathSweepRefusal` rides with `NodeErrorKind`: it is the payload of
 // its `PathSweep` arm, and `PathPlace` is where along the path its
-// `Build` arm refused.
+// `Build` arm refused. `ScrewSweepRefusal` is the `ScrewSweep` arm's.
 // `NodeRefusal` rides with `NodeErrorKind` for the same reason: it is
 // what `MateFault::PlacerRefused` and `EditError::PlacementAxis` carry
 // an evaluation refusal in, so a consumer can match either variant but
@@ -400,10 +403,10 @@ pub use editor_core::{
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, Evaluation, Failure,
     FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Halted, Held, HeldVersion,
     KeptResults, LeftOutFault, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeStanding, NodeValue, NotStanding, Owed, PathPlace, PathSweepRefusal, PoseValue,
-    PriorRefusal, PriorRun, RunOf, RunWatch, SkinSection, SplitSide, Stand, StoodBy, Stop, Stopped,
-    StrutFault, Underway, ValuePayload, WrittenUnits, evaluate, evaluate_kept, evaluate_seen,
-    failure_notation,
+    NodeStanding, NodeValue, NotStanding, Owed, PathPlace, PathSweepRefusal, PathValue, PoseValue,
+    PriorRefusal, PriorRun, RunOf, RunWatch, ScrewSweepRefusal, SkinSection, SplitSide, Stand,
+    StoodBy, Stop, Stopped, StrutFault, Underway, ValuePayload, WrittenUnits, evaluate,
+    evaluate_kept, evaluate_seen, failure_notation,
 };
 // `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
 // `NodeErrorKind::capped` answers: a run that ran out at one allowance
@@ -489,17 +492,16 @@ pub use editor_core::{
 #[cfg(debug_assertions)]
 pub use editor_core::gathers_on_this_thread;
 
-// Instantiated parts. `Frame` is the rigid motion a placement solves
-// to;
-// `PartResolver` is the document seam evaluation crosses to reach a
+// Instantiated parts. `rotate_then_translate` and its twin by a fraction
+// of a turn write a rigid motion as an author does; `PartResolver` is the document seam evaluation crosses to reach a
 // referenced document, `ResolveFailure`/`ResolveFault` its classified
 // refusal, and `PartFault` the evaluation-side cause an
 // `InstantiatePart` node reports. `product_named` is the gather that
 // carries the product's stable names — what an instance's own names
 // are minted from.
 pub use editor_core::{
-    AxisRefusal, Frame, FrameFault, PartFault, PartResolver, ResolveFailure, ResolveFault,
-    product_named,
+    AxisRefusal, PartFault, PartResolver, PlacementRefusal, ResolveFailure, ResolveFault,
+    product_named, rotate_by_turns_then_translate, rotate_then_translate,
 };
 
 // Mates: a placement's constraints (`Constraint`, addressed by a
@@ -667,6 +669,7 @@ pub use editor_core::{
 // name. A module, so its arms keep their names (`pose::PoseDef::Plane`).
 pub use editor_core::pose;
 pub use topo::coincidence;
+pub use topo::{OpenFaces, Opening, OpeningMode};
 
 // The profile description node type and its document alias, plus the
 // refusal of the door that reads a step's profile edges — matchable
@@ -691,9 +694,9 @@ pub use topo::coincidence;
 // `LoopWrittenAt`; `WrittenAtFault` refuses a map built by hand), which
 // the step-edges door reads its records through.
 pub use editor_core::{
-    CanonicalSegment, DrawnOn, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
-    RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
-    TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,
-    resolve_loops, resolve_written_loops,
+    CanonicalSegment, DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramResolveFault, ProgramStep,
+    ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram, StepArg,
+    StepSegmentsError, TraceCrossing, TracePassage, TraceRefusal, TraceSense, TraceStepFault,
+    WrittenAt, WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };

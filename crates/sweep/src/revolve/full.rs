@@ -50,7 +50,7 @@ use super::partial::{he_edge, sweep_loop};
 use super::runs::{Collapsed, collapse_runs};
 use super::surfaces::{revolved_strut_spec, wall_surface};
 use super::turn::{TurnEnds, sweep_turn};
-use super::upgrade::{upgrade_intersection, upgrade_meridian_wrap};
+use super::upgrade::upgrade_meridian_wrap;
 use super::{BandWall, Cavity, CavityOrigin, RevolveError, Revolved, RevolvedKind, SweptSeg};
 use crate::swept::{decide, face_surface_key, placed_segment_spec};
 use geom_core::Tol;
@@ -917,25 +917,13 @@ fn build_wire<T: Decide + topo::AtRestPolicy>(
     // Latitude joins at interior struts (same-key runs conventional).
     for i in 1..k {
         let Some(strut) = &struts[i] else { continue };
-        let k_prev = face_surface_key(&body, faces[i - 1]);
-        let k_next = face_surface_key(&body, faces[i]);
-        if k_prev == k_next {
-            body.describe_at_rest(strut.edge, tol)?;
-            continue;
-        }
-        let vertex_index = wire.canon_verts[i];
-        upgrade_intersection(
+        crate::swept::rest_join(
             &mut body,
             strut.edge,
-            k_prev,
-            k_next,
+            [faces[i - 1], faces[i]],
             band,
-            |escalation| RevolveError::SliverJoin {
-                loop_index: 0,
-                vertex_index,
-                escalation,
-            },
             tol,
+            |refusal| super::partial::join_refused(strut.edge, 0, wire.canon_verts[i], refusal),
         )?;
     }
 

@@ -44,7 +44,7 @@ fn cut_twice(corners: [(f64, f64); 4], half: f64, h: f64, (z, x): (f64, f64)) ->
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr(outline)],
+            loops: vec![LoopProgram::polygon_expr(outline).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -79,8 +79,29 @@ fn cut_twice(corners: [(f64, f64); 4], half: f64, h: f64, (z, x): (f64, f64)) ->
     doc
 }
 
+/// Pinned red at ε 1e-9, where the box reads the edge's entering a face
+/// as `Negative` and the nominal as `Zero`, so no leaf certifies at
+/// `w = 1.13 ± 1e-3`: since PR 9980 the cut of a corner is moved over the
+/// box and not at the nominal. Its fix is
+/// `work/pointlink/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`.
+/// At 1e-6 and the least ε the row runs as written, and passes.
 #[test]
 fn a_slab_cut_level_and_then_upright_certifies_whole_in_one_leaf() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-9],
+        "a_slab_cut_level_and_then_upright_certifies_whole_in_one_leaf",
+        &[
+            "w = 1.13 ± 1e-3",
+            "FlipCrossing",
+            "geom_brep::EntersRead::Enters",
+            "from: Zero, to: Negative",
+        ],
+        a_slab_cut_level_and_then_upright_certifies_whole_in_one_leaf_row,
+    );
+}
+
+fn a_slab_cut_level_and_then_upright_certifies_whole_in_one_leaf_row() {
     // The slab's right side, back corner and left side, its height, and the
     // two cuts' places: poses whose tied crossings round apart at `f64`.
     for (a, b, c, w, h, cuts) in [

@@ -178,10 +178,10 @@ fn a_graze_in_band_on_each_rung_is_a_window_over_its_reach() {
         // from the cone: the extreme's window is read on the quadric
         // form `F`, and holds the residual's `Kε` reach (`|F| ≤ |res|`
         // on a cone).
-        let cone = Surface::Cone {
-            frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let c = Curve3::circle(
             Point3::new(0.3, 0.0, 1.0),
             Vec3::unit_z(),
@@ -214,7 +214,7 @@ fn a_graze_in_band_on_each_rung_is_a_window_over_its_reach() {
     let slope = 1e-4_f64;
     let l = Curve3::Line(geom::Line {
         origin: Point3::new(1.0, 0.0, 0.0),
-        dir: geom_core::UnitVec3::squared(Vec3::new(0.0, slope, (1.0 - slope * slope).sqrt())),
+        dir: geom_core::UnitVec3::along(Vec3::new(0.0, slope, (1.0 - slope * slope).sqrt())),
     });
     let wall = Surface::Cylinder {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -249,10 +249,10 @@ fn a_graze_in_band_on_each_rung_is_a_window_over_its_reach() {
 fn a_line_by_a_cones_apex_in_band_is_a_window_over_its_spread() {
     let eps = 1e-9;
     let b = band(eps);
-    let cone = Surface::Cone {
-        frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(0.5),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(0.5),
+    ));
     let l = Curve3::Line(geom::Line {
         origin: Point3::new(-3.0, 3.0 * eps, 0.0),
         dir: geom_core::UnitVec3::exact_x(),
@@ -498,7 +498,8 @@ fn a_walk_with_a_window_skips_its_parity_check() {
 /// carries a rounding bound of `1e-6`, so each root's slack is about
 /// `1.2e-6` rad, past the zero band. Each root's window holds it and is
 /// a few slacks wide, far inside its piece (`π/8`). Red where the slack
-/// window is widened to the piece or the span.
+/// window is widened to the piece or the span, and where a slack, which is
+/// measured at a root and encloses none, is taken for a bracket.
 #[test]
 fn a_refused_root_slack_is_a_window_over_the_slack() {
     let eps = 1e-9;
@@ -539,6 +540,10 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
             hi - lo < 1e-5,
             "the window {:?} is the slack's, not the piece's",
             (lo, hi)
+        );
+        assert!(
+            refused.clone().left().bracketed().is_err(),
+            "the slack about {want} is no bracket"
         );
     }
 }
@@ -943,18 +948,89 @@ fn a_window_held_to_a_span_keeps_what_it_holds_and_stays_inside() {
     }
 }
 
-/// **A first harmonic's refused root slack is a window over each root,
-/// and off the arc it refuses nothing**: a circle of radius `0.5` in
-/// `z = 0` about `(0.5 + δ, 0, 0)`, crossing the unit sphere `δ = 1e-8`
-/// deep at `θ = 0`, at `ε = 1e-12`. Its roots, `±2.8e-4` rad apart, are
-/// too shallow for the root slack to fall inside the band. Over the turn
-/// the answer is a window, local, holding both true crossings; over the
-/// arc `[2, 4]`, a radian and more from them, `cross` and the sweep's
-/// wrapper answer with no window. Red where the slack's window is the
-/// whole span, where a window that misses the span is kept, or where a
-/// wrapper reads every window rather than the first that meets the span.
+/// **A window of no width stays where it stands on the span.** A crossing
+/// read at one parameter and not decided is such a window, and a reader
+/// that passes over a stretch far from its face goes by where the window is
+/// (`topo`'s `spline_crossings`). On a line at unit speed, over points and
+/// over boxes: inside the span it is itself; within the reach of an end, or
+/// past one by a gap in band, it is within that end's reach; at an end, an
+/// ulp to either side of it, or clear past it, it misses the span. Red where
+/// a window of no width is taken for one past an end, which moves a window
+/// in the middle to the end.
 #[test]
-fn a_first_harmonics_refused_slack_is_local_and_refuses_nothing_off_the_arc() {
+fn a_window_of_no_width_stays_where_it_stands() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
+    fn line<T: geom_core::Decide>() -> Curve3<T> {
+        let k = T::from_f64;
+        Curve3::Line(geom::Line {
+            origin: Point3::new(k(0.0), k(0.0), k(0.0)),
+            dir: geom_core::UnitVec3::exact_x(),
+        })
+    }
+    let k = <Interval as Real>::from_f64;
+    let (t0, t1) = (0.0, 4.25_f64.sqrt());
+    let (at_points, at_boxes) = (line::<f64>(), line::<Interval>());
+    for eps in [1e-6, 1e-9, test_utils::least_eps()] {
+        let b = band(eps);
+        let reach = b.escalate();
+        let held = |at: f64| {
+            let point = super::on_span(&Span::new(&at_points, (t0, t1)), (at, at), b);
+            let boxed = super::on_span(&Span::new(&at_boxes, (k(t0), k(t1))), (k(at), k(at)), b);
+            let boxed: Vec<_> = boxed.iter().map(|w| (w.0.lo(), w.1.hi())).collect();
+            (point, boxed)
+        };
+        for at in [0.25, 1.0, t1 / 2.0, t0 + 2.0 * reach, t1 - 2.0 * reach] {
+            let (point, boxed) = held(at);
+            assert_eq!(point, [(at, at)], "eps {eps:e}");
+            let [(lo, hi)] = boxed[..] else {
+                panic!("eps {eps:e}, {at} over a box: {boxed:?}")
+            };
+            let ulps = 8.0 * f64::EPSILON;
+            assert!(
+                at - ulps <= lo && lo <= at && at <= hi && hi <= at + ulps,
+                "eps {eps:e}, {at} over a box: {boxed:?}"
+            );
+        }
+        for (at, (from, to)) in [
+            (t0 + 0.5 * reach, (t0, t0 + reach)),
+            (t0 - 0.5 * reach, (t0, t0 + reach)),
+            (t1 - 0.5 * reach, (t1 - reach, t1)),
+            (t1 + 0.5 * reach, (t1 - reach, t1)),
+        ] {
+            let (point, boxed) = held(at);
+            for pieces in [point, boxed] {
+                let [(lo, hi)] = pieces[..] else {
+                    panic!("eps {eps:e}, {at}: {pieces:?}")
+                };
+                let slack = 1e-3 * reach;
+                let on = at.clamp(t0, t1);
+                assert!(
+                    from - slack <= lo && lo <= on && on <= hi && hi <= to + slack,
+                    "eps {eps:e}, {at}: {pieces:?} against ({from}, {to})"
+                );
+            }
+        }
+        for at in [t0, t1, t1.next_down(), t1.next_up(), -1.0, 3.0] {
+            let (point, boxed) = held(at);
+            assert!(
+                point.is_empty() && boxed.is_empty(),
+                "eps {eps:e}, {at}: {point:?} and {boxed:?}"
+            );
+        }
+    }
+}
+
+/// **A first harmonic's shallow roots are answered over the turn, and are
+/// nothing off the arc**: a circle of radius `0.5` in `z = 0` about
+/// `(0.5 + δ, 0, 0)`, crossing the unit sphere `δ = 1e-8` deep at `θ = 0`,
+/// at `ε = 1e-12`. Its roots, `±2.8e-4` rad apart, are too shallow to
+/// place along the arc within the band. Over the turn the answer is the
+/// two, held to the settled standard; over the arc `[2, 4]`, a radian and
+/// more from them, `cross` answers none. Red where
+/// a root's place is metered, or where a root off the arc is kept.
+#[test]
+fn a_first_harmonics_shallow_roots_are_answered_and_are_nothing_off_the_arc() {
     let b = band(1e-12);
     let sphere = Surface::Sphere {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -967,37 +1043,16 @@ fn a_first_harmonics_refused_slack_is_local_and_refuses_nothing_off_the_arc() {
         geom_core::Size::fixture(0.5),
         Vec3::unit_x(),
     );
-    // The crossings in double-double: `|p|² = 1` at `cos θ = (1 − d² −
-    // ρ²)/(2dρ)`, read here as `θ ≈ ±√(2(1 − cos θ))` to first order.
-    let d = 0.5 + delta;
-    let one_minus = Dd::of(1.0) - (Dd::of(d) + Dd::of(0.5)) * (Dd::of(d) + Dd::of(0.5));
-    let theta = (2.0 * -one_minus.hi() / (2.0 * d * 0.5)).sqrt();
-    match cross(&Span::new(&c, (-PI, PI)), &sphere, b) {
-        Err(r) => {
-            assert!(r.found.is_empty(), "{r:?}");
-            for root in [-theta, theta] {
-                assert!(
-                    r.windows
-                        .iter()
-                        .any(|w| w.window.0 <= root && root <= w.window.1),
-                    "the crossing at {root} lies in a window: {r:?}"
-                );
-            }
-            for w in &r.windows {
-                assert!(w.window.1 - w.window.0 < 0.1, "a local window: {r:?}");
-            }
-        }
-        Ok(got) => panic!("the turn's slack refuses: {got:?}"),
-    }
+    let truth = super::conic_oracle::exact::truth(&c, &sphere);
+    let turn = cross(&Span::new(&c, (-PI, PI)), &sphere, b)
+        .unwrap_or_else(|r| panic!("the turn answers: {r:?}"));
+    assert_eq!(turn.meetings.len(), 2, "two crossings: {turn:?}");
+    super::conic_oracle::settled_meetings(&turn.meetings, &truth, &c, (-PI, PI), b)
+        .unwrap_or_else(|why| panic!("{why}"));
     let arc = cross(&Span::new(&c, (2.0, 4.0)), &sphere, b);
     assert!(
         matches!(&arc, Ok(got) if got.meetings.is_empty()),
         "the arc off the crossings: {arc:?}"
-    );
-    let wrapped = super::conic_quadric::conic_quadric_roots(&c, 2.0, 4.0, &sphere, b);
-    assert!(
-        matches!(wrapped, Ok(Ok(super::circle_roots::CircleRoots::Miss))),
-        "the wrapper on the arc: {wrapped:?}"
     );
 }
 
@@ -1114,10 +1169,10 @@ fn merged_windows_keep_the_why_of_the_one_starting_first() {
 #[test]
 fn a_line_cones_refused_slack_is_a_window_over_each_root() {
     let b = band(1e-12);
-    let cone = Surface::Cone {
-        frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(0.5),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(0.5),
+    ));
     let r = 0.5_f64.tan();
     let y = r - 1e-6;
     let l = Curve3::Line(geom::Line {
@@ -1155,17 +1210,17 @@ fn a_line_cones_refused_slack_is_a_window_over_each_root() {
 /// line within `ε` outside it.
 #[test]
 fn a_line_lying_near_a_cone_by_its_apex_is_refused_over_all_it_lies_near() {
-    let cone = Surface::Cone {
-        frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     let span = (-10.0, 10.0);
     for (eps, tilts) in [(1e-9, &[1e-12][..]), (1e-6, &[1e-12, 1e-10, 1e-8][..])] {
         let b = band(eps);
         for &tilt in tilts {
             let l = Curve3::Line(geom::Line {
                 origin: Point3::new(0.0, 3.0 * eps, 0.0),
-                dir: geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 1.0 + tilt)),
+                dir: geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, 1.0 + tilt)),
             });
             let label = format!("ε {eps:e}, tilt {tilt:e}");
             let form = |t: f64| {
@@ -1515,9 +1570,8 @@ fn every_unread_point_is_in_a_window(
 /// extreme in band (the graze windows), each holding every stretch within
 /// `Kε` of the surface by its residual, edges bisected; a line crossing both nappes `3ε`
 /// from a cone's apex (the apex window), holding each true crossing and
-/// `Kε` of arc about it; a circle crossing a
-/// sphere `1e-8` deep (the first harmonic's refused slack) and a line
-/// crossing a cone `1e-6` deep (the line × cone slack), each holding its
+/// `Kε` of arc about it; and a line
+/// crossing a cone `1e-6` deep (the line × cone slack), holding its
 /// double-double root and `Kε` of arc about it. Red where any of them is
 /// understated: a method window's `Kε` widening dropped, the apex's `+Kε`
 /// dropped, or a slack dropped or shrunk to its root.
@@ -1535,29 +1589,17 @@ fn each_window_source_holds_what_the_band_cannot_read() {
         );
     }
     let b = band(1e-9);
-    let cone = Surface::Cone {
-        frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(0.5),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(0.5),
+    ));
     let sphere = Surface::Sphere {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // A refused root's window holds the true root `Kε` of arc inside its
-    // edges, the root in double-double. The circle about `(d, 0, 0)` of
-    // radius `ρ = ½` meets the unit sphere where
-    // `1 − cos θ = ((d + ρ)² − 1)/(2dρ)`, so `θ = ±2 asin √(that/2)`.
+    // edges, the root in double-double.
     let b12 = band(1e-12);
-    let d = 0.5 + 1e-8;
-    let c = Curve3::circle(
-        Point3::new(d, 0.0, 0.0),
-        Vec3::unit_z(),
-        geom_core::Size::fixture(0.5),
-        Vec3::unit_x(),
-    );
-    let lift = (Dd::of(d) + Dd::of(0.5)) * (Dd::of(d) + Dd::of(0.5)) - Dd::of(1.0);
-    let half_chord = (lift * Dd::of(1.0 / (4.0 * d * 0.5))).sqrt();
-    let theta = 2.0 * asin_dd(half_chord);
     let root_held =
         |label: &str, windows: &[super::Undecided<f64, CrossWhy>], root: f64, reach: f64| {
             assert!(
@@ -1574,7 +1616,7 @@ fn each_window_source_holds_what_the_band_cannot_read() {
     let dir = Vec3::new(1.3_f64.cos(), 0.0, 1.3_f64.sin());
     let steep = Curve3::Line(geom::Line {
         origin: Point3::new(0.0, 3e-9, 0.0) - dir * 3.0,
-        dir: geom_core::UnitVec3::squared(dir),
+        dir: geom_core::UnitVec3::along(dir),
     });
     let (sin, cos) = 0.5_f64.sin_cos();
     let form = |t: f64| {
@@ -1591,17 +1633,6 @@ fn each_window_source_holds_what_the_band_cannot_read() {
     };
     for root in roots {
         root_held("apex", &r.windows, root, b.escalate());
-    }
-    let Err(r) = cross(&Span::new(&c, (-PI, PI)), &sphere, b12) else {
-        panic!("the first harmonic's slack refuses")
-    };
-    for root in [-theta, theta] {
-        root_held(
-            "first harmonic's slack",
-            &r.windows,
-            root,
-            b12.escalate() / 0.5,
-        );
     }
     let rc = 0.5_f64.tan();
     let y = rc - 1e-6;

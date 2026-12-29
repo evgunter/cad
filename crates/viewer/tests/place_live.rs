@@ -219,8 +219,10 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
     );
     let (landed, ev) = session.landed_pair().expect("landed");
     assert_eq!(
-        pncad::document::SolvedPoses::of(landed, ev).relative(second),
-        Some(pncad::document::Frame::IDENTITY),
+        viewer::test_support::held_frame(
+            pncad::document::SolvedPoses::of(landed, ev).relative(second)
+        ),
+        viewer::test_support::held_frame(Some(pncad::geom_core::RigidMotion::identity())),
         "it stands where the body stands"
     );
     let Selection::Face(face) = face_at(&session, [0.0, 0.0]) else {
@@ -641,7 +643,10 @@ fn every_way_out_of_a_held_draft_says_it() {
         ),
         (
             "a datum made",
-            Box::new(|tools| tools.datum_made(&datum, Some(made), doc)),
+            Box::new(|tools| {
+                let dropped = tools.answered(&datum, Some(made), true, doc);
+                assert!(dropped.is_empty(), "{dropped:?}");
+            }),
             "the editor was opened on another placement",
         ),
         (

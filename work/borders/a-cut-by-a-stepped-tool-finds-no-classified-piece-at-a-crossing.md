@@ -4,7 +4,7 @@ kind: issue
 title: A cut by a stepped tool refuses its names as a kernel bug: a crossing's edge has no piece the boolean classified
 status: closed
 opened: 2026-12-25
-closed: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
 ---

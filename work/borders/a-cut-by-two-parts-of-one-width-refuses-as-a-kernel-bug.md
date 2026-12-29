@@ -6,7 +6,7 @@ status: closed
 opened: 2026-12-25
 priority: P0
 cost: M
-closed: 2026-12-26
+closed: 2026-12-29
 ---
 
 ## What a user meets

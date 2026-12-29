@@ -54,10 +54,8 @@ fn seat(post: &[(f64, f64)], shelf: &[(f64, f64)]) -> (Body<f64>, FaceKey, FaceK
 /// load-bearing for the kernel, and each layer's fixture has to be
 /// readable as the thing that layer is about.
 fn flush_seat() -> (Body<f64>, FaceKey, FaceKey) {
-    seat(
-        &[(0.0, 0.09), (0.12, 0.09), (0.12, 0.21), (0.0, 0.21)],
-        &[(0.0, 0.0), (0.9, 0.0), (0.9, 0.30), (0.0, 0.30)],
-    )
+    let seat = common::flush_seat(Tol::witness());
+    (seat.body, seat.post_top, seat.shelf_bottom)
 }
 
 /// The declaration a `Rest` mate mints for a seat: one face-pair

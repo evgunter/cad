@@ -2,11 +2,10 @@
 id: an-exported-blend-band-returns-as-a-plain-spline
 kind: issue
 title: A fitted blend band that is exported returns as a plain spline, so its smooth contact with its supports is lost
-status: parked
+status: open
 opened: 2026-12-24
 priority: P2
 cost: H
-blocked_on: [a-fillet-along-two-crossing-cylinders-refuses]
 refs: [approx-face-has-no-step-printer]
 ---
 
@@ -22,8 +21,8 @@ changes sign.
 would carry. Here that is the blend of the two neighbours: propose their
 supports, sides and radius, and certify the spline against them.
 
-It waits on a body that has such a band, and on a writer that prints one
-(`approx-face-has-no-step-printer`).
+Bodies with such a band build since PR 10424. It still needs a writer that
+prints one (`approx-face-has-no-step-printer`).
 
 ## Done when
 

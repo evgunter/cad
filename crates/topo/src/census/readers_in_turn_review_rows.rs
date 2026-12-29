@@ -31,7 +31,7 @@ fn run_shared_with(from: f64, to: f64) -> (Option<(f64, f64)>, Said) {
     let band = Band::new(1e-9, 1e-8).expect("a band");
     let bracket = Bracket::open();
     let mut errors = Vec::new();
-    let read = collinear_overlap(&span(0.0, 4.0), &span(from, to), band, &mut errors);
+    let read = parallel_overlap(&span(0.0, 4.0), &span(from, to), band, &mut errors);
     let log = bracket.finish();
     assert!(
         errors.is_empty() && log.escalations.is_empty(),
@@ -133,7 +133,7 @@ fn a_brick_moved_in_a_hole_is_read_clear_over_the_box_as_at_the_member() {
     let half = 0.05;
     let clear = (
         false,
-        vec![(CensusRead::SharesInterior.erased(), Sign::Zero)],
+        vec![(CensusRead::SharesInterior.erased(), Sign::Negative)],
     );
     let expected = vec![clear; 4];
     assert_eq!(read(0.0_f64), expected, "at the member");
@@ -174,7 +174,7 @@ fn a_pair_is_verified_in_whichever_order_answers() {
         (verified, said.collect::<Said>())
     };
     let rests = |sign| vec![(CensusRead::RestsOverArea.erased(), sign)];
-    let (area, none) = (Ok(Ok(Sign::Positive)), Ok(Ok(Sign::Zero)));
+    let (area, none) = (Ok(Ok(Sign::Positive)), Ok(Ok(Sign::Negative)));
     let (unread, torn) = (
         Ok(Err(AttemptEnd::Unsettled)),
         Err(ChartRegionError::Corrupt),
@@ -182,8 +182,8 @@ fn a_pair_is_verified_in_whichever_order_answers() {
     for (first, second, verified) in [
         (&area, &none, (true, rests(Sign::Positive))),
         (&unread, &area, (true, rests(Sign::Positive))),
-        (&unread, &none, (false, rests(Sign::Zero))),
-        (&none, &area, (false, rests(Sign::Zero))),
+        (&unread, &none, (false, rests(Sign::Negative))),
+        (&none, &area, (false, rests(Sign::Negative))),
         (&unread, &unread, (false, vec![])),
         (&torn, &area, (false, vec![])),
         (&unread, &torn, (false, vec![])),
@@ -231,7 +231,7 @@ fn a_rest_verdict_in_band_leaves_the_pair_undecided() {
         let rests = CensusRead::RestsOverArea.erased();
         let said: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
         let left: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
-        assert!(left.iter().all(|&name| name == Some(rests)), "{left:?}");
+        assert!(left.iter().all(|&name| name == rests), "{left:?}");
         (said, left.len())
     };
     let rests = CensusRead::RestsOverArea.erased();
@@ -239,6 +239,6 @@ fn a_rest_verdict_in_band_leaves_the_pair_undecided() {
     assert_eq!(consult(between), (vec![], 1));
     assert_eq!(
         consult(3.0 * band.escalate()),
-        (vec![(rests, Sign::Zero)], 0)
+        (vec![(rests, Sign::Negative)], 0)
     );
 }

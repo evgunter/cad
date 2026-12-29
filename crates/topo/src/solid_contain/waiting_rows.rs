@@ -106,7 +106,7 @@ fn ray<T: Decide + crate::props::AtRestPolicy>(
     let [x, y, z] = q.map(T::from_f64);
     let q = Point3::new(x, y, z);
     let [x, y, z] = d.map(T::from_f64);
-    let d = UnitVec3::squared(Vec3::new(x, y, z));
+    let d = UnitVec3::along(Vec3::new(x, y, z));
     let sel = SolidFaces::of_body(body).expect("the faces select");
     let geos: Vec<_> = sel
         .faces()
@@ -116,10 +116,7 @@ fn ray<T: Decide + crate::props::AtRestPolicy>(
     let ball = selection_ball(body, sel.faces(), q, band).expect("a ball");
     let escalated = |frame: Bracket| -> Vec<_> {
         let log = frame.finish();
-        log.escalations
-            .iter()
-            .filter_map(|e| e.source.predicate)
-            .collect()
+        log.escalations.iter().map(|e| e.source.predicate).collect()
     };
     let frame = Bracket::open();
     let side = cast_ray(body, &RayFaces::every(&geos), ball, d, band).map_err(|f| format!("{f:?}"));
@@ -320,7 +317,7 @@ fn an_edge_passed_beyond_its_end_leaves_no_gap_undecided() {
             leaf,
             (
                 Point3::new(from[0], from[1], from[2]),
-                UnitVec3::squared(Vec3::new(along[0], along[1], along[2])),
+                UnitVec3::along(Vec3::new(along[0], along[1], along[2])),
                 Boxed::from_f64(8.0),
             ),
             leaf.edges().map(|(edge, _)| edge),
@@ -351,7 +348,7 @@ fn on_the_edge_row(ask: impl FnOnce() -> bool) -> EndRead {
     let open = log.escalations.iter().map(|e| e.source);
     (
         clear,
-        open.filter(|e| e.predicate == Some(edge)).collect(),
+        open.filter(|e| e.predicate == edge).collect(),
         log.verdicts.iter().filter(|v| v.predicate == edge).count(),
     )
 }

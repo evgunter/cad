@@ -95,3 +95,43 @@ The angle past a half turn, on the same donut united with the box, is
 `a-torus-corner-of-a-section-row-and-a-spiric-wall-at-a-reflex-angle-is-read-by-no-corner`.
 That the exit is this row's is read off `graph_read` and the cells, which close
 on the corner; the exit itself was not logged.
+
+## Read 2026-12-26 (nothing run)
+
+- The exit, read in `graph_read` (`crates/topo/src/injective.rs`), its arm
+  for a curved other edge: the curve is kept alone only where
+  `leaves == Leaves::Face && !th.stops`. A section spline has `th.stops`, so
+  it falls to `!runs_on`, which on a periodic chart returns `None` unless the
+  corner is reflex. `None` there would give the `Local` that the row reports,
+  though the `None` answers above it would too.
+- The same branch answers `Structural` for `Leaves::Reflex`, which fits the
+  spiric corner of the sibling row on 265 to 270 degrees.
+- On the sheared chart: `Presented` can already carry one. `Map::Affine` is
+  what `quadrant` presents in, and `Map` has the chain rule for the jets.
+  But `graph_read` works on a chart axis (`column: Axis`), and `Form::psi`
+  and `rate` read chart axes, so a sheared column is new work in the curve
+  reading, not in the separator. The shear already in the file (the wall
+  test's `ℓ = b − m·a`) reads harmonic charts only.
+- Order of arms: `across_the_line` is asked only when the first readings are
+  both presented and not parted, so a second reading put there also needs
+  the first one opened at the exit above.
+
+## What PR 10438 reads, and what is left (2026-12-24)
+
+A corner under a straight angle is read in columns along its next edge, no curve
+read past its end (`injective::along_the_next_edge`), whether that edge is a
+spline, a spiric or a line. Where it is reflex it stays unread, and the pair is
+parted by the unread face's surface: the other face's side is a shared row, zero
+there by tier 3's fact that this face's image of the edge lies on that surface
+(`Tier3Facts::on_surface`, `edges_on_its_surface`).
+
+`f64`, at ε 1e-9 and 1.37e-12, against main `aff0984fb62`, which refuses each:
+- the two bodies this row was opened for are `Embedded` in every op
+  (`sweep::all a_corner_of_two_section_splines_is_embedded`, one op of each);
+- the box less the donut, above, is `Embedded` after 122 splits at 1e-9, where
+  main refuses after 543;
+- the box with `y` from −12 is `Embedded` too, `∩` the donut after 124 splits and
+  less it after 121, where main refuses after 617 and 674.
+
+**Left, and why this stays open**: the draft above, which the user meets, was not
+asked again. If `topo::draft_faces` answers it now, this closes.

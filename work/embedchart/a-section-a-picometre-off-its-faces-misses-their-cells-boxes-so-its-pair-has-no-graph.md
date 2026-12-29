@@ -76,3 +76,38 @@ ones, and the shell does not ask at `f64`. The gate at rest will.
 is the same search missing by a rounding, where a side is read as zero with
 nothing said. `a-curved-side-a-rounding-past-the-edges-piece-is-read-under-no-graph`
 mended a curve a rounding past the piece.
+
+## Read 2026-12-26 (nothing run)
+
+- Question: may the boxes be widened by the section's own error without a
+  soundness cost? In `crates/topo/src/injective.rs`, `graph_pieces` hands
+  `edge_piece` the two images' boxes (`px.whole()`, `py.whole()`) as they
+  are, and `edge_piece`'s `meets` compares them by `overlap`, with no slack.
+- `edge_piece`'s own work-bound note says that a wider piece "can only
+  withhold a certificate", and `graph_pieces` already grows the piece after
+  the search (the fold over `along.ending`), before the root, the slope and
+  the signs are read. So boxes widened for the search alone would likely
+  move no sign, only lengthen the piece.
+- That covers both shapes in the finding: no piece (`None` at the `?`), and
+  a piece shorter than a curve's parameters. For the second,
+  `misses_by_a_rounding` is the gate that says no, on `chart_slack`.
+- `edge_piece` has a second caller, which passes one image (`&[image]`), so
+  a change inside it reaches that reader too. Its needs were not read.
+- Next step: which certified bound of the edge to widen by, and what the
+  longer piece costs the slope at a small cell.
+
+## 2026-12-25: the piece is read a band wider (`sect/fitted-spans`)
+
+`graph_pieces` now gives `edge_piece` each image's box widened by the band's
+zero, since a fitted edge stands off its faces by up to that. The unit row is
+`injective.rs`'s `the_piece_reaches_a_side_whose_face_stands_off_the_edge`.
+
+What brought it: at ε 1e-6 the drum pair of
+`a_near_right_angle_drum_pair::the_unions_solid_is_embedded_where_a_seam_pierces_its_wall`
+spent the pair budget (65,536 splits) once its section was fitted on fewer
+spans, the piece 6e-8 of the parameter shorter than the wall's side. With the
+wider box it is `Embedded` in 418 splits at ε 1e-5, 5e-6, 1e-6, 5e-7 and 1e-9.
+Before either change it was refused at 1e-5 and 5e-6.
+
+Not done here: none of the bodies in the table above was read again, so the
+row stays open. `graph_run`'s own call of `edge_piece` is as it was.

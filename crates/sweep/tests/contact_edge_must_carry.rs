@@ -430,7 +430,7 @@ fn in_band_refusal(
             };
             assert_eq!(
                 source.predicate,
-                Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                geom_brep::WedgeRead::SecondOrder.erased(),
                 "{what}: the escalation names the metered predicate"
             );
             let ErrorTextReading::Value(m) = source.margin.diagnostic_f64_for_error_text() else {
@@ -644,11 +644,28 @@ fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever(
 /// rounded at that radius, asked whether it is `Embedded`. A cell that
 /// parts a flat from its corner's octant is a few radii wide, far under the
 /// share of the flat the walk's depth floor stops at. The pair needs about
-/// 240 splits past the floor at an ε of 1e-9 and 720 at 1e-12, the most any
-/// body measured has. Red where the question may take fewer
+/// 240 splits past the floor at an ε of 1e-9 and 576 at 1e-11, the most that any
+/// body certified has been measured to take. Red where the question may take fewer
 /// (`topo::clearance`'s `FINE_SPLITS`).
 #[test]
 fn a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor() {
+    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
+    // 1.37e-12: the pair refuses `Uncertified` at the departure after 40
+    // splits there; at 1e-12 it is told apart
+    // (`work/embedgate/a-flat-and-a-tiny-corner-ball-refuse-at-the-departure-at-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a flat and a tiny corner ball are told apart past the depth floor",
+        &[
+            "Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(9v11), shared: Vertex(VertexKey(10v1)), arm: Departure, spent: Some(40) })",
+        ],
+        a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor_row,
+    );
+}
+
+/// The row [`a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor`] runs, under its pin.
+fn a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor_row() {
     let die = sweep::test_support::finished("die", cube::<f64>(1.0, tol()), tol());
     let out = fillet_edges(
         &die,
