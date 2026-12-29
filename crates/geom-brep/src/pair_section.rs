@@ -6037,9 +6037,9 @@ impl<T: Decide> CarriedSection<T> {
     ///
     /// [`SiteRefusal`]: a site on no component, or on two that share no
     /// node and no joint, is a desync; one on two arcs that share a node or
-    /// a joint it is not decided at escalates on its distance from that point, an in-band
-    /// reading near a crossing, and so does one in a node's own box
-    /// ([`PadBox::node`]) that it is not decided at.
+    /// a joint it is not decided at escalates on its distance from that
+    /// point, an in-band reading near a crossing, and so does one in a node's
+    /// own box ([`PadBox::node`]) that it is not decided at.
     pub fn site(&self, p: Point3<T>, band: Band) -> Result<SiteReading<T>, SiteRefusal>
     where
         T: geom::StoresFoot,

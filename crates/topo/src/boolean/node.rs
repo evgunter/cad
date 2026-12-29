@@ -633,7 +633,10 @@ fn is_spline(kind: geom::SurfaceKind) -> bool {
 /// here: one of walls that close in no channel, and one the two faces' own
 /// reading clears ([`super::faces_first::clears`]). A section that passed
 /// through a seam inside both faces would cross a side of the chart that
-/// does not bound the wall's face, which leaves the pair uncleared.
+/// does not bound the wall's face, which leaves the pair uncleared. The
+/// interior-loop guard asks `clears` of the pair again
+/// (`ops::pair_verdict`): of the same two operands at the same band, neither
+/// of them the copy that is minted in, so the two answers are one.
 ///
 /// # Errors
 ///

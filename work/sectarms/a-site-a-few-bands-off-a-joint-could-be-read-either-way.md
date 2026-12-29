@@ -1,10 +1,10 @@
 ---
 id: a-site-a-few-bands-off-a-joint-could-be-read-either-way
 kind: issue
-title: A brick edge 1 to 10 ε off a closed wall's seam refuses, where either reading may give one body
+title: A brick edge 1 to 10 ε off a closed wall's seam refuses, where main built it on one side
 status: open
 opened: 2026-12-29
-priority: P2
+priority: P1
 ---
 
 ## What
@@ -17,12 +17,29 @@ wall's seam refuses in the intersection, the difference and the union
 corner stands at the joint is not decided there, and which arc its germ rides
 turns on it.
 
-Before the joint was listed, the intersection built at 1.5 ε, and the other two
-refused. Nothing asked where the corner stood to the seam.
+**On one side this takes an answer away.** Before the joint was listed
+(PR 12075), all three operations built with the corner on the seam's `+` side,
+rightly. The brick is `[0.5, 1.5] × [d, 0.17] × [0.3, 0.6]`, the section then
+stays on that side, and nothing asked where the corner stood to the seam. At
+ε 1e-6, from the PR's review:
 
-## What to find out
+| `d` | intersection's volume | faces, edges, vertices: `∩`, `−`, `∪` |
+|---|---|---|
+| 1.5 ε | 0.025257515 | 6 12 8, 9 18 12, 9 18 12 |
+| 5 ε | 0.025256990 | the same |
+| 9 ε | 0.025256390 | the same |
 
-Whether the two readings give one body to within ε: the corner taken for the
-joint, or the joint minted as a vertex of its own beside it, an edge a few ε
-long. If they do, the refusal can answer. If the second leaves an edge too
-short to certify, it stands.
+Each is the closed form to the digit. On the `-` side, where the section runs
+across the seam a few ε from the corner, they refused then too.
+
+## What cures it
+
+A corner that cannot be told from the joint is read as standing on its arc,
+where both readings give one body to within ε: the corner taken for the joint,
+or the joint minted as a vertex of its own beside it, on an edge a few ε long.
+Where the second leaves an edge too short to certify, the refusal stands.
+
+## Done when
+
+The three poses on the `+` side build in every operation with the volumes and
+counts above, and the row says what the `-` side does and why.
