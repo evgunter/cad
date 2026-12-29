@@ -25,9 +25,7 @@ use crate::euler::EulerOpError;
 use crate::geometry::SurfaceKey;
 use crate::one_record::{ClassReading, ClassUnread, Wearer, moved_closure};
 use crate::strut::StrutRefusal;
-use crate::test_support_closed_wall::{
-    barrel, barrel_solid, barrel_volume, exchanged, plant_window, rim,
-};
+use crate::test_support_closed_wall::{barrel, barrel_solid, barrel_volume, generator, rim};
 use crate::test_support_fixtures::{brick, cube_topped_at, dome};
 use crate::test_support_notched_dome::{iso, leaving, notched_dome, split_front, strut};
 use crate::{Body, Contact, ContactRecords, ValidationError};
@@ -1316,8 +1314,9 @@ fn a_class_whose_edges_outlive_its_run_stops_no_other_run() {
 }
 
 /// **A run whose own surgery refuses is skipped alone.** A closed wall cut
-/// in two, and a window in a part of a wall like it, each on two records, are one
-/// class of four faces and two runs: the window merges back, the cut wall is
+/// in two, and a part of a wall like it that holds one cut, each on two
+/// records, are one class of four faces and two runs: the part merges into
+/// one face, the cut wall is
 /// skipped with its cuts resting on the one record, and whichever of the
 /// four faces is listed first and whichever body is first in the arena, the
 /// body is one.
@@ -1328,26 +1327,44 @@ fn a_run_that_refuses_is_skipped_without_its_classs_others() {
     let mut cut = barrel_solid(&wall, (0.25, 0.75), tol);
     let faces = side_by_side(std::slice::from_ref(&cut)).1[0];
     on_two_records(&mut cut, faces, (Copied::Alike, 0), tol);
-    // A window in the part of a wall like it beyond a plane, on the wall's
-    // one face there.
+    // The part beyond a plane of a wall like it, cut along one generator:
+    // two faces that meet along that cut alone.
     let plane = crate::test_support::split_plane(
-        Point3::new(0.2, 0.0, 0.0),
-        geom_core::Vec3::unit_x(),
+        Point3::new(0.0, 0.2, 0.0),
+        geom_core::Vec3::unit_y(),
         tol,
     );
     let whole = barrel_solid(&wall, (0.25, 0.75), tol);
     let whole = crate::finish(crate::Built::of(whole), tol).expect("at rest");
-    let parts = crate::splitting::split(&whole, &plane, tol).expect("the plane parts it");
+    // engine-leaves: row work/onedoor/a-merge-row-cuts-its-fixture-with-the-splitting-engine
+    let parts = crate::split(&whole, &plane, tol).expect("the plane parts it");
     let mut pane = Body::clone(parts.above.body().expect("the part beyond"));
-    let [host] = side_by_side(std::slice::from_ref(&pane)).1[0];
     pane.pcurves.clear();
-    plant_window(
-        &mut pane,
-        host,
-        (&wall, geom_brep::ChartAxis::U),
-        ((0.95, 1.05), (0.3, 0.7)),
+    let [host] = side_by_side(std::slice::from_ref(&pane)).1[0];
+    let u = 0.3;
+    let ends = [0.0, 1.0].map(|v| {
+        let at = wall.eval(u, v);
+        let on = |e: &EdgeKey| {
+            let curve = pane.proven_edge(*e).certified().unwrap();
+            let (t0, t1) = curve.params();
+            t0 < u && u < t1 && (curve.carrier().eval(u) - at).norm() < tol.eps()
+        };
+        let rim: Vec<EdgeKey> = pane.edges().map(|(e, _)| e).filter(on).collect();
+        let [rim] = rim[..] else {
+            panic!("{} rims pass there", rim.len())
+        };
+        pane.split_edge(rim, u, tol).unwrap().vertex
+    });
+    let [he1, he2] = ends.map(|v| out_of(&pane, host, v));
+    let key = pane.get_face(host).unwrap().surface;
+    let along = generator(&wall, key, geom_brep::ChartAxis::U, u);
+    pane.mef(
+        MefSite::Chords { he1, he2 },
+        along,
+        FaceSurface::Inherit,
         tol,
-    );
+    )
+    .unwrap();
     crate::mint_pcurves(&mut pane, tol).unwrap();
     let faces = side_by_side(std::slice::from_ref(&pane)).1[0];
     on_two_records(&mut pane, faces, (Copied::Alike, 0), tol);
@@ -1369,7 +1386,7 @@ fn a_run_that_refuses_is_skipped_without_its_classs_others() {
                 panic!("{pose}: {outcome:?}")
             };
             assert!(walls[1 - at].contains(&group.kept), "{pose}: {group:?}");
-            assert_eq!(group.killed_edges.len(), 4, "{pose}: {group:?}");
+            assert_eq!(group.killed_edges.len(), 1, "{pose}: {group:?}");
             assert!(
                 matches!(skip.reason, MergeCoplanarError::PeriodClosure { .. })
                     && skip.faces.iter().all(|f| walls[at].contains(f)),
