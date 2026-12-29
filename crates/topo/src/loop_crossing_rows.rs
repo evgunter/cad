@@ -763,6 +763,63 @@ fn a_touch_is_the_gates_and_a_crossing_is_tier_3s() {
     crossing(recorded.as_slice());
 }
 
+/// **A loop that crosses itself along a stretch it runs twice refuses**: a
+/// figure of eight with straight edges, whose two passes run one stretch
+/// opposite ways and change sides over it. At either end alone the face or
+/// the void lies apart, as where two passes touch, so the two ends are one
+/// reading. One pass bends at the stretch's ends, or both do. Two passes that
+/// keep their sides, a face with a waist of no width, touch.
+#[test]
+fn a_loop_that_changes_sides_over_a_shared_run_crosses() {
+    let bent = [
+        (0.0, 1.0),
+        (1.0, 0.0),
+        (2.0, 0.0),
+        (4.0, -2.0),
+        (4.0, 2.0),
+        (2.0, 0.0),
+        (1.0, 0.0),
+        (0.0, -1.0),
+    ];
+    let straight = [
+        (1.0, 1.0),
+        (1.0, 0.0),
+        (2.0, 0.0),
+        (2.0, -2.0),
+        (4.0, -2.0),
+        (4.0, 0.0),
+        (2.0, 0.0),
+        (1.0, 0.0),
+        (0.0, 0.0),
+        (0.0, 1.0),
+    ];
+    let mut waist = bent;
+    (waist[0], waist[7]) = (bent[7], bent[0]);
+    let read = |outline: &[(f64, f64)]| {
+        let p = prism::<f64>(outline, 1.0, tol());
+        let mut found = crate::validate_geometric(&p.body, tol())
+            .err()
+            .unwrap_or_default();
+        found.retain(|e| {
+            matches!(
+                e,
+                ValidationError::LoopCrossesItself { .. }
+                    | ValidationError::LoopSelfMeetingUndecided { .. }
+            )
+        });
+        found
+    };
+    assert_eq!(read(&waist), vec![], "the waist");
+    for (label, outline) in [("bent", &bent[..]), ("straight", &straight)] {
+        let found = read(outline);
+        assert!(
+            found.len() == 2
+                && (found.iter()).all(|e| matches!(e, ValidationError::LoopCrossesItself { .. })),
+            "{label}: one crossing per cap: {found:?}"
+        );
+    }
+}
+
 /// Two arcs that share the corner `V` near `(1.9, -0.35)` and near one
 /// another again at `(0, 1)`, `rise` apart there, and the chord joining
 /// their free ends: the ellipse `x²/4 + y² = 1` counter-clockwise past the

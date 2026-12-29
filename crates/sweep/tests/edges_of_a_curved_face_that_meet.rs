@@ -427,6 +427,57 @@ fn a_rim_that_touches_itself_is_no_crossing() {
     }
 }
 
+/// **A rim that crosses itself along a stretch it runs twice refuses**: a
+/// figure of eight whose two passes run one arc opposite ways and change sides
+/// over it, though at either end alone they read as touching. One pass turns at
+/// the arc's ends, or both do. Two that keep their sides touch.
+#[test]
+fn a_rim_that_changes_sides_over_a_shared_run_refuses() {
+    let straight = [
+        (0.4, 0.8),
+        (0.4, 0.5),
+        (0.6, 0.5),
+        (0.6, 0.0),
+        (1.0, 0.0),
+        (1.0, 0.5),
+        (0.6, 0.5),
+        (0.4, 0.5),
+        (0.2, 0.5),
+        (0.2, 0.8),
+    ];
+    // Round the right lobe one way, and round the left either way.
+    let round = |[first, last]: [f64; 2]| {
+        [
+            (0.4, first),
+            (0.4, 0.5),
+            (0.6, 0.5),
+            (0.6, 0.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (0.6, 1.0),
+            (0.6, 0.5),
+            (0.4, 0.5),
+            (0.4, last),
+            (0.2, last),
+            (0.2, first),
+        ]
+    };
+    let (waist, bent) = (round([0.2, 0.8]), round([0.8, 0.2]));
+    for wall in round_walls::<f64>() {
+        let read = |rim: &[(f64, f64)]| {
+            let mut body = wall.body.clone();
+            plant(&mut body, wall.face, &wall.frame, &placed(&wall, rim));
+            found_on(&body, wall.face)
+        };
+        assert_eq!(read(&waist), vec![], "{}: the waist", wall.name);
+        for (how, rim) in [("bent", &bent[..]), ("straight", &straight)] {
+            let found = read(rim);
+            let crosses = |e: &_| matches!(e, ValidationError::LoopCrossesItself { .. });
+            assert!(found.iter().any(crosses), "{}, {how}: {found:?}", wall.name);
+        }
+    }
+}
+
 fn a_window_between_two_conics_that_touch<T: Scalar>() {
     let round = |wall: &Wall<T>| matches!(wall.name, "rod" | "tube");
     for wall in round_walls::<T>().into_iter().filter(round) {
