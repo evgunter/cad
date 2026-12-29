@@ -1102,6 +1102,59 @@ fn a_block_that_touches_a_plate_along_one_edge_is_joined() {
     }
 }
 
+/// **Two flat faces with arcs that share an edge and no area are joined.** A
+/// slab lies along a block's rim from outside, its foot in the plane of the
+/// block's top, each with one corner rounded away from the other. A bar joins
+/// them clear of the rim's ends. Red where the op's own reading of the two
+/// faces leaves a pair with arcs unread.
+#[test]
+fn two_faces_with_arcs_that_share_an_edge_alone_are_joined() {
+    const QUARTER: f64 = core::f64::consts::SQRT_2 - 1.0;
+    let block = || {
+        let outline = [
+            (0.25, 0.0, 0.0),
+            (3.0, 0.0, 0.0),
+            (3.0, 2.0, 0.0),
+            (0.0, 2.0, 0.0),
+            (0.0, 0.25, QUARTER),
+        ];
+        prism::<f64>(&outline, 0.0, 1.0)
+    };
+    let slab = || {
+        let outline = [
+            (0.0, 2.0, 0.0),
+            (3.0, 2.0, 0.0),
+            (3.0, 3.75, QUARTER),
+            (2.75, 4.0, 0.0),
+            (0.0, 4.0, 0.0),
+        ];
+        prism::<f64>(&outline, 1.0, 1.0)
+    };
+    let bar = finished(bar_over_the_rim());
+    let two = assembled([block(), slab()]);
+    for (order, (a, b)) in [("two first", (&two, &bar)), ("bar first", (&bar, &two))] {
+        let out = built(order, op(BooleanOp::Union, a, b));
+        assert_eq!(out.solids().count(), 1, "{order}");
+        topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
+    }
+}
+
+/// **A seat a thousand tolerances deep under an arc is refused as a seat**, and
+/// not as a pair left unread: a round post stands over a block's edge but for a
+/// lens that deep, thinner than any tolerance at its two ends. A bar joins the
+/// two beside it.
+#[test]
+fn a_thin_lens_of_a_seat_is_refused_as_the_seat() {
+    let deep = 1e3 * tol().eps();
+    let block = brick((0.0, 3.0), (0.0, 2.0), (0.0, 1.0), tol());
+    let x = 3.5 - deep;
+    let post = prism::<f64>(&[(x, 0.5, 1.0), (x, 1.5, 1.0)], 1.0, 1.0);
+    let two = assembled([block, post]);
+    let bar = finished(brick::<f64>((2.5, 3.4), (1.2, 1.4), (0.5, 1.5), tol()));
+    let joined = op(BooleanOp::Union, &two, &bar);
+    refuses_the_seat("a lens", topo::Operand::A, &two, joined);
+}
+
 /// A cut by `pieces` of a brick that holds both whole, which leaves one solid
 /// with a cavity for the two.
 fn cut_out(pieces: [Body<f64>; 2]) -> Result<BooleanResult<f64>, BooleanError> {

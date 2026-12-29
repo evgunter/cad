@@ -436,10 +436,11 @@ fn copies_apart_within_the_band_are_no_interference_by_their_walls() {
     let d = 0.5 * (1.0 + k) * eps;
     let off = RigidMotion::translation(Vec3::new(0.8 * d, 0.0, 0.6 * d)).unwrap();
     let block = brick((-1.0, 1.0), (0.0, 1.0), (-1.0, 1.0), Tol::witness());
+    // One finding answers for the two solids, whichever pair of ends has it.
     for (label, body, ends) in [
-        ("cylinder", cylinder(1.0, Revolution::Full), 2),
+        ("cylinder", cylinder(1.0, Revolution::Full), 1),
         ("ball", ball(), 0),
-        ("block", block, 2),
+        ("block", block, 1),
     ] {
         let both = two(&placed(&body, spun(0.0)), &placed(&body, off));
         let (recorded, flush) = at_rest(&both);

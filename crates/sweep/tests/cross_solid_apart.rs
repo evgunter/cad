@@ -969,6 +969,24 @@ fn refusals_on(
         .count()
 }
 
+/// The two cells of a contact.
+fn touching_cells(contact: &topo::CensusContact) -> [topo::Cell; 2] {
+    use topo::Cell::{Edge, Face, Vertex};
+    use topo::CensusContact as C;
+    match *contact {
+        C::VertexVertex { a, b } => [Vertex(a), Vertex(b)],
+        C::VertexOnFace { vertex, face } => [Vertex(vertex), Face(face)],
+        C::VertexOnEdge { vertex, edge } => [Vertex(vertex), Edge(edge)],
+        C::EdgeFacePierce { edge, face } | C::EdgeFaceOverlap { edge, face } => {
+            [Edge(edge), Face(face)]
+        }
+        C::EdgeEdgeCross { a, b, .. } | C::EdgeEdgeOverlap { a, b } => [Edge(a), Edge(b)],
+        C::FaceFaceTangent { ref finding } | C::ConformalPatch { ref finding } => {
+            [Face(finding.pair.a), Face(finding.pair.b)]
+        }
+    }
+}
+
 /// The faces that a cell a finding names bounds, or the face it is.
 fn faces_of(body: &AtRestBody<f64>, cell: topo::Cell) -> Vec<topo::FaceKey> {
     match cell {
@@ -1008,7 +1026,7 @@ fn meets_and_is_not_parted(
     for e in errs {
         let [x, y] = match e {
             ValidationError::UnrecordedContact { contact, .. } => {
-                contact.cells().map(|cell| faces_of(body, cell))
+                touching_cells(contact).map(|cell| faces_of(body, cell))
             }
             ValidationError::CensusUndecidable { a, b, .. }
             | ValidationError::CensusEscalated { a, b, .. } => [of(a), of(b)],
@@ -1073,11 +1091,11 @@ fn a_block_in_a_plates_notch_passes_until_it_touches() {
         let pair = ell_and_block(x, y, (1.0, 2.0));
         let errs = census(&pair).expect_err(what);
         assert!(
-            refuses_on(&pair, &errs, level, level),
+            meets_and_is_not_parted(&pair, &errs, level, level),
             "{what}, the base: {errs:?}"
         );
         assert!(
-            refuses_on(&pair, &errs, level, upright),
+            meets_and_is_not_parted(&pair, &errs, level, upright),
             "{what}, a wall: {errs:?}"
         );
     }
@@ -1345,12 +1363,16 @@ fn a_cap_on_another_plane_across_a_plates_top_refuses() {
             topo::graft_disjoint(&mut out, &block).expect("grafts");
             let pair = finished("the pentagon and the chevron", out, t);
             let errs = census(&pair).expect_err("the caps cross the top");
-            assert_eq!(
-                refusals_on(&pair, &errs, up, |n| n.x.abs() < 1e-9
-                    && (n.y + n.z).abs() < 1e-9),
-                2,
-                "starts {ra}, {rb}: both caps against the top: {errs:?}"
-            );
+            let caps: [fn(Vec3<f64>) -> bool; 2] = [
+                |n| n.y > 0.5 && (n.y + n.z).abs() < 1e-9,
+                |n| n.y < -0.5 && (n.y + n.z).abs() < 1e-9,
+            ];
+            for cap in caps {
+                assert!(
+                    meets_and_is_not_parted(&pair, &errs, up, cap),
+                    "starts {ra}, {rb}: a cap against the top: {errs:?}"
+                );
+            }
         }
     }
 }
@@ -1400,7 +1422,7 @@ fn a_cube_on_its_corner_inside_a_plates_top_refuses() {
         let pair = finished("the plate and the cube", out, t);
         let errs = census(&pair).expect_err(what);
         assert!(
-            refuses_on(&pair, &errs, up, |n| n.z < 0.0),
+            meets_and_is_not_parted(&pair, &errs, up, |n| n.z < 0.0),
             "{what}: a lowest face against the top: {errs:?}"
         );
     }
