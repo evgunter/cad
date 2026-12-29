@@ -924,6 +924,7 @@ which is what actually moves the number.
 | stands.rs (`insides_at`), splitting/finish.rs (`shell_side`), chord_join.rs (`ring_side`) and boolean/fate.rs (`rehome`) | StandsRead::OnShell / StandsRead::InsideShell / SplitFinishRead::ShellSide / ChordJoinRead::RingSide / FateRead::RingSide | the reader door's questions (`geom_core::k_stats::ask`, `asked_bare`): whether a shell's witness lies on any other shell, and where it lies on none, whether it is inside each, Positive yes and Negative no; which side of the splitting plane a shell that no section touches lies on, Positive above, Negative below and Zero in it; and which side of a run, or of a cut, a ring that it does not cross lies on, Positive inside, Negative outside and Zero on it or unplaced; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/overlap.rs (`any_corner_meets`) | OverlapRead::CornerMeets | the reader door's question (`geom_core::ladder::climb_any`): whether any corner of the other face meets a piece of an edge; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/overlap.rs (`any_says_they_meet`) | OverlapRead::PartsMeet | the reader door's question (`geom_core::ladder::climb_any`): whether any stretch of one part's outline meets one of the other's, or lies inside the other; no margin, the readings' own rows are the attempt's | — | OK |
+| boolean/overlap/pieces.rs (`Way::between`) | OverlapRead::WayBetween | `\|q − p\|`, the length of the straight way between two points of a held part's outline (m) | length | OK |
 | boolean/sectors.rs (`rays_within`) | WithinSectorRead::RayWithin | the reader door's question (`geom_core::ladder::climb_every`): whether a ray lies within every corner it is read against; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/vtxfac.rs (`partner_side`) | PartnerSideRead::Side / PartnerSideRead::Along / PartnerSideRead::AlongHow | the reader door's question (`geom_core::k_stats::asked`), its answer stating all three: which side of a pierced face a paired vertex's link lies on, Positive outside, Negative inside, Zero neither; whether it runs along the face, Negative nowhere, Zero at a bound, Positive so that its side is not read; and how, Positive a curved face, Negative a face on the face, Zero otherwise; no margin, the readings' own rows are the attempt's | — | OK |
 | k_stats.rs (`unanswered`) | geom_core::DoorRead::Unanswered | the reader door's own word that a question ended without an answer and on no margin (a limit, a walk that cannot run), Zero; no margin | — | OK |
@@ -1034,6 +1035,9 @@ which is what actually moves the number.
 | offset_restate.rs (`point_on`) | OffsetRestateRead::ReauthorPlane | a moved sketch point's height off its sketch plane. Routing only: `Zero` keeps the placement, a definite side shifts it along its normal | m | OK |
 | offset_axial.rs (SHELL-7) | offset_axial_centre | a point's distance from the axis (a norm of metre coordinates) — a surface's centre, origin or apex at classification and a same-surface or two-chart circle's centre at the carrier mint, one helper (`centre_on_axis`) and one name for every site; unlevered, since a length carries its own scale and the extent levers only the sines here | m | OK (one name since SHELL-7; `offset_axial_latitude` and `offset_axial_seam_latitude` folded into it) |
 | replace_face.rs (`moved_radius`; the transport arms and `offset_axial`'s seams) | offset_moved_radius | the moved circle's radius as its image stores it — `ρ + d` (cylinder, seams), `ρ·(R+d)/R` (sphere), `ρ + d·cos v` (torus parallel), `r + d` (torus meridian), `\|v'·sin α\|` (cone) — decided on the sum, then minted (`geom_core::Size::new`; past the range, `Unmoved::Beyond`) (metres) | m | OK (new in GERM conic-constructions audit) |
+| shell/outline.rs (`Regions::enters`) | ShellRead::OutlineEnters | `(t̂_o × t̂_h)·n̂ · t`: the sine between the opened face's outline and the hollow's where they cross, in their surface, levered at the wall's thickness `t`, the distance between the two outlines, so how far apart they stand a wall away from the crossing. Positive runs the opened face's outline into the hollow's, Negative out of it; Zero is a graze and refuses `OpeningTouched` | m | OK |
+| shell/outline.rs (`Regions::lies_in`) | ShellRead::OutlinePlaced | the reader door's question (`geom_core::ladder::climb_any`): whether an outline that crosses none of the other region's lies in that region, answered by the first of its corners that places, Positive in it; no margin, the readings' own rows are the attempt's | — | OK |
+| shell/outline.rs (`divide`) | ShellRead::OutlineCutOrder | the parameter gap between two crossings on one edge, metered at the carrier's least speed. Positive and Negative order the cuts along the edge; Zero is two crossings in one place and refuses `OpeningTouched` | m | OK |
 | shell.rs (`wall_clearance`) | shell_walls_antiparallel | the drift `\|n̂_a + n̂_b\| · L` less one wall `t`: `\|n̂_a + n̂_b\|` is the chord between one outward normal and the other's reverse (`2·sin(δ/2)` for a tilt `δ` off antiparallel), `L = reach(a) + reach(b) + \|o_b − o_a\|` bounds the distance between two points of the pair (each reach the farthest corner of the face's footprint box, arcs included, from its plane origin), so the product is how far one plane drifts from the other across the pair. Not Positive reads the pair; Positive defers to `shell_walls_antiparallel_cosine`. A read pair's gap is taken short by the drift at `shell_wall_clearance`. `L` passes `gate_measured` (`shell_walls_extent`), so a poisoned footprint escalates | m | FIXED (was `−(n̂_a·n̂_b) − 1` alone, a bare cosine against the metre band: second order in `δ`, so the facing window was `δ ≤ √(2ε)` at every model size and a tilted pair inside it was measured as parallel) |
 | shell.rs (`wall_clearance`) | shell_walls_antiparallel_cosine | `−(n̂_a·n̂_b) − 1`, a cosine of unit vectors, unlevered, read only when the drift row is Positive | rad² | OK as a window, not a coincidence decision: it keeps every pair the gate read before the lever, the wider window when `t/L < √(2ε)` (a thin wall on a long part), so the levered row only ever adds pairs. Zero reads the pair, and its gap is still taken short by the drift, so a pair read through this window is not measured as parallel either |
 | shell.rs (`footprints_may_overlap`) | shell_footprint_separation | the gap between two grown footprint boxes along one in-plane axis of `a`'s frame (coordinates of metre vectors on unit directions) | m | OK |
@@ -1411,8 +1415,8 @@ Flagged, NOT fixed here (dispositions):
 - **F17** (added by M10-5, the clearance engine; the support compare
   by CLEAR's DIRSUPPORT unit) `topo/src/clearance.rs`
   `clearance_margin`, `self_intersection_gap`,
-  `clearance_support_gap`, `clearance_depth_gap` and
-  `clearance_radial_gap`: the compares the
+  `clearance_support_gap`, `clearance_depth_gap`,
+  `clearance_radial_gap` and `clearance_near_gap`: the compares the
   E7 inner subdivision makes on a pair decided by DISTANCE. SELFX added the injectivity
   question's local certificates beside them, each its own row in the
   `injective.rs` block above; this entry is about the distance test,
@@ -1503,6 +1507,14 @@ Flagged, NOT fixed here (dispositions):
   as `L` does. It is read as `L` is: only where it clears the
   bound. Its own name, so the cells'
   radial margins and their support margins are two populations.
+  A sixth compare, `clearance_near_gap` (`near_points::show_no_gap`), is
+  asked of a cell pair at the depth budget that the five directions leave
+  open, before a better one is searched for. Its comparand is `D − c`: `D`
+  the distance between a point of each cell's hull, at its high end, in
+  METRES, so **the site is not flagged**. `D` bounds from ABOVE every gap a
+  direction can show, so it is read the other way round: where it does not
+  clear the bound the pair is not searched, and nothing is discharged. Its
+  own name, since a bound from above is no support margin.
 
 - **F18** (added by M10-8's fix pass, found by scoping the recorder's
   name) `editor-core/src/expr.rs` `refuse_non_finite`: the ruled

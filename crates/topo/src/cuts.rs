@@ -14,6 +14,10 @@
 //! [`refused_on`] reads which cut a refusal names. So a body whose cuts all
 //! meet what they met is moved with every cut on.
 //!
+//! **One loop for every door** ([`move_past_cuts`]): a door hands it its own
+//! move and the translation that move gives a line, and has no taking off or
+//! laying of its own.
+//!
 //! **Lines do not nest.** [`TakenOff::of`] takes the cuts of every line found
 //! so far off one clone of the caller's body, the door moves what is left,
 //! and [`TakenOff::lay`] lays each line at its own angle between the loops it
@@ -36,14 +40,15 @@ use geom_core::k_stats::decide;
 use geom_core::period::Period;
 use geom_core::{Band, Decide, Margin, Point3, Sign, Tol, Vec3};
 
+use crate::EdgeJoin;
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 use crate::euler::{EulerOpError, FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
 use crate::geometry::SurfaceKey;
 use crate::live::proven;
-use crate::moved_cells::{NewCorner, Trace};
-use crate::replace_face::{MayTurnOn, ReplaceFaceError};
+use crate::moved_cells::{MovedCells, NewCorner, Trace};
+use crate::replace_face::{MayTurnOn, MovedEdgeCause, ReplaceFaceError};
 use crate::validate::WedgeSide;
 use crate::wedge_reach::edge_faces;
 
@@ -1067,6 +1072,193 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         }
         Some(is)
     }
+}
+
+/// How a move with some lines of cuts off did not go through.
+enum NotMoved<T: geom_core::Real> {
+    /// The move refused.
+    Move(Box<Refused<T>>),
+    /// The cuts did not come off or go back.
+    Cuts(Unlaid<T>),
+}
+
+/// What a move refused, and where its cuts stand to that.
+struct Refused<T: geom_core::Real> {
+    refusal: ReplaceFaceError<T>,
+    /// The cut it refused on, where it names one.
+    cut: Option<EdgeKey>,
+    /// The corner it refused at, where a line of cuts left that corner when it
+    /// came off ([`TakenOff::unjoined`]).
+    left: Option<VertexKey>,
+}
+
+impl<T: geom_core::Real> From<ReplaceFaceError<T>> for NotMoved<T> {
+    fn from(error: ReplaceFaceError<T>) -> Self {
+        Self::Cuts(error.into())
+    }
+}
+
+/// **A door's move of `body`, with the cuts that it refuses on taken off for
+/// it** and laid again on the moved walls: the joins it ended with, where
+/// `join` asks for them, and what each cell is of the body before.
+///
+/// `door` names the door, and the faces it moves. `carried` is the
+/// translation the move of a body gives a line of a chart through a point of it
+/// ([`CutLine::through`]). `try_move` is the move itself, of the body it is
+/// handed and with the lines off that it is handed ([`TakenOff::standing`]
+/// says which faces are left); it writes that body only where it goes through,
+/// keeps every key, and ends with the join where it is asked to.
+///
+/// # Errors
+///
+/// What the move refused, or the cuts did; `body` is then as it was.
+pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    door: (&'static str, &[FaceKey]),
+    carried: impl Fn(&Body<T>, SurfaceKey, &Line<T>, Point3<T>) -> Option<Vec3<T>>,
+    mut try_move: impl FnMut(
+        &mut Body<T>,
+        Option<&TakenOff<T>>,
+        bool,
+    ) -> Result<Vec<EdgeJoin>, ReplaceFaceError<T>>,
+    (band, tol): (Band, Tol),
+    join: bool,
+) -> Result<(Vec<EdgeJoin>, MovedCells), ReplaceFaceError<T>> {
+    let first = match try_move(body, None, join) {
+        Ok(joins) => return Ok((joins, MovedCells::default())),
+        Err(refusal) => refusal,
+    };
+    let mut cut = refused_on(body, &first);
+    // What a move with no further cut to take off refused.
+    let mut last = first.clone();
+    let mut lines: Vec<CutLine<T>> = Vec::new();
+    // The lines that left a corner behind, laid as they were for another.
+    let mut spent: Vec<CutLine<T>> = Vec::new();
+    // The refusal that stands, whatever another turn refuses: a loop followed
+    // in part, which is so with its cuts off too; or what the first of the
+    // spent lines refused, which a turn of the wall helps, as it need not help
+    // what is refused with another in its place.
+    let in_part = matches!(
+        first,
+        ReplaceFaceError::MovedEdgeOffRegion {
+            cause: MovedEdgeCause::CutOpen,
+            ..
+        }
+    );
+    let mut stands = in_part.then(|| first.clone());
+    // Each time round takes a line off that was not off before, and a body
+    // has finitely many.
+    loop {
+        let new = |cut: &EdgeKey| !lines.iter().chain(&spent).any(|line| line.holds(*cut));
+        let line = match cut.filter(new) {
+            Some(cut) => {
+                let carried = |chart, line: &Line<T>, at| carried(body, chart, line, at);
+                // question-mark: not-a-search — the one line that this refusal is about.
+                CutLine::through(body, cut, carried, band)?
+            }
+            None => None,
+        };
+        let Some(line) = line else {
+            return Err(stands.unwrap_or(last));
+        };
+        lines.push(line);
+        match move_without(body, door, lines.clone(), &mut try_move, (band, tol), join) {
+            Ok(moved) => return Ok(moved),
+            Err(NotMoved::Move(refused)) => {
+                let Refused {
+                    refusal,
+                    cut: on,
+                    left,
+                } = *refused;
+                if let Some(corner) = left {
+                    spent.extend(lines.extract_if(.., |line| line.ends_at(corner)));
+                    stands.get_or_insert(refusal.clone());
+                }
+                (last, cut) = (refusal, on);
+            }
+            Err(NotMoved::Cuts(Unlaid::Refused(refusal))) => {
+                return Err(stands.unwrap_or(refusal));
+            }
+            // The wall does not keep its faces, and what the move refused on
+            // before any cut came off says so.
+            Err(NotMoved::Cuts(Unlaid::PartLost)) => return Err(first),
+        }
+    }
+}
+
+/// **The move with the cuts of `lines` taken off for it**, and laid again on
+/// the moved walls. `body` is written where it goes through, and no other
+/// time.
+fn move_without<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    (door, faces): (&'static str, &[FaceKey]),
+    lines: Vec<CutLine<T>>,
+    try_move: &mut impl FnMut(
+        &mut Body<T>,
+        Option<&TakenOff<T>>,
+        bool,
+    ) -> Result<Vec<EdgeJoin>, ReplaceFaceError<T>>,
+    (band, tol): (Band, Tol),
+    join: bool,
+) -> Result<(Vec<EdgeJoin>, MovedCells), NotMoved<T>> {
+    let mut staged = body.clone();
+    let mut work = staged.begin_surgery();
+    let taken = TakenOff::of(body, &mut work, lines, band, tol)?;
+    if let Err(refusal) = try_move(&mut work, Some(&taken), false) {
+        let cut = refused_on(&work, &refusal);
+        let (refusal, left) = match taken.unjoined(&work, &refusal) {
+            Some((unjoined, corner)) => (unjoined, Some(corner)),
+            None => (refusal, None),
+        };
+        return Err(NotMoved::Move(Box::new(Refused { refusal, cut, left })));
+    }
+    let (laid, trace) = taken.lay(&mut work, band, tol).map_err(NotMoved::Cuts)?;
+    work.close_gated(door)
+        .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
+    let unread = |cut| refused(edge_faces(body, cut)[0], CutTrouble::Disagree);
+    let moved = trace.cells(body, &staged).map_err(unread)?;
+    crate::replace_face::moved_boundary_holds(&staged, laid.iter().copied(), band).map_err(
+        |error| match error {
+            ReplaceFaceError::ApexInsideFace { face } => ReplaceFaceError::ApexInsideFace {
+                face: moved.face(face),
+            },
+            ReplaceFaceError::MovedEdgesMeet { face, edge, other } => {
+                ReplaceFaceError::MovedEdgesMeet {
+                    face: moved.face(face),
+                    edge: moved.edge(edge).edges()[0],
+                    other: moved.edge(other).edges()[0],
+                }
+            }
+            ReplaceFaceError::MovedEdgesUnread {
+                face,
+                edge,
+                other,
+                why,
+            } => ReplaceFaceError::MovedEdgesUnread {
+                face: moved.face(face),
+                edge: moved.edge(edge).edges()[0],
+                other: moved.edge(other).edges()[0],
+                why,
+            },
+            error => error,
+        },
+    )?;
+    // The corners of the walls that moved, and those that the cuts' own ends
+    // left: the door writes no other.
+    let ends: BTreeSet<VertexKey> = faces
+        .iter()
+        .map(|&f| moved.moved_face(f))
+        .flat_map(|f| staged.proven_face(f).half_edges())
+        .chain(
+            laid.iter()
+                .filter_map(|&e| staged.get_edge(e))
+                .flat_map(|e| [e.he_plus, e.he_minus]),
+        )
+        .filter_map(|h| staged.get_half_edge(h).map(|h| h.start))
+        .collect();
+    let joins = crate::replace_face::staged_join(&mut staged, join, tol, &|v| ends.contains(&v))?;
+    body.adopt(staged);
+    Ok((joins, moved))
 }
 
 /// Where on the edges of `body` the corners `freed` of `before` are, that
