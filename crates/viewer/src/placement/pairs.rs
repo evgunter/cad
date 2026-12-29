@@ -369,7 +369,7 @@ impl Writer<'_, '_> {
                 let [low, high] = reach.unwrap_or([at, at]);
                 Some([low.min(at), high.max(at)])
             })?;
-            Some(f64::midpoint(low, high))
+            Some(pncad::geom_core::mid_param(low, high))
         };
         let own = middle(MateSide::On, &|end| motion.transform_point(end))?;
         let by = middle(MateSide::To, &|end| end)? - own;
