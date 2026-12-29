@@ -400,9 +400,9 @@ impl<T: Real> SplitReduction<T> {
     }
 }
 
-/// **The reduce's coincidence rows** (D10): what a split records, on the
-/// cut path and the uncut one alike, since the reduce decides each the
-/// same way on either. Its fields are private, so it is mintable
+/// **The reduce's coincidence rows** (D10): what a split of a body on both
+/// sides of the plane records. One shown whole on one side
+/// ([`SplitReduction::uncut`]) reads no coincidence and has none. Its fields are private, so it is mintable
 /// anywhere in `crate::splitting`'s subtree, the same scope as
 /// `finish::RawSplit::from_reduction`; outside tests the reduce is the
 /// one site that mints it. With no `Default` and no `take`, a split's

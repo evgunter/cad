@@ -186,10 +186,10 @@ fn the_elliptic_piece_lands_on_the_side_of_its_bend_for_either_normal() {
 
 /// **The plane along the circular cylinder's ruling, either way up.**
 /// `x = R` touches the cylinder along a ruling and holds both cap
-/// circles' tangents at its ends: the cylinder lands whole on the side
-/// the circles bend to.
+/// circles' tangents at its ends: the cylinder, nowhere past the plane, is
+/// whole on its side of it, and no bend is read.
 #[test]
-fn the_cylinder_lands_on_the_side_of_its_bend_for_either_normal() {
+fn a_cylinder_touched_along_a_ruling_is_whole_on_its_side() {
     let tol = Tol::witness();
     let body = half_arc_cylinder(tol);
     let o = Point3::new(R, 0.0, 0.0);

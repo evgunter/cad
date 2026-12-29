@@ -748,7 +748,8 @@ fn chart_cells<T: Decide>(
 /// fall, however many cells there are.
 ///
 /// A cell that none answers for is halved, down to the band and up to
-/// [`MOST_CELLS`].
+/// [`MOST_CELLS`]. [`one_side::lowest`] is the same descent for a wall that may
+/// touch the plane anywhere.
 fn rises<T: Decide<Value = T>>(
     mut open: Vec<Cell<T>>,
     (over, ends): (Over<T>, T),

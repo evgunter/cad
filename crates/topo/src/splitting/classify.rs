@@ -248,7 +248,7 @@ pub(super) fn on_one_side<T: geom_brep::ScalarLanes>(
     offsets: &Offsets<T>,
     band: Band,
 ) -> Result<Option<PlaneSide>, SplitReduceError> {
-    use crate::census::stands_on::one_side::{Reading, read};
+    use crate::census::stands_on::one_side::read;
     for side in [PlaneSide::Above, PlaneSide::Below] {
         if offsets.sides.values().any(|&at| at == side.opposite()) {
             continue;
@@ -256,9 +256,9 @@ pub(super) fn on_one_side<T: geom_brep::ScalarLanes>(
         let clear = |face| reach_clears_on(body, face, plane, side, band);
         // question-mark: not-a-search — a bound that ran out refuses the split,
         // which must not go on as for a body shown on both sides.
-        let reading = read(body, (plane.origin, plane.normal), side, clear, band)
+        let shown = read(body, (plane.origin, plane.normal), side, clear, band)
             .map_err(|(at, out)| SplitReduceError::SideSpent { at, out })?;
-        if matches!(reading, Reading::Held(_)) {
+        if shown {
             return Ok(Some(side));
         }
     }

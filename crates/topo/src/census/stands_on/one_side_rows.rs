@@ -38,7 +38,7 @@ const FEW: Cap = Cap::new(
     250,
 );
 
-fn read_whole(wall: Vec<Cell<f64>>, ends: f64) -> Reading<f64> {
+fn read_whole(wall: Vec<Cell<f64>>, ends: f64) -> Option<f64> {
     lowest(wall, (floor(), ends), |_| Some(true), (FEW, band())).unwrap()
 }
 
@@ -53,29 +53,26 @@ fn a_wall_that_touches_along_a_line_takes_few_cells() {
             let wall = bowl(bend, at, 0.0);
             assert!(Net::of(wall[0].clone(), floor()).least < -0.1);
             let read = read_whole(wall, 0.0);
-            assert!(
-                matches!(read, Reading::Held(_)),
-                "{bend:?} at {at}: {read:?}"
-            );
+            assert!(read.is_some(), "{bend:?} at {at}: {read:?}");
         }
     }
 }
 
 /// **How far past the plane a wall may stand and be held is the band's
-/// zero**: at half of it, held; in the gap, not read; clear of the band, past.
+/// zero**: at half of it, held; in the gap and clear of the band, not.
 #[test]
 fn a_wall_is_held_to_the_bands_zero() {
     let z = band().zero();
     let read = |past: f64| read_whole(bowl([1.0, 1.0], 0.3, -past * z), 0.0);
-    assert!(matches!(read(0.5), Reading::Held(low) if low >= -z));
-    assert_eq!(read(3.0), Reading::Unread);
-    assert_eq!(read(100.0), Reading::Past);
+    assert!(read(0.5).is_some_and(|low| low >= -z));
+    assert_eq!(read(3.0), None);
+    assert_eq!(read(100.0), None);
 }
 
 /// **Only the part of a wall that is in the face counts.** The bowl's bottom
 /// is past the plane at `(3/4, 3/4)`, and the face is the wall's triangle
 /// `u + v < 1`, which is clear of it: held. A face of the other triangle is
-/// past. With the place of a cell not read, nothing is shown.
+/// not, nor is one that no cell is placed in or off.
 #[test]
 fn a_wall_past_the_plane_off_its_face_is_held() {
     let read = |place: &dyn Fn(Rect) -> Option<bool>| {
@@ -87,9 +84,26 @@ fn a_wall_past_the_plane_off_its_face_is_held() {
         (low, _) if low > 1.0 => Some(false),
         _ => None,
     };
-    assert!(matches!(read(&under), Reading::Held(_)));
-    assert_eq!(read(&|r| under(r).map(|inside| !inside)), Reading::Past);
-    assert_eq!(read(&|_| None), Reading::Unread);
+    assert!(read(&under).is_some());
+    assert_eq!(read(&|r| under(r).map(|inside| !inside)), None);
+    assert_eq!(read(&|_| None), None);
+}
+
+/// **The cells that a spline has are not what is bounded**: a wall of more
+/// than [`CELLS`] is read, all of it clear of the plane or touching at one
+/// cell in the middle.
+#[test]
+fn a_wall_of_more_cells_than_the_bound_is_read() {
+    let mut wall: Vec<_> = (0..=CELLS.size())
+        .flat_map(|_| bowl([1.0, 1.0], 0.5, 1.0))
+        .collect();
+    assert!(wall.len() > CELLS.size());
+    assert!(read_whole(wall.clone(), 0.0).is_some());
+    let middle = wall.len() / 2;
+    wall[middle] = bowl([1.0, 1.0], 0.3, 0.0).remove(0);
+    assert!(read_whole(wall.clone(), 0.0).is_some());
+    wall[middle] = bowl([1.0, 1.0], 0.3, -0.1).remove(0);
+    assert_eq!(read_whole(wall, 0.0), None);
 }
 
 /// **A bound that runs out is said to**, and never a wall that is not held.

@@ -14,13 +14,16 @@
 //! - **Any other kind** is read by the caller's `clear`, a face wholly off the
 //!   plane.
 //!
-//! [`Reading::Unread`] and [`Reading::Past`] say that nothing is shown, and
-//! the caller goes on with the reading it has for a plane that cuts.
+//! What is not shown says nothing of the body, and the caller goes on with the
+//! reading it has for a plane that cuts.
+
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
 
 use geom::Surface;
 use geom_core::k_stats::{Wanting, one_sided};
 use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, SizedPass, UnitVec3};
+use geom_core::{Band, Decide, Margin, Point3, Real, SizedPass, UnitVec3};
 
 use super::{Cell, Heights, Over, StandsOnRead, chart_cells};
 use crate::PlaneSide;
@@ -30,28 +33,16 @@ use crate::cover::{Trough, edge_cover, trough_of};
 use crate::entity::{EdgeKey, EntityId, FaceKey};
 use crate::spline_trim::{Rect, curve_cells};
 
-/// The cells of one spline that [`lowest`] reads.
+/// The cells that [`lowest`] makes of one spline by halving. Those it is given
+/// are the spline's own, and read whatever their number.
 // work-bound: cap — the split refuses, naming the bound (`SplitReduceError::SideSpent`)
 pub(crate) const CELLS: Cap = Cap::new(
     &Counted {
         name: "one_side_cells",
-        unit: "cells of a spline",
+        unit: "cells halved from a spline's",
     },
     4096,
 );
-
-/// What is shown of a body, a face or an edge.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Reading<V> {
-    /// No point of it is below this height, which is itself no more than the
-    /// band's zero past the plane.
-    Held(V),
-    /// A point of it is past the plane.
-    Past,
-    /// Neither: a height in the band's gap, a place against the trim that is
-    /// not decided, or a kind that is not read.
-    Unread,
-}
 
 /// **Whether no point of `body` is past the plane from `side`**, with the
 /// vertices already decided there or on the plane. `clear` says that a face of
@@ -67,40 +58,37 @@ pub(crate) fn read<T: geom_brep::ScalarLanes>(
     side: PlaneSide,
     clear: impl Fn(FaceKey) -> bool,
     band: Band,
-) -> Result<Reading<T::Value>, (EntityId, RanOut)> {
+) -> Result<bool, (EntityId, RanOut)> {
     let up = match side {
         PlaneSide::Above => normal.get(),
         PlaneSide::Below => -normal.get(),
-        PlaneSide::On => return Ok(Reading::Unread),
+        PlaneSide::On => return Ok(false),
     };
     let over = Over { origin, up };
     let mut least: Option<T::Value> = None;
-    let mut unread = false;
     for edge in body.edge_views() {
         // question-mark: not-a-search — every edge has to be held, so one whose
         // bound ran out leaves the body unanswered whatever the others are.
-        match edge_reading(body, edge.key(), over, band)
-            .map_err(|out| (EntityId::Edge(edge.key()), out))?
-        {
-            Reading::Held(low) => least = Some(least.map_or(low, |l| l.min(low))),
-            Reading::Past => return Ok(Reading::Past),
-            Reading::Unread => unread = true,
-        }
+        let read = edge_least(body, edge.key(), over, band)
+            .map_err(|out| (EntityId::Edge(edge.key()), out))?;
+        let Some(low) = read else {
+            return Ok(false);
+        };
+        least = Some(least.map_or(low, |l| l.min(low)));
     }
-    let Some(least) = least.filter(|_| !unread) else {
-        return Ok(Reading::Unread);
+    let Some(least) = least else {
+        return Ok(false);
     };
-    let mut low = least;
     for face in body.face_views() {
         let Ok(surface) = face.surface() else {
-            return Ok(Reading::Unread);
+            return Ok(false);
         };
-        let reading = match surface {
-            _ if ruled(surface.kind()) => Reading::Held(least),
+        let shown = match surface {
+            _ if ruled(surface.kind()) => true,
             Surface::Nurbs(chart) => {
                 let cells = chart_cells(body, face.key(), (surface, chart), band);
                 let Some((cells, patches, trim)) = cells else {
-                    return Ok(Reading::Unread);
+                    return Ok(false);
                 };
                 // question-mark: not-a-search — a face with no trim places nothing.
                 let place = |at| match trim.as_ref()?.place(&patches, at, band) {
@@ -111,16 +99,15 @@ pub(crate) fn read<T: geom_brep::ScalarLanes>(
                 // question-mark: not-a-search — every face has to be held, as an edge.
                 lowest(cells, (over.values(), least), place, (CELLS, band))
                     .map_err(|out| (EntityId::Face(face.key()), out))?
+                    .is_some()
             }
-            _ if clear(face.key()) => Reading::Held(least),
-            _ => Reading::Unread,
+            _ => clear(face.key()),
         };
-        match reading {
-            Reading::Held(height) => low = low.min(height),
-            other => return Ok(other),
+        if !shown {
+            return Ok(false);
         }
     }
-    Ok(Reading::Held(low))
+    Ok(true)
 }
 
 /// **Whether a face of `kind` is ruled**, each of its points on a segment of
@@ -144,50 +131,40 @@ pub(crate) const fn ruled(kind: geom::SurfaceKind) -> bool {
 const WHY: &str = "a proof: a body not shown on one side goes on to the reading of a plane that \
                    cuts, which finds the same of a body that is";
 
-/// Which side of the plane a height is on, to the band's zero: `Zero` where
-/// it is no further past than that, however far short, and `Negative` where
-/// it is past; `None` in the gap past the plane.
-///
-/// What it reads is how far past the height is, and nought where it is not.
-/// One in the gap above the plane is held.
-fn held<V: Decide>(
-    name: StandsOnRead,
-    height: V,
-    band: Band,
-    wanting: &mut Wanting,
-) -> Option<Sign> {
+/// Whether a height is nowhere past the plane by more than the band's zero,
+/// however far short of it. One in the gap past the plane is not.
+fn held<V: Decide>(name: StandsOnRead, height: V, band: Band, wanting: &mut Wanting) -> bool {
+    // How far past it is, and nought where it is not.
     let read = one_sided(name, Margin::of(height.min(V::zero())), band, WHY);
     wanting.note(&read);
-    read.prunes(SizedPass::NonPositive)
+    read.prunes(SizedPass::Zero).is_some()
 }
 
-/// [`read`] of one edge.
-fn edge_reading<T: geom_brep::ScalarLanes>(
+/// A height that no point of `edge` is below, [`held`]; `None` where that is
+/// not shown.
+fn edge_least<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     over: Over<T>,
     band: Band,
-) -> Result<Reading<T::Value>, RanOut> {
+) -> Result<Option<T::Value>, RanOut> {
     let Some(curve) = body.edge(edge).and_then(|e| e.certified()) else {
-        return Ok(Reading::Unread);
+        return Ok(None);
     };
+    let is_held = |low| held(StandsOnRead::EdgeLeast, low, band, &mut Wanting::default());
     let (t0, t1) = curve.params();
     let own = [t0, t1].map(|t| over.height(curve.carrier().eval(t)).without_tangent());
-    for end in own {
-        match held(StandsOnRead::EdgeLeast, end, band, &mut Wanting::default()) {
-            Some(Sign::Zero) => {}
-            Some(_) => return Ok(Reading::Past),
-            None => return Ok(Reading::Unread),
-        }
+    if !own.into_iter().all(is_held) {
+        return Ok(None);
     }
     let least = own[0].min(own[1]);
     // cover-reader: namesake — the critical points of an edge's height, and no cover
     match trough_of(body, edge) {
-        Some(Trough::Ends) => Ok(Reading::Held(least)),
+        Some(Trough::Ends) => Ok(Some(least)),
         Some(Trough::Spline(curve, (t0, t1))) => {
             let span = (t0.value_channel(), t1.value_channel());
             let Some(cells) = curve_cells(&curve.value_view(), span) else {
-                return Ok(Reading::Unread);
+                return Ok(None);
             };
             // The span is the edge, so every end of a cell is on it.
             lowest(cells, (over.values(), least), |_| Some(true), (CELLS, band))
@@ -195,22 +172,17 @@ fn edge_reading<T: geom_brep::ScalarLanes>(
         _ => {
             // cover-reader: refuses — the whole cover must be nowhere past the plane: a looser one leaves the body to the reading of a plane that cuts
             let Ok(cover) = edge_cover(body, edge) else {
-                return Ok(Reading::Unread);
+                return Ok(None);
             };
-            let (low, _) = cover.range_along(over.origin, over.up);
-            let read = held(StandsOnRead::EdgeLeast, low, band, &mut Wanting::default());
-            // A cover is no point of the edge, so one past the plane shows none.
-            Ok(if read == Some(Sign::Zero) {
-                Reading::Held(low.without_tangent())
-            } else {
-                Reading::Unread
-            })
+            let low = cover.range_along(over.origin, over.up).0.without_tangent();
+            Ok(is_held(low).then_some(low))
         }
     }
 }
 
-/// **The least height of a spline**, a wall over the window of its trim or an
-/// edge over its span, whose edges or ends are nowhere below `ends`.
+/// **A height that no point of a spline is below**, [`held`]: of a wall over
+/// the window of its trim or of an edge over its span, whose edges or ends are
+/// nowhere below `ends`. `None` where that is not shown.
 ///
 /// A cell is done with where
 ///
@@ -223,68 +195,92 @@ fn edge_reading<T: geom_brep::ScalarLanes>(
 ///
 /// `place` says whether a part of the chart is in the face, whole, or off it.
 /// A corner of a cell is a point of the carrier, at a control height. One not
-/// shown held that is in the face makes it [`Reading::Past`] or
-/// [`Reading::Unread`], and no halving changes that. Where one is off the face
-/// the cell is halved both ways, to part what is in the face from what is not.
-/// With every corner held only the net is low, by how much the cell bends, and
-/// the cell is halved along the channel it bends most in: a wall that touches
-/// the plane along a line of its chart takes cells that double in width away
-/// from the line.
+/// held that is in the face, or not placed, ends the reading: no halving
+/// changes it. Where one is off the face the cell is halved both ways, to part
+/// what is in the face from what is not. With every corner held only the net is
+/// low, by how much the cell bends, and the cell is halved along the channel it
+/// bends most in: a wall that touches the plane along a line of its chart takes
+/// cells that double in width away from the line.
 ///
-/// The cell of the lowest net is read first, so that a point past the plane is
-/// met early. The order moves no reading that answers.
+/// The cell of the lowest net is halved first, so that a point past the plane
+/// is met early. The order moves no reading that answers.
+///
+/// [`super::rises`] is the same descent for a wall that meets the plane in its
+/// edges alone: it allows no touch inside, and places nothing.
 fn lowest<V: Decide<Value = V>>(
     cells: Vec<Cell<V>>,
     (over, ends): (Over<V>, V),
     place: impl Fn(Rect) -> Option<bool>,
     (cap, band): (Cap, Band),
-) -> Result<Reading<V>, RanOut> {
+) -> Result<Option<V>, RanOut> {
     let mut work = Counter::new(Allowed::fixed(cap));
     let mut wanting = Wanting::default();
     let mut low = ends;
-    let mut open: Vec<_> = cells.into_iter().map(|cell| Net::of(cell, over)).collect();
-    while let Some(k) = (0..open.len()).min_by(|&a, &b| open[a].order.total_cmp(&open[b].order)) {
-        let net = open.swap_remove(k);
-        if !work.admits(1) {
-            wanting.rests();
-            return Err(work.ran_out());
-        }
-        work.spend(1);
-        if held(StandsOnRead::Rise, net.least, band, &mut wanting) == Some(Sign::Zero) {
-            low = low.min(net.least);
-            continue;
-        }
-        if let Some(height) = net.cell.least((over, ends), band, &mut wanting) {
-            low = low.min(height);
-            continue;
-        }
-        let mut off = false;
-        for (height, corner) in net.corners() {
-            let at = held(StandsOnRead::Rise, height, band, &mut wanting);
-            if at == Some(Sign::Zero) {
-                continue;
-            }
-            match (place(corner), at) {
-                (Some(false), _) => off = true,
-                (Some(true), Some(Sign::Negative)) => return Ok(Reading::Past),
-                _ => return Ok(Reading::Unread),
+    let mut open = BinaryHeap::new();
+    let mut read = cells;
+    loop {
+        for cell in read {
+            let net = Net::of(cell, over);
+            match net.shown((over, ends), &place, band, &mut wanting) {
+                CellRead::Held(height) => low = low.min(height),
+                CellRead::Off => {}
+                CellRead::Halved { both } => open.push(Open { net, both }),
+                CellRead::Never => return Ok(None),
             }
         }
-        if off && place(net.cell.patch.rect) == Some(false) {
-            continue;
-        }
-        let extent = net.cell.patch.extent();
-        if extent.is_nan() || extent <= band.escalate() {
-            return Ok(Reading::Unread);
-        }
-        let parts = if off {
+        let Some(Open { net, both }) = open.pop() else {
+            return Ok(Some(low));
+        };
+        read = if both {
             net.cell.halved()
         } else {
             net.cell.halved_along(net.bends_along_u())
         };
-        open.extend(parts.into_iter().map(|cell| Net::of(cell, over)));
+        if !work.admits(read.len()) {
+            wanting.rests();
+            return Err(work.ran_out());
+        }
+        work.spend(read.len());
     }
-    Ok(Reading::Held(low))
+}
+
+/// What one cell shows ([`lowest`]).
+enum CellRead<V> {
+    /// No point of the face in it is below this height, which is held.
+    Held(V),
+    /// None of it is in the face.
+    Off,
+    /// Its halves may show it: along both channels, or the one it bends in.
+    Halved { both: bool },
+    /// Neither it nor its halves do.
+    Never,
+}
+
+/// A cell that is still to be halved, the lowest first.
+struct Open<V: Real> {
+    net: Net<V>,
+    both: bool,
+}
+
+impl<V: Real> PartialEq for Open<V> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl<V: Real> Eq for Open<V> {}
+
+impl<V: Real> PartialOrd for Open<V> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<V: Real> Ord for Open<V> {
+    /// Reversed, so that the heap's greatest is the lowest.
+    fn cmp(&self, other: &Self) -> Ordering {
+        other.net.order.total_cmp(&self.net.order)
+    }
 }
 
 /// A cell with its control heights.
@@ -292,7 +288,7 @@ struct Net<V: Real> {
     cell: Cell<V>,
     heights: Vec<V>,
     least: V,
-    /// Where the cell stands in the order they are read in.
+    /// Where the cell stands in the order they are halved in.
     order: f64,
 }
 
@@ -307,6 +303,41 @@ impl<V: Decide<Value = V>> Net<V> {
             least,
             order,
         }
+    }
+
+    /// What the cell shows ([`lowest`]).
+    fn shown(
+        &self,
+        (over, ends): (Over<V>, V),
+        place: &impl Fn(Rect) -> Option<bool>,
+        band: Band,
+        wanting: &mut Wanting,
+    ) -> CellRead<V> {
+        if held(StandsOnRead::Rise, self.least, band, wanting) {
+            return CellRead::Held(self.least);
+        }
+        if let Some(height) = self.cell.least((over, ends), band, wanting) {
+            return CellRead::Held(height);
+        }
+        let mut both = false;
+        for (height, corner) in self.corners() {
+            if held(StandsOnRead::Rise, height, band, wanting) {
+                continue;
+            }
+            if place(corner) != Some(false) {
+                return CellRead::Never;
+            }
+            both = true;
+        }
+        let patch = &self.cell.patch;
+        if both && place(patch.rect) == Some(false) {
+            return CellRead::Off;
+        }
+        let extent = patch.extent();
+        if extent.is_nan() || extent <= band.escalate() {
+            return CellRead::Never;
+        }
+        CellRead::Halved { both }
     }
 
     /// The height of each corner, and its place on the chart.

@@ -14,19 +14,23 @@ at eps 1e-6, 1e-9 and 1e-12, the same answer at each. Stations are one apart;
 the plane is x = c on a square loft, y = c on a round one, clear of its seams.
 The twin is the same outline with analytic walls: a prism over it beside the
 square loft, a full turn of it beside the round one (degree 2 has an arc
-for the parabola). The twins ran at 1e-9 and 1e-6.
+for the parabola). The twins ran at 1e-9 and 1e-6. The split "then" is of the
+day this was opened, and "now" is of the reading below, run again at 1e-9.
 
-| Loft | Plane | Split | Twin |
-| --- | --- | --- | --- |
-| round, degree 1, 1.4 1 1.4, and 1 1.4 1 1.4 1 | 1 | `SectionGermsUnordered { Singular }` | refuses, `Join(OpenConicChord { Hyperbola })` |
-| round, degree 1, 1 1.4 1, and 1 1.4 1 1.4 1 | 1.4 | `WallSection(Pinched)` | whole body on one side |
-| square, degree 1, 1 1.4 1.4 1 | 1.4 | `SliverSector`, margin 0 | whole body on one side |
-| round, degree 1, 1 1.4 1.4 1 | 1.4 | `SliverSector`, margin 0 | whole body on one side |
-| square, degree 2, 1.4 1 1.4, and 1 1.4 1 1.4 1 | 1 | `CrossingEscalated { Touch }` | refuses, `KnifeEdge` |
-| round, degree 2, 1.4 1 1.4, and 1 1.4 1 1.4 1 | 1 | `CrossingEscalated { Touch }` | refuses, no torus arm |
-| square, degree 2, 1 1.4 1 | 1.4 | `CrossingEscalated { Touch }` | whole body on one side |
-| round, degree 2, 1 1.4 1 | 1.4 | `CrossingEscalated { Touch }` | refuses, no spindle arm |
-| square and round, degree 2, 1 1.4 1.4 1 | 1.4 | `CrossingEscalated`, `Meter { CompositeRead::Posed }` | not run |
+| Loft | Plane | Split then | Split now | Twin |
+| --- | --- | --- | --- | --- |
+| round, degree 1, 1.4 1 1.4, and 1 1.4 1 1.4 1 | 1 | `SectionGermsUnordered { Singular }` | the same | refuses, `Join(OpenConicChord { Hyperbola })` |
+| round, degree 1, 1 1.4 1, and 1 1.4 1 1.4 1 | 1.4 | `WallSection(Pinched)` | whole body on one side | whole body on one side |
+| square, degree 1, 1 1.4 1.4 1 | 1.4 | `SliverSector`, margin 0 | whole body on one side | whole body on one side |
+| round, degree 1, 1 1.4 1.4 1 | 1.4 | `SliverSector`, margin 0 | whole body on one side | whole body on one side |
+| square, degree 2, 1.4 1 1.4, and 1 1.4 1 1.4 1 | 1 | `CrossingEscalated { Touch }` | the same | refuses, `KnifeEdge` |
+| round, degree 2, 1.4 1 1.4, and 1 1.4 1 1.4 1 | 1 | `CrossingEscalated { Touch }` | the same | refuses, no torus arm |
+| square, degree 2, 1 1.4 1 | 1.4 | `CrossingEscalated { Touch }` | whole body on one side | whole body on one side |
+| round, degree 2, 1 1.4 1 | 1.4 | `CrossingEscalated { Touch }` | whole body on one side | refuses, no spindle arm |
+| square and round, degree 2, 1 1.4 1.4 1 | 1.4 | `CrossingEscalated`, `Meter { CompositeRead::Posed }` | two halves | not run |
+
+PR 12221, on a loft's corner edge that touches a plane, may move the two
+degree-2 rows at 1 again.
 
 The twins at the five-station lofts were run on the three-station outline
 alone. What the table asks for is the plain touch: four of its rows have a

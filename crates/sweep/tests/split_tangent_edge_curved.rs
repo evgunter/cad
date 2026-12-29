@@ -621,9 +621,9 @@ fn a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from() {
         (3.0, 3.0),
         (0.0, 3.0),
     ];
-    for (name, body, r0, slope) in [
-        ("narrowing", revolved(&narrowing), 1.0, -0.5),
-        ("widening", revolved(&widening), 0.5, 0.5),
+    for (name, body, r0, slope, [at_seam, off_it]) in [
+        ("narrowing", revolved(&narrowing), 1.0, -0.5, [2, 3]),
+        ("widening", revolved(&widening), 0.5, 0.5, [2, 2]),
     ] {
         let body = sweep::test_support::finished("the operand", body, Tol::witness());
         // The frustum's rims, at `y` 0 and 1, by the radius of each.
@@ -661,6 +661,12 @@ fn a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from() {
                 assert_eq!(
                     r.naming.joined_lineage, want,
                     "{label}: the joined-away rows"
+                );
+                // Written down, and not taken from the split's own rows.
+                assert_eq!(
+                    r.naming.joined_lineage.len(),
+                    if t == 0.0 { at_seam } else { off_it },
+                    "{label}: how many pieces are joined away"
                 );
                 let joined: Vec<EdgeKey> = r
                     .naming
