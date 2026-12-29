@@ -1457,8 +1457,7 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
             *by.entry(format!("{:?}", v.predicate)).or_insert(0) += 1;
         }
         for e in &got.escalations {
-            *by.entry(format!("ESC {:?}", e.predicate()))
-                .or_insert(0) += 1;
+            *by.entry(format!("ESC {:?}", e.predicate())).or_insert(0) += 1;
         }
         for (k, n) in by {
             eprintln!("ZZ {full} {k} {n}");

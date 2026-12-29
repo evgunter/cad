@@ -718,24 +718,47 @@ fn zz_scan() {
     let tol = Tol::witness();
     for &q in &quanta(tol) {
         for &k in &scan() {
-            let Some(p) = k.typed(q, 0.0, tol) else { continue };
+            let Some(p) = k.typed(q, 0.0, tol) else {
+                continue;
+            };
             let tag = format!("{} {} {} {} {q:e}", k.l, k.r, k.s, k.turn);
             let say = |op: &str, got: Result<(), String>| {
-                eprintln!("ZZ|{op}|{tag}|{}", got.map_or_else(|e| e.chars().take(160).collect(), |()| "ok".to_string()));
+                eprintln!(
+                    "ZZ|{op}|{tag}|{}",
+                    got.map_or_else(|e| e.chars().take(160).collect(), |()| "ok".to_string())
+                );
             };
-            let body = match extruded(&p, tol) { Ok(b) => b, Err(e) => { say("extrude", Err(e)); continue } };
+            let body = match extruded(&p, tol) {
+                Ok(b) => b,
+                Err(e) => {
+                    say("extrude", Err(e));
+                    continue;
+                }
+            };
             say("extrude", at_rest(&body, tol));
             if k.turn == 0.0 || k.turn == 0.7 {
                 say("cut and joined", rejoins(&body, k.joint(q), tol));
                 for (op, by) in [("one depth", DEPTH), ("half depth", DEPTH / 2.0)] {
                     let up = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, by));
-                    say(op, topo::transform_rigid(&body, &up).map_err(|e| format!("{e:?}")).and_then(|b| {
-                        let b = topo::finish(topo::Built::of(b), tol).map_err(|e| format!("{e:?}"))?;
-                        let got = topo::union(&body, &b, tol).map_err(|e| format!("{e:?}"))?;
-                        at_rest(&got.body().ok_or("none")?.body, tol)
-                    }));
+                    say(
+                        op,
+                        topo::transform_rigid(&body, &up)
+                            .map_err(|e| format!("{e:?}"))
+                            .and_then(|b| {
+                                let b = topo::finish(topo::Built::of(b), tol)
+                                    .map_err(|e| format!("{e:?}"))?;
+                                let got =
+                                    topo::union(&body, &b, tol).map_err(|e| format!("{e:?}"))?;
+                                at_rest(&got.body().ok_or("none")?.body, tol)
+                            }),
+                    );
                 }
-                say("shell", topo::shell(&body, 2e-3, tol, geom_core::WorkAllowance::ONE).map_err(|e| format!("{e:?}")).and_then(|b| at_rest(&b.body, tol)));
+                say(
+                    "shell",
+                    topo::shell(&body, 2e-3, tol, geom_core::WorkAllowance::ONE)
+                        .map_err(|e| format!("{e:?}"))
+                        .and_then(|b| at_rest(&b.body, tol)),
+                );
             }
         }
     }
