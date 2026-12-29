@@ -16,7 +16,7 @@
 
 use geom_brep::curve_face::{Located, OnBoundary, UnreadMember};
 use geom_brep::curve_pair::{Hit, SpanEnd};
-use geom_core::{Band, Margin, Point3, Sign};
+use geom_core::{Band, Decide, Margin, Point3, Sign};
 
 use crate::body::Body;
 use crate::contain::FaceContainment;
@@ -453,12 +453,25 @@ fn cuts_apart<T: geom::StoresFoot>(
     (from, to): (T, T),
     band: Band,
 ) -> Result<Sign, geom_core::Indeterminate> {
-    decide(
-        crate::boolean::BooleanSiteRead::TangentLineRun,
-        Margin::metered_sup(to - from, swept.speed_sup()),
-        band,
+    lengths_apart(Margin::metered_sup(to - from, swept.speed_sup()), band)
+}
+
+/// Whether two places on one locus are one: decided no further apart than the
+/// zero band.
+pub(crate) fn one_place<T: Decide>(a: Point3<T>, b: Point3<T>, band: Band) -> bool {
+    matches!(
+        lengths_apart(Margin::of((a - b).norm()), band),
+        Ok(Sign::Zero)
     )
-    .map_err(geom_core::decision::Escalation::erased)
+}
+
+/// How far apart two places on a touch's locus lie.
+fn lengths_apart<T: Decide>(
+    apart: Margin<T>,
+    band: Band,
+) -> Result<Sign, geom_core::Indeterminate> {
+    decide(crate::boolean::BooleanSiteRead::TangentLineRun, apart, band)
+        .map_err(geom_core::decision::Escalation::erased)
 }
 
 /// **One end of a run of a touch** ([`touch_ends`]): a place where the
@@ -655,9 +668,9 @@ const ENDS_WHERE_NOTHING_CROSSES: &str = "a touch of two faces stops where no bo
      face crosses it";
 
 /// **One run of the locus between two cuts, read against each face**
-/// ([`touch_ends`], [`run_in_face`]). A face that is out there settles it, unless its own
-/// boundary is undecided over the run. A run that is unread is pushed on
-/// `held`.
+/// ([`touch_ends`], [`run_in_face`]). A face that is out there settles it,
+/// unless its own boundary is undecided over the run. A run that is unread is
+/// pushed on `held`.
 fn run_between<T: geom_brep::ScalarLanes, E>(
     faces: [(&Body<T>, FaceKey); 2],
     boundaries: &[Along<'_, T>; 2],
@@ -676,17 +689,14 @@ fn run_between<T: geom_brep::ScalarLanes, E>(
         // A window is as wide as what may be near the whole line; an edge no part
         // of which is near this run is no doubt of it.
         let over = |u: &Undecided<T>| {
-            let part = match u.edge {
-                Some(e) => Some(boundaries[i].boundary.edges[e].part_beside(&beside, band)?),
-                None => None,
-            };
-            let cell = u.cell;
-            let doubt = Doubt {
+            let edge = u.edge.map(|e| &boundaries[i].boundary.edges[e]);
+            let part = edge.map_or(Some(None), |e| e.part_beside(&beside, band).map(Some));
+            let doubt = |part| Doubt {
                 face: i,
-                cell,
+                cell: u.cell,
                 part,
             };
-            Some((u.why, doubt))
+            part.map(|part| (u.why, doubt(part)))
         };
         let mut over = (boundaries[i].undecided.iter())
             .filter(|u| overlaps(swept, u.window, run, band))

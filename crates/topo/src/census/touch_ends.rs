@@ -3,7 +3,7 @@
 
 use geom_brep::curve_face::BoundaryRefusal;
 use geom_brep::curve_face::carrier_distance::{Run, RunReading, run_reading, uncertified_fault};
-use geom_core::{Band, Margin, Sign};
+use geom_core::Band;
 
 use super::{
     CensusContact, Declared, Geo, PairFindings, RecordConfirm, Restated, line_unread, planar_face,
@@ -12,7 +12,7 @@ use super::{
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, VertexKey};
 use crate::line_runs::{Doubt, EndCell, FaceUnread, RunEnd, TouchEnds};
-use crate::validate::{ValidationError, decide};
+use crate::validate::ValidationError;
 use crate::{Cell, Contact, ContactRecords};
 
 /// **The ends of the touch of two faces of `body` along a line or a circle**
@@ -172,11 +172,8 @@ pub(super) fn ends_owed<T: crate::props::AtRestPolicy>(
     let settled =
         (before.unread.iter()).all(|run| run.doubts.iter().all(|doubt| beside.wherever(doubt)));
     let owed = |end: &&RunEnd<T>| {
-        let there = before.ends.iter().find(|was| {
-            let apart = Margin::of((was.point - end.point).norm());
-            let read = decide(crate::boolean::BooleanSiteRead::TangentLineRun, apart, band);
-            matches!(read, Ok(Sign::Zero))
-        });
+        let there = (before.ends.iter())
+            .find(|was| crate::line_runs::one_place(was.point, end.point, band));
         there.map_or_else(
             || {
                 let at = crate::held::Held::in_band(end.point);

@@ -1084,6 +1084,7 @@ impl<'a, T: Decide> Span<'a, T> {
     ) -> Option<(T, T)> {
         // Each halving leaves one piece more to read, so this many reads
         // carry a span of the session's box down to its band.
+        // work-bound: cap — the piece in hand is kept whole, so the part is wider and a run beside it may be left unread
         const MOST: usize = 256;
         let reach = band.escalate_width().at::<T>();
         let fine = band.zero_width().at::<T>() * T::lit(geom_core::lit!(0.25));
