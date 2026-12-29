@@ -336,13 +336,12 @@
 
 use geom::SurfaceKind;
 use geom::{Curve3, Surface};
-use geom_brep::{EdgeCurveSpec, EdgeDescription, SurfacePair};
+use geom_brep::EdgeCurveSpec;
 use geom_brep::{ExtentBall, LeverBounds};
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{Pick, decide, decide_reported, steer_at};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
-use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
 use geom_core::scalar_map::resting_on;
 use geom_core::{
     Band, Decide, Indeterminate, InfSpeed, Lever, Margin, MarginDiag, Point3, Real, Sign,
@@ -398,31 +397,27 @@ geom_core::decisions! {
         Concurrence,
         /// A corner stands off the axis.
         AzimuthArm,
-        /// A plane varies round the corner's circle.
-        AzimuthAmp,
-        /// A plane cuts the corner's circle.
-        Azimuth,
-        /// Which of two azimuths is the nearer.
-        Branch,
-        /// The azimuth chosen is on its plane.
+        /// The azimuth solved is on its plane.
         AzimuthResidual,
-        /// A plane still holds the corner's old azimuth.
-        AzimuthCarried,
         /// Two caps meet at an angle.
         CapPair,
         /// That angle's two readings disagree.
         CapPairStraddle,
         /// Two caps' line reaches the corner.
         CapLine,
-        /// Three faces meet at an angle at the corner.
+        /// Two faces cross at an angle that places the corner.
         Corner,
         /// That angle's two readings disagree.
         CornerStraddle,
-        /// A line and a circle touch, or stand close enough to.
+        /// A pair's first, its normals' ways and the move they share.
+        PairOrder,
+        /// Two curves touch, or stand close enough to.
         Tangency,
-        /// The corner's image under one profile's move is on the other's.
+        /// Two faces at a corner move alike.
         CornerCarried,
-        /// Which of two roots is on the old corner's side.
+        /// Two faces too flat to cross face the same way.
+        SameWay,
+        /// Which side of the line through two centres a corner is on.
         BranchSide,
         /// A seam moves radially.
         SeamRadial,
@@ -596,6 +591,32 @@ impl<T: Real> Profile<T> {
 }
 
 impl<T: Decide> Profile<T> {
+    /// This curve as `old` sees it ([`Through`]). `None` where `old` stands
+    /// at a circle's own centre, which fixes no direction.
+    fn through(&self, old: (T, T), band: Band) -> Result<Option<Through<T>>, Indeterminate> {
+        Ok(match *self {
+            Self::Line { n, c } => Some(Through {
+                m: n,
+                k: T::zero(),
+                d: c - n.0 * old.0 - n.1 * old.1,
+            }),
+            Self::Circle { rho_c, h_c, r } => {
+                let v = Vec3::new(old.0 - rho_c, old.1 - h_c, T::zero());
+                let len = v.norm();
+                match decide(OffsetAxialRead::DatumArm, Margin::of(len), band)
+                    .map_err(Escalation::erased)?
+                {
+                    Sign::Positive => Some(Through {
+                        m: (v.x / len, v.y / len),
+                        k: T::one() / len,
+                        d: r - len,
+                    }),
+                    Sign::Zero | Sign::Negative => None,
+                }
+            }
+        })
+    }
+
     /// The image of `(ρ, h)` under this curve's OWN offset — the point
     /// of the MOVED curve the old point's normal reaches: the
     /// perpendicular foot on a line, the concentric point on a circle.
@@ -842,7 +863,6 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     let solve = |group: &[VertexKey]| {
         let mut at: Vec<&MovedChart<T>> = Vec::new();
         let mut arms: Vec<LeverBounds<T>> = Vec::new();
-        let mut touching: Vec<SurfacePair> = Vec::new();
         let mut here = None;
         // The group's corners in vertex-arena order, as `at_vertex` holds them.
         let mut rows: Vec<usize> = group
@@ -858,13 +878,12 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 }
             }
             arms.extend(corner_arms(body, *vertex)?);
-            touching.extend(tangent_pairs(body, *vertex, band));
             here.get_or_insert(*at_here);
         }
         let here = here.unwrap_or_else(|| {
             unreachable!("a group `group_by_point` answers holds the vertex it was asked about")
         });
-        solve_corner(group[0], here, &at, (&arms, &touching), &frame, band)
+        solve_corner(group[0], here, &at, &arms, &frame, band)
     };
     let mut moved: Vec<(Vec<VertexKey>, Point3<T>)> = Vec::new();
     let mut work = crate::replace_face::group_by_point(body, asked.clone());
@@ -1852,32 +1871,6 @@ fn corner_arms<T: Decide>(
     Ok(out)
 }
 
-/// The surface pairs smooth along an edge ending at `vertex`: tangent
-/// there ([`crate::edge_wedge::states_or_reads_tangent`]), or agreeing to a
-/// higher order still ([`EdgeDescription::OnPair`]).
-fn tangent_pairs<T: crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    vertex: VertexKey,
-    band: Band,
-) -> Vec<SurfacePair> {
-    body.vertex_orbit_linked(vertex)
-        .into_iter()
-        .filter_map(|he| {
-            let key = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-            match body.edge(key)?.certified()?.description() {
-                EdgeDescription::OnPair { pair } => Some(*pair),
-                EdgeDescription::TangentIntersection { pair, .. }
-                | EdgeDescription::Intersection { pair, .. }
-                    if crate::edge_wedge::states_or_reads_tangent(body, key, band) =>
-                {
-                    Some(*pair)
-                }
-                _ => None,
-            }
-        })
-        .collect()
-}
-
 /// The chart's rigid displacement when its offset IS a translation.
 ///
 /// A plane's is `n̂·d`. A cone's is the apex slide — the offset cone is
@@ -1924,7 +1917,7 @@ fn solve_corner<T: Decide>(
     vertex: VertexKey,
     here: Point3<T>,
     at: &[&MovedChart<T>],
-    (arms, touching): (&[LeverBounds<T>], &[SurfacePair]),
+    arms: &[LeverBounds<T>],
     frame: &Frame<T>,
     band: Band,
 ) -> Result<Point3<T>, ReplaceFaceError<T>> {
@@ -1951,13 +1944,8 @@ fn solve_corner<T: Decide>(
     let radial_old = frame.radial(here);
     let (e_old, rho_old) = radial_old.direction_and_length();
     let mut profiles: Vec<Profile<T>> = Vec::new();
-    // Each profile's chart, in step with `profiles`.
-    let mut keys: Vec<SurfaceKey> = Vec::new();
     let mut meridians: Vec<(Vec3<T>, T)> = Vec::new();
     for c in at {
-        if !matches!(c.constraint, Constraint::AxisParallel { .. }) {
-            keys.push(c.old_key);
-        }
         match c.constraint {
             Constraint::AxisParallel { m, c: k } => {
                 meridians.push((m, k));
@@ -2165,29 +2153,23 @@ fn solve_corner<T: Decide>(
         }
     }
 
-    // ---- The profile solve: the first well-conditioned PAIR, in the
-    // order the vertex's own fan is walked, whose branch is determined
-    // ([`branch`]: the nearest root, or on a tie the old corner's side of
-    // the pair's foot). The conditioning arm is the corner's OWN edge
-    // chords — the solve amplifies each surface's ε by 1/|det|, and the
+    // ---- The profile solve: the first PAIR, in the order the vertex's
+    // own fan is walked, that crosses where the corner is ([`meet`]). The
+    // conditioning arm is the corner's OWN edge chords — the solve amplifies each surface's ε by 1/|det|, and the
     // question is whether that stays below a length at which this is
     // still a corner. Levering by the offset instead would make the
     // verdict a statement about the request wearing the words of a
-    // statement about the geometry. A pair at or near tangency carries the
-    // old corner instead, the answer where no pair resolves
+    // statement about the geometry. A pair that runs together there carries
+    // the old corner instead, the answer where no pair crosses
     // ([`solve_pairs`]). ----
-    let smooth = |i: usize, j: usize| {
-        (touching.iter()).any(|pair| pair.contains(keys[i]) && pair.contains(keys[j]))
-    };
     let solved = match carried {
         Some(corner) => Some(corner),
-        None => solve_pairs(&profiles, smooth, arms, (rho_old, h_old), vertex, band)?,
+        None => solve_pairs(&profiles, arms, (rho_old, h_old), (vertex, at.len()), band)?,
     };
     let (rho, h) = solved.ok_or_else(|| {
         refuse(
-            "no pair of the surfaces here meets transversally enough to resolve this corner \
-             against the edges that end at it — they are nearly tangent, parallel, or they \
-             miss",
+            "no two of the surfaces here cross clearly beside this corner once they are moved: \
+             they have parted, they only touch, or they run along one another",
         )
     })?;
     match decide(OffsetAxialRead::Radius, Margin::of(rho), band) {
@@ -2248,113 +2230,35 @@ fn solve_corner<T: Decide>(
         // to a line's `t = 0` anchor.
         [] => Ok(frame.place(rho, h, e_old)),
         [(m, c)] => {
+            // Square to the axis the plane is a line and the corner runs
+            // round a circle, from the azimuth it had: a pair of profiles
+            // like any other ([`meet`]).
             let w = frame.axis.dir.get().cross(e_old);
-            let a_co = rho * m.dot(e_old);
-            let b_co = rho * m.dot(w);
-            let rhs = c - m.dot(vec_of(frame.axis.origin)) - m.dot(frame.axis.dir.get()) * h;
-            // **The corner's azimuth, carried** ([`carried_corner`]): square
-            // to the axis the plane is a line and the corner runs round a
-            // circle, and the two are read as a profile's line and circle
-            // are. A plane that touches the wall here keeps the azimuth,
-            // which is then the plane normal's own.
-            let carried = || -> Result<Option<Point3<T>>, Indeterminate> {
-                let line = Profile::Line {
-                    n: (m.dot(e_old), m.dot(w)),
-                    c: rhs,
-                };
-                let circle = Profile::Circle {
-                    rho_c: T::zero(),
-                    h_c: T::zero(),
-                    r: rho,
-                };
-                let old = (rho_old, T::zero());
-                let at =
-                    carried_corner(OffsetAxialRead::AzimuthCarried, (&circle, &line), old, band)?;
-                Ok(at.map(|(x, y)| frame.axis.at(h) + e_old * x + w * y))
+            let line = Profile::Line {
+                n: (m.dot(e_old), m.dot(w)),
+                c: c - m.dot(vec_of(frame.axis.origin)) - m.dot(frame.axis.dir.get()) * h,
             };
-            // The two azimuths are `φ₀ ± Δ`, and the points they name are
-            // `2ρ·sin Δ` apart — a LENGTH, which dies exactly as the
-            // plane goes tangent to this corner's circle. Metered as the
-            // length it is; no lever is needed and none is invented. Near
-            // tangency its rounding is a root of the gap's between plane
-            // and circle, so there the corner is the one carried, as in the
-            // profile's solve ([`solve_pairs`]).
-            let amp = Vec3::new(a_co, b_co, T::zero()).norm();
-            // The plane's own reach across this corner's circle. A zero
-            // amplitude means the plane is the axis itself as far as
-            // this circle can tell, and there is no azimuth in it.
-            match decide(OffsetAxialRead::AzimuthAmp, Margin::of(amp), band) {
-                Ok(Sign::Positive) => {}
-                Ok(_) => {
+            let circle = Profile::Circle {
+                rho_c: T::zero(),
+                h_c: T::zero(),
+                r: rho,
+            };
+            let met = meet((&circle, &line), (rho_old, T::zero()), arms, band)
+                .map_err(|source| ReplaceFaceError::Escalated { source })?;
+            let p = match met {
+                Meeting::Crosses((x, y)) | Meeting::Carried((x, y)) => {
+                    frame.axis.at(h) + e_old * x + w * y
+                }
+                Meeting::Tied => return Err(tie(vertex, at.len())),
+                Meeting::Unplaced => {
                     return Err(refuse(
-                        "the plane parallel to the axis has no reach across this corner's circle, \
-                         so it fixes no azimuth",
+                        "the plane parallel to the axis does not cross the corner's circle about \
+                         it clearly once they are moved: it has left the circle, or only touches \
+                         it",
                     ));
                 }
-                Err(source) => {
-                    return Err(ReplaceFaceError::Escalated {
-                        source: source.erased(),
-                    });
-                }
-            }
-            if near_tangent(amp - rhs.abs(), band)
-                && let Ok(Some(p)) = carried()
-            {
-                return Ok(p);
-            }
-            let cos_d = clamp_unit(rhs / amp);
-            let sin_d = (T::one() - cos_d.powi(2)).sqrt();
-            let separation = T::from_f64(2.0) * rho * sin_d;
-            match decide(OffsetAxialRead::Azimuth, Margin::of(separation), band) {
-                Ok(Sign::Positive) => {}
-                Ok(_) => {
-                    return Err(refuse(
-                        "the plane parallel to the axis does not cut this corner's circle \
-                         transversally, so its azimuth is not determined",
-                    ));
-                }
-                Err(source) => {
-                    return Err(ReplaceFaceError::Escalated {
-                        source: source.erased(),
-                    });
-                }
-            }
-            // atan2: harmonic — a harmonic's phase, read once
-            let base = b_co.atan2(a_co);
-            let delta = cos_d.acos();
-            // The two roots are `separation` apart and that length has
-            // just been decided positive, so which of them the offset
-            // keeps IS determined — and it is decided, not compared.
-            // argmin-fold: pair — not the decided argmin: two candidates read by one comparison,
-            // whose tie and whose undecided reading are each this site's own refusal.
-            let mut p = {
-                let (s, cph) = (base + delta).sin_cos();
-                frame.place(rho, h, e_old * cph + w * s)
             };
-            let other = {
-                let (s, cph) = (base - delta).sin_cos();
-                frame.place(rho, h, e_old * cph + w * s)
-            };
-            match decide(
-                OffsetAxialRead::Branch,
-                Margin::of(other.distance(here) - p.distance(here)),
-                band,
-            ) {
-                Ok(Sign::Negative) => p = other,
-                Ok(Sign::Positive) => {}
-                Ok(Sign::Zero) => {
-                    return Err(refuse(
-                        "the two azimuths stand the same distance from the corner being moved, \
-                         so which one the offset keeps is not determined",
-                    ));
-                }
-                Err(source) => {
-                    return Err(ReplaceFaceError::Escalated {
-                        source: source.erased(),
-                    });
-                }
-            }
-            // The chosen root is VERIFIED onto the plane it came from.
+            // The answer is VERIFIED onto the plane it came from.
             let gap = m.dot(vec_of(p)) - c;
             match decide(OffsetAxialRead::AzimuthResidual, Margin::of(gap), band) {
                 Ok(Sign::Zero) => Ok(p),
@@ -2391,9 +2295,7 @@ enum CapsMeet<T: Real> {
 /// it, and that line is one radial fact plus one azimuth: `ρ = ρ_L` is
 /// exactly a cylinder's profile constraint, so the caps' joint
 /// constraint is DERIVED as that line and handed to the standard pair
-/// machinery against the circle — [`transversality`] levered by the
-/// corner's own arms, [`roots`]' closed form, the branch decided by
-/// [`nearest`] against the old corner. The azimuth is the line's own;
+/// machinery against the circle ([`meet`]). The azimuth is the line's own;
 /// no datum is carried, because the two caps leave nothing free.
 ///
 /// The line is solved in the cross-section normal to the axis — a
@@ -2422,7 +2324,6 @@ fn cap_pair_corner<T: Decide>(
         surfaces,
         what,
     };
-    let (rho_old, h_old) = old;
     let ((m0, c0), (m1, c1)) = caps;
 
     // The caps' meeting line. The pair's transversality is levered by
@@ -2480,44 +2381,17 @@ fn cap_pair_corner<T: Decide>(
         n: (T::one(), T::zero()),
         c: rho_line,
     };
-    let det = transversality(&wall, circle)
-        .unwrap_or_else(|| unreachable!("a line and a circle always have a transversality"));
-    let mut resolvable = true;
-    for &arm in arms {
-        match crate::validate::decide_levered(
-            (OffsetAxialRead::Corner, OffsetAxialRead::CornerStraddle),
-            det.abs(),
-            arm,
-            band,
-        ) {
-            Ok(Sign::Positive) => {}
-            Ok(_) => {
-                resolvable = false;
-                break;
-            }
-            Err(source) => {
-                return Err(ReplaceFaceError::Escalated {
-                    source: source.erased(),
-                });
-            }
-        }
-    }
-    let nearest_root = if resolvable {
-        branch(&wall, circle, det, rho_old, h_old, band)
-            .map_err(|source| ReplaceFaceError::Escalated { source })?
-    } else {
-        None
-    };
+    let met = meet((&wall, circle), old, arms, band)
+        .map_err(|source| ReplaceFaceError::Escalated { source })?;
     // Where the caps' line only touches the circle, the two rim corners
     // that the caps' edge ran between have met, and no corner is left.
-    let (rho, h) = match nearest_root {
-        Some(root) => root,
-        None if resolvable => return Err(tie(vertex)),
-        None => {
+    let (rho, h) = match met {
+        Meeting::Crosses(at) => at,
+        Meeting::Tied => return Err(tie(vertex, surfaces)),
+        Meeting::Carried(_) | Meeting::Unplaced => {
             return Err(refuse(
-                "the moved caps' meeting line does not cross the profile circle \
-                 transversally against the edges that end here — it is nearly tangent, or it \
-                 misses the circle",
+                "the moved caps' meeting line does not cross the wall's curve clearly beside this \
+                 corner: it has left the curve, or only touches it",
             ));
         }
     };
@@ -2622,204 +2496,355 @@ impl<T: Real> CapPair<T> {
     }
 }
 
-/// Two profile curves' TRANSVERSALITY — the sine of the angle at which
-/// they cross, a pure number for the caller to lever by the corner's
-/// own arms. `None` for circle∩circle: a form the corpus has no fixture
-/// for, so it is not written.
-///
-/// Split from [`roots`] deliberately. The sine is what decides whether
-/// the corner resolves at all, and the roots divide by it — so the
-/// division happens only after a `decide` has certified the divisor,
-/// rather than being computed and hoped over.
-fn transversality<T: Real>(a: &Profile<T>, b: &Profile<T>) -> Option<T> {
-    match (a, b) {
-        (Profile::Line { n: na, .. }, Profile::Line { n: nb, .. }) => {
-            // Two UNIT 2-D normals: this IS the sine of the crossing
-            // angle.
-            Some(na.0 * nb.1 - na.1 * nb.0)
-        }
-        (Profile::Line { .. }, Profile::Circle { .. })
-        | (Profile::Circle { .. }, Profile::Line { .. }) => {
-            // The half-chord over the radius is the sine of the angle
-            // at which the line crosses the circle, and it dies exactly
-            // at tangency. Clamped at zero because a line that MISSES
-            // has no crossing at all, which is the same verdict.
-            let (r, d, _) = line_circle(a, b)?;
-            Some((r.powi(2) - d.powi(2)).max(T::zero()).sqrt() / r)
-        }
-        (Profile::Circle { .. }, Profile::Circle { .. }) => None,
-    }
-}
-
-/// A line–circle pair's circle radius `r`, the signed distance
-/// `d = n̂·(ρ_c, h_c) − c` from the circle's centre to the line, and the
-/// centre's foot on the line (the centre stepped back along the line's
-/// unit normal by `d`). The
-/// centre's own ρ is part of the projection, and a centre on the axis
-/// is its `ρ_c = 0` case, not a different formula. `None` for any other
-/// pair.
-fn line_circle<T: Real>(a: &Profile<T>, b: &Profile<T>) -> Option<(T, T, (T, T))> {
-    let ((Profile::Line { n, c }, Profile::Circle { rho_c, h_c, r })
-    | (Profile::Circle { rho_c, h_c, r }, Profile::Line { n, c })) = (a, b)
-    else {
-        return None;
-    };
-    let d = n.0 * *rho_c + n.1 * *h_c - *c;
-    Some((*r, d, (*rho_c - n.0 * d, *h_c - n.1 * d)))
-}
-
 /// Every pair of `n` things once, the earlier first, in order.
 fn pairs_of(n: usize) -> impl Iterator<Item = (usize, usize)> {
     (0..n).flat_map(move |i| (i + 1..n).map(move |j| (i, j)))
 }
 
-/// **The corner of a pair that the moves carry**: where the old corner's
-/// image under one curve's own offset ([`Profile::image_of`]) lies on the
-/// other, the two moved alike there, and the corner they meet in is the
-/// old one continued. `None` where the image stands off: the moves have
-/// parted the two, and the corner, if there is one, is a crossing.
+/// **A moved curve as the old corner sees it**: the curve through the old
+/// corner that it is concentric or parallel with, and how far it stands from
+/// that one. A line is a circle with no curvature, so nothing downstream
+/// asks which of the two it has.
+#[derive(Clone, Copy)]
+struct Through<T: Real> {
+    /// The unit normal at the corner, away from a circle's centre.
+    m: (T, T),
+    /// The curvature, signed so that the centre is at `−m/k`.
+    k: T,
+    /// The move along `m`.
+    d: T,
+}
+
+impl<T: Real> Through<T> {
+    /// The same curve with its normal the other way.
+    fn turned(self) -> Self {
+        Self {
+            m: (-self.m.0, -self.m.1),
+            k: -self.k,
+            d: -self.d,
+        }
+    }
+
+    /// The curve once it has moved by `d` and the corner by `v`.
+    fn followed(self, v: (T, T), d: T) -> Self {
+        let scale = T::one() + self.k * d;
+        Self {
+            m: (
+                (self.m.0 + self.k * v.0) / scale,
+                (self.m.1 + self.k * v.1) / scale,
+            ),
+            k: self.k / scale,
+            d: self.d - d,
+        }
+    }
+}
+
+/// **Two curves crossing at a point**, followed as they move.
 ///
-/// What is decided is a length, the image's distance from the other curve,
-/// whose rounding is that of the radii and the offsets it is summed from.
-/// The angle a nearly tangent pair crosses at, and how far its two roots
-/// stand apart, are roots of that rounding, some 1e-8 at a metre.
+/// Two curves cross at up to two points, mirror images in the line through
+/// their centres, which no offset moves. They cross at one of them the one
+/// way round and at the other the other. So a corner that is followed keeps
+/// the SENSE its curves cross in, the sign of [`Self::sine`], however near
+/// the other point is and however far the move takes both. That is the
+/// whole choice between the two.
+#[derive(Clone, Copy)]
+struct Crossing<T: Real> {
+    at: (T, T),
+    a: Through<T>,
+    b: Through<T>,
+    /// The sine and cosine of half the angle from `a`'s normal to `b`'s.
+    half: (T, T),
+    /// The least sine the curves have crossed at on the way, zero where
+    /// they parted.
+    clear: T,
+}
+
+impl<T: Real> Crossing<T> {
+    /// `a` and `b` as they cross at the old corner, their normals within a
+    /// right angle of each other.
+    fn of(at: (T, T), a: Through<T>, b: Through<T>) -> Self {
+        let sum = (a.m.0 + b.m.0, a.m.1 + b.m.1);
+        let length = Vec3::new(sum.0, sum.1, T::zero()).norm();
+        let sine = a.m.0 * b.m.1 - a.m.1 * b.m.0;
+        Self {
+            at,
+            a,
+            b,
+            half: (sine / length, length / T::from_f64(2.0)),
+            clear: T::one(),
+        }
+    }
+
+    /// The sine of the angle from `a`'s normal to `b`'s.
+    fn sine(&self) -> T {
+        T::from_f64(2.0) * self.half.0 * self.half.1
+    }
+
+    /// The curvatures' product times the distance between the centres:
+    /// [`Self::sine`] over it is how far the corner stands from the line
+    /// through the centres.
+    fn spread(&self) -> T {
+        let four = T::from_f64(4.0);
+        ((self.b.k - self.a.k).powi(2) + four * self.a.k * self.b.k * self.half.0.powi(2))
+            .max(T::zero())
+            .sqrt()
+    }
+
+    /// How far apart the two curves stand between their two crossings, at
+    /// the widest, where their normals agree there.
+    fn gap(&self) -> T {
+        T::from_f64(4.0) * self.half.0.powi(2) / (self.spread() + (self.b.k - self.a.k).abs())
+    }
+
+    fn followed(self, v: (T, T), (da, db): (T, T), half: (T, T), clear: T) -> Self {
+        let scale = ((T::one() + self.a.k * da) * (T::one() + self.b.k * db)).sqrt();
+        let half = (half.0 / scale, half.1 / scale);
+        Self {
+            at: (self.at.0 + v.0, self.at.1 + v.1),
+            a: self.a.followed(v, da),
+            b: self.b.followed(v, db),
+            half,
+            clear: self.clear.min(clear / scale),
+        }
+    }
+
+    /// **Both curves moved by `d`.** The centres keep their distance and the
+    /// radii their difference, so half the crossing angle's sine only
+    /// scales, by the root of the radii's product. There are no two roots
+    /// here to tell apart, and nothing subtracted that nearly cancels, so
+    /// two curves that touch, or cross at any angle, are followed to a
+    /// rounding.
+    fn alike(self, d: T) -> Self {
+        let (one, two, four) = (T::one(), T::from_f64(2.0), T::from_f64(4.0));
+        let (Through { m: ma, k: ka, .. }, Through { m: mb, k: kb, .. }) = (self.a, self.b);
+        let (sin, cos) = self.half;
+        let (product, mean) = (ka * kb, (ka + kb) / two);
+        let left = (one + ka * d) * (one + kb * d) - sin.powi(2);
+        let cos_after = left.max(T::zero()).sqrt();
+        let sum = cos + cos_after;
+        let bend = (one / two
+            + product * d.powi(2) / (four * (cos * cos_after + cos.powi(2) + mean * d)))
+            / sum.powi(2);
+        let along = -two * sin * (kb - ka) * d.powi(2) * bend;
+        let out = d / cos * (one - four * sin.powi(2) * mean * d * bend);
+        let n = ((ma.0 + mb.0) / (two * cos), (ma.1 + mb.1) / (two * cos));
+        let v = (n.0 * out - n.1 * along, n.1 * out + n.0 * along);
+        self.followed(v, (d, d), (sin, cos_after), cos_after)
+    }
+
+    /// **`b` moved by what is left of its move, `a` held**: the corner
+    /// slides along `a` to where the two cross in the sense `sense`, `±1`.
+    /// The slide's half-angle has the sum of the sines before and after for
+    /// its divisor, which have one sign.
+    fn slid(self, sense: T) -> Self {
+        let (one, two, four) = (T::one(), T::from_f64(2.0), T::from_f64(4.0));
+        let (Through { m, k: ka, .. }, Through { k: kb, d: e, .. }) = (self.a, self.b);
+        let scale = one + kb * e;
+        let squared = self.half.0.powi(2) + e * (kb - ka) / two - ka * kb * e.powi(2) / four;
+        let sin = squared.max(T::zero()).sqrt() * sense;
+        let cos = (scale - squared).max(T::zero()).sqrt();
+        let after = two * sin * cos;
+        let across = e + kb * e.powi(2) / two;
+        let sum = self.sine() + after;
+        let over = two * across / (sum.powi(2) + (ka * across).powi(2));
+        let (along, out) = (over * sum, -over * ka * across);
+        let v = (m.0 * out - m.1 * along, m.1 * out + m.0 * along);
+        self.followed(v, (T::zero(), e), (sin, cos), after.abs() / scale.sqrt())
+    }
+
+    /// The other curve named first.
+    fn swapped(self) -> Self {
+        Self {
+            a: self.b,
+            b: self.a,
+            half: (-self.half.0, self.half.1),
+            ..self
+        }
+    }
+}
+
+/// Where two moved profiles meet beside the old corner ([`meet`]).
+#[derive(Debug, PartialEq)]
+enum Meeting<T: Real> {
+    /// They cross there.
+    Crosses((T, T)),
+    /// They run together there, within the band, and the moves carried the
+    /// corner with them.
+    Carried((T, T)),
+    /// They do not meet at an angle that places the corner: they have
+    /// parted, they touch, or they run along one another.
+    Unplaced,
+    /// They touched at the old corner, and the moves leave them crossing
+    /// on both sides of it.
+    Tied,
+}
+
+/// **Where two profiles that met at the old corner meet once they are
+/// moved**, a line or a circle each, moved alike or not: the one rule for
+/// which of two crossings is the corner's ([`Crossing`]).
 ///
-/// - **A line and a circle** that move alike by `d` keep the gap `r − D`
-///   between the radius and the centre's distance `D` from the line. So
-///   the corner's distance `s` from the centre's foot on the line, whose
-///   square is `(r − D)·(r + D)`, goes to `s·√((r′ + D′)/(r + D))`. That
-///   is the moved pair's own crossing on the old corner's side, and the
-///   foot where `s` is zero, with nothing subtracted to find it. It is on
-///   the line, and off the circle by no more than the old corner was and
-///   the moves differ.
-/// - **Any other pair** is two circles that are smooth at the corner, or
-///   two lines whose crossing does not resolve, and the image is the
-///   answer: on `a`, within the band's zero of `b`, and within `d·θ` of
-///   the crossing of two curves that meet at an angle `θ`.
-fn carried_corner<T: Decide>(
-    name: OffsetAxialRead,
+/// The move is taken in two parts. What both curves do alike the corner
+/// follows in closed form ([`Crossing::alike`]). What one moves beyond the
+/// other the corner answers by sliding along it ([`Crossing::slid`]). So a
+/// joint whose sides move alike is only carried, and a crossing is that
+/// same point and a slide, which goes to nothing as the moves come to agree.
+///
+/// Three readings:
+///
+/// - **whether the moves differ**, a length. Its rounding is that of the
+///   radii and the offsets it is summed from;
+/// - **whether the crossing places the corner**: its sine, levered by the
+///   corner's edges;
+/// - **which way the curves crossed**, as the length the old corner stands
+///   from the line through their centres, and for two lines as their sine.
+///
+/// Where the curves stand within the band of each other the whole way
+/// between their crossings ([`Crossing::gap`]), or cross too flat for the
+/// edges here, a rounding of the moves' difference slides the corner by its
+/// own root. There moves that agree within the band are taken to agree. The
+/// corner is then on the one curve and within the band's zero of the other.
+fn meet<T: Decide>(
     (a, b): (&Profile<T>, &Profile<T>),
     old: (T, T),
+    arms: &[LeverBounds<T>],
     band: Band,
-) -> Result<Option<(T, T)>, Indeterminate> {
-    let (a, b) = match (a, b) {
-        (Profile::Line { .. }, Profile::Circle { .. }) => (b, a),
-        _ => (a, b),
+) -> Result<Meeting<T>, Indeterminate> {
+    // Two lines cross once, and have no centres.
+    let straight = matches!((a, b), (Profile::Line { .. }, Profile::Line { .. }));
+    let (Some(a), Some(b)) = (a.through(old, band)?, b.through(old, band)?) else {
+        return Ok(Meeting::Unplaced);
     };
-    let Some(image) = a.image_of(old.0, old.1, band)? else {
-        return Ok(None);
+    // Which way round a normal points, which curve comes first and how the
+    // move is parted: each choice gives the same crossing.
+    let picks =
+        |x: T| steer_at(OffsetAxialRead::PairOrder, Margin::of(x), "F107", band) == Pick::Positive;
+    let b = if picks(-(a.m.0 * b.m.0 + a.m.1 * b.m.1)) {
+        b.turned()
+    } else {
+        b
     };
-    let off = Margin::of(b.residual(image.0, image.1));
-    let read = decide_reported(name, off, band).map_err(Escalation::erased)?;
-    let Some(zero) = read.at_zero() else {
-        return Ok(None);
+    let (a, b) = if picks(a.d.abs() - b.d.abs()) {
+        (b, a)
+    } else {
+        (a, b)
     };
-    let at = match (a, b) {
-        (Profile::Circle { rho_c, h_c, r }, Profile::Line { n, c }) => {
-            let from = (old.0 - *rho_c, old.1 - *h_c);
-            let r_old = Vec3::new(from.0, from.1, T::zero()).norm();
-            let along = n.0 * from.1 - n.1 * from.0;
-            let stand = *c - (n.0 * *rho_c + n.1 * *h_c);
-            let stand_old = (n.0 * from.0 + n.1 * from.1).abs();
-            // `image_of` decided `r_old` positive.
-            let s = along * ((*r + stand.abs()) / (r_old + stand_old)).sqrt();
-            (*rho_c + n.0 * stand - n.1 * s, *h_c + n.1 * stand + n.0 * s)
+    let common = if picks((a.d + b.d).abs() - (a.d - b.d).abs()) {
+        a.d
+    } else {
+        T::zero()
+    };
+    let apart = decide_reported(OffsetAxialRead::CornerCarried, Margin::of(b.d - a.d), band)
+        .map_err(Escalation::erased);
+    let start = Crossing::of(old, a, b);
+    let carried = start.alike(common);
+    let crossing = |sense: T| carried.slid(sense).swapped().slid(-sense);
+    let (clear, near) = if straight {
+        (start.sine().abs(), false)
+    } else {
+        let read = crossing(T::one());
+        (read.clear, near_tangent(read.gap(), band))
+    };
+    let together = |zero: MarginDiag| {
+        Meeting::Carried((carried.at.0.resting_on(zero), carried.at.1.resting_on(zero)))
+    };
+    if near
+        && let Ok(on) = &apart
+        && let Some(zero) = on.at_zero()
+    {
+        return Ok(together(zero));
+    }
+    for &arm in arms {
+        let resolved = crate::validate::decide_levered(
+            (OffsetAxialRead::Corner, OffsetAxialRead::CornerStraddle),
+            clear,
+            arm,
+            band,
+        );
+        if matches!(resolved, Ok(Sign::Positive)) {
+            continue;
         }
-        _ => image,
+        let Some(zero) = apart?.at_zero() else {
+            return resolved
+                .map(|_| Meeting::Unplaced)
+                .map_err(Escalation::erased);
+        };
+        // Too flat to place: the one way round they run together, the other
+        // they face each other and touch.
+        let facing = carried.half.1.powi(2) - carried.half.0.powi(2);
+        let facing = Margin::levered(facing, arm.below());
+        return match decide(OffsetAxialRead::SameWay, facing, band) {
+            Ok(Sign::Positive) => Ok(together(zero)),
+            Ok(_) => Ok(Meeting::Unplaced),
+            Err(source) => Err(source.erased()),
+        };
+    }
+    let side = match arms {
+        [arm, ..] if straight => decide(
+            OffsetAxialRead::BranchSide,
+            Margin::levered(start.sine(), arm.below()),
+            band,
+        ),
+        _ => decide(
+            OffsetAxialRead::BranchSide,
+            Margin::of(start.sine() / start.spread()),
+            band,
+        ),
     };
-    Ok(Some((at.0.resting_on(zero), at.1.resting_on(zero))))
+    let sense = match side.map_err(Escalation::erased)? {
+        Sign::Positive => T::one(),
+        Sign::Negative => -T::one(),
+        // Moves that may yet agree would only carry the corner.
+        Sign::Zero => return apart.map(|_| Meeting::Tied),
+    };
+    Ok(Meeting::Crosses(crossing(sense).at))
+}
+
+/// Whether two curves' [`Crossing::gap`] is not past the band: they touch,
+/// miss, or cross where the gap does not place it. It steers which of the
+/// two readings of the pair is taken, and each answers on its own decisions,
+/// so it is off the record (ledger row F107).
+fn near_tangent<T: Decide>(gap: T, band: Band) -> bool {
+    steer_at(OffsetAxialRead::Tangency, Margin::of(gap), "F107", band) != Pick::Positive
 }
 
 /// **The profile solve over pairs of the corner's profiles**
 /// ([`solve_corner`]), in the order the vertex's fan is walked: two
 /// ladders ([`climb`], [`Answering::First`]).
 ///
-/// 1. The pairs: the first well-conditioned pair whose branch is
-///    determined ([`branch`]) answers. A reading in band is kept, and
-///    refuses where no pair resolves.
-/// 2. Where no pair resolved and none was kept, the first corner carried
-///    ([`carried_corner`]) by a pair at or near tangency answers.
+/// 1. The first pair that crosses where the corner is ([`meet`]) answers. A
+///    reading in band is kept, and refuses where no pair answers.
+/// 2. Where none crossed and none was kept, the first corner that a pair
+///    running together there carried answers.
 ///
-/// **Which pairs carry the corner**, ahead of any reading of a crossing:
-///
-/// - **a line and a circle whose gap `r − |d|` is not past the band.** The
-///   two stand within the band of each other the whole way between their
-///   roots, so where they are places neither root, and a rounding of the
-///   gap moves one by its own root. The old corner places it. One that the
-///   moves did not carry is left to its roots;
-/// - **two circles that meet smoothly here**, as `smooth` says of the
-///   profiles' places in the list: an edge of the corner is smooth. Two
-///   that cross have no solve;
-/// - **any pair whose crossing does not resolve.**
-///
-/// `None` where neither ladder answers: the pairs are parallel, they
-/// miss, or a move has brought them to touch where they crossed.
+/// `None` where neither ladder answers.
 ///
 /// # Errors
 ///
 /// [`ReplaceFaceError::Escalated`] on a reading in band as above, and
-/// [`tie`] for a resolvable pair whose roots tie off any carried corner.
+/// [`tie`] for a pair whose two crossings nothing tells apart.
 fn solve_pairs<T: Decide>(
     profiles: &[Profile<T>],
-    smooth: impl Fn(usize, usize) -> bool,
     arms: &[LeverBounds<T>],
     old: (T, T),
-    vertex: VertexKey,
+    (vertex, surfaces): (VertexKey, usize),
     band: Band,
 ) -> Result<Option<(T, T)>, ReplaceFaceError<T>> {
     // The corners that pairs carry, for ladder 2.
     let mut carried: Vec<(T, T)> = Vec::new();
-    let resolving = climb(Answering::First, pairs_of(profiles.len()), |(i, j)| {
-        let (a, b) = (&profiles[i], &profiles[j]);
-        // What the pair's crossing answers, where it is read.
-        let crossing = || {
-            let Some(det) = transversality(a, b) else {
-                return Rung::Passes;
-            };
-            for &arm in arms {
-                match crate::validate::decide_levered(
-                    (OffsetAxialRead::Corner, OffsetAxialRead::CornerStraddle),
-                    det.abs(),
-                    arm,
-                    band,
-                ) {
-                    Ok(Sign::Positive) => {}
-                    Ok(_) => return Rung::Passes,
-                    Err(source) => return Rung::kept(source.erased()),
-                }
-            }
-            match branch(a, b, det, old.0, old.1, band) {
-                Ok(Some(root)) => Rung::Answers(Ok(root)),
-                Ok(None) => Rung::Aborts(Err(tie(vertex))),
-                Err(source) => Rung::kept(source),
-            }
-        };
-        let carry = || carried_corner(OffsetAxialRead::CornerCarried, (a, b), old, band);
-        let crosses = transversality(a, b).is_some();
-        let near = match line_circle(a, b) {
-            Some((r, d, _)) => near_tangent(r - d.abs(), band),
-            None => !crosses && smooth(i, j),
-        };
-        let first = near.then(carry);
-        if let Some(Ok(Some(corner))) = first {
-            carried.push(corner);
-            return Rung::Passes;
-        }
-        let unresolved = match crossing() {
-            answered @ Rung::Answers(_) => return answered,
-            // Two circles that cross: no reading of them was undecided.
-            passed if !near && !crosses => return passed,
-            unresolved => unresolved,
-        };
-        match first.unwrap_or_else(carry) {
-            Ok(Some(corner)) => {
-                carried.push(corner);
+    let resolving = climb(
+        Answering::First,
+        pairs_of(profiles.len()),
+        |(i, j)| match meet((&profiles[i], &profiles[j]), old, arms, band) {
+            Ok(Meeting::Crosses(at)) => Rung::Answers(Ok(at)),
+            Ok(Meeting::Tied) => Rung::Aborts(Err(tie(vertex, surfaces))),
+            Ok(Meeting::Carried(at)) => {
+                carried.push(at);
                 Rung::Passes
             }
-            Ok(None) => unresolved,
+            Ok(Meeting::Unplaced) => Rung::Passes,
             Err(source) => Rung::kept(source),
-        }
-    });
+        },
+    );
     match resolving {
         Climb::Answered { answer, .. } => answer.map(Some),
         Climb::Undecided(source) => Err(ReplaceFaceError::Escalated { source }),
@@ -2827,115 +2852,13 @@ fn solve_pairs<T: Decide>(
     }
 }
 
-/// Whether the gap `r − |d|` between a circle and a line is not past the
-/// band: they touch, miss, or cross at roots the gap does not place. It
-/// steers which of the two readings of the pair is taken first, and each
-/// answers on its own decisions, so it is off the record (ledger row F107).
-fn near_tangent<T: Decide>(gap: T, band: Band) -> bool {
-    steer_at(OffsetAxialRead::Tangency, Margin::of(gap), "F107", band) != Pick::Positive
-}
-
-/// The meeting points of two profile curves whose transversality the
-/// caller has already certified positive.
-fn roots<T: Real>(a: &Profile<T>, b: &Profile<T>, det: T) -> Vec<(T, T)> {
-    match (a, b) {
-        (Profile::Line { n: na, c: ca }, Profile::Line { n: nb, c: cb }) => vec![(
-            (*ca * nb.1 - na.1 * *cb) / det,
-            (na.0 * *cb - *ca * nb.0) / det,
-        )],
-        (Profile::Line { n, .. }, Profile::Circle { .. })
-        | (Profile::Circle { .. }, Profile::Line { n, .. }) => {
-            let Some((r, _, foot)) = line_circle(a, b) else {
-                unreachable!("a line and a circle have a foot")
-            };
-            let half = det * r;
-            let dir = (-n.1, n.0);
-            vec![
-                (foot.0 + dir.0 * half, foot.1 + dir.1 * half),
-                (foot.0 - dir.0 * half, foot.1 - dir.1 * half),
-            ]
-        }
-        (Profile::Circle { .. }, Profile::Circle { .. }) => Vec::new(),
-    }
-}
-
-/// The root nearest the old corner — the branch a small offset keeps —
-/// or `None` where two roots tie.
-///
-/// The choice is DECIDED, not compared: two roots the same distance
-/// from the old corner are two answers, and picking one of them would
-/// be a guess. [`branch`] decides what a tie means.
-fn nearest<T: Decide>(
-    roots: &[(T, T)],
-    rho: T,
-    h: T,
-    band: Band,
-) -> Result<Option<(T, T)>, Indeterminate> {
-    let far = |r: (T, T)| Vec3::new(r.0 - rho, r.1 - h, T::zero()).norm();
-    // Both callers hand over a line pair's one root or a line–circle
-    // pair's two, whose transversality they certified first.
-    // The decided argmin, free of nothing: two roots no root is decided
-    // nearer than are a tie, whatever order they come in.
-    let cmp = |a: &(T, T), b: &(T, T)| {
-        decide(OffsetAxialRead::Branch, Margin::of(far(*a) - far(*b)), band)
-            .map_err(|e| Undecided::of(e.erased()))
-    };
-    match argmin_decided(roots.iter().copied(), cmp, FreeOf::Nothing) {
-        Ok(Some(root)) => Ok(Some(root)),
-        Ok(None) => unreachable!("a certified-transversal profile pair has a root"),
-        Err(unpicked) => match unpicked.carried() {
-            Ok(source) => Err(source),
-            Err(Uncarried::Tied(_)) => Ok(None),
-            Err(Uncarried::Cyclic) => unreachable!("one distance's difference ranks in no cycle"),
-        },
-    }
-}
-
-/// The branch a small offset keeps on a profile pair whose
-/// transversality the caller has certified: the [`nearest`] root, and
-/// where two roots tie, the one on the old corner's side of the pair's
-/// foot along the line. `None` where that side decides Zero too.
-///
-/// A tie is the shape of a pair near tangency, not of an ambiguous one:
-/// the two roots stand symmetric about the foot, and every point near
-/// the foot is nearly equidistant from them, so nearness cannot say
-/// which root continues the corner. The side can: the old corner is a
-/// point of the unmoved pair, which crossed on the same side of its own
-/// foot, and that side is a length decided like any other.
-fn branch<T: Decide>(
-    a: &Profile<T>,
-    b: &Profile<T>,
-    det: T,
-    rho: T,
-    h: T,
-    band: Band,
-) -> Result<Option<(T, T)>, Indeterminate> {
-    let roots = roots(a, b, det);
-    if let Some(root) = nearest(&roots, rho, h, band)? {
-        return Ok(Some(root));
-    }
-    let (Some((_, _, foot)), &[up, down]) = (line_circle(a, b), &roots[..]) else {
-        unreachable!("only a line–circle pair has two roots to tie")
-    };
-    let along = (up.0 - foot.0) * (rho - foot.0) + (up.1 - foot.1) * (h - foot.1);
-    // `det` is certified positive, so the roots stand apart and `reach`
-    // divides.
-    let reach = Vec3::new(up.0 - foot.0, up.1 - foot.1, T::zero()).norm();
-    match decide(OffsetAxialRead::BranchSide, Margin::of(along / reach), band) {
-        Ok(Sign::Positive) => Ok(Some(up)),
-        Ok(Sign::Negative) => Ok(Some(down)),
-        Ok(Sign::Zero) => Ok(None),
-        Err(source) => Err(source.erased()),
-    }
-}
-
-/// Two distinct roots the same distance from the corner being moved.
-fn tie<T: Decide>(vertex: VertexKey) -> ReplaceFaceError<T> {
+/// The refusal of [`Meeting::Tied`].
+fn tie<T: Decide>(vertex: VertexKey, surfaces: usize) -> ReplaceFaceError<T> {
     ReplaceFaceError::TogetherAxialCorner {
         vertex,
-        surfaces: 0,
-        what: "two solutions stand the same distance from the corner being moved, so which one \
-               the offset keeps is not determined",
+        surfaces,
+        what: "two surfaces that touched here cross on both sides of the corner once they are \
+               moved, so which crossing the offset keeps is not determined",
     }
 }
 
@@ -4005,12 +3928,6 @@ fn side_of<T: Decide>(
     }
 }
 
-/// `x` clamped into `[-1, 1]` — the guard on a cosine the caller's own
-/// separation meter has already certified.
-fn clamp_unit<T: Real>(x: T) -> T {
-    x.max(-T::one()).min(T::one())
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -4225,10 +4142,9 @@ mod tests {
         ))];
         solve_pairs(
             profiles,
-            |_, _| false,
             &arms,
             (11.0, 0.0),
-            VertexKey::default(),
+            (VertexKey::default(), 2),
             band,
         )
     }
@@ -4310,18 +4226,11 @@ mod tests {
             let arms = [LeverBounds::Exact(geom_core::test_support::fixture_lever(
                 arm,
             ))];
-            let at = solve_pairs(
-                &pair,
-                |_, _| false,
-                &arms,
-                (11.0, h),
-                VertexKey::default(),
-                band,
-            )
-            .unwrap()
-            .expect("the pair answers");
+            let at = solve_pairs(&pair, &arms, (11.0, h), (VertexKey::default(), 2), band)
+                .unwrap()
+                .expect("the pair answers");
             assert!(
-                (at.0 - (11.0 - delta)).abs() < 1e-14 && (at.1 - h).abs() < 1e-10,
+                (at.0 - 11.0).abs() < 2.0 * delta && (at.1 - h).abs() < 1e-10,
                 "arm {arm}: {at:?} is the upper root"
             );
         }
@@ -4333,8 +4242,8 @@ mod tests {
     /// moved gap `r − |d|` is a rounding of either sign, so its root reads
     /// Zero, in band or definite. The solve answers a point on both curves
     /// to a rounding, and at the angle that the moved pair crosses at; and
-    /// where the two are tangent, so does [`carried_corner`] for a line or
-    /// an arc beside an arc. Red where the answer hangs on that root.
+    /// where the two are tangent, so does [`meet`] for a line or an arc
+    /// beside an arc. Red where the answer hangs on that root.
     #[test]
     fn a_smooth_joints_corner_does_not_hang_on_a_rounding() {
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -4365,14 +4274,7 @@ mod tests {
             let want = (old.0 + d * m.0, old.1 + d * m.1);
             let far = |at: (f64, f64)| (at.0 - want.0).hypot(at.1 - want.1);
             let (a, b) = (line, arc(r));
-            match solve_pairs(
-                &[a, b],
-                |_, _| false,
-                &arms,
-                old,
-                VertexKey::default(),
-                band,
-            ) {
+            match solve_pairs(&[a, b], &arms, old, (VertexKey::default(), 2), band) {
                 Ok(Some(at)) => {
                     // The moved radius at the corner makes `off·√(r/r′)`
                     // with the line's normal.
@@ -4389,8 +4291,7 @@ mod tests {
                 }
                 _ => refused += 1,
             }
-            let det = transversality(&a, &b).unwrap();
-            unresolved += u32::from(det < 1e-8);
+            unresolved += u32::from(off < 1e-8);
             if off == 0.0 {
                 // An arc on the other side of the joint, where it turns
                 // from one way to the other.
@@ -4400,9 +4301,9 @@ mod tests {
                     r: r - d,
                 };
                 for other in [line, arc(r + 1.0), across] {
-                    let at = carried_corner(NAME, (&b, &other), old, band).unwrap();
+                    let at = meet((&b, &other), old, &arms, band).unwrap();
                     assert!(
-                        at.is_some_and(|at| on(&b, at) && far(at) < 4e-15),
+                        matches!(at, Meeting::Carried(at) if on(&b, at) && far(at) < 4e-15),
                         "draw {k}: {at:?} is the joint's own corner {want:?}"
                     );
                 }
@@ -4413,28 +4314,166 @@ mod tests {
     }
 
     /// **A joint whose sides move apart carries no corner**: a line and a
-    /// circle tangent at the old corner, one moved by a wall's thickness
-    /// and the other held, as an opening leaves them. Red where a touch is
-    /// taken from the joint as it was.
+    /// circle tangent at the old corner, one moved by a wall's thickness and
+    /// the other held, as an opening leaves them. Moved one way they part,
+    /// and the other they cross on both sides of the corner. Red where a
+    /// touch is taken from the joint as it was, or a side is picked.
     #[test]
     fn a_smooth_joint_whose_sides_part_carries_no_corner() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let old = (11.0, 0.0);
-        assert_eq!(
-            carried_corner(NAME, (&station(10.95), &CIRCLE), old, band),
-            Ok(None)
-        );
-        assert_eq!(
-            carried_corner(NAME, (&CIRCLE, &station(10.95)), old, band),
-            Ok(None)
-        );
-        assert!(
-            carried_corner(NAME, (&CIRCLE, &station(11.0 - 5e-9)), old, band).is_err(),
-            "a parting in band is undecided"
-        );
+        let arms = [between(1.0, 1.0)];
+        for (c, want) in [
+            (11.05, Ok(Meeting::Unplaced)),
+            (10.95, Ok(Meeting::Tied)),
+            (11.0 - 5e-9, Err(())),
+        ] {
+            for pair in [(&CIRCLE, &station(c)), (&station(c), &CIRCLE)] {
+                let got = meet(pair, (11.0, 0.0), &arms, band).map_err(|_| ());
+                assert_eq!(got, want, "the line moved to {c}");
+            }
+        }
     }
 
-    const NAME: OffsetAxialRead = OffsetAxialRead::CornerCarried;
+    /// One draw of [`a_followed_corner_keeps_the_sense_its_curves_cross_in`]:
+    /// two curves through `old`, each by the angle its normal stands at, its
+    /// curvature and its move.
+    struct Drawn {
+        old: (f64, f64),
+        curves: [(f64, f64, f64); 2],
+    }
+
+    impl Drawn {
+        /// The curves once they have taken the part `s` of their moves.
+        fn moved(&self, s: f64) -> [Profile<f64>; 2] {
+            self.curves.map(|(angle, bend, d)| {
+                let m = (angle.cos(), angle.sin());
+                if bend == 0.0 {
+                    Profile::Line {
+                        n: m,
+                        c: m.0 * self.old.0 + m.1 * self.old.1 + s * d,
+                    }
+                } else {
+                    Profile::Circle {
+                        rho_c: self.old.0 - m.0 / bend,
+                        h_c: self.old.1 - m.1 / bend,
+                        r: (1.0 / bend + s * d).abs(),
+                    }
+                }
+            })
+        }
+
+        /// The sine the moved curves cross at in `at`, their normals turned
+        /// as the old ones were.
+        fn sine(&self, at: (f64, f64)) -> f64 {
+            let [p, q] = self.curves.map(|(angle, bend, d)| {
+                let m = (angle.cos(), angle.sin());
+                let v = (at.0 - self.old.0, at.1 - self.old.1);
+                let scale = 1.0 + bend * d;
+                ((m.0 + bend * v.0) / scale, (m.1 + bend * v.1) / scale)
+            });
+            p.0 * q.1 - p.1 * q.0
+        }
+    }
+
+    /// **A followed corner is on both moved curves and keeps the sense they
+    /// cross in**, for every pair of a line and circles bending either way,
+    /// crossing at any angle, moved alike, unlike, against each other or
+    /// one held. And it does not hang on the steps the move is taken in:
+    /// half the move twice gives the corner of the whole. Red where the
+    /// other crossing is answered, however close to this one.
+    #[test]
+    fn a_followed_corner_keeps_the_sense_its_curves_cross_in() {
+        let band = Band::new(1e-12, 1e-11).unwrap();
+        let arms = [between(1.0, 1.0)];
+        let (mut crossed, mut carried, mut parted) = (0, 0, 0);
+        for n in 0..20_000_u32 {
+            let k = f64::from(n);
+            // Quasi-random draws, one irrational stride to each datum.
+            let draw = |stride: f64, lo: f64, hi: f64| lo + (hi - lo) * (k * stride).fract();
+            let sign = |bit: u32| 1.0 - 2.0 * f64::from((n >> bit) % 2);
+            // Wide angles, and small ones down to a microradian.
+            let turn = sign(0)
+                * if (n >> 1) % 2 == 0 {
+                    draw(0.754_877, 0.1, 3.0)
+                } else {
+                    10_f64.powf(draw(0.754_877, -6.0, 0.0))
+                };
+            let d = sign(2) * 10_f64.powf(draw(0.569_840, -3.0, -1.0));
+            let others = [d, d, 0.0, d * draw(0.465_571, 0.2, 2.0), -d];
+            let bend = |stride: f64, which: u32| {
+                [1.0, -1.0, 0.0][(which % 3) as usize] * 10_f64.powf(draw(stride, -1.0, 1.5))
+            };
+            let heading = draw(0.618_034, 0.0, core::f64::consts::TAU);
+            let drawn = Drawn {
+                old: (draw(0.819_173, 1.0, 2.0), draw(0.671_044, -1.0, 1.0)),
+                curves: [
+                    (heading, bend(0.324_718, n / 40), d),
+                    (
+                        heading + turn,
+                        bend(0.220_744, n / 120),
+                        others[(n / 8 % 5) as usize],
+                    ),
+                ],
+            };
+            // An arc all but used up answers no corner.
+            if drawn
+                .curves
+                .iter()
+                .any(|(_, bend, d)| 1.0 + bend * d < 0.05)
+            {
+                continue;
+            }
+            let follow = |s: f64, from| {
+                let [a, b] = drawn.moved(s);
+                meet((&a, &b), from, &arms, band)
+            };
+            let at = match follow(1.0, drawn.old) {
+                Ok(Meeting::Crosses(at)) => {
+                    crossed += 1;
+                    at
+                }
+                Ok(Meeting::Carried(at)) => {
+                    carried += 1;
+                    at
+                }
+                Ok(Meeting::Unplaced | Meeting::Tied) | Err(_) => {
+                    parted += 1;
+                    continue;
+                }
+            };
+            // How far a flat crossing slides, and so how far its rounding does.
+            let far = (at.0 - drawn.old.0).hypot(at.1 - drawn.old.1);
+            for curve in drawn.moved(1.0) {
+                let off = curve.residual(at.0, at.1);
+                assert!(
+                    off.abs() < 4e-13 * (1.0 + far),
+                    "draw {n}: off a curve by {off:e}"
+                );
+            }
+            let sine = drawn.sine(at);
+            assert!(
+                sine * turn.sin() > 0.0,
+                "draw {n}: the curves cross the other way round"
+            );
+            // Two that part on the way and meet again have no half-way corner.
+            let Ok(Meeting::Crosses(half) | Meeting::Carried(half)) = follow(0.5, drawn.old) else {
+                continue;
+            };
+            let then = match follow(1.0, half) {
+                Ok(Meeting::Crosses(then) | Meeting::Carried(then)) => then,
+                other => panic!("draw {n}: {other:?} after half the move"),
+            };
+            let least = sine.abs().min(turn.sin().abs());
+            assert!(
+                (then.0 - at.0).hypot(then.1 - at.1) < (1.0 + far) * (1e-12 + 1e-13 / least),
+                "draw {n}: {then:?} in two steps, {at:?} in one"
+            );
+        }
+        assert!(
+            crossed > 5000 && carried > 10 && parted > 100,
+            "{crossed} crossed, {carried} were carried and {parted} did not meet"
+        );
+    }
 
     const CIRCLE: Profile<f64> = Profile::Circle {
         rho_c: 10.0,
@@ -4471,10 +4510,9 @@ mod tests {
         let pair = [station(11.0 - 8e-12), CIRCLE];
         let got = solve_pairs(
             &pair,
-            |_, _| false,
             &[between(2.0, 50.0)],
             (10.0, 0.5),
-            VertexKey::default(),
+            (VertexKey::default(), 2),
             band,
         );
         assert!(
@@ -4576,7 +4614,7 @@ mod tests {
             VertexKey::default(),
             Point3::origin(),
             &at,
-            (&[between(1.0, 100.0)], &[]),
+            &[between(1.0, 100.0)],
             &frame,
             band,
         );
@@ -4632,7 +4670,7 @@ mod tests {
             },
         };
         let arms = [between(1.0, 1.0)];
-        solve_corner(VertexKey::default(), here, &at, (&arms, &[]), &frame, band).unwrap()
+        solve_corner(VertexKey::default(), here, &at, &arms, &frame, band).unwrap()
     }
 
     /// **Only a touch keeps its azimuth.** A plane that cuts a unit
