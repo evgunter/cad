@@ -698,3 +698,8 @@ seams gives way to the next, and the pieces of a trim are at least 30 ε long. I
 that delta, merged main and added its row; the tee's row closes in it, with the rows of
 PRs 10442, 10456 and 10408, which had stayed open. Out of draft at 5672f0af1f5; the full
 gate runs. PR 12115 put the tracker on main.
+
+06:21Z. PR 10424's gate had two reds of its own, both lists: the Python census did not
+name `UnbuiltRun`, and a renamed row kept its old name in the slow set. Put right; the
+third red, the bearing plate's in the demos, is main's. The gate runs again. For the next
+brief: a new public type means the binding census, and a renamed row the slow set.
