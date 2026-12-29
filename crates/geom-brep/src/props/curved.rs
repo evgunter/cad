@@ -4699,7 +4699,7 @@ fn cone_boundary<T: Decide>(
     }
     // Cone levels are the signed SLANT arc length, bare; the azimuth is
     // metered at the first rim's own radius ([`cone_arm`]).
-    let arms = RimArms::lengths(cone_arm(&rims, sin_a));
+    let arms = RimArms::lengths(cone_arm(&rims, slope.sin()));
     let mut b = LinearBoundary {
         rims,
         levels,

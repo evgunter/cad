@@ -248,7 +248,7 @@ impl<T: Real> ChartInverse<T> {
 /// sheet's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChartAngle {
-    /// The azimuth of `(x, y)`, of `−(x, y)` on a cone's mirror nappe, or
+    /// The azimuth of `(x, y)`, of `−(x, y)` on the other half of a double cone, or
     /// of `(x·b/a, y)` on an elliptic cylinder, its section's eccentric
     /// anomaly.
     Azimuth,
@@ -1382,7 +1382,7 @@ mod tests {
                 let read = wide.chart_point(p, band()).unwrap();
                 assert!(read.singular, "α {alpha}: {back} behind, {off} off");
                 assert_eq!(read.uv.y, 0.0, "α {alpha}: {back} behind, {off} off");
-                assert_eq!(wide.foot(p), Some(cone.apex()));
+                assert_eq!((wide.foot(p).unwrap() - cone.apex()).norm(), 0.0);
             }
             let level = cone.apex() + out * 1e-6;
             let read = wide.chart_point(level, band()).unwrap();

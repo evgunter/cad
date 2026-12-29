@@ -570,6 +570,12 @@ mod tests {
         }
     }
 
+    /// [`held_twice`]'s two, as cones.
+    fn cones<T: geom_core::Decide>(k: f64) -> [Cone<T>; 2] {
+        let (circle, apex) = held_twice(k);
+        [circle, apex].map(|s| *s.cone().unwrap())
+    }
+
     /// Points about the held circle and about the apex, at each azimuth of
     /// `us`: a slant from the apex and a height off the ruling's line there,
     /// with the meridian's ruling direction and outward normal. A negative
@@ -609,7 +615,6 @@ mod tests {
     #[test]
     fn the_distance_is_the_one_to_a_ray_from_the_apex() {
         for k in SLOPES {
-            let (circle, apex) = held_twice::<f64>(k);
             for (p, tip, ruling, normal, slant) in about_the_ruling(k) {
                 // A length rounds at the apex's distance.
                 let far = 1e-15 * (10.0 + 4.0 * slant);
@@ -618,7 +623,7 @@ mod tests {
                 let foot = tip + ruling * along.max(0.0);
                 let side = if from.dot(normal) < 0.0 { -1.0 } else { 1.0 };
                 let want = (p - foot).norm() * side;
-                for cone in [circle, apex].map(|s| *s.cone().unwrap()) {
+                for cone in cones::<f64>(k) {
                     let what = format!("k = {k:e} at {p:?}, {:?}", cone.hold);
                     let got = cone.signed_distance(p);
                     assert!((got - want).abs() <= far, "{what}: {got:e}, want {want:e}");
@@ -642,10 +647,7 @@ mod tests {
         use geom_core::Dual64;
         let k = SLOPES[0];
         for (p, ..) in about_the_ruling(k) {
-            let (a, b) = held_twice::<f64>(k);
-            let (da, db) = held_twice::<Dual64>(k);
-            for (cone, dual) in [(a, da), (b, db)] {
-                let (cone, dual) = (*cone.cone().unwrap(), *dual.cone().unwrap());
+            for (cone, dual) in cones::<f64>(k).into_iter().zip(cones::<Dual64>(k)) {
                 let d = Vec3::new(0.3, -0.5, 0.2);
                 let h = 1e-5;
                 let ends = [h, -h].map(|t| cone.distance_gradient(p + d * t).dot(d));
@@ -669,11 +671,8 @@ mod tests {
     #[test]
     fn an_enclosed_distance_holds_every_point_of_its_box() {
         let k = SLOPES[0];
-        let (a, b) = held_twice::<f64>(k);
-        let (ia, ib) = held_twice::<Interval>(k);
         for (p, ..) in about_the_ruling(k) {
-            for (cone, boxed) in [(a, ia), (b, ib)] {
-                let (cone, boxed) = (*cone.cone().unwrap(), *boxed.cone().unwrap());
+            for (cone, boxed) in cones::<f64>(k).into_iter().zip(cones::<Interval>(k)) {
                 let half = 1e-3;
                 let wide = |x: f64| Interval::from_bounds(x - half, x + half);
                 let held = boxed.signed_distance(Point3::new(wide(p.x), wide(p.y), wide(p.z)));
