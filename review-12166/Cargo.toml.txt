@@ -1,0 +1,16 @@
+[package]
+name = "fz-head"
+version = "0.0.0"
+edition = "2024"
+[features]
+default = ["head"]
+head = []
+[dependencies]
+geom-brep = { path = "../../r12166-head/crates/geom-brep", features = ["test-support"] }
+geom = { path = "../../r12166-head/crates/geom", features = ["test-support"] }
+geom-core = { path = "../../r12166-head/crates/geom-core", features = ["test-support"] }
+test-utils = { path = "../../r12166-head/crates/test-utils" }
+[profile.release]
+opt-level = 2
+debug-assertions = true
+[workspace]
