@@ -3749,3 +3749,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 13:30Z **PR 10686 is cleared to merge**: 967 slow tests at 1e-9, embeddings and refusals, ten red and all ten red on main. It is compiling with today's main. Two `Interval` rows of `tongue_rows` and the poked crowns finish after it; they were green on its earlier head.
 
 2026-12-29 13:31Z **PR 10686 didn't merge**: main's tip conflicts with it in one line, a list of test modules. Its lane merges main, as PR 12100 also changed a reading it uses, and pushes; it merges on that head's hosted run.
+
+2026-12-29 13:31Z **Two cones on one axis from one apex, traced** (P1): in each refusal the corner asked holds the wall's whole turn, which its two bounds, one edge, already say. Ruled local, with two neighbours (several corners at the apex, by azimuth; leaning seams), one PR after 12099, one reviewer. Nested cones of different half-angles build today, none of 192 operations refused.
