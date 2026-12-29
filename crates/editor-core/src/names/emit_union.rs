@@ -4087,7 +4087,8 @@ mod tests {
                 own: Some(own.clone()),
             })
             .into();
-        let (groups, _) = group_member_edges(held, &flush).unwrap();
+        let none = BTreeSet::new();
+        let (groups, ..) = group_member_edges(held, &flush, &body, |_| &none).unwrap();
         let [group] = groups.as_slice() else {
             panic!("one group, got {}", groups.len());
         };
