@@ -1,4 +1,4 @@
-//! A review's draws of [`super::over_members`] and of what is read between the
+//! A review's draws of [`super::every_members_place`] and of what is read between the
 //! places it gives. Each prints what it found; run with `--ignored --no-capture`.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::disallowed_methods)]
@@ -11,7 +11,7 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3, Real, Size, Vec3};
 use test_utils::fuzz;
 
-use super::{Hit, Span, over_members};
+use super::{Hit, Span, every_members_place};
 
 /// A carrier's numbers.
 #[derive(Clone, Debug)]
@@ -149,7 +149,7 @@ fn review_places_hold_members() {
             continue;
         };
         asked[which] += 1;
-        let place = over_members(&span, hit, (point, k(0.0)));
+        let place = every_members_place(&span, hit);
         if !place.lo().is_finite() || !place.hi().is_finite() {
             unbounded[which] += 1;
             continue;
