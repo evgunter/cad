@@ -17,7 +17,7 @@ two ends and then the thin middle refuses:
 - at ε 1e-6 and 1e-9, at the step that joins the middle, `SectionLoopUndecided`:
   the join does not say which of a cut face's two loops is inside;
 - at 1.37e-12, judging the two ends, `Escalated` (containment). That is
-  `work/splice/two-parts-of-a-spline-wall-a-few-tolerances-apart-refuse.md`.
+  `work/sectarms/two-parts-of-a-spline-wall-a-few-tolerances-apart-refuse.md`.
 
 The barrel taken bottom, middle, top unites at 1e-6 and 1e-9, so there the
 answer depends on the order. A middle of 100 and of 1000 ε unites, ends first,

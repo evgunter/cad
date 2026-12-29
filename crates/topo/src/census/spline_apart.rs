@@ -1,5 +1,5 @@
 //! **Whether two faces, one or both on a spline, stand apart in space**
-//! ([`spline_faces_apart`]): the reading of [`super::one_carrier`] for two
+//! ([`spline_faces_apart`]): the reading of [`mod@super::one_carrier`] for two
 //! faces of one spline carrier, and of [`super::joined_rest`] for a pair that
 //! Door 1 has no reading of.
 //!

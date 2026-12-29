@@ -208,7 +208,7 @@ fn two_ends_half_a_tolerance_apart_are_one_solid() {
 
 /// **Two ends a few tolerances apart refuse**, whichever is first: neither one
 /// solid nor two. *Not yet*:
-/// `work/splice/two-parts-of-a-spline-wall-a-few-tolerances-apart-refuse.md`.
+/// `work/sectarms/two-parts-of-a-spline-wall-a-few-tolerances-apart-refuse.md`.
 #[test]
 fn two_ends_a_few_tolerances_apart_refuse() {
     use BooleanErrorKind::{CurvedPierceEscalated, Escalated, JoinUndecided};
@@ -249,7 +249,7 @@ fn two_ends_clear_of_each_other_are_two_solids() {
 /// **A middle 100 tolerances thick unites with its two ends**, taken last.
 /// One of 30 refuses: at the least ε the ends are not read apart, and above it
 /// the join does not say which side of the thin middle a loop bounds. *Not
-/// yet*: `work/splice/a-middle-thirty-tolerances-thick-does-not-unite-with-its-ends.md`.
+/// yet*: `work/sectarms/a-middle-thirty-tolerances-thick-does-not-unite-with-its-ends.md`.
 #[test]
 fn a_thin_middle_unites_with_its_ends_where_it_is_read() {
     let loft = BARREL.loft();

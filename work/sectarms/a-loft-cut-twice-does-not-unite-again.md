@@ -24,7 +24,7 @@ first pair, at ε 1e-6, 1e-9 and 1.37e-12, on both lofts tried: a square barrel 
 
 This was seen on a local tree with PRs 10392, 10706, 10489, 10732, 10458 and
 10531 together, where the same lofts cut once in z unite. Main stops the
-pieces earlier, as `work/splice/a-loft-cut-in-two-does-not-unite-again.md`
+pieces earlier, as `work/sectarms/a-loft-cut-in-two-does-not-unite-again.md`
 says.
 
 ## Cause
@@ -49,6 +49,9 @@ to the loft's volume and area, with a closed mesh. The class of three that
 the n-ary union may read is
 `work/sectarms/an-edge-whose-certificate-names-neither-record-of-its-class-refuses-it.md`.
 
+- 2026-12-28 — on main at 0a429e6f53 both lofts unite in steps from either
+  end at 1e-6, 1e-9 and 1.37e-12. The n-ary union refuses as above at each.
+
 ## Closed (`sectarms/a-cut-loft-unites-again`)
 
 Both lofts unite as one n-ary union in all six orders, at ε 1e-6, 1e-9 and
@@ -66,6 +69,6 @@ in the way of it, each behind the last:
   operand's own faces.
 
 What still refuses:
-`work/splice/two-parts-of-a-spline-wall-a-few-tolerances-apart-refuse.md` and
-`work/splice/a-middle-thirty-tolerances-thick-does-not-unite-with-its-ends.md`.
-What it costs: `work/splice/a-loft-cut-in-three-takes-forty-five-seconds-to-unite.md`.
+`work/sectarms/two-parts-of-a-spline-wall-a-few-tolerances-apart-refuse.md` and
+`work/sectarms/a-middle-thirty-tolerances-thick-does-not-unite-with-its-ends.md`.
+What it costs: `work/sectarms/a-loft-cut-in-three-takes-forty-five-seconds-to-unite.md`.
