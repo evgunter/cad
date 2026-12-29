@@ -456,8 +456,10 @@ fn a_side_bowed_through_its_own_outline_is_refused() {
 /// the same wave a tenth of a millimetre further in, so on each cap a ring
 /// runs beside the outer loop nearly the whole way.
 ///
-/// Red against: check 9 without `geom_brep::curve_pair::apart_past_ends`, since the
-/// search for where the two rims meet gives out on them.
+/// Two readings answer the rims: the search for where they meet, and
+/// `geom_brep::curve_pair::apart_past_ends`, which check 9 asks first. What is
+/// red where check 9 leaves the second out is topo's
+/// `a_pair_the_reader_gives_out_on_is_disjoint_where_it_is_shown_apart`.
 #[test]
 fn a_thin_skin_between_two_splines_finishes() {
     let spans = 8;
