@@ -3704,9 +3704,9 @@ failure-output = "immediate-final"
 #    0.29 s  topo injective::presentation_rows::mirrored_and_recharted_wedges_never_certify_a_meeting
 #    0.26 s  topo injective::presentation_rows::spline_quadrant_rows::walls_that_turn_back_at_a_crease_are_not_parted_by_the_tie
 #    0.27 s  topo spline_region::rows::a_spline_faces_stations_read_on_its_own_chart
-# A spline ending past its seam, on the donut in the moved ball (PR 10207; this box, topo at opt 1, beside other work):
-#   47 s     sweep::all germ_sphere_torus_placements::a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded
-#   44 s     sweep::all germ_sphere_torus_placements::the_donut_in_the_moved_ball_is_embedded_whole
+# A spline ending past its seam, on the donut in the moved ball and on the half donut there (this box, topo at opt 1, beside other work):
+#   14 s     sweep::all germ_sphere_torus_placements::a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded
+#   14 s     sweep::all germ_sphere_torus_placements::the_donut_in_the_moved_ball_is_embedded_whole
 # An obtuse corner read over its line's own axis (PR 10091; this box, dev, beside other work):
 #    0.79 s  topo injective::presentation_rows::a_cell_across_the_line_from_an_obtuse_corner_is_parted
 #    0.65 s  topo injective::presentation_rows::an_obtuse_corner_on_a_parallel_is_parted_from_a_partner_running_straight_on
