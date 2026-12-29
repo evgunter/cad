@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-28
 priority: P1
 cost: H
-refs: [10438, 12045]
+refs: [10438, 12045, 12098]
 ---
 
 ## Finding
@@ -49,6 +49,25 @@ with no depth spent may be another cause.
 `a_half_splits_again…` and `a_pockets_corner…`, which the gate had embedded before.
 Main alone has not been asked. The scratch merge refuses them, and what it adds to
 main only frees bodies.
+
+## Asked again on main (2026-12-29)
+
+On main at `8e8afd57a5`, which has PRs 10438 and 12045, with PRs 12098 and 10686, at
+1e-9 and 1.37e-12: **29 of the 33 are embedded.** What frees them is PR 10438: tier 3's
+fact that the edge lies on the other face's surface, and a corner read in columns along
+its next edge.
+
+**The four left are those of `a_pockets_corner_on_the_arc_parts_two_chords`**, on main as
+on the merge into the gate, where the bitten wall itself refuses first
+(`topo::subtract(&wall, &pocket)`, at an edge of three of its faces). The hyperbola
+passes the pocket's corner in two arcs. The cut's face reads them as one run, the wall's
+corner there is read by nothing, and the cone was not asked whether it holds both arcs.
+`embedgate/a-run-lies-on-the-surface` asks it, and all four are embedded.
+
+The four `Sliver`s are the turned pocket's, rightly: it touches itself along an edge.
+
+So no body is known to wait for a closed form. What it would add is a value under a
+separator that is no face's own surface.
 
 ## A way
 

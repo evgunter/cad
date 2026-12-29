@@ -35,6 +35,22 @@ Why one arc's cells are read and the other's are not was not traced.
 It is not `an-open-conics-image-has-no-closed-form-so-no-carrier-signs-a-side-along-it`:
 there one face is presented, and here neither is.
 
+## Asked again on main (2026-12-29)
+
+On main at `8e8afd57a5` with PRs 12098 and 10686, at 1e-9. **No half spends the budget
+now**, and none at 1e-2 or 1e-4 that finished is embedded:
+
+| `d` | Above | Below |
+|---|---|---|
+| 3e-2 | `Embedded`, 153 splits (4,866 before) | `Embedded`, 175 (3,408) |
+| 1e-2 | `Departure`, depth 40 spent, 493 | the same, 704 |
+| 1e-4 | the same, 490 | ASK |
+
+It refuses at the vertex where the hyperbola turns and its two arcs meet, between the
+wall and the cut, each face unread in every cell that holds it.
+
+TRACE
+
 ## Close when
 
 Both halves are embedded at 1e-2 and 1e-4 within the walk's budget.
