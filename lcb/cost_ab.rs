@@ -68,6 +68,11 @@ fn main() {
     time("slanted hole", &fx::slanted_hole::drilled_at_a_slant(35.0, 0.004, (0.3, 0.7), t));
     let (a, b, c) = screws!(f64);
     time("m6 2 turns", &a); time("m6 12 turns", &b); time("spring 6 turns", &c);
+    for (n, k) in [("f64", 0), ("Interval", 1)] {
+        let mut t: Vec<f64> = (0..5).map(|_| { let s = Instant::now(); if k == 0 { let _ = std::hint::black_box(screws!(f64)); } else { let _ = std::hint::black_box(screws!(Interval)); } s.elapsed().as_secs_f64() * 1e3 }).collect();
+        t.sort_by(f64::total_cmp);
+        println!("T|screws built ({n})|three bodies, first readings|true|{:.3}|{:.3}", t[0], t[2]);
+    }
     let (a, b, c) = screws!(Interval);
     time("m6 2 turns (Interval)", &a); time("m6 12 turns (Interval)", &b); time("spring 6 turns (Interval)", &c);
     time("rod with flat (Interval)", &fx::rod_d_profile_at::<Interval>(t));
