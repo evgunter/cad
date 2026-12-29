@@ -1184,8 +1184,9 @@ impl<T: Real> LeverBounds<T> {
 /// bounded from both sides, with that point: a line's chord and a circle
 /// arc's reach exact, an ellipse's, a spiric's or a spline's between its
 /// samples' reach and its region's far distance ([`edge_reach_bounds`]),
-/// the exactness decided once, at the mint, by the carrier's kind. Its
-/// one mint is [`Self::of_edge`]. A ray out of that point: read for a ray
+/// the exactness decided once, at the mint, by the carrier's kind. An
+/// edge's one mint is [`Self::of_edge`]; a wedge's sheet, which is no
+/// edge, states its face's run ([`Self::of_sheet`]). A ray out of that point: read for a ray
 /// placed at another point it becomes a [`PlacedReach`], which gives no
 /// bounds out. A corner's arm is built from these
 /// ([`crate::sector_shape::CornerArm::of`]), a wedge's side from these
@@ -1244,6 +1245,19 @@ impl<T: Real> EdgeReach<T> {
             mint: self.from,
             at,
             underflowed: self.underflowed,
+        }
+    }
+
+    /// **How far a wedge's sheet reaches from `from`, a point of the line
+    /// it leaves**: `bounds` on how far its face runs off that line, along
+    /// the sheet. A turn of the sheet about the line moves the face by the
+    /// turn times this length, however long the line's edge is.
+    #[must_use]
+    pub fn of_sheet(from: Point3<T>, bounds: LeverBounds<T>) -> Self {
+        Self {
+            bounds,
+            from,
+            underflowed: false,
         }
     }
 
@@ -1477,7 +1491,7 @@ pub(crate) fn same_point<T: Real>(a: Point3<T>, b: Point3<T>) -> bool {
 }
 
 impl<T: SpanLocate> EdgeReach<T> {
-    /// **The one mint**: how far the edge on `carrier` over `span`
+    /// **An edge's one mint**: how far the edge on `carrier` over `span`
     /// reaches from `vertex`, **any point**: a vertex of the edge, a
     /// point's foot on it, or a point off it (a census contact point, a
     /// face's vertex a whole-face reading folds over every edge of the

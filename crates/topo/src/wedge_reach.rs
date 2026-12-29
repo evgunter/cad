@@ -150,6 +150,66 @@ pub(crate) fn reach_from_vertex<T: geom_core::Real>(
     geom_brep::points_lever_from(vertex, faces)
 }
 
+/// **How far planar `face` runs off a line in its plane**, along `sheet`,
+/// the unit direction out of `at`, a point of the line, square to it and
+/// into the face: what a turn of that sheet about the line is levered at.
+///
+/// The face lies in the hull of its boundary, so its farthest point along
+/// `sheet` is one of its boundary's: exact where every edge is a line, a
+/// vertex's; else between the edges' own points and their covers. The whole
+/// face is read, and not the part of it beside one run of the line: where
+/// the face runs farther beside another part, the length is longer than the
+/// run there, and a turn in band can read as definite. `None` where an edge
+/// has no certified curve or no cover.
+///
+/// [`WedgeReach`] answers two other questions: its reach is from a point of
+/// the edge, so a face's run along the edge counts, and its run is from the
+/// line whole, on either side of it and from below alone.
+pub(crate) fn sheet_run<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    at: Point3<T>,
+    sheet: geom_core::Vec3<T>,
+) -> Option<geom_brep::LeverBounds<T>> {
+    let along = |q: Point3<T>| (q - at).dot(sheet);
+    let (mut below, mut above) = (T::zero(), T::zero());
+    let mut lines = true;
+    for (_, members, _) in body.proven_face(face).boundary_by_loop() {
+        for member in members {
+            let edge = match member {
+                BoundaryMember::Isolated { point, .. } => {
+                    below = below.max(along(point));
+                    above = above.max(along(point));
+                    continue;
+                }
+                BoundaryMember::Edge { edge, .. } => edge,
+            };
+            let curve = edge.certified()?;
+            let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
+            let ends = along(carrier.eval(t0)).max(along(carrier.eval(t1)));
+            below = below.max(ends);
+            if carrier.as_line().is_some() {
+                above = above.max(ends);
+                continue;
+            }
+            lines = false;
+            below = below.max(along(carrier.mid_point(t0, t1)));
+            // cover-reader: from above — a planar face's bounding curve reaches no farther along a sheet than its cover: a looser cover lengthens the run from above alone, and a sign the two bounds do not share is refused
+            let cover = crate::cover::edge_cover_linked(body, edge).ok()?;
+            above = above.max(cover.support_from(at, sheet));
+        }
+    }
+    let run = geom_core::Lever::of_consumed_extent;
+    Some(if lines {
+        geom_brep::LeverBounds::Exact(run(below))
+    } else {
+        geom_brep::LeverBounds::Between {
+            below: run(below),
+            above: run(above),
+        }
+    })
+}
+
 /// [`wedge_reach`] of a live `edge`, over its two faces and its stored
 /// carrier; `None` where the edge carries no certified curve (null
 /// scaffolding, mid-op).
