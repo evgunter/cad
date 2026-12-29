@@ -15119,10 +15119,12 @@ impl TouchSite {
         let attempts = [SidesBy::Links, SidesBy::Faces];
         let read = k_stats::read_in_turn_with(question, attempts, |by, _| match by {
             SidesBy::Links => match links().into() {
-                // What the links do not hold, a curved edge or a face off
-                // their carriers, the faces there read.
+                // Where the links have no reading of a touching edge (it or a
+                // face is curved, a piece is unanalysed), and nothing says that
+                // the body is at fault, the faces there are read.
                 TouchSides::Unread(why)
-                    if why.curved_unread() && matches!(self, Self::EdgeAtFace(..)) =>
+                    if matches!(self, Self::EdgeAtFace(..))
+                        && (why.curved_unread() || why.refusal().is_ok()) =>
                 {
                     Ok(Err(Ended {
                         ending: AttemptEnd::Unsettled,
