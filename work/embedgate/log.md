@@ -3482,3 +3482,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 06:42Z **PR 12119 (a small corner ball is read past its cell's width; main): both reviews in, both APPROVE-WITH-FIXES, no wrong certificate; joint list sent.** Both found that `Piece::toward` is set by `strip` too, so the strip widens where the PR says only the new question does. I ask for the two meanings to be told apart, the strip left as on main unless a body needs it. PR 12086's first review takes the host's place.
 
 2026-12-29 06:50Z **PR 12092 merged into main** (b7906b032ef): another arc of a shared circle is held to its plane by the band. Hosted run all green on its final head; compiled on the main it merged into. Its slow embedding rows still run at the lane.
+
+2026-12-29 06:53Z **PR 12125 merged into main** (aa664805211): a curve's proved speeds are read off its held brackets. GREEN's row on the ball and the rod closes with it.
