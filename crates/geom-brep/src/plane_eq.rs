@@ -171,26 +171,7 @@ pub(crate) fn plane_ladder<T: Decide>(
             });
         }
     };
-    // Parallel (within band): orientation sign from the normal dot
-    // (definite by construction when the cross is ~0 and both unit),
-    // metered at the caller's lever arm — a unit·unit cosine is
-    // dimensionless, and the length band wants the displacement the
-    // orientation flip induces at the arm (rim-dimensional audit,
-    // class (c); |cos| ≈ 1 here so the margin is ≈ ±arm, decisive).
-    let sign_margin = Margin::levered(pair.cos, arm);
-    // The orientation this decision makes definite is the relation the
-    // offset's Zero glues under, and enters no margin. A zero has no
-    // side to read, so it is the gate's rejection.
-    let side = decide_nonzero(PlaneEqRead::Orient, sign_margin, band).map_err(|diag| {
-        CarrierEqError::Escalated {
-            rung: PlaneRung::Orientation,
-            diag: diag.erased(),
-        }
-    })?;
-    let relation = match side {
-        NonzeroSign::Positive => CarrierRelation::SameOriented,
-        NonzeroSign::Negative => CarrierRelation::SameOpposite,
-    };
+    let relation = orientation(p1, p2, extent, band)?;
     let offset_margin = Margin::of(pair.offset);
     match CoincidenceMeasure::decide(PlaneEqRead::Offset, offset_margin, band) {
         Ok(
@@ -217,6 +198,35 @@ pub(crate) fn plane_ladder<T: Decide>(
             relation,
         }),
     }
+}
+
+/// **Which way two planes that read parallel face each other**: the sign
+/// of their normals' cosine. A cosine is dimensionless and the band a
+/// length, so it is levered at the extent's radius, the displacement that
+/// a flip makes there. It is about ±1 for two planes parallel within the
+/// band, so the margin is about the radius, and it enters no verdict's
+/// margin. A zero has no side to read, so it is the gate's rejection.
+///
+/// # Errors
+///
+/// [`CarrierEqError::Escalated`] at [`PlaneRung::Orientation`].
+pub(crate) fn orientation<T: Decide>(
+    p1: &PlaneDesc<T>,
+    p2: &PlaneDesc<T>,
+    extent: &ConsumedExtent<T>,
+    band: Band,
+) -> Result<CarrierRelation, CarrierEqError> {
+    let cos = Margin::levered(p1.normal.dot(p2.normal), extent.reach.lever());
+    let side = decide_nonzero(PlaneEqRead::Orient, cos, band).map_err(|diag| {
+        CarrierEqError::Escalated {
+            rung: PlaneRung::Orientation,
+            diag: diag.erased(),
+        }
+    })?;
+    Ok(match side {
+        NonzeroSign::Positive => CarrierRelation::SameOriented,
+        NonzeroSign::Negative => CarrierRelation::SameOpposite,
+    })
 }
 
 /// **What the ladder and the face-pair door's bound read of two planes
@@ -257,8 +267,6 @@ pub(crate) fn plane_ladder<T: Decide>(
 pub(crate) struct PairReading<T: geom_core::Real> {
     /// The normals' cross product, `n₁ × n₂`.
     pub(crate) cross: Vec3<T>,
-    /// The normals' cosine.
-    pub(crate) cos: T,
     /// The larger of the two mirror offsets' magnitudes.
     pub(crate) offset: T,
 }
@@ -275,7 +283,6 @@ impl<T: Decide> PairReading<T> {
         };
         Self {
             cross: p1.normal.cross(p2.normal),
-            cos: p1.normal.dot(p2.normal),
             offset: off(p1, p2).abs().max(off(p2, p1).abs()),
         }
     }

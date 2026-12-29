@@ -67,7 +67,7 @@ use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Sign, UnitVec3, Vec3,
 };
 
-use geom_core::k_stats::decide_reported;
+use geom_core::k_stats::{Bracket, decide_reported, relog, undecided_in};
 
 use crate::plane_eq::{PlaneDesc, PlaneRung, plane_ladder};
 use crate::plane_gap::{FacesReach, PlaneGap};
@@ -642,9 +642,12 @@ pub fn pair_door_reading<T: Decide>(
 /// [`pair_door_reading`] with two planes' displacement read over the
 /// faces the verdict is read over ([`FacesReach`]): the two planes' gap
 /// ([`PlaneGap`]), its largest magnitude over every piece of those
-/// faces' regions, read here. Two planes whose faces read decide their
-/// coincidence on that reading, under the same rows; with no faces
-/// ([`FacesReach::none`]), on the ball's bound. Every other kind reads
+/// faces' regions, read here. Whether two planes are one is asked over
+/// that region, and what it does not settle as one carrier is answered on
+/// the data over the ball, as with no faces ([`FacesReach::none`]): the
+/// ball levers the tilt along the line that it turns about too, where the
+/// planes do not part, so on its own it does not say that two faces are
+/// two. Every other kind reads
 /// the ball's bound, its displacement not affine in the point. A
 /// displacement that does not decide `Zero` (in band, spanning past the
 /// band, or a straddle) is [`CarrierEqError::Undecided`].
@@ -655,8 +658,7 @@ pub fn pair_door_reading<T: Decide>(
 /// the ball, so on two planes the faces' reading is that region's, from
 /// above, where the ball's bounds it over the whole ball. The door reads
 /// the faces' geometry itself: no caller hands it a bound. `faces` is
-/// asked, and what its reading decides logged, only for two planes the
-/// ladder has read as one.
+/// asked only for two planes.
 ///
 /// # Errors
 ///
@@ -668,14 +670,29 @@ pub fn pair_door_reading_over<T: Decide>(
     faces: impl FnOnce() -> FacesReach<T>,
     band: Band,
 ) -> Result<PairDoorReading, CarrierEqError> {
+    let planes = match (c1, c2) {
+        (CarrierDesc::Plane(p1), CarrierDesc::Plane(p2)) => Some((p1, p2, faces())),
+        _ => None,
+    };
+    if let Some((p1, p2, faces)) = &planes
+        && std::env::var_os("ZZOLD").is_none()
+    {
+        let scope = Bracket::open();
+        let (one, left) = undecided_in(|| one_plane_over_faces(p1, p2, extent, faces, band));
+        let read = scope.finish();
+        if let Some(one) = one {
+            relog(&read);
+            return Ok(PairDoorReading::Verdict(one));
+        }
+        // A narrower box may settle what the region left open.
+        if let Some(left) = left {
+            left.stand();
+        }
+    }
     match ladder_reading(c1, c2, extent, band)? {
         PairDoorReading::Verdict(CarrierVerdict::One { relation, margin }) => {
-            let over_faces = match (c1, c2) {
-                (CarrierDesc::Plane(p1), CarrierDesc::Plane(p2)) => {
-                    faces().sup(&PlaneGap::of(p1, p2, relation))
-                }
-                _ => None,
-            };
+            let over_faces =
+                planes.and_then(|(p1, p2, faces)| faces.sup(&PlaneGap::of(p1, p2, relation)));
             let margin = coincident_over_extent(c1, c2, extent, over_faces, margin, band).map_err(
                 |diag| CarrierEqError::Undecided {
                     coincidence: CoincidenceMeasure::not_zero(diag),
@@ -689,6 +706,40 @@ pub fn pair_door_reading_over<T: Decide>(
         }
         reading => Ok(reading),
     }
+}
+
+/// **Two planes decided one over `faces`**: their gap's largest magnitude
+/// over every piece decided `Zero`, facing the way that their normals'
+/// cosine says. `None` where it is not, or where `faces` holds no piece.
+///
+/// The gap is read first under whichever orientation makes it smaller, so
+/// two planes far from parallel, whose cosine may have no sign to decide,
+/// end on the gap.
+fn one_plane_over_faces<T: Decide>(
+    p1: &PlaneDesc<T>,
+    p2: &PlaneDesc<T>,
+    extent: &ConsumedExtent<T>,
+    faces: &FacesReach<T>,
+    band: Band,
+) -> Option<CarrierVerdict> {
+    let sup = |relation| faces.sup(&PlaneGap::of(p1, p2, relation));
+    let zero = |gap| match decide_reported(CarrierEqRead::PlaneReach, Margin::of(gap), band) {
+        Ok(Decided {
+            sign: Sign::Zero,
+            margin,
+            ..
+        }) => Some(margin),
+        _ => None,
+    };
+    let aligned = sup(CarrierRelation::SameOriented)?;
+    let opposed = sup(CarrierRelation::SameOpposite)?;
+    zero(aligned.min(opposed))?;
+    let relation = crate::plane_eq::orientation(p1, p2, extent, band).ok()?;
+    let margin = zero(match relation {
+        CarrierRelation::SameOpposite => opposed,
+        CarrierRelation::SameOriented | CarrierRelation::Distinct => aligned,
+    })?;
+    Some(CarrierVerdict::One { relation, margin })
 }
 
 /// A margin the ladder reads, by its predicate's name.
