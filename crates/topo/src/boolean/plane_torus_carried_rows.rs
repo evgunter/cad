@@ -80,7 +80,7 @@ fn the_table_holds_every_pose_through_the_production_path() {
     let b = band();
     let (big_r, r, a) = (2.0, 0.5, core::f64::consts::FRAC_PI_4);
     let quarter = core::f64::consts::FRAC_PI_2;
-    let (torus, face) = super::section_cert::section_cert_rows::torus_sheet(
+    let (torus, face) = crate::sheet_fixtures::torus_sheet(
         (big_r, r),
         &[(0.0, -a), (quarter, -a), (quarter, a), (0.0, a)],
     );
@@ -118,7 +118,11 @@ fn the_table_holds_every_pose_through_the_production_path() {
             ),
         ] {
             let mut reader = SectionTable::reader(None, None, b);
-            let held = reader.read((ka, sa), (kb, sb), None);
+            let held = reader.read(
+                (ka, sa),
+                (kb, sb),
+                crate::boolean::section_table::PairRegion::Operation,
+            );
             let whole = match held {
                 Some(Ok(section)) => section.counted().is_some_and(|listed| {
                     !listed.is_empty()
@@ -199,7 +203,7 @@ fn a_tangent_circle_or_no_section_is_refused_on_the_carried_lane() {
     let b = band();
     let (big_r, r, a) = (2.0, 0.5, core::f64::consts::FRAC_PI_4);
     let quarter = core::f64::consts::FRAC_PI_2;
-    let (torus, face) = super::section_cert::section_cert_rows::torus_sheet(
+    let (torus, face) = crate::sheet_fixtures::torus_sheet(
         (big_r, r),
         &[(0.0, -a), (quarter, -a), (quarter, a), (0.0, a)],
     );
@@ -228,7 +232,11 @@ fn a_tangent_circle_or_no_section_is_refused_on_the_carried_lane() {
             ),
         ] {
             let mut reader = SectionTable::reader(None, None, b);
-            let held = reader.read((ka, sa), (kb, sb), None);
+            let held = reader.read(
+                (ka, sa),
+                (kb, sb),
+                crate::boolean::section_table::PairRegion::Operation,
+            );
             assert!(
                 matches!(held, Some(Ok(_))),
                 "{what}, {label}: the table holds the pose, got {held:?}"

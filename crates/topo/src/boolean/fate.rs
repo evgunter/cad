@@ -68,7 +68,7 @@ use crate::rows::FateRead;
 /// An edge of a kept coincident copy that bounds its region inside the
 /// dropped copy (module docs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct FateEdge {
+pub(in crate::boolean) struct FateEdge {
     /// The operand of the kept copy, whose clone holds `edge`.
     pub holder: Operand,
     /// The edge, in `holder`'s clone keys.
@@ -86,7 +86,7 @@ pub(crate) struct FateEdge {
 /// join divides its face and re-links its vertex after, so neither the
 /// half-edge's face then nor the face's own key names the piece.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct SectorAt<T: geom_core::Real> {
+pub(in crate::boolean) struct SectorAt<T: geom_core::Real> {
     /// The orbit half-edge it follows, which starts at its vertex.
     pub he: HalfEdgeKey,
     /// Its face, as the classification read it.
@@ -97,7 +97,7 @@ pub(crate) struct SectorAt<T: geom_core::Real> {
 
 /// Where a kept copy holds a dropped sector's region.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum KeptAt<T: geom_core::Real> {
+pub(in crate::boolean) enum KeptAt<T: geom_core::Real> {
     /// At the kept copy's own sector, in the holder's clone, its
     /// direction the dropped sector's, which the kept one holds: the
     /// kept sector's own direction may lie in a piece of its face the
@@ -112,7 +112,7 @@ pub(crate) enum KeptAt<T: geom_core::Real> {
 impl<T: geom_core::Real> KeptAt<T> {
     /// The kept face, in the holder's clone keys, as the classification
     /// read it.
-    pub(crate) fn face(&self) -> FaceKey {
+    pub(in crate::boolean) fn face(&self) -> FaceKey {
         match *self {
             Self::Sector(s) => s.face,
             Self::Pierced(f, ..) => f,
@@ -122,7 +122,7 @@ impl<T: geom_core::Real> KeptAt<T> {
 
 /// A dropped sector the kept copy holds wholly (module docs).
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct FateCorner<T: geom_core::Real> {
+pub(in crate::boolean) struct FateCorner<T: geom_core::Real> {
     /// The operand of the kept copy.
     pub holder: Operand,
     /// The dropped sector, in the other operand's clone: a wide corner
@@ -135,7 +135,7 @@ pub(crate) struct FateCorner<T: geom_core::Real> {
 
 /// What the classification owes the dropped copies.
 #[derive(Debug, Clone)]
-pub(crate) struct Fates<T: geom_core::Real> {
+pub(in crate::boolean) struct Fates<T: geom_core::Real> {
     /// The kept edges along which a dropped face's fate changes.
     pub edges: Vec<FateEdge>,
     /// The dropped sectors held wholly.
@@ -203,7 +203,7 @@ pub struct UncutFace {
 
 /// A one-sided chord and the kept edge it runs along.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Chord {
+pub(in crate::boolean) struct Chord {
     /// The dropped operand, whose clone holds `edge`.
     pub operand: Operand,
     /// The chord.
@@ -221,7 +221,7 @@ pub(crate) struct Chord {
 
 /// [`cut`]'s product (module docs).
 #[derive(Debug, Clone, Default)]
-pub(crate) struct FateCuts {
+pub(in crate::boolean) struct FateCuts {
     /// Every substituted fragment, sorted and deduplicated.
     pub substituted: Vec<SubstitutedFace>,
     /// Every chord, in mint order.
@@ -235,7 +235,7 @@ pub(crate) struct FateCuts {
 
 impl FateCuts {
     /// The chord `edge` of `operand`'s clone, if it is one.
-    pub(crate) fn chord(&self, operand: Operand, edge: EdgeKey) -> Option<&Chord> {
+    pub(in crate::boolean) fn chord(&self, operand: Operand, edge: EdgeKey) -> Option<&Chord> {
         self.chords
             .iter()
             .find(|c| c.operand == operand && c.edge == edge)
@@ -248,7 +248,7 @@ impl FateCuts {
     }
 
     /// Whether `face` of `operand`'s clone is substituted.
-    pub(crate) fn is_substituted(&self, operand: Operand, face: FaceKey) -> bool {
+    pub(in crate::boolean) fn is_substituted(&self, operand: Operand, face: FaceKey) -> bool {
         self.substituted
             .iter()
             .any(|s| s.operand == operand && s.face == face)
@@ -3820,6 +3820,115 @@ mod owed_rows {
                 BooleanError::Escalated { .. }
             ))
         ));
+    }
+}
+
+/// **A point held on a divided spline face is placed by the piece that
+/// holds it, and one definitely off the face's surface is a defect**: a
+/// spline face reads its carrier always, and `Held::check` passes a spline
+/// by, so this reading alone finds the broken premise there.
+///
+/// Red where `OffCarrier` is read as outside the piece: the cut's end is
+/// then nowhere, and the ring stays where it is, both without a word.
+#[cfg(test)]
+mod held_on_a_spline_rows {
+    #![allow(clippy::unwrap_used)]
+
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::{HELD_OFF_CARRIER, Lies, NullCopies, lies, rehome};
+    use crate::body::Body;
+    use crate::entity::{FaceKey, HalfEdgeKey, LoopKey};
+    use crate::lineage::FaceDivisions;
+    use crate::spline_region::rows::{holed_sheet, twisted};
+
+    const TWIST: f64 = 0.6;
+
+    /// The patch's square less a square inside it, `more` cut out of the
+    /// face round it: the body, the outer piece, and the one in the hole.
+    ///
+    /// Every hole's bridge runs from the outer turn's third corner to the
+    /// hole's first, along a row of the patch, where it is straight.
+    fn divided(more: &[&[(f64, f64)]]) -> (Body<f64>, FaceKey, FaceKey) {
+        let hole = [(0.6, 0.6), (0.6, 0.8), (0.4, 0.8), (0.4, 0.4), (0.6, 0.4)];
+        let outer = [(0.1, 0.1), (0.9, 0.1), (0.9, 0.6), (0.9, 0.9), (0.1, 0.9)];
+        let holes = [&[&hole[..]][..], more].concat();
+        let (body, around) = holed_sheet(&twisted(TWIST), &outer, &holes);
+        // The hole's sides bound the two pieces and no other face.
+        let first = side_of(&body, body.get_face(around).unwrap().rings[0]);
+        let inner = body.face_of_half_edge(body.mate(first).unwrap()).unwrap();
+        (body, around, inner)
+    }
+
+    /// The first side of `ring`.
+    fn side_of(body: &Body<f64>, ring: LoopKey) -> HalfEdgeKey {
+        match body.get_loop(ring).unwrap().boundary {
+            crate::entity::LoopBoundary::Cycle { first } => first,
+            _ => unreachable!("a hole has sides"),
+        }
+    }
+
+    /// The patch's point at `(u, v)`, `off` along its normal there.
+    fn at(u: f64, v: f64, off: f64) -> Point3<f64> {
+        let normal = Vec3::new(-TWIST * v, -TWIST * u, 1.0).normalize();
+        twisted(TWIST).eval(u, v) + normal * off
+    }
+
+    #[test]
+    fn a_cuts_end_off_a_spline_face_is_a_defect_and_not_outside_it() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (body, around, inner) = divided(&[]);
+        let divisions = FaceDivisions::from_rows([(inner, around)]).unwrap();
+        let read = |p| lies(&body, around, (&divisions, &NullCopies::default()), p, band);
+        for (p, home) in [(at(0.25, 0.5, 0.0), around), (at(0.5, 0.45, 0.0), inner)] {
+            let read = read(p);
+            assert!(matches!(read, Ok(Lies::Inside(f)) if f == home), "at {p:?}");
+        }
+        for off in [2.0 * band.escalate(), 0.1] {
+            let read = read(at(0.25, 0.5, off));
+            assert!(
+                matches!(
+                    read,
+                    Err(super::BooleanError::ClassificationInvariant {
+                        what: HELD_OFF_CARRIER
+                    })
+                ),
+                "{off} off is a defect"
+            );
+        }
+    }
+
+    /// The second hole is stored on the patch and then moved off it: no
+    /// operator makes an edge that leaves its face's surface.
+    #[test]
+    fn a_ring_off_a_spline_face_is_a_defect_and_does_not_move() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        // A square about `v = 0.55` from `u` on, moved `off` along `z`.
+        let ring_at = |u: f64, off: f64| {
+            let hole = [(u + 0.1, 0.6), (u, 0.6), (u, 0.5), (u + 0.1, 0.5)];
+            let (mut body, around, inner) = divided(&[&hole]);
+            let rings = &body.get_face(around).unwrap().rings;
+            let (remainder, ring) = (rings[0], rings[1]);
+            for v in body.loop_vertices(ring).unwrap() {
+                let point = body.get_vertex(v).unwrap().point;
+                body.points.get_mut(point).unwrap().z += off;
+            }
+            let read = rehome(&mut body, (around, remainder), inner, &[], (band, tol));
+            (read, body.get_loop(ring).unwrap().face == inner)
+        };
+        for (u, moves) in [(0.2, false), (0.45, true)] {
+            let (read, moved) = ring_at(u, 0.0);
+            assert!(read.is_ok(), "from u = {u}: {read:?}");
+            assert_eq!(moved, moves, "from u = {u}");
+        }
+        let (read, moved) = ring_at(0.45, 0.1);
+        assert!(
+            read.as_ref()
+                .is_err_and(|e| format!("{e:?}").contains(HELD_OFF_CARRIER)),
+            "{read:?}"
+        );
+        assert!(!moved, "a ring with no place moves nowhere");
     }
 }
 
