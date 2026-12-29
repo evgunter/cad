@@ -317,9 +317,13 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   `chart_singularity`'s `Sides::holds` and `sphere_region_material_sign`, a
   question each.
   - `Sides::holds` kept a loop's walk that it could not read, for the next point
-    of the same face. What the walk left undecided was then on the first point's
-    reading alone, and the second refused with no trace of why. An unread walk is
-    walked again now (`an_undecided_walk_is_on_each_points_question`).
+    of the same face, so what it left undecided was on the first point's reading
+    alone. It is walked again now (`an_undecided_walk_is_on_each_points_question`).
+    That is a guard and repairs nothing: only `locate` asks two points of one
+    `Sides`, for the STEP import, at `f64`.
+  - A spindle sheet off its apexes reaches `Sides::holds` in a drive: a barrel on a
+    shaft whose foot stands in a block
+    (`a_barrel_on_a_shaft_certifies_over_its_height_in_a_block_interval`).
   - `profile`'s two (`arc_arc`'s ends, `touches_past_corners`) need nothing:
     their one reader is `judge_pair`'s question (`Gate::SegmentsMeet`).
   - `edge_wedge`'s `carry` owes nothing now: `covers` logs one verdict for a
@@ -372,18 +376,20 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     `eight-agreeing-ladders-stand-outside-a-question` (P3), which says what each
     costs: the ladder itself parts no leaf.
   - **Held by hand and citing this row: 27, read one by one**, nothing measured. A box may
-    go past an undecided reading and answer another way with nothing open, while its
-    witness decided that reading and has it on its record. The shape allows it at 15:
+    go past an undecided reading and answer another way with nothing open, while its witness
+    decided that reading and has it on its record. The shape allows it at 16:
     `contact::gathered`, `carrier_distance::superseded`, `curve_pair`'s `read_crossing`,
     `locus_of`, `outline_apart::read_past`, `foot_read_at`, `period`'s `not_over`,
     `both_reach_a_touch`, `coaxial_circle_typed`, `pair_verdict`, `wrap_band`,
-    `tangent_table_at`, `tangent_pass`, `cover::constraint` and `release::settled`. They
-    stay until partings with nothing open are counted over the corpus drives, and only a
-    site that shows one moves. The other 12 leave this row, each with its reason said at
-    the site (*Not yet*): `certify`'s four and `verify_distinct` only name or make a
-    refusal; `first_pair` passes a decided Zero alone; `touch_of`, `wall_comes_back` and
-    `matched_area` name or keep what was open; `at_both_ends` supersedes only where both
-    ends are in band; `mesh`'s two splice whole.
+    `tangent_table_at`, `tangent_pass`, `at_both_ends` (it supersedes on any two ends that
+    answer alike, two decided rulings among them), `cover::constraint` and
+    `release::settled`. They stay until partings with nothing open are counted over the
+    corpus drives, and only a site that shows one moves. The other 11 leave this row, each
+    with its reason said at the site (*Not yet*): `certify`'s four and `verify_distinct`
+    only name or make a refusal; `first_pair` passes a decided Zero alone; `touch_of` and
+    `wall_comes_back` name or keep what was open; `matched_area` names nothing where a later
+    vertex is decided apart, and its caller's question (`ChartRegionRead::Shared`) drops
+    that attempt's verdicts; `mesh`'s two splice whole.
   - **Known and left**: `pieced_arc`'s `contact`, `stands::witness_insides`, and
     `curve_pair::pose`'s `run_left_open`, the router's.
   - **Owe nothing**: `edge_wedge`'s `carry` (F95: `covers` logs one verdict a span),

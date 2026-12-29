@@ -588,9 +588,9 @@ pub enum Unread<T> {
 impl<T> Unread<T> {
     /// What this reading is to a ladder ([`Refusal`]), as each variant's
     /// docs state it. Whether a reading is EXEMPT is a consumer's
-    /// question, never this one: tier 3 exempts a pole an unsettled edge
-    /// or an unread walk meets ([`Undecided::of`]), and the import pass
-    /// refuses both.
+    /// question, never this one: tier 3 exempts a point that an unsettled
+    /// edge leaves unplaced ([`Undecided::of`]), and refuses a sheet's apex
+    /// whose walk is unread; the import pass refuses both.
     #[must_use]
     pub const fn refusal(&self) -> Refusal {
         match self {
@@ -1259,9 +1259,16 @@ struct Sides<'a, T: Decide> {
     /// Each loop's chart image, its spurs taken out by the caller.
     loops: &'a [&'a [LoopEdge<T>]],
     band: Band,
-    /// Each loop's walk, kept once it is read. One left unread is walked again
-    /// for the next point: what it left undecided is then on that point's
-    /// question too, and not only on the first's, which may have gone past it.
+    /// Each loop's walk, kept once it is read, for the next point. Only
+    /// [`locate`] asks two points of one of these, and its one caller is the
+    /// STEP import, at `f64`; [`holds`] makes one for each point.
+    ///
+    /// **One left unread is walked again**, a guard for a caller over a box:
+    /// what it left undecided is then on each point's question.
+    ///
+    /// **The two points of a kept walk belong on one record.** What a walk
+    /// that read left open is on the first point's alone, so the second's
+    /// answer on a record of its own may differ from a member's.
     walks: Vec<Option<LoopWalk<T>>>,
 }
 
