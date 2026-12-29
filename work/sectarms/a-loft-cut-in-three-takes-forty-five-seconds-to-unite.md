@@ -2,8 +2,9 @@
 id: a-loft-cut-in-three-takes-forty-five-seconds-to-unite
 kind: issue
 title: A loft cut in three takes up to 45 s to unite in a release build
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-29
 priority: P1
 cost: H
 ---

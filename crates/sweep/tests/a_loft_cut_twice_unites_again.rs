@@ -262,6 +262,71 @@ fn two_ends_clear_of_each_other_are_two_solids() {
     }
 }
 
+/// **Two ends clear of each other have no section to read**, though a wall of
+/// one and a wall of the other are one surface, or two that meet along a corner
+/// of the loft. Nine tolerances apart they are not shown to be clear, and every
+/// pair of walls on one surface or on neighbours is read. Red where the section
+/// is read before the faces are asked, or where they are parted in band.
+#[test]
+fn two_ends_clear_of_each_other_have_no_section_to_read() {
+    // The pairs read, and how many of them are of two walls.
+    let read = |x: &AtRestBody<f64>, y: &AtRestBody<f64>| {
+        let read = topo::test_support::no_event_section_report(x, y, &[], tol()).unwrap();
+        let wall = |body: &AtRestBody<f64>, face| {
+            let kind = topo::readback::face_carrier_kind(body, face).unwrap();
+            kind == geom::SurfaceKind::Nurbs
+        };
+        let walls = read.iter().filter(|(f, g, _)| wall(x, *f) && wall(y, *g));
+        (read.len(), walls.count())
+    };
+    for shape in [BARREL, TWIST, LEANING] {
+        let [low, high] = ends(shape, wide());
+        assert_eq!([read(&low, &high), read(&high, &low)], [(0, 0); 2]);
+    }
+    let [low, high] = ends(BARREL, 9.0);
+    // Four on one surface, and eight on neighbours.
+    assert_eq!(read(&low, &high).1, 12);
+}
+
+/// **An end against two pieces of its loft, one that it touches and one
+/// clear of it**: each wall of the end has a wall of either piece on its own
+/// surface. The piece it touches is read as it is alone, and glues to it; the
+/// other stays a solid of its own. Red where a pair of faces shown apart
+/// answers for another pair of the same two surfaces.
+#[test]
+fn an_end_unites_with_the_piece_it_touches_beside_one_clear_of_it() {
+    let loft = BARREL.loft();
+    let [low, near, far] =
+        [(-5.0, 0.7), (0.7, 1.0), (1.3, 5.0)].map(|(lo, hi)| between(&loft, lo, hi));
+    let mut two = topo::Assembling::<f64>::new();
+    for solid in [&near, &far] {
+        two.graft_finished(solid, None, tol()).unwrap();
+    }
+    let two = topo::finish_assembled(two.close(), tol()).unwrap().body;
+    // The outcomes, whatever the faces are called.
+    let read = |x: &AtRestBody<f64>, y: &AtRestBody<f64>| {
+        let read = topo::test_support::section_report(topo::BooleanOp::Union, x, y, tol());
+        let mut said: Vec<String> = read.unwrap().into_iter().map(|(.., said)| said).collect();
+        said.sort();
+        said
+    };
+    let alone = read(&low, &near);
+    assert!(!alone.is_empty());
+    assert_eq!(read(&low, &two), alone);
+    let ((v, a), (w, b)) = (BARREL.measures(0.0, 1.0), BARREL.measures(1.3, 2.0));
+    for (x, y) in [(&low, &two), (&two, &low)] {
+        let whole = built(topo::union(x, y, tol()));
+        holds("an end and the piece it touches", &whole, 2, (v + w, a + b));
+    }
+    let left = built(topo::subtract(&low, &two, tol()));
+    holds(
+        "an end less two pieces",
+        &left,
+        1,
+        BARREL.measures(0.0, 0.7),
+    );
+}
+
 /// **A middle 100 tolerances thick unites with its two ends**, taken last.
 /// One of 30 refuses: at the least ε the ends are not read apart, and above it
 /// the join does not say which side of the thin middle a loop bounds. *Not
