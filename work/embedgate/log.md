@@ -3318,3 +3318,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 01:39Z **PR 12092 (a plane holds the pair's other arcs to the band) is frozen and in review** at afc9bffb8ab, H, two reviewers, the second when the host session has a place.
 
 2026-12-29 01:44Z **PR 10438: every hosted test passes;** red for times (main's ball test, and its own narrow-corner row, now on the slow list at 81ccfd30bfa) and main's random cone-section row. Being compiled with main, then merged by hand. **12081's mend is written for every caller of the walk**, with a P1 row for main; **12089's nine points are in locally.** Both push once their runs are through.
+
+2026-12-29 01:48Z **Order into main:** 10438, then 10175 and 10475, which both conflict with it and merge main again. **10175's seam comparison:** three of four runs complete, 60° at 1e-9 with 278 certified on both, 28 gained, none lost. **Ties:** nine of the census's tangent-tie rows pass on the gate's tip now; three still want a point named inside both an edge and a face. That is a design fork: spec first, then designers.
