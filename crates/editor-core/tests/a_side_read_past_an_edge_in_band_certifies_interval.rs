@@ -93,7 +93,7 @@ fn cut_prism(off: f64, spread: Spread) -> ProfileDoc {
         use editor_core::{ProgramArcData, ProgramStep as Step, ProgramTarget as Target};
         let to = |x: f64, y: f64| Step::LineTo(Target::Point([len(x), len(y)]));
         LoopProgram::Chain(vec![
-            Step::At([len(0.0), len(0.0)]),
+            Step::Start([len(0.0), len(0.0)]),
             Step::LineTo(Target::Point(v)),
             Step::ArcTo(ProgramArcData::Bulge {
                 target: Target::Point([len(4.0), len(1.0)]),

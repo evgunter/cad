@@ -808,14 +808,15 @@ mod straddle_rows {
         matches!(passes(&edge, &ray, seed, band), Passes::Clear)
     }
 
-    /// **A box about two ε wide that reads clear of an ellipse's or a spiric's
-    /// edge says that a member of it does not.** The member at its near end reads
-    /// the edge met, or unplaced, and the one at its far end clear. The
-    /// nearest foot on either curve is one number, searched from the box's
-    /// middle, so what it reads past the band is not read at every member. Red
-    /// where the distance is dropped on such a carrier.
+    /// **A box of seeds that reads clear of an ellipse's or a spiric's edge leaves
+    /// the distance that parts them.** One ray, its seed carried across the band's
+    /// edge by a box about two ε wide: past the band at its far end, and at its
+    /// near end read where the ray passes nearest. That is one place from every
+    /// seed, and clear, so each member reads clear. The distance stays all the
+    /// same: where a foot is searched, nothing shows that the box's place is each
+    /// member's. Red where the distance is dropped on such a carrier.
     #[test]
-    fn a_box_read_clear_of_a_searched_edge_says_where_a_member_is_not() {
+    fn a_box_read_clear_of_a_searched_edge_leaves_what_parts_its_seeds() {
         let still = Vec3::new(0.0, 0.0, 0.0);
         let ellipse = Pose {
             kind: Kind::Ellipse,
@@ -846,10 +847,9 @@ mod straddle_rows {
             (spiric, 7.385821670122486e-10),
         ] {
             let what = pose.kind;
-            assert!(
-                !clear(&pose, -half) && clear(&pose, half),
-                "{what:?}: members"
-            );
+            for p in [-half, 0.0, half] {
+                assert!(clear(&pose, p), "{what:?}: the member at {p:e}");
+            }
             let bracket = geom_core::k_stats::Bracket::open();
             assert!(clear(&pose, Interval::from_bounds(-half, half)), "{what:?}");
             assert_eq!(bracket.finish().escalations.len(), 1, "{what:?}");
