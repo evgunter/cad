@@ -929,7 +929,7 @@ fn a_thin_slab_runs_on_in_the_plane_beside_it() {
                         let up: Vec<f64> = zs.iter().map(|z| z * scale).collect();
                         let lofted = loft(&what, &sections, &stacked(&m, &up), 1);
                         assert_eq!(counts(&lofted.body), (8, 12, 6), "{what}");
-                        let (got, pad) = volume(&finished(lofted.body.clone(), tol()));
+                        let (got, pad) = volume(&lofted.body);
                         let slack = pad + 20.0 * tol().eps() * scale * scale;
                         assert!((got - want).abs() <= slack, "{what}: {got} of {want}");
                     }
@@ -966,7 +966,7 @@ fn a_thin_slabs_bend_is_read_off_its_corners() {
         match (made, faces) {
             (Ok(lofted), Some(faces)) => {
                 assert_eq!(counts(&lofted.body).2, faces, "{off} tolerances out");
-                let (got, pad) = volume(&finished(lofted.body, tol()));
+                let (got, pad) = volume(&lofted.body);
                 assert!((got - 4.04).abs() <= pad + 1e3 * eps, "{off}: {got}");
             }
             (Err(LoftError::MergeUndecided { site: Some(_), .. }), None) => {}

@@ -489,15 +489,21 @@ fn zz_probe() {
         let corners: Vec<_> = (0..n).map(|k| (r * at(k).cos(), sq * r * at(k).sin())).collect();
         LoopProgram::polygon(corners).unwrap()
     };
-    for (by, sq) in [(0.0, 1.0), (0.1, 1.0), (0.26, 1.0), (0.39, 1.0), (0.0, 0.7), (0.0, 0.5), (0.1, 0.6), (0.3, 0.6)] {
-        let (d, loft) = stack(doc(), vec![ring(6, 1.0, 0.0, 1.0), ring(8, 0.8, by, sq)], LoftMatch::Wrap);
-        let ev = eval(&d);
-        let Ok(_) = ev.usable(loft) else { eprintln!("PROBE {by} {sq} refuses {:?}", ev.node_error(loft).map(|e| e.to_string())); continue };
-        let body = held(&ev, loft);
-        let kinds: Vec<_> = body.faces().map(|(f, _)| matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }))).collect();
-        let turns: Vec<_> = body.edges().map(|(e, _)| format!("{:?}", topo::query::edge_turn(&*body, e))).collect();
-        let n = |w: &str| turns.iter().filter(|t| t.contains(w)).count();
-        eprintln!("PROBE {by} {sq}: planes {} of {} edges {} convex {} concave {} unclassed {}", kinds.iter().filter(|k| **k).count(), kinds.len(), turns.len(), n("Convex"), n("Concave"), n("Unclassed"));
+    for n in [6, 7, 8] {
+        for (by, sq) in [(0.2, 1.0), (0.5, 1.0), (0.0, 0.7), (0.0, 0.4), (0.2, 0.4), (0.3, 0.6), (0.4, 0.3), (0.6, 0.5), (0.8, 0.6)] {
+            for last in [None, Some((0.9, 0.1, 0.8))] {
+                let mut rings = vec![ring(n, 1.0, 0.0, 1.0), ring(n, 0.8, by, sq)];
+                rings.extend(last.map(|(r, by, sq)| ring(n, r, by, sq)));
+                let (d, loft) = stack(doc(), rings, LoftMatch::InOrder);
+                let ev = eval(&d);
+                let Ok(_) = ev.usable(loft) else { eprintln!("PROBE {n} {by} {sq} {last:?} refuses {:?}", ev.node_error(loft).map(|e| e.to_string().chars().take(160).collect::<String>())); continue };
+                let body = held(&ev, loft);
+                let flat = body.faces().filter(|(f, _)| matches!(body.face_surface(*f), Ok(geom::Surface::Plane { .. }))).count();
+                let turns: Vec<_> = body.edges().map(|(e, _)| format!("{:?}", topo::query::edge_turn(&*body, e))).collect();
+                let n_of = |w: &str| turns.iter().filter(|t| t.contains(w)).count();
+                eprintln!("PROBE {n} {by} {sq} {last:?}: planes {flat} of {} edges {} convex {} concave {} unclassed {} other {:?}", body.faces().count(), turns.len(), n_of("Convex"), n_of("Concave"), n_of("Unclassed"), turns.iter().filter(|t| !t.contains("Conv") && !t.contains("Conc") && !t.contains("Uncl")).count());
+            }
+        }
     }
 }
 

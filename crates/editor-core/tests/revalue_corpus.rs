@@ -1319,8 +1319,15 @@ fn zz_probe_prisms() {
     let bent = corpus::loft_prism::curved_all_round();
     for (name, doc) in [("flat", &flat), ("bent", &bent)] {
         for (mode, until) in [(Move::Apart, Until::End), (Move::InStep, Until::End), (Move::Apart, Until::Parting)] {
-            eprintln!("PROBE {name} {mode:?} {until:?}: {:?}", compare_moved(doc, mode, until));
+            let Some(f) = compare_moved(doc, mode, until) else { eprintln!("PROBE {name} {mode:?} {until:?}: None"); continue };
+            eprintln!("PROBE {name} {mode:?} {until:?}: compared {} moved {} opaque {} checks {} steps {} past {} laundered {:?} left {:?} parted {:?} records {:?}", f.compared, f.moved, f.opaque, f.checks, f.steps, f.past, f.laundered, f.left, f.parted, f.records);
         }
+    }
+    let vars = continuous_vars(&flat);
+    for (which, at) in [("p0", vars.iter().map(|v| (v.0, 0.0)).collect::<BTreeMap<_, _>>()), ("p1", offsets(&vars, Move::Apart))] {
+        let built = replayed(&at, |o| build(&flat, o)).0;
+        let near: Vec<String> = built.decisions.iter().filter(|d| d.off_record.is_none()).map(|d| format!("{:?}", d.predicate)).skip_while(|p| !p.contains("Loft")).take(60).collect();
+        eprintln!("PROBE order {which}: {}", near.join(" "));
     }
 }
 

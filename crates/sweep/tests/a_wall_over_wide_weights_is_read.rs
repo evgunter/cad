@@ -206,8 +206,8 @@ fn a_cut_through_a_spline_wall_refuses_at_interval_for_no_weight_of_it() {
         1,
         tol(),
     )
-    .expect("a block lofts on nets")
-    .body;
+    .expect("a block lofts on nets");
+    let on_nets = Interval::take(&Arc::new(on_nets.body), tol()).expect("the block finishes");
     for (what, body) in [("arched", &*arched), ("netted", &*on_nets)] {
         let cut = topo::subtract(body, &*upper_half(), tol()).map(|_| ());
         assert!(
