@@ -104,17 +104,17 @@ With the root's side flipped, no row of `shell_smooth_joints` goes red, the 300 
 
 ## Style
 
-Exercised: Q1, Q2, Q3, Q4, Q6, Q7. Lightly: Q5, Q8. The first three matter most.
+Exercised: Q1, Q2, Q3, Q4, Q6, Q7. Lightly: Q5, Q8. The first three matter most. Line numbers are those of the frozen head.
 
-1. **Two rules for "is this joint smooth"** (Q1, sure). `solve_pairs`: `near_tangent(r - |d|)` for a line and a circle, `!crosses && smooth(i, j)` for two circles, the second fed by a fan walk and a list `keys` kept "in step with `profiles`" by hand. A profile that carried its key would need no such comment.
-2. **`carried_corner` is two functions** (Q7, sure). It computes the image, decides on it, and for a line and a circle throws it away and builds another point from `old`. The name and the headline describe only the second half.
-3. **The closure in `solve_pairs`** (Q7, likely). `near`, `first`, `crossing`, `unresolved`, then `first.unwrap_or_else(carry)`: the order of answers can only be read by tracing. Whether a pair is a line and a circle is asked by `line_circle` and again by `transversality(..).is_some()`.
-4. **In-band readings are treated differently in twin arms** (Q1, likely). The azimuth swallows the carry's `Err`; the profile keeps it. A user is then told of another predicate.
-5. **`cap_pair_corner` and the azimuth still spell their own solve** (Q1, unsure). The azimuth's far-from-tangent path is a line and a circle too, with `acos`, `atan2` and its own branch choice, beside `roots`, `nearest` and `branch`. The PR says "the same function answers it" of the near half only.
-6. **Three test files build the same turned outline** (Q1, likely): `shell_smooth_joints::Outline`, `turned` in the STEP row, and the tour's.
-7. **Comments run long** (Q2, likely). `carried_corner` and `solve_pairs` each argue the same root-of-a-rounding case that the module doc argues; the azimuth arm argues it a third time.
-8. **A premise left behind** (Q4, sure): N3's citations.
-9. **A disclosed gap with no row** (Q6, unsure): "`cap_pair_corner` still reads the sine". I saw no tracker row for it in the diff.
+1. **Two rules for "is this joint smooth"** (Q1, sure). `crates/topo/src/offset_axial.rs:2799-2801`, `:1954`. `solve_pairs`: `near_tangent(r - |d|)` for a line and a circle, `!crosses && smooth(i, j)` for two circles, the second fed by a fan walk and a list `keys` kept "in step with `profiles`" by hand. A profile that carried its key would need no such comment. Class: a fact about a value carried beside it by position.
+2. **`carried_corner` is two functions** (Q7, sure). `crates/topo/src/offset_axial.rs:2699-2731`. It computes the image, decides on it, and for a line and a circle throws it away and builds another point from `old`. The name and the headline describe only the second half. Class: a decision and a construction under one name.
+3. **The closure in `solve_pairs`** (Q7, likely). `crates/topo/src/offset_axial.rs:2798-2814`. `near`, `first`, `crossing`, `unresolved`, then `first.unwrap_or_else(carry)`: the order of answers can only be read by tracing. Whether a pair is a line and a circle is asked by `line_circle` and again by `transversality(..).is_some()`.
+4. **In-band readings are treated differently in twin arms** (Q1, likely). `crates/topo/src/offset_axial.rs:2301` against `:2814`. The azimuth swallows the carry's `Err`; the profile keeps it. A user is then told of another predicate. Class: `let Ok(Some(..))` over a decision, which drops an in-band reading silently.
+5. **`cap_pair_corner` and the azimuth still spell their own solve** (Q1, unsure). `crates/topo/src/offset_axial.rs:2410`, `:2323-2324`. The azimuth's far-from-tangent path is a line and a circle too, with `acos`, `atan2` and its own branch choice, beside `roots`, `nearest` and `branch`. The PR says "the same function answers it" of the near half only.
+6. **Three test files build the same turned outline** (Q1, likely): `crates/sweep/tests/shell_smooth_joints.rs:92` and `:204`, `crates/step-import/tests/a_smooth_joint_read_back_shells.rs:19`, and the tour's bulb. Class: test outlines with no shared home in `sweep::test_support`.
+7. **Comments run long** (Q2, likely). `crates/topo/src/offset_axial.rs:2699`, `:2746-2756`, `:2300`. `carried_corner` and `solve_pairs` each argue the same root-of-a-rounding case that the module doc argues; the azimuth arm argues it a third time.
+8. **A premise left behind** (Q4, sure): the five file:line citations in N3. Class: tracker rows that name a private function, which a rename or removal leaves false.
+9. **A disclosed gap with no row** (Q6, unsure): `crates/topo/src/offset_axial.rs:2410`. "`cap_pair_corner` still reads the sine". I saw no tracker row for it in the diff.
 
 ## What was run, and what was not
 
