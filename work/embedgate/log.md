@@ -3250,3 +3250,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 00:10Z **Corrected, merge 6:** four of sweep's reds came back, not five; `a_cut_near_a_whole_cones_axis_splits_it` stays red (pair budget; the cones lane's). The narrow lune row is red as in the census before this merge (`Departure`, 4v1/10v1).
 
 2026-12-29 00:15Z **PR 12077 reviewed twice: approve with fixes both, no MAJOR**, coded blind (13 findings, 3 shared). One list sent: conditions with no row, a crossing row that doesn't reach the sign, one open row it cures, a wrong cause in its P1 row. **Rims' reader on the gate:** the three unions at tilt 0.4 build at three ε, and 16 of the 20 ellipse-rim unions; the four with two-arc rims are being traced. **PR 12089:** second review started.
+
+2026-12-29 00:18Z **PR 10175 pushed at bbd5c38ddc8**, main merged at 37effee9858; delta read and accepted (tests and the slow list). It merges on a green kernel job, the seam comparison with no body lost, and a compile with main.
