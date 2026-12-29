@@ -4451,7 +4451,7 @@ impl LoftTool {
         let points = crate::session::loft_points(doc, loft);
         Some(Self {
             sections,
-            points: [CapEnd::Start, CapEnd::End].map(|end| points.at(end).is_some()),
+            points: CapEnd::ALL.map(|end| points.at(end).is_some()),
             of: Some(EditedLoft {
                 loft: doc.spoken(loft),
                 matching: matching.clone(),
@@ -4485,7 +4485,7 @@ impl LoftTool {
         match &self.of {
             Some(was) => {
                 let matched = was.matching.stated(None) == self.matching.stated(None);
-                let ends = [CapEnd::Start, CapEnd::End].map(|end| was.points.at(end).is_some());
+                let ends = CapEnd::ALL.map(|end| was.points.at(end).is_some());
                 let what = match (matched, ends == self.points) {
                     (true, true) => return None,
                     (false, _) => "the match of ",

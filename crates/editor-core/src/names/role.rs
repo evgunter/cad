@@ -660,6 +660,9 @@ pub enum CapEnd {
 }
 
 impl CapEnd {
+    /// Both, the start first: along the sweep, and not in the key order.
+    pub const ALL: [Self; 2] = [Self::Start, Self::End];
+
     /// Its word.
     #[must_use]
     pub const fn label(self) -> &'static str {

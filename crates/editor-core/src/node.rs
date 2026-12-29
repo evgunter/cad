@@ -1492,7 +1492,7 @@ impl<S> LoftPoints<S> {
 
     /// The points, each with the end it is at, the start's first.
     pub fn iter(&self) -> impl Iterator<Item = (CapEnd, &LoftPoint<S>)> {
-        [CapEnd::Start, CapEnd::End]
+        CapEnd::ALL
             .into_iter()
             .filter_map(|end| Some((end, self.at(end)?)))
     }

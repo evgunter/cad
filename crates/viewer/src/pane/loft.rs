@@ -43,9 +43,6 @@ pub(crate) const EDIT_MATCH: &str = "Edit match and ends…";
 /// What the loft tool's commit says while it is open on a loft there is.
 pub(crate) const COMMIT_MATCH: &str = "Commit match and ends";
 
-/// The two ends of a loft, by the names their rows open with.
-const ENDS: [(CapEnd, &str); 2] = [(CapEnd::Start, "start"), (CapEnd::End, "end")];
-
 /// What an end of a loft can be, by its button on that end's row.
 pub(crate) const END_CHOICES: [(bool, &str); 2] = [(false, "Outline"), (true, "Point")];
 
@@ -160,7 +157,7 @@ impl ViewerBehavior<'_> {
                     CapEnd::End => then.last().copied().unwrap_or(first),
                 };
                 extent(beside).map_or([0.0; 2], |[lo, hi]| {
-                    [0, 1].map(|axis| f64::midpoint(lo[axis], hi[axis]))
+                    [0, 1].map(|axis| pncad::geom::mid_param(lo[axis], hi[axis]))
                 })
             };
             if let Some(node) = tool.loft() {
@@ -191,7 +188,7 @@ impl ViewerBehavior<'_> {
                     matching,
                 });
             }
-            let points = ENDS.map(|(end, _)| tool.ends_at_point(end).then(|| middle(end)));
+            let points = CapEnd::ALL.map(|end| tool.ends_at_point(end).then(|| middle(end)));
             let notation = *self.notation;
             let op = crate::combine::loft_op(first, &then, longest, points, matching, notation)?;
             Ok(op)
@@ -318,10 +315,10 @@ impl ViewerBehavior<'_> {
 
     /// **A row at each end of the loft**: the outline there, or a point.
     fn ends_ui(&mut self, ui: &mut egui::Ui, tool: &LoftTool) {
-        for (end, name) in ENDS {
+        for end in CapEnd::ALL {
             let has = tool.ends_at_point(end);
             let mut point = has;
-            radio_row(ui, name, &mut point, END_CHOICES, end_does);
+            radio_row(ui, end.label(), &mut point, END_CHOICES, end_does);
             if point != has
                 && let Some(tool) = self.tools.loft_mut()
             {
@@ -513,10 +510,7 @@ impl ViewerBehavior<'_> {
                 format!("{} strut{s}", struts.len())
             }
         };
-        let ends: Vec<_> = (ENDS.into_iter())
-            .filter(|&(end, _)| points.at(end).is_some())
-            .map(|(_, name)| name)
-            .collect();
+        let ends: Vec<_> = points.iter().map(|(end, _)| end.label()).collect();
         // One section has nothing to match.
         let matched = (!then.is_empty()).then(|| format!("{MATCH_ROW}: {said}"));
         let ends = (!ends.is_empty()).then(|| format!("a point at its {}", ends.join(" and its ")));
