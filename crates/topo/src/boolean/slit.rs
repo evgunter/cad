@@ -5114,6 +5114,36 @@ mod beside_a_spline_wall_rows {
         }
     }
 
+    /// **An edge no longer than the band, standing at one end of another, is
+    /// no twin of it**, though both its ends are at that edge's. Red where its
+    /// two ends may be at one end.
+    #[test]
+    fn a_short_edge_at_an_edges_end_is_no_twin_of_it() {
+        use crate::{Cell, Contact, ContactRecords};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let short = 0.5 * band.zero();
+        let brick = |at, high| crate::test_support_fixtures::brick::<f64>(at, at, (0.0, high), tol);
+        let mut body = brick((0.0, 1.0), 1.0);
+        crate::instance::graft_disjoint(&mut body, &brick((1.0, 2.0), short)).unwrap();
+        let at = |v| -> Point3<f64> { crate::readback::vertex_point(&body, v).unwrap() };
+        let upright: Vec<_> = body
+            .edges()
+            .filter_map(|(e, _)| {
+                let (p, q) = body.edge_vertices(e)?;
+                let on = |p: Point3<f64>| p.x == 1.0 && p.y == 1.0;
+                (on(at(p)) && on(at(q))).then_some((e, (at(p).z - at(q).z).abs()))
+            })
+            .collect();
+        let [(long, _), (stub, height)] = upright[..] else {
+            panic!("an upright edge of each brick: {upright:?}")
+        };
+        assert_eq!(height, short);
+        let pair = Contact::new(&body, Cell::Edge(long), Cell::Edge(stub)).unwrap();
+        let got = super::twins(&body, &ContactRecords::default(), (long, &[&pair]), band);
+        assert!(got.is_empty(), "{got:?}");
+    }
+
     /// The body, the two pieces of its edge from `x = 0` on, and its top.
     fn divided() -> (Body<f64>, [EdgeKey; 2], FaceKey) {
         let tol = Tol::witness();
