@@ -129,6 +129,8 @@ mod a_gap_of_two_edges_covers_every_member_of_its_box;
 mod a_gather_carries_its_finished_members;
 #[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
 mod a_gather_records_its_gate_once_at_every_taker;
+#[path = "a_groove_that_reaches_a_pockets_floor_names.rs"]
+mod a_groove_that_reaches_a_pockets_floor_names;
 #[path = "a_half_ball_on_a_rod_certifies_interval.rs"]
 mod a_half_ball_on_a_rod_certifies_interval;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
@@ -157,6 +159,8 @@ mod a_post_across_a_balls_rims_names_in_every_order;
 mod a_post_as_wide_as_the_bore_it_crosses;
 #[path = "a_readers_log_follows_from_what_it_reads.rs"]
 mod a_readers_log_follows_from_what_it_reads;
+#[path = "a_reference_lost_by_a_boxs_width_splits_the_leaf_interval.rs"]
+mod a_reference_lost_by_a_boxs_width_splits_the_leaf_interval;
 #[path = "a_rerun_asks_again_only_what_changed.rs"]
 mod a_rerun_asks_again_only_what_changed;
 #[path = "a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided.rs"]
@@ -425,6 +429,8 @@ mod gap_reads_vertex_and_edge_cells;
 mod named_source;
 #[path = "one_mate_implies_another.rs"]
 mod one_mate_implies_another;
+#[path = "parts_whose_rims_meet_rest_quietly.rs"]
+mod parts_whose_rims_meet_rest_quietly;
 #[path = "placement_values_direction.rs"]
 mod placement_values_direction;
 #[path = "reach_slab_cut_sector_side.rs"]
