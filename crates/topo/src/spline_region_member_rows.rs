@@ -233,7 +233,8 @@ fn a_ball_clear_of_a_moving_wall_is_clear_of_every_member() {
     tally.answers_alike("a ball beside a moving wall", 60);
     assert!(turned >= 10, "{turned} boxes end at a turn");
     assert!(wide >= 20, "{wide} boxes wider than the tolerance");
-    assert!(grown >= 10, "{grown} balls that grow with the box");
+    // Those that the first cells show clear are 17, whatever the radius's reading.
+    assert!(grown >= 30, "{grown} balls that grow with the box");
 }
 
 /// **A ball that a member's walk stops short of showing clear is not shown
