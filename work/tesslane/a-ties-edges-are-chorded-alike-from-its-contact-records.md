@@ -63,11 +63,31 @@ mesh (`Triangulation`) and three mesh. Main at `1e0d0553fc` and PR 12237 have th
 same three, whether the scene is turned or not. The volume is the same in all six
 by the review of that PR, which found the scene.
 
-There the box's corner stands on the inside of one of the two edges that touch
-along the wall's line, as a vertex–edge record. So of the two chains one has a
-vertex where the other has none. That this is the cause is likely and not traced.
+**The cause, read off the refused face.** In each refusal it is a plane wall of the
+block, whose outline runs down a pocket's corner line and back up it to the box's
+corner: (2, 0, 3), (2, 0, 1), (2, 0, 1.2), (0, 0, 1.2) and on. The vertex at 1.2 rests
+on the inside of the edge from 3 to 1, as a vertex–edge record says, and the edge's
+chord does not stop there. So a constraint runs past a point that lies on it but for
+rounding. Where the point rounds to the wrong side, the chord that leaves it crosses
+the long one, and `try_add_constraint` (`crates/mesh/src/planar.rs`) refuses. That
+last step is by reading.
 
-PR 12237 makes such edges longer, so a few bodies that met it as several short
-edges change sides. In the review's random groups five meshed on main and refuse
-with it, and two the other way. One of the five: the box [2, 5] × [-1, 2] × [0.7, 2],
-cut last, all turned by 1.1 rad about (1, 2, -0.5).
+**It is luck which body meets it.** The kernel scenes of the review, at a chord
+tolerance of 0.05, each solid turned and moved:
+
+| | main | PR 12237 |
+|---|---|---|
+| two pockets and a box, 1 order | meshes | refuses |
+| pockets at two walls and a box, 4 orders | mesh | refuse |
+| the same, 2 other orders | mesh | mesh |
+| pockets that overlap, and a box, 2 orders | refuse | mesh |
+| the same, a third order | refuses | refuses |
+
+The refused face has the same outline on both sides, on edges that the PR does not
+join in the pockets at two walls. What differs is the order of the keys. PR 12180
+changes none of these.
+
+**The cure is this row's**, and needs its first bullet for a vertex–edge record
+alone: the edge takes a chord point at the vertex, at the vertex's own position to
+the bit, since a foot on the carrier is a rounding off it. The two sides of the slit
+then fall on one another, which the lane reads from incidence.
