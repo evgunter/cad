@@ -170,7 +170,7 @@ pub(super) fn apart_in_plane<T: geom_brep::ScalarLanes>(
             let of_b = lb.iter().flat_map(|l| &l.edges);
             of_b.map(move |&eb| (ea, eb))
         });
-        every(points.chain(edges.map(|(ea, eb)| edges_apart((x, ea), (y, eb)))))
+        if crate::separating::r2_fault("G2") { every(points) } else { every(points.chain(edges.map(|(ea, eb)| edges_apart((x, ea), (y, eb))))) }
     } else {
         let (a, b) = ((x, a, &la[..]), (y, b, &lb[..]));
         any_parts([(a, b), (b, a)], |(plane, face)| {
@@ -217,6 +217,7 @@ fn standing<T: geom_brep::ScalarLanes>(
         Stance::Not => return Some(false),
         Stance::Unread => return None,
     };
+    if crate::separating::r2_fault("G1") { return Some(true); }
     every(feet.into_iter().flat_map(|(e, ends)| {
         let points = (ends.into_iter().flatten()).map(|p| outside(x, a, p, band));
         let of_a = la.iter().flat_map(|l| &l.edges);

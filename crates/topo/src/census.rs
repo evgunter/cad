@@ -12142,6 +12142,8 @@ fn share_no_area<T: geom_brep::ScalarLanes>(
     facing: Facing,
     band: Band,
 ) -> bool {
+    if crate::separating::r2_fault("G4") { return true; }
+    if crate::separating::r2_fault("G5") { return false; }
     !spline_closed_both_ways(body, fa, band)
         && face_interiors_meet(body, geo, fa, fb, facing, band) == Ok(false)
 }
@@ -12458,6 +12460,8 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
                 InteriorReading::Region { swapped } => {
                     let (x, y) = if swapped { (fb, fa) } else { (fa, fb) };
                     match read(x, y, premise) {
+                        Ok(_) if !(fa.polygon && fb.polygon) && crate::separating::r2_fault("H1") => Ok(Ok(Sign::Negative)),
+                        Ok(_) if !(fa.polygon && fb.polygon) && crate::separating::r2_fault("H2") => Ok(Ok(Sign::Positive)),
                         Ok(overlap) => Ok(Ok(area_sign(overlap))),
                         Err(why) if ends_the_question(&why) => Err(SameSideUnread::Region(why)),
                         Err(why) => ended(why.ending(), Report::Region(why)),
@@ -12474,7 +12478,7 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
                     // why it was asked. [`opposed_area`] asks it so of every
                     // pair; two polygons are asked only where their boundaries
                     // touch or the area's sign was rejected.
-                    let unread_with_arcs = !(fa.polygon && fb.polygon) && refused(|_| true);
+                    let unread_with_arcs = !crate::separating::r2_fault("G6") && !(fa.polygon && fb.polygon) && refused(|_| true);
                     let deduced = also.deduced && refused(area_deduced);
                     if touching && !(exact || fa.polygon && fb.polygon) {
                         let unbuilt = InteriorsUnread::Unbuilt;

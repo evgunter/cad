@@ -8418,6 +8418,7 @@ impl<'a, T: geom_brep::ScalarLanes> Held<'a, T> {
         let Ok(found) = crate::census::joined_rest(body, asked, band, tol) else {
             return Ok(());
         };
+        if crate::separating::r2_fault("G8") { return Ok(()); }
         let two_pieces = |[x, y]: [FaceKey; 2]| {
             (self.joined.two_pieces(x, y)).unwrap_or_else(|| {
                 unreachable!("a pair is asked about only where its faces came from two pieces")
