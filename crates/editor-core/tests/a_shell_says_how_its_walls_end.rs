@@ -118,9 +118,15 @@ fn a_mode_written_asks_the_shell_again_and_back_gives_the_same_body() {
     assert_eq!(opened(&square, shell).faces, opened(&doc, shell).faces);
     assert!(!square.bit_eq(&doc));
 
+    // The cup's walls are upright, so the two modes end them alike.
     let at_square = run(&square, Some(&flat));
-    assert_eq!(not_built(&at_square, shell), OpeningMode::Square);
-    // A failure is not served to another mode either.
+    assert_eq!(faces_of(&at_square, shell), faces_of(&flat, shell));
+    assert_mass(&at_square, shell, cup::closed_forms(cup::L, cup::H, cup::T));
+    assert_ne!(
+        at_square.value(shell).expect("built").content_key,
+        flat.value(shell).expect("built").content_key
+    );
+    // A value is not served to another mode, and neither is a failure.
     let mitred = in_mode(&square, shell, OpeningMode::Mitred);
     let at_mitred = run(&mitred, Some(&at_square));
     assert_eq!(not_built(&at_mitred, shell), OpeningMode::Mitred);
@@ -162,7 +168,7 @@ fn a_shell_closed_and_opened_again_has_the_names_it_had() {
 }
 
 /// **An unbuilt mode refuses before anything is read**: a face name that
-/// resolves to nothing, or a wall that is none, is not what a square shell
+/// resolves to nothing, or a wall that is none, is not what a mitred shell
 /// says. The words name the mode asked and the one to ask instead.
 #[test]
 fn a_mode_not_built_refuses_before_the_faces_and_the_wall_are_read() {
@@ -183,7 +189,7 @@ fn a_mode_not_built_refuses_before_the_faces_and_the_wall_are_read() {
             .kind
             .to_string();
         assert!(
-            said.contains(mode.word()) && said.contains("flat"),
+            said.contains(mode.word()) && said.contains("square"),
             "{said}"
         );
     }

@@ -307,12 +307,11 @@ class TestRefusals(unittest.TestCase):
         box, hollow = cup(doc)
         top = top_of(doc, box)
         names = evaluate(doc).all_faces(hollow)
-        for mode, word in ((OpeningMode.Square, "square"), (OpeningMode.Mitred, "mitred")):
-            doc.apply(DocEdit.set_shell_open(hollow, box, Opening([top], mode)))
-            refusal = self.refusal(doc, hollow)
-            self.assertEqual((refusal.kind, refusal.inner_kind), ("shell", "mode_not_built"))
-            self.assertIn(word, str(refusal))
-            self.assertIn("flat", str(refusal))
+        doc.apply(DocEdit.set_shell_open(hollow, box, Opening([top], OpeningMode.Mitred)))
+        refusal = self.refusal(doc, hollow)
+        self.assertEqual((refusal.kind, refusal.inner_kind), ("shell", "mode_not_built"))
+        self.assertIn("mitred", str(refusal))
+        self.assertIn("Recourse: open it square", str(refusal))
         doc.apply(DocEdit.set_shell_open(hollow, box, Opening([top], OpeningMode.Flat)))
         self.assertEqual(evaluate(doc).all_faces(hollow), names)
 

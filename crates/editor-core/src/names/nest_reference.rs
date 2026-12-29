@@ -247,4 +247,13 @@ pub(super) enum RoleSeg {
         enters: bool,
     },
     WallEnd(Vec<StableName>),
+    EndCorner(NameRef),
+    EndRunOn {
+        edge: NameRef,
+        at: NameRef,
+    },
+    EndSide {
+        edge: NameRef,
+        at: NameRef,
+    },
 }

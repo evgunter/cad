@@ -178,6 +178,9 @@ pub(crate) enum SegTag {
     RimStrip,
     RimCrossing,
     WallEnd,
+    EndCorner,
+    EndRunOn,
+    EndSide,
 }
 
 impl SegTag {
@@ -244,6 +247,9 @@ impl SegTag {
             Self::RimStrip => s::SegTag::RimStrip,
             Self::RimCrossing => s::SegTag::RimCrossing,
             Self::WallEnd => s::SegTag::WallEnd,
+            Self::EndCorner => s::SegTag::EndCorner,
+            Self::EndRunOn => s::SegTag::EndRunOn,
+            Self::EndSide => s::SegTag::EndSide,
         }
     }
 }
@@ -1143,6 +1149,9 @@ mod growth_tripwire {
             s::SegTag::RimStrip => SegTag::RimStrip,
             s::SegTag::RimCrossing => SegTag::RimCrossing,
             s::SegTag::WallEnd => SegTag::WallEnd,
+            s::SegTag::EndCorner => SegTag::EndCorner,
+            s::SegTag::EndRunOn => SegTag::EndRunOn,
+            s::SegTag::EndSide => SegTag::EndSide,
         }
     }
 

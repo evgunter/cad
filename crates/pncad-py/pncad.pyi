@@ -2630,10 +2630,11 @@ class AssertionRelation:
 
 class OpeningMode:
     """How a shell's walls end beside a face it opens. Every `Opening`
-    states one. `Flat` puts every rim in the opened face, and is the one
-    built today; `Square` (straight in from the edge, square to the wall)
-    and `Mitred` (where the wall meets the opened face moved in as well)
-    refuse at `evaluate`."""
+    states one. `Flat` puts every rim in the opened face. `Square` ends
+    each wall straight in from the edge, square to the wall, or on the
+    opened face where the wall's inner side meets that first. `Mitred`
+    (where the wall meets the opened face moved in as well) is not built
+    today, and refuses at `evaluate`."""
 
     Flat: Final[OpeningMode]
     Square: Final[OpeningMode]
@@ -2807,8 +2808,8 @@ class Node:
         occurrence. A mode that is not built yet refuses at `evaluate`
         (`shell`, inner `mode_not_built`), and `DocEdit.set_shell_open`
         changes the mode of a live shell.
-        Every face of one solid on a chart is named together (naming
-        only some of them refuses). An unresolvable name, a name that is not a
+        Where the walls end flat, every face of one solid on a chart is
+        named together (naming only some of them refuses). An unresolvable name, a name that is not a
         face, a non-positive or unaffordable wall, or a curved
         designated face refuses typed at `evaluate`. `thickness` mints
         a literal in the node's `shell_thickness` slot, moved by
@@ -6071,6 +6072,9 @@ class SegTag:
     RimStrip: Final[SegTag]
     RimCrossing: Final[SegTag]
     WallEnd: Final[SegTag]
+    EndCorner: Final[SegTag]
+    EndRunOn: Final[SegTag]
+    EndSide: Final[SegTag]
 
 class OpGroup:
     """The op group a role segment belongs to (`SegPat.group`).
@@ -6081,7 +6085,8 @@ class OpGroup:
     What a subtract, a blend or a shell keeps of its body has the name
     that it had there. The tag names the shape, and which op carried it
     is the minting node's business. `Shell` groups the hollowing verb's cavity twins and rims
-    (`Inner`, `Rim`, `HoleRim`, `RimStrip`, `RimCrossing`, `WallEnd`), and `Repetition` a family's `Member`.
+    (`Inner`, `Rim`, `HoleRim`, `RimStrip`, `RimCrossing`, `WallEnd`,
+    `EndCorner`, `EndRunOn`, `EndSide`), and `Repetition` a family's `Member`.
     """
 
     Shared: Final[OpGroup]

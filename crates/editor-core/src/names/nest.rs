@@ -358,6 +358,7 @@ impl RoleSeg {
             | RoleSeg::Inner(n)
             | RoleSeg::Rim(n)
             | RoleSeg::HoleRim { of: n, .. }
+            | RoleSeg::EndCorner(n)
             | RoleSeg::Member { of: n, .. }
             | RoleSeg::ConventionalVertex(n)
             | RoleSeg::Copy(n) => f(Shared(n)),
@@ -385,7 +386,9 @@ impl RoleSeg {
                 edge: a,
                 hollow: b,
                 enters: _,
-            } => {
+            }
+            | RoleSeg::EndRunOn { edge: a, at: b }
+            | RoleSeg::EndSide { edge: a, at: b } => {
                 f(Shared(a));
                 f(Shared(b));
             }
@@ -428,6 +431,7 @@ impl RoleSeg {
             | RoleSeg::Inner(n)
             | RoleSeg::Rim(n)
             | RoleSeg::HoleRim { of: n, .. }
+            | RoleSeg::EndCorner(n)
             | RoleSeg::Member { of: n, .. }
             | RoleSeg::ConventionalVertex(n)
             | RoleSeg::Copy(n) => f(Shared(n)),
@@ -455,7 +459,9 @@ impl RoleSeg {
                 edge: a,
                 hollow: b,
                 enters: _,
-            } => {
+            }
+            | RoleSeg::EndRunOn { edge: a, at: b }
+            | RoleSeg::EndSide { edge: a, at: b } => {
                 f(Shared(a));
                 f(Shared(b));
             }
@@ -2025,6 +2031,15 @@ pub(super) mod tests {
                     edge: r(a),
                     hollow: r(b),
                     enters: true,
+                },
+                R::EndCorner(r(a)),
+                R::EndRunOn {
+                    edge: r(b),
+                    at: r(a),
+                },
+                R::EndSide {
+                    edge: r(a),
+                    at: r(b),
                 },
                 R::Member {
                     at: vec![(crate::VarId::new(9, 9), 5)],

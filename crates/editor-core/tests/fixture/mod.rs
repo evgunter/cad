@@ -4171,6 +4171,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::Inner(x)
         | RoleSeg::Rim(x)
         | RoleSeg::HoleRim { of: x, .. }
+        | RoleSeg::EndCorner(x)
         | RoleSeg::ConventionalVertex(x)
         | RoleSeg::Copy(x) => vec![x.as_ref()],
         RoleSeg::Seam { a: x, b: y }
@@ -4186,7 +4187,9 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::HostFoot { vertex: x, edge: y }
         | RoleSeg::RimCrossing {
             edge: x, hollow: y, ..
-        } => vec![x.as_ref(), y.as_ref()],
+        }
+        | RoleSeg::EndRunOn { edge: x, at: y }
+        | RoleSeg::EndSide { edge: x, at: y } => vec![x.as_ref(), y.as_ref()],
         RoleSeg::EdgeCrossing(run) => run
             .iter()
             .flat_map(|l| std::iter::once(l.line.as_ref()).chain(sensed(&l.sense)))

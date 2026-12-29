@@ -1613,20 +1613,31 @@ not the topology.
 The mode and the faces are one value (`topo::Opening`), which no opening is
 without and no closed shell has.
 
-*Not yet*: every end but the flat one
-(`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
-`work/shell/a-shell-has-no-mitred-rim.md`). The other two modes can be
-written, and refuse by name before any geometry is read (`ModeNotBuilt`).
-Where flat has no place to end, the refusal says that a square end would
-have one and is not built (`NoFlatEnd`). A flat wall that rises from the
+*Not yet*: the mitred end (`work/shell/a-shell-has-no-mitred-rim.md`). The
+mode can be written, and refuses by name before any geometry is read
+(`ModeNotBuilt`). Where flat has no place to end, the refusal says to end the
+walls square (`NoFlatEnd`). A flat wall that rises from the
 opened face's edge ends in that face's surface too, facing down into the
 cavity. An opening of several faces that share an edge refuses
 (`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
 and so does one on a curved surface where three outlines run into each other
 (`work/shell/an-opening-on-a-curved-face-refuses-where-three-outlines-cross.md`).
-At first the square end will refuse along an edge that is neither straight
-nor a circle, beside a round whose radius is no more than `t`, and where two
-curved walls that lean differently meet at the rim.
+A square end refuses (`NoSquareEnd`), where the mouth narrows,
+
+- along an edge that is neither straight nor a circle that the wall turns
+  with (`work/shell/a-square-end-along-an-elliptic-edge-is-not-built.md`);
+- beside a round whose radius is no more than `t`, whose end would close on
+  the round's axis;
+- at a corner where three walls or more end at different heights;
+- where two walls end at different heights and the step between them would
+  have an edge that is no line, circle or open conic.
+
+It refuses too where the body is so shallow that an end would reach the wall
+across from it (`OpeningShallow`,
+`work/shell/a-shallow-tray-with-a-round-edge-does-not-open-square.md`).
+*Where the band cannot tell the two ends apart, the wall ends flat*: the two
+then stand no farther apart over the wall's thickness than that reading, which
+is under ten of the band's zeros.
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, a moved face two of whose edges meet away from a corner

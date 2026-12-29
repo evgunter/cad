@@ -1007,7 +1007,8 @@ mod kernel {
             CavityCrosses, CavityUncertified,
             ChartSenseMixed, Face, NoFlatEnd, OpenFaceStale, OpenFaceRepeated,
             OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial,
-            Insert, OpenFaceRimNotExpressible, OpeningTouched, OpeningFilled, Rim, Escalated, RimSeamMixed,
+            Insert, OpenFaceRimNotExpressible, NoSquareEnd, OpeningShallow,
+            OpeningTouched, OpeningFilled, Rim, Escalated, RimSeamMixed,
             Join, Carry, NotValid,
         ];
     }
@@ -1293,6 +1294,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | S::OpenFaceChartPartial { .. }
                 | S::Insert { .. }
                 | S::OpenFaceRimNotExpressible { .. }
+                | S::NoSquareEnd { .. }
+                | S::OpeningShallow { .. }
                 | S::OpeningTouched { .. }
                 | S::OpeningFilled { .. }
                 | S::Rim { .. }
@@ -7592,12 +7595,6 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
             ),
             ("ChartSenseMixed", S::ChartSenseMixed { face, other }),
             (
-                "ModeNotBuilt(square)",
-                S::ModeNotBuilt {
-                    mode: topo::OpeningMode::Square,
-                },
-            ),
-            (
                 "ModeNotBuilt(mitred)",
                 S::ModeNotBuilt {
                     mode: topo::OpeningMode::Mitred,
@@ -7646,6 +7643,31 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                 S::OpenFaceRimNotExpressible {
                     face,
                     what: "a rim on a cone that is not a circle",
+                },
+            ),
+            (
+                "NoSquareEnd(round)",
+                S::NoSquareEnd {
+                    face,
+                    wall: other,
+                    why: topo::SquareEndBar::Round,
+                },
+            ),
+            (
+                "NoSquareEnd(edge)",
+                S::NoSquareEnd {
+                    face,
+                    wall: other,
+                    why: topo::SquareEndBar::Edge,
+                },
+            ),
+            (
+                "OpeningShallow",
+                S::OpeningShallow {
+                    face,
+                    across: other,
+                    gap: 0.0015,
+                    needed: 0.002,
                 },
             ),
             ("OpeningTouched", S::OpeningTouched { face }),

@@ -531,13 +531,14 @@ pub(super) struct Mouths<T: Real> {
     pub(super) ends: Vec<EndFace>,
     /// Each stretch of a mouth's outline along the opened face's own.
     pub(super) shared: Vec<Stretch<T>>,
-    /// Each edge of a mouth that a strip has past the end of its own edge.
-    pub(super) past: Vec<(EdgeKey, EdgeKey)>,
+    /// Each edge of a mouth that a strip has past the end of its own edge, with
+    /// that edge and that end.
+    pub(super) past: Vec<(EdgeKey, EdgeKey, VertexKey)>,
     /// Each edge between two strips, by the corner that it leaves.
     pub(super) struts: Vec<(EdgeKey, VertexKey)>,
-    /// Each edge that a lower strip has with the wall beside it, and the
-    /// vertex at its upper end, by the corner over it.
-    pub(super) risers: Vec<(EdgeKey, VertexKey, VertexKey)>,
+    /// Each edge that a lower strip has with the wall beside it, with the
+    /// strip's own edge, the vertex at its upper end, and the corner over it.
+    pub(super) risers: Vec<(EdgeKey, EdgeKey, VertexKey, VertexKey)>,
 }
 
 impl<T: Real> Mouths<T> {
@@ -739,7 +740,9 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
                 up.he_minus
             };
             moves.push((up.vertex, step.top));
-            made.risers.push((up.edge, up.vertex, corner.source));
+            let low = if step.low_before { (i + n - 1) % n } else { i };
+            let low = ring.sides[low].edge;
+            made.risers.push((up.edge, low, up.vertex, corner.source));
             stepped.push(Some((up.edge, on_mouth, up.vertex)));
         }
         at_step.push(stepped);
@@ -1399,8 +1402,11 @@ fn strips<T: Decide + crate::props::AtRestPolicy>(
             let near = side.near(at_end);
             let t = if side.ahead { near } else { -near };
             let to = point(site.operand, corner.source);
+            // The transient edge has parameters of its own along a line.
+            let transient = hollow.stored_curve(shared.edge).map_err(&rim)?;
+            let on_edge = transient.carrier().param_near(to, t).unwrap_or(t);
             let cut = hollow
-                .split_edge_at(shared.edge, t, to, site.tol)
+                .split_edge_at(shared.edge, on_edge, to, site.tol)
                 .map_err(&rim)?;
             // The piece that keeps its key is the one before the cut.
             let (from, until) = shared.span;
@@ -1421,7 +1427,7 @@ fn strips<T: Decide + crate::props::AtRestPolicy>(
                 shared.span = (t, until);
                 past
             };
-            made.past.push((past.edge, side.edge));
+            made.past.push((past.edge, side.edge, corner.source));
             laid.push(past);
         }
         let stop = |corner: usize, leaves: bool| {

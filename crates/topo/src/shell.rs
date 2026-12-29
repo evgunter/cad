@@ -677,9 +677,9 @@ pub enum ShellError<T: Real> {
         components: usize,
     },
     /// A designated face shares its chart with faces of its own solid
-    /// that were NOT designated. The offset doors move a solid's wearers
-    /// of a chart as one — the group door's own contract — so a chart
-    /// cannot stay for one face and go in for another.
+    /// that were NOT designated, and the walls end flat
+    /// ([`OpeningMode::Flat`]): a chart cannot stay for one face and go in
+    /// for another, and between the two there is no edge for a flat end.
     OpenFaceChartPartial {
         /// The designated face.
         face: FaceKey,
@@ -933,8 +933,9 @@ impl<T: Real> ShellError<T> {
             ),
             Self::OpenFaceChartPartial { .. } => write!(
                 f,
-                "a face was designated open but another face on its chart was not, and a \
-                 chart opens as one. Recourse: designate every face of that chart, or none"
+                "a face was designated open but another face on its chart was not, and walls \
+                 that end flat open a chart whole. Recourse: end the walls square, or \
+                 designate every face of that chart, or none"
             ),
             Self::OpenFaceRimNotExpressible { what, .. } => write!(
                 f,
@@ -1688,13 +1689,24 @@ pub struct WallEnds {
     /// Each edge between two ends ← the source vertex that it goes in from.
     pub struts: Vec<(EdgeKey, VertexKey)>,
     /// Each edge up the side of an end, between it and the inner side of the
-    /// next wall, which ends higher ← the source vertex over it.
-    pub risers: Vec<(EdgeKey, VertexKey)>,
-    /// Each edge that an end has with an opened face past its own edge ← that
-    /// edge.
-    pub run_on: Vec<(EdgeKey, EdgeKey)>,
+    /// next wall, which ends higher.
+    pub risers: Vec<EndEdge>,
+    /// Each edge that an end has with an opened face past its own edge.
+    pub run_on: Vec<EndEdge>,
     /// The upper vertex of each riser ← the source vertex over it.
     pub steps: Vec<(VertexKey, VertexKey)>,
+}
+
+/// **An edge of a wall's square end at one end of the edge that it stands in
+/// from** ([`WallEnds::risers`], [`WallEnds::run_on`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndEdge {
+    /// The edge, in result keys.
+    pub edge: EdgeKey,
+    /// The source edge that the wall's end stands in from.
+    pub of: EdgeKey,
+    /// The source vertex at that end of it.
+    pub at: VertexKey,
 }
 
 impl ShellNaming {
@@ -2492,9 +2504,16 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     let struts = mouths.struts.iter();
     naming.ends.struts = struts.map(|&(e, at)| (edge_twin(e), at)).collect();
     let past = mouths.past.iter();
-    naming.ends.run_on = past.map(|&(e, of)| (edge_twin(e), of)).collect();
-    for &(edge, top, at) in &mouths.risers {
-        naming.ends.risers.push((edge_twin(edge), at));
+    naming.ends.run_on = past
+        .map(|&(e, of, at)| EndEdge {
+            edge: edge_twin(e),
+            of,
+            at,
+        })
+        .collect();
+    for &(edge, of, top, at) in &mouths.risers {
+        let edge = edge_twin(edge);
+        naming.ends.risers.push(EndEdge { edge, of, at });
         naming.ends.steps.push((vertex_twin(top), at));
     }
 
@@ -2896,14 +2915,14 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
     } = naming;
     let ends = end_faces.iter().map(|end| (end.face, end.wall));
     let faces: Vec<(FaceKey, FaceKey)> = outer.iter().chain(inner).copied().chain(ends).collect();
+    let of_ends = || risers.iter().chain(run_on);
     let mut edges: Vec<(EdgeKey, EdgeKey)> = inner_edges.clone();
-    edges.extend(run_on);
+    edges.extend(of_ends().map(|row| (row.edge, row.of)));
     let mut vertices: Vec<(VertexKey, VertexKey)> = inner_vertices.clone();
     vertices.extend(steps);
-    // An edge between two ends, or up the side of one, stands for the corner
-    // that it is at.
-    let standing: Vec<(EdgeKey, VertexKey)> = struts.iter().chain(risers).copied().collect();
-    for &(_, s) in &standing {
+    // An edge between two ends stands for the corner that it is at.
+    let corners = struts.iter().map(|row| row.1);
+    for s in corners.chain(of_ends().map(|row| row.at)) {
         check(operand.get_vertex(s).is_some(), &s, SOURCE);
     }
     for end in end_faces {
@@ -2969,7 +2988,7 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
     }
     let minted_f: BTreeSet<FaceKey> = faces.iter().map(|&(r, _)| r).chain(rim_faces).collect();
     let minted_e: BTreeSet<EdgeKey> = (edges.iter().map(|&(r, _)| r))
-        .chain(standing.iter().map(|&(r, _)| r))
+        .chain(struts.iter().map(|&(r, _)| r))
         .collect();
     let minted_v: BTreeSet<VertexKey> = vertices.iter().map(|&(r, _)| r).chain(met).collect();
     for &f in dead_faces {
@@ -3085,10 +3104,8 @@ impl<T: Real> PartRows<'_, T> {
             if seams.contains(&half.edge) {
                 continue;
             }
-            let of =
-                |rows: &[(EdgeKey, EdgeKey)]| rows.iter().find(|row| row.0 == half.edge).copied();
-            if let Some(row) = of(&self.ends.run_on) {
-                part.end_edges.push(row);
+            if let Some(row) = self.ends.run_on.iter().find(|row| row.edge == half.edge) {
+                part.end_edges.push((row.edge, row.of));
             } else {
                 let (on, source) = self.divided.source(half.edge, self.twins);
                 if self.operand.get_edge(source).is_none() {

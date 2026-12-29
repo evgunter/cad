@@ -894,6 +894,7 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::Inner(x)
         | RoleSeg::Rim(x)
         | RoleSeg::HoleRim { of: x, .. }
+        | RoleSeg::EndCorner(x)
         | RoleSeg::ConventionalVertex(x)
         | RoleSeg::Copy(x) => under(x),
         // A crossing: its line, its face, and the things its sense
@@ -916,7 +917,9 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::HostFoot { vertex: x, edge: y }
         | RoleSeg::RimCrossing {
             edge: x, hollow: y, ..
-        } => under(x) || under(y),
+        }
+        | RoleSeg::EndRunOn { edge: x, at: y }
+        | RoleSeg::EndSide { edge: x, at: y } => under(x) || under(y),
         // A set.
         RoleSeg::EdgeCrossing(run) => run
             .iter()

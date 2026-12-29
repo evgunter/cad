@@ -203,6 +203,9 @@ seg_tags! {
     RimStrip,
     RimCrossing,
     WallEnd,
+    EndCorner,
+    EndRunOn,
+    EndSide,
 }
 
 /// The end/side discriminator a role segment can carry — the closed,
@@ -302,6 +305,9 @@ impl SegTag {
             RoleSeg::RimStrip(..) => Self::RimStrip,
             RoleSeg::RimCrossing { .. } => Self::RimCrossing,
             RoleSeg::WallEnd(..) => Self::WallEnd,
+            RoleSeg::EndCorner(..) => Self::EndCorner,
+            RoleSeg::EndRunOn { .. } => Self::EndRunOn,
+            RoleSeg::EndSide { .. } => Self::EndSide,
         }
     }
 
@@ -364,7 +370,10 @@ impl SegTag {
             | Self::HoleRim
             | Self::RimStrip
             | Self::RimCrossing
-            | Self::WallEnd => OpGroup::Shell,
+            | Self::WallEnd
+            | Self::EndCorner
+            | Self::EndRunOn
+            | Self::EndSide => OpGroup::Shell,
             Self::Member => OpGroup::Repetition,
         }
     }
@@ -436,6 +445,9 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::RimStrip(_)
         | RoleSeg::RimCrossing { .. }
         | RoleSeg::WallEnd(_)
+        | RoleSeg::EndCorner(_)
+        | RoleSeg::EndRunOn { .. }
+        | RoleSeg::EndSide { .. }
         | RoleSeg::Copy(_) => None,
     }
 }
@@ -500,6 +512,7 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
         | RoleSeg::Inner(n)
         | RoleSeg::Rim(n)
         | RoleSeg::HoleRim { of: n, hole: _ }
+        | RoleSeg::EndCorner(n)
         | RoleSeg::SectionEdge { face: n }
         | RoleSeg::SplitFragment { parent: n }
         | RoleSeg::CrossingVertex { edge: n, sense: _ }
@@ -520,6 +533,7 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
             hollow,
             enters: _,
         } => seq(vec![edge, hollow]),
+        RoleSeg::EndRunOn { edge, at } | RoleSeg::EndSide { edge, at } => seq(vec![edge, at]),
         RoleSeg::FootVertex { vertex, support } => seq(vec![vertex, support]),
         RoleSeg::EndArc { vertex, edge } | RoleSeg::HostFoot { vertex, edge } => {
             seq(vec![vertex, edge])

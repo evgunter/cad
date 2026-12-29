@@ -2264,8 +2264,8 @@ pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
 pub use session_box::{BoxAxis, BoxFinding, BoxWall, PastWall, PastWalls};
 pub use shell::ShellRead;
 pub use shell::{
-    NoFlatEnd, OpenFaces, Opening, OpeningMode, RimCrossing, RimNaming, RimOutline, RimPart,
-    RimPlace, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, SquareEndBar,
+    EndEdge, NoFlatEnd, OpenFaces, Opening, OpeningMode, RimCrossing, RimNaming, RimOutline,
+    RimPart, RimPlace, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, SquareEndBar,
     ThicknessRefusal, ThicknessVerdict, WallEnd, WallEnds, shell, shell_open,
 };
 pub use side_reader::SideAtInfinityRead;

@@ -1622,10 +1622,13 @@ those faces becomes a rim, so a box opened at its top is a cup. `None`
 opens nothing, and the hollow is sealed.
 
 - **You say how the walls end.** With `OpeningMode.Flat` every rim lies in
-  the opened face, and it is the one that is built today. `Square` will end
-  each wall straight in from its edge, and `Mitred` on a slope, as the
-  corner of a picture frame is cut; both refuse for now. No mode is
-  assumed for you. `DocEdit.set_shell_open` changes it later.
+  the opened face. `Square` ends each wall straight in from its edge. That
+  is flat too where the walls stand upright or the mouth widens. Where the
+  mouth narrows the end is square to its wall, and there is one where the
+  opened face runs smoothly into the wall, which flat has no end for.
+  `Mitred` will end each wall on a slope, as the corner of a picture frame
+  is cut, and refuses for now. No mode is assumed for you.
+  `DocEdit.set_shell_open` changes it later.
 - **The faces are in order.** Where several named faces lie on one plane,
   they become one rim, named for the first. On a curved surface that
   wraps round its axis, each keeps a rim of its own name.
@@ -1635,12 +1638,15 @@ opens nothing, and the hollow is sealed.
   `Rim` is what is left of the opened side, where that is one face, and
   where it is several, each away from the outer frame is a `RimStrip`. The
   end of the wall that stands up is a `WallEnd`, and so is the end of a
-  pocket's walls. Both are named for the edges round them.
+  pocket's walls. Both are named for the edges round them. A square end
+  that is not in the opened side is a `WallEnd` as well, named for the one
+  edge that it stands in from.
 - **The wall must leave some of the opening.** A side narrower than the wall
   behind it is filled, and one that the wall just reaches the edge of is
   touched. Both refuse, and a thinner wall opens them.
-- **Name every face of a surface or none.** Naming one of two faces that
-  share a surface refuses, rather than opening both.
+- **With flat ends, name every face of a surface or none.** Naming one of
+  two faces that share a surface refuses, rather than opening both. Square
+  ends open the one.
 
 ```python
 from pncad import (

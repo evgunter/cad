@@ -171,6 +171,19 @@ pub(crate) fn fold_shell_error<T: Real>(
         E::OpenFaceChartPartial { face, other } => E::OpenFaceChartPartial { face, other },
         E::Insert { error } => E::Insert { error },
         E::OpenFaceRimNotExpressible { face, what } => E::OpenFaceRimNotExpressible { face, what },
+        E::NoSquareEnd { face, wall, why } => E::NoSquareEnd { face, wall, why },
+        // As [`E::WallClearance`] is read.
+        E::OpeningShallow {
+            face,
+            across,
+            gap,
+            needed,
+        } => E::OpeningShallow {
+            face,
+            across,
+            gap: end(gap, Infimum),
+            needed: end(needed, Supremum),
+        },
         E::OpeningTouched { face } => E::OpeningTouched { face },
         E::OpeningFilled { face } => E::OpeningFilled { face },
         E::Rim { face, error } => E::Rim { face, error },

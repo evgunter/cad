@@ -3198,13 +3198,14 @@ fn loops_on_face(
 }
 
 /// How a shell's walls end beside a face it opens. Every opening states
-/// one, and only `Flat` is built today: the others refuse at `evaluate`.
+/// one. `Mitred` is not built today, and refuses at `evaluate`.
 #[pyclass(eq, eq_int, frozen, hash, module = "pncad", from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum OpeningMode {
     /// Each rim lies in the opened face.
     Flat,
-    /// Straight in from the edge, square to the wall.
+    /// Straight in from the edge, square to the wall, or on the opened face
+    /// where the wall's inner side meets that first.
     Square,
     /// Where the wall meets the opened face moved in as well.
     Mitred,
@@ -3758,7 +3759,7 @@ impl Node {
     }
 
     /// Hollow `target` into a thin solid of wall `thickness`, with the
-    /// faces in `open` re-authored as annular RIMS.
+    /// faces in `open` taken away and the walls' ends showing beside them.
     ///
     /// `open` is face names as TEXT — the strings
     /// `Evaluation.all_faces` or a selector answers with, or the ones
@@ -3783,7 +3784,8 @@ impl Node {
     ///
     /// Every face of one solid on a chart must be named together:
     /// naming only some of the faces one solid has on one chart refuses
-    /// (`shell`, the kernel's `OpenFaceChartPartial`).
+    /// (`shell`, the kernel's `OpenFaceChartPartial`) where the walls end
+    /// flat, and opens where they end square.
     /// Another solid's faces on that chart are its own, and opening one
     /// solid's never names them. The
     /// designation FREEZES in the sense `Node.fillet` states.

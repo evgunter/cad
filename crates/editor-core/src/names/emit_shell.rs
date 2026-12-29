@@ -13,6 +13,10 @@
 //! | `inner`, `inner_edges`, `inner_vertices` | cavity twin | [`RoleSeg::Inner`] |
 //! | `rims[i].parts[j].face`, a part of the opened face | the rim there | [`RoleSeg::Rim`] of `sources[0]`'s name at the outer boundary, or where it is the only such part — `RimNaming::sources` preserves designation order, which is what makes "the first designated face" a fact of the record; [`RoleSeg::HoleRim`] round an only hole; and otherwise [`RoleSeg::RimStrip`] of the names of the edges that bound it: the opened face's by their own, the hollow's by their `Inner` |
 //! | `rims[i].parts[j].face`, any other part | the end of a wall that rises beside the opened face | [`RoleSeg::WallEnd`] of the same names |
+//! | `ends.faces` | a wall's end that stands in from its edge | [`RoleSeg::WallEnd`] of that edge's name |
+//! | `ends.struts`, `ends.steps` | the edge between two walls' ends, and the vertex where the lower leaves the other | [`RoleSeg::EndCorner`] of the corner's name |
+//! | `ends.risers` | the edge up the side of the lower | [`RoleSeg::EndSide`] of its edge's name and the vertex's |
+//! | `ends.run_on` | an end's edge past its own | [`RoleSeg::EndRunOn`] of that edge's name and the vertex's |
 //! | `rims[i].sources[1..]`, where live | a seamed band's other branch faces | [`RoleSeg::Rim`] of each one's own name |
 //! | `rims[i].parts[j].hollow_edges` / `hollow_vertices` | the hollow's boundary of a part | rows of `inner_edges` / `inner_vertices` verbatim, or pieces of one — no second role |
 //! | `rims[i].seam_pieces` | the pieces a band's divided seam became | each the divided edge's own name (or its twin's `Inner` on a void) as a piece: its line + `Fragment(Ends)` (`emit_topo::name_edge_pieces`) |
@@ -126,7 +130,8 @@ pub(crate) fn name_shell<T: geom_core::Real>(
         Ok(())
     };
 
-    // The names made of edges' names. Two entities under one are a tie (N2).
+    // The names made of the names of what bounds an opening. Two entities
+    // under one are a tie (N2).
     let mut by_edges: Vec<(EntityKey, RoleSeg, bool)> = Vec::new();
 
     // The rims come first so a designated face's twin — listed in
@@ -212,12 +217,39 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             }
         }
     }
-    let mut held: BTreeMap<RoleSeg, usize> = BTreeMap::new();
-    for (_, seg, _) in &by_edges {
-        *held.entry(seg.clone()).or_default() += 1;
+    let ends = &rec.ends;
+    for end in &ends.faces {
+        let edge = up_e(end.edge)?;
+        let seg = RoleSeg::WallEnd(vec![(*edge.name).clone()]);
+        by_edges.push((EntityKey::Face(end.face), seg, edge.tied));
+    }
+    let standing = ends.struts.iter();
+    let standing = standing.map(|&(edge, at)| (EntityKey::Edge(edge), at));
+    let tops = ends.steps.iter();
+    let tops = tops.map(|&(vertex, at)| (EntityKey::Vertex(vertex), at));
+    for (key, at) in standing.chain(tops) {
+        let at = up_v(at)?;
+        by_edges.push((key, RoleSeg::EndCorner(at.name), at.tied));
+    }
+    let run_on = ends.run_on.iter().map(|row| (row, false));
+    for (row, side) in run_on.chain(ends.risers.iter().map(|row| (row, true))) {
+        let (of, at) = (up_e(row.of)?, up_v(row.at)?);
+        let tied = of.tied || at.tied;
+        let (edge, at) = (of.name, at.name);
+        let seg = if side {
+            RoleSeg::EndSide { edge, at }
+        } else {
+            RoleSeg::EndRunOn { edge, at }
+        };
+        by_edges.push((EntityKey::Edge(row.edge), seg, tied));
+    }
+    let mut held: BTreeMap<(EntityKind, RoleSeg), usize> = BTreeMap::new();
+    for (key, seg, _) in &by_edges {
+        *held.entry((key.kind(), seg.clone())).or_default() += 1;
     }
     for (key, seg, tied) in by_edges {
-        let tied = tied || held.get(&seg).is_some_and(|&n| n > 1);
+        let named = (key.kind(), seg.clone());
+        let tied = tied || held.get(&named).is_some_and(|&n| n > 1);
         put(key, seg, tied)?;
     }
     // The twins. A designated face's twin is listed here too and dies

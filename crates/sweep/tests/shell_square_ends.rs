@@ -513,50 +513,93 @@ fn integral(f: impl Fn(f64) -> f64, a: f64, b: f64) -> f64 {
     sum * h / 3.0
 }
 
+/// An L-shaped tray, 6 by 4 at the mouth less the quarter where `x` and `y`
+/// are positive, whose walls that face `x`, `-x`, `y` and `-y`, and the two of
+/// the quarter that face `x` and `y`, lean in by `leans` going down.
+fn ell_tray(leans: [f64; 6], h: f64) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    // The box on one side of the wall that faces `(x, y)`, `off` from the
+    // middle at the mouth.
+    let beside = |(x, y): (f64, f64), off: f64, k: f64, out: bool| {
+        let deep = if out { (0.0, 20.0) } else { (-20.0, 0.0) };
+        let pose = Pose::turn(
+            "a wall",
+            [-y, x, 0.0],
+            PI / 2.0 + k.atan(),
+            [x * off, y * off, h],
+        );
+        let sides = [(-20.0, 20.0), (-20.0, 20.0), deep];
+        posed_box("beside the wall", sides, &pose, tol)
+    };
+    let kept = |body: topo::BooleanResult<f64>| {
+        finished("the tray", Body::clone(&body.body().unwrap().body), tol)
+    };
+    let sides = [(-10.0, 10.0), (-10.0, 10.0), (0.0, h)];
+    let slab = posed_box("the slab", sides, &Pose::rest(), tol);
+    let ways = [
+        ((1., 0.), 3.0),
+        ((-1., 0.), 3.0),
+        ((0., 1.), 2.0),
+        ((0., -1.), 2.0),
+    ];
+    let block = ways
+        .into_iter()
+        .zip(leans)
+        .fold(slab, |body, ((way, off), k)| {
+            kept(topo::intersect(&body, &beside(way, off, k, false), tol).unwrap())
+        });
+    let right = beside((1., 0.), 0.0, leans[4], true);
+    let back = beside((0., 1.), 0.0, leans[5], true);
+    let notch = kept(topo::intersect(&right, &back, tol).unwrap());
+    kept(topo::subtract(&block, &notch, tol).unwrap())
+}
+
 /// **An L-shaped tray with drafted walls, both ways**: at the inner corner
-/// the walls' ends run on until they meet.
+/// the walls' ends run on until they meet, and one that is lower than the
+/// other runs on under the other's wall.
 #[test]
 fn an_l_shaped_tray_with_drafted_walls_opens() {
-    let tol = Tol::witness();
-    let (w, d, h, t) = (3.0, 2.0, 2.0, 0.2);
-    for k in [5_f64.to_radians().tan(), -5_f64.to_radians().tan()] {
-        // The box on one side of the wall that faces `(x, y)`, `off` from the
-        // middle at the mouth.
-        let beside = |(x, y): (f64, f64), off: f64, out: bool| {
-            let deep = if out { (0.0, 20.0) } else { (-20.0, 0.0) };
-            let at = [x * off, y * off, h];
-            let pose = Pose::turn("a wall", [-y, x, 0.0], PI / 2.0 + k.atan(), at);
-            let sides = [(-20.0, 20.0), (-20.0, 20.0), deep];
-            posed_box("beside the wall", sides, &pose, tol)
+    let (h, t) = (2.0, 0.2);
+    let [a, b] = [5_f64, 12.0].map(|k| k.to_radians().tan());
+    for leans in [
+        [a; 6],
+        [-a; 6],
+        [0.0, 0.0, 0.0, 0.0, -a, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, -a],
+        [0.0, 0.0, 0.0, 0.0, -a, -b],
+        [0.0, 0.0, 0.0, 0.0, -b, -a],
+        [0.0, 0.0, 0.0, 0.0, -b, a],
+        [-b, 0.0, -a, a, a, -a],
+    ] {
+        let body = ell_tray(leans, h);
+        // How far from the middle a wall's inner side stands at `z`, or its
+        // end where that is farther in.
+        let stands = |k: f64, off: f64, z: f64| {
+            let inner = off - k * (h - z) - t * k.hypot(1.0);
+            if k < 0.0 {
+                inner.max(off - (h - z) / -k)
+            } else {
+                inner
+            }
         };
-        let kept = |body: topo::BooleanResult<f64>| {
-            finished("the tray", Body::clone(&body.body().unwrap().body), tol)
+        let area = |z: f64| {
+            let [x, nx, y, ny] =
+                [(0, 3.0), (1, 3.0), (2, 2.0), (3, 2.0)].map(|(i, off)| stands(leans[i], off, z));
+            let [mx, my] = [4, 5].map(|i| stands(leans[i], 0.0, z));
+            (x + nx) * (y + ny) - (x - mx) * (y - my)
         };
-        let sides = [(-10.0, 10.0), (-10.0, 10.0), (0.0, h)];
-        let slab = posed_box("the slab", sides, &Pose::rest(), tol);
-        let sides = [((1., 0.), w), ((-1., 0.), w), ((0., 1.), d), ((0., -1.), d)];
-        let block = sides.into_iter().fold(slab, |body, (way, off)| {
-            kept(topo::intersect(&body, &beside(way, off, false), tol).unwrap())
-        });
-        let (right, back) = (beside((1., 0.), 0.0, true), beside((0., 1.), 0.0, true));
-        let notch = kept(topo::intersect(&right, &back, tol).unwrap());
-        let body = kept(topo::subtract(&block, &notch, tol).unwrap());
-        // The outline at the mouth, and moved in by `x`: five corners take
-        // `x²` each off what its sides lose and the inner corner adds one.
-        let (round, area) = (4.0 * (w + d), 3.0 * w * d);
-        let within = |x: f64| area - round * x + 4.0 * x * x;
-        let long = k.hypot(1.0);
-        // How far in the hollow starts at `z`: the walls' inner sides, and
-        // over the feet of ends that lean in, those ends.
-        let foot = h - t * (-k).max(0.0) / long;
-        let inner = integral(|z| within(k * (h - z) + t * long), t, foot);
-        let ends = if k < 0.0 {
-            integral(|z| within((h - z) / -k), foot, h)
-        } else {
-            0.0
-        };
+        // A stretch between every two heights where an end takes over.
+        let mut stops = vec![t, h];
+        stops.extend(
+            leans
+                .iter()
+                .filter(|&&k| k < 0.0)
+                .map(|k| h + t * k / k.hypot(1.0)),
+        );
+        stops.sort_by(f64::total_cmp);
+        let hollow = stops.windows(2).map(|w| integral(area, w[0], w[1])).sum();
         let top = facing(&body, Vec3::unit_z());
-        opens(&format!("L, lean {k}"), &body, &[top], t, inner + ends);
+        opens(&format!("L, {leans:?}"), &body, &[top], t, hollow);
     }
 }
 
@@ -679,4 +722,87 @@ fn half_of_a_round_wall_opens() {
     opens("half a wall", &body, &[half], t, section * (h - 2.0 * t));
     let flat = open(&body, &[half], t, OpeningMode::Flat);
     assert!(matches!(flat, Err(ShellError::OpenFaceChartPartial { .. })));
+}
+
+/// **An opened body goes on being modelled**: cut in two on a slant, its
+/// halves add up to it, and shelled once more its walls are hollow. Two of
+/// the four do not shell again: a corner of an end is where four planes meet,
+/// or two that run smoothly together, and the closed shell moves neither in.
+#[test]
+fn an_opened_body_is_cut_and_shelled_again() {
+    let tol = Tol::witness();
+    let sharp = finished("the block", block::<f64>(6.0, 4.0, 3.0, tol), tol);
+    let tub = |leans| Tub {
+        foot: [0.0, 6.0, 0.0, 4.0],
+        leans,
+        high: 3.0,
+    };
+    let (y, z) = (Vec3::unit_y(), Vec3::unit_z());
+    let tapered = turned(&[
+        (0.0, 0.0, 0.0),
+        (2.0, 0.0, 0.0),
+        (1.4, 3.0, 0.0),
+        (0.0, 3.0, 0.0),
+    ]);
+    for (what, body, way, middle, again) in [
+        (
+            "a block rounded all over",
+            rounded(&sharp, 0.4, |_, _| true),
+            z,
+            [3.0, 2.0, 1.5],
+            false,
+        ),
+        (
+            "an even cup",
+            tub([-0.2; 4]).body(),
+            z,
+            [3.0, 2.0, 1.5],
+            true,
+        ),
+        (
+            "an uneven cup",
+            tub([-0.3, -0.1, 0.2, 0.0]).body(),
+            z,
+            [3.0, 2.0, 1.5],
+            false,
+        ),
+        ("a tapered cup", tapered, y, [0.0, 1.5, 0.0], true),
+    ] {
+        let opening = [facing(&body, way)];
+        let made = open(&body, &opening, 0.3, OpeningMode::Square)
+            .unwrap()
+            .body;
+        let (whole, _) = volume(&made, what);
+        // A box of which one side runs on a slant through the middle.
+        let slant = Pose::turn("slanted", [0.3, 1.0, 0.2], 1.1, middle);
+        let sides = [(0.0, 20.0), (-20.0, 20.0), (-20.0, 20.0)];
+        let knife = posed_box("the knife", sides, &slant, tol);
+        let halves = [
+            topo::subtract(&made, &knife, tol),
+            topo::intersect(&made, &knife, tol),
+        ]
+        .map(|half| {
+            let half = half.unwrap_or_else(|e| panic!("{what}: {e}"));
+            let half = Body::clone(&half.body().expect("a half").body);
+            volume(&finished("a half", half, tol), what).0
+        });
+        assert!(halves.iter().all(|&half| half > 0.3 * whole), "{what}");
+        let sum: f64 = halves.iter().sum();
+        assert!((sum - whole).abs() < 1e-8 * whole, "{what}: {sum}, {whole}");
+
+        let thin = 0.05;
+        match topo::shell(&made, thin, tol, geom_core::WorkAllowance::ONE) {
+            Ok(hollow) if again => {
+                let mass =
+                    topo::mass_properties(&made, tol, topo::test_support::pinned_resolution(tol))
+                        .unwrap()
+                        .enclosure;
+                let (got, _) = volume(&hollow.body, what);
+                let skin = mass.surface_area * thin;
+                assert!(got < skin && got > 0.9 * skin, "{what}: {got}, {skin}");
+            }
+            Err(ShellError::Face { .. }) if !again => {}
+            other => panic!("{what}: {:?}", other.map(|_| ()).map_err(|e| e.to_string())),
+        }
+    }
 }

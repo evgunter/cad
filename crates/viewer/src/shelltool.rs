@@ -40,9 +40,9 @@ use crate::seats::{Seat, SeatError};
 use crate::session::SessionOp;
 
 /// **How the walls end beside a face opened here**, until a person picks
-/// another: the one mode that is built
-/// (`work/shell/a-wall-does-not-end-square-at-an-opening.md` moves it).
-pub const STARTS_AT: OpeningMode = OpeningMode::Flat;
+/// another: the mode that has a place to end at any edge of an opening, a
+/// smooth one too, and is flat where the walls stand upright.
+pub const STARTS_AT: OpeningMode = OpeningMode::Square;
 
 /// **What the shell tool holds**: the body, the faces it opens, and how
 /// the walls end beside them.
