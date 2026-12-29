@@ -2,10 +2,12 @@
 id: a-corner-on-a-corner-beside-a-rest-is-refused-in-the-solvers-words
 kind: issue
 title: A corner picked on a corner beside a rest is refused in the solver's own words
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P2
 cost: E
+pr: 11297
 ---
 
 ## What

@@ -2255,7 +2255,13 @@ impl ViewerBehavior<'_> {
             Some(Err(
                 crate::placement::PlacementError::KindDoesNotRead { row, .. }
                 | crate::placement::PlacementError::SeatEmpty { row, .. },
-            )) if edited.let_go(row.row).is_some() => {}
+            )) if edited.let_go(row.row).is_some() => {
+                if let Some(waits) = edited.removal_waits(*row) {
+                    super::hold::block(ui, "place removal waits", |ui| {
+                        crate::widgets::message_toned(ui, waits, &self.theme, Tone::Advisory)
+                    });
+                }
+            }
             Some(Err(error)) => {
                 let error = landed.as_ref().map_or_else(
                     || error.clone(),

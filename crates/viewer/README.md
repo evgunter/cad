@@ -1832,14 +1832,21 @@ decisions are:
     or a removal beside it, asks nothing.
   - **A second pair of faces opens the way it stands**, once the copy is
     seated on the first: two that look at each other are set against each
-    other, and two that look the same way are brought level. Those are set
-    against each other too where level would put one body inside the other:
-    the two faces reach over one height above the pair before them, so
-    behind the plane that they would share there is material of both. A
-    block's side is brought level with the side of the plate that it rests
-    on, which is all below it, and its back is set against the wall that
-    stands beside it. Two that are square to each other are set against each
-    other, as a first pair is. The row shows which, and one press turns it.
+    other, and any others are brought level, unless level would put one body
+    inside the other. It would where the two faces, brought level, share
+    area, since behind the plane that they then share there is material of
+    both; the kernel is asked that of the two faces, holes and curved edges
+    and all (`pncad::select::faces_share_area`). A block's side is brought
+    level with the side of the plate that it rests on, which is all below
+    it, and its back is set against the wall that stands beside it.
+    Where no one mate says the likelier way, the other is taken if one does.
+    The row shows which, and one press turns it.
+    - It is asked where the copy stands along the line that the two pairs
+      leave it: a block that rests clear of a wall is brought level with the
+      wall's end. A copy that rests on nothing there, being drawn off the
+      end of the face that its first pair reads, is asked about in the
+      middle of that face.
+    - An offset that sinks the first pair is taken out for the question.
   - **The first pair opens opposed, whatever it is**, since nothing says
     what it is for. So the order matters where the first pair is of two
     sides that look the same way: a rest and then the sides stands the block
@@ -1874,6 +1881,8 @@ decisions are:
   - this tolerance cannot tell;
   - faces that run along a pivot's axis would set the turn that it leaves,
     which no one mate says: the `spin` is set by its number;
+  - any other two, a corner on a corner beside a rest among them, each fix
+    some of what the other does: other faces or edges are to be picked;
   - the two are a datum's, which are never made one, since its near side is
     a role of its own frame.
 

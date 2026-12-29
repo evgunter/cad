@@ -3443,11 +3443,12 @@ impl PlaceDraft {
             }
         }
         for (row, key) in self.rows.iter_mut().zip(keys) {
-            let was = row.key;
             row.key = key.unwrap_or_else(|| RowKey::next(made));
-            if let Some(loaded) = self.loaded_rows.iter_mut().find(|row| row.key == was) {
-                loaded.key = row.key;
-            }
+        }
+        // The bundle's rows come first, in its order: a key they held before
+        // may be another row's now, so they are followed by place.
+        for (loaded, row) in self.loaded_rows.iter_mut().zip(&self.rows) {
+            loaded.key = row.key;
         }
     }
 
@@ -6215,6 +6216,16 @@ impl PlacementEditor {
             return None;
         }
         Some(said_let_go(mate.kind, &waiting))
+    }
+
+    /// **That a row struck out is still in the document**, while row `by`,
+    /// whose kind cannot read what it was given, holds the draft: said beside
+    /// what [`Self::let_go`] says of that row. `None` where none is struck.
+    #[must_use]
+    pub fn removal_waits(&self, by: RowAt) -> Option<String> {
+        self.rows().iter().any(MateRow::struck).then(|| {
+            format!("nothing is removed until {by} has picks that it can read, or is removed too")
+        })
     }
 
     /// **That row `row` was given an offset its kind has no place for**,

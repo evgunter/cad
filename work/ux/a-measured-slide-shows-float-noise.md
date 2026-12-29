@@ -15,7 +15,7 @@ its field shows the measure at full precision: `-0.045000000000000005 m`,
 `0.02725928396160554 m` (`PlacementEditor::proposal`, `ValueFrom::Measured`,
 through `editor_core::mate::seat::number`). It is so for every change of a
 placement's mates, the first one's too. A number that was typed is kept as it
-was typed where the measure reads it again (`same_number`).
+was typed where the measure is within rounding of it (`placement::ROUNDING`).
 
 `work/ux/a-placed-step-shows-float-noise.md` is the same thing in the profile
 editor, which was closed by rounding the number where the rounded one builds.

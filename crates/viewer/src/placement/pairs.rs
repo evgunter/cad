@@ -8,7 +8,7 @@
 use super::*;
 use crate::one_mate::{joined, joined_as_written};
 use pncad::geom_core::RigidMotion;
-use pncad::geom_core::linalg::Point3;
+use pncad::geom_core::linalg::{Point3, Vec3};
 
 /// What a draft's rows write.
 #[derive(Default)]
@@ -243,11 +243,11 @@ impl Writer<'_, '_> {
     /// Where a mate before it fixes its direction, or one struck out that
     /// stood the copy as it is, it is the way it stands with that mate in
     /// place. Beside the mate `beside` that it makes one mate with (`next` is
-    /// the row as it reads now), whose copy may still turn to it, two faces
-    /// open level where they look one way already and
-    /// [`Self::one_inside_the_other`] says neither, and against each other
-    /// otherwise; an axis, read off an edge that runs either way, may be read
-    /// both.
+    /// the row as it reads now), whose copy may still turn to it, both ways
+    /// are tried: an axis, read off an edge that runs either way, first the
+    /// way it stands; and two faces first level, unless they look at each
+    /// other already or [`Self::level_is_inside`], and else against each
+    /// other.
     fn ways_round(&self, at: usize, beside: Option<usize>, next: &ProposedMate) -> Vec<bool> {
         let (doc, _, tol) = self.read;
         let Some(plain) = self.unturned(at) else {
@@ -274,65 +274,106 @@ impl Writer<'_, '_> {
         };
         let stands = self.asked(mate.mate.clone()).map(|mate| mate.stands());
         let turned = stands.and_then(|at| plain.turned_at(at));
-        match self.draft.rows[at].kind {
-            VarKind::Axis => {
-                let turned = turned.unwrap_or(false);
-                vec![turned, !turned]
-            }
-            _ if turned == Some(false) && !self.one_inside_the_other(at, mate) => vec![false],
-            _ => vec![true],
-        }
+        let turned = match self.draft.rows[at].kind {
+            VarKind::Plane => turned == Some(true) || self.level_is_inside(at, mate),
+            _ => turned.unwrap_or(false),
+        };
+        vec![turned, !turned]
     }
 
-    /// **Whether the two faces of row `at`, brought level beside the plane
-    /// mate `mate`, would put one body inside the other**: both then lie
-    /// behind one plane, so where the two faces reach over one height above
-    /// the faces `mate` holds, the copy's lies in what it meets, or slides
-    /// into it. A block's side level with the side of the plate it rests on
-    /// is above it; its back level with the wall beside it is in the wall.
-    fn one_inside_the_other(&self, at: usize, mate: &ProposedMate) -> bool {
-        self.faces_overlap(at, mate) == Some(true)
+    /// **Whether the two faces of row `at`, brought level beside `mate`, put
+    /// one body in the other**: both bodies then lie behind the one plane, so
+    /// they do where the two faces share area. A block's side level with the
+    /// side of the plate it rests on shares none, being above it; its back
+    /// level with the wall beside it does.
+    ///
+    /// It is asked where the copy stands along the line that the two mates
+    /// leave it, while the pair before then meets there; a copy drawn off
+    /// the end of what it is to rest on is slid along to the middle first.
+    /// What the pair before sinks the copy by with an offset of its own is
+    /// not this pair's doing, so it is asked with that taken out too, and
+    /// always without an offset of this one's.
+    fn level_is_inside(&self, at: usize, mate: &ProposedMate) -> bool {
+        let held = match mate.rows[..] {
+            [row] if self.draft.rows[row].kind == VarKind::Plane => Some(row),
+            _ => None,
+        };
+        let bare = held.and_then(|row| {
+            let bare = MateRow {
+                offset: None,
+                ..self.draft.rows[row].clone()
+            };
+            self.draft.mate_of(self.read, row, &bare).ok()
+        });
+        let level = |mate| self.brought_level(at, mate);
+        let inside = |motion| self.share_area(at, motion) == Some(true);
+        let Some((row, bare)) = held.zip(bare.as_ref().and_then(level)) else {
+            return level(mate).is_some_and(inside);
+        };
+        let along = match self.share_area(row, bare) {
+            Some(false) => self.to_the_middle(at, row, bare),
+            _ => None,
+        };
+        let there = |motion: RigidMotion<f64>| match along {
+            Some(along) => motion.translated(along).ok(),
+            None => Some(motion),
+        };
+        [level(mate), Some(bare)]
+            .into_iter()
+            .all(|motion| motion.and_then(there).is_some_and(inside))
     }
 
-    fn faces_overlap(&self, at: usize, mate: &ProposedMate) -> Option<bool> {
-        let (doc, ev, _) = self.read;
-        let row = &self.draft.rows[at];
+    /// Where the copy goes from where it is drawn, with row `at`'s two faces
+    /// level beside `mate`; `None` where no one mate holds both.
+    fn brought_level(&self, at: usize, mate: &ProposedMate) -> Option<RigidMotion<f64>> {
         let level = MateRow {
             flip: Some(false),
-            ..row.clone()
+            offset: None,
+            ..self.draft.rows[at].clone()
         };
         let level = self.draft.mate_of(self.read, at, &level).ok()?;
-        let up = self.asked(mate.mate.clone())?.heads()?.1.get();
-        let one = joined_as_written(doc, mate, &level)?;
-        // Where the copy goes from where it is drawn.
-        let to = self.asked(one.mate)?.stands();
-        let from = self.stands()?;
-        let moved = |p: Point3<f64>| {
-            to.transform_point(Point3::origin() + from.linear().transpose() * (p - from.origin()))
-        };
-        let reach = |side, moved: &dyn Fn(Point3<f64>) -> Point3<f64>| {
-            let (face, on) = row.side(side).seat(MateSeat::One)?.drawn()?;
-            let on = crate::marks::named_at(ev, on)?;
-            let edges = pncad::select::boundary_corners(ev, on, &[], face).ok()?;
-            let heights = edges.iter().flat_map(|edge| {
-                let ends = edge.ends.each_ref().map(|(_, end)| *end);
-                let closed = edge.ends[0].0 == edge.ends[1].0;
-                let round = (edge.centre.zip(closed.then_some(ends[0])))
-                    .map(|(centre, end)| (centre, (end - centre).norm()));
-                let height = |p: Point3<f64>| (moved(p) - Point3::origin()).dot(up);
-                let across = round.map(|(centre, by)| [height(centre) - by, height(centre) + by]);
-                ends.map(height)
-                    .into_iter()
-                    .chain(across.into_iter().flatten())
-            });
-            heights.fold(None, |reach: Option<[f64; 2]>, at| {
+        let one = joined(self.read, mate, &level).ok()??;
+        let from = self.stands()?.inverse().ok()?;
+        self.asked(one.mate)?.stands().compose(from).ok()
+    }
+
+    /// The face that row `row` reads on `side`, and where it is drawn.
+    fn face_of(&self, row: usize, side: MateSide) -> Option<(pncad::select::At, &StableName)> {
+        let (face, on) = self.draft.rows[row]
+            .side(side)
+            .seat(MateSeat::One)?
+            .drawn()?;
+        Some((crate::marks::named_at(self.read.1, on)?, face))
+    }
+
+    /// Whether the two faces of row `row` share area once the copy goes by
+    /// `motion` ([`pncad::select::faces_share_area`]).
+    fn share_area(&self, row: usize, motion: RigidMotion<f64>) -> Option<bool> {
+        let (_, ev, tol) = self.read;
+        let [on, to] = [MateSide::On, MateSide::To].map(|side| self.face_of(row, side));
+        pncad::select::faces_share_area(ev, on?, to?, &motion, tol).ok()?
+    }
+
+    /// **How far the copy slides, once it goes by `motion`, for the faces of
+    /// row `held` to stand middle on middle** along the line that they leave
+    /// with row `at`'s. The middle is that of a face's corners.
+    fn to_the_middle(&self, at: usize, held: usize, motion: RigidMotion<f64>) -> Option<Vec3<f64>> {
+        let up = |row| Some(self.asked(self.mate(row).ok()?.mate)?.heads()?.1.get());
+        let line = up(held)?.cross(up(at)?);
+        let middle = |side, stands: &dyn Fn(Point3<f64>) -> Point3<f64>| {
+            let (on, face) = self.face_of(held, side)?;
+            let edges = pncad::select::boundary_corners(self.read.1, on, &[], face).ok()?;
+            let ends = edges.iter().flat_map(|edge| &edge.ends);
+            let along = ends.map(|(_, end)| (stands(*end) - Point3::origin()).dot(line));
+            let [low, high] = along.fold(None, |reach: Option<[f64; 2]>, at| {
                 let [low, high] = reach.unwrap_or([at, at]);
                 Some([low.min(at), high.max(at)])
-            })
+            })?;
+            Some(f64::midpoint(low, high))
         };
-        let [own, met] = [reach(MateSide::On, &moved)?, reach(MateSide::To, &|p| p)?];
-        let over = own[1].min(met[1]) - own[0].max(met[0]);
-        Some(over > TOUCH * (own[1] - own[0]).min(met[1] - met[0]))
+        let own = middle(MateSide::On, &|end| motion.transform_point(end))?;
+        let by = middle(MateSide::To, &|end| end)? - own;
+        Some(line * (by / line.dot(line)))
     }
 
     /// **`mate`'s `to`, what is left of the mate row `first` is a pair of,
@@ -392,9 +433,6 @@ impl Writer<'_, '_> {
         Some((along > 0.0) != head.flip())
     }
 }
-
-/// How much of a face's reach two may share where they only touch.
-const TOUCH: f64 = 1e-6;
 
 /// `by` the other way: a number as the number, in its unit, and any other
 /// formula negated as it is written.

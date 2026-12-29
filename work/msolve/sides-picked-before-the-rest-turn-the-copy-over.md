@@ -18,7 +18,9 @@ axis across the face (`crates/editor-core/src/mate/turn.rs:59`, `across`),
 which here turns the block upside down. The foot and the plate's top picked
 next find the foot looking up, and bring the two level. The block hangs
 beside the plate, upside down, where the same two pairs in the other order
-stand it on the plate.
+stand it on the plate. The front picked first ends off the plate too, the
+right way up: the block stands before the plate's front, and the rest picked
+next brings its foot to the height of the plate's top, clear of it.
 
 `crates/viewer/tests/finer_mate.rs`,
 `a_first_pair_opens_opposed_whichever_it_is`, holds what each order gives.

@@ -14,7 +14,8 @@ The first mate of most parts is a rest: the copy's bottom on the target's
 top. The view opens from above, so the bottom is never in sight, and a pick
 reaches only what is (`crates/viewer/src/pickindex.rs`). A person has to know
 to orbit under the part, pick, and orbit back for the top. Nothing in the
-editor's prompt says so. Seen by both reviewers of PR 11297.
+editor's prompt says so. Seen by one
+reviewer of PR 11297.
 
 ## Done when
 

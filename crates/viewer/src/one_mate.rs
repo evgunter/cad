@@ -238,6 +238,8 @@ pub enum Why {
     TurnLeft(usize),
     /// A datum's, whose near sides are its own frame's roles alone.
     OnADatum,
+    /// No one mate says both, for a reason that none of the others is.
+    NoOneMate,
 }
 
 impl core::fmt::Display for Unjoined {
@@ -305,6 +307,11 @@ impl core::fmt::Display for Unjoined {
                 f,
                 "{both} each fix some of the same, and a datum's mates are not made one. Remove \
                  one, or make the other a frame mate, which sets the whole of the datum"
+            ),
+            Why::NoOneMate => write!(
+                f,
+                "{both} can't be made one mate: each fixes some of what the other does. Remove \
+                 one, or pick other faces or edges for it"
             ),
             Why::Undecided => write!(
                 f,
@@ -666,12 +673,13 @@ fn unjoined(
                 fault: PoseReadFault::NotOfTheFace { .. },
                 ..
             } => parts(Why::RunsAlong),
-            _ => return None,
+            _ => Why::NoOneMate,
         },
-        _ => {
-            let pivot = [a, b]
-                .iter()
-                .position(|&nth| kind(nth) == Some(VarKind::Pivot))?;
+        _ => 'none: {
+            let is_pivot = |nth: &usize| kind(*nth) == Some(VarKind::Pivot);
+            let Some(pivot) = [a, b].iter().position(is_pivot) else {
+                break 'none Why::NoOneMate;
+            };
             let runs_along =
                 |(own, by): (UnitVec3<f64>, UnitVec3<f64>)| own.get().dot(by.get()).abs() < LEVEL;
             let ((own_on, own_to), (on, to)) = (held.heads()?, by.heads()?);
@@ -680,7 +688,10 @@ fn unjoined(
             let place = |nth: usize| proposal.mates[nth].rows.iter().min().copied();
             // `numbered` is in the panel's order.
             let first = place([a, b][pivot]) < place([a, b][1 - pivot]);
-            (flats && along).then_some(Why::TurnLeft(usize::from(!first)))?
+            match flats && along {
+                true => Why::TurnLeft(usize::from(!first)),
+                false => Why::NoOneMate,
+            }
         }
     };
     Some(Unjoined {
