@@ -365,7 +365,23 @@ pub(crate) fn refused_on<T: Decide>(
     refusal: &ReplaceFaceError<T>,
 ) -> Option<EdgeKey> {
     if let MayTurnOn::Edges(edges) = refusal.may_turn_on() {
-        return edges.into_iter().find(|&e| is_cut(body, e));
+        let own = edges.into_iter().find(|&e| is_cut(body, e));
+        if own.is_none() && crate::replace_face::mutant("fix-ends") {
+            for e in edges {
+                let (a, b) = crate::query::edge_ends(body, e);
+                for v in [a, b] {
+                    let cut = body
+                        .vertex_orbit_linked(v)
+                        .into_iter()
+                        .map(|he| edge_of(body, he))
+                        .find(|&e| is_cut(body, e));
+                    if cut.is_some() {
+                        return cut;
+                    }
+                }
+            }
+        }
+        return own;
     }
     corners_named(body, refusal).into_iter().find_map(|v| {
         let around = body.vertex_orbit_linked(v).into_iter();
@@ -1128,7 +1144,13 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
         Ok(joins) => return Ok((joins, MovedCells::default())),
         Err(refusal) => refusal,
     };
+    if crate::replace_face::mutant("as-main") {
+        return Err(first);
+    }
     let mut cut = refused_on(body, &first);
+    if std::env::var("DBG").is_ok() {
+        eprintln!("   DBG first {first:?} cut {cut:?}");
+    }
     // What a move with no further cut to take off refused.
     let mut last = first.clone();
     let mut lines: Vec<CutLine<T>> = Vec::new();
@@ -1150,12 +1172,24 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
             None => None,
         };
         let Some(line) = line else {
+            if std::env::var("DBG").is_ok() {
+                eprintln!("   DBG no new line");
+            }
             return Err(unjoined.unwrap_or(last));
         };
         lines.push(line);
         match move_without(body, door, lines.clone(), &mut try_move, (band, tol), join) {
             Ok(moved) => return Ok(moved),
             Err(NotMoved::Move(refused)) => {
+                if std::env::var("DBG").is_ok() {
+                    eprintln!(
+                        "   DBG with {} lines off the move refused {:?}, cut {:?} left {:?}",
+                        lines.len(),
+                        refused.refusal,
+                        refused.cut,
+                        refused.left
+                    );
+                }
                 let Refused {
                     refusal,
                     cut: on,
@@ -1168,11 +1202,19 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
                 (last, cut) = (refusal, on);
             }
             Err(NotMoved::Cuts(Unlaid::Refused(refusal))) => {
+                if std::env::var("DBG").is_ok() {
+                    eprintln!("   DBG not laid: {refusal:?}");
+                }
                 return Err(unjoined.unwrap_or(refusal));
             }
             // The wall does not keep its faces, and what the move refused on
             // before any cut came off says so.
-            Err(NotMoved::Cuts(Unlaid::PartLost)) => return Err(first),
+            Err(NotMoved::Cuts(Unlaid::PartLost)) => {
+                if std::env::var("DBG").is_ok() {
+                    eprintln!("   DBG part lost");
+                }
+                return Err(first);
+            }
         }
     }
 }

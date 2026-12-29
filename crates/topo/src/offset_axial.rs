@@ -721,7 +721,11 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
             let left: Vec<ChartMove<T>> = moves
                 .iter()
                 .map(|m| ChartMove {
-                    faces: taken.standing(&m.faces),
+                    faces: if crate::replace_face::mutant("standing") {
+                        m.faces.clone()
+                    } else {
+                        taken.standing(&m.faces)
+                    },
                     distance: m.distance,
                 })
                 .collect();
@@ -731,7 +735,9 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         join,
     )?;
     let mut staged = crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins);
-    staged.moved = moved;
+    if !crate::replace_face::mutant("no-map") {
+        staged.moved = moved;
+    }
     Ok(staged)
 }
 
@@ -786,6 +792,11 @@ fn carried<T: Decide>(
         return Some(Vec3::zero());
     };
     let (nappe, d) = as_minted(body, m, band).ok()?;
+    let d = if crate::replace_face::mutant("no-turn") {
+        m.distance
+    } else {
+        d
+    };
     let old = body.get_surface(key).ok()?;
     crate::replace_face::line_carried(
         old,

@@ -1195,8 +1195,15 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::CornerSection { vertex, .. } | Self::VertexDisagreement { vertex, .. } => {
                 MayTurnOn::Corner(vertex)
             }
+            Self::TogetherEdgeDisagreement { edge, .. } if mutant("fix-dis") => {
+                MayTurnOn::Edges([edge, edge])
+            }
+            Self::TogetherAxialCorner { vertex, .. } if mutant("fix-corner") => {
+                MayTurnOn::Corner(vertex)
+            }
             Self::MovedCornersPass { edge, cause } => match cause {
                 PassCause::Seam | PassCause::Unnamed => MayTurnOn::EndsOf(edge),
+                PassCause::UsedUp(_) if mutant("fix-usedup") => MayTurnOn::EndsOf(edge),
                 PassCause::UsedUp(_) => MayTurnOn::NoCut,
             },
             Self::MovedEdgeOffRegion { edge, cause } => match cause {
@@ -2866,6 +2873,12 @@ fn carried<T: Decide>(
     line_carried(&chart.old_surface, (chart.nappe, chart.d), line, at, band)
 }
 
+/// Review mutants, by the environment.
+#[allow(clippy::disallowed_methods)]
+pub(crate) fn mutant(n: &str) -> bool {
+    std::env::var("MUT").is_ok_and(|m| m.split(',').any(|m| m == n))
+}
+
 /// The translation that offsetting `old` by `d`, on `nappe` and as its mint
 /// takes it, gives `line`, a straight line on it through the point `at`:
 /// `None` where it moves none by one.
@@ -2877,10 +2890,22 @@ pub(crate) fn line_carried<T: Decide>(
     band: Band,
 ) -> Option<Vec3<T>> {
     let line = Curve3::Line(*line);
-    transport_curve(old, nappe, d, &line, at, band)
+    let nappe = if mutant("nappe-opening") {
+        Nappe::Opening
+    } else {
+        nappe
+    };
+    let by = transport_curve(old, nappe, d, &line, at, band)
         .ok()
         .flatten()?
-        .1
+        .1;
+    if mutant("sign") {
+        return by.map(|v| -v);
+    }
+    if mutant("zero") {
+        return by.map(|v| v * T::zero());
+    }
+    by
 }
 
 /// **The offset door's one body**: every chart `moves` names — its

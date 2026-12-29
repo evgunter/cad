@@ -182,7 +182,10 @@ pub fn origins_stand(
                 // that made it, once a cut that parts them has moved along it.
                 let part = matches!(origin, EdgeOrigin::PartOf(_));
                 let chart = |f: FaceKey| before.get_face(f).map(|f| f.surface);
-                let of_two_walls = chart(was[0]) != chart(was[1]);
+                let mode = std::env::var("MUT").unwrap_or_default();
+                let of_two_walls = (chart(was[0]) != chart(was[1])
+                    || mode.contains("oracle-loose"))
+                    && !mode.contains("oracle-old");
                 let is = |was: [FaceKey; 2]| {
                     let on = |k: usize| {
                         beside[k].is_none_or(|f| {
