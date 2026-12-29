@@ -13,3 +13,5 @@ Taken 2026-12-29T14:17Z, before the designers were dispatched.
 | C | Fable 5.2 |
 
 Protocol: `325afd1c271`.
+
+Dispatched 14:18Z. First reports: B 14:22Z (184,413 tokens), A 14:22Z (198,169), C 14:25Z. B and C both say that they saw the tracker row's proposals before they had finished their own; A read them last.
