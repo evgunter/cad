@@ -498,3 +498,185 @@ fn a_brick_well_into_the_edge_cuts_it() {
         }
     }
 }
+
+/// The loft whose corner edge touches the plane of its lower bulge, at
+/// `z = 1`, and goes 1 cm through it at the upper one, with that plane's `x`.
+fn touches_then_crosses() -> (AtRestBody<f64>, f64) {
+    let uneven = loft(&[1.1, 1.4, 1.1, 1.41, 1.1]);
+    let (_, [lower, _]) = bulges(&uneven);
+    (uneven, lower)
+}
+
+/// The volume of `twice` past the plane `x = at` between the two heights: its
+/// corner is square, so a section is a triangle of area `(x − at)²`.
+fn past(twice: &AtRestBody<f64>, at: f64, (lo, hi): (f64, f64)) -> f64 {
+    let (edge, _) = bulges(twice);
+    let c = twice.edge(edge).unwrap().certified().unwrap();
+    let (a, b) = c.params();
+    let n = 100_000;
+    let point = |k: i32| c.carrier().eval(a + (b - a) * f64::from(k) / f64::from(n));
+    let mut volume = 0.0;
+    let mut last = point(0);
+    for k in 1..=n {
+        let next = point(k);
+        let (x, z) = (0.5 * (last.x + next.x), 0.5 * (last.z + next.z));
+        if x > at && lo < z && z < hi {
+            volume += (x - at).powi(2) * (next.z - last.z).abs();
+        }
+        last = next;
+    }
+    volume
+}
+
+/// Either side of the lower bulge within the band's zero, by a part of it.
+/// Exactly at the bulge the operation refuses
+/// ([`a_plane_exactly_at_the_touch_refuses_beside_a_crossing`]).
+const BESIDE: [f64; 2] = [-0.3, 0.3];
+
+/// The band's zero.
+fn zero() -> f64 {
+    Band::linear(tol()).unwrap().zero()
+}
+
+/// What `body` measures, and by how much it may be off.
+fn measured(what: &str, body: &AtRestBody<f64>) -> [f64; 2] {
+    let read = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()));
+    let read = read.unwrap_or_else(|e| panic!("{what}: does not measure: {e:?}"));
+    [read.enclosure.volume, read.enclosure.volume_pad]
+}
+
+/// The six runs of `x` and `y`, whose common part has the volume `common`,
+/// each to its volume and clear at rest.
+fn all_six(what: &str, x: &AtRestBody<f64>, y: &AtRestBody<f64>, common: f64) {
+    let (vx, vy) = (measured(what, x), measured(what, y));
+    let near = |op: &str, run: Run, want: f64| {
+        let got = built(op, run);
+        let [volume, pad] = measured(op, &got.body);
+        // The intersection, whose own pad is slight, is held to the common part
+        // alone; the other two to it beside the pads of two bodies.
+        let whole = if op.contains('∩') {
+            0.0
+        } else {
+            vx[1] + vy[1]
+        };
+        let off = pad + whole + 1e-8;
+        assert!(
+            (volume - want).abs() <= off,
+            "{op}: {volume}, not {want} ± {off:e}"
+        );
+        assert_eq!(at_rest(&got), Ok(()), "{op}: at rest");
+    };
+    for (order, a, b, va) in [("one way", x, y, vx[0]), ("the other", y, x, vy[0])] {
+        let run = |op: &str| format!("{what}, {op} {order}");
+        near(&run("∪"), topo::union(a, b, tol()), vx[0] + vy[0] - common);
+        near(&run("∖"), topo::subtract(a, b, tol()), va - common);
+        near(&run("∩"), topo::intersect(a, b, tol()), common);
+    }
+}
+
+/// **An edge that touches a face and further on crosses it is cut where it
+/// crosses.** The edge is split at the touch, and its upper half, which starts
+/// at the touch, is read against the same face again.
+///
+/// Red where a touch ends the reading of the span it is met on.
+#[test]
+fn an_edge_that_touches_a_face_and_then_crosses_it_is_cut() {
+    let (uneven, bulge) = touches_then_crosses();
+    for beside in BESIDE {
+        let at = bulge + beside * zero();
+        let slab = block((at, at + 1.0), (-2.0, 2.0), (0.5, 3.5));
+        let what = format!("the loft, {beside} ε");
+        all_six(&what, &uneven, &slab, past(&uneven, at, (0.5, 3.5)));
+    }
+}
+
+/// The same edge as a hole's, the brick in the block about it.
+#[test]
+fn a_holes_edge_that_touches_a_face_and_then_crosses_it_is_cut() {
+    let (uneven, bulge) = touches_then_crosses();
+    let slab = block((-3.0, 3.0), (-3.0, 3.0), (0.25, 3.75));
+    let host = built("the host", topo::subtract(&slab, &uneven, tol())).body;
+    let at = bulge - 0.3 * zero();
+    let small = block((at, at + 1.0), (-0.5, 0.5), (0.5, 3.5));
+    let common = 3.0 - past(&uneven, at, (0.5, 3.5));
+    all_six("the hole", &host, &small, common);
+}
+
+/// The same edge of a loft cut just above the touch, so that it starts there.
+/// Cut at the touch or below it, the union's corner is not read clear at rest
+/// (`work/sectarms/an-edge-that-dips-within-the-band-as-it-leaves-a-corner-on-a-face-is-called-a-crossing.md`).
+#[test]
+fn an_edge_that_starts_at_its_touch_and_then_crosses_is_cut() {
+    let (uneven, bulge) = touches_then_crosses();
+    let foot = peak(&uneven) + 1e-7;
+    let above = block((-3.0, 3.0), (-3.0, 3.0), (foot, 3.9));
+    let upper = built("the upper part", topo::intersect(&uneven, &above, tol())).body;
+    let at = bulge + 0.3 * zero();
+    let slab = block((at, at + 1.0), (-2.0, 2.0), (0.5, 3.5));
+    let common = past(&uneven, at, (foot, 3.5));
+    all_six("the upper part", &upper, &slab, common);
+}
+
+/// Where up z the lower bulge of `twice` is.
+fn peak(twice: &AtRestBody<f64>) -> f64 {
+    let (edge, _) = bulges(twice);
+    let c = twice.edge(edge).unwrap().certified().unwrap();
+    let (a, b) = c.params();
+    let middle = 0.5 * (a + b);
+    let at = |t: f64| c.carrier().eval(t);
+    let (mut lo, mut hi) = if at(a).z < 2.0 {
+        (a, middle)
+    } else {
+        (middle, b)
+    };
+    for _ in 0..200 {
+        let (l, h) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+        if at(l).x < at(h).x { lo = l } else { hi = h }
+    }
+    at(0.5 * (lo + hi)).z
+}
+
+/// **With the plane exactly at the bulge, the wall's section with it holds
+/// that one point beside the crossing's curve**, and its search refuses
+/// (`work/sectarms/a-plane-exactly-at-a-corner-edges-touch-refuses-where-the-edge-crosses-it-too.md`).
+#[test]
+fn a_plane_exactly_at_the_touch_refuses_beside_a_crossing() {
+    let (uneven, at) = touches_then_crosses();
+    let slab = block((at, at + 1.0), (-2.0, 2.0), (0.5, 3.5));
+    for (a, b) in [(&uneven, &slab), (&slab, &uneven)] {
+        for run in [
+            topo::union(a, b, tol()),
+            topo::subtract(a, b, tol()),
+            topo::intersect(a, b, tol()),
+        ] {
+            assert!(
+                matches!(run, Err(BooleanError::GermSectionUnbuilt { .. })),
+                "{:?}",
+                run.map(|_| "built")
+            );
+        }
+    }
+}
+/// **A touch reads clear at rest however the two are turned**: the brick's
+/// faces that run up to the touched plane stand off the wall's near part along
+/// their own normals, whichever way those point.
+///
+/// Red where they are parted from it by their covers' nearest alone.
+#[test]
+fn a_touch_reads_clear_at_rest_however_it_is_turned() {
+    use geom_core::{RigidMotion, UnitVec3, Vec3};
+    let skew = UnitVec3::along(Vec3::new(0.3, -0.5, 0.8));
+    for (what, axis, angle, shift) in [
+        ("about x", UnitVec3::exact_x(), 0.7, Vec3::zero()),
+        ("about z", UnitVec3::exact_z(), 0.7, Vec3::zero()),
+        ("askew", skew, 0.7, Vec3::new(57.0, -33.0, 21.0)),
+        ("askew, further", skew, 2.0, Vec3::zero()),
+    ] {
+        let motion = RigidMotion::rotation_then_translation(axis, angle, shift).unwrap();
+        let motion = topo::Isometry::Proper(motion);
+        let x = bulged().moved_by(&motion, tol()).unwrap();
+        let y = stand().moved_by(&motion, tol()).unwrap();
+        let kind = BooleanResultKind::Assembly;
+        is(what, topo::union(&x, &y, tol()), kind, BULGED + 2.0, 1);
+    }
+}

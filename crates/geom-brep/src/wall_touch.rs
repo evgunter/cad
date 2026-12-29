@@ -108,6 +108,16 @@ pub struct WallTouch {
     pub arc: f64,
 }
 
+/// **A ball that holds the near part of a wall** ([`wall_near`]): it says
+/// nothing of a touch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NearBall {
+    /// The chart parameters of its center, a point of the wall.
+    pub at: (f64, f64),
+    /// Its radius, in metres and from above.
+    pub radius: f64,
+}
+
 /// The number `x`, held exactly.
 fn at_point(x: f64) -> Interval {
     Interval::from_bounds(x, x)
@@ -631,7 +641,7 @@ pub fn wall_near(
     origin: Point3<Interval>,
     outward: Vec3<Interval>,
     band: Band,
-) -> Option<WallTouch> {
+) -> Option<NearBall> {
     let m = near_height(band);
     let height = Height::of(wall, origin, outward)?;
     let mut kept = height.whole();
@@ -708,9 +718,9 @@ pub fn wall_near(
         }
         let run = reached.iter().map(|&(far, _)| far).fold(0.0, f64::max);
         // A point of the plane within `m` of the wall is that much further off.
-        let arc = certified_hi(at_point(run) + at_point(m));
-        if arc.is_finite() && ball.is_none_or(|held: WallTouch| arc < held.arc) {
-            ball = Some(WallTouch { at, arc });
+        let radius = certified_hi(at_point(run) + at_point(m));
+        if radius.is_finite() && ball.is_none_or(|held: NearBall| radius < held.radius) {
+            ball = Some(NearBall { at, radius });
         }
         kept = reached.into_iter().map(|(_, cell)| cell).collect();
     }

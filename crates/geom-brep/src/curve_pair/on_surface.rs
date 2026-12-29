@@ -2320,29 +2320,12 @@ fn co_surface<T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<CoSurface<T>, AcrossRefusal<T>> {
-    use crate::curve_face::{CrossWhy, Door, MeetingKind, Undecided};
-    let read = crate::curve_face::cross(span, surface, band).map_err(AcrossRefusal::Windows)?;
+    let mut read = crate::curve_face::cross(span, surface, band).map_err(AcrossRefusal::Windows)?;
     // A spline's touches are among its isolated meetings, and say no reach
-    // that the pair's reading could stand on: each is a stretch not read.
+    // that the pair's reading could stand on.
     if matches!(read.pose, Pose::Isolated(_)) {
-        let touch = |m: &Meeting<T>| match m.kind {
-            MeetingKind::Touch { arc } => Some(arc),
-            MeetingKind::Cross => None,
-        };
-        let windows: Vec<_> = (read.meetings.iter())
-            .filter_map(touch)
-            .map(|window| Undecided {
-                window,
-                why: CrossWhy::Method {
-                    door: Door::SplineComposite,
-                    fault: super::MeetFault::Unsettled(crate::roots::Unsettled::Tangency),
-                },
-            })
-            .collect();
+        let (found, windows) = crate::curve_face::crossings_alone(read.meetings);
         if !windows.is_empty() {
-            let found = (read.meetings.into_iter())
-                .filter(|m| touch(m).is_none())
-                .collect();
             return Err(AcrossRefusal::Windows(CrossRefusal {
                 found,
                 windows,
@@ -2350,6 +2333,7 @@ fn co_surface<T: crate::ScalarLanes>(
                 open_end: false,
             }));
         }
+        read.meetings = found;
     }
     Ok(match read.pose {
         Pose::Lies(_) => CoSurface::InPlane,

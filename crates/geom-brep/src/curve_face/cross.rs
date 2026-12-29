@@ -974,6 +974,38 @@ impl<T: Real> Meeting<T> {
     pub fn inside(&self) -> Option<&Place<T>> {
         matches!(self.on_span, OnSpan::Inside).then_some(&self.place)
     }
+
+    /// A touch's arc: `None` for a crossing.
+    #[must_use]
+    pub fn touch(&self) -> Option<(T, T)> {
+        match self.kind {
+            MeetingKind::Touch { arc } => Some(arc),
+            MeetingKind::Cross => None,
+        }
+    }
+}
+
+/// **A spline's `meetings` for a reader that takes crossings alone**: the
+/// crossings, and each touch's arc as a stretch not read. The surface grazes
+/// the carrier there, so there is no root to take.
+#[must_use]
+pub fn crossings_alone<T: Real>(
+    meetings: Vec<Meeting<T>>,
+) -> (Vec<Meeting<T>>, Vec<Undecided<T, CrossWhy>>) {
+    let mut windows = Vec::new();
+    let crossings = (meetings.into_iter())
+        .filter(|m| {
+            windows.extend(m.touch().map(|window| Undecided {
+                window,
+                why: CrossWhy::Method {
+                    door: Door::SplineComposite,
+                    fault: MeetFault::Unsettled(crate::roots::Unsettled::Tangency),
+                },
+            }));
+            m.touch().is_none()
+        })
+        .collect();
+    (crossings, windows)
 }
 
 /// **Where a meeting with a spline chart is held** ([`Meeting::chart`]):

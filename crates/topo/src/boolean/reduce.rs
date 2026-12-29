@@ -7463,10 +7463,11 @@ fn inside_crossings<T: geom_core::Real>(answer: &CrossAnswer<T>) -> (usize, bool
 
 /// `answer` with its touches alone, and its windows.
 fn touches_of<T: geom_core::Real>(answer: CrossAnswer<T>) -> CrossAnswer<T> {
-    use geom_brep::curve_face::{CrossRefusal, Crossings, Meeting, MeetingKind};
+    use geom_brep::curve_face::{CrossRefusal, Crossings, Meeting};
     let touched = |meetings: Vec<Meeting<T>>| {
-        let is_touch = |m: &Meeting<T>| matches!(m.kind, MeetingKind::Touch { .. });
-        meetings.into_iter().filter(is_touch).collect()
+        (meetings.into_iter())
+            .filter(|m| m.touch().is_some())
+            .collect()
     };
     match answer {
         Ok(found) => Ok(Crossings {
@@ -7482,17 +7483,11 @@ fn touches_of<T: geom_core::Real>(answer: CrossAnswer<T>) -> CrossAnswer<T> {
 
 /// Whether `answer` found a touch strictly inside the span.
 fn inside_touch<T: geom_core::Real>(answer: &CrossAnswer<T>) -> bool {
-    use geom_brep::curve_face::{MeetingKind, OnSpan};
     let meetings = match answer {
         Ok(found) => &found.meetings,
         Err(refusal) => &refusal.found,
     };
-    meetings.iter().any(|m| {
-        matches!(
-            (m.on_span, m.kind),
-            (OnSpan::Inside, MeetingKind::Touch { .. })
-        )
-    })
+    (meetings.iter()).any(|m| m.inside().is_some() && m.touch().is_some())
 }
 
 /// **A spline span's crossing reading against an analytic face**, for
@@ -7682,9 +7677,10 @@ fn spline_unsettled<T: Decide>(
 /// curve × face table's ring-composite arm, read through the face's trim
 /// ([`spline_verdict`]). The arm locates every crossing it answers, each
 /// certified ON the carrier and apart from the others and from the span's
-/// ends; a touch, a run along the carrier or a meeting at a crease is a
-/// window. So, unlike a line's or a conic's arms, nothing here rests on
-/// the residual's shape along the span.
+/// ends. A touch it answers as one, with its arc; a run along the carrier or
+/// a meeting at a crease is a window. So, unlike a line's or a conic's arms,
+/// nothing here rests on the residual's shape along the span: a touch and a
+/// crossing may share one.
 ///
 /// - **Pierced**: the first crossing the face holds, at its admitted
 ///   parameter; one off its nappe or outside its trim is a sibling

@@ -332,7 +332,9 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 ) && !window_off_face(y, face, surface, span, inside, band)?
                 {
                     out.push(FaceMeeting::TouchOnFace(None));
-                    break;
+                    // Not the last: a span that starts at a spline's touch
+                    // may cross further on.
+                    continue;
                 }
                 out.push(FaceMeeting::End);
             }
@@ -351,7 +353,8 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                         }
                         Err(why) => return Ok(FaceCrossings::Unstored(why)),
                     }
-                    break;
+                    // Not the last: where it stands off the face, a crossing
+                    // after it is the event.
                 }
             }
             (OnSpan::Inside, MeetingKind::Cross) => {

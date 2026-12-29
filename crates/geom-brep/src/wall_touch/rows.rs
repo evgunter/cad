@@ -350,7 +350,7 @@ fn a_touch_is_the_same_however_the_pair_is_turned() {
 }
 
 /// The wall's near part on the plane `z = level`, read whole.
-fn near(wall: &NurbsSurface<f64>, level: f64) -> Option<WallTouch> {
+fn near(wall: &NurbsSurface<f64>, level: f64) -> Option<NearBall> {
     wall_near(
         &wall.included(),
         Point3::new(0.3, -0.7, level).included(),
@@ -362,7 +362,7 @@ fn near(wall: &NurbsSurface<f64>, level: f64) -> Option<WallTouch> {
 /// The points of the wall within `m` of the plane, on a lattice of the
 /// chart and on one `about` wide round `at`, are in the ball; and how far
 /// the farthest of them is from its center.
-fn near_is_held(wall: &NurbsSurface<f64>, ball: WallTouch, at: (f64, f64), about: f64) -> f64 {
+fn near_is_held(wall: &NurbsSurface<f64>, ball: NearBall, at: (f64, f64), about: f64) -> f64 {
     let m = near_height(band());
     let center = wall.eval(ball.at.0, ball.at.1);
     let mut far = 0.0f64;
@@ -377,7 +377,7 @@ fn near_is_held(wall: &NurbsSurface<f64>, ball: WallTouch, at: (f64, f64), about
             }
         }
     }
-    assert!(far <= ball.arc, "{far} is out of {ball:?}");
+    assert!(far <= ball.radius, "{far} is out of {ball:?}");
     far
 }
 
@@ -399,12 +399,16 @@ fn the_ball_holds_the_near_part_of_a_wall_at_a_slope_or_with_a_trough() {
     let ball = near(&slope, 0.0).expect("the slope comes near");
     let far = near_is_held(&slope, ball, (-1.0, 0.0), 2.0 * m.sqrt());
     assert!(far > 0.9 * m.sqrt(), "{far}");
-    assert!(ball.arc < 1.5 * m.sqrt(), "{ball:?} against {}", m.sqrt());
+    assert!(
+        ball.radius < 1.5 * m.sqrt(),
+        "{ball:?} against {}",
+        m.sqrt()
+    );
 
     let trough = graph(quadric(1.0, 0.0, 0.0), EVEN);
     assert_eq!(read(&trough, 0.0), None, "a trough is no touch");
     let ball = near(&trough, 0.0).expect("the trough comes near");
-    assert!(ball.arc > 1.0 && ball.arc < 1.2, "{ball:?}");
+    assert!(ball.radius > 1.0 && ball.radius < 1.2, "{ball:?}");
     near_is_held(&trough, ball, (0.0, 0.0), 2.0 * m.sqrt());
 }
 
@@ -416,7 +420,7 @@ fn the_ball_of_a_bulge_is_its_arc_and_of_two_wells_holds_both() {
         let wall = graph(quadric(a, b, c), EVEN);
         let (touch, ball) = (read(&wall, 0.0).unwrap(), near(&wall, 0.0).unwrap());
         near_is_held(&wall, ball, touch.at, 2.0 * touch.arc);
-        assert!(ball.arc < 1.5 * touch.arc, "{ball:?} against {touch:?}");
+        assert!(ball.radius < 1.5 * touch.arc, "{ball:?} against {touch:?}");
     }
     // Off the places that halving cuts the chart at.
     for (x, y) in [(0.37, 0.0), (0.37, -0.21), (-0.7, 0.55)] {
@@ -426,7 +430,7 @@ fn the_ball_of_a_bulge_is_its_arc_and_of_two_wells_holds_both() {
         // The near part is the disc of radius `√m` about the touch.
         let own = near_height(band()).sqrt();
         assert!(
-            own < ball.arc && ball.arc < 1.08 * own,
+            own < ball.radius && ball.radius < 1.08 * own,
             "{ball:?} against {own}"
         );
     }

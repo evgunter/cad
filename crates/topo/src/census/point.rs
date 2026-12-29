@@ -847,6 +847,32 @@ pub(super) fn wall_on_plane<T: geom_brep::ScalarLanes>(
     )
 }
 
+/// A wall's near part over one plane, read once for the faces beside its
+/// touch.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) enum NearPart {
+    /// Not asked yet.
+    #[default]
+    Unasked,
+    /// The ball that holds it, or none where the wall does not read.
+    Read(Option<geom_brep::wall_touch::NearBall>),
+}
+
+impl NearPart {
+    /// The ball, by `read` where it is not asked yet.
+    fn or_read(
+        &mut self,
+        read: impl FnOnce() -> Option<geom_brep::wall_touch::NearBall>,
+    ) -> Option<geom_brep::wall_touch::NearBall> {
+        if let Self::Read(ball) = *self {
+            return ball;
+        }
+        let ball = read();
+        *self = Self::Read(ball);
+        ball
+    }
+}
+
 /// **Whether `face` is clear of a spline wall beside the wall's touch**:
 /// `wall` touches the planar face `on`, inside itself or at an edge of its
 /// own, and `face` lies on that plane or behind it and off the near part.
@@ -870,7 +896,7 @@ pub(super) fn wall_on_plane<T: geom_brep::ScalarLanes>(
 pub(super) fn clear_beside_touch<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (wall, on): (FaceKey, FaceKey),
-    near_part: &mut Option<Option<geom_brep::wall_touch::WallTouch>>,
+    near_part: &mut NearPart,
     face: FaceKey,
     band: Band,
 ) -> Result<bool, geom_core::Escalation<PointTouchRead>> {
@@ -899,7 +925,7 @@ pub(super) fn clear_beside_touch<T: geom_brep::ScalarLanes>(
         return Ok(false);
     }
     // The wall's own, and the same for every face read beside this touch.
-    let ball = *near_part.get_or_insert_with(|| {
+    let ball = near_part.or_read(|| {
         let (values, up) = (net.value_view(), outward.get().map(T::without_tangent));
         let from = frame.origin();
         let from = Point3::new(
@@ -913,9 +939,16 @@ pub(super) fn clear_beside_touch<T: geom_brep::ScalarLanes>(
         return Ok(false);
     };
     let center = geom_brep::wall_touch::wall_point(net, ball.at);
-    let near = cover.nearest_from(&geom::cover::Site::Point(center));
+    // No point of the face is nearer than the face is along any one direction.
+    // Its cover's nearest reads a flat face that leans as a looser region, so
+    // its own normal is asked too.
+    let mut near = cover.nearest_from(&geom::cover::Site::Point(center));
+    if let Some(normal) = crate::separating::planar_axis(body, face, band) {
+        let (low, high) = cover.range_along(center, normal.get());
+        near = near.max(low).max(-high);
+    }
     // Definitely past the near part's length, and not only past nought.
-    let Some(off) = clearance(ball.arc, band) else {
+    let Some(off) = clearance(ball.radius, band) else {
         return Ok(false);
     };
     Ok(decide(PointTouchRead::Beside, Margin::of(near - pads), off)? == Sign::Positive)

@@ -555,6 +555,7 @@ fn read<T: crate::ScalarLanes>(
                 if posed(far)
                     && let Some(turned) = turn(&piece, &slope)
                 {
+                    let narrow = turned.is_narrow(band);
                     let ends = [true, false].map(|at| read(end_value(&piece, at)));
                     match ends {
                         // Turned away: the piece stands past the band
@@ -562,6 +563,9 @@ fn read<T: crate::ScalarLanes>(
                         [Reading::Past(l), Reading::Past(r)] if l == r && l != turned.toward => {
                             return Ok(Step::Settled);
                         }
+                        // The part that holds the turn is too long to place it
+                        // on the surface: the piece is cut.
+                        _ if !narrow => {}
                         [Reading::Past(l), Reading::Past(r)] if l == r => {
                             let run = || turned.run(&piece, &read);
                             let stands = turned.reads(l, &off, &read, band);
@@ -683,7 +687,7 @@ fn read<T: crate::ScalarLanes>(
                     .then(|| turn(&piece, &slope))
                     .flatten()
                 {
-                    Some(turned) if turned.toward == far => {
+                    Some(turned) if turned.toward == far && turned.is_narrow(band) => {
                         turned_end(&piece, &turned, at_start, far, (&off, &read), band)
                     }
                     _ => met,
@@ -1024,9 +1028,9 @@ impl<T: Decide> TouchHeld<T> {
 }
 
 /// The one side of zero that every coefficient of the slope's derivative
-/// `bend` is proved on (`CompositeRead::Bend`).
-fn bends<T: Decide>(bend: &[T]) -> Option<Sign> {
-    let side = |&v: &T| proved_sign(CompositeRead::Bend, v).filter(|&s| s != Sign::Zero);
+/// `bend` is on (`CompositeRead::Bend`), each sign read by `sign`.
+fn bends<T: Decide>(bend: &[T], sign: impl Fn(CompositeRead, T) -> Option<Sign>) -> Option<Sign> {
+    let side = |&v: &T| sign(CompositeRead::Bend, v).filter(|&s| s != Sign::Zero);
     let toward = side(bend.first()?)?;
     (bend[1..].iter().all(|v| side(v) == Some(toward))).then_some(toward)
 }
@@ -1034,10 +1038,12 @@ fn bends<T: Decide>(bend: &[T]) -> Option<Sign> {
 /// **The turn of a piece whose slope row is `slope`**: `None` where the
 /// slope's own derivative is not one-signed, or its sign is not posed
 /// (its row's rounding is the slope's, [`slope_levers`], times twice the
-/// slope's degree).
+/// slope's degree). Finding it decides nothing, and leaves nothing on the
+/// record: a piece whose turn is not found, or not closely enough
+/// ([`Turn::is_narrow`]), is cut.
 fn turn<T: crate::ScalarLanes>(piece: &Piece<T>, slope: &[T]) -> Option<Turn<T>> {
     let bend = derivative(slope);
-    let toward = bends(&bend)?;
+    let toward = bends(&bend, shown_sign)?;
     let greatest = slope.iter().map(|v| v.abs()).fold(T::zero(), T::max);
     let least = bend.iter().map(|v| v.abs()).fold(bend[0].abs(), T::min);
     let [_, over_greatest] = slope_levers(piece, slope);
@@ -1050,7 +1056,7 @@ fn turn<T: crate::ScalarLanes>(piece: &Piece<T>, slope: &[T]) -> Option<Turn<T>>
             return Keep::Neither;
         };
         let at = split_row(&row, T::lit(HALF)).1[0];
-        match proved_sign(CompositeRead::Slope, at) {
+        match shown_sign(CompositeRead::Slope, at) {
             // Before a least value `f` falls: the slope is on the other
             // side from the bend. Zero is the extremum itself, which either
             // half ends at.
@@ -1069,6 +1075,29 @@ fn turn<T: crate::ScalarLanes>(piece: &Piece<T>, slope: &[T]) -> Option<Turn<T>>
 }
 
 impl<T: Decide> Turn<T> {
+    /// Whether the held part is short enough to place the extremum on the
+    /// surface: its length is within the band's zero. The halving stops where
+    /// the slope at a middle has no sign shown, which over a box is as far
+    /// from the turn as the box is wide, and where the turn is at that middle
+    /// is at once.
+    fn is_narrow(&self, band: Band) -> bool {
+        self.length().is_some_and(|length| {
+            let read = one_sided(
+                CompositeRead::Turn,
+                Margin::of(length),
+                band,
+                "a proof: a piece whose turn is held too loosely to be placed is cut, and each part \
+                 is read as any piece is",
+            );
+            read.prunes(SizedPass::Zero).is_some()
+        })
+    }
+
+    /// The carrier's length over the held part, from above.
+    fn length(&self) -> Option<T> {
+        Some(sup_speed(&self.held)? * (self.held.b - self.held.a).abs())
+    }
+
     /// **The extremum, read once.** The surface's distance at the held
     /// part's middle, widened by the carrier's length over that part (a
     /// distance grows no faster than the point moves), is within the
@@ -1096,8 +1125,7 @@ impl<T: Decide> Turn<T> {
         if self.across(ends, read) {
             return Ok(Turned::Across);
         }
-        let speed = sup_speed(held).ok_or(Unsettled::Reach)?;
-        let length = speed * (held.b - held.a).abs();
+        let length = self.length().ok_or(Unsettled::Reach)?;
         let t = geom_core::mid_param(held.a, held.b);
         let at = off(t).1.value().abs();
         let distance = at + length;
@@ -1136,7 +1164,7 @@ impl<T: Decide> Turn<T> {
             let share = half.powi(k as i32);
             let on = continued(piece, at_start, share);
             let bend = derivative(&slope_row(&on.num, &on.den)?);
-            (bends(&bend)? == self.toward).then_some(())?;
+            (bends(&bend, proved_sign)? == self.toward).then_some(())?;
             let bent = bend.iter().map(|v| v.abs() / share.powi(2));
             let widths = slope.abs() / bent.fold(self.least, T::min);
             let held = proved_sign(CompositeRead::Bend, share - widths)?;
@@ -1529,6 +1557,14 @@ fn one_signed<T: Decide>(row: &[T]) -> Option<Sign> {
 /// The sign `v` is proved to have, asked as `read`: `None` where none is.
 fn proved_sign<T: Decide>(read: CompositeRead, v: T) -> Option<Sign> {
     prove(read, Margin::sign_of(v)).ok()
+}
+
+/// The sign `v` is shown to have, off the record: what a search for a turn
+/// asks at each step ([`turn`]).
+fn shown_sign<T: Decide>(read: CompositeRead, v: T) -> Option<Sign> {
+    let why = "a proof: a turn not found leaves the piece to be cut, and each part is read as any \
+               piece is; one found is read against the band on its own";
+    one_sided(read, Margin::sign_of(v), Band::least(), why).prunes(SizedPass::AnySign)
 }
 
 /// A slope coefficient `v`'s sign, proved strictly one side of zero

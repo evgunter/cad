@@ -45,7 +45,7 @@ use geom_core::{
 use crate::curve_face::pose;
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
-use crate::wall_touch::WallTouch;
+use crate::wall_touch::{NearBall, WallTouch};
 use crate::{AnalyticRung3Refusal, OffBy};
 
 geom_core::decisions! {
@@ -782,7 +782,7 @@ pub trait ValueLanes:
         origin: geom_core::Point3<Self::Value>,
         outward: geom_core::Vec3<Self::Value>,
         band: Band,
-    ) -> Option<WallTouch>;
+    ) -> Option<NearBall>;
 
     /// **The reader of a spline chart's curvature arm on this scalar's
     /// value channel** ([`crate::NurbsLane::chart_arm`]), so an edge's
@@ -937,7 +937,7 @@ fn wall_near_on_brackets<T: CertifiedEnclosure>(
     origin: geom_core::Point3<T>,
     outward: geom_core::Vec3<T>,
     band: Band,
-) -> Option<WallTouch> {
+) -> Option<NearBall> {
     use geom_core::scalar_map::Reads;
     crate::wall_touch::wall_near(
         &wall.read_brackets_whole()?,
@@ -983,7 +983,7 @@ macro_rules! the_reader {
                 origin: geom_core::Point3<Self>,
                 outward: geom_core::Vec3<Self>,
                 band: Band,
-            ) -> Option<WallTouch> {
+            ) -> Option<NearBall> {
                 wall_near_on_brackets(wall, origin, outward, band)
             }
 
@@ -1063,7 +1063,7 @@ where
         origin: geom_core::Point3<Self>,
         outward: geom_core::Vec3<Self>,
         band: Band,
-    ) -> Option<WallTouch> {
+    ) -> Option<NearBall> {
         wall_near_on_brackets(wall, origin, outward, band)
     }
 
@@ -1134,7 +1134,7 @@ macro_rules! the_base {
                 origin: geom_core::Point3<$base>,
                 outward: geom_core::Vec3<$base>,
                 band: Band,
-            ) -> Option<WallTouch> {
+            ) -> Option<NearBall> {
                 <$base as ValueLanes>::wall_near(wall, origin, outward, band)
             }
 

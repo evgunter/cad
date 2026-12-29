@@ -295,3 +295,56 @@ fn a_level_span_between_two_knots_is_refused_and_not_one_touch() {
         }
     }
 }
+
+/// **A span whose end is on the plane and whose turn beside it is in the
+/// band's gap past it does not touch at that end**: whether it dips through is
+/// undecided, over a window that holds both.
+///
+/// Red where a turn in the gap is taken as on the surface.
+#[test]
+fn an_end_on_the_plane_beside_a_turn_in_the_gap_is_a_window() {
+    for zero in ZEROS {
+        // `z = (2t − 1)²`, and the plane three zeros over its least.
+        let c = carrier(&[], &[1.0, -1.0, 1.0]);
+        let off = (3.0 * zero).sqrt() / 2.0;
+        for (span, cut) in [((0.5 - off, 1.0), 0.5 - off), ((0.0, 0.5 + off), 0.5 + off)] {
+            let answer = cross(&Span::new(&c, span), &ground(3.0 * zero), band(zero));
+            let Err(refusal) = &answer else {
+                panic!("ε {zero:e}, {span:?}: {answer:?}");
+            };
+            let held = |t: f64, w: (f64, f64)| w.0 <= t && t <= w.1;
+            assert!(
+                refusal.found.is_empty()
+                    && (refusal.windows.iter()).any(|w| held(cut, w.window) && held(0.5, w.window)),
+                "ε {zero:e}, {span:?}: {answer:?}"
+            );
+        }
+    }
+}
+
+/// **A turn on the plane beside a knot that is in the band's gap over it is
+/// one touch, at the turn**, on whichever side of the knot it stands.
+///
+/// Red where one piece at the knot alone is read for a turn.
+#[test]
+fn a_turn_on_the_plane_beside_a_knot_in_the_gap_is_one_touch() {
+    for zero in ZEROS {
+        // From the knot, at height nought, the piece that turns is
+        // `u² − 2du(1 − u)`, least at `d/(1 + 2d)`: there `d²/(1 + 2d)` below.
+        let d = (3.0 * zero).sqrt();
+        let (at, low) = (d / (1.0 + 2.0 * d), -d.powi(2) / (1.0 + 2.0 * d));
+        for (what, c, at) in [
+            ("after", carrier(&[0.5], &[1.0, d, -d, 1.0]), 0.5 + at / 2.0),
+            (
+                "before",
+                carrier(&[0.5], &[1.0, -d, d, 1.0]),
+                0.5 - at / 2.0,
+            ),
+        ] {
+            let what = format!("ε {zero:e}, {what} the knot");
+            assert!((c.eval(at).z - low).abs() < 1e-15, "{what}");
+            let answer = cross(&Span::new(&c, (0.0, 1.0)), &ground(low), band(zero));
+            assert_one_touch(&what, &c, low, at, zero, &answer);
+        }
+    }
+}

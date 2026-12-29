@@ -524,3 +524,41 @@ fn a_span_past_the_band_leaves_its_side_on_the_record() {
     });
     assert_ne!(inside, outside, "the two sides leave one record");
 }
+
+/// **An edge that turns well clear of the plane reads clear over a box, and
+/// leaves nothing open**: where it turns is looked for, and nothing rests on
+/// it. The first turns at the middle of its span, where no halving shows
+/// which half holds the turn.
+///
+/// Red where the search for the turn goes on the record, and where a turn not
+/// found refuses instead of cutting the piece.
+#[test]
+fn a_turn_clear_of_the_plane_leaves_nothing_open_over_a_box() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    for h in [
+        vec![1.25, -0.75, 1.25],
+        vec![1.1, -0.39, 0.7],
+        vec![0.6, -0.1, 0.9],
+        vec![-0.5, 0.39, -0.5],
+        vec![-1.3, 0.2, -0.45],
+        vec![0.9, -0.1, -0.1, 0.9],
+        vec![0.4, 0.1, -0.15, 0.8],
+    ] {
+        let n = h.len();
+        let family = Family {
+            net: along_x(n - 1, &h, vec![1.0; n]),
+            moves: vec![1.0; n],
+            span: (0.0, 1.0),
+            form: 0,
+        };
+        for half in [0.0, 1e-12, 1e-9, 1e-6] {
+            let bracket = Bracket::open();
+            let met = family.over(Interval::from_bounds(-half, half), band);
+            let open = bracket.finish().escalations;
+            assert!(
+                met.as_ref().is_some_and(Vec::is_empty) && open.is_empty(),
+                "{h:?} ± {half:e}: {met:?}, open {open:?}"
+            );
+        }
+    }
+}
