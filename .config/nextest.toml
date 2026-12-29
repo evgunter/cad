@@ -6452,8 +6452,12 @@ failure-output = "immediate-final"
 #    0.3 s  sweep::all an_edge_holds_how_its_faces_meet::a_moved_plates_result_holds_its_contacts
 # Two rods united and moved, to see their loops' certificates told apart (alone, at opt-level 1 on a development machine):
 #    3.7 s  sweep::all a_held_locus_compares_every_number::a_loop_whose_openings_moved_reads_no_held_locus
+# An edge of one solid touching a face of another, read for its sides (a CI
+# runner, beside each other):
+#   0.6 to 1.1 s  sweep::all an_edge_touching_another_solids_face_is_read_for_sides (three of its rows)
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=an_edge_touching_another_solids_face_is_read_for_sides::a_straight_edge_on_round_faces) | test(=an_edge_touching_another_solids_face_is_read_for_sides::a_rim_on_a_face) | test(=an_edge_touching_another_solids_face_is_read_for_sides::a_spline_walls_rim_on_a_plane))) |
   (binary_id(sweep::all) & (test(=encl_curved_loft_shell::a_curved_fitted_cap_moved_in_is_embedded_beside_a_side))) |
   (binary_id(topo) & (test(=injective::presentation_rows::fold_near_side_rows::a_next_edge_stored_off_the_vertex_is_not_folded_back_over_a_crossing) | test(=injective::presentation_rows::fold_near_side_rows::a_crossing_beside_a_long_next_edge_is_not_certified) | test(=injective::wall_row::rows::the_plane_and_the_image_off_by_a_share_each_are_read_by_their_sum) | test(=injective::presentation_rows::fold_near_side_rows::a_crossing_past_the_clip_is_not_certified) | test(=injective::presentation_rows::fold_near_side_rows::a_crossing_past_the_clip_of_an_all_but_straight_corner_is_not_certified))) |
   (binary_id(editor-core::all) & (test(=a_shell_names_the_parts_of_a_recut_seam::a_recut_seams_pieces_are_named_measured_and_meshed) | test(=a_shell_names_the_parts_of_a_recut_seam::a_seam_that_ends_on_a_joint_of_two_lengths_has_a_corner_named_for_both) | test(=a_shell_names_the_parts_of_a_recut_seam::a_drilled_rod_of_three_arcs_shells_with_its_names))) |
