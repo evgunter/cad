@@ -101,17 +101,20 @@ fn ground() -> (Surface<f64>, SsiDomain) {
 /// L = 1.2w the fold answers at every ε; at L = 1.5w it answers or
 /// refuses (at ε 1e-6 limb 3's margin is undecided), and never
 /// answers another pairing.
-/// Pinned red at ε 1e-6 since SECTARMS's PR 10853, the march short of the
-/// fit's samples: `work/sectarms/the-folds-march-at-1e-6-gives-two-samples-since-pr-10853.md`.
+///
+/// Pinned red at ε 1e-6, where since SECTARMS PR 10853 (a march's exit is
+/// the first crossing on any side) the march gives the branch at L = 1.2w
+/// two samples and refuses
+/// (`work/sectarms/at-1e-6-the-folds-march-gives-two-samples-and-refuses-where-its-two-arcs-are-asked.md`).
 #[test]
 fn the_fold_answers_its_two_arcs_paired_as_the_locus_pairs_them() {
     test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
+        eps(),
         &[1e-6],
-        "the fold answers its two arcs paired as the locus pairs them",
+        "the fold's two arcs",
         &[
-            "the fold at L = 1.2w, ε 1e-6: expected its two arcs",
-            "the march gave the branch 2 samples",
+            "the fold at L = 1.2w, ε 1e-6: expected its two arcs, got ssi: the march gave the \
+             branch 2 samples",
         ],
         the_fold_answers_its_two_arcs_paired_as_the_locus_pairs_them_row,
     );
