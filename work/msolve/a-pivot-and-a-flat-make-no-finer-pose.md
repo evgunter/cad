@@ -86,4 +86,7 @@ have it in the present tense. What the design left open:
   looks where it is nearer to square to the axis than along it.
 
 Left: `a-second-hole-does-not-end-the-turn-of-a-pivot`,
-`a-face-held-first-cannot-take-the-direction-of-an-axis-that-runs-along-it`.
+`a-face-held-first-cannot-take-the-direction-of-an-axis-that-runs-along-it`,
+`an-edge-on-one-part-and-a-flat-face-on-the-other-make-no-pair` and
+`add-a-mate-opens-its-row-with-the-kinds-out-of-sight`, the last two found by
+driving the panel.
