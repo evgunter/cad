@@ -258,13 +258,15 @@ accounting of the whole domain shows that none was missed.
   apex of a frustum's cone, is not read. *Today's means*: the region is
   the hull of where the covers of each of the pair's face pairs meet,
   padded by the band, and it is held as a cover. A cone reads it as a
-  window along its axis from its apex, and a pose levered over a ball
-  reads the cover's ball. *Not yet*: plane × cone is the one pair read
-  over its own region; every other pair is still read over one ball for
-  the whole operation
-  (`work/sectcone/the-other-region-arms-read-the-operations-region-not-the-pairs-own.md`),
-  and the cone pairs decide their apex where no face holds it
-  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`);
+  window along its axis from its apex, two cylinders read it by its
+  window along each axis, and a pose levered over a ball reads the
+  cover's ball. *Not yet*: two kinds are still read over one ball for
+  the whole operation: the cone pairs (a cone against a cylinder of
+  either kind or another cone), which decide their apex where no face
+  holds it
+  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`),
+  and a plane against a cylinder of either kind
+  (`work/sectcone/a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot.md`);
   inside the Boolean a held plane × cone pair is still read again at
   other reaches: the plane wall lane's chord, the vertex fan at a cone's
   apex and the pierce germ there, each through `chord_join` at the cone
@@ -383,6 +385,21 @@ the geometry does not say which turn it is on.
 - **At a pole or an apex** all angles are one point. The element there
   is the turn on the face's side, and an end that cannot be decided
   refuses.
+- **An edge that ends on a pole or an apex has its limit angle there.**
+  The angle near that end is read off the edge's distance from the axis
+  with the factor that vanishes at the end divided out, which gives the
+  same direction and is not zero there. The error bound pays for what the
+  division drops. *Today's means*: a circle or an ellipse that ends on a
+  sphere's pole, and a spline that ends on a sphere's pole or a cone's
+  apex, where the edge's producer has decided that it does
+  (`SingularEnds`). *Not yet*: a spline whose end there is not the end of
+  its own knots
+  (`work/sectcone/an-apex-end-inside-a-nets-domain-takes-no-reduced-radial.md`),
+  a spline of one knot span at `Interval`
+  (`work/sectarms/a-one-span-net-from-a-spheres-pole-certifies-at-f64-and-refuses-at-interval.md`),
+  and the volume of a face with a circle through its pole beside a spline
+  edge
+  (`work/sectarms/a-conic-through-a-spheres-pole-beside-a-spline-arc-has-no-azimuth-rate-in-the-volume.md`).
 - **The loop's coordinates are sums of those elements**, so nothing
   stored depends on which half-edge a loop starts from. A seam needs
   this: both of its halves are on one surface, with one image and two
@@ -416,7 +433,7 @@ cells there are, it escalates. Where it decides only which formula stands
 for a curve, it is a lane choice, and keeps the general form: the exact
 curve, which is right whichever way the reading goes. *Not yet*: a plane
 close to a cone's apex refuses in the band
-(`work/honeone/surface-pair-sections-are-classified-by-tables-beside-route.md`).
+(`work/honeone/a-plane-near-a-cones-apex-refuses-where-only-the-formula-is-open.md`).
 
 #### Two surfaces
 
@@ -1014,9 +1031,8 @@ draft).
   against one
   (`work/canal/a-blend-against-a-spline-or-a-spindle-is-not-fitted.md`);
 - a scalar that cannot say that two stored numbers are the same (a dual,
-  the symbolic one) reads every such edge as any other;
-- no operation makes such an edge
-  (`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+  the symbolic one) reads every such edge as any other
+  (`work/canal/a-fitted-band-is-derived-only-at-f64.md`).
 
 **A tangency has to be stored as one.** Tier 3 marks every edge that is
 definitely tangent (`ContactMark`). Where the tangency determines the
@@ -1110,11 +1126,11 @@ centres run along its *spine*. About a line that is a cylinder, and about
 a circle a torus. A cone belongs to a varying radius. About any other
 spine it is an approximating surface (O2), which describes the blend: its
 supports, the side of each that it rests on, and its radius. The spine is
-not stored, since those determine it. *Not yet*: the verb refuses
-`SpineUnsupported`, though the band itself can be fitted (O3)
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`). A
+not stored, since those determine it. *Not yet*: a band whose edge ends
+is not carved
+(`work/canal/a-fillet-along-a-general-edge-that-ends-is-not-carved.md`). A
 fillet's trimlines are stored as `TangentIntersection`, since that is
-what they are (C7).
+what they are, and a fitted band's as its row (C7).
 
 ### Arithmetic substrate and the BVH
 
@@ -1676,11 +1692,33 @@ poses as if the corners had passed each other
 A corner on that pair alone lands on their moved section, and at its node
 where the walls are tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls
-(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`), and an
-offset that slides a wall's seam past another corner, off the loop, or into
-another edge of its face
-(`work/shell/a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses.md`).
-The last is read as every moved face is (`MovedEdgesMeet`, above).
+(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`).
+
+*Cuts of a round wall.* A seam, or a ruling that parts two faces of one
+wall, keeps its own angle on the moved wall: the author's cut is neither
+turned nor moved aside. The loops it runs between do not keep theirs, so an
+inset can carry a cut past another's corner on a loop, off a loop, or into a
+hole. The body is moved as it stands, and a cut comes off only where that
+move refuses on it: where a corner of it has no place on the moved walls, or
+passes another, or it runs into another edge of its face. The cuts on its
+line then come off, those of every line found before them too, the rest of
+the wall moves, and all of them are laid again between the loops the moved
+wall has. Where taking a cut off leaves a corner between two arcs that do not
+join, the cut that passes it comes off in its place. The face has the parts
+it had. An edge of the result can be a part of an edge of the operand, or
+several of them in one, and the door returns which (`MovedCells`); a move
+that took no cut off returns the identity, and every reader reads the map
+(`topo/src/cuts.rs`, `topo/src/moved_cells.rs`).
+Where the moved wall has other faces (one is used up, or in two, or two are
+one), the door returns what the move first refused on, and a cut that the band
+cannot tell from a touch refuses as undecided. *Not yet*: a cut that touches a
+moved loop and does not cross it, away from a corner, which refuses
+(`work/shell/a-cut-that-touches-a-moved-hole-away-from-a-corner-refuses.md`);
+a face that is used up, parted or joined to another beside a cut
+(`work/shell/a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses.md`);
+and two cuts that pass each other between arcs that a file states on splines
+of their own, where neither cut leaves arcs that join
+(`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).
 
 *Fitted walls.* The edge between a fit and a plane, a spline or another
 fit is their section, on the branch through the old edge's middle (C3).
