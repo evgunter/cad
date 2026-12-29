@@ -2080,13 +2080,18 @@ impl Boundary {
 
     /// This boundary with every pair of tied faces read instead to share no
     /// sector.
-    pub(crate) fn with_corners_apart(mut self) -> Self {
+    pub(crate) fn with_corners_apart(self) -> Self {
+        self.with_no_side(crate::NoSide::NoSharedSector)
+    }
+
+    /// This boundary with every pair of tied faces kept on no side, for `why`.
+    pub(crate) fn with_no_side(mut self, why: crate::NoSide) -> Self {
         let pairs = self
             .facts
             .iter_mut()
             .flat_map(|f| f.tied_faces.values_mut());
         for pair in pairs.flatten() {
-            pair.side = Err(crate::NoSide::NoSharedSector);
+            pair.side = Err(why);
         }
         self
     }
@@ -29661,10 +29666,11 @@ fn first_order(
     }
     // A tie read failing at its vertex fails on every cell holding it, and
     // is refused at once, where neither reading of a face parts the pair.
-    // **No later arm could**: a tie is read only where the pair shares one
-    // vertex and no edge near ([`tied_apart`], [`vertex_alone`]), and every
-    // arm below needs a shared edge near (the one-shared-vertex planes, the
-    // cusp, the notch and the seam), so none of them runs on this cell.
+    // A tie is read only where the pair shares one vertex and no edge near
+    // ([`tied_apart`], [`vertex_alone`]). Of the arms below, only the pencil at
+    // a node shared alone ([`vertex_pencil`]) runs on such a cell: the others
+    // (the one-shared-vertex planes, the cusp, the notch and the seam) need a
+    // shared edge near. That pencil is not asked, which can only refuse more.
     if let Depth::Refuse(refused) = first {
         let v = vertex_alone(&near.edges, &near.vertices);
         debug_assert!(v.is_some(), "a tie is read only at a vertex alone");
@@ -29678,8 +29684,9 @@ fn first_order(
             });
         }
     }
-    // Two sheets tangent over a sector at the tied vertex, which no arm below
-    // reads: each needs a shared edge near.
+    // Two sheets tangent over a sector at the tied vertex. No arm below is
+    // asked of them: each needs a shared edge near but the pencil at a node
+    // shared alone ([`vertex_pencil`]), as above.
     if let Some((v, tie, toward)) = tie_alone(x, y, near)
         && let Some(&q) = x.boundary.vertices.get(&v)
         && qxs.iter().any(|qx| {
@@ -60153,6 +60160,28 @@ mod presentation_rows {
             rim
         }
 
+        /// The unit wall's edge `rim` moved along the wall, `du` round it and
+        /// `dv` along its axis: its image, and its curve by the same at the node.
+        fn slip(self, rim: &mut Rim, [du, dv]: [f64; 2]) {
+            let (axis, turn) = self.frame();
+            let by = v3_at(sum(&[(du, turn), (dv, axis)]));
+            let (curve, span) = rim.over().expect("an arc");
+            let moved = curve.translated(by).expect("an arc moves");
+            rim.arc = Some(RunEdge::new(moved, *span));
+            for u in &mut rim.uses {
+                for q in u.image.iter_mut().flatten() {
+                    *q = Point2::new(q.x + iv0(du), q.y + iv0(dv));
+                }
+                if let Some(iso) = &mut u.iso {
+                    iso.at = iso.at + iv0(iso.held.of((du, dv)));
+                }
+                if let Some(h) = u.curve.as_ref().and_then(ChartCurve::harmonic) {
+                    let p0 = [h.p0[0] + iv0(du), h.p0[1] + iv0(dv)];
+                    u.curve = Some(ChartCurve::harmonic_for_tests(Harmonic { p0, ..h }));
+                }
+            }
+        }
+
         /// **The wall's face at the node**: the corner from its own edge,
         /// numbered `n`, to the arc `e` the two walls share (edge 10), which
         /// is its edge 0 and leaves at `arc`.
@@ -60226,6 +60255,9 @@ mod presentation_rows {
         /// node, on the other side: between edges of their own, or, `true`,
         /// this pair again over a second sector.
         besides: Option<bool>,
+        /// How far each face's edges end off the node along its wall, in
+        /// metres round it and along its axis: its first edge and its own.
+        slips: [[[f64; 2]; 2]; 2],
         h: f64,
     }
 
@@ -60249,6 +60281,7 @@ mod presentation_rows {
                 alone: None,
                 apart: false,
                 besides: None,
+                slips: [[[0.0; 2]; 2]; 2],
                 h,
             }
         }
@@ -60327,10 +60360,18 @@ mod presentation_rows {
             if self.reflex {
                 fb.sense = geom_brep::FaceSense::of_same_sense(self.outside_b);
             }
-            let (fa, fb) = (
-                facts(face(self.a, 11, (arcs[0], own[0]), self.outside_b)),
-                facts(fb),
-            );
+            let mut fa = face(self.a, 11, (arcs[0], own[0]), self.outside_b);
+            for (wall, face, by) in [
+                (self.a, &mut fa, self.slips[0]),
+                (self.b, &mut fb, self.slips[1]),
+            ] {
+                for (rim, by) in face.edges.iter_mut().zip(by) {
+                    if by != [0.0; 2] {
+                        wall.slip(rim, by);
+                    }
+                }
+            }
+            let (fa, fb) = (facts(fa), facts(fb));
             let (sa, sb) = (self.a.surface(), self.b.surface());
             let local = Local {
                 edges: vec![0, 1],
@@ -60608,6 +60649,67 @@ mod presentation_rows {
             ),
             "{got:?}"
         );
+    }
+
+    /// **A node shared alone whose faces' edges end off it is parted within one
+    /// ε for the pair** ([`vertex_pencil`]): the pencil's separator is one wall
+    /// itself, so what the pair is held to is how far the other's part lies off
+    /// that wall.
+    ///
+    /// - **Slipped into each other or apart**, both are in one residual. 0.2 of
+    ///   the zero each certifies; 0.45 each, 0.95 each, and 0.95 of one alone
+    ///   do not.
+    /// - **Slipped along the walls**, 0.95 of the zero each and opposite ways,
+    ///   the corners reach past each other by nearly two, and some directions
+    ///   certify. The walls are tangent there, so an end so far off the node
+    ///   stands off the other's wall by the square of it: no hundredth of the
+    ///   band.
+    ///
+    /// Red if walls past the band of each other are parted here.
+    #[test]
+    fn a_node_shared_alone_is_held_to_one_slip_of_the_two_walls() {
+        let zero = band().zero();
+        let node = NodeWalls::alone([-0.4, 0.3], 0.02);
+        let into = |[a, b]: [f64; 2]| {
+            let mut walls = node;
+            (walls.a.moved[0], walls.b.moved[0]) = (a * zero, b * zero);
+            walls.ask()
+        };
+        for way in [1.0, -1.0] {
+            let got = into([0.2 * way, -0.2 * way]);
+            assert!(certifies(&got), "0.2 each, {way}: {got:?}");
+            for by in [[0.45, -0.45], [0.95, -0.95], [0.95, 0.0], [0.0, 0.95]] {
+                let got = into(by.map(|k| k * way));
+                assert!(!certifies(&got), "{by:?}, {way}: {got:?}");
+            }
+        }
+        // How far the point of `wall` slipped `by` off the node lies off `other`.
+        let off = |wall: NodeWall, other: NodeWall, [du, dv]: [f64; 2]| {
+            let (axis, turn) = wall.frame();
+            let p = sum(&[(du.cos(), NODE), (du.sin(), turn), (dv, axis)]);
+            let along = other.frame().0;
+            let square = sum(&[(1.0, p), (-dot3(p, along), along)]);
+            (dot3(square, square).sqrt() - other.r).abs()
+        };
+        let mut parted = 0;
+        for n in 0..8 {
+            let d = at_angle(f64::from(n) * core::f64::consts::FRAC_PI_4);
+            let slip = |wall: NodeWall, by: f64| {
+                let (axis, turn) = wall.frame();
+                [by * dot3(d, turn), by * dot3(d, axis)]
+            };
+            let (sa, sb) = (slip(node.a, -0.95 * zero), slip(node.b, 0.95 * zero));
+            for off in [off(node.a, node.b, sa), off(node.b, node.a, sb)] {
+                assert!(off < 0.01 * zero, "{n}: {off:e} off the other's wall");
+            }
+            let got = NodeWalls {
+                slips: [[sa; 2], [sb; 2]],
+                ..node
+            }
+            .ask();
+            parted += usize::from(certifies(&got));
+        }
+        assert!(parted > 0, "none is parted: the case is not reached");
     }
 
     /// **Two walls sharing the node alone are parted by the same pencil,

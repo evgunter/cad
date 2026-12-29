@@ -1165,6 +1165,36 @@ mod rows {
         }
     }
 
+    /// **An edge check 4 told no turn of gives no side beside it**
+    /// ([`crate::EdgeClass::Open`]): the sector of the row above, its shared
+    /// rim such an edge. Red if a rim both faces share is a side whatever its
+    /// class.
+    #[test]
+    fn a_shared_rim_of_no_told_turn_gives_no_side() {
+        let (body, mut facts) = (crate::Body::<f64>::new(), Tier3Facts::<f64>::default());
+        facts.keep_open(edge(1));
+        for m in [-1.0, 1.0] {
+            let (first, last) = (leaving(1, 0.0, 1.0), leaving(2, 0.7, 1.0));
+            let read = Sector {
+                body: &body,
+                bends: [FaceBend::Plane, bend([0.0, m, 0.0])],
+                normal: Vec3::unit_z(),
+                arm: lever(1.0),
+                band: band(),
+                facts: &facts,
+            }
+            .read(&[
+                Rim {
+                    edges: [Some(first), Some(first)],
+                },
+                Rim {
+                    edges: [None, Some(last)],
+                },
+            ]);
+            assert_eq!(read, UNREAD, "{m}");
+        }
+    }
+
     /// **Between two creases** ([`super::one_side`]): of one class, kept on
     /// its side, a quarter turn apart as a lens's always are among them; of
     /// two, two readings of check 4's that disagree, so no fact and no

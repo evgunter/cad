@@ -17559,7 +17559,7 @@ mod lens_pencil_rows {
     use crate::node_lens::node_lens;
     use geom::Surface;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Band, Point3, Sign, Tol};
+    use geom_core::{Band, Interval, Point3, Sign, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -18140,6 +18140,83 @@ mod lens_pencil_rows {
             ),
             "the side turned over: {turned:?}"
         );
+    }
+
+    /// **A lens with an arc check 4 told no turn of is refused at once, sound or
+    /// not** ([`crate::EdgeClass::Open`]): only two creases make a lens
+    /// ([`injective`]'s `lens`), so the pencil is not asked, whatever tier 3 kept
+    /// at the node. With both arcs creases the pencil parts the sound lens, and
+    /// with either wall moved `1.5ε` into the other or out of it certifies
+    /// nothing. Red if such an arc is taken for a crease.
+    #[test]
+    fn a_lens_with_an_arc_of_no_told_turn_is_refused() {
+        use crate::NoSide::{NoSharedSector, SideUndecided};
+        let done = node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
+        on_node(&done, 1.0, band(), |x, y, near, poses| {
+            let asked = |open: usize, why, moved: [f64; 2]| {
+                let v = near.the_vertex();
+                let arcs: Vec<_> = (x.boundary.edges.iter())
+                    .filter(|e| e.ends.contains(&v))
+                    .map(|e| e.key)
+                    .take(open)
+                    .collect();
+                assert_eq!(arcs.len(), open, "the lens's arcs");
+                let boundary = |p: &Piece<'_>| {
+                    (arcs.iter()).fold(p.boundary.clone().with_no_side(why), |b, &e| {
+                        b.with_class(e, crate::EdgeClass::Open)
+                    })
+                };
+                let wall = |p: &Piece<'_>, by: f64| match p.surface {
+                    Surface::Cylinder { frame, .. } => Surface::Cylinder {
+                        frame: *frame,
+                        radius: geom::Radius::fixture(
+                            Interval::from_bounds(1.0 + by * eps(), 1.0 + by * eps()),
+                            Tol::witness(),
+                        ),
+                    },
+                    other => other.clone(),
+                };
+                let (bx, by) = (boundary(x), boundary(y));
+                let (sx, sy) = (wall(x, moved[0]), wall(y, moved[1]));
+                let (px, py) = (
+                    Piece {
+                        boundary: &bx,
+                        surface: &sx,
+                        ..*x
+                    },
+                    Piece {
+                        boundary: &by,
+                        surface: &sy,
+                        ..*y
+                    },
+                );
+                injective::certify_pair_in(&px, &py, near, band(), poses)
+            };
+            let off = [[1.5, 0.0], [-1.5, 0.0], [0.0, 1.5], [0.0, -1.5]];
+            certified("two creases", &asked(0, NoSharedSector, [0.0; 2]));
+            for moved in off {
+                let got = asked(0, NoSharedSector, moved);
+                refuses_at_the_node(&format!("two creases, moved by {moved:?} ε"), &got);
+            }
+            for open in [1, 2] {
+                for why in [NoSharedSector, SideUndecided] {
+                    for moved in off.into_iter().chain([[0.0; 2]]) {
+                        let got = asked(open, why, moved);
+                        assert!(
+                            matches!(
+                                got,
+                                Outcome::Refuse(EngineRefusal::Uncertified {
+                                    shared: SharedCell::Vertex(_),
+                                    arm: CertificateArm::Departure,
+                                    ..
+                                })
+                            ),
+                            "{open} open, {why:?}, moved by {moved:?} ε: {got:?}"
+                        );
+                    }
+                }
+            }
+        });
     }
 
     /// What tier 3 is written to keep of one piece of a wall's corner against
