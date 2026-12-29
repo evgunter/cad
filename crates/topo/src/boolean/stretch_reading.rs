@@ -417,7 +417,7 @@ fn at_both_ends<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Vec<BoundaryMeeting<T>> {
     let mut all = meetings.to_vec();
-    if span.is_whole_turn(band) != Ok(true) {
+    if true || span.is_whole_turn(band) != Ok(true) {
         return all;
     }
     let named = |end: SpanEnd, m: &BoundaryMeeting<T>| {
