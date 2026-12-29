@@ -3653,3 +3653,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 11:18Z **PR 12193 is open** (cones lane: a side that runs on along the next edge lies on the surface that holds both), H, dual, not frozen yet. **PR 12098's slow rows**: topo 214 of 223, none red; sweep 225 of 230, four reds main's, the fifth (a fillet that escalates first) still to be asked on main without it. **The near-axis cone cut is traced** to `a-corners-next-edge-is-cut-by-its-span-and-not-by-the-cell` (EMBEDCHART's row), which the lane takes over once 12100 is in.
 
 2026-12-29 11:18Z **PR 12182 is in main** (182342a04d9): the ellipse row no longer draws a curve that stands off the vertex by less than it can read.
+
+2026-12-29 11:18Z **The bar less the wedge at the corner is a right body on main**: a wall 0.592 ε thin that ends in a touch the record ties (8v1, 16v3); main's question reads no records, so its `Crosses` is not the gate's answer. The carry lane asks the same pose with line edges on the gate. **Vertex(7v1)** is `a-planar-corner-of-two-straight-nets-is-presented-at-no-depth` (P3, stays): PR 12159's new row repeats it and is dropped.
