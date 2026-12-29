@@ -21,7 +21,7 @@ that surface (DESIGN.md Q1: "No decision is inferred from two others").
 Tier 3's planar arm reads the other way. In `topo/src/validate.rs`
 `validate_geometric`:
 
-- check 3 (planar-face vertex residuals, `ValidationError::PlanarFaceResidual`)
+- check 3 (planar-face vertex residuals, `ValidationError::CornerOffFace`)
   reads each vertex of a planar face against its plane;
 - check 5 (planar-boundary containment, `ValidationError::PlanarBoundaryResidual`)
   reads the edge's carrier against each adjacent planar face's plane,
