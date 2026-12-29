@@ -169,8 +169,9 @@ pub enum BooleanDecision {
     WallRoots(WallRung),
     /// Whether the axes of a cylinder face of each solid are parallel,
     /// so the walls meet in rulings: the sine between the axes levered
-    /// across the operation's region (`geom_brep::CcDecision::Parallel`, the pair's
-    /// pose on its section value).
+    /// across the region the pair's own faces can share, read by its window
+    /// along each axis (`geom_brep::CcDecision::Parallel`, the pair's pose
+    /// on its section value).
     CylinderAxes,
     /// How a face stands to a screw's wall of the other solid: whether it
     /// keeps clear of it, whether it is a plane square to the axis, and
@@ -2802,8 +2803,8 @@ impl BooleanDecision {
             // on to other escalations and then to the skew and
             // meeting-axes frontiers, so the lever names the parallel
             // side alone and no smaller tolerance decides it passing.
-            // The margin is the axes' drift across the operation's region, which a
-            // turn moves.
+            // The margin is the axes' drift across the region the pair's own
+            // faces can share, which a turn moves.
             Self::CylinderAxes => {
                 Ending::Lever("turn one part so the two cylinders' axes are clearly parallel")
             }

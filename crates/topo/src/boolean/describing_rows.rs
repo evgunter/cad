@@ -276,7 +276,7 @@ fn beside_a_moved_plane_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
     } else {
         key
     };
-    let geom::Surface::Plane { frame, .. } = body.proven_face(wall).surface() else {
+    let geom::Surface::Plane { frame, .. } = body.proven_face(wall).expect_described() else {
         panic!("a cube's wall is a plane")
     };
     let moved = geom::Frame::new(
@@ -408,7 +408,10 @@ fn an_edge_whose_faces_turn_through_flat_keeps_its_nets_chart() {
 /// the crossing of its faces, asked beside the two walls that it does not
 /// lie on, is restated and not left on the third face's chart.
 ///
-/// Red where a chart is kept whatever surface it cites.
+/// Nor is one between two splines, one record or two, where a chart holds
+/// the edge to one alone.
+///
+/// Red where a chart is kept whatever surface it cites, or beside any spline.
 #[test]
 fn a_chart_that_cites_neither_face_is_not_kept() {
     let net = crate::test_support_fixtures::overhung_top(0.3);
@@ -425,23 +428,89 @@ fn a_chart_that_cites_neither_face_is_not_kept() {
             on_top.then_some((e, chart.surface))
         })
         .expect("an edge of the net on a chart");
-    let curve = body.proven_edge(edge).certified();
+    let halves = crate::readback::edge_sides_of(&body, edge, body.get_edge(edge).unwrap());
+    let half = if halves.plus.face == top {
+        halves.plus
+    } else {
+        halves.minus
+    }
+    .half_edge;
     let surface = |f| {
         let key = body.get_face(f).unwrap().surface;
-        (key, body.proven_face(f).surface())
+        (half, key, body.proven_face(f).expect_described())
     };
     let net = surface(top);
     let mut asked = [false; 2];
     for (face, _) in body.faces().filter(|&(f, _)| f != top) {
         let wall = surface(face);
-        let cited = home == net.0 || home == wall.0;
-        let kept = crate::describe::keeps_smooth(edge, curve, [net, wall], band());
+        let cited = home == net.1 || home == wall.1;
+        let kept = crate::describe::keeps_smooth(&body, edge, [net, wall], band());
         if !cited {
             assert!(matches!(kept, Ok(false)), "{face:?}: {kept:?}");
-        } else if home == wall.0 {
+        } else if home == wall.1 {
             assert!(matches!(kept, Ok(true)), "{face:?}: {kept:?}");
         }
         asked[usize::from(cited)] = true;
     }
     assert_eq!(asked, [true; 2], "a wall of each sort is asked");
+    // On a net's chart, with the same net or another across it.
+    let other = body.faces().map(|(f, _)| surface(f).1).find(|&k| k != home);
+    for across in [home, other.expect("a cube has other walls")] {
+        let kept = crate::describe::keeps_smooth(
+            &body,
+            edge,
+            [(half, home, net.2), (half, across, net.2)],
+            band(),
+        );
+        assert!(matches!(kept, Ok(false)), "two splines: {kept:?}");
+    }
+}
+
+/// **An edge that keeps its chart is held to the spline beside it too**: the
+/// smooth edge of an overhung net rests on the plane wall's chart, and the
+/// net is then moved off it. On the net, and 0.5 tolerances off, the edge
+/// stays; 100 off, and a millimetre, refuse.
+///
+/// Red where the chart of the plane is kept and nothing reads the net.
+#[test]
+fn an_edge_on_the_planes_chart_is_held_to_the_net() {
+    let eps = Tol::witness().eps();
+    let up = |off: f64| {
+        let net = crate::test_support_fixtures::overhung_top(0.3);
+        let control = net.control().iter();
+        let moved = control
+            .map(|&p| p + geom_core::Vec3::new(0.0, 0.0, off))
+            .collect();
+        let (ku, kv) = (net.knots_u_f64_interim(), net.knots_v_f64_interim());
+        geom::NurbsSurface::new(
+            ku.clone(),
+            kv.clone(),
+            moved,
+            vec![1.0; net.control().len()],
+        )
+        .unwrap()
+    };
+    for (off, stays) in [
+        (0.0, true),
+        (0.5 * eps, true),
+        (100.0 * eps, false),
+        (1e-3, false),
+    ] {
+        let (mut body, top) = crate::test_support_fixtures::cube_topped_by::<f64>(up(0.0));
+        let on_front = |v| body.resolve_vertex_point(v, crate::live::Proven).y == 0.0;
+        let edge = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let sides = crate::readback::edge_sides_of(&body, e, body.get_edge(e).unwrap());
+                let (a, b) = crate::query::edge_ends(&body, e);
+                (sides.plus.face == top || sides.minus.face == top) && on_front(a) && on_front(b)
+            })
+            .expect("the net's edge on the front wall");
+        let key = body.get_face(top).unwrap().surface;
+        let net = geom::Surface::Nurbs(std::sync::Arc::new(up(off)));
+        body.surfaces[key] = crate::SurfaceSlot::plain(net).unwrap();
+        let described = describe_edges(&mut body, [edge], &[], band(), Tol::witness());
+        assert_eq!(described.is_ok(), stays, "{off:e} off: {described:?}");
+    }
 }

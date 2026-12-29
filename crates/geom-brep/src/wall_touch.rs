@@ -46,7 +46,13 @@ use geom_core::{Band, Bounds as _, Interval, Point3, Real, SpanLocate, Vec3};
 /// and this certificate size their near parts by.
 #[must_use]
 pub fn near_height(band: Band) -> f64 {
-    2.0 * band.escalate()
+    near_width(band).get()
+}
+
+/// [`near_height`] as the width a scalar enters it by.
+#[must_use]
+pub fn near_width(band: Band) -> geom_core::BandWidth {
+    band.escalate_width().times(geom_core::lit!(2.0))
 }
 
 /// The most cells a walk reads past the chart's own knot cells. A touch
