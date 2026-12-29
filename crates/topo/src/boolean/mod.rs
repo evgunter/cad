@@ -6571,6 +6571,20 @@ pub enum BooleanError {
 }
 
 /// The run two of a result's edges lie along ([`BooleanError::LineWedges`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph as its home). A Rust
+/// caller can already name and match this type, as `pncad` re-exports
+/// `topo` whole, and the Python door says the refusal (`line_wedges`) and
+/// carries its sentence, which names the line or the curve. Publishing the
+/// name owes the CUR3 property row
+/// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
+/// Python word per arm, both the façade crate's to write.
+///
+/// **The falsifier is a Python caller who must tell a line's overlap from a
+/// curve's** without reading the sentence. When the façade carries the run,
+/// delete this paragraph and the disposition row with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WedgeRun {
     /// A line.

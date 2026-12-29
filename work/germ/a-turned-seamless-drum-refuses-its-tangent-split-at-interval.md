@@ -2,8 +2,9 @@
 id: a-turned-seamless-drum-refuses-its-tangent-split-at-interval
 kind: issue
 title: A seamless drum split by a plane touching its top rim at one point refuses at Interval once the drum is turned or mirrored, the ring path's turn length undecided, though it splits as built and at f64 in every pose
-status: open
+status: closed
 opened: 2026-12-17
+closed: 2026-12-29
 priority: P2
 cost: M
 ---
@@ -65,15 +66,22 @@ agreeing ladder no longer passes over a box. So no pose splits at
 `Interval` on main now; the row's second answer ("the as-built split is
 deciding a length it cannot see") is where main stands.
 
-**Since PR 12090** (2026-12-29) this tangent split builds at `Interval`, as
+## Closed (2026-12-29): each of these splits builds
+
+Since PR 12090 this tangent split builds at `Interval`, as
 built and a hundred units out at every ε, and turned and mirrored where the
 section's enclosure is inside ε
 (`work/curve/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`
 has the widths). The ring path still leaves the chord's middle open, and the
-arrivals after it read the side. So does the third pocketed pose above. The
-paragraph before this one no longer holds, and `lens_fixture::sliver` has lost
-its `None` arm. What this row still owes is the two pocketed drums of PR 10929,
-not measured again since.
+arrivals after it read the side. The three pocketed drums above split too, facing
+either way, at rest and at their closed forms, at ε 1e-9 and 1.37e-12. So the
+section "Since PR 11053" no longer holds.
+
+Held by `a_band_cut_at_its_hole_alone` (`a_divided_rings_side_is_read_at_interval`,
+`a_cut_level_with_a_pocket_splits_at_interval`), by
+`a_sliver_whose_wall_closes_a_lens_at_one_vertex` and by
+`splitting::lens_rest_rows`; `lens_fixture::sliver` has lost its `None` arm. The
+turned and mirrored slivers' section width at the least ε is the CURVE row's.
 
 With the drum's touch moved by ±1e-7, 20 of 100 splits refuse
 `UnpairedCrossings` at both scalars alike (traced for SECTARMS): a refusal in
