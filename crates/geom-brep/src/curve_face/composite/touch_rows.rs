@@ -233,6 +233,33 @@ fn each_half_of_a_carrier_split_at_its_touch_touches_at_the_split() {
     }
 }
 
+/// **A span cut past its turn where the carrier is in the band's gap does
+/// not touch at that end**: the turn reads on and the end does not, so which
+/// of the two the meeting is stays open, over a window that holds both.
+///
+/// Red where the end is taken to be on because the turn is.
+#[test]
+fn an_end_in_the_gap_beside_a_turn_read_on_is_a_window() {
+    for zero in ZEROS {
+        // `z = (2t − 1)²`.
+        let c = carrier(&[], &[1.0, -1.0, 1.0]);
+        let off = (3.0 * zero).sqrt() / 2.0;
+        for span in [(0.0, 0.5 + off), (0.5 - off, 1.0)] {
+            let answer = cross(&Span::new(&c, span), &ground(0.0), band(zero));
+            let Err(refusal) = &answer else {
+                panic!("ε {zero:e}, {span:?}: {answer:?}");
+            };
+            let cut = if span.0 == 0.0 { span.1 } else { span.0 };
+            let held = |t: f64, w: (f64, f64)| w.0 <= t && t <= w.1;
+            assert!(
+                refusal.found.is_empty()
+                    && (refusal.windows.iter()).any(|w| held(cut, w.window) && held(0.5, w.window)),
+                "ε {zero:e}, {span:?}: {answer:?}"
+            );
+        }
+    }
+}
+
 /// **A stretch that lies on the plane between two knots is no one touch**:
 /// the rail of four stations of degree two, level over its middle span. It
 /// refuses, and the windows hold the level span; half the band off it as
