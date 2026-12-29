@@ -46,6 +46,31 @@ pub(super) fn face_run<T: Decide>(
     vertex: VertexKey,
     d: Vec3<T>,
 ) -> Option<geom_brep::LeverBounds<T>> {
+    let run = zz_face_run(body, (face, n), vertex, d);
+    let run = if std::env::var_os("NO_RUN").is_some() { None } else { run };
+    if std::env::var_os("ORIGIN").is_some() {
+        let p = body.resolve_vertex_point(vertex, Proven);
+        if structure_ascends(p.x.abs() + p.y.abs() + p.z.abs(), T::from_f64(1e-6)) {
+            let kinds: Vec<_> = body.face(face).into_iter().flat_map(|f| f.half_edges()).map(|he| body.resolve_half_edge(he, Proven).edge).filter(|&e| !crate::null::is_placeholder(body, e)).map(|e| body.proven_edge(e).certified().map(|c| c.carrier().kind())).collect();
+            println!("    ORIGIN {:?} along {d:?}: {run:?}; edges {kinds:?}", body.proven_face(face).expect_described().kind());
+        }
+    }
+    if run.is_none() && std::env::var_os("SHOW").is_some() {
+        let p = body.resolve_vertex_point(vertex, Proven);
+        println!("    NONE at {p:?} along {d:?} of {:?}", body.proven_face(face).expect_described().kind());
+    }
+    ZZ_ASKED[usize::from(run.is_none())].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    run
+}
+/// ZZ
+pub static ZZ_ASKED: [std::sync::atomic::AtomicUsize; 2] = [const { std::sync::atomic::AtomicUsize::new(0) }; 2];
+
+fn zz_face_run<T: Decide>(
+    body: &Body<T>,
+    (face, n): (FaceKey, Vec3<T>),
+    vertex: VertexKey,
+    d: Vec3<T>,
+) -> Option<geom_brep::LeverBounds<T>> {
     let zero = T::zero();
     let ray = Ray {
         p: body.resolve_vertex_point(vertex, Proven),

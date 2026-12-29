@@ -863,6 +863,7 @@ use arc::{Back, Coming, Tie, Turn, first_back, turn_from, turn_order};
 use metric::{ConeReading, Distance, Reading};
 use picture::Picture;
 use shared_run::ArcEnd;
+pub use shared_run::ZZ as ZZ_RUNS;
 
 geom_core::decisions! {
     /// What the cones of two faces' directions about a point read of each

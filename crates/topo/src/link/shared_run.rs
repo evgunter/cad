@@ -47,6 +47,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
         on: &Sector<T, Dir<T>>,
         s: &Sector<T, Dir<T>>,
     ) -> ArcEnd<Dir<T>> {
+        zz_tally(on.zz_unknown(w), s.zz_unknown(w));
         ArcEnd {
             drawn_to: w,
             read_at: w.at_extent(s.runs_along(w, on.runs_along(w, w.arm()))),
@@ -84,5 +85,28 @@ impl<T: Decide> Sector<T, Dir<T>> {
             let holds = structure_ascends(zero, on_a) && structure_ascends(zero, on_b);
             spread.within(held, holds)
         })
+    }
+}
+
+/// ZZ: how many arc ends had each of the two sheets' runs unknown, neither, one.
+pub static ZZ: [std::sync::atomic::AtomicUsize; 4] = [const { std::sync::atomic::AtomicUsize::new(0) }; 4];
+fn zz_tally(on: Option<bool>, s: Option<bool>) {
+    let k = match (on, s) { (Some(true), Some(true)) => 0, (Some(true), None) | (None, Some(true)) => 1, (Some(true), Some(false)) | (Some(false), Some(true)) => 2, _ => 3 };
+    ZZ[k].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+impl<T: Decide> Sector<T, Dir<T>> {
+    /// `None` where no wedge holds `w`; else whether every one that does has a run that is not known.
+    fn zz_unknown(&self, w: Dir<T>) -> Option<bool> {
+        let (zero, m) = (T::zero(), self.outward);
+        let mut out = None;
+        for &(a, b) in &self.wedges {
+            let known = a.run_at(w).is_some() && b.run_at(w).is_some();
+            let (a, b, w) = (a.unit().get(), b.unit().get(), w.unit().get());
+            let turn = a.cross(b).dot(m);
+            let (on_a, on_b) = (w.cross(b).dot(m) / turn, a.cross(w).dot(m) / turn);
+            if structure_ascends(on_a, zero) || structure_ascends(on_b, zero) { continue }
+            out = Some(out.unwrap_or(true) && !known);
+        }
+        out
     }
 }

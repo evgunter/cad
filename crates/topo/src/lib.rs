@@ -397,7 +397,7 @@ pub(crate) mod spline_trim;
 pub mod split;
 pub mod splitting;
 pub(crate) mod stands;
-pub(crate) mod star;
+pub mod star;
 mod straight_edge;
 pub(crate) mod strut;
 pub mod surface_boundary;
