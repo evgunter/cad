@@ -278,7 +278,7 @@ fn a_cones_seam_that_crosses_the_keyways_side_refuses() {
     for (profile, slot, at, says_the_arcs) in [
         (&TAPERED[..], keyway(0.0), 16..=17, true),
         (&TAPERED[..], out, 16..=19, true),
-        (&CHAMFERED[..], out, 18..=22, false),
+        (&CHAMFERED[..], out, 18..=21, false),
     ] {
         if profile == TAPERED && !the_taper_is_drawn() {
             continue;
