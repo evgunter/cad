@@ -2,13 +2,14 @@
 id: a-smooth-joints-corner-refuses-on-a-gap-of-one-rounding
 kind: issue
 title: The axial corner solve refuses where a rim runs smoothly into its neighbour and rounding leaves the moved pair a gap of one unit in the last place
-status: review
+status: closed
 opened: 2026-12-26
+closed: 2026-12-28
 priority: P0
 cost: M
+pr: 12076
 refs: [offset-axial-meters-a-tangent-planes-separation-whose-rounding-grows-like-a-root]
 branch: shell/smooth-joint-corner
-pr: 12076
 ---
 
 Found by DEMOS, from the tour's Klein bottle (`demos/tour/src/klein.rs`).
@@ -70,3 +71,24 @@ P0, raised from P2 by SHELL on 2026-12-26: a body turned from a profile
 with smooth joints is ordinary, shell is a normal verb, and whether it
 answers turns on how one rounding falls. No dimension that a user could
 name gets past it.
+
+## Traced, and closed
+
+2026-12-28. The reading above is right for an arc into a line, and it was
+half of the cause. Traced over random turned bodies whose arcs run smoothly
+into their neighbours:
+
+- **An arc into a line** is this row's root of a rounding. At `ε = 10⁻⁹` it
+  falls in the band and escalates. At `ε = 1.37·10⁻¹²` it reads as a
+  crossing, the corner is placed at a root that is rounding, and the edge
+  there does not certify (`DescriptionUncertified`). At `10⁻⁶` it falls
+  inside the zero and the body builds.
+- **An arc into an arc** refused at every `ε`, for another reason: the
+  corner solve has no pair of two circles.
+
+Both corners are now the old corner carried by the two moves
+(`offset_axial::carried_corner`), and what is decided is how far the corner's
+image under one move stands from the other surface: a length, whose rounding
+is that of the radii. The counts are in the pull request. The rows are
+`shell_smooth_joints` (`sweep`), `a_smooth_joint_read_back_shells`
+(`step-import`) and `the_solid_bulb_shells_to_the_drawn_wall` (the tour).

@@ -980,7 +980,7 @@ fn a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound() {
         let out = match got {
             Ok(out) => out,
             Err(BooleanError::CurvedPierceUnsupported {
-                operand: topo::boolean::Operand::A,
+                operand: topo::Operand::A,
                 edge,
                 ..
             }) if matches!(
