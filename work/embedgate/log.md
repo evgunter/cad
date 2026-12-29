@@ -3474,3 +3474,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 06:32Z **PR 12116's first review is in** (saved; the coding waits for the second). The host's free place goes to PR 12121 (1).
 
 2026-12-29 06:34Z **PR 12112 (a span's channels cut on one table of ratios; main): the fix push is read, `blossom.rs` line by line**; head a5af1429aa2. Merges on its hosted kernel job.
+
+2026-12-29 06:35Z **A plane beside a spline wall: all 12 refused cells traced are the spline wall's own reflex corner** (two bodies, 6 of 14 results refused at `Departure`, main 1d9d98c769, 1e-9). The unit goes whole to the two-walls lane, with the ruling as it stood (local: the walk's own cut, by a ray from the vertex); the arc-return lane keeps PR 12100 alone. H when drafted.
