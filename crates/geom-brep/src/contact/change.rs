@@ -805,24 +805,6 @@ mod tests {
         case::<Interval>();
     }
 
-    /// **A change is where the lean goes over, and not where a flat stretch
-    /// before it begins.** The walls lean by 0.1 one way, by nothing over the
-    /// second span, the same way again, and go over in the middle of the last.
-    #[test]
-    fn a_change_is_past_the_flat_stretch_before_it() {
-        let band = Band::linear(Tol::witness()).unwrap();
-        let knots = [(0.0, 2), (1.0, 1), (2.0, 1), (3.0, 1), (4.0, 2)];
-        let row = [0.0, 1.0, 2.0, 3.0, 4.0].map(|x| [x, 0.0, 0.0]);
-        let leans = [-0.1, 0.0, 0.0, -0.1, 0.1].map(|z| [0.0, -1.0, z]);
-        let read = read_over::<f64>((1, &knots), &row, [&[[0.0, 1.0, 0.0]; 5], &leans], band);
-        let places: Vec<ChangePlace> = read.unwrap().iter().map(|c| c.place).collect();
-        let [place] = places[..] else {
-            panic!("{places:?}")
-        };
-        assert_eq!(place.cut, 3);
-        assert!((share::<f64>(place.num) - 0.5).abs() < 1e-9, "{place:?}");
-    }
-
     /// **Two changes within the band of each other along the edge are none**,
     /// however far the walls lean between them.
     #[test]

@@ -19,4 +19,4 @@ The two walls have breakpoints at 9.842673930220924e-3 and 9.842673933712244e-3,
 
 A sign that jumps has no place and is refused. This one is let through since the step is short as a part of its cut (`SETTLED`), and is asked nothing in metres.
 
-It is one draw of a synthetic pair of walls with breakpoints near the band. About 130 runs of the row at the least ε met it once. No loft has shown it.
+It is one draw of a synthetic pair of walls with breakpoints near the band. Fewer than two hundred runs of the row at the least ε met it once. No loft has shown it.
