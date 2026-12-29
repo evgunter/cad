@@ -95,7 +95,7 @@ fn a_cut_that_shortens_the_shorter_face_reads_the_class_again() {
     .expect("the walls run on");
     let at = |body| class_over(body, (0.0, 0.0));
     assert!(matches!(at(&whole), EdgeClass::Crease(_)));
-    let tool = sweep::test_support::brick((0.1, 2.0), (-1.0, 2.0), (-1.0, 2.0), tol);
+    let tool = sweep::test_support::brick::<f64>((0.1, 2.0), (-1.0, 2.0), (-1.0, 2.0), tol);
     let tool = sweep::test_support::at_rest(&tool, tol);
     let cut = match topo::subtract(&whole, &tool, tol).unwrap() {
         topo::BooleanResult::Body(cut) => cut.body,
