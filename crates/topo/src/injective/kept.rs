@@ -42,8 +42,14 @@ use super::{
 /// parent did, on the last one, unless the split made it, so what is
 /// dropped is asked again only where an older cell comes back near another
 /// partner. A cell is presented once for each set of edges and vertices it
-/// is near, which its partners choose, so what is kept is at most one
-/// presentation for each side of each pair over two levels.
+/// is asked near, which its partners choose: a pair's own set, and, for a
+/// pair near two shared edges, each of the two alone
+/// ([`super::parted_at_one_edge`]). So what is kept is at most three
+/// presentations for each side of each pair read over two levels, those that
+/// were taken down past the depth budget during them among them
+/// (`clearance`'s `FINE_BY_LEVEL`): a pair going down ends no level, and what it
+/// read is kept as long as anything that its level read. The question's pair
+/// budget bounds them all.
 #[derive(Default)]
 pub(crate) struct KeptCells {
     of: OnceCell<Of>,

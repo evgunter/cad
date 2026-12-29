@@ -87,9 +87,11 @@ pub enum CheckId {
     /// nothing and changes no body.
     UnprovenCoincidence,
     /// The at-rest check (D10 `[assertions]`, ASSEMBLY A5): at each
-    /// `⊔`, the overlaps the census found between two arrivals
+    /// `⊔`, the overlaps the census found between two arrivals, and at
+    /// each operation that adds material to one piece of its operand, what
+    /// that material overlaps of another
     /// ([`CheckEvidence::Interference`], and a part's,
-    /// [`CheckEvidence::CarriedInterference`]), and each pair it could
+    /// [`CheckEvidence::CarriedInterference`]); and each pair either could
     /// not look at ([`CheckEvidence::AtRest`]). A contact is the
     /// `unproven-coincidence` check's, never this one's.
     AtRest,
@@ -257,8 +259,9 @@ pub struct ChecksConfig {
     /// [`enforce_checks`] refuses a loud interference finding some
     /// assertion the quieting rule accepts could quiet, and nothing else
     /// this check reports ([`CheckEvidence::never_refuses`]): not an
-    /// overlap the kernel could not intersect, not one no such assertion
-    /// could be written over, and not a pair the census could not look
+    /// overlap the kernel could not intersect, not one that an operation's
+    /// added material makes, not one no such assertion could be written
+    /// over, and not a pair the census could not look
     /// at.
     pub at_rest: Severity,
     /// [`CheckId::Unused`]'s severity — [`Advisory`], default `Warn`:
@@ -358,7 +361,8 @@ pub enum CheckEvidence {
         /// recourse offers no assertion.
         quieting: Option<quieting::Quieting>,
     },
-    /// An overlap of two arrivals' material at rest, quiet or loud
+    /// An overlap of two arrivals' material at rest, quiet or loud, or of
+    /// material that an operation added to one piece with another, loud
     /// ([`at_rest::InterferenceFinding`]).
     Interference {
         /// The finding.
@@ -430,7 +434,8 @@ impl CheckEvidence {
     /// ([`Self::could_not_look`]), a count of pieces no assertion could
     /// say ([`PiecesAnswer::None`]), an overlap no assertion could quiet
     /// ([`at_rest::InterferenceFinding::quieting`]): one the kernel
-    /// could not intersect, or one whose bounding faces offer no pair an
+    /// could not intersect, one that an operation's added material makes
+    /// ([`at_rest::Overlap::Added`]), or one whose bounding faces offer no pair an
     /// assertion the quieting rule accepts could be written over; or a
     /// coincidence no assertion could quiet
     /// ([`at_rest::quieting`]). Loud, and refused by
@@ -938,6 +943,11 @@ impl<'a> SaidFinding<'a> {
                 };
                 pieces_recourse(*expected, answer, by, self.depth)
             }
+            CheckEvidence::Interference { finding }
+                if matches!(finding.overlap, at_rest::Overlap::Added { .. }) =>
+            {
+                crate::Sentence::from(at_rest::ADDED_RECOURSE)
+            }
             CheckEvidence::Interference { finding } => {
                 let whole = self.depth.whole();
                 let pair = finding.quieting.as_ref().filter(|_| whole || !self.beside);
@@ -963,13 +973,18 @@ impl<'a> SaidFinding<'a> {
                 )
             }
             // A part's finding is acted on in the part.
-            CheckEvidence::CarriedInterference { finding } => self.act_in_the_part(
-                &finding.route,
-                interference_recourse(
-                    finding.finding.quieting.as_ref(),
-                    self.depth.whole().then(|| by.in_part(finding.doc.get())),
-                ),
-            ),
+            CheckEvidence::CarriedInterference { finding } => {
+                let recourse = match finding.finding.overlap {
+                    at_rest::Overlap::Added { .. } => {
+                        crate::Sentence::from(at_rest::ADDED_RECOURSE)
+                    }
+                    _ => interference_recourse(
+                        finding.finding.quieting.as_ref(),
+                        self.depth.whole().then(|| by.in_part(finding.doc.get())),
+                    ),
+                };
+                self.act_in_the_part(&finding.route, recourse)
+            }
             CheckEvidence::CarriedCoincidence { finding } => {
                 self.act_in_the_part(&finding.route, self.of_the_part(finding).recourse_words())
             }
@@ -1047,8 +1062,8 @@ fn axes_words(
     }
 }
 
-/// An interference finding's story: the two arrivals and, whole, where
-/// they overlap.
+/// An interference finding's story: the two arrivals, or the operation whose
+/// added material overlaps another piece, and, whole, where they overlap.
 fn interference_words(
     f: &mut crate::Sentence,
     finding: &at_rest::InterferenceFinding,
@@ -1056,6 +1071,19 @@ fn interference_words(
     depth: Depth,
     beside: bool,
 ) -> fmt::Result {
+    if let at_rest::Overlap::Added { added, reached } = &finding.overlap {
+        say!(
+            f,
+            "material that ",
+            copy_said(finding.a, by),
+            " adds to one piece overlaps another"
+        )?;
+        if depth.whole() && !beside {
+            let name = |s: &at_rest::FaceSite| sentence!(s.copy.said_by(by).name(&s.face));
+            say!(f, ", where ", name(added), " meets ", name(reached))?;
+        }
+        return Ok(());
+    }
     if !depth.whole() {
         return say!(f, copies_apart(finding.a, finding.b, by), " overlap");
     }
@@ -1075,6 +1103,8 @@ fn interference_words(
             let names = crate::Sentence::joined(names, ", ");
             say!(f, ", bounded by ", names)
         }
+        // Said whole above.
+        at_rest::Overlap::Added { .. } => Ok(()),
         at_rest::Overlap::Unlocalized(why) => {
             f.write_str(", and the kernel could not bound the overlap: ")?;
             match why {

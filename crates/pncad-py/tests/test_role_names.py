@@ -50,7 +50,7 @@ from pncad import (
     MeridianEnd,
     NamePat,
     Node,
-    Open,
+    start,
     Pose2Def,
     SegPat,
     SegTag,
@@ -127,7 +127,7 @@ def polygon(corners):
     """A closed chain through `corners` (in metres), and the handle of
     each leg in authored order: leg `k` runs from corner `k` to corner
     `k + 1`, the last one back to the start."""
-    path = Open.at((corners[0][0] * m, corners[0][1] * m))
+    path = start((corners[0][0] * m, corners[0][1] * m))
     legs = []
     for x, y in corners[1:]:
         path = path.line_to((x * m, y * m))

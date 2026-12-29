@@ -947,6 +947,7 @@ fn coincident_over_extent<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => Ok(data.jointly(margin)),
         upper => Err(geom_core::ladder::data_beneath_sum(
             straddle,
@@ -1224,7 +1225,7 @@ pub mod fixtures {
     pub fn cyl(o: [f64; 3], a: [f64; 3], r: f64, outward: bool) -> CarrierDesc<f64> {
         CarrierDesc::Cylinder {
             origin: Point3::from_array(o),
-            axis: geom_core::UnitVec3::squared(Vec3::from_array(a)),
+            axis: geom_core::UnitVec3::along(Vec3::from_array(a)),
             radius: r,
             outward,
         }
@@ -1242,7 +1243,7 @@ pub mod fixtures {
     ) -> CarrierDesc<f64> {
         CarrierDesc::Torus {
             center: Point3::from_array(c),
-            axis: geom_core::UnitVec3::squared(Vec3::from_array(a)),
+            axis: geom_core::UnitVec3::along(Vec3::from_array(a)),
             ring: geom::RingTorus::fixture(major, minor, tol),
             outward,
         }
@@ -1253,7 +1254,7 @@ pub mod fixtures {
     pub fn cone(apex: [f64; 3], a: [f64; 3], half_angle: f64, outward: bool) -> CarrierDesc<f64> {
         CarrierDesc::Cone {
             apex: Point3::from_array(apex),
-            axis: geom_core::UnitVec3::squared(Vec3::from_array(a)),
+            axis: geom_core::UnitVec3::along(Vec3::from_array(a)),
             slope: geom::ConeSlope::fixture_half_angle(half_angle),
             outward,
         }
@@ -1352,8 +1353,9 @@ mod tests {
         // ladder describes every kind with a closed-form carrier, and the
         // kinds without one are the spline and the fitted surface, which
         // `geom` holds as a net rather than as data a rung can compare
-        // (`geom::Surface::nurbs`), and the spindle sheet, whose rung is
-        // not written yet (`face_carrier_desc` answers it `None`). A new
+        // (`geom::Surface::nurbs`), and the spindle sheet, the spheroid
+        // and the elliptic cylinder, whose rungs are not written yet (`face_carrier_desc`
+        // answers them `None`). A new
         // analytic kind turns this red until the ladder carries it or
         // is named here.
         for kind in geom::SurfaceKind::ALL {
@@ -1364,6 +1366,8 @@ mod tests {
                     geom::SurfaceKind::Nurbs
                         | geom::SurfaceKind::Approx
                         | geom::SurfaceKind::Spindle
+                        | geom::SurfaceKind::Spheroid
+                        | geom::SurfaceKind::EllipticCylinder
                 ),
                 "{kind:?}: the ladder describes every analytic kind"
             );
@@ -1459,7 +1463,7 @@ mod tests {
                 ..
             }) => {
                 assert!(
-                    !diag.margin.is_invalid() && diag.predicate == Some(SPHERE_REACH.0.erased()),
+                    !diag.margin.is_invalid() && diag.predicate == SPHERE_REACH.0.erased(),
                     "the sum in band: {diag:?}"
                 );
             }
@@ -1510,7 +1514,7 @@ mod tests {
             Err(CarrierEqError::Undecided {
                 coincidence: CoincidenceMeasure::Undecided(diag),
                 ..
-            }) => assert_eq!(diag.predicate, Some(PLANE_REACH.0.erased()), "{diag:?}"),
+            }) => assert_eq!(diag.predicate, PLANE_REACH.0.erased(), "{diag:?}"),
             other => panic!("read over the ball: {other:?}"),
         }
         let s1 = sphere([0.0, 0.0, 0.0], 2.0, true);
@@ -1579,7 +1583,7 @@ mod tests {
                     assert!(diag.margin.is_invalid(), "{radius}: {diag:?}");
                     assert_eq!(
                         diag.predicate,
-                        Some(CarrierEqRead::SphereRadius.erased()),
+                        CarrierEqRead::SphereRadius.erased(),
                         "{radius}"
                     );
                 }

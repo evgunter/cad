@@ -54,3 +54,11 @@ The doc's error argument then names both ends.
 `separation_lo_never_exceeds_a_real_separation`
 (`crates/bvh/tests/proximity.rs`) should draw gaps this small, with the
 true distance taken by a method that does not square them unscaled.
+
+## Read 2026-12-26 (nothing run)
+
+Still so in the code: `Aabb::separation_lo` (`crates/bvh/src/aabb.rs`) sets
+`scaled = widest > UP` and has no lower threshold, then shaves four
+`next_down`s whichever branch ran. In the scaled branch the shave already
+comes after the multiply back by `UP`, so a small-gap branch that scales back
+before those four steps gets the order this row asks for with no other change.

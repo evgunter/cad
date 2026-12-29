@@ -2,10 +2,11 @@
 id: a-rim-on-a-spun-balls-seam-ships-one-edge-tier-3-prime-cannot-read
 kind: issue
 title: A keel's rim on a revolved ball whose vertex rests on the seam meridian is asked of no face by the parting and ships one edge, which tier 3′ reads as a boundary crossing itself, undecided
-status: open
+status: dispatched
 opened: 2026-11-25
 priority: P1
 cost: M
+branch: parting/rim-on-a-seam
 ---
 
 

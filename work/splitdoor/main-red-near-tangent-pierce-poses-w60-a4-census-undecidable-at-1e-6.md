@@ -2,13 +2,12 @@
 id: main-red-near-tangent-pierce-poses-w60-a4-census-undecidable-at-1e-6
 kind: issue
 title: Main red at ε 1e-6: near_tangent_pierce_poses' w60 nt e1 a4 d1e-7 prism ∪ cube fails tier 3′ CensusUndecidable
-status: open
+status: parked
 opened: 2026-11-01
 priority: P1
 cost: M
-design: true
-pr: 10082
-branch: splitdoor/w60-a4-census-at-1e-6
+branch: splitdoor/pierce-beside-a-touch
+blocked_on: [a-vertex-on-edge-record-alone-is-never-read-as-a-touch]
 ---
 
 Found by the TANGRIM inflection-ruling lane's outcome diff, on
@@ -72,13 +71,46 @@ The volumes match the closed form, and no other run of any pose is wrong. The pi
 
 **Why the census does not decide it today.** The span question is in band, honestly: `V` is 2e-7 off `E`, and the crossing's place along the edge is known only to ε/sin θ ≈ 1e-5. The sibling pose `w345 nt e1 a3.8 d1e-7` is the same geometry at a 1.125° graze: `V` is again 2e-7 off the cube's edge, and the crossing lies `1.0186e-5` along, just past Kε. There the census ships a definite `EdgeEdgeCross`, which this file pins (`SHIPS_A_FINDING`) as FUSE's class, a contact the boolean owes a record for. So deciding the crossing here, as the vertex's touch, would also retire that pinned finding.
 
-**The options** (several viable answers, so the row is `design: true` and no lane picks one):
-
-1. **The row reads the census's in-band pair finding as in band.** In the census, a `CensusUndecidable { reason: ThinInBand }` stands only for escalations an unread pair absorbed: `name_unread_areas` names alone only `MayOverlap` and `NormalFault`. The kernel's own standing for it is `Refusal::InBand` (`ValidationError::refusal` in `crates/topo/src/validate.rs`), "no evidence the two solids interpenetrate". The row's prose accepts "an in-band census escalation", but its matcher (`check_pose`, the `escalated` closure) accepts only the bare `CensusEscalated`. The change would accept it beside the escalation, or count it per ε as `UNREADS` counts the unescalated self-touches. Four other sweep tests read an in-band result as the bare `CensusEscalated` too (`band_apart_partners_on_a_steep_ellipse.rs`, `parallel_cylinder_join.rs`, `a_pierce_held_in_a_curved_face.rs`, `point_touch_records.rs`), and none is red today; they are the other sites to weigh with it. Cost C. It widens what the row accepts, which the sitting's brief forbade doing to fit, so it is the orchestrator's or a designer pair's call.
-2. **The census reads a line crossing as an end's touch when the end reads On the other edge.** Along one of two non-parallel segments, the distance to the other is convex, so their in-band meeting is one interval. Where an end of either edge lies within ε of the other edge, any crossing in band is that interval, which holds the end, and so is that end's vertex event (passes 1 and 2), not a proper interior crossing. This decides both unions here, since `V` is recorded on `E`. It also clears `w345` a3.8's pinned `EdgeEdgeCross`, contrary to the FUSE reading the file pins. It changes what pass 5 calls an interior meeting (D1's "a meeting on both interiors is owed the pair's edge-edge record"). The curved lane drops a meeting only where it reads within the band of an end's point (`Hit::End`), so nothing in the tree settles it. Cost M.
-3. **The boolean records the edge-edge contact** of the top edge and `E` beside `V` on `E`: the fix direction the file names for `w345`'s class (`work/reachhold/boolean-door-runs-the-census-over-its-result.md`). Whether the census then confirms the record is open, since the confirm pass asks the same `crossing_reading`, which escalates here. Cost M to H.
-4. **Leave the row pinned red.** The pose sits `2e-7` inside a 1e-6 band at a 5.6° graze: not everyday geometry, and nothing measured says the body is wrong.
-
 The band stays P1: both bodies match their closed form, and the census's own reading says the two solids hide no overlap thicker than the band.
 
 Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo test -p sweep --test all -- --exact near_tangent_pierce_poses::near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed`, about 26 s in debug once built. Take the `pinned_red` wrapper off the test to see the findings.
+
+## The cause has moved, and the fix is decided (2026-12-26, three designers)
+
+The reports and two prototypes are on `analysis/design-fork/a-crossing-within-the-band-of-an-edges-end`.
+
+**What is on main now** (measured by all three at ε 1e-6). PR 11045 settled the two edges: an end within ε of the other edge's line owns the meeting, so no reading divides by the sine there. Both pins of `near_tangent_pierce_poses.rs` are out of date:
+
+- `w345` a3.8 ships no `EdgeEdgeCross`. What is left is one `BoundaryCrossesItselfUndecided`, `PieceInBand`, at V, which the test counts under `UNREAD`.
+- `w60` a4 stops, in both unions, on the cube's edge `E` against the prism's **top face**: `CensusEscalated`, `ContainRead::Vertex`, margin `2.0405e-6`, and the solid pair's `MayOverlap` follows from it.
+
+**The cause.** The census's edge × face pass (`EfPair::on_signs`) places the point `q` where `E` meets the face's plane, which is V's height off `E` over the sine, and asks `contain` which cell holds `q` (`pierce_inside`). That asks more than "inside or not", about a place that is no distance of the model.
+
+**The answer.** The operation's records are right. For an edge whose ends stand on opposite sides of the face's plane:
+
+1. `q` decided inside the face, past the band of its whole boundary: a pierce, as today.
+2. Otherwise, where `E` meets the face's boundary (a corner on `E`, or a boundary edge that crosses it) and stays within ε of the plane from there to `q`: no pierce. The meeting is that boundary cell's, whose own pass asks for its record and reads its sides.
+3. Otherwise as today, refusals included. An end or a corner in the gap refuses on its own distance.
+
+It is the rule of C5 in `crates/geom-brep/README.md` ("A crossing's side of a face's boundary is asked of the span"), which the Boolean follows already (`boolean/face_reading.rs`). So nothing ratified changes, and it does not go to Ev.
+
+Two of the designers would let the boundary's touch take a crossing decided inside the face too. Not taken: past such a `q` the edge stands definitely behind the face, inside it, which is a real pierce, and a prototype that did so lost real pierces in five `pierce_fuzz` tests. "Is `q` inside, whichever cell else" is smaller, and it answers for one sign of V's offset and refuses for the other.
+
+Both prototypes pass every `w60` a4 union with no finding.
+
+## Stopped: with the crossing given to the touch, a recorded overlap passes (2026-12-26)
+
+The answer's second step is built on `splitdoor/pierce-beside-a-touch` and does
+not land. Its safety rests on the touch's own pass reading the sides, and for a
+pair of solids whose only records are vertex–edge, edge–edge or edge–face ones
+the gate reads no side and probes no vertex
+(`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`, its
+last section, with the bodies). On main the pierce's escalation is what refuses
+such a body where the crossing is placed in the band's gap; where it is placed
+on the boundary main passes it already.
+
+**The answer also has to say what "not decided inside" is at a box.** Taken
+as "the containment door refused", it reads a real pierce as nothing at
+`Interval` wherever the crossing's box is wider than the band: three
+`pierce_fuzz` tests went red. It holds only where the refusal's whole reading
+lies short of the band's escalation, so that no member is decided inside.

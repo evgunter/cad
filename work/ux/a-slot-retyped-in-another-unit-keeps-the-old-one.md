@@ -38,3 +38,15 @@ units `Formula::display_unit` may not reach. The rows to keep green are
 `re_typing_a_literal_slots_own_source_is_not_an_edit` and
 `re_typing_a_driven_slots_source_respaced_is_not_an_edit`
 (`crates/viewer/src/widgets.rs`).
+
+## Read 2026-12-26 (nothing run)
+
+Does `Formula::display_unit` reach literals inside a formula? No: it answers for a lone
+`AuthoredLeaf::Quantity` (and a lone `Ratio`, as dimensionless) and is `None` for anything else
+(`crates/editor-core/src/formula.rs`). So comparing it cures `5 mm` to `0.5 cm`, and leaves
+`w + 5 mm` to `w + 0.5 cm` still dropped; that case needs a walk of the leaves' units.
+What does a lone `0` do? It is not a quantity leaf, so its `display_unit` is not a length's unit.
+The path is as the row says today: `set_slot_expression`, `commit_written`, and the
+`SetParam` arm of `writes_nothing` comparing with `slot_expansion` by `==`.
+For the lone literal there is already an edit that moves the notation alone:
+`props::slot_unit_edit` writes `SetVarUnit` on a slot's typed value, which keeps the variable.

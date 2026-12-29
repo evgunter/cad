@@ -2,8 +2,10 @@
 id: main-red-two-revalue-rows-count-other-steps-since-10657s-pins
 kind: issue
 title: Main red: revalue_corpus counts ten more steps past boss_union's parting and two fewer unread on cut_cylinder
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-28
+pr: 11976
 ---
 
 **What happens.** Two slow rows of `editor-core`'s `revalue_corpus` read off
@@ -99,3 +101,10 @@ no longer parts.
 - **`revalue_loft_prism`**: pinned as comparing under `Move::InStep` alone, it now runs in step to its end under `Move::Apart` (1,281 choices compared, none laundered or drifted). Six `topo::CensusRead::EdgesParallel` turn from exactly 0 to between 2.0e-8 and 1.5e-7, and the row owes none by its pin. `boss_union` changed the same way at PR 10503, so that PR is the first to look at. Whether the six are owed is the question that `work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md` asks.
 
 The counts of the others moved again: `boss_union` 6,020 choices compared and 3,864 checks paired; `plate_param` apart [3898, 6970, 2338, 2286]. Nothing in any of them is laundered, drifted or escalated.
+
+## Closed 2026-12-28 (GREEN, lane C, PR 11976)
+
+Both rows, with the two others that moved beside them, are pinned red at
+main's reading at every ε, and their fix is ATTEMPTS's
+`work/attempts/four-revalue-rows-are-pinned-red-at-mains-reading.md` (P2), which
+carries the readings and merges above.

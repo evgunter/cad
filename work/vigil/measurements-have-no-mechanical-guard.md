@@ -104,12 +104,18 @@ crate's own `every_suite_file_is_aggregated`. No new test binary — it is a
 
 Every one of the ten carrier rows in that table is a named `const` in
 `crates/geom-brep/tests/review_r1_rational_probes.rs:74-91`
-(`MOEBIUS_FLOOR`, `QUARTER_TORUS_FLOOR`, `HALF_CYLINDER_FLOOR`, …), and
+(`QUARTER_TORUS_FLOOR`, `HALF_CYLINDER_FLOOR`, …), and
 `pin_floor` (`:134`) asserts each **two-sidedly** at 0.1 % relative — *"a
 moved floor is a changed enclosure — re-measure and re-pin deliberately,
 never widen this bound"*. The degenerate row is pinned separately by
 `pin_degenerate`. This is the strongest guard in the sweep and the doc
 comment already names the file. **No action.**
+
+(2026-12-24, CANAL) The table is gone from `props/quad/`, with most of its
+rows' refusals: the high-order rule certifies most of those carriers at every
+ε. The test file is the one record now. It pins the two that can still
+refuse by the width that they refuse at (`pin_floor`), and two that certify
+by the width of their first answer (`pin_first`).
 
 ### 3. `props/quad/` — "MEASURED: 64 → 4 moves the oracle by at most 2.3e-13". **GUARDED, by construction.**
 

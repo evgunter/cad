@@ -267,7 +267,7 @@ first three and ran them on slivers (scratch code, not committed, ε 1e-9).
 
 Two sites went to rows of their own, as agreed:
 `a-volume-relation-is-held-against-epsilon-as-a-mean-thickness` and
-`work/tesslie/the-planar-chart-frame-asks-for-area-and-not-for-a-plane.md`.
+`work/tesslane/the-planar-chart-frame-asks-for-area-and-not-for-a-plane.md`.
 The census says of the second that it refuses thin faces that are real.
 That was wrong: the row has the check.
 
