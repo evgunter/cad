@@ -128,7 +128,8 @@ fn the_seam_vertex_moves_concentrically_at_its_old_azimuth() {
     let out = shelled_to_closed_form("tube torus", &body);
     let cavity = &out.body;
     assert_eq!(out.naming.inner_vertices.len(), 2);
-    for &(new, old) in &out.naming.inner_vertices {
+    for (new, old) in &out.naming.inner_vertices {
+        let (new, old) = (*new, old.vertex().expect("the shell keeps the topology"));
         let (p, q) = (point(&body, old), point(cavity, new));
         let (rho, h) = axial(q);
         let meridian = (rho - R).hypot(h);
@@ -146,7 +147,8 @@ fn the_seam_vertex_moves_concentrically_at_its_old_azimuth() {
     }
     assert_eq!(out.naming.inner_edges.len(), 4);
     let (mut meridians, mut equators) = (0, 0);
-    for &(e, _) in &out.naming.inner_edges {
+    for row in &out.naming.inner_edges {
+        let e = row.0;
         let (c, (t0, t1)) = carrier(cavity, e);
         let Curve3::Circle(conic_k) = c else {
             panic!("{e:?}: a torus seam is a circle, got {c:?}");
@@ -204,7 +206,8 @@ fn the_seam_vertex_at_each_minor_angle_shells_to_the_closed_form() {
         let body = revolved_torus(v);
         assert_eq!(body.vertices().count(), 2, "v = {v}: two seam vertices");
         let out = shelled_to_closed_form(&format!("revolved torus, v = {v}"), &body);
-        for &(new, old) in &out.naming.inner_vertices {
+        for (new, old) in &out.naming.inner_vertices {
+            let (new, old) = (*new, old.vertex().expect("the shell keeps the topology"));
             let (rho, h) = axial(point(&out.body, new));
             let (rho_old, h_old) = axial(point(&body, old));
             // The concentric point of the OLD corner about `(R, 0)`.
@@ -421,7 +424,8 @@ fn shells_with_one_surface_vertices(
         props.enclosure.volume_pad
     );
     let mut seen = 0;
-    for &(new, old) in &out.naming.inner_vertices {
+    for (new, old) in &out.naming.inner_vertices {
+        let (new, old) = (*new, old.vertex().expect("the shell keeps the topology"));
         let Some(image) = mid(axial(point(body, old))) else {
             continue;
         };
