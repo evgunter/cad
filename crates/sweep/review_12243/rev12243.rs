@@ -92,17 +92,18 @@ impl Elbow {
     fn tool(self, n: Notch) -> Result<Solid, String> {
         // A wedge in x, z between the two end planes, met with a half space.
         let tip = |x: f64| self.ring + (self.ring - x) * n.bent.tan();
-        let far = 1.6 * self.r;
+        let (far, near) = (0.95 * self.ring, 1.6 * self.r);
+        let deep = 2.0 * self.r;
         let low = self.ring - n.below;
-        let outline = vec![(-far, low), (far, low), (far, tip(far)), (-far, tip(-far))];
-        let at = shift(0.0, 2.0, 0.0).compose(turn(UnitVec3::exact_x(), FRAC_PI_2)).unwrap();
+        let outline = vec![(-near, low), (far, low), (far, tip(far)), (-near, tip(-near))];
+        let at = shift(0.0, deep, 0.0).compose(turn(UnitVec3::exact_x(), FRAC_PI_2)).unwrap();
         let outline: Vec<_> = outline.into_iter().map(|(x, z)| (Point2::new(x, z), 0.0)).collect();
         let drawn = Profile::new(SketchPlane::from_frame(at), vec![bulge_loop(outline)]);
-        let depth = Extrusion::Distance { depth: 4.0, side: ExtrudeSide::Along, slide: None };
+        let depth = Extrusion::Distance { depth: 2.0 * deep, side: ExtrudeSide::Along, slide: None };
         let wedge = extrude(&drawn.validate(tol()).unwrap(), depth, tol()).unwrap().body;
         let half = finished(
             "half",
-            brick::<f64>((n.c, 40.0), (-40.0, 40.0), (-40.0, 40.0), tol()),
+            brick::<f64>((n.c, 200.0), (-200.0, 200.0), (-200.0, 200.0), tol()),
             tol(),
         );
         let half = moved(&half, turn(UnitVec3::exact_z(), n.lean));
@@ -117,8 +118,8 @@ fn short(e: &BooleanError) -> String {
 fn one(got: Result<BooleanResult<f64>, BooleanError>) -> Result<Solid, String> {
     match got {
         Ok(BooleanResult::Body(b)) => {
-            if topo::validate_pseudomanifold(&b.body, b.contacts(), tol()).is_err() {
-                return Err("BAD: tier 3'".into());
+            if let Err(e) = topo::validate_pseudomanifold(&b.body, b.contacts(), tol()) {
+                return Err(format!("BAD: tier 3' {e:?}").chars().take(400).collect());
             }
             Ok(b.body)
         }
@@ -237,6 +238,15 @@ fn cases(set: &str) -> Vec<Case> {
                 add(e, n(PI, 0.4 * e.r, b * e.ring, b), 0);
             }
         }
+        "big" => {
+            for bent in [0.5, 0.65, 0.8] {
+                add(base, n(0.0, 0.1, 0.2, bent), 0);
+            }
+            for side in [0.0, PI, 0.7] {
+                add(Elbow { r: 2.5, ring: 40.0, ..base }, n(side, 1.0, 8.0, 0.2), 0);
+                add(Elbow { r: 2.5, ring: 10.0, ..base }, n(side, 1.0, 2.0, 0.2), 0);
+            }
+        }
         "moved" => {
             add(base, n(0.0, 0.1, 0.2, 0.2), 1);
             add(base, n(PI, 0.1, 0.2, 0.2), 1);
@@ -330,6 +340,10 @@ fn run(set: &str) {
 #[test]
 fn sizes() {
     run("sizes");
+}
+#[test]
+fn big() {
+    run("big");
 }
 #[test]
 fn moved_by_eps() {
