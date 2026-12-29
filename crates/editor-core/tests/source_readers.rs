@@ -146,10 +146,7 @@ fn a_cycle_through_a_selection_of_the_source_is_refused() {
     let doc = declared(doc, "a", VarDecl::source(Operand::Node(b)));
     let (doc, shell) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: Operand::select(name("a"), vec![top(b)]),
-        },
+        Node::shell(name("a"), len(0.1), crate::fixture::flat(vec![top(b)])),
     );
     assert_eq!(doc.upstream(shell), vec![b], "the shell reads a's body");
     let got = define(&doc, "a", VarDecl::source(Operand::Node(shell)));
@@ -201,13 +198,11 @@ fn a_member_selection_of_a_family_source_redefined_onto_a_body() {
     let doc = declared(doc, "S", VarDecl::source(Operand::Node(row)));
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: Operand::select(
-                BodyRead::indexed(name("S"), vec![Formula::count(0)]),
-                vec![top(b)],
-            ),
-        },
+        Node::shell(
+            BodyRead::indexed(name("S"), vec![Formula::count(0)]),
+            len(0.1),
+            crate::fixture::flat(vec![top(b)]),
+        ),
     );
     let refused = reader_refusal(define(&doc, "S", VarDecl::source(Operand::Node(d))));
     assert!(
@@ -457,10 +452,7 @@ fn a_selection_of_a_source_orders_after_the_sources_body() {
     let doc = declared(doc, "a", VarDecl::source(Operand::Node(b)));
     let (doc, shell) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: Operand::select(name("a"), vec![top(b)]),
-        },
+        Node::shell(name("a"), len(0.1), crate::fixture::flat(vec![top(b)])),
     );
     let (doc, c) = insert(doc, placed(Operand::Node(b)));
     let after = define(&doc, "a", VarDecl::source(Operand::Node(c))).expect("admitted");
@@ -558,13 +550,11 @@ fn a_member_selection_through_a_chain() {
     let doc = declared(doc, "T", VarDecl::source(name("S")));
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: Operand::select(
-                BodyRead::indexed(name("T"), vec![Formula::count(0)]),
-                vec![top(b)],
-            ),
-        },
+        Node::shell(
+            BodyRead::indexed(name("T"), vec![Formula::count(0)]),
+            len(0.1),
+            crate::fixture::flat(vec![top(b)]),
+        ),
     );
     let refused = reader_refusal(define(&doc, "S", VarDecl::source(Operand::Node(d))));
     assert!(
@@ -629,10 +619,7 @@ fn the_redefinition_door_cost_scales() {
             let (d, _) = insert(d, placed(name(nm)));
             let (d, _) = insert(
                 d,
-                Node::Shell {
-                    thickness: len(0.1),
-                    open: Operand::select(name(nm), vec![top(b)]),
-                },
+                Node::shell(name(nm), len(0.1), crate::fixture::flat(vec![top(b)])),
             );
             doc = d;
             blocks.push(b);

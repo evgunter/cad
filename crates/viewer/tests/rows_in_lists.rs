@@ -249,7 +249,7 @@ fn a_group_with_a_row_takes_in_one_members_shell() {
         let shell = Node::shell(
             viewer::combine::member_read(grid, &[1, 0]),
             len(0.002),
-            Vec::new(),
+            None,
         );
         let (doc, shell) = common::inserted(&in_the_slot(&doc, copy), shell, tol);
         let mut session = landed(doc);
@@ -656,7 +656,7 @@ fn what_was_mended_since_takes_its_bodys_place_in_the_group() {
 }
 
 fn a_shell(of: BodyRead<Formula>) -> pncad::document::AuthoredNode {
-    Node::shell(of, len(0.002), Vec::new())
+    Node::shell(of, len(0.002), None)
 }
 
 /// What is made of the family that a group lists some of.

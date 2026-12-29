@@ -2959,6 +2959,12 @@ impl<P> Doc<P> {
         if self.var_names.contains_key(&var) {
             return crate::Operand::Var(var);
         }
+        self.defining_operand(var)
+    }
+
+    /// [`Self::written_operand`] of what `var` is defined as, whether or not
+    /// it has a name: the names within it stand.
+    pub fn defining_operand(&self, var: VarId) -> crate::Operand {
         match self.vars.get(&var).map(Var::def) {
             Some(VarDef::Select(select)) => crate::Operand::select(
                 self.written_body(&select.body, crate::Operand::Var(select.body.read)),
@@ -5192,7 +5198,11 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => {
                 self.var(*selection)
             }
-            Node::Shell { open: faces, .. } | Node::Draft { walls: faces, .. } => self.var(*faces),
+            Node::Shell { open, .. } => match open {
+                crate::ShellOpen::Closed { target } => self.var(target.read),
+                crate::ShellOpen::Faces(opening) => self.var(opening.faces),
+            },
+            Node::Draft { walls: faces, .. } => self.var(*faces),
             // A profile drawn on a frame is in the frame's space; a free
             // profile is in none.
             Node::Profile(_) => {

@@ -35,10 +35,11 @@ fn copy_with_held_top(doc: ProfileDoc, b: RecipeNodeId) -> (ProfileDoc, RecipeNo
     let copy_out = out(&doc, copy);
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(copy_out), vec![cap(b, CapEnd::End)]),
-        },
+        Node::shell(
+            Operand::Var(copy_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(b, CapEnd::End)]),
+        ),
     );
     (doc, copy)
 }
@@ -191,10 +192,11 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
     let copy_out = out(&host, copy);
     let (host, _) = insert(
         host,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(copy_out), vec![lateral_face.clone()]),
-        },
+        Node::shell(
+            Operand::Var(copy_out),
+            len(0.01),
+            crate::fixture::flat(vec![lateral_face.clone()]),
+        ),
     );
     let inst_out = out(&host, inst);
     let (host, f) = insert(
@@ -335,10 +337,11 @@ fn a_reader_of_a_copy_of_the_copy_is_rebound() {
     let copy2_out = out(&doc, copy2);
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(copy2_out), vec![cap(b, CapEnd::End)]),
-        },
+        Node::shell(
+            Operand::Var(copy2_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(b, CapEnd::End)]),
+        ),
     );
     let o = EvalOptions::default();
     let done = take_over(
@@ -427,10 +430,11 @@ fn a_reader_down_a_link(
     let l_out = out(&doc, l);
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(l_out), vec![cap(b, CapEnd::End)]),
-        },
+        Node::shell(
+            Operand::Var(l_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(b, CapEnd::End)]),
+        ),
     );
     let o = EvalOptions::default();
     let done = take_over(
@@ -590,10 +594,11 @@ fn past_a_mirror(
     };
     let (doc, shell) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(joined_out), vec![through_mirror.clone()]),
-        },
+        Node::shell(
+            Operand::Var(joined_out),
+            len(0.01),
+            crate::fixture::flat(vec![through_mirror.clone()]),
+        ),
     );
     (doc, mirror, joined, shell, through_mirror)
 }
@@ -741,10 +746,11 @@ fn the_door_evaluates_again_only_for_a_link_it_could_not_answer() {
     let mirror_out = out(&mirror_doc, mirror);
     let (mirror_doc, _) = insert(
         mirror_doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(mirror_out), vec![cap(b, CapEnd::End)]),
-        },
+        Node::shell(
+            Operand::Var(mirror_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(b, CapEnd::End)]),
+        ),
     );
     assert!(
         seed(&mirror_doc).evaluation().table(mirror_out).is_some(),
@@ -786,10 +792,11 @@ fn a_deep_chain_ends_and_rebinds_each_site_once() {
     let m2_out = out(&doc, m2);
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(m2_out), vec![cap(b, CapEnd::End)]),
-        },
+        Node::shell(
+            Operand::Var(m2_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(b, CapEnd::End)]),
+        ),
     );
     let o = EvalOptions::default();
     let before = crate::fixture::run(&doc, &o);
@@ -876,10 +883,11 @@ fn a_reader_downstream_of_a_feature_of_the_copy_is_rebound() {
         .expect("the top, which the fillet passes on");
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(fillet_out), vec![top_in_fillet]),
-        },
+        Node::shell(
+            Operand::Var(fillet_out),
+            len(0.01),
+            crate::fixture::flat(vec![top_in_fillet]),
+        ),
     );
     let done = take_over(
         &doc,
