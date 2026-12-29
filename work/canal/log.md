@@ -741,3 +741,7 @@ in every program. Draws from now on name protocol 1a309b8744c.
 agrees with canal/far-parts in a trial merge. Its author argues that the wrong foot of
 PR 10424 cannot change an answer; I see a gap where a ball inside a bore is over half the
 bore's radius, and asked for a body. PR 12083's last list has not been started.
+
+08:55Z. PR 12163 (`canal/far-parts`) is ready at c299c16d7ef and frozen. Letter H, tier dual, a
+concurrent pair: it argues from geometry that some fillets need no check, and a wrong
+argument lets a body through that meets itself. The draw follows.
