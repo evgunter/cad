@@ -5604,7 +5604,7 @@ mod passing_rows {
 /// 32 valid shells the suite builds (spheres, domes and tori out of
 /// pairs, departure-floor refusals), so asking there would refuse them.
 /// The switch waits on those engine rows:
-/// `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
+/// `work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
 enum CavityGate {
     /// The cavity is asked.
     Asks,
