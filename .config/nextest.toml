@@ -5051,7 +5051,7 @@ failure-output = "immediate-final"
 #   2 s      topo boolean::sectors::one_run_rows::two_solids_unite_along_the_spline_edges_they_share
 # Fitted bands put into a tee, a cross-drilled shaft and bodies like them,
 # each finished, and some measured and meshed (hosted probe 52413228850, opt 1,
-# ε 1e-9, several at once; at the suite's least ε each takes two to three times
+# ε 1e-9, several at once; at the suite's least ε each takes two to four times
 # as long):
 #    100 s  sweep::all a_fillet_along_two_crossing_cylinders_is_carved::a_shafts_cross_hole_is_filleted_at_both_rims
 #     76 s  sweep::all a_fillet_along_two_crossing_cylinders_is_carved::a_rim_is_filleted_wherever_its_walls_seams_are
