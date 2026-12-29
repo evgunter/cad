@@ -37,7 +37,7 @@ fn profile(verb: Verb) -> (f64, f64) {
 }
 
 /// What the whole foot or mouth of `o` moves at the size `s`.
-fn moves(verb: Verb, o: &[(f64, f64)], s: f64) -> f64 {
+pub(super) fn moves(verb: Verb, o: &[(f64, f64)], s: f64) -> f64 {
     let n = o.len();
     let side = |i: usize| (o[(i + 1) % n].0 - o[i].0, o[(i + 1) % n].1 - o[i].1);
     let round: f64 = (0..n).map(|i| side(i).0.hypot(side(i).1)).sum();
@@ -154,7 +154,7 @@ fn drawn(o: &[(f64, f64)]) -> Outline {
 }
 
 /// A block 13 by 11 that stands askew by `askew`.
-fn block(askew: f64) -> Outline {
+pub(super) fn block(askew: f64) -> Outline {
     let (sin, cos) = askew.sin_cos();
     [(-6.0, -5.0), (7.0, -5.0), (7.0, 6.0), (-6.0, 6.0)]
         .into_iter()
@@ -164,7 +164,13 @@ fn block(askew: f64) -> Outline {
 
 /// The boss or the pocket over `o` on the block of outline `block`, whose
 /// face stands at height 1 of the frame `(foot, u, v)`.
-fn holds(what: &str, (o, boss): (&Outline, bool), block: &Outline, turned: bool, sizes: &[f64]) {
+pub(super) fn holds(
+    what: &str,
+    (o, boss): (&Outline, bool),
+    block: &Outline,
+    turned: bool,
+    sizes: &[f64],
+) {
     let (foot, u, v) = if turned {
         let n = Vec3::new(0.3, -0.5, 0.8).normalize();
         let u = n.cross(Vec3::new(0.2, 1.0, 0.1)).normalize();
