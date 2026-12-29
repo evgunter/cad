@@ -58,4 +58,14 @@ member is refused alike). A box can run out of rays by its width, where a member
 have read by one, and then the word is owed. The site has to say which it was, as
 `link`'s `Unsettled::lost_over_a_box` does.
 
+**The rest of that search**, at ε = 1e-9 and over what the drives reach: of 549 drives
+of `editor-core`'s suite none has a question that ends on no margin (45 of its tests, all
+of the slow list, failed or were cut off at two minutes, and what they would have driven
+after that is not in the count). In `sweep`'s fast set two more end so. Two rods, one
+turned by 1e-6 or 1e-8 (`two_rods_one_tilted_union`), leave a meeting of two edges
+(`geom_brep::curve_pair::meet`) so, and all eight unions are refused in any case.
+`OffsetNappeRead::GroupNappe` does in rows that ask for a refusal. By reading alone, three more
+sites have a caller that goes past such a refusal: `boolean/overlap.rs` `any_corner_meets`,
+`boolean/slit.rs` `pieces_hold` and `stands.rs` `insides_at`. No drive reached one.
+
 **Done** when the drives above are refused, if at all, for what their leaf leaves open.
