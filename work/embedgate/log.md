@@ -3590,3 +3590,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 09:55Z **PR 12179 (a short piece of a very long ellipse) is frozen** at 761d00adf14, M, one review, into main: 305 of the 319 face pairs that a drum cut near its wall refused at the floor are embedded, no whole solid freed yet. Read; brief written. **Waiting for places, in order:** 12159, 12179, 12167.
 
 2026-12-29 10:01Z **A reflex corner is read no further than its vertex** (branch `embedgate/a-reflex-corner-read-at-its-vertex`, 15dfc1da0f4): a ball less a block goes from 479 s to 15 s, no answer moved over some 22,000 solids; on the gate it also embeds a row that had run out of decisions. Draft after 12100. The lane next measures what cost is left on the gate. **94 finished solids in that set read `Crosses`**, with and without the change, from 7 tests: the census lane says whether any truly crosses.
+
+2026-12-29 10:03Z **PR 12177**: all five line-contact rows pass at the three ε, their small lengths counted in tolerances where ε is over 1e-9; read, merging on its hosted run. GREEN's row closes with it.
