@@ -2722,6 +2722,38 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// - [`BooleanNaming::reduction_contacts`] can hold a face that a cut made, with
 ///   a vertex on it. The naming reads its vertex pairs and nothing else.
 fn name_the_inputs_edges(naming: &mut BooleanNaming, cuts: &CutsPerOperand) {
+    // Every field by name, so that a list added to the naming is placed here too.
+    let BooleanNaming {
+        a_keys: _,
+        b_keys: _,
+        graft_vertices: _,
+        graft_edges: _,
+        graft_dead_edges: _,
+        graft_faces: _,
+        seam_edges: _,
+        vertex_merges: _,
+        merge_groups: _,
+        parted: _,
+        substitutions: _,
+        merge_skipped: _,
+        face_fragments_a: _,
+        face_fragments_b: _,
+        reduction_contacts: _,
+        discards: _,
+        substituted: _,
+        uncut: _,
+        edge_classes,
+        shared_rims,
+        rim_chords,
+        zipped_edges: _,
+        unread_partners: _,
+        null_copies: _,
+        cone_splits: _,
+        edge_joins: _,
+        killed_lineage: _,
+        carved_lineage: _,
+        fused_tool: _,
+    } = naming;
     let input = |operand: Operand, edge: &mut EdgeKey| {
         let Cell::Edge(of) = cuts[operand.index()].input_cell(Cell::Edge(*edge)) else {
             return false;
@@ -2729,19 +2761,13 @@ fn name_the_inputs_edges(naming: &mut BooleanNaming, cuts: &CutsPerOperand) {
         *edge = of;
         true
     };
-    naming
-        .edge_classes
-        .retain_mut(|row| input(row.operand, &mut row.edge));
-    naming
-        .shared_rims
-        .retain_mut(|row| input(Operand::A, &mut row.a) && input(Operand::B, &mut row.b));
-    naming
-        .rim_chords
-        .retain_mut(|row| input(row.operand, &mut row.edge));
+    edge_classes.retain_mut(|row| input(row.operand, &mut row.edge));
+    shared_rims.retain_mut(|row| input(Operand::A, &mut row.a) && input(Operand::B, &mut row.b));
+    rim_chords.retain_mut(|row| input(row.operand, &mut row.edge));
     // Sorted by key, and two pieces of one edge can share one other edge's line.
-    naming.edge_classes.sort_unstable();
-    naming.shared_rims.sort_unstable();
-    naming.shared_rims.dedup();
+    edge_classes.sort_unstable();
+    shared_rims.sort_unstable();
+    shared_rims.dedup();
 }
 
 /// **The crossings path's guard for the interior-loop class: the
