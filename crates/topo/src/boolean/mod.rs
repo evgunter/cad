@@ -9672,6 +9672,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
             &contacts,
             |fa, fb| declared.glued_use((Operand::A, &a, fa), (Operand::B, &b, fb)),
             |fa, fb| declared.touch(Operand::A, fa, Operand::B, fb),
+            Some(&declared),
             &pair_stars.1,
             band,
         )?;

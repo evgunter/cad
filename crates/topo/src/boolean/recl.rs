@@ -44,10 +44,11 @@
 
 use geom_core::{Band, Decide, Sign, Vec3, structure_ascends};
 
+use super::one_section::BoundsOnOne;
 use super::refusal_routes::{AskedReading, Flanks, RAY_COLLINEAR};
 use super::sectors::{
-    BoolSector, BoundSupport, FaceShape, Flank, PairRecord, Which, crossing_flank, pair_codes,
-    parallel_same_as,
+    BoolSector, BoundSupport, FaceShape, Flank, PairRecord, Which, bound_edge, crossing_flank,
+    pair_codes, parallel_same_as,
 };
 use super::tables::{eq15_3_lump, surviving_copy};
 use super::{BooleanError, BooleanOp, Operand, SideCode, SlitLineGap};
@@ -829,6 +830,8 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
     struct Mention<T2: geom_core::Real> {
         a_side: bool,
         start_holder: usize,
+        /// The bound that names the direction: its sector's place, and which.
+        bound: (usize, Which),
         real: bool,
         dir: geom_core::Vec3<T2>,
         /// What lies behind the direction ([`BoundSupport`]).
@@ -867,6 +870,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                 mentions.push(Mention {
                     a_side,
                     start_holder: f_s,
+                    bound: (idx, if at_start { Which::Start } else { Which::End }),
                     real,
                     dir,
                     reach,
@@ -875,6 +879,36 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
             }
         }
     }
+    // Whether two mentions name one ray. Where the glue's record puts the two
+    // edges on one curve, it says, and no direction is measured: two operations'
+    // fits of the curve can leave the corner apart by more than the band.
+    // Otherwise their directions do, metered at the shorter of the two
+    // mentioning sectors' arms, as every other reading of two directions at a
+    // corner is.
+    let one_ray = |m: &Mention<T>, n: &Mention<T>| -> Result<bool, BooleanError> {
+        if m.a_side != n.a_side {
+            let edge = |m: &Mention<T>| {
+                let (secs, of) = if m.a_side {
+                    (a_sectors, (a_body, Operand::A))
+                } else {
+                    (b_sectors, (b_body, Operand::B))
+                };
+                bound_edge(of, &secs[m.bound.0], m.bound.1)
+            };
+            if let (Some(x), Some(y)) = (edge(m), edge(n))
+                && let Some(edges) = BoundsOnOne::of(x, y, declared)?
+                && let Some(said) = edges.alike(band)?
+            {
+                return Ok(said);
+            }
+        }
+        // No row reaches this margin with a direction the band alone
+        // groups: the reduction splits a line edge at a vertex of the
+        // other's lying on it, onto that vertex's own bits
+        // (`split_edge_at`), so coincident line edges reach this
+        // site between the same two points, their chords bit-equal.
+        parallel_same_as(m.dir, n.dir, m.arm.min(n.arm), RAY_COLLINEAR, band)
+    };
     // ---- Group mentions into ray events and resolve each once. ----
     let mut used = vec![false; mentions.len()];
     let mut marked: Vec<usize> = Vec::new();
@@ -885,18 +919,8 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
         used[i] = true;
         let mut group = vec![mentions[i]];
         for j in (i + 1)..mentions.len() {
-            // Metered at the shorter of the two mentioning sectors' arms,
-            // as every other reading of two directions at a corner is.
-            // No row reaches this margin with a direction the band alone
-            // groups: the reduction splits a line edge at a vertex of the
-            // other's lying on it, onto that vertex's own bits
-            // (`split_edge_at`), so coincident line edges reach this
-            // site between the same two points, their chords bit-equal.
-            let arm = mentions[i].arm.min(mentions[j].arm);
             // question-mark: not-a-search — recl_edges classifies every mention pair.
-            if !used[j]
-                && parallel_same_as(mentions[i].dir, mentions[j].dir, arm, RAY_COLLINEAR, band)?
-            {
+            if !used[j] && one_ray(&mentions[i], &mentions[j])? {
                 used[j] = true;
                 group.push(mentions[j]);
             }
@@ -906,7 +930,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
         for (p, &m) in group.iter().enumerate().skip(1) {
             for &n in &group[p + 1..] {
                 // question-mark: not-a-search — recl_edges classifies every mention pair.
-                if !parallel_same_as(m.dir, n.dir, m.arm.min(n.arm), RAY_COLLINEAR, band)? {
+                if !one_ray(&m, &n)? {
                     return Err(BooleanError::ClassificationInvariant {
                         what: "a ray event's directions are each on the seed's ray but not \
                                on one another's",
@@ -3812,6 +3836,7 @@ mod tests {
         let carry = |s: &mut BoolSector<f64>, operand, recorded: Option<Vec<_>>| {
             let dir = if mirrored { s.end } else { s.start };
             let edge = recorded.map(|recorded| BoundCurve {
+                edge: None,
                 carrier: geom::Curve3::line(o, geom_core::UnitVec3::along(dir)),
                 params: (0.0, 1.0),
                 from: geom_brep::curve_pair::SpanEnd::Start,

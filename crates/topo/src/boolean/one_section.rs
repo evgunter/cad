@@ -9,6 +9,7 @@
 //! ([`Crosswise`]), the two edges lie on one section, and where each stands on
 //! it is read from the section alone ([`Crosswise::arcs`]).
 
+use geom_brep::curve_pair::SpanEnd;
 use geom_brep::{SiteFoot, SiteReading, SiteRefusal};
 use geom_core::{Band, Point3, Real, Sign};
 
@@ -36,7 +37,16 @@ pub(super) struct Cut<'a, T: Real> {
     pub(super) edge: EdgeKey,
 }
 
-impl<T: crate::props::AtRestPolicy> Cut<'_, T> {
+impl<'a, T: crate::props::AtRestPolicy> Cut<'a, T> {
+    /// The edge's own curve.
+    fn curve(&self) -> Result<&'a geom_brep::EdgeCurve<T>, BooleanError> {
+        let edge = self.body.proven_edge(self.edge);
+        edge.certified()
+            .ok_or(BooleanError::ClassificationInvariant {
+                what: "a section edge is null scaffolding",
+            })
+    }
+
     /// The faces either side of the edge.
     fn faces(&self) -> Result<[FaceKey; 2], BooleanError> {
         let lost = |what| BooleanError::ClassificationInvariant { what };
@@ -205,6 +215,73 @@ impl<'a, T: crate::props::AtRestPolicy> Crosswise<'a, T> {
     }
 }
 
+/// **Two bounds of one corner whose edges the glue's record puts on one
+/// section**, with the section held.
+pub(super) struct BoundsOnOne<'a, T: crate::props::AtRestPolicy> {
+    section: &'a geom_brep::CarriedSection<T>,
+    /// Each edge, and the end of it that is at the corner.
+    bounds: [(Cut<'a, T>, SpanEnd); 2],
+}
+
+impl<'a, T: crate::props::AtRestPolicy> BoundsOnOne<'a, T> {
+    /// The bounds that leave their corners along `a` and `b`, each from the end
+    /// beside it. `None` where the glue holds no record of the two edges, or
+    /// the operation carries no section for it.
+    ///
+    /// # Errors
+    ///
+    /// [`Crosswise::of`]'s.
+    pub(super) fn of(
+        (a, from_a): (Cut<'a, T>, SpanEnd),
+        (b, from_b): (Cut<'a, T>, SpanEnd),
+        declared: &'a super::GluedPairs<T>,
+    ) -> Result<Option<Self>, BooleanError> {
+        let record = Crosswise::of(a, b, declared)?;
+        let section = record.and_then(|record| record.section());
+        Ok(section.map(|section| Self {
+            section,
+            bounds: [(a, from_a), (b, from_b)],
+        }))
+    }
+
+    /// **Whether the two leave the corner along each other**: both are on one
+    /// component there, and head the same way along it. Where they head
+    /// opposite ways, one runs on from the other through the corner, and they
+    /// share no direction. No tangent is read against the other's, and nothing
+    /// is read of where either edge ends.
+    ///
+    /// `None` where the section does not say: the corner is a node of it, where
+    /// several arcs leave, or on no component, or the two are on two.
+    ///
+    /// # Errors
+    ///
+    /// The corner's place on the section, and the way that an edge leaves along
+    /// it.
+    pub(super) fn alike(&self, band: Band) -> Result<Option<bool>, BooleanError> {
+        let way = |(cut, from): (Cut<'a, T>, SpanEnd)| -> Result<_, BooleanError> {
+            let curve = cut.curve()?;
+            let ((t0, t1), (leaves, arrives)) = (curve.params(), curve.walk_tangents(true));
+            let (t, away) = match from {
+                SpanEnd::Start => (t0, leaves),
+                SpanEnd::Stop => (t1, -arrives),
+            };
+            let Some(foot) = foot(self.section, curve.carrier().eval(t), band)? else {
+                return Ok(None);
+            };
+            Ok(match runs(self.section, &foot, away, band)? {
+                Sign::Positive => Some((foot.component, true)),
+                Sign::Negative => Some((foot.component, false)),
+                Sign::Zero => None,
+            })
+        };
+        let [a, b] = self.bounds;
+        Ok(match (way(a)?, way(b)?) {
+            (Some((c, up)), Some((d, as_well))) if c == d => Some(up == as_well),
+            _ => None,
+        })
+    }
+}
+
 /// **The edges of `face`'s boundary that lie beside `swept` on its section.**
 /// `None` where `swept` is one of the boundary's own edges.
 ///
@@ -265,35 +342,48 @@ fn own_or_beside<E>(
     Ok(Some(beside))
 }
 
+/// The foot of `p` on `section`; `None` at a node of it, and on no component.
+fn foot<T: crate::props::AtRestPolicy>(
+    section: &geom_brep::CarriedSection<T>,
+    p: Point3<T>,
+    band: Band,
+) -> Result<Option<SiteFoot<T>>, BooleanError> {
+    match section.site(p, band) {
+        Ok(SiteReading::OnArc(foot)) => Ok(Some(foot)),
+        Ok(SiteReading::AtNode(_)) | Err(SiteRefusal::Desync(_)) => Ok(None),
+        Err(e) => Err(site_refusal(e)),
+    }
+}
+
+/// Which way `along` heads along `section`'s own direction at `foot`.
+fn runs<T: crate::props::AtRestPolicy>(
+    section: &geom_brep::CarriedSection<T>,
+    foot: &SiteFoot<T>,
+    along: geom_core::Vec3<T>,
+    band: Band,
+) -> Result<Sign, BooleanError> {
+    let along = along.map(Real::without_tangent).normalize();
+    Ok(section.heading(GermJoinRead::FootHeading, foot, along, band)?)
+}
+
 /// The arc of `section` that `cut` runs along ([`Crosswise::arcs`]).
 fn arc<T: crate::props::AtRestPolicy>(
     section: &geom_brep::CarriedSection<T>,
     cut: Cut<'_, T>,
     band: Band,
 ) -> Result<Option<Arc<T>>, BooleanError> {
-    let curve = cut.body.proven_edge(cut.edge).certified().ok_or(
-        BooleanError::ClassificationInvariant {
-            what: "a section edge is null scaffolding",
-        },
-    )?;
+    let curve = cut.curve()?;
     let (t0, t1) = curve.params();
     let ends = [t0, t1].map(|t| curve.carrier().eval(t));
     let (leaves, arrives) = curve.walk_tangents(true);
-    let foot = |p| -> Result<Option<SiteFoot<T>>, BooleanError> {
-        match section.site(p, band) {
-            Ok(SiteReading::OnArc(foot)) => Ok(Some(foot)),
-            Ok(SiteReading::AtNode(_)) | Err(SiteRefusal::Desync(_)) => Ok(None),
-            Err(e) => Err(site_refusal(e)),
-        }
-    };
-    let (Some(f0), Some(f1)) = (foot(ends[0])?, foot(ends[1])?) else {
+    let (Some(f0), Some(f1)) = (foot(section, ends[0], band)?, foot(section, ends[1], band)?)
+    else {
         return Ok(None);
     };
-    let runs = |foot: &SiteFoot<T>, along: geom_core::Vec3<T>| {
-        let along = along.map(Real::without_tangent).normalize();
-        section.heading(GermJoinRead::FootHeading, foot, along, band)
-    };
-    let up = match (runs(&f0, leaves)?, runs(&f1, arrives)?) {
+    let up = match (
+        runs(section, &f0, leaves, band)?,
+        runs(section, &f1, arrives, band)?,
+    ) {
         (Sign::Positive, Sign::Positive) => true,
         (Sign::Negative, Sign::Negative) => false,
         _ => return Ok(None),

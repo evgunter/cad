@@ -2,7 +2,7 @@
 //! what two crossing cylinders leave of each other: what one keeps outside
 //! the other, and what the two share. Each operation cut its own edges.
 
-use super::{Arcs, Crosswise, Cut, own_or_beside};
+use super::{Arcs, BoundsOnOne, Crosswise, Cut, own_or_beside};
 use crate::boolean::node_probe_rows::bicylinder;
 use crate::boolean::{
     BooleanError, BooleanResult, Glue, GluedPairs, Operand, glue, verify_glued_contacts,
@@ -12,6 +12,7 @@ use crate::face_boxes::Indexed;
 use crate::test_support::finished;
 use crate::test_support_fixtures::seamed_drum;
 use crate::{AtRestBody, Body};
+use geom_brep::curve_pair::SpanEnd;
 use geom_core::{Affine3, Band, Point3, Tol, Vec3};
 
 fn tol() -> Tol {
@@ -316,6 +317,73 @@ fn an_edge_of_the_boundary_is_known_past_an_undecided_one() {
     assert_eq!(own_or_beside(&edges, decided).unwrap(), Some(vec![&'f']));
 }
 
+/// Where an end of an edge is, and the unit direction that it leaves along.
+fn leaves(body: &Body<f64>, edge: EdgeKey, from: SpanEnd) -> (Point3<f64>, Vec3<f64>) {
+    let curve = body.proven_edge(edge).certified().unwrap();
+    let ((t0, t1), (away, home)) = (curve.params(), curve.walk_tangents(true));
+    let (t, way) = match from {
+        SpanEnd::Start => (t0, away),
+        SpanEnd::Stop => (t1, -home),
+    };
+    (curve.carrier().eval(t), way.normalize())
+}
+
+/// Every two bounds that `os` and `ss` leave one corner by are along each other
+/// where they head one way, and are not where one runs on from the other:
+/// how many of each.
+fn one_corner(
+    (out, os): (&Body<f64>, &[EdgeKey]),
+    (shared, ss): (&Body<f64>, &[EdgeKey]),
+    declared: &GluedPairs<f64>,
+) -> [usize; 2] {
+    let mut seen = [0; 2];
+    let ends = |of: &[EdgeKey]| -> Vec<_> {
+        let both = |&e: &EdgeKey| [(e, SpanEnd::Start), (e, SpanEnd::Stop)];
+        of.iter().flat_map(both).collect()
+    };
+    for &(o, from_o) in &ends(os) {
+        for &(s, from_s) in &ends(ss) {
+            let ((p, u), (q, v)) = (leaves(out, o, from_o), leaves(shared, s, from_s));
+            if (p - q).norm() > 1e-3 {
+                continue;
+            }
+            let cut = |body, operand, edge| Cut {
+                body,
+                operand,
+                edge,
+            };
+            let (x, y) = (cut(out, Operand::A, o), cut(shared, Operand::B, s));
+            let alike = |x, y| {
+                let edges = BoundsOnOne::of(x, y, declared).unwrap().unwrap();
+                edges.alike(band()).unwrap()
+            };
+            let one = u.dot(v) > 0.0;
+            assert!(u.dot(v).abs() > 0.99, "one line: {u:?}, {v:?}");
+            assert_eq!(alike((x, from_o), (y, from_s)), Some(one));
+            assert_eq!(alike((y, from_s), (x, from_o)), Some(one), "swapped");
+            seen[usize::from(!one)] += 1;
+        }
+    }
+    seen
+}
+
+/// **Two bounds on one curve leave a corner along each other where they head
+/// one way, and not where they head opposite ways**: the two ways round a loop
+/// with one vertex; the two arcs of a loop at each of its two vertices; and two
+/// arcs that share one end alone, since where an edge goes on to is not asked.
+fn bounds_on_one_curve_are_told_by_the_way_they_head(([out, shared], declared): &Crossed) {
+    let whole = [away(out), away(shared)];
+    let seen = one_corner((out, &whole[0]), (shared, &whole[1]), declared);
+    assert_eq!(seen, [2, 2], "the whole loop");
+    let at = on_the_loop();
+    let (halves, thirds) = (cut_at(out, &at[..1]), cut_at(shared, &at));
+    let twice = cut_at(shared, &at[..1]);
+    let seen = one_corner((&halves.0, &halves.1), (&twice.0, &twice.1), declared);
+    assert_eq!(seen, [4, 4], "two arcs against the same two");
+    let seen = one_corner((&halves.0, &halves.1), (&thirds.0, &thirds.1), declared);
+    assert_eq!(seen, [4, 4], "two arcs against three");
+}
+
 /// Where the edges of two operations on one pair stand to each other.
 #[test]
 fn two_operations_edges_on_one_section() {
@@ -324,4 +392,5 @@ fn two_operations_edges_on_one_section() {
     the_two_arcs_of_a_loop_are_beside_each_other(&crossed);
     two_parts_of_a_loop_that_share_one_end_are_not_read(&crossed);
     two_edges_of_other_pairs_have_no_record(&crossed);
+    bounds_on_one_curve_are_told_by_the_way_they_head(&crossed);
 }

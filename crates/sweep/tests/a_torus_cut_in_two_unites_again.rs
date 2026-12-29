@@ -37,7 +37,7 @@ fn a_torus_cut_in_two_unites_again() {
         revolved_about_y(ring, Revolution::Full, tol),
         tol,
     );
-    for x in [1.2, 1.5, 1.7, 2.0, 2.6] {
+    for x in [1.2, 1.5, 1.7, 2.0, 2.3, 2.6] {
         let block = finished(
             "the block",
             brick::<f64>((x, 5.0), (-3.0, 3.0), (-5.0, 5.0), tol),

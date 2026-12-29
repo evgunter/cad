@@ -5,8 +5,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{
-    BoolSector, BoundCarriers, BoundCurve, BoundSupport, BoundsOverlap, Corner, bounds_overlap,
-    crescent, sector_overlap,
+    BoolSector, BoundCarriers, BoundCurve, BoundSupport, BoundsOverlap, Corner, Shared,
+    bounds_overlap, crescent, sector_overlap,
 };
 use crate::boolean::overlap::ladder_question_rows::sector;
 use crate::boolean::{Operand, ReductionContacts};
@@ -57,7 +57,7 @@ fn corner<T: Decide>(p: T, [start, end]: [Bound; 2]) -> BoolSector<T> {
     s
 }
 
-fn read<T: geom_brep::ScalarLanes>(p: T, [a, b]: [[Bound; 2]; 2]) -> Option<bool> {
+fn read<T: crate::props::AtRestPolicy>(p: T, [a, b]: [[Bound; 2]; 2]) -> Option<bool> {
     let body = crate::Body::<T>::new();
     let (a, b) = (corner(p, a), corner(p, b));
     let of = |sector| Corner {
@@ -66,7 +66,7 @@ fn read<T: geom_brep::ScalarLanes>(p: T, [a, b]: [[Bound; 2]; 2]) -> Option<bool
         sector,
     };
     let band = members::band(Tol::witness());
-    sector_overlap(of(&a), of(&b), &ReductionContacts::default(), band).ok()
+    sector_overlap(of(&a), of(&b), &ReductionContacts::default(), None, band).ok()
 }
 
 #[test]
@@ -207,6 +207,7 @@ fn a_crescent_opens_past_one_in_band() {
 fn a_tie_of_two_ellipses_overlaps_where_its_crescent_opens() {
     // An arc from the origin along `+x`, bent toward `+y` by `bend`.
     let arc = |bend: f64| BoundCurve {
+        edge: None,
         carrier: geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(
                 Point3::new(0.0, bend, 0.0),
@@ -249,7 +250,7 @@ fn a_tie_of_two_ellipses_overlaps_where_its_crescent_opens() {
             ..corner(0.0, [(3, line, None), (4, line, bent(below))])
         };
         assert_eq!(
-            bounds_overlap(&first, &fourth, band).unwrap(),
+            bounds_overlap(&first, &fourth, &Shared::default(), band).unwrap(),
             BoundsOverlap::Tied(vec![(true, false)])
         );
         let either = [(&first, &fourth), (&fourth, &first)];
@@ -259,7 +260,7 @@ fn a_tie_of_two_ellipses_overlaps_where_its_crescent_opens() {
                 sectors: &[],
                 sector,
             });
-            sector_overlap(a, b, &ReductionContacts::default(), band).unwrap()
+            sector_overlap(a, b, &ReductionContacts::default(), None, band).unwrap()
         })
     };
     assert_eq!(overlap(0.25, 0.5), [true; 2]);
