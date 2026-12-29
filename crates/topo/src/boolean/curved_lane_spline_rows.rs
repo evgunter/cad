@@ -1032,7 +1032,7 @@ fn split_with_the_boundary<T: geom_core::Bounds + crate::props::AtRestPolicy>(
     let by = crate::boolean::Cell::Face(face);
     let w = super::split_logged(&mut a, Operand::A, edge, t, Some(p), by, tol, acc).unwrap();
     let by = crate::boolean::Cell::Edge(edge);
-    let held = (p, on_edge);
+    let held = (p, on_edge, None);
     let wy = super::split_other_at_point(&mut b, Operand::B, on, held, by, band, tol, acc);
     [cut(&a, w, false), cut(&b, wy.unwrap(), chord)]
 }

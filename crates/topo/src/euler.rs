@@ -6830,12 +6830,13 @@ mod tests {
     }
 
     /// [`described_pillow`] with its chord edge described as the
-    /// `Intersection` of its two faces' planes, `z = 0` and `y = 0`, and
-    /// the second plane then turned about that line to `sine` off the
-    /// first: the edge's carrier still lies on both, pinned at both ends,
-    /// and its wedge reads `sine` at half its unit length. Returns the
-    /// body and a half of that edge.
-    fn pillow_of_two_planes_at(sine: f64, tol: Tol) -> (Body<f64>, HalfEdgeKey) {
+    /// `Intersection` of its two faces' surfaces, the unit cylinder that
+    /// lies on `z = 0` along it and the plane `y = 0`, and the plane then
+    /// turned about that line to `sine` off the wall: the edge's carrier
+    /// still lies on both, pinned at both ends, and its wedge reads `sine`
+    /// at half its unit length. Two planes would be asked nothing of how
+    /// they meet. Returns the body and a half of that edge.
+    fn pillow_of_a_plane_on_a_round_wall_at(sine: f64, tol: Tol) -> (Body<f64>, HalfEdgeKey) {
         let (mut body, _seg, split) = described_pillow(tol);
         let origin = Point3::new(0.0, 0.0, 0.0);
         let x = geom_core::Vec3::unit_x();
@@ -6846,7 +6847,11 @@ mod tests {
         let seed_face = body.face_of_half_edge(split.he_plus).unwrap();
         let s_seed = body.get_face(seed_face).unwrap().surface;
         let turned = geom_core::Vec3::new(0.0, sine, (1.0 - sine * sine).sqrt());
-        assert!(body.describe_slot_for_tests(s_seed, plane(geom_core::Vec3::unit_z())));
+        let wall = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), x, geom_core::Vec3::unit_z()),
+            radius: geom::Radius::fixture_at(1.0, tol),
+        };
+        assert!(body.describe_slot_for_tests(s_seed, wall));
         *body.surface_mut(s_plus).unwrap() = plane(geom_core::Vec3::unit_y());
         let chord = geom_brep::EdgeCurveSpec::line_between(origin, Point3::new(1.0, 0.0, 0.0));
         let spec = geom_brep::EdgeCurveSpec {
@@ -6872,11 +6877,10 @@ mod tests {
         use geom_brep::{CertCheck, CertifyError};
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        // Half the unit edge is the arm: a tenth of the zero, and thrice it.
-        // Nothing bounds the reach of an unfinished face from above, so the
-        // gate reads neither as tangent and both undecided.
+        // Half the unit edge is the arm: a tenth of the zero, which the wall's
+        // curvature is read tangent at, and thrice it, which is undecided.
         for sine in [0.2 * band.zero(), 6.0 * band.zero()] {
-            let (body, he) = pillow_of_two_planes_at(sine, tol);
+            let (body, he) = pillow_of_a_plane_on_a_round_wall_at(sine, tol);
             let edge = body.get_half_edge(he).unwrap().edge;
             let curve = body.proven_edge(edge).certified().unwrap();
             let (start, end) = body.rebased_endpoints(edge, &[], Point3::new(0.0, 0.0, 0.0));
@@ -6900,14 +6904,15 @@ mod tests {
             assert!(
                 matches!(
                     at_rest,
-                    Err(CertifyError::Escalated {
-                        check: CertCheck::Transversality,
-                        ..
-                    })
+                    Err(CertifyError::NotTransverse { .. }
+                        | CertifyError::Escalated {
+                            check: CertCheck::Transversality,
+                            ..
+                        })
                 ),
                 "sine {sine:e}: the edge refuses its wedge where it stands: {at_rest:?}"
             );
-            assert_both_gate_arms(&body, he, "two planes nearly tangent");
+            assert_both_gate_arms(&body, he, "a plane nearly tangent to a wall");
         }
     }
 
@@ -6918,7 +6923,7 @@ mod tests {
         let tol = Tol::witness();
         let zero = Band::linear(tol).unwrap().zero();
         for sine in [0.2 * zero, 6.0 * zero] {
-            let (body, he) = pillow_of_two_planes_at(sine, tol);
+            let (body, he) = pillow_of_a_plane_on_a_round_wall_at(sine, tol);
             let edge = body.get_half_edge(he).unwrap().edge;
             let far = body.get_edge(edge).unwrap().he_minus;
             let v = body.get_half_edge(far).unwrap().start;
@@ -6948,7 +6953,7 @@ mod tests {
         let tol = Tol::witness();
         let zero = Band::linear(tol).unwrap().zero();
         for gap in [3.0 * zero, 1.0e3 * zero] {
-            let (mut body, he) = pillow_of_two_planes_at(1.0, tol);
+            let (mut body, he) = pillow_of_a_plane_on_a_round_wall_at(1.0, tol);
             let face = body.face_of_half_edge(he).unwrap();
             let s = body.get_face(face).unwrap().surface;
             *body.surface_mut(s).unwrap() = geom::Surface::Plane {
@@ -6967,7 +6972,7 @@ mod tests {
     #[test]
     fn the_gate_does_not_carry_what_a_check_before_the_pins_hides() {
         let tol = Tol::witness();
-        let (mut body, he) = pillow_of_two_planes_at(1.0, tol);
+        let (mut body, he) = pillow_of_a_plane_on_a_round_wall_at(1.0, tol);
         let face = body.face_of_half_edge(he).unwrap();
         let s = body.get_face(face).unwrap().surface;
         body.surfaces[s] = crate::SurfaceSlot::pending();
@@ -6985,7 +6990,7 @@ mod tests {
     fn the_gate_carries_a_move_that_mends_a_stale_end() {
         let tol = Tol::witness();
         let zero = Band::linear(tol).unwrap().zero();
-        let (mut body, he) = pillow_of_two_planes_at(6.0 * zero, tol);
+        let (mut body, he) = pillow_of_a_plane_on_a_round_wall_at(6.0 * zero, tol);
         let vertex = body.get_half_edge(he).unwrap().start;
         let point = body.get_vertex(vertex).unwrap().point;
         let on = *body.get_point(point).unwrap();

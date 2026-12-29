@@ -25,6 +25,7 @@ use crate::containment::{
 };
 use crate::entity::{EdgeKey, FaceKey, LoopKey, VertexKey};
 use crate::live::{AreaCycle, AreaLoops, CycleLoop, PointRing};
+use crate::pieced_arc::OnEdgeAt;
 use crate::read_as::AsValue;
 use crate::region::{Placed, RegionRefusal};
 use crate::stands::Strict;
@@ -609,7 +610,7 @@ pub(crate) fn contfp_decided<T: geom_brep::ScalarLanes>(
     normal: Vec3<T>,
     q: Point3<T>,
     band: Band,
-) -> Result<(FaceContainment, Option<MarginDiag>), ContainError> {
+) -> Result<(FaceContainment, Option<OnEdgeAt>), ContainError> {
     let (normal, q) = (normal.map(T::without_tangent), q.map(T::without_tangent));
     contfp_by_value(body, face, normal, q, band)
 }
@@ -626,7 +627,7 @@ fn contfp_by_value<T: geom_brep::ScalarLanes>(
     normal: Vec3<T::Value>,
     q: Point3<T::Value>,
     band: Band,
-) -> Result<(FaceContainment, Option<MarginDiag>), ContainError> {
+) -> Result<(FaceContainment, Option<OnEdgeAt>), ContainError> {
     let loops = face_loops(body, face)?;
 
     let read = match boundary_pre_pass(&loops, q, band)? {
@@ -667,7 +668,7 @@ pub(super) fn curved_boundary_containment<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     q: Point3<T>,
     band: Band,
-) -> Result<Option<(FaceContainment, MarginDiag)>, ContainError> {
+) -> Result<Option<(FaceContainment, OnEdgeAt)>, ContainError> {
     boundary_by_value(body, face, q.map(T::without_tangent), band)
 }
 
@@ -682,7 +683,7 @@ fn boundary_by_value<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     q: Point3<T::Value>,
     band: Band,
-) -> Result<Option<(FaceContainment, MarginDiag)>, ContainError> {
+) -> Result<Option<(FaceContainment, OnEdgeAt)>, ContainError> {
     let loops = face_loops(body, face)?;
     Ok(match boundary_pre_pass(&loops, q, band)? {
         PrePass::On(on, margin) => Some((on, margin)),
@@ -750,7 +751,7 @@ fn cycles_pre_pass<T: geom_brep::ScalarLanes>(
         if let Some(margin) = one_vertex_at(ContainRead::Vertex, q, p, band)
             .map_err(|why| ContainError::on(LoopDecision::Boundary, why.erased()))?
         {
-            return Ok(PrePass::On(FaceContainment::OnVertex(v), margin));
+            return Ok(PrePass::On(FaceContainment::OnVertex(v), margin.into()));
         }
     }
     let mut read = Vec::new();
@@ -772,8 +773,8 @@ fn cycles_pre_pass<T: geom_brep::ScalarLanes>(
                 Err(on) => on,
             };
         match on {
-            OnEdge::On(margin) => {
-                return Ok(PrePass::On(FaceContainment::OnEdge(lp.keys[i]), margin));
+            OnEdge::On(on) => {
+                return Ok(PrePass::On(FaceContainment::OnEdge(lp.keys[i]), on));
             }
             // Within the band of a curved edge's END, which the vertex
             // pass above placed definitely clear of both of this edge's
@@ -911,7 +912,7 @@ pub(crate) fn face_cells_at<T: geom_brep::ScalarLanes>(
 /// read on its carriers — with `q` definitely off each of their edges —
 /// for the walk that follows.
 enum PrePass<T: geom_core::Real> {
-    On(FaceContainment, MarginDiag),
+    On(FaceContainment, OnEdgeAt),
     /// Every loop read on its carriers, with the read that put `q` off
     /// each of its edges.
     Off(Vec<(LoopKey, OffLoop<T>)>),
@@ -1340,7 +1341,7 @@ pub(crate) fn curved_face_placement<T: geom_brep::ScalarLanes>(
 /// spline face's in-trim foot ([`curved_face_by_value`]).
 pub(crate) type ChartedPlacement = (
     CurvedPlacement,
-    Option<MarginDiag>,
+    Option<OnEdgeAt>,
     Option<crate::spline_region::Foot>,
 );
 
