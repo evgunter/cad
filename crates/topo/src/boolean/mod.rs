@@ -8546,7 +8546,7 @@ impl BooleanError {
             } => write!(
                 f,
                 "the solids do not cross, and none of the {} points tried on the {} \
-                 solid (corners, edge middles, flat-face interiors) tells whether it \
+                 solid (corners, edge middles, face interiors) tells whether it \
                  is inside the other: {on_boundary} lie on the other's boundary, \
                  {in_band} too near it to tell. Recourse: if they nearly touch, move \
                  them clearly together or apart",
@@ -9132,7 +9132,7 @@ pub(in crate::boolean) fn join_refusal(
         return Ok(None);
     }
     red.enter_join_surgery();
-    let connected = join::bool_connect(&mut red, a, b, band, tol);
+    let connected = join::bool_connect(&mut red, a, b, join::UncutLoops::Possible, band, tol);
     red.leave_join_surgery(connected.is_ok());
     Ok(connected.err())
 }
