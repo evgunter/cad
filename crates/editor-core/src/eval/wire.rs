@@ -8156,7 +8156,7 @@ mod union_row_tests {
             v.sort();
             v
         };
-        for end in CapEnd::ALL {
+        for end in [CapEnd::Start, CapEnd::End] {
             let cap = member(2, EntityKind::Face, end);
             let r = decided(in_member_space(
                 row(
