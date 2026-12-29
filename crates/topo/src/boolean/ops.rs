@@ -2010,7 +2010,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         tol,
     )?;
-    let apart = divide_cut_apart(
+    let mut apart = divide_cut_apart(
         &mut body,
         &mut contacts,
         &coincidences,
@@ -2034,7 +2034,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     )?;
     body.sweep_and_close();
     let held = Held::of((&contacts, &coincidences), decls, joined, at_rest);
-    let body = gate(finished, &held, band, tol)?;
+    let body = apart.or_unread(gate(finished, &held, band, tol))?;
     let joined = held.pieces(&body, band);
     interior_loops?;
     let (graft_vertices, graft_edges, graft_dead_edges, mut graft_faces) = graft_rows(&fin.graft);
@@ -10716,7 +10716,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 band,
                 tol,
             )?;
-            let apart = divide_cut_apart(
+            let mut apart = divide_cut_apart(
                 &mut body,
                 &mut contacts,
                 &coincidences,
@@ -10739,7 +10739,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 &read_back,
             )?;
             let held = Held::of((&contacts, &coincidences), decls, joined, Some(at_rest));
-            let body = gate(body, &held, band, tol)?;
+            let body = apart.or_unread(gate(body, &held, band, tol))?;
             let joined = held.pieces(&body, band);
             let FallbackFates {
                 substituted,

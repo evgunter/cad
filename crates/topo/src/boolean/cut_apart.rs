@@ -117,6 +117,26 @@ pub(super) struct Divided<T: geom_core::Real> {
     pub(super) faces: Vec<(FaceKey, FaceKey)>,
     /// Each two vertices it joined, `(dead, kept)`.
     pub(super) fused: Fusions,
+    /// Why it stopped before the last place, where one was not read.
+    unread: Option<BooleanError>,
+}
+
+impl<T: geom_core::Real> Divided<T> {
+    /// **`gated`, the body as the result gate answered it, where every place
+    /// was read.** A place that was not read may lie at a fault which the gate
+    /// names better, so the gate is asked first. A body that it passes can
+    /// still hold a face of two regions there, and is refused.
+    ///
+    /// # Errors
+    ///
+    /// The gate's; [`BooleanError::FaceCutApart`] for the place not read.
+    pub(super) fn or_unread<B>(
+        &mut self,
+        gated: Result<B, BooleanError>,
+    ) -> Result<B, BooleanError> {
+        let body = gated?;
+        self.unread.take().map_or(Ok(body), Err)
+    }
 }
 
 /// A place where two passes of one face's boundary meet, by the record that
@@ -134,11 +154,13 @@ enum Place<T> {
 /// **Divides each planar face of `body` that its boundary cuts apart at a
 /// point a record of `records` states** (module docs), and carries the
 /// records over: one that a joint made structure is dropped, and one naming
-/// an edge or a face that was divided is read on its pieces.
+/// an edge or a face that was divided is read on its pieces. It stops at a
+/// place where a reading does not say whether the face is cut apart, and
+/// keeps the refusal for after the gate ([`Divided::or_unread`]).
 ///
 /// # Errors
 ///
-/// [`BooleanError::FaceCutApart`] where a reading does not say;
+/// [`BooleanError::FaceCutApart`] where a face is cut apart and not divided;
 /// [`BooleanError::CarryRefused`] for a record the carry refuses; the
 /// division's, the fusion's and the split's refusals.
 pub(super) fn divide<T, F>(
@@ -155,11 +177,21 @@ where
         edges: Vec::new(),
         faces: Vec::new(),
         fused: Fusions::new(LineageRows::Fusions),
+        unread: None,
     };
     // Each vertex an edge was divided at: a joint keeps the other one, which
     // an operand may hold.
     let mut minted: BTreeSet<VertexKey> = BTreeSet::new();
-    while let Some((face, place)) = next(body, records, band)? {
+    loop {
+        let (face, place) = match next(body, records, band) {
+            Ok(Some(found)) => found,
+            Ok(None) => break,
+            Err(unread @ BooleanError::FaceCutApart { .. }) => {
+                made.unread = Some(unread);
+                break;
+            }
+            Err(e) => return Err(e),
+        };
         match place {
             Place::InEdges(edge, at) => {
                 let split = body.split_edge(edge, at, tol)?;
@@ -174,14 +206,27 @@ where
                 made.edges.push(divided);
             }
             Place::Vertices(passes) => {
-                let piece = join(
+                let joined = join(
                     body,
                     records,
                     (face, passes),
                     &minted,
                     &mut made,
                     (band, tol),
-                )?;
+                );
+                let piece = match joined {
+                    // Read before the joint is made: the body stands.
+                    Err(
+                        unread @ BooleanError::FaceCutApart {
+                            gap: CutApartGap::Unread(_),
+                            ..
+                        },
+                    ) => {
+                        made.unread = Some(unread);
+                        break;
+                    }
+                    joined => joined?,
+                };
                 if let Some(piece) = piece {
                     read_back.minted_face((piece, face))?;
                     made.faces.push((piece, face));

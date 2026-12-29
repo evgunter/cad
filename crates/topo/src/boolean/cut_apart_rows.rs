@@ -245,6 +245,34 @@ fn two_faces_cut_apart_at_one_meeting_refuse() {
     );
 }
 
+/// **A place that is not read is refused after the gate, and always**: the
+/// record rests a corner on an edge that does not reach it. The gate's own
+/// refusal stands before it, and a body that the gate passes is refused by it.
+/// Red where the unread place speaks first, or where it is let out unsaid.
+#[test]
+fn a_place_not_read_is_refused_where_the_gate_passes_the_body() {
+    let gated = |gate: Result<(), BooleanError>| {
+        let (mut body, v, e) = sheet(&NOTCH, &[]);
+        let before = body.faces().count();
+        let (mut made, left) =
+            divided(&mut body, &[[Cell::Vertex(v[3]), Cell::Edge(e[1])]]).unwrap();
+        assert_eq!((body.faces().count(), left.rows().len()), (before, 1));
+        made.or_unread(gate)
+    };
+    let own = BooleanError::JoinDesync { what: "the gate's" };
+    assert!(matches!(
+        gated(Err(own)),
+        Err(BooleanError::JoinDesync { what: "the gate's" })
+    ));
+    assert!(matches!(
+        gated(Ok(())),
+        Err(BooleanError::FaceCutApart {
+            gap: CutApartGap::Unplaced,
+            ..
+        })
+    ));
+}
+
 /// **A lost region's stretch along a divided edge is stated on the pieces it
 /// borders.** The edge runs over x from 0 to 4 and is divided at 2. The
 /// region's own edge runs over all of it, over a part of one piece, and over a
