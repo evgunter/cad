@@ -2962,7 +2962,7 @@ fn a_split_below_a_picked_assembly_keeps_the_paint_past_it() {
         };
         assert!(ev.stand(cut).is_ok(), "{:?}", ev.node_error(cut));
         assert_eq!(doc.appearance().iter().count(), faces.len());
-        for (key, _) in doc.appearance().iter() {
+        for key in doc.appearance().keys() {
             assert!(resolves(&run, &ev, cut, &key.name), "{}", key.name);
         }
     };
