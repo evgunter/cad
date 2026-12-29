@@ -129,6 +129,21 @@ fn axes(p: &Presented<'_>) -> ([Interval; 2], [Interval; 2], [Interval; 2]) {
     }
 }
 
+/// Whether `p` is in a chart turned from the stored one, its axes square and of
+/// unit length. A corner read along its next edge is in an affine frame too, whose
+/// axes are its two edges' directions.
+pub(in crate::injective) fn is_a_turn(p: &Presented<'_>) -> bool {
+    let (_, a, b) = axes(p);
+    let (a, b) = (a.map(mid), b.map(mid));
+    let square = a[0] * b[0] + a[1] * b[1];
+    let turn = a[0] * b[1] - a[1] * b[0];
+    let unit = a[0].hypot(a[1]) - 1.0;
+    matches!(p.map, Map::Affine { .. })
+        && [square, turn - 1.0, unit]
+            .iter()
+            .all(|off| off.abs() < 1e-12)
+}
+
 /// Whether the stored chart's point `(x, y)` is in `p`'s rectangle.
 fn within(p: &Presented<'_>, [x, y]: [f64; 2]) -> bool {
     let (o, a, b) = axes(p);
@@ -332,6 +347,21 @@ pub(in crate::injective) fn holds_the_faces_points(
             was = now;
         }
     }
+    leaves_out_no_point(p, (u, v), placed, on_face, what);
+}
+
+/// **Every point of the face in `cell` is in `p`'s rectangle**, as
+/// [`holds_the_faces_points`] takes them: all that is asked of a region that may
+/// hold points off the face past the next edge, as the one along it does.
+pub(in crate::injective) fn leaves_out_no_point(
+    p: &Presented<'_>,
+    (u, v): Cell,
+    placed: impl Fn([f64; 2]) -> [f64; 2],
+    on_face: impl Fn([f64; 2]) -> Option<bool>,
+    what: &str,
+) {
+    const STEPS: u32 = 24;
+    let share = |(lo, hi): (f64, f64), k: u32| lo + (hi - lo) * f64::from(k) / f64::from(STEPS);
     for i in 0..=STEPS {
         for j in 0..=STEPS {
             let at = [share(u, i), share(v, j)];
@@ -405,7 +435,7 @@ fn a_turned_reading_holds_the_faces_own_points_at_every_angle() {
         let what = format!("bend {bend}, {interior}°, chart at {degrees}°");
         presented(&b, degrees.to_radians(), cell, |read| {
             let p = read.expect(&what);
-            assert!(matches!(p.map, Map::Affine { .. }), "{what}: turned");
+            assert!(is_a_turn(p), "{what}: turned");
             holds_the_faces_points(p, cell, placed, on_face, &what);
         });
     }
@@ -548,7 +578,7 @@ fn a_spike_too_narrow_for_its_edges_pieces_is_stuck_at_once() {
     let b = bounded(vec![arriving(1.0), leaving(0.1)]);
     presented(&b, turn, about(h), |read| {
         let p = read.expect("a wider spike");
-        assert!(matches!(p.map, Map::Affine { .. }), "over a turned axis");
+        assert!(is_a_turn(p), "over a turned axis");
         holds_the_faces_points(p, about(h), placed, on_face, "a wider spike");
     });
 }

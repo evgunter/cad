@@ -14,6 +14,12 @@
 //! stored chart: `(x, y) ↦ x·a + y·b`, `a` and `b` the turned axes in it. A
 //! curved chart has no such turn, and is not read here.
 //!
+//! **What comes here is mostly a corner past a straight angle.** One under it is
+//! read in columns along its next edge ([`super::along_the_next_edge`]), in the
+//! stored chart and before any turned one is asked. They are the edges' own columns,
+//! the same in any chart, so the turned one does not ask them again
+//! ([`super::NextEdge`]).
+//!
 //! **Which axis is only where to look.** It is the way in along one edge and
 //! out along the other, read off the middles of their directions at the
 //! vertex, and nothing is taken from where it came from. In the turned chart
@@ -57,10 +63,10 @@
 use geom_core::{Band, Interval, Real as _, Sign, Vec3};
 
 use super::{
-    Axis, Boundary, Cache, End, Local, Map, Piece, Pieces, Presentation, Presented, Sheet, Stuck,
-    Surface, Unpresented, Use, at, certified_hi, certified_lo, chart_ball, column_advance,
-    corner_of, curved_wall, curved_walls, form_of, in_another_chart, in_reach, near_at, through_of,
-    unit, vmid,
+    Axis, Boundary, Cache, End, Local, Map, NextEdge, Piece, Pieces, Presentation, Presented,
+    Sheet, Stuck, Surface, Unpresented, Use, at, certified_hi, certified_lo, chart_ball,
+    column_advance, corner_of, curved_wall, curved_walls, form_of, in_another_chart, in_reach,
+    near_at, through_of, unit, vmid,
 };
 use crate::entity::VertexKey;
 
@@ -338,6 +344,7 @@ fn over<'a>(
         [Sheet::Free; 2],
         shares.edges,
         shares.vertices,
+        NextEdge::AskedBefore,
         band,
     );
     let mut parts = read

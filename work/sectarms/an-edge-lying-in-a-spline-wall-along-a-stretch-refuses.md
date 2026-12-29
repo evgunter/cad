@@ -33,7 +33,7 @@ one point. No box along the stretch is clear of the wall or holds one
 crossing, so each goes to the floor. The refusal is right: nothing builds
 the contact along a curve that this is.
 
-`work/splice/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses.md`
+`work/sectarms/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses.md`
 is the neighbour, a touch at one point.
 
 Where the wall was cut away there, the edge meets no face and the union
