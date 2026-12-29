@@ -1,0 +1,31 @@
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index 4d03bb306f7..36b295d7416 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -2706,6 +2706,26 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
+         // classified piece lies on, never a piece the join split off
+         // it: a cut's meridian, or a piece a later cut's end split off
+         // one, each of which reads back to the face the cut runs in.
++        let lies = |operand: Operand, e: EdgeKey| match cuts[operand.index()].input_cell(Cell::Edge(e)) {
++            Cell::Edge(of) => Some(of),
++            _ => None,
++        };
++        for row in &out.naming.edge_classes {
++            let of = lies(row.operand, row.edge);
++            if of != Some(row.edge) { println!("CUTROW class {:?} {:?} -> {of:?} at {:?} starts={}", row.operand, row.edge, row.vertex, row.starts); }
++        }
++        for r in &out.naming.shared_rims {
++            if lies(Operand::A, r.a) != Some(r.a) || lies(Operand::B, r.b) != Some(r.b) { println!("CUTROW rim {r:?}"); }
++        }
++        for r in &out.naming.rim_chords {
++            if lies(r.operand, r.edge) != Some(r.edge) { println!("CUTROW chord {r:?}"); }
++        }
++        if std::env::var_os("TRIAL").is_some() {
++            for row in &mut out.naming.edge_classes {
++                if let Some(of) = lies(row.operand, row.edge) { row.edge = of; }
++            }
++            out.naming.edge_classes.sort_unstable();
++        }
+         out.naming.edge_classes.retain(|row| {
+             !matches!(
+                 cuts[row.operand.index()].input_cell(Cell::Edge(row.edge)),
