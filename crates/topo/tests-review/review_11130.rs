@@ -698,14 +698,14 @@ fn what_the_door_costs() {
             .map(|k| {
                 let x = 3.0 * k as f64;
                 // The first `overlapping` pairs of neighbours overlap.
-                let wide = if k % 2 == 0 && k / 2 < overlapping { 2.5 } else { 1.0 };
+                let wide = if k % 2 == 0 && k / 2 < overlapping { 3.5 } else { 1.0 };
                 [(x, x + wide + 0.001 * k as f64), (0.0, 1.0 + 0.001 * k as f64), (0.0, 1.0)]
             })
             .collect()
     };
     let rail: [Brick; 1] = [[(-1.0, 3.0 * n as f64 + 1.0), (0.31, 0.62), (0.29, 0.71)]];
     let studs: Vec<Brick> = (0..n).map(|k| [(3.0 * k as f64 + 0.3, 3.0 * k as f64 + 0.6), (0.31, 0.62), (-1.0 - 0.01 * k as f64, 2.0)]).collect();
-    for overlapping in [0, 1, n / 4] {
+    for overlapping in [0, 1, n / 2] {
         let a = row(overlapping);
         let t0 = Instant::now();
         let body_a = assembled(&a).expect("the row");
