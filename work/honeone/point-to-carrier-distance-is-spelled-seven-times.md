@@ -6,8 +6,7 @@ status: parked
 opened: 2026-10-14
 priority: P1
 cost: H
-design: true
-blocked_on: [12130]
+blocked_on: [cone-nappe-is-decided-in-five-places, 11948]
 ---
 
 Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.
@@ -113,7 +112,7 @@ The full report, with every site, is `point-to-carrier.md` on branch `analysis/h
 
 Settled by PR 10985: the distance to the half-cone, apex included. PR 10706 is merged. The design question left is the spindle, the spline, and a kind whose residual only bounds the distance, and which readers take the exact form.
 
-## 2026-12-29: three designers agree (PR 12130)
+## 2026-12-29: the rule, approved by Ev (PR 12130)
 
 One reading in `geom`, `Surface::on_carrier`, beside `Curve3::on_carrier` and total over the kinds: on by an upper bound, off by a lower one, with the side where the kind has two. The residual's value becomes a type that no `Margin` door takes, which also finds the sites the census missed.
 
