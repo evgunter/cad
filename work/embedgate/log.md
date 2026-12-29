@@ -3528,3 +3528,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 08:17Z **PR 12106 (merge 6): the joint list is worked through at the lane, and pushed once sweep's fast set is read.** Topo's fast set at 1e-9 and 1e-6 is red for one body, known. 23 of 50 reds it had rerun weren't in its body; the new list is made by script. A fifth row for Ev, a mate made from picks: PR 12158, on UX's ground.
 
 2026-12-29 08:20Z **PR 12159 (the rims' reader, on the gate) is frozen at d2ad1544046, H, two reviews.** Not drawn yet: every review place is taken. **PR 10438 lost no embedding in sweep's slow rows that pin one** (433 of 441 pass, the 8 reds are main's before it); PR 12123 brings back the five it did lose. **Ev, in chat, on the mate:** the button that joins two overlapping mates is enough, but Ev missed it under the error text. PR 12158 now files that, and the freeform mate isn't asked for.
+
+2026-12-29 08:22Z **PR 12089's slow refusal rows at Interval and Sym: none wrongly embedded.** 501 of 503 pass; the two reds are filed as main's (the lane compared words, not a rerun). The refusals at f64 and the embeddings are running.
