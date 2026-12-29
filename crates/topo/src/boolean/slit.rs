@@ -1687,9 +1687,9 @@ fn half<T: geom_core::Real>(body: &Body<T>, h: HalfEdgeKey) -> &crate::entity::H
 /// [`BooleanError::Escalated`] where the pole's side of a circle is in
 /// band ([`pole_beyond`]), or a vertex's place at a pole is ([`at_a_pole`]);
 /// [`BooleanError::CutOutlineUndecided`] where both parts of the outline are
-/// circles, not one has the pole beyond it, and neither or both have a vertex
-/// at a pole, so which keeps the outline is not decided (a circle through the
-/// chart's poles that no vertex marks);
+/// circles and which keeps the outline is not decided: both have a pole beyond
+/// them, or not one has and neither or both have a vertex at a pole (a circle
+/// through the chart's poles that no vertex marks);
 /// [`BooleanError::JoinDesync`] where the halves lie in two loops, or
 /// where of the outline neither part is circles: a cut runs through the
 /// circles that crossed it to the face's boundary, so a piece left with
@@ -1740,7 +1740,7 @@ fn part_cut<T: Decide + crate::props::AtRestPolicy>(
         ) {
             (false, true) => (plus, minus),
             (true, false) => (minus, plus),
-            _ => match (
+            (false, false) => match (
                 at_a_pole(body, face, after_plus, band)?,
                 at_a_pole(body, face, after_minus, band)?,
             ) {
@@ -1748,6 +1748,7 @@ fn part_cut<T: Decide + crate::props::AtRestPolicy>(
                 (true, false) => (minus, plus),
                 _ => return Err(BooleanError::CutOutlineUndecided { face }),
             },
+            (true, true) => return Err(BooleanError::CutOutlineUndecided { face }),
         },
         _ => {
             return Err(BooleanError::JoinDesync {
