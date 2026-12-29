@@ -2921,7 +2921,7 @@ impl<T: Real> geom_core::CertifyHalf<T> for HeldContact<'_, T> {
 
     fn run(self) -> Result<(), core::convert::Infallible>
     where
-        T: geom_core::Certifies + CertifiedBounds,
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
     {
         let held = T::held::<Certificate<T>>(self.certificate);
         self.found.set(held.contact.clone());
@@ -4945,10 +4945,8 @@ impl<T: Real> EdgeCurve<T> {
     /// certificate (a dual).
     pub(crate) fn held_contact(&self) -> Option<ContactCertificate<T>> {
         let found = core::cell::Cell::new(None);
-        match read_held_contact(&self.certificate, &found) {
-            Ok(()) => found.into_inner(),
-            Err(never) => match never {},
-        }
+        let Ok(()) = read_held_contact(&self.certificate, &found);
+        found.into_inner()
     }
 
     /// The cached carrier curve (a certified derived cache, D4 ¶2), **as
