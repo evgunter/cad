@@ -1522,11 +1522,19 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// partial, the four meridians between a cap and a cylinder were witnesses:
 /// their residuals and crossings at the stations leave, and the row's image
 /// comes, proved over the whole line (`geom_brep::RowChannel`), 509 → 595
-/// and 896 → 928.
+/// and 896 → 928. Whether an edge's faces part is then asked by the thickness
+/// between them too, and not only by whether they run on. On both washers four
+/// edges between a cylinder and a plane state their row once more for it, 38
+/// readings on the full one and 34 on the partial. The parting is read at an
+/// edge's seven stations, with three readings of how its faces stand: 40
+/// readings on the full one's four edges, and 80 on the partial's eight, where
+/// four edges are no longer asked their class, 88 fewer. Besides, 20 and 30 more
+/// stand in runs whose answer was not kept. In all 98 and 60: 309 → 327 and
+/// 654 → 734, 595 → 613 and 928 → 970.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 309, 654), "the full washer");
-    assert_eq!(washer_counts(false), (true, 595, 928), "the partial washer");
+    assert_eq!(washer_counts(true), (true, 327, 734), "the full washer");
+    assert_eq!(washer_counts(false), (true, 613, 970), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
