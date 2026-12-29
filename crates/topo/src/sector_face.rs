@@ -1936,11 +1936,9 @@ mod apex_half_rows {
             ),
         ] {
             let (face, vertex) = (FaceKey::default(), VertexKey::default());
-            let unread = SectorFaceError::ApexUnread { face, why };
-            let split = unread.split_refusal(vertex).to_string();
-            let boolean = unread
-                .boolean_refusal(crate::Operand::A, band())
-                .to_string();
+            let split = crate::SplitReduceError::ConeApexUnread { vertex, face, why }.to_string();
+            let operand = crate::Operand::A;
+            let boolean = crate::BooleanError::ConeApexUnread { operand, face, why }.to_string();
             for said in [split, boolean] {
                 assert!(said.contains(says) && said.contains("Recourse: "), "{said}");
             }
