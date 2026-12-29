@@ -871,7 +871,8 @@ mod kernel {
         /// `BlendError`'s arms, for the `Blend/` rows.
         pub(super) const BLEND_ERROR: BlendError = [
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
-            FaceClearance, KnifeEdge, BallDoesNotFit, SetbackDoesNotFit, Ungrown, SpineIrregular, ChainNotG1,
+            FaceClearance, KnifeEdge, BallDoesNotFit, SetbackDoesNotFit, Ungrown, Unfitted,
+            UnbuiltRun, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
             ChamferArmUnsupported, WedgeUnsettled, Escalated, CapTurnUnread, Repeated,
             ContactUnbuilt, Size,
@@ -1029,9 +1030,9 @@ mod kernel {
         pub(super) const REPLACE_FACE_ERROR: ReplaceFaceError = [
             Band, StaleFace, BlendSupport, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
-            NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
+            NappeStraddles, ApexWindowUnknown, ApexInsideFace, NeighborPairUnroutable,
             NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedEdgesUnread,
-            MovedEdgeMeetsItself, MovedEdgeItselfUnread, MovedCornersPass, EdgeUncovered, FittedBoundaryUnsupported,
+            MovedEdgeMeetsItself, MovedEdgeItselfUnread, MovedCornersPass, CutNotLaid, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
@@ -4982,6 +4983,23 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             })),
         ),
         (
+            "Unfitted",
+            E::Unfitted {
+                edge,
+                refusal: Box::new(geom_brep::BlendFitError::SpineLost {
+                    at: [0.0, 0.01, 0.0],
+                }),
+            },
+        ),
+        (
+            "UnbuiltRun",
+            E::UnbuiltRun {
+                edge,
+                at: topo::EntityId::Edge(edge),
+                why: sweep::blend::UnbuiltRun::SeamsPart,
+            },
+        ),
+        (
             "SpineIrregular",
             E::SpineIrregular {
                 margin: decided(
@@ -5112,6 +5130,16 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                     -1e-3,
                     Sign::Negative,
                 ),
+            }),
+        ),
+        (
+            "UnbuiltEnd(RoundMixedCorner)",
+            E::UnbuiltEnd(UnbuiltEnd::RoundMixedCorner {
+                vertex,
+                odd: OddEdge {
+                    edge,
+                    convexity: sweep::blend::Convexity::Concave,
+                },
             }),
         ),
         (
@@ -7994,6 +8022,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 },
             ),
             ("ApexWindowUnknown", R::ApexWindowUnknown { face }),
+            ("ApexInsideFace", R::ApexInsideFace { face }),
             (
                 "NeighborPairUnroutable",
                 R::NeighborPairUnroutable {
@@ -8082,6 +8111,27 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                         kind: geom::SurfaceKind::Plane,
                         width: 0.0005,
                     }),
+                },
+            ),
+            (
+                "CutNotLaid",
+                R::CutNotLaid {
+                    face,
+                    why: topo::CutTrouble::Touches,
+                },
+            ),
+            (
+                "CutNotLaid",
+                R::CutNotLaid {
+                    face,
+                    why: topo::CutTrouble::ArcsUnjoined,
+                },
+            ),
+            (
+                "CutNotLaid",
+                R::CutNotLaid {
+                    face,
+                    why: topo::CutTrouble::HoleSide,
                 },
             ),
             (
