@@ -332,8 +332,9 @@ fn a_touch_that_runs_to_where_the_arc_starts_stays_loud() {
 
 /// **Two discs side by side touch at a point of their rims**, their tops and
 /// their bottoms in one plane, and that is not passed by: the plates share no
-/// area, and the walls that meet along a line are the pair that says so. One
-/// disc above the other's top touches it in the same point.
+/// area, and the rims' touch is a finding of its own. One disc above the other's
+/// top touches it in the same point. Red where the walls' refusal alone is left
+/// to say so.
 #[test]
 fn two_discs_that_touch_at_their_rims_stay_loud() {
     for foot in [0.0, 1.0] {
@@ -345,9 +346,10 @@ fn two_discs_that_touch_at_their_rims_stay_loud() {
             };
             let doc = one(one(doc, [0.0, 0.0], 0.0), [1.0, 0.0], foot);
             let (rows, findings) = said(&doc);
+            assert_eq!(rows, Vec::<String>::new());
             assert!(
-                !findings.is_empty() || !rows.is_empty(),
-                "a foot at {foot}, turned {turn}: the touch is told of nowhere"
+                (findings.iter()).any(|f| f.contains("two vertices at one position")),
+                "a foot at {foot}, turned {turn}: {findings:?}"
             );
         }
     }

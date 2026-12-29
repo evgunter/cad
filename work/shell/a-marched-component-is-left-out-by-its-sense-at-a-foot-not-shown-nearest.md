@@ -30,7 +30,8 @@ each component left out that the whole of its near part runs against the edge.
 
 ## Closed
 
-No component is left out any more: `continuing_at` ranks every one by what is
-shown of its distance. What it still reads at the least foot is which way a
+No marched component of a pair other than a plane and a cone is left out any
+more: `continuing_at` ranks every one by what is shown of its distance. A plane
+and a cone's branches are still told apart by their way (PR 12078). What it still reads at the least foot is which way a
 component turns about the two surfaces, to run it as the old edge runs, and that
 is the same all along a component, wherever the foot stopped.

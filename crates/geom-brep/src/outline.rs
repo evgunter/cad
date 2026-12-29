@@ -210,11 +210,13 @@ impl<T: Decide> OutlineEdge<T> {
         }
     }
 
-    /// A length the edge is no longer than, exact for a segment and a
-    /// circle's arc, with the greatest speed it is walked at everywhere: a
-    /// fraction `s` of the walk is at most `s` of it along.
+    /// The length of a walk of the whole edge at its greatest speed: no
+    /// shorter than the edge, exact for a segment and a circle's arc, and a
+    /// fraction `s` of the walk is at most `s` of it along. That last is why
+    /// it is not [`geom::carrier_speed::length_hi`], a closer bound of the
+    /// whole that says nothing of a fraction.
     #[must_use]
-    pub fn length_hi(&self) -> T {
+    pub fn at_top_speed(&self) -> T {
         match &self.arc {
             None => (self.to - self.from).norm(),
             Some(arc) => geom::carrier_speed::speed_sup_between(&arc.carrier, arc.from, arc.to)
@@ -342,11 +344,14 @@ impl<T: Decide> Outline<T> {
         (0..self.corners.len()).map(|i| self.edge(i))
     }
 
-    /// Every corner moved by `map`, the arcs left as they are: for a chart
-    /// that holds arcs `map` has to be the identity, and only a plane's
-    /// does.
+    /// The polygon with every corner moved by `map`.
+    ///
+    /// # Panics
+    ///
+    /// Where an edge is an arc, which `map` would leave where it was.
     #[must_use]
     pub fn with_corners(&self, map: impl FnMut(&Point2<T>) -> Point2<T>) -> Self {
+        assert!(self.is_straight(), "a corner is moved and its arc is not");
         Self {
             corners: self.corners.iter().map(map).collect(),
             arcs: self.arcs.clone(),

@@ -128,12 +128,10 @@ pub enum Middle {
 
 /// One edge of an outline, cut where the other outline meets it.
 struct Edge<T: Decide> {
-    /// The outline's own two vertices.
-    ends: [Point2<T>; 2],
+    /// The edge as the outline has it.
+    edge: OutlineEdge<T>,
+    /// The line through its two corners: of an arc its chord's, and not read.
     line: Line2<T>,
-    /// The edge itself, where it is an arc: `line` is then its chord's, and
-    /// is not read.
-    arc: Option<OutlineEdge<T>>,
     /// Its length, for an arc one that it is no longer than.
     length: T,
     /// The cuts in order along the edge, in distances from its start, with
@@ -159,17 +157,17 @@ impl<T: Decide> Edge<T> {
     fn of(outline: &Outline<T>) -> Vec<Self> {
         (outline.edges())
             .map(|edge| {
-                let (from, to) = (edge.from, edge.to);
-                let dir = to - from;
-                let length = edge.length_hi();
+                let length = edge.at_top_speed();
                 Self {
-                    ends: [from, to],
-                    line: Line2 { origin: from, dir },
+                    line: Line2 {
+                        origin: edge.from,
+                        dir: edge.to - edge.from,
+                    },
+                    edge,
                     length,
                     stops: vec![T::zero(), length],
                     shared: vec![false],
                     along: Vec::new(),
-                    arc: edge.arc.is_some().then_some(edge),
                 }
             })
             .collect()
@@ -178,19 +176,12 @@ impl<T: Decide> Edge<T> {
     /// The point `height` metres along the edge; along an arc, at that share
     /// of its walk.
     fn at(&self, height: T) -> Point2<T> {
-        match &self.arc {
-            None => self.line.at(height / self.length),
-            Some(arc) => arc.at(height / self.length),
-        }
+        self.edge.at(height / self.length)
     }
 
-    /// The edge as the outline has it.
-    fn edge(&self) -> OutlineEdge<T> {
-        self.arc.clone().unwrap_or(OutlineEdge {
-            from: self.ends[0],
-            to: self.ends[1],
-            arc: None,
-        })
+    /// The outline's own two corners.
+    fn ends(&self) -> [Point2<T>; 2] {
+        [self.edge.from, self.edge.to]
     }
 
     /// The middle of each piece the other outline does not run along.
@@ -298,7 +289,7 @@ fn read_past<R>(read: impl FnOnce() -> Result<R, Indeterminate>) -> Result<R, In
 fn place<T: Decide>(a: &Edge<T>, b: &Edge<T>, band: Band) -> Result<EdgePair, Indeterminate> {
     use Sign::{Negative, Positive, Zero};
     let sides = |of: &Edge<T>, to: &Edge<T>| {
-        of.ends.map(|p| {
+        of.ends().map(|p| {
             decide(OutlineRead::Side, Margin::of(to.line.side(p)), band).map_err(Escalation::erased)
         })
     };
@@ -351,7 +342,7 @@ fn place<T: Decide>(a: &Edge<T>, b: &Edge<T>, band: Band) -> Result<EdgePair, In
 /// How far `of` lies past the nearer end of `to`, along `to`: negative
 /// where the two overlap along it.
 fn gap_along<T: Decide>(of: &Edge<T>, to: &Edge<T>) -> T {
-    let [h0, h1] = of.ends.map(|p| to.line.height(p));
+    let [h0, h1] = of.ends().map(|p| to.line.height(p));
     (T::zero() - h0.max(h1)).max(h0.min(h1) - to.length)
 }
 
@@ -376,7 +367,7 @@ fn run<T: Decide>(
     other: &mut Edge<T>,
     band: Band,
 ) -> Result<EdgeMeet, Indeterminate> {
-    let [s0, s1] = other.ends.map(|p| on.line.height(p));
+    let [s0, s1] = other.ends().map(|p| on.line.height(p));
     let lap = s0.max(s1).min(on.length) - s0.min(s1).max(T::zero());
     if decide(OutlineRead::Along, Margin::of(lap), band).map_err(Escalation::erased)?
         != Sign::Positive
@@ -389,7 +380,7 @@ fn run<T: Decide>(
         return Ok(EdgeMeet::Alike);
     }
     // Walked opposite ways, so `on`'s start is the far one along `other`.
-    let [near, far] = on.ends.map(|p| other.line.height(p));
+    let [near, far] = on.ends().map(|p| other.line.height(p));
     on.share(s1, s0, band)?;
     other.share(far, near, band)?;
     Ok(EdgeMeet::Touch)
@@ -397,10 +388,10 @@ fn run<T: Decide>(
 
 /// Places one edge of each outline and cuts them where they meet.
 fn pair<T: StoresFoot>(a: &mut Edge<T>, b: &mut Edge<T>, band: Band) -> Result<EdgeMeet, Unplaced> {
-    if a.arc.is_none() && b.arc.is_none() {
+    if a.edge.arc.is_none() && b.edge.arc.is_none() {
         return Ok(straight_pair(a, b, band)?);
     }
-    let (ea, eb) = (a.edge(), b.edge());
+    let (ea, eb) = (a.edge.clone(), b.edge.clone());
     let met = crate::outline::meet(&ea, &eb, band)?;
     if met.shares_a_run()
         && let Some(sense) = met.shared
@@ -449,12 +440,12 @@ fn straight_pair<T: Decide>(
         let at = edge.cut(edge.line.height(p), band)?;
         Ok(matches!(at, Along::Stop(_)))
     };
-    for (p, _) in b.ends.into_iter().zip(second).filter(|&(_, zero)| zero) {
+    for (p, _) in b.ends().into_iter().zip(second).filter(|&(_, zero)| zero) {
         if on(a, p)? {
             met = EdgeMeet::Touch;
         }
     }
-    for (p, _) in a.ends.into_iter().zip(first).filter(|&(_, zero)| zero) {
+    for (p, _) in a.ends().into_iter().zip(first).filter(|&(_, zero)| zero) {
         if on(b, p)? {
             met = EdgeMeet::Touch;
         }

@@ -4296,9 +4296,9 @@ mod line_conic_review {
 
     /// The tangent case: the box's `y = 0.45` underside edge touches the
     /// rim at its apex only, coplanar, so no cell lies in the cap and no
-    /// pass reads the touch. It refuses all the same (measured: the
-    /// backstop's `CurvedWithinReach` on the wall and the cap against the
-    /// box's faces; with the patch, Door 2's `NonPlanarTrim` as well).
+    /// pass reads the touch. It refuses all the same: the backstop's
+    /// `CurvedWithinReach` on the wall against the box's faces, and, with the
+    /// patch, the record, since the two share no area.
     #[test]
     fn a_shelf_edge_tangent_to_the_rim_in_plane_never_validates_clean() {
         let (body, cap, under) = post_and_box((0.0, 0.9), (APEX.1, 0.75), (0.5, 0.54));

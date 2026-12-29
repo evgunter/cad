@@ -741,12 +741,15 @@ fn survey_edges<T: geom_brep::ScalarLanes + Bounds>(
 }
 
 /// **No answer is wrong where two outlines touch, share an arc or part by a
-/// few of the band**, at a place or at every member of a box of places.
+/// few of the band**, at a place or at every member of a box of places, and
+/// the door answers one pair in six or more at every scalar, both ways over
+/// them all. Red too where it refuses them all.
 #[test]
 fn faces_at_the_edge_of_touching_are_read_right_or_refused() {
     let n = fuzz::scaled(60);
     let zero = band().zero();
     let boxed = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
+    let mut both = (0, 0);
     for tally in [
         survey_edges("arc_edges_f64", 0xA2D5, n, 0.0, |x, _| x),
         survey_edges("arc_edges_sym", 0xA2D6, n / 4, 0.0, |x, _| {
@@ -757,7 +760,11 @@ fn faces_at_the_edge_of_touching_are_read_right_or_refused() {
         survey_edges("arc_edges_wide", 0xA2D9, n / 4, 1e-3, boxed),
     ] {
         assert_eq!(tally.wrong, 0, "{tally:?}");
+        let answered = tally.area + tally.empty;
+        assert!(5 * answered > tally.refused, "{tally:?}");
+        both = (both.0 + tally.area, both.1 + tally.empty);
     }
+    assert!(both.0 > 0 && both.1 > 0, "areas, and none: {both:?}");
 }
 
 /// What the door says of two faces, named.

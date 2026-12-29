@@ -890,10 +890,24 @@ fn a_spline_peg_joined_to_its_bored_block_refuses_as_unread() {
 
 /// **A seat's face that merges with the other operand's keeps its piece**:
 /// a bridge whose top lies in the seat's plane, flush with the lower bar's
-/// beside the seat, so the two tops become one face, on either key.
+/// beside the seat, so the two tops become one face, on either key. Red where
+/// a piece of a seat's face that only abuts the other face is not read as
+/// apart from it, and the seat's record cannot be carried to say so.
 #[test]
 fn a_seat_merged_with_a_flush_bridge_still_refuses() {
-    for (what, a, b) in SEATS {
+    let square: Outline = &[
+        (0.0, 0.0, 0.0),
+        (10.0, 0.0, 0.0),
+        (10.0, 1.0, 0.0),
+        (0.0, 1.0, 0.0),
+    ];
+    let across: Outline = &[
+        (0.0, 0.0, 0.0),
+        (1.0, 0.0, 0.0),
+        (1.0, 9.0, 0.0),
+        (0.0, 9.0, 0.0),
+    ];
+    for (what, a, b) in SEATS.into_iter().chain([("square bars", square, across)]) {
         let two = bars::<f64>(a, b).body;
         for z0 in [0.5, 1.0] {
             let what = format!("{what}, bridge from {z0}");
@@ -1086,6 +1100,60 @@ fn a_block_that_touches_a_plate_along_one_edge_is_joined() {
         );
         assert_eq!(out.solids().count(), 1, "{turn}");
     }
+}
+
+/// **Two flat faces with arcs that share an edge and no area are joined.** A
+/// slab lies along a block's rim from outside, its foot in the plane of the
+/// block's top, each with one corner rounded away from the other. A bar joins
+/// them clear of the rim's ends. Red where the op's own reading of the two
+/// faces leaves a pair with arcs unread.
+#[test]
+fn two_faces_with_arcs_that_share_an_edge_alone_are_joined() {
+    const QUARTER: f64 = core::f64::consts::SQRT_2 - 1.0;
+    let block = || {
+        let outline = [
+            (0.25, 0.0, 0.0),
+            (3.0, 0.0, 0.0),
+            (3.0, 2.0, 0.0),
+            (0.0, 2.0, 0.0),
+            (0.0, 0.25, QUARTER),
+        ];
+        prism::<f64>(&outline, 0.0, 1.0)
+    };
+    let slab = || {
+        let outline = [
+            (0.0, 2.0, 0.0),
+            (3.0, 2.0, 0.0),
+            (3.0, 3.75, QUARTER),
+            (2.75, 4.0, 0.0),
+            (0.0, 4.0, 0.0),
+        ];
+        prism::<f64>(&outline, 1.0, 1.0)
+    };
+    let bar = finished(bar_over_the_rim());
+    let two = assembled([block(), slab()]);
+    for (order, (a, b)) in [("two first", (&two, &bar)), ("bar first", (&bar, &two))] {
+        let out = built(order, op(BooleanOp::Union, a, b));
+        assert_eq!(out.solids().count(), 1, "{order}");
+        topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
+    }
+}
+
+/// **A seat thirty tolerances deep under an arc is refused as a seat**, and not
+/// as a pair left unread: a round post stands over a block's edge but for a lens
+/// that deep. No point is certified inside both faces there, so the area that
+/// the two outlines bound is what says so. A bar joins the two beside it. Red
+/// where the op reads no area off an outline with an arc.
+#[test]
+fn a_thin_lens_of_a_seat_is_refused_as_the_seat() {
+    let deep = 30.0 * tol().eps();
+    let block = brick((0.0, 3.0), (0.0, 2.0), (0.0, 1.0), tol());
+    let x = 3.5 - deep;
+    let post = prism::<f64>(&[(x, 0.5, 1.0), (x, 1.5, 1.0)], 1.0, 1.0);
+    let two = assembled([block, post]);
+    let bar = finished(brick::<f64>((2.5, 3.4), (1.2, 1.4), (0.5, 1.5), tol()));
+    let joined = op(BooleanOp::Union, &two, &bar);
+    refuses_the_seat("a lens", topo::Operand::A, &two, joined);
 }
 
 /// A cut by `pieces` of a brick that holds both whole, which leaves one solid
@@ -1442,8 +1510,7 @@ fn two_pieces_along_a_rim_that_a_third_touches_by_a_corner_are_joined() {
 /// **A piece that lies along such a rim and over it too still refuses.** The
 /// slab reaches in over the block beside the post, so the two rest on each
 /// other, and share the run of rim at the post's corner as well. The census
-/// records a seat with straight sides, and one that holds an arc the op reads
-/// for itself. Red where the op's reading calls the two apart, and where the
+/// records the seat, with straight sides or with an arc in one. Red where the
 /// census does not place the touch at that corner and so records no seat.
 #[test]
 fn a_piece_that_reaches_over_a_rim_a_third_touches_by_a_corner_refuses_its_seat() {
@@ -1453,7 +1520,7 @@ fn a_piece_that_reaches_over_a_rim_a_third_touches_by_a_corner_refuses_its_seat(
         op(BooleanOp::Union, &finished(block), &finished(post)),
     )
     .into_body();
-    for (what, bulge, recorded) in [("a straight seat", 0.0, true), ("a round one", 0.3, false)] {
+    for (what, bulge) in [("a straight seat", 0.0), ("a round one", 0.3)] {
         let mut slab = straight(&[
             (0.4, 1.5),
             (1.3, 1.5),
@@ -1474,7 +1541,7 @@ fn a_piece_that_reaches_over_a_rim_a_third_touches_by_a_corner_refuses_its_seat(
         else {
             panic!("{what}: {refused}")
         };
-        assert_eq!(record.is_some(), recorded, "{what}");
+        assert!(record.is_some(), "{what}");
         let seat = at_height(&two, 1.0);
         assert!(
             faces[0] != faces[1] && faces.iter().all(|f| seat.contains(f)),

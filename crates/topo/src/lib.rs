@@ -218,6 +218,9 @@ mod over_base_delta_rows;
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod over_base_review_rows;
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod turning_wall_rows;
 pub use over_base::OverBase;
 #[cfg(test)]
 mod convex_wall_rows;
@@ -566,6 +569,22 @@ pub mod test_support {
         }
     }
 
+    /// **Whether the census's reading of one pair of faces shows the two apart**
+    /// ([`crate::census::faces_stand_apart`]), asked alone. A row asks it where
+    /// the gate says nothing of the pair, and yet a wrong "apart" would mislead
+    /// the other callers of the reading.
+    #[cfg(any(test, feature = "test-support"))]
+    #[allow(clippy::panic)]
+    pub fn faces_read_apart(
+        body: &Body<f64>,
+        a: crate::FaceKey,
+        b: crate::FaceKey,
+        tol: geom_core::Tol,
+    ) -> bool {
+        let band = geom_core::Band::linear(tol).unwrap_or_else(|e| panic!("{e:?}"));
+        crate::census::faces_stand_apart((body, a), (body, b), &[], band) == Some(true)
+    }
+
     /// **Whether the census confirms a record of `edge` touching `face`,
     /// asked alone** ([`crate::census::RecordConfirm::edge_face_meets`]), beside
     /// records that each pair of `faces` touches: `Ok(false)` where it
@@ -719,6 +738,19 @@ pub mod test_support {
         band: geom_core::Band,
     ) -> Option<geom_core::Lever<T>> {
         crate::edge_wedge_reach(body, edge, band).map(|reach| reach.below())
+    }
+
+    /// **What check 4 finds at the vertices of `body` alone**, whatever else
+    /// is wrong with it, with each face of `singular` given no normal at its
+    /// vertex, as it has none at an apex
+    /// (`crate::validate::turned_vertex_errors`).
+    #[must_use]
+    pub fn turned_vertices<T: crate::AtRestPolicy>(
+        body: &Body<T>,
+        singular: &[(crate::FaceKey, crate::VertexKey)],
+        band: geom_core::Band,
+    ) -> Vec<crate::ValidationError> {
+        crate::validate::turned_vertices_alone(body, singular, band)
     }
 
     /// **Every pair of line edges of `body` on one segment by structure
@@ -922,6 +954,11 @@ pub mod test_support {
         pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
     }
     pub use crate::star::with_ring_root;
+    /// `faces` opened flat, or `None`, a closed shell, where there are none.
+    pub fn flat<K>(faces: Vec<K>) -> Option<crate::Opening<crate::OpenFaces<K>>> {
+        crate::Opening::of_list(faces, crate::OpeningMode::Flat)
+    }
+
     pub use crate::test_support_closed_wall::{
         barrel, barrel_moved, barrel_section, barrel_segment, barrel_solid, barrel_solid_at,
         barrel_solid_closed_in, barrel_solid_cut_along, barrel_solid_one_face,
@@ -2082,15 +2119,15 @@ pub use boolean::{
     LostRegions, LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced,
     NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
     NullEdgePairRecord, OperandEdge, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite,
-    PairSite, PairTaken, PairUnread, PartedRegions, PierceRingRecord, Placed, PlacedBooleanError,
-    PoisonedDatum, ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets,
-    RestUnread, RimChord, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck,
-    SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOpen, ShellOrientation, SideCode,
-    SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy,
-    TangentFaces, ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact, VvContact,
-    WallRung, boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
-    intersect, nary_boolean, nary_boolean_apart, nary_placed, region_meeting, subtract,
-    tangent_pair_relation, union,
+    PairSite, PairTaken, PairUnread, PartedPair, PartedRegions, PierceRingRecord, Placed,
+    PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow, RegionCell, RegionMeeting,
+    RegionMeets, RestUnread, RimChord, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung,
+    SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOpen,
+    ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
+    SubstitutedFace, SweepStrategy, TangentFaces, ToolFold, ToolFuseRefusal, ToolStep, TrimUnread,
+    UncutFace, UnreadPartner, VfContact, VvContact, WallRung, boolean_op_with, boolean_placed,
+    boolean_reduce, decision_words, flush_pair_relation, intersect, nary_boolean,
+    nary_boolean_apart, nary_placed, region_meeting, subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -2354,8 +2391,9 @@ pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
 pub use session_box::{BoxAxis, BoxFinding, BoxWall, PastWall, PastWalls};
 pub use shell::ShellRead;
 pub use shell::{
-    RimCrossing, RimNaming, RimOutline, RimPart, RimPlace, RimShell, ShellError, ShellNaming,
-    ShellRetired, Shelled, ThicknessRefusal, ThicknessVerdict, shell, shell_open,
+    NoFlatEnd, OpenFaces, Opening, OpeningMode, RimCrossing, RimNaming, RimOutline, RimPart,
+    RimPlace, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, ThicknessRefusal,
+    ThicknessVerdict, shell, shell_open,
 };
 pub use side_reader::SideAtInfinityRead;
 pub use solid_contain::SolidPointRead;
