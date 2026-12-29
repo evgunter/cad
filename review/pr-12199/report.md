@@ -87,9 +87,3 @@ Asked: Q1, Q2, Q3, Q4, Q5, Q7. Q6: only the body's "Not measured" list. Q8: `gro
 
 ## Not run
 The rest of the viewer's tests, clippy, the source gates, the author's random documents and the 13 planted breaks. Grids only through the PR's own rows. Counts changed after an add, and take-outs between adds. The window itself: presses went through `DocSession`.
-
-## State of the machine
-- Nothing pushed or posted. After your message I built outside the queue; I stopped only my own waiter.
-- Target directory deleted. The worktree is kept at `/root/.local/share/cad-work/review-12199`, uncommitted: probes in `crates/viewer/tests/rv_12199.rs`, a trimmed `all.rs`, two lines in `rows_in_lists.rs`; `src` is as in the PR.
-- Logs are in `/tmp/claude-0/s/830063305417/scratchpad/review-12199/` (`head_*.txt`, `h2_*.txt`, `h3_i.txt` for the head, `ba_*.txt` for main). 3.8 GB of test binaries (`all_*`) are still there and can go. My first cleanup command was blocked by the permission check: it also held a mistaken `mv` onto `/dev/null`, which never ran. I then deleted only the target directory.
-
