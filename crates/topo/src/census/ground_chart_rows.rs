@@ -318,6 +318,12 @@ fn along_x((a, b, _): (f64, f64, f64), (x, y): (f64, f64)) -> V {
     V::new(1.0, 0.0, a * x + b * y).normalize()
 }
 
+/// [`row_way`] of an edge a metre long over the parameters `0..1`.
+fn way_at(chart: &NurbsSurface<f64>, image: &Pcurve<f64>, t: f64) -> Option<(UnitVec3<f64>, f64)> {
+    let metre = geom_core::test_support::fixture_lever(1.0);
+    row_way(chart, image, (t, [0.0, 1.0]), (metre, band()))
+}
+
 /// **A row of a chart runs as the surface does along it**, the way its edge's
 /// parameter runs, at an end of the chart and inside it. Red where the row's
 /// own way is not read.
@@ -329,7 +335,7 @@ fn a_row_of_a_chart_says_the_way_it_runs() {
         for t in [0.0, 0.3, 1.0] {
             let runs = |ends, u: f64, way: f64| {
                 let image = Pcurve::iso_row(v, ends, (0.0, 1.0));
-                let got = row_way(&chart, &image, t, band()).unwrap().get();
+                let got = way_at(&chart, &image, t).unwrap().0.get();
                 let want = along_x(form, (0.5 * (2.0 * u - 1.0 + (2.0 * v - 1.0) / 3.0), y)) * way;
                 assert!(
                     (got - want).norm() < 1e-13,
@@ -341,7 +347,7 @@ fn a_row_of_a_chart_says_the_way_it_runs() {
         }
     }
     let fitted = from_middle();
-    assert!(row_way(&chart, &fitted, 0.0, band()).is_none(), "no row");
+    assert!(way_at(&chart, &fitted, 0.0).is_none(), "no row");
 }
 
 /// A rational roof over `x` in `0..1`, its ridge at `u = 1/2`, and a smooth
@@ -375,11 +381,11 @@ fn a_row_across_a_crease_says_nothing_on_it() {
         (0.6, true),
         (0.75, true),
     ] {
-        let got = row_way(&roof, &across, t, band());
+        let got = way_at(&roof, &across, t);
         assert_eq!(got.is_some(), says, "at {t}: {got:?}");
     }
     let ridge = Pcurve::iso_column(0.5, (0.0, 1.0), (0.0, 1.0));
-    let got = row_way(&roof, &ridge, 0.5, band()).expect("along the ridge");
+    let got = way_at(&roof, &ridge, 0.5).expect("along the ridge").0;
     assert!((got.get() - V::unit_y()).norm() < 1e-14, "{got:?}");
 }
 
@@ -389,7 +395,7 @@ fn a_row_across_a_crease_says_nothing_on_it() {
 fn two_rows_are_one_edge_only_where_they_part_by_no_length() {
     let eps = tol().eps();
     let metre = geom_core::test_support::fixture_lever(1.0);
-    let way = |by: f64| Some(UnitVec3::along(V::new(1.0, by, 0.0)));
+    let way = |by: f64| Some((UnitVec3::along(V::new(1.0, by, 0.0)), 0.0));
     let got = one_row([way(0.0), way(0.5 * eps)], metre, band()).expect("one edge");
     let Some(DirError::Across { turn, lean }) = got.error else {
         panic!("{got:?}")
@@ -429,7 +435,7 @@ fn a_smooth_edge_runs_as_the_row_it_is() {
             let p = edge.eval(t);
             let first = Sheet::on_chart(&trough, &image, (p, t), band()).unwrap();
             let sheets = [first, Sheet::at(&floor, p)];
-            let rows = [row_way(&trough, &image, t, band()), None];
+            let rows = [way_at(&trough, &image, t), None];
             assert!(rows[0].is_some());
             let got = along_faces((&sheets, rows), &edge, p, (t, far), (extent, band()));
             let got = got.expect("a row");
@@ -542,7 +548,7 @@ fn past_the_seam_of_a_closed_chart_the_chart_is_read() {
         let u = from + t * (to - from);
         let on = if u > 1.0 { u - 1.0 } else { u };
         let jet = wall.ders(on, 0.0);
-        let got = row_way(&wall, &row, t, band()).unwrap().get();
+        let got = way_at(&wall, &row, t).unwrap().0.get();
         let want = jet.du.normalize();
         assert!((got - want).norm() < 1e-12, "{t}: {got:?}, not {want:?}");
         let sheet = Sheet::on_chart(&wall, &fitted, (jet.point, t), band())
@@ -551,4 +557,52 @@ fn past_the_seam_of_a_closed_chart_the_chart_is_read() {
         assert!(sheet.normal.cross(normal).norm() < 1e-12, "{t}");
         assert!(sheet.off(jet.point, t) < 1e-12, "{t}");
     }
+}
+
+/// **A row that passes the seam of a chart that closes in a corner says no way
+/// at it**: a tube of a teardrop's section, its point at the seam. A row that
+/// ends at the seam has the slope of the side that it lies on, whichever end of
+/// the net its image names, and one that passes the seam of a round wall has
+/// the one slope there. Red where the seam is not looked at: the row that
+/// passes it reads one side's slope, as certain, and one that starts at the
+/// domain's high end and runs past it reads the side it is not on.
+#[test]
+fn a_row_across_a_seam_that_is_a_corner_says_nothing_on_it() {
+    let ring = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0), (1.0, 0.0)];
+    let net = ring
+        .iter()
+        .flat_map(|&(x, y)| [P::new(x, y, 0.0), P::new(x, y, 1.0)])
+        .collect();
+    let drop = NurbsSurface::new(clamped(4, 1), clamped(1, 1), net, vec![1.0; 10]).unwrap();
+    let row = |ends| Pcurve::iso_row(0.0, ends, (0.0, 1.0));
+    let near = 0.1 * tol().eps();
+    for t in [0.5 - near, 0.5, 0.5 + near] {
+        let got = way_at(&drop, &row((0.9, 1.1)), t);
+        assert!(got.is_none(), "at {t}: {got:?}");
+    }
+    let [leaves, comes] = [V::new(-1.0, 1.0, 0.0), V::new(1.0, 1.0, 0.0)].map(V::normalize);
+    for (ends, t, want) in [
+        ((0.0, 0.5), 0.0, leaves),
+        ((1.0, 1.5), 0.0, leaves),
+        ((0.5, 1.0), 1.0, comes),
+        ((-0.5, 0.0), 1.0, comes),
+        ((1.0, 0.5), 0.0, -comes),
+        ((0.0, -0.5), 0.0, -comes),
+        ((0.5, 0.0), 1.0, -leaves),
+        ((1.5, 1.0), 1.0, -leaves),
+        // The whole ring, from the seam to the seam.
+        ((0.0, 1.0), 0.0, leaves),
+        ((0.0, 1.0), 1.0, comes),
+    ] {
+        let (got, turns) = way_at(&drop, &row(ends), t).unwrap();
+        assert!((got.get() - want).norm() < 1e-13, "{ends:?} {t}: {got:?}");
+        assert_eq!(turns, 0.0, "{ends:?}");
+    }
+    let wall = crate::test_support::barrel(1.0, 0.0);
+    let (got, turns) = way_at(&wall, &row((0.75, 1.25)), 0.5).unwrap();
+    let want = wall.ders(0.0, 0.0).du.normalize();
+    assert!(
+        (got.get() - want).norm() < 1e-12 && turns < 1e-12,
+        "{got:?}"
+    );
 }
