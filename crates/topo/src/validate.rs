@@ -10307,12 +10307,16 @@ pub(crate) fn tier3_local_checks_marked<
         // off its chart's jet at the edge's image on it (C7): what its
         // stations prove, a sign or class that changes between them, a
         // lamina, an escalation, is found as an analytic face's is. A
-        // crease they agree on is a class of the edge where the faces'
-        // normal bound carries its sign across every span between them,
-        // and is marked as an analytic face's is; a tangency they agree
-        // on (a seam or a wedge end) is never carried across the spans,
-        // save where a blend's band states it, for the whole edge
-        // (`geom_brep::DescribedContact`).
+        // class they agree on is the edge's only where it is proved over
+        // the whole of it: by the contact reader
+        // (`geom_brep::contact`) where the faces and the edge admit its
+        // identity, for a tangency (a seam or a wedge end) with the way
+        // the faces leave the edge read all along it too. Where they admit
+        // none, a crease is carried by the faces' normal bound across every
+        // span between the stations, and a tangency only where a blend's
+        // band states it, for the whole edge
+        // (`geom_brep::DescribedContact`). It is then marked as an analytic
+        // face's is.
         // Where nothing is carried (`geom_brep::WedgeRung::Span`) the edge
         // stays `Unmarked` with no class kept. The prefer-intrinsic demand stays off
         // them: their wall junctions keep the conventional descriptions
