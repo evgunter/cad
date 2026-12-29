@@ -3,7 +3,10 @@
 //! one half of it (`docs/DESIGN.md` `[surfaces]`). This is the one door that
 //! has to read the half from the face: it does so once, off the face's
 //! bounds at the file's band, and the surface that the face wears says it
-//! from then on.
+//! from then on. *Not yet*: `build`, `normalize`, `recognize` and
+//! `singularity` still read which side of
+//! the apex a point is on, as if a cone were both halves
+//! (`work/honeone/cone-nappe-is-decided-in-five-places.md`).
 
 use std::collections::BTreeMap;
 

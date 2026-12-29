@@ -216,7 +216,9 @@ impl PoseDef {
 
     /// **An axis read off geometry**: a cylinder's, a cone's or a
     /// torus's axis, a straight edge's line, or a circular edge's axis.
-    /// `name` names a face or an edge of the body `at` reads.
+    /// A cone's runs from its apex into the wall, whichever way the wall
+    /// was swept: an edit that takes a wall from widening to narrowing turns
+    /// it over. `name` names a face or an edge of the body `at` reads.
     #[staticmethod]
     fn axis(at: super::doc::BodyArg, name: &str) -> PyResult<Self> {
         Ok(def(Def::Axis {
@@ -274,8 +276,9 @@ impl PoseDef {
     }
 
     /// **A pivot read off geometry**: a circular edge's axis and centre,
-    /// a cone's axis and apex, or a torus's axis and centre. Any other
-    /// carrier refuses `pose_read` at `evaluate`.
+    /// a cone's axis and apex, or a torus's axis and centre. A cone's axis
+    /// runs from its apex into the wall. Any other carrier refuses
+    /// `pose_read` at `evaluate`.
     #[staticmethod]
     fn pivot(at: super::doc::BodyArg, name: &str) -> PyResult<Self> {
         Ok(def(Def::Pivot {

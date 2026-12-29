@@ -3318,7 +3318,9 @@ class PoseDef:
     @staticmethod
     def axis(at: _BodyArg, name: str) -> PoseDef:
         """A cylinder's, a cone's or a torus's axis, a straight edge's
-        line, or a circular edge's axis."""
+        line, or a circular edge's axis. A cone's runs from its apex into
+        the wall, whichever way the wall was swept: an edit that takes a
+        wall from widening to narrowing turns it over."""
     @staticmethod
     def point(at: _BodyArg, name: str) -> PoseDef:
         """A sphere's, a torus's or a circle's centre, a cone's apex, or
@@ -3362,7 +3364,8 @@ class PoseDef:
     def pivot(at: _BodyArg, name: str) -> PoseDef:
         """A pivot, an axis with a point on it: a circular edge's axis
         and centre, a cone's axis and apex, or a torus's axis and centre.
-        Any other carrier refuses `pose_read` at `evaluate`."""
+        A cone's axis runs from its apex into the wall. Any other carrier
+        refuses `pose_read` at `evaluate`."""
     @staticmethod
     def pivot_at(at: _BodyArg, face: str, vertex: str) -> PoseDef:
         """A pivot read off a flat face and one of its vertices: the axis

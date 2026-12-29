@@ -1,7 +1,7 @@
 //! M2 PR 6 adversarial review — revolved shapes at the chart lane's
 //! poles and periods (assignments 4 and 5): wedge angles near π, axis-touching wedges,
-//! pole junctions on partial revolves, downward (mirror-nappe) cone
-//! walls, pole-to-pole bands' branches off the loop's lift, and the
+//! pole junctions on partial revolves, cone walls that narrow
+//! upward, pole-to-pole bands' branches off the loop's lift, and the
 //! outward-shell assumption through the public API.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -47,9 +47,9 @@ fn half_disc() -> ProfileLoop<f64> {
     ])
 }
 
-/// Downward-opening cone attached to a cylinder (mirror nappe under
-/// partial revolve): triangle (1,0)-(2,1)-(1,2) again, but revolved
-/// by an angle, so the nappe walls carry junction u/v assignments.
+/// A cone that widens upward, one that narrows and a cylinder: triangle
+/// (1,0)-(2,1)-(1,2) again, but revolved by an angle, so the cone walls
+/// carry junction u/v assignments.
 fn diamond_profile() -> ProfileLoop<f64> {
     ProfileLoop::polygon([
         Point2::new(1.0, 0.0),
@@ -184,7 +184,7 @@ fn survives_sphere_wedges_pole_to_pole_bands() {
 }
 
 #[test]
-fn survives_mirror_nappe_wedges() {
+fn survives_wedges_of_cones_both_ways_up() {
     for theta in [0.4, PI - 0.05, PI + 0.05] {
         let body = rev(diamond_profile(), Revolution::Partial(theta));
         for delta in [0.3, 0.04] {

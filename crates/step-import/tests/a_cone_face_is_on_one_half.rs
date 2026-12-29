@@ -56,8 +56,8 @@ fn turned(rings: &[(f64, f64)], opens: f64) -> String {
     t.solid(&faces, "1.E-07")
 }
 
-/// Each cone face's apex height range over its corners, along its own axis,
-/// with the axis's `z`.
+/// The height over the apex of each cone face's lowest corner, along its
+/// cone's own axis, with that axis's `z`.
 fn cones(body: &Body<f64>) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
     for (face, record) in body.faces() {

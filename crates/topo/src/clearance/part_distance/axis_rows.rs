@@ -87,8 +87,9 @@ fn wrong_with(
 /// an ε and a thousandth off it, its
 /// near end where it stands 9, 11 and 1000 ε from the cone. At offset
 /// `x` and height `h` over the apex that is `h sin α − x cos α`, and as far
-/// under the apex it is the way to the apex, `√(x² + h²)`, each least at the
-/// near end. Red while such a stretch is read by its box or its distance's
+/// under the apex it is `h sin α + x cos α` where the foot on the ruling is
+/// past the apex, and else the way to the apex, `√(x² + h²)`, each least at
+/// the near end. Red while such a stretch is read by its box or its distance's
 /// gradient alone; where one under the apex is read off the ruling's line;
 /// and where the offset or the height is not read.
 #[test]
@@ -105,7 +106,11 @@ fn a_segment_beside_a_cones_axis_reads_its_distance_whole() {
             for bands in [9.0, 11.0, 1000.0] {
                 let truth = bands * eps;
                 let h = (truth + x * cos) / sin;
-                for (side, up, truth) in [("over", 1.0, truth), ("under", -1.0, x.hypot(h))] {
+                // Under the apex the ruling runs `s` of its way before the
+                // point's foot: the foot is on the cone where `s ≥ 0`.
+                let (e, s) = (x * cos + h * sin, x * sin - h * cos);
+                let behind = e.hypot(s.min(0.0));
+                for (side, up, truth) in [("over", 1.0, truth), ("under", -1.0, behind)] {
                     wrong.extend(wrong_with(
                         &format!("half-angle {alpha}, {x:e} off, {bands} ε, {side} the apex"),
                         &cone,

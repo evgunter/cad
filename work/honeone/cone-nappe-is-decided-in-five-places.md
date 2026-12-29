@@ -193,7 +193,7 @@ On `honeone/one-nappe`, off ONEROUND's `oneround/cone-image-from-the-held-point`
 | `revolve::surfaces::wall_surface` | the authored heading, whichever way the wall narrows: **turns** where it narrows |
 | step-import's `CONICAL_SURFACE` | the file's, whose cone is the double cone: **read from the face** (`step-import::cone_half`) |
 | the coaxial chamfer (`blend::arms::coaxial_chamfer`), recognition (`recognize::estimate_cone`) | runs into the wall already |
-| `ConeOffset::cone`, `transform`, `snap::carry`, the seam turns of `blend::junction`, `blend::surgery` and `on_surface`, `quad_lane` | carries its source's |
+| `ConeOffset::cone`, `transform`, `step-import`'s `snap::carry` (private, in `snap.rs`), the seam turns of `blend::junction`, `blend::surgery` and `on_surface`, `quad_lane` | carries its source's |
 
 There is no draft on main yet (PR 11600). Sections mint none. Export writes the held circle and its axis, a radius of 0 or more, which is what STEP asks for.
 
@@ -222,3 +222,17 @@ What still reads both halves reads it by name, for the fourth part:
 - `solid_contain`'s ray (`behind_the_apex`) and `reduce::place_crossing`, which drop a root on the other half.
 
 For the third part: `pcurve_cache/projected.rs`'s nappe, `ruled_region`'s, `ChartChannels::Cone`'s `mirror`, and the names listed above.
+
+**Text for the third part.** These still describe a stored cone as both halves, or as standing on either, and are put right with the readers that they explain:
+
+- `docs/GERM-CONE-SECTOR-SPEC.md` and the nappe rows of `docs/predicate-dimension-audit.md`;
+- `crates/topo/README.md`, `crates/topo/src/link/README.md` and `crates/geom-brep/README.md`;
+- geom: `surfaces.rs` (the chart's paragraph, and the note at its tests) and `surfaces/cone.rs` (the signs of `above_apex` and its neighbours);
+- geom-brep: `offset.rs` (`Nappe`, the pushforward's two halves);
+- topo: `offset_nappe.rs` (the module's page) and `replace_face.rs`;
+- sweep: `blend/reach.rs` and `blend/reach/grown.rs`;
+- step-import: `build.rs`, `recognize.rs`, `normalize.rs` and `normalize/singularity.rs`, which read the side of the apex again after `cone_half` has read the half.
+
+**What reports a face behind its apex, once the readers are gone.** Until the third part it is the readers' refusals, and `validate::behind_its_apex` in a debug build (which the release profile here is too, by its `debug-assertions`). That check does not see a face whose every corner is within the band of the apex, nor one that runs behind it between two corners ahead of it, and it is not asked of a body with another finding. The distance to the half now refuses such a boundary as off its surface, where its edges are sampled; the third part shows that by a body for each of the three, or keeps a typed finding.
+
+**No built body reaches `Nappe::Mirror`** since the first part. The branches that read it are held by unit rows alone until they go.

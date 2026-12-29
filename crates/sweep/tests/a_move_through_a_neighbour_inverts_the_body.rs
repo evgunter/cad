@@ -12,7 +12,7 @@
 //! Two fixtures, both annuli of revolution about `y`:
 //!
 //! - the frustum `(0.2, 0)-(0.4, 0)-(0.6, 0.6)-(0.2, 0.6)` (the
-//!   opening-nappe fixture of `offd_r1_probes`), its cone moved `−0.3`:
+//!   frustum that widens upward of `offd_r1_probes`), its cone moved `−0.3`:
 //!   the cone's radii shrink by `0.3 / cos α = √10 / 10` and pass the
 //!   bore at `r = 0.2`;
 //! - the tube `[0.4, 0.8] × [0, 0.6]`, its outer cylinder moved `−0.5`

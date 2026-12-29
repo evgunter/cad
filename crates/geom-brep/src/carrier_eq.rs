@@ -16,7 +16,7 @@
 //! | sphere | centre, radius | `CarrierEqRead::SphereCenter`, `CarrierEqRead::SphereRadius` |
 //! | cylinder | axis line, radius | `CarrierEqRead::CylAxisParallel` (·arm), `CarrierEqRead::CylAxisOffset`, `CarrierEqRead::CylRadius` |
 //! | torus | centre, axis line, both radii | the pair's own coincidence ([`crate::tori_coincide`]): `TorusDatum::AxisTilt` (·the larger major radius), `TorusDatum::Centre`, `TorusDatum::MajorRadius`, `TorusDatum::MinorRadius`, `TorusCoincidenceRead::Coincident` |
-//! | cone | apex, axis direction, slope | `CarrierEqRead::ConeApex`, `CarrierEqRead::ConeAxisParallel` (·arm), `CarrierEqRead::ConeHalfAngle` (the sine of the half-angles' difference, ·arm) |
+//! | cone | apex, axis direction, slope | `CarrierEqRead::ConeApex`, `CarrierEqRead::ConeAxisDirection` (·arm), `CarrierEqRead::ConeHalfAngle` (the sine of the half-angles' difference, ·arm) |
 //!
 //! The lever arms: an ANGULAR margin (two normalized directions
 //! crossed) is dimensionless, so it is metered at the extent over which
@@ -90,7 +90,7 @@ geom_core::decisions! {
         ConeApex,
         /// Two cones' axes are one direction: opposite ones are the two
         /// halves of a double cone, two surfaces.
-        ConeAxisParallel,
+        ConeAxisDirection,
         /// Two cones share a half-angle.
         ConeHalfAngle,
         /// Two cones' axes make an acute angle.
@@ -807,7 +807,7 @@ fn cone_data<T: Decide>(
     vec![
         (CarrierEqRead::ConeApex, Margin::norm3(p1 - p2)),
         (
-            CarrierEqRead::ConeAxisParallel,
+            CarrierEqRead::ConeAxisDirection,
             Margin::levered((a1 - a2).norm(), arm),
         ),
         (
@@ -1106,7 +1106,8 @@ fn reading<T: Decide>(
 /// directed chord `|a₁ − a₂|`. Within a
 /// right angle the two chords are one; past it, or undecided, the pair
 /// has no bound here (`None`), so two cones whose axes point apart
-/// (opposite nappes, whose bound would read zero) are never held one.
+/// (the two halves of a double cone, whose bound would read zero) are
+/// never held one.
 ///
 /// A sound bound at an enclosure scalar (its upper end), and the bound
 /// to rounding at `f64`, as [`reading`]'s. A reader holding two
@@ -1321,12 +1322,12 @@ mod tests {
     fn two_cones_are_bounded_over_a_region_only_within_a_right_angle() {
         // A point of the up cone (half-angle 0.5 about +z, apex at the
         // origin), one unit up its axis: it stands about one unit off the
-        // down cone, whose nappe is the other one.
+        // down cone, the other half of its double cone.
         let up = cone([0.0; 3], [0.0, 0.0, 1.0], 0.5, true);
         let p = Point3::new(0.5_f64.tan(), 0.0, 1.0);
         let ball = crate::ExtentBall::fixture(p, 0.25);
         for (what, axis) in [
-            ("opposite nappes", [0.0, 0.0, -1.0]),
+            ("the two halves of a double cone", [0.0, 0.0, -1.0]),
             ("axes past a right angle", [0.3, 0.0, -1.0]),
             ("axes at a right angle", [1.0, 0.0, 0.0]),
         ] {

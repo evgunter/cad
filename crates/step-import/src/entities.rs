@@ -1921,7 +1921,7 @@ impl Within<'_, '_> {
                 });
         }
         // STEP's cone is the double cone. The surface a face wears is the
-        // half that it is on, read off its bounds here and nowhere after.
+        // half that it is on, read off its bounds here.
         let edge_free = bound_specs.iter().any(|b| b.vertex_loop.is_some());
         let (surface, record) = match surface {
             Surface::Cone(stated) if !edge_free => {
