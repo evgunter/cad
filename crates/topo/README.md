@@ -1363,7 +1363,9 @@ escalates. A yes or no would lose the difference.
   whose narrow sides lean within ε as far as they run rest. Whether one goes
   into the other is a claim ([verdicts.bound]): a gap between them that is in
   band is a rest, since neither touching nor clear is an overlap, and a lean
-  into the other that is in band is undecided.
+  into the other that is in band is undecided. On a flat side each direction
+  is held to the half of the side that it runs beside, since the two halves may
+  run very different lengths.
   *Not yet*: a face is weighed at its farthest point from the edge's line,
   also where that is beside another part of the line than the two share, so
   an L-shaped face can be read as crossing where it is in band

@@ -74,7 +74,7 @@ fn side_beside_the_foot(lean: f64) -> TouchSides {
     });
     let side = faces.find(|f| ![edge.f_plus, edge.f_minus].contains(&f.key));
     let p = Point3::new(0.0, 0.0, 10.0);
-    edge_in_face_sides(&body, edge, side.unwrap().key, p, band)
+    edge_in_face_sides(&body, &geo, edge, side.unwrap().key, p, band)
 }
 
 /// **Two tall blocks whose narrow sides lean within the zero band as far as

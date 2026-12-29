@@ -12835,8 +12835,20 @@ pub(crate) fn wedge_holds_tied<N: geom_core::decision::Names, T: Decide>(
             read(names.turn(), a, b)?
         }
     };
-    inside_by_turn(turned, (after_a, before_b), |after_a, before_b| {
-        match b.decide(
+    match turned {
+        // Under a half turn: inside both bounds.
+        Sign::Positive => match (after_a, before_b) {
+            (Ok(false), _) | (_, Ok(false)) => Ok(false),
+            (Ok(true), Ok(true)) => Ok(true),
+            (Err(e), _) | (_, Err(e)) => Err(e),
+        },
+        // Over a half turn: inside either.
+        Sign::Negative => match (after_a, before_b) {
+            (Ok(true), _) | (_, Ok(true)) => Ok(true),
+            (Ok(false), Ok(false)) => Ok(false),
+            (Err(e), _) | (_, Err(e)) => Err(e),
+        },
+        Sign::Zero => match b.decide(
             a,
             (names.straight(), names.straddle()),
             a.dir.get().dot(b.dir.get()),
@@ -12850,36 +12862,7 @@ pub(crate) fn wedge_holds_tied<N: geom_core::decision::Names, T: Decide>(
                 _ => after_a,
             },
             Sign::Zero | Sign::Positive => Ok(false),
-        }
-    })
-}
-
-/// **Whether a direction lies inside a wedge that turns by `turned`**, from
-/// whether it leaves the first bound inward and whether it is short of the
-/// second: both where the wedge is under a half turn, either where it is over,
-/// and as `no_turn` says where its bounds are one line. A side that the turn
-/// does not need refuses nothing.
-///
-/// # Errors
-///
-/// The refusal of a side the answer needed, or `no_turn`'s.
-pub(crate) fn inside_by_turn<E>(
-    turned: Sign,
-    (after, before): (Result<bool, E>, Result<bool, E>),
-    no_turn: impl FnOnce(Result<bool, E>, Result<bool, E>) -> Result<bool, E>,
-) -> Result<bool, E> {
-    match turned {
-        Sign::Positive => match (after, before) {
-            (Ok(false), _) | (_, Ok(false)) => Ok(false),
-            (Ok(true), Ok(true)) => Ok(true),
-            (Err(e), _) | (_, Err(e)) => Err(e),
         },
-        Sign::Negative => match (after, before) {
-            (Ok(true), _) | (_, Ok(true)) => Ok(true),
-            (Ok(false), Ok(false)) => Ok(false),
-            (Err(e), _) | (_, Err(e)) => Err(e),
-        },
-        Sign::Zero => no_turn(after, before),
     }
 }
 
