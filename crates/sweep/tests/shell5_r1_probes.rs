@@ -435,7 +435,7 @@ fn r1p6_open_a_void_ceiling_with_a_pillar_through_it() {
     let rings = body.get_face(ceiling).unwrap().rings.len();
     println!("[measured] the void's ceiling {ceiling:?} carries {rings} ring(s)");
     let t = 0.1;
-    match topo::shell_open(&body, t, &[ceiling], tol(), geom_core::WorkAllowance::ONE) {
+    match crate::common::shell_flat(&body, t, &[ceiling], tol(), geom_core::WorkAllowance::ONE) {
         Err(e) => println!(
             "[measured] open the holed void ceiling at t={t}: refuses {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -458,14 +458,14 @@ fn r1p6_open_a_void_ceiling_with_a_pillar_through_it() {
                 out.shells().count(),
                 props.as_ref().map(|p| p.enclosure.volume),
                 s.naming.rims.len(),
-                s.naming.rims.first().map_or(0, |r| r.holes.len()),
+                s.naming.rims.first().map_or(0, |r| r.parts.len() - 1),
                 s.naming.dead.faces,
                 s.naming.dead.shells
             );
             if let Some(r) = s.naming.rims.first() {
-                let (_, n) = plane_of(&out, r.rim);
-                println!("[measured] rim {:?} outward normal {n:?}", r.rim);
-                for h in &r.holes {
+                let (_, n) = plane_of(&out, r.parts[0].face);
+                println!("[measured] rim {:?} outward normal {n:?}", r.parts[0].face);
+                for h in &r.parts[1..] {
                     let (_, n) = plane_of(&out, h.face);
                     println!(
                         "[measured] hole rim {:?} outward normal {n:?} rings={}",
@@ -486,10 +486,13 @@ fn r1p6_open_a_void_ceiling_with_a_pillar_through_it() {
             let volume = props.expect("props").enclosure.volume;
             assert!((volume - want).abs() <= 1e-12, "got {volume}, want {want}");
             let r = &s.naming.rims[0];
-            assert_eq!(r.holes.len(), 1);
-            assert!(plane_of(&out, r.rim).1.z > 0.5, "the rim faces the gap");
+            assert_eq!(r.parts.len(), 2);
             assert!(
-                plane_of(&out, r.holes[0].face).1.z > 0.5,
+                plane_of(&out, r.parts[0].face).1.z > 0.5,
+                "the rim faces the gap"
+            );
+            assert!(
+                plane_of(&out, r.parts[1].face).1.z > 0.5,
                 "the hole rim faces the gap"
             );
             assert!(out.get_face(ceiling).is_none());
@@ -560,7 +563,7 @@ fn r1_e2e_hollow_twice_then_open_the_inner_wall() {
     // and what now builds. Shelling is per solid and applies to every
     // solid, so the twice-hollowed body's two thin solids each shell
     // again and the designated ceiling's wall opens.
-    let three = topo::shell_open(
+    let three = crate::common::shell_flat(
         &finished("the operand", twice.body.clone(), tol()),
         0.01,
         &[ceiling],
@@ -605,7 +608,7 @@ fn r1_e2e_hollow_twice_then_open_the_inner_wall() {
     assert_eq!(three.naming.thickened.len(), 4);
     // The opened wall is a cup: one shell, where every other thin solid
     // keeps its two.
-    let opened_solid = three.naming.rims[0].rim;
+    let opened_solid = three.naming.rims[0].parts[0].face;
     let opened_solid = three
         .body
         .get_shell(three.body.get_face(opened_solid).unwrap().shell)
@@ -619,7 +622,7 @@ fn r1_e2e_hollow_twice_then_open_the_inner_wall() {
         "the designated ceiling's wall is the cup"
     );
     // 3b. the way that works: fold the opening into the second shell.
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", first.body.clone(), tol()),
         0.05,
         &[ceiling],
@@ -641,10 +644,10 @@ fn r1_e2e_hollow_twice_then_open_the_inner_wall() {
         + (box_volume(1.6, 2.6, 3.6) - box_volume(1.5, 2.5, 3.5))
         - 1.6 * 2.6 * 0.05;
     println!(
-        "[e2e] opened volume={} want={want} rim={:?} ring_edges={}",
+        "[e2e] opened volume={} want={want} rim={:?} edges={}",
         props.enclosure.volume,
-        opened.naming.rims[0].rim,
-        opened.naming.rims[0].ring_edges.len()
+        opened.naming.rims[0].parts[0].face,
+        opened.naming.rims[0].parts[0].edges.len()
     );
     assert!((props.enclosure.volume - want).abs() < 1e-12);
 
