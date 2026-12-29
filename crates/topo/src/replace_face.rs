@@ -2901,7 +2901,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         if plan.ends.is_none() {
             let on_loop = on_loop.as_ref();
             ended(plan, on_loop)?;
-            match over_a_wider_ball(plan, &planned, |again| ended(again, on_loop), band) {
+            match over_a_wider_ball(plan, planned, |again| ended(again, on_loop), band) {
                 Ok(Some(again)) => *plan = again,
                 Ok(None) => {}
                 Err(refused) => plan.refused = Some(refused),

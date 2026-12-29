@@ -395,7 +395,7 @@ failure-output = "immediate-final"
 #   82   s  sweep::all shell_pipe_tee::a_loop_of_many_corners_is_told_by_their_order
 #   67   s  sweep::all shell_pipe_tee::a_loop_whose_tip_stands_past_its_corners_shells
 #   51   s  sweep::all shell_pipe_tee::an_arc_at_a_loops_tip_keeps_its_loop
-#   XX   s  sweep::all shell_pipe_tee::a_loop_that_its_second_ball_cuts_open_refuses
+#   26   s  sweep::all shell_pipe_tee::a_loop_that_its_second_ball_cuts_open_refuses
 # A ring's or an elbow's walls shelled with their sketch records (this box, dev, four at a time):
 #    0.35 s  sweep::all shell_pipe_tee::an_elbows_end_moves_with_its_records
 #    0.93 s  sweep::all shell_pipe_tee::a_bent_rod_shells_closed_and_open
