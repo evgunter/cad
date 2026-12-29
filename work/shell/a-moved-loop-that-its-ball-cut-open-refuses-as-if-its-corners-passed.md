@@ -55,7 +55,8 @@ given. Each exists: its corners keep their order, by the closed forms.
   and 1.37e-12 it refuses. What is read against the band there is not traced.
   `shell_pipe_tee::a_loop_that_its_second_ball_cuts_open_refuses` holds the shell
   at a coarse ε and today's refusal at a fine one. With no question whether an
-  edge stays in its reading, the refusal is gone and the body shells.
+  edge stays in its reading (`replace_face::inside_its_reading`) it shells there
+  too, to its closed volume: the refusal holds back no wrong body here.
 - Through, 13.247°, `r` 2.9054, `off` 6.5854; hole 2 from 2.8301, run 1 from
   0.7654; `t` 0.1961. It shells with a cut off
   (`shell_pipe_tee::a_loop_that_its_ball_cuts_open_shells_with_a_cut_off`).
