@@ -15523,6 +15523,11 @@ fn read_self_touches<T: geom_brep::ScalarLanes>(
 /// ([`Faces::in_turn`]), and where a curved face or edge takes part, the
 /// link of their tangent cones ([`Link::tangent_of`],
 /// [`rest::one_material_tangent`]).
+///
+/// The cone is read over the reach of its edges, and where that leaves it in
+/// band, over half the least radius that its faces bend at ([`near_arm`],
+/// `crates/topo/src/link/README.md`, "Read again near the point"). It keeps
+/// its cause where the second reading does not decide either.
 fn self_link_verdict<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -15536,12 +15541,43 @@ fn self_link_verdict<T: geom_brep::ScalarLanes>(
     });
     match planar {
         TouchVerdict::Unread(why) if why.curved_unread() => {
-            Link::tangent_of(body, geo, holds, at, band).map_or_else(TouchVerdict::from, |link| {
-                rest::one_material_tangent(&link, band)
-            })
+            let read = |within| {
+                Link::tangent_of(body, geo, holds, at, (within, band))
+                    .map_or_else(TouchVerdict::from, |link| {
+                        rest::one_material_tangent(&link, band)
+                    })
+            };
+            match read(None) {
+                TouchVerdict::Unread(TouchUnread::InBand) => {
+                    match near_arm(body, holds, at).map(|arm| read(Some(arm))) {
+                        None | Some(TouchVerdict::Unread(_)) => {
+                            TouchVerdict::Unread(TouchUnread::InBand)
+                        }
+                        Some(decided) => decided,
+                    }
+                }
+                over_reach => over_reach,
+            }
         }
         read => read,
     }
+}
+
+/// **The arm that the tangent cone at `p` of the faces in `holds` is read over
+/// a second time**: the least of [`geom_brep::tangent_arm`] over them. `None`
+/// where a face has no such arm (a spline).
+fn near_arm<T: Decide>(
+    body: &Body<T>,
+    holds: &std::collections::BTreeMap<FaceKey, Vec<Held>>,
+    p: Point3<T>,
+) -> Option<geom_core::Lever<T>> {
+    let mut least: Option<geom_core::Lever<T>> = None;
+    for &f in holds.keys() {
+        let surface = body.face(f)?.surface().ok()?;
+        let arm = geom_brep::tangent_arm(surface, p)?;
+        least = Some(least.map_or(arm, |l| l.min(arm)));
+    }
+    least
 }
 
 /// One touch point's two links, each as built or as the verdict its
@@ -15841,19 +15877,22 @@ impl<T: Decide> Link<T, crate::link::Dir<T>> {
     /// does not read is [`crate::CurvedUnread::Unreadable`] or that named
     /// cause, one control ([`TouchUnread::curved_unread`]); a
     /// reading of it in band, [`TouchUnread::InBand`].
+    ///
+    /// `within` draws the cone in to an arm ([`drawn_in`]), and each ray runs
+    /// over its own edge's reach, or its face's, where it is `None`.
     fn tangent_of(
         body: &Body<T>,
         geo: &Geo<T>,
         holds: &std::collections::BTreeMap<FaceKey, Vec<Held>>,
         p: Point3<T>,
-        band: Band,
+        (within, band): (Option<geom_core::Lever<T>>, Band),
     ) -> Result<Self, TouchUnread>
     where
         T: geom_brep::ScalarLanes,
     {
         let mut pieces = Vec::new();
         for (&f, all) in holds {
-            pieces.extend(tangent_sectors(body, geo, f, p, all, band)?);
+            pieces.extend(tangent_sectors(body, geo, f, p, all, (within, band))?);
         }
         Self::of_tangent(p, pieces)
     }
@@ -15982,7 +16021,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
     f: FaceKey,
     p: Point3<T>,
     holds: &[Held],
-    band: Band,
+    (within, band): (Option<geom_core::Lever<T>>, Band),
 ) -> Result<Vec<crate::link::TangentPiece<T>>, TouchUnread> {
     use crate::link::{Bound, TangentFan};
     let face = body.get_face(f).ok_or(TouchUnread::Corrupt)?;
@@ -16036,28 +16075,25 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                 continue;
             }
             let normal = vertex_normal(at)?;
-            let (d0, line0, bend0) = departure(body, half.start, he)?;
-            let (d1, line1, bend1) = departure(body, half.start, back)?;
             let e_in = body.get_half_edge(into).ok_or(TouchUnread::Corrupt)?.edge;
+            let leaves = |h, edge| -> Result<_, TouchUnread> {
+                let (dir, line, bend) = departure(body, half.start, h)?;
+                let circle = on_circle(body, edge);
+                let bound = Bound {
+                    edge,
+                    line,
+                    circle,
+                    bend,
+                };
+                Ok(drawn_in(body, (dir, bound), within))
+            };
+            let ((d0, bound0), (d1, bound1)) = (leaves(he, half.edge)?, leaves(back, e_in)?);
             let apex = *geo.vmap.get(&half.start).ok_or(TouchUnread::Corrupt)?;
             corners.push(FacePass {
                 at: apex,
                 normal,
                 rays: [d0, d1],
-                bounds: [
-                    Bound {
-                        edge: half.edge,
-                        line: line0,
-                        circle: on_circle(body, half.edge),
-                        bend: bend0,
-                    },
-                    Bound {
-                        edge: e_in,
-                        line: line1,
-                        circle: on_circle(body, e_in),
-                        bend: bend1,
-                    },
-                ],
+                bounds: [bound0, bound1],
                 spur: back == he,
             });
         }
@@ -16072,7 +16108,16 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
         let below = crate::cover::face_reach_below(body, f, p).map_err(|_| unread)?;
         // cover-reader: refuses — a face's reach from the touch point from above, the greater bound of its tangent half or whole plane's arm: a looser cover is a longer arm from above, so a reading in band at the bound from below and decided at the one from above straddles, and refuses
         let above = crate::cover::face_reach_from(body, f, p, band).map_err(|_| unread)?;
-        Ok(geom_brep::LeverBounds::Between { below, above })
+        let reach = geom_brep::LeverBounds::Between { below, above };
+        Ok(within.map_or(reach, |arm| reach.min(geom_brep::LeverBounds::Exact(arm))))
+    };
+    // Half-edge `he` at the point, and its two ways out of it.
+    let through = |he| -> Result<_, TouchUnread> {
+        let mut own = half_edge_tangent(body, he, p, band)?;
+        let ways = own.ways(body, geo, p)?;
+        let drawn = ways.map(|way| drawn_in(body, (way, own.bound), within));
+        own.bound = drawn[0].1;
+        Ok((own, drawn.map(|(way, _)| way)))
     };
     // The passes that hold the point inside an edge. Beside another edge's,
     // a pass's half plane is cut where the face ends at that edge.
@@ -16089,11 +16134,11 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
     let (first_edge, mut every) = (corners.len(), corners);
     let ends = if beside_a_corner {
         for &(he, _) in &passes {
-            let own = half_edge_tangent(body, he, p, band)?;
+            let (own, ways) = through(he)?;
             every.push(FacePass {
                 at: p,
                 normal: foot_normal(body, f, p, band)?,
-                rays: own.ways(body, geo, p)?,
+                rays: ways,
                 bounds: [own.bound; 2],
                 spur: false,
             });
@@ -16134,11 +16179,10 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
         if beside_a_corner && ends[k].0 != k {
             continue;
         }
-        let own = half_edge_tangent(body, he, p, band)?;
+        let (own, [on, _]) = through(he)?;
         if let Some(&(other, _)) = passes.iter().find(|&&(o, _)| pinched && o != he) {
             let normal = foot_normal(body, f, p, band)?;
-            let next = half_edge_tangent(body, other, p, band)?;
-            let ([on, _], [_, back]) = (own.ways(body, geo, p)?, next.ways(body, geo, p)?);
+            let (next, [_, back]) = through(other)?;
             let (own, next) = (own.bound, next.bound);
             if crate::link::ends_at_other(p, normal, (on, own.bend), (back, next.bend), band)? {
                 let fan = TangentFan::Corner {
@@ -16326,6 +16370,44 @@ fn departure<T: Decide>(
     Ok(match departure.behind() {
         crate::star::Behind::CurvedEdge { bend, .. } => (dir, false, bend.curvature),
         crate::star::Behind::LineEdge { .. } => (dir, true, Vec3::zero()),
+    })
+}
+
+/// **An edge's ray in a tangent cone that is read `within` an arm of its
+/// point**: a curved edge's no longer than that arm, and a seam's, the one line
+/// that is no edge of the solid's shape.
+///
+/// Such a ray says nothing of where the edge runs past the arm, so its bound
+/// is no line and no circle's arc: it lies along another edge's only where the
+/// two are one edge ([`crate::link::Bound::kept_with`]). Any other line edge
+/// keeps its whole length, since a wall that leans on it leans over all of it.
+fn drawn_in<T: Decide>(
+    body: &Body<T>,
+    (dir, bound): (crate::link::Dir<T>, crate::link::Bound<T>),
+    within: Option<geom_core::Lever<T>>,
+) -> (crate::link::Dir<T>, crate::link::Bound<T>) {
+    match within {
+        Some(arm) if !bound.line || is_seam(body, bound.edge) => (
+            dir.drawn_in(arm),
+            crate::link::Bound {
+                line: false,
+                circle: false,
+                ..bound
+            },
+        ),
+        _ => (dir, bound),
+    }
+}
+
+/// Whether the faces on the two sides of `e` are one sheet of one surface.
+fn is_seam<T: Real>(body: &Body<T>, e: EdgeKey) -> bool {
+    let side = |he: HalfEdgeKey| {
+        let face = body.get_face(body.face_of_half_edge(he)?)?;
+        Some((face.surface, face.sense))
+    };
+    body.get_edge(e).is_some_and(|edge| {
+        let sides = [side(edge.he_plus), side(edge.he_minus)];
+        sides[0].is_some() && sides[0] == sides[1]
     })
 }
 
@@ -36121,7 +36203,8 @@ mod lone_vertex_rows {
             ),
             "the ring's vertex builds no cone"
         );
-        let sectors = |v, p| super::tangent_sectors(&body, &geo, top, p, &[Held::Corner(v)], band);
+        let sectors =
+            |v, p| super::tangent_sectors(&body, &geo, top, p, &[Held::Corner(v)], (None, band));
         assert!(
             sectors(corner, at(corner)).is_ok_and(|s| !s.is_empty()),
             "a square corner's tangent sector reads past the ring"
@@ -36167,7 +36250,7 @@ mod lone_vertex_rows {
             })
             .expect("the top face's edge along y = 0");
         let p = a + (b - a) * 0.5;
-        let pieces = super::tangent_sectors(&body, &geo, top, p, &[Held::Edge(edge)], band)
+        let pieces = super::tangent_sectors(&body, &geo, top, p, &[Held::Edge(edge)], (None, band))
             .expect("the edge's half-plane");
         let reach = 1.25f64.sqrt();
         let mut read = 0;

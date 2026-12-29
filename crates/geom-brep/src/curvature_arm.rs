@@ -61,6 +61,20 @@ pub(crate) fn tighter_bend<T: Real>(a: &Surface<T>, b: &Surface<T>, p: Point3<T>
     Lever::curvature_radius(bend(a).min(bend(b)))
 }
 
+/// **The arm that the tangent plane of `s` at `p` is good to within the band
+/// over, for a point known to the band's zero `z`**: half the least radius of
+/// curvature ([`crate::min_radius_of_curvature`]). A move of `z` along `s`
+/// turns its normal by at most `z` over that radius, so over this arm the plane
+/// moves by `z/2`, and the planes of two sheets by `z` against each other.
+/// `None` where no radius is known (a spline).
+#[must_use]
+pub fn tangent_arm<T: Real>(s: &Surface<T>, p: Point3<T>) -> Option<Lever<T>> {
+    let arm = Lever::curvature_radius(crate::min_radius_of_curvature(s, p) * T::from_f64(0.5));
+    crate::extent::LeverBounds::Exact(arm)
+        .is_finite()
+        .then_some(arm)
+}
+
 /// **An elliptic section's chart arm where no point of it is at hand**: its
 /// lesser semi-axis, which the chart moves no slower than anywhere.
 #[must_use]
@@ -400,6 +414,48 @@ mod tests {
     use geom_core::scalar_map::Included as _;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Lever, Point3, Real, Vec3};
+
+    /// **Two sheets known at points `z` along them have their tangent planes
+    /// within `z` of each other over the tangent arm**: two cylinders
+    /// that share a tangent plane, each read `z` off the point, one either way.
+    /// A plane's arm is longer than any reach.
+    ///
+    /// Mutant: the arm the whole radius.
+    #[test]
+    fn two_planes_read_a_zero_off_part_by_a_zero_over_the_tangent_arm() {
+        let tol = geom_core::Tol::witness();
+        let z = 1e-6;
+        let frame = |at| geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x());
+        let post = |r: f64| geom::Surface::<f64>::Cylinder {
+            frame: frame(Point3::new(-r, 0.0, 0.0)),
+            radius: geom::Radius::fixture(r, tol),
+        };
+        for (r, q) in [(1.0, 1.0), (1.0, 0.4), (0.4, 3.0)] {
+            let near = |r: f64, turn: f64| {
+                let (s, c) = (z * turn / r).sin_cos();
+                (
+                    post(r),
+                    Point3::new(r * c - r, r * s, 0.0),
+                    Vec3::new(c, s, 0.0),
+                )
+            };
+            let ((a, pa, na), (b, pb, nb)) = (near(r, 1.0), near(q, -1.0));
+            let arm = |s, p| super::tangent_arm(s, p).unwrap().length();
+            let least = arm(&a, pa).min(arm(&b, pb));
+            let apart = na.cross(nb).norm() * least;
+            assert!(apart <= z * (1.0 + 1e-9), "{r}, {q}: {apart}");
+            assert!(apart > 0.5 * z, "{r}, {q}: the arm is short of it: {apart}");
+        }
+        let plane = geom::Surface::<f64>::Plane {
+            frame: frame(Point3::origin()),
+        };
+        assert!(
+            super::tangent_arm(&plane, Point3::origin())
+                .unwrap()
+                .length()
+                > 1e100
+        );
+    }
 
     /// **A spheroid's arms over a run hold its arm at every point of it**:
     /// along the chords of a flat and of a long one, which its arm rises

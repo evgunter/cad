@@ -372,10 +372,9 @@ fn vf_reading(
 /// from the wall past the band's escalation edge read it stale; a cube
 /// set in by half the band confirms it. A record on a spline face (a
 /// swept elbow's NURBS wall) of a vertex off it reads stale too, its trim
-/// read on its chart (`topo::spline_trim`); the record ties the
-/// vertex to the wall for the self-touch sweep, where a spline face held
-/// inside has no carrier frame for its tangent plane's fan, and the point
-/// refuses undecided.
+/// read on its chart (`topo::spline_trim`), and the whole census says that
+/// alone: a stale record ties its vertex to nothing, so the vertex's point is
+/// not read for its sides with a wall that is not there.
 #[test]
 fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
     let tol = Tol::witness();
@@ -485,14 +484,11 @@ fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
         .err()
         .unwrap_or_default();
     assert!(
-        errors.iter().any(|e| matches!(
-            e,
-            topo::ValidationError::BoundaryCrossesItselfUndecided {
-                why: topo::TouchUnread::Curved(topo::CurvedUnread::Unreadable),
-                ..
-            }
-        )),
-        "the vertex the record ties to the NURBS wall refuses undecided: {errors:?}"
+        matches!(
+            errors[..],
+            [topo::ValidationError::StaleContactDeclaration { .. }]
+        ),
+        "the record is stale, and that is all: {errors:?}"
     );
 }
 

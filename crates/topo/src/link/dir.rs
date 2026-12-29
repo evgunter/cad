@@ -228,6 +228,12 @@ impl<T: Decide> Dir<T> {
         }
     }
 
+    /// **This direction no farther out than `arm`.** It keeps no far vertex,
+    /// which may lie past it.
+    pub(crate) fn drawn_in(self, arm: geom_core::Lever<T>) -> Self {
+        self.at_extent(self.extent.min(geom_brep::LeverBounds::Exact(arm)))
+    }
+
     /// A bound's direction: its departure's unit direction at its edge's
     /// reach from the vertex.
     pub(crate) fn of_departure(d: &crate::star::Departure<T>) -> Self {
