@@ -405,3 +405,6 @@ fn a_cells_size_over_a_box_is_under_its_members() {
         }
     }
 }
+
+#[path = "spline_region_carrier_draw.rs"]
+mod carrier_draw;
