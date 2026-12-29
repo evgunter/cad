@@ -69,3 +69,17 @@ it needs a straight outer cycle (its hull test, by the part read), and its
 `by_edges` arm asks the other solid for a point, so it is a pattern to adapt
 and not a call to add. It would cover the turned square holes' flat walls
 here, and not round ones.
+
+**A plain scene, on main by the review draws of PR 12249** (2026-12-29). A
+block 13 by 11 with its top at height 1.5, a post 2 by 2 on it with a corner at
+the outline's origin, and a second post 0.2 by 0.2 and 1.5 high beside its
+front side, turned 30° in plan. The first post's foot, chamfered or filleted
+at 0.4, with the second post 0.05 clear of the blend: it builds in place, and in
+the turned pose above it refuses `FaceClearance`. At 0.1 clear it builds turned
+too, and with the second post at 0° or 45° it builds at 0.01.
+
+Of 21,723 scenes drawn for that PR (a hole or a second post beside a foot or a
+mouth), 62 clear ones refuse so, all of them turned, and each builds with the
+right volume in place. The feature's walls stand on the blend's own side in all
+62: a post beside a boss's foot, or a hole beside a pocket's mouth. 11 of them
+stand 0.13 to 0.46 clear.

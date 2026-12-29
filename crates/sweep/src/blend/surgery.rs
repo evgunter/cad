@@ -2889,6 +2889,30 @@ impl<T: Decide + Bounds> ArcReads<T> for geom::Circle<T> {
     }
 }
 
+/// **How far apart two arcs of one plane stand that bulge toward each
+/// other**, about the centres `ca` and `cb`: the distance of the centres less
+/// both radii, where each arc holds the point of its circle that faces the
+/// other's centre. `None` where one certainly misses it
+/// ([`ArcReads::arc_misses`]' selection: at the switch the facing point is the
+/// arc's end), for centres not certainly apart, and for a carrier that is no
+/// circle.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where the piece meters do, as selections (DL5(b))
+pub(super) fn facing_gap<T: Decide + Bounds>(
+    (a, wa, ca): (&Curve3<T>, (T, T), Point3<T>),
+    (b, wb, cb): (&Curve3<T>, (T, T), Point3<T>),
+) -> Option<T> {
+    let (a, b) = (a.as_circle()?, b.as_circle()?);
+    let between = (cb - ca).norm();
+    if !between.ends().is_some_and(|x| x.lo() > 0.0) {
+        return None;
+    }
+    let toward = (cb - ca) / between;
+    let (ra, rb) = (a.radius(), b.radius());
+    let missed = a.arc_misses(wa, ca + toward * ra) || b.arc_misses(wb, cb - toward * rb);
+    (!missed).then(|| between - ra - rb)
+}
+
 /// [`ArcReads::arc_misses`] on the angle `past` already read: whether it
 /// certainly lies outside `[0, tb − ta]` and short of a whole turn,
 /// for a `past` bracket within `[0, τ]` — the range [`ArcReads::arc_past`]

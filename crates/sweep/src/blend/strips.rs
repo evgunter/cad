@@ -18,6 +18,10 @@
 //! a level ([`Level`]), nought on the edge and more within the strip, and the
 //! other strip by the highest level it reaches ([`highest`]), its ends
 //! included. Each answer but a certain one leaves the pair to the screen.
+//!
+//! Two arcs whose strips bulge toward each other do meet at some size, and
+//! that size has a closed form, which the screen takes with its samples
+//! ([`round_ends_gap`]).
 
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{Bounds, Decide, Point3, Real, Vec3};
@@ -27,7 +31,7 @@ use super::BlendError;
 use super::arms::{ArmRecord, TrimShape};
 
 use super::chain::{Chain, ChainClosure, Link};
-use super::surgery::{piece_along, piece_distance, stored_piece, strip_frame};
+use super::surgery::{facing_gap, piece_along, piece_distance, stored_piece, strip_frame};
 
 /// How far a point of a flat face stands past a strip's edge, on the
 /// strip's side of it.
@@ -267,4 +271,36 @@ pub(super) fn run_apart<T: Decide + Bounds>(
         }
     }
     Ok(false)
+}
+
+/// **How far apart two arcs' edges stand on the flat `face`, where their
+/// strips bulge toward each other**: the round ends of a curved slot that comes
+/// back on itself, or two round bosses side by side ([`facing_gap`]). The
+/// screen's own samples of the two edges stand a little further apart than
+/// this, and so let through two strips that just meet.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only to select which pairs have a closed form, the others left to the samples
+pub(super) fn round_ends_gap<T: Decide + Bounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    [a, b]: [&Link<T, ArmRecord<T>>; 2],
+) -> Result<Option<T>, BlendError> {
+    if !matches!(body.face_surface(face), Ok(geom::Surface::Plane { .. })) {
+        return Ok(None);
+    }
+    let centre = |l| {
+        strip(body, l, face).map(|s| match s?.level {
+            Level::Circle {
+                centre,
+                outward: true,
+                ..
+            } => Some(centre),
+            _ => None,
+        })
+    };
+    let (Some(ca), Some(cb)) = (centre(a)?, centre(b)?) else {
+        return Ok(None);
+    };
+    let ((ka, wa), (kb, wb)) = (stored_piece(body, a.edge())?, stored_piece(body, b.edge())?);
+    Ok(facing_gap((ka, wa, ca), (kb, wb, cb)))
 }

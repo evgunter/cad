@@ -18,7 +18,7 @@ use sweep::blend::{BlendError, UnbuiltEnd};
 use sweep::test_support::{at_rest, sketch_from_axes};
 use topo::validate_geometric;
 
-use super::band_feet_and_mouths::{block, holds};
+use super::band_feet_and_mouths::{block, holds, stands};
 use super::band_round_turn::{Outline, VERBS, arc, edges_where, moves_by, prism, tol};
 
 /// A straight slot 0.8 wide with round ends of the bulge `end`.
@@ -167,6 +167,54 @@ fn a_bar_as_wide_as_the_slot_closes_at_half_its_width() {
                     ),
                     "{verb:?}: {e:?}"
                 );
+            }
+        }
+    }
+}
+
+/// A slot 0.2 wide that goes `deg` degrees round the origin at the radius 1,
+/// so that its two round ends face each other over the gap it leaves.
+fn nearly_a_ring(deg: f64) -> Outline {
+    let (sin, cos) = deg.to_radians().sin_cos();
+    vec![
+        (1.1, 0.0, arc(deg)),
+        (1.1 * cos, 1.1 * sin, 1.0),
+        (0.9 * cos, 0.9 * sin, -arc(deg)),
+        (0.9, 0.0, 1.0),
+    ]
+}
+
+/// **Two round ends that face each other** close at half the gap between
+/// them: just under it the whole mouth and the whole foot build, and just over
+/// it the refusal says so, however little the two overlap.
+#[test]
+fn a_curved_slots_two_round_ends_close_where_they_meet() {
+    for deg in [300.0_f64, 310.0] {
+        let o = nearly_a_ring(deg);
+        let room = (deg / 2.0).to_radians().sin() - 0.1;
+        for boss in [true, false] {
+            for turned in [true, false] {
+                holds(
+                    "round ends",
+                    (&o, boss),
+                    &block(0.3),
+                    turned,
+                    &[room - 1e-4],
+                );
+                let (body, rim) = stands((&o, boss), &block(0.3), turned);
+                for verb in VERBS {
+                    for over in [1e-4, 1e-3] {
+                        let what = format!("{deg}, boss {boss}, turned {turned}, {verb:?} {over}");
+                        match verb.apply::<f64>(&body, &rim, room + over) {
+                            Err(
+                                BlendError::FaceClearance { .. }
+                                | BlendError::FaceClearanceUncertified { .. },
+                            ) => {}
+                            Err(e) => panic!("{what}: {e:?}"),
+                            Ok(_) => panic!("{what}: built over the other end"),
+                        }
+                    }
+                }
             }
         }
     }
