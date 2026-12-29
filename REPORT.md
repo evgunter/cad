@@ -78,8 +78,9 @@ Two mutants live through all six new rows: the turn dropped (`m.distance` passed
 the nappe always `Opening`. The first also lives through all 44 `shell_pipe_tee` rows; the
 second is caught by one of them, through the general door. On my cones and spools each turns 51
 shells or moves into refusals (194 build on the head, 143 with either), and none into a wrong
-body. The code is right. One tapered shaft per nappe with its seam slid would hold it, for
-example the cone of m3 at 21°.
+body. The code is right. The cone of m3 with its seam at
+21° (12 mm at the bottom, 9 at the top) shells on the head, refuses on main, and kills both.
+The same cone upside down kills neither, so the nappe has to be the mirror one.
 
 ## NOTE
 
