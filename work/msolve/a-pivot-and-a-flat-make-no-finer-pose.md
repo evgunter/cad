@@ -25,43 +25,52 @@ pivot cut by a plane is none of them. `Doc.finer_mate` answers `None`. DESIGN
 `[variables.poses]` lists the four as today's means, so a fifth is Ev's to
 agree.
 
-## What the cut would mean
+## The design
 
-These are proposals for the question, and nothing here is decided.
+DESIGN `[variables.poses]` has the rule (PR @PR@).
 
-- **The pivot is held whole**, axis and point. The plane is read for the turn
-  alone: how far it stands from the axis is not read, as a cut's second pose
-  is never read for what the first fixes. The result is a frame: its origin
-  the pivot's point, its `z` the pivot's axis.
-- **Which of the two turns.** A plane along an axis fixes the turn up to half
-  a circle. The plane's outward normal tells the two apart: the frame's `x`
-  along it, so that two flats set level look the same way, and two opposed
-  look at each other, by a flip of that plane inside the cut, as a flag reads
-  its second plane's side.
-- **Whether both mates hold.** The one mate holds the pair of faces only
-  where they stand as far from the axis on both parts. Where they do not, the
-  flats come parallel and not flush. `finer_mate` writes a mate only where it
-  holds both, so it would refuse such a pair and the panel would say so. A
-  flat of another depth is ordinary, so whether to read the pair as a
-  direction there is part of the question.
-- **A plane that does not run along the axis.** One square to it says nothing
-  of the turn, and refuses. One that leans has a direction across the axis
-  that would give a turn, but no pivot could bring two such planes flush
-  unless both lean alike. The simplest rule is that the cut refuses unless
-  the plane runs along the axis, decided at the tolerance, as the other cuts
-  refuse what does not cross. The other choice is to read the leaning plane's
-  normal across the axis, as a flag keeps its first plane and comes to the
-  second's line when their angle differs.
+- **Three rows in the table of finer poses.** A pivot with a direction across
+  its axis is a frame: its origin the pivot's point, its `z` the axis, its `x`
+  the part of the direction square to the axis. An axis with a direction
+  across it is a flag: its line the axis, its plane the one through the axis
+  that faces that part of the direction. A flag cut by an axis that is not
+  parallel to its line is a frame, with its origin at the point of the line
+  nearest that axis.
+- **The second pose is a `Direction`**, reached by a role: a plane's normal, or
+  the way an edge runs. A direction has a sense, so the document says which of
+  the two opposite turns is meant, and an opposed pair is a flip of the
+  target's direction. The pair is read back as a direction pair
+  (`mate::said_apart`), so it claims no distance.
+- **A face that leans to the axis is read for its part across it.** A draft
+  that is added later does not unplace the copy. A direction that runs along
+  the axis, or that the tolerance cannot tell from one, refuses.
+- **`Doc.finer_mate` writes a mate only where it holds both that it is given**,
+  as today. Its refusal for a difference between the parts carries the amount
+  and the mate it would have written, so that a script stops and its author can
+  take that mate in one line. Senses that contradict each other just refuse.
+- **The placement editor takes that mate and lands it**, and the row says what
+  is not held ("3° apart", "2 mm apart"), as it does today where a later edit
+  parts the shapes. It never weakens the first pair unasked: where only the
+  other order makes one mate, it asks by one press. Whether the editor lands
+  or asks first is its own to change; the reasons for each are in PR @PR@.
+- **Which way a new pair opens beside an axis**: take each face's distance from
+  the axis, signed along its outward normal. Like signs open level and unlike
+  signs opposed, so that a D-shaped shaft fits its hub however it was drawn.
+  Where a face runs through the axis, or an edge was picked, the nearer turn.
+  Today's rule for a second pair of faces (`level_is_inside`) does not serve
+  here: brought level, the two flats of a D-shaped shaft and its hub lie on
+  opposite sides of the axis, share no area, and so would stay level.
 
-An axis mate beside a flag is refused for the same reason, and is not part of
-this: what is left there is a slide.
-
-A frame through an axis and a point off it (`PoseDef::Through`) ends the turn
-today, but only where each part has such a corner at one height and one
-distance.
+To look at while building: `new_row` keeps the first sense that joins, and
+`level_is_inside` rests on `joined`, so each needs to ask which sense holds
+more once a pair that is not held can land. How close to the axis a direction
+may run before its turn is too uncertain for a copy of the part's size is not
+worked out.
 
 ## Done when
 
-- Ev has agreed the cut or not. If so, a pivot and a flat along its axis make
-  a frame, `finer_mate` writes it, and the clause's list has it. If not, the
-  refusal stands as it is and this row closes.
+- The bolt levels to the ledge by picks, follows it when it is turned, and its
+  row says the gap; a D-shaped shaft on an axis keeps its slide; a flag and an
+  axis make a frame.
+- `finer_mate` and Python have the three rows, and `ASSEMBLY.md` and the
+  viewer's README say what they do.
