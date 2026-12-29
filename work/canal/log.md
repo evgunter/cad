@@ -646,3 +646,12 @@ was oversight, and not which part. Nobody retries it. It is Ev's to decide.
 answered, main is merged, and the tee and the shaft pass at the other two ε for the
 first time since the faster measuring. Each wall's trim now reads its own seams
 only, and a slit starts at any crossing that serves. Both reviewers confirm it.
+
+01:50Z. PR 12083's review is in: APPROVE-WITH-FIXES with one MAJOR. For a
+ball's band the certificate held against all of it. A chamfer's chord can pass
+through its support's tangent plane along the edge; the edge then turns both ways,
+and is read as one crease, because a described edge skips the whole-edge proof
+that a measured one has. It is older than the PR (a cylinder shows it on main), and
+the PR opens it to cones and rings. No chamfer is carved on a grown edge, so no
+body has it. Fixed in 12083, or refused there and filed; then the drawn second
+review.
