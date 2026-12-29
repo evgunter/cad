@@ -6190,14 +6190,14 @@ impl ValidationError {
                 f,
                 "along an edge, where the corner between its faces turns from convex to concave, \
                  the faces {}{}",
-                turned(*kind),
+                crate::crease_run::turned(*kind),
                 tail(&TURN_FLAT)
             ),
             Self::TurnFolds { kind, .. } => {
                 write!(
                     f,
                     "{TURNED_VERTEX}, the faces {}{}",
-                    turned(*kind),
+                    crate::crease_run::turned(*kind),
                     tail(&TURN_FLAT)
                 )
             }
@@ -11434,18 +11434,50 @@ pub(crate) fn tier3_local_checks_marked<
 const TURNED_VERTEX: &str = "at a vertex where the corner between two faces turns from convex to \
      concave";
 
-/// How two faces stand where their corner turns, in words.
-const fn turned(kind: geom_brep::ChangeKind) -> &'static str {
-    match kind {
-        geom_brep::ChangeKind::Fold => "fold back on each other and pass through each other",
-        geom_brep::ChangeKind::Pinch => "pinch to nothing",
-        geom_brep::ChangeKind::Flat => "lie flat",
-    }
-}
-
 /// What moves a turn that is not flat.
 const TURN_FLAT: &str =
     geom_core::move_recourse!("so the faces lie flat there, or so the corner does not turn");
+
+/// Whether `face` has no normal at its `vertex`: a point that its chart is
+/// singular at, but for the pole of a sphere or a spheroid, which is singular
+/// in its chart alone.
+fn without_normal<T: geom_core::Real>(
+    body: &Body<T>,
+    facts: &crate::Tier3Facts<T>,
+    face: FaceKey,
+    vertex: VertexKey,
+) -> bool {
+    let round = matches!(
+        body.proven_face(face).surface(),
+        Ok(Surface::Sphere { .. } | Surface::Spheroid { .. })
+    );
+    !round && facts.singular(face).contains(&vertex)
+}
+
+/// [`turned_vertex_errors`] of `body` by itself, whatever else is wrong with
+/// it, with each face of `singular` given no normal at its vertex.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn turned_vertices_alone<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    singular: &[(FaceKey, VertexKey)],
+    band: Band,
+) -> Vec<ValidationError> {
+    let mut facts = crate::Tier3Facts::default();
+    for &(face, vertex) in singular {
+        facts.keep_singular(face, vertex);
+    }
+    let wedges = crate::WedgeReach::new(body, band);
+    let mut reaches = SecondaryMap::new();
+    for (edge, _) in body.edges.iter() {
+        let curve = body.edge(edge).and_then(crate::live::EdgeView::certified);
+        let sides = crate::readback::edge_sides(body, edge);
+        if let (Some(curve), Ok(sides)) = (curve, sides) {
+            let faces = [sides.plus.face, sides.minus.face];
+            reaches.insert(edge, wedges.reach(faces, curve.carrier(), curve.params()));
+        }
+    }
+    turned_vertex_errors(body, &facts, &reaches, band)
+}
 
 /// **Check 4 at a vertex** (`docs/DESIGN.md` `[topology.conventions]`): every
 /// vertex where two edges between the same two faces meet and nothing else
@@ -11486,11 +11518,6 @@ fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
         let (plus, minus) = (sides.plus.face, sides.minus.face);
         Some((plus.min(minus), plus.max(minus)))
     };
-    // A sphere's pole is singular in its chart alone.
-    let without_normal = |face: FaceKey, vertex| {
-        let sphere = matches!(body.proven_face(face).surface(), Ok(Surface::Sphere { .. }));
-        !sphere && facts.singular(face).contains(&vertex)
-    };
     // An edge that check 4 gave no class still turns one way beside its end.
     let turn = |end: (EdgeKey, EdgeEnd)| match facts.class(end.0) {
         Some(crate::EdgeClass::Crease(turn)) => Some(turn),
@@ -11510,7 +11537,9 @@ fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
             continue;
         };
         if faces(edges[1]) != Some((f, g))
-            || [f, g].into_iter().any(|face| without_normal(face, vertex))
+            || [f, g]
+                .into_iter()
+                .any(|face| without_normal(body, facts, face, vertex))
         {
             continue;
         }

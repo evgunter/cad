@@ -418,8 +418,9 @@ pub(crate) fn edge_turn_beside<T: crate::props::AtRestPolicy>(
 }
 
 /// How the faces of `edge` stand at the first place inside it where its
-/// corner turns and they do not lie flat; `None` where none is decided
-/// ([`geom_brep::WedgeWalk::changes`]).
+/// corner is decided to turn with them not flat, whatever another turn
+/// leaves undecided; `None` where there is none
+/// ([`geom_brep::WedgeWalk::each_change`]).
 pub(crate) fn edge_folds<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -428,9 +429,9 @@ pub(crate) fn edge_folds<T: crate::props::AtRestPolicy>(
 ) -> Option<geom_brep::ChangeKind> {
     let changes = walk_of(body, edge, band, is_arc_rim)?
         .walk
-        .changes(reach, band)?
+        .each_change(reach, band)?
         .ok()?;
-    let mut kinds = changes.into_iter().map(|change| change.kind);
+    let mut kinds = changes.into_iter().flatten().map(|change| change.kind);
     kinds.find(|&kind| kind != geom_brep::ChangeKind::Flat)
 }
 

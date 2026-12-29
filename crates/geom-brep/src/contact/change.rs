@@ -5,8 +5,9 @@
 //! The dihedral's sine is zero at such a place whether the faces lie flat
 //! there, fold back on each other, or one of them has no normal. Each
 //! stretch beside the place is by itself a crease that closes toward its
-//! end, so the three are told apart here, on the whole edge, or not at
-//! all ([`crate::WedgeWalk::changes`]).
+//! end, so the three are told apart by the faces' normals at the place: on
+//! the whole edge ([`crate::WedgeWalk::each_change`]), or at the end of a
+//! piece that was cut there ([`crate::WedgeWalk::stands_at`]).
 //!
 //! A change lies between two pieces of the cover ([`super::explore`])
 //! that are decided crossings of opposite sign, and nothing decided a
@@ -48,9 +49,10 @@ const SETTLED: f64 = 1.0 / (1_u64 << 32) as f64;
 pub(crate) struct NormalThere<T: Real> {
     /// The face's own chart normal, unit, where `run` is off zero.
     pub(crate) normal: Vec3<T>,
-    /// How far a spline chart leaves the edge there, square to it, over
-    /// its first net row, in metres: zero where the chart has no normal.
-    /// `None` for an analytic face, whose normal its own form gives.
+    /// How far a spline chart would leave the edge from there, square to it,
+    /// at its rate there over its whole width, in metres: zero where the
+    /// chart has no normal. `None` for an analytic face, whose normal its own
+    /// form gives.
     pub(crate) run: Option<T>,
 }
 
@@ -150,33 +152,33 @@ fn vec_at<T: Real>(v: &BVec<T>, x: T) -> Vec3<T> {
 }
 
 /// **Every change of a crease's sign along an edge** beside a spline
-/// face, in the carrier's order; `None` where the edge is no row of the
+/// face, in the carrier's order, each with its own answer; `None` where the edge is no row of the
 /// faces' charts ([`row_pieces`]), and between two analytic faces.
 ///
 /// # Errors
 ///
-/// The cover's own escalation, and one with no margin where a change has
-/// no single place: the sine jumps between two pieces, or passes through
-/// zero too flat for its slope to say where.
+/// The cover's own escalation; and of one change, one with no margin where
+/// it has no single place: the sine jumps between two pieces, or passes
+/// through zero too flat for its slope to say where.
 pub(crate) fn changes_over<T: Decide>(
     faces: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
     carrier: &Curve3<T>,
     span: (T, T),
     arms: ContactArms<T>,
     band: Band,
-) -> Option<Result<Vec<ChangeThere<T>>, Indeterminate>> {
+) -> Option<Result<Vec<Result<ChangeThere<T>, Indeterminate>>, Indeterminate>> {
     if super::conic_reaches([faces[0].0, faces[1].0], carrier) {
         return None;
     }
     let cover = row_pieces(faces, carrier, span, band)?;
-    Some(cover.and_then(|cover| changes_of(cover, arms, band)))
+    Some(cover.map(|cover| changes_of(cover, arms, band)))
 }
 
 fn changes_of<T: Decide>(
     first: Vec<Piece<T>>,
     arms: ContactArms<'_, T>,
     band: Band,
-) -> Result<Vec<ChangeThere<T>>, Indeterminate> {
+) -> Vec<Result<ChangeThere<T>, Indeterminate>> {
     let first_cuts = first.clone();
     let read = explore(first, arms, None, END_DEPTH, band);
     let crossings: Vec<(&Piece<T>, NonzeroSign)> = read
@@ -379,11 +381,15 @@ impl<T: Decide> Directions<T> {
                 normal: Vec3::new(x, y, z),
                 run: None,
             },
-            Along::Chart(normal, weight) => {
+            Along::Chart {
+                normal,
+                weight,
+                widths,
+            } => {
                 let normal = vec_at(normal, x);
                 NormalThere {
                     normal: normal.normalize(),
-                    run: Some(normal.norm() / along / weight.at(x).powi(2)),
+                    run: Some(*widths * normal.norm() / along / weight.at(x).powi(2)),
                 }
             }
         })
@@ -450,6 +456,7 @@ mod tests {
             band,
         )
         .expect("one row of both walls")
+        .and_then(|changes| changes.into_iter().collect())
     }
 
     /// **A sign that jumps at a knot is no place to end an edge.** Along a

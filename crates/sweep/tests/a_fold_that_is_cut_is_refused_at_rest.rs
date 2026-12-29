@@ -106,7 +106,7 @@ fn a_strut_cut_where_its_walls_fold_is_refused_at_rest() {
             let (findings, cuts) = cut((45.0, over), |_| 15.0 / 22.0, off);
             each_folds(&findings, &cuts, &format!("{over} {off:e}"));
             let words = findings[0].to_string();
-            assert!(words.contains("pass through each other"), "{words}");
+            assert!(words.contains("fold back on each other"), "{words}");
         }
     }
 }
@@ -284,5 +284,188 @@ fn a_strut_cut_well_past_its_fold_is_refused_for_the_turn_inside_it() {
             };
             assert!(findings.iter().any(told), "{over} {holds:?}: {findings:?}");
         }
+    }
+}
+
+/// The two parts of a strut of [`rectangles`] where its corner turns.
+type Turns = [f64; 2];
+
+/// A 40 by 30 rectangle under one `w` by `h`, turned to face the other way
+/// but for `back` radians, built with no edge read for a turn, its struts, and
+/// the two parts of each strut where its corner turns. The sides blend as the
+/// vectors that they are, `40u + w s e` and `30u + h s e` for a turn `e` and
+/// `u = 1 - s`, and a corner turns where the two stand square to each other.
+/// At each turn two of the four struts have their walls laid flat, and the
+/// two between them have theirs folded.
+fn rectangles([w, h]: [f64; 2], back: f64) -> (Body<f64>, Vec<EdgeKey>, Turns) {
+    use profile::RawLoop;
+    let ring = |w: f64, h: f64, turn: f64| {
+        let (sin, cos) = turn.sin_cos();
+        let corners = [(-w, -h), (w, -h), (w, h), (-w, h)];
+        let corners =
+            corners.map(|(x, y)| Point2::new((x * cos - y * sin) / 2.0, (x * sin + y * cos) / 2.0));
+        vec![profile::ProfileLoop::polygon(corners)]
+    };
+    let sections = [
+        ring(40.0, 30.0, 0.0),
+        ring(w, h, core::f64::consts::PI - back),
+    ];
+    let built = loft_body_unparted::<f64>(&sections, &stacked_at(&[0.0, 10.0]), 1, Tol::witness());
+    let built = built.expect("it builds");
+    let struts = built.seam_edges[0].iter().flatten();
+    let struts = struts.map(|seam| seam.own().expect("its own edge").first());
+    let struts = struts.collect();
+    // `1200 u^2 - (40 h + 30 w) cos(back) u s + w h s^2 = 0`, for `u / s`.
+    let mean = (40.0 * h + 30.0 * w) * back.cos();
+    let apart = (mean * mean - 4800.0 * w * h).sqrt();
+    let turns = [1.0, -1.0].map(|side| 1.0 / (1.0 + (mean + side * apart) / 2400.0));
+    (built.body, struts, turns)
+}
+
+/// `strut` cut at each of `parts` of it, in order, and the vertices.
+fn cut_strut(body: &mut Body<f64>, strut: EdgeKey, parts: &[f64]) -> Vec<VertexKey> {
+    let (t0, t1) = curve(body, strut).params();
+    let mut last = strut;
+    let cuts = parts.iter().map(|part| {
+        let made = body.split_edge(last, t0 + (t1 - t0) * part, Tol::witness());
+        let made = made.expect("it cuts");
+        last = made.new_edge;
+        made.vertex
+    });
+    cuts.collect()
+}
+
+/// What tier 3 finds of `body`.
+fn at_rest(body: &Body<f64>) -> Vec<ValidationError> {
+    let read = topo::validate_geometric(body, Tol::witness());
+    read.err().unwrap_or_default()
+}
+
+/// **On one body, each fold that is cut is refused and each flat turn
+/// stands**: two struts of [`rectangles`] fold where the other two lie flat.
+#[test]
+fn a_fold_is_refused_and_the_flat_turn_beside_it_stands() {
+    let (mut body, struts, turns_at) = rectangles([8.0, 20.0], 20_f64.to_radians());
+    let cuts: Vec<_> = struts
+        .iter()
+        .map(|&strut| cut_strut(&mut body, strut, &turns_at))
+        .collect();
+    let findings = at_rest(&body);
+    let told = turns(&findings);
+    assert_eq!(told.len(), findings.len(), "{findings:?}");
+    assert!(told.iter().all(|t| t.2 == ChangeKind::Fold), "{told:?}");
+    let mut named: Vec<_> = told.iter().map(|t| t.0).collect();
+    named.sort_unstable();
+    let mut folds = [cuts[1].clone(), cuts[3].clone()].concat();
+    folds.sort_unstable();
+    assert_eq!(named, folds, "{findings:?}");
+}
+
+/// **A vertex is asked where nothing else is wrong**: beside a strut that is
+/// left whole, whose fold check 4 refuses, a fold that is cut is not told,
+/// though it is there to tell. Nor is it told where either of its faces has no
+/// normal at the vertex, as at an apex.
+#[test]
+fn a_cut_fold_is_not_told_beside_another_finding() {
+    let (mut body, struts, turns_at) = rectangles([8.0, 20.0], 20_f64.to_radians());
+    let cuts = cut_strut(&mut body, struts[1], &turns_at);
+    let findings = at_rest(&body);
+    let mixed = |f: &ValidationError| matches!(f, ValidationError::MixedDihedral { .. });
+    assert!(
+        !findings.is_empty() && findings.iter().all(mixed),
+        "{findings:?}"
+    );
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let alone = |singular: &[_]| topo::test_support::turned_vertices(&body, singular, band).len();
+    assert_eq!(alone(&[]), cuts.len());
+    let sides = topo::readback::edge_sides(&body, struts[1]).expect("two walls");
+    for wall in [sides.plus.face, sides.minus.face] {
+        assert_eq!(alone(&[(wall, cuts[0])]), cuts.len() - 1, "{wall:?}");
+    }
+}
+
+/// **A turn that is not told refuses as undecided**: near enough to a pinch
+/// that a wall is some 3 ε wide at the turn, neither a fold nor a flat turn is
+/// decided, and nearer yet each is a pinch. The vertices are all that is wrong
+/// with the body.
+#[test]
+fn a_turn_near_a_pinch_is_undecided_at_rest() {
+    let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    for (wide, pinches) in [(3.0, false), (0.1, true)] {
+        // The first side is 8 s wide where it is least, 5 / 6 of the way up.
+        let back = wide * zero / (8.0 * 5.0 / 6.0);
+        let (mut body, struts, turns_at) = rectangles([8.0, 20.0], back);
+        for strut in struts {
+            cut_strut(&mut body, strut, &turns_at);
+        }
+        let findings = at_rest(&body);
+        assert_eq!(findings.len(), 8, "{findings:?}");
+        let as_it_should = |f: &ValidationError| match f {
+            ValidationError::TurnUndecidedAtRest { .. } => !pinches,
+            ValidationError::TurnFolds { kind, .. } => pinches && *kind == ChangeKind::Pinch,
+            _ => false,
+        };
+        assert!(findings.iter().all(as_it_should), "{findings:?}");
+    }
+}
+
+/// The findings of [`rectangles`] with every strut cut `by` of itself short of
+/// its first turn and past its second, so that the piece between them holds
+/// both, each in a stretch by its end that check 4 reads no class through; and
+/// the pieces, strut by strut.
+fn held_between(top: [f64; 2], back: f64, by: f64) -> (Vec<ValidationError>, Vec<EdgeKey>) {
+    let (mut body, struts, mut at) = rectangles(top, back);
+    at.sort_by(f64::total_cmp);
+    let pieces = struts.iter().map(|&strut| {
+        let cuts = cut_strut(&mut body, strut, &[at[0] - by, at[1] + by]);
+        let ends = |e: EdgeKey| body.edge_vertices(e).expect("two ends");
+        let between = body.edges().map(|(e, _)| e).find(|&e| {
+            let (a, b) = ends(e);
+            cuts == [a, b] || cuts == [b, a]
+        });
+        between.expect("the piece between the cuts")
+    });
+    let pieces = pieces.collect();
+    (at_rest(&body), pieces)
+}
+
+/// The two pieces of the struts that fold are refused, each once, for a fold
+/// inside it, and nothing else is found.
+fn folds_inside(top: [f64; 2], back: f64, by: f64) {
+    let (findings, pieces) = held_between(top, back, by);
+    let mut told: Vec<EdgeKey> = findings
+        .iter()
+        .map(|finding| match finding {
+            ValidationError::EdgeTurnFolds {
+                edge,
+                kind: ChangeKind::Fold,
+            } => *edge,
+            _ => panic!("{by:e}: {findings:?}"),
+        })
+        .collect();
+    told.sort_unstable();
+    let mut folds = [pieces[1], pieces[3]];
+    folds.sort_unstable();
+    assert_eq!(told, folds, "{by:e}: {findings:?}");
+}
+
+/// **An edge that has no class is refused for a fold inside it and stands
+/// with a flat turn there.** Red if the flat turns of the two struts beside
+/// the folds are reported.
+#[test]
+fn a_flat_turn_inside_an_edge_with_no_class_stands() {
+    folds_inside([8.0, 20.0], 20_f64.to_radians(), 1e-5);
+}
+
+/// **A fold inside an edge is told whatever another turn of the edge leaves
+/// undecided.** Of the two turns between these cuts one is within a few ε of
+/// a pinch, and the other, whose side is 24 times as wide there, is folded.
+/// Red if the undecided one speaks for the edge.
+#[test]
+fn a_fold_is_told_beside_an_undecided_turn_of_its_edge() {
+    let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    let back = 3.0 * zero / 0.494;
+    for by in [zero, 1e-5] {
+        folds_inside([0.5, 20.0], back, by);
     }
 }
