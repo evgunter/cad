@@ -338,3 +338,10 @@
   (`bypiece/round-cut-of-a-rest`), by the lane of PR 11327.
 - The machine of this session slept from 10:15Z to 20:27Z, and the check-in did
   not wake it. The lanes' reports waited six hours.
+
+## 2026-12-29, 21:20Z: Ev asks to wind down
+
+Everything started is finished and merged, and nothing new starts. Started: PR
+11130, PR 11327, and the round cut of a flat rest (`bypiece/round-cut-of-a-rest`).
+**Piece C is not started**, and is the first unit of the next sitting. What it
+should do is in the entry above and in its row.
