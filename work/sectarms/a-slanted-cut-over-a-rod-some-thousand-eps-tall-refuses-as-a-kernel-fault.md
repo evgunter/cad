@@ -58,7 +58,14 @@ its ray. Three forms were measured on the 960:
 So the pair is not all of the cause. What of a sector that is on the touch only
 because it is short is the open part. The 5 odd counts of the 3e-5 rod are not traced.
 
+**A second pair is left as read**, on no body known: one sector has an `On` that
+the other does not hold, and the other has no `On` and is on both sides of the
+touch, `(In, Out)`. By the rule the `On` is silent. Silencing it changes nothing
+over the 960, the posts and the 90,700 operations of PR 12082's sweep, because
+the pair never comes up there, so what it does to a body is not known.
+
 ## What would close it
 
 Each of the 54 builds against its volumes, or refuses in band by a name that says
-what is undecided.
+what is undecided. And `spoken`'s two *Not yet* cases name only a ray that both
+sectors hold, or are said to have no other reading.

@@ -501,8 +501,8 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
 /// Where they part, the faces cross between them, along no bound: the codes
 /// stay as read and name no ray.
 ///
-/// *Not yet*: beside a sector on the touch whole, both its bounds `On`, the
-/// other's `On` names its ray though the pair does not hold it
+/// *Not yet*: an `On` that the other sector does not hold still names its
+/// ray where that sector has both bounds `On`, or none and is on both sides
 /// (`work/sectarms/a-slanted-cut-over-a-rod-some-thousand-eps-tall-refuses-as-a-kernel-fault.md`).
 fn spoken(
     codes: [(SideCode, SideCode); 2],
@@ -4810,7 +4810,7 @@ mod tests {
                 Some([false, false]),
             ),
             (
-                "the opposite ray inside the other's sector",
+                "a ray outside the other's sector, which has no `On`: as read",
                 ([-60.0, 90.0], (Out, On)),
                 ([0.0, -120.0], (In, Out)),
                 true,
