@@ -759,10 +759,10 @@ fn an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction() {
     }
     for by in [10.0, 20.0, 100.0] {
         let what = format!("turned {by}ε");
-        let (off, _) = turned(true, by * eps);
+        let (off, want) = turned(true, by * eps);
         let j = join(true, CapEnd::End, off);
         glues_its_walls_a_junction(&j, 8, &what);
-        builds_at(&j, closed_form(true, off), &what);
+        builds_at(&j, want, &what);
     }
 }
 

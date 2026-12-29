@@ -47,6 +47,7 @@ mod select;
 mod split_crossings;
 mod successor;
 mod table;
+mod tool_edges;
 pub(crate) mod words;
 
 pub use attribute::{CarriedAs, NameOrigin, SegOrigin, attribute, origin};
@@ -83,7 +84,7 @@ pub use groups::FragmentGroups;
 pub use interrogate::{
     BoundaryEdge, Denotation, InterrogateError, boundary_corners, denotation, edge_carrier_kind,
     edge_facing, edge_frame, entity_measure, entity_pose, entity_pose_beside, face_carrier_kind,
-    face_frame, family_entity, member_entity, member_table, vertex_position,
+    face_frame, faces_share_area, family_entity, member_entity, member_table, vertex_position,
 };
 pub(crate) use nest::HoldMut;
 pub use nest::NameTextError;

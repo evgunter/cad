@@ -221,7 +221,7 @@ fn held(
 /// **The rod cut by `z = x` and glued back is the rod** (review of PR
 /// 5940): the two halves' rims are one plane section of one cylinder,
 /// so the germ join reads them as one segment
-/// (`sectors::same_construction`), at two spins and in both orders.
+/// (`sectors::one_segment`), at two spins and in both orders.
 /// The halves' intersection and differences are not this row's: they
 /// refuse `FallbackExtentUnsupported` upstream of the join.
 #[test]

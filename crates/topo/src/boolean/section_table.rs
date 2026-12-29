@@ -21,7 +21,9 @@
 //!   ([`SectionTable::germ_foot`]): on its component of the carried
 //!   section, or on the closed conic of the conic edge the germ runs
 //!   along; keyed by the germ's operand, its half-edge and the pair it
-//!   was read on, and held with the lane that read it ([`FootLane`]).
+//!   was read on, and held with the lane that read it ([`FootLane`]);
+//! - the reading of two edges that one pair of surfaces cut
+//!   ([`super::one_section`]), which places each on the carried section.
 //!
 //! A pair the value reads elsewhere in its pose is held as the value's
 //! own where its door lists the components on the value
@@ -47,8 +49,10 @@
 //! pair is read whole and carried on its first read that needs a carrier
 //! or a list no closed form counts, through the scalar's march door
 //! ([`crate::AtRestPolicy::ssi_lane`]) held from the build: so only a
-//! pair with a germ, or one the guard reads whose components are the
-//! march's, is ever marched. The table is read
+//! pair with a germ, one the guard reads whose components are the
+//! march's, one that cut an edge of both solids, or one whose section may
+//! cross a closed wall's seam inside both its faces
+//! ([`super::node::mint_joints`]), is ever marched. The table is read
 //! through a [`SectionReader`], which takes the operation's one band and
 //! one region at its making, so every pair is classified and carried at
 //! that band. A pair that `geom_brep::reads_its_own_region` (which names

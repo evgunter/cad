@@ -1277,10 +1277,11 @@ fn put(run: &mut Run, tools: &[RecipeNodeId], op: Op) -> Result<RecipeNodeId, St
             distance: len(R),
             selection: select(run, EntityKind::Edge, on),
         },
-        Op::Shell => Node::Shell {
-            thickness: len(0.05),
-            open: select(run, EntityKind::Face, BOTTOM),
-        },
+        Op::Shell => Node::shell(
+            run.end,
+            len(0.05),
+            fixture::flat(vec![run.of_plate(EntityKind::Face, BOTTOM)]),
+        ),
     };
     run.end = run.insert(node);
     let ev = eval(&run.doc);
@@ -1619,10 +1620,11 @@ fn a_seam_that_a_shell_divides_is_the_piece_that_a_cut_leaves() {
     };
     // The one straight edge there is the seam.
     let (seam, wall) = (on_the_wall(EntityKind::Edge), on_the_wall(EntityKind::Face));
-    let shell = run.insert(Node::Shell {
-        thickness: len(0.0625),
-        open: Operand::select(tube, vec![wall]),
-    });
+    let shell = run.insert(Node::shell(
+        tube,
+        len(0.0625),
+        crate::fixture::flat(vec![wall]),
+    ));
     let cut = run.cut_of(shell, &[end]);
     let ev = eval(&run.doc);
     assert!(ev.stand(cut).is_ok(), "{:?}", ev.node_error(cut));
@@ -1772,10 +1774,11 @@ fn a_shortened_edges_selection_holds_past_every_carrier() {
             }
             "a shell" => {
                 let open = one_on(&eval(&run.doc), first, EntityKind::Face, BOTTOM);
-                read(run.insert(Node::Shell {
-                    thickness: len(0.05),
-                    open: Operand::select(first, vec![open]),
-                }))
+                read(run.insert(Node::shell(
+                    first,
+                    len(0.05),
+                    crate::fixture::flat(vec![open]),
+                )))
             }
             other => panic!("{other}"),
         };
