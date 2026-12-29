@@ -107,7 +107,7 @@ fn highest<T: Decide + Bounds>(
     body: &Body<T>,
     level: &Level<T>,
     (l, of): (&Link<T, ArmRecord<T>>, &Strip<T>),
-    ends: &[(VertexKey, Option<Beyond>)],
+    ends: &[(VertexKey, Option<Beyond<T>>)],
 ) -> Result<Option<T>, BlendError> {
     let (carrier, window) = stored_piece(body, l.edge())?;
     let (from, to) = (carrier.eval(window.0), carrier.eval(window.1));
@@ -123,6 +123,8 @@ fn highest<T: Decide + Bounds>(
                 let Some(beyond) = beyond else {
                     return Ok(None);
                 };
+                let way = (to - from).normalize();
+                let out = if l.end() == v { way } else { -way };
                 match beyond {
                     // The trimline ends on the edge that the face goes on
                     // along.
@@ -135,20 +137,18 @@ fn highest<T: Decide + Bounds>(
                     }
                     // The two trimlines cross within both widths over the
                     // sine of the angle between the edges.
-                    Beyond::Met(edge) => {
+                    Beyond::Met(edge, wide) => {
                         let (next, span) = stored_piece(body, edge)?;
                         if !matches!(next, geom::Curve3::Line(_)) {
                             return Ok(None);
                         }
-                        let way = (to - from).normalize();
                         let sine = way
                             .cross((next.eval(span.1) - next.eval(span.0)).normalize())
                             .norm();
                         if certified_lo(sine) <= 0.0 {
                             return Ok(None);
                         }
-                        let past = (of.wide + of.wide) / sine;
-                        let out = if l.end() == v { way } else { -way };
+                        let past = (of.wide + wide) / sine;
                         top = top + (out.dot(into) * past).max(T::zero());
                     }
                 }
@@ -199,12 +199,17 @@ fn highest<T: Decide + Bounds>(
 }
 
 /// How a strip ends where its chain does, at a corner of the face: on the
-/// edge the face goes on along, or where it meets the strip of that edge.
+/// edge the face goes on along, or where it meets the strip of that edge, so
+/// wide.
 #[derive(Clone, Copy)]
-enum Beyond {
+enum Beyond<T> {
     Cut(EdgeKey),
-    Met(EdgeKey),
+    Met(EdgeKey, T),
 }
+
+/// A face's edges, and how wide a strip the request takes off the face along
+/// one, `None` where it does not ask for that edge.
+pub(super) type Boundary<'a, T> = (&'a [EdgeKey], &'a dyn Fn(EdgeKey) -> Option<T>);
 
 /// The ends of `l` that its chain ends at, each with how the strip ends
 /// there on the face whose boundary edges are `boundary`; `None` where not
@@ -213,8 +218,8 @@ fn ends_past<T: Real>(
     body: &Body<T>,
     chain: &Chain<T, ArmRecord<T>>,
     l: &Link<T, ArmRecord<T>>,
-    (boundary, requested): (&[EdgeKey], &dyn Fn(EdgeKey) -> bool),
-) -> Vec<(VertexKey, Option<Beyond>)> {
+    (boundary, wide): Boundary<'_, T>,
+) -> Vec<(VertexKey, Option<Beyond<T>>)> {
     let ChainClosure::Open { head, tail } = chain.closure else {
         return Vec::new();
     };
@@ -226,8 +231,7 @@ fn ends_past<T: Real>(
                 e != l.edge() && body.edge_vertices(e).is_some_and(|(a, b)| a == v || b == v)
             });
             let beyond = match (on.next(), on.next()) {
-                (Some(e), None) if requested(e) => Some(Beyond::Met(e)),
-                (Some(e), None) => Some(Beyond::Cut(e)),
+                (Some(e), None) => Some(wide(e).map_or(Beyond::Cut(e), |w| Beyond::Met(e, w))),
                 _ => None,
             };
             (v, beyond)
@@ -237,8 +241,7 @@ fn ends_past<T: Real>(
 
 /// **Whether the strips of two links of `chain` on the flat `face` certainly
 /// share no point** (module docs): one of them lies wholly on the far side of
-/// the other's edge. `boundary` is the face's edges, `requested` those the
-/// request blends.
+/// the other's edge.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
 // only to select which pairs the screen asks about, each uncertain read leaving the pair to it
 pub(super) fn run_apart<T: Decide + Bounds>(
@@ -246,7 +249,7 @@ pub(super) fn run_apart<T: Decide + Bounds>(
     face: FaceKey,
     chain: &Chain<T, ArmRecord<T>>,
     pair: [&Link<T, ArmRecord<T>>; 2],
-    (boundary, requested): (&[EdgeKey], &dyn Fn(EdgeKey) -> bool),
+    boundary: Boundary<'_, T>,
 ) -> Result<bool, BlendError> {
     if !matches!(body.face_surface(face), Ok(geom::Surface::Plane { .. })) {
         return Ok(false);
@@ -256,7 +259,7 @@ pub(super) fn run_apart<T: Decide + Bounds>(
         return Ok(false);
     };
     for (level, l, of) in [(&sa.level, b, &sb), (&sb.level, a, &sa)] {
-        let ends = ends_past(body, chain, l, (boundary, requested));
+        let ends = ends_past(body, chain, l, boundary);
         if let Some(top) = highest(body, level, (l, of), &ends)?
             && certified_hi(top) < 0.0
         {
