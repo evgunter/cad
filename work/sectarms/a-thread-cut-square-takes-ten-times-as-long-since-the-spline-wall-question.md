@@ -26,3 +26,7 @@ question may be paid there and answer nothing.
 
 Done when the row is back near its old cost, or the cost is shown to be owed
 and the row is in the slow set of `.config/nextest.toml`.
+
+PR 12321 (BORDERS, 2026-12-29) put the row on the slow list, since it had
+every PR's fast set red. The cost isn't shown to be owed: take the entry
+out again with the cure. Until then nothing goes red for it.
