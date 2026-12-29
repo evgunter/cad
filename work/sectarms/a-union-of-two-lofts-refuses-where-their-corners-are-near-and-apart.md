@@ -52,11 +52,35 @@ which say `Refused` (1.37e-12). To ten ε the corners are in the band, and a
 refusal is right. Past it they are plainly apart, and where the refusals end
 is a length that follows ε weakly or not at all.
 
-The reading's own docs name one case that refuses by design: a meeting on
-an open chart's domain edge, inside the span
-(`crates/geom-brep/src/curve_face/spline_face.rs`, "The span's ends"). The
-plinth's rim passes the foot of the boss's wall so. That this is the
-case here is read off the pose, and was not traced.
+## What an edge beside a wall now reads
 
-A boss that hangs over the corner by more than 3.2e-3 is another question: the
-guard refuses it as far as was tried.
+The walk refused because it read a box of the edge and the wall axis by axis:
+beside a leaning wall no box longer than the gap was clear, so it ran out of
+boxes (`Spent`) or stopped at its floor (`Floor`). It now reads the box along
+the one direction the two stand apart in
+(`crates/geom-brep/src/curve_face/spline_face/apart.rs`), and no edge of these
+poses is unsettled past the band, as drawn or turned 2 rad about
+`(0.3, −0.5, 0.81)`, at the three ε. The longest walk is 703 boxes of 4,097.
+
+The pair's next reading refuses instead. As drawn at ε 1e-9:
+
+| pose | `d` | answer, both orders |
+|---|---|---|
+| slid | 1e-7, 1e-5, 1e-4 | `GermSectionUnbuilt`, wall × wall, its 200,000 cells spent |
+| slid | 1e-3 | unites |
+| short | 1e-6 | `GermSectionUnbuilt`, wall × wall, cells spent |
+| short | 1e-4, 1e-3 | unites |
+| past | 1e-6 | `GermSectionUnbuilt`, wall × wall, cells spent |
+| past | 1e-3 | `CurvedPairUnsupported`, the interior-loop guard |
+
+A refusal there takes minutes in a debug build, where the edge walk's took a
+second. The two walls run beside each other a gap apart, so the search has the
+same trouble the edge walk had. Turned, *slid* and *past* stop at a wall
+against a plane:
+`work/sectarms/a-loft-wall-turned-off-the-axes-spends-its-search-against-a-near-lofts-plane.md`.
+
+## Done when
+
+*Slid*, *short* and *past* unite from 1e-3 down to 1e-6 at ε 1e-9, but for what
+the guard refuses of *past*, which has its own row:
+`work/sectarms/a-boss-that-hangs-over-a-lofts-corner-does-not-unite-with-it.md`.
