@@ -1830,6 +1830,11 @@ means are such as these:
   stored, a frame's second axis and a loop's openings among them. The sign
   of a zero in a second axis is no difference: it says which way a
   placement was written.
+- **The same faces in the other order**, for how an edge's two faces meet:
+  one certificate is asked in one order, its surfaces' keys', and a reader
+  whose first face is the other one turns the answer (`Contact::turned`).
+  Exchanging the faces turns `n₊ × n₋` about at every point of the edge and
+  moves nothing else.
 - **A piece of the span** that a curve was proved over: what holds at
   every point of a curve holds at every point of a piece of it. So a
   proof may stand where proving the piece alone would stop at a limit of

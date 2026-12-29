@@ -124,7 +124,7 @@ fn contacts<R>(op: impl FnOnce() -> R) -> ((u64, u64), R) {
 fn crossed_rods<T>() -> [T::Finished; 2]
 where
     T: AtRestPolicy,
-    T::Finished: core::ops::Deref<Target = Body<T>> + FinishedBody<T>,
+    T::Finished: core::ops::Deref<Target = Body<T>>,
 {
     let turn = |axis, angle: f64| RigidMotion::rotation(axis, T::from_f64(angle)).unwrap();
     let f = T::from_f64;
@@ -255,7 +255,7 @@ fn a_moved_plates_result_holds_its_contacts() {
 fn creases_read_in_the_edges_own_order<T>()
 where
     T: AtRestPolicy + geom_core::Bounds,
-    T::Finished: core::ops::Deref<Target = Body<T>> + FinishedBody<T>,
+    T::Finished: core::ops::Deref<Target = Body<T>>,
 {
     let band = Band::linear(tol()).unwrap();
     let [a, b] = crossed_rods::<T>();
