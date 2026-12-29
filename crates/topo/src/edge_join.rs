@@ -80,10 +80,13 @@
 //!   other, has no run on read, and its join refuses typed. A
 //!   tangency piece beside an `OnPair` one is one seam the must-carry
 //!   rule described two ways over two spans, so it joins the same way.
+//!   Beside a spline face the two are left where the corner is decided to
+//!   turn at the vertex: an edge ends where its crease turns.
 //!
 //! A joined smooth pair, `TangentIntersection` or `OnPair`, is asked
 //! the must-carry rule again over the joined span, and stores what it
-//! answers.
+//! answers; beside a spline face, which the rule does not read, it stays
+//! on its pair.
 //!
 //! The joined edge runs on the kept edge's carrier through the vertex,
 //! so the kept edge is one whose carrier has no crease there
@@ -986,6 +989,12 @@ fn joinable<T: crate::props::AtRestPolicy>(
         }
     };
     if carried {
+        // An edge ends where its crease turns, which its carrier says nothing
+        // of. Between analytic faces the must-carry rule reads the joined span,
+        // and beside a spline nothing does ([`Body::reask_rest_on`]).
+        if beside_a_spline && turns_at(body, w, [e1, e2], band) {
+            return Ok(None);
+        }
         return by_carrier();
     }
     if matches!(locus, Locus::Iso(_)) {
@@ -1096,6 +1105,28 @@ fn joinable<T: crate::props::AtRestPolicy>(
     } else {
         Ok(None)
     }
+}
+
+/// **Whether the corner of two `edges` between one pair of faces turns one
+/// way beside `w` on the one, and the other way on the other**
+/// ([`crate::edge_wedge::edge_turn_beside`], as check 4 reads a vertex). An
+/// end that is not decided says nothing: tier 3 reads the joined edge.
+fn turns_at<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    w: VertexKey,
+    edges: [EdgeKey; 2],
+    band: Band,
+) -> bool {
+    let turns = edges.map(|edge| {
+        let end = if Piece::of(body, edge, w)?.starts_at_w {
+            geom_brep::EdgeEnd::Start
+        } else {
+            geom_brep::EdgeEnd::Finish
+        };
+        let reach = crate::edge_wedge_reach(body, edge, band)?;
+        crate::edge_wedge::edge_turn_beside(body, (edge, end), reach.bounds(), band)
+    });
+    matches!(turns, [Some(one), Some(other)] if one != other)
 }
 
 /// **Whether two shared rows run along one iso family of either wall's

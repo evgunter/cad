@@ -450,20 +450,25 @@ fn an_edge_whose_faces_turn_through_flat_keeps_its_place() {
 /// **An edge on the pair of a plane and a net stays there when it is split,
 /// and its pieces when they are joined**: the must-carry rule reads no pair
 /// with a net, so it is not asked. Each piece is proved on both faces by the
-/// door that attaches it, so one whose plane has moved off it refuses.
+/// door that attaches it, so one whose plane has moved off it refuses. Two
+/// pieces that meet where the corner turns stay two.
 ///
-/// Red where a piece's pair is asked the must-carry rule.
+/// Red where a piece's pair is asked the must-carry rule, and where the turn
+/// at the vertex is not read.
 #[test]
 fn a_piece_of_an_edge_on_its_pair_stays_on_the_pair() {
     let tol = Tol::witness();
-    for (what, net) in [
-        ("turning", crate::test_support_fixtures::turning_top(0.3)),
-        ("smooth", crate::test_support_fixtures::overhung_top(0.3)),
+    let turning = crate::test_support_fixtures::turning_top(0.3);
+    let smooth = crate::test_support_fixtures::overhung_top(0.3);
+    for (what, net, place, joins) in [
+        ("between two turns", &turning, 0.5, 1),
+        ("at a turn", &turning, 0.25, 0),
+        ("smooth", &smooth, 0.5, 1),
     ] {
         let split = |off: f64| {
-            let (mut body, edge, keys) = moved_plane_body::<f64>(Place::Pair, &net, off);
+            let (mut body, edge, keys) = moved_plane_body::<f64>(Place::Pair, net, off);
             let (t0, t1) = body.proven_edge(edge).certified().unwrap().params();
-            let split = body.split_edge(edge, geom::mid_param(t0, t1), tol);
+            let split = body.split_edge(edge, t0 + place * (t1 - t0), tol);
             (body, keys, split)
         };
         let (mut body, [plane, net_key], pieces) = split(0.0);
@@ -490,8 +495,8 @@ fn a_piece_of_an_edge_on_its_pair_stays_on_the_pair() {
         .unwrap_or_else(|e| panic!("{what}, joined: {e:?}"));
         assert_eq!(
             (joined.len(), resting(&body)),
-            (1, 1),
-            "{what}: one edge again"
+            (joins, 2 - joins),
+            "{what}: one edge again, or two"
         );
         let (_, _, off) = split(1e-3);
         assert!(off.is_err(), "{what}: a piece off its plane");
