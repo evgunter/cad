@@ -21,8 +21,8 @@
 //! (`geom-core` README, DL5.3): it is read on the value channel, so a dual
 //! has its base's, and only the place is formed at the build's scalar.
 
-use geom::{Conic as _, Curve3, Surface};
-use geom_core::{Band, Decide, Indeterminate, Margin, NonzeroSign, Real, Vec3};
+use geom::{Curve3, Surface};
+use geom_core::{Band, Decide, Indeterminate, NonzeroSign, Real, Vec3};
 
 use crate::EdgeEnd;
 
@@ -358,18 +358,8 @@ fn near_end<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, end: EdgeEnd, ba
         EdgeEnd::Start => (span.0, t),
         EdgeEnd::Finish => (t, span.1),
     };
-    let read = match carrier {
-        Curve3::Ellipse(ellipse) => {
-            let run = (to - from) * ellipse.speed_over((from, to));
-            crate::dihedral::decide(ContactRead::RowSpan, Margin::of(run), band)
-                .map_err(super::Escalation::erased)
-        }
-        _ => match super::EdgeSpans::of(carrier, span) {
-            Some(edge) => edge.place(from, to, band),
-            None => return false,
-        },
-    };
-    matches!(read, Ok(geom_core::Sign::Zero))
+    super::EdgeSpans::of(carrier, span)
+        .is_some_and(|edge| matches!(edge.place(from, to, band), Ok(geom_core::Sign::Zero)))
 }
 
 /// Whether the edge's place `t` is at one of its two vertices ([`near_end`]).
@@ -610,8 +600,17 @@ mod tests {
     /// `widens` for each unit up, and the cylinder on it that leans along
     /// `x` by `leans`. The sine of the two is as `widens − leans·cos t`.
     fn round_rim<T: Decide>(
+        pair: [f64; 2],
+        span: (f64, f64),
+    ) -> Result<Vec<ChangeThere<T>>, Indeterminate> {
+        round_rim_at(pair, span, 1.0)
+    }
+
+    /// [`round_rim`], for an edge whose arm is `arm`.
+    fn round_rim_at<T: Decide>(
         [widens, leans]: [f64; 2],
         span: (f64, f64),
+        arm: f64,
     ) -> Result<Vec<ChangeThere<T>>, Indeterminate> {
         let c = T::from_f64;
         let band = Band::linear(Tol::witness()).unwrap();
@@ -635,7 +634,7 @@ mod tests {
             Vec3::new(T::one(), T::zero(), T::zero()),
         ];
         let rim = Curve3::circle(Point3::origin(), z, size, x);
-        let arm = geom_core::test_support::fixture_lever(T::one());
+        let arm = geom_core::test_support::fixture_lever(c(arm));
         let arms = ContactArms {
             crossing: super::super::LazyArm::known(arm),
             touching: crate::ReachBounds::exact(arm),
@@ -709,6 +708,9 @@ mod tests {
             let count = |lean: f64| round_rim::<T>([0.0, lean], TURN).map(|c| c.len());
             assert_eq!(count(0.3 * eps).unwrap(), 0, "tangent");
             assert_eq!(count(4.0 * eps).unwrap(), 0, "in the band");
+            // The faces' own arm, their radius, is the least.
+            let long = round_rim_at::<T>([0.0, 4.0 * eps], TURN, 1e3).unwrap();
+            assert!(long.is_empty(), "at a longer reach");
             assert_eq!(count(100.0 * eps).unwrap(), 2, "past it");
         }
         case::<f64>();
