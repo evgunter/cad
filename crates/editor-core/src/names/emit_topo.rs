@@ -1750,8 +1750,6 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
             Parent::Elsewhere,
         );
     }
-    name_held_faces(&mut t, &mut tie, body, &held_faces, &obstacles, bnd)?;
-    tie.flush(&mut t)?;
     // An operand corner the result holds as several vertices: each
     // copy's divider walls (N2), read through the faces' obstacles. The
     // corner's faces are its parent, and its pieces are the faces that
@@ -1818,6 +1816,10 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         );
     }
     pieces.mint(&mut t, &mut tie)?;
+    tie.flush(&mut t)?;
+    // The faces come last. A vertex or an edge cites a face's base name, and
+    // never what tells its pieces apart, so nothing above reads them.
+    name_held_faces(&mut t, &mut tie, body, &held_faces, &obstacles, bnd)?;
     tie.flush(&mut t)?;
 
     if a.seat == Seat::Continued {
