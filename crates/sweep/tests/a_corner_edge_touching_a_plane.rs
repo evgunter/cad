@@ -346,7 +346,7 @@ fn a_second_touch_is_not_covered_by_the_first() {
         topo::EntityId::Face(face)
     });
     assert_ne!(near[0], near[1]);
-    for kept in [&rows[..], &rows[..1], &rows[1..]] {
+    for kept in [rows, &rows[..1], &rows[1..]] {
         let mut records = ContactRecords::default();
         records.extend(kept.iter().cloned());
         let errors = (united.body)

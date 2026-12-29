@@ -564,17 +564,14 @@ fn read<T: crate::ScalarLanes>(
                         }
                         [Reading::Past(l), Reading::Past(r)] if l == r => {
                             let run = || turned.run(&piece, &read);
-                            match turned.reads(l, &off, &read, band)? {
+                            let stands = turned.reads(l, &off, &read, band);
+                            match stands.inspect_err(|_| window.set(run()))? {
                                 Turned::Clear => return Ok(Step::Settled),
                                 Turned::Across => {}
                                 Turned::On(t, bracket) => {
                                     let run = run();
                                     meetings.push(Meeting::Touch(t, run, Ok(bracket.over(run))));
                                     return Ok(Step::Settled);
-                                }
-                                Turned::Refused(refusal) => {
-                                    window.set(run());
-                                    return Err(refusal);
                                 }
                             }
                         }
@@ -630,7 +627,7 @@ fn read<T: crate::ScalarLanes>(
                                 r,
                                 (&off, &read),
                                 band,
-                            )?);
+                            ));
                             return Ok(Step::Settled);
                         }
                         [Reading::Past(l), Reading::Near(_)]
@@ -645,7 +642,7 @@ fn read<T: crate::ScalarLanes>(
                                 l,
                                 (&off, &read),
                                 band,
-                            )?);
+                            ));
                             return Ok(Step::Settled);
                         }
                         _ => {}
@@ -689,7 +686,7 @@ fn read<T: crate::ScalarLanes>(
                     Some(turned) if turned.toward == far => {
                         turned_end(&piece, &turned, at_start, far, (&off, &read), band)
                     }
-                    _ => Ok(met),
+                    _ => met,
                 }
             };
             let (ra, rb) = (
@@ -790,7 +787,7 @@ fn read<T: crate::ScalarLanes>(
                         (net, surface),
                         (band, &is_shallow, &past),
                     )?;
-                    meetings.push(at_end(met, true, far)?);
+                    meetings.push(at_end(met, true, far));
                 }
                 (Reading::Past(far), Reading::Near(_)) if piece.shadow.1 == shadow.1 => {
                     let met = near_end(
@@ -800,7 +797,7 @@ fn read<T: crate::ScalarLanes>(
                         (net, surface),
                         (band, &is_shallow, &past),
                     )?;
-                    meetings.push(at_end(met, false, far)?);
+                    meetings.push(at_end(met, false, far));
                 }
                 (Reading::Past(far), Reading::Near(_)) => {
                     // A piece still open was read by none: its run at its
@@ -1006,8 +1003,6 @@ enum Turned<T> {
     Across,
     /// On the surface: the touch and what holds it.
     On(T, TouchHeld<T>),
-    /// In the band's gap, or on it by one reading and not the other.
-    Refused(CompositeRefusal),
 }
 
 /// The bracket a touch's extremum was closed on, before the run it
@@ -1028,24 +1023,21 @@ impl<T: Decide> TouchHeld<T> {
     }
 }
 
+/// The one side of zero that every coefficient of the slope's derivative
+/// `bend` is proved on (`CompositeRead::Bend`).
+fn bends<T: Decide>(bend: &[T]) -> Option<Sign> {
+    let side = |&v: &T| proved_sign(CompositeRead::Bend, v).filter(|&s| s != Sign::Zero);
+    let toward = side(bend.first()?)?;
+    (bend[1..].iter().all(|v| side(v) == Some(toward))).then_some(toward)
+}
+
 /// **The turn of a piece whose slope row is `slope`**: `None` where the
 /// slope's own derivative is not one-signed, or its sign is not posed
 /// (its row's rounding is the slope's, [`slope_levers`], times twice the
 /// slope's degree).
 fn turn<T: crate::ScalarLanes>(piece: &Piece<T>, slope: &[T]) -> Option<Turn<T>> {
     let bend = derivative(slope);
-    let mut toward = None;
-    for &v in &bend {
-        let side = match prove(CompositeRead::Bend, Margin::sign_of(v)) {
-            Ok(s @ (Sign::Positive | Sign::Negative)) => s,
-            _ => return None,
-        };
-        if toward.is_some_and(|held| held != side) {
-            return None;
-        }
-        toward = Some(side);
-    }
-    let toward = toward?;
+    let toward = bends(&bend)?;
     let greatest = slope.iter().map(|v| v.abs()).fold(T::zero(), T::max);
     let least = bend.iter().map(|v| v.abs()).fold(bend[0].abs(), T::min);
     let [_, over_greatest] = slope_levers(piece, slope);
@@ -1058,14 +1050,14 @@ fn turn<T: crate::ScalarLanes>(piece: &Piece<T>, slope: &[T]) -> Option<Turn<T>>
             return Keep::Neither;
         };
         let at = split_row(&row, T::lit(HALF)).1[0];
-        match prove(CompositeRead::Slope, Margin::sign_of(at)) {
+        match proved_sign(CompositeRead::Slope, at) {
             // Before a least value `f` falls: the slope is on the other
             // side from the bend. Zero is the extremum itself, which either
             // half ends at.
-            Ok(Sign::Zero) => Keep::Left,
-            Ok(s) if s == toward => Keep::Left,
-            Ok(_) => Keep::Right,
-            Err(_) => Keep::Neither,
+            Some(Sign::Zero) => Keep::Left,
+            Some(s) if s == toward => Keep::Left,
+            Some(_) => Keep::Right,
+            None => Keep::Neither,
         }
     });
     Some(Turn {
@@ -1084,6 +1076,11 @@ impl<T: Decide> Turn<T> {
     /// which bounds the distance from below, says where it is past the
     /// band. A reading that is neither refuses, and no sign is read in the
     /// band.
+    ///
+    /// # Errors
+    ///
+    /// The extremum in the band's gap, or on the surface by one reading and
+    /// not the other.
     fn reads(
         &self,
         ends: Sign,
@@ -1104,24 +1101,18 @@ impl<T: Decide> Turn<T> {
         let t = geom_core::mid_param(held.a, held.b);
         let at = off(t).1.value().abs();
         let distance = at + length;
-        Ok(
-            match decide(CompositeRead::Turn, Margin::of(distance), band) {
-                Ok(Sign::Zero) => Turned::On(
-                    t,
-                    TouchHeld {
-                        ends: (held.a, held.b),
-                        length,
-                    },
-                ),
-                // Past the band by the held part's length alone: the point's own
-                // margin is the one to name, where it is in the gap.
-                Ok(_) => Turned::Refused(match decide(CompositeRead::Turn, Margin::of(at), band) {
-                    Err(diag) => CompositeRefusal::Escalated(diag.erased()),
-                    Ok(_) => Unsettled::Tangency.into(),
-                }),
-                Err(diag) => Turned::Refused(CompositeRefusal::Escalated(diag.erased())),
-            },
-        )
+        let sign = |v: T| {
+            decide(CompositeRead::Turn, Margin::of(v), band)
+                .map_err(|diag| CompositeRefusal::Escalated(diag.erased()))
+        };
+        if sign(distance)? == Sign::Zero {
+            let ends = (held.a, held.b);
+            return Ok(Turned::On(t, TouchHeld { ends, length }));
+        }
+        // Past the band by the held part's length alone: the point's own
+        // margin is the one to name, where it is in the gap.
+        sign(at)?;
+        Err(Unsettled::Tangency.into())
     }
 
     /// **How far past an end of `piece` its slope's zero stands**, from
@@ -1134,9 +1125,9 @@ impl<T: Decide> Turn<T> {
     fn beyond(&self, piece: &Piece<T>, at_start: bool) -> Option<T> {
         let slope = self.slopes[if at_start { 0 } else { 1 }];
         // The slope runs from the side against the bend to the bend's own.
-        match prove(CompositeRead::Slope, Margin::sign_of(slope)) {
-            Ok(Sign::Zero) => return Some(T::zero()),
-            Ok(side) if (side == self.toward) != at_start => return Some(T::zero()),
+        match proved_sign(CompositeRead::Slope, slope) {
+            Some(Sign::Zero) => return Some(T::zero()),
+            Some(side) if (side == self.toward) != at_start => return Some(T::zero()),
             _ => {}
         }
         let speed = sup_speed(piece)?;
@@ -1145,17 +1136,11 @@ impl<T: Decide> Turn<T> {
             let share = half.powi(k as i32);
             let on = continued(piece, at_start, share);
             let bend = derivative(&slope_row(&on.num, &on.den)?);
-            let mut least = self.least;
-            for &v in &bend {
-                match prove(CompositeRead::Bend, Margin::sign_of(v)) {
-                    Ok(side) if side == self.toward => {}
-                    _ => return None,
-                }
-                least = least.min(v.abs() / (share * share));
-            }
-            let widths = slope.abs() / least;
-            let held = prove(CompositeRead::Bend, Margin::sign_of(share - widths));
-            matches!(held, Ok(Sign::Positive | Sign::Zero)).then_some(())?;
+            (bends(&bend)? == self.toward).then_some(())?;
+            let bent = bend.iter().map(|v| v.abs() / share.powi(2));
+            let widths = slope.abs() / bent.fold(self.least, T::min);
+            let held = proved_sign(CompositeRead::Bend, share - widths)?;
+            (held != Sign::Negative).then_some(())?;
             Some(widths * (piece.b - piece.a).abs() * speed.max(sup_speed(&on)?))
         })
     }
@@ -1219,32 +1204,30 @@ fn turned_end<T: Decide>(
         &impl Fn(T) -> Reading,
     ),
     band: Band,
-) -> Result<Meeting<T>, CompositeRefusal> {
+) -> Meeting<T> {
     let whole = turned.run(piece, read);
     let (end, run) = if at_start {
         (piece.a, (piece.a, whole.1))
     } else {
         (piece.b, (whole.0, piece.b))
     };
-    let why = match turned.reads(ends, off, read, band)? {
-        Turned::On(..) => match decide(CompositeRead::RootOn, off(end).1, band) {
-            Ok(Sign::Zero) => {
-                if let Some(beyond) = turned.beyond(piece, at_start)
-                    && let Meeting::End(at, run, arc, _) =
-                        end_meeting(&EndRun::of(piece, at_start), run, beyond)?
-                {
-                    return Ok(Meeting::End(at, run, arc, true));
-                }
-                Unsettled::Tangency.into()
-            }
-            Ok(_) => Unsettled::Tangency.into(),
-            Err(diag) => CompositeRefusal::Escalated(diag.erased()),
-        },
-        Turned::Refused(refusal) => refusal,
-        // The end reads within the band and nothing nearer does.
-        Turned::Clear | Turned::Across => Unsettled::Tangency.into(),
+    let touch = || {
+        // The end reads within the band where nothing nearer does.
+        let Turned::On(..) = turned.reads(ends, off, read, band)? else {
+            return Err(Unsettled::Tangency.into());
+        };
+        let on = decide(CompositeRead::RootOn, off(end).1, band)
+            .map_err(|diag| CompositeRefusal::Escalated(diag.erased()))?;
+        if on == Sign::Zero
+            && let Some(beyond) = turned.beyond(piece, at_start)
+            && let Meeting::End(at, run, arc, _) =
+                end_meeting(&EndRun::of(piece, at_start), run, beyond)?
+        {
+            return Ok(Meeting::End(at, run, arc, true));
+        }
+        Err(Unsettled::Tangency.into())
     };
-    Ok(Meeting::Stretch(run, why))
+    touch().unwrap_or_else(|why| Meeting::Stretch(run, why))
 }
 
 /// **A touch at a knot**, or beside it: the piece `before` it and the one
@@ -1288,17 +1271,20 @@ fn touch<T: crate::ScalarLanes>(
         Ok(_) => Err(Unsettled::Tangency.into()),
         Err(diag) => Err(CompositeRefusal::Escalated(diag.erased())),
     };
-    let mut nearest = None;
-    let mut refused = None;
-    for turned in turns.iter().flatten() {
-        match turned.reads(ends, off, read, band)? {
-            // The piece comes no nearer than past the band, and the knot is
-            // within it: the two readings part by their rows' rounding.
-            Turned::Clear | Turned::Across => refused = Some(Unsettled::Tangency.into()),
-            Turned::On(t, held) => nearest = nearest.or(Some((t, held))),
-            Turned::Refused(refusal) => refused = Some(refusal),
-        }
-    }
+    let stand: Vec<_> = (turns.iter().flatten())
+        .map(|turned| turned.reads(ends, off, read, band))
+        .collect();
+    let mut refused = stand.iter().find_map(|stands| match stands {
+        Ok(Turned::On(..)) => None,
+        // The piece comes no nearer than past the band, and the knot is
+        // within it: the two readings part by their rows' rounding.
+        Ok(Turned::Clear | Turned::Across) => Some(Unsettled::Tangency.into()),
+        Err(refusal) => Some(*refusal),
+    });
+    let nearest = stand.into_iter().find_map(|stands| match stands {
+        Ok(Turned::On(t, held)) => Some((t, held)),
+        _ => None,
+    });
     let on = at_knot();
     let whole = TouchHeld {
         ends: (knot, knot),
@@ -1540,13 +1526,15 @@ fn one_signed<T: Decide>(row: &[T]) -> Option<Sign> {
     sign
 }
 
+/// The sign `v` is proved to have, asked as `read`: `None` where none is.
+fn proved_sign<T: Decide>(read: CompositeRead, v: T) -> Option<Sign> {
+    prove(read, Margin::sign_of(v)).ok()
+}
+
 /// A slope coefficient `v`'s sign, proved strictly one side of zero
 /// (`CompositeRead::Slope`).
 fn slope_sign<T: Decide>(v: T) -> Option<Sign> {
-    match prove(CompositeRead::Slope, Margin::sign_of(v)) {
-        Ok(s @ (Sign::Positive | Sign::Negative)) => Some(s),
-        _ => None,
-    }
+    proved_sign(CompositeRead::Slope, v).filter(|&s| s != Sign::Zero)
 }
 
 /// **Which way `f` goes over the piece**: the sign its slope is proved to
@@ -2394,6 +2382,7 @@ const HALF: geom_core::Lit = geom_core::lit!(0.5);
 /// The doublings [`Turn::beyond`] takes to the piece's whole width, from a
 /// continuation short enough to keep the piece's bend and long enough that
 /// its rows read one.
+// work-bound: cap — no continuation keeps the bend, and the end is left a window (`Unsettled::Tangency`)
 const CONTINUED: u32 = 8;
 
 /// **A near end whose `f` is on the side `far` of the piece's far end**:

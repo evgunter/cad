@@ -293,7 +293,7 @@ fn boundary<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     over: Over<T>,
-    (held, touches): (&Held, &impl Fn(EdgeKey) -> Option<T::Value>),
+    (held, touches): (&Held, &impl Fn(EdgeKey) -> Shown<Option<T::Value>>),
     band: Band,
 ) -> Shown<(OnPlane<T>, bool)> {
     let mut on = OnPlane {
@@ -412,7 +412,7 @@ fn edge_held<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: EdgeKey,
     over: Over<T>,
-    (held, touches): (&Held, &impl Fn(EdgeKey) -> Option<T::Value>),
+    (held, touches): (&Held, &impl Fn(EdgeKey) -> Shown<Option<T::Value>>),
     on: &mut OnPlane<T>,
     band: Band,
 ) -> Shown {
@@ -429,7 +429,7 @@ fn edge_held<T: geom_brep::ScalarLanes>(
         }
         if rises_at_an_end
             && held.edges.contains(&e)
-            && let Some(least) = touches(e)
+            && let Some(least) = touches(e)?
         {
             on.inside_an_edge = true;
             on.lowers_to(least);
@@ -483,66 +483,72 @@ fn edge_held<T: geom_brep::ScalarLanes>(
 /// edge is on record with, the plane's own among them. A record names two
 /// cells and no point of them, so every touch of this edge inside such a face
 /// is one on record. One that lands elsewhere, on another face of the same
-/// plane say, is not.
+/// plane say, is not. Whether one is on such a face's plane is decided, and
+/// one in the band's gap from it leaves the edge undecided.
 fn touches_inside<T: geom_brep::ScalarLanes>(
     (x, e): (&Body<T>, EdgeKey),
     (y, on): (&Body<T>, &[FaceKey]),
     over: Over<T>,
     band: Band,
-) -> Option<T::Value> {
+) -> Shown<Option<T::Value>> {
     use geom_brep::curve_face::{MeetingKind, OnSpan, Pose, cross};
-    let certified = x.proven_edge(e).certified()?;
-    let geom::Curve3::Nurbs(curve) = certified.carrier() else {
-        return None;
+    let read = || {
+        let certified = x.proven_edge(e).certified()?;
+        let geom::Curve3::Nurbs(curve) = certified.carrier() else {
+            return None;
+        };
+        let plane = y.proven_face(*on.last()?).surface().ok()?;
+        let span = geom_brep::curve_pair::Span::new(certified.carrier(), certified.params());
+        let met = cross(&span, plane, band).ok()?;
+        matches!(met.pose, Pose::Isolated(_)).then_some((curve, met))
     };
-    let plane = y.proven_face(*on.last()?).surface().ok()?;
-    let span = geom_brep::curve_pair::Span::new(certified.carrier(), certified.params());
-    let met = cross(&span, plane, band).ok()?;
-    if !matches!(met.pose, Pose::Isolated(_)) {
-        return None;
-    }
-    let mut least = None::<T::Value>;
+    let Some((curve, met)) = read() else {
+        return Ok(None);
+    };
+    let mut heights = Vec::new();
     for m in &met.meetings {
         let arc = match (m.on_span, m.kind) {
             (OnSpan::Inside, MeetingKind::Touch { arc }) => arc,
-            (OnSpan::Inside, MeetingKind::Cross) => return None,
+            (OnSpan::Inside, MeetingKind::Cross) => return Ok(None),
             // The vertex's own, which the caller reads.
             (OnSpan::End(_) | OnSpan::Joined { .. }, _) => continue,
         };
         // cover-reader: namesake — a point's placement in the face, and no cover
-        let inside = |_, p| {
-            on.iter().any(|&f| {
+        let recorded = m.place.decide(|_, p| {
+            for &f in on {
                 let Ok(&Surface::Plane { frame }) = y.proven_face(f).surface() else {
-                    return false;
+                    continue;
                 };
                 let off = geom::plane_offset(frame.origin(), frame.axis(), p);
-                // reader_door: door — a touch not decided on a face is off its record, and the edge is left to its rise
-                matches!(
-                    decide(StandsOnRead::Height, Margin::of(off), band),
-                    Ok(Sign::Zero)
-                ) && matches!(
-                    crate::cover::placement_in_face(y, f, p, band),
-                    Some(FaceContainment::In)
-                )
-            })
-        };
-        if !m.place.decide(inside) {
-            return None;
+                let height = decide(StandsOnRead::Height, Margin::of(off), band);
+                let there = height.map_err(geom_core::Escalation::erased)? == Sign::Zero;
+                let place = there.then(|| crate::cover::placement_in_face(y, f, p, band));
+                if place.flatten() == Some(FaceContainment::In) {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        });
+        let recorded = recorded.map_err(Unshown::Undecided)?;
+        if !recorded {
+            return Ok(None);
         }
         let run = (arc.0.value_channel(), arc.1.value_channel());
-        let mut cells = curve_cells(&curve.value_view(), run)?;
+        let Some(mut cells) = curve_cells(&curve.value_view(), run) else {
+            return Ok(None);
+        };
         for _ in 0..TOUCH_HALVINGS {
             cells = cells.iter().flat_map(Cell::halved).collect();
         }
-        let heights = (cells.iter()).flat_map(|c| Heights::of(&c.patch, over.values()).heights());
-        least = heights.chain(least).reduce(T::Value::min);
+        heights.extend((cells.iter()).flat_map(|c| Heights::of(&c.patch, over.values()).heights()));
     }
-    least
+    Ok(heights.into_iter().reduce(T::Value::min))
 }
 
 /// The halvings of a touch's stretch that its least height is read over. The
 /// stretch is within the band, and its control heights stand below the edge
 /// by a quarter as much each time.
+// work-bound: unspendable — always taken in full: more of them give a closer bound on the least height
 const TOUCH_HALVINGS: usize = 5;
 
 /// That the trough of a conic edge, the one inner point its height can be

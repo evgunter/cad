@@ -9807,8 +9807,8 @@ mod spline_corner {
     /// it, one 10ε below a touch (two real roots the band does not part),
     /// and one 5ε off it along its length. The touch is one meeting and no
     /// crossing (`CornerVerdict::Unsupported`), and the crossing table reads
-    /// the others in the band, the one below between its ends
-    /// (`geom_brep::CompositeRead::PastTheBand`) and the level one at its end
+    /// the others in the band, the one below where it turns
+    /// (`geom_brep::CompositeRead::Turn`) and the level one at its end
     /// (`geom_brep::CompositeRead::RootOn`): on a derived section each
     /// contributes no root; elsewhere the corner refuses naming its vertex
     /// (`CornerSection`, so the shell door names its face), and the
@@ -9841,7 +9841,7 @@ mod spline_corner {
             let read = if name == "off-5eps" {
                 geom_brep::CompositeRead::RootOn
             } else {
-                geom_brep::CompositeRead::PastTheBand
+                geom_brep::CompositeRead::Turn
             };
             let reads = |verdict: &CornerVerdict<f64>| match verdict {
                 CornerVerdict::Undecided { source } => {
