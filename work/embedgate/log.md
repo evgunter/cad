@@ -3518,3 +3518,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 07:58Z **PR 12100 at the other two ε:** topo's fast set passes at 1e-6 and 1.37e-12, and the gap probe certifies none of 150 and 193 crossing pairs (none of 179 at 1e-9). Its slow embedding rows run: 433 in sweep, 149 in topo.
 
 2026-12-29 08:01Z **PR 12092's slow embedding rows are clean on b7906b032ef:** topo 68 of 68 (two hour-long rows left out, both passed on an earlier head), sweep 252 of 257, the five red being main's. **The `Floor` cure's 305 of 319 are pairs, an end of a drum against its wall, and not bodies.** The 14 left are eight pieces of a drum cut nearly along its axis (P3).
+
+2026-12-29 08:08Z **PR 12121: both reviews in, both approve with fixes, no major, coded blind; the joint list goes out.** No body past ε is certified in either's draws. To mend: a vertex between ε and 2 ε off the separator is left out though its ends may be 1.4 to 1.8 ε past each other; an end that can't be read changes nothing; the cost to pairs within ε isn't stated.
