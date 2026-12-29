@@ -2722,7 +2722,9 @@ enum Meeting<T: Real> {
 /// where `|r₁ − r₂| < D < r₁ + r₂`, a line and a circle where `|h| < r`, and
 /// each side is linear in the move. So two that cross at both ends cross all
 /// the way, no crossing meets the other, and the sense at the end is the
-/// sense at the start.
+/// sense at the start. That asks for both moved radii to be positive, which
+/// `geom_brep::offset_surface` has seen to: it refuses one that is used up
+/// before a corner is read.
 ///
 /// Three readings:
 ///
@@ -4043,6 +4045,24 @@ fn side_of<T: Decide>(
     }
 }
 
+/// The frame about the `z` axis.
+#[cfg(test)]
+fn upright() -> Frame<f64> {
+    Frame {
+        axis: geom::Line {
+            origin: Point3::origin(),
+            dir: geom_core::UnitVec3::exact_z(),
+        },
+        region: ScopeRegion {
+            cover: geom::cover::Cover::segment(
+                Point3::new(-1.0, 0.0, 0.0),
+                Point3::new(1.0, 0.0, 0.0),
+            ),
+            vertices: vec![Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
+        },
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -4769,6 +4789,36 @@ mod tests {
         );
     }
 
+    /// **Two caps whose line touches the wall keep the corner that they
+    /// had there**: the wall's circle and the line stand within the band of
+    /// each other, which places no crossing, and the moves carried the corner
+    /// with both.
+    #[test]
+    fn a_cap_pairs_line_that_touches_the_wall_carries_its_corner() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        for off in [-2e-10, 0.0, 2e-10] {
+            let caps = (
+                (Vec3::new(1.0, 0.0, 0.0), 11.0 + off),
+                (Vec3::new(0.0, 1.0, 0.0), 0.0),
+            );
+            let got = cap_pair_corner(
+                VertexKey::default(),
+                3,
+                (11.0, 0.0),
+                &CIRCLE,
+                caps,
+                &[between(1.0, 1.0)],
+                &upright(),
+                band,
+            );
+            let Ok(CapsMeet::Off(p)) = got else {
+                panic!("{off}: {got:?}")
+            };
+            let gap = (p - Point3::new(11.0, 0.0, 0.0)).norm();
+            assert!(gap <= 1e-9, "{off}: {p:?}");
+        }
+    }
+
     /// **The cap pair's typed refusal is a claim of Zero, read from
     /// above.** Two meridian caps whose cross-section normals stand
     /// `5·10⁻¹⁰` apart, under the band `(10⁻⁹, 10⁻⁸)`, with an arm
@@ -4780,19 +4830,7 @@ mod tests {
     fn a_cap_pairs_refusal_is_read_at_both_bounds() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let s: f64 = 5e-10;
-        let frame = Frame {
-            axis: geom::Line {
-                origin: Point3::origin(),
-                dir: geom_core::UnitVec3::exact_z(),
-            },
-            region: ScopeRegion {
-                cover: geom::cover::Cover::segment(
-                    Point3::new(-1.0, 0.0, 0.0),
-                    Point3::new(1.0, 0.0, 0.0),
-                ),
-                vertices: vec![Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
-            },
-        };
+        let frame = upright();
         let caps = (
             (Vec3::new(1.0, 0.0, 0.0), 0.0),
             (Vec3::new(s.cos(), s.sin(), 0.0), 0.0),
@@ -4845,19 +4883,7 @@ mod tests {
             )),
         ];
         let at: Vec<&MovedChart<f64>> = charts.iter().collect();
-        let frame = Frame {
-            axis: geom::Line {
-                origin: Point3::origin(),
-                dir: geom_core::UnitVec3::exact_z(),
-            },
-            region: ScopeRegion {
-                cover: geom::cover::Cover::segment(
-                    Point3::new(-1.0, 0.0, 0.0),
-                    Point3::new(1.0, 0.0, 0.0),
-                ),
-                vertices: vec![Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
-            },
-        };
+        let frame = upright();
         let got = solve_corner(
             VertexKey::default(),
             Point3::origin(),
@@ -5491,19 +5517,7 @@ mod frame_extent_rows {
     fn a_latitudes_tilt_is_levered_about_its_centre() {
         let band = Band::linear(Tol::witness()).unwrap();
         let axis = tilted_axis(Point3::new(0.0, 0.0, 100.0), 0.5 * band.zero());
-        let frame = Frame {
-            axis: geom::Line {
-                origin: Point3::origin(),
-                dir: geom_core::UnitVec3::exact_z(),
-            },
-            region: ScopeRegion {
-                cover: geom::cover::Cover::segment(
-                    Point3::new(-1.0, 0.0, 0.0),
-                    Point3::new(1.0, 0.0, 0.0),
-                ),
-                vertices: vec![Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
-            },
-        };
+        let frame = upright();
         let got = latitude_posture(&frame, axis, band);
         assert!(
             matches!(got, Ok(Some(_))),
@@ -5581,19 +5595,7 @@ mod frame_extent_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let theta = 0.5 * band.zero();
-        let frame = Frame {
-            axis: geom::Line {
-                origin: Point3::origin(),
-                dir: geom_core::UnitVec3::exact_z(),
-            },
-            region: ScopeRegion {
-                cover: geom::cover::Cover::segment(
-                    Point3::new(-1.0, 0.0, 0.0),
-                    Point3::new(1.0, 0.0, 0.0),
-                ),
-                vertices: vec![Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
-            },
-        };
+        let frame = upright();
         let wall = Surface::Cylinder {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 100.0),

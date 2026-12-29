@@ -43,6 +43,18 @@ n1) 9 of about 280 refuse so, with walls up to a quarter of the part, and in
 all 9 the apex slides past the old edge's middle, by 1.2 to 3.8 times its
 height above the old apex.
 
+## Beside it: a steep cone's wedge at a fine tolerance
+
+Counted by the review of PR 12174 (`shell/review-12174`, N1), and another
+reading of the same edge. At a tolerance of 1.37e-12 a wedge with a cone that
+leans 1e-4 to 0.1 off the axis refuses by chance. Of 2,989 such drawings main
+at 1e0d0553f builds 21 that a8d9a0b579e refuses, and a8d9a0b579e 17 that main
+refuses. Nearly all of the refusals are `ConicArcRead::WindowOn`, for one
+2.05e-12 against a band of 1.37e-12, and one or two `EnvelopeRead::MapResidual`.
+With the wall moved an ulp at a time, two of the bodies build at 27 and 29 of
+40 walls. At 1e-9 none is lost. The likely cause, not traced: the hyperbola's
+apex can be a kilometre off, and its parameters round at that size.
+
 ## What closes it
 
 Not tried: the branch on the side that `cone_side` gives, with a row for a

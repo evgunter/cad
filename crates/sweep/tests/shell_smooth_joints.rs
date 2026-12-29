@@ -26,8 +26,8 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 use geom_core::{Real, Tol, Vec2, WorkAllowance};
 use sweep::test_support::turned_outline::{
-    Outline, WALL, against_a_side, arc_into_arc, arc_into_line, has_corners, lens, moved_together,
-    shells, volume_of,
+    Outline, Piece, WALL, against_a_side, arc_into_arc, arc_into_line, has_corners, lens,
+    moved_together, shells, volume_of,
 };
 use sweep::{ExtrudeSide, Extrusion};
 use topo::{ReplaceFaceError, ShellError};
@@ -140,18 +140,36 @@ fn a_lens_shells() {
 /// so on the way they part where the one is asked to move before the other.
 #[test]
 fn a_dimple_and_a_trough_shell_under_a_thick_wall() {
-    for share in [0.1, 0.3, 0.45, 0.6] {
+    let (mut wedges, mut part) = (0, 0);
+    for share in [0.1, 0.3, 0.45, 0.6, 0.7] {
         // The ball's radius, that the wall is this share of it.
         let r = WALL / share;
         let (rim, dimple) = (0.545 * r, 1.1135);
         let ball = PI - Real::asin(rim / r);
-        shells(
-            &lens([rim, 0.0], ball, -dimple),
-            None,
-            (1e-11, 1e-12),
-            Tol::witness(),
-        );
+        let dimpled = lens([rim, 0.0], ball, -dimple);
+        // Were the ball moved first, would it part from the dimple?
+        let [Piece::Arc { c, .. }, Piece::Arc { c: d, r: q, .. }] = dimpled.pieces[..] else {
+            panic!("FIXTURE: {dimpled:?}")
+        };
+        part += usize::from(r - WALL + q < d[1] - c[1]);
+        shells(&dimpled, None, (1e-11, 1e-12), Tol::witness());
+        let moved = dimpled.moved(&dimpled.walls(WALL, None));
+        let rim = moved.expect("FIXTURE: a rim is left").pieces[1].start()[0];
+        for turn in [2.0, 4.0] {
+            // The wedge's own walls leave room as far off the axis as they
+            // meet, or stand.
+            let clear = WALL / Real::sin(f64::min(turn, PI) / 2.0);
+            if rim > clear {
+                shells(&dimpled, Some(turn), (1e-11, 1e-12), Tol::witness());
+                wedges += 1;
+            } else {
+                let body = dimpled.turned(Some(turn), Tol::witness());
+                let out = topo::shell(&body, WALL, Tol::witness(), WorkAllowance::ONE);
+                assert!(out.is_err(), "{share}, {turn}: no room, and it shells");
+            }
+        }
     }
+    assert_eq!((part, wedges), (2, 5), "FIXTURE: parting, wedges with room");
     let trough = Outline::floor(1.0)
         .arc(0.1, 2.618)
         .corner(FRAC_PI_2 * 3.0)
@@ -198,7 +216,7 @@ fn pieces_that_meet_at_an_angle_move_by_their_own_amounts() {
             let moved = moved.unwrap_or_else(|e| panic!("{outline:?} by {by:?}: {e:?}"));
             has_corners(&moved, &want, |[x, y, z]| [x.hypot(z), y], 1e-12);
             let (got, pad) = volume_of(&moved, tol);
-            let want = want.volume(|rho| PI * rho * rho);
+            let want = want.volume(|rho| PI * rho * rho, &[]);
             assert!(
                 (got - want).abs() <= pad + 1e-11,
                 "{outline:?} by {by:?}: {got}, {want}"
@@ -283,8 +301,8 @@ fn a_plate_whose_line_runs_into_its_arc_a_hair_off_tangent_shells() {
             let within = 1e-12 + if placed { 1e-15 / size } else { 0.0 };
             has_corners(&shelled.body, &moved, |[x, y, _]| [x, y], within);
             let (got, pad) = volume_of(&shelled.body, tol);
-            let want =
-                plate.volume(|x| x) * DEPTH - moved.volume(|x| x - WALL) * (DEPTH - 2.0 * WALL);
+            let want = plate.volume(|x| x, &[]) * DEPTH
+                - moved.volume(|x| x - WALL, &[]) * (DEPTH - 2.0 * WALL);
             assert!(
                 (got - want).abs() <= pad + 1e-11,
                 "{off}: {got} against {want}"

@@ -64,6 +64,21 @@ impl Piece {
         }
     }
 
+    /// The parts of the way at which it passes the radius `rho`.
+    fn crosses(self, rho: f64) -> Vec<f64> {
+        let ways = match self {
+            Self::Line(a, b) => vec![(rho - a[0]) / (b[0] - a[0])],
+            Self::Arc { c, r, from, turn } => {
+                let off = Real::acos((rho - c[0]) / r);
+                // period: fixture — the turns that an arc's heading may be on
+                (-2..=2)
+                    .flat_map(|k| [off, -off].map(|a| (a + TAU * f64::from(k) - from) / turn))
+                    .collect()
+            }
+        };
+        ways.into_iter().filter(|&s| 0.0 < s && s < 1.0).collect()
+    }
+
     /// The heading at the part `s` of the way.
     pub fn heading(self, s: f64) -> f64 {
         match self {
@@ -298,22 +313,34 @@ impl Outline {
 
     /// `∮ f(ρ) dh`, by Simpson's rule on each piece: the volume turned,
     /// where `f(ρ)` is the area of the part of the disc of radius `ρ` that
-    /// the body holds.
-    pub fn volume(&self, f: impl Fn(f64) -> f64) -> f64 {
+    /// the body holds. `f` may turn a corner, or start as a root does, at
+    /// the radii `kinks`: each piece is split there, and its steps crowd
+    /// towards the ends of each part.
+    pub fn volume(&self, f: impl Fn(f64) -> f64, kinks: &[f64]) -> f64 {
         // work-bound: unspendable — it always runs in full: Simpson's panels
-        const STEPS: u32 = 1000;
-        (self.pieces.iter())
-            .map(|piece| {
-                let term = |i: u32| {
-                    let s = f64::from(i) / f64::from(STEPS);
-                    let weight = match i {
-                        0 | STEPS => 1.0,
-                        _ if i % 2 == 1 => 4.0,
-                        _ => 2.0,
-                    };
-                    weight * f(piece.at(s)[0]) * piece.climb(s)
+        const STEPS: u32 = 4000;
+        let part = |piece: Piece, from: f64, to: f64| {
+            let term = |i: u32| {
+                let turn = PI * f64::from(i) / f64::from(STEPS);
+                let s = from + (to - from) * (1.0 - Real::cos(turn)) / 2.0;
+                let weight = match i {
+                    0 | STEPS => 1.0,
+                    _ if i % 2 == 1 => 4.0,
+                    _ => 2.0,
                 };
-                (0..=STEPS).map(term).sum::<f64>() / f64::from(3 * STEPS)
+                let pace = (to - from) * PI / 2.0 * Real::sin(turn);
+                weight * f(piece.at(s)[0]) * piece.climb(s) * pace
+            };
+            (0..=STEPS).map(term).sum::<f64>() / f64::from(3 * STEPS)
+        };
+        (self.pieces.iter())
+            .map(|&piece| {
+                let mut splits = vec![0.0, 1.0];
+                splits.extend(kinks.iter().flat_map(|&rho| piece.crosses(rho)));
+                splits.sort_by(f64::total_cmp);
+                (splits.windows(2))
+                    .map(|part_of| part(piece, part_of[0], part_of[1]))
+                    .sum::<f64>()
             })
             .sum()
     }
@@ -421,31 +448,26 @@ pub fn shells_as_drawn(
 ) {
     // period: fixture — the body turned right round
     let angle = turn.unwrap_or(TAU);
-    // What is left of the disc between two planes each `t` in from the
-    // wedge's sides, which meet at the distance `low`.
+    // How far off the axis the wedge's sides meet, each `t` in.
+    let low = |t: f64| t / Real::sin(angle / 2.0);
+    // What the wedge's sides, each `t` in, leave of the disc.
     let left = |t: f64| {
         let area = move |rho: f64| {
             let lost = rho.powi(2) * Real::asin(t / rho) + t * (rho.powi(2) - t.powi(2)).sqrt();
-            angle * rho.powi(2) / 2.0 - if t > 0.0 { lost } else { 0.0 }
+            angle * rho.powi(2) / 2.0 - lost
         };
-        let low = if t > 0.0 {
-            t / Real::sin(angle / 2.0)
-        } else {
-            0.0
+        // Past a half turn each side cuts a cap off the disc, and until they
+        // meet the two caps are all there is.
+        let caps = move |rho: f64| {
+            2.0 * (rho.powi(2) * Real::acos(t / rho) - t * (rho.powi(2) - t.powi(2)).sqrt())
         };
-        // Past a half turn the planes have cut two caps off the disc before
-        // they meet, and the wedge holds them both.
-        let caps = if t > 0.0 && angle > PI {
-            2.0 * (low.powi(2) * Real::acos(t / low) - t * (low.powi(2) - t.powi(2)).sqrt())
-        } else {
-            0.0
-        };
-        move |rho: f64| {
-            if rho > low {
-                area(rho) - area(low.max(t)) + caps
-            } else {
-                0.0
-            }
+        let low = low(t);
+        move |rho: f64| match angle > PI {
+            _ if t == 0.0 => angle * rho.powi(2) / 2.0,
+            true if rho > low => area(rho) - area(low) + caps(low),
+            true if rho > t => caps(rho),
+            false if rho > low => area(rho) - area(low),
+            _ => 0.0,
         }
     };
     let sides = if turn.is_some() { WALL } else { 0.0 };
@@ -484,7 +506,7 @@ pub fn shells_as_drawn(
             |[x, y, z]| [Vec2::new(x, z).norm(), y],
             corner,
         );
-        let want = outline.volume(left(0.0)) - moved.volume(left(sides));
+        let want = outline.volume(left(0.0), &[]) - moved.volume(left(sides), &[sides, low(sides)]);
         assert!(
             (got - want).abs() <= pad + within,
             "{outline:?}, {still:?} opened: {got} against {want}"

@@ -801,7 +801,7 @@ fn shells(sketches: &[Sketch], quanta: &[f64], t: f64) {
             })
             .collect();
         for (open, deep) in [(&[][..], DEPTH - 2.0 * t), (&end[..], DEPTH - t)] {
-            let shelled = topo::shell_open(&body, t, open, tol, WorkAllowance::ONE);
+            let shelled = crate::common::shell_flat(&body, t, open, tol, WorkAllowance::ONE);
             let Some(want) = hollow(sketch, quantum, t, deep) else {
                 match shelled {
                     Err(topo::ShellError::Face { error, .. })
