@@ -3378,3 +3378,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 03:35Z **PR 12098 reviewed twice** (H, dual), both approve with fixes: no pair past ε signed, none lost. Coded blind, then one joint list of nine sent. It concedes the whole ε where main in practice stopped near half of it; that is within the rule and goes in its body. Its author merges main once PR 12045 is in.
 
 2026-12-29 03:40Z **PR 12077's row filled, undrafted** at 4eebd6fe6ce; it merges on a green hosted kernel run, as 12045 and 12091 do.
+
+2026-12-29 03:40Z **PR 12093 is in the gate** (tip e1fd31ca2c7): where a face is read tangent to a surface, its start past it, its dip and the rim's distance off its cylinder are one ε. Delta since the review read whole; no new red at three ε.
