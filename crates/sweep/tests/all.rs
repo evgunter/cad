@@ -617,6 +617,8 @@ mod band_mixed_rim_shared_supports;
 mod band_round_patch;
 #[path = "band_round_turn.rs"]
 mod band_round_turn;
+#[path = "band_slots.rs"]
+mod band_slots;
 #[path = "band_subdivided_side_walls.rs"]
 mod band_subdivided_side_walls;
 #[path = "bisector_lane_stubs.rs"]
@@ -1338,6 +1340,8 @@ mod shell_general_door;
 mod straight_lofts_stacked_on_a_shared_rim;
 #[path = "tangent_cover_on_cylinder_pairs.rs"]
 mod tangent_cover_on_cylinder_pairs;
+#[path = "two_cycles_of_a_face_that_touch_are_one.rs"]
+mod two_cycles_of_a_face_that_touch_are_one;
 
 #[path = "a_curved_pair_parting_beside_a_shared_arc.rs"]
 mod a_curved_pair_parting_beside_a_shared_arc;
@@ -2065,6 +2069,8 @@ mod a_rods_wall_at_a_node_is_read_as_a_notch;
 mod a_seam_that_turns_is_two_edges;
 #[path = "a_slid_extrude_is_its_prism.rs"]
 mod a_slid_extrude_is_its_prism;
+#[path = "a_spline_face_shows_its_inside.rs"]
+mod a_spline_face_shows_its_inside;
 #[path = "a_spline_on_a_leaned_wall_bounds_its_faces.rs"]
 mod a_spline_on_a_leaned_wall_bounds_its_faces;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
