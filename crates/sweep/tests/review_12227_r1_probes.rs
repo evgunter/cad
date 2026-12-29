@@ -263,14 +263,14 @@ fn rods_through_the_apex_of(top: f64) {
 /// A rod through the virtual apex of a frustum whose top stands `0.1`
 /// below the apex.
 #[test]
-fn review_12227_r1_a_rod_through_the_apex_a_tenth_past_the_top() {
+pub(crate) fn review_12227_r1_a_rod_through_the_apex_a_tenth_past_the_top() {
     rods_through_the_apex_of(1.9);
 }
 
 /// A rod through the virtual apex of a frustum whose top stands `0.01`
 /// below the apex.
 #[test]
-fn review_12227_r1_a_rod_through_the_apex_a_hundredth_past_the_top() {
+pub(crate) fn review_12227_r1_a_rod_through_the_apex_a_hundredth_past_the_top() {
     rods_through_the_apex_of(1.99);
 }
 
@@ -278,7 +278,7 @@ fn review_12227_r1_a_rod_through_the_apex_a_hundredth_past_the_top() {
 /// `y = 1`), at the PR's rod poses: the touch's tangent plane at the apex
 /// tipped about `42.7°` off `F`'s axis, the node's about `73.6°`.
 #[test]
-fn review_12227_r1_a_cone_through_a_frustums_virtual_apex() {
+pub(crate) fn review_12227_r1_a_cone_through_a_frustums_virtual_apex() {
     let top = 1.0;
     let mut failures = Vec::new();
     for (stance, (x0, y0)) in RODS {

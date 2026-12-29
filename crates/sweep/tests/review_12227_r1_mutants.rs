@@ -154,3 +154,28 @@ fn review_12227_r1_mut_ball_levers_on_frustum_rod() {
     geom_brep::review_12227_r1::set("ball-levers");
     crate::a_partner_through_a_frustums_virtual_apex::a_rod_through_a_frustums_virtual_apex_builds_every_op();
 }
+
+#[test]
+fn review_12227_r1_mut_near_end_unmoved_on_frustum_rod() {
+    geom_brep::review_12227_r1::set("near-end-unmoved");
+    crate::a_partner_through_a_frustums_virtual_apex::a_rod_through_a_frustums_virtual_apex_builds_every_op();
+}
+
+#[test]
+fn review_12227_r1_mut_near_end_unmoved_on_frustum_ball() {
+    geom_brep::review_12227_r1::set("near-end-unmoved");
+    crate::a_partner_through_a_frustums_virtual_apex::a_ball_through_a_frustums_virtual_apex_builds_every_op();
+}
+
+#[test]
+fn review_12227_r1_mut_near_end_unmoved_on_hundredth() {
+    geom_brep::review_12227_r1::set("near-end-unmoved");
+    crate::review_12227_r1_probes::review_12227_r1_a_rod_through_the_apex_a_hundredth_past_the_top(
+    );
+}
+
+#[test]
+fn review_12227_r1_mut_near_end_unmoved_on_cone_partner() {
+    geom_brep::review_12227_r1::set("near-end-unmoved");
+    crate::review_12227_r1_probes::review_12227_r1_a_cone_through_a_frustums_virtual_apex();
+}

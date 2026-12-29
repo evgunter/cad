@@ -360,12 +360,20 @@ impl<T: Decide> Over<T> {
         let choice = super::SectionChoice::Listing;
         let at_apex = |e: T| choice.by_length(e.abs() - reach, band) != Pick::Positive;
         let lo = if choice.by_length(lo, band) == Pick::Positive {
-            Some(lo * half)
+            Some(if crate::review_12227_r1::on("near-end-unmoved") {
+                lo
+            } else {
+                lo * half
+            })
         } else {
             (crate::review_12227_r1::on("window-both-ends") || at_apex(lo)).then_some(lo)
         };
         let hi = if choice.by_length(T::zero() - hi, band) == Pick::Positive {
-            Some(hi * half)
+            Some(if crate::review_12227_r1::on("near-end-unmoved") {
+                hi
+            } else {
+                hi * half
+            })
         } else {
             (crate::review_12227_r1::on("window-both-ends") || at_apex(hi)).then_some(hi)
         };
@@ -2467,6 +2475,13 @@ mod cover_rows {
         review_12227_r1_under(
             "ball-levers",
             a_covers_window_along_the_axis_cuts_the_far_nappes_sheet,
+        );
+    }
+    #[test]
+    fn review_12227_r1_mut_near_end_unmoved_clear() {
+        review_12227_r1_under(
+            "near-end-unmoved",
+            an_apex_the_cover_stands_clear_of_is_not_read,
         );
     }
     #[test]
