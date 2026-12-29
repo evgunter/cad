@@ -1024,7 +1024,8 @@ fn a_loop_whose_tip_stands_past_its_corners_shells() {
 
 /// **A loop's arcs are told by the order of its corners**, with three seams
 /// on each wall: where the walls face along the moved loop does not tell
-/// which of its arcs an old one became.
+/// which of its arcs an old one became. Told by that alone, a cut comes
+/// off, and the body still shells.
 #[test]
 fn a_loop_of_many_corners_is_told_by_their_order() {
     let drilled = SlantedHole {

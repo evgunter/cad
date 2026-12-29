@@ -50,9 +50,12 @@ given. Each exists: its corners keep their order, by the closed forms.
 
 - Through, 16.936°, `r` 2.3523, `off` 0; hole 1 from 4.4729, run 2 from 0.3251;
   `t` 0.1588, and 0.15, at this size and at 100 times it. It shells at 0.1, 0.13,
-  0.17, 0.2, 0.25, 0.3 and 0.4.
-  `shell_pipe_tee::a_loop_that_its_second_ball_cuts_open_refuses` holds today's
-  refusal.
+  0.17, 0.2, 0.25, 0.3 and 0.4. That is at an ε of 1e-9 m. At 1e-6 and 1e-7 it
+  shells by 0.1588 and 0.15 too, to its closed volume and past tier 3; at 1e-8
+  and 1.37e-12 it refuses. What is read against the band there is not traced.
+  `shell_pipe_tee::a_loop_that_its_second_ball_cuts_open_refuses` holds the shell
+  at a coarse ε and today's refusal at a fine one. With no question whether an
+  edge stays in its reading, the refusal is gone and the body shells.
 - Through, 13.247°, `r` 2.9054, `off` 6.5854; hole 2 from 2.8301, run 1 from
   0.7654; `t` 0.1961. It shells with a cut off
   (`shell_pipe_tee::a_loop_that_its_ball_cuts_open_shells_with_a_cut_off`).
