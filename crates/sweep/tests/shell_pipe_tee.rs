@@ -1024,30 +1024,28 @@ fn a_thin_hole_widened_at_a_slant_shells() {
 fn a_loop_whose_tip_stands_past_its_corners_shells() {
     let drilled = SlantedHole::crossing(18.0, 0.0015, (2.002, 1.015));
     let moved = a_slanted_hole_shells_with_its_cuts_on(drilled, 0.0025);
-    let mut arcs = 0;
-    let mut curves: Vec<Vec<[f64; 3]>> = Vec::new();
-    for (edge, record) in moved.edges() {
-        let walls = topo::edge_faces(&moved, edge).map(|f| moved.get_face(f).unwrap().surface);
-        let curve = moved
-            .get_curve_geom(record.curve)
-            .and_then(topo::CurveGeom::certified)
-            .expect("a certified edge");
-        let marched = match curve.carrier() {
-            geom::Curve3::Nurbs(open) => open.control(),
-            geom::Curve3::Periodic(closed) => closed.whole_loop().control(),
-            _ => continue,
-        };
-        assert_ne!(walls[0], walls[1], "a marched edge is between two walls");
-        arcs += 1;
-        // One curve, whichever way an arc runs it.
-        let mut points: Vec<_> = marched.iter().map(|p| [p.x, p.y, p.z]).collect();
-        points.sort_by(|p, q| p.partial_cmp(q).expect("finite"));
-        if !curves.contains(&points) {
-            curves.push(points);
-        }
+    // A closed march is stated over one turn of its parameter, and an arc of
+    // it keeps the parameters that it has there.
+    let arcs: Vec<(f64, f64)> = moved
+        .edges()
+        .filter_map(|(_, record)| {
+            let curve = moved
+                .get_curve_geom(record.curve)
+                .and_then(topo::CurveGeom::certified)
+                .expect("a certified edge");
+            matches!(curve.carrier(), geom::Curve3::Nurbs(_)).then(|| curve.params())
+        })
+        .collect();
+    assert_eq!(arcs.len(), 4, "FIXTURE: two loops of two arcs: {arcs:?}");
+    let meets = |s: f64, t: f64| ((s - t) - (s - t).round()).abs() < 1e-9;
+    for &(from, to) in &arcs {
+        let rest = |&&(start, end): &&(f64, f64)| meets(start, to) && meets(end, from);
+        assert_eq!(
+            arcs.iter().filter(rest).count(),
+            1,
+            "the rest of an arc's loop is of the same curve: {arcs:?}"
+        );
     }
-    assert!(arcs > 2, "FIXTURE: a loop has two arcs or more, got {arcs}");
-    assert_eq!(curves.len(), 2, "one curve for each loop, of {arcs} arcs");
 }
 
 /// **A loop's arcs are told by the order of its corners**, with three seams
@@ -1075,15 +1073,11 @@ fn an_arc_at_a_loops_tip_keeps_its_loop() {
     a_slanted_hole_shells_with_its_cuts_on(drilled, 0.0025);
 }
 
-/// **An edge that leaves its ball, and whose second ball cuts its loop open,
-/// refuses for the first**, and builds no body off its ball. *Not yet*: the
-/// shell exists, and the refusal says "There is no way through yet"
-/// (`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
-///
-/// Where the march cuts a loop turns on ε, and at a coarse one the body shells:
-/// that shell is held to its volume and its cells.
+/// **An edge that leaves its ball is read again with its pair**, over a ball
+/// that holds every edge of the two walls. A second ball about this edge alone
+/// cuts its loop open at a fine ε, and the edge then refuses for the first.
 #[test]
-fn a_loop_that_its_second_ball_cuts_open_refuses() {
+fn a_loop_that_one_edges_second_ball_cuts_open_shells() {
     let drilled = SlantedHole {
         degrees: 16.936,
         hole: 0.002_352_3,
@@ -1096,26 +1090,7 @@ fn a_loop_that_its_second_ball_cuts_open_refuses() {
         drilled.corners_keep_their_order(inset),
         "the pose has a shell"
     );
-    let tol = Tol::witness();
-    if tol.eps() > 5e-8 {
-        a_slanted_hole_shells(drilled, inset);
-        return;
-    }
-    let one = geom_core::WorkAllowance::ONE;
-    let error = match topo::shell(&drilled.body(tol), inset, tol, one).map(|_| ()) {
-        Err(topo::ShellError::Face { error, .. }) => *error,
-        got => panic!("a face of it refuses: {got:?}"),
-    };
-    assert!(
-        matches!(
-            error,
-            topo::ReplaceFaceError::MovedEdgeOffRegion {
-                cause: topo::MovedEdgeCause::OffItsReading,
-                ..
-            }
-        ),
-        "{error:?}"
-    );
+    a_slanted_hole_shells(drilled, inset);
 }
 
 /// **A loop that its second ball cuts open shells where a cut that ends on it
