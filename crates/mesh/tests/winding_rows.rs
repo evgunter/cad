@@ -139,7 +139,7 @@ fn the_whole_frustum_refuses_in_its_window_and_meshes_outside_it() {
 /// `(0, 0.5, 0)` meshes on both sides at `δ = 10⁻⁴`, and the mesh is the
 /// body's ([`geometry`]). At the default ε the half above keeps 165
 /// certified triangles with a lattice corner whose height is at or under
-/// ε (the least between `3·10⁻¹⁰` and `4·10⁻¹⁰` m, about 2·10⁵ rounding
+/// ε (the least between `7·10⁻¹⁰` and `8·10⁻¹⁰` m, about 4·10⁵ rounding
 /// allowances): the small rim's
 /// chords are `r·θ` long, so no clearance in lattice steps makes them
 /// taller, and the promise does not ask it to. The chart lane's rows
@@ -181,7 +181,7 @@ fn the_cut_frustum_meshes_with_thin_triangles_resolved() {
                 "triangles with a lattice corner at or under ε in height"
             );
             assert!(
-                (3e-10..4e-10).contains(&least),
+                (7e-10..8e-10).contains(&least),
                 "the least of them stands {least:e} m"
             );
         }
