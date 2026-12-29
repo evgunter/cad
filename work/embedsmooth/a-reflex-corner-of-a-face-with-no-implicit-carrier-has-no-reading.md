@@ -4,7 +4,7 @@ kind: issue
 title: A cell at a reflex corner of a torus, spindle or spline face is read by no separator, since only the face's own carrier reads a reflex corner and implicit_of builds none for those kinds
 status: open
 opened: 2026-11-22
-priority: P3
+priority: P2
 cost: H
 ---
 
@@ -140,6 +140,16 @@ torus edge to the floor where it refused at once) are passed to EMBED
 for 8652. What this row keeps is the spline reflex corner, with no
 witness, so it drops to P3.
 
+## A body that reaches it, 2026-12-24
+
+`topo::test_support::barrel_solid_with_a_pocket`: a spline wall with the mouth
+of a flat-sided pocket in it, valid by tier 3. At the mouth's corners the wall
+fills three quarters of the turn. The wall face by itself is `Embedded`.
+Against the pocket's sides it is refused `Uncertified { arm: Departure }` at an
+edge of the mouth, `f64`, ε 1e-9, wherever the mouth stands (measured in the
+lane that read closed walls in their cover). The refusal was not traced to its
+cell, so that it is this row's corner is a reading of the shape, not a trace.
+
 ## A body reaches the spline case (2026-12-26, `embedcorner/spline-corner`)
 
 The witness the row lacked. `sweep::all
@@ -201,3 +211,28 @@ Main `4cd384029a8`, `f64`, ε 1e-9, that wall (`6v1`) against a flat wall of the
   tried.
 
 The row's P3 rested on there being no witness.
+
+## 2026-12-28: splines have witnesses
+
+EMBEDGATE traced the pairs of a plane and a spline wall that refuse `Departure`
+at an edge (main with PR 12059 merged in, ε 1e-9, on
+`sweep`'s spline Boolean tests). All but one refuse at a **reflex corner of the
+spline wall**, where the tool cuts a notch or a hole in it.
+
+- **Bodies:** `spline_subtract_intersect_census`'s loft prism by a brick across
+  its wall and by a slab through every wall; the lofted cylinder by a brick, a
+  rod and a slab; `band_subdivided_side_walls`, `degree1_loft_slabs` and
+  `a_partner_across_a_lofted_wall_is_joined_on_its_section_value`.
+- **What fails:** the wall's part is presented at no depth (`Local`), or is read
+  as one run past the corner, which the other face cannot sign. The other face
+  is presented. Most pairs split to depth 40 at those corners. One in each of the
+  slab's bodies refuses at once, both faces being stuck at the vertex.
+- **Priority P2:** a hole in a lofted wall is an ordinary body. Main's builds do
+  not ask the embedding question, so nothing refuses there today, but the landing
+  gate asks it of every result.
+
+**Planned:** EMBEDGATE builds the reading after its fix to the fold-back past a
+curved edge and PR 12059, unless this program already has one. The cell is cut
+at the vertex's two chart lines, and each quarter is presented by readers that
+exist. Its orchestrator ruled on 2026-12-28 that this is a local change and no
+fork.
