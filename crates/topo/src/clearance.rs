@@ -1629,6 +1629,23 @@ pub enum EngineRefusal {
         /// Which reading failed there.
         failed: TangentReading,
     },
+    /// **Two of tier 3's readings of one corner disagree, each to within the
+    /// band**: two faces share `edge` from `vertex`, and check 4 read them
+    /// apart across it up to the vertex, while their corners there read
+    /// tangent. So the crease does not close there and gives no side, tier 3
+    /// keeps none ([`crate::TiedFaces`]), and nothing parts the two at the
+    /// vertex. A refusal, not a finding: the body may be valid, its angle
+    /// there within the band over one length and past it over another.
+    ReadingsDisagree {
+        /// The pair's face on the first side.
+        a: FaceKey,
+        /// Its face on the second side.
+        b: FaceKey,
+        /// The vertex the corners read tangent at.
+        vertex: VertexKey,
+        /// The shared edge the two are read apart across.
+        edge: EdgeKey,
+    },
     /// A face whose chart collapses a side to a point (a null edge's
     /// vertex, or one tier 3 placed on the chart's singular set) near a
     /// touching pair that no reading at the side decides. The blow-up
@@ -1645,18 +1662,21 @@ pub enum EngineRefusal {
         /// The vertex of the face's body the chart collapses to.
         vertex: VertexKey,
     },
-    /// **A sign the question proved across a creased edge is the other
-    /// turn than tier 3's verdict holds there.** The question reads the
-    /// turn from the verdict and decides none, so the two disagreeing is
-    /// a defect in one of the readings, never a property of the body a
-    /// tolerance moves.
+    /// **A side the question proved is the other one than tier 3's verdict
+    /// holds there**: across a creased edge, whose turn check 4 read, or at
+    /// a vertex the two are tangent at ([`crate::TiedFaces`]). The question
+    /// reads both from the verdict and decides neither. The two disagree by
+    /// a defect in one of the readings, or, at a vertex, where the crease
+    /// that gave the side closes by a slope within the band: its sign is the
+    /// crease's to within ε, and the question proves a side with no band.
+    /// Then a tolerance or a move changes it.
     TurnContradicted {
         /// The face the pair's first cell is of.
         a: FaceKey,
         /// The second's.
         b: FaceKey,
-        /// The shared edge.
-        edge: EdgeKey,
+        /// The shared edge or vertex.
+        shared: SharedCell,
     },
     /// A cell pair the interval pass classified as a definite violation
     /// of a lower bound, or as within an upper one, whose witness the
@@ -1809,6 +1829,9 @@ impl EngineRefusal {
                     arm.name()
                 )
             }
+            Self::ReadingsDisagree { a, b, vertex, edge } => {
+                format!("first={a:?} second={b:?} {vertex:?} {edge:?}")
+            }
             Self::TangentContact {
                 a,
                 b,
@@ -1823,7 +1846,9 @@ impl EngineRefusal {
             Self::CollapsedChart { face, side, vertex } => {
                 format!("{}={face:?} {vertex:?}", side.name())
             }
-            Self::TurnContradicted { a, b, edge } => format!("first={a:?} second={b:?} {edge:?}"),
+            Self::TurnContradicted { a, b, shared } => {
+                format!("first={a:?} second={b:?} {}", shared.payload())
+            }
             Self::EmptyScope { side } => side.name().to_owned(),
             Self::MaterialUnread { side, face, what } => {
                 format!("{}={face:?} {what}", side.name())
@@ -1846,6 +1871,7 @@ impl EngineRefusal {
             Self::PoisonEnclosure { .. } => "poison_enclosure",
             Self::EmptyScope { .. } => "empty_scope",
             Self::Uncertified { .. } => "uncertified",
+            Self::ReadingsDisagree { .. } => "readings_disagree",
             Self::TangentContact { .. } => "tangent_contact",
             Self::CollapsedChart { .. } => "collapsed_chart",
             Self::TurnContradicted { .. } => "turn_contradicted",
@@ -2164,15 +2190,16 @@ impl EngineRefusal {
                     separation.0, separation.1
                 )
             }
-            Self::TurnContradicted { a, b, edge } => {
+            Self::TurnContradicted { a, b, shared } => {
                 write!(f, "face {a:?} of ")?;
                 first(f)?;
                 write!(f, " and face {b:?} of ")?;
                 second(f)?;
                 write!(
                     f,
-                    " leave their shared edge {edge:?} the other way than the body's own \
-                     validity check read there, which is a defect in one of the two readings"
+                    " leave their shared {} the other way than the body's own validity check \
+                     read there, so one of the two readings is wrong",
+                    shared.payload()
                 )
             }
             Self::EmptyScope { side } => {
@@ -2219,6 +2246,18 @@ impl EngineRefusal {
                     " leave {} along one tangent ray, and at a point of it {}",
                     shared.payload(),
                     failed.clause(*radius)
+                )
+            }
+            Self::ReadingsDisagree { a, b, vertex, edge } => {
+                write!(f, "face {a:?} of ")?;
+                first(f)?;
+                write!(f, " and face {b:?} of ")?;
+                second(f)?;
+                write!(
+                    f,
+                    " are read apart across their shared edge {edge:?} up to {vertex:?}, and \
+                     tangent at that vertex, so the body's own validity check holds no side of \
+                     one the other stands on there"
                 )
             }
             Self::CollapsedChart { face, side, vertex } => {
@@ -17525,7 +17564,7 @@ mod lens_pencil_rows {
     use crate::node_lens::node_lens;
     use geom::Surface;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Band, Point3, Sign, Tol};
+    use geom_core::{Band, Interval, Point3, Sign, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -18030,13 +18069,12 @@ mod lens_pencil_rows {
     /// **The lens is read with no length of its faces, at any angle and
     /// radius**: the lens with `B`'s axis turned `θ` from `A`'s, radius
     /// `r`, certified at its node at the run's band, and the whole body
-    /// embedded. The pencil's relative curvature, read from below along
-    /// the bisector, is decided one sign; no depth is read at the node,
-    /// the pencil's residual holding the crossing beside it within ε, and
-    /// the curvature's lower bound sets only the ball that routes an
-    /// unparted cell to refuse at once or to split. Red if the curvature
-    /// is read so low that the ball swallows a cell a split would part
-    /// (the body refuses).
+    /// embedded. That the two part at the node is tier 3's fact
+    /// ([`crate::TiedFaces`]). The pencil's residual holds the crossing
+    /// beside it within ε, and its relative curvature, read from below along
+    /// the bisector, sets only the ball that routes an unparted cell to
+    /// refuse at once or to split. Red if the curvature is read so low that
+    /// the ball swallows a cell a split would part (the body refuses).
     #[test]
     fn the_lens_is_read_with_no_length_at_any_angle_and_radius() {
         for (theta, r) in [(0.5_f64, 0.7_f64), (0.7, 1.3)] {
@@ -18059,6 +18097,255 @@ mod lens_pencil_rows {
                 matches!(got, super::Embedding::Embedded),
                 "{what}: the body embedded: {got:?}"
             );
+        }
+    }
+
+    /// **Tier 3's fact at the node is what parts the lens**: the exact
+    /// lens at right angles refuses at the node with its faces' facts
+    /// taken off, and with the side turned over names the node a
+    /// contradiction. Red if the pencil parts a pair tier 3 kept no side
+    /// of, or does not hold its own side to the one it kept. Told that the
+    /// two corners share no sector, it parts them on the arcs' turns alone:
+    /// red if that is read as no reading.
+    #[test]
+    fn a_lens_is_parted_only_on_the_side_tier_3_kept() {
+        let done = node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
+        let [kept, bare, apart, turned] = on_node(&done, 1.0, band(), |x, y, near, poses| {
+            let doctors: [fn(injective::Boundary) -> injective::Boundary; 4] = [
+                |b| b,
+                injective::Boundary::without_tied_faces,
+                injective::Boundary::with_corners_apart,
+                injective::Boundary::with_tied_faces_turned_over,
+            ];
+            doctors.map(|doctor| {
+                let (bx, by) = (doctor(x.boundary.clone()), doctor(y.boundary.clone()));
+                let (px, py) = (
+                    Piece {
+                        boundary: &bx,
+                        ..*x
+                    },
+                    Piece {
+                        boundary: &by,
+                        ..*y
+                    },
+                );
+                injective::certify_pair_in(&px, &py, near, band(), poses)
+            })
+        });
+        certified("as tier 3 kept it", &kept);
+        refuses_at_the_node("with no fact", &bare);
+        certified("its corners read to share no sector", &apart);
+        assert!(
+            matches!(
+                turned,
+                Outcome::Refuse(EngineRefusal::TurnContradicted {
+                    shared: SharedCell::Vertex(_),
+                    ..
+                })
+            ),
+            "the side turned over: {turned:?}"
+        );
+    }
+
+    /// **A lens with an arc check 4 told no turn of is refused at once, sound or
+    /// not** ([`crate::EdgeClass::Open`]): only two creases make a lens
+    /// ([`injective`]'s `lens`), so the pencil is not asked, whatever tier 3 kept
+    /// at the node. With both arcs creases the pencil parts the sound lens, and
+    /// with either wall moved `1.5ε` into the other or out of it certifies
+    /// nothing. Red if such an arc is taken for a crease.
+    #[test]
+    fn a_lens_with_an_arc_of_no_told_turn_is_refused() {
+        use crate::NoSide::{NoSharedSector, SideUndecided};
+        let done = node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
+        on_node(&done, 1.0, band(), |x, y, near, poses| {
+            let asked = |open: usize, why, moved: [f64; 2]| {
+                let v = near.the_vertex();
+                let arcs: Vec<_> = (x.boundary.edges.iter())
+                    .filter(|e| e.ends.contains(&v))
+                    .map(|e| e.key)
+                    .take(open)
+                    .collect();
+                assert_eq!(arcs.len(), open, "the lens's arcs");
+                let boundary = |p: &Piece<'_>| {
+                    (arcs.iter()).fold(p.boundary.clone().with_no_side(why), |b, &e| {
+                        b.with_class(e, crate::EdgeClass::Open)
+                    })
+                };
+                let wall = |p: &Piece<'_>, by: f64| match p.surface {
+                    Surface::Cylinder { frame, .. } => Surface::Cylinder {
+                        frame: *frame,
+                        radius: geom::Radius::fixture(
+                            Interval::from_bounds(1.0 + by * eps(), 1.0 + by * eps()),
+                            Tol::witness(),
+                        ),
+                    },
+                    other => other.clone(),
+                };
+                let (bx, by) = (boundary(x), boundary(y));
+                let (sx, sy) = (wall(x, moved[0]), wall(y, moved[1]));
+                let (px, py) = (
+                    Piece {
+                        boundary: &bx,
+                        surface: &sx,
+                        ..*x
+                    },
+                    Piece {
+                        boundary: &by,
+                        surface: &sy,
+                        ..*y
+                    },
+                );
+                injective::certify_pair_in(&px, &py, near, band(), poses)
+            };
+            let off = [[1.5, 0.0], [-1.5, 0.0], [0.0, 1.5], [0.0, -1.5]];
+            certified("two creases", &asked(0, NoSharedSector, [0.0; 2]));
+            for moved in off {
+                let got = asked(0, NoSharedSector, moved);
+                refuses_at_the_node(&format!("two creases, moved by {moved:?} ε"), &got);
+            }
+            for open in [1, 2] {
+                for why in [NoSharedSector, SideUndecided] {
+                    for moved in off.into_iter().chain([[0.0; 2]]) {
+                        let got = asked(open, why, moved);
+                        assert!(
+                            matches!(
+                                got,
+                                Outcome::Refuse(EngineRefusal::Uncertified {
+                                    shared: SharedCell::Vertex(_),
+                                    arm: CertificateArm::Departure,
+                                    ..
+                                })
+                            ),
+                            "{open} open, {why:?}, moved by {moved:?} ε: {got:?}"
+                        );
+                    }
+                }
+            }
+        });
+    }
+
+    /// What tier 3 is written to keep of one piece of a wall's corner against
+    /// one of the other's: a side, the first face's own or the other, or why
+    /// none; `None` where the pair is on no record.
+    type Read = Option<Result<bool, crate::NoSide>>;
+
+    /// The lens of walls at `theta` with both corners at its node cut in two,
+    /// the pieces' records written as each of `reads` has them, and the pair
+    /// asked in both orders for each.
+    fn cut_lens(theta: f64, reads: &[[[Read; 2]; 2]]) -> Vec<[Outcome; 2]> {
+        let done = node_lens(1.0, theta, 0.0);
+        on_node(&done, 1.0, band(), |x, y, near, poses| {
+            let v = near.the_vertex();
+            let key = |n: u64| slotmap::KeyData::from_ffi((1u64 << 32) | n).into();
+            let cuts = [(x.face, key(95)), (y.face, key(96))];
+            let turned = near.turned();
+            let ask = |reads: &[[Read; 2]; 2]| {
+                let doctor = |p: &Piece<'_>, cut| {
+                    p.boundary.clone().with_corner_cut(v, cut).with_pieces_read(
+                        v,
+                        cuts,
+                        |[a, b]| reads[a][b],
+                    )
+                };
+                let (bx, by) = (doctor(x, cuts[0].1), doctor(y, cuts[1].1));
+                let (px, py) = (
+                    Piece {
+                        boundary: &bx,
+                        ..*x
+                    },
+                    Piece {
+                        boundary: &by,
+                        ..*y
+                    },
+                );
+                [
+                    injective::certify_pair_in(&px, &py, near, band(), poses),
+                    injective::certify_pair_in(&py, &px, &turned, band(), (poses.1, poses.0)),
+                ]
+            };
+            reads.iter().map(ask).collect()
+        })
+    }
+
+    /// **A lens cut at its node certifies on one side in both pieces, and
+    /// refuses where one pair of pieces crosses**: the quick part of
+    /// [`a_lens_cut_at_its_node_is_read_over_every_pair_of_pieces`], at right
+    /// angles. Red if the pencil stops reading a node an edge cuts, or reads
+    /// one pair of its pieces for all.
+    #[test]
+    fn a_lens_cut_at_its_node_is_parted_and_refused_where_pieces_cross() {
+        let (kept, apart): (Read, Read) =
+            (Some(Ok(true)), Some(Err(crate::NoSide::NoSharedSector)));
+        let asked = cut_lens(
+            core::f64::consts::FRAC_PI_2,
+            &[
+                [[kept, apart], [apart, kept]],
+                [[kept, apart], [apart, None]],
+            ],
+        );
+        let [held, crossing] = asked.as_slice() else {
+            panic!("two were asked: {asked:?}");
+        };
+        for got in held {
+            certified("one side in both pieces", got);
+        }
+        for got in crossing {
+            refuses_at_the_node("the second pieces cross", got);
+        }
+    }
+
+    /// **A lens whose walls a seam cuts at the node is read over every piece
+    /// against every piece**, at two angles, both walls cut. The lens is as
+    /// built; the cuts and tier 3's records of the pieces are written in, for
+    /// a body whose pieces cross is refused by tier 3 and never asked. Tier 3
+    /// keeps no record of a pair that crosses, so that is what a crossing is
+    /// here.
+    ///
+    /// The faces kept on one side in the pieces along each arc, and the pieces
+    /// across from each other sharing no sector, certify. Where the second
+    /// pieces alone cross the pair refuses at the node; so it does where they
+    /// keep no side, and where they are kept on the other side. Told that no
+    /// two pieces share a sector, the walls are parted on the arcs' turns, as
+    /// uncut ones are. A wall's record with itself across its own seam is none
+    /// of the two walls'. Red if the first piece's record stands for the
+    /// corner, or a pair of pieces with no record is passed over.
+    #[test]
+    fn a_lens_cut_at_its_node_is_read_over_every_pair_of_pieces() {
+        use crate::NoSide::{NoSharedSector, SideUndecided};
+        for theta in [core::f64::consts::FRAC_PI_2, 60.0_f64.to_radians()] {
+            let asked = |reads: [[Read; 2]; 2]| cut_lens(theta, &[reads]).into_iter().flatten();
+            let (kept, other): (Read, Read) = (Some(Ok(true)), Some(Ok(false)));
+            let (apart, unread): (Read, Read) =
+                (Some(Err(NoSharedSector)), Some(Err(SideUndecided)));
+            for got in asked([[kept, apart], [apart, kept]]) {
+                certified(&format!("{theta}: one side in both pieces"), &got);
+            }
+            for got in asked([[apart; 2]; 2]) {
+                certified(&format!("{theta}: no two pieces share a sector"), &got);
+            }
+            for (what, reads) in [
+                ("the second pieces cross", [[kept, apart], [apart, None]]),
+                ("the first pieces cross", [[None, apart], [apart, kept]]),
+                ("a pair across on no record", [[kept, None], [apart, kept]]),
+                ("no side in the second", [[kept, apart], [apart, unread]]),
+                ("two sides", [[kept, apart], [apart, other]]),
+            ] {
+                for got in asked(reads) {
+                    refuses_at_the_node(&format!("{theta}: {what}"), &got);
+                }
+            }
+            for got in asked([[other, apart], [apart, other]]) {
+                assert!(
+                    matches!(
+                        got,
+                        Outcome::Refuse(EngineRefusal::TurnContradicted {
+                            shared: SharedCell::Vertex(_),
+                            ..
+                        })
+                    ),
+                    "{theta}: the other side in both pieces: {got:?}"
+                );
+            }
         }
     }
 

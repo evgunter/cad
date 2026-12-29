@@ -1002,6 +1002,11 @@ pub(crate) fn embedding_refusal_said(
             spent.map_or("", |_| ", with the search's budget spent")
         )
         .into(),
+        R::ReadingsDisagree { .. } => {
+            "two walls are read apart along an edge they share and tangent at its end, so \
+             neither reading says which side of one the other is on there"
+                .into()
+        }
         R::TangentContact { radius, failed, .. } => format!(
             "two walls leave what they share along one tangent ray, and at a point of it {}",
             failed.clause(*radius)
@@ -1011,8 +1016,8 @@ pub(crate) fn embedding_refusal_said(
             "a wall's chart collapses a side to a point the certificate does not read there".into()
         }
         R::TurnContradicted { .. } => {
-            "two walls leave an edge they share the other way than the validity check read \
-             there"
+            "two walls leave an edge or a vertex they share the other way than the validity \
+             check read there"
                 .into()
         }
         R::EmptyScope { .. } => "no wall was put to it".into(),
@@ -1050,9 +1055,10 @@ pub(crate) fn embedding_refusal_ending(
         | R::WitnessUnverified { .. }
         | R::TangentContact { .. }
         | R::Uncertified { spent: Some(_), .. } => format!("Recourse: {lever}").into(),
-        R::Unsupported { .. } | R::Uncertified { spent: None, .. } | R::CollapsedChart { .. } => {
-            NOT_YET_ENDING.into()
-        }
+        R::Unsupported { .. }
+        | R::Uncertified { spent: None, .. }
+        | R::ReadingsDisagree { .. }
+        | R::CollapsedChart { .. } => NOT_YET_ENDING.into(),
         // An embedding is the strict question, which has no upper bound
         // to prove, so a pointwise-only proof is the engine's defect.
         R::PoisonEnclosure { .. }

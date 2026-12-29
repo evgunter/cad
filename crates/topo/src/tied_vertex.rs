@@ -69,6 +69,9 @@
 //! the edge and the face ([`IntoCornerRefused::InBand`]). No arm and no
 //! run is kept.
 //!
+//! Where two faces are tangent at the vertex, their side is read over the
+//! sector they share, and not here ([`crate::tied_faces`]).
+//!
 //! **What is not read.** A side on an uncertified carrier (check 2's);
 //! an edge into the corner of a face whose normal at the vertex does not
 //! read, or escalates, or of a spline face, whose normal section is not
@@ -113,12 +116,6 @@ geom_core::decisions! {
         Parting,
         /// That parting's two readings disagree.
         PartingStraddle,
-        /// A tie parts its second side along a normal.
-        ///
-        /// How far a kept tie parts its second side from its first
-        /// along a surface's normal at the vertex ([`parting_along`]),
-        /// as a sagitta at the tie's arm, metres.
-        Normal,
         /// A side leaves the vertex in a face's tangent plane.
         ///
         /// The sine of the side's unit tangent off the face's tangent
@@ -168,11 +165,34 @@ pub(crate) struct Leaving<T: geom_core::Real> {
     pub(crate) edge: EdgeKey,
     /// `he` is the edge's positive half: it leaves the edge's start.
     plus: bool,
-    dir: Vec3<T>,
+    pub(crate) dir: Vec3<T>,
     bend: Vec3<T>,
-    extent: Lever<T>,
-    reach: Lever<T>,
+    pub(crate) extent: Lever<T>,
+    pub(crate) reach: Lever<T>,
     straight: bool,
+}
+
+impl<T: geom_core::Real> Leaving<T> {
+    /// Whether it leaves the vertex at its edge's start, else at its end.
+    pub(crate) fn at_start(&self) -> bool {
+        self.plus
+    }
+
+    /// A straight side along the unit `dir`, its edge `extent` long, for the
+    /// rows of [`crate::tied_faces`].
+    #[cfg(test)]
+    pub(crate) fn fixture(edge: EdgeKey, plus: bool, dir: Vec3<T>, extent: Lever<T>) -> Self {
+        Self {
+            he: HalfEdgeKey::default(),
+            edge,
+            plus,
+            dir,
+            bend: Vec3::zero(),
+            extent,
+            reach: extent,
+            straight: true,
+        }
+    }
 }
 
 /// `he`'s side out of its start; `None` where a key does not resolve or
@@ -348,30 +368,6 @@ pub enum TieGap {
 fn parting<T: Decide>(x: &Leaving<T>, y: &Leaving<T>) -> Vec3<T> {
     let parting = y.bend - x.bend;
     parting - x.dir * parting.dot(x.dir)
-}
-
-/// **How far a kept tie parts its second side past its first along a
-/// surface's unit `normal` at the vertex**: the tie's whole `parting`
-/// ([`TiedVertex::parting`]) along it, as the sagitta it makes at the
-/// tie's own `arm`. Its reader decides it, at `TiedVertexRead::Normal`.
-///
-/// A tie is two EDGES decided apart, in whatever direction. Where each
-/// lies on a face and the two faces are tangent at the vertex, the part of
-/// the parting along their common normal is the faces' relative curvature
-/// along the tie's ray, and the rest is how the edges bend within the
-/// faces: two edges bent apart within one tangent plane are tied and
-/// parted, and say nothing of the faces, which may hug each other within
-/// the band. A reader that needs the FACES apart asks this.
-///
-/// It is a stopgap for the faces' own fact, which tier 3 does not keep
-/// (`work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md`, ruled on in
-/// PR 9909).
-pub(crate) fn parting_along<T: Decide>(
-    parting: Vec3<T>,
-    arm: Lever<T>,
-    normal: Vec3<T>,
-) -> Margin<T> {
-    Margin::sagitta(parting.dot(normal), arm)
 }
 
 /// **Whether `x` and `y` curve alike at their vertex**: both straight,
@@ -701,6 +697,22 @@ pub(crate) fn settle<T: geom_core::Real>(
     }
 }
 
+/// **Whether `x` and `y` run on one carrier**: two lines that leave their
+/// vertex decided the same way and overlap along a length, or two arcs of
+/// one curve that overlap, as the census reads both.
+pub(crate) fn one_carrier<T: geom::StoresFoot>(
+    body: &Body<T>,
+    x: &Leaving<T>,
+    y: &Leaving<T>,
+    band: Band,
+) -> bool {
+    if x.straight {
+        same_way(x, y, band) && crate::census::line_overlap(body, x.edge, y.edge, band).is_some()
+    } else {
+        crate::census::curved_overlap(body, x.edge, y.edge, band).is_some()
+    }
+}
+
 /// A face's corner at a vertex: the face, its leaving side and the side
 /// its loop arrives along (the mate of the half-edge before it, which
 /// leaves the vertex).
@@ -745,7 +757,9 @@ fn at_vertices<T: Decide>(body: &Body<T>) -> AtVertices<T> {
 /// again at their far ends refused where its width is not decided past
 /// the band ([`lune`]). Where the
 /// pair is the corner of more than one face, every corner is read, and
-/// the horn kept is the face's that is the horn between them.
+/// the horn kept is the face's that is the horn between them. Then, from the
+/// corners gathered here, every pair of tangent faces
+/// ([`crate::tied_faces::tied_faces_errors`]).
 pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
     body: &Body<T>,
     band: Band,
@@ -796,15 +810,7 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
                         })
                         .map_or(read[0], |r| *r),
                 };
-                let one_carrier = || {
-                    if x.straight {
-                        same_way(x, y, band)
-                            && crate::census::line_overlap(body, x.edge, y.edge, band).is_some()
-                    } else {
-                        crate::census::curved_overlap(body, x.edge, y.edge, band).is_some()
-                    }
-                };
-                match settle(x, y, decided, one_carrier) {
+                match settle(x, y, decided, || one_carrier(body, x, y, band)) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
                     Settled::StraightNotOneLine => {}
                     Settled::Coincident => {
@@ -826,6 +832,7 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
             }
         }
     }
+    crate::tied_faces::tied_faces_errors(body, &corners, band, facts, errors);
 }
 
 /// Why an edge leaving a vertex tangent into another face's corner was

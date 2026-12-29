@@ -2,10 +2,12 @@
 id: tier-3-keeps-no-tie-at-a-lens-node
 kind: issue
 title: Tier 3 keeps no tie at a lens node: two faces tangent at a vertex between the same two shared arcs are no pair of sides tied_vertex reads
-status: open
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: H
+branch: embedgate/tied-faces
+closed: 2026-12-23
 ---
 
 
@@ -119,22 +121,50 @@ a spline's jet, and `injective` needs a separator between two carriers that
 have no closed form. The quadric midway between them (`injective/quadric.rs`)
 is one, read today across a shared edge alone.
 
-## Read 2026-12-26 (nothing run)
+## Built (EMBEDGATE, 2026-12-23)
 
-Has any half of the ruling landed on main? Not in the embedding question: `injective::pencil` still documents reading κ itself, along one direction (the bisector of the two arcs), and `injective::arc_pencil` still calls `tied_vertex::parting_along`, the stopgap that goes with this unit. The build is on PR 10175 (`embedgate/tied-faces`), by the note of today on `two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`.
-For the review of it: that row says that the spline case is refused today in `tangent_sheets` (`injective.rs`), which is a third place in the embedding question that needs the fact, beside the two pencils named above.
+`crates/topo/src/tied_faces.rs` reads the side and keeps it as
+`topo::TiedFaces`; `injective`'s three pencils look it up. Settled while
+building, by the program's orchestrator under the ruling above:
 
-## Note (EMBEDGATE, 2026-12-28): a plain body that waits on PR 10175
+- **Tier 3 refuses only what it read and found wrong**: a relative curvature
+  decided of two signs in the sector, or one decided Zero along an open rim or inside
+  a sector no crease bounds. A reading that does not answer (in band, a crease
+  whose ends check 4 did not read, a spline face)
+  keeps no fact, and the question refuses, naming the vertex. Ev accepted that
+  on PR 10175 as a transitional state, its repairs at P1 or above.
+- **An open rim that reads Zero refuses beside a crease too**, as PR 9909
+  says. An exception that kept the crease's side there was built and taken
+  out: Ev, on PR 10175, saw no use for edges that short. The rim is read over
+  its own length and over the least of the four edges at the corner. Where
+  those differ the pair keeps no fact, as at the poses 3 and 30 µm off a node
+  in `bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order`,
+  whose open rims are 2 m long beside an edge of micrometres. It does refuse a
+  body main builds, trimmed by a plane 6e-5 rad off the walls' crossing
+  (`a-valid-body-whose-edge-ends-within-the-touch-ball-of-a-tangent-corner-is-refused`).
+- **Two corners that share no sector have no side to keep**
+  (`topo::NoSide::NoSharedSector`). A tee's union has the quarter turn and the three
+  quarters left between the same two arcs, and the question parts them on its
+  own proof.
+- **No fact, and no refusal, for a coincidence or a sector of no width**:
+  two edges on one line that are not one shared edge are handed on, and two
+  corners that meet along one ray alone are tied there by `tied_vertex`.
+
+The two pairs of "What PR 9903 leaves to it" certify
+(`rim_star_nodes::a_wall_split_at_the_node_holds_beside_the_other_wall`).
+The rods' crossing rims do not:
+`two-walls-tangent-along-a-ruling-share-a-node-alone-and-no-separator-reads-them`.
+
+## Note (EMBEDGATE, 2026-12-28): a plain body the unit is for
 
 `p` is a rod of radius 0.5 about `z`, `z` in `[0, 1.5]`, less an equal rod about
-`y`. `q` is the same over `[-1.5, 0]`. The embedding question refuses both,
-`SecondOrder` at the vertex `(±0.5, 0, 0)`, on main `4cd384029a8` and on the gate
-`d6d08aa5c89`, at ε 1e-9, 1e-6 and the least, in 0.4 s or less. So the gate would refuse a
-cut that main builds.
+`y`. `q` is the same over `[-1.5, 0]`. Before the unit the embedding question
+refused both, `SecondOrder` at the vertex `(±0.5, 0, 0)` (main `4cd384029a8`),
+at ε 1e-9, 1e-6 and the least, so the gate would have refused a cut that main
+builds.
 
 - **The shape.** The rod's wall and the cut's wall are tangent there and share one
   arc. The body between them is `z² − y²` thick to second order over the sector
   `|y| ≤ z`: zero along the shared arc and positive inside. So the body is sound.
-- **PR 10175 decides it.** On its head `c52228dab61` both are `Embedded`, in 83
-  splits and 0.8 s, at 1e-9, 1e-6 and 1.37e-12. They would do as its pins.
-- PR 10438 was not asked: neither corner here is past a straight angle.
+- **The unit decides it.** Both are `Embedded` at the three ε, held by
+  `bisector_nodes::a_capped_rod_less_an_equal_rod_across_its_cap_holds`.

@@ -70,6 +70,7 @@ Under `BooleanError`: `BooleanDecision`, which a caller reads by `AskedReading::
 ## Merged from `tie-refused-is-a-rung-under-tied-vertex-unread` (2026-12-24)
 
 `topo::TieRefused` under `ValidationError::TiedVertexUnread { cause }`: `InBand`, with a lever, or `Unbounded`, a defect. Non-carriage is argued beside the declaration (`crates/topo/src/tied_vertex.rs`). To carry it, do as for `WedgeCheck`.
+`topo::TiedFacesRefused` under `ValidationError::TiedFacesUnparted { cause }` is a second of the same kind, argued beside its declaration (`crates/topo/src/tied_faces.rs`): `Cross` (two faces pass through each other at a vertex) or `Narrow` (they stand within the tolerance of each other there).
 
 ## `SelfMeetingUnread`, under `LoopSelfMeetingUndecided` (2026-12-24, PR 9830)
 

@@ -2289,6 +2289,190 @@ fn the_ends_a_crease_closes_at_go_with_the_body() {
     }
 }
 
+/// One tied pair as [`tied_faces_at`] states it: the faces, each corner's
+/// edges, the way the second stands past the first, and the shared
+/// creases among the rims.
+type TiedPairStated = (
+    [crate::FaceKey; 2],
+    [[crate::EdgeKey; 2]; 2],
+    Vec3<f64>,
+    Vec<crate::EdgeKey>,
+);
+
+/// The pairs of corners at `vertex` a side is kept of, with that side.
+fn kept_at(
+    facts: &crate::Tier3Facts<f64>,
+    vertex: crate::VertexKey,
+) -> Vec<(crate::TiedFaces<f64>, crate::KeptSide<f64>)> {
+    let read = facts.tied_faces(vertex).iter();
+    read.filter_map(|t| Some((*t, t.side().ok()?))).collect()
+}
+
+/// A vertex's tied faces with the order of each pair taken out: the lesser
+/// face first.
+fn tied_faces_at(facts: &crate::Tier3Facts<f64>, vertex: crate::VertexKey) -> Vec<TiedPairStated> {
+    kept_at(facts, vertex)
+        .into_iter()
+        .map(|(t, kept)| {
+            let ([a, b], [ca, cb]) = (t.faces(), t.edges());
+            let toward = match kept.side() {
+                geom_core::Sign::Positive => kept.normal(),
+                geom_core::Sign::Negative => -kept.normal(),
+                geom_core::Sign::Zero => panic!("no pair is kept on no side"),
+            };
+            let mut creases: Vec<crate::EdgeKey> = kept
+                .rims()
+                .into_iter()
+                .filter_map(|r| match r {
+                    crate::SectorRim::Crease(e) => Some(e),
+                    crate::SectorRim::Decided => None,
+                })
+                .collect();
+            creases.sort_unstable();
+            if a < b {
+                ([a, b], [ca, cb], toward, creases)
+            } else {
+                ([b, a], [cb, ca], -toward, creases)
+            }
+        })
+        .collect()
+}
+
+/// **Row: tier 3 keeps the two walls of a lens tied at its nodes, and
+/// nowhere else, and the fact goes with the body.** The top piece of
+/// `A ∖ B`: at each node its wall and its lune share a sector between two
+/// arcs that close there, the material between them, so the second stands
+/// behind the first, off along the node's radius toward the axis from the
+/// wall. As built, mirrored, turned, and gathered beside its moved mirror
+/// image, each node keeps one pair, what tier 3 derives on that body. Red
+/// if the pair is not kept, if a crease's side is read turned over, if two
+/// faces with no sector between them are kept, or if a graft, the gathering
+/// of two, a turn or a mirror drops the pair or leaves a part of it behind.
+#[test]
+fn tier_3_keeps_a_lens_s_walls_tied_at_its_nodes_and_the_fact_goes_with_the_body() {
+    use crate::FinishedBody as _;
+    let tol = Tol::witness();
+    let lens = crate::node_lens::node_lens(1.0, 0.7, 0.0);
+    let built = lens.geometric();
+    for (vertex, _) in lens.vertices() {
+        let p = crate::readback::vertex_point(&lens, vertex).unwrap();
+        let node = (p.x.abs() - 1.0).abs() < 1e-9 && p.z.abs() < 1e-9;
+        let tied = kept_at(built.facts(), vertex);
+        assert_eq!(tied.len(), usize::from(node), "{p:?}: {tied:?}");
+        for (_, t) in tied {
+            assert_eq!(t.side(), geom_core::Sign::Negative, "{p:?}: a sliver");
+            assert!(
+                t.rims()
+                    .iter()
+                    .all(|r| matches!(r, crate::SectorRim::Crease(_))),
+                "{p:?}: {t:?}"
+            );
+        }
+    }
+    let turn = geom_core::RigidMotion::rotation(geom_core::UnitVec3::exact_z(), 0.3)
+        .unwrap()
+        .translated(Vec3::new(10.0, 0.5, 0.2))
+        .unwrap();
+    let mirror =
+        crate::Reflection::across(Point3::new(5.0, 0.0, 0.0), Vec3::unit_x(), tol).unwrap();
+    let mirrored = lens.mirrored(&mirror, tol).expect("the mirror image");
+    let turned = lens
+        .moved_by(&crate::Isometry::Proper(turn), tol)
+        .expect("the turned piece");
+    let mut both = crate::Assembled::<f64>::new();
+    both.graft_finished(&lens, None, tol).expect("the piece");
+    both.graft_finished(&mirrored, Some(turn), tol)
+        .expect("its mirror image, moved");
+    let both = crate::finish_assembled(both, tol)
+        .expect("the two finish")
+        .body;
+    for (what, body, pieces) in [
+        ("as built", &lens, 1),
+        ("mirrored", &mirrored, 1),
+        ("turned", &turned, 1),
+        ("gathered", &both, 2),
+    ] {
+        let derived = crate::geometric(body, tol).expect("the body passes tier 3");
+        let kept = body.geometric();
+        let mut nodes = 0;
+        for (vertex, _) in body.vertices() {
+            for (_, t) in kept_at(kept.facts(), vertex) {
+                // The rims run counterclockwise about the first's normal.
+                let away = t.rims().map(|rim| {
+                    let crate::SectorRim::Crease(e) = rim else {
+                        panic!("{what}: a lens's rims are creases: {t:?}");
+                    };
+                    let plus = body.get_edge(e).unwrap().he_plus;
+                    let plus = body.get_half_edge(plus).unwrap().start == vertex;
+                    let curve = body.edge(e).unwrap().certified().unwrap();
+                    curve.walk_tangents(plus).0
+                });
+                assert!(
+                    t.normal().dot(away[0].cross(away[1])) > 0.0,
+                    "{what}: the rims' order"
+                );
+            }
+            let (kept, derived) = (
+                tied_faces_at(kept.facts(), vertex),
+                tied_faces_at(derived.facts(), vertex),
+            );
+            assert_eq!(kept.len(), derived.len(), "{what}, {vertex:?}");
+            nodes += kept.len();
+            for (k, d) in kept.iter().zip(&derived) {
+                assert_eq!((k.0, k.1, &k.3), (d.0, d.1, &d.3), "{what}, {vertex:?}");
+                assert!((k.2 - d.2).norm() < 1e-9, "{what}: {:?}, {:?}", k.2, d.2);
+            }
+        }
+        assert_eq!(nodes, 2 * pieces, "{what}: a pair at each node");
+    }
+}
+
+/// **Row: what a rim read goes with the body, whichever it is.** The lens's
+/// kept pairs with their rims stated as a crease and one decided, on its
+/// mirror image and on the aggregate a graft makes of it. A mirror runs the
+/// rims the other way round and changes neither's reading; a graft names the
+/// crease by its new key and keeps the order. Red if either drops a rim's
+/// reading, or takes one for the other's.
+#[test]
+fn what_a_rim_read_goes_with_the_body() {
+    use crate::SectorRim::{Crease, Decided};
+    let tol = Tol::witness();
+    let lens = crate::node_lens::node_lens(1.0, 0.7, 0.0);
+    let kept = crate::geometric(&lens, tol).expect("the lens passes tier 3");
+    let mirror = geom_core::Affine3::from_parts(
+        geom_core::Mat3::from_cols(-Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()),
+        Vec3::zero(),
+    );
+    let mut dst = crate::Body::<f64>::new();
+    let keys = crate::graft_disjoint_all_keyed(&mut dst, &lens).expect("the lens grafts");
+    let mut facts = kept.facts().clone();
+    let mut stated = Vec::new();
+    for (vertex, _) in lens.vertices() {
+        for (k, pair) in facts.tied_faces_mut(vertex).iter_mut().enumerate() {
+            let Ok(side) = &mut pair.side else {
+                continue;
+            };
+            let Crease(e) = side.rims[0] else {
+                panic!("a lens's rims are creases");
+            };
+            side.rims = [Crease(e), Decided];
+            stated.push((vertex, k, e));
+        }
+    }
+    assert_eq!(stated.len(), 2, "a pair at each node");
+    let moved = facts.moved(&lens, &mirror, true).expect("the mirror image");
+    let mut grafted = crate::Tier3Facts::default();
+    grafted.graft_in(&facts, &lens, &dst, &keys);
+    let rims = |pair: &crate::TiedFaces<f64>| pair.side().map(|side| side.rims());
+    for (vertex, k, e) in stated {
+        let read = rims(&moved.tied_faces(vertex)[k]);
+        assert_eq!(read, Ok([Decided, Crease(e)]));
+        let (v, e) = (keys.vertex(vertex).unwrap(), keys.edge(e).unwrap());
+        let read = rims(&grafted.tied_faces(v)[k]);
+        assert_eq!(read, Ok([Crease(e), Decided]));
+    }
+}
+
 /// A unit cube, its vertical edge `x = y = 1` carried as a segment spline
 /// standing `a` and `b` of the band out of the edge's two planes all along,
 /// its ends within ε of their vertices; and that edge. A segment is its own

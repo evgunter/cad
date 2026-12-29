@@ -802,18 +802,38 @@ fn a_part_turns_torus_face_with_its_bit_turned_is_refused_by_name() {
 /// **A band's bit is read by its seam**: the loop runs the seam both ways, so
 /// both sides of it are inside the loop, and the face that the turned bit
 /// says has no such edge. Red where the loop that the seam closes is taken to
-/// bound a disc.
+/// bound a disc. Turned, the face's two corners at the seam's vertex on a
+/// tangent rim are what is left outside them, so they lie over its
+/// neighbour's, and the two never part along the rim they share
+/// (`TiedFacesUnparted`, `Narrow`). The two rounds and the fillet each run
+/// tangent into a cylinder: two such findings, one for each corner of it, and
+/// none against the plane each also runs into. The other three arcs meet their
+/// neighbours at an angle: none.
 #[test]
 fn a_whole_turns_torus_face_with_its_bit_turned_is_inside_out() {
     let tol = Tol::witness();
-    for (what, body, face) in with_a_torus_face(Revolution::Full, tol) {
+    let unparted = [2, 2, 2, 0, 0, 0];
+    let fixtures = with_a_torus_face(Revolution::Full, tol);
+    for ((what, body, face), want) in fixtures.into_iter().zip(unparted) {
         assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "{what}");
+        let cylinder = |f: FaceKey| matches!(body.face_surface(f), Ok(Surface::Cylinder { .. }));
         let bit = body.flipped_face_sense_for_tests(face, tol).unwrap();
-        assert_eq!(
-            topo::validate_geometric(&bit, tol),
-            Err(vec![ValidationError::CurvedSenseInverted { face }]),
-            "{what}"
-        );
+        let found = topo::validate_geometric(&bit, tol).expect_err(what);
+        let (first, rest) = found.split_first().unwrap();
+        let inside_out = ValidationError::CurvedSenseInverted { face };
+        assert_eq!(*first, inside_out, "{what}: {found:?}");
+        let along_the_rim = |e: &ValidationError| {
+            matches!(
+                e,
+                ValidationError::TiedFacesUnparted {
+                    faces: [a, b],
+                    cause: topo::TiedFacesRefused::Narrow,
+                    ..
+                } if (*a == face && cylinder(*b)) || (*b == face && cylinder(*a))
+            )
+        };
+        assert!(rest.iter().all(along_the_rim), "{what}: {found:?}");
+        assert_eq!(rest.len(), want, "{what}: {found:?}");
     }
 }
 

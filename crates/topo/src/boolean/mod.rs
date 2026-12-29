@@ -941,8 +941,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::LuneWidth
             | R::LuneWidthStraddle
             | R::Parting
-            | R::PartingStraddle
-            | R::Normal => return None,
+            | R::PartingStraddle => return None,
             // Tier 3's edge into a face's corner (`tied_vertex`, "An edge
             // into a corner").
             R::IntoCornerRise => {

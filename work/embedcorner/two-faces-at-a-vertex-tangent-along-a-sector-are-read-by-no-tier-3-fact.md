@@ -2,11 +2,10 @@
 id: two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact
 kind: issue
 title: Two faces at a vertex whose corners overlap in one tangent plane are the body's tangency, and nothing reads them
-status: parked
+status: open
 opened: 2026-12-13
 priority: P1
 cost: M
-blocked_on: [tier-3-keeps-no-tie-at-a-lens-node]
 ---
 
 ## What
@@ -83,14 +82,26 @@ The four other pairs of the same body that meet at a vertex alone hold
 (`a_leaning_cut_through_a_lofts_section_parts_the_walls_at_its_corners`). When
 tier 3 keeps the side, that test's one refused pair is the row to turn.
 
-## Parked (2026-12-26, EMBEDCORNER orchestrator)
+## What the unit reads, and what stays here (EMBEDGATE, 2026-12-28)
 
-Ev's ruling on PR 9909 makes one reading for every shape of this contact, "both rims of the sector shared …, one
-shared …, none (this row)", and that reading is the unit `tier-3-keeps-no-tie-at-a-lens-node`, which EMBEDGATE is
-building (PR 10175, `embedgate/tied-faces`). A second build here would make the second reading the ruling forbids,
-so the row waits on that unit. When it lands, the two no-shared-edge bodies above (the crossing rims, the cut lune
-loft) are the rows to read again; what the unit leaves of them (a spline jet, a separator between two spline
-carriers) is this row's.
+`crates/topo/src/tied_faces.rs` (PR 10175) reads a sector with no edge shared as
+any other: both its rims are decided, and the form between them. A witness: a
+rod's wall split at a node by its seam, whose far half shares the node alone
+with the other rod's wall
+(`sweep::all rim_star_nodes::a_wall_split_at_the_node_holds_beside_the_other_wall`).
+
+Of the two bodies above:
+
+- **The crossing rims**: tier 3 keeps the side; the question has no separator
+  for the pair
+  (`two-walls-tangent-along-a-ruling-share-a-node-alone-and-no-separator-reads-them`).
+- **The cut lune loft**: tier 3 keeps no side, `topo::NoSide::SplineFace`, for it
+  reads no spline's bend
+  (`two-faces-tangent-at-a-vertex-one-a-spline-keep-no-tier-3-fact`). With that
+  side kept, the question still needs a separator between two spline carriers.
+  That is what this row holds, and
+  `a_leaning_cut_through_a_lofts_section_parts_the_walls_at_its_corners` is the
+  test to turn.
 
 ## Note (EMBEDGATE, 2026-12-28): the lune loft asked again, whole
 
