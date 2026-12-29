@@ -1,0 +1,16 @@
+[package]
+name="ph"
+version="0.0.0"
+edition="2024"
+[workspace]
+[dependencies]
+sweep={path="/root/.local/share/cad-work/review-12174/cad/crates/sweep",features=["test-support"]}
+topo={path="/root/.local/share/cad-work/review-12174/cad/crates/topo",features=["test-support"]}
+geom-core={path="/root/.local/share/cad-work/review-12174/cad/crates/geom-core",features=["test-support"]}
+geom={path="/root/.local/share/cad-work/review-12174/cad/crates/geom"}
+profile={path="/root/.local/share/cad-work/review-12174/cad/crates/profile",features=["test-support"]}
+step-export={path="/root/.local/share/cad-work/review-12174/cad/crates/step-export"}
+step-import={path="/root/.local/share/cad-work/review-12174/cad/crates/step-import"}
+[profile.dev]
+opt-level=1
+debug=false

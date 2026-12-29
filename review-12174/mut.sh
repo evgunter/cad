@@ -1,0 +1,2 @@
+S=/root/.local/share/cad-work/review-12174-scratch; X=/root/.local/share/cad-work/review-12174-target/px/debug/deps/all-883f545c5d907e13
+for m in 0 15 20 22 25 1 2 3 4 5 6 7 8 9 10 11 12 13 14 17 18 19 21 27; do echo "M$m: $(MUT=$m timeout 200 $X --test-threads=2 shell_smooth a_typed_tangent 2>&1 | grep -E "FAILED$|test result" | sed 's/^test [a-z_]*:://; s/ \.\.\. FAILED//' | cut -c1-60 | tr '\n' ' ')"; done

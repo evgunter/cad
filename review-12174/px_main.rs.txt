@@ -1,0 +1,30 @@
+#![allow(warnings)]
+#[path = "../../probe.rs"] mod probe;
+use topo::offset_axial::review_rows as rr;
+use geom_core::Band;
+fn main(){
+  let a:Vec<String>=std::env::args().collect();
+  if a[1]=="rows"{ std::panic::set_hook(Box::new(|_|{})); for (n,f) in rr::ROWS{ let ok=std::panic::catch_unwind(f).is_ok(); println!("{} {n}",if ok{"pass"}else{"RED "}); } return }
+  if a[1]=="meet"{ meets(); return }
+  probe::main()
+}
+fn meets(){
+  let b=Band::new(1e-9,1e-8).unwrap();
+  let show=|n:&str,s:String|println!("{n}: {s}");
+  // sharp crescent: shrinking radius 1 about (0,0), growing .3; equal opposite moves t
+  let (th,rb)=(60f64.to_radians(),0.3); let c2=(1.0-rb*th.cos(),-rb*th.sin());
+  for t in [0.3,0.4,0.5,0.6,0.7]{ let p=[(true,0.0,0.0,1.0-t),(true,c2.0,c2.1,rb+t)];
+    show(&format!("crescent t={t} convex first"),rr::meet_at(p,(1.0,0.0),1.0,b)); show(&format!("crescent t={t} concave first"),rr::meet_at([p[1],p[0]],(1.0,0.0),1.0,b)); }
+  // three profiles: two that touch and part to both sides, a third that picks one crossing
+  // unit circle at origin (held at r=1), line rho=1 moved to .95, third line through the upper crossing, moved in
+  let (x,y)=(0.95f64,(1.0-0.95f64*0.95).sqrt()); let n3=(0.6,0.8);
+  let circle=(true,0.0,0.0,1.0); let line=(false,1.0,0.0,0.95); let third=(false,n3.0,n3.1,n3.0*x+n3.1*y);
+  for (nm,v) in [("circle,line,third",vec![circle,line,third]),("circle,third,line",vec![circle,third,line]),("third,line,circle",vec![third,line,circle])]{ show(nm,rr::pairs_at(&v,(1.0,0.0),1.0,b)); }
+  // two lines: parallel facing, coincident; concentric/equal circles
+  show("coincident circles moved alike",rr::meet_at([(true,0.0,0.0,1.1),(true,0.0,0.0,1.1)],(1.0,0.0),1.0,b));
+  show("coincident circles moved apart",rr::meet_at([(true,0.0,0.0,1.1),(true,0.0,0.0,1.0)],(1.0,0.0),1.0,b));
+  show("coincident lines alike",rr::meet_at([(false,1.0,0.0,1.1),(false,-1.0,0.0,-1.1)],(1.0,0.0),1.0,b));
+  show("opposed lines apart",rr::meet_at([(false,1.0,0.0,1.1),(false,-1.0,0.0,-0.9)],(1.0,0.0),1.0,b));
+  // a corner on the line of centres whose moves differ by in-band amount
+  for d in [5e-10,2e-9,5e-9,2e-8]{ show(&format!("touch, moves differ {d}"),rr::meet_at([(true,0.0,0.0,1.0),(false,1.0,0.0,1.0-d)],(1.0,0.0),1.0,b)); show(&format!("touch, parted {d}"),rr::meet_at([(true,0.0,0.0,1.0),(false,1.0,0.0,1.0+d)],(1.0,0.0),1.0,b)); }
+}
