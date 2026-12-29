@@ -443,6 +443,7 @@ use geom_core::canonical_form::{
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use geom::{Curve3, Surface};
+use geom_brep::nurbs_iso::{boundary_iso_u, boundary_iso_v};
 use geom_brep::{PolygonOrientation, RunEdge};
 use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::{Band, Bounds, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
@@ -6373,7 +6374,8 @@ struct Along {
     /// circle, which both edges store ([`seam_params`]). A curve read over
     /// two shared arcs of one conic ([`OnShared::Both`]) lists the read arc
     /// alone, and these are on its carrier, the conic, which holds the other
-    /// arc too. They are read
+    /// arc too. A corner's regular side on a spline wall has them only where
+    /// it is the edge's own stored curve ([`own_boundary`]). They are read
     /// only under the graph separator ([`Along::under_graph`]), which
     /// holds one carrier ([`graphs_of`]).
     params: Option<Params>,
@@ -6684,6 +6686,33 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
     let t = *t0 + (*t1 - *t0) * ((iv(range) - i0) / (i1 - i0));
     (certified_lo(t).is_finite() && certified_hi(t).is_finite())
         .then(|| (certified_lo(t), certified_hi(t)))
+}
+
+/// **Whether the side `side` of a spline wall's chart, at `at`, is `rim`'s own
+/// stored curve**: the chart's boundary there, the first or last row of its
+/// net, whose knots, control points and weights are each the stored carrier's
+/// one value ([`one_value`]). The side's image at a parameter is then the
+/// carrier's point at that parameter, with nothing between the two, and the
+/// side's own range on the chart is its parameters on the edge.
+///
+/// `false` for a side inside the chart, for a wall whose row differs from the
+/// carrier by a rounding or is known to a bracket alone, and for a fit, whose
+/// face is what it was fitted to.
+fn own_boundary(surface: &Surface<Interval>, (side, at): (Side, f64), rim: &Rim) -> bool {
+    let (Surface::Nurbs(net), Some((carrier, _))) = (surface, rim.over()) else {
+        return false;
+    };
+    let (knots, row) = match side.axis() {
+        Axis::U => (net.knot_values_u(), boundary_iso_u(net, !side.low())),
+        Axis::V => (net.knot_values_v(), boundary_iso_v(net, !side.low())),
+    };
+    let (lo, hi) = knots.domain();
+    let end = if side.low() { lo } else { hi };
+    one_value(end, self::at(at), false)
+        && row.is_ok_and(|row| {
+            Curve3::Nurbs(std::sync::Arc::new(row))
+                .same_content_by(carrier, |a, b| one_value(a, b, false))
+        })
 }
 
 /// **The parameters of a side along two edges of one circle**, on the
@@ -11333,7 +11362,24 @@ fn present_chart<'a>(
         Ok(Zero::Corner((s, a), (t, c))) => {
             let mark = |side: Side, a: Along| {
                 let on_edges = a.collapsed().is_none() && on_edges(side);
-                Along { on_edges, ..a }
+                let ((lo, hi), range) = (side.axis().of((x, y)), side.axis().other().of((x, y)));
+                let at = if side.low() { lo } else { hi };
+                let rim = |key| b.edges.iter().find(|r| r.key == key);
+                let params = a
+                    .one_edge()
+                    .filter(|_| on_edges)
+                    .and_then(rim)
+                    .filter(|rim| own_boundary(piece.surface, (side, at), rim))
+                    .map(|_| Params {
+                        t: range,
+                        periodic: false,
+                        lap_width: None,
+                    });
+                Along {
+                    on_edges,
+                    params,
+                    ..a
+                }
             };
             Zero::Corner((s, mark(s, a)), (t, mark(t, c)))
         }
@@ -26714,8 +26760,8 @@ impl On {
 /// - No zero side: `ψ` over the image.
 /// - One side: `ψ∘Φ` is zero along it, so its sign inside is the sign of
 ///   the derivative across it, over the whole rectangle.
-/// - Two adjacent sides, one collapsed, `ψ` linear: zero along both, so
-///   its sign is the mixed derivative's, oriented by the corner.
+/// - Two adjacent sides, one collapsed, `ψ` linear or the graph: zero along
+///   both, so its sign is the mixed derivative's, oriented by the corner.
 /// - A corner point: zero there, so its sign is the common sign of the
 ///   two derivatives along the rectangle's axes away from it.
 /// - A curve, a graph over one axis: zero along it, so its sign on the
@@ -26781,6 +26827,34 @@ impl On {
 /// (`m / (|n|·M)`), the strip width a side on its edges concedes. So a
 /// corner read on its edges concedes what a side does: a meeting within
 /// the conceded strip of the shared edge.
+///
+/// **Such a corner under the graph** ([`graphs_of`]), as at the point a
+/// loft's wall comes to, where the strut to it is straight, so no plane is
+/// near it ([`spline_plane`]), or in no plane. The bound is the same:
+/// `ψ`'s gradient at a point of the rectangle is `m − γ′·t`, one `γ′` of
+/// `slope`, so `(ψ∘Φ)_x = (m − γ′·t)·∫ Φ_xy(x, η) dη` there, and one sign of
+/// `m·Φ_xy − (t·Φ_xy)·slope` over the rectangle is the sign of `(ψ∘Φ)_x`
+/// off the collapsed side, whichever `γ′` each point has.
+/// - `slope` holds the edge's slopes over the graph's piece, which holds what
+///   both cells reach of it, and `γ` goes on past the piece at slopes in it.
+///   So `ψ` is one function of space, the same for both faces, and a wall that
+///   leans back over the strut's end is read there like anywhere else.
+/// - **The regular side is zero exactly, and `z = 0`**: it is read only where
+///   the chart's own boundary is the stored carrier, number for number
+///   ([`own_boundary`]), so the side's points are the carrier's at its own
+///   parameters, and those are held to lie in the piece
+///   ([`Along::under_graph`]). A side that stands off its edge by anything,
+///   if within the band, is not read.
+/// - **The collapsed side adds nothing.** It is one stored point, decided on
+///   the stored values with no band
+///   ([`geom_brep::chart_singularity::collapsed_sides`]), so `Φ_x` is zero on
+///   it exactly, and it is the regular side's own end. A side that is only
+///   short is a regular one, and two of those are not read. How far the
+///   shared vertex's stored point lies from it, or from the strut's end, is in
+///   none of this: `ψ` is read off neither.
+///
+/// So this face concedes no strip at all, and all that the pair concedes is the
+/// strip of the other face's side, for the one distance it stands off the edge.
 ///
 /// **Where `ψ` is zero.** A separator the engine builds carries the
 /// cells it vanishes on (`on`). A corner point ([`Zero::Point`]) is
@@ -26908,40 +26982,52 @@ fn sign_on(
             departs(*s)
         }
         Zero::Corner((s, a), (t, b)) => {
-            let n = psi.linear()?;
             // The sine's limit at a collapsed side (the bound is in this
             // function's docs, "Two sides, one of them collapsed"); two
             // regular sides, or two collapsed ones, are not read by it.
-            if a.collapsed().is_some() == b.collapsed().is_some() {
-                return None;
-            }
-            // A regular side lying on its edges, which the plane lists,
-            // is zero as a side on its edges is.
-            let side = |s: Side, a: &Along| {
-                zero_on(s, a, true) || (a.on_edges && on.is_some_and(|on| on.holds(a, false)))
+            let ((r, regular), collapsed) = match (a.collapsed(), b.collapsed()) {
+                (Some(_), None) => ((*t, b), a),
+                (None, Some(_)) => ((*s, a), b),
+                _ => return None,
             };
-            // A regular side on its edges, held to the band, is zero
-            // where `ψ`'s value along it is ("The corner's concession").
-            // The collapsed side's vertex is asked to be listed only so
-            // the corner's zero lies on the plane's cells; the bound
-            // reads no value there.
-            let banded = || {
-                let ((r, regular), collapsed) = if a.collapsed().is_some() {
-                    ((*t, b), a)
-                } else {
-                    ((*s, a), b)
+            let rate = if let Some(piece) = piece {
+                // The graph: the regular side is its edge's own points, at
+                // parameters the piece holds ("Such a corner under the graph", there).
+                // The collapsed side is the end of it, and is asked nothing.
+                let on_it = on.is_some_and(|on| {
+                    on.holds(regular, false)
+                        && regular.params.is_some()
+                        && regular.under_graph(piece, on.run.as_ref())
+                });
+                if !on_it {
+                    return None;
+                }
+                psi.rate(p.whole(), p.jet().2)
+            } else {
+                let n = psi.linear()?;
+                // A regular side lying on its edges, which the plane lists,
+                // is zero as a side on its edges is.
+                let side = |s: Side, a: &Along| {
+                    zero_on(s, a, true) || (a.on_edges && on.is_some_and(|on| on.holds(a, false)))
                 };
-                on.is_some_and(|on| {
-                    regular.on_edges
-                        && on.banded(regular)
-                        && (on.holds(collapsed, false) || on.banded(collapsed))
-                        && side_on(psi, p, r, band, true)
-                })
+                // A regular side on its edges, held to the band, is zero
+                // where `ψ`'s value along it is ("The corner's concession").
+                // The collapsed side's vertex is asked to be listed only so
+                // the corner's zero lies on the plane's cells; the bound
+                // reads no value there.
+                let banded = || {
+                    on.is_some_and(|on| {
+                        regular.on_edges
+                            && on.banded(regular)
+                            && (on.holds(collapsed, false) || on.banded(collapsed))
+                            && side_on(psi, p, r, band, true)
+                    })
+                };
+                if !((side(*s, a) && side(*t, b)) || banded()) {
+                    return None;
+                }
+                p.dotted_first(n, p.x, p.y).xy
             };
-            if !((side(*s, a) && side(*t, b)) || banded()) {
-                return None;
-            }
-            let rate = p.dotted_first(n, p.x, p.y).xy;
             departing(rate * at(Side::into(*s) * Side::into(*t))).map(Departs::At)
         }
         Zero::Curve(s, c) => {
@@ -31560,7 +31646,8 @@ fn graph_pieces<'a>(
             let (along, curve) = match &p.zero {
                 Zero::Curve(_, c) => (&c.along, Some(c)),
                 Zero::Side(_, a) => (a, None),
-                // No side of these is read under the graph.
+                // None of these grows the piece. A corner's regular side is read
+                // where the piece holds it as found.
                 Zero::None
                 | Zero::Past(..)
                 | Zero::Corner(..)
@@ -73352,6 +73439,8 @@ mod presentation_rows {
     mod cut_corner_rows;
     #[cfg(test)]
     mod cylinder_notch_rows;
+    #[cfg(test)]
+    mod pointed_wall_rows;
     #[cfg(test)]
     mod presented_face_rows;
     #[cfg(test)]
