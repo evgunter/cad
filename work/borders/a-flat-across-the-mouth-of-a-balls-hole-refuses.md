@@ -2,10 +2,11 @@
 id: a-flat-across-the-mouth-of-a-balls-hole-refuses
 kind: issue
 title: A flat milled across the mouth of a ball's hole refuses, unless the ball's seam runs through the flat
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: borders/ring-through-a-wall
 ---
 
 
