@@ -1,7 +1,7 @@
 ---
 id: a-foot-with-one-side-left-out-builds-at-no-size
 kind: issue
-title: "blend: the foot of a boss, or the mouth of a pocket, with one side left out builds at no size, and past half its width names another cause"
+title: "blend: the foot of a boss, or the mouth of a pocket, with one side left out builds at no size"
 status: open
 opened: 2026-12-29
 priority: P2
@@ -18,10 +18,10 @@ the band would end in the flat end's plane, over the open block, and no end
 closes a band there. The recourse it states works: with the flat end requested
 too it builds.
 
-**Past half the width it says something else.** From 0.4 up the clearance
-screen answers first, `FaceClearanceUncertified`: the two sides stand nearer
-than both setbacks, and "a smaller size" is what that asks for. The user makes
-it smaller and is then told of the end.
+Past half the width the clearance screen used to answer first, since the two
+sides stand nearer than both setbacks, and "a smaller size" is what that asks
+for. It now gives way to the end where one side of the chain that it refuses
+ends so (`strips::foot_off_the_face`).
 
 **How it was found.** Note 4 of the review of PR 12207 counts 498 requests that
 fit and refuse past half the width. Asked again at 3% and at 12% of the size
@@ -33,5 +33,4 @@ its trimline ends, and not by all of that side) opens nothing by itself; it was
 written, run on these scenes and left out.
 
 **What would close it**: an end face for a band that stops over the open face,
-in the plane of the side left out. Until then, the end asked before the
-clearance, so that the first refusal is the one whose recourse helps.
+in the plane of the side left out.
