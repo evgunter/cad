@@ -732,3 +732,70 @@ fn an_edge_from_a_slits_open_end_builds_in_every_op() {
         }
     }
 }
+
+/// **A ridge that ends in the band's gap of a flat face is no fault there.** A
+/// slab with a notch 65 zero bands wide, its side 104 past the ridge's end, and
+/// a bar whose ridge runs down into the slab's top at a slope of 0.003, from a
+/// third of a zero band over it. One edge of the bar's end stands 1.2 zero bands
+/// off the top at its far vertex. Every op refuses in band, or answers.
+///
+/// Red (`ClassificationInvariant`) where an edge in the gap of a flat face is
+/// read as lying in it, as one a curved face bends away from is.
+#[test]
+fn a_ridge_in_band_over_a_notch_is_no_fault() {
+    let z = Band::linear(tol()).unwrap().zero();
+    let (x, w) = (103.659_251_816_633_87 * z, 64.917_033_806_441_42 * z);
+    let outline = [
+        (-0.5, -0.5),
+        (x, -0.5),
+        (x, 0.0),
+        (-0.3, 0.0),
+        (-0.3, w),
+        (x, w),
+        (x, 0.5),
+        (-0.5, 0.5),
+    ];
+    let corners = |v: &[(f64, f64)]| v.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect();
+    let slab = finished(
+        "the notched slab",
+        prism_at(corners(&outline), -0.5, 1.0, tol()),
+        tol(),
+    );
+    let (root, high, pass) = (
+        117.851_534_041_924_42,
+        0.312_358_347_926_302_8,
+        114.865_481_363_553_09,
+    );
+    let (sin, cos) = (-1.091_328_407_959_537_6_f64).sin_cos();
+    let (ahead, left) = (Vec3::new(cos, sin, 0.0), Vec3::new(-sin, cos, 0.0));
+    let e = (ahead - Vec3::unit_z() * (high / root)).normalize();
+    let start = ahead * (-pass * z) + Vec3::unit_z() * (0.5 + high * z);
+    let at = |t: f64| (0.2 * t.cos(), 0.2 * t.sin());
+    let (sec, wide) = (-0.971_218_397_229_558, 2.548_977_033_052_946_4);
+    let stand = Affine3 {
+        linear: geom_core::Mat3::from_cols(e.cross(left), left, -e),
+        translation: start + e * 0.31,
+    };
+    let bar = topo::transform_rigid(
+        &prism_at(
+            corners(&[(0.0, 0.0), at(sec), at(sec + wide)]),
+            0.0,
+            0.31,
+            tol(),
+        ),
+        &geom_core::test_support::rigid(&stand, tol()),
+    );
+    let bar = finished("the bar", bar.unwrap(), tol());
+    for (op, r) in [
+        ("A ∪ B", topo::union(&bar, &slab, tol())),
+        ("A ∖ B", topo::subtract(&bar, &slab, tol())),
+        ("B ∖ A", topo::subtract(&slab, &bar, tol())),
+        ("A ∩ B", topo::intersect(&bar, &slab, tol())),
+    ] {
+        assert!(
+            r.as_ref()
+                .map_or_else(|e| e.escalated().is_some(), |_| true),
+            "{op}: {r:?}"
+        );
+    }
+}

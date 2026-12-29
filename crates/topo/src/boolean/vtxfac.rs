@@ -1150,6 +1150,9 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     };
     let mut entries = Vec::with_capacity(n);
     let mut read_against = Vec::with_capacity(n);
+    // Each bound's reading in the gap of the tangent plane, where its edge lies
+    // in the curved face.
+    let mut in_gap: Vec<Option<BooleanError>> = vec![None; n];
     for (k, s) in sectors.iter().enumerate() {
         // A bound lies on the wall of either sector it bounds: entry `k`
         // is sector `k`'s end and sector `k − 1`'s start.
@@ -1194,6 +1197,12 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             datum.lever.within(end_reach.lever().length()),
             crate::link::metric::Reading::plain(band),
         );
+        let tied = |first: Result<(SideCode, Option<super::sectors::OnReading>), BooleanError>| {
+            first.and_then(|(code, on)| {
+                super::sectors::charge_tie(on.as_ref().map(|on| (&on.by, on.decided)), band)?;
+                Ok((code, on))
+            })
+        };
         let side = match departs {
             // The side is the departure's; a first-order tie of the
             // bound's direction with the face is kept, for the readers of
@@ -1205,16 +1214,17 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     .and_then(|(_, on)| on)
                     .filter(|on| on.by.at_first_order()),
             )),
-            // An edge that lies in the face as far as it runs may still end in
-            // the band's gap of the tangent plane here, a bent face's sagitta
-            // off it. It is on the face, and ties with no plane.
-            Some(_) if matches!(&first, Err(e) if e.escalated().is_some()) => {
-                Ok((SideCode::On, None))
-            }
-            _ => first.and_then(|(code, on)| {
-                super::sectors::charge_tie(on.as_ref().map(|on| (&on.by, on.decided)), band)?;
-                Ok((code, on))
-            }),
+            // An edge that lies in a curved face as far as it runs may still
+            // end in the band's gap of the tangent plane here, the face's
+            // sagitta off it. It is on the face, and ties with no plane.
+            Some(_) if pierced_bend.shape() != super::sectors::FaceShape::Plane => match first {
+                Err(gap) if gap.escalated().is_some() => {
+                    in_gap[k] = Some(gap);
+                    Ok((SideCode::On, None))
+                }
+                first => tied(first),
+            },
+            _ => tied(first),
         };
         let (class, tie) = match side {
             Ok((code, on)) => (code, on.map(EntryTie::Tie)),
@@ -1450,6 +1460,11 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     // On-edge resolution (module docs; the deliberate divergence).
     for k in 0..n {
         if entries[k].class == SideCode::On && entries[(k + 1) % n].class == SideCode::On {
+            // Two edges of one sector in the face: what is between them is not
+            // told from it, by the reading that is in the gap.
+            if let Some(gap) = in_gap[k].take().or_else(|| in_gap[(k + 1) % n].take()) {
+                return Err(gap);
+            }
             return Err(BooleanError::ClassificationInvariant {
                 what: "consecutive On entries after Eq. 15.3 lumping",
             });

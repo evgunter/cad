@@ -1276,7 +1276,8 @@ fn map_residual(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
 #[test]
 fn the_near_node_poses_at_the_witness_band() {
     // Pinned red: a single cap's union and difference refuse the result's
-    // ties as narrow at 1e-6
+    // ties as narrow at 1e-6. At 1e-8, `K·ε`, they refuse in band on the rim's
+    // placement, which the row takes there, so 1e-6 is the first that stops it
     // (`work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`, item 3).
     test_utils::pinned_red::row(
         Tol::witness().eps(),

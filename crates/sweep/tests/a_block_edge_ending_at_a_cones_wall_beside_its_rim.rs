@@ -618,7 +618,7 @@ fn drum(tol: Tol) -> AtRestBody<f64> {
 /// drum's bottom rim. Its long edge goes `down` the `y` axis (or up it, where
 /// that is −1), off it by `slope`, and an edge of its end face leaves the
 /// corner `off` radians from the rim's tangent, one `way` along it or the
-/// other.
+/// other (−1).
 fn cornered(out: f64, [off, slope]: [f64; 2], [down, way]: [f64; 2], tol: Tol) -> AtRestBody<f64> {
     let turn = way * core::f64::consts::FRAC_PI_2 + off;
     let d = Vec3::new(-slope, -down, 0.0).normalize();
@@ -638,16 +638,16 @@ fn cornered(out: f64, [off, slope]: [f64; 2], [down, way]: [f64; 2], tol: Tol) -
 
 /// **A block whose corner is on a drum's bottom rim builds, however near the
 /// rim's tangent its end face's edge leaves**: the block below the drum, its
-/// corner on the rim or `0.3·ε` in from it, and the end face's edge 6 to 30
+/// corner on the rim or `0.05·ε` in from it, and the end face's edge 6 to 30
 /// `√ε` off the rim's tangent. It leaves the bottom's plane slowly, so near the
 /// corner it is on the plane while it runs beside the rim, and from inside it
 /// crosses the rim again. The two solids touch at the corner: `A ∪ B` is their
 /// sum, and `A ∖ B` the drum.
 ///
 /// Red where what is not read of the rim past the corner refuses, though the
-/// end's meeting is the corner's own; and red where the rim is not read again
-/// as far as a corner's root, or the second crossing is taken for another
-/// meeting than the corner's.
+/// end's meeting is the corner's own (every pose); where a rim left open is not
+/// read again as far as the corner's root (the last); and where the second
+/// crossing is taken for another meeting than the corner's (the third).
 #[test]
 fn a_block_cornered_on_a_rim_builds_beside_the_rims_tangent() {
     let tol = Tol::witness();
@@ -657,11 +657,8 @@ fn a_block_cornered_on_a_rim_builds_beside_the_rims_tangent() {
     for (off, slope, way, inside) in [
         (10.0, 0.1, 1.0, 0.0),
         (30.0, 0.01, 1.0, 0.0),
-        (5.748_754_756_470_137, 0.020_332_924_041_257_13, 1.0, 0.0),
-        (100.0, 0.1, 1.0, 0.3),
-        (100.0, 0.1, -1.0, 0.3),
-        (1000.0, 0.1, 1.0, 0.3),
-        (1000.0, 0.1, -1.0, 0.3),
+        (6.0, 0.1, 1.0, 0.05),
+        (10.0, -0.23, -1.0, 0.05),
     ] {
         let block = cornered(-inside * zero, [off * root, slope], [1.0, way], tol);
         let pi = core::f64::consts::PI;
@@ -682,4 +679,115 @@ fn a_block_cornered_on_a_rim_builds_beside_the_rims_tangent() {
         }
     }
     assert!(lost.is_empty(), "{lost:#?}");
+}
+
+/// **A block that a drum's bottom cuts beside its rim is united with the drum in
+/// every order, a third block between them**: `B`'s corner stands on the rim,
+/// its end face's edge 0.059 rad off the rim's tangent and its long edge going
+/// up the wall 0.2 off it, and `C` lies across both. Each union of the three is
+/// one body.
+///
+/// Red where the boundary is not read on an end's stretch past its meeting: the
+/// two orders that unite `B` and `C` first refuse.
+#[test]
+fn a_block_beside_a_rim_and_one_across_it_unite_in_every_order() {
+    let tol = Tol::witness();
+    let c = prism_at(
+        [(0.5, 0.0), (1.5, 0.0), (1.5, 0.3), (0.5, 0.3)]
+            .map(|(x, y)| (Point2::new(x, y), 0.0))
+            .to_vec(),
+        -0.2,
+        0.45,
+        tol,
+    );
+    let turn =
+        Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), -0.120_009_971_608_858_73);
+    let c = topo::transform_rigid(&c, &geom_core::test_support::rigid(&turn, tol)).unwrap();
+    let off = [-0.058_930_120_653_554_47, -0.204_327_634_431_441_8];
+    // The drum's seam a hair off the corner, not at it.
+    let spin = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), 1.15e-5);
+    let spin = geom_core::test_support::rigid(&spin, tol);
+    let bodies = [
+        finished(
+            "the drum",
+            topo::transform_rigid(&drum(tol), &spin).unwrap(),
+            tol,
+        ),
+        cornered(0.0, off, [-1.0, 1.0], tol),
+        finished("the third", c, tol),
+    ];
+    let mut volumes = Vec::new();
+    for [i, j, k] in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 2, 0],
+        [2, 1, 0],
+        [1, 0, 2],
+        [2, 0, 1],
+    ] {
+        let unite = |a: &AtRestBody<f64>, b: &AtRestBody<f64>| match topo::union(a, b, tol) {
+            Ok(BooleanResult::Body(got)) => got.body,
+            other => panic!("{i}, {j}, {k}: {other:?}"),
+        };
+        let all = unite(&unite(&bodies[i], &bodies[j]), &bodies[k]);
+        volumes.push(topo::test_support::pinned_volume("the three", &all, tol).volume);
+    }
+    let apart = volumes
+        .iter()
+        .map(|v| (v - volumes[0]).abs())
+        .fold(0.0, f64::max);
+    assert!(apart < 1e-9, "{volumes:?}");
+}
+
+/// **A block cut from a drum with its edge a chord of the wall leaves a ring of
+/// no area there**, and the drum less the block is measured, passes tier 3′ and
+/// meshes: the chord `√(3ε)` long, 0.7 rad off the ruling, with both ends on the
+/// wall.
+///
+/// Red where a curved face takes no such ring, and where its measure takes every
+/// line on a cylinder for a ruling.
+#[test]
+fn a_ring_in_a_wall_is_measured_and_meshes() {
+    let tol = Tol::witness();
+    let zero = Band::linear(tol).unwrap().zero();
+    let long = (3.0 * zero).sqrt();
+    let (sin, cos) = 0.7_f64.sin_cos();
+    let on = |a: f64, h: f64| Point3::new(a.cos(), h, a.sin());
+    let (p, q) = (on(0.0, 0.4), on(long * sin, 0.4 + long * cos));
+    let d = (q - p).normalize();
+    let y = d.cross(Vec3::unit_x()).normalize();
+    let x = y.cross(d);
+    let turn = 0.75 * core::f64::consts::PI;
+    let u = x * turn.cos() + y * turn.sin();
+    let stand = Affine3 {
+        linear: Mat3::from_cols(u, d.cross(u), d),
+        translation: p - Point3::origin(),
+    };
+    let section = [(0.0, 0.0), (0.2, 0.0), (0.2, 0.2), (0.0, 0.2)]
+        .map(|(x, y)| (Point2::new(x, y), 0.0))
+        .to_vec();
+    let block = topo::transform_rigid(
+        &prism_at(section, 0.0, (q - p).norm(), tol),
+        &geom_core::test_support::rigid(&stand, tol),
+    );
+    let block = finished("the block", block.unwrap(), tol);
+    let BooleanResult::Body(cut) = topo::subtract(&drum(tol), &block, tol).unwrap() else {
+        panic!("the drum is larger than the block");
+    };
+    topo::validate_pseudomanifold(&cut.body, cut.contacts(), tol).expect("tier 3′");
+    let want = core::f64::consts::PI - 0.04 * (q - p).norm();
+    let got = topo::mass_properties(&cut.body, tol, topo::test_support::resolution(1e-6))
+        .unwrap()
+        .met()
+        .unwrap();
+    assert!(
+        (got.volume - want).abs() < 1e-6 * want,
+        "{} not {want}",
+        got.volume
+    );
+    let delta = 5e-3;
+    let mesh = mesh::tessellate(&cut.body, delta, tol).expect("the ring's wall meshes");
+    mesh::validate::check_mesh(&mesh).expect("the mesh closes");
+    mesh::validate::check_volume(&mesh, want, got.surface_area, delta)
+        .expect("the mesh holds the body's volume");
 }

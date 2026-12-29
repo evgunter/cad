@@ -28,13 +28,22 @@ is such a one: the pair of circle and line refuses on
 main builds. The row is `a_block_cornered_on_a_rim_builds_beside_the_rims_tangent`
 (`crates/sweep/tests/a_block_edge_ending_at_a_cones_wall_beside_its_rim.rs`).
 
-Not silent on what was measured: over the random corners and edges of
-`analysis/splice/span-lies/near.rs`, at three ε and four seeds, no result has a
-wrong volume.
+## What would be silent
+
+A boundary that the span does meet past the root, within the band of the
+surface, and that is not read. The end's meeting is given all the same, the span
+is not split at that boundary, and the piece past it is read as if it were on the
+near side.
+
+Measured, no result has a wrong volume: 24 runs of 11,500 results each
+(`analysis/splice/span-lies/near.rs`: random corners on a rim, and random edges
+in the band of a cylinder, a cone and a bore; seeds 7, 21, 33 and 45, at 1e-9,
+1e-6 and 1.37e-12), against an oracle that reads no kernel code.
 
 ## What closes it
 
-Either the shallow pair of line and circle is read
-(`work/cpair/curve-pair-polish-meters-refuse-shallow-meetings.md`), and the
-stretch refuses past the root too with no operation lost, or C5 says that a
-boundary past the root is asked only where it is read.
+The shallow pair of line and circle read
+(`work/cpair/curve-pair-polish-meters-refuse-shallow-meetings.md`): it is the
+member that these poses leave open past the root. With it read the stretch can
+refuse there too, as C5 has it, with no operation lost. Until then the refusal
+costs operations that main builds.
