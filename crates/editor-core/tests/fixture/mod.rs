@@ -901,6 +901,12 @@ pub fn head_at(at: RecipeNodeId, name: impl Into<StableName>) -> editor_core::Si
     editor_core::SitedFace::new(at, face(name))
 }
 
+/// **A part's face `name`, as its instance `at` holds it**: a mate side
+/// that reads the instance's copy.
+pub fn worn_at(at: RecipeNodeId, name: impl Into<StableName>) -> editor_core::SitedFace {
+    head_at(at, marked(at, name.into()))
+}
+
 /// **`name`'s product name**, read where it is read ([`Sited`]): the
 /// name itself where the product is the copy that carries it, else the
 /// product `⊔`'s name keyed by the copy it came from (`From { read }`),
@@ -968,8 +974,8 @@ pub fn assemble_world_copies(doc: ProfileDoc) -> ProfileDoc {
 }
 
 /// **A name and where it is read**: a name this document minted, at
-/// its mint; a part's name ([`resolver::PartName`]), at the instance whose
-/// copy carries it.
+/// its mint; a part's name ([`resolver::PartName`]), at the instance that
+/// marks it.
 pub trait Sited {
     /// The node the name is read at.
     fn site(&self) -> RecipeNodeId;
@@ -1045,7 +1051,7 @@ impl Sited for resolver::PartName {
         self.at
     }
     fn name(self) -> StableName {
-        self.name
+        self.marked()
     }
 }
 
@@ -4172,7 +4178,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::Rim(x)
         | RoleSeg::HoleRim { of: x, .. }
         | RoleSeg::ConventionalVertex(x)
-        | RoleSeg::Copy(x) => vec![x.as_ref()],
+        | RoleSeg::OfPart(x) => vec![x.as_ref()],
         RoleSeg::Seam { a: x, b: y }
         | RoleSeg::TrimEdge {
             edge: x,
@@ -4183,12 +4189,17 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
             support: y,
         }
         | RoleSeg::EndArc { vertex: x, edge: y }
-        | RoleSeg::HostFoot { vertex: x, edge: y } => vec![x.as_ref(), y.as_ref()],
+        | RoleSeg::HostFoot { vertex: x, edge: y }
+        | RoleSeg::RimCrossing {
+            edge: x, hollow: y, ..
+        } => vec![x.as_ref(), y.as_ref()],
         RoleSeg::EdgeCrossing(run) => run
             .iter()
             .flat_map(|l| std::iter::once(l.line.as_ref()).chain(sensed(&l.sense)))
             .collect(),
-        RoleSeg::Merged(v) | RoleSeg::BandFace(v) => v.iter().collect(),
+        RoleSeg::Merged(v) | RoleSeg::BandFace(v) | RoleSeg::RimStrip(v) | RoleSeg::WallEnd(v) => {
+            v.iter().collect()
+        }
         RoleSeg::BandCross { edge, band, .. } | RoleSeg::BandSlit { edge, band } => {
             std::iter::once(edge.as_ref()).chain(band).collect()
         }
@@ -4721,3 +4732,26 @@ pub fn own_failure<T: topo::AtRestPolicy + geom_core::Decide>(
         _ => None,
     }
 }
+
+/// `name`, a part's in the part's ids, as the copy `instance` holds it.
+pub fn marked(instance: RecipeNodeId, name: StableName) -> StableName {
+    editor_core::PlacedPart { instance }.marked(name)
+}
+
+/// `name` without the marks of the placed parts it was copied out of: the
+/// innermost part's own name, in that part's ids.
+pub fn unmarked(name: &StableName) -> &StableName {
+    match name.copied() {
+        Some((_, of)) if name.path.len() == 1 => unmarked(of),
+        _ => name,
+    }
+}
+
+/// `name` in its part's ids, where `instance` marked it.
+pub fn in_the_part(instance: RecipeNodeId, name: &StableName) -> Option<&StableName> {
+    let (at, of) = name.copied()?;
+    (at == instance && name.path.len() == 1).then_some(of)
+}
+
+/// Faces opened flat, as [`Node::shell`] takes them.
+pub use topo::test_support::flat;

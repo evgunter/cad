@@ -273,6 +273,8 @@ mod roundtrip;
 mod rw2_probes;
 #[path = "s58_iso_rectangle.rs"]
 mod s58_iso_rectangle;
+#[path = "shell_openings_read_back.rs"]
+mod shell_openings_read_back;
 #[path = "shell_reads_a_chart_worn_both_ways.rs"]
 mod shell_reads_a_chart_worn_both_ways;
 #[path = "spiric_roundtrip.rs"]
@@ -288,6 +290,8 @@ mod tier_gate;
 #[path = "two_records_of_one_round_surface_become_one.rs"]
 mod two_records_of_one_round_surface_become_one;
 
+#[path = "a_file_whose_wall_folds_over_its_cap_does_not_import.rs"]
+mod a_file_whose_wall_folds_over_its_cap_does_not_import;
 #[path = "verbs_chamfer_roundtrip.rs"]
 mod verbs_chamfer_roundtrip;
 #[path = "wall_column_structure.rs"]

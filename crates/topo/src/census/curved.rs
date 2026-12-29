@@ -357,7 +357,7 @@ fn on_interior_at<T: geom::StoresFoot>(
 ) -> Result<Option<(T, MarginDiag)>, EdgeUnread> {
     let span = span(body, r);
     match span.contact(q, geom::mid_param(r.span.0, r.span.1), band) {
-        Ok(Some(Hit::On { t, margin })) => Ok(Some((t, margin))),
+        Ok(Some(Hit::On { t, margin, .. })) => Ok(Some((t, margin))),
         Ok(Some(Hit::End(_)) | None) => Ok(None),
         Err(refusal) => Err(match refusal.escalation() {
             Ok(cause) => EdgeUnread::Undecided(cause),
@@ -1140,7 +1140,7 @@ fn meetings_of<T: geom::StoresFoot>(
         let run = points.iter().map(|m| (m, shared.is_some()));
         run.chain(beside.iter().map(|m| (m, false)))
             .filter_map(|(m, overlap)| match (m.on_a, m.on_b) {
-                (Hit::On { t: ta, margin }, Hit::On { t: tb, .. }) => Some(Interior {
+                (Hit::On { t: ta, margin, .. }, Hit::On { t: tb, .. }) => Some(Interior {
                     point: m.point,
                     margin,
                     params: (ta, tb),
@@ -2575,9 +2575,11 @@ mod tests {
     /// at `f64` and at `Interval`** (ledger row F54): on two quarters of
     /// one circle sharing an end, each lane's reading records no
     /// `curve_pair` verdict, where `curve_pair::meet` on the same spans
-    /// records some.
+    /// records its answer. **So the answer itself is on no record here**, and
+    /// what ties a box to its witness is what the census makes of it
+    /// (`work/attempts/topos-door-to-a-meeting-drops-an-escalation-that-the-answer-rests-on.md`).
     ///
-    /// Red where [`super::meet_unlogged`] logs the route's verdicts. The
+    /// Red where [`super::meet_unlogged`] logs what `meet` does. The
     /// last assertion, that both lanes decide the pair alike, is the
     /// fixture's premise and not the parity: on this pair both lanes
     /// take one route, so a logged route would not part them here.

@@ -41,12 +41,13 @@ fn barrel_volume(d: f64) -> f64 {
     4.0 * (1.0 + 4.0 * d / 3.0 + 8.0 * d * d / 15.0)
 }
 
-/// `got` is a closed body of `faces` faces and volume `want`.
+/// `got` is a closed body, one solid of `faces` faces and volume `want`.
 fn holds(what: &str, got: Result<BooleanResult<f64>, BooleanError>, faces: usize, want: f64) {
     let body = match got {
         Ok(BooleanResult::Body(b)) => b.body,
         other => panic!("{what}: {other:?}"),
     };
+    assert_eq!(body.solids().count(), 1, "{what}: solids");
     assert_eq!(body.faces().count(), faces, "{what}: faces");
     let v = pinned_volume(what, &body, tol());
     assert!(
@@ -62,11 +63,21 @@ fn holds(what: &str, got: Result<BooleanResult<f64>, BooleanError>, faces: usize
 /// Every op of `low` and `high`, bodies of these volumes that meet in one
 /// square alone, in both orders: the union is their eight walls and two
 /// caps, a difference is what it is taken from, and nothing is common.
-fn stacked(what: &str, (low, l): (&AtRestBody<f64>, f64), (high, h): (&AtRestBody<f64>, f64)) {
+fn stacked(what: &str, low: (&AtRestBody<f64>, f64), high: (&AtRestBody<f64>, f64)) {
+    stacked_in(what, 10, low, high);
+}
+
+/// [`stacked`], with a union of this many faces.
+fn stacked_in(
+    what: &str,
+    faces: usize,
+    (low, l): (&AtRestBody<f64>, f64),
+    (high, h): (&AtRestBody<f64>, f64),
+) {
     for (order, a, b, va) in [("low, high", low, high, l), ("high, low", high, low, h)] {
         let what = |op| format!("{what}, {op} of {order}");
         let run = |op: Op| op(a, b, tol());
-        holds(&what("union"), run(topo::union), 10, l + h);
+        holds(&what("union"), run(topo::union), faces, l + h);
         holds(&what("difference"), run(topo::subtract), 6, va);
         let common = run(topo::intersect);
         assert!(
@@ -147,13 +158,12 @@ fn square_lofts_a_rounding_off_smooth_are_not_refused_at_the_rims_vertices() {
 }
 
 /// The upper loft's section at the rim is wider by 100 ε, so no wall's row
-/// is within ε of the other's: every op refuses, in both orders.
+/// is within ε of the other's: the union keeps the ring by which the upper
+/// loft's foot overhangs the lower's cap, and shares no rim.
 #[test]
-fn square_lofts_whose_rims_are_apart_refuse() {
+fn square_lofts_whose_rims_are_apart_keep_the_ring_between_them() {
     let low = loft([1.0, 1.3, 1.0], [0.0, 0.5, 1.0]);
     let high = loft([1.0 + 100.0 * tol().eps(), 1.2, 1.0], [1.0, 1.5, 2.0]);
-    for (order, a, b) in [("low, high", &low, &high), ("high, low", &high, &low)] {
-        let got = topo::union(a, b, tol());
-        assert!(got.is_err(), "union of {order}: {got:?}");
-    }
+    let h = pinned_volume("high", &high, tol()).volume;
+    stacked_in("apart", 11, (&low, barrel_volume(0.3)), (&high, h));
 }
