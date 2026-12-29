@@ -23640,7 +23640,7 @@ enum AtOrder {
 /// **What [`walk_from_vertex`] read of a curve leaving a vertex.**
 enum Walked {
     /// Every piece in `R` is on the run from the vertex, each read
-    /// rising, and the run holds at least the piece at the vertex.
+    /// rising, and the run holds the piece at the vertex, decided so.
     Holds,
     /// The piece at the vertex is read falling: a reflex corner.
     Reflex,
@@ -23661,13 +23661,17 @@ enum Walked {
 /// at the vertex is [`Walked::Reflex`]; one elsewhere, or a piece left
 /// untold, [`Walked::Unread`].
 ///
-/// **A walk that reads no piece is [`Walked::Unread`]**, never
+/// **A walk that decides no piece is [`Walked::Unread`]**, never
 /// [`Walked::Holds`]. The curve's start is held only to within ε of the
 /// vertex ([`on_vertex`]), and `R` may have the vertex on its edge: a curve
-/// that starts a rounding outside `R` and runs away from it meets `R`
-/// nowhere, and its side of the corner is then read by nothing. Read as
-/// holding, a reflex corner would be presented as the curve's side alone,
-/// which leaves out the face on the curve's far side.
+/// that starts a rounding outside `R` and runs away from it may meet `R`
+/// nowhere, or meet it only in the enclosures of pieces that are not told,
+/// each of whose halves misses it. Its side of the corner is then read by
+/// nothing. Read as holding, a reflex corner would be presented as the curve's
+/// side alone, which leaves out the face on the curve's far side. With one
+/// piece decided, the walk holds only where that is the piece at the vertex:
+/// the pieces are read in order from it, and one meeting `R` after one that
+/// missed is refused (`gone`).
 ///
 /// The rise keeps the run from the vertex on the face's side while it
 /// is in `R`. `gone` keeps a piece that comes back into `R` after the run
@@ -23703,7 +23707,7 @@ fn walk_from_vertex(
         return Walked::Unread;
     };
     let mut images = None;
-    // Whether any piece of the copy through the vertex met `R`.
+    // Whether a piece of the copy through the vertex was decided rising.
     let mut read_any = false;
     for c in lifts {
         if c != k {
@@ -23728,7 +23732,6 @@ fn walk_from_vertex(
                 gone = true;
                 continue;
             }
-            read_any = true;
             let split = |todo: &mut Vec<((f64, f64), u32)>| {
                 let m = geom::mid_param(a, z);
                 if depth >= LEAVES || !(a < m && m < z) {
@@ -23747,7 +23750,7 @@ fn walk_from_vertex(
                 return Walked::Unread;
             }
             match read(t, AtOrder::First) {
-                Some(Sign::Positive) => {}
+                Some(Sign::Positive) => read_any = true,
                 Some(Sign::Negative) if end.pick((a, z)) == t_v => return Walked::Reflex,
                 // Off the vertex a decided `Negative` is refused outright.
                 // It is not reached otherwise — the rate is continuous, so
@@ -23758,7 +23761,9 @@ fn walk_from_vertex(
                 Some(Sign::Negative) => return Walked::Unread,
                 // The piece at the vertex the first order does not sign,
                 // read at order two.
-                _ if end.pick((a, z)) == t_v && read(t, AtOrder::Two) == Some(Sign::Positive) => {}
+                _ if end.pick((a, z)) == t_v && read(t, AtOrder::Two) == Some(Sign::Positive) => {
+                    read_any = true;
+                }
                 _ => {
                     if !split(&mut todo) {
                         return Walked::Unread;

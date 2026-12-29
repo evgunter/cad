@@ -817,12 +817,17 @@ fn a_second_arc_that_meets_the_cell_nowhere_is_read_by_nothing() {
 
 /// **A plane face's corner of a circle and a second edge is read from the
 /// circle, as a wall's is**: [`quarter`]'s arc on [`floor`], tied at `(1, 0)`,
-/// its other edge a circle or a spline section leaving the vertex along `−x`,
-/// into the arc's face side. The corner is read from the arc run on past the
-/// vertex, and every face point of the cell is in the region, with the vertex
-/// inside the cell or on its edge. A circle that leaves along `+x`, off the
-/// face's side, is not read. Red if the region drops the face, or a corner whose
-/// other edge leaves off the face's side is read.
+/// its other edge a unit circle or a spline section leaving the vertex up and
+/// to the left, at 45° into the arc's face side. The corner is read from the arc
+/// run on past the vertex, and every face point of the cell is in the region,
+/// with the vertex inside the cell or on its edge. A circle that leaves up and
+/// to the right, off the face's side, is not read. Red if the region drops the
+/// face, or a corner whose other edge leaves off the face's side is read.
+///
+/// An edge leaving square to the arc, along `±x`, is not read either: the arc
+/// is a graph over `v` there, and such an edge has no advance along `v` at the
+/// vertex that the strict reading can sign ([`leaves_curve`]). That is a
+/// refusal, which a cell of the pair leaves to the separators after it.
 #[test]
 fn a_plane_faces_corner_of_a_circle_is_read_from_it_as_a_walls_is() {
     let eps = band().zero();
@@ -835,12 +840,17 @@ fn a_plane_faces_corner_of_a_circle_is_read_from_it_as_a_walls_is() {
         iso: None,
         curve: None,
     };
-    let below = Point3::new(iv0(1.0), iv0(-1.0), iv0(0.0));
-    // The circle about `(1, −1)` through the vertex, at its top, over `span`.
-    let circle = |ends: [u64; 2], span: (f64, f64), plus: bool| Rim {
+    let h = core::f64::consts::FRAC_1_SQRT_2;
+    // A unit circle about `centre` through the vertex, over `span`.
+    let circle = |centre: (f64, f64), ends: [u64; 2], span: (f64, f64), plus: bool| Rim {
         key: edge(11),
         arc: Some(RunEdge::new(
-            Curve3::circle(below, z, geom_core::Size::fixture(iv0(1.0)), x),
+            Curve3::circle(
+                Point3::new(iv0(centre.0), iv0(centre.1), iv0(0.0)),
+                z,
+                geom_core::Size::fixture(iv0(1.0)),
+                x,
+            ),
             (iv0(span.0), iv0(span.1)),
         )),
         ends: ends.map(vertex),
@@ -850,11 +860,14 @@ fn a_plane_faces_corner_of_a_circle_is_read_from_it_as_a_walls_is() {
         }],
         ..Rim::bare()
     };
-    let half_pi = core::f64::consts::FRAC_PI_2;
-    let left = circle([1, 3], (half_pi, core::f64::consts::PI), false);
-    let right = circle([3, 1], (0.0, half_pi), true);
-    // A quadratic Bézier from `(0, 0.3)` into the vertex along `+x`.
-    let ctrl = [(0.0, 0.3), (0.6, 0.0), (1.0, 0.0)];
+    use core::f64::consts::{FRAC_PI_2, FRAC_PI_4};
+    // About `(1 − h, −h)` from the vertex at 45°, and about `(1 + h, −h)` into it
+    // at 135°: leaving it up and to the left, and up and to the right.
+    let left_at = (1.0 - h, -h);
+    let left = circle(left_at, [1, 3], (FRAC_PI_4, FRAC_PI_2), false);
+    let right = circle((1.0 + h, -h), [3, 1], (FRAC_PI_2, 3.0 * FRAC_PI_4), true);
+    // A quadratic Bézier from `(0.4, 0.9)` into the vertex along `(1, −1)`.
+    let ctrl = [(0.4, 0.9), (0.7, 0.3), (1.0, 0.0)];
     let net = geom::NurbsCurve3::new(
         geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
             .expect("knots"),
@@ -875,12 +888,13 @@ fn a_plane_faces_corner_of_a_circle_is_read_from_it_as_a_walls_is() {
     };
     // Over the second edge, where it is there: its height at `x` against the
     // face's least height.
-    let over_circle =
-        |x: f64, y: f64| (x - 1.0).powi(2) + (y + 1.0).powi(2) >= (1.0 + 2.0 * eps).powi(2);
+    let over_circle = |x: f64, y: f64| {
+        (x - left_at.0).powi(2) + (y - left_at.1).powi(2) >= (1.0 + 2.0 * eps).powi(2)
+    };
     let over_spline = |x: f64, y: f64| {
-        // `x(t) = 1.2·t − 0.2·t²`, `y(t) = 0.3·(1 − t)²`.
-        let t = (1.2 - (1.44 - 0.8 * x).max(0.0).sqrt()) / 0.4;
-        y >= 0.3 * (1.0 - t).powi(2) + 2.0 * eps
+        // `x(t) = 0.4 + 0.6·t`, `y(t) = 0.9 − 1.2·t + 0.3·t²`.
+        let t = (x - 0.4) / 0.6;
+        y >= 0.9 - 1.2 * t + 0.3 * t * t + 2.0 * eps
     };
     let tied = |other: Rim| {
         let b = quarter(other, Vec::new());
