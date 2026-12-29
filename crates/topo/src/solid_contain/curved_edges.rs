@@ -808,15 +808,17 @@ mod straddle_rows {
         matches!(passes(&edge, &ray, seed, band), Passes::Clear)
     }
 
-    /// **A box of seeds that reads clear of an ellipse's or a spiric's edge leaves
-    /// the distance that parts them.** One ray, its seed carried across the band's
-    /// edge by a box about two ε wide: past the band at its far end, and at its
-    /// near end read where the ray passes nearest. That is one place from every
-    /// seed, and clear, so each member reads clear. The distance stays all the
-    /// same: where a foot is searched, nothing shows that the box's place is each
-    /// member's. Red where the distance is dropped on such a carrier.
+    /// **A box about two ε wide does not read clear of an ellipse's or a
+    /// spiric's edge over a member that does not.** One ray, its seed carried
+    /// across the band's edge. The ellipse's ray meets the edge, 83 ε back from
+    /// the seed, and the spiric's passes it 10.23 ε off, which its lower bound
+    /// does not place. The member at the far end is past the band at its seed and
+    /// clear. The one at the near end is not, and reads the ray where it passes
+    /// nearest. The box does too, and says ahead of all else that its members
+    /// part. Red where the search is alternate feet, which stop short of that
+    /// place: the box then read clear.
     #[test]
-    fn a_box_read_clear_of_a_searched_edge_leaves_what_parts_its_seeds() {
+    fn a_box_about_a_searched_edge_reads_clear_over_no_member_that_does_not() {
         let still = Vec3::new(0.0, 0.0, 0.0);
         let ellipse = Pose {
             kind: Kind::Ellipse,
@@ -847,12 +849,21 @@ mod straddle_rows {
             (spiric, 7.385821670122486e-10),
         ] {
             let what = pose.kind;
-            for p in [-half, 0.0, half] {
-                assert!(clear(&pose, p), "{what:?}: the member at {p:e}");
-            }
+            assert!(
+                !clear(&pose, -half) && clear(&pose, half),
+                "{what:?}: members"
+            );
             let bracket = geom_core::k_stats::Bracket::open();
-            assert!(clear(&pose, Interval::from_bounds(-half, half)), "{what:?}");
-            assert_eq!(bracket.finish().escalations.len(), 1, "{what:?}");
+            assert!(
+                !clear(&pose, Interval::from_bounds(-half, half)),
+                "{what:?}: the box"
+            );
+            let left = bracket.finish().escalations;
+            assert_eq!(
+                left.first().map(|e| e.source.predicate),
+                Some(geom::CarrierRead::Clear.erased()),
+                "{what:?}"
+            );
         }
     }
 
@@ -943,9 +954,7 @@ mod straddle_rows {
     /// that does not**, over the four kinds at both scalars that hold a box
     /// ([`drawn`]). Fewer boxes at `Sym` about the two kinds whose foot is
     /// searched, at a second each. Red where the distance is dropped on every
-    /// kind. *Not yet*: of 6,000 boxes about the spiric 2 do, by a cause that
-    /// dropping it has no part in
-    /// (`work/attempts/a-rays-walk-past-a-spline-edge-forgets-the-reach-that-parts-its-members.md`).
+    /// kind.
     #[test]
     fn a_box_clear_of_an_edge_with_nothing_left_holds_only_clear_members() {
         use geom_core::sym::with_session;

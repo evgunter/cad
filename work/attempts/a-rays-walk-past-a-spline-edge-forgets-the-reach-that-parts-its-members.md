@@ -42,3 +42,9 @@ box's middle. Why the first reading leaves nothing there was not looked into. Th
 `straddle_rows::a_box_clear_of_an_edge_with_nothing_left_holds_only_clear_members`
 in `curved_edges.rs`,
 which at 6,000 boxes a kind finds 2 more about a spiric and none about the other three.
+
+**Cured by PR 11018.** Main's alternate feet stopped short of the place where the
+ray passes nearest, and where they stopped went by the seed. The search that
+replaces them settles at that place or refuses, from the box's middle and both its
+ends. Of 20,000 boxes a kind, 33 members tried in each, 11,810 read clear and none
+holds a member that does not.
