@@ -78,10 +78,9 @@ fn edge_on_wall<T: AtRestPolicy>(
 /// columns and the column the foot names are undecided too, and the
 /// seam takes the general lane. At the sub-arc joint, the arc's apex at
 /// `x = 3`, the normal is `x`: the move slides the seam along the wall,
-/// the column its foot names holds, and the seam takes that `IsoLine`. At
-/// `Interval` that column is not read: the two sections' weights are equal
-/// brackets, which do not show the wall's to be one column, so an inner
-/// column of it is no row, and this seam too takes a fitted image.
+/// the column its foot names holds, and the seam takes that `IsoLine`, at
+/// `Interval` too, where the two sections' weights are equal brackets, which
+/// do not show the wall's to be one column: the inner column's are computed.
 fn a_seam_in_the_band_takes_its_general_image<
     T: AtRestPolicy + Bounds + geom_core::PlaneUnitTarget,
 >() {
@@ -108,11 +107,7 @@ fn a_seam_in_the_band_takes_its_general_image<
         let at_joint = carrier.eval(t0).x.lo() > 2.5;
         let got = derived(&lifted, h);
         let general = topo::test_support::refused_in_band(&got);
-        let foot = if T::NAME == "f64" {
-            matches!(got, Ok(Pcurve::IsoLine { .. }))
-        } else {
-            matches!(got, Ok(Pcurve::Fitted(_)))
-        };
+        let foot = matches!(got, Ok(Pcurve::IsoLine { .. }));
         assert!(
             if at_joint { foot } else { general },
             "{h:?} (at the joint: {at_joint}): at {}: {got:?}",

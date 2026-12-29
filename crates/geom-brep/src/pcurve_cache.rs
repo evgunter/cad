@@ -12946,22 +12946,26 @@ fn iso_envelope<T: Decide>(
 ///
 /// Which of the two bounds the column is a lane choice (D3): one in band
 /// of a side takes the lane one clear of it takes, the collapse, with
-/// that lane's own refusals.
+/// that lane's own refusals. The column comes with whether its weights are
+/// computed: a collapse's are, of a net whose weights vary along both
+/// parameters.
 fn traversed_column<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     u_start: T,
     stretch_u: SupSpeedEnds,
     band: Band,
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
-) -> Result<(NurbsCurve3<T>, Held<T>), PcurveCertifyError> {
+) -> Result<(NurbsCurve3<T>, Held<T>, bool), PcurveCertifyError> {
     let (cu0, cu1) = payload.knot_values_u().domain();
     let still = Held::read(T::zero());
     match side_of(u_start, cu0, cu1, stretch_u, still, band, esc) {
         Ok(Some((end, slack_u))) => crate::nurbs_iso::boundary_iso_u(payload, end)
-            .map(|column| (column, slack_u))
+            .map(|column| (column, slack_u, false))
             .map_err(|source| PcurveCertifyError::ChartRow { source }),
         Ok(None) | Err(_) => {
-            collapsed_column(payload, u_start, stretch_u, band, esc).map(|column| (column, still))
+            let constant = payload.weights_constant();
+            collapsed_column(payload, u_start, stretch_u, band, esc)
+                .map(|column| (column, still, !(constant.u || constant.v)))
         }
     }
 }
@@ -13046,7 +13050,7 @@ fn seam_envelope<T: Decide>(
     // sampling. A RATIONAL column (`constant_weight` answers `None`)
     // refuses typed: linear precision is a polynomial-basis fact.
     if let Some(geom::Line { origin, dir }) = carrier.as_line() {
-        let (b, slack_u) = traversed_column(payload, u_start, stretch_u, band, esc)?;
+        let (b, slack_u, _) = traversed_column(payload, u_start, stretch_u, band, esc)?;
         if b.constant_weight().is_none() {
             return Err(PcurveCertifyError::IsoUnsupported {
                 what: "a LINE seam on a RATIONAL chart column: the Greville hull \
@@ -13154,7 +13158,7 @@ fn seam_envelope<T: Decide>(
     // itself, so there is nothing to snap. Both rows are `S(u_start, ·)` in
     // the chart's own `v` space, which is all the hull below
     // ever used.
-    let (b, slack_u) = traversed_column(payload, u_start, stretch_u, band, esc)?;
+    let (b, slack_u, computed) = traversed_column(payload, u_start, stretch_u, band, esc)?;
     // One spline space: the knots bitwise, or — run back — the
     // carrier's knots the row's EXACT reflection (a reflection
     // rebuilt in `f64` is not that space); and the weights, read
@@ -13166,8 +13170,7 @@ fn seam_envelope<T: Decide>(
     // along both parameters are computed, a rounding off the ones they stand
     // for: what the two rows differ by is charged below, and nothing is
     // refused for it here.
-    let constant = payload.weights_constant();
-    let numbers = (b.point_weights().zip(c.point_weights())).filter(|_| constant.u || constant.v);
+    let numbers = (b.point_weights().zip(c.point_weights())).filter(|_| !computed);
     let shared_weights = match numbers {
         Some((b, c)) if backward => b.iter().rev().eq(c),
         Some((b, c)) => b == c,
@@ -13202,9 +13205,7 @@ fn seam_envelope<T: Decide>(
             .collect();
         // Weights say a curve up to one factor, and computed ones carry the
         // net's own: they are compared at the carrier's.
-        if !(constant.u || constant.v)
-            && let (Some(&own), Some(&theirs)) = (row.first(), c.held_weights().first())
-        {
+        if computed && let (Some(&own), Some(&theirs)) = (row.first(), c.held_weights().first()) {
             let scale = theirs / own;
             row = row.into_iter().map(|w| w * scale).collect();
         }
