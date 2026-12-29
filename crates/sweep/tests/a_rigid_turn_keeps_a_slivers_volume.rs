@@ -283,9 +283,12 @@ fn the_faces_beside_a_slivers_ellipse_run_its_width() {
         }
     }
     seen.report();
-    // Two faces of two bodies a pose. The split cuts all eight poses at the
-    // default ε, and the two at `ψ = 1e-3` at every ε.
-    let poses = if tol.eps() == 1e-9 { 8 } else { 2 };
+    // Two faces of two bodies a pose. At the default ε the split cuts all but
+    // the two at `ψ = 3e-6`, whose blade parts at its tip by `ψ·√(2ψ) = 7.3ε`
+    // over the run it reads there
+    // (`work/restfront/a-slivers-tip-reads-its-run-to-the-flanks-of-its-own-edge.md`),
+    // and the two at `ψ = 1e-3` at every ε.
+    let poses = if tol.eps() == 1e-9 { 6 } else { 2 };
     seen.require(
         "read",
         4 * poses,

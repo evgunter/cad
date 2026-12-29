@@ -169,14 +169,14 @@ fn a_lean_that_closes_a_corner_refuses_at_its_join() {
 }
 
 /// **A closed corner is named by its canonical vertex, on either side of
-/// the plane.** Vertex 0 is swept first both ways, so a row on it cannot
-/// tell the canonical index from the swept one: this corner is vertex 1,
-/// which the reversed traversal reaches third.
+/// the plane.** The corners at vertices 1 and 2 both close. Swept forward,
+/// vertex 1 is reached first; the reversed traversal reaches vertex 2 first,
+/// second in its own order, so a swept index would name it 1.
 #[test]
 fn a_closed_corner_past_the_first_is_named_canonically_on_both_sides() {
     let corners = [(0.0, 0.0), (1.0, 0.05), (0.0, 0.1)];
     let low = 1.1 * tol().k() * tol().eps();
-    for side in [1.0, -1.0] {
+    for (side, canonical) in [(1.0, 1), (-1.0, 2)] {
         let err = along(vec![polygon(&corners)], Vec3::new(0.1, 0.9, side * low))
             .expect_err("a closed corner");
         assert!(
@@ -184,9 +184,9 @@ fn a_closed_corner_past_the_first_is_named_canonically_on_both_sides() {
                 err,
                 ExtrudeError::SliverJoin {
                     loop_index: 0,
-                    vertex_index: 1,
+                    vertex_index,
                     ..
-                }
+                } if vertex_index == canonical
             ),
             "side {side}: {err:?}"
         );

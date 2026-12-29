@@ -54,16 +54,14 @@ fn beside_a_strip(width: f64, slope: f64) -> AtRestBody<f64> {
     .expect("the walls run on")
 }
 
-/// **A strip inside the band is no crease**: `100ε` wide at `sin θ = 0.05`
-/// it parts from its neighbour by `5ε`, where over the unit wall it would by
-/// `0.05`. The walls run on, so the body stands and the turn is not told.
-/// The strip at a slope its width shows, and one a millimetre wide at
-/// `1e5·ε`, part by `45ε` and `100ε`, and are creases.
+/// **A strip is a crease where its own width shows it**: one `100ε` wide at
+/// a slope of `0.5`, and one a millimetre wide at `1e5·ε`, part from the wall
+/// beside them by `45ε` and `100ε`. (A profile refuses a strip that parts in
+/// the band before it is swept.)
 #[test]
 fn a_strip_is_a_crease_by_its_own_width() {
     let eps = Tol::witness().eps();
     let at = |width, slope| class_over(&beside_a_strip(width, slope), (0.0, 0.0));
-    assert_eq!(at(100.0 * eps, 0.05), EdgeClass::Open);
     for (width, slope) in [(100.0 * eps, 0.5), (1e-3, 1e5 * eps)] {
         assert!(
             matches!(at(width, slope), EdgeClass::Crease(_)),
@@ -134,8 +132,8 @@ fn blade(width: f64, lean: f64, slit: bool) -> Result<AtRestBody<f64>, ExtrudeEr
     }
 }
 
-/// **A blade stands by its thickness, and so does its slit**, tangent at its
-/// edge or a few ε of angle off: at a tenth wide, and so narrow that it is
+/// **A blade stands by its thickness, and so does its slit**, a few ε of
+/// angle off tangent at its edge, in the band or past it: at a tenth wide, and so narrow that it is
 /// `50ε` thick at its thickest. The turn is the material's, whether or not a
 /// class is read. (Leaned the other way the outline crosses itself beside the
 /// edge, and is no profile.)
@@ -144,7 +142,7 @@ fn a_blade_and_its_slit_stand_where_they_are_thick() {
     let eps = Tol::witness().eps();
     let narrow = (100.0 * eps).sqrt();
     for width in [0.1, narrow] {
-        for lean in [0.0, 30.0 * eps] {
+        for lean in [3.0 * eps, 30.0 * eps] {
             for (slit, side) in [(false, Convex), (true, Concave)] {
                 let what = format!("{width} wide, {lean} off, slit {slit}");
                 let body = blade(width, lean, slit).unwrap_or_else(|e| panic!("{what}: {e}"));
