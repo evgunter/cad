@@ -3807,8 +3807,8 @@ fn extract_face_uv<T: Decide + Bounds>(
 ///   ([`geom::RingTorus`]), so no gate decides them again. The window
 ///   would sharpen it and is deliberately not used — a window-free
 ///   bound cannot be wrong about a branch.
-/// - **Cone** `(v_inf·sin α, 1)` with `v_inf` the window's smallest
-///   `|v|`, which is zero exactly when the window straddles the apex.
+/// - **Cone** `(ρ_inf, 1)` with `ρ_inf` the window's smallest
+///   `|r + v·sin α|`, zero exactly when the window straddles the apex.
 ///   The cone's `v` is a length along the ruling, so its arm is 1.
 /// - **Spline charts** take `geom_brep::chart_stretch_inf`'s
 ///   derivative-net reading and finish the assembly that door
@@ -4154,7 +4154,7 @@ enum LoopSides {
 /// under ε everywhere in the window, where one under ε at the least arm may
 /// be a strip metres wide further out. The arms are a cylinder's radius, an
 /// elliptic one's greatest semi-axis; a
-/// cone's `sin α` at the window's greatest `|v|`; a sphere's radius; a
+/// cone's greatest radius over the window, `|r + v·sin α|`; a sphere's radius; a
 /// torus's and a spindle sheet's `R + r`, and `r` round a torus's tube; a
 /// spline's greatest stretch over its whole chart. The pair's hull is
 /// metred first, so that a pair that fits asks neither face.
