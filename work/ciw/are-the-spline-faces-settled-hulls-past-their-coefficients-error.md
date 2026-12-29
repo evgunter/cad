@@ -30,7 +30,10 @@ A bound on the error of one coefficient: the cut's net, the halvings down
 to the region, and the products with the line's frame. For scale only, one
 `f64` rounding of a number near 0.1 is about 1e-17, far below every margin
 above; how it grows through the halvings is not derived, and that is this
-row. If a settled margin lies below the bound, the answer may be wrong and
+row. A rough count, not a bound: 80 halvings that each add two roundings of a
+number near 1 come to about 2e-14, some 800 times below the least margin
+above. It leaves out the weights, the frame's products and the patch's own
+size, none of which has been read. If a settled margin lies below the bound, the answer may be wrong and
 this is P1.
 
 Found by CIW, reading

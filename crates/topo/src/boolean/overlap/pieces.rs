@@ -136,6 +136,17 @@ impl Pieces {
         }
     }
 
+    /// Takes for one piece the two loops of each of `open`, the pairs with no way
+    /// of their own, that nothing tells of now that every way is read: one between
+    /// two others can have. All are asked before any is joined, so their order
+    /// does not show.
+    fn close(&mut self, mut open: Vec<[usize; 2]>) {
+        open.retain(|&of| !self.told(of));
+        for of in open {
+            self.join(of);
+        }
+    }
+
     /// Takes what a way says.
     fn take(&mut self, said: Answer) {
         for joined in said.joined {
@@ -170,12 +181,7 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
                 None => open.push(of),
             }
         }
-        // A way between two others can have told of a pair with none of its own,
-        // so each is asked again, and all of them before any is joined.
-        open.retain(|&of| !pieces.told(of));
-        for of in open {
-            pieces.join(of);
-        }
+        pieces.close(open);
         let pieces = pieces.joined;
         let roots = (0..loops.len()).filter(|&l| pieces.find(l) == l);
         let piece = |root| {
@@ -328,6 +334,23 @@ mod told_rows {
             }
             let [a, b] = pieces.of([1, 2]);
             assert_eq!(a, b, "1 and 2 are of one");
+        }
+    }
+
+    /// **A pair with no way of its own waits for what the others say**, and what
+    /// is left of them is joined alike in any order: 0 and 1 are told apart by a
+    /// way between others, and 2 and 3 by none, nor 3 and 4, though 2 and 4 are.
+    #[test]
+    fn pairs_with_no_way_wait_and_are_joined_alike_in_any_order() {
+        for open in [[[0, 1], [2, 3], [3, 4]], [[3, 4], [2, 3], [0, 1]]] {
+            let mut pieces = told(&[(&[0, 1], &[]), (&[2, 4], &[])]);
+            pieces.close(open.to_vec());
+            let [a, b] = pieces.of([0, 1]);
+            assert_ne!(a, b, "told apart: {open:?}");
+            for of in [[2, 3], [3, 4]] {
+                let [a, b] = pieces.of(of);
+                assert_eq!(a, b, "{of:?} have nothing between them: {open:?}");
+            }
         }
     }
 

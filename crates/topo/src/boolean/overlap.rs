@@ -575,17 +575,16 @@ impl<T: geom_brep::ScalarLanes> HeldStretch<T> {
     }
 }
 
-/// **The part of a region that one face holds**: its outline, where the
-/// face's area lies beside the region's own boundary and where the region's
-/// lies beside the face's; and the two themselves, which a point of it lies
-/// in both of. A line that a face was parted along is all outline.
+/// **A piece of the part of a region that one face holds**, all of the part
+/// where that is in one: its outline, where the face's area lies beside the
+/// region's own boundary and where the region's lies beside the face's; and the
+/// two themselves, which a point of it lies in both of. A line that a face was
+/// parted along is all outline.
 ///
 /// A region that several members' faces hold between them is one face where it
 /// was lost, and what bordered or touched it did so over the part that one or
 /// other of them holds.
-///
-/// A part that lies apart from itself is several of these, one for each piece
-/// ([`pieces`]).
+/// [`pieces`] says how a part is told into these.
 #[derive(Clone, Debug)]
 pub struct HeldPart<T: Real> {
     stretches: Vec<HeldStretch<T>>,
@@ -687,9 +686,10 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
     }
 
     /// Whether `q`, a point of the carrier off this part's outline, lies in it:
-    /// strictly within each of what holds it, and in this piece of the part. A point on the boundary of both
-    /// can lie beside the part, where the two run along one line on either side
-    /// of it. Nothing lies in a line off its outline, which is all of it.
+    /// strictly within each of what holds it, and in this piece of the part. A
+    /// point on the boundary of both can lie beside the part, where the two run
+    /// along one line on either side of it. Nothing lies in a line off its
+    /// outline, which is all of it.
     fn holds(&self, q: Point3<T>, band: Band) -> Result<bool, OverlapRefusal> {
         // Each is asked: one that does not hold the point answers, past one
         // that gave no verdict.
