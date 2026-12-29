@@ -677,8 +677,7 @@ fn a_ray_behind_the_line_that_is_not_clear_refuses_the_cut<T: Decide>() {
 
 /// **Two halves that do not join behind the line refuse**: the rod that rests,
 /// one half of the plate's side made the half of another cut. Red where a
-/// verdict reads a link with that cut open, or two halves are joined that are
-/// not one cut's.
+/// verdict reads a link with that cut open.
 fn halves_that_do_not_join_refuse<T: Decide>() {
     for p in hung_apexes::<T>() {
         let mut link = cut_hung(p, hang(p, round(p))).expect("cut");
@@ -824,7 +823,8 @@ fn another_face_is_not_cut_behind_the_line<T: Decide>() {
 /// stands where the rim bounds it and nothing was cut, its bounds, its plane
 /// and its fan; and two halves with nothing taken from them, joined at both
 /// their rays, are the whole sheet, which has no bound. Red where a joined
-/// sheet keeps the cut's bound, or is not closed.
+/// sheet keeps the cut's bound, or is not closed, or where halves of two cuts
+/// are joined as one's.
 fn a_sheet_joined_again_is_as_if_never_cut<T: Decide>() {
     for p in hung_apexes::<T>() {
         let (x, y) = (v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0));
