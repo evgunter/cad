@@ -1470,12 +1470,18 @@ fn a_closed_edges_base_is_read_against_the_boundary_on_both_sides() {
         let on_the_rim = |m: &FaceMeeting<f64>| {
             matches!(m, FaceMeeting::Inside {
                 p, placed: Placed::At(FaceContainment::OnEdge(_), _), ..
-            } if p.z.abs() < 1e-12 && (*p - base).norm() < 2.0 * over)
+            } if p.z.abs() < 0.01 * band().zero() && (*p - base).norm() < 2.0 * over)
         };
         assert!(
             meetings.iter().any(on_the_rim),
-            "turned {turned}: {} meetings, none on the rim beside the base",
-            meetings.len()
+            "turned {turned}: none on the rim beside the base: {:?}",
+            meetings
+                .iter()
+                .map(|m| match m {
+                    FaceMeeting::Inside { p, .. } => Some(*p),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
         );
     }
 }
