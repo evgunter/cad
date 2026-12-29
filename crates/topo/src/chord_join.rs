@@ -7543,6 +7543,27 @@ impl ChordJoiner {
         Ok(())
     }
 
+    /// **Homes the rings of `oldf`, whose outer loop a division that no join
+    /// follows parted**: each ring that lies in `newf`, the piece divided off,
+    /// moves there ([`Self::rehome_rings`]). `remainder` is the loop of
+    /// `oldf` that the division left.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::rehome_rings`]' and [`Self::finish`]'s: a ring that the
+    /// division leaves waiting has no join after it to place it, and refuses.
+    pub(crate) fn home_whole<T: Decide + crate::props::AtRestPolicy>(
+        body: &mut Body<T>,
+        (oldf, remainder): (FaceKey, LoopKey),
+        newf: FaceKey,
+        band: Band,
+        tol: Tol,
+    ) -> Result<(), JoinError> {
+        let mut joiner = Self::new(band);
+        joiner.rehome_rings(body, (oldf, remainder), newf, &[], tol)?;
+        joiner.finish(body)
+    }
+
     /// **The face a cut that is no section's chord made of `oldf`, with the
     /// rings it holds**: the cut's `mef` minted `edge` and `newf`. Where it
     /// parted the outer loop, `newf` is that face, and each ring of the two is

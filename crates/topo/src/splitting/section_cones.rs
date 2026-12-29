@@ -21,7 +21,7 @@
 //! from `i` to `j` ([`crate::fuse::fuse`]). The chord swaps the two
 //! corners' arriving sides, so `i` then runs to `j`'s and `j` to `i`'s;
 //! it divides the face, and the face it makes is a section face of the
-//! side. Each fusion leaves one vertex fewer at the point, so the
+//! side, with the holes of the divided face that lie in it. Each fusion leaves one vertex fewer at the point, so the
 //! reading ends.
 //!
 //! A corner fused this way is the one corner its leaving side has in
@@ -36,9 +36,11 @@
 
 use geom_core::{Band, Decide, Tol};
 
+use super::SplitError;
 use super::finish::{FinishDesync, SplitFinishError, SplitNaming};
 use crate::PlaneSide;
 use crate::body::Body;
+use crate::chord_join::ChordJoiner;
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::fuse::{Joint, fuse};
 use crate::unresolved::Unresolved;
@@ -66,6 +68,12 @@ struct Fusion {
 /// - [`SplitFinishError::ConeCornerUnread`] where a corner at a point of
 ///   two vertices has a side with no departure read, or the face no
 ///   normal there;
+/// - [`SplitFinishError::UnplacedHole`] where the loop that the fusion
+///   divides is a hole's rim. No input is known to reach it: a hole that
+///   touches its outline at a pinch refuses so before, in the finish's
+///   placing of the holes
+///   (`work/splitdoor/a-section-whose-hole-touches-its-outline-at-a-pinch-refuses-to-split.md`);
+/// - [`SplitError::Join`] where a hole's place in the two pieces is not read;
 /// - [`SplitFinishError::LineageRow`] or
 ///   [`SplitFinishError::Euler`] where the fusion refuses;
 /// - [`SplitFinishError::Desync`] where a key the reading just walked no
@@ -75,7 +83,7 @@ pub(super) fn fuse_section_cones<T: Decide + crate::props::AtRestPolicy>(
     side: PlaneSide,
     naming: &mut SplitNaming,
     tol: Tol,
-) -> Result<(), SplitFinishError> {
+) -> Result<(), SplitError> {
     let band = Band::linear(tol).map_err(SplitFinishError::Band)?;
     while let Some(Fusion { face, from, to }) = next_fusion(body, side, naming, band)? {
         let start = |he| body.get_half_edge(he).map(|h| h.start);
@@ -88,18 +96,34 @@ pub(super) fn fuse_section_cones<T: Decide + crate::props::AtRestPolicy>(
         } else {
             b
         };
+        // The outline divided leaves each hole in one of its two pieces. A
+        // hole's own rim divided leaves holes, and a piece that is one is no
+        // face, which nothing here reads.
+        let outer = body
+            .get_face(face)
+            .ok_or(desync(Unresolved::Record(EntityId::Face(face))))?
+            .outer;
+        if body.get_half_edge(from).map(|h| h.parent_loop) != Some(outer) {
+            return Err(SplitFinishError::UnplacedHole(super::UnplacedHole {
+                hole: face,
+                beside: None,
+            })
+            .into());
+        }
         let fused = fuse(body, Joint::Chord { he1: from, he2: to }, keep, desync, tol)?;
-        naming
-            .vertex_fusions
-            .push((fused.dead, fused.kept))
-            .map_err(SplitFinishError::LineageRow)?;
-        if let Some(made) = fused.divided {
+        let fusion = fused.homing(|made| {
             naming.sections.push((made, side));
             naming
                 .face_fragments
                 .push((made, face))
                 .map_err(SplitFinishError::LineageRow)?;
-        }
+            ChordJoiner::home_whole(body, (face, outer), made, band, tol)?;
+            Ok::<_, SplitError>(())
+        })?;
+        naming
+            .vertex_fusions
+            .push(fusion)
+            .map_err(SplitFinishError::LineageRow)?;
     }
     Ok(())
 }

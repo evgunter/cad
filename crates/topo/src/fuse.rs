@@ -72,17 +72,48 @@ impl Joint {
     }
 }
 
-/// One fusion: `dead` collapsed onto `kept`, and the face a chord
-/// divided off (a joint across two loops divides none).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// **One fusion, and the face a chord divided off**, where the joint ran
+/// across one loop (a joint across two divides none).
+///
+/// The divided face's rings stay on the piece that keeps its key, whichever
+/// piece they lie in, and the fusion does not read where that is. So the two
+/// vertices are read through one of two exits, each of which says whose the
+/// pieces are: [`Self::homing`], where the caller keeps them, and
+/// [`Self::consuming`], where it does not.
+#[must_use = "a fusion's divided face has rings to home: `homing` or `consuming`"]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Fused {
     /// The vertex the fusion killed.
-    pub dead: VertexKey,
+    dead: VertexKey,
     /// The vertex it kept.
-    pub kept: VertexKey,
-    /// The face a chord's `mef` divided off, where the joint ran across
-    /// one loop.
-    pub divided: Option<FaceKey>,
+    kept: VertexKey,
+    /// The face a chord's `mef` divided off.
+    divided: Option<FaceKey>,
+}
+
+impl Fused {
+    /// **The fusion `(dead, kept)` of a caller that keeps the divided face**:
+    /// `home` is handed the piece divided off, where there is one, to give it
+    /// the rings that lie in it.
+    ///
+    /// # Errors
+    ///
+    /// `home`'s.
+    pub fn homing<E>(
+        self,
+        home: impl FnOnce(FaceKey) -> Result<(), E>,
+    ) -> Result<(VertexKey, VertexKey), E> {
+        self.divided.map_or(Ok(()), home)?;
+        Ok((self.dead, self.kept))
+    }
+
+    /// **The fusion `(dead, kept)` of a caller that divides no face, or
+    /// keeps no piece of the one it divides**, so that which piece holds a
+    /// ring says nothing of its result.
+    #[must_use]
+    pub const fn consuming(self) -> (VertexKey, VertexKey) {
+        (self.dead, self.kept)
+    }
 }
 
 /// **Fuses two coincident vertices** at the ends of `joint` onto

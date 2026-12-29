@@ -2,8 +2,9 @@
 id: a-split-through-a-union-pinch-beside-a-hole-refuses-as-a-kernel-defect
 kind: issue
 title: A split through a union's pinch refuses RingOutsideOuter when a hole runs through the section on one side of the pinch
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 refs: [a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune]
 ---
@@ -36,3 +37,16 @@ rings against its outer loop, so the split refuses and returns no wrong body.
 Each ring goes to the piece it lies in, as `ChordJoiner::home_after_cut`
 (PR 11398) does after a cut-in's `mef`, and the poses above build at the
 three ε.
+
+## Closed (2026-12-29), by SECTARMS
+
+`fuse_section_cones` homes the rings of the face that its chord divides, right after the fusion
+(`ChordJoiner::home_whole`). The void in the prism, in the cube and in both split either way up, right to the
+closed form, tier 3: `a_hole_of_the_section_goes_to_the_piece_it_lies_in`.
+
+So that no caller leaves the rings again, `Fused` hands out its two vertices only through `homing`, which
+takes the step that homes them, or `consuming`, for a caller that keeps no piece. The zip and the full revolve
+consume; the slit and this split home.
+
+A section whose hole touches its outline at the pinch refuses earlier, in the finish:
+`a-section-whose-hole-touches-its-outline-at-a-pinch-refuses-to-split`.

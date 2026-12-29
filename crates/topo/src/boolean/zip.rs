@@ -88,15 +88,14 @@ impl super::refusal_routes::OneQuestion for ZipRead {
     }
 }
 
-/// [`crate::fuse::fuse`] for the zips and the partings: the fusion
-/// `(dead, kept)`.
+/// [`crate::fuse::fuse`] for the zips and the partings.
 pub(super) fn fuse_by_joint<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     joint: Joint,
     keep: VertexKey,
     desync: fn(&'static str) -> BooleanError,
     tol: Tol,
-) -> Result<(VertexKey, VertexKey), BooleanError> {
+) -> Result<crate::Fused, BooleanError> {
     let lost = |unresolved| {
         desync(match unresolved {
             crate::Unresolved::Walk(_) => "a joint half-edge has no end",
@@ -105,7 +104,7 @@ pub(super) fn fuse_by_joint<T: Decide + crate::props::AtRestPolicy>(
             }
         })
     };
-    crate::fuse::fuse(body, joint, keep, lost, tol).map(|f| (f.dead, f.kept))
+    crate::fuse::fuse(body, joint, keep, lost, tol)
 }
 
 /// What one seam zip did to the arena — the F9-style record the op
@@ -903,7 +902,10 @@ fn glue<T: Decide + crate::props::AtRestPolicy>(
         let joint = Joint::between(body, he1, he2)
             .ok_or_else(|| corr("a seam joint's half-edge has no face"))?;
         let keep = he(body, super::glue::written_first((lead, he1), he2).0).start;
-        let merge = fuse_by_joint(body, joint, keep, corr, tol)?;
+        // The zip keeps no piece of a face that a joint divides: every loop of
+        // one is a seam pair's, killed below once it is alone in its face,
+        // where a ring that shares one takes a face of its own first.
+        let merge = fuse_by_joint(body, joint, keep, corr, tol)?.consuming();
         report.vertex_merges.push(merge)?;
         // The pairs this joint can have closed: `o`'s, then those of the
         // two half-edges it handed new successors.

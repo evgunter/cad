@@ -3694,20 +3694,13 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
         {
             return Err(refused(EdgeInFaceGap::Pocket));
         }
-        fused.push(super::zip::fuse_by_joint(
-            body,
-            joint,
-            w,
-            joint_desync,
-            tol,
-        )?)?;
-    }
-    // A joint across one loop parted the face: the line's two sides lie
-    // in its two pieces.
-    let floor_of = |he: HalfEdgeKey| body.face_of_half_edge(he).ok_or_else(desync);
-    let sides = [floor_of(h)?, floor_of(made.he_minus)?];
-    if divided.is_none() && sides[0] != sides[1] {
-        divided = sides.into_iter().find(|&f| f != face);
+        let fusion = super::zip::fuse_by_joint(body, joint, w, joint_desync, tol)?;
+        // A joint across one loop parts the face, the line's two sides in its
+        // two pieces: its rings are homed below, once every end is joined.
+        fused.push(fusion.homing(|piece| {
+            divided = Some(piece);
+            Ok::<_, BooleanError>(())
+        })?)?;
     }
     if let Some(piece) = divided {
         let remainder = match remainder {
