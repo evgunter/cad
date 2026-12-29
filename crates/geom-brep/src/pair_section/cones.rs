@@ -252,7 +252,9 @@ impl<T: Decide> Over<T> {
     fn of(reach: &Reach<T>) -> Self {
         Self {
             ball: reach.ball(),
-            cover: matches!(reach, Reach::Region(_)).then(|| reach.clone()),
+            cover: (!crate::review_12227_r1::on("cover-as-ball")
+                && matches!(reach, Reach::Region(_)))
+            .then(|| reach.clone()),
         }
     }
 
@@ -261,7 +263,11 @@ impl<T: Decide> Over<T> {
     fn cut(ball: ExtentBall<T>, reach: Option<&Reach<T>>) -> Self {
         Self {
             ball,
-            cover: reach.filter(|r| matches!(r, Reach::Region(_))).cloned(),
+            cover: reach
+                .filter(|r| {
+                    !crate::review_12227_r1::on("cover-as-ball") && matches!(r, Reach::Region(_))
+                })
+                .cloned(),
         }
     }
 
@@ -269,6 +275,9 @@ impl<T: Decide> Over<T> {
     /// ball's farthest reach from it, or the cover's where that is less.
     fn lever_from(&self, pivot: Point3<T>) -> geom_core::Lever<T> {
         let ball = self.ball.lever_from(pivot);
+        if crate::review_12227_r1::on("ball-levers") {
+            return ball;
+        }
         self.cover
             .as_ref()
             .map_or(ball, |c| ball.min(c.lever_from(pivot)))
@@ -277,6 +286,9 @@ impl<T: Decide> Over<T> {
     /// [`Self::lever_from`], doubled ([`ExtentBall::twice_lever_from`]).
     fn twice_lever_from(&self, pivot: Point3<T>) -> geom_core::Lever<T> {
         let ball = self.ball.twice_lever_from(pivot);
+        if crate::review_12227_r1::on("ball-levers") {
+            return ball;
+        }
         self.cover
             .as_ref()
             .map_or(ball, |c| ball.min(c.twice_lever_from(pivot)))
@@ -286,6 +298,9 @@ impl<T: Decide> Over<T> {
     /// range, met with the cover's where there is one.
     fn range_along(&self, pivot: Point3<T>, dir: Vec3<T>) -> (T, T) {
         let (lo, hi) = self.ball.range_along(pivot, dir);
+        if crate::review_12227_r1::on("ball-levers") {
+            return (lo, hi);
+        }
         self.cover.as_ref().map_or((lo, hi), |c| {
             let (a, b) = c.range_along(pivot, dir);
             (lo.max(a), hi.min(b))
@@ -301,6 +316,9 @@ impl<T: Decide> Over<T> {
             == RegionPlacement::Outside
         {
             return false;
+        }
+        if crate::review_12227_r1::on("apex-regardless") {
+            return true;
         }
         let Some(Reach::Region(cover)) = &self.cover else {
             return true;
@@ -344,12 +362,12 @@ impl<T: Decide> Over<T> {
         let lo = if choice.by_length(lo, band) == Pick::Positive {
             Some(lo * half)
         } else {
-            at_apex(lo).then_some(lo)
+            (crate::review_12227_r1::on("window-both-ends") || at_apex(lo)).then_some(lo)
         };
         let hi = if choice.by_length(T::zero() - hi, band) == Pick::Positive {
             Some(hi * half)
         } else {
-            at_apex(hi).then_some(hi)
+            (crate::review_12227_r1::on("window-both-ends") || at_apex(hi)).then_some(hi)
         };
         (lo.is_some() || hi.is_some()).then_some(Window {
             at: apex,
@@ -501,7 +519,11 @@ fn ruled<T: Decide>(
         sc: cone.sc,
         partner,
         lever: region.lever_from(cone.apex),
-        window: region.window(cone.apex, cone.axis, band),
+        window: if crate::review_12227_r1::on("no-window-sweep") {
+            None
+        } else {
+            region.window(cone.apex, cone.axis, band)
+        },
     }
 }
 
@@ -702,6 +724,11 @@ impl<T: Decide> ConeRuledPose<T> {
             _ => return None,
         };
         let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
+        let region = if crate::review_12227_r1::on("cone-sphere-ball") {
+            None
+        } else {
+            region
+        };
         Some(Self::decide_read(a, b, Over::cut(ball, region), band))
     }
 
@@ -769,7 +796,9 @@ impl<T: Decide> ConeRuledPose<T> {
         // cut by the ball alone, as over a ball. A touch's sheet passes
         // clear of the apex, and keeps the window.
         let mut ruled = ruled;
-        if matches!(stance, ConeStance::Node { .. }) {
+        if matches!(stance, ConeStance::Node { .. })
+            && !crate::review_12227_r1::on("node-keeps-window")
+        {
             ruled.window = None;
         }
         Ok(ConeRead::Pose(Self {
@@ -2305,5 +2334,143 @@ mod cover_rows {
                 }),
             "the arcs past the window's end, none at the apex: {listed:?}"
         );
+    }
+
+    // ---- Review 12227 r1 probes (reviewer's probe branch, never merged) ----
+
+    /// The PR's `face` with its bar at `lo` instead of `hi`.
+    fn face_bar_low(lo: f64, hi: f64, w: f64) -> Cover<f64> {
+        let axis = Cover::segment(Point3::new(0.0, 0.0, lo), Point3::new(0.0, 0.0, hi)).unwrap();
+        let bar = Cover::segment(Point3::new(-w, 0.0, lo), Point3::new(w, 0.0, lo)).unwrap();
+        let band = band();
+        axis.hull(bar)
+            .within(band.escalate() + 2.0 * band.zero_width().at::<f64>())
+    }
+
+    /// Mirror of `an_apex_the_cover_stands_clear_of_is_not_read` through
+    /// `z = 0`: the frustum's cover on the far nappe, `z ∈ [−2, −1]`, so
+    /// the window's `hi` end is the one the apex stands past.
+    #[test]
+    fn review_12227_r1_a_frustum_on_the_far_nappe_is_cut_at_its_hi_end() {
+        let cover = face_bar_low(-2.0, -1.0, 2.5);
+        let rod = wall(0.5, -0.5, 0.5f64.sqrt());
+        let clear = pose(&Reach::Region(cover), &rod);
+        assert!(
+            matches!(clear.stance(), ConeStance::Clear),
+            "the cover: {:?}",
+            clear.stance()
+        );
+        let w = clear.window().expect("a window");
+        let apex_past = w.past_point(Point3::origin());
+        let mid_past = w.past_point(Point3::new(0.0, 0.0, -1.5));
+        assert!(
+            apex_past > 0.4 && mid_past < 0.0,
+            "window {w:?}: apex {apex_past}, mid {mid_past}"
+        );
+        let section = cone_ruled(clear, band()).unwrap();
+        assert!(section.nodes().is_empty(), "no node: {:?}", section.nodes());
+        let Components::Counted(listed) = section.components() else {
+            panic!("the sweep counts its components");
+        };
+        assert!(
+            !listed.is_empty()
+                && listed.iter().all(|c| {
+                    c.shape != ComponentShape::Point && c.witness.is_some_and(|w| w.z <= -0.45)
+                }),
+            "the arcs past the window's end, none at the apex: {listed:?}"
+        );
+    }
+
+    /// A cover on both nappes, each piece a frustum's clear of the apex
+    /// (`z ∈ [1, 2]` and `z ∈ [−2, −1]`), against a wall through the apex
+    /// at a node (its tangent plane there tipped `78.7°` off the axis,
+    /// past `90° − 0.4 rad`). Red where the pose reads `Clear` with no
+    /// window that keeps the apex out of the sweep's domain; the message
+    /// reports what the section then lists.
+    #[test]
+    fn review_12227_r1_a_cover_on_both_nappes_clear_of_the_apex() {
+        let cover = face(1.0, 2.0, 2.5).hull(face_bar_low(-2.0, -1.0, 2.5));
+        let rod = wall(1.0, 0.2, 1.0f64.hypot(0.2));
+        let held = pose(
+            &Reach::Ball(ExtentBall::fixture(Point3::origin(), 3.0)),
+            &rod,
+        );
+        let held_stance = format!("{:?}", held.stance());
+        let over = pose(&Reach::Region(cover), &rod);
+        let stance = format!("{:?}", over.stance());
+        let clear = matches!(over.stance(), ConeStance::Clear);
+        let window = over.window();
+        let apex_out = window.is_some_and(|w| w.past_point(Point3::origin()) > 0.0);
+        let read = match cone_ruled(over, band()) {
+            Ok(section) => match section.components() {
+                Components::Counted(listed) => format!(
+                    "Ok: {} nodes, listed {:?}",
+                    section.nodes().len(),
+                    listed
+                        .iter()
+                        .map(|c| (c.shape, c.witness))
+                        .collect::<Vec<_>>()
+                ),
+                _ => "Ok, not counted".to_owned(),
+            },
+            Err(e) => format!("Err {e:?}"),
+        };
+        assert!(
+            !clear || apex_out,
+            "over a ball: {held_stance}; over the cover: {stance}, window {window:?}; \
+             cone_ruled: {read}"
+        );
+    }
+
+    fn review_12227_r1_under(name: &str, row: fn()) {
+        crate::review_12227_r1::set(name);
+        row();
+    }
+
+    #[test]
+    fn review_12227_r1_mut_cover_as_ball_far_nappe() {
+        review_12227_r1_under(
+            "cover-as-ball",
+            a_covers_window_along_the_axis_cuts_the_far_nappes_sheet,
+        );
+    }
+    #[test]
+    fn review_12227_r1_mut_cover_as_ball_clear() {
+        review_12227_r1_under(
+            "cover-as-ball",
+            an_apex_the_cover_stands_clear_of_is_not_read,
+        );
+    }
+    #[test]
+    fn review_12227_r1_mut_no_window_sweep_far_nappe() {
+        review_12227_r1_under(
+            "no-window-sweep",
+            a_covers_window_along_the_axis_cuts_the_far_nappes_sheet,
+        );
+    }
+    #[test]
+    fn review_12227_r1_mut_no_window_sweep_clear() {
+        review_12227_r1_under(
+            "no-window-sweep",
+            an_apex_the_cover_stands_clear_of_is_not_read,
+        );
+    }
+    #[test]
+    fn review_12227_r1_mut_apex_regardless_clear() {
+        review_12227_r1_under(
+            "apex-regardless",
+            an_apex_the_cover_stands_clear_of_is_not_read,
+        );
+    }
+    #[test]
+    fn review_12227_r1_mut_ball_levers_far_nappe() {
+        review_12227_r1_under(
+            "ball-levers",
+            a_covers_window_along_the_axis_cuts_the_far_nappes_sheet,
+        );
+    }
+    #[test]
+    fn review_12227_r1_mut_ball_levers_clear() {
+        review_12227_r1_under("ball-levers", an_apex_the_cover_stands_clear_of_is_not_read);
     }
 }

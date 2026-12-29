@@ -472,3 +472,18 @@ pub use within_band::WithinBandRead;
 pub use within_band::{
     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
 };
+
+/// Reviewer's mutant switch (review 12227 r1, a probe branch, never merged).
+#[doc(hidden)]
+pub mod review_12227_r1 {
+    static MUT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    /// Turns the named mutant on for this process.
+    pub fn set(name: &str) {
+        let _ = MUT.set(name.to_owned());
+    }
+    /// Whether the named mutant is on.
+    #[must_use]
+    pub fn on(name: &str) -> bool {
+        MUT.get().is_some_and(|m| m == name)
+    }
+}

@@ -2267,7 +2267,10 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 /// (`work/sectcone/a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot.md`).
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
-    traced_in_r3(a, b) && !matches!(arm(a, b), Arm::PlaneCylinder | Arm::PlaneElliptic)
+    traced_in_r3(a, b)
+        && !matches!(arm(a, b), Arm::PlaneCylinder | Arm::PlaneElliptic)
+        && !(crate::review_12227_r1::on("cone-ruled-operation")
+            && matches!(arm(a, b), Arm::ConeRuled))
 }
 
 impl<T: Decide> CylinderSpherePose<T> {
