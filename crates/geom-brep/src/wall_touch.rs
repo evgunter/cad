@@ -72,9 +72,13 @@ const CELLS: usize = 512;
 // work-bound: construction — a coarser walk gives a wider ball that holds the near part as well
 const NEAR_CELLS: usize = 64;
 
-/// The rounds [`wall_near`] cuts the farthest cells in.
+/// The centers [`wall_near`] tries.
+// work-bound: construction — the first center's ball holds the near part as well
+const CENTERS: usize = 3;
+
+/// The rounds [`wall_near`] cuts the farthest cells in about one center.
 // work-bound: construction — fewer rounds give a wider ball that holds the near part as well
-const FAR_ROUNDS: usize = 16;
+const FAR_ROUNDS: usize = 6;
 
 /// The farthest cells that each of [`FAR_ROUNDS`] cuts.
 // work-bound: construction — as [`FAR_ROUNDS`]
@@ -659,49 +663,58 @@ pub fn wall_near(
             None => break,
         }
     }
-    let w = around(&kept)?;
-    let at = (middle(w.0), middle(w.1));
-    let center = wall.eval(at_point(at.0), at_point(at.1));
-    let (du, dv, _) = wall.rect_jet(w.0, w.1)?;
-    let (su, sv, along) = (du.norm(), dv.norm(), du.dot(dv));
-    // How far from the center a cell reaches: its middle's distance, and the
-    // most its chart runs from there to a corner.
-    let reach = |((u0, u1), (v0, v1)): Rect| {
-        let (u, v) = (middle((u0, u1)), middle((v0, v1)));
-        let half = |lo: f64, c: f64, hi: f64| {
-            let c = at_point(c);
-            at_point(size(at_point(hi) - c).max(size(c - at_point(lo))))
+    // Coarse cells reach further past the near part on one side than on the
+    // other, so the center is taken again once the farthest are cut.
+    let mut ball = None;
+    for _ in 0..CENTERS {
+        let w = around(&kept)?;
+        let at = (middle(w.0), middle(w.1));
+        let center = wall.eval(at_point(at.0), at_point(at.1));
+        let (du, dv, _) = wall.rect_jet(w.0, w.1)?;
+        let (su, sv, along) = (du.norm(), dv.norm(), du.dot(dv));
+        // How far from the center a cell reaches: its middle's distance, and the
+        // most its chart runs from there to a corner.
+        let reach = |((u0, u1), (v0, v1)): Rect| {
+            let (u, v) = (middle((u0, u1)), middle((v0, v1)));
+            let half = |lo: f64, c: f64, hi: f64| {
+                let c = at_point(c);
+                at_point(size(at_point(hi) - c).max(size(c - at_point(lo))))
+            };
+            let (a, b) = (su * half(u0, u, u1), sv * half(v0, v, v1));
+            let cross = at_point(2.0 * size(along)) * half(u0, u, u1) * half(v0, v, v1);
+            let from = (wall.eval(at_point(u), at_point(v)) - center).norm();
+            let far = certified_hi(from + (a.powi(2) + b.powi(2) + cross).sqrt());
+            // A reach that no bracket holds is none.
+            if far.is_nan() { f64::INFINITY } else { far }
         };
-        let (a, b) = (su * half(u0, u, u1), sv * half(v0, v, v1));
-        let cross = at_point(2.0 * size(along)) * half(u0, u, u1) * half(v0, v, v1);
-        let from = (wall.eval(at_point(u), at_point(v)) - center).norm();
-        let far = certified_hi(from + (a.powi(2) + b.powi(2) + cross).sqrt());
-        // A reach that no bracket holds is none.
-        if far.is_nan() { f64::INFINITY } else { far }
-    };
-    let mut kept: Vec<(f64, (usize, Rect))> = (kept.into_iter())
-        .map(|(k, part)| (reach(part), (k, part)))
-        .collect();
-    let scale = speeds(wall, w);
-    // The farthest cells alone set the radius, so they alone are cut further.
-    for _ in 0..FAR_ROUNDS {
-        kept.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let far = (kept.iter().take(FAR_CELLS)).map(|&(_, cell)| cell);
-        // Cells too narrow to cut are left as they are.
-        let Some(cut) = halved(far.collect(), scale) else {
-            break;
-        };
-        kept.drain(..kept.len().min(FAR_CELLS));
-        for (k, part) in cut {
-            if height.cells[k].near(part, m)?.0 {
-                kept.push((reach(part), (k, part)));
+        let mut reached: Vec<(f64, (usize, Rect))> = (kept.iter())
+            .map(|&(k, part)| (reach(part), (k, part)))
+            .collect();
+        let scale = speeds(wall, w);
+        // The farthest cells alone set the radius, so they alone are cut further.
+        for _ in 0..FAR_ROUNDS {
+            reached.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let far = (reached.iter().take(FAR_CELLS)).map(|&(_, cell)| cell);
+            // Cells too narrow to cut are left as they are.
+            let Some(cut) = halved(far.collect(), scale) else {
+                break;
+            };
+            reached.drain(..reached.len().min(FAR_CELLS));
+            for (k, part) in cut {
+                if height.cells[k].near(part, m)?.0 {
+                    reached.push((reach(part), (k, part)));
+                }
             }
         }
+        let run = reached.iter().map(|&(far, _)| far).fold(0.0, f64::max);
+        // A point of the plane within `m` of the wall is that much further off.
+        let arc = certified_hi(at_point(run) + at_point(m));
+        if arc.is_finite() && ball.is_none_or(|held: WallTouch| arc < held.arc) {
+            ball = Some(WallTouch { at, arc });
+        }
+        kept = reached.into_iter().map(|(_, cell)| cell).collect();
     }
-    let run = kept.iter().map(|&(far, _)| far).fold(0.0, f64::max);
-    // A point of the plane within `m` of the wall is that much further off.
-    let arc = certified_hi(at_point(run) + at_point(m));
-    arc.is_finite().then_some(WallTouch { at, arc })
+    ball
 }
 
 /// **The wall's point at a certificate's parameters** ([`WallTouch::at`]),

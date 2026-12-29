@@ -418,6 +418,18 @@ fn the_ball_of_a_bulge_is_its_arc_and_of_two_wells_holds_both() {
         near_is_held(&wall, ball, touch.at, 2.0 * touch.arc);
         assert!(ball.arc < 1.5 * touch.arc, "{ball:?} against {touch:?}");
     }
+    // Off the places that halving cuts the chart at.
+    for (x, y) in [(0.37, 0.0), (0.37, -0.21), (-0.7, 0.55)] {
+        let wall = sum_graph(&[x * x, -2.0 * x, 1.0], &[y * y, -2.0 * y, 1.0]);
+        let (touch, ball) = (read(&wall, 0.0).unwrap(), near(&wall, 0.0).unwrap());
+        near_is_held(&wall, ball, touch.at, 2.0 * touch.arc);
+        // The near part is the disc of radius `√m` about the touch.
+        let own = near_height(band()).sqrt();
+        assert!(
+            own < ball.arc && ball.arc < 1.08 * own,
+            "{ball:?} against {own}"
+        );
+    }
     let wells = sum_graph(&[0.25, 0.0, -2.0, 0.0, 4.0], &[0.0, 0.0, 1.0]);
     let ball = near(&wells, 0.0).expect("two wells");
     assert!(near_is_held(&wells, ball, (0.5, 0.0), 1e-3) > 0.49);
