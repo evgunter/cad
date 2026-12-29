@@ -288,7 +288,7 @@ impl<T: Real> Cone<T> {
         let (sin, cos) = self.slope.sin_cos();
         let across = out * cos - self.axis() * sin;
         let from_apex = (w + self.axis() * (radius / self.slope.get())).normalize();
-        let behind = T::zero() - self.slope.along_ruling(rho, radius);
+        let behind = T::zero() - self.slope.along_ruling(rho, radius).abs();
         let pick = |on, off| behind.select_le_zero(on, off);
         Vec3::new(
             pick(across.x, from_apex.x),

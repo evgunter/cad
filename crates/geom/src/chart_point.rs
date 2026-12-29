@@ -454,7 +454,7 @@ impl<T: Decide> ChartInverse<T> {
                 return false;
             };
             read.rho.is_some_and(|rho| {
-                let up = cone.slope().along_ruling(rho, cone.radius_at(h));
+                let up = cone.slope().along_ruling(rho, cone.radius_at(h)).abs();
                 off_as(ChartPointRead::ClearOfApex, up)
             })
         };
