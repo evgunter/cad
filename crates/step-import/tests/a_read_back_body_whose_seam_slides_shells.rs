@@ -108,7 +108,9 @@ fn read_back(label: &str, body: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
 fn a_read_back_body_shells(pair: &Pair) {
     let made = drawn(pair, 0.0);
     let want = measured(&made).0 - measured(&drawn(pair, pair.wall)).0;
-    shells_read_back(pair.label, &made, (pair.wall, want));
+    // At a slant a corner runs along its wall by more the shallower it is.
+    let lean = 5.0 / pair.tilt.sin();
+    shells_read_back(pair.label, &made, (pair.wall, lean), want);
 }
 
 /// `run`, read back, shells by `t` to the drawing's own volume.
@@ -116,12 +118,13 @@ fn a_read_back_run_shells(label: &str, run: &Run, t: f64) {
     let made = run
         .inset(0.0, Tol::witness())
         .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"));
-    shells_read_back(label, &made, (t, run.volume(0.0) - run.volume(t)));
+    shells_read_back(label, &made, (t, 5.0), run.volume(0.0) - run.volume(t));
 }
 
 /// `made`, read back, shells by `t` to a wall of volume `want`, each cell of
-/// its cavity what it is said to be and as many as `made`'s own cavity has.
-fn shells_read_back(label: &str, made: &AtRestBody<f64>, (t, want): (f64, f64)) {
+/// its cavity within `lean` times `t` of what it is said to be, and as many as
+/// `made`'s own cavity has.
+fn shells_read_back(label: &str, made: &AtRestBody<f64>, (t, lean): (f64, f64), want: f64) {
     let tol = Tol::witness();
     let Some(back) = read_back(label, made) else {
         return;
@@ -133,7 +136,7 @@ fn shells_read_back(label: &str, made: &AtRestBody<f64>, (t, want): (f64, f64)) 
     let shelled = shell(&back);
     let got = shelled.body;
     let said = topo::test_support::SaidOrigins::of_shell(&shelled.naming);
-    let stand = topo::test_support::origins_stand(&back, &got, &said, 5.0 * t, tol);
+    let stand = topo::test_support::origins_stand(&back, &got, &said, lean * t, tol);
     assert_eq!(stand, Ok(()), "{label}");
     assert_eq!(topo::validate_geometric(&got, tol), Ok(()), "{label}");
     let (volume, area) = measured(&got);
@@ -319,31 +322,57 @@ fn a_read_back_seam_that_leaves_the_loop_runs_whole() {
     });
 }
 
-/// **Two seams that pass each other on a thin slanted loop refuse by the
-/// cut**, and not as corners that pass: the corner that the hole's seam left
-/// slides past the run's, and it is no corner of the solid.
+/// **Two seams that pass each other on a slanted loop shell**, read back as
+/// drawn.
 #[test]
-fn read_back_seams_that_pass_on_a_slanted_loop_refuse_by_the_cut() {
-    let pair = Pair {
-        label: "a slanted hole",
-        turn: 0.1,
-        spin: 0.6,
-        tilt: 25.0_f64.to_radians(),
-        thin: 0.0015,
-        off: 0.0,
-        hole: true,
-        half: 0.080,
-        wall: 0.0005,
-    };
-    a_read_back_body_refuses(&pair, |error| {
-        matches!(
-            error,
-            topo::ReplaceFaceError::CutNotLaid {
-                why: topo::CutTrouble::ArcsUnjoined,
-                ..
-            }
-        )
-    });
+fn read_back_seams_that_pass_on_a_slanted_loop_shell() {
+    for (degrees, wall) in [(25.0_f64, 0.0005), (60.0, 0.0025)] {
+        a_read_back_body_shells(&Pair {
+            label: "a slanted hole",
+            turn: 0.1,
+            spin: 0.6,
+            tilt: degrees.to_radians(),
+            thin: 0.0015,
+            off: 0.0,
+            hole: true,
+            half: 0.080,
+            wall,
+        });
+    }
+}
+
+#[test]
+fn zz_probe_unjoined() {
+    let tol = Tol::witness();
+    for off in [-0.0013065, 0.0013065] {
+        for spin in [47.7959, 47.7959 + 45.0, -47.7959, 90.0 - 2.7959] {
+            let hole = Cross {
+                r: 0.0058302,
+                through: true,
+                off,
+                spin,
+                arcs: 4,
+                ..crossing(true, 0.0, 246.8163)
+            };
+            let run = Run {
+                half: 0.030,
+                arcs: 5,
+                seam: 30.0249,
+                crosses: &[hole],
+            };
+            let made = run.inset(0.0, tol).unwrap();
+            let shell = |b: &AtRestBody<f64>| {
+                topo::shell(b, 0.0003899, tol, WorkAllowance::ONE).map(|s| measured(&s.body).0)
+            };
+            let back = read_back("five arcs", &made);
+            println!(
+                "PROBE {off} {spin}: made {:?} back {:?} want {}",
+                shell(&made),
+                back.map(|b| shell(&b)),
+                run.volume(0.0) - run.volume(0.0003899)
+            );
+        }
+    }
 }
 
 /// `shaft`, read back, shells by 1 mm to the drawing's own volume.
@@ -352,7 +381,7 @@ fn a_read_back_shaft_shells(shaft: &Shaft) {
     let made = shaft
         .inset(0.0, Tol::witness())
         .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"));
-    shells_read_back(&label, &made, (t, shaft.volume(0.0) - shaft.volume(t)));
+    shells_read_back(&label, &made, (t, 5.0), shaft.volume(0.0) - shaft.volume(t));
 }
 
 /// **A keyed shaft, read back**: a keyway between two ends and one out of an
