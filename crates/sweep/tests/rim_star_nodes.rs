@@ -1317,6 +1317,11 @@ fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
                     topo::subtract(&y, &x, tol),
                 ),
             ] {
+                if k == 0.3 {
+                    for r in [&ab, &ba] {
+                        eprintln!("SAID {cut} {op} {:?}", r.as_ref().err());
+                    }
+                }
                 for r in [&ab, &ba] {
                     assert!(
                         !r.as_ref().is_err_and(|e| e.refusal().is_err()),

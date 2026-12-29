@@ -271,8 +271,8 @@ fn a_third_solid_through_the_seam_is_found_by_its_own_pairs() {
     assert!(crossing, "the third is in both");
 }
 
-/// What tier 3′ finds of the sides up the foot, and whether the census, with
-/// every contact it asks for recorded, finds the solids in one another.
+/// What tier 3′ finds of the sides up the foot, and whether the census finds
+/// the solids in one another.
 fn foot_and_census(body: &Body<f64>) -> (Option<ValidationError>, bool) {
     let band = Band::linear(Tol::witness()).unwrap();
     let geo = snapshot(body);
@@ -282,15 +282,15 @@ fn foot_and_census(body: &Body<f64>) -> (Option<ValidationError>, bool) {
     };
     let sides = ee_overlap_sides(body, &geo, (a, b), (0.0, a.len), band);
     let said = crate::validate_pseudomanifold(body, &ContactRecords::default(), Tol::witness());
-    let crossing = said.unwrap_err().iter().any(|e| {
+    let said = said.unwrap_err();
+    for e in &said {
+        eprintln!("SAID {e:?}");
+    }
+    let crossing = said.iter().any(|e| {
         matches!(
             e,
             ValidationError::InstanceInterference { .. }
                 | ValidationError::TouchInterference { .. }
-                | ValidationError::UnrecordedContact {
-                    contact: CensusContact::EdgeFacePierce { .. },
-                    ..
-                }
         )
     });
     (sides, crossing)
