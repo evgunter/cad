@@ -827,6 +827,13 @@ pub(crate) struct Stop<T: Real> {
 }
 
 impl<T: Real> Touch<T> {
+    /// Whether it is places alone: read, and no length of the rim in it. A
+    /// touch that was not read holds none, and is not this.
+    pub(crate) fn at_points_alone(&self) -> bool {
+        !self.pieces.is_empty()
+            && (self.pieces.iter()).all(|(stretch, _)| matches!(stretch, Stretch::Point(_)))
+    }
+
     /// A touch of these stretches of `rim`, for the rows that read one: each
     /// from an angle of the rim's own frame to another, the first one's
     /// start ahead of the rest.

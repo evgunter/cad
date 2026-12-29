@@ -1506,9 +1506,10 @@ pub(super) fn tangent_lump<T: Decide + geom::StoresFoot>(
 /// the pair a junction only where its two faces both end on the rim, the
 /// outward normals aligned at every station round it (the routing's π
 /// wedge), the faces leaving it on opposite sides wherever they meet,
-/// abutting points included (`rim_wedge::departures`), and each
-/// operand's own edges on the rim convex creases all along them
-/// (`rim_wedge::rim_edges_convex`). So in the plane normal to the rim at
+/// abutting points included (`rim_wedge::departures`), and, where they
+/// share a length of it, each operand's own edges on the rim convex
+/// creases all along them (`rim_wedge::rim_edges_convex`). Two that share
+/// places alone meet at a vertex of a third face, refused below. So in the plane normal to the rim at
 /// the site, the sector's face leaves along the reverse of the other
 /// face's direction, and the other operand's material there lies in the
 /// wedge between the other face and its neighbour across the convex

@@ -10878,7 +10878,9 @@ pub(in crate::boolean) struct JunctionRim<T: Real> {
 ///    say so: no other curve that two carriers share is taken here.
 /// 2. **A rim's junction** ([`junction_of`]), tried first on a rim: the
 ///    routing's wedge π with the faces leaving on opposite sides, each
-///    operand's own rim edge a convex crease. It reads the routing's
+///    operand's own rim edge a convex crease where they share a length of
+///    the rim. Two that share nothing of it are not glued
+///    ([`TangencyFailure::Unrouted`]). It reads the routing's
 ///    stations round the rim ([`crate::rim_wedge::classify_shared_rim`],
 ///    whose fold runs `second_order_walk` at each), the departures, and
 ///    each rim edge's wedge; nothing about a touch along the rim. A rim
@@ -10912,7 +10914,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     read: DeclarationRead,
     band: Band,
 ) -> Result<DistinctGlue<T>, TangencyFailure> {
-    use TangencyFailure::{NotTangent, Refused, Unsupported};
+    use TangencyFailure::{NotTangent, Refused, Unrouted, Unsupported};
     let (sa, sense_a) = glued_face(a, fa, Operand::A).map_err(Refused)?;
     let (sb, sense_b) = glued_face(b, fb, Operand::B).map_err(Refused)?;
     let kinds = (sa.kind(), sb.kind());
@@ -11010,11 +11012,14 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                     let routing =
                         rim_routing((a, fa, &sa, sense_a), (b, fb, &sb, sense_b), rim, band);
                     let faces = [(fa, &sa), (fb, &sb)];
-                    if let Some(junction) =
-                        junction_of(a, b, faces, (rim, meet), &routing, identity, band)
-                            .map_err(Refused)?
+                    match junction_of(a, b, faces, (rim, meet), &routing, identity, band)
+                        .map_err(Refused)?
                     {
-                        return Ok(DistinctGlue::Junction(junction));
+                        RimJunction::Glued(junction) => {
+                            return Ok(DistinctGlue::Junction(junction));
+                        }
+                        RimJunction::Untouched => return Err(Unrouted),
+                        RimJunction::Unshown => {}
                     }
                     let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
                     (rim.circle(), t0, t1, Some((rim, routing)), identity, None)
@@ -11296,23 +11301,47 @@ pub fn rim_door<T: crate::props::AtRestPolicy>(
     out
 }
 
+/// What [`junction_of`] reads of a rim.
+#[derive(Clone, Debug)]
+enum RimJunction<T: Real> {
+    /// The two faces are a junction there.
+    Glued(GluedJunction<T>),
+    /// The two carriers go on smoothly into one another round the rim, and
+    /// the two faces share no part of it.
+    Untouched,
+    /// Neither is shown.
+    Unshown,
+}
+
 /// **A rim's junction** (C4's `Junction`, [`verify_distinct`]'s step 2):
 /// the rim both faces end on glued where the routing reads the π seam
 /// all round ([`crate::rim_wedge::classify_shared_rim`]), the two faces
-/// leave it on opposite sides ([`crate::rim_wedge::departures`]), and
-/// each operand's own edge on the rim is a convex crease of its own body
-/// ([`crate::rim_wedge::rim_edges_convex`]). The last is what makes the
-/// junction one: a face leaves the rim along the other face's backward
-/// direction, and only the other operand's own wedge there, below π,
-/// puts that direction outside its material. A concave edge (a flange
-/// the other face lies inside) is no junction, nor is an edge whose sign
-/// is undecided.
+/// leave it on opposite sides ([`crate::rim_wedge::touch`]), and, where
+/// they share a length of it, each operand's own edge on the rim is a
+/// convex crease of its own body ([`crate::rim_wedge::rim_edges_convex`]).
 ///
-/// `None` wherever any of the three is not read so: an in-band reading,
-/// a cusp, a crossing. The
-/// door then reads the rim as it would without the junction, so nothing
-/// here refuses: what an undecided routing means is the table's, and
-/// the routing's after it ([`route_rim`]).
+/// **What the crease is for.** Along a length of the rim a face leaves
+/// along the other face's backward direction, and only the other operand's
+/// own wedge there, below π, puts that direction outside its material. A
+/// concave edge (a flange the other face lies inside) is no junction, nor
+/// is an edge whose sign is undecided. Two faces that share **places of the
+/// rim alone** ([`crate::rim_wedge::Touch::at_points_alone`]), as where a cut
+/// crosses a joint that is smooth in each operand, ride it over arcs that
+/// abut. The other operand's crease then runs along its own arc and nowhere
+/// beside this face, so it says nothing of it and is not asked. What a
+/// junction claims holds without it: beside the rim the two faces do not
+/// meet, each running on where the other stops. A reader that needs the
+/// material at such a place refuses there, since a third face of the other
+/// operand meets it (`sectors::junction_lump`).
+///
+/// **Two faces that share nothing of the rim** are no contact along it,
+/// however the carriers bend there, and nothing is glued. Whether they meet
+/// elsewhere is their section's to say.
+///
+/// Nothing here refuses: wherever one of the facts is not shown (an in-band
+/// reading, a cusp, a crossing) the rim is read as it would be without the
+/// junction ([`RimJunction::Unshown`]), and what an undecided routing means
+/// is the table's, and the routing's after it ([`route_rim`]).
 ///
 /// Of a junction, whether the two carriers meet at the rim alone is asked
 /// here once, of their pose read across `meet` ([`meet_at_the_rim_alone`]). A
@@ -11329,22 +11358,22 @@ fn junction_of<T: crate::props::AtRestPolicy>(
     routing: &RimRead,
     margin: MarginDiag,
     band: Band,
-) -> Result<Option<GluedJunction<T>>, BooleanError> {
+) -> Result<RimJunction<T>, BooleanError> {
+    use crate::rim_wedge::Departure;
     if !matches!(routing, Ok(crate::rim_wedge::RimRouting::Seam)) {
-        return Ok(None);
+        return Ok(RimJunction::Unshown);
     }
-    let Ok((crate::rim_wedge::Departure::Opposite, touch)) =
-        crate::rim_wedge::touch(a, fa, b, fb, rim, band)
-    else {
-        return Ok(None);
+    let touch = match crate::rim_wedge::touch(a, fa, b, fb, rim, band) {
+        Ok((Departure::Opposite, touch)) => touch,
+        Ok((Departure::Untouched, _)) => return Ok(RimJunction::Untouched),
+        Ok(_) | Err(_) => return Ok(RimJunction::Unshown),
     };
-    if !crate::rim_wedge::rim_edges_convex(a, fa, rim, band)
-        || !crate::rim_wedge::rim_edges_convex(b, fb, rim, band)
-    {
-        return Ok(None);
+    let convex = |body, face| crate::rim_wedge::rim_edges_convex(body, face, rim, band);
+    if !touch.at_points_alone() && !(convex(a, fa) && convex(b, fb)) {
+        return Ok(RimJunction::Unshown);
     }
     let alone = meet_at_the_rim_alone((sa, sb), meet, band)?;
-    Ok(Some(GluedJunction {
+    Ok(RimJunction::Glued(GluedJunction {
         kinds: (sa.kind(), sb.kind()),
         rim: JunctionRim { on: rim, alone },
         touch,
