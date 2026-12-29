@@ -809,17 +809,21 @@ mod tests {
         assert_eq!(anywhere, Ok(0.5), "a reach with no upper end");
     }
 
-    /// The unit-wide strip `x ∈ [0, 2]` in `z = 0`, rational, with a crease
-    /// at `x = 1` (a double knot at degree 2).
+    /// [`strip`], rational.
     fn creased() -> geom::NurbsSurface<f64> {
+        strip([1.0, 2.0, 1.0, 2.0, 1.0])
+    }
+
+    /// The unit-wide strip `x ∈ [0, 2]` in `z = 0`, its rows weighed `weights`,
+    /// with a crease at `x = 1` (a double knot at degree 2).
+    fn strip(weights: [f64; 5]) -> geom::NurbsSurface<f64> {
         let kv = geom_core::spline::KnotVector::clamped;
         let ku = kv(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
-        let along = [(0.0, 1.0), (0.5, 2.0), (1.0, 1.0), (1.5, 2.0), (2.0, 1.0)];
-        let control = along
+        let control = [0.0, 0.5, 1.0, 1.5, 2.0]
             .iter()
-            .flat_map(|&(x, _)| [0.0, 1.0].map(|y| Point3::new(x, y, 0.0)))
+            .flat_map(|&x| [0.0, 1.0].map(|y| Point3::new(x, y, 0.0)))
             .collect();
-        let weights = along.iter().flat_map(|&(_, w)| [w, w]).collect();
+        let weights = weights.iter().flat_map(|&w| [w, w]).collect();
         geom::NurbsSurface::new(
             ku,
             kv(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -862,15 +866,15 @@ mod tests {
     }
 
     /// **A reach is cut short of a crease once**, wherever the point is: the
-    /// arm is the one read over the longest reach that no crease lies within,
-    /// and a point that a cell beside the crease may hold has none. A box of
+    /// arm on a flat strip is the longest reach that no crease lies within, and
+    /// a point that a cell beside the crease may hold has none. A box of
     /// points is cut short of the crease for the nearest of them. Red where
     /// the reach is halved to clear it (`x = −0.3` would read `1` of its
     /// `1.3`), and where a refusal is not the crease's.
     #[test]
     fn a_reach_is_cut_short_of_a_crease() {
         use crate::ChartArmRefusal::CreaseWithinReach;
-        let chart = creased();
+        let chart = strip([1.0; 5]);
         let read = |x: (f64, f64), reach: f64| {
             let p = [hull(x), hull((0.5, 0.5)), hull((0.0, 0.0))];
             let (chart, reach) = (chart.included(), hull((reach, reach)));

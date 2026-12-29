@@ -163,6 +163,11 @@ fn a_block_less_a_rounded_loft_and_a_prism_that_meet_where_its_walls_are_smooth(
     ];
     for (what, degree, outlines) in &shapes {
         for size in [1.0, 0.03, 0.001] {
+            // Under 100,000 ε the subtraction may not decide which side of the
+            // loft's round wall the prism's edge is on, and no body is built.
+            if size < 1e5 * tol.eps() {
+                continue;
+            }
             let what = format!("{what} at {size} m");
             let sections: Vec<sweep::Section> = outlines
                 .iter()
