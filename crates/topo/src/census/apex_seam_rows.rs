@@ -12,7 +12,7 @@
 use super::*;
 use crate::euler::MevSite;
 use crate::offset_nappe::Nappe;
-use crate::test_support_fixtures::{brick, cone_cap, cone_cap_mirrored, seamless_cone_band_on};
+use crate::test_support_fixtures::{brick, cone_cap, seamless_cone_band_on};
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, StatedCurve};
 use geom_core::spline::KnotVector;
@@ -75,15 +75,8 @@ fn glue(body: &mut Body<f64>, part: &Body<f64>, z: f64, up: f64) {
 
 /// The cone, apex at the origin and base at `z = HIGH`, with one seam from
 /// its rim to the apex, which leaves the apex `off` from its ruling.
-///
-/// Its face lies on the `half` of the double cone that its surface states:
-/// the axis runs up the cone, or down out of its apex.
-fn cone(off: f64, half: Nappe) -> Body<f64> {
-    let cap = match half {
-        Nappe::Opening => cone_cap,
-        Nappe::Mirror => cone_cap_mirrored,
-    };
-    let (mut body, wall) = cap(WIDE, HIGH, tol());
+fn cone(off: f64) -> Body<f64> {
+    let (mut body, wall) = cone_cap(WIDE, HIGH, tol());
     let outer = body.get_face(wall).unwrap().outer;
     let crate::entity::LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary
     else {
@@ -207,47 +200,37 @@ fn worst() -> (f64, Affine3<f64>) {
 }
 
 /// The pit, whose apex stands on its block's bottom, passes.
-fn the_pit_passes((off, pose): (f64, Affine3<f64>), half: Nappe) {
+fn the_pit_passes((off, pose): (f64, Affine3<f64>)) {
     let mut body = block(HIGH);
-    glue(&mut body, &cone(off, half).reverted(), HIGH, 1.0);
+    glue(&mut body, &cone(off).reverted(), HIGH, 1.0);
     let read = read(body, &pose);
-    assert!(read.is_ok(), "{half:?}, the seam {off} off: {read:?}");
+    assert!(read.is_ok(), "the seam {off} off: {read:?}");
 }
 
 /// **A conical pit whose apex stands on its block's bottom passes**: the two
 /// touch there and nowhere else.
 #[test]
 fn a_pit_that_touches_its_blocks_bottom_with_its_apex_passes() {
-    the_pit_passes(worst(), Nappe::Opening);
-}
-
-/// The same with the cone's axis run the other way.
-#[test]
-fn a_pit_on_its_cones_mirror_half_passes() {
-    the_pit_passes(worst(), Nappe::Mirror);
+    the_pit_passes(worst());
 }
 
 /// The same wherever its seam leaves, and turned.
 #[test]
 fn a_pits_apex_passes_whichever_way_its_seam_leaves() {
-    for half in [Nappe::Opening, Nappe::Mirror] {
-        cases()
-            .into_iter()
-            .for_each(|case| the_pit_passes(case, half));
-    }
+    cases().into_iter().for_each(the_pit_passes);
 }
 
 /// A block whose chamber hangs out through its bottom by a neck, wide below,
 /// with a spire back up from there to the bottom, its seam `off` its ruling,
 /// if it has one.
-fn hanging(spire: Option<(f64, Nappe)>) -> Body<f64> {
+fn hanging(spire: Option<f64>) -> Body<f64> {
     let (neck, _) = seamless_cone_band_on((-3.1, 0.1), -HIGH, 1.0, tol());
     let aside = Affine3::translation(Vec3::unit_x() * -2.0);
     let mut chamber = brick::<f64>((-2.8, 1.2), (-1.2, 1.2), (-1.0, -HIGH), tol());
     glue(&mut chamber, &moved(&neck, &aside), -HIGH, 1.0);
-    if let Some((off, half)) = spire {
+    if let Some(off) = spire {
         let over = Affine3::rotation_about_axis(P::origin(), Vec3::unit_x(), core::f64::consts::PI);
-        glue(&mut chamber, &moved(&cone(off, half), &over), -HIGH, 1.0);
+        glue(&mut chamber, &moved(&cone(off), &over), -HIGH, 1.0);
     }
     let mut body = block(1.0);
     glue(&mut body, &chamber.reverted(), 1.0, 1.0);
@@ -255,13 +238,10 @@ fn hanging(spire: Option<(f64, Nappe)>) -> Body<f64> {
 }
 
 /// The chamber with its spire is named as crossing itself.
-fn the_spire_crosses((off, pose): (f64, Affine3<f64>), half: Nappe) {
-    let got = read(hanging(Some((off, half))), &pose).expect_err("it passes");
+fn the_spire_crosses((off, pose): (f64, Affine3<f64>)) {
+    let got = read(hanging(Some(off)), &pose).expect_err("it passes");
     let crossed = |e: &ValidationError| matches!(e, ValidationError::BoundaryCrossesItself { .. });
-    assert!(
-        got.iter().all(crossed),
-        "{half:?}, the seam {off} off: {got:?}"
-    );
+    assert!(got.iter().all(crossed), "the seam {off} off: {got:?}");
 }
 
 /// **A chamber that hangs out through its block's bottom, with a spire back up
@@ -270,23 +250,13 @@ fn the_spire_crosses((off, pose): (f64, Affine3<f64>), half: Nappe) {
 /// through it has no seam, so of tier 3′ the apex alone tells.
 #[test]
 fn a_spire_that_comes_back_to_its_blocks_bottom_does_not_pass() {
-    the_spire_crosses(worst(), Nappe::Opening);
-}
-
-/// The same with the cone's axis run the other way.
-#[test]
-fn a_spire_on_its_cones_mirror_half_does_not_pass() {
-    the_spire_crosses(worst(), Nappe::Mirror);
+    the_spire_crosses(worst());
 }
 
 /// The same wherever its seam leaves, and turned.
 #[test]
 fn a_spires_apex_crosses_whichever_way_its_seam_leaves() {
-    for half in [Nappe::Opening, Nappe::Mirror] {
-        cases()
-            .into_iter()
-            .for_each(|case| the_spire_crosses(case, half));
-    }
+    cases().into_iter().for_each(the_spire_crosses);
 }
 
 /// **The gate's question refuses the chamber without its spire**, whose neck

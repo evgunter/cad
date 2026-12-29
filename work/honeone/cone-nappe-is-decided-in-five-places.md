@@ -201,7 +201,7 @@ There is no draft on main yet (PR 11600). Sections mint none. Export writes the 
 
 **The cut.** Each lands on its own:
 
-1. **The mints**: the revolve turns the axis, import reads the half once, and the test bodies are built so. Debug builds check a cone face where its half is read. No type or refusal goes yet.
+1. **The mints**: the revolve turns the axis, import reads the half once, and the test bodies are built so. A debug build checks it of every cone face of a body that tier 3 finds nothing in. No type or refusal goes yet.
 2. **The distance**, to the half: the implicit reading, its gradient, the foot and the chart inverse, and with them the incidence that a boundary is held to. From here a boundary off its half is refused as one off its surface.
 3. **The readers and the types**: `Nappe`, `NappeStraddles`, `NappeSpanning`, `BothNappes`, `TwoNappes`, `Placed::OffNappe` and `NappeGap`, `ProjectedChart::Cone`'s `nappe`, the sign in `pcurve_cache`, and the double cone's locus.
 4. **The sections**: one branch of a hyperbola, the ruling on the half, no meeting with the other half. The *Not yet* in `[surfaces]` goes, and the design pages are put right.

@@ -9986,16 +9986,6 @@ pub(crate) fn tier3_local_checks_marked<
     // reads only what no type holds, a datum that is no number.
     // ------------------------------------------------------------------
     for (face_key, face) in body.faces.iter() {
-        debug_assert!(
-            !matches!(
-                geom_core::k_stats::checking(|| crate::offset_nappe::face_nappe_reading(
-                    body, face_key, band
-                )),
-                Ok(crate::Nappe::Mirror)
-            ),
-            "{face_key:?} is behind the apex of its cone, whose axis runs into the half that a \
-             face is on (`docs/DESIGN.md` `[surfaces]`)"
-        );
         // Cascade discipline: a face whose surface key does not resolve
         // is tier 1's `DanglingGeometry`, already reported, and the
         // coarse gate means we never reach here in that case.
@@ -11350,7 +11340,25 @@ pub(crate) fn tier3_local_checks_marked<
     // ------------------------------------------------------------------
     errors.extend(mergeable_at_rest_errors(body, band, tol));
 
+    // A cone is the half that its axis runs into (`docs/DESIGN.md`
+    // `[surfaces]`), so a face behind its apex is a defect of the mint that
+    // gave it its cone, and no finding of the body's.
+    debug_assert!(
+        !errors.is_empty()
+            || body
+                .faces
+                .keys()
+                .all(|face| !behind_its_apex(body, face, band)),
+        "a face at rest is behind the apex of its cone"
+    );
+
     (errors, certificate)
+}
+
+/// Whether `face` is on a cone and behind its apex.
+fn behind_its_apex<T: geom_core::Decide>(body: &Body<T>, face: FaceKey, band: Band) -> bool {
+    let read = || crate::offset_nappe::face_nappe_reading(body, face, band);
+    matches!(geom_core::k_stats::checking(read), Ok(crate::Nappe::Mirror))
 }
 
 /// Check 12's undecided subject.

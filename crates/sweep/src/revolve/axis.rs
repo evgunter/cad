@@ -215,7 +215,8 @@ impl<T: Real> AxisFrame<T> {
         }
     }
 
-    /// **The frame every wall surface is minted in**: the azimuth about
+    /// **The frame a wall surface is minted in**, a cone's apart
+    /// ([`Self::opening`]): the azimuth about
     /// the AUTHORED axis, `w` the authored heading placed and `u` the
     /// seam radial towards the profile. The azimuth itself where the
     /// frame is not [`Self::reflected`]; run back (`v`, `w` reversed)

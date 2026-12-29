@@ -61,8 +61,8 @@ fn ball_both_single_band_flips_are_laminae_with_the_curved_arm_still_silent() {
     }
 }
 
-/// V3: nappe adversaries. Report the signed apex-side of each cone
-/// face's rims ((p - apex)·axis over boundary sample) and assert
+/// V3: cones each way up. Assert that each cone face's axis runs from
+/// its apex into it ((p - apex)·axis over boundary sample), and
 /// honest-green + flip-refuses for every cone face on every body.
 fn revolved(pts: &[(f64, f64)], axis_dir: (f64, f64)) -> Body<f64> {
     let lp = ProfileLoop::polygon(pts.iter().map(|&(x, y)| Point2::new(x, y)));
@@ -110,8 +110,7 @@ fn nappe_adversaries() {
             ),
         ),
     ];
-    let mut seen_pos = false;
-    let mut seen_neg = false;
+    let (mut seen_up, mut seen_down) = (false, false);
     for (name, body) in &cases {
         let ok = validate_geometric(body, Tol::witness());
         println!("NAPPE {name}: honest={:?}", ok.as_ref().map(|_| "green"));
@@ -136,11 +135,9 @@ fn nappe_adversaries() {
                     side = d;
                 }
             }
-            if side > 0.0 {
-                seen_pos = true;
-            } else if side < 0.0 {
-                seen_neg = true;
-            }
+            assert!(side > 0.0, "{name}: the axis runs into the wall: {side}");
+            seen_up |= axis.y > 0.0;
+            seen_down |= axis.y < 0.0;
             let flipped = body
                 .flipped_face_sense_for_tests(k, geom_core::Tol::witness())
                 .unwrap();
@@ -159,8 +156,8 @@ fn nappe_adversaries() {
         }
     }
     assert!(
-        seen_pos && seen_neg,
-        "adversary set must exercise BOTH apex sides: pos={seen_pos} neg={seen_neg}"
+        seen_up && seen_down,
+        "adversary set must exercise a cone each way up: up={seen_up} down={seen_down}"
     );
 }
 
