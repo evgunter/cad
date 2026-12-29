@@ -288,6 +288,41 @@ fn a_moved_pole_is_charged_to_every_pair_of_its_wall() {
     assert!(!apart(&far, &walls[1]) && !one_to_one(&far));
 }
 
+/// **A wall whose net was moved until it folds is not one-to-one, nor apart from
+/// the wall beside it**, on a climb that keeps every other turn far off: one pole
+/// of the row where the turn starts, or of the one where it ends, moved along the
+/// row, runs a flat wall back over itself, and moved in, runs a slanted one across
+/// the wall that it shares the strut with. Moved by a thousandth of its length it
+/// is answered. Red where the strays are left out of what is read within one
+/// wall, or beside a strut, of either: the net's section is read off the first
+/// row, and shows nothing of the last.
+#[test]
+fn a_wall_that_folds_near_its_strut_is_not_answered() {
+    let (joint, long) = ((4.0e-3, 0.0), 1.0e-3);
+    let to = |turn: f64| (joint.0 + long * turn.cos(), long * turn.sin());
+    let of = |way: f64, last: bool, by: f64| {
+        let section = [reversed(&line(joint, to(1.05))), line(joint, to(way))];
+        let walls = swept(&section, 200.0 * P, 1.0, Joined::Chain);
+        let row = usize::from(last) * (walls[1].fit().control_counts().1 - 1);
+        let moved = with_a_pole_moved(&walls[1], (1, row), by * long);
+        (walls[0].clone(), moved)
+    };
+    for last in [false, true] {
+        for by in [0.001, -0.001] {
+            for way in [0.0, 0.5] {
+                let (beside, near) = of(way, last, by);
+                assert!(one_to_one(&near), "{way}, {last}, {by}");
+                let both = apart(&beside, &near) && apart(&near, &beside);
+                assert!(both, "{way}, {last}, {by}");
+            }
+        }
+        assert!(!one_to_one(&of(0.0, last, -0.6).1), "{last}");
+        let (beside, across) = of(0.5, last, -0.6);
+        assert!(!apart(&beside, &across), "{last}");
+        assert!(!apart(&across, &beside), "{last}");
+    }
+}
+
 /// **A strut is one column in both nets, pole for pole**: with one pole of it an
 /// ulp off in one net the two are not answered. Red where all but one are
 /// compared, for the first, the last and one between.
@@ -309,7 +344,9 @@ fn a_strut_equal_in_all_poles_but_one_is_not_read() {
 /// comes back to it a chord on. A strut's reading holds a half, a quarter and so
 /// on of each section and the curves are asked from three quarters of that, so
 /// the chords end to either side of those places. Red where the curves are not
-/// asked, or a strut's reading holds more than it has shown.
+/// asked, where a strut's reading holds four times what it has shown (twice, it
+/// still ends before a line and an arc can meet), or where one section alone is
+/// asked to leave the line between them.
 #[test]
 fn a_crossing_anywhere_past_the_joint_is_not_answered() {
     let (r, long) = (4.0e-3, 1.0e-3_f64);
@@ -324,7 +361,9 @@ fn a_crossing_anywhere_past_the_joint_is_not_answered() {
         let round = arc(centre, radius, (half + turn, half - past));
         let section = [reversed(&round), line(joint, (r + long, 0.0))];
         let walls = swept(&section, 2.0 * P, 1.0, Joined::Chain);
-        apart(&walls[0], &walls[1])
+        let told = apart(&walls[0], &walls[1]);
+        assert_eq!(told, apart(&walls[1], &walls[0]), "{turn}, {share}, {past}");
+        told
     };
     for turn in [0.3, 1.3] {
         for share in [0.1, 0.18, 0.24, 0.26, 0.37, 0.4, 0.49, 0.51, 0.76, 0.99] {

@@ -2,8 +2,9 @@
 id: a-thread-of-one-turn-is-refused-by-the-embedding-question
 kind: issue
 title: A threaded rod or a spring of one turn is refused by the embedding question, out of cell pairs on its walls against themselves
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-28
 priority: P1
 cost: M
 refs: [the-self-crossing-check-reads-a-screw-wall-turn-by-turn, the-at-rest-gate-certifies-embedding]
@@ -71,7 +72,7 @@ thread.
 
 ## What would answer it
 
-`newverbs/the-self-crossing-check-reads-a-screw-wall-turn-by-turn` has it: two
+`embedgate/the-self-crossing-check-reads-a-screw-wall-turn-by-turn` has it: two
 walls of one screw, and a wall with itself, meet only where their curves in the
 section do, moved along the axis by whole climbs, and `sweep::screw_sweep`
 settles that before it builds. The answer takes no search and does not grow with
@@ -82,3 +83,25 @@ by a boolean keeps "they do not meet" and not "they meet".
 **What other open work changes.** PR 12036 (in the build above) and PR 12046 do
 not: the cells here read no shared curve's graph, and few decisions. PR 12037
 reads a wall's side of a plane, which no refused pair here asks.
+
+## Answered (2026-12-28)
+
+A thread's walls are read from their section, whole, before any cell is cut
+(`topo::screw_faces`, and
+`embedgate/the-self-crossing-check-reads-a-screw-wall-turn-by-turn`). Whole bodies,
+asked as above but optimised:
+
+| body | turns | verdict | splits |
+|---|---|---|---|
+| rod | 1, 6 and 20 | embedded | 0 |
+| spring of square wire | 1, 6 and 20 | embedded | 0 |
+| spring of round wire | 1 | embedded | 0 |
+| tap, and the bar less its die | 1 | embedded | 0 |
+| rod turned down | 1 | embedded | 2,898 |
+| rod bored | 1 | embedded | 10,515 |
+
+What still stands before the landing, each its own row:
+`a-cut-threads-flank-against-the-cutters-cylinder-is-searched-turn-by-turn`,
+`the-asks-beside-a-shared-edge-grow-with-a-threads-turns` and
+`a-shank-joined-on-a-threads-end-is-refused-at-the-vertex-where-its-rim-leaves-the-flank`.
+The two readings under "Cause" stand for a spline wall that no screw states.
