@@ -95,7 +95,7 @@
 //! admitted with no bound on its other candidates.
 
 use crate::decision::Names;
-use crate::predicate::{Band, Decide, Decided, Indeterminate, Margin, Sign};
+use crate::predicate::{Band, Decide, Decided, HeldBound, Indeterminate, Margin, Sign};
 use crate::real::Certifies;
 
 /// **An admitted value with what its check bounded.** Only a door of
@@ -274,7 +274,7 @@ impl Reach {
     /// only where it has ([`Decide::enclosure_hull`]).
     #[must_use]
     pub fn along<T: Decide>(self, t: T, speed: impl Fn(T) -> T) -> T {
-        let reach = T::from_f64(self.0);
+        let reach = T::from_bound(HeldBound::of_a_reach(self));
         let about = |by: T| t + (-by).enclosure_hull(by);
         let window = reach / speed(t) * T::from_f64(2.0);
         let by = reach / speed(about(window));
