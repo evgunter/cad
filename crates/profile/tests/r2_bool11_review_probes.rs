@@ -27,7 +27,7 @@ use crate::common;
 
 use common::pinned;
 use geom_core::{Point2, Tol};
-use profile::{Open, PathError, Start};
+use profile::{PathError, Start, start};
 
 /// R2 PROBE 1: the band's edges land exactly where the doctrine puts
 /// them, at 1-ulp resolution — accept INCLUSIVE at eps, escalate
@@ -40,7 +40,7 @@ fn r2_probe_band_edges_at_one_ulp() {
     let eps = t.eps();
     let keps = t.k() * t.eps();
     let attempt = |dy: f64| {
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .unwrap()
             .line(1.0, t)
@@ -86,7 +86,7 @@ fn r2_probe_the_threshold_does_not_scale_with_the_leg() {
     let keps = t.k() * eps;
     for len in [1e-3, 1.0, 1e6] {
         let attempt = |dy: f64| {
-            Open.at(Point2::new(0.0, 0.0))
+            start(Point2::new(0.0, 0.0))
                 .angle(0.0, t)
                 .unwrap()
                 .line(len, t)
@@ -113,8 +113,7 @@ fn r2_probe_the_threshold_does_not_scale_with_the_leg() {
 fn r2_probe_escalation_at_the_geometric_midpoint() {
     let t = Tol::witness();
     let mid = (t.eps() * t.k() * t.eps()).sqrt();
-    let att = Open
-        .at(Point2::new(0.0, 0.0))
+    let att = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -137,7 +136,7 @@ fn r2_probe_the_along_extent_rides_the_same_band() {
     let t = Tol::witness();
     let eps = t.eps();
     let run = || {
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .unwrap()
             .line(1.0, t)
@@ -180,7 +179,7 @@ fn r2_probe_the_closer_boundary_is_the_point_forms() {
     let eps = t.eps();
     let keps = t.k() * eps;
     let attempt = |dy: f64| {
-        Open.at(Point2::new(2.0, dy))
+        start(Point2::new(2.0, dy))
             .line_to(Point2::new(2.0, 2.0), t)
             .unwrap()
             .line_to(Point2::new(0.0, 2.0), t)

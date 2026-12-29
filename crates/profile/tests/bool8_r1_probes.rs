@@ -12,7 +12,7 @@ use crate::common;
 use common::{pinned, pinned_constructed};
 use geom_core::{Point2, Tol};
 use profile::path::{HasPos, NoAng, WithIncoming};
-use profile::{Bulge, Open, PartialPath, PathError, Profile, SketchPlane, Start};
+use profile::{Bulge, PartialPath, PathError, Profile, SketchPlane, Start, start};
 
 // ==================================================================
 // Claim 1 — the transition: bitwise tangent inheritance, no junction
@@ -34,8 +34,7 @@ use profile::{Bulge, Open, PartialPath, PathError, Profile, SketchPlane, Start};
 #[test]
 fn probe_inheritance_is_bitwise_across_many_legs_of_unequal_length() {
     let lens = [0.5, 1.0, 2.0, 4.0, 0.25];
-    let mut chain = Open
-        .at(Point2::new(0.0, 0.0))
+    let mut chain = start(Point2::new(0.0, 0.0))
         .toward(3.0, 7.0, Tol::witness())
         .unwrap()
         .line(lens[0], Tol::witness())
@@ -79,8 +78,7 @@ fn probe_inheritance_is_bitwise_across_many_legs_of_unequal_length() {
 #[test]
 fn probe_realized_displacements_do_round_even_though_the_direction_does_not() {
     let lens = [0.5_f64, 1.0, 2.0, 4.0, 0.25];
-    let mut chain = Open
-        .at(Point2::new(0.0, 0.0))
+    let mut chain = start(Point2::new(0.0, 0.0))
         .toward(3.0, 7.0, Tol::witness())
         .unwrap()
         .line(lens[0], Tol::witness())
@@ -132,8 +130,7 @@ fn probe_unequal_legs_need_not_have_a_vanishing_cross_product() {
         (2.0, 7.5),
         (0.123_456_789, 9.876_543_21),
     ] {
-        let lp = Open
-            .at(Point2::new(0.0, 0.0))
+        let lp = start(Point2::new(0.0, 0.0))
             .toward(3.0, 7.0, Tol::witness())
             .unwrap()
             .line(l1, Tol::witness())
@@ -165,8 +162,7 @@ fn probe_unequal_legs_need_not_have_a_vanishing_cross_product() {
 /// tangent one.
 #[test]
 fn probe_no_junction_is_minted_and_nothing_is_declared() {
-    let lp = Open
-        .at(Point2::new(0.0, 0.0))
+    let lp = start(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .line(1.0, Tol::witness())
@@ -237,8 +233,7 @@ fn probe_the_data_gate_accepts_awkward_subdivided_runs() {
     ];
     for (dx, dy) in dirs {
         for legs in legsets {
-            let mut chain = Open
-                .at(Point2::new(0.0, 0.0))
+            let mut chain = start(Point2::new(0.0, 0.0))
                 .toward(dx, dy, Tol::witness())
                 .unwrap()
                 .line(legs[0], Tol::witness())
@@ -288,7 +283,7 @@ fn probe_the_data_gate_accepts_awkward_subdivided_runs() {
 fn probe_no_spelling_sneaks_an_authored_tangency_through() {
     let t = Tol::witness();
     let base = || {
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .toward(1.0, 0.0, t)
             .unwrap()
             .line(2.0, t)
@@ -389,7 +384,7 @@ fn probe_no_spelling_sneaks_an_authored_tangency_through() {
 fn probe_curved_zero_turn_and_cusp_still_refuse_off_a_continuation() {
     let t = Tol::witness();
     let after = || {
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .toward(1.0, 0.0, t)
             .unwrap()
             .line(2.0, t)
@@ -422,8 +417,7 @@ fn probe_curved_zero_turn_and_cusp_still_refuse_off_a_continuation() {
 #[test]
 fn probe_a_declared_departure_then_continuations_declares_exactly_once() {
     let t = Tol::witness();
-    let lp = Open
-        .at(Point2::new(-1.0, 0.0))
+    let lp = start(Point2::new(-1.0, 0.0))
         .arc_to(
             Bulge {
                 p: Point2::new(1.0, 0.0),
@@ -481,7 +475,7 @@ fn probe_hunt_an_off_arc_continuation_the_gate_decides_from_values() {
     let mut checked = 0usize;
     for b in bulges {
         for len in lens {
-            let arc = Open.at(Point2::new(-1.0, 0.0)).arc_to(
+            let arc = start(Point2::new(-1.0, 0.0)).arc_to(
                 Bulge {
                     p: Point2::new(1.0, 0.0),
                     b,
@@ -883,8 +877,7 @@ fn try_author(ring: &[Point2<f64>], closer: Closer, t: Tol) -> Result<&'static s
     };
     let dist = |a: Point2<f64>, b: Point2<f64>| (b - a).norm_squared().sqrt();
     let d0 = ring[1] - ring[0];
-    let mut chain: PartialPath<f64, HasPos<WithIncoming>, NoAng> = Open
-        .at(ring[0])
+    let mut chain: PartialPath<f64, HasPos<WithIncoming>, NoAng> = start(ring[0])
         .toward(d0.x, d0.y, t)
         .map_err(|_| ())?
         .line(dist(ring[0], ring[1]), t)
@@ -1017,8 +1010,7 @@ fn author_to_the_closer(ring: &[Point2<f64>], t: Tol) -> Option<PathError<f64>> 
     };
     let dist = |a: Point2<f64>, b: Point2<f64>| (b - a).norm_squared().sqrt();
     let d0 = ring[1] - ring[0];
-    let mut chain = Open
-        .at(ring[0])
+    let mut chain = start(ring[0])
         .toward(d0.x, d0.y, t)
         .ok()?
         .line(dist(ring[0], ring[1]), t)

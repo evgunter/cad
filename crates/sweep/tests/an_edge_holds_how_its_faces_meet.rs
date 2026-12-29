@@ -179,32 +179,44 @@ fn a_held_contact_logs_what_reading_it_again_does_at_interval() {
 /// The logs at a dual, whose finish runs at its base values.
 #[test]
 fn a_held_contact_logs_what_reading_it_again_does_at_a_dual() {
-    println!(
-        "DUAL {}",
-        cuts::<Dual64>(&[(Tool::Hole, 1), (Tool::Corner, 1)])
-    );
+    assert!(cuts::<Dual64>(&[(Tool::Hole, 1), (Tool::Corner, 1)]) > 0);
+}
+
+/// The contacts `kind` reads off an edge and afresh, cut out of a plate of
+/// three holes and out of one of twelve that have each been cut before.
+fn few_and_many(kind: Tool) -> [(u64, u64); 2] {
+    [3, 12].map(|n| {
+        let once = cut::<f64>(&plate::<f64>(n), &tool::<f64>(Tool::Hole, n));
+        let next = tool::<f64>(kind, n + 1);
+        contacts(|| cut::<f64>(&once, &next)).0
+    })
 }
 
 /// **A cut reads afresh the contacts it makes, and of the plate's its
-/// seams' alone**: a cut of a plate that has been cut before reads as many
-/// afresh at twelve holes as at three, but for the two seams of each hole.
-/// A seam lies between two halves of one cylinder and is described by its
-/// chart, so no certificate of it states how they meet, and the pass that
-/// describes a boolean's edges reads it at every cut
+/// seams' alone**: as many at twelve holes as at three, but for the two
+/// seams of each hole. A seam lies between two halves of one cylinder and is
+/// described by its chart, so no certificate of it states how they meet, and
+/// the pass that describes a boolean's edges reads it at every cut
 /// (`work/perf/a-holes-seams-are-asked-at-every-cut-how-they-meet.md`).
 /// *Breaks if* no edge holds its contact, or a door on the way drops it.
 #[test]
 fn a_cut_reads_no_standing_rims_contact_again() {
-    for kind in [Tool::Hole, Tool::Ball, Tool::Corner] {
-        let [few, many] = [3, 12].map(|n| {
-            let once = cut::<f64>(&plate::<f64>(n), &tool::<f64>(Tool::Hole, n));
-            let next = tool::<f64>(kind, n + 1);
-            contacts(|| cut::<f64>(&once, &next)).0
-        });
-        println!("COUNT {kind:?} {few:?} {many:?}");
+    for kind in [Tool::Hole, Tool::Ball] {
+        let [few, many] = few_and_many(kind);
         assert_eq!(many.1, few.1 + 2 * 9, "{kind:?} reads afresh");
         assert!(many.0 > few.0, "{kind:?} reads off the edges");
     }
+}
+
+/// **A cut that moves the plate's reach reads the rims it moved again**: a
+/// corner off the plate takes the vertex that was farthest from some of its
+/// rims, whose edges did not change. *Breaks if* a held contact is read
+/// under another reach.
+#[test]
+fn a_rim_whose_faces_reach_moved_reads_its_contact_again() {
+    let [few, many] = few_and_many(Tool::Corner);
+    assert!(many.1 > few.1 + 2 * 9, "{few:?} {many:?}");
+    assert!(many.0 > few.0, "{few:?} {many:?}");
 }
 
 /// **A moved plate's edges read theirs again**, and once a cut has, its
@@ -218,7 +230,6 @@ fn a_moved_edge_reads_its_contact_again() {
     let moved = [&still, &bit].map(|body| body.moved(&motion, tol()).unwrap());
     let (at_rest, once) = contacts(|| cut::<f64>(&still, &bit));
     let (after, moved_once) = contacts(|| cut::<f64>(&moved[0], &moved[1]));
-    println!("MOVED {at_rest:?} {after:?}");
     assert!(after.1 > at_rest.1, "{after:?} against {at_rest:?}");
     assert_eq!(once.edges().count(), moved_once.edges().count());
 }

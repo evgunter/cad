@@ -509,7 +509,7 @@ fn push_heading_mark(
     // Across the heading, never along it: a tick along the chain would
     // lie on the leg already drawn there.
     push_segment(lane, plane, at_offset(0.0, -0.5), at_offset(0.0, 0.5));
-    let [u, v] = [plane.u().get(), plane.v().get()];
+    let [u, v] = [plane.frame().linear().c0, plane.frame().linear().c1];
     let [tip_x, tip_y] = at_offset(1.0, 0.0);
     let tip = plane.to_world(pncad::geom_core::Point2::new(tip_x, tip_y));
     for [from, to] in sketch::arrowhead(tip, u * dx + v * dy, u * -dy + v * dx, tick) {
@@ -6020,7 +6020,7 @@ mod tests {
         use pncad::geom_core::Point2;
         use pncad::profile::{Step, Target};
         let steps = vec![
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             Step::Toward { dx: 1.0, dy: 0.0 },
             Step::Fillet { radius: 2.5 },
             Step::Toward { dx: 0.0, dy: 1.0 },
@@ -6088,7 +6088,7 @@ mod tests {
         let y = 2.0_f64 - 1e-4;
         let cx = -(4.0 - y * y).sqrt();
         let steps = vec![
-            Step::At(Point2::new(cx - 50.0 * Tol::witness().eps(), y)),
+            Step::Start(Point2::new(cx - 50.0 * Tol::witness().eps(), y)),
             Step::Toward { dx: 1.0, dy: 0.0 },
             Step::FilletArc {
                 radius: 0.05,
@@ -6334,12 +6334,12 @@ mod tests {
     fn the_cross_sits_on_the_step_that_refused() {
         use crate::test_support::{self, ill_typed};
         let mut cases = test_support::tangent_closes();
-        let angle_first = test_support::geometry_refused_closes()
+        let headed = test_support::geometry_refused_closes()
             .into_iter()
             .map(|fixture| fixture.steps)
-            .find(|steps| !matches!(steps[0], pncad::profile::Step::At(_)))
-            .expect("an entry that opens with a direction");
-        cases.push((angle_first, [0.0, 0.0]));
+            .find(|steps| matches!(steps[1], pncad::profile::Step::Angle(_)))
+            .expect("a chain with a heading before its first leg");
+        cases.push((headed, [0.0, 0.0]));
         let fused = test_support::fused_entry_then(test_support::line_to(0.01, 0.003));
         cases.push((fused, [0.01, 0.003]));
         for (mut steps, tip) in cases {
@@ -6454,7 +6454,7 @@ mod tests {
 
         let fused = |state| sketch::fresh_step_at(Verb::ArcFilletArc, state);
         let (preview, committed, drawn) = frame_with(vec![
-            Step::At(Point2::origin()),
+            Step::Start(Point2::origin()),
             fused(Some(TipState::PlainPoint)),
         ]);
         let refusal = preview
@@ -6634,7 +6634,7 @@ mod tests {
         use crate::input::ViewportSize;
         use crate::pickindex::PickKinds;
         use crate::session::{Hovered, Refusal};
-        use pncad::document::{Doc, Frame, RecipeNodeId, VarId};
+        use pncad::document::{Doc, RecipeNodeId, VarId};
         use pncad::geom_core::{Point3, Tol};
         use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
 
@@ -6670,7 +6670,7 @@ mod tests {
             let base = made(
                 &mut session,
                 SessionOp::AddProfile {
-                    loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.02, 0.02)],
+                    loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.02, 0.02).into()],
                 },
             );
             let cube = made(
@@ -6705,11 +6705,9 @@ mod tests {
             let lone = made(
                 &mut session,
                 SessionOp::AddProfile {
-                    loops: vec![crate::test_support::rectangle_loop(
-                        [-0.06, 0.0],
-                        0.01,
-                        0.01,
-                    )],
+                    loops: vec![
+                        crate::test_support::rectangle_loop([-0.06, 0.0], 0.01, 0.01).into(),
+                    ],
                 },
             );
             session.pump();
@@ -6946,12 +6944,12 @@ mod tests {
                 "the premise: nothing is picked where the move will put it"
             );
 
-            let frame = Frame::translation([SHIFT, 0.0, 0.0]);
+            let frame = editor_core::test_support::shift([SHIFT, 0.0, 0.0]);
             for op in [
                 SessionOp::BeginFreeMove { node: bench.drawn },
                 SessionOp::PreviewFreeMove {
                     node: bench.drawn,
-                    frame,
+                    frame: frame.into(),
                 },
                 SessionOp::CommitFreeMove { node: bench.drawn },
             ] {
@@ -6976,10 +6974,17 @@ mod tests {
 
         /// Every op of a free-move of the picture `node` is drawn in to
         /// `frame`, each accepted.
-        fn free_move(session: &mut DocSession, node: RecipeNodeId, frame: Frame) {
+        fn free_move(
+            session: &mut DocSession,
+            node: RecipeNodeId,
+            frame: pncad::geom_core::RigidMotion<f64>,
+        ) {
             for op in [
                 SessionOp::BeginFreeMove { node },
-                SessionOp::PreviewFreeMove { node, frame },
+                SessionOp::PreviewFreeMove {
+                    node,
+                    frame: frame.into(),
+                },
                 SessionOp::CommitFreeMove { node },
             ] {
                 let outcome = session.perform(op.clone());
@@ -7009,7 +7014,7 @@ mod tests {
             free_move(
                 &mut bench.session,
                 bench.base,
-                Frame::translation([SHIFT, 0.0, 0.0]),
+                editor_core::test_support::shift([SHIFT, 0.0, 0.0]),
             );
             let display = bench.session.display();
             assert!(
@@ -7063,7 +7068,7 @@ mod tests {
             free_move(
                 &mut bench.session,
                 bench.cube,
-                Frame::translation([0.0, SHIFT, 0.0]),
+                editor_core::test_support::shift([0.0, SHIFT, 0.0]),
             );
             let both = bench.session.display_view();
             assert!(
@@ -7087,7 +7092,7 @@ mod tests {
             free_move(
                 &mut bench.session,
                 bench.lone,
-                Frame::translation([0.0, SHIFT, 0.0]),
+                editor_core::test_support::shift([0.0, SHIFT, 0.0]),
             );
             let deleted = bench
                 .session
@@ -7114,7 +7119,7 @@ mod tests {
             free_move(
                 &mut bench.session,
                 bench.lone,
-                Frame::translation([0.0, SHIFT, 0.0]),
+                editor_core::test_support::shift([0.0, SHIFT, 0.0]),
             );
             let undone = bench.session.perform(SessionOp::Undo);
             assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
@@ -7172,7 +7177,7 @@ mod tests {
             // A saved layout is asked the same rule at an open.
             let saved = |node: RecipeNodeId| crate::layout::SavedFrame {
                 key: crate::layout::SavedKey::Outline(node),
-                frame: Frame::translation([0.0, SHIFT, 0.0]),
+                frame: editor_core::test_support::shift([0.0, SHIFT, 0.0]),
                 said: format!("{node:?}"),
                 by: crate::display::MovedBy::Person,
             };
@@ -7208,13 +7213,15 @@ mod tests {
         #[test]
         fn a_free_move_past_the_session_box_is_refused() {
             let mut bench = bench();
-            let past = Frame::translation([pncad::tolerance::SESSION_BOX_EXTENT, 0.0, 0.0]);
+            let past =
+                editor_core::test_support::shift([pncad::tolerance::SESSION_BOX_EXTENT, 0.0, 0.0]);
             for node in [bench.base, bench.cube] {
                 let begun = bench.session.perform(SessionOp::BeginFreeMove { node });
                 assert!(begun.refusal.is_none(), "{:?}", begun.refusal);
-                let refused = bench
-                    .session
-                    .perform(SessionOp::PreviewFreeMove { node, frame: past });
+                let refused = bench.session.perform(SessionOp::PreviewFreeMove {
+                    node,
+                    frame: past.into(),
+                });
                 assert!(
                     matches!(
                         &refused.refusal,
@@ -7229,7 +7236,7 @@ mod tests {
                 );
                 let within = bench.session.perform(SessionOp::PreviewFreeMove {
                     node,
-                    frame: Frame::translation([SHIFT, 0.0, 0.0]),
+                    frame: editor_core::test_support::shift([SHIFT, 0.0, 0.0]).into(),
                 });
                 assert!(within.refusal.is_none(), "{:?}", within.refusal);
                 let cancelled = bench.session.perform(SessionOp::CancelFreeMove);
@@ -7250,10 +7257,17 @@ mod tests {
                 .committed_doc()
                 .node_space(node)
                 .expect("a space");
-            let near = Frame::translation([0.0, 0.0, pncad::tolerance::SESSION_BOX_EXTENT - 0.015]);
+            let near = editor_core::test_support::shift([
+                0.0,
+                0.0,
+                pncad::tolerance::SESSION_BOX_EXTENT - 0.015,
+            ]);
             for op in [
                 SessionOp::BeginFreeMove { node },
-                SessionOp::PreviewFreeMove { node, frame: near },
+                SessionOp::PreviewFreeMove {
+                    node,
+                    frame: near.into(),
+                },
             ] {
                 let outcome = bench.session.perform(op);
                 assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -7345,11 +7359,12 @@ mod tests {
                     .placing(Some(crate::display::PreviewedPlacement {
                         copies: std::collections::BTreeMap::from([(
                             copy,
-                            crate::display::PreviewedCopy {
-                                space: there_space,
-                                drawn: Frame::IDENTITY,
-                                stands: Frame::translation([SHIFT, 0.0, 0.0]),
-                            },
+                            crate::display::PreviewedCopy::of(
+                                there_space,
+                                pncad::geom_core::RigidMotion::identity(),
+                                editor_core::test_support::shift([SHIFT, 0.0, 0.0]),
+                            )
+                            .expect("the identity inverts"),
                         )]),
                     }));
             assert!(

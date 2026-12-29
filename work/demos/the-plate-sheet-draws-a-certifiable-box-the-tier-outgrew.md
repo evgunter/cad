@@ -2,10 +2,12 @@
 id: the-plate-sheet-draws-a-certifiable-box-the-tier-outgrew
 kind: issue
 title: The plate's CERTIFIABLE_FRACTION still reads 7.81e-7 of the study, while tolerance.rs measures the widest whole-certifying box at 0.2631 of it
-status: open
+status: closed
 opened: 2026-10-03
 priority: P1
 cost: E
+closed: 2026-12-26
+branch: demos/clearance-and-range
 ---
 
 
@@ -42,3 +44,14 @@ Moved from `work/issues/` to `work/tier/` on 2026-11-03, when the `work/issues/`
 Where the constant reaches the sheet: `demos/tour/src/mcplate.rs` reads `CERTIFIABLE_FRACTION` three times, twice as a width in pixels (`certified_px`) and once in the "CERTIFIED: exact over a box" caption, and its module header repeats `7.81e-7` as text. Changing the constant moves the drawing and the caption's number, but not the header.
 `m10_10_the_plates_ceiling_is_the_flip` does not measure one ceiling. It checks that nothing is over the band at `s = (1e-4 - 20ε)/1.6e-4`, and that only the web assertion is at `s = max(0.63, (1e-4 + 3ε)/1.6e-4)`. The 0.625 itself is arithmetic in that test: `1e-4/1.6e-4`, the web margin over its range.
 It drives `crate::m10_7_plate::plate`, a test module of `editor-core`, not the tour's `plate.rs` document. So the tour's constant can only be pinned to it by value; a pin on the tour's own document needs a drive in the tour.
+
+## Closed
+
+Measured again at the default ε with one-leaf drives: 0.625008 of the study
+certifies whole and 0.625009 does not. The plate certifies up to its real
+flip, and a bound holds up to ε short of it, so the figure is the flip's own,
+0.625. `CERTIFIABLE_FRACTION` is now derived, as `(WEB − WEB_BOUND) /
+WEB_SWING`, and `tolerance::ceiling` drives the box at it and the box 3ε of
+web past it, in `demo-tour certified`. The sheet draws where the two walls may
+stand over that box, and its caption, `tolerance.rs`'s header and narration
+and `demos/README.md` say 0.625.

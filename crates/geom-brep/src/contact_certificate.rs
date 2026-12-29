@@ -196,7 +196,7 @@ impl<T: Decide> ContactCertificate<T> {
         };
         let held = kept
             .iter()
-            .find(|held| held.covers(&asked) && held.0.recorded.here().is_some());
+            .find(|held| held.covers(&asked) && held.0.recorded.stands_here());
         #[cfg(any(test, feature = "read-pins-testing"))]
         crate::locus_certificate::counts::tally(Certified::Contact, held.is_some());
         let derive = || {
@@ -207,15 +207,11 @@ impl<T: Decide> ContactCertificate<T> {
             });
             (read, watch.read())
         };
-        let agree = |(held, held_covers): &(ContactRead<T>, bool),
-                     again: &(ContactRead<T>, bool)| {
-            Met::of(held).is_some() && Met::of(held) == Met::of(&again.0) && *held_covers == again.1
-        };
         let answer = held.map(|held| {
             let read = Some(Ok(held.0.met.contact()));
             ((read, false), &held.0.recorded)
         });
-        match k_stats::replay_or_derive(answer, derive, agree) {
+        match k_stats::replay_or_derive(answer, derive) {
             Got::Held((read, _)) => (read, held.map(|&held| held.clone())),
             Got::Derived((read, cover_read), recorded) => {
                 let proved = Met::of(&read).filter(|_| !cover_read);
@@ -288,12 +284,8 @@ mod tests {
             })
         });
         moved
-            .filter(|f| {
-                f.origin() == frame.origin()
-                    && f.axis() == frame.axis()
-                    && f.u_ref() == frame.u_ref()
-            })
-            .find(|f| f.v_ref() != frame.v_ref())
+            .filter(|f| format!("{f:?}") == format!("{frame:?}"))
+            .find(|f| !same_second_axis(Some(*f), Some(*frame)))
             .unwrap()
     }
 

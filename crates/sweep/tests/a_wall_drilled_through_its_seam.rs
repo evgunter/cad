@@ -421,6 +421,205 @@ fn a_hole_flush_with_one_of_two_wedges_is_cut() {
     }
 }
 
+/// A bracket's slot in the ball round azimuth `from`, open towards rising
+/// azimuth where `rising`: an upright and two arms.
+fn bracket(from: f64, rising: bool) -> [Solid; 3] {
+    let at = |[a, b]: [f64; 2]| {
+        let [a, b] = if rising { [a, b] } else { [-b, -a] };
+        [from + a, from + b]
+    };
+    let reach = [0.5, 1.6];
+    let arm = |y| sector(at([-28.0, 20.0]), y, reach);
+    [
+        sector(at([-28.0, -22.0]), [-0.45, 0.45], reach),
+        arm([0.4, 0.45]),
+        arm([-0.45, -0.4]),
+    ]
+}
+
+/// **A flat milled on a ball leaves its holes where they are**: its circle
+/// crosses no edge, so the ball is cut along the meridian through the circle's
+/// middle first, and closed again after. Turned so that the seam runs through
+/// the circle, no such cut is made, and each op has the volume it has there.
+/// The hole stands beside the cut, or inside the circle, or runs round the
+/// circle and is met by the cut twice, or one hole stands inside the circle and
+/// one elsewhere, where a hole left on the wrong piece is lost from the result
+/// with no refusal. *Breaks if* a hole in the new piece is
+/// left on the old one, if the piece that the cut closes off within the hole is
+/// not the new one, or if closing the cut leaves behind the hole of the piece it
+/// takes away (`boolean::slit::close_cuts`).
+#[test]
+fn a_flat_on_a_ball_leaves_its_holes_alone() {
+    let reach = [0.5, 1.6];
+    let one = |a: f64, b: f64, y| move |from: f64| vec![sector([from + a, from + b], y, reach)];
+    let round = |rising| move |from| bracket(from, rising).to_vec();
+    type Holes = Box<dyn Fn(f64) -> Vec<Solid>>;
+    let two = |a: [f64; 2]| {
+        move |from: f64| {
+            let inside = sector([from + 3.0, from + 8.0], [-0.05, 0.05], reach);
+            vec![
+                inside,
+                sector([from + a[0], from + a[1]], [0.1, 0.2], reach),
+            ]
+        }
+    };
+    let cases: [(&str, Holes); 8] = [
+        ("one past the cut", Box::new(one(100.0, 110.0, [0.1, 0.2]))),
+        ("one before it", Box::new(one(-110.0, -100.0, [0.1, 0.2]))),
+        (
+            "one inside the circle",
+            Box::new(one(3.0, 9.0, [-0.05, 0.05])),
+        ),
+        (
+            "one inside it, before",
+            Box::new(one(-9.0, -3.0, [-0.05, 0.05])),
+        ),
+        (
+            "one inside, one past the cut",
+            Box::new(two([100.0, 110.0])),
+        ),
+        (
+            "one inside, one before the cut",
+            Box::new(two([-110.0, -100.0])),
+        ),
+        ("one round it, open past", Box::new(round(true))),
+        ("one round it, open before", Box::new(round(false))),
+    ];
+    for (what, holes) in cases {
+        let ops = |from: f64| {
+            let drilled = holes(from)
+                .iter()
+                .fold(ball(), |b, h| less("a ball", &b, h));
+            let flat = sector([from - 30.0, from + 30.0], [-0.5, 0.5], [1.1, 2.0]);
+            let of = |op, a: &Solid, b: &Solid| {
+                volume(&format!("{what}, {op:?}, turned {from}"), op, a, b)
+            };
+            [
+                of(BooleanOp::Subtract, &drilled, &flat),
+                of(BooleanOp::Subtract, &flat, &drilled),
+                of(BooleanOp::Intersect, &drilled, &flat),
+                of(BooleanOp::Union, &drilled, &flat),
+            ]
+        };
+        let through_the_seam = ops(5.0);
+        for from in [60.0, 180.0] {
+            for (k, (got, seam)) in ops(from).into_iter().zip(through_the_seam).enumerate() {
+                assert!(
+                    (got - seam).abs() < 1e-6,
+                    "{what}, op {k}, turned {from}: {got} against {seam}"
+                );
+            }
+        }
+    }
+}
+
+/// **A wedge whose far face cuts the ball too leaves its hole where it is**:
+/// the far face's circle crosses no edge, so the ball is cut through its middle
+/// first, and the wedge's sides then divide the pieces of that cut. The hole
+/// stands on either side of the cut, and the seam in the wedge or out of it.
+/// *Breaks if* the hole is left on the piece the cut took it from.
+#[test]
+fn a_wedge_with_a_far_face_leaves_a_balls_hole_alone() {
+    for hole in [[-100.0, -90.0], [170.0, 180.0]] {
+        let ops = |from: f64| {
+            let [a, b] = hole.map(|at| from + at);
+            let drilled = less("a ball", &ball(), &sector([a, b], [0.1, 0.2], [0.5, 1.6]));
+            let wedge = sector([from, from + 150.0], [-2.0, 2.0], [0.0, 3.0]);
+            [BooleanOp::Subtract, BooleanOp::Union].map(|op| {
+                let what = format!("a hole at {hole:?}, {op:?}, turned {from}");
+                volume(&what, op, &drilled, &wedge)
+            })
+        };
+        let clear = ops(290.0);
+        for from in [23.0, 60.0] {
+            for (got, clear) in ops(from).into_iter().zip(clear) {
+                assert!((got - clear).abs() < 1e-6, "{hole:?}, {from}: {got}");
+            }
+        }
+    }
+}
+
+/// Every face of `a op b` leads back to a face that `a` or `b` holds, on a
+/// carrier of one kind with it: what a name is read by.
+fn faces_lead_to_operands(what: &str, op: BooleanOp, a: &Solid, b: &Solid) {
+    let made = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol());
+    let Ok(BooleanResult::Body(out)) = made else {
+        panic!("{what}: builds");
+    };
+    let grafted = &out.naming.graft_faces;
+    for (face, held) in out.body.faces() {
+        let (operand, origin) = match grafted.iter().find(|&&(_, made)| made == face) {
+            Some(&(from, _)) => (b, out.naming.face_fragments_b.root(from)),
+            None => (a, out.naming.face_fragments_a.root(face)),
+        };
+        let kind = |body: &topo::Body<f64>, surface| {
+            body.get_surface(surface).expect("a face's surface").kind()
+        };
+        let origin = operand.get_face(origin).expect("a face of the operand");
+        assert_eq!(
+            kind(&out.body, held.surface),
+            kind(operand, origin.surface),
+            "{what}: {face}"
+        );
+    }
+}
+
+/// **A bracket's slot round a wedge's far face leaves one face behind**: the cut
+/// runs from the slot to itself, so one of its two pieces lies inside a hole of
+/// the other, and closing it takes that one, whichever key the ball held: each
+/// face of the result still leads back to an operand's. *Breaks if* the piece
+/// with the hole is taken, whose own outline then has nowhere to go.
+#[test]
+fn a_bracket_round_a_wedges_far_face_closes_to_one_face() {
+    for rising in [true, false] {
+        let ops = |from: f64| {
+            let slot = bracket(from, rising);
+            let slotted = slot.iter().fold(ball(), |b, s| less("a ball", &b, s));
+            let wedge = sector([from - 50.0, from + 50.0], [-2.0, 2.0], [0.0, 1.47]);
+            [
+                (BooleanOp::Subtract, &slotted, &wedge),
+                (BooleanOp::Subtract, &wedge, &slotted),
+                (BooleanOp::Intersect, &slotted, &wedge),
+                (BooleanOp::Union, &slotted, &wedge),
+            ]
+            .map(|(op, a, b)| {
+                let what = format!("open towards rising {rising}, {op:?}, turned {from}");
+                faces_lead_to_operands(&what, op, a, b);
+                volume(&what, op, a, b)
+            })
+        };
+        let through_the_seam = ops(5.0);
+        for from in [60.0, 180.0] {
+            for (got, seam) in ops(from).into_iter().zip(through_the_seam) {
+                assert!((got - seam).abs() < 1e-6, "{rising}, {from}: {got}");
+            }
+        }
+    }
+}
+
+/// **A hole that touches the meridian a ball would be cut along refuses**: its
+/// edge stands on the line through the circle's middle, so the cut would run
+/// along it. Every op refuses and names the reading.
+#[test]
+fn a_hole_touching_the_cut_of_a_ball_refuses() {
+    let hole = sector([60.0, 68.0], [0.5, 0.6], [0.5, 1.6]);
+    let drilled = less("a ball", &ball(), &hole);
+    let flat = sector([30.0, 90.0], [-0.5, 0.5], [1.1, 2.0]);
+    for op in [BooleanOp::Subtract, BooleanOp::Intersect, BooleanOp::Union] {
+        let made = topo::boolean_op_with(op, &drilled, &flat, topo::SweepStrategy::Realized, tol());
+        let Err(refused) = made else {
+            panic!("{op:?}: the hole's edge lies on the cut");
+        };
+        assert!(
+            matches!(
+                refused,
+                topo::BooleanError::FallbackExtentUnsupported { .. }
+            ),
+            "{op:?}: {refused}"
+        );
+    }
+}
+
 /// The volumes of the halves of `solid` on either side of the plane through
 /// the axis at azimuth `turn`.
 fn halves(what: &str, solid: &Solid, turn: f64) -> [f64; 2] {
@@ -437,6 +636,50 @@ fn halves(what: &str, solid: &Solid, turn: f64) -> [f64; 2] {
     })
 }
 
+/// **A hole beside two pieces of no width is placed in every order.** A ball
+/// drilled at azimuths 30 to 50 (and at 5 to 15, inside the wedge), against a
+/// wedge over both its poles with a side on its seam. The chord along that
+/// side and the seam bound both pieces, so no path and no width says which
+/// holds the drilled hole, and it waits for the next chord. In each order of
+/// the join's segments the result is the one the wedge has clear of the seam.
+///
+/// Red where a ring that nothing reads is put on either piece at once.
+#[test]
+fn a_hole_beside_a_wedge_on_a_balls_seam_is_placed_in_every_order() {
+    for hole in [[30.0, 50.0], [5.0, 15.0]] {
+        let pair = |turn: f64| {
+            let drill = sector(hole.map(|a| a + turn), [-0.1, 0.1], [0.3, 1.5]);
+            let wedge = sector([turn, 20.0 + turn], [-2.0, 2.0], [0.0, 3.0]);
+            (less("the drilled ball", &ball(), &drill), wedge)
+        };
+        let (clear, on_the_seam) = (pair(60.0), pair(0.0));
+        for op in [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract] {
+            let want = volume("clear of the seam", op, &clear.0, &clear.1);
+            let (a, b) = (&on_the_seam.0, &on_the_seam.1);
+            let sites = topo::test_support::boolean_segment_sites(op, a, b, tol()).unwrap();
+            let n = sites.map_or(0, |(_, sites)| sites.len());
+            assert!(n > 0, "{op:?} joins nothing");
+            for turned in 0..n {
+                let forward: Vec<usize> = (0..n).map(|i| (i + turned) % n).collect();
+                let back = forward.iter().rev().copied().collect();
+                for order in [forward, back] {
+                    topo::join_segments_in_order(Some(order.clone()));
+                    let got = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol());
+                    topo::join_segments_in_order(None);
+                    match got {
+                        Ok(BooleanResult::Body(out)) => {
+                            let got = topo::test_support::pinned_volume("it", &out.body, tol());
+                            let off = (got.volume - want).abs();
+                            assert!(off < 1e-6, "{op:?} {order:?}: {} {want}", got.volume);
+                        }
+                        other => panic!("{op:?} {order:?}: {other:?}"),
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// **A drilled pipe splits along its seam as it does clear of it**: the
 /// chord along the seam walls off a piece of no width.
 #[test]
@@ -450,5 +693,219 @@ fn a_drilled_pipe_splits_through_its_seam_as_clear_of_it() {
                 "turned {turn:e}: {got} against {clear}"
             );
         }
+    }
+}
+
+/// **A ball drilled through its seam takes a wedge over both poles in every
+/// op**, the wedge clear of the seam and of the hole. What the hole leaves of
+/// the seam is an edge that the ball's face has on both sides.
+///
+/// *Breaks if* the ball's side is asked of its loop with that edge in it, which
+/// passes one pole twice.
+#[test]
+fn a_ball_drilled_through_its_seam_meets_a_wedge_over_both_poles() {
+    // A wedge of 20 degrees, from the axis past the ball.
+    let edge = |degrees: f64| {
+        let (s, c) = degrees.to_radians().sin_cos();
+        (Point2::new(3.0 * c, 3.0 * s), 0.0)
+    };
+    let outline = vec![(Point2::origin(), 0.0), edge(23.0), edge(43.0)];
+    let floor = Point3::new(0.0, -2.0, 0.0);
+    let sketch = sketch_from_axes(floor, Vec3::unit_x(), -Vec3::unit_z(), tol());
+    let wedge = extruded(sketch, vec![bulge_loop(outline)], 4.0, tol());
+    let wedge = at_rest(&wedge, tol());
+    // A round hole at the seam's middle, clear of the poles and the wedge.
+    let across = Vec3::new(0.0, 0.0, 1.0);
+    let sketch = sketch_from_axes(Point3::new(0.3, 0.0, 0.0), Vec3::unit_y(), across, tol());
+    let round = [0.26, 0.46].map(|y| (Point2::new(y, 0.0), 1.0)).to_vec();
+    let peg = at_rest(
+        &extruded(sketch, vec![bulge_loop(round)], 2.0, tol()),
+        tol(),
+    );
+    let holed = topo::boolean_op_with(
+        BooleanOp::Subtract,
+        &ball(),
+        &peg,
+        topo::SweepStrategy::Realized,
+        tol(),
+    );
+    let Ok(BooleanResult::Body(holed)) = holed else {
+        panic!("the hole: {holed:?}");
+    };
+    let own = |b| topo::test_support::pinned_volume("an operand", b, tol()).volume;
+    let (whole, tool) = (own(&holed.body), own(&wedge));
+    let shared = 4.0 / 3.0 * std::f64::consts::PI * 20.0 / 360.0;
+    let ask = |op, a, b, want: f64| {
+        let got = volume(&format!("{op:?}"), op, a, b);
+        assert!((got - want).abs() < 1e-6, "{op:?}: {got} against {want}");
+    };
+    ask(BooleanOp::Subtract, &holed.body, &wedge, whole - shared);
+    ask(BooleanOp::Subtract, &wedge, &holed.body, tool - shared);
+    ask(BooleanOp::Intersect, &holed.body, &wedge, shared);
+    ask(BooleanOp::Union, &holed.body, &wedge, whole + tool - shared);
+}
+
+/// Where a round hole is drilled in a ball, against its seam.
+#[derive(Clone, Copy, Debug)]
+enum Hole {
+    None,
+    OnTheSeam,
+    Opposite,
+}
+
+/// The ball with a round hole `at`. No closed form reads the side of a face
+/// with such a hole.
+fn drilled_ball(at: Hole) -> Solid {
+    let (y, z) = (Vec3::unit_y(), Vec3::unit_z());
+    let on_x = |x| Point3::new(x, 0.0, 0.0);
+    let (sketch, across) = match at {
+        Hole::None => return ball(),
+        Hole::OnTheSeam => (sketch_from_axes(on_x(0.1), y, z, tol()), [1.0, 0.0]),
+        Hole::Opposite => (sketch_from_axes(on_x(-0.1), z, y, tol()), [0.0, 1.0]),
+    };
+    let middle = if across[0] > 0.0 {
+        [0.1, 0.02]
+    } else {
+        [0.02, 0.1]
+    };
+    let round = [-0.1, 0.1].map(|s| {
+        let at = Point2::new(middle[0] + s * across[0], middle[1] + s * across[1]);
+        (at, 1.0)
+    });
+    let hole = extruded(sketch, vec![bulge_loop(round.to_vec())], 3.0, tol());
+    less("the hole", &ball(), &at_rest(&hole, tol()))
+}
+
+/// What `steps` make of [`drilled_ball`], each op's tool a wedge of 30 degrees
+/// from the axis over the heights given. The volumes add up at every step.
+fn notched_ball(at: Hole, steps: &[(BooleanOp, f64, [f64; 2])]) -> Solid {
+    let own = |b: &Solid| topo::test_support::pinned_volume("an operand", b, tol()).volume;
+    steps
+        .iter()
+        .fold(drilled_ball(at), |body, &(op, from, over)| {
+            let tool = sector([from, from + 30.0], over, [0.0, 3.0]);
+            let common = volume("the common part", BooleanOp::Intersect, &body, &tool);
+            let want = match op {
+                BooleanOp::Subtract => own(&body) - common,
+                _ => own(&body) + own(&tool) - common,
+            };
+            let what = format!("{at:?}, {op:?} at {from} over {over:?}");
+            let made =
+                topo::boolean_op_with(op, &body, &tool, topo::SweepStrategy::Realized, tol());
+            let Ok(BooleanResult::Body(made)) = made else {
+                panic!("{what}: {made:?}");
+            };
+            let got = own(&made.body);
+            assert!((got - want).abs() < 1e-5, "{what}: {got} against {want}");
+            made.body
+        })
+}
+
+/// Check 6 names every sphere face of `solid` that is turned.
+fn turned_is_named(what: &str, solid: &Solid) {
+    use topo::ValidationError::{CurvedSenseInverted, CurvedSideUnread};
+    let sphere = |&face: &_| matches!(solid.face_surface(face), Ok(geom::Surface::Sphere { .. }));
+    let spheres: Vec<_> = solid.faces().map(|(face, _)| face).filter(sphere).collect();
+    assert!(!spheres.is_empty(), "{what}: no sphere face");
+    for at in spheres {
+        let turned = solid.flipped_face_sense_for_tests(at, tol()).unwrap();
+        let found = topo::validate_geometric(&turned, tol()).unwrap_err();
+        let named = found.iter().any(|e| {
+            matches!(e, CurvedSenseInverted { face } | CurvedSideUnread { face, .. } if *face == at)
+        });
+        assert!(named, "{what}: {found:?}");
+    }
+}
+
+const TOP: [f64; 2] = [0.6, 2.0];
+const FOOT: [f64; 2] = [-2.0, -0.6];
+
+/// **A drilled ball notched at one pole or at each is built, and check 6 names
+/// its face turned**, wherever the hole is.
+///
+/// *Breaks if* a turned face is told only by its loops not closing: with a pole
+/// inside it and the notch at the other, where the seam ends as well, there are
+/// two corners at each and the loops close under either bit.
+#[test]
+fn a_drilled_ball_notched_at_a_pole_is_told_from_its_turn() {
+    use BooleanOp::Subtract;
+    for at in [Hole::OnTheSeam, Hole::Opposite] {
+        for (what, steps) in [
+            ("the upper", &[(Subtract, 60.0, TOP)][..]),
+            ("the lower", &[(Subtract, 60.0, FOOT)]),
+            ("both", &[(Subtract, 60.0, TOP), (Subtract, 200.0, FOOT)]),
+        ] {
+            turned_is_named(&format!("{at:?}, {what}"), &notched_ball(at, steps));
+        }
+    }
+}
+
+const TWO_CORNERS: [&[(BooleanOp, f64, [f64; 2])]; 3] = {
+    use BooleanOp::{Subtract, Union};
+    [
+        &[(Subtract, 30.0, TOP), (Union, 150.0, TOP)],
+        &[
+            (Subtract, 30.0, TOP),
+            (Subtract, 30.0, FOOT),
+            (Union, 150.0, TOP),
+            (Union, 150.0, FOOT),
+        ],
+        &[
+            (Subtract, 30.0, [-2.0, 2.0]),
+            (Union, 150.0, TOP),
+            (Union, 200.0, FOOT),
+        ],
+    ]
+};
+
+/// What [`TWO_CORNERS`] make of the ball with a hole `at` is built, and check 6
+/// names its sphere faces turned.
+fn two_corners_at_a_pole_build(at: Hole) {
+    for steps in TWO_CORNERS {
+        turned_is_named(&format!("{at:?}, {steps:?}"), &notched_ball(at, steps));
+    }
+}
+
+/// **A ball's face with two corners at a pole builds**, the other pole inside
+/// it or with two corners as well, and check 6 names it turned: here with no
+/// hole, and in the next two rows with one.
+///
+/// *Breaks if* the corners at the two poles, alike in number, are taken to leave
+/// the side untold.
+#[test]
+fn a_ball_with_two_corners_at_a_pole_builds() {
+    two_corners_at_a_pole_build(Hole::None);
+}
+
+/// The hole is a loop of its own.
+#[test]
+fn a_ball_drilled_clear_of_its_seam_with_two_corners_at_a_pole_builds() {
+    two_corners_at_a_pole_build(Hole::Opposite);
+}
+
+/// The hole is tied to the rest of the loop by what it leaves of the seam.
+#[test]
+fn a_ball_drilled_through_its_seam_with_two_corners_at_a_pole_builds() {
+    two_corners_at_a_pole_build(Hole::OnTheSeam);
+}
+
+/// **A ball's face with three corners at each pole builds**, and with three at
+/// the one and two at the other, and check 6 names it turned.
+///
+/// *Breaks if* a lone loop that passes both poles is read only where it passes
+/// neither more than twice.
+#[test]
+fn a_ball_with_three_corners_at_a_pole_builds() {
+    use BooleanOp::Union;
+    let fins = [
+        (Union, 20.0, [-2.0, 2.0]),
+        (Union, 80.0, TOP),
+        (Union, 140.0, TOP),
+        (Union, 200.0, FOOT),
+        (Union, 260.0, FOOT),
+    ];
+    for steps in [&fins[..4], &fins[..]] {
+        let solid = notched_ball(Hole::None, steps);
+        turned_is_named(&format!("{} fins", steps.len()), &solid);
     }
 }

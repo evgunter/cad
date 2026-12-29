@@ -204,7 +204,7 @@ fn a_joint_along_or_across_two_adjacent_collapsed_sides_is_the_identity() {
 /// undecided, refuses as unbuilt, [`super::SingularMiss::ClosedSide`]:
 /// the turn about the point and the face's side of it have no spline
 /// reading yet
-/// (`work/charttail/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
+/// (`work/splinewall/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
 #[test]
 fn a_collapsed_side_along_a_closed_channel_keeps_what_its_gap_decides() {
     use crate::joint::Deck;

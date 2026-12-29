@@ -2,10 +2,11 @@
 id: the-census-meeting-read-exhausts-on-an-imported-spiric-rim-at-a-coarse-band
 kind: issue
 title: the census's edge-meeting read exhausts on an imported spiric rim at ε = 1e-6
-status: open
+status: closed
 opened: 2026-11-18
 priority: P2
 cost: H
+closed: 2026-12-26
 ---
 
 
@@ -52,3 +53,11 @@ Moved from `work/contacthold/` to `work/cpair/` on 2026-11-25, when CONTACTHOLD 
   `spiric_roundtrip`'s `a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume`,
   which pins this refusal, is red there. Seen by the IMPORTGATE lane of
   PR 11366, whose change does not move it.
+
+## Closed (2026-12-26): the refusal is gone from main
+
+On main at `53ceeca607d`, at ε = 1e-6, the row went red because its pinned
+refusal did not come: `import_step` answered `Ok(Solid { .. })`. What
+changed it was not bisected. `export/spiric-fourth-order` takes the pin out,
+and the imported cavity then holds its volume at 1e-6 as it does at 1e-9 and
+1.37e-12.

@@ -54,7 +54,10 @@ mod gauge;
 mod readings;
 pub mod stored;
 use carrier::off_meridian_line;
-pub use carrier::{Meridian, arc_forms, cone_lines, least_magnitude};
+pub use carrier::{
+    Meridian, arc_forms, beside_spheroid, cone_lines, least_magnitude, off_meridian, off_spheroid,
+    own_size, to_spheroid,
+};
 pub use gauge::EllipseGauge;
 pub(crate) use gauge::semi_axes;
 pub use readings::{Apex, SPLINE_PIECES, is_direction};
@@ -105,7 +108,7 @@ impl<T: Real> ParamWindow<T> {
 /// `c·e + √(p² + q²)`, never below the centre's. *Not yet* over a box on
 /// an ellipse held on its arc, whose support is its anchor's height plus
 /// the crest's offset from it, two readings of one tilt
-/// (`work/boxfinish/a-whole-ellipse-held-on-its-arc-loses-its-supports-lower-bound-over-a-box.md`).
+/// (`work/boxwidth/a-whole-ellipse-held-on-its-arc-loses-its-supports-lower-bound-over-a-box.md`).
 ///
 /// The window `[0, τ]` states the same region by
 /// its ends, and whether it reaches all the way round is then a
@@ -378,7 +381,7 @@ impl<T: Real> Rulings<T> {
     /// `k·|ρ(u)|` off the axis. The greatest slope is poison where the
     /// climb is not decided positive.
     fn of(frame: &Frame<T>, slope: ConeSlope<T>) -> Self {
-        let dir = UnitVec3::squared(frame.axis());
+        let dir = UnitVec3::along(frame.axis());
         let radial = OffAxis::of(frame, dir.get());
         let k = slope.get();
         let (up, tilt) = (frame.axis().norm(), k * radial.tilt);
@@ -591,6 +594,9 @@ enum Node<T: Real> {
     Meet(Chain<T>),
     Hull(Chain<T>),
     Convex(Box<Node<T>>),
+    /// Every point within the length of a point of the region
+    /// ([`Cover::within`]).
+    Within(Box<Node<T>>, T),
 }
 
 /// **A meet's or a hull's operands, in the order they were joined**: the
@@ -968,6 +974,17 @@ impl<T: Real> Extent<T> {
         Self::narrowed((c, r), (lo.min(l), hi.max(h)))
     }
 
+    /// Every point within `pad` of the region ([`Cover::within`]): the
+    /// ball's radius and the box's sides moved out by `pad`.
+    fn within(self, pad: T) -> Self {
+        let ((c, r), (lo, hi)) = (self.ball, self.bx);
+        let out = Vec3::new(pad, pad, pad);
+        Self {
+            ball: (c, r + pad),
+            bx: (lo - out, hi + out),
+        }
+    }
+
     /// **A ball holding the region**, as `(centre, radius)`
     /// ([`Cover::ball`]).
     pub fn ball(self) -> (Point3<T>, T) {
@@ -1143,6 +1160,65 @@ impl<T: Real> Cover<T> {
         Some(arc(ends[0])?.hull(arc(ends[1])?).convex())
     }
 
+    /// **A spheroid's chart rectangle `u × v`**, its latitude zone where `u`
+    /// is the whole channel: the points
+    /// `centre + a·cos v·ρ(u) + c·sin v·axis`.
+    ///
+    /// `v` is cut in two. Over each half a meridian is an ellipse's arc, which
+    /// lies in the triangle of its two ends and the point its tangents there
+    /// meet at: `m` the half's middle and `w` its half width, the point of the
+    /// ellipse at `m` moved out from the centre by `1/cos w`. Revolved over
+    /// `u`, the triangle lies in the hull of the three arcs its corners run
+    /// ([`Cover::ruled`]). It is as tight in `v` as the arc's sagitta, met with
+    /// the whole carrier's slab, which a wide half's triangle leaves.
+    ///
+    /// The tangents meet only where `w` is under a quarter turn, and the
+    /// canonical sheet is half a turn long, so a `v` that is not told to be at
+    /// most `4` long takes the slab alone. `None` for a datum that is not a
+    /// finite number.
+    pub fn spheroid_patch(
+        frame: &Frame<T>,
+        radii: crate::SpheroidRadii<T>,
+        u: impl Into<CoverSpan<T>>,
+        v: ParamWindow<T>,
+    ) -> Option<Self> {
+        let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+        let u = u.into();
+        if !(u.finite() && v.finite()) {
+            return None;
+        }
+        let whole = Self::slab(
+            frame.origin(),
+            frame.axis_unit(),
+            a,
+            ParamWindow::new(T::zero() - c, c),
+        )?;
+        let long = v.hi - v.lo;
+        if geom_core::size::le_zero(long - T::from_f64(4.0)) != Some(true) {
+            return Some(whole);
+        }
+        let w = long * T::from_f64(0.25);
+        let at = |v: T, out: T| {
+            let (sin, cos) = v.sin_cos();
+            Self::arc_on(
+                &frame.translated(frame.axis() * (c * sin * out)),
+                (a * cos * out, a * cos * out),
+                u,
+            )
+        };
+        let half = |lo: T, hi: T| {
+            let meet = at(lo + w, T::one() / w.cos())?;
+            Some(
+                at(lo, T::one())?
+                    .hull(at(hi, T::one())?)
+                    .hull(meet)
+                    .convex(),
+            )
+        };
+        let middle = v.lo + w + w;
+        Some(half(v.lo, middle)?.hull(half(middle, v.hi)?).meet(whole))
+    }
+
     /// **The whole circle** `core` names ([`Core`]): its turn's region,
     /// which does not depend on where its seam is. The one construction
     /// of a circle a reader holds by its centre, axis and radius; a
@@ -1194,7 +1270,7 @@ impl<T: Real> Cover<T> {
     /// `within`, that is not a finite number, an axis of zero length
     /// among them.
     pub fn wall(frame: &Frame<T>, radius: T, within: &Self) -> Option<Self> {
-        let unit = UnitVec3::squared(frame.axis());
+        let unit = UnitVec3::along(frame.axis());
         let axis = unit.get();
         let (lo, hi) = within.range_along(frame.origin(), axis);
         let window = ParamWindow::new(lo, hi);
@@ -1397,6 +1473,19 @@ impl<T: Real> Cover<T> {
     #[must_use]
     pub fn convex(self) -> Self {
         Self(Node::Convex(Box::new(self.0)))
+    }
+
+    /// **Every point within `pad` of the region**: the region widened by
+    /// a geometric tolerance, such as the band a point of two regions'
+    /// section is read within, which lies within the band of both and
+    /// not on their meet. Each bound is the region's, moved out by `pad`
+    /// (a support by `pad·|dir|`, a distance by `pad` either way, never
+    /// below zero, a ball's radius and a box's sides by `pad`); a site of
+    /// revolution it proposes is the region's, its level no longer
+    /// claimed. `pad` is taken as a length: its magnitude is read.
+    #[must_use]
+    pub fn within(self, pad: T) -> Self {
+        Self(Node::Within(Box::new(self.0), pad.abs()))
     }
 
     /// **The support along `dir`**: an upper bound on `x·dir` over the
@@ -1877,6 +1966,7 @@ impl<T: Real> Node<T> {
             Node::Meet(chain) => fold(chain, |n| n.support(from, e), T::min),
             Node::Hull(chain) => fold(chain, |n| n.support(from, e), T::max),
             Node::Convex(inner) => inner.support(from, e),
+            Node::Within(inner, pad) => inner.support(from, e) + *pad * e.norm(),
         }
     }
 
@@ -1897,6 +1987,7 @@ impl<T: Real> Node<T> {
                     Site::Line(_) => ball,
                 }
             }
+            Node::Within(inner, pad) => (inner.nearest_from(site) - *pad).max(T::zero()),
         }
     }
 
@@ -1908,6 +1999,7 @@ impl<T: Real> Node<T> {
             // A distance from a point or a line is convex, so its
             // greatest over the hull is its greatest over the region.
             Node::Convex(inner) => inner.farthest_from(site),
+            Node::Within(inner, pad) => inner.farthest_from(site) + *pad,
         }
     }
 
@@ -1919,6 +2011,9 @@ impl<T: Real> Node<T> {
                     n.about(sites);
                 }
             }
+            // A widened region keeps its sites, which propose and decide
+            // nothing; its range about them is its own ([`Node::circle_range`]).
+            Node::Within(inner, _) => inner.about(sites),
             Node::Hull(_) | Node::Convex(_) => {}
         }
     }
@@ -1936,6 +2031,7 @@ impl<T: Real> Node<T> {
             Node::Meet(chain) => fold(chain, Node::extent, Extent::meet),
             Node::Hull(chain) => fold(chain, Node::extent, Extent::hull),
             Node::Convex(inner) => inner.extent(),
+            Node::Within(inner, pad) => inner.extent().within(*pad),
         }
     }
 }
@@ -1944,24 +2040,28 @@ impl<T: Real> Node<T> {
     /// **A range read over the node**, the least and the greatest of one
     /// measure: `piece` of each piece, the narrower ends of a meet's two
     /// sides and the wider of a hull's, and `convex` of a convex hull, given
-    /// the hull and what it is the hull of.
+    /// the hull and what it is the hull of, and `within` of a region
+    /// widened by a length ([`Cover::within`]), given the widened node, the
+    /// region and the length.
     fn range(
         &self,
         piece: &impl Fn(&Piece<T>) -> (T, T),
         convex: &impl Fn(&Self, &Self) -> (T, T),
+        within: &impl Fn(&Self, &Self, T) -> (T, T),
     ) -> (T, T) {
         match self {
             Node::Piece(p) => piece(p),
             Node::Meet(chain) => fold(
                 chain,
-                |n| n.range(piece, convex),
+                |n| n.range(piece, convex, within),
                 |(n0, f0), (n1, f1)| (n0.max(n1), f0.min(f1)),
             ),
             Node::Hull(chain) => fold(
                 chain,
-                |n| n.range(piece, convex),
+                |n| n.range(piece, convex, within),
                 |(n0, f0), (n1, f1)| (n0.min(n1), f0.max(f1)),
             ),
+            Node::Within(inner, pad) => within(self, inner, *pad),
             Node::Convex(inner) => convex(self, inner),
         }
     }
@@ -1978,6 +2078,11 @@ impl<T: Real> Node<T> {
                     |e| hull.support(core.axis.origin, e),
                 )
             },
+            // A distance changes by no more than a point moves.
+            &|_, inner, pad| {
+                let (near, far) = inner.circle_range(core);
+                ((near - pad).max(T::zero()), far + pad)
+            },
         )
     }
 
@@ -1992,21 +2097,35 @@ impl<T: Real> Node<T> {
                 let near = hull.nearest_from(&Site::Line(line.axis));
                 (line.least_over(near, heights), inner.meridian_range(line).1)
             },
+            // The measure changes by no more than a point moves
+            // ([`MeridianLine`]), and it is signed.
+            &|_, inner, pad| {
+                let (least, greatest) = inner.meridian_range(line);
+                (least - pad, greatest + pad)
+            },
         )
     }
 
     /// The lengths along their rulings of the feet of the node's points on a
     /// cone ([`Rulings::feet`]).
     fn feet(&self, rulings: &Rulings<T>) -> (T, T) {
-        self.range(&|p| p.feet(rulings), &|hull, _| {
+        // Read off the node's own bounds, which hold for any region. A foot
+        // steps across the apex as its point does, so a widened region is
+        // read so too, off its widened bounds.
+        let bounds = |node: &Self| {
             let site = Site::Line(rulings.axis);
-            let far = hull.farthest_from(&site);
+            let far = node.farthest_from(&site);
             rulings.feet(
-                heights_on(&rulings.axis, |from, e| hull.support(from, e)),
-                hull.nearest_from(&site),
+                heights_on(&rulings.axis, |from, e| node.support(from, e)),
+                node.nearest_from(&site),
                 (far, far),
             )
-        })
+        };
+        self.range(
+            &|p| p.feet(rulings),
+            &|hull, _| bounds(hull),
+            &|widened, _, _| bounds(widened),
+        )
     }
 }
 

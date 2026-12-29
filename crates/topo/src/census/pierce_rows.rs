@@ -3,6 +3,7 @@
 //! arc, or through a boundary vertex; and an edge in a far-origined
 //! plane.
 use super::*;
+use crate::test_support_fixtures::{Left, left};
 use geom_core::Interval;
 
 /// The edge grazes the cap plane `z = 1` and crosses it at `x = 0.5`,
@@ -478,11 +479,11 @@ fn boxed(name: &str, at: f64, half: f64) -> Boxed {
     )
 }
 
-/// An edge from `(x, 0.3, 0)`, two long, leaning along `x` by an angle of
-/// `0.3 ± half`: it meets the plane `z = 1` near `x + 0.31`.
-fn leaning(x: Boxed, half: f64) -> [Point3<Boxed>; 2] {
-    let f = Boxed::from_f64;
-    let (sin, cos) = boxed("pierce_lean", 0.3, half).sin_cos();
+/// An edge from `(x, 0.3, 0)`, two long, leaning along `x` by the angle
+/// `lean`: at 0.3 it meets the plane `z = 1` near `x + 0.31`.
+fn leaning<T: Decide>(x: T, lean: T) -> [Point3<T>; 2] {
+    let f = T::from_f64;
+    let (sin, cos) = lean.sin_cos();
     let (long, y) = (f(2.0), f(0.3));
     [
         Point3::new(x, y, f(0.0)),
@@ -490,55 +491,53 @@ fn leaning(x: Boxed, half: f64) -> [Point3<Boxed>; 2] {
     ]
 }
 
+/// What is found of a [`leaning`] edge against the unit square cap `z = 1`,
+/// and what it leaves on the record.
+fn leaning_read<T: Decide + crate::props::AtRestPolicy>(x: T, lean: T) -> Left<Found> {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let prism = crate::test_support_fixtures::prism_z::<T>(&square, 0.0, 1.0, tol);
+    let ends = leaning(x, lean);
+    left(|| found(&Pair::new(&prism.body, prism.top_face, ends).read(band)))
+}
+
 /// **A crossing over a box on its edge's lean is decided as every member
-/// decides it**: a leaning edge through the plane of the unit square cap
-/// `z = 1`. The crossing's span is a rounding long at every lean, and is
-/// read so: its length is held, not taken back out of its two ends, whose
-/// fractions of the chord move with the lean. Inside the cap it is a
-/// pierce, a third of a metre outside it nothing, and nothing is left
+/// decides it**, and leaves the record that they do: a leaning edge through the
+/// plane of the unit square cap `z = 1`. The crossing's span is a rounding long
+/// at every lean, and is read so: its length is held, not taken back out of its
+/// two ends, whose fractions of the chord move with the lean. Inside the cap it
+/// is a pierce, a third of a metre outside it nothing, and nothing is left
 /// undecided either way.
 ///
 /// **An edge whose crossing meets the cap's side inside the box is still
 /// refused**: its foot boxed so that the crossing passes `x = 1`.
 #[test]
 fn a_crossing_over_a_box_on_the_edges_lean_is_decided() {
-    let band = Band::linear(Tol::witness()).unwrap();
-    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
-    let read = |x: f64, by: f64, half: f64| {
-        over_a_box(|| {
-            let foot = if by > 0.0 {
-                boxed("pierce_foot", x, by)
-            } else {
-                Boxed::from_f64(x)
-            };
-            let prism =
-                crate::test_support_fixtures::prism_z::<Boxed>(&square, 0.0, 1.0, Tol::witness());
-            let bracket = geom_core::k_stats::Bracket::open();
-            let errors = Pair::new(&prism.body, prism.top_face, leaning(foot, half)).read(band);
-            let undecided: Vec<_> = bracket
-                .finish()
-                .escalations
-                .iter()
-                .map(geom_core::k_stats::Escalation::predicate)
-                .collect();
-            (found(&errors), undecided)
-        })
-    };
     for half in [1e-4, 1e-3] {
-        assert_eq!(
-            read(0.3, 0.0, half),
-            (Found::Pierce, vec![]),
-            "± {half:e}, inside"
-        );
-        assert_eq!(
-            read(1.0, 0.0, half),
-            (Found::Nothing, vec![]),
-            "± {half:e}, outside"
-        );
-        let (got, undecided) = read(0.69, 1e-2, half);
+        let over = |x: f64, by: f64| {
+            over_a_box(|| {
+                let foot = if by > 0.0 {
+                    boxed("pierce_foot", x, by)
+                } else {
+                    Boxed::from_f64(x)
+                };
+                leaning_read(foot, boxed("pierce_lean", 0.3, half))
+            })
+        };
+        for (x, want) in [(0.3, Found::Pierce), (1.0, Found::Nothing)] {
+            let over = over(x, 0.0);
+            let pose = format!("± {half:e}, the foot at {x}");
+            assert!(over.read == want && !over.open, "{pose}: {over:?}");
+            for m in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+                let member = leaning_read(x, 0.3 + m * half);
+                assert_eq!(member, over, "{pose}, the member at {m}");
+            }
+        }
+        let over = over(0.69, 1e-2);
         assert!(
-            got == Found::Refused && !undecided.is_empty(),
-            "± {half:e}, across the side: {got:?}, undecided {undecided:?}"
+            over.read == Found::Refused && over.open,
+            "± {half:e}, across the side: {over:?}"
         );
     }
 }
