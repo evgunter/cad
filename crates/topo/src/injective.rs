@@ -11376,6 +11376,21 @@ fn present_chart<'a>(
         let facing: Vec<_> = reaching.iter().copied().chain(past).collect();
         Behind::of(side, line, rect, &facing)
     };
+    if inside && !outside.is_empty() {
+        let out = vacuous(b, piece.surface, rect, &outside, band, behind).is_some();
+        let faced: Vec<_> = beside
+            .iter()
+            .map(|&(s, l, e, _)| (s, certified_lo(l), e))
+            .collect();
+        let off: Vec<_> = outside
+            .iter()
+            .map(|&(s, l, e)| (s, certified_lo(l), e))
+            .collect();
+        eprintln!("GAP vacuous-if-asked={out} rect {rect:?} outside {off:?} beside {faced:?}");
+        if out && crate::clearance::GAP_ASK.load(std::sync::atomic::Ordering::Relaxed) {
+            return Ok(Presentation::Vacuous);
+        }
+    }
     if !inside && !outside.is_empty() {
         return if vacuous(b, piece.surface, rect, &outside, band, behind).is_some() {
             Ok(Presentation::Vacuous)

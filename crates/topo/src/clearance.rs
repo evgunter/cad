@@ -21744,3 +21744,6 @@ pub(crate) mod vertex_alone_rows {
         }
     }
 }
+
+/// Probe.
+pub static GAP_ASK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

@@ -837,3 +837,59 @@ fn a_wedge_of_the_cone_cut_through_its_apex_holds_its_closed_form() {
         }
     }
 }
+
+#[test]
+fn gap_probe() {
+    let run = |tag: &str| {
+        for theta in [5.5f64, 5.0, 6.0, 4.0] {
+            for up in [true, false] {
+                let mut q = vec![
+                    (Point2::new(0.0, 0.0), 0.0),
+                    (Point2::new(1.0, 0.0), 0.0),
+                    (Point2::new(0.0, if up { 1.0 } else { -1.0 }), 0.0),
+                ];
+                if !up {
+                    q.reverse();
+                }
+                let w = finished(
+                    "w",
+                    revolved_about_y(q, Revolution::Partial(theta), tol()),
+                    tol(),
+                );
+                let y = if up { (0.95, 1.2) } else { (-1.2, -0.95) };
+                let b = finished(
+                    "b",
+                    topo::test_support::brick::<f64>((-0.3, 0.0), y, (-0.3, 0.3), tol()),
+                    tol(),
+                );
+                for order in ["w b", "b w"] {
+                    let r = if order == "w b" {
+                        union(&w, &b, tol())
+                    } else {
+                        union(&b, &w, tol())
+                    };
+                    let Ok(BooleanResult::Body(body)) = r else {
+                        panic!()
+                    };
+                    let faces = body.body.faces().map(|(f, _)| f).collect();
+                    let v = topo::clearance::embedded(
+                        &body.body.geometric(),
+                        faces,
+                        geom_core::Band::linear(tol()).unwrap(),
+                        topo::clearance::Budgets {
+                            max_cell_pairs: 1 << 16,
+                            ..topo::clearance::Budgets::MIN_SEPARATION
+                        },
+                    );
+                    let mut s = format!("{:?}", v.verdict);
+                    s.truncate(160);
+                    eprintln!("VERDICT {tag} {theta} up {up} {order}: {s}");
+                }
+            }
+        }
+    };
+    run("as is");
+    topo::clearance::GAP_ASK.store(true, std::sync::atomic::Ordering::Relaxed);
+    run("asked");
+    panic!("read the log");
+}
