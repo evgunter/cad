@@ -558,13 +558,7 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
         if !in_a_section(run, centre) {
             continue;
         }
-        // The ball's side is by the chart's normal, whatever side of the wall
-        // the material is on.
-        let out = geom_brep::implicit_outward_normal(&supports[on], FaceSense::ALONG, centre).vec();
-        let foot = match sides[on] {
-            SurfaceSide::Inner => centre + out * size,
-            SurfaceSide::Outer => centre - out * size,
-        };
+        let foot = foot_of(&supports[on], sides[on], centre, size);
         if on_seam(body, seam, foot, band)?.is_some() {
             return Ok(description);
         }
@@ -574,6 +568,22 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
         Some(refusal) if !off_the_seam => unfitted(named, refusal),
         _ => unbuilt(named, EntityId::Edge(seam), UnbuiltRun::SeamShort),
     })
+}
+
+/// Where a ball of radius `size` about `centre` touches `support`, resting on
+/// its `side`: a side by the chart's normal, whichever side of the wall the
+/// material is on.
+fn foot_of<T: Decide>(
+    support: &Surface<T>,
+    side: SurfaceSide,
+    centre: Point3<T>,
+    size: T,
+) -> Point3<T> {
+    let normal = geom_brep::implicit_outward_normal(support, FaceSense::ALONG, centre).vec();
+    match side {
+        SurfaceSide::Inner => centre + normal * size,
+        SurfaceSide::Outer => centre - normal * size,
+    }
 }
 
 /// **Where each crossing is along each support's row**, and the closure
@@ -806,5 +816,32 @@ fn sense<T: Decide + Bounds>(
             EntityId::Edge(named),
             "a grown band whose two contacts are one, or opposite",
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use geom::{Frame, Radius, Surface};
+    use geom_brep::SurfaceSide;
+    use geom_core::{Point3, Tol, Vec3};
+
+    use super::foot_of;
+
+    /// **A ball's foot is on the wall, on either side of it**: a ball of
+    /// radius 1 mm, 4 mm from the axis of a wall of 3 mm, which is a peg or a
+    /// drilled hole, and one 2 mm from it, inside. *Breaks if* the foot is
+    /// taken along the material's normal, which on a hole's wall points at
+    /// the axis.
+    #[test]
+    fn a_balls_foot_is_on_the_wall_whatever_side_its_material_is_on() {
+        let wall = Surface::Cylinder {
+            frame: Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: Radius::fixture(0.003, Tol::witness()),
+        };
+        for (off, side) in [(0.004, SurfaceSide::Outer), (0.002, SurfaceSide::Inner)] {
+            let foot = foot_of(&wall, side, Point3::new(0.0, off, 0.007), 0.001);
+            let wanted = Point3::new(0.0, 0.003, 0.007);
+            assert!((foot - wanted).norm() < 1e-17, "{side:?}: {foot:?}");
+        }
     }
 }
