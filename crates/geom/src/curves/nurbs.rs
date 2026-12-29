@@ -349,12 +349,17 @@ impl<T: Real> Memo<T> {
     }
 }
 
-/// **How many ranges' balls, and how many ranges' hulls, a memoised edge
-/// keeps** ([`SpanMemo`]): a hull is a few kilobytes, so an edge holds some
-/// ten megabytes at most. The ranges come by halving, the wide ones that every
-/// reader starts from first, so what is left out is read by few.
+/// **How many ranges' balls a memoised edge keeps** ([`SpanMemo`]), some half a
+/// megabyte. The ranges come by halving, the wide ones that every reader starts
+/// from first, so what is left out is read by few.
 // work-bound: unspendable — a range past these is read again at each ask, and answers the same
-const KEPT_RANGES: usize = 4096;
+const KEPT_BALLS: usize = 4096;
+
+/// **How many windows' hulls a memoised edge keeps** ([`SpanMemo`]): a hull is a
+/// few kilobytes. On four solids with spline sections a question was as fast
+/// with this many as with 4,096.
+// work-bound: unspendable — a window past these is read again at each ask, and answers the same
+const KEPT_HULLS: usize = 64;
 
 /// What a memoised edge has read, range by range
 /// ([`NurbsCurve3::with_span_memo`]), keyed by `[lo, hi]`'s bits.
@@ -2699,7 +2704,7 @@ impl<T: Real> NurbsCurve3<T> {
     pub fn kept_ball(&self, lo: f64, hi: f64, read: impl FnOnce() -> SpanBall<T>) -> SpanBall<T> {
         let key = [lo.to_bits(), hi.to_bits()];
         match self.spans.as_deref() {
-            Some(m) => m.balls.get_or_within(KEPT_RANGES, key, read),
+            Some(m) => m.balls.get_or_within(KEPT_BALLS, key, read),
             None => read(),
         }
     }
@@ -2720,7 +2725,7 @@ impl<T: SpanLocate> NurbsCurve3<T> {
         match self.spans.as_deref().zip(ends) {
             Some((m, (lo, hi))) => {
                 let key = [lo.to_bits(), hi.to_bits()];
-                m.hulls.get_or_within(KEPT_RANGES, key, read)
+                m.hulls.get_or_within(KEPT_HULLS, key, read)
             }
             None => read(),
         }
