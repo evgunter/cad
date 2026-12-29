@@ -745,6 +745,7 @@ fn axp_probe_prisms() {
                         }
                         Err(e) => {
                             let s = format!("{e:?}");
+                            if s.contains("UsedUp") { *tally.entry(format!("wall {wall} open {open} {class}: UsedUp")).or_default() += 1; continue; }
                             let name = |p: &str| s.find(p).map(|i| s[i..].chars().take(110).collect::<String>());
                             name("predicate:").or_else(|| name("what:")).unwrap_or_else(|| s.chars().take(160).collect())
                         }
@@ -781,7 +782,7 @@ fn hollow(s: Sketch, quantum: f64, t: f64, deep: f64) -> f64 {
         let foot = [c[0] - n[0] * h, c[1] - n[1] * h];
         let side = (corner[0] - c[0]) * d[0] + (corner[1] - c[1]) * d[1];
         let old = (h + t).abs();
-        let reach = if h * (h + t) > 0.0 { side * ((r - t + h.abs()) / (r + old)).sqrt() } else { side.signum() * ((r - t).powi(2) - h * h).sqrt() };
+        let reach = if h > 0.0 { side * ((r - t + h.abs()) / (r + old)).sqrt() } else { side.signum() * ((r - t).powi(2) - h * h).sqrt() };
         [foot[0] + d[0] * reach, foot[1] + d[1] * reach]
     };
     let two = |u: [f64; 2], v: [f64; 2], w: [f64; 2]| {
