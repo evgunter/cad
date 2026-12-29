@@ -208,7 +208,7 @@ fn a_cut_through_a_spline_wall_refuses_at_interval_for_no_weight_of_it() {
     )
     .expect("a block lofts on nets")
     .body;
-    for (what, body) in [("arched", &*arched), ("netted", &on_nets)] {
+    for (what, body) in [("arched", &*arched), ("netted", &*on_nets)] {
         let cut = topo::subtract(body, &*upper_half(), tol()).map(|_| ());
         assert!(
             format!("{cut:?}").contains("NoMarch { scalar: \"interval\" }"),

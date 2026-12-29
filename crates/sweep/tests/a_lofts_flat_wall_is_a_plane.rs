@@ -884,6 +884,147 @@ fn slabs_stacked_by_hand_drift_out_of_one_plane_too() {
     );
 }
 
+/// The volume between square-cornered sections `2·[a, b]·f` at `zs`, `f`
+/// falling by `taper` a metre, all `scale` times that size.
+fn tapered(ab: [f64; 2], taper: f64, scale: f64, zs: &[f64]) -> (Vec<Section>, f64) {
+    let f = |z: f64| scale * (1.0 - taper * z);
+    let sections = zs.iter().map(|&z| {
+        let [a, b] = ab.map(|r| r * f(z));
+        polygon(&[(-a, -b), (a, -b), (a, b), (-a, b)])
+    });
+    let area = |z: f64| 4.0 * ab[0] * ab[1] * f(z) * f(z);
+    let slabs = zs.windows(2).map(|w| {
+        let middle = area(0.5 * (w[0] + w[1]));
+        scale * (w[1] - w[0]) * (area(w[0]) + 4.0 * middle + area(w[1])) / 6.0
+    });
+    (sections.collect(), slabs.sum())
+}
+
+/// **A thin slab of an even taper is no face of its own**, wherever it lies
+/// in the stack and however thin: its own plane is as good as its corners'
+/// rounding over its height, so it is read by its corners against the
+/// broadest wall it runs on from. Two slabs of one height are read either
+/// way round, and a corner halfway along a side makes no face either.
+#[test]
+fn a_thin_slab_runs_on_in_the_plane_beside_it() {
+    let turned = turn_about([0.0; 3], [0.3, -0.6, 1.0], 1.1);
+    for (pose, m) in [("steady", Affine3::identity()), ("turned", turned)] {
+        for scale in [1.0, 10.0, 100.0] {
+            for thin in [1e-2, 1e-3, 1e-4] {
+                // Nets of a slab this thin refuse too: its section edges
+                // read off their own caps.
+                if scale > 50.0 && thin < 1e-3 {
+                    continue;
+                }
+                for zs in [
+                    vec![0.0, thin, 1.0 + thin],
+                    vec![0.0, 1.0, 1.0 + thin],
+                    vec![0.0, 0.5, 0.5 + thin, 1.0 + thin],
+                    vec![0.0, 0.5, 1.0, 1.0 + thin],
+                    vec![0.0, thin, 2.0 * thin, 1.0],
+                ] {
+                    for (ab, taper) in [([0.83, 1.31], 0.17), ([1.27, 0.71], 0.29)] {
+                        let what = format!("{pose}, {scale} m, {zs:?}, {taper}");
+                        let (sections, want) = tapered(ab, taper, scale, &zs);
+                        let up: Vec<f64> = zs.iter().map(|z| z * scale).collect();
+                        let lofted = loft(&what, &sections, &stacked(&m, &up), 1);
+                        assert_eq!(counts(&lofted.body), (8, 12, 6), "{what}");
+                        let (got, pad) = volume(&finished(lofted.body.clone(), tol()));
+                        let slack = pad + 20.0 * tol().eps() * scale * scale;
+                        assert!((got - want).abs() <= slack, "{what}: {got} of {want}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A bend is read off the thin slab's corners too**: beside a slab a metre
+/// tall, one of a centimetre whose section stands a hundredth of a
+/// tolerance out of line runs on in its plane, as it does half a tolerance
+/// out; three out is in the band, and refuses naming the wall; thirty out
+/// is a face of its own.
+#[test]
+fn a_thin_slabs_bend_is_read_off_its_corners() {
+    let eps = tol().eps();
+    for (off, faces) in [
+        (0.01, Some(6)),
+        (0.5, Some(6)),
+        (3.0, None),
+        (30.0, Some(7)),
+    ] {
+        let out = off * eps;
+        let last = polygon(&[
+            (-1.0, -1.0 - out),
+            (1.0, -1.0 - out),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+        ]);
+        let sections = [square(1.0), square(1.0), last];
+        let places = stacked(&Affine3::identity(), &[0.0, 1.0, 1.01]);
+        let made = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol());
+        match (made, faces) {
+            (Ok(lofted), Some(faces)) => {
+                assert_eq!(counts(&lofted.body).2, faces, "{off} tolerances out");
+                let (got, pad) = volume(&finished(lofted.body, tol()));
+                assert!((got - 4.04).abs() <= pad + 1e3 * eps, "{off}: {got}");
+            }
+            (Err(LoftError::MergeUndecided { site: Some(_), .. }), None) => {}
+            (made, _) => panic!("{off} tolerances out: {:?}", made.map(|l| counts(&l.body))),
+        }
+    }
+}
+
+/// **Nothing adds up along a run**: slabs that each step a third of a
+/// tolerance on from the one below are one face for as long as each lies in
+/// the broadest one's plane, and the slab past the band is not.
+#[test]
+fn a_run_is_read_against_one_plane_and_not_from_slab_to_slab() {
+    let eps = tol().eps();
+    // The broadest first, then thin slabs whose sections step out evenly.
+    let steps = 60;
+    let zs: Vec<f64> = (0..=steps)
+        .map(|i| {
+            if i == 0 {
+                0.0
+            } else {
+                1.0 + 0.01 * f64::from(i - 1)
+            }
+        })
+        .collect();
+    let sections: Vec<Section> = (0..=steps)
+        .map(|i| {
+            let out = f64::from((i - 1).max(0)) / 3.0 * eps;
+            polygon(&[
+                (-1.0, -1.0 - out),
+                (1.0, -1.0 - out),
+                (1.0, 1.0),
+                (-1.0, 1.0),
+            ])
+        })
+        .collect();
+    let places = stacked(&Affine3::identity(), &zs);
+    let made = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol());
+    match made {
+        // Twenty tolerances out in all: one face would hold them all.
+        Ok(lofted) => assert!(counts(&lofted.body).2 > 6, "one plane {} off", steps / 3),
+        Err(LoftError::MergeUndecided { .. }) => {}
+        Err(e) => panic!("{e:?}"),
+    }
+}
+
+/// A side of one thin slab drawn as two lines is one face.
+#[test]
+fn a_thin_walls_collinear_corner_makes_no_face() {
+    let turned = turn_about([0.0; 3], [0.3, -0.6, 1.0], 1.1);
+    let split = |r: f64| polygon(&[(-r, -r), (0.13 * r, -r), (r, -r), (r, r), (-r, r)]);
+    for thin in [1e-2, 1e-3, 1e-4] {
+        let sections = [split(1.0), split(1.0 - 0.3 * thin)];
+        let lofted = loft("thin", &sections, &stacked(&turned, &[0.0, thin]), 1);
+        assert_eq!(counts(&lofted.body), (8, 12, 6), "{thin}");
+    }
+}
+
 /// **A cap and a wall a sliver out of its plane**: a tenth of the tolerance
 /// is the cap's face still, with a hole through the loft and without, and a
 /// whole one, two at the cap's far side, refuses naming the cap or the wall.

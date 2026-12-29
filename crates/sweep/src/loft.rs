@@ -445,6 +445,9 @@ geom_core::decisions! {
         WallUnfolded,
         /// A flat wall's first piece gives its plane's chart a direction.
         WallFrame,
+        /// A flat wall lies in the plane of a broader one that it runs on
+        /// from (`loft/wall_kind.rs`).
+        WallRunsOn,
     }
 }
 
@@ -464,6 +467,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         | LoftRead::WallFlat
         | LoftRead::WallUnfolded
         | LoftRead::WallFrame => "whether a loft's wall is flat",
+        LoftRead::WallRunsOn => "whether two flat walls of a loft are one plane",
     })
 }
 
@@ -2096,7 +2100,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // Each wall's kind, off the pieces it joins ([`wall_kind`]): the plane
     // it is, or `None` where it stays its net. A slab that holds the
     // segment flat has no wall.
-    let kinds = walls
+    let mut kinds = walls
         .iter()
         .enumerate()
         .map(|(li, lp)| {
@@ -2133,6 +2137,9 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 .collect()
         })
         .collect::<Result<Vec<Vec<Vec<Option<Surface<T>>>>>, LoftError>>()?;
+    for (kinds, nets) in kinds.iter_mut().zip(&walls) {
+        wall_kind::share_planes(kinds, nets, band);
+    }
     let planar = |li: usize, q: usize, s: usize| kinds[li][q][s].is_some();
     let wall_surface = |li: usize, j: usize, s: usize| FaceSurface::New {
         surface: kinds[li][j][s]

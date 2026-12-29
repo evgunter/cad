@@ -47,6 +47,13 @@
 //! A flat two-section wall's four corners each stand a quarter of the reading
 //! off the plane stored for it, which passes through their mean.
 //!
+//! **Walls that run on in one plane store one plane** ([`share_planes`]). A
+//! wall that is thin one way states its normal no better than its corners'
+//! rounding over that breadth, so two such planes, each true of its own wall,
+//! can part by more than the band across the broader. Whether the walls are
+//! one is therefore asked of the thin one's points, which are good to their
+//! rounding, and the plane is the broadest wall's.
+//!
 //! **The plane's numbers carry every Zero that chose it** ([`Rests`]): it is
 //! the wall's only while those heights are zero, which the frame itself says
 //! nothing of (`[coincidence.structural]`).
@@ -59,8 +66,11 @@ use geom_core::k_stats::{AttemptEnd, Ended, Unanswered, read_in_turn_after};
 use geom_core::linalg::{UnitVec3, UnitVec3Error};
 use geom_core::scalar_map::{resting_on, slope_resting_on};
 use geom_core::{
-    Band, Decide, Indeterminate, Margin, MarginDiag, MarginKind, Point3, RigidMotion, Sign, Vec3,
+    Band, Decide, Indeterminate, Margin, MarginDiag, MarginKind, Point3, RigidMotion, Sign,
+    SpanLocate as _, Vec3,
 };
+use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// **One section's piece of a wall**, as [`wall_kind`] reads it.
 pub(super) struct SectionPiece<'a, T: Decide> {
@@ -260,6 +270,109 @@ impl<T: Decide> Rests<T> {
         }
         Ok(read.sign != Sign::Negative)
     }
+}
+
+/// **One plane for the plane walls of a loop that run on in it**
+/// ([`LoftRead::WallRunsOn`]). `kinds` and `nets` are the loop's, by segment
+/// and slab.
+///
+/// The broadest wall keeps its plane, and every wall reached from it, up,
+/// down or along the loop, through walls that take that plane is read
+/// against the plane itself, never against the wall it was reached by: so
+/// nothing adds up along a run. A wall takes the plane where none of its
+/// points stands off it and it faces along it. The broadest of what is left
+/// goes next. A wall read in the band, or left open over a box, keeps its
+/// own plane, which is true of it whichever way that would have gone, and
+/// the closing merge asks of the two.
+///
+/// Which wall is broadest is a choice and no decision: it is read off the
+/// middle of an enclosure, the lower of two equal.
+pub(super) fn share_planes<T: Decide>(
+    kinds: &mut [Vec<Option<Surface<T>>>],
+    nets: &[Vec<Arc<NurbsSurface<T>>>],
+    band: Band,
+) {
+    let breadth = |q: usize, s: usize| {
+        let ([nu, nv], net) = (<[usize; 2]>::from(nets[q][s].control_counts()), &nets[q][s]);
+        let at = |i: usize, j: usize| net.control()[i * nv + j];
+        let rising = at(nu - 1, nv - 1) - at(0, 0);
+        let falling = at(0, nv - 1) - at(nu - 1, 0);
+        rising.cross(falling).norm() / (rising.norm() + falling.norm())
+    };
+    let is_plane = |kind: &Option<Surface<T>>| matches!(kind, Some(Surface::Plane { .. }));
+    let mut left: Vec<(f64, usize, usize)> = Vec::new();
+    for (q, column) in kinds.iter().enumerate() {
+        for s in (0..column.len()).filter(|&s| is_plane(&column[s])) {
+            let size = breadth(q, s).without_tangent().middle();
+            left.push((size.unwrap_or(0.0), s, q));
+        }
+    }
+    left.sort_by(|a, b| b.0.total_cmp(&a.0).then((a.1, a.2).cmp(&(b.1, b.2))));
+    let mut own: BTreeSet<(usize, usize)> = left.iter().map(|&(_, s, q)| (q, s)).collect();
+    let around = kinds.len();
+    for (_, s, q) in left {
+        if !own.remove(&(q, s)) {
+            continue;
+        }
+        let Some(Surface::Plane { frame }) = kinds[q][s].clone() else {
+            unreachable!("a wall left to read is a plane")
+        };
+        let mut reached = vec![(q, s)];
+        while let Some((q, s)) = reached.pop() {
+            let beside = [
+                (q, s + 1),
+                (q, s.wrapping_sub(1)),
+                ((q + 1) % around, s),
+                ((q + around - 1) % around, s),
+            ];
+            for (q, s) in beside {
+                if !own.contains(&(q, s)) {
+                    continue;
+                }
+                let Some(Surface::Plane { frame: stood }) = &kinds[q][s] else {
+                    unreachable!("a wall left to read is a plane")
+                };
+                let facing = stood.axis().dot(frame.axis()) * breadth(q, s);
+                if let Some(rests) = runs_on(&frame, nets[q][s].control(), facing, band) {
+                    kinds[q][s] = Some(Surface::Plane {
+                        frame: rests.mark(frame.clone()),
+                    });
+                    own.remove(&(q, s));
+                    reached.push((q, s));
+                }
+            }
+        }
+    }
+}
+
+/// Whether the wall of control points `points` lies in the plane of `frame`
+/// and faces along it (`facing`, the cosine at its own breadth), with what
+/// that rests on; `None` where it does not or is not decided to.
+fn runs_on<T: Decide>(
+    frame: &geom::Frame<T>,
+    points: &[Point3<T>],
+    facing: T,
+    band: Band,
+) -> Option<Rests<T>> {
+    let mut rests = Rests::default();
+    let read: Result<_, core::convert::Infallible> =
+        read_in_turn_after(LoftRead::WallRunsOn, [true, false], |joins, _| {
+            if !joins {
+                return Ok(Ok(Sign::Negative));
+            }
+            let mut readings = Readings::default();
+            for &p in points {
+                let height = (p - frame.origin()).dot(frame.axis());
+                readings.take(rests.flat(height, band));
+            }
+            readings.take(rests.forward(Margin::of(facing), band));
+            Ok(readings
+                .answer()
+                .map(|yes| if yes { Sign::Positive } else { Sign::Negative })
+                .map_err(|ending| Ended { ending, report: () }))
+        });
+    let Ok(read) = read;
+    matches!(read, Ok(Sign::Positive)).then_some(rests)
 }
 
 /// **Every reading that a plane needs, as one answer**: a decided no among
