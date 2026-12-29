@@ -258,6 +258,31 @@ impl Reach {
         }
     }
 
+    /// **Every parameter whose place lies within the reach of `t`'s, along a
+    /// curve that runs at `speed`**, as an enclosure about `t`: `speed` of an
+    /// enclosure of parameters encloses the metres per parameter over all of it.
+    ///
+    /// The proof is by the window `w`, twice the reach over the speed at `t`:
+    /// where the reach over the least speed in `w` is within `w`, a place that
+    /// far along is still in it, and no farther than that quotient. Where it is
+    /// not, as beside a point that the curve all but stops at, no parameter is
+    /// bounded, and neither is one of a reach that bounds nothing: the answer is
+    /// then the whole line, or no number.
+    ///
+    /// It is an enclosure, and the reach is not to be read off it as a length: a
+    /// scalar that holds one number has no enclosure of two, and its caller asks
+    /// only where it has ([`Decide::enclosure_hull`]).
+    #[must_use]
+    pub fn along<T: Decide>(self, t: T, speed: impl Fn(T) -> T) -> T {
+        let reach = T::from_f64(self.0);
+        let about = |by: T| t + (-by).enclosure_hull(by);
+        let window = reach / speed(t) * T::from_f64(2.0);
+        let by = reach / speed(about(window));
+        // Added to `t` and not a hull about it, so that what `t` is of the
+        // parameter stays known.
+        about((by - window).select_le_zero(by, T::from_f64(f64::INFINITY)))
+    }
+
     /// The number, for a margin's term and for rows.
     pub(crate) const fn get(self) -> f64 {
         self.0

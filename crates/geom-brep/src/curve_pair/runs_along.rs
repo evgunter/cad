@@ -341,6 +341,7 @@ fn read_arcs<T: StoresFoot>(
         tb,
         bound: None,
         root: Root::Own,
+        reach: None,
     };
     Ok(Some((at, length)))
 }

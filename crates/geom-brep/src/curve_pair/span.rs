@@ -199,7 +199,10 @@ use geom::cover::Cover;
 use geom::{CarrierEscalation, CarrierRefusal, Clearance, Curve3, Foot, FootParam, OnCarrier};
 use geom_core::SizedPass;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{self, Answer, Answered, AttemptEnd, Says, decide_reported, straddle};
+use geom_core::k_stats::{
+    self, Answer, Answered, AttemptEnd, Says, Value, decide_reported, straddle,
+};
+use geom_core::solved::Reach;
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
 
@@ -375,9 +378,18 @@ pub enum PastBy {
     Near(Indeterminate),
 }
 
+/// A place's reach along the span ([`Hit::On`]), beside the answer it was read
+/// for. Its absence hides no choice: what is read by it is decided, or bounds
+/// more.
+#[derive(Clone, Copy)]
+pub(super) struct SpanReach(pub(super) Option<Reach>);
+
+impl Value for SpanReach {}
+
 /// A point on a span, as [`Span::contact`] reads it: what a meeting holds
 /// on each side.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum Hit<T> {
     /// On the carrier and inside the span.
     On {
@@ -385,13 +397,43 @@ pub enum Hit<T> {
         t: T,
         /// The on-carrier reading's margin.
         margin: MarginDiag,
+        /// **How far along the span, in metres, a member's own can lie from
+        /// `t`**, over a box: a search's reach ([`geom::OnCarrier::On`]), a
+        /// polished pair's or a touch's bound. `None` where `t` encloses every
+        /// member's: a closed form's, a root solved over the box, a place
+        /// taken from the spans' own ends.
+        reach: Option<Reach>,
     },
     /// Within the band of this end's point.
     End(SpanEnd),
 }
 
+impl<T> Hit<T> {
+    /// The same place, its parameter carrying what `t` does.
+    pub(super) fn moved_to(self, t: T) -> Self {
+        match self {
+            Self::On { margin, reach, .. } => Self::On { t, margin, reach },
+            Self::End(end) => Self::End(end),
+        }
+    }
+
+    /// The same place, a member's as much as `more` farther from it.
+    #[must_use]
+    pub(super) fn reaching(self, more: Option<Reach>) -> Self {
+        match self {
+            Self::On { t, margin, reach } => Self::On {
+                t,
+                margin,
+                reach: Reach::both(reach, more),
+            },
+            Self::End(end) => Self::End(end),
+        }
+    }
+}
+
 /// What [`Span::read`] makes of a point: the two readings composed.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum Reading<T> {
     /// On the carrier and inside the span.
     On {
@@ -399,6 +441,8 @@ pub enum Reading<T> {
         t: T,
         /// The on-carrier reading's margin.
         margin: MarginDiag,
+        /// As [`Hit::On`]'s.
+        reach: Option<Reach>,
     },
     /// Within the band of this end's point.
     End(SpanEnd),
@@ -575,7 +619,7 @@ impl<T> Reading<T> {
     /// The reading as a side of a meeting, or `None` off the span.
     pub fn hit(self) -> Option<Hit<T>> {
         match self {
-            Self::On { t, margin } => Some(Hit::On { t, margin }),
+            Self::On { t, margin, reach } => Some(Hit::On { t, margin, reach }),
             Self::End(which) => Some(Hit::End(which)),
             Self::Off => None,
         }
@@ -2062,7 +2106,9 @@ impl<'a, T: Decide> Span<'a, T> {
         Ok(match (answer.place, value) {
             (Place::End(which), _) => Reading::End(which),
             (Place::Past, _) => Reading::Off,
-            (Place::Inside, Some((t, margin))) => Reading::On { t, margin },
+            (Place::Inside, Some((t, margin, SpanReach(reach)))) => {
+                Reading::On { t, margin, reach }
+            }
             (Place::Inside, None) => {
                 unreachable!("the door holds an answer to the value it carries")
             }
@@ -2080,7 +2126,7 @@ impl<'a, T: Decide> Span<'a, T> {
         q: Point3<T>,
         near: T,
         band: Band,
-    ) -> Result<Answered<Spot, (T, MarginDiag)>, SpanRefusal>
+    ) -> Result<Answered<Spot, (T, MarginDiag, SpanReach)>, SpanRefusal>
     where
         T: geom::StoresFoot,
     {
@@ -2105,7 +2151,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 on_carrier.stands();
                 return Ok(Answered::bare(Spot::at(Place::Past)));
             }
-            Ok(OnCarrier::On { t, margin, .. }) => Ok((t, margin)),
+            Ok(OnCarrier::On { t, margin, reach }) => Ok((t, margin, SpanReach(reach))),
             Err(refused) => Err(refused),
         };
         // Neither on nor off the carrier: the point may be on it past the
@@ -2120,7 +2166,7 @@ impl<'a, T: Decide> Span<'a, T> {
         on_chords.stands();
         let place = match (chords, on) {
             (None, _) => Ok(ApartPlace::Inside),
-            (Some(chords), Ok((t, _))) => self.place_on(&foot, t, chords, band, &mut walk),
+            (Some(chords), Ok((t, ..))) => self.place_on(&foot, t, chords, band, &mut walk),
             // On a searched kind the walk has not cleared the span, so
             // nothing puts the point past it, and the refusal is the
             // carrier's.
@@ -2137,7 +2183,7 @@ impl<'a, T: Decide> Span<'a, T> {
             on_carrier.stands();
         }
         match (place, on) {
-            (Ok(ApartPlace::Inside), Ok((t, margin))) => {
+            (Ok(ApartPlace::Inside), Ok((t, margin, reach))) => {
                 let (t, restarted) = match t {
                     FootParam::Own(t) => (t, false),
                     FootParam::Restarted(t) => (t, true),
@@ -2145,7 +2191,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 let place = Place::Inside;
                 Ok(Answered::with(
                     Spot { place, restarted },
-                    (self.turn_about_middle(t), margin),
+                    (self.turn_about_middle(t), margin, reach),
                 ))
             }
             (Ok(ApartPlace::Inside), Err(carrier)) => Err(SpanRefusal::Carrier(carrier)),

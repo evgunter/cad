@@ -858,3 +858,32 @@ fn a_floor_over_a_reach_is_open_across_the_far_edge_alone() {
     assert_eq!(read(3e-8, 1e-9), Ok(true));
     assert_eq!(read(9.5e-9, 1e-9), Err(false));
 }
+
+/// **Every parameter whose place lies within a reach is held** ([`Reach::along`]):
+/// along a curve that runs at `1 + 4·s` metres per parameter past where `t` is,
+/// and at one that all but stops there, where none is bounded. Nor is one by a
+/// reach that bounds nothing. Red where the speed at `t` is taken for the speed all
+/// the way, or a window that the reach leaves is taken for one that holds it.
+#[test]
+fn a_reach_along_a_curve_holds_every_parameter_within_it() {
+    let k = Interval::from_f64;
+    let places = |metres: f64, slope: f64| {
+        let held = Reach::metres(metres).along(k(0.0), |s| k(1.0) + k(slope) * s);
+        (held.lo(), held.hi())
+    };
+    // `s + slope·s²/2` metres from the place at 0: the way down is the longer.
+    let back = |metres: f64, slope: f64| ((1.0 - 2.0 * slope * metres).sqrt() - 1.0) / slope;
+    for (metres, slope) in [(1e-3, 4.0), (0.02, 4.0), (1e-9, 1e3)] {
+        let (lo, hi) = places(metres, slope);
+        let least = back(metres, slope);
+        assert!(lo <= least && metres <= hi.max(-lo), "{lo:e} {least:e}");
+        assert!(
+            lo > 3.0 * least,
+            "{metres:e}: no wider than it has to be: {lo:e}"
+        );
+    }
+    let bounded = |(lo, hi): (f64, f64)| lo.is_finite() && hi.is_finite();
+    assert!(bounded(places(0.02, 4.0)));
+    assert!(!bounded(places(0.2, 4.0)), "it can stop on the way");
+    assert!(!bounded(places(f64::NAN, 0.0)), "it bounds nothing");
+}

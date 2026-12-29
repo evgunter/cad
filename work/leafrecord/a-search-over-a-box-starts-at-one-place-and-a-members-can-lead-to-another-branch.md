@@ -62,5 +62,15 @@ gate is to refuse
 (`work/embedgate/the-at-rest-gate-certifies-embedding.md`); the second it need
 not be. No body that reaches either is known.
 
+**Seen through `curve_pair::meet`** (review of PR 12166, 2026-12-29). Beside an
+ellipse's end that bends within half a zero:
+- a meeting's place over a box, which that PR carries as the search's reach, does not
+  hold the foot of a member on the other flank: 6 of 4,286 ovals drawn at ends from
+  0.15 to 1e4 zeros, 14 of 1,319 at 0.15 to 0.6. No box that answered had a member
+  that differs by it, in about 40,000;
+- of 100,000 poses aimed past a turn, 3 boxes answer with nothing open and hold a
+  member that refuses by `CarrierRead::Gap`, whose own search between the two flanks
+  is not admitted.
+
 **Closes when** a box whose members' starts can lead to two branches is not on at
 one of them.
