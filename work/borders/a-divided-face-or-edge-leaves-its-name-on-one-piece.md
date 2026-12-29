@@ -61,6 +61,11 @@ first, and struck here if it is not real:
 
 **For the build.**
 
+- A script's pattern asks again each time that it runs, so a pattern that
+  mentions walls p and q still finds a piece whose name also states its
+  stretch of either (`names/select.rs`). Ev approved the rule on the ground
+  that a part stores what was picked and never a description (PR 11176,
+  2026-12-29); a pattern is the description, and keeps its meaning.
 - Whether a thing is shared is read off the finished body's faces and member
   edges, never off the names already given.
 - A stretch is best cited by the name of the rim edge there, which has its
