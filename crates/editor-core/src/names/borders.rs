@@ -1843,6 +1843,7 @@ mod tests {
         let fold = topo::ToolFold {
             steps: vec![step],
             edges,
+            vertices: Vec::new(),
         };
         let mut tools = Obstacles::<FaceKey, f64>::new();
         let of_member = |m| if m == (1, top) { top } else { face(1) };
