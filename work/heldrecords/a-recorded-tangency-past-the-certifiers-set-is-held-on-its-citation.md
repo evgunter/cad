@@ -184,6 +184,14 @@ its citation and the body stands at tier 3:
 `sweep a_recorded_line_in_a_face_is_confirmed_with_its_sides::a_line_along_a_cones_ruling_reads_its_walls_lean`.
 A cone lane in the table answers both.
 
+## 2026-12-25: a solid's own curved point (CENSUSREAD)
+
+The gate now reads the sides where one solid touches itself at a recorded
+point. A point with a curved face or edge that no reading reaches is held on
+its record as these are, and the body stands at tier 3
+(`census/confirm_only.rs`, `reading`). The bridged rod is one:
+`sweep face_face_touch::a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it`.
+
 ## 2026-12-25: false records on a donut, an everyday body (SCALAR)
 
 Found by the reviewer of PR 11058, whose door does not read these pairs. The

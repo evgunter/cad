@@ -114,7 +114,7 @@ const NAME_WORDS: [(&str, [usize; 4]); 2] = [
 // Main's, unjudged, as [`NAME_WORDS`], but for one move since: by tag, a
 // name that a cut, a blend or a shell keeps no longer says ", through read
 // … at node …" for that operation, which it is not named by (N1).
-const SAID_DIGEST: u64 = 0x79d0_b5fc_4e54_e156;
+const SAID_DIGEST: u64 = 0x4781_c438_7d3a_f9ee;
 
 /// The tables an evaluation answers for a name it does not hold: a
 /// vanished name is in no table of the run that refuses it, and a

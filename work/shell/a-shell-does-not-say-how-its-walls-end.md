@@ -2,12 +2,13 @@
 id: a-shell-does-not-say-how-its-walls-end
 kind: unit
 title: The author of an opened shell cannot say how its walls end, in the kernel, the document, Python or the GUI
-status: review
+status: closed
 opened: 2026-12-28
 priority: P0
 cost: M
 branch: shell/opening-mode
 pr: 12068
+closed: 2026-12-29
 ---
 
 `crates/geom-brep/README.md` (O4, *Opened*), decided on PR 10989: an opened
@@ -32,3 +33,7 @@ that it can be built beside the ends themselves:
 - **The GUI shows the choice and starts at square.** Until square is
   built it starts at flat, and `a-wall-does-not-end-square-at-an-opening`
   moves it.
+
+## Closed (2026-12-29)
+
+PR 12068. The kernel, the document, Python and the GUI each ask for the mode; flat is built, and square (PR 10930) and mitred (`a-shell-has-no-mitred-rim`) refuse by name.
