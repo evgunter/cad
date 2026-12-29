@@ -2878,16 +2878,21 @@ mod tests {
     /// from it at `x = 0` and leaves the edge by `step` at its far end: level
     /// on its own side it lies flat there, level on the other side it is
     /// folded, and at no step it pinches. At a step in the band none of the
-    /// three is told. Two analytic faces are read by their own normals, here a
-    /// sphere and a cylinder that touch inside it.
+    /// three is told. So it is with the edge turned round, at its start. Two
+    /// analytic faces are read by their own normals, here a sphere and a
+    /// cylinder that touch inside it.
     #[test]
     fn a_creases_faces_lie_flat_fold_or_pinch_at_its_end() {
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-        let read = |step: [f64; 3]| {
-            let ends = [(0.0, [0.0, 1.0, 1.0]), (1.0, step)];
-            let control = ends.iter().flat_map(|&(x, [dx, dy, dz])| {
-                [Point3::new(x, 0.0, 0.0), Point3::new(x + dx, dy, dz)]
-            });
+        // The wall leaves the edge by `at[0]` at its start and `at[1]` at its
+        // finish.
+        let wall = |at: [[f64; 3]; 2]| {
+            let control = [0.0, 1.0]
+                .into_iter()
+                .zip(at)
+                .flat_map(|(x, [dx, dy, dz])| {
+                    [Point3::new(x, 0.0, 0.0), Point3::new(x + dx, dy, dz)]
+                });
             let knots = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1);
             let chart = geom::NurbsSurface::new(
                 knots().unwrap(),
@@ -2895,19 +2900,38 @@ mod tests {
                 control.collect(),
                 vec![1.0; 4],
             );
-            let wall = Surface::Nurbs(std::sync::Arc::new(chart.unwrap()));
-            let (floor, axis) = (plane(Vec3::unit_z()), line(0.0, 1.0));
+            Surface::Nurbs(std::sync::Arc::new(chart.unwrap()))
+        };
+        let (floor, axis) = (plane(Vec3::unit_z()), line(0.0, 1.0));
+        let beside = |wall: &Surface<f64>, ask: &dyn Fn(&WedgeWalk<'_, f64>)| {
             let row = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
             let walk = WedgeWalk::along_edge(
-                face(&wall, crate::FaceSense::ALONG),
+                face(wall, crate::FaceSense::ALONG),
                 face(&floor, crate::FaceSense::ALONG),
                 &axis,
                 0.0,
                 1.0,
-            )
-            .on_rows(Some(row), None);
-            walk.stands_at(EdgeEnd::Finish, reach, band())
-                .expect("a row of the wall")
+            );
+            ask(&walk.on_rows(Some(row), None));
+        };
+        let leans = [0.0, 1.0, 1.0];
+        let read = |step: [f64; 3]| {
+            let got = core::cell::RefCell::new(Vec::new());
+            for (at, end) in [
+                ([leans, step], EdgeEnd::Finish),
+                ([step, leans], EdgeEnd::Start),
+            ] {
+                beside(&wall(at), &|walk| {
+                    let stands = walk.stands_at(end, reach, band());
+                    got.borrow_mut().push(stands.expect("a row of the wall"));
+                });
+            }
+            let got = got.into_inner();
+            assert_eq!(got[0].is_ok(), got[1].is_ok(), "{step:?}: {got:?}");
+            got[0].and_then(|kind| {
+                assert_eq!(got[1], Ok(kind), "{step:?}: the same at the start");
+                Ok(kind)
+            })
         };
         for (step, kind) in [
             ([0.0, 1.0, 0.0], ChangeKind::Flat),
@@ -2918,6 +2942,14 @@ mod tests {
         }
         let near = read([0.0, 3.0 * band().zero(), 0.0]);
         assert!(near.is_err(), "a step in the band: {near:?}");
+
+        // A plain crease turns one way beside both its ends, though one piece
+        // decides it from the one to the other.
+        beside(&wall([leans, leans]), &|walk| {
+            let turns =
+                [EdgeEnd::Start, EdgeEnd::Finish].map(|end| walk.turn_beside(end, reach, band()));
+            assert!(turns[0].is_some() && turns[0] == turns[1], "{turns:?}");
+        });
 
         let frame =
             |x: f64| geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());

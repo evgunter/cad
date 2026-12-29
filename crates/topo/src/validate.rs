@@ -11518,25 +11518,31 @@ fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
         if turns.contains(&None) || turns[0] == turns[1] {
             continue;
         }
-        let finding = [one, other].into_iter().find_map(|end| {
-            let reach = reaches.get(end.0)?.bounds();
-            match crate::edge_wedge::edge_end_stands(body, end, reach, band)? {
-                Ok(ChangeKind::Flat) => None,
-                Ok(kind @ (ChangeKind::Fold | ChangeKind::Pinch)) => {
-                    Some(ValidationError::TurnFolds {
-                        vertex,
-                        edges,
-                        kind,
-                    })
-                }
-                Err(escalation) => Some(ValidationError::TurnUndecidedAtRest {
-                    vertex,
-                    edges,
-                    check: WedgeCheck::of_rung(escalation.rung()),
-                    cause: escalation.diag(),
-                }),
-            }
-        });
+        let stands: Vec<_> = [one, other]
+            .into_iter()
+            .filter_map(|end| {
+                let reach = reaches.get(end.0)?.bounds();
+                crate::edge_wedge::edge_end_stands(body, end, reach, band)
+            })
+            .collect();
+        // A fold or a pinch decided along one edge speaks over what the other
+        // leaves undecided.
+        let decided = stands.iter().flatten().find(|&&k| k != ChangeKind::Flat);
+        let undecided = stands.iter().find_map(|stand| stand.err());
+        let finding = match (decided, undecided) {
+            (Some(&kind), _) => Some(ValidationError::TurnFolds {
+                vertex,
+                edges,
+                kind,
+            }),
+            (None, Some(escalation)) => Some(ValidationError::TurnUndecidedAtRest {
+                vertex,
+                edges,
+                check: WedgeCheck::of_rung(escalation.rung()),
+                cause: escalation.diag(),
+            }),
+            (None, None) => None,
+        };
         errors.extend(finding);
     }
     errors

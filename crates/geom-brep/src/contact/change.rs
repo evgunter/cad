@@ -80,7 +80,7 @@ pub(crate) struct ChangeThere<T: Real> {
 /// **Which way the faces cross beside an end of the edge**: the crossing of
 /// the piece nearest that end that decides one, in the faces' chart normals
 /// and the carrier's direction. What lies within the band of the end along
-/// the edge is the vertex's ([`at_vertex`]), and a piece no farther than
+/// the edge is the vertex's ([`near_end`]), and a piece no farther than
 /// that is passed over. `None` as [`changes_over`]; `Some(None)` where no
 /// piece decides.
 pub(crate) fn crossing_beside<T: Decide>(
@@ -99,21 +99,19 @@ pub(crate) fn crossing_beside<T: Decide>(
     };
     let first_cuts = cover.clone();
     let read = explore(cover, arms, None, END_DEPTH, band);
-    // A piece's own end that is farther from the edge's.
+    // The piece's own end that is the farther from the edge's `end`.
     let far = |piece: &Piece<T>| {
-        let (origin, part) = match end {
-            EdgeEnd::Start => piece.end_key(),
-            EdgeEnd::Finish => piece.key(),
+        let part = match end {
+            EdgeEnd::Start => piece.num + 1,
+            EdgeEnd::Finish => piece.num,
         };
-        let cut = first_cuts.iter().find(|cut| cut.origin == origin)?;
-        Some(
-            cut.map
-                .at(T::integer(part) / T::integer(1_u64 << END_DEPTH)),
-        )
+        let cut = first_cuts.iter().find(|cut| cut.origin == piece.origin)?;
+        let part = T::integer(part) / T::integer(1_u64 << piece.depth);
+        Some(cut.map.at(part))
     };
     let decides = |(piece, got): &(Piece<T>, PieceRead)| {
         let sign = got.crossing()?;
-        (!far(piece).is_some_and(|t| at_vertex(carrier, span, t, band))).then_some(sign)
+        (!far(piece).is_some_and(|t| near_end(carrier, span, t, end, band))).then_some(sign)
     };
     Some(match end {
         EdgeEnd::Start => read.iter().find_map(decides),
@@ -303,16 +301,24 @@ pub(crate) fn place_at<T: Decide>(
     Some(Ok(cut.map.at(step(sine, share(place.num)))))
 }
 
-/// **Whether the edge from `t` to one of its ends is the vertex's**: decided
+/// **Whether the edge from `t` to its `end` is the vertex's there**: decided
 /// to be within the band, measured along the edge (C7, "An edge's ends are
 /// its vertices"), as a stretch between two breakpoints is
 /// ([`super::stretches`]).
+fn near_end<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, end: EdgeEnd, band: Band) -> bool {
+    let (from, to) = match end {
+        EdgeEnd::Start => (span.0, t),
+        EdgeEnd::Finish => (t, span.1),
+    };
+    super::EdgeSpans::of(carrier, span)
+        .is_some_and(|edge| matches!(edge.place(from, to, band), Ok(geom_core::Sign::Zero)))
+}
+
+/// Whether the edge's place `t` is at one of its two vertices ([`near_end`]).
 pub(crate) fn at_vertex<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, band: Band) -> bool {
-    super::EdgeSpans::of(carrier, span).is_some_and(|edge| {
-        [(span.0, t), (t, span.1)]
-            .into_iter()
-            .any(|(from, to)| matches!(edge.place(from, to, band), Ok(geom_core::Sign::Zero)))
-    })
+    [EdgeEnd::Start, EdgeEnd::Finish]
+        .into_iter()
+        .any(|end| near_end(carrier, span, t, end, band))
 }
 
 /// **How far a face goes from the edge between the carrier's `t` and the edge's

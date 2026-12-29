@@ -22,6 +22,13 @@ edge, nothing is said, and a body stands on it.
 - the edge is no certified row of its spline faces' charts, so nothing
   follows its crease.
 
+**The vertex too.** A vertex between two edges of the same two faces is asked
+how the faces stand there only where both edges turn a decided way beside it
+(`turned_vertex_errors`). An edge with a class turns as its class says, and one
+without is read beside the vertex (`geom_brep::WedgeWalk::turn_beside`). Where
+that decides nothing, the vertex is passed over without a word, and a fold that
+was cut there passes with it.
+
 Refusing the undecided answer would refuse sound bodies, whose edges have no
 class for want of work and not of shape.
 
