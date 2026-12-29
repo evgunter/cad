@@ -155,12 +155,19 @@ impl Shape {
     /// brick between them. Nothing where the planes are one.
     fn joined_within(self, tol: Tol) -> f64 {
         let Self { kept, brick, .. } = self;
-        let (at, apart) = (brick[0].0, (brick[0].0 - kept.x).abs());
-        if !self.round || apart > tol.eps() {
-            return 0.0;
+        let [x, y, z] = brick;
+        let near = |face: f64, cut: f64| Some((face - cut).abs()).filter(|by| *by <= tol.eps());
+        if self.round {
+            near(x.0, kept.x).map_or(0.0, |by| {
+                let loft = Kept { x: x.0, ..kept }.round() - kept.round();
+                loft.abs() + volume([(0.0, by), y, z])
+            })
+        } else {
+            near(z.0, kept.z).map_or(0.0, |by| {
+                let loft = Kept { z: z.0, ..kept }.square_within(ALL) - kept.square_within(ALL);
+                loft.abs() + volume([x, y, (0.0, by)])
+            })
         }
-        let slab = [(0.0, apart), brick[1], brick[2]];
-        (Kept { x: at, ..kept }.round() - kept.round()).abs() + volume(slab)
     }
 
     /// How many solids it is: two where the brick stands clear of the cut,
@@ -513,7 +520,7 @@ fn an_edge_beside_the_trim_has_its_outcome() {
 /// - `along`: the cut is at `z = 0.5`, whose rim in that wall is the line
 ///   `(y, z) = (1.3, 0.5)`, and the brick's edge is along it.
 #[test]
-fn an_edge_ending_on_the_trim_or_along_it_refuses() {
+fn an_edge_ending_on_the_trim_or_along_it_has_its_outcome() {
     let tol = Tol::witness();
     let mut wrong = Vec::new();
     let whole = loft(false, tol);
