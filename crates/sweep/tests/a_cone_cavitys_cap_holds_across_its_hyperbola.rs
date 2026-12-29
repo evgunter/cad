@@ -216,6 +216,14 @@ fn across_hyperbolas<T: Scalar>(body: &Body<T>) -> Vec<(FaceKey, FaceKey)> {
 
 /// The verdict door over `faces` of `body`.
 fn embedding<T: Scalar>(body: &topo::AtRestBody<T>, faces: Vec<FaceKey>) -> Embedding {
+    asked(body, faces).verdict
+}
+
+/// [`embedding`], with what the walk counted.
+fn asked<T: Scalar>(
+    body: &topo::AtRestBody<T>,
+    faces: Vec<FaceKey>,
+) -> topo::clearance::EmbeddingReport {
     topo::clearance::embedded(
         &body.geometric(),
         faces,
@@ -226,7 +234,6 @@ fn embedding<T: Scalar>(body: &topo::AtRestBody<T>, faces: Vec<FaceKey>) -> Embe
             max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     )
-    .verdict
 }
 
 /// **The volume of a three-quarter frustum's hollow**: the frustum less
@@ -357,6 +364,31 @@ fn the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola() {
 #[test]
 fn the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola() {
     caps_hold("the frustum", FRUSTUM);
+}
+
+/// **A cap and the cone hold across a long hyperbola in a few hundred
+/// splits**: of a frustum a seventh as wide at its top as at its base, whose
+/// cap cuts the cone's wall nearly along a ruling. Over the cone's azimuth the
+/// hyperbola runs the length of many cells, and a pair read over that axis alone
+/// certifies only once its cells are as narrow as the curve is steep: this one
+/// then takes more than twenty thousand. Red if the curve is read over one chart
+/// axis alone (`topo`'s `injective::across_the_columns`).
+#[test]
+fn a_cap_and_the_cone_hold_across_a_long_hyperbola_in_a_few_hundred_splits() {
+    let c = Cavity {
+        r1: 0.15,
+        t: 0.02,
+        ..FRUSTUM
+    };
+    let body = c.hollow::<f64>();
+    let pairs = across_hyperbolas(&body);
+    assert_eq!(pairs.len(), 2, "two hyperbolic arcs");
+    for (cap, cone) in pairs {
+        let report = asked(&body, vec![cap, cone]);
+        println!("[verdict-read] {cap:?} × {cone:?}: {report:?}");
+        assert_eq!(report.verdict, Embedding::Embedded, "{cap:?} × {cone:?}");
+        assert!(report.receipt.splits < 1000, "{:?}", report.receipt);
+    }
 }
 
 /// **The whole hollow holds**, as built: an outer plane face and the
