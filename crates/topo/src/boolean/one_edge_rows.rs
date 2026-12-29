@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{
-    BoolSector, BoundCarriers, BoundCurve, BoundsOverlap, ReadBy, bounds_overlap, runs_into,
+    BoolSector, BoundCarriers, BoundSupport, BoundCurve, BoundsOverlap, ReadBy, bounds_overlap, runs_into,
     within_curve, within_curve_signs,
 };
 use crate::boolean::Operand;
@@ -81,6 +81,14 @@ fn corner(lift: f64, above: bool) -> BoolSector<Interval> {
     }
 }
 
+/// A direction in `z = 0` and a centimetre along it: near enough the vertex that
+/// what the splines bend is small beside a lean of a half.
+fn near(x: f64, y: f64) -> (Vec3<Interval>, BoundSupport<Interval>) {
+    let base = Point3::new(0.0, 0.0, 0.0).map(Interval::from_f64);
+    let far = base + v(x, y, 0.0) * Interval::from_f64(1e-2);
+    (v(x, y, 0.0), BoundSupport::Chord { base, far })
+}
+
 /// `work`'s answer and how many readings it left undecided on the record.
 fn left<R>(work: impl FnOnce() -> R) -> (R, usize) {
     let log = geom_core::k_stats::Bracket::open();
@@ -135,15 +143,16 @@ fn a_box_is_told_of_members_that_show_one_edge_where_it_answers_otherwise() {
     let z = band.zero();
     let face = corner(0.0, true);
     for (what, lift, lean, told) in [
-        ("some members one edge", (0.0, 20.0), 1e-3, 1),
+        ("some members one edge", (0.0, 20.0), 0.5, 1),
         ("and answered alike", (0.0, 20.0), 0.0, 0),
-        ("none, in the gap", (3.0, 4.0), 1e-3, 0),
-        ("none, past the zero", (3.0, 20.0), 1e-3, 0),
-        ("none, apart", (20.0, 30.0), 1e-3, 0),
-        ("all", (0.0, 0.5), 1e-3, 0),
+        ("none, in the gap", (3.0, 4.0), 0.5, 0),
+        ("none, past the zero", (3.0, 20.0), 0.5, 0),
+        ("none, apart", (20.0, 30.0), 0.5, 0),
+        ("all", (0.0, 0.5), 0.5, 0),
     ] {
         let own = over(spline((lift.0 * z, lift.1 * z)), (0.0, 1.0));
-        let edge = (v(1.0, lean, 0.0), face.start_reach, Some(&own));
+        let (dir, reach) = near(1.0, lean);
+        let edge = (dir, reach, Some(&own));
         let (read, open) = left(|| within_curve_signs(&face, edge, band));
         let [(side, by), _] = read.unwrap().unwrap();
         let shown = what == "all";
@@ -177,13 +186,13 @@ fn a_loop_run_the_other_way_has_its_own_side() {
         arm: None,
         who: (Operand::B, FaceKey::default()),
     }));
-    let read = |own: BoundCurve<_, _>, dir| {
-        let edge = (dir, face.start_reach, Some(&own));
+    let read = |own: BoundCurve<_, _>, (dir, reach)| {
+        let edge = (dir, reach, Some(&own));
         within_curve_signs(&face, edge, band).unwrap().unwrap()[0]
     };
-    let same = read(over(round(), (0.0, 1.0)), v(1.0, 0.0, 0.0));
+    let same = read(over(round(), (0.0, 1.0)), near(1.0, 0.0));
     assert_eq!(same, (Sign::Zero, ReadBy::OneEdge));
-    let back = read(over(round().reversed(), (-1.0, 0.0)), v(0.0, 1.0, 0.0));
+    let back = read(over(round().reversed(), (-1.0, 0.0)), near(0.0, 1.0));
     assert_eq!(back.0, Sign::Positive, "{back:?}");
 }
 
@@ -202,7 +211,8 @@ fn two_edges_that_end_apart_leave_no_meeting_open() {
     let mut other = other.map(|[x, y]| Point3::new(f(x), f(y), f(0.0)));
     other[2].y = wide;
     let own = over(cubic(other), (0.0, 1.0));
-    let edge = (v(1.0, 1e-3, 0.0), face.start_reach, Some(&own));
+    let (dir, reach) = near(1.0, 0.5);
+    let edge = (dir, reach, Some(&own));
     let (read, open) = left(|| within_curve_signs(&face, edge, band));
     assert_eq!(read.unwrap().unwrap()[0].0, Sign::Positive);
     assert_eq!(open, 0, "readings left undecided");
