@@ -20175,16 +20175,12 @@ fn leaving_edge(
     // `b`; the larger of the two speeds over `R` bounds `b`'s, as the first
     // order's step reads them ([`rect_jet`]).
     let at_order_two = || {
-        let Some(((curve_jet, onward), on)) = order_two else {
-            return None;
-        };
+        let ((curve_jet, onward), on) = order_two?;
         if on == OnShared::Both || !straight_angle(da, onward) {
             return None;
         }
         let columns = (a.of((vertex[0], vertex[1])), a.of((near[0], near[1])));
-        let Some(g) = OverGraph::of((tau_a, tau_b), curve_jet, side, columns) else {
-            return None;
-        };
+        let g = OverGraph::of((tau_a, tau_b), curve_jet, side, columns)?;
         let zero = at(0.0);
         bends_onto_face(
             g.rate((da, db)),
@@ -31287,7 +31283,7 @@ fn first_order(
     // 3 holds a fact of is read off the carrier, the other by a plane.
     if two
         && let Some(at) = node
-        && part_or_stand_aside((x, &qxs), (y, &qys), at, band, &parted, [Part::Whole; 2])
+        && part_or_stand_aside((x, &qxs), (y, &qys), at, band, parted, [Part::Whole; 2])
     {
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
@@ -31298,7 +31294,7 @@ fn first_order(
         && creased
         && near.edges.is_empty()
         && let Some(at) = node
-        && (halves_part((x, &qxs), (y, &qys), at, band, &parted)
+        && (halves_part((x, &qxs), (y, &qys), at, band, parted)
             || halves_part((y, &qys), (x, &qxs), at, band, |q, p| parted(p, q)))
     {
         return Outcome::Certified { corner: true };

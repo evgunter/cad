@@ -458,7 +458,7 @@ fn a_blade_builds_where_its_edge_clears_the_floor_and_not_where_it_comes_back() 
     let eps = tol.eps();
     for dip in [30.0 * eps, 0.2] {
         let body = match import_step(
-            &blade(&quartic(dip)).step(eps),
+            blade(&quartic(dip)).step(eps),
             &ImportOptions::default(),
             tol,
         ) {
