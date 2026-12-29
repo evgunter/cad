@@ -542,7 +542,12 @@ impl Trace {
                 .collect();
             let mut new: Vec<(EdgeKey, Arc)> = new
                 .into_iter()
-                .map(|e| (e, Arc::of(before, after, e, |f| self.side(self.a_face(f)), was)))
+                .map(|e| {
+                    (
+                        e,
+                        Arc::of(before, after, e, |f| self.side(self.a_face(f)), was),
+                    )
+                })
                 .collect();
             let stands = |arc: &Arc| {
                 let ends = arc.ends.map(|mut ends| {

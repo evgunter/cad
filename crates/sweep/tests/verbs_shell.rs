@@ -397,7 +397,11 @@ fn the_hollow_boxs_record_names_both_walls_and_their_thin_solids() {
         "outer: one row per operand face of both shells, equal columns, arena order"
     );
     assert_eq!(
-        record.inner.iter().map(|(_, s)| s.face()).collect::<Vec<_>>(),
+        record
+            .inner
+            .iter()
+            .map(|(_, s)| s.face())
+            .collect::<Vec<_>>(),
         operand_faces.iter().map(|&f| Some(f)).collect::<Vec<_>>(),
         "inner: one twin row per operand face, arena order"
     );
@@ -3381,7 +3385,11 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
     let src_edges: Vec<topo::EdgeKey> = source.edges().map(|(k, _)| k).collect();
     let src_vertices: Vec<topo::VertexKey> = source.vertices().map(|(k, _)| k).collect();
     assert_eq!(
-        record.inner.iter().map(|(_, s)| s.face()).collect::<Vec<_>>(),
+        record
+            .inner
+            .iter()
+            .map(|(_, s)| s.face())
+            .collect::<Vec<_>>(),
         src_faces.iter().map(|&f| Some(f)).collect::<Vec<_>>(),
         "{what}: inner's source column is the operand's face arena"
     );

@@ -250,7 +250,9 @@ fn faces_lie(
             FaceOrigin::PartOf(_) => !whole,
         };
         if !right {
-            return Err(format!("{moved:?} is not {origin:?} as the others are said"));
+            return Err(format!(
+                "{moved:?} is not {origin:?} as the others are said"
+            ));
         }
         // A designated face's twin goes with the opening.
         if after.get_face(moved).is_none() {
@@ -281,7 +283,9 @@ fn faces_lie(
             let over = olds.iter().filter(|&&old| holds(before, old, was));
             for &old in over {
                 if !of.contains(&old) {
-                    return Err(format!("{moved:?} at {p:?} is over {old:?}, not {origin:?}"));
+                    return Err(format!(
+                        "{moved:?} at {p:?} is over {old:?}, not {origin:?}"
+                    ));
                 }
                 met.insert(old);
             }
@@ -306,11 +310,7 @@ struct Back {
 
 impl Back {
     /// `None` for a face on neither.
-    fn of(
-        before: &Body<f64>,
-        after: &Body<f64>,
-        (old, moved): (FaceKey, FaceKey),
-    ) -> Option<Self> {
+    fn of(before: &Body<f64>, after: &Body<f64>, (old, moved): (FaceKey, FaceKey)) -> Option<Self> {
         let surfaces = (before.face_surface(old), after.face_surface(moved));
         let (Ok(old), Ok(new)) = surfaces else {
             return None;
