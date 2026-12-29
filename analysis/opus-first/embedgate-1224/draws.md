@@ -106,3 +106,5 @@ PR 10452 was taken out of the queue unreviewed at 2026-12-24 11:23Z (it waits fo
   221313d2800, base `main` ea95f06cdc6. Protocol 1a8bbd36424.
   Pair on one frozen head, each on the orchestrator's machine or the host
   session as places come free.
+- **12086**, note 2026-12-29 05:35Z: no reviewer had started on bf14550f241;
+  the head frozen for both is 655a24d7dbc, base `main` a0396423040.
