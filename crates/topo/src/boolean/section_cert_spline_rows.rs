@@ -536,6 +536,32 @@ fn a_loop_through_a_pole_is_not_cleared_by_reaching_it() {
     }
 }
 
+/// **A section through a pole is refused by name where the Boolean reads it.**
+/// A plane through the dome's axis meets it in two whole lines of its chart
+/// from the apex, which the section value lists and a split reads. Red against
+/// `clear_of_poles` handing the section on, which this certificate then clears.
+#[test]
+fn a_section_through_a_pole_is_refused_by_name() {
+    let (sin, cos) = 0.5_f64.sin_cos();
+    let axial = plane(p(0.0, 0.0, 0.0), v(-sin, cos, 0.0));
+    let dome = revolved_dome();
+    let lane = Some(geom_brep::SsiLane::marched());
+    let read_as = geom_brep::pair_section(&axial, &dome, None, lane, band());
+    let Ok(geom_brep::SectionRead::Built(section)) = read_as else {
+        panic!("the value lists the lines: {read_as:?}")
+    };
+    assert!(section.through_a_pole());
+    let refused = super::super::section_table::clear_of_poles(section);
+    assert!(
+        matches!(&refused, Err(geom_brep::SectionError::Unaccounted { cause })
+            if cause.contains("only a split reads the section from there yet")),
+        "{refused:?}"
+    );
+    let s = read(&axial, &dome);
+    let verdict = certify_section_pair(&s, false, band(), |_| Sheet::Not, at(None, None));
+    assert!(verdict.is_err(), "{s:?} {verdict:?}");
+}
+
 /// The flat unit square in `z = 0`, a biquadratic.
 fn square() -> Surface<f64> {
     net(&|_, _| 0.0)

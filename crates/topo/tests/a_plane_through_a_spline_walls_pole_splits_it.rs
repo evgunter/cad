@@ -544,7 +544,9 @@ fn a_plane_turned_off_an_edge_within_the_band_cuts_along_it() {
 }
 
 /// **A Boolean with a face through a pole refuses by name.** Red against the
-/// section handed on, whose sites the Boolean reads by their place.
+/// section handed on, whose sites the Boolean reads by their place: it then
+/// comes to no end in minutes. `a_section_through_a_pole_is_refused_by_name`
+/// (`boolean/section_cert_spline_rows.rs`) says the same at once.
 #[test]
 fn a_boolean_with_a_face_through_a_pole_refuses_by_name() {
     let tol = Tol::witness();
