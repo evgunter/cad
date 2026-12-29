@@ -171,12 +171,42 @@ fn every_op_builds(
         }
     };
     let runs = [
-        ("F ∪ P", topo::union(f, o, tol), Op::Union, true, vf + vo - vi),
-        ("P ∪ F", topo::union(o, f, tol), Op::Union, false, vf + vo - vi),
+        (
+            "F ∪ P",
+            topo::union(f, o, tol),
+            Op::Union,
+            true,
+            vf + vo - vi,
+        ),
+        (
+            "P ∪ F",
+            topo::union(o, f, tol),
+            Op::Union,
+            false,
+            vf + vo - vi,
+        ),
         ("F ∩ P", topo::intersect(f, o, tol), Op::Intersect, true, vi),
-        ("P ∩ F", topo::intersect(o, f, tol), Op::Intersect, false, vi),
-        ("F ∖ P", topo::subtract(f, o, tol), Op::Subtract, true, vf - vi),
-        ("P ∖ F", topo::subtract(o, f, tol), Op::Subtract, false, vo - vi),
+        (
+            "P ∩ F",
+            topo::intersect(o, f, tol),
+            Op::Intersect,
+            false,
+            vi,
+        ),
+        (
+            "F ∖ P",
+            topo::subtract(f, o, tol),
+            Op::Subtract,
+            true,
+            vf - vi,
+        ),
+        (
+            "P ∖ F",
+            topo::subtract(o, f, tol),
+            Op::Subtract,
+            false,
+            vo - vi,
+        ),
     ];
     for (op, got, truth, first, v) in runs {
         solid_truth::assert_is(
