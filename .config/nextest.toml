@@ -71,6 +71,10 @@ failure-output = "immediate-final"
 # A section a few eps wide, cut, held at rest and taken through the Booleans
 # (this box, dev, alone):
 #   0.29 to 1.5 s  sweep::all a_section_a_few_eps_wide_is_cut (ten rows)
+# Shells of turned bodies whose arcs run smoothly into their neighbours (a CI
+# runner, beside each other):
+#   0.4 to 7.0 s  sweep::all shell_smooth_joints (all its rows)
+#   1.0 s  step-import::all a_smooth_joint_read_back_shells::a_smooth_joint_read_back_shells
 # The far rows, read through each door that re-poses about the pair's own point, each at the ε it fixes (this box, opt 1, run ε 1e-9, the ci suite, the seven-row tests and topo's two run together):
 #   32.1 s  geom-brep m5_pr7_ssi::the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is
 #   20.9 s  geom-brep m5_pr7_ssi::the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point
@@ -6199,6 +6203,8 @@ not (
   (binary_id(profile::all) & test(=ellipse_segment::a_sound_arc_is_never_called_inconsistent)) |
   (binary_id(profile) & (test(=bound_radius_fuzz::no_crossing_at_the_longest_radius_is_read_clear) | test(=bound_radius_fuzz::no_crossing_of_arcs_of_nearly_one_circle_is_read_clear))) |
   (binary_id(topo) & (test(=boolean::overlap::ladder_question_rows::any_corner_meets_records_what_every_member_records) | test(=boolean::overlap::ladder_question_rows::partner_side_records_what_every_member_records) | test(=boolean::overlap::ladder_question_rows::rays_within_records_what_every_member_records) | test(=boolean::reduce::piece_held_rows::piece_held_records_what_every_member_records))) |
+  (binary_id(sweep::all) & (test(=shell_smooth_joints::a_joint_nearly_smooth_shells_on_both_sides_of_the_band) | test(=shell_smooth_joints::an_arc_that_runs_into_a_line_shells) | test(=shell_smooth_joints::a_plate_whose_line_runs_into_its_arc_a_hair_off_tangent_shells) | test(=shell_smooth_joints::an_arc_that_runs_into_an_arc_shells) | test(=shell_smooth_joints::a_wedge_of_a_smooth_outline_shells) | test(=shell_smooth_joints::a_smooth_rim_that_the_wall_all_but_uses_up_shells) | test(=shell_smooth_joints::two_arcs_that_meet_at_an_angle_refuse))) |
+  (binary_id(step-import::all) & test(=a_smooth_joint_read_back_shells::a_smooth_joint_read_back_shells)) |
   (binary_id(sweep::all) & (test(=a_section_a_few_eps_wide_is_cut::a_strip_too_thin_to_read_refuses_with_the_readers_reason) | test(=a_section_a_few_eps_wide_is_cut::a_strip_too_thin_to_read_refuses_with_the_readers_reason_at_interval) | test(=a_section_a_few_eps_wide_is_cut::a_strips_pieces_hold_at_rest) | test(=a_section_a_few_eps_wide_is_cut::a_strips_pieces_hold_at_rest_at_interval) | test(=a_section_a_few_eps_wide_is_cut::a_strips_section_is_measured) | test(=a_section_a_few_eps_wide_is_cut::a_strips_section_is_measured_at_interval) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_corner_12_eps_wide_hold) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_corner_9_eps_wide_hold) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_wall_12_eps_thick_hold) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_wall_14_eps_thick_hold))) |
   (binary_id(mesh::all) & (test(=lofted_circle::no_wall_triangle_crosses_the_crease) | test(=lofted_circle::wall_and_cap_share_the_vertex_where_the_crease_meets_the_rim))) |
   (binary_id(mesh) & test(=trimmed::tests::the_lofted_cylinders_quarter_walls_carry_no_crease)) |
