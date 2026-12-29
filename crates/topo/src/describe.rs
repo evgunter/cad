@@ -152,7 +152,7 @@ fn home_of<T: Decide>(
 }
 
 /// What leaves an edge between a spline's face and another with no
-/// statement of the pair at this scalar ([`keeps_its_chart`]).
+/// statement of the pair at this scalar ([`keeps_its_place`]).
 #[derive(Clone, Copy)]
 enum Unstated<'a> {
     /// The scalar has no spline lane to read the dihedral by
@@ -165,33 +165,25 @@ enum Unstated<'a> {
     Refused(&'a crate::euler::EulerOpError),
 }
 
-/// **Whether `edge` keeps the chart it rests on**, one of its two faces'
-/// (`sides`), where one of them is a spline's and the other analytic, and the
-/// pair cannot be stated. Of two splines it says nothing: a chart holds the
-/// edge to one of them, and nothing here would read it on the other. So an
-/// edge inside one spline record is [`inside_one_record`]'s alone. This is
-/// the one rule of [`describe_edges`] for it: where an edge rests is a lane
-/// choice (DESIGN `[verdicts.consumers]`), and its certified image the
-/// general lane.
+/// **Whether `edge` keeps the place it rests at**, where one of its two
+/// faces (`sides`) is a spline's and the other analytic, and the pair cannot
+/// be stated as a crossing or a tangency: the one rule of
+/// [`describe_edges`] for it. The place is one of the two faces' charts, or
+/// the pair of them. Where an edge rests is a lane choice (DESIGN
+/// `[verdicts.consumers]`), so a statement that is not certified loses no
+/// edge that is shown to lie on both faces.
 ///
-/// The chart holds the edge to the face it cites and to nothing else, and a
-/// merge can have made the plane beside a net another than the one the edge
-/// was built on. So an edge that keeps its chart is held to both faces here,
-/// over all of it: to the analytic one by
-/// [`geom_brep::ValueLanes::within_band`] on the value channel, and to the
-/// spline, where the chart cited is not its own, by a certified image in its
-/// chart. In band refuses: to keep the edge states that it lies on both
-/// faces, which no other description states more weakly, so there is no
-/// general lane to fall to, and the merge that would leave the edge there is
-/// the act that refuses.
+/// It is shown here, over the whole edge, since a merge can have put another
+/// plane beside the net than the one the edge was built on: on the analytic
+/// face by [`geom_brep::ValueLanes::within_band`], and on the spline by a
+/// certified image, unless that spline's chart is the place. In band
+/// refuses: no description states less, so the merge that would leave the
+/// edge there is the act that refuses.
 ///
-/// `false` where the gate's refusal is of the edge and not of how the pair
-/// is stated or bounded, and for an edge that rests on no chart: one stated
-/// on its pair has nothing here to keep
-/// (`work/sectarms/an-edge-on-its-pair-beside-a-net-is-not-restated-on-a-chart.md`). A crossing that is not shown (the faces turn through flat
-/// along the edge) is refused before the spline is read, so there the edge
-/// has to rest on the spline's own chart.
-fn keeps_its_chart<T: Decide + crate::props::AtRestPolicy>(
+/// `false` for an edge that rests at no such place, for one between two
+/// splines ([`inside_one_record`]'s alone), and where the gate's refusal is
+/// of the edge itself and not of how the faces cross.
+fn keeps_its_place<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     existing: Option<&geom_brep::EdgeCurve<T>>,
@@ -205,10 +197,16 @@ fn keeps_its_chart<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<bool, DescribeRefusal> {
     use crate::euler::EulerOpError::DescriptionUncertified;
     let is_spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
-    let Some((curve, home)) = existing.and_then(|curve| match curve.description() {
+    // The curve, and whether its place is a spline's chart.
+    let Some((curve, on_spline)) = existing.and_then(|curve| match curve.description() {
         geom_brep::EdgeDescription::Chart(c) if !c.wrap => {
             let home = sides.into_iter().find(|&(_, key, _)| key == c.surface);
-            home.map(|(_, _, surface)| (curve, surface))
+            home.map(|(_, _, surface)| (curve, is_spline(surface)))
+        }
+        geom_brep::EdgeDescription::OnPair { pair }
+            if *pair == geom_brep::SurfacePair::new(sides[0].1, sides[1].1) =>
+        {
+            Some((curve, false))
         }
         _ => None,
     }) else {
@@ -222,9 +220,7 @@ fn keeps_its_chart<T: Decide + crate::props::AtRestPolicy>(
     let kept = match unstated {
         Unstated::NoLane | Unstated::Smooth => true,
         Unstated::Refused(DescriptionUncertified { error, .. }) => {
-            error.partner_has_width()
-                || error.is_of_the_bound()
-                || (error.is_of_the_crossing() && is_spline(home))
+            error.partner_has_width() || error.is_of_the_bound() || error.is_of_the_crossing()
         }
         Unstated::Refused(_) => false,
     };
@@ -248,7 +244,7 @@ fn keeps_its_chart<T: Decide + crate::props::AtRestPolicy>(
             return Err(off());
         }
     }
-    if !is_spline(home) {
+    if !on_spline {
         let (half_edge, _, chart) = net;
         let image = crate::pcurves::pcurve_of(body, half_edge, band).map_err(|_| off())?;
         geom_brep::PcurveCache::certify(image, t0, t1, curve.carrier(), chart, band)
@@ -257,7 +253,7 @@ fn keeps_its_chart<T: Decide + crate::props::AtRestPolicy>(
     Ok(true)
 }
 
-/// [`keeps_its_chart`] where the faces read smooth, for its rows.
+/// [`keeps_its_place`] where the faces read smooth, for its rows.
 #[cfg(test)]
 pub(crate) fn keeps_smooth<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -270,7 +266,7 @@ pub(crate) fn keeps_smooth<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<bool, DescribeRefusal> {
     let existing = body.proven_edge(edge).certified();
-    keeps_its_chart(body, edge, existing, sides, Unstated::Smooth, band)
+    keeps_its_place(body, edge, existing, sides, Unstated::Smooth, band)
 }
 
 /// Describes each worklist edge from its two faces' surfaces
@@ -286,7 +282,7 @@ pub(crate) fn keeps_smooth<T: Decide + crate::props::AtRestPolicy>(
 /// elsewhere, as does a seam a corner at one station and smooth at another.
 /// An edge between a spline's face and an analytic one keeps the chart of
 /// either that it rests on, where the pair cannot be stated
-/// ([`keeps_its_chart`]).
+/// ([`keeps_its_place`]).
 /// `skipped` is the merge stage's record of the groups it left unglued.
 /// Every door that mints an edge or keeps one between other faces describes
 /// it here, and words the refusal as its own.
@@ -369,7 +365,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             (sides.minus.half_edge, s2, surf2),
         ];
         if T::nurbs_lane().is_none()
-            && keeps_its_chart(body, edge, rests, pair, Unstated::NoLane, band)?
+            && keeps_its_place(body, edge, rests, pair, Unstated::NoLane, band)?
         {
             continue;
         }
@@ -457,14 +453,17 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                         (sides.plus.half_edge, s1, plus),
                         (sides.minus.half_edge, s2, minus),
                     ];
-                    if !keeps_its_chart(body, edge, rests, pair, Unstated::Refused(&e), band)? {
+                    if !keeps_its_place(body, edge, rests, pair, Unstated::Refused(&e), band)? {
+                        eprintln!(
+                            rests.map(|c| c.description())
+                        );
                         let failure = EdgeDescribeFailure::Intersection;
                         return Err(of_attachment(edge, failure, carrier, e));
                     }
                 }
             }
             geom_brep::DihedralClass::Smooth
-                if keeps_its_chart(body, edge, rests, pair, Unstated::Smooth, band)? => {}
+                if keeps_its_place(body, edge, rests, pair, Unstated::Smooth, band)? => {}
             geom_brep::DihedralClass::Smooth => {
                 // F1 (the declared-merge SKIP lane): a SURVIVING
                 // smooth-adjacency edge whose existing

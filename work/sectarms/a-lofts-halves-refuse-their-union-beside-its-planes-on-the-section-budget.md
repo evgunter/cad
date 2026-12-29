@@ -4,7 +4,7 @@ kind: issue
 title: Two halves of a loft whose walls are planes can refuse their union on the section's work budget, where nets build it
 status: open
 opened: 2026-12-29
-priority: P2
+priority: P1
 cost: M
 ---
 
