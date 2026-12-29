@@ -778,7 +778,7 @@ fn a_disc_on_the_plate_is_confirmed_at_rest_over_the_faces_meet() {
 
 /// **Two rods touching along a ruling build at every seam phase**
 /// (`crates/topo/README.md`, tier 3′;
-/// `work/heldrecords/two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase.md`).
+/// the closed row `heldrecords/two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase`).
 /// Rods of radius 0.5 about (0, 2.5) and (1, 2.5), each profile split in
 /// two at its own phase, so its seams lie at that phase and half a turn
 /// on. At phase 0 every half-wall of either rod ends on the ruling at

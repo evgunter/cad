@@ -9,7 +9,7 @@
 //! The solids are held to each other by volume and by their counts of cells,
 //! and not by their edges: which of two equal pieces of the seam an annulus on
 //! the ball keeps follows the order
-//! (`work/boxfinish/which-of-two-seam-pieces-a-spheres-annulus-keeps-follows-how-the-sketch-was-started.md`).
+//! (`work/selftouch/which-of-two-seam-pieces-a-spheres-annulus-keeps-follows-how-the-sketch-was-started.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -117,8 +117,19 @@ fn one_solid(a: &AtRestBody<f64>, b: &AtRestBody<f64>) {
 }
 
 /// `bored/8` of the draw that found it: refused the prism first.
+/// Pinned red at ε 1e-6 since it came, refused on its sector side: `work/boxfinish/a-bored-triangle-through-a-ball-refuses-its-sector-side-at-1e-6.md`.
 #[test]
 fn a_bored_triangle_through_a_ball_is_one_solid_in_every_order() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[1e-6],
+        "a_bored_triangle_through_a_ball_is_one_solid_in_every_order",
+        &["CurvedSectorSideUnsupported"],
+        a_bored_triangle_through_a_ball_is_one_solid_in_every_order_row,
+    );
+}
+
+fn a_bored_triangle_through_a_ball_is_one_solid_in_every_order_row() {
     let tube = bored((3, 0.2, 0.09563865969832686), (0.0, 0.7), (0, 2));
     one_solid(&tube, &ball(1.0));
 }

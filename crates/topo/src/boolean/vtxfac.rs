@@ -1772,31 +1772,16 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 format!("the run {run:?}")
             })
         });
-        // The star names the strut's facing by the orbit (`site.tip()`),
-        // and the pierce mints by it alone (`facing_at` below). The one
-        // pose the edges cannot name a half at is a closed edge's lone
-        // vertex with a germ along it (`insert::strut_at_closed_edge`). No
-        // row reaches it (a section along a closed piercing edge puts the
-        // whole edge on the pierced face), so no answer there is checked:
-        // refused. An answer needs a row that reaches it, with an oracle
-        // independent of the tip.
+        // The star names the strut's facing by the orbit (`site.tip()`), and
+        // the pierce mints by it alone: at a closed edge's lone vertex, with
+        // a germ along that edge, the edge's key names no half and the orbit
+        // still does. A cap of a ball combined with the ball reaches that
+        // pose where the cap's rim is one closed edge inside the ball's face
+        // (`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`). No row
+        // holds the facing at that pose: turned, every answer is the same,
+        // the chord's sense being the loop's
+        // (`chord_join::closed_chord_runs_forward`).
         let strut = site.and_then(|site| strut_at(piercing_body, site));
-        if let Some((corner, arrival)) = strut {
-            let corner_half = proven(&piercing_body.half_edges, corner, EntityId::HalfEdge);
-            if super::insert::strut_at_closed_edge(
-                (orbit_body, vertex),
-                piercing,
-                (arrival, corner_half.edge),
-                start_germ.0,
-                end_germ.0,
-            )? {
-                return Err(BooleanError::CurvedBooleanUnsupported {
-                    operand: pierced_op,
-                    face: contact.face,
-                    kind: pierced_kind,
-                });
-            }
-        }
         read_pierce.runs.push(ReadRun {
             run,
             facing_at: site.map(|site| (strut, site.tip())),
@@ -1809,9 +1794,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     Ok(read_pierce)
 }
 
-/// A strut site's corner and the edge arriving at it, where the pierce
-/// asks whether its corner is a closed edge's lone vertex
-/// ([`super::insert::strut_at_closed_edge`]).
+/// A strut site's corner and the edge arriving at it, which no earlier
+/// run's mint may move ([`mint_pierce`]).
 fn strut_at<T: geom_core::Real>(
     body: &Body<T>,
     site: crate::star::Site,
@@ -4525,7 +4509,11 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
 /// **Whether the face pair `(a, b)`'s held section is the two
 /// generators a plane through a cone's apex cuts**
 /// ([`geom_brep::PlaneConeSection::ApexLinePair`]), the one plane × cone
-/// pose whose apex is a node.
+/// pose that may list its apex as a node: it does where the region the
+/// pair is read over holds the apex, and lists the two generators cut
+/// with no node where that region stands clear of it (a frustum's virtual
+/// apex). Its callers read which from the section's nodes
+/// ([`super::node::apex_node`]).
 pub(super) fn apex_line_pair<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): super::node::FacePair<'_, T>,

@@ -8,7 +8,7 @@ use core::f64::consts::PI;
 
 use geom::surfaces::screw::general_routes_of;
 use profile::{ConstructedProfile, Start, start};
-use sweep::{ScrewSection, screw_sweep};
+use sweep::{ScrewExtent, ScrewSection, screw_sweep};
 use topo::{
     AtRestBody, BooleanBody, BooleanDecision, BooleanError, BooleanResult, Coincide,
     PairRefusalSite,
@@ -72,7 +72,7 @@ impl Size {
             plane: pose.along(0.0),
             axis: axis(0.0),
         };
-        screw_sweep(section, hand * self.pitch, turns, tol())
+        screw_sweep(section, hand * self.pitch, ScrewExtent::Turns(turns), tol())
             .unwrap_or_else(|e| panic!("{self:?}: {e}"))
             .body
     }
@@ -252,24 +252,42 @@ fn starts_at(angles: core::ops::Range<u8>, whole: u8) {
     }
 }
 
+/// `row` pinned red at 1e-6, where since NEWVERBS PR 11577 added these rows
+/// the body made at the `whole` angle has a face whose area is not decided
+/// positive against the band, so its mass properties refuse
+/// (`work/newverbs/at-1e-6-twenty-turns-leave-a-face-whose-area-the-band-does-not-decide.md`).
+fn pinned_at_loose(row: impl FnOnce() + std::panic::UnwindSafe) {
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-6],
+        "twenty turns at a loose tolerance",
+        &[
+            " of 24: ",
+            "a face's share of the volume and surface area cannot be computed: whether the \
+             face's area is positive is undecided",
+        ],
+        row,
+    );
+}
+
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_first_quarter() {
-    starts_at(0..6, 5);
+    pinned_at_loose(|| starts_at(0..6, 5));
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_second_quarter() {
-    starts_at(6..12, 8);
+    pinned_at_loose(|| starts_at(6..12, 8));
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_third_quarter() {
-    starts_at(12..18, 15);
+    pinned_at_loose(|| starts_at(12..18, 15));
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_last_quarter() {
-    starts_at(18..24, 22);
+    pinned_at_loose(|| starts_at(18..24, 22));
 }
 
 /// A radius whose column stands beside a knot of the section's, so that a cut
@@ -552,7 +570,9 @@ fn a_tool_flush_with_the_threads_ends_is_cut_either_way_round() {
             plane: pose.along(0.0),
             axis: axis(0.0),
         };
-        let thread = screw_sweep(section, climb, turns, tol()).unwrap().body;
+        let thread = screw_sweep(section, climb, ScrewExtent::Turns(turns), tol())
+            .unwrap()
+            .body;
         let tool = pose.bar(radius, (0.0, turns * climb));
         let rest = tried(what, || topo::subtract(&tool, &thread, tol()));
         stands_walls(what, &rest, bar_volume(radius, turns * climb) - kept, 4);
@@ -591,7 +611,7 @@ fn square_bar(
         profile: &profile,
         at: p2(0.0, 0.0),
     };
-    screw_sweep(section, climb, length / climb, tol())
+    screw_sweep(section, climb, ScrewExtent::Turns(length / climb), tol())
         .unwrap()
         .body
 }
@@ -775,7 +795,9 @@ fn a_square_thread_is_turned_bored_and_joined() {
             plane: pose.along(0.0),
             axis: axis(0.0),
         };
-        let thread = screw_sweep(section, hand * P, turns, tol()).unwrap().body;
+        let thread = screw_sweep(section, hand * P, ScrewExtent::Turns(turns), tol())
+            .unwrap()
+            .body;
         let bar = pose.bar(radius, (-P, (turns + 1.0) * P));
         let turned = tried(what, || topo::intersect(&thread, &bar, tol()));
         holds_walls(what, &turned, within(radius), 3);

@@ -146,8 +146,6 @@ geom_core::decisions! {
         Slope,
         /// The form's side at a halving or an end.
         Side,
-        /// A weight is positive.
-        Weight,
         /// A located crossing, or an end, is on the surface.
         RootOn,
         /// A crossing is at a crease's point.
@@ -968,6 +966,10 @@ pub(super) fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item =
     match meters {
         Meters::Plane => T::one(),
         Meters::Cylinder { radius } => rho + radius,
+        Meters::Elliptic {
+            round,
+            semi: [a, b],
+        } => (rho + round) * (round / a.min(b)),
         Meters::Sphere { radius } => norm + radius,
         Meters::Spheroid { equatorial, polar } => {
             let squash = equatorial / polar;
@@ -1450,7 +1452,9 @@ pub(super) fn lever_length<T: Decide>(
         .max(coordinate(least.z, most.z, origin.z));
     let constants = match meters {
         Meters::Plane | Meters::Cone { .. } => T::zero(),
-        Meters::Cylinder { radius } | Meters::Sphere { radius } => radius.abs(),
+        Meters::Cylinder { radius }
+        | Meters::Sphere { radius }
+        | Meters::Elliptic { round: radius, .. } => radius.abs(),
         Meters::Spheroid {
             equatorial: one,
             polar: other,
@@ -2092,16 +2096,13 @@ fn sup_speed<T: Decide>(piece: &Piece<T>) -> Option<T> {
     Some(sum.sqrt() / least.powi(2) / (piece.b - piece.a).abs())
 }
 
-/// Whether every coefficient of `row` is proved positive
-/// (`CompositeRead::Weight`).
+/// Whether every weight of `row`, a piece's, is above zero for every value
+/// it stands for ([`geom_core::SpanLocate::structure_positive`]). It decides nothing:
+/// the carrier's own weights were certified positive where it was built
+/// ([`geom_core::spline::Weights`]), and a piece's are blends of them. What
+/// can still answer `false` is an enclosure that the cuts widened.
 fn positive<T: Decide>(row: &[T]) -> bool {
-    !row.is_empty()
-        && row.iter().all(|&w| {
-            matches!(
-                prove(CompositeRead::Weight, Margin::sign_of(w)),
-                Ok(Sign::Positive)
-            )
-        })
+    !row.is_empty() && row.iter().all(|w| w.structure_positive())
 }
 
 /// **How far a near end's stretch runs** along the monotone `piece`
@@ -2259,4 +2260,51 @@ fn settle<T: Decide>(
         }
     }
     walked
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod divisor_rows {
+    use super::{Meters, divisor};
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **The walk's rate on an elliptic wall is over the form's own a metre**:
+    /// off the wall by a hundredth of its shorter semi-axis, inward and
+    /// outward all round, the round image's form is no more than the rate over
+    /// the box of the point and its foot times that length, and at the end of
+    /// the shorter axis it is near it.
+    ///
+    /// Mutant: the round wall's own rate, which the stretch across the flat
+    /// side passes.
+    #[test]
+    fn an_elliptic_walls_rate_is_over_its_forms() {
+        for semi in [[2.0, 0.2], [0.2, 2.0], [1.0, 1.0]] {
+            let wall = geom::Surface::EllipticCylinder {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                section: geom::SectionAxes::fixture(semi[0], semi[1], Tol::witness()),
+            };
+            let round = crate::RoundWall::of(&wall).unwrap();
+            let radius: f64 = semi[0].max(semi[1]);
+            let off = 0.01 * semi[0].min(semi[1]);
+            let mut most = 0.0_f64;
+            for k in 0..64 {
+                let u = core::f64::consts::TAU * f64::from(k) / 64.0;
+                for d in [off, -off] {
+                    let on = wall.eval(u, 0.0);
+                    let ends = [on, on + wall.normal(u, 0.0) * d].map(|p| round.point(p));
+                    let rate = divisor(
+                        Meters::Elliptic {
+                            round: radius,
+                            semi,
+                        },
+                        ends.iter().map(|p| [p.x, p.y, p.z]),
+                    );
+                    let form = (ends[1].x.powi(2) + ends[1].y.powi(2) - radius.powi(2)).abs();
+                    assert!(form <= rate * off * (1.0 + 1e-9), "{semi:?} at {u}, {d}");
+                    most = most.max(form / (rate * off));
+                }
+            }
+            assert!(most > 0.9, "{semi:?}: the rate is nowhere near, {most}");
+        }
+    }
 }

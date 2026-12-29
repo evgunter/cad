@@ -458,7 +458,7 @@ impl<T: crate::props::AtRestPolicy> SegmentPair<T> {
         // (`chord_join::carried_chord_spec`).
         let carried = match seg.lane {
             SegmentLane::AlongEdge => None,
-            SegmentLane::Section => match germ_section(red, germ, band)? {
+            SegmentLane::Section => match germ_section(red, germ)? {
                 Some(section) => Some(branch_component(germ.branch, section)?),
                 None => None,
             },
@@ -531,8 +531,8 @@ enum RingClosure<T: geom_core::Real> {
     /// segment's curve.
     Planar,
     /// A curved face: a cylinder's island closes along this section
-    /// plane, on the face's chart; a sphere's, a cone's or a torus's by
-    /// the segment's curve.
+    /// plane, on the face's chart; an elliptic cylinder's, a sphere's, a
+    /// cone's or a torus's by the segment's curve.
     Wall((Point3<T>, UnitVec3<T>)),
     /// A carried chord ([`GermLane::Carried`]), the segment's curve: it
     /// closes a planar face's island on the face's own plane, as
@@ -558,8 +558,8 @@ enum IslandClosing<'a, T: geom_core::Real> {
     /// A wall face: closed along the section plane its chords lie in,
     /// on the face's chart.
     Wall((Point3<T>, UnitVec3<T>)),
-    /// A sphere, a cone or a torus face: closed by the segment's curve,
-    /// an arc of a plane section or a cone's ruling
+    /// An elliptic cylinder, a sphere, a cone or a torus face: closed by
+    /// the segment's curve, an arc of a plane section or a ruling
     /// ([`crate::chord_join::path_island_winding`]).
     Quadric(&'a SegmentCurve<T>),
     /// A cylinder, sphere, cone, torus or spline face closed by a carried chord,
@@ -1100,13 +1100,7 @@ fn one_site<T: crate::props::AtRestPolicy>(
     if used0 || used1 || g0.a_locus != g1.a_locus || g0.b_locus != g1.b_locus {
         return Ok(None);
     }
-    if germ_rides_carried(
-        &red.sections,
-        (&red.a, g0.a_face),
-        (&red.b, g0.b_face),
-        &g0,
-        band,
-    )? {
+    if germ_rides_carried(&red.sections, (&red.a, g0.a_face), (&red.b, g0.b_face), &g0)? {
         return Ok(Some((g0, None)));
     }
     Ok(
@@ -1195,6 +1189,7 @@ fn one_site_segments<T: crate::props::AtRestPolicy>(
                     if matches!(
                         keyed_surface(body, f).1.kind(),
                         geom::SurfaceKind::Cylinder
+                            | geom::SurfaceKind::EllipticCylinder
                             | geom::SurfaceKind::Cone
                             | geom::SurfaceKind::Torus
                     ) {
@@ -1207,7 +1202,7 @@ fn one_site_segments<T: crate::props::AtRestPolicy>(
             // ways, and the component, or the node-joined set holding it,
             // says whether it winds round each surface.
             None => {
-                let section = germ_section(red, &g0, band)?.ok_or_else(unheld_section)?;
+                let section = germ_section(red, &g0)?.ok_or_else(unheld_section)?;
                 let p = germ_site(red, &g0)?;
                 let foot = |g: &HalfGerm<T>| {
                     carried_foot((&red.sections, &red.a, &red.b), section, (g, p), band)
@@ -1852,8 +1847,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     .get(&(ka, kb, k))
                     .copied()
                     .ok_or(desync("a carried segment's component has no seat"))?;
-                // question-mark: not-a-search — every matched segment needs its own chord.
-                let seated = carried_component(red, &germ, (k, at), band)?;
+                let seated = carried_component(red, &germ, (k, at))?;
                 let component = &seated;
                 let slot = |body: &Body<T>, key| {
                     body.surface_slot(key)
@@ -2118,8 +2112,7 @@ struct PartnerDistance<T: geom_core::Real> {
 #[derive(Clone, Copy)]
 enum Ahead<T: geom_core::Real> {
     /// **Along a straight germ line** (a plane × plane pair, two cones'
-    /// rulings through their apex, a line pair through a cone's apex at
-    /// the cone face's reach): the partner site's foot
+    /// rulings through their apex): the partner site's foot
     /// parameter on the germ's own line, from the germ's site, in metres,
     /// the germ's unit direction against the chord to the partner, which
     /// the facing test decided positive (`GermJoinRead::Facing`,
@@ -2615,7 +2608,7 @@ fn partners<T: crate::props::AtRestPolicy>(
     // component by foot parameter, and otherwise the germ line is
     // straight and takes the chord test.
     let along_edge = cand_ends.iter().any(Option::is_some);
-    let faced = match germ_section(red, &rga, band)? {
+    let faced = match germ_section(red, &rga)? {
         Some(section) if !along_edge => along_facing(
             (&red.sections, &red.a, &red.b),
             section,
@@ -2659,17 +2652,6 @@ fn partners<T: crate::props::AtRestPolicy>(
                         Sign::Positive | Sign::Negative => Faced::Apart,
                     }
                 }
-                // So does a plane × cone pair held off the value where
-                // the cone face's reach read the line pair through the
-                // apex ([`face_line_pair`]): both sites must lie on one
-                // line of that reading. The germ's own tangent is not
-                // that line: on a hyperbola arm near the apex it leans
-                // off it, and the lean carried along the chord stands
-                // past the band.
-                Faced::Line(line) => match face_line_pair(red, &rga, band)? {
-                    Some(lines) if !on_one_line(&lines, p_c, p_e, band)? => Faced::Apart,
-                    _ => Faced::Line(line),
-                },
                 faced => faced,
             },
         },
@@ -2695,58 +2677,6 @@ fn partners<T: crate::props::AtRestPolicy>(
         return Err(desync("B senses agree at a matched pair"));
     }
     Ok(Some(PartnerDistance { chord: dist, ahead }))
-}
-
-/// **The line pair a held-off plane × cone germ's face pair reads at
-/// the cone face's reach** ([`pair_at_the_face`]): `Some` where the table
-/// holds the pair off the value ([`held_off_the_value`]) and the face's
-/// reading is the line pair through the apex, the reading
-/// [`face_pair_straight`] gave the germ a straight locus on. `None`
-/// for every other germ. Asked of a germ inside both faces: one along an
-/// edge has the edge for its locus ([`germ_locus`]).
-fn face_line_pair<T: crate::props::AtRestPolicy>(
-    red: &BooleanReduction<T>,
-    germ: &HalfGerm<T>,
-    band: Band,
-) -> Result<Option<[geom::Line<T>; 2]>, BooleanError> {
-    let (a, b) = ((&red.a, germ.a_face), (&red.b, germ.b_face));
-    if !held_off_the_value(&red.sections, a, b, band) {
-        return Ok(None);
-    }
-    Ok(match pair_at_the_face(a, b, band)? {
-        Some(geom_brep::PlaneConeSection::ApexLinePair { l1, l2 }) => {
-            l1.as_line().zip(l2.as_line()).map(|(l1, l2)| [l1, l2])
-        }
-        _ => None,
-    })
-}
-
-/// **Whether `p` and `q` lie on one line of `lines`**: each site's
-/// distance from the line, in metres, decided Zero on one line for
-/// both (`GermJoinRead::OnRuling`, the partner's distance from the germ's
-/// own line that two cones through one apex read). A site within the
-/// band of both lines, at the apex, is tried on each.
-fn on_one_line<T: Decide>(
-    lines: &[geom::Line<T>; 2],
-    p: Point3<T>,
-    q: Point3<T>,
-    band: Band,
-) -> Result<bool, BooleanError> {
-    let on = |line: &geom::Line<T>, at: Point3<T>| -> Result<bool, BooleanError> {
-        let off = line
-            .dir
-            .get()
-            .map(Real::without_tangent)
-            .cross((at - line.origin).map(Real::without_tangent))
-            .norm();
-        Ok(decide(GermJoinRead::OnRuling, Margin::of(off), band)? == Sign::Zero)
-    };
-    for line in lines {
-        if on(line, p)? && on(line, q)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
 
 /// **Whether `germ`'s face pair is two cones through one apex**
@@ -3035,116 +2965,22 @@ pub(super) fn face_pair_straight<T: crate::props::AtRestPolicy>(
             what: "a cylinder pair read by its carried components was asked for its loops",
         });
     }
-    // A plane × cone pair off the value is read at the cone face's
-    // reach ([`pair_at_the_face`]): the line pair through the apex there
-    // is a straight locus, and any other reading there refuses, naming
-    // that reading ([`held_off_the_value`]).
-    if held_off_the_value(sections, (body_a, face_a), (body_b, face_b), band) {
-        let unminted = |why| {
-            let refusal = geom_brep::CarryError::Refused(geom_brep::CarryRefusal::Unminted(why));
-            faces_section_unbuilt(
-                super::section_table::Uncarried::Carry(&refusal),
+    // A plane × cone pair held off the value refuses as its reading did.
+    if plane_cone_refused(sections, (body_a, face_a), (body_b, face_b)) {
+        return Err(match sections.held((body_a, face_a), (body_b, face_b)) {
+            Some(Err(e)) => faces_section_unbuilt(
+                super::section_table::Uncarried::Section(e),
                 (body_a, face_a),
                 (body_b, face_b),
-            )
-        };
-        return match pair_at_the_face((body_a, face_a), (body_b, face_b), band)? {
-            Some(geom_brep::PlaneConeSection::ApexLinePair { .. }) => Ok(()),
-            Some(geom_brep::PlaneConeSection::OpenConic(section)) => {
-                Err(unminted(match section.conic() {
-                    geom_brep::OpenConic::Parabola => geom_brep::NoCarrier::Parabola,
-                    geom_brep::OpenConic::Hyperbola => geom_brep::NoCarrier::Hyperbola,
-                }))
-            }
-            Some(geom_brep::PlaneConeSection::ApexTangentLine(_)) => {
-                Err(unminted(geom_brep::NoCarrier::Tangent))
-            }
-            Some(geom_brep::PlaneConeSection::ApexPoint(_)) => {
-                Err(unminted(geom_brep::NoCarrier::ApexTouch))
-            }
-            // A circle or an ellipse at the face, where the region
-            // reading refused: the join holds no locus for it here, and
-            // refuses as the pair's carry does.
-            Some(
-                geom_brep::PlaneConeSection::AxisNormalCircle(_)
-                | geom_brep::PlaneConeSection::TiltedEllipse(_),
-            ) => match sections.carried((body_a, face_a), (body_b, face_b)) {
-                Some(Err(why)) => Err(faces_section_unbuilt(
-                    why,
-                    (body_a, face_a),
-                    (body_b, face_b),
-                )),
-                _ => Err(BooleanError::JoinDesync {
-                    what: "a plane × cone pair the table holds off the value carried",
-                }),
+            ),
+            Some(Ok(_)) | None => BooleanError::JoinDesync {
+                what: "a plane × cone pair held off the value holds no refusal",
             },
-            None => Err(BooleanError::JoinDesync {
-                what: "a pair the table holds off the value as plane × cone is not one",
-            }),
-        };
+        });
     }
     let ((_, sa), (_, sb)) = (keyed_surface(body_a, face_a), keyed_surface(body_b, face_b));
     let refused = |e| straight_refusal(e, (face_a, sa), (face_b, sb));
     pair_section_straight_at(sa, sb, band).map_err(refused)
-}
-
-/// **What a plane × cone face pair reads at the cone face's reach**:
-/// [`geom_brep::plane_cone_section`] read from the centre of the cone
-/// face's cover's ball, over that cover's window narrowed to the plane
-/// face's cover ([`crate::cover::cone_face_reach`]). [`face_pair_straight`]
-/// reads it for a pair the table holds off the value
-/// ([`held_off_the_value`]), and [`face_line_pair`] for that pair's
-/// straight partners. It is not the reach the plane wall lane's chord
-/// reads the pair at (`chord_join::section_reach`): that one is levered
-/// from the chord's own base vertex. The axial window is the same; the
-/// lever and the pivot differ.
-///
-/// `Ok(None)` for a pair that is not a plane and a cone.
-///
-/// # Errors
-///
-/// The cone face has no cover, so no reach to read the pair at
-/// ([`JoinError::SectionInvariant`]); the reading escalated (as the
-/// section undecided) or refused ([`BooleanError::GermSectionUnbuilt`]).
-fn pair_at_the_face<T: crate::props::AtRestPolicy>(
-    (body_a, face_a): (&Body<T>, FaceKey),
-    (body_b, face_b): (&Body<T>, FaceKey),
-    band: Band,
-) -> Result<Option<geom_brep::PlaneConeSection<T>>, BooleanError> {
-    let ((_, sa), (_, sb)) = (keyed_surface(body_a, face_a), keyed_surface(body_b, face_b));
-    let (plane, (plane_body, plane_face), cone, (cone_body, cone_face)) = match (sa, sb) {
-        (geom::Surface::Plane { .. }, geom::Surface::Cone(_)) => {
-            (sa, (body_a, face_a), sb, (body_b, face_b))
-        }
-        (geom::Surface::Cone(_), geom::Surface::Plane { .. }) => {
-            (sb, (body_b, face_b), sa, (body_a, face_a))
-        }
-        _ => return Ok(None),
-    };
-    let uncovered = |_| -> BooleanError {
-        JoinError::SectionInvariant {
-            face: cone_face,
-            what: "the cone face has no cover, so no reach to read its plane × cone pair at",
-        }
-        .into()
-    };
-    // cover-reader: two-sided — the cone face's cover's ball centre is where the held-off plane-cone pair's reach is measured from, and that reach levers the pose read on either sign: a looser cover moves the point and lengthens the arm, deciding nonzero sooner
-    let cover = crate::cover::face_cover(cone_body, cone_face, band).map_err(uncovered)?;
-    let at = geom_brep::ExtentBall::of_cover(&cover).center();
-    let within = cone_window(plane_body, plane_face, cone, band);
-    // cover-reader: two-sided — a cone face's reach from its cover's centre levers the held-off plane-cone pair's pose, read on Zero and nonzero alike: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
-    let reach =
-        crate::cover::cone_face_reach(cone_body, cone_face, at, (cone, within.as_ref()), band)
-            .map_err(uncovered)?;
-    geom_brep::plane_cone_section(plane, cone, &reach, band)
-        .map(Some)
-        .map_err(|e| {
-            faces_section_unbuilt(
-                super::section_table::Uncarried::Section(&e),
-                (body_a, face_a),
-                (body_b, face_b),
-            )
-        })
 }
 
 /// The partner face a cone wall's section also lies in, as its cover
@@ -3380,15 +3216,15 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
                 .as_line()
                 .is_some();
             if !(straight || plane_spline(kind(body_a, face_a), kind(body_b, face_b)))
-                || !rides_carried(sections, (body_a, face_a), (body_b, face_b), band)?
+                || !rides_carried(sections, (body_a, face_a), (body_b, face_b))?
                 || tangent_along_a_ruling(sections, (body_a, face_a), (body_b, face_b))
             {
                 return Ok(SectionPick::Only);
             }
         }
-        // A plane × cone pair off the value carries no component
-        // ([`held_off_the_value`]).
-        (None, None) if held_off_the_value(sections, (body_a, face_a), (body_b, face_b), band) => {
+        // A plane × cone pair held off the value carries no component
+        // ([`plane_cone_refused`]).
+        (None, None) if plane_cone_refused(sections, (body_a, face_a), (body_b, face_b)) => {
             return Ok(SectionPick::Only);
         }
         (None, None) => {}
@@ -3463,10 +3299,9 @@ fn plane_spline(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
 fn germ_section<'r, T: crate::props::AtRestPolicy>(
     red: &'r BooleanReduction<T>,
     germ: &HalfGerm<T>,
-    band: Band,
 ) -> Result<Option<&'r geom_brep::CarriedSection<T>>, BooleanError> {
     let faces = ((&red.a, germ.a_face), (&red.b, germ.b_face));
-    if !germ_rides_carried(&red.sections, faces.0, faces.1, germ, band)? {
+    if !germ_rides_carried(&red.sections, faces.0, faces.1, germ)? {
         return Ok(None);
     }
     match red.sections.carried(faces.0, faces.1) {
@@ -3511,7 +3346,7 @@ fn carried_seats<T: crate::props::AtRestPolicy>(
         let Some(k) = pair.carried else {
             continue;
         };
-        let section = germ_section(red, &seg.germ, band)?.ok_or_else(unheld_section)?;
+        let section = germ_section(red, &seg.germ)?.ok_or_else(unheld_section)?;
         for (r, slot) in seg.ends {
             // The germ at this end: the segment's own germ is its entry
             // end's, and an end at a node is read by the ray its own germ
@@ -3578,9 +3413,8 @@ fn carried_component<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     germ: &HalfGerm<T>,
     (k, at): (usize, T),
-    band: Band,
 ) -> Result<SeatedCarried<T>, BooleanError> {
-    let section = germ_section(red, germ, band)?.ok_or_else(unheld_section)?;
+    let section = germ_section(red, germ)?.ok_or_else(unheld_section)?;
     let faces = ((&red.a, germ.a_face), (&red.b, germ.b_face));
     match red.sections.seated(faces.0, faces.1, k, at) {
         None => Err(unheld_section()),
@@ -3661,7 +3495,10 @@ pub(super) fn cylinder_read<T: crate::props::AtRestPolicy>(
     b: (&Body<T>, FaceKey),
 ) -> Result<bool, BooleanError> {
     let wall = |(body, f): (&Body<T>, FaceKey)| {
-        matches!(keyed_surface(body, f).1, geom::Surface::Cylinder { .. })
+        matches!(
+            keyed_surface(body, f).1,
+            geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. }
+        )
     };
     if !(wall(a) && wall(b)) {
         return Ok(false);
@@ -3699,10 +3536,9 @@ pub(super) fn germ_rides_carried<T: crate::props::AtRestPolicy>(
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
     germ: &HalfGerm<T>,
-    band: Band,
 ) -> Result<bool, BooleanError> {
     match (germ.a_locus.edge(), germ.b_locus.edge()) {
-        (None, None) => rides_carried(sections, a, b, band),
+        (None, None) => rides_carried(sections, a, b),
         (Some(_), None) | (None, Some(_)) => Ok(matches!(germ.branch, SectionPick::Component(_))),
         (Some(_), Some(_)) => Ok(false),
     }
@@ -3719,7 +3555,6 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
-    band: Band,
 ) -> Result<bool, BooleanError> {
     use geom_brep::PairPose as P;
     if cylinder_read(sections, a, b)? {
@@ -3727,8 +3562,9 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
     }
     Ok(match sections.held(a, b) {
         None => false,
-        // A plane × cone pair off the value rides the plane wall lane ([`held_off_the_value`]).
-        Some(Err(_)) => !held_off_the_value(sections, a, b, band),
+        // A plane × cone pair whose reading refused rides the plane wall
+        // lane, which refuses it naming that reading ([`plane_cone_refused`]).
+        Some(Err(_)) => !plane_cone_refused(sections, a, b),
         Some(Ok(section)) => match section.pose() {
             P::CylinderSphere(_)
             | P::SphereTorus(_)
@@ -3746,10 +3582,12 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             | P::SphereSphere(_)
             | P::PlaneCylinder(_)
             | P::PlaneElliptic(_)
+            | P::EllipticMarched(_)
+            // Held on the value whatever it reads ([`plane_cone_refused`]).
+            | P::PlaneCone(_)
             // A cone pair the value reads elsewhere, listed through its
             // door.
             | P::Door(_) => true,
-            P::PlaneCone(_) => !held_off_the_value(sections, a, b, band),
             P::CylinderCylinder(_) => {
                 return Err(BooleanError::JoinDesync {
                     what: "a cylinder pair's pose read past its cylinder reading",
@@ -3759,59 +3597,31 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
     })
 }
 
-/// **Whether the table holds the plane × cone pair `a`, `b` off the
-/// value**: its reading over the operation's region refused, or reads a
-/// parabola or a hyperbola which the cone face's own reach
-/// ([`pair_at_the_face`]) reads as the line pair through the apex. There
-/// the section stands within the band of those two lines wherever the
-/// face is, and its arc over the region turns back beside the apex too
-/// sharply to order a germ's feet along. No germ of such a pair rides a
-/// carried component ([`rides_carried`], [`germ_branch`]). A germ inside
-/// both faces is read at the cone face's reach instead
-/// ([`face_pair_straight`]): straight where that reading is the line
-/// pair, its straight partner on one line of it ([`face_line_pair`]),
-/// and refused naming that reading otherwise.
-///
-/// The face's reading of an open conic the region holds chooses between
-/// two locuses and refuses nothing, so one that does not decide leaves
-/// the pair to its arc.
+/// **Whether the table holds the plane × cone pair `a`, `b` as a
+/// refusal**: its reading refused, so it is held off the value. No germ of such a pair rides a carried
+/// component ([`rides_carried`], [`germ_branch`]); a germ inside both
+/// faces is refused as that reading was ([`face_pair_straight`]). Any
+/// other reading is held on the value, a parabola's or a hyperbola's arc
+/// over the region included. The pair is read over the region its own
+/// faces can share (C3, `glue::section_door`), so a frustum's apex, which
+/// no face reaches, does not stand in it: the line pair through such an
+/// apex is held on the value and rides it, and the pair is read once.
 ///
 /// `false` for a pair the table does not hold, and for any other pair.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, superseded: the face's reading of an open conic picks the locus; an escalation there leaves the pair on its arc, whose own readings decide"
-)]
-fn held_off_the_value<T: crate::props::AtRestPolicy>(
+fn plane_cone_refused<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
-    band: Band,
 ) -> bool {
     use geom::SurfaceKind::{Cone, Plane};
-    match sections.held(a, b) {
-        None => false,
-        Some(Err(_)) => matches!(
+    matches!(sections.held(a, b), Some(Err(_)))
+        && matches!(
             (
                 keyed_surface(a.0, a.1).1.kind(),
                 keyed_surface(b.0, b.1).1.kind()
             ),
             (Plane, Cone) | (Cone, Plane)
-        ),
-        Some(Ok(section)) => {
-            let geom_brep::PairPose::PlaneCone(pose) = section.pose() else {
-                return false;
-            };
-            if !matches!(pose.section(), geom_brep::PlaneConeSection::OpenConic(_)) {
-                return false;
-            }
-            let (read, recording) = geom_core::k_stats::detached(|| pair_at_the_face(a, b, band));
-            geom_core::k_stats::splice_superseded(recording);
-            matches!(
-                read,
-                Ok(Some(geom_brep::PlaneConeSection::ApexLinePair { .. }))
-            )
-        }
-    }
+        )
 }
 
 /// [`section_unbuilt`] on the faces `fa` of `a` and `fb` of `b`.
@@ -4460,8 +4270,8 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
             .map(RoleLane::Decided)
             .ok_or(desync("every chord arc separates a loose scaffolding pair"));
     }
-    // Ring lane: decided by the run's winding. A planar, sphere, cone or
-    // torus face's run is closed by the segment's curve, so it waits on
+    // Ring lane: decided by the run's winding. A planar, elliptic
+    // cylinder, sphere, cone or torus face's run is closed by the segment's curve, so it waits on
     // that curve ([`RoleLane::resolve`]), and so does a carried chord's
     // face, a plane by its own plane's winding whichever lane minted the
     // chord; a cylinder face's on a planar section
@@ -4482,16 +4292,21 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
     let surface = || keyed_surface(body, face).1;
     let ring = match closure {
         RingClosure::Wall(section) => match crate::ring_path::Quadric::of(surface()) {
+            // An elliptic wall winds by its paths on the round wall it
+            // shrinks to: it has no unrolled plane.
+            None if matches!(surface(), geom::Surface::EllipticCylinder { .. }) => {
+                RingFace::Quadric
+            }
             Some(crate::ring_path::Quadric::Cylinder { .. }) | None => RingFace::Wall(section),
             Some(_) => RingFace::Quadric,
         },
         RingClosure::Chord => match (
             face_outward_normal(body, face),
-            crate::ring_path::Carrier::of(surface()),
+            crate::chord_join::reads_loop_side(surface()),
         ) {
             (Some(normal), _) => RingFace::Plane(normal.vec()),
-            (None, Some(_)) => RingFace::Carried,
-            (None, None) => {
+            (None, true) => RingFace::Carried,
+            (None, false) => {
                 return Err(BooleanError::CurvedBooleanUnsupported {
                     operand,
                     face,
@@ -4727,8 +4542,8 @@ fn ring_order<T: Decide>(
 /// A wall face ([`IslandClosing::Wall`]) asks the same reader on the wall
 /// unrolled, [`crate::chord_join::chart_island_region`], with the run
 /// closed by the chord that this solid's join mints, about the wall's
-/// normal out of its axis, which the face's sense turns once; a sphere, cone or
-/// torus face ([`IslandClosing::Quadric`]) asks it without a chart,
+/// normal out of its axis, which the face's sense turns once; an elliptic
+/// cylinder, sphere, cone or torus face ([`IslandClosing::Quadric`]) asks it without a chart,
 /// [`crate::chord_join::path_island_winding`], closed by the curve, and
 /// a carried chord's cylinder, sphere, cone, torus or spline face
 /// ([`IslandClosing::Carried`]) the same, closed by the chord's arc.
@@ -9075,6 +8890,42 @@ mod folded_run_rows {
             band(),
         )
         .unwrap()
+    }
+
+    /// **A ring of an elliptic wall, closed along a section plane, waits for
+    /// its curve**, where a cylinder's is ordered ahead of it: the wall has no
+    /// unrolled plane, so its run winds by its paths. A plane's chords on the
+    /// wall are carried, so this is asked only of a ring whose last segment
+    /// runs along an edge that lies in the wall.
+    ///
+    /// Mutant: the elliptic wall's arm dropped from [`choose_roles`], which
+    /// takes the ring for the unrolled wall's.
+    #[test]
+    fn an_elliptic_walls_ring_closed_along_a_plane_waits_for_its_curve() {
+        let mut w = walled((0.3, 0.7));
+        let (key, surface) = super::keyed_surface(&w.on.red.a, w.on.face);
+        let geom::Surface::Cylinder { frame, .. } = *surface else {
+            panic!("a round wall")
+        };
+        *w.on.red.a.surface_mut(key).unwrap() = geom::Surface::EllipticCylinder {
+            frame,
+            section: geom::SectionAxes::fixture(1.0, 0.5, Tol::witness()),
+        };
+        let (sin, cos) = 0.9_f64.sin_cos();
+        let section = (Point3::new(0.0, 0.0, 0.0), unit(-sin, cos, 0.0));
+        let lane = choose_roles(
+            (&w.on.red, Operand::A),
+            (w.run, &w.on.twins),
+            Loose::of(&SecondaryMap::new(), &ChordJoiner::new(band())),
+            None,
+            RingClosure::Wall(section),
+            band(),
+        );
+        assert!(
+            matches!(lane, Ok(RoleLane::QuadricRing { face }) if face == w.on.face),
+            "the lane's refusal, if it refused: {:?}",
+            lane.err()
+        );
     }
 
     /// **A ring of a cylinder's wall that goes out along a ruling and back

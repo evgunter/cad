@@ -235,7 +235,9 @@ fn graft_door<T: crate::props::AtRestPolicy>(
     kept: &[geom_brep::Kept<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError> {
     let origin = crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::Graft);
-    crate::policy_lane::attach(origin, spec, start, end, surfaces, reach, band, None, kept)
+    crate::policy_lane::attach_as_stated(
+        origin, spec, start, end, surfaces, reach, band, None, kept,
+    )
 }
 
 /// [`Bridge::Recertify`]'s door: the scalar's edge door, monomorphised.

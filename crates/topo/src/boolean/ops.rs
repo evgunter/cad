@@ -363,8 +363,10 @@ pub struct BooleanNaming {
     /// Face absorption groups `(kept, absorbed…)`, result keys:
     /// `merge_coplanar_faces`'.
     pub merge_groups: Vec<(FaceKey, Vec<FaceKey>)>,
-    /// What each piece of a merged face that was parted holds, and what
-    /// holds each line it was parted along: asked of [`super::FaceDescent`].
+    /// What each region holds that a key's history leaves open: a piece of a
+    /// merged face that was parted, a line it was parted along, and of a cut by
+    /// several solids, a region under a face that several of them made. Asked
+    /// of [`super::FaceDescent`].
     pub parted: super::PartedRegions,
     /// The output stage's substitutions, `(dead, by)` in stage order,
     /// result keys: first the merge's lineage, each cell a group killed
@@ -2928,8 +2930,8 @@ pub(in crate::boolean) enum SectionPath {
     /// does not take (a plane, a sphere, a spindle or an approximated
     /// face) — those are the extent scan's ([`sphere_extent_scan`]),
     /// which runs first and keeps its cut-in. A sphere against a
-    /// cylinder, a torus, a cone or a NURBS face is certified here:
-    /// none is ever an escape face, so the
+    /// cylinder, an elliptic cylinder, a torus, a cone or a NURBS face is
+    /// certified here: none is ever an escape face, so the
     /// scan's only question of the pair is disjointness, and with no
     /// event anywhere "every component cleared" is disjointness.
     Fallback,
@@ -2959,10 +2961,13 @@ impl SectionPath {
 fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
     use geom::Surface as S;
     match s {
-        S::Cylinder { .. } | S::Torus { .. } | S::Cone(_) | S::Nurbs(_) => true,
+        S::Cylinder { .. }
+        | S::EllipticCylinder { .. }
+        | S::Torus { .. }
+        | S::Cone(_)
+        | S::Nurbs(_) => true,
         S::Plane { .. }
         | S::Sphere { .. }
-        | S::EllipticCylinder { .. }
         | S::Spheroid { .. }
         | S::Spindle { .. }
         | S::Approx(_) => false,
@@ -3317,7 +3322,9 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             fa.surface,
             fb.surface,
             &overlap_reach(fa.cover, fb.cover, band),
-            sections.region_for(fa.surface, fb.surface),
+            // The held pair's region's ball (plane × cone, held for the
+            // join), and a pair the table does not hold the operation's.
+            sections.pair_ball((a, fa.face), (b, fb.face)),
             T::ssi_lane(),
             band,
             super::spline_known::shared(
@@ -3511,6 +3518,24 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
             let Some(pair) = crate::separating::unparted(axes, (a, b), band, apart) else {
                 return (CandidateRead::Clear, Ok(None));
             };
+            // Two kinds with no arm have no section to read, and the operand
+            // gate let the pair in on this proof that the two are apart
+            // ([`super::reduce::gate_operand_pairs`]). An elliptic wall's is
+            // asked whatever its partner: the proof is a closed form, where the
+            // section may have no reading in the pose, or none at the scalar.
+            let kinds = [fa.surface.kind(), fb.surface.kind()];
+            if (!super::reduce::boolean_arm_exists(kinds[0], kinds[1])
+                || kinds.contains(&geom::SurfaceKind::EllipticCylinder))
+                && crate::census::faces_apart(
+                    (a, fa.face),
+                    (b, fb.face),
+                    axes.of(a, b, band),
+                    pad,
+                    band,
+                )
+            {
+                return (CandidateRead::Clear, Ok(None));
+            }
             let certify = || {
                 let verdict = pair_verdict(
                     (a, fa),
@@ -4643,6 +4668,11 @@ pub(super) fn describe_minted_edges<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), BooleanError> {
     let worklist = describe_worklist(body, seam_edges, merged);
+    // So that an edge's image on a spline wall is made and proved once: the
+    // describer reads the wall beside the edge through it, and the finish
+    // keeps the row.
+    let spline = |surface: &geom::Surface<T>| surface.spline_chart().is_some();
+    crate::describe::complete_faces_beside(body, &worklist, spline, tol);
     describe_edges(body, worklist, &merged.skipped, band, tol).map_err(of_describe)
 }
 
@@ -8945,7 +8975,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     // Neither the scan nor the section pass has a section
                     // for the rest: an approximated face (the pair-scoped
                     // operand gate refuses it by kind before this scan
-                    // runs) and a spindle.
+                    // runs), a spindle and a spheroid.
                     _ => {
                         // REACH FIRST, kind second. This arm asks
                         // whether the ball can escape past THIS face;
@@ -9254,6 +9284,11 @@ fn meridian_plane<T: Real>(
 /// ([`crate::sphere_region`]), and a circle whose crossings lie on an
 /// earlier cut's meridian takes no cut of its own, the crossing layer
 /// meeting it there as it meets a seam.
+///
+/// Each cut's two pieces keep the face's holes, each in the piece it lies in,
+/// and a cut from a hole to itself, about the circle, makes the piece it walls
+/// off the new face ([`crate::chord_join::ChordJoiner::home_after_cut`]). A
+/// hole read on neither side refuses typed, and one read in band escalates.
 ///
 /// Returns what the cuts made in each operand, A's then B's.
 fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
@@ -9943,9 +9978,26 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             crate::euler::FaceSurface::Inherit,
             tol,
         )?;
-        pieces.push((cut.operand, cut.face, created.face));
+        // Each ring goes to the piece that holds it, read off the new piece's
+        // boundary: the meridian met none of them between its ends.
+        let made_face = (created.face, created.edge);
+        let piece =
+            crate::chord_join::ChordJoiner::home_after_cut(body, face, made_face, band, tol)
+                .map_err(|unplaced| {
+                    use crate::chord_join::JoinError;
+                    let unread = || match &unplaced {
+                        JoinError::RingHomingAmbiguous { .. }
+                        | JoinError::DegeneratePath { .. } => {
+                            refuse("a hole of the sphere face is read on neither side of the cut")
+                        }
+                        JoinError::SectionInvariant { what, .. } => corrupt(what),
+                        _ => corrupt("cut-in: a sphere face's holes do not go to the cut's pieces"),
+                    };
+                    AskedReading::of_cut_in_hole(&unplaced).map_or_else(unread, AskedReading::raise)
+                })?;
+        pieces.push((cut.operand, cut.face, piece));
         let side = &mut made[cut.operand.index()];
-        side.divisions.push((created.face, face));
+        side.divisions.push((piece, face));
         side.edges.push(created.edge);
         side.arc_splits.extend(arc_splits);
         side.surfaces.push(sphere);

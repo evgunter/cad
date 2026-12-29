@@ -2,10 +2,12 @@
 id: a-meeting-over-a-box-decides-no-run-where-a-member-shares-one
 kind: issue
 title: the curve-pair table decides over a box that two lines cross or miss where a member of it shares a run
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: M
+closed: 2026-12-26
+pr: 11827
 ---
 
 Found by the review of PR 10826 and measured again there. It was so before
@@ -17,7 +19,7 @@ offset that is within the zero at some members and past it at others is left
 open, and held. If the tilt then decides a crossing, the held escalation is
 passed over (`held.passed()`) and the pose is a crossing for the whole box.
 `curve_pair::meet` then usually ends undecided, since it reads the ends
-again. Not always: it can decide that the box holds no run. `meet_unlogged_past`
+again. Not always: it can decide that the box holds no run. `meet_or_apart_unlogged`
 (`crates/topo/src/census/curved.rs`) drops what a decided meeting left
 undecided, so nothing says that a member answers otherwise.
 
@@ -41,9 +43,9 @@ over the box:
 order, and a run at its start. `census::segment_fuzz::Moving` builds such a
 pair, and `moving` draws them.
 
-**What does not have it.** Whether two edges overlap
-(`census::edges_overlap`) asks `pose::run_left_open` beside the pose, and is
-undecided over such a box.
+**What did not have it.** Whether two edges overlap
+(`census::edges_overlap`) asked `pose::run_left_open` beside the pose, and was
+undecided over such a box. The pose asks it itself now, and no caller does.
 
 **To do.** Have the pose refuse, or keep the escalation, where
 `run_left_open` says that a member may run. It changes what `pose` answers
