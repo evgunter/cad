@@ -355,12 +355,16 @@ at fault (`CuspEdgesMissing`, `MaterialOnBothSides`).
   and `κ_rel` clear of zero. Two samples whose normals agree at one and
   oppose at the other have a crossing between them.
 - *`Junction`*: both faces end on one circle, the material fills half a
-  turn all round it, the two leave it on opposite sides, and each
-  operand's own edges there are convex. It needs no `κ_rel`, because
-  beside the rim the two faces do not meet: each runs on where the other
-  stops. So a straight tube may leave a bend smoothly although `κ_rel`
-  is zero at two points of the rim. Short of all four it is read as a
-  tangency.
+  turn all round it, the two leave it on opposite sides, and, where they
+  share a length of it, each operand's own edges there are convex. It
+  needs no `κ_rel`, because beside the rim the two faces do not meet: each
+  runs on where the other stops. So a straight tube may leave a bend
+  smoothly although `κ_rel` is zero at two points of the rim. Two faces
+  that share only points of the circle, as where a cut crosses a pipe's
+  joint, are not side by side anywhere along it, so no edge's convexity
+  bears on them. Two that share nothing of a circle whose surfaces run on
+  smoothly are not in contact there. A rim where any of this is not shown
+  is read as a tangency.
 
 **A continuation is not a contact**, so no record states one. Two flush
 walls at rest are a *flush pair*, which the assembly's check reports
@@ -378,8 +382,8 @@ is the operation's fault.
 **A seam is a joint of the result where two surfaces meet smoothly.**
 Its material fills half a turn. It belongs to the result and not to the
 operands, since one tangent pair can leave a seam under a union, a knife
-edge under a cut, and nothing at all. Where the four facts above hold,
-the pair is a `Junction`. The seam keeps the rim's own description:
+edge under a cut, and nothing at all. Where what a `Junction` needs holds, the
+pair is one. The seam keeps the rim's own description:
 `TangentIntersection` where `κ_rel` is clear of zero along it, and
 otherwise the pair of surfaces.
 
