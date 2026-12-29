@@ -20,7 +20,12 @@ tangents, which the corner readings of a curved face (`one_region.rs`, the reade
 section's corners) already do. Which of a hole's two runs is the island is read by
 `Body::planar_run_winding`, which needs a chart's winding there.
 
-WITNESS
+No witness found. A bar through a round column, its corners on the column's rims (whole,
+half, and at one rim alone), gives a good body in both orders. With a collar and a foot on
+the column's ends it does in every order that builds, and the orders in which the column
+is united after the bar and the collar refuse, typed: "a corner of the second solid lands
+where the other solid touches itself". Those are the orders that leave a planar face
+undivided, so a cure of that refusal may bring the first witness.
 
 ## Done
 

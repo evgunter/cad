@@ -211,16 +211,17 @@ fn a_wedge_in_the_corner_of_two_others_parts_the_top_under_it() {
 /// **A face that touches itself with the void between stays one**, and its
 /// touch a record: the end of two rods that touch along a line, bridged along
 /// their whole length. A census handed no record finds the tangent point of
-/// the two rims on each end.
+/// the two rims on each end. The rods stand along y, so that it lies inside
+/// the rims' arcs.
 #[test]
 fn a_face_touching_itself_across_the_void_stays_one() {
     let z = (0.0, 2.0);
     let two = unite(
         "the rods",
-        &rod((-1.0, 0.0), 1.0, z),
-        &rod((1.0, 0.0), 1.0, z),
+        &rod((0.0, -1.0), 1.0, z),
+        &rod((0.0, 1.0), 1.0, z),
     );
-    let all = unite("the bridge", &two.body, &block((-1.0, 1.0), (0.5, 1.5), z));
+    let all = unite("the bridge", &two.body, &block((0.5, 1.5), (-1.0, 1.0), z));
     let ends = (all.body.faces())
         .filter(|&(_, f)| {
             let around = all.body.loop_vertices(f.outer).unwrap();
