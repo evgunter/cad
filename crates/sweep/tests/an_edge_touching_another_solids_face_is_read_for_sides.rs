@@ -142,7 +142,7 @@ fn slab() -> AtRestBody<f64> {
 /// The wall of a ball's hollow of radius 1, from inside it.
 fn hollow() -> AtRestBody<f64> {
     let block = finished(brick((-2.0, 4.0), (-3.0, 3.0), (-3.0, 3.0), tol()));
-    let ball = ball_poled_z_at(1.0, v(1.0, 0.0, 0.0), tol());
+    let ball = finished(ball_poled_z_at(1.0, v(1.0, 0.0, 0.0), tol()));
     let topo::BooleanResult::Body(cut) = topo::subtract(&block, &ball, tol()).unwrap() else {
         panic!("the block is left")
     };
