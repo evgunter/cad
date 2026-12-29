@@ -23,3 +23,6 @@ sweep::all a_curved_keel_in_the_plane::a_curved_keel_closed_at_both_ends_records
 sweep::all a_curved_keel_in_the_plane::a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur	passes	04990b3bc3b, told by the tie lane
 sweep::all a_curved_keel_in_the_plane::a_curved_keels_lips_are_a_coincidence_the_split_records_and_its_gate_reads	passes	04990b3bc3b, told by the tie lane
 sweep::all a_curved_keel_on_the_floor_builds_its_slit_form::a_curved_keel_on_the_floor_builds_its_slit_form	passes	04990b3bc3b, told by the tie lane
+editor-core::all a_bridges_minted_edges_meeting_is_quiet::a_bridges_minted_edges_meeting_is_quiet_under_its_gap	refused: SelfContactUnread/EdgeFaceOffPlanes	04990b3bc3b, told by the tie lane
+editor-core::all union_fold_face_face_touch::a_slab_across_the_line_leaves_the_touch_on_its_pieces	red by tier 3: RingMeetsOuter/EdgesMeet x2, not a tie	04990b3bc3b, told by the tie lane
+editor-core::all union_fold_face_face_touch::a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side	red by tier 3: RingMeetsOuter/EdgesMeet x2, not a tie	04990b3bc3b, told by the tie lane
