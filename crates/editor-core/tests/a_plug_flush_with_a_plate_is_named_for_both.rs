@@ -33,9 +33,9 @@ fn prism(doc: ProfileDoc, outline: Outline, tall: f64) -> (ProfileDoc, RecipeNod
     )
 }
 
-/// The faces of `node`'s body whose corners are all at [`TOP`], each with its
-/// number of corners and its one name.
-fn tops(run: &Evaluation<f64>, node: RecipeNodeId) -> Vec<(usize, StableName)> {
+/// The faces of `node`'s body whose corners are all at the height `at` of its own
+/// coordinates, each with its number of corners and its one name.
+fn tops(run: &Evaluation<f64>, node: RecipeNodeId, at: f64) -> Vec<(usize, StableName)> {
     let value = run
         .value(node)
         .unwrap_or_else(|| panic!("the node builds: {:?}", run.stand(node)));
@@ -55,7 +55,7 @@ fn tops(run: &Evaluation<f64>, node: RecipeNodeId) -> Vec<(usize, StableName)> {
             .filter(|&(v, _)| body.faces_of_vertex(v).unwrap().contains(&face))
             .map(|(_, p)| p.z)
             .collect();
-        let level = heights.iter().all(|z| (z - TOP).abs() < 1e-9);
+        let level = heights.iter().all(|z| (z - at).abs() < 1e-9);
         level.then(|| (heights.len(), name.clone()))
     });
     named.collect()
@@ -142,19 +142,19 @@ fn a_flush_plugs_top_cites_the_plug_and_the_plate() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let [(_, plate_top)] = &tops(&run, plate)[..] else {
+    let [(_, plate_top)] = &tops(&run, plate, 1.0 + TOP)[..] else {
         panic!("the plate has one top");
     };
-    let [(4, plug_top)] = &tops(&run, plug)[..] else {
+    let [(4, plug_top)] = &tops(&run, plug, TOP)[..] else {
         panic!("the plug has one top, of four corners");
     };
     for (at, (lump, node)) in met.into_iter().enumerate() {
         assert_eq!(
-            tops(&run, lump).len(),
+            tops(&run, lump, TOP).len(),
             2,
             "{at}: the frame's top and the plug's"
         );
-        let named = tops(&run, node);
+        let named = tops(&run, node, TOP);
         let of_plug: Vec<_> = named.iter().filter(|(_, n)| cites(n, plug_top)).collect();
         let [(4, name)] = of_plug[..] else {
             panic!("{at}: one face of four corners is the plug's top: {named:#?}");
