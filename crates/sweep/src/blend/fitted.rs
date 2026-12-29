@@ -559,6 +559,7 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
             continue;
         }
         let foot = foot_of(&supports[on], sides[on], centre, size);
+        // question-mark: not-a-search — a seam that does not read is refused at every centre
         if on_seam(body, seam, foot, band)?.is_some() {
             return Ok(description);
         }
