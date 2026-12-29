@@ -4390,6 +4390,8 @@ fn consumption_sweep<T: Decide + Bounds>(
         // question-mark: not-a-search — consumption_sweep strips every face.
         let decided =
             strip_decided(body, chains, face, &rings, band).map_err(|e| screen.stopped(e))?;
+        let edges: Vec<EdgeKey> = boundary.iter().map(|b| b.0).collect();
+        let wide = |e: EdgeKey| chain_ix(e).map(|_| look(e, face));
         for i in 0..boundary.len() {
             for j in (i + 1)..boundary.len() {
                 let (ei, pi) = (&boundary[i].0, &boundary[i].2);
@@ -4415,16 +4417,12 @@ fn consumption_sweep<T: Decide + Bounds>(
                 // Two links of one chain past that: a slot's two sides, joined
                 // by a half turn. They are no question where their strips run
                 // away from each other ([`super::strips`]).
-                if let Some(((a, i), (b, j))) = linked
-                    && a == b
-                {
-                    let edges: Vec<EdgeKey> = boundary.iter().map(|b| b.0).collect();
-                    let wide = |e: EdgeKey| chain_ix(e).map(|_| look(e, face));
-                    if super::strips::run_apart(body, face, &chains[a], [i, j], (&edges, &wide))
+                let one_chain = linked.and_then(|((a, i), (b, j))| (a == b).then_some((a, [i, j])));
+                if let Some((a, pair)) = one_chain
+                    && super::strips::run_apart(body, face, &chains[a], pair, (&edges, &wide))
                         .map_err(|e| screen.stopped(e))?
-                    {
-                        continue;
-                    }
+                {
+                    continue;
                 }
                 let facing = match linked {
                     Some(((_, i), (_, j))) => super::strips::round_ends_gap(body, face, [i, j])
@@ -4449,6 +4447,16 @@ fn consumption_sweep<T: Decide + Bounds>(
                     _ => false,
                 };
                 let (here, there) = (look(*ei, face), look(*ej, face));
+                // A band of that chain which ends over the open face builds
+                // at no size, so it is told before the room between the two.
+                if let Some((a, _)) = one_chain
+                    && certified_lo(gap - here - there) <= 0.0
+                    && let Some(vertex) =
+                        super::strips::foot_off_the_face(body, face, chains, a, (&edges, &wide))
+                            .map_err(|e| screen.stopped(e))?
+                {
+                    return Err(unbuilt_end(UnbuiltEnd::FootInsideAFace { vertex }));
+                }
                 // The request's one size, where each blended feature's
                 // setback scales with it (a feature the request does not
                 // blend sets back nothing); a refusal of two chains is

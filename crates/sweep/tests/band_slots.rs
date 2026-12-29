@@ -219,3 +219,48 @@ fn a_curved_slots_two_round_ends_close_where_they_meet() {
         }
     }
 }
+
+/// **A boss with one flat end, that end left out**: its two sides' bands would
+/// stop over the open block, which builds at no size. That is what the refusal
+/// says at any size, and past half the width too, where the two sides stand
+/// nearer than both setbacks: a smaller size would not help, and the edge left
+/// out does.
+#[test]
+fn a_flat_end_left_out_is_told_and_not_the_room_between_the_sides() {
+    let o: Outline = vec![
+        (0.0, 0.0, 0.0),
+        (1.5, 0.0, 1.0),
+        (1.5, 0.8, 0.0),
+        (0.3, 0.8, 0.0),
+    ];
+    for boss in [true, false] {
+        for turned in [true, false] {
+            let (body, rim) = stands((&o, boss), &block(0.3), turned);
+            let span = |e| {
+                let (a, b) = body.edge_vertices(e).unwrap();
+                super::band_round_turn::point(&body, a)
+                    .distance(super::band_round_turn::point(&body, b))
+            };
+            // The sides are 1.5 and 1.2 long, the round end 0.8 across.
+            let left: Vec<_> = rim
+                .iter()
+                .copied()
+                .filter(|&e| !(0.81..1.1).contains(&span(e)))
+                .collect();
+            assert_eq!(left.len(), 3, "FIXTURE: all but the flat end");
+            for verb in VERBS {
+                for size in [0.1, 0.45, 0.7] {
+                    verb.apply::<f64>(&body, &rim, size).expect("all of it");
+                    let e = verb.apply::<f64>(&body, &left, size).err();
+                    assert!(
+                        matches!(
+                            e,
+                            Some(BlendError::UnbuiltEnd(UnbuiltEnd::FootInsideAFace { .. }))
+                        ),
+                        "boss {boss}, turned {turned}, {verb:?} {size}: {e:?}"
+                    );
+                }
+            }
+        }
+    }
+}
