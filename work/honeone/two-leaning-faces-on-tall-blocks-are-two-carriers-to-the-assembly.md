@@ -41,6 +41,11 @@ Since `main` at `91dc5c2adf` some of these refuse sooner: with blocks 60 tall an
 a lean of 0.3 ε, splitting the assembly across refuses already
 (`ResultNotAtRest`, `CoincidentWedgesOverlap`).
 
+**Main red (slow set) since PR 11081** (d0ce4af3fa6, 2026-12-29): that test
+fails at ε 1e-9, and passes at 3ac759d1da6, the merge before it. Its ∩ at 255°
+over blocks 20 tall, split across and leaning 0.9 ε, refuses at the split, the
+same way (edges at (1.5, 1, 10)). The table above was taken before it.
+
 ## The cause, by reading and not proved
 
 `boolean::carrier_pair` reads whether two faces are on one carrier over one ball
@@ -55,3 +60,12 @@ says has to be fixed, and the lever of HONE's
 `lever-a-declared-pair-by-its-contact-patch-not-both-whole-faces`: one ball round
 both whole faces. New here is a body that the census then names no touch of.
 Nothing of it was begun.
+
+## 2026-12-29: two units, the wedges' lever first
+
+The door's reading over the faces' own region gives the assembly its face record
+at heights 6, 8 and 20. Alone it makes the split refuse in five poses where it
+builds today, and cures none of the table: the census then reads the leaning
+walls' material wedges, at the edge's length and not at the faces' run, and calls
+0.9 ε an overlap. So `line-wedges-lever-their-signs-by-the-edges-length` lands
+first, on `honeone/wedge-lever`, and this unit is stacked on it.

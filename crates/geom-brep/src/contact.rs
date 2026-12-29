@@ -49,7 +49,9 @@
 //!   within its tolerance and not by construction, so it holds no exact
 //!   points of a tangency: only a crossing is taken from it, but of two
 //!   planes, and of one surface on both sides, a touch too, which holds
-//!   wherever it runs ([`contact_held`]).
+//!   wherever it runs ([`contact_held`]). A spiric or a periodic spline
+//!   carrier has no such form, and only one smooth surface on both sides is
+//!   read along it.
 //! - **A row of both faces' spline charts** ([`net_cover`]): the edge, a
 //!   line, a spline or a circle, is one side of each chart's domain. `det(C′, D₊,
 //!   D₋)`, each `D` that chart's derivative across its row, is a
@@ -4586,7 +4588,11 @@ pub(crate) fn contact_over<T: Decide>(
 /// and one surface on both sides, are the exceptions**: two planes' normals
 /// are the same at every point, and a surface touches itself at each of
 /// its own, so the touch owes nothing to where the fit runs, and stands. A
-/// surface is one by its stored values, each a point. A reading
+/// surface is one where both faces hold one record, whatever it is boxed by, or
+/// by its stored values, each a point. That one asks nothing
+/// of the carrier, so it is the answer along a spiric or a periodic spline
+/// too, which no form is written along ([`carrier_pieces`]), where the surface
+/// is one sheet with a normal everywhere ([`one_sheet`]). A reading
 /// not taken leaves nothing on the record: the turn bound's stands alone.
 #[expect(
     clippy::disallowed_methods,
@@ -4615,7 +4621,11 @@ pub(crate) fn contact_held<T: Decide>(
     );
     // One value, and a point: two boxes alike may hold two surfaces.
     let one = |x: T, y: T| x.same_value(y) && (x - y).same_value(T::zero());
-    let anywhere = planes || plus.shares_content_by(minus, one);
+    let own = core::ptr::eq(plus, minus) || plus.shares_content_by(minus, one);
+    if own && one_sheet(plus) && matches!(carrier, Curve3::Spiric { .. } | Curve3::Periodic(_)) {
+        return Some(Ok(Contact::Touching));
+    }
+    let anywhere = planes || own;
     let arc = faces
         .iter()
         .any(|&(_, image)| image.is_some_and(HeldImage::is_arc_rim));
@@ -4634,6 +4644,24 @@ pub(crate) fn contact_held<T: Decide>(
     } else {
         let _not_taken = read.dropped_under("F84");
         None
+    }
+}
+
+/// Whether a surface is one smooth sheet: it passes no point twice and has a
+/// normal at each, so its two sides along any curve in it are one piece of it.
+/// A torus's radii are decided a ring's where it is minted. A cone and a
+/// spindle have an apex, and a spline may fold or cross itself.
+fn one_sheet<T: Real>(surface: &Surface<T>) -> bool {
+    match surface {
+        Surface::Plane { .. }
+        | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Torus { .. } => true,
+        Surface::Cone(_) | Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            false
+        }
     }
 }
 
@@ -5216,6 +5244,97 @@ mod tests {
 
     fn touching<T: Debug>(got: &Result<Contact<T>, Indeterminate>) -> bool {
         matches!(got, Ok(Contact::Touching))
+    }
+
+    /// **One smooth sheet on both sides of a spiric or a periodic edge
+    /// touches itself, and nothing else is said along either**: a torus of
+    /// other radii is another surface, however near, a cone and a spindle have an
+    /// apex, and a spline net can cross itself, as this one does along a line,
+    /// and so can a fit on it: one of those twice may be two sheets that cross
+    /// there. One record boxed is one surface, and two boxes alike are not. Red where the carrier's having no form leaves the first
+    /// unread, or where one key's worth of values is enough for any surface.
+    #[test]
+    fn one_sheet_on_both_sides_touches_along_an_edge_with_no_form() {
+        let own = torus::<f64>([0.0; 3], 2.0, 1.0);
+        let near = torus([0.0; 3], 2.0, 1.0 + 1e-15);
+        let (cone, spindle) = (cone([0.0; 3], 0.5), lemon());
+        // A loop along `u`, straight along `v`.
+        let round = |z: f64| [[0.0, 0.0, z], [3.0, 2.0, z], [-2.0, 2.0, z], [1.0, 0.0, z]];
+        let crossed = wall_of::<f64>(&[&round(0.0), &round(1.0)]);
+        let Surface::Nurbs(net) = &crossed else {
+            unreachable!("a net")
+        };
+        let whole = (0.0, 1.0);
+        let fit = Surface::Approx(std::sync::Arc::new(geom::ApproxSurface::new(
+            geom::SurfaceSpec {
+                description: geom::SurfaceDescription::Offset {
+                    base: net.clone(),
+                    d: 0.25,
+                },
+                fit: (**net).clone(),
+                window: geom::ApproxWindow { u: whole, v: whole },
+            },
+        )));
+        let spiric = Curve3::Spiric {
+            frame: frame([0.0; 3], [0.0, 0.0, 1.0]),
+            ring: geom::RingTorus::fixture(2.0, 1.0, Tol::witness()),
+            offset: 0.5,
+        };
+        let round = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0].map(|t: f64| {
+            let (s, c) = t.sin_cos();
+            Point3::new(2.0 * c, 2.0 * s, 1.0)
+        });
+        let round = geom::PeriodicNurbs3::interpolate(&round).unwrap();
+        let periodic = Curve3::Periodic(std::sync::Arc::new(round));
+        let read = |faces: [&Surface<f64>; 2], carrier: &Curve3<f64>| {
+            let arm = geom_core::test_support::fixture_lever(1.0);
+            let arms = ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            };
+            let faces = faces.map(|face| (face, None));
+            contact_held(faces, carrier, (0.1, 0.4), arms, band())
+        };
+        for carrier in [&spiric, &periodic] {
+            let got = read([&own, &own.clone()], carrier);
+            assert!(matches!(got, Some(Ok(Contact::Touching))), "{got:?}");
+            for (what, faces) in [
+                ("another torus", [&own, &near]),
+                ("a cone", [&cone, &cone]),
+                ("a spindle", [&spindle, &spindle]),
+                ("a net that crosses itself", [&crossed, &crossed]),
+                ("a fit on it", [&fit, &fit]),
+            ] {
+                assert!(read(faces, carrier).is_none(), "{what}");
+            }
+        }
+        let boxed = Surface::Torus {
+            frame: frame([0.0; 3], [0.0, 0.0, 1.0]),
+            ring: geom::RingTorus::fixture(
+                Interval::from_bounds(2.0, 2.001),
+                c(1.0),
+                Tol::witness(),
+            ),
+        };
+        let carrier = Curve3::Spiric {
+            frame: frame([0.0; 3], [0.0, 0.0, 1.0]),
+            ring: geom::RingTorus::fixture(c(2.0), c(1.0), Tol::witness()),
+            offset: c(0.5),
+        };
+        let read = |faces: [&Surface<Interval>; 2]| {
+            let arm = geom_core::test_support::fixture_lever(c(1.0));
+            let arms = ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            };
+            let faces = faces.map(|face| (face, None));
+            contact_held(faces, &carrier, (c(0.1), c(0.4)), arms, band())
+        };
+        assert!(matches!(
+            read([&boxed, &boxed]),
+            Some(Ok(Contact::Touching))
+        ));
+        assert!(read([&boxed, &boxed.clone()]).is_none());
     }
 
     /// **Each analytic pair's closed-form row reads its class**, on every
@@ -6882,11 +7001,19 @@ mod tests {
             let got = read_spline([&resting, &floor()], &carrier);
             assert!(got.is_none(), "{}: a touch: {got:?}", T::NAME);
             // The carrier runs along a ruling of the cylinder, so it is on it.
+            // One record is one surface at every scalar; two alike are shown
+            // one by their values, which a dual does not show.
             let got = read_spline([&resting, &resting], &carrier);
+            assert!(
+                got.as_ref().is_some_and(touching),
+                "{}: one cylinder twice: {got:?}",
+                T::NAME
+            );
+            let got = read_spline([&resting, &resting.clone()], &carrier);
             assert_eq!(
                 got.as_ref().is_some_and(touching),
                 T::NAME != geom_core::Dual64::NAME,
-                "{}: one cylinder twice: {got:?}",
+                "{}: two cylinders alike: {got:?}",
                 T::NAME
             );
             // The middle span's points one point, its weights not: its
