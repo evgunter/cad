@@ -3600,3 +3600,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 10:17Z **Planted hinged pairs on main (1d9d98c769), 1e-9:** two arcs each slid 0.6 ε at a vertex alone are certified at 1.2 ε past each other, at 8 of 8 dihedrals: the known class, 12121 is the cure and the grid becomes its row. 80 further cases, one arc slid, measure 33,000 ε and over by the lane's own depth code, unchecked; it checks one by hand first.
 
 2026-12-29 10:18Z **The 33,000 ε class is not real**: worked by hand, the shared point is 0.5 ε inside the slid face; the depth code had added the other face's whole interior. The truth to use is the least total retraction that parts the pair. The 1.2 ε class stands.
+
+2026-12-29 10:19Z **PR 12177 merged** (0371d1c501b), hosted kernel, slow set and gate green.
