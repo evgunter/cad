@@ -88,3 +88,56 @@ fn a_points_place_in_a_sector_records_what_every_member_records() {
     eprintln!("place: {said:?} {tally:?}");
     tally.holds_beside("place", 2_000);
 }
+
+/// **Each answer is a verdict of its own, and an outer question that gives the
+/// attempt up keeps none of them**: a point inside, on a bound and outside, read
+/// alone, and then read inside an attempt that ends undecided ahead of one that
+/// answers.
+///
+/// Red where two of the three leave one record, and where the inner question's
+/// verdict outlives the attempt that asked it.
+#[test]
+fn a_place_is_told_apart_and_goes_with_the_attempt_that_asked_it() {
+    use geom_core::Sign;
+    use geom_core::k_stats::{AttemptEnd, Bracket, Ended, read_in_turn};
+    use geom_core::test_support::StandIn;
+    let alone = |turn: f64| {
+        let bracket = Bracket::open();
+        let got = read::<f64>(0.0, &(vec![0.0, 1.0], false, (turn, 1.0, (0.0, 0.0, 0.0))));
+        (got, bracket.finish().verdicts)
+    };
+    let mut said = Vec::new();
+    for (turn, want) in [
+        (0.5, Place::Inside),
+        (0.0, Place::Bound),
+        (2.0, Place::Outside),
+    ] {
+        let (got, verdicts) = alone(turn);
+        assert_eq!(got, Some(want), "{turn}");
+        assert_eq!(verdicts.len(), 1, "one verdict: {verdicts:?}");
+        assert!(!said.contains(&verdicts), "told apart: {verdicts:?}");
+        said.push(verdicts);
+
+        let bracket = Bracket::open();
+        let outer = read_in_turn(StandIn::Another, [true, false], |asks| {
+            Ok::<_, core::convert::Infallible>(if asks {
+                assert_eq!(alone(turn).0, Some(want));
+                let pose = (vec![0.0, 1.0], false, (turn, 1.0, (0.0, 0.0, 0.0)));
+                assert_eq!(read::<f64>(0.0, &pose), Some(want));
+                Err(Ended {
+                    ending: AttemptEnd::Unread,
+                    report: (),
+                })
+            } else {
+                Ok(Sign::Positive)
+            })
+        });
+        assert!(matches!(outer, Ok(Ok(Sign::Positive))));
+        let left = bracket.finish();
+        assert_eq!(left.verdicts.len(), 1, "the outer answer alone: {left:?}");
+        assert!(
+            left.escalations.is_empty() && left.marks.is_empty(),
+            "{left:?}"
+        );
+    }
+}

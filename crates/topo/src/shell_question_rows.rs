@@ -11,10 +11,11 @@ use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
 use geom_core::{Decide, Interval, Point3, Tol, Vec3};
 
 use super::{BoundaryEdge, EdgeArc, MovedWall, cycle_of, cycles_wrap, walls_cross};
+use crate::body::Body;
 use crate::chart::Chart;
-use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, SolidKey, VertexKey};
+use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, SolidKey, VertexKey};
 use crate::props::AtRestPolicy;
-use crate::test_support_fixtures::{Prism, prism_z};
+use crate::test_support_fixtures::{FaceGeometry, prism_ops, seamless_drum};
 
 /// `count` of `pose`'s boxes against their members.
 fn run<P: core::fmt::Debug>(
@@ -54,66 +55,90 @@ fn beside(draw: &mut Draw, at: f64) -> Off {
     (at, sign * by, draw.pick(&[0.0, 1.0, -1.0]))
 }
 
-/// Where the axis stands by a block's upright edge, whether the block's bottom
-/// is a cycle beside its top, and whether that edge is inside the group.
-type Group = ([Off; 2], bool, bool);
+/// Where a block's upright edge stands by the axis, and the group's cycles in the
+/// order read: the block's top or bottom, or the rim of a drum about the axis;
+/// and whether that edge is inside the group.
+type Group = ([Off; 2], Vec<Cycle>, bool);
 
-fn wraps<T: AtRestPolicy>(prism: &Prism<T>, p: T, (at, both, inside): &Group) -> Option<bool> {
-    let body = &prism.body;
-    let [x, y] = at.map(|o| off(p, o));
-    let about = Surface::Cylinder {
-        frame: Frame::new(Point3::new(x, y, T::zero()), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(T::one(), Tol::witness()),
-    };
-    let chart = Chart::of(&about).unwrap();
-    let rim = |face| cycle_of(body, body.proven_face(face).outer().0);
-    let mut cycles: Vec<Vec<HalfEdgeKey>> = vec![rim(prism.top_face)];
-    if *both {
-        cycles.push(rim(prism.bottom_face));
-    }
-    let upright = || {
-        let at = |v: VertexKey| body.linked_vertex_point(v, EntityId::Vertex(v), "end");
-        let corner = |v| (at(v) - Point3::new(T::zero(), T::zero(), at(v).z)).norm();
-        let half = T::from_f64(0.5);
-        let by = |v| {
-            matches!(
-                super::decide(
-                    super::ShellRead::MeetsAxis,
-                    geom_core::Margin::of(half - corner(v)),
-                    members::band(Tol::witness())
-                ),
-                Ok(geom_core::Sign::Positive)
-            )
-        };
-        body.edges()
-            .map(|(edge, _)| edge)
-            .find(|&edge| {
-                let (s, t) = crate::query::edge_ends(body, edge);
-                by(s) && by(t)
-            })
-            .unwrap()
-    };
-    let interior: Vec<EdgeKey> = inside.then(upright).into_iter().collect();
-    let band = members::band(Tol::witness());
-    cycles_wrap(body, (&about, &chart), &interior, &cycles, band).ok()
+#[derive(Clone, Copy, Debug)]
+enum Cycle {
+    Top,
+    Bottom,
+    Rim,
 }
 
+fn wraps<T: AtRestPolicy>(p: T, (at, cycles, inside): &Group) -> Option<bool> {
+    let tol = Tol::witness();
+    let [x, y] = at.map(|o| off(p, o));
+    let mut body = seamless_drum::<T>(1.0, 1.0, tol);
+    let rim = |body: &Body<T>, face| cycle_of(body, body.proven_face(face).outer().0);
+    let cap = body.faces().next().unwrap().0;
+    let block = prism_ops(
+        &mut body,
+        &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+        (2.0, 3.0),
+        |u, v, z| Point3::new(x + T::from_f64(u), y + T::from_f64(v), T::from_f64(z)),
+        FaceGeometry::Certified,
+        tol,
+    );
+    let about = Surface::Cylinder {
+        frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(T::one(), tol),
+    };
+    let chart = Chart::of(&about).unwrap();
+    let cycles: Vec<Vec<HalfEdgeKey>> = (cycles.iter())
+        .map(|cycle| {
+            let face = match cycle {
+                Cycle::Top => block.seed.face,
+                Cycle::Bottom => block.bottom.face,
+                Cycle::Rim => cap,
+            };
+            rim(&body, face)
+        })
+        .collect();
+    let interior: Vec<EdgeKey> = inside.then(|| block.struts[0].edge).into_iter().collect();
+    cycles_wrap(
+        &body,
+        (&about, &chart),
+        &interior,
+        &cycles,
+        members::band(tol),
+    )
+    .ok()
+}
+
+/// Whether a group wraps: a block with an upright edge about the axis has one
+/// cycle or two through it, and a drum's rim beside them winds once, past
+/// whatever the block's left open.
 #[test]
 fn a_groups_wrap_records_what_every_member_records() {
-    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
-    let tol = Tol::witness();
-    let over = prism_z::<Interval>(&square, 0.0, 1.0, tol);
-    let point = prism_z::<f64>(&square, 0.0, 1.0, tol);
+    use Cycle::{Bottom, Rim, Top};
+    let groups = [
+        vec![Top],
+        vec![Top, Bottom],
+        vec![Rim],
+        vec![Top, Rim],
+        vec![Rim, Bottom],
+        vec![Top, Bottom, Rim],
+    ];
     let tally = run(
-        ("group wraps", 0x1127_0001, 3_000),
+        ("group wraps", 0x1127_0001, 600),
         |draw| -> Group {
-            let at = [beside(draw, 0.0), beside(draw, 0.0)];
-            (at, draw.pick(&[true, false]), draw.pick(&[true, false]))
+            let near = |draw: &mut Draw| {
+                let by = [0.0, 0.0, 0.3, 0.97, 1.03, 5.0, 9.95, 10.05, 30.0];
+                let by = draw.pick(&by.map(|n| n * Tol::witness().eps()));
+                (0.0, by, draw.pick(&[0.0, 1.0, -1.0]))
+            };
+            let still = (0.0, 0.0, 0.0);
+            let (x, y) = (near(draw), near(draw));
+            let at = [x, draw.pick(&[still, y])];
+            let cycles = groups[draw.pick(&[0usize, 1, 2, 3, 4, 5])].clone();
+            (at, cycles, draw.pick(&[true, false]))
         },
-        |p, pose| wraps(&over, p, pose),
-        |p, pose| wraps(&point, p, pose),
+        |p, pose| wraps(p, pose),
+        |p, pose| wraps(p, pose),
     );
-    tally.holds_beside("cycles_wrap", 200);
+    tally.holds_beside("cycles_wrap", 100);
 }
 
 /// The two ends of a tooth of the second wall on the line that the planes
