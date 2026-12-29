@@ -72,7 +72,7 @@ impl CutBlock {
             for &y in &ys {
                 for &z in &zs {
                     let cell = [x, y, z];
-                    let mid = cell.map(|(lo, hi)| f64::midpoint(lo, hi));
+                    let mid = cell.map(|(lo, hi)| geom_core::mid_param(lo, hi));
                     if holds(&self.block, mid) && !self.cuts.iter().any(|c| holds(c, mid)) {
                         out.push(cell);
                     }

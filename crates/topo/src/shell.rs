@@ -141,9 +141,9 @@
 //! a gap under `2t` (an S-bend's risers, two voids offset diagonally)
 //! refuses too. Two walls with air between them part instead, and clear
 //! however narrow the air ([`lies_outside`]). **What the gate decides** is
-//! that no two antiparallel PLANAR faces — to within a drift of `t` across the pair, or a
-//! cosine antiparallel to the band — have offsets whose projected boxes
-//! meet across less than `2t` of material. A designated face is no wall
+//! that no two antiparallel PLANAR faces — to within a drift of `t` across
+//! the pair, or a cosine antiparallel to the band — have offsets whose
+//! projected boxes meet across less than `2t` of material. A designated face is no wall
 //! and does not move, so a wall opposite one needs `t` alone: a tray's floor may be
 //! nearly as thick as the tray is deep. **A planar pair tilted further** has no
 //! single gap, and is read after the offset doors run, on the cavity
@@ -5098,21 +5098,35 @@ fn wall_clearance<T: Decide>(
             // admits is not measured as parallel.
             let gap = geom::plane_offset(a.origin, a.normal, b.origin).abs();
             let needed = depth_of(a.face) + depth_of(b.face);
-            let holds_two = decide(
-                ShellRead::WallClearance,
-                Margin::of(gap - drift - needed),
-                band,
-            );
-            if matches!(holds_two, Ok(Sign::Positive)) {
-                continue;
+            // Whether the wall holds two offsets, or stands across air. A
+            // reading in band refuses where no other answers.
+            let clear = climb(Answering::First, 0..3, |rung| {
+                let read = match rung {
+                    0 => decide(
+                        ShellRead::WallClearance,
+                        Margin::of(gap - drift - needed),
+                        band,
+                    )
+                    .map_err(Escalation::erased),
+                    1 => lies_outside(a, b, band),
+                    _ => lies_outside(b, a, band),
+                };
+                match read {
+                    Ok(Sign::Positive) => Rung::Answers(rung > 0),
+                    Ok(_) => Rung::Passes,
+                    Err(source) => Rung::kept(source),
+                }
+            });
+            match clear {
+                Climb::Answered { answer: air, .. } => {
+                    if air {
+                        across_air.insert(a.solid);
+                    }
+                    continue;
+                }
+                Climb::Undecided(source) => return Err(ShellError::Escalated { source }),
+                Climb::Passed => {}
             }
-            if lies_outside(a, b, band) || lies_outside(b, a, band) {
-                across_air.insert(a.solid);
-                continue;
-            }
-            holds_two.map_err(|source| ShellError::Escalated {
-                source: source.erased(),
-            })?;
             return Err(ShellError::WallClearance {
                 face: a.face,
                 other: b.face,
@@ -5491,8 +5505,8 @@ fn cover_box_in<T: Decide>(cover: &geom::cover::Cover<T>, frame: &InPlane<T>) ->
     [(ulo, vlo), (uhi, vhi)]
 }
 
-/// **Is the face `b` certainly outside `a`'s plane**, the whole of its box
-/// on the side that `a`'s outward normal points to?
+/// **Is the face `b` outside `a`'s plane**, the whole of its box on the side
+/// that `a`'s outward normal points to? `Positive` where it is.
 ///
 /// Of a pair that [`wall_clearance`] reads as facing, it says that their
 /// inward offsets do not meet: `a`'s plane goes in away from `b`, and `b`
@@ -5500,15 +5514,16 @@ fn cover_box_in<T: Decide>(cover: &geom::cover::Cover<T>, frame: &InPlane<T>) ->
 /// box is the operand's, and a moved face runs past it at a concave edge.
 /// Between parallel planes that takes nothing from the distance. A pair
 /// that is tilted is read again where it has moved ([`moved_walls_cross`]).
-fn lies_outside<T: Decide>(b: &PlanarFace<T>, a: &PlanarFace<T>, band: Band) -> bool {
+fn lies_outside<T: Decide>(
+    b: &PlanarFace<T>,
+    a: &PlanarFace<T>,
+    band: Band,
+) -> Result<Sign, Indeterminate> {
     let [first, rest @ ..] = b
         .corners()
         .map(|p| geom::plane_offset(a.origin, a.normal, p));
     let nearest = rest.into_iter().fold(first, |least, h| least.min(h));
-    matches!(
-        decide(ShellRead::WallOutside, Margin::of(nearest), band),
-        Ok(Sign::Positive)
-    )
+    decide(ShellRead::WallOutside, Margin::of(nearest), band).map_err(Escalation::erased)
 }
 
 /// Do the two footprints overlap when both are projected into `a`'s
