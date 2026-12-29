@@ -157,7 +157,7 @@ impl<T: crate::props::AtRestPolicy> SplitPart<T> {
 /// at rest ([`SplitPart`] once it is).
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug)]
-pub(crate) enum RawPart<T: Real> {
+pub(in crate::splitting) enum RawPart<T: Real> {
     /// The side's material, as the pipeline built it.
     Body(Body<T>),
     /// No material on this side.
@@ -1667,7 +1667,7 @@ fn of_attachment(
 /// stored carrier and interval ([`Body::rechart_restating`]), its
 /// refusal for one of them read as [`of_attachment`] reads it on that
 /// edge's carrier.
-pub(crate) fn rechart_section<T: Decide + crate::props::AtRestPolicy>(
+pub(in crate::splitting) fn rechart_section<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     charts: Vec<Rechart<T>>,
     restated: &[(EdgeKey, geom_brep::EdgeDescriptionSpec<T>)],
@@ -2609,7 +2609,7 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
 /// interval). A declared authority travels verbatim. `face` is a face
 /// the split made, so a stale one panics ([`proven`]), as a miss on the
 /// walk of its loops does ([`crate::live::FaceView::boundary_by_loop`]).
-pub(crate) fn section_plane_restatements<T: Decide>(
+pub(in crate::splitting) fn section_plane_restatements<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     stranded: &[EdgeKey],
@@ -2700,7 +2700,7 @@ pub(crate) fn section_plane_restatements<T: Decide>(
 /// face the split promoted and every hop of its walk is a link, so its
 /// edges are read once, before the writes, which describe edges and move
 /// none ([`crate::live::FaceView::edges`]).
-pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
+pub(in crate::splitting) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     face: FaceKey,
     band: geom_core::Band,

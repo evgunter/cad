@@ -34,9 +34,10 @@ and re-exported by `lib.rs`, and nothing in it is `pub(crate)`. Nothing
 outside imports from it, tests included, and the two operations do not
 import each other. A shared reading refuses with an error type of its
 own. A predicate's name starts with the module that decides the margin,
-and not with a caller's. `scripts/gates/engine-leaves.sh` counts the
-places that still break this, and the count may only fall. When it goes
-red, what you need belongs at the root or lower.
+and not with a caller's. The compiler holds the leaf: an operation's
+insides are `pub(in crate::<operation>)`, so naming one from outside
+does not build. When you need one there, it belongs at the root or
+lower.
 
 ## Where in the code
 

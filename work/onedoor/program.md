@@ -24,7 +24,7 @@ answers.
 2026-11-02): the two engines in `crates/topo` share a pipeline and two
 cores (`finish` and `plane_crossing_lane`), and the shared code is
 hosted inside one half (`topo-shared-cores-hosted-in-one-half`); the
-pipeline is built twice (`S5`, parked on it). It is this track's
+pipeline is built twice (`S5`). It is this track's
 question at the scale of the engines: one logic, and the home it
 belongs in.
 
