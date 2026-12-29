@@ -365,8 +365,12 @@ mod a_ray_meets_a_curved_edge_once_for_both_faces;
 mod a_ray_past_an_arc_leaves_no_belly_open;
 #[path = "a_reach_holds_every_point_its_blend_changes.rs"]
 mod a_reach_holds_every_point_its_blend_changes;
+#[path = "a_recorded_edge_in_a_face_is_read_for_sides.rs"]
+mod a_recorded_edge_in_a_face_is_read_for_sides;
 #[path = "a_recorded_line_in_a_face_is_confirmed_with_its_sides.rs"]
 mod a_recorded_line_in_a_face_is_confirmed_with_its_sides;
+#[path = "a_recorded_point_touch_is_read_for_sides.rs"]
+mod a_recorded_point_touch_is_read_for_sides;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
 mod a_reflex_corner_on_a_cells_side;
 #[path = "a_reversed_bodys_stated_images_are_its_own.rs"]
@@ -617,6 +621,8 @@ mod band_mixed_rim_shared_supports;
 mod band_round_patch;
 #[path = "band_round_turn.rs"]
 mod band_round_turn;
+#[path = "band_slots.rs"]
+mod band_slots;
 #[path = "band_subdivided_side_walls.rs"]
 mod band_subdivided_side_walls;
 #[path = "bisector_lane_stubs.rs"]
@@ -1338,6 +1344,8 @@ mod shell_general_door;
 mod straight_lofts_stacked_on_a_shared_rim;
 #[path = "tangent_cover_on_cylinder_pairs.rs"]
 mod tangent_cover_on_cylinder_pairs;
+#[path = "two_cycles_of_a_face_that_touch_are_one.rs"]
+mod two_cycles_of_a_face_that_touch_are_one;
 
 #[path = "a_curved_pair_parting_beside_a_shared_arc.rs"]
 mod a_curved_pair_parting_beside_a_shared_arc;
@@ -1928,6 +1936,8 @@ mod a_cylinder_and_an_annulus_pinched_along_one_circle;
 mod a_cylinder_through_a_hole_tangent_to_its_wall;
 #[path = "a_half_ball_on_a_turned_rod.rs"]
 mod a_half_ball_on_a_turned_rod;
+#[path = "a_loft_cut_twice_unites_again.rs"]
+mod a_loft_cut_twice_unites_again;
 #[path = "a_mirrored_body_is_its_image.rs"]
 mod a_mirrored_body_is_its_image;
 #[path = "a_moved_body_keeps_its_verdict.rs"]
@@ -2065,6 +2075,8 @@ mod a_rods_wall_at_a_node_is_read_as_a_notch;
 mod a_seam_that_turns_is_two_edges;
 #[path = "a_slid_extrude_is_its_prism.rs"]
 mod a_slid_extrude_is_its_prism;
+#[path = "a_spline_face_shows_its_inside.rs"]
+mod a_spline_face_shows_its_inside;
 #[path = "a_spline_on_a_leaned_wall_bounds_its_faces.rs"]
 mod a_spline_on_a_leaned_wall_bounds_its_faces;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
@@ -2113,6 +2125,8 @@ mod two_curved_rims_tangent_at_a_vertex_alone;
 mod two_faces_on_carriers_that_touch_glue_only_where_they_meet;
 #[path = "two_like_rods_record_over_a_box_as_their_members_do.rs"]
 mod two_like_rods_record_over_a_box_as_their_members_do;
+#[path = "two_solids_apart_on_one_carrier_are_joined.rs"]
+mod two_solids_apart_on_one_carrier_are_joined;
 #[path = "two_walls_leaned_one_way_combine.rs"]
 mod two_walls_leaned_one_way_combine;
 #[path = "walls_of_one_solid_that_cross.rs"]
@@ -2121,6 +2135,8 @@ mod walls_of_one_solid_that_cross;
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
 
+#[path = "a_loft_whose_wall_folds_over_its_cap_is_refused.rs"]
+mod a_loft_whose_wall_folds_over_its_cap_is_refused;
 #[path = "a_round_result_meets_its_own_operand_again.rs"]
 mod a_round_result_meets_its_own_operand_again;
 #[path = "an_elbow_unites_with_what_is_cut_from_it.rs"]
