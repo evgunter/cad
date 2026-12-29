@@ -143,8 +143,8 @@ fn a_spline_face_flush_with_its_neighbour_passes() {
 }
 
 /// **A face that folds back over its neighbour from their shared edge is
-/// refused**, where the edge's nine stations see one pairing and the fold meets
-/// no other edge.
+/// refused**, where none of the edge's stations finds the turn and the fold
+/// meets no other edge.
 #[test]
 fn a_face_folded_back_over_its_neighbour_between_two_stations_is_refused() {
     let got = validate_geometric(&slab(0.02), Tol::witness());

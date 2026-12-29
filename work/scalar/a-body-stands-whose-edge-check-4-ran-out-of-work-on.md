@@ -73,11 +73,26 @@ square's side):
 and says so. An honest face of degree 15 (the slab unfolded, dip −0.5) is refused by
 that too, until the product is formed or bounded another way.
 
-**Fine knots do not hide a fold.** The reader's first cut is the walls' own knots,
-so a fold within one of 10, 40, 100, 200, 300 or 400 spans was refused at ε 1e-9. A
-fold too narrow for a halved piece is still passed as unread: on a quadratic chart
-at ε 1e-6, one 4e-6 deep in slope, whose overlap is far below ε. Whether a wall of a
-degree below 15 can hold one that narrow and deep is not known.
+**On a spline edge the limit is lower.** 14 is where the edge is a line. Where it is
+a NURBS curve the reader answers up to degree 7 along it and is unread from 8.
+
+**A curved analytic neighbour is not read at all.** A chart flush with a quarter
+cylinder along one of its rulings, and folded back over it by a slope of 0.004 at
+0.44 of the way along, answers `Ok(())`: an overlap of some 4e-6, 4000 ε at 1e-9. The
+honest one ends at `Span` as well. Dips of 0.02 and 0.3 there are refused, by the
+edge's stations.
+
+**Fine knots do not hide one fold, and many folds hide each other.** The reader's
+first cut is the walls' own knots, so one fold within one of 10, 40, 100, 200, 300 or
+400 spans was refused at ε 1e-9. With a fold in every span, quadratic walls end at
+`Span` from 40 spans on for some depths, and from 64 for every depth tried.
+
+**A fold too narrow for a halved piece is passed as unread**, at any degree. On a
+quadratic chart at ε 1e-6, one 4e-6 deep in slope has an overlap far below ε. At
+higher degrees across the edge it does not stay there: on a chart cubic along the
+edge, with a dip of 4e-6 at 451/1024 of the way, the overlap is 1.9e-7 at degree 6
+across and 9.5e-7 at degree 12, which is 945 ε at 1e-9, and `validate_geometric`
+answers `Ok(())` to both.
 
 ## The first evidence, which was small
 

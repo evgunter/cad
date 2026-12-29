@@ -290,5 +290,7 @@ mod whole_torus_one_face;
 mod wild;
 #[path = "wrap_tip_review_witnesses.rs"]
 mod wrap_tip_review_witnesses;
+#[path = "a_file_whose_wall_folds_over_its_cap_does_not_import.rs"]
+mod a_file_whose_wall_folds_over_its_cap_does_not_import;
 
 test_utils::every_suite_file_is_aggregated!();
