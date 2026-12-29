@@ -378,7 +378,7 @@ fn r1_the_offset_door_is_the_designated_faces_solids() {
         })
         .collect();
     assert_eq!(ceiling.len(), 1, "the void ceiling chart is one face");
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", pair.clone(), tol()),
         t2,
         &ceiling,
@@ -504,7 +504,7 @@ fn r1_e2e_two_parts_one_body() {
     // left a 0.05 wall and the second needs `2t` of it. The consumer
     // has to know the wall it just built to pick the next thickness;
     // nothing in the verb's vocabulary tells them.
-    let e = topo::shell_open(
+    let e = crate::common::shell_flat(
         &finished("the operand", hollow.clone(), tol()),
         t,
         &lid,
@@ -517,7 +517,7 @@ fn r1_e2e_two_parts_one_body() {
         e_at = e.render(geom_brep::recourse::Reading::Build)
     );
     let t2 = 0.02;
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", hollow.clone(), tol()),
         t2,
         &lid,

@@ -395,8 +395,12 @@ names of its two end vertices.
 - It holds for a wall in `Borders`, an edge in `Keeps`, a seam, and a set
   of flush edges. Two walls are the same wall where they hold a member face
   in common: `Merged` of two tools' walls, and the wall of one of the two.
-- Two edges lie along one line where each face beside the one is the same
-  wall as a face beside the other, however either edge is named.
+- Whether another edge has a part of the thing is asked of what the name
+  cites. A seam is cited by its two walls, so an edge with the same two walls
+  beside it lies along it, however that edge is named. A member's edge is
+  cited itself, so only an edge that runs along that same edge has a part of
+  it. A member's whole edge therefore has its name to itself, though another
+  edge has the same two walls beside it, or begins where it ends.
 - A thing that is only trimmed keeps its name while it has what the name
   cites to itself. Where it shares that, moving an end of its stretch
   renames it, as it does a piece of an edge.
@@ -416,7 +420,10 @@ or not, and a seam states its ends only beside another of the same name
 A wall is cited only where it divides. An *obstacle* is a connected part
 of the parent that no piece holds, connected through its closure, and it
 divides when it borders two or more pieces. So a notch in one piece is
-not cited, and nothing in a name lies beyond its own boundary.
+not cited, and nothing in a name lies beyond its own boundary. A face of a
+cut's tool lost what uniting the tool's parts took of it
+(`[topo.cut-material]`) as much as what the cut left out, so the two are one
+obstacle where they touch.
 
 *Not yet:* where an earlier cut divides a piece, and its parts meet
 different walls of the cut that told it, the part that meets the walls of
@@ -505,9 +512,18 @@ consumed. A lump whose parts touch along a line holds two edges there and
 shares neither, so where it is cut from a slab, the walls left on either side
 of the line meet in such an edge. Nothing in the names asks why an edge lies
 past the end of the one that its faces share: that the body is right is the
-kernel's to say. *Not yet:* an edge that a cut joined from an
-edge of its tool and a seam between the tool's parts refuses
-(`work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
+kernel's to say.
+
+**A cut that united its tool's parts** (`[topo.cut-material]`) reads each
+edge it keeps of the united tool by the same rule, over the parts' edges
+(`tool_edges.rs`). A stretch within one part's edge is a piece of it, a
+stretch along several that cover it is their `Merged` set, and any other is
+the seam of its two faces. So one edge of the united tool can leave pieces
+of both kinds in the cut. A part's edge that the union took is no edge to
+lie on, though its two faces meet along it still in the part. *Not yet*: on
+a spline, where more than one of the parts' edges may be the one, the cut
+refuses its names
+(`work/splice/a-unions-flush-reading-cannot-follow-a-nurbs-carrier.md`).
 
 **An edge made by a closing join** is read the same way in every other
 operation. A subtract reads it along the carrier, and off the join's
@@ -531,7 +547,8 @@ the cavity has is the `Crossing` of the seam's twin and the hole wall's, or,
 where the seam ends on an edge inside its own wall, as the circle that two
 lengths of one rod meet at is, the twin of the wall's next face. Its sense is
 the seam's against what lies beyond: it enters where it ends there, and leaves
-where it starts.
+where it starts. A name of an opening's rim that is made of the cavity's edges
+is made of these names.
 
 **A boolean's face is named for the operand faces whose area it holds**,
 read off the finished body. A member face lying under another's coplanar

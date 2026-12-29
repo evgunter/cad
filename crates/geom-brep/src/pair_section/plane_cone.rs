@@ -414,6 +414,7 @@ pub(super) fn plane_cone<T: Decide>(
         components: Components::Counted(components),
         nodes,
         node_sets,
+        joints: Vec::new(),
     })
 }
 

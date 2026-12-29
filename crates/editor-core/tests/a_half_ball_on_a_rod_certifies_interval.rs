@@ -190,9 +190,9 @@ fn swept(
     (doc, BodyRead::plain(Operand::output(solid, 0)))
 }
 
-/// A rod cut to three heights round its turn, a little past the rim (where the
-/// bell falls off the wall by some two ε), at it and well under it, and a part turn of a bell on it whose top `h` is uniform
-/// within `half` of 2.
+/// A rod cut to three heights round its turn: a little past the rim (where the
+/// bell falls off the wall by some two ε), at it and well under it. On it a part
+/// turn of a bell whose top `h` is uniform within `half` of 2.
 fn bell_on_a_stepped_rod(half: f64) -> ProfileDoc {
     let tau = core::f64::consts::TAU;
     let name = VarName::from_static("h");

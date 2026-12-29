@@ -5,11 +5,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{Cone, ConeReading, Dir, Fan, Material, Place, Sector};
+use super::{Cone, ConeReading, Dir, Fan, LinkRead, Material, Place, Sector};
 use geom_core::k_stats::Bracket;
 use geom_core::test_support::fixture;
 use geom_core::test_support::members::{Tally, trial};
-use geom_core::{Band, Decide, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol, Vec3};
+use geom_core::{Band, Decide, Interval, ParamSymbol, Point3, Sign, Sym, SymBudget, Tol, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 type P = [f64; 3];
@@ -58,22 +58,31 @@ fn quarter<T: Decide>([x, y]: [T; 2]) -> (Sector<T, Dir<T>>, Dir<T>) {
 /// `y = 1`; and the mirror of that across the wedge. The box moves how far along
 /// it stands.
 ///
-/// Red where a wedge's two rays both stay on the record, and, at `y = 1`, where
-/// the one the answer needs is dropped too.
+/// Red where a wedge's two rays both stay on the record, or the one that says
+/// the point is out does and not that it is; and, at `y = 1`, where the one the
+/// answer needs is dropped too.
 #[test]
 fn a_ray_that_the_answer_needs_not_leaves_nothing() {
-    fn read<T: Decide>(t: T, along: f64, swapped: bool) -> [(bool, usize); 2] {
+    /// Whether `out`, what is left open, and whether the record holds one
+    /// verdict, that the point is out of the wedge.
+    fn said(read: impl FnOnce() -> bool) -> (bool, usize, bool) {
+        let bracket = Bracket::open();
+        let out = read();
+        let log = bracket.finish();
+        let says: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+        let once = says == [(LinkRead::Wedge.erased(), Sign::Negative)];
+        (out, log.escalations.len(), once)
+    }
+    fn read<T: Decide>(t: T, along: f64, swapped: bool) -> [(bool, usize, bool); 2] {
         let c = fixture::<T>;
         let off = c(5.0 * band().zero());
         let point = [off, c(along) + t];
         let at = if swapped { [point[1], point[0]] } else { point };
         let (quarter, x) = quarter(at);
         let (o, rd) = (Point3::origin(), ConeReading::ByApexes(band()));
-        let (place, open) = left(|| quarter.place(o, x, rd));
-        let (missed, beside) = left(|| quarter.misses(o, (x, x), rd));
         [
-            (matches!(place, Ok(Place::Outside)), open),
-            (missed, beside),
+            said(|| matches!(quarter.place(o, x, rd), Ok(Place::Outside))),
+            said(|| quarter.misses(o, (x, x), rd)),
         ]
     }
     for swapped in [false, true] {
@@ -82,6 +91,7 @@ fn a_ray_that_the_answer_needs_not_leaves_nothing() {
             for got in [point, over(0.1, |t| read(t, along, swapped))].concat() {
                 assert_eq!(got.0, out, "{along}, {swapped}");
                 assert_eq!(got.1 == 0, out, "{along}, {swapped}: {} open", got.1);
+                assert!(!out || got.2, "{along}, {swapped}: it says so, once");
             }
         }
     }
@@ -111,6 +121,15 @@ fn reads<T: Decide>(cone: &Cone<T, Dir<T>>, [x, y, z]: P) -> Option<Material> {
     let c = fixture::<T>;
     let q = Dir::row(Vec3::new(c(x), c(y), c(z)));
     cone.reads_tied(q, &[], band()).ok()
+}
+
+/// [`reads`], without a debug build's check that the cone closes.
+fn unchecked<T: Decide>(cone: &Cone<T, Dir<T>>, [x, y, z]: P) -> Option<Material> {
+    let c = fixture::<T>;
+    let q = Dir::row(Vec3::new(c(x), c(y), c(z)));
+    let rd = ConeReading::ByApexes(band());
+    cone.reads_with(q, &[], (&[], &[]), rd, Cone::end_on_sheets)
+        .ok()
 }
 
 /// **A reference that no member could answer by leaves nothing beside the
@@ -172,13 +191,68 @@ fn convex([a, b, c]: [P; 3]) -> [P; 3] {
     }
 }
 
-/// One corner about as thin as the band, with a plain one beside it or not; or
-/// two that stand apart, or share less than the band.
-fn drawn(rng: &mut Rng, thin: bool) -> Vec<[P; 3]> {
+/// A family of cones, each with the probe it is read at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Family {
+    /// One corner about as thin as the band, with a plain one beside it or not.
+    Thin,
+    /// Two that stand apart, or share less than the band.
+    Apart,
+    /// Two that share material to any depth, whose references read two classes.
+    Sharing,
+    /// Two that share material beside a needle face some 20 to 45 ε across, the
+    /// arc to the first reference passing behind it.
+    Needle,
+}
+
+fn normal(p: P) -> P {
+    let long = p.iter().map(|x| x * x).sum::<f64>().sqrt();
+    p.map(|x| x / long)
+}
+
+/// Two corners about `+x` that share material, a needle face up `z`, `wide` ε
+/// across, its third ray to `side`, and the probe whose arc to the first
+/// corner's reference passes `aside` ε beside the needle's first ray run back.
+fn behind_a_needle(wide: f64, side: f64, aside: f64) -> (Vec<[P; 3]>, P) {
+    let eps = Tol::witness().eps();
+    let first = convex([[1.0, 0.5, 0.1], [1.0, -0.2, 0.8], [1.0, 0.1, -0.7]].map(normal));
+    let second = convex([[1.0, 0.6, 0.5], [1.0, -0.2, 0.3], [1.0, 0.2, 1.1]].map(normal));
+    let needle = convex([[0.0, 0.0, 1.0], [0.0, wide * eps, 1.0], [side, 0.0, 0.8]]);
+    let w = normal([0, 1, 2].map(|i| first[0][i] + first[1][i]));
+    let q = normal([-0.8 * w[0], aside * eps - 0.8 * w[1], -1.0 - 0.8 * w[2]]);
+    (vec![first, second, needle], q)
+}
+
+/// A cone of `family`, its probe, the ray that the box moves and which way, and
+/// how far.
+fn posed(rng: &mut Rng, family: Family) -> (Vec<[P; 3]>, P, (usize, usize, P), f64) {
+    let eps = Tol::witness().eps();
+    if family == Family::Needle {
+        let side = [0.7, -0.7][rng.below(2)] * rng.range(0.8, 1.2);
+        let (corners, q) = behind_a_needle(rng.range(20.0, 45.0), side, rng.range(-20.0, 0.0));
+        let half = [1.0, 4.0, 8.0][rng.below(3)] * eps;
+        return (corners, q, (0, 0, [0.0, 1.0, 0.0]), half);
+    }
+    let corners = drawn(rng, family);
+    let (i, j) = (rng.below(corners.len()), rng.below(3));
+    // Along its own ray, or any way.
+    let by = if rng.below(2) == 0 {
+        corners[i][j]
+    } else {
+        unit(rng)
+    };
+    let long = [0.3, 1.0, 10.0][rng.below(3)];
+    let q = unit(rng).map(|x| x * long);
+    let half = [1e-3 * eps, eps, 1e-6, 1e-3, 0.03][rng.below(5)];
+    (corners, q, (i, j, by), half)
+}
+
+/// The corners of a [`Family`] but the needle's.
+fn drawn(rng: &mut Rng, family: Family) -> Vec<[P; 3]> {
     let zero = band().zero();
     let hair = [0.3, 0.9, 1.5, 3.0, 6.0, 12.0, 40.0][rng.below(7)] * rng.range(0.7, 1.4) * zero;
     let len = |rng: &mut Rng| [0.05, 0.3, 1.0, 3.0][rng.below(4)];
-    let mut corners = if thin {
+    let mut corners = if family == Family::Thin {
         let (a, b, up) = (unit(rng), unit(rng), unit(rng));
         let (u, v) = (rng.range(0.1, 1.2), rng.range(0.1, 1.2));
         let c = [0, 1, 2].map(|i| u * a[i] + v * b[i] + hair * up[i]);
@@ -191,7 +265,9 @@ fn drawn(rng: &mut Rng, thin: bool) -> Vec<[P; 3]> {
         }
         corners
     } else {
-        let past = if rng.below(2) == 0 {
+        let past = if family == Family::Sharing {
+            [0.01, 0.2, 0.8][rng.below(3)] * rng.range(0.5, 1.5)
+        } else if rng.below(2) == 0 {
             -hair
         } else {
             0.95 * zero * rng.unit()
@@ -220,40 +296,32 @@ fn drawn(rng: &mut Rng, thin: bool) -> Vec<[P; 3]> {
     corners
 }
 
-/// **A box that answers with nothing open answers as every member does**, over
-/// cones whose references are refused in band: no member reads another class,
-/// and none refuses. A cone whose corners share more than the band is not drawn:
-/// its references can differ
-/// (`work/honeone/a-box-of-a-cone-whose-corners-share-material-is-read-past-a-lost-reference.md`).
+/// **A box that answers with nothing open answers as every member does**, in the
+/// scalar of a leaf: no member reads another class, none refuses, and each
+/// leaves the box's verdicts. Where corners share material
+/// their references read two classes, so a reference that goes off the record
+/// and that a member answers by shows here.
+///
+/// Red where every refused reference goes, and where one goes by the reading
+/// that its refusal names, though another of its run may be decided.
 #[test]
 fn a_box_with_nothing_open_reads_as_every_member() {
     let tol = Tol::witness();
     let mut rng = fuzz::start("references passed over");
-    for thin in [true, false] {
+    for family in [Family::Thin, Family::Apart, Family::Sharing, Family::Needle] {
         let mut tally = Tally::default();
-        for _ in 0..fuzz::scaled(400) {
-            let corners = drawn(&mut rng, thin);
-            let i = rng.below(corners.len());
-            let j = rng.below(3);
-            // Along its own ray, or any way.
-            let by = if rng.below(2) == 0 {
-                corners[i][j]
-            } else {
-                unit(&mut rng)
-            };
-            let long = [0.3, 1.0, 10.0][rng.below(3)];
-            let q = unit(&mut rng).map(|x| x * long);
-            let half = [1e-3 * tol.eps(), tol.eps(), 1e-6, 1e-3, 0.03][rng.below(5)];
+        for _ in 0..fuzz::scaled(80) {
+            let (corners, q, by, half) = posed(&mut rng, family);
             trial(
                 &mut tally,
                 (half, tol),
-                |x| reads(&cone(&corners, (i, j, by), x), q),
-                |t| reads(&cone(&corners, (i, j, by), t), q),
-                || format!("{corners:?}, {i} {j} by {by:?} ± {half:e}, {q:?}"),
+                |_| over(half, |x| reads(&cone(&corners, by, x), q)),
+                |t| reads(&cone(&corners, by, t), q),
+                || format!("{family:?}: {corners:?}, {by:?} ± {half:e}, {q:?}"),
             );
         }
-        println!("thin {thin}: {tally:?}");
-        tally.answers_alike(&fuzz::replay(), 5);
+        println!("{family:?}: {tally:?}");
+        tally.holds(&fuzz::replay(), 5);
     }
 }
 
@@ -270,17 +338,10 @@ fn a_box_with_nothing_open_reads_as_every_member() {
 #[test]
 fn a_reference_that_a_wedges_other_ray_may_settle_stays_open() {
     let eps = Tol::witness().eps();
-    let unit = |p: P| p.map(|x| x / p.iter().map(|x| x * x).sum::<f64>().sqrt());
-    let first = convex([[1.0, 0.5, 0.1], [1.0, -0.2, 0.8], [1.0, 0.1, -0.7]].map(unit));
-    let second = convex([[1.0, 0.6, 0.5], [1.0, -0.2, 0.3], [1.0, 0.2, 1.1]].map(unit));
-    let along = (0, 0, [0.0, 1.0, 0.0]);
-    let w = unit([0, 1, 2].map(|i| first[0][i] + first[1][i]));
     for (wide, aside) in [(28.0, -5.0), (33.0, -10.0), (38.0, -15.0)] {
         for side in [0.7, -0.7] {
-            let needle = convex([[0.0, 0.0, 1.0], [0.0, wide * eps, 1.0], [side, 0.0, 0.8]]);
-            let corners = [first, second, needle];
-            let behind = [0.0, aside * eps, -1.0];
-            let q = unit([0, 1, 2].map(|i| behind[i] - 0.8 * w[i]));
+            let (corners, q) = behind_a_needle(wide, side, aside);
+            let along = (0, 0, [0.0, 1.0, 0.0]);
             let half = 4.0 * eps;
             let (got, open) = left(|| over(half, |t| reads(&cone(&corners, along, t), q)));
             let member = |k: i32| {
@@ -292,4 +353,36 @@ fn a_reference_that_a_wedges_other_ray_may_settle_stays_open() {
             assert!(open > 0, "{wide}, {side}: {got:?} clean over {other:?}");
         }
     }
+}
+
+/// **A reference that some members have off a face stays open.** The first
+/// corner's first reference runs along an edge of the second, 0.3 long, and
+/// 5 ε off its face there. The box turns that edge in its face by 1e-3, so
+/// about half of its members have the reference off the face, read its side of
+/// it over the reference's own length, decide it, and answer by it; the rest
+/// have it on the face, in band there, and go on. The corners share material,
+/// and the two answers are two classes.
+///
+/// Red where the side read over the least length, in band throughout, is taken
+/// for the reading of every member, whatever it is over the greatest.
+///
+/// Read by [`Cone::reads_with`], since what a debug build's check that the cone
+/// closes leaves open would stand on the record here, and a release build has none.
+#[test]
+fn a_reference_that_some_members_have_off_a_face_stays_open() {
+    let rise = 2.0 * 5.0 * Tol::witness().eps() / 0.3;
+    let corners = [
+        [
+            [2.0, -1.0, rise - 1.0],
+            [2.0, 1.0, rise + 1.0],
+            [0.5, -2.0, 1.0],
+        ],
+        [[0.0, -0.3, 0.0], [0.3, 0.0, 0.0], [0.3, 0.2, 1.0]],
+    ];
+    let (half, turned, q) = (1e-3, (1, 1, [0.0, 1.0, 0.0]), [-0.3, 0.65, -0.7]);
+    let at = |t| unchecked(&cone(&corners, turned, t), q);
+    let (got, open) = left(|| over(half, |t| unchecked(&cone(&corners, turned, t), q)));
+    let (off, on) = (at(-0.5 * half), at(0.5 * half));
+    assert_eq!((off, on), (Some(Material::Out), Some(Material::In)));
+    assert!(open > 0, "{got:?} clean over {off:?} and {on:?}");
 }
