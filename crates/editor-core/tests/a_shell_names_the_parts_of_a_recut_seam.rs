@@ -523,7 +523,7 @@ fn a_piece_that_a_thicker_wall_uses_up_goes_and_names_nothing_else() {
             let got = editor_core::resolve(run, at, piece).unwrap();
             let gone = match &got {
                 Resolution::Failed(f) => matches!(f.error, ResolveError::Vanished { .. }),
-                Resolution::Resolved(_) => false,
+                Resolution::Resolved(_) | Resolution::Indeterminate(_) => false,
             };
             assert!(gone, "{piece:?}: {got:?}");
         }
