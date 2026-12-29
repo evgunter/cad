@@ -2,7 +2,7 @@
 id: two-editor-rows-refuse-or-fail-a-naming-since-pr-10991-reads-a-reference-no-farther-than-both-sheets-run
 kind: issue
 title: Two editor-core rows refuse or fail a naming since PR 10991 reads a reference's side no farther than both sheets run
-status: open
+status: closed
 opened: 2026-12-26
 priority: P2
 cost: M
