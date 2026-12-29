@@ -440,7 +440,14 @@ fn parting_grants(
     planes_through(x, y, near, qx, qy)
         .into_iter()
         .filter(|sep| {
-            read_apart(qx, qy, &EdgeEnds::none(), sep.clone(), band()).is_some_and(OneSpread::parts)
+            read_apart(
+                qx,
+                qy,
+                &[EdgeEnds::none(), EdgeEnds::none()],
+                sep.clone(),
+                band(),
+            )
+            .is_some_and(OneSpread::parts)
         })
         .map(|(psi, on)| {
             let at_p = mid(psi.value(origin() + v3(p)).unwrap() / psi.gradient_norm());
@@ -903,6 +910,43 @@ fn a_strip_between_two_arms_ends_that_reaches_past_eps_is_not_parted() {
     };
     let g = g.posed([0.0, -0.8 * eps], g.normal()[1] * -0.35 * eps);
     assert!(!certified_in(&f, &g, 0.01));
+}
+
+/// **Two faces signed one off the other's own plane are held to one ε there
+/// too**, and not only under a plane between them: two sectors about `+x`, the one
+/// turned a radian up from the other, lifted 0.4ε toward each other, and on each the
+/// edge that its corner is not placed by ending 0.9ε behind the vertex. They lie
+/// 1.37ε past each other under either face's own plane. With the lifts alone, or the
+/// ends alone, they are within ε. Red if a face's edges' ends are not asked where it
+/// is signed off its partner's carrier.
+#[test]
+fn a_face_off_its_partners_own_plane_is_held_over_where_its_edges_end() {
+    let eps = Tol::witness().eps();
+    for up in [0.5_f64, 1.0, 1.4] {
+        let faces = |ends: f64, lift: f64| {
+            let f = about_x(1.0, 0.5).0;
+            let g = Face {
+                u: [up.cos(), 0.0, up.sin()],
+                ..about_x(1.0, 0.5).0
+            };
+            let of = |face: Face, lift: f64| {
+                Face {
+                    apart: [ends * eps, 0.0],
+                    ..face
+                }
+                .posed([-ends * eps, 0.0], lift * eps)
+            };
+            (of(f, lift), of(g, -lift))
+        };
+        for (ends, lift, within) in [(0.0, 0.4, true), (0.9, 0.0, true), (0.9, 0.4, false)] {
+            let (f, g) = faces(ends, lift);
+            assert_eq!(
+                certified_in(&f, &g, 0.01),
+                within,
+                "{up} rad up, ends {ends}ε, lifts {lift}ε"
+            );
+        }
+    }
 }
 
 /// **A corner is read alike whichever of its arms is stored first**, a line
