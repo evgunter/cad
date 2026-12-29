@@ -466,7 +466,8 @@ lines.
   tool's lines alone, by the two rules that follow, whatever of the block
   meets it: the name that a union of the tool's parts gives it. A corner that
   several of the parts share is the `Merged` of them, read by where it stands
-  and not by the key that the uniting kept.
+  and not by the key that the uniting kept. Where the united tool touches
+  itself at the point, each of its vertices there is read as a union's is.
 - **Where one face meets one line, it is a `Crossing`** with its
   *sense*: where the crossed edge lies, on each side, against the closed
   body the face belongs to (`Enters`, `Leaves`, `Outside`, `Inside`). A

@@ -52,7 +52,6 @@ failure-output = "immediate-final"
 # Rows of the files that these edit, over the bar by the kernel job's time
 # alone (run 52161986044):
 #   2.9 s  sweep::all a_leaning_arcs_wall_across_the_choice_of_form::a_round_post_builds_over_a_slide_boxed_about_zero
-#   11.5 s  editor-core::all intent_dprime3_assemble_product_slot::a_cut_by_round_parts_stacked_is_named_in_every_order
 #   0.9 s  sweep::all a_sweep_keeps_the_frame_it_is_handed::a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_builds_from_lines_alone
 #   0.4 s  step-import::all an_elliptic_cylinder_crosses_the_wire::an_extruded_ellipse_stays_elliptic_however_nearly_round
 #   0.3 s  geom-brep implicit::tests::a_spheroids_distance_bound_is_under_its_distance
@@ -3309,6 +3308,7 @@ failure-output = "immediate-final"
 #    1.5 s  editor-core::all intent_dprime3_assemble_product_slot::an_edge_that_the_cut_joins_past_a_glued_rim_is_a_seam
 #    2.0 s  editor-core::all intent_dprime3_assemble_product_slot::a_notch_flush_with_two_overlapping_bars_is_of_both
 #    11.5 s  editor-core::all intent_dprime3_assemble_product_slot::parts_stacked_on_one_round_rim_are_cut_as_their_union
+#    13.4 s  editor-core::all intent_dprime3_assemble_product_slot::a_cut_by_round_parts_stacked_is_named_in_every_order
 # A pin through a countersink, twelve booleans against their closed forms
 # (PR 8639, this box, alone, dev profile):
 #    1.15 s  sweep::all a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_countersink_reads_both_nappes
