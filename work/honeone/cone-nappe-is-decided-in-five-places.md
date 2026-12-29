@@ -219,6 +219,6 @@ The first part also takes one step of the fourth: `geom_brep::carrier_eq` reads 
 What still reads both halves reads it by name, for the fourth part:
 - `geom_brep::implicit::search_residual` and its derivatives, which the root finders and the marched sections run on, and `double_cone_elevation` under it;
 - `geom_brep::variety`, whose certificate is that a polynomial vanishes, and the cone's quadratic vanishes on both halves whatever the surface is. This one stays;
-- `solid_contain`'s ray roots and `reduce::place_crossing`, which tell a root on the other half off the face.
+- `solid_contain`'s ray (`behind_the_apex`) and `reduce::place_crossing`, which drop a root on the other half.
 
 For the third part: `pcurve_cache/projected.rs`'s nappe, `ruled_region`'s, `ChartChannels::Cone`'s `mirror`, and the names listed above.

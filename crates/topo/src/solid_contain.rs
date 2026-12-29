@@ -153,8 +153,8 @@
 //!   the apex has one double root there, read as any root is; a definite
 //!   miss is a miss.
 //! - **`SolidPointRead::RayConeNappe`**: the hit's height over the apex along
-//!   the axis, which says the nappe whose outward normal the hit is read
-//!   by. Zero ⇒ the hit is at the apex, where the SURFACE (not merely
+//!   the axis. Negative ⇒ the hit is on the double cone's other half and is
+//!   no hit of the cone. Zero ⇒ the hit is at the apex, where the SURFACE (not merely
 //!   the chart) is singular and no outward normal exists: the crossing
 //!   is offered sideless, and grazes where it counts.
 //! - **`RuledRegionRead`'s rows**: whether a cylinder or cone hit lies in
@@ -289,7 +289,8 @@ geom_core::decisions! {
         WallTurnTrue,
         /// The point is within a partial cone's reach.
         ConePartialReach,
-        /// A ray's root is on the face's nappe.
+        /// A ray's root is on the cone, and not on the double cone's other
+        /// half.
         RayConeNappe,
         /// Which way a ray crosses a cone.
         RayConeIncidence,
@@ -4663,6 +4664,19 @@ fn cone_door<T: geom_brep::ScalarLanes>(
         .map_err(|_| RayFault::Graze)
 }
 
+/// **Whether a root `p` of the double cone about `axis`, from the apex, is
+/// decided on its other half**, where the cone that the axis runs into is
+/// not. A root that is not so decided, one at the apex among them, stays the
+/// cone's, and whoever reads its side reads the height again
+/// ([`root_outward`]).
+fn behind_the_apex<T: Decide>(axis: geom::Line<T>, p: Point3<T>, band: Band) -> bool {
+    let height = Margin::of((p - axis.origin).dot(axis.dir.get()));
+    matches!(
+        decide(SolidPointRead::RayConeNappe, height, band),
+        Ok(Sign::Negative)
+    )
+}
+
 /// **The roots of each trimmed curved face's carrier** on the ray `q +
 /// s·d` (a wall's, a cone's, a sphere patch's, a torus patch's), before
 /// any region reads them, and the faces whose carriers the ray
@@ -4678,7 +4692,8 @@ fn cone_door<T: geom_brep::ScalarLanes>(
 /// decided discriminant (`d·rad = ∓√disc` at the roots).
 ///
 /// The cone arm: the line × cone door's roots on the double cone over
-/// the run inside the ball holding the face ([`cone_door`]); a ray
+/// the run inside the ball holding the face ([`cone_door`]), less those
+/// on its other half ([`behind_the_apex`]), where the cone is not; a ray
 /// parallel to a generator and a tangent one graze
 /// (`bool2_r1_probes::probe_generator_parallel_schedule_rays_graze_and_the_door_recovers`
 /// is the generator-parallel row). A ray through the apex has one double
@@ -4794,8 +4809,15 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                         // Unordered: `A` may be negative, and the count
                         // orders by advance anyway.
                         ConeRoots::Two(ts) => {
+                            let mut met = false;
                             for (t, slack) in ts {
-                                push(t, slack, RootSide::Cone);
+                                if !behind_the_apex(cone, line.at(t), band) {
+                                    push(t, slack, RootSide::Cone);
+                                    met = true;
+                                }
+                            }
+                            if !met {
+                                missed.push(face);
                             }
                         }
                         ConeRoots::Miss => missed.push(face),
@@ -5022,18 +5044,15 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
 }
 
 /// **The outward sign of curved `face` at `root`**: its decided root
-/// order's, or, on a cone, the nappe the root lies on and the ray's
+/// order's, or, on a cone, the ray's
 /// incidence against the chart normal there, and on a torus the
 /// incidence against the tube's chart normal; the face's sense folded in
 /// (S10). `Zero` where no side is read: at a cone's apex, or at an
 /// incidence in band.
 ///
-/// On a cone, the chart normal is `r̂·cos α − σ·axis·sin α`, `σ` the
-/// nappe's sign (`S` places the `v < 0` nappe at azimuth `u + π`, so its
-/// chart radial is the physical one negated; what carries the nappe is
-/// the axial term alone), a unit vector, so the dot is a cosine levered
-/// by the local radius (D4's θ·r), which the nappe has put definitely
-/// clear of the apex. An exactly tangent ray never reaches the
+/// On a cone, the chart normal is `r̂·cos α − axis·sin α`, a unit vector, so
+/// the dot is a cosine levered by the local radius (D4's θ·r), which the
+/// root's height has put definitely clear of the apex. An exactly tangent ray never reaches the
 /// incidence: it is a double root, which the discriminant grazed on; an
 /// in-band incidence with a definite discriminant is a fixture tuned to
 /// one ε row, and reads no side. On a torus, the chart normal is the
@@ -5833,6 +5852,9 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
                         continue;
                     }
                     let p = q + d.get() * t;
+                    if behind_the_apex(cone, p, band) {
+                        continue;
+                    }
                     match decide(
                         SolidPointRead::ConePartialReach,
                         Margin::of(ball.stand_off(p)),
