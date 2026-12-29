@@ -2168,13 +2168,22 @@ fn at_a_dual_the_carrier_walk_is_the_f64_one_across_the_band() {
         1e-3,
     ] {
         let q = foot + Vec3::new(0.0, 0.0, lift);
-        let at_f64 = super::carrier_walk(&chart, &plain_cells, q, band, Caps::READ, |_| Side::In);
+        let at_f64 = super::carrier_walk(
+            &chart,
+            &plain_cells,
+            q,
+            band,
+            Caps::READ,
+            super::Tried::default(),
+            |_| Side::In,
+        );
         let at_dual = super::carrier_walk(
             &on_dual,
             &dual_cells,
             q.map(Dual64::variable).map(Real::without_tangent),
             band,
             Caps::READ,
+            super::Tried::default(),
             |_| Side::In,
         );
         let f = format!("{at_f64:?}");
@@ -2377,8 +2386,15 @@ fn a_point_on_a_rational_sheet_out_in_the_box_is_not_read_off_its_carrier() {
             for k in 0..8 {
                 let fr = (f64::from(k) + 0.5) / 8.0;
                 let q = Point3::new(o[0] + fr * s, o[1], o[2]);
-                let reading =
-                    super::carrier_walk(&chart, &cells, q, band, Caps::READ, |_| Side::In);
+                let reading = super::carrier_walk(
+                    &chart,
+                    &cells,
+                    q,
+                    band,
+                    Caps::READ,
+                    super::Tried::default(),
+                    |_| Side::In,
+                );
                 assert!(
                     !matches!(reading, Reading::OffCarrier),
                     "a sheet {s} m across at {o:?}, ε {:e}: a point on it reads off it",

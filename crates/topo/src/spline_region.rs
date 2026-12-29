@@ -45,12 +45,15 @@
 //! - **off the carrier** and **Out** hand on no foot, and hold at every member
 //!   whatever foot it decides: off the carrier has none, and Out has every cell
 //!   that is left outside the trim. A middle left undecided leaves nothing;
-//! - **In** hands on its foot, which its readers build from. A member that
-//!   decides a middle the box left open hands on that one, so the middle stays
-//!   open beside the answer. *Not yet*: most walks that end In pass such a
-//!   middle, at a point scalar too, so few leaves certify on one, until the
-//!   foot handed on is no matter of the way there
-//!   (`work/attempts/an-in-reading-of-a-spline-face-hands-on-the-foot-its-walk-met-first.md`).
+//! - **In** hands on its foot, whose place its readers build from
+//!   ([`crate::face_normal::spline_outward_normal_at`]), so it rests on every
+//!   foot tried ahead of it that a member may hand on instead. A middle in band
+//!   throughout the box is no foot at any member, and each walks on past it to
+//!   the same one: it leaves nothing. At a point there is no other member, and
+//!   nothing is left. What a member may read otherwise stays open: a middle that
+//!   straddles the band's edge, one whose place in the trim is not read, a cell
+//!   that the box stops at and a member may quarter once more, and a guess made
+//!   ahead of the walk, which is another place at another member ([`Tried`]).
 //!
 //! An unsettled reading rests on all that it left open, which goes back on the
 //! record as one escalation, so the leaf is split.
@@ -68,9 +71,12 @@ use std::collections::VecDeque;
 
 use geom::NurbsSurface;
 use geom_brep::screw_stand::screw_rows_near;
-use geom_core::k_stats::{Answer, Answered, AttemptEnd, OpenRuns, Says, Wanting, ask, one_sided};
+use geom_core::k_stats::{
+    Answer, Answered, AttemptEnd, CandidateRead, OpenRuns, Says, SearchSite, Wanting, ask,
+    one_sided, read_candidate,
+};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
-use geom_core::{GOLDEN_SECTION, SizedPass};
+use geom_core::{GOLDEN_SECTION, SizedPass, one_member};
 
 use crate::Escalation;
 use crate::body::Body;
@@ -493,16 +499,50 @@ fn asked(reading: impl FnOnce() -> Reading) -> Reading {
     }
 }
 
-/// `middles`, the feet tried on the way to `reading`, as it rests on them
-/// (module docs, "What the reading leaves on the record").
-fn settle(middles: OpenRuns, reading: &Reading) {
-    match reading {
-        Reading::Out | Reading::OffCarrier => middles.passed(
-            "no foot is handed on, and one that a member decides is as far outside the trim as \
-             every cell left",
-        ),
-        Reading::In(_) | Reading::Unsettled(_) => {
-            middles.stands();
+/// The feet that a box went past on no margin, where a member may hand one on.
+const FEET_PASSED: SearchSite = SearchSite::new(
+    "spline_region_feet_passed",
+    "the feet that a point's reading on a spline face went past, which a member may stop at",
+);
+
+/// **What a walk went past undecided**, off the record until its reading is
+/// known (module docs, "What the reading leaves on the record").
+#[derive(Default)]
+struct Tried {
+    /// What only a refusal rests on.
+    search: Wanting,
+    /// What a member may decide, and hand on another foot for.
+    feet: Wanting,
+    /// Whether a member may find a foot where the box looked no farther, with
+    /// no reading to say so.
+    unread: bool,
+}
+
+impl Tried {
+    /// Notes a foot that was not handed on, and what reading it `left`:
+    /// `passed` where every member goes past it too.
+    fn foot<T: Decide>(&mut self, left: Wanting, passed: bool) {
+        if passed || one_member::<T>() {
+            self.search = self.search.then(left);
+        } else {
+            self.unread |= left == Wanting::default();
+            self.feet = self.feet.then(left);
+        }
+    }
+
+    /// Leaves on the record what `reading` rests on.
+    fn settle(self, reading: &Reading) {
+        match reading {
+            Reading::Out | Reading::OffCarrier => {}
+            Reading::In(_) => {
+                self.feet.rests();
+                if self.unread {
+                    read_candidate(FEET_PASSED, [0, 0], || (CandidateRead::Unread, ()));
+                }
+            }
+            Reading::Unsettled(_) => {
+                self.search.then(self.feet).rests();
+            }
         }
     }
 }
@@ -554,15 +594,21 @@ fn read_by_cells<T: Decide>(
     let Some(trim) = Trim::of(body, face, chart, trimming, caps.pieces, band) else {
         return Reading::Unsettled(None);
     };
-    let mut guess = OpenRuns::default();
+    let mut tried = Tried::default();
     if let Some((lo, hi)) = near {
         let uv = nearest_on_row(&on_chart, &cells, q, geom::bracket_mid((lo, hi)));
         let off = Margin::of((on_chart.eval_at(uv.0, uv.1) - q).norm());
+        let (guess, left) = Wanting::reading(
+            "a guess that is no foot leaves the walk to find one, which does not start from it",
+            || decide_reported(SplineRegionRead::Carrier, off, band),
+        );
+        // A guess is made of the values read, so a member guesses another place.
+        tried.foot::<T::Value>(left, false);
         if let Ok(geom_core::Decided {
             sign: Sign::Zero,
             margin,
             ..
-        }) = guess.hold(|| decide_reported(SplineRegionRead::Carrier, off, band))
+        }) = guess
         {
             match trim.place(trimming, Rect::point(uv.0, uv.1), band) {
                 // A foot in the trim is the answer, however it was found.
@@ -574,11 +620,9 @@ fn read_by_cells<T: Decide>(
             }
         }
     }
-    let reading = carrier_walk(&on_chart, &cells, q, band, caps, |rect| {
+    carrier_walk(&on_chart, &cells, q, band, caps, tried, |rect| {
         trim.place(trimming, rect, band)
-    });
-    settle(guess, &reading);
-    reading
+    })
 }
 
 /// **A guess at the point of the chart's row `v` nearest `q`**: the
@@ -631,35 +675,36 @@ fn nearest_on_row<T: Decide<Value = T>>(
 /// every way it ends. [`read_capped`] reads exactly this with its
 /// [`Trim::place`]; a row may hand it another placement.
 ///
-/// A cell's own two readings are the search's and off the record, and its
-/// middle's are held until the reading is known ([`settle`]).
+/// `tried` holds what a guess ahead of it left ([`Tried`]).
 fn carrier_walk<T: Decide<Value = T>>(
     chart: &NurbsSurface<T>,
     cells: &[Patch<T>],
     q: Point3<T>,
     band: Band,
     caps: Caps,
+    mut tried: Tried,
     place: impl Fn(Rect) -> Side,
 ) -> Reading {
-    let (mut wanting, mut middles) = (Wanting::default(), OpenRuns::default());
-    let held = (&mut wanting, &mut middles);
-    let reading = walked(chart, cells, q, band, caps, place, held);
-    if matches!(reading, Reading::Unsettled(_)) {
-        wanting.rests();
-    }
-    settle(middles, &reading);
+    let reading = walked(chart, cells, q, band, caps, &mut tried, place);
+    tried.settle(&reading);
     reading
 }
 
-/// [`carrier_walk`], what it left undecided held in `wanting` and `middles`.
+/// [`carrier_walk`], what it left undecided held in `tried`.
+///
+/// **A member walks the box's cells in the box's order**, but for one that it
+/// shows past the band, or outside the trim where the box did not, and those
+/// hold no foot to hand on; and for the quarters of a cell that the box stops
+/// at, which [`Tried::unread`] says. So of two walks that pass the same middles
+/// the first foot is one.
 fn walked<T: Decide<Value = T>>(
     chart: &NurbsSurface<T>,
     cells: &[Patch<T>],
     q: Point3<T>,
     band: Band,
     caps: Caps,
+    tried: &mut Tried,
     place: impl Fn(Rect) -> Side,
-    (wanting, middles): (&mut Wanting, &mut OpenRuns),
 ) -> Reading {
     // Breadth first, so the shallowest foot is found before any cell
     // beside it is walked to the floor.
@@ -680,7 +725,7 @@ fn walked<T: Decide<Value = T>>(
             continue;
         }
         keep(&mut pending, past.undecided());
-        wanting.note(&past);
+        tried.search.note(&past);
         visits += 1;
         if visits > caps.cells {
             return Reading::Unsettled(pending);
@@ -699,7 +744,7 @@ fn walked<T: Decide<Value = T>>(
                 "a proof: a cell not placed is quartered, and its parts and their feet are placed",
                 || place(cell.rect),
             );
-            *wanting = wanting.then(open);
+            tried.search = tried.search.then(open);
             match side {
                 Side::In => Some(true),
                 Side::Out => Some(false),
@@ -716,18 +761,16 @@ fn walked<T: Decide<Value = T>>(
         let (cu, cv) = cell.rect.centre();
         let at = chart.eval_at(cu, cv);
         let off = Margin::of((at - q).norm());
-        let read = || decide_reported(SplineRegionRead::Carrier, off, band);
-        let middle = if inside == Some(false) {
-            let (middle, open) = Wanting::reading(
-                "a proof: a middle of a cell outside the trim is outside it at every member, and \
-                 no reading hands it on",
-                read,
-            );
-            *wanting = wanting.then(open);
-            middle
-        } else {
-            middles.hold(read)
-        };
+        let (middle, left) = Wanting::reading(
+            "a middle in band at every member is a foot at none, and any other stays beside a foot \
+             that is handed on past it",
+            || decide_reported(SplineRegionRead::Carrier, off, band),
+        );
+        if let Err(diag) = &middle {
+            // One of a cell outside the trim is outside it at every member.
+            let passed = inside == Some(false) || diag.erased().terminal_sliver;
+            tried.foot::<T>(left, passed);
+        }
         match middle {
             Ok(geom_core::Decided {
                 sign: Sign::Zero,
@@ -735,12 +778,20 @@ fn walked<T: Decide<Value = T>>(
                 ..
             }) => {
                 foot = true;
-                let placed = inside.or_else(|| match middles.hold(|| place(Rect::point(cu, cv))) {
-                    Side::In => Some(true),
-                    Side::Out => None,
-                    Side::Near(why) => {
-                        keep(&mut pending, why.in_band());
-                        None
+                let placed = inside.or_else(|| {
+                    let (side, left) = Wanting::reading(
+                        "a foot whose place in the trim is not read stays beside one handed on \
+                         past it",
+                        || place(Rect::point(cu, cv)),
+                    );
+                    match side {
+                        Side::In => Some(true),
+                        Side::Out => None,
+                        Side::Near(why) => {
+                            keep(&mut pending, why.in_band());
+                            tried.foot::<T>(left, false);
+                            None
+                        }
                     }
                 });
                 if placed == Some(true) {
@@ -759,7 +810,11 @@ fn walked<T: Decide<Value = T>>(
         }
         if depth == CELL_DEPTH || extent.is_nan() || extent <= band.zero() * 0.5 {
             leaf = true;
-            open |= inside != Some(false);
+            if inside != Some(false) {
+                open = true;
+                // The box stops at the least size that a member's cell can have.
+                tried.foot::<T>(Wanting::default(), false);
+            }
             continue;
         }
         let ((a, b), (c, d)) = cell.quartered();

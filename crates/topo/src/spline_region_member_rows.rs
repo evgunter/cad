@@ -121,7 +121,8 @@ fn reading<S: Decide<Value = S>>(moves: (usize, bool), p: S, q: [f64; 3]) -> Rea
     let (chart, trim) = (moved(moves, p), trim::<S>());
     let cells = bezier_cells(&chart).unwrap();
     let place = |r| trim.place(&cells, r, band);
-    super::asked(|| super::carrier_walk(&chart, &cells, at(q), band, Caps::READ, place))
+    let tried = super::Tried::default();
+    super::asked(|| super::carrier_walk(&chart, &cells, at(q), band, Caps::READ, tried, place))
 }
 
 fn said(reading: &Reading) -> Option<&'static str> {
@@ -218,24 +219,31 @@ fn a_moving_wall_places_a_point_as_every_member_does() {
     assert!(turned >= 10, "{turned} boxes end at a turn");
 }
 
+/// The foot of a reading in the trim.
+fn foot(reading: &Reading) -> Option<(f64, f64)> {
+    match reading {
+        Reading::In(foot) => Some(foot.uv),
+        _ => None,
+    }
+}
+
 /// **A reading leaves its answer, and only what the answer rests on.** Boxes of
-/// a moving wall against their members:
+/// a moving wall against their members: where the box leaves nothing open, each
+/// member leaves its very record, however many cells more or fewer it walked, and
+/// hands on the very foot. Off the wall, and on it outside the trim, a box
+/// always leaves nothing.
 ///
-/// - off the wall, and on it outside the trim, nothing is open and each member
-///   leaves the box's very record, however many cells more or fewer it walked;
-/// - in the trim, a member that hands on another foot than its box's leaves an
-///   escalation beside the box's answer or its own.
-///
-/// Red where a cell's floor, its place or its middle stays open beside the first
-/// two, and where the middles are dropped beside the third.
+/// Red where a cell's floor, its place or its middle stays open beside those
+/// two, where every middle stays beside a foot, and where one that a member may
+/// decide goes.
 #[test]
 fn a_moving_walls_reading_leaves_what_its_answer_rests_on() {
     let tol = Tol::witness();
     let mut draw = Draw(0x10f7_0005);
-    let mut clean = [("off", 0), ("out", 0)];
-    let mut parted = 0;
+    let mut clean = [("off", 0), ("out", 0), ("in", 0)];
+    let (mut parted, mut open) = (0, 0);
     for moves in MOVES {
-        for n in 0..test_utils::fuzz::scaled(16) {
+        for n in 0..test_utils::fuzz::scaled(24) {
             let (u, v) = spot(&mut draw, tol);
             let s = wall(moves.0).eval(u, v);
             let q = [s.x, s.y, s.z + draw.near(tol)];
@@ -244,28 +252,64 @@ fn a_moving_walls_reading_leaves_what_its_answer_rests_on() {
             let over = Interval::from_bounds(-half, half);
             let (boxed, log) = logged(|| reading(moves, over, q));
             let Some(answer) = said(&boxed) else { continue };
-            for p in [-half, -0.37 * half, 0.0, 0.61 * half, half] {
+            let left = log.left_open().any();
+            assert!(!left || answer == "in", "{answer}: {:?}", log.escalations);
+            for k in -8..=8 {
+                let p = half * f64::from(k) / 8.0;
                 let what = format!("{moves:?} at {q:?} ±{half:e}, the member {p:e}");
                 let (member, own) = logged(|| reading(moves, p, q));
                 assert_eq!(said(&member), Some(answer), "{what}");
                 assert_eq!(verdicts(&own), verdicts(&log), "{what}");
-                if let (Reading::In(a), Reading::In(b)) = (&boxed, &member) {
-                    let open = log.left_open().any() || own.left_open().any();
-                    assert!(a.uv == b.uv || open, "{what}: another foot, and none open");
-                    parted += usize::from(a.uv != b.uv);
-                } else {
-                    assert!(!log.left_open().any(), "{what}: {:?}", log.escalations);
-                    assert!(!own.left_open().any(), "{what}: {:?}", own.escalations);
-                }
+                assert!(!own.left_open().any(), "{what}: {:?}", own.escalations);
+                let same = foot(&member) == foot(&boxed);
+                assert!(same || left, "{what}: another foot, and nothing open");
+                parted += usize::from(!same);
             }
-            for (_, count) in clean.iter_mut().filter(|(of, _)| *of == answer) {
+            open += usize::from(left);
+            for (_, count) in clean.iter_mut().filter(|(of, _)| *of == answer && !left) {
                 *count += 1;
             }
         }
     }
-    eprintln!("answered clean {clean:?}, members on another foot {parted}");
+    println!("nothing open {clean:?}, open {open}, members on another foot {parted}");
     assert!(clean.iter().all(|&(_, n)| n >= 5), "{clean:?}");
-    assert!(parted >= 1, "{parted}");
+    assert!(parted >= 1, "no box holds two feet");
+}
+
+/// **A middle that a member may decide stays beside the foot handed on past it,
+/// and parts of the box answer on a foot each.** The point stands just beside
+/// the first middle of a cell, on a wall that moves toward it: near enough at
+/// one end of the box to be a foot, and too far at the other, where the walk goes
+/// on to a nearer one. A level wall, and one folded back, whose other sheet
+/// passes in band of the point.
+#[test]
+fn a_middle_that_straddles_stays_and_the_boxs_parts_answer() {
+    let eps = Tol::witness().eps();
+    for (which, middle) in [(0, (0.5, 0.5)), (4, (0.7, 0.5))] {
+        let s = wall(which).eval(middle.0, middle.1);
+        // `0.95² + h² = 1` where `h` is 0.3122: the middle is a foot under it.
+        let q = [s.x, s.y + 0.95 * eps, s.z + 0.3122 * eps];
+        let over = |lo: f64, hi: f64| {
+            let p = Interval::from_bounds(lo * eps, hi * eps);
+            logged(|| reading((which, true), p, q))
+        };
+        let (whole, log) = over(-0.15, 0.15);
+        assert_eq!(said(&whole), Some("in"), "wall {which}");
+        assert!(log.left_open().any(), "wall {which}: a member stops sooner");
+        let parts = [(-0.15, -0.02), (0.02, 0.15)].map(|(lo, hi)| {
+            let (part, log) = over(lo, hi);
+            assert!(
+                !log.left_open().any(),
+                "wall {which}: {:?}",
+                log.escalations
+            );
+            let member = logged(|| reading((which, true), 0.5 * (lo + hi) * eps, q)).0;
+            assert_eq!(foot(&member), foot(&part), "wall {which}");
+            foot(&part).expect("a foot")
+        });
+        assert_eq!(parts[1], middle, "wall {which}: nearer, the middle is it");
+        assert_ne!(parts[0], middle, "wall {which}: farther, a later one is");
+    }
 }
 
 /// **A box that is unsettled leaves one escalation, and a narrower box may
