@@ -6,8 +6,8 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use super::*;
-use crate::one_mate::{SaysSecond, facing, joined, joined_as_written};
-use pncad::document::pose::PoseValue;
+use crate::one_mate::{ApartOf, SaysSecond, facing, joined, joined_as_written};
+use pncad::document::pose::{PoseDef, PoseValue};
 use pncad::geom_core::RigidMotion;
 use pncad::geom_core::linalg::{Point3, Vec3};
 
@@ -604,11 +604,39 @@ pub(super) fn pairs_apart(
         let pair = draft.mate_of(read, at, row).ok()?;
         draft.asked(read, pair.mate)
     };
+    // The points of a mate of two frames, each through an axis and a point.
+    let points = |mate: &Mate<Formula>| {
+        let point = |side: &RoleRead<Operand>| {
+            let frame = match side.read {
+                Operand::Var(var) => read.0.defining_operand(var),
+                _ => side.read.clone(),
+            };
+            match frame {
+                Operand::Pose(def) => match *def {
+                    PoseDef::Through { point, .. } => Some(point),
+                    _ => None,
+                },
+                _ => None,
+            }
+        };
+        let points = Mate {
+            on: point(&mate.on)?,
+            to: point(&mate.to)?,
+            ..mate.clone()
+        };
+        draft.asked(read, points)
+    };
     let mut apart = Vec::new();
-    for mate in mates.iter().filter(|mate| mate.rows.len() > 1) {
+    for mate in mates {
         let Some(whole) = draft.asked(read, mate.mate.clone()) else {
             continue;
         };
+        if let &[row] = &mate.rows[..] {
+            let by = points(&mate.mate).and_then(|pair| whole.leaves_apart(&pair, false, read.2));
+            let of = ApartOf::Points;
+            apart.extend(by.map(|by| Apart { row, by, of }));
+            continue;
+        }
         for &at in &mate.rows[1..] {
             let row = &draft.rows[at];
             let by = asked(row, at)
@@ -623,9 +651,9 @@ pub(super) fn pairs_apart(
                 let faces = asked(&planes, at).filter(|_| row.kind == VarKind::Direction)?;
                 whole.leaves_faces_apart(&faces, read.2)
             };
-            let looks = by.is_none();
-            let by = by.or_else(as_planes);
-            apart.extend(by.map(|by| Apart { row: at, by, looks }));
+            let found =
+                (by.map(|by| (by, ApartOf::Pair))).or_else(|| Some((as_planes()?, ApartOf::Faces)));
+            apart.extend(found.map(|(by, of)| Apart { row: at, by, of }));
         }
     }
     apart

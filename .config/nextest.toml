@@ -4746,6 +4746,7 @@ failure-output = "immediate-final"
 #   3.9 s  viewer::all a_turn_by_picks::flats_held_first_give_way_to_an_axis_by_one_press
 #   4.1 s  viewer::all one_mate::two_tubes_picked_by_their_walls_are_offered_the_pivot
 #   1.4 s  viewer::all one_mate::a_new_mate_opens_the_way_round_a_direction_mate_stands_the_copy
+#   2.5 s  viewer::all one_mate::corners_at_two_distances_from_the_axis_land_and_say_how_far_apart
 #   1.1 s  viewer::all one_mate::a_new_mate_opens_the_way_round_a_plane_mate_stands_the_copy
 #   1.2 s  viewer::all one_mate::an_instances_axis_and_plane_become_one_pivot_mate
 #   1.1 s  viewer::all one_mate::rv_a_mirrored_copy_is_offered_the_pivot
@@ -6919,6 +6920,7 @@ not (
   (binary_id(viewer::all) & test(=a_turn_by_picks::flats_held_first_give_way_to_an_axis_by_one_press)) |
   (binary_id(viewer::all) & test(=one_mate::two_tubes_picked_by_their_walls_are_offered_the_pivot)) |
   (binary_id(viewer::all) & test(=one_mate::a_new_mate_opens_the_way_round_a_direction_mate_stands_the_copy)) |
+  (binary_id(viewer::all) & test(=one_mate::corners_at_two_distances_from_the_axis_land_and_say_how_far_apart)) |
   (binary_id(viewer::all) & test(=one_mate::a_new_mate_opens_the_way_round_a_plane_mate_stands_the_copy)) |
   (binary_id(viewer::all) & test(=one_mate::an_instances_axis_and_plane_become_one_pivot_mate)) |
   (binary_id(viewer::all) & test(=one_mate::rv_a_mirrored_copy_is_offered_the_pivot)) |

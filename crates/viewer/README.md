@@ -1826,7 +1826,9 @@ decisions are:
   - **Two that cannot be held in full still land**: a face that leans 3° on
     one part alone, or holes 2 mm further from the edge. The first pair is
     held, the second comes as near as that allows, and its row says how far
-    off it is.
+    off it is. A corner picked on each part beside their axes turns the one
+    towards the other, and the row of the frame that they make says how far
+    apart the two corners stand.
   - **The first pair is never held for less than it said, unasked.** Two
     flats picked before the axes that run along them are refused with a
     button, `hold mate 2 first`: the axis is then held, and the flats' row

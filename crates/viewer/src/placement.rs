@@ -4209,8 +4209,9 @@ pub struct PlacementProposal {
     pub names_gone: Vec<VarId>,
     /// **The pairs that do not meet where their mate stands the copy**: a
     /// mate holds its first pair whole, and the two parts' own faces may
-    /// differ, or it reads a pair for the way it looks alone. Measured for
-    /// the panel's words alone.
+    /// differ, or it reads a pair for the way it looks alone; and a mate of
+    /// two frames holds their axes, and of their points the way alone.
+    /// Measured for the panel's words alone.
     pub apart: Vec<Apart>,
     /// The target the copy is placed into.
     pub target: PlaceTarget,

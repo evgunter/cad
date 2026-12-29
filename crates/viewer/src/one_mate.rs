@@ -511,9 +511,21 @@ pub struct Apart {
     pub row: usize,
     /// How far apart the two stand.
     pub by: Gap,
-    /// Whether it is a pair of faces read for the way they look alone, whose
-    /// distance their mate does not say.
-    pub looks: bool,
+    /// What the two are to their mate.
+    pub of: ApartOf,
+}
+
+/// What a pair that stands apart ([`Apart`]) is to its mate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApartOf {
+    /// One after the first, held as far as those before it leave.
+    Pair,
+    /// Two faces read for the way they look alone, whose distance their mate
+    /// does not say.
+    Faces,
+    /// The points of two frames through an axis and a point, each read for
+    /// the way to it from its axis.
+    Points,
 }
 
 impl Apart {
@@ -527,16 +539,20 @@ impl Apart {
                 "distances",
             ),
         };
-        if self.looks && differ == "distances" {
-            return format!(
+        match self.of {
+            ApartOf::Faces => format!(
                 "these two faces stand {by} apart: they set which way the copy faces, and not how \
                  far apart they are"
-            );
+            ),
+            ApartOf::Points => format!(
+                "the two points stand {by} apart: the axes are held first, and the points set \
+                 which way the copy faces"
+            ),
+            ApartOf::Pair => format!(
+                "these two stand {by} apart: the pairs before them are held first, and the two \
+                 parts' own {differ} differ"
+            ),
         }
-        format!(
-            "these two stand {by} apart: the pairs before them are held first, and the two parts' \
-             own {differ} differ"
-        )
     }
 }
 
