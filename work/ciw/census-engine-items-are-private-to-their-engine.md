@@ -2,8 +2,9 @@
 id: census-engine-items-are-private-to-their-engine
 kind: unit
 title: topo's engine items are private to their engine, and engine-leaves is deleted
-status: open
+status: closed
 opened: 2026-12-11
+closed: 2026-12-27
 priority: P2
 cost: X
 points: 12
@@ -169,3 +170,17 @@ join of two edges is in `edge_join.rs`, both at the root (2026-12-27). The join
 raises its own fault, which the Boolean words as its own (`From<JoinFault>`,
 `boolean/join_stage.rs`), so nothing outside the Boolean reads its refusal
 routes for it.
+
+## Done (2026-12-27)
+
+Every item inside an engine is `pub(in crate::<engine>)` or narrower, and
+`engine-leaves.sh` is deleted with its markers. No door was kept for a test.
+
+- **Every `pub` item of an engine is re-exported**: clippy's
+  `unreachable_pub` holds it.
+- **No crate-visible item sits in an engine**, and **neither engine names a
+  door of the other**: `scripts/gates/engine-doors-cross.sh` holds both, with
+  the doors read from `lib.rs` (PR 9482, option A). `Operand` is the crate
+  root's (`operand.rs`), since the split's rows name one.
+- Left where it is: the arc readers' move to `geom-brep`
+  (`work/onedoor/splitting-arc-readers-take-no-body.md`).

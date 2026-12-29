@@ -69,12 +69,29 @@ not traced.
 traced: 57.3°, `r` 1, `off` 0.5, `t` 2.5, one hole seam at 0.83 and two run seams
 from 0.011, 0.95 apart. The review met it as cause 4.
 
-Where the seams do pass, the verdict of cause 4 is right to refuse and has the
-wrong words:
-`work/shell/a-shell-whose-moved-loop-is-lost-says-there-is-no-way-through.md`.
+**6. The same words, false, on a flat's own edge** (`MovedCornersPass`, from
+`replace_face::corners_in_order`). No loop and no shell: found by the review of
+PR 12060, by one-face moves, and not traced.
+
+- Two rods at a right angle, of radii 1 m and 0.5 m, cut by the flat `y < -0.43`
+  and by a second, mildly tilted one; the first moved by 0.10 m or 0.167 m. The
+  direct cut keeps all 15 edges. The poses are in
+  `crates/step-import/examples/probe12060.rs` at 99bde7e2e2f3.
+
+**7. A loop with every cut off finds no place for its one corner**
+(`CornerSection`, `CornerVerdict::NoRoot`), not traced. The offset takes off
+the cuts that a move refuses on (`crates/topo/src/cuts.rs`), and here all four
+that end on the loop come off, which leaves it one closed edge with one vertex.
+A run whose outline is four arcs, the first corner at 1.6880621690890871 rad; a
+hole of `r` 1.51695653956777 at 31.434° (0.5486326783046854 rad), its axis `off`
+2.3643964491696146 in `y`, two seams from 4.233435355016305; `t`
+1.8137296696642462, closed and opened. Written to STEP and read back it shells.
+
+Where the seams do pass, the offset takes the cuts that pass off and lays them
+again on the moved loop, and the body shells (`crates/topo/src/cuts.rs`).
 
 ## Done when
 
 Each pose above shells to its closed volume and passes tier 3, with one row a
-cause (for the third, a unit row that starts a loop beside the foot), and a
-loop whose seams do pass still refuses.
+cause (for the third, a unit row that starts a loop beside the foot). A loop
+whose seams do pass shells as it does now.
