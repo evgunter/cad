@@ -7,7 +7,7 @@ use geom_core::interval::certification::Certification;
 use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Vec3};
 
 use super::V3;
-use crate::distance_form::{Axial, DistanceForm, DistanceJet, axial};
+use crate::distance_form::{DistanceForm, DistanceJet};
 use crate::{Nappe, SurfaceSide};
 
 /// **One support and the side of it the band rests on**: `φ`, the
@@ -50,11 +50,6 @@ pub(super) fn position<T: CertifiedBounds>(p: Point3<T>) -> V3 {
         Interval::from_certified(p.y),
         Interval::from_certified(p.z),
     )
-}
-
-/// Whether each coordinate certifies.
-pub(super) fn all_certified(v: V3) -> bool {
-    v.x.is_certified() && v.y.is_certified() && v.z.is_certified()
 }
 
 /// `|v|²`, each square taken whole, so that it is never below zero.
@@ -135,43 +130,10 @@ impl Support {
         self.form.jet(x).times(self.sign)
     }
 
-    /// **Every slope `φ` has over the box `x`**: `∇φ` where it is smooth,
-    /// and on the support's axis the hull of the slopes beside it. `φ` is
-    /// Lipschitz there, so `φ(y) − φ(x)` is `y − x` against a member of
-    /// this hull (Lebourg), axis or no.
+    /// Every slope that `φ` has over the box `x`, on a support's axis too
+    /// ([`DistanceForm::slopes`]).
     pub(super) fn slopes(&self, x: V3) -> V3 {
-        let any = Interval::from_bounds(-1.0, 1.0);
-        let any = Vec3::new(any, any, any);
-        let radial = |at: Axial<Interval>| {
-            if all_certified(at.radial) {
-                at.radial
-            } else {
-                any
-            }
-        };
-        match self.form {
-            DistanceForm::Cone {
-                origin,
-                axis,
-                sin,
-                cos,
-                ..
-            } => (radial(axial(x, origin, axis)) * cos - axis * sin) * self.sign,
-            DistanceForm::Torus {
-                center,
-                axis,
-                major,
-                ..
-            } => {
-                let at = axial(x, center, axis);
-                let (off, height) = (at.distance - major, at.height);
-                let d = (off.sqr() + height.sqr()).sqrt();
-                (radial(at) * (off / d) + axis * (height / d)) * self.sign
-            }
-            DistanceForm::Plane { .. }
-            | DistanceForm::Sphere { .. }
-            | DistanceForm::Cylinder { .. } => self.jet(x).m,
-        }
+        self.form.slopes(x) * self.sign
     }
 
     /// The largest ball that rests on the support from inside, whatever
@@ -190,25 +152,9 @@ impl Support {
     /// Whether a ball whose centre lies anywhere in `x` has its contact on
     /// the support itself: on a cone, short of the apex.
     pub(super) fn holds_the_contact(&self, x: V3) -> bool {
-        match self.form {
-            DistanceForm::Cone {
-                origin,
-                axis,
-                rise,
-                sin,
-                cos,
-            } => {
-                // How far up the wall from the apex, times the sine.
-                let at = axial(x, origin, axis);
-                ((at.distance * sin + at.height * cos) * sin + rise * cos)
-                    .ends()
-                    .is_some_and(|l| l.lo() > 0.0)
-            }
-            DistanceForm::Plane { .. }
-            | DistanceForm::Sphere { .. }
-            | DistanceForm::Cylinder { .. }
-            | DistanceForm::Torus { .. } => true,
-        }
+        self.form
+            .foot_off_axis(x)
+            .is_none_or(|off| off.ends().is_some_and(|l| l.lo() > 0.0))
     }
 
     /// The axis where a ball's centre reaches the support's own centre of

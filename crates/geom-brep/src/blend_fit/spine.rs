@@ -216,7 +216,8 @@ impl Band {
     /// from their point of the edge, so it is on the circle of the points
     /// that far from both, where that is on both supports. It is sought
     /// from each place where the circle comes nearest to being so, and the
-    /// point nearest to being a setback from both feet is taken. From
+    /// point nearest to being a setback from both feet is taken, of two as
+    /// near either one, which the branch limb then answers for. From
     /// between the feet the solve could end on another curve of the
     /// crossing, where the supports meet at a small angle.
     pub(super) fn spine_of_feet(&self, feet: [Point3<f64>; 2]) -> Option<Point3<f64>> {
@@ -275,24 +276,36 @@ impl Band {
     /// How far a point can go from the spine point `x` with both distances
     /// smooth and both feet on their supports.
     fn size(&self, x: Point3<f64>) -> f64 {
-        [0, 1].iter().fold(f64::INFINITY, |size, &i| {
-            size.min(self.supports[i].size(x, self.levels[i]))
-        })
+        [0, 1]
+            .iter()
+            .fold(f64::INFINITY, |size, &i| size.min(self.supports[i].size(x)))
     }
 
     /// Whether the section at the spine point `x` has its two feet: a
-    /// ball's each on its support, and a chamfer's one on each. The first
-    /// support where that is not so, or not shown.
-    pub(super) fn has_feet(&self, x: Point3<f64>) -> Result<(), BlendDescriptionError> {
-        let pairs = self.supports.iter().zip(self.levels);
-        for (support, level) in pairs {
-            let has = support.size(x, level) > 0.0
-                && (self.form == BlendForm::Ball || support.has_one_foot_each_side(x, self.length));
-            if !has {
-                return Err(support.has_no_room(x, self.length));
-            }
-        }
-        Ok(())
+    /// ball's each on its support, and a chamfer's one on each. The refusal
+    /// names the first support where that is not so, or not shown.
+    pub(super) fn has_feet(&self, x: Point3<f64>) -> Result<(), BlendFitError> {
+        let (length, at) = (self.length, x.to_array());
+        let refusal = |support| match self.form {
+            BlendForm::Ball => BlendFitError::PastTheApex {
+                support,
+                length,
+                at,
+            },
+            BlendForm::Chamfer => BlendFitError::FeetNotShown {
+                support,
+                length,
+                at,
+            },
+        };
+        let has = |support: &Support| match self.form {
+            BlendForm::Ball => support.holds_the_contact(x),
+            BlendForm::Chamfer => support.has_one_foot_each_side(x, length),
+        };
+        self.supports
+            .iter()
+            .position(|support| !has(support))
+            .map_or(Ok(()), |support| Err(refusal(support)))
     }
 
     /// The section at the spine point `x`.
@@ -487,6 +500,26 @@ impl Guide {
         band.in_plane(p, p, n)
             .and_then(|x| band.station(x))
             .ok_or_else(|| BlendFitError::SpineLost { at: p.to_array() })
+    }
+
+    /// A point of the spine where the band folds over itself, as the
+    /// sections at `params` have it: a foot of the next section is further
+    /// back.
+    pub(super) fn folds(&self, band: &Band, params: &[f64]) -> Option<[f64; 3]> {
+        let feet = |u: f64| self.station(band, u).map(|s| s.feet).ok();
+        let mut before = params.first().and_then(|u| feet(*u));
+        for w in params.windows(2) {
+            let after = feet(w[1]);
+            let (from, to) = (self.at(w[0]).0, self.at(w[1]).0);
+            let back = before
+                .zip(after)
+                .is_some_and(|(p, q)| p.iter().zip(q).any(|(p, q)| (q - *p).dot(to - from) < 0.0));
+            if back {
+                return Some(from.to_array());
+            }
+            before = after;
+        }
+        None
     }
 
     /// **The fit through the sections at `params`**: cubic along the band

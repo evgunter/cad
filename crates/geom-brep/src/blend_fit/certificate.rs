@@ -84,12 +84,25 @@
 //! The spine is the edge, at level 0. The foot on support `i` is the
 //! point `p` with `fᵢ(p) = 0`, `|p − s| = d` and `(p − s)·T̂(s) = 0`, on
 //! its side of the other support. The row `Pᵢ` misses the three by `h`.
-//! The gradients of the three are unit vectors, so their matrix has
-//! `σ² ≥ 1 −` the largest sum of a row's inner products with the others
-//! (Gershgorin on its Gram matrix; the support's own is read as its
-//! polynomial, and charged its `β`), and the contraction above, with the
-//! second derivative `√(κᵢ² + 1/(d − ρ)²)`, gives one solution within
-//! `aᵢ = |h|/(σ(1 − q))` of `Pᵢ`.
+//! The gradients of the three are unit vectors: the support's normal `m`,
+//! the arm's direction and `T̂`. Let `x`, `y`, `z` bound the inner products
+//! of the first and the second, the first and the third, and the second
+//! and the third (`m` is read as its polynomial, and charged its `β`).
+//! Then their matrix has
+//!
+//! `σ² ≥ 1 − √(x² + y²) − z`.
+//!
+//! Its Gram matrix is `1 + A + B`, with `A` the products that `m` is in and
+//! `B` the third. `A` takes `(u, v, w)` to `(xv + yw, xu, yu)`, whose norm
+//! is at most `√(x² + y²)` times that of `(u, v, w)`, and `B` has norm `z`.
+//! At a foot `z` is nothing and the bound is the value itself: it is lost
+//! only where `m` lies in the plane of the arm and the edge, where the
+//! support runs along the circle that the foot is sought on. A bound that
+//! adds `x` to `y` is lost well before that.
+//!
+//! So the contraction above, with the second derivative
+//! `√(κᵢ² + 1/(d − ρ)²)`, gives one solution within `aᵢ = |h|/(σ(1 − q))`
+//! of `Pᵢ`.
 //!
 //! It is the foot meant: with `z` the part of the other support's normal
 //! square to `nᵢ`, on the side described, `(p − s)·z > 0` with room for
@@ -184,10 +197,11 @@ impl Report {
 }
 
 /// One cell's bounds.
-struct Cell {
+pub(super) struct Cell {
     /// `η`.
     spine: f64,
-    feet: [f64; 2],
+    /// `aᵢ`, and for a ball `aᵢ + η + rωᵢ`.
+    pub(super) feet: [f64; 2],
     error: f64,
 }
 
@@ -669,7 +683,7 @@ impl BallSection {
 }
 
 /// A chamfer's boundary row on support `i`, in polynomials (module docs).
-struct FootReading {
+pub(super) struct FootReading {
     /// The support itself, along the row.
     on: Level,
     /// `|P − c|² − d²`.
@@ -684,7 +698,7 @@ struct FootReading {
     toward: PatchSpans,
 }
 
-fn foot_reading(
+pub(super) fn foot_reading(
     band: &Band,
     i: usize,
     spine: &Spine,
@@ -711,7 +725,7 @@ fn foot_reading(
     }
 }
 
-fn chamfer_cell(
+pub(super) fn chamfer_cell(
     band: &Band,
     spine: &Spine,
     s: &SpineCell,
@@ -742,11 +756,7 @@ fn chamfer_cell(
         let lean = foot.on.component(su, &foot.lean, d - off_length) + two * s.eta / short;
         let skew = foot.on.component(su, &foot.skew, square) + swing;
         let across = out_of_plane / short;
-        let worst = max_bound(
-            up(lean + skew),
-            max_bound(up(lean + across), up(skew + across)),
-        );
-        let sigma = (one - point(worst)).sqrt();
+        let sigma = (one - root_of_squares(lean, skew) - across).sqrt();
         let room = d / point(4.0);
         let a = contraction(sigma, miss, room, |reach| {
             root_of_squares(foot.on.turning(su, reach), one / (short - reach))
