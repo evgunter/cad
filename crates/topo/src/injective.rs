@@ -7151,22 +7151,23 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
 /// They are read near `e`'s span; `o`'s are the same a whole number of
 /// turns on ([`Params::nearest`]).
 ///
-/// **Either edge may be `e`, and the parameters hold what each row reads on its
-/// own arc.** The side lies on the two arcs, so that is every point of it. Both
-/// maps are affine, so what `e`'s reads past `o`'s is linear along `o`, and lies
-/// between what it is at `o`'s two ends: `e`'s parameters, hulled with those less
-/// that, hold `o`'s. (Past `o`'s far end they need not, but where the two slopes
-/// are one, as an `Angle` channel's are, being whole numbers.) So what parts the
-/// rows goes into the parameters' width and into no reader's ε, whatever it is:
-/// a wider side can only withhold a certificate.
+/// **The parameters hold what each row reads on its own arc**, by either edge,
+/// and that is all the reading rests on: the side lies on the two arcs, so it is
+/// every point of it. Both maps are affine, so what `e`'s reads past `o`'s is
+/// linear along `o`, and lies between what it is at `o`'s two ends. `e`'s
+/// parameters, hulled with those less that, hold `o`'s there. (Past `o`'s far end
+/// they need not, but where the two slopes are one, as an `Angle` channel's are,
+/// being whole numbers.) What parts the rows goes into the parameters' width and
+/// into no reader's ε, and a wider side can only withhold a certificate, so this
+/// holds however far apart the rows are, and however widely they are known.
 ///
-/// **Rows decided apart are not one circle's.** Each is certified within ε of
-/// its edge's carrier (tier 3's check 8), so two that are one circle's read a
-/// point of it within twice that of each other, up to one whole number of turns.
-/// Where they are decided farther apart at either of `o`'s ends, or stand a
-/// different number of turns apart at the two, the side has no parameters: a row
-/// run back, one that winds twice, one of another circle. Rows known to brackets
-/// that may agree are taken to, as the width they add is held.
+/// **Rows that contradict each other are refused**, to have a wrong row seen, not
+/// for soundness. Each is certified within ε of its edge's carrier (tier 3's
+/// check 8), so two of one circle read a point of it within twice that of each
+/// other, up to one whole number of turns. Where they are decided farther apart
+/// at either of `o`'s ends, or stand a different number of turns apart at the
+/// two, the side has no parameters: a row run back, one that winds twice, one of
+/// another circle.
 ///
 /// **The moving coordinate alone is compared.** The two rows' held values
 /// are not: that two edges on one side are one line of the chart, held

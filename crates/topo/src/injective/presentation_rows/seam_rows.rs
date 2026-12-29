@@ -114,6 +114,38 @@ fn two_faces_across_a_seam_of_two_shared_edges_are_parted_at_its_vertex() {
     }
 }
 
+/// A face of another tube on the same side of the parallel `v` of [`ring`]`(2)`
+/// as the face above it, along the same `arcs` of it: the tube whose circle runs
+/// through the parallel and through the point `lift` rad up the first's. Its
+/// surface, the face, and where the parallel is on its chart.
+fn meeting_again(arcs: Arcs, v: f64, lift: f64) -> (Surface<Interval>, Boundary, f64) {
+    let way = v + 0.5 * lift;
+    let (cr, cz) = (2.0 - 0.5 * way.cos(), -0.5 * way.sin());
+    let (dr, dz) = (2.0 + 0.5 * v.cos() - cr, 0.5 * v.sin() - cz);
+    let (minor, w) = (dr.hypot(dz), dz.atan2(dr));
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(Point3::new(iv0(0.0), iv0(0.0), iv0(cz)), ez(), ex()),
+        ring: geom::RingTorus::fixture(iv0(cr), iv0(minor), Tol::witness()),
+    };
+    let mut edges = along_both(arcs, v, true).edges;
+    for rim in &mut edges {
+        let (_, &(a, b)) = rim.over().expect("an arc");
+        let us = &mut rim.uses[0];
+        us.image = Some([p2((a.lo(), w)), p2((b.lo(), w))]);
+        us.iso = Some(Iso {
+            held: Axis::V,
+            at: iv0(w),
+            full: false,
+        });
+        us.curve = Some(ChartCurve::harmonic_for_tests(harmonic(
+            [0.0, w],
+            1.0,
+            (0.0, 0.0, 0.0),
+        )));
+    }
+    (torus, faced(edges, [(0.0, TURN), (w, w + 0.4)]), w)
+}
+
 /// **A face that meets the first again beside the seam is never certified**:
 /// a face of another tube on the same side of the shared parallel, its
 /// circle through the parallel and through a point `lift` rad up the first.
@@ -127,31 +159,7 @@ fn a_face_crossing_beside_a_seam_of_two_shared_edges_is_never_certified() {
         for (arcs, u) in arcs() {
             let x = along_both(arcs, v, true);
             for (lift, crosses) in [(0.05, true), (1e-6, true), (-0.5, false)] {
-                let way = v + 0.5 * lift;
-                let (cr, cz) = (2.0 - 0.5 * way.cos(), -0.5 * way.sin());
-                let (dr, dz) = (2.0 + 0.5 * v.cos() - cr, 0.5 * v.sin() - cz);
-                let (minor, w) = (dr.hypot(dz), dz.atan2(dr));
-                let torus = Surface::Torus {
-                    frame: geom::Frame::new(Point3::new(iv0(0.0), iv0(0.0), iv0(cz)), ez(), ex()),
-                    ring: geom::RingTorus::fixture(iv0(cr), iv0(minor), Tol::witness()),
-                };
-                let mut edges = along_both(arcs, v, true).edges;
-                for rim in &mut edges {
-                    let (_, &(a, b)) = rim.over().expect("an arc");
-                    let us = &mut rim.uses[0];
-                    us.image = Some([p2((a.lo(), w)), p2((b.lo(), w))]);
-                    us.iso = Some(Iso {
-                        held: Axis::V,
-                        at: iv0(w),
-                        full: false,
-                    });
-                    us.curve = Some(ChartCurve::harmonic_for_tests(harmonic(
-                        [0.0, w],
-                        1.0,
-                        (0.0, 0.0, 0.0),
-                    )));
-                }
-                let y = faced(edges, [(0.0, TURN), (w, w + 0.4)]);
+                let (torus, y, w) = meeting_again(arcs, v, lift);
                 assert_eq!(
                     parted(
                         (&s, &x, (u, v), (0.1, 0.1)),
@@ -161,6 +169,49 @@ fn a_face_crossing_beside_a_seam_of_two_shared_edges_is_never_certified() {
                     "v {v}, arcs {arcs:?}: meets again {lift:e} rad up"
                 );
             }
+        }
+    }
+}
+
+/// **Rows that may agree but do not certify no crossing pair**: the second arc's
+/// row stands three bands from the first's on the circle, and is known to a
+/// bracket just wide enough that this is not decided. The side has its
+/// parameters, and the pair of
+/// [`a_face_crossing_beside_a_seam_of_two_shared_edges_is_never_certified`] that
+/// meets again is not certified; the one that does not is.
+///
+/// Red if the rows' spread is dropped with the pair certified, or if the side is
+/// refused, which leaves the crossing pair unasked.
+#[test]
+fn a_crossing_pair_whose_rows_may_agree_and_do_not_is_not_certified() {
+    let s = ring(2.0);
+    let v = FRAC_PI_2;
+    // On this parallel a radian is two metres: 1.5 is three bands.
+    let eps = band().zero();
+    let (low, high) = (0.99 * eps, 2.01 * eps);
+    let stood_off = |b: &mut Boundary, w: f64| {
+        let mut row = harmonic([0.0, w], 1.0, (0.0, 0.0, 0.0));
+        row.p0[0] = iv((low, high));
+        b.edges[1].uses[0].curve = Some(ChartCurve::harmonic_for_tests(row));
+    };
+    for (arcs, u) in arcs() {
+        let mut x = along_both(arcs, v, true);
+        stood_off(&mut x, v);
+        for (e, o) in [(0, 1), (1, 0)] {
+            let got = seam_params(&x.edges[e], &x.edges[o], (u - 0.1, u + 0.1), band());
+            assert!(got.is_some(), "{arcs:?}, by {e}: the side is read");
+        }
+        for (lift, crosses) in [(0.05, true), (1e-3, true), (-0.5, false)] {
+            let (torus, mut y, w) = meeting_again(arcs, v, lift);
+            stood_off(&mut y, w);
+            assert_eq!(
+                parted(
+                    (&s, &x, (u, v), (0.1, 0.1)),
+                    (&torus, &y, (u, w), (0.1, 0.1))
+                ),
+                !crosses,
+                "arcs {arcs:?}: meets again {lift:e} rad up"
+            );
         }
     }
 }
