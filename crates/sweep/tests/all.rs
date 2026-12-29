@@ -205,6 +205,8 @@ mod a_flat_on_a_round_rimmed_disc_moves;
 mod a_flat_ring_stands_from_its_axis_by_its_bores_radius;
 #[path = "a_flipped_shallow_dimple.rs"]
 mod a_flipped_shallow_dimple;
+#[path = "a_fold_that_is_cut_is_refused_at_rest.rs"]
+mod a_fold_that_is_cut_is_refused_at_rest;
 #[path = "a_form_names_the_zero_it_was_chosen_on.rs"]
 mod a_form_names_the_zero_it_was_chosen_on;
 #[path = "a_groove_at_a_shafts_root_continues_its_wall.rs"]
@@ -259,6 +261,8 @@ mod a_lofts_turns_against_its_slices;
 mod a_lofts_wall_clipped_or_cut_twice_has_a_volume;
 #[path = "a_lofts_wall_that_comes_back_on_itself.rs"]
 mod a_lofts_wall_that_comes_back_on_itself;
+#[path = "a_lofts_wall_that_comes_to_a_point.rs"]
+mod a_lofts_wall_that_comes_to_a_point;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
 mod a_long_bound_beside_a_short_arm;
 #[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]
@@ -445,6 +449,8 @@ mod a_spheroid_is_cut_by_a_plane_face;
 mod a_spheroids_body_measures_its_closed_form;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
+#[path = "a_spline_edge_lying_in_a_face.rs"]
+mod a_spline_edge_lying_in_a_face;
 #[path = "a_spline_seam_on_a_round_wall_is_cut.rs"]
 mod a_spline_seam_on_a_round_wall_is_cut;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
@@ -597,6 +603,8 @@ mod band_chamfer_frustum;
 mod band_closed_mixed_chain;
 #[path = "band_closed_mixed_chain_shapes.rs"]
 mod band_closed_mixed_chain_shapes;
+#[path = "band_feet_and_mouths.rs"]
+mod band_feet_and_mouths;
 #[path = "band_mixed_corner.rs"]
 mod band_mixed_corner;
 #[path = "band_mixed_corner_odd_plus_one.rs"]
@@ -2089,6 +2097,8 @@ mod separation_reads_turned_directions;
 mod shell_drafted_cup;
 #[path = "shell_measured_common.rs"]
 mod shell_measured_common;
+#[path = "shell_openings_beside_risen_walls.rs"]
+mod shell_openings_beside_risen_walls;
 #[path = "shell_part_rounded_prism.rs"]
 mod shell_part_rounded_prism;
 #[path = "shell_rounded_box.rs"]
@@ -2113,6 +2123,8 @@ mod review_pair_walk_names;
 
 #[path = "a_round_result_meets_its_own_operand_again.rs"]
 mod a_round_result_meets_its_own_operand_again;
+#[path = "an_elbow_unites_with_what_is_cut_from_it.rs"]
+mod an_elbow_unites_with_what_is_cut_from_it;
 #[path = "bodies_flush_at_the_size_of_the_box.rs"]
 mod bodies_flush_at_the_size_of_the_box;
 #[path = "what_a_band_adds_is_read_whole.rs"]
