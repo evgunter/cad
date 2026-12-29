@@ -1142,6 +1142,109 @@ pub enum ReplaceFaceError<T: Real> {
     },
 }
 
+/// **What of a body a refused move may have turned on that taking a straight
+/// cut off would change** ([`crate::cuts::refused_on`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum MayTurnOn {
+    /// Either of these edges, which meet.
+    Edges([EdgeKey; 2]),
+    /// This corner, which has no one place on the moved walls.
+    Corner(VertexKey),
+    /// A corner of this edge, which is not found between them.
+    EndsOf(EdgeKey),
+    /// Nothing that a cut is part of: with every cut off the move would refuse
+    /// alike.
+    NoCut,
+}
+
+impl<T: Real> ReplaceFaceError<T> {
+    /// **Whether a straight cut may be what refused**, and where to look for
+    /// it. A refusal decides it here, beside its own definition: one that says
+    /// [`MayTurnOn::NoCut`] ends the search for a cut to take off.
+    pub(crate) fn may_turn_on(&self) -> MayTurnOn {
+        use crate::offset_derive::SectionVerdict;
+        match *self {
+            Self::MovedEdgesMeet { edge, other, .. } => MayTurnOn::Edges([edge, other]),
+            Self::CornerSection { vertex, .. } | Self::VertexDisagreement { vertex, .. } => {
+                MayTurnOn::Corner(vertex)
+            }
+            Self::MovedCornersPass { edge, cause } => match cause {
+                PassCause::Seam | PassCause::Unnamed => MayTurnOn::EndsOf(edge),
+                PassCause::UsedUp(_) => MayTurnOn::NoCut,
+            },
+            Self::MovedEdgeOffRegion { edge, cause } => match cause {
+                MovedEdgeCause::OffItsReading => MayTurnOn::EndsOf(edge),
+                MovedEdgeCause::TangentDihedral => MayTurnOn::NoCut,
+            },
+            Self::EdgeSection {
+                edge, ref verdict, ..
+            } => match verdict {
+                SectionVerdict::NoBranch => MayTurnOn::EndsOf(edge),
+                SectionVerdict::Closed(_)
+                | SectionVerdict::Ssi(_)
+                | SectionVerdict::FromMiddle(_)
+                | SectionVerdict::BranchesTied
+                | SectionVerdict::BranchesPart
+                | SectionVerdict::Carry(_)
+                | SectionVerdict::BranchUnfound
+                | SectionVerdict::Tangent
+                | SectionVerdict::Corner { .. }
+                | SectionVerdict::Value(_) => MayTurnOn::NoCut,
+            },
+            Self::Band { .. }
+            | Self::StaleFace { .. }
+            | Self::BlendSupport { .. }
+            | Self::Offset { .. }
+            | Self::Fit { .. }
+            | Self::ApproxLaneUnsupported { .. }
+            | Self::SharedSurfaceKey { .. }
+            | Self::EmptyGroup
+            | Self::GroupChartsDiffer { .. }
+            | Self::PendingSurface { .. }
+            | Self::ApexWindow { .. }
+            | Self::NappeStraddles { .. }
+            | Self::ApexWindowUnknown { .. }
+            | Self::NeighborPairUnroutable { .. }
+            | Self::MovedEdgesUnread { .. }
+            | Self::MovedEdgeMeetsItself { .. }
+            | Self::MovedEdgeItselfUnread { .. }
+            | Self::CutNotLaid { .. }
+            | Self::NeighborPoseUnroutable { .. }
+            | Self::EdgeUncovered { .. }
+            | Self::FittedBoundaryUnsupported { .. }
+            | Self::CarrierLaneUnsupported { .. }
+            | Self::MovedCircleCollapses { .. }
+            | Self::MovedCircleBeyondRange { .. }
+            | Self::IsoRow { .. }
+            | Self::VertexBeyondRange { .. }
+            | Self::DeclaredEdgeTilted { .. }
+            | Self::MixedEdge { .. }
+            | Self::ReanchorPastCarrierEnd { .. }
+            | Self::ReanchorCollapse { .. }
+            | Self::DeclaredLineCollapses { .. }
+            | Self::DeclaredLineBeyondRange { .. }
+            | Self::ReanchorInconclusive { .. }
+            | Self::NurbsLaneUnsupported { .. }
+            | Self::TogetherNonPlanar { .. }
+            | Self::TogetherPartialSet { .. }
+            | Self::TogetherCorner { .. }
+            | Self::TogetherChartMixed { .. }
+            | Self::TogetherFaceRepeated { .. }
+            | Self::TogetherEdgeDisagreement { .. }
+            | Self::TogetherAxialUnsupported { .. }
+            | Self::TogetherNotAxial { .. }
+            | Self::TogetherAxialCorner { .. }
+            | Self::TogetherAxialEdge { .. }
+            | Self::TogetherAxialMeetingLine { .. }
+            | Self::TogetherConicArc { .. }
+            | Self::Escalated { .. }
+            | Self::Op { .. }
+            | Self::Join { .. }
+            | Self::ResultNotClosed { .. } => MayTurnOn::NoCut,
+        }
+    }
+}
+
 /// The lever of a wall that the offset carries into itself.
 const SMALLER_OFFSET: &str = "use a smaller offset";
 
@@ -2746,17 +2849,7 @@ fn move_without<T: Decide + crate::props::AtRestPolicy>(
     (band, tol): (Band, Tol),
     join: bool,
 ) -> Result<(Vec<crate::EdgeJoin>, MovedCells), NotMoved<T>> {
-    use crate::cuts::{TakenOff, refused_on};
-    if lines.is_empty() {
-        return match move_charts(body, charts, (band, tol), join) {
-            Ok(joins) => Ok((joins, MovedCells::default())),
-            Err(refusal) => {
-                let cut = refused_on(body, &refusal);
-                let left = None;
-                Err(NotMoved::Move(Box::new(Refused { refusal, cut, left })))
-            }
-        };
-    }
+    use crate::cuts::{CutTrouble, TakenOff, refused_on};
     let mut staged = body.clone();
     let mut work = staged.begin_surgery();
     let taken = TakenOff::of(body, &mut work, lines, band, tol)?;
@@ -2777,28 +2870,11 @@ fn move_without<T: Decide + crate::props::AtRestPolicy>(
     let (laid, trace) = taken.lay(&mut work, band, tol).map_err(NotMoved::Cuts)?;
     work.close_gated("offset_charts_staged")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
-    let moved = trace.cells(body, &staged);
-    moved_edges_apart(&staged, laid.iter().copied(), band).map_err(|error| match error {
-        ReplaceFaceError::MovedEdgesMeet { face, edge, other } => {
-            ReplaceFaceError::MovedEdgesMeet {
-                face: moved.face(face),
-                edge: moved.edge(edge).edges()[0],
-                other: moved.edge(other).edges()[0],
-            }
-        }
-        ReplaceFaceError::MovedEdgesUnread {
-            face,
-            edge,
-            other,
-            why,
-        } => ReplaceFaceError::MovedEdgesUnread {
-            face: moved.face(face),
-            edge: moved.edge(edge).edges()[0],
-            other: moved.edge(other).edges()[0],
-            why,
-        },
-        error => error,
-    })?;
+    let unread = |cut| ReplaceFaceError::CutNotLaid {
+        face: crate::edge_faces(body, cut)[0],
+        why: CutTrouble::Disagree,
+    };
+    let moved = trace.cells(body, &staged).map_err(unread)?;
     // The corners of the walls that moved, and those that the cuts' own ends
     // left: the door writes no other.
     let ends: std::collections::BTreeSet<crate::VertexKey> = charts
@@ -3005,33 +3081,23 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     // cut of a round wall, with that line of cuts off ([`crate::cuts`]).
     // Each time round takes a line off that was not off before, and a body
     // has finitely many.
+    let first = match move_charts(body, &charts, (band, tol), join) {
+        Ok(joins) => {
+            let moved = MovedCells::default();
+            return Ok(StagedMove { joins, need, moved });
+        }
+        Err(refusal) => refusal,
+    };
+    let mut cut = crate::cuts::refused_on(body, &first);
+    // What a move with no further cut to take off refused.
+    let mut last = first.clone();
     let mut lines: Vec<crate::cuts::CutLine<T>> = Vec::new();
     // The lines that left a corner behind, laid as they were for another.
     let mut spent: Vec<crate::cuts::CutLine<T>> = Vec::new();
     // What the first of them refused, which a turn of the wall helps, as it
     // need not help what is refused with another in its place.
     let mut unjoined: Option<ReplaceFaceError<T>> = None;
-    let mut first: Option<ReplaceFaceError<T>> = None;
     loop {
-        let (refusal, cut) = match move_without(body, &charts, lines.clone(), (band, tol), join) {
-            Ok((joins, moved)) => return Ok(StagedMove { joins, need, moved }),
-            Err(NotMoved::Move(refused)) => {
-                let Refused { refusal, cut, left } = *refused;
-                if let Some(corner) = left {
-                    spent.extend(lines.extract_if(.., |line| line.ends_at(corner)));
-                    unjoined.get_or_insert(refusal.clone());
-                }
-                (refusal, cut)
-            }
-            Err(NotMoved::Cuts(crate::cuts::Unlaid::Refused(refusal))) => {
-                return Err(unjoined.unwrap_or(refusal));
-            }
-            // A face that the move uses up is what the move refused on, before
-            // any cut came off.
-            Err(NotMoved::Cuts(crate::cuts::Unlaid::PartLost)) => {
-                return Err(first.unwrap_or_else(|| unreachable!("a line came off for a refusal")));
-            }
-        };
         let carried = |key, line: &geom::Line<T>, at| carried(&charts, key, line, at, band);
         let new = |cut: &EdgeKey| !lines.iter().chain(&spent).any(|line| line.holds(*cut));
         let line = match cut.filter(new) {
@@ -3040,10 +3106,30 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             None => None,
         };
         let Some(line) = line else {
-            return Err(unjoined.unwrap_or(refusal));
+            return Err(unjoined.unwrap_or(last));
         };
         lines.push(line);
-        first.get_or_insert(refusal);
+        match move_without(body, &charts, lines.clone(), (band, tol), join) {
+            Ok((joins, moved)) => return Ok(StagedMove { joins, need, moved }),
+            Err(NotMoved::Move(refused)) => {
+                let Refused {
+                    refusal,
+                    cut: on,
+                    left,
+                } = *refused;
+                if let Some(corner) = left {
+                    spent.extend(lines.extract_if(.., |line| line.ends_at(corner)));
+                    unjoined.get_or_insert(refusal.clone());
+                }
+                (last, cut) = (refusal, on);
+            }
+            Err(NotMoved::Cuts(crate::cuts::Unlaid::Refused(refusal))) => {
+                return Err(unjoined.unwrap_or(refusal));
+            }
+            // The wall does not keep its faces, and what the move refused on
+            // before any cut came off says so.
+            Err(NotMoved::Cuts(crate::cuts::Unlaid::PartLost)) => return Err(first),
+        }
     }
 }
 
