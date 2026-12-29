@@ -312,6 +312,27 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Intersection, carrier, e))?;
             }
             geom_brep::DihedralClass::Smooth => {
+                // A side of both spline walls is the edge's curve known in
+                // advance, and the row's certificate reads the touch along
+                // the whole of it, so no second order is asked.
+                let walls = [
+                    (sides.plus.half_edge, s1, surf1),
+                    (sides.minus.half_edge, s2, surf2),
+                ];
+                if s1 != s2
+                    && let Some(row) = crate::pcurves::seam_row(body, &draft, walls, band)
+                {
+                    pass.describe_intersection(
+                        crate::policy_lane::KernelSite::SeamIntersection,
+                        edge,
+                        row,
+                        tol,
+                    )
+                    .map_err(|e| {
+                        of_attachment(edge, EdgeDescribeFailure::Intersection, carrier.kind(), e)
+                    })?;
+                    continue;
+                }
                 // F1 (the declared-merge SKIP lane): a SURVIVING
                 // smooth-adjacency edge whose existing
                 // intrinsic or chart description no longer cites

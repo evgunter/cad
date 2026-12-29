@@ -5773,7 +5773,7 @@ impl<T: Decide> IntersectionDraft<T> {
         pair: SurfacePair,
         walls: [(SurfaceKey, &Surface<T>, crate::ChartImage<T>); 2],
         band: Band,
-    ) -> Option<CurveSelector<T>> {
+    ) -> Option<DraftedIntersection<T>> {
         let span = self.own?;
         let [(ka, wa, ia), (kb, wb, ib)] = walls;
         pair_rows([(wa, ia.pcurve()), (wb, ib.pcurve())], span, band)?;
@@ -5782,7 +5782,12 @@ impl<T: Decide> IntersectionDraft<T> {
             (ka, ia.into_pcurve()),
             (kb, ib.into_pcurve()),
         )?;
-        Some(CurveSelector::Structural(Structural::SharedRow(row)))
+        Some(DraftedIntersection::Kept(
+            EdgeDescriptionSpec::Intersection {
+                pair,
+                selector: CurveSelector::Structural(Structural::SharedRow(row)),
+            },
+        ))
     }
 }
 
