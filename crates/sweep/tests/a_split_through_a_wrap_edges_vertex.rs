@@ -822,6 +822,18 @@ const RING_ROLE_DESYNC: &str = "derived ring role order separates a loose scaffo
 /// of A − B, A ∩ B and A ∪ B builds sound at its closed form, or, where
 /// `held`, refuses as it stands. Returns the failures.
 fn tangent_boolean(build: Build, sweep: f64, t: f64, held: bool, what: &str) -> Vec<String> {
+    tangent_boolean_at(&Affine3::identity(), build, sweep, t, held, what)
+}
+
+/// [`tangent_boolean`] with both operands placed by the rigid motion `pose`.
+fn tangent_boolean_at(
+    pose: &Affine3<f64>,
+    build: Build,
+    sweep: f64,
+    t: f64,
+    held: bool,
+    what: &str,
+) -> Vec<String> {
     let half = 5.0;
     let phase = FRAC_PI_2;
     let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), t);
@@ -838,14 +850,18 @@ fn tangent_boolean(build: Build, sweep: f64, t: f64, held: bool, what: &str) -> 
         "the turned block",
         topo::transform_rigid(
             &build(phase, sweep),
-            &geom_core::test_support::rigid(&turn, tol()),
+            &geom_core::test_support::rigid(&(*pose * turn), tol()),
         )
         .unwrap(),
         tol(),
     );
     let b = topo::test_support::finished(
         "the half-space",
-        sweep::test_support::brick::<f64>((-half, half), (-half, half), (-half, z0), tol()),
+        topo::transform_rigid(
+            &sweep::test_support::brick::<f64>((-half, half), (-half, half), (-half, z0), tol()),
+            &geom_core::test_support::rigid(pose, tol()),
+        )
+        .unwrap(),
         tol(),
     );
     let slab = 4.0 * half * half * (z0 + half);
@@ -946,6 +962,25 @@ fn a_boolean_tangent_to_a_steep_holes_rim_builds_sound() {
         }
     }
     report(&failures, 12);
+}
+
+/// **And turned off the axes**: [`a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound`]
+/// with both operands placed by one general motion, the hole wound either way.
+/// The union is two plane faces of one plane, a half plane beside the ellipse
+/// the hole leaves in it, that touch at the vertex alone. Red if nothing parts
+/// them.
+#[test]
+fn a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound_off_the_axes() {
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.3, -0.7, 0.5), 1.1);
+    let pose = Affine3::translation(Vec3::new(0.4, -1.3, 0.7)) * turn;
+    let failures: Vec<String> = [TAU, -TAU]
+        .into_iter()
+        .flat_map(|sweep| {
+            let what = format!("off the axes, sweep {sweep}");
+            tangent_boolean_at(&pose, two_arc_holed_block, sweep, 0.4, false, &what)
+        })
+        .collect();
+    report(&failures, 6);
 }
 
 /// **A curved face tangent to a hole's rim at a vertex**: the two-arc
