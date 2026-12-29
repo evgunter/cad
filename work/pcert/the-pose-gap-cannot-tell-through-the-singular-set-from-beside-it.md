@@ -72,3 +72,11 @@ other two cases. Whatever tells "through" from "beside" should also send
 ## The third case on a cone (SECTCONE, 2026-12-22, PR 9745)
 
 A spline carrier that ends on a cone's apex, at a vertex its producer states, now images too: the end span's azimuth reads its reduced radial (`projected` module docs, "An end on the apex"), and the march's node arcs through the apex build (`sweep` `a_ball_through_the_cones_apex_builds_in_every_order` and its two siblings). As with the pole, `chart_pcurve_over` states no end, so a caller holding no vertex still reads `Pose`. An apex end inside the carrier's domain takes no reading yet (`work/sectcone/an-apex-end-inside-a-nets-domain-takes-no-reduced-radial.md`). The question of "through" against "beside" is unchanged.
+
+## "Through", on a plain drilled ball (SECTARMS, 2026-12-29)
+
+A spline that runs through a sphere's pole inside its span is reached by an everyday cut. `f64`, on main at
+0a429e6f53a: the unit ball poled on `x`, less a peg of radius 0.2 along `x` at `y` = 0.2, from 0.5 to 1.5, so that the hole's edge passes the pole. The subtraction refuses `ResultInvalid` over `NoGeneralLane {
+chart: Sphere, carrier: Nurbs, gap: Pose { piece: 0, channel: Azimuth } }` at ε 1e-9, 1e-6 and 1.37e-12. Poled on
+`y` or aslant it builds. Here the lever ("split the edge at it") would be a way through, if the producer split the
+edge at the pole as it does for an arc that ends there.

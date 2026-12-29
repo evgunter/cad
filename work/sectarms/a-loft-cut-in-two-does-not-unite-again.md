@@ -2,8 +2,9 @@
 id: a-loft-cut-in-two-does-not-unite-again
 kind: issue
 title: A loft cut by a plane refuses the union of its two halves
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-28
 priority: P0
 cost: M
 refs: [the-carrier-ladder-cannot-read-a-spline-carrier-so-coincident-spline-faces-never-merge]
@@ -12,8 +13,9 @@ refs: [the-carrier-ladder-cannot-read-a-spline-carrier-so-coincident-spline-face
 ## What
 
 A lofted solid is cut by a plane into A ∖ H and A ∩ H, which both build.
-Their union unites again where the cut is a level or an upright plane, and
-refuses where it is a notch (*What unites now*, below). As first found every
+Their union unites again where the cut is a level or an upright plane, or a
+notch out through the top, and refuses where the notch opens through one side
+wall alone (*What unites now*, below). As first found every
 one of them refused, `SplineCrossingUnsettled { why: Floor }` throughout:
 
 | cut | ε | refuses |
@@ -130,7 +132,7 @@ meet 14. Halves that don't match were not run:
 15. **A loft cut twice**, in the interior-loop guard again
     (`CurvedPairUnsupported`, two splines), with PR 10458 in: the barrel and
     the twist, cut at two heights into three pieces
-    (`work/splice/a-loft-cut-twice-does-not-unite-again.md`). Answered for
+    (`work/sectarms/a-loft-cut-twice-does-not-unite-again.md`). Answered for
     unions in steps: the guard is handed a side that two walls share whole
     (`spline_known::whole_side`). One n-ary union still refuses.
 16. **Two lofts built apart that share a wall**, in the join
@@ -145,10 +147,21 @@ meet 14. Halves that don't match were not run:
     wall** (`CurvedSectorSideUnsupported`, from `sectors::charge_clears` in
     `recl::resolve_edge_edge`): the twist cut by the notch at 1.37e-12, both
     orders, past 14. The divider halves a wide sector and takes its
-    direction from the sector's fitted edges, so it measures 5.4e-11 off the
-    partner's face. It is no edge, so the record is not asked
-    (`bound_side::BoundCurve::recorded`). A prototype that reads it on the
-    partner's face, where the two faces are glued one carrier, unites both.
+    direction from the sector's fitted edges, so it measured 5.4e-11 off the
+    partner's face, where the record was not asked, since it is no edge.
+    Main at 0a429e6f53 reads the same corner within the band, and unites
+    both. What changed it is not traced.
+
+    **An answer that nothing needs yet** is at commit `a1727fd80dc`, on the
+    branch `sectarms/germs-order-along-a-spline-edge`: a divider is drawn in
+    its own face, so where that face is glued one carrier with the
+    partner's, the glue's record puts the divider on the partner too
+    (`BoundCarriers::start_on` and `end_on`, for edges and dividers alike,
+    with rows and mutants). On 0a429e6f53 no body changes with it: 54 cut
+    lofts, 38 unions of notched lofts and 70 operations on a ball and a rod.
+    Main's measurements put each divider that it answers for within 2e-3 of
+    the band's zero. The row is
+    `work/sectarms/a-corners-divider-is-measured-against-a-face-its-own-face-is-glued-to.md`.
 
 2 and 3 are answered, and 6, 7 and 9: `sectors::one_run`,
 `join::ends_facing`, and `spline_region::none_within`, by which a spline
@@ -173,12 +186,22 @@ net's two sides (`topo::merge_faces`, `simply_connected`), and had not been
 met on a cut loft outside the prototype before the measurement below, which
 has it in. 13 is answered by PR 10458. 14 is answered by
 `recl::laid_in_faces`. 16 is answered by `geom_brep::Pcurve::run_back`,
-which restates the row with the edge (`chord_join::run_back`). 15's n-ary
-union and 17 have no answer yet. The answers to 1, 6, 7, 9, 12, 13 and 16
-are on main.
+which restates the row with the edge (`chord_join::run_back`). 17
+is no longer met. 15's n-ary union has no answer yet, and is
+`work/sectarms/a-loft-cut-twice-does-not-unite-again.md`.
 
-**What unites now**, measured 2026-12-26 with PR 10732 on main at
-24ad2408ab: three lofts of three stations (half widths 1, 1.2, 1, square and
+**What unites now**, measured 2026-12-28 on main at 0a429e6f53: the three
+lofts below, at 1e-6, 1e-9 and 1.37e-12, each cut in z, in y and by the notch
+x > 0.5, −0.2 < y < 0.3, z > 0.6, which runs out through the top. All 54
+unite, each to the loft's volume and area, 6 faces, 12 edges and 8 vertices,
+with a closed mesh. Each of the
+nine poses has a row, both orders, in
+`crates/sweep/tests/a_cut_loft_unites_again.rs`, and two more hold that a
+reunited loft, cut at another height or united with a block, answers as the
+uncut one does.
+
+The other notch, which opens through one side wall alone, was measured
+2026-12-26 with PR 10732 on main at 24ad2408ab: three lofts of three stations (half widths 1, 1.2, 1, square and
 with sides bulged by 0.2, and a square turned 0.2 rad a station), each union
 in both orders at 1e-6, 1e-9 and 1.37e-12.
 
@@ -214,3 +237,7 @@ The three lofts, cut by each of these at ε 1e-6, 1e-9 and 1e-12, unite to
 the loft's volume and area, with a closed mesh.
 
 - 2026-12-24 — dispatched: SECTARMS builds it, across PRs 10706, 10489, 10732, 10458 and 10531 and the rows its log names. (SPLICE orchestrator)
+- 2026-12-28 — closed: every cut above unites, on rows. Left on rows of their
+  own: the notch through one side wall alone
+  (`a-loft-notched-does-not-unite-with-its-notch`) and 15's n-ary union
+  (`a-loft-cut-twice-does-not-unite-again`).

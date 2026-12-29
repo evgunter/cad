@@ -24,7 +24,7 @@ gives `None`, at one value as over a box, for:
   conic keel can its quarter;
 - on a curved face, a circle or an ellipse that leaves the vertex and comes back
   to the ray, seen square to the tangent plane: the face is seen folded there;
-- a curved face whose ray meets no edge, as one straight round a whole cylinder;
+- a torus or a spline whose ray meets no edge;
 - an edge with no cover, null scaffolding among them.
 
 Over a box alone, also for an edge whose meeting is not placed ahead of the
