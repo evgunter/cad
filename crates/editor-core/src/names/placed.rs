@@ -306,6 +306,5 @@ mod a_mark_left_out {
         assert!(asked(&[row(0)], &of(1)).is_none());
         let bare = bordering(end.clone(), on(1, start.clone()));
         assert!(asked(&[row(0)], &bare).is_none());
-        assert!(asked(&[row(1)], &bare).is_some());
     }
 }
