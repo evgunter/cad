@@ -774,3 +774,22 @@ fn r2_ordinary_scenes_beside_a_plain_plate() {
     let b = Part::new(rounded([0.0, 0.0], [2.0, 2.0], [0.25; 4]), 1.0).at([1.0, 0.5, 1.0]);
     judge("a smaller rounded plate on a rounded plate", &[&a, &b], Truth::Touch);
 }
+
+/// Two discs that touch at a point of their rims that is no vertex of either
+/// (the row in the PR puts both seams at the touch).
+#[test]
+fn r2_discs_touching_off_their_seams() {
+    for (name, at) in [("along y", [0.0, 1.0]), ("askew", [0.6, 0.8]), ("along x (the PR's)", [1.0, 0.0])] {
+        for foot in [0.0, 1.0] {
+            let a = Part::new(Outline::Disc([0.0, 0.0], 0.5), 1.0);
+            let b = Part::new(Outline::Disc([0.0, 0.0], 0.5), 1.0).at([at[0], at[1], foot]);
+            for turn in [false, true] {
+                let (rows, findings, failures) = said(&[&a, &b], turn);
+                println!("DISCS {name} foot={foot} turn={turn} rows={rows:?} failures={} findings={}", failures.len(), findings.len());
+                for f in &findings {
+                    println!("    {}", f.chars().take(150).collect::<String>());
+                }
+            }
+        }
+    }
+}

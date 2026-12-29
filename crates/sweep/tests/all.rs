@@ -2075,6 +2075,8 @@ mod a_pending_end_face_is_refused_as_scaffolding;
 mod a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_rest_on_a_cut_in_piece_lands_on_it.rs"]
 mod a_rest_on_a_cut_in_piece_lands_on_it;
+#[path = "review_12236_r2_records.rs"]
+mod review_12236_r2_records;
 #[path = "a_rest_with_an_arc_is_one_record.rs"]
 mod a_rest_with_an_arc_is_one_record;
 #[path = "a_rod_through_a_lofted_wall.rs"]
