@@ -715,3 +715,5 @@ implementer commits carry the usual attribution, the model included. That lifts 
 "no trailer" of rule 5 of the Opus-first protocol for implementers, and my own addition
 to it (no session link). Reviewers' commits and reports still name no model. The last commit of
 canal/far-parts and its draft PR, held up since 02:05Z, go ahead on it.
+
+06:44Z. PR 12137 ([ev]) takes the no-trailer rule for implementers out of the Opus-first protocol, as Ev asked in chat. It waits for Ev on the PR.
