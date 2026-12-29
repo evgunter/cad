@@ -1991,7 +1991,7 @@ const OWN_STATIONS: u32 = 4;
 /// holds the wall, and a piece that a search would refuse on is read on the
 /// world's axes too
 /// ([`super::own_frames::OwnFrames::apart_in_the_world`]), so what turns on
-/// this is how much a search costs.
+/// this is how much of its budget a search spends.
 // work-bound: unspendable — no loop: which of two readings a window gets, and how wide its box is turns on it
 const FRAMED_CELLS: usize = 4;
 

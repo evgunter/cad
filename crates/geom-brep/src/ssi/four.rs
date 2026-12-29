@@ -1258,15 +1258,25 @@ pub(in crate::ssi) mod tests {
     /// too**, as walls in no frame of their own were. Two slanted strips
     /// beside one another in one plane, a gap between them along the world's
     /// `y` and along no axis of either's own frame: each is ten long and a
-    /// tenth wide, its chart's `u` running at 45° across it.
+    /// tenth wide, its chart's `u` running at 45° across it. The second
+    /// bends away from the first, by a tenth, so that the face walk's own
+    /// test, a mean-value form on the same axes, is as wide as the gap.
     ///
     /// Red against: the search's floor, or the face walk's last cut, read in
     /// the walls' own frames alone.
     #[test]
     fn a_walk_that_cuts_no_further_reads_the_worlds_axes() {
         use crate::ssi::exhaust::{FloorKind, PairCell, SweepFloor, account_pair};
-        let strip = |y: f64| bilinear(move |u, v| [0.1 * u + 10.0 * v, 0.1 * u + y, 0.0]);
-        let (a, b) = (strip(0.0), strip(0.15));
+        let strip = |y: f64, bend: f64| {
+            let (ku, kv) = (vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+            let control = [0.0, 0.1].map(|u| {
+                [(0.0, 0.0), (5.0, 2.0 * bend), (10.0, 0.0)]
+                    .map(|(v, off)| Point3::new(u + v, u + y + off, 0.0))
+            });
+            let (ku, kv) = (KnotVector::clamped(ku, 1), KnotVector::clamped(kv, 2));
+            NurbsSurface::new(ku.unwrap(), kv.unwrap(), control.concat(), vec![1.0; 6]).unwrap()
+        };
+        let (a, b) = (strip(0.0, 0.0), strip(0.15, 0.1));
         let pair = boxed(&a, &b);
         let whole = Box4::of_charts(&a, &b);
         assert_eq!(pair.apart(whole), Some(false));
