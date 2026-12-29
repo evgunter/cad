@@ -2,8 +2,9 @@
 id: a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read
 kind: issue
 title: A section circle through both of a sphere's chart poles leaves a crossings-path cut face with no pole to read, so its closing cannot decide which part keeps the outline (the die's slab against a y-poled ball)
-status: open
+status: closed
 opened: 2026-11-27
+closed: 2026-12-26
 priority: P2
 cost: H
 refs: [close-cuts-is-not-total-on-crossings-path-cut-ins]
@@ -40,3 +41,21 @@ The pole-form owners decide what a section curve through a chart singularity min
 - **(c) Pole vertices minted on the section circle before the closing, which then decides by the vertex.** This is the pole-form question on a section curve. The bodies that build already carry those vertices (above), so (c) is a pole-form fork rather than a closing fix. Cost M–H.
 
 **Re-banded P1 → P2.** It is a typed refusal, never a wrong answer, and not a regression. Main before the one-band stack (`84588ee6fa`) refused all four of the die slab's ops at the interior-loop guard (`m5_pr9c_sphere_doors::the_die_slab_cutting_the_ball_in_its_top_refuses_at_the_interior_loop` there). Head builds two of the four.
+
+## Done (2026-12-26)
+
+The premise above is false in one place: the face that the closing reads does
+have its pole vertices. The ball's seam ends at both poles, so the `z = 0` circle
+takes them as its own vertices when it is cut. So no pole-form question is left
+here, and the closing reads them (`slit::at_a_pole`): where neither part has a
+pole beyond it, the one part that has a vertex at a pole keeps the outline. Its
+argument is at the function.
+
+The die's slab builds in all six ops at its closed forms, both rows flipped:
+`the_die_slab_builds_in_every_op` and
+`the_die_slab_cutting_the_ball_in_its_top_builds_at_its_closed_form`. A ball less
+a wedge from its axis with a far face builds too, each way round.
+
+Where neither part or both have such a vertex, the op refuses with
+`CutOutlineUndecided` itself, and no longer goes on uncut to the interior-loop
+guard's refusal. No pose met reaches it.

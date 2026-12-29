@@ -235,7 +235,8 @@ use super::open::contact::ContactPlan;
 use super::open::end_face::{CapSliver, CycleReading, EndCut, foot_param, shared_rims_clear};
 use super::open::planar::{
     BlankPlan, Corner, CutOffPlan, JunctionPlan, MixedLinkPlan, TurnPlan, blank_phase, corner_plan,
-    cut_off_plan, junction_plan, mixed_link_plans, own_trims, planned_stations, turn_plan,
+    cut_off_plan, junction_plan, mixed_link_plans, own_trims, planned_stations, round_corner_plan,
+    turn_plan,
 };
 use super::open::ruled::{RuledPlan, ruled_phase};
 use super::reach::{Ask, RingOn, TakenRing, Unclear, sure};
@@ -637,7 +638,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 source,
                 chain,
                 &verdict.end_faces,
-                &verdict.turns,
+                (&verdict.turns, &verdict.round_corners),
             )?),
             ChainClosure::Closed => rims.push(resolve_rim(source, chain)?),
         }
@@ -650,18 +651,28 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     rims.sort_by_key(|r| r.chain.first().edge());
     // The two open bands part here: a PLANAR link ends at corners,
     // turns, junctions and cut-offs and carves its supports locally (below); a
-    // RULED link is cut off at both ends and carves in `ruled`. Both are
-    // admitted opens.
-    let (planar, ruled): (Vec<AdmittedOpen<'_, T>>, Vec<AdmittedOpen<'_, T>>) = opens
-        .iter()
-        .copied()
-        .partition(|o| !o.link().arm.is_ruled());
+    // RULED link is cut off at both ends and carves in `ruled`, unless it
+    // ends at a corner with a round rim, whose patch the planar carve fuses.
+    // Both are admitted opens.
+    let to_corner = |l: &Link<T>| {
+        verdict
+            .round_corners
+            .iter()
+            .any(|c| c.vertex == l.start() || c.vertex == l.end())
+    };
+    let carves_ruled = |l: &Link<T>| l.arm.is_ruled() && !to_corner(l);
+    let (planar, ruled): (Vec<AdmittedOpen<'_, T>>, Vec<AdmittedOpen<'_, T>>) =
+        opens.iter().copied().partition(|o| !carves_ruled(o.link()));
     // A ruled chain is admitted with one link only, so its band is that
     // link's; the planar bands are carved by the blank phase.
     let planar_bands: Vec<&OpenBand<'_, T>> = bands
         .iter()
-        .filter(|b| !b.first().link().arm.is_ruled())
+        .filter(|b| !carves_ruled(b.first().link()))
         .collect();
+
+    for o in planar.iter().filter(|o| o.link().arm.is_ruled()) {
+        super::open::ruled::curved_supports_ringless(source, o.link())?;
+    }
 
     // ---- Junctions: each one's feet and section, and each link of a
     // band with junctions, read off the source. ----
@@ -759,7 +770,11 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             ));
         }
         let mixed = verdict.mixed.iter().find(|m| m.vertex == v).copied();
-        corners.push(corner_plan(source, links, mixed, radius, kind, band)?);
+        let round = verdict.round_corners.iter().find(|c| c.vertex == v);
+        corners.push(match round {
+            Some(round) => round_corner_plan(links, source, round, radius, band)?,
+            None => corner_plan(source, links, mixed, radius, kind, band)?,
+        });
     }
 
     // ---- The support faces, admitted before anything is carved: each
@@ -864,6 +879,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             &verdict.contacts,
             &verdict.mixed,
             &verdict.turns,
+            &verdict.round_corners,
         ),
         radius,
         kind,
@@ -1290,8 +1306,7 @@ fn added_material<T: Decide + topo::AtRestPolicy>(
                 .map(|edge| topo::edge_faces(blended, edge)[0])
         })
     };
-    let mut overlaps = Vec::new();
-    let mut undecided = Vec::new();
+    let mut found = Vec::new();
     for n in neighbours {
         let added = match n.band {
             Meet::Edge(edge) => {
@@ -1336,25 +1351,18 @@ fn added_material<T: Decide + topo::AtRestPolicy>(
                     "a solid beside a band keeps a face of its own",
                 )
             })?;
-        let found = if n.overlaps {
+        let place = if n.overlaps {
             None
         } else {
             place_in_added(own, other)
         };
         let pair = topo::AddedPair {
             added,
-            reached: found.unwrap_or(reached),
+            reached: place.unwrap_or(reached),
         };
-        if n.overlaps || found.is_some() {
-            overlaps.push(pair);
-        } else {
-            undecided.push(pair);
-        }
+        found.push((pair, n.overlaps || place.is_some()));
     }
-    Ok(topo::AddedMaterial::Reaching {
-        overlaps,
-        undecided,
-    })
+    Ok(topo::AddedMaterial::reaching(blended, found))
 }
 
 // ------------------------------------------------------------------
@@ -3259,9 +3267,13 @@ fn ring_clearance_pass<T: Decide + Bounds>(
 /// unit in-plane direction towards the trimline, and `across`, `low`,
 /// `high` the extremes over the four corners, a convex polygon's
 /// extremes of a linear function being at its corners. An edge
-/// whose range along `m` or `d` misses the rectangle's misses the strip;
-/// the converse does not hold, which is the meter's conservative
-/// direction.
+/// whose range along `m` or `d` misses the rectangle's misses the strip, and
+/// so does one that lies apart from the four corners along a direction of its
+/// own ([`parting`]), or an arc whose circle holds them all. The largest of
+/// these separations is the margin, so none in band hides one that is
+/// definite. For a straight edge the converse holds too, but for the
+/// quadrilateral read as its rectangle along `m` and `d`; for an arc it does
+/// not, which is the meter's conservative direction.
 ///
 /// **It is predicate 2's question, in closed form, and refuses as
 /// predicate 2 does** ([`BlendError::FaceClearanceUncertified`], through
@@ -3275,8 +3287,10 @@ fn ring_clearance_pass<T: Decide + Bounds>(
 /// has classified the band's ends, and the strip's extent along the
 /// edge is set by their feet (a cut-off's foot on its rim, a corner's
 /// on its trimline), which only the plan holds. The `gap` the refusal
-/// reports is the margin plus `across`: how far the edge clears the
-/// requested edge before the band's setback is taken off.
+/// reports is the margin plus `across`. Where the margin is the one along
+/// `m`, that is how far the edge clears the requested edge before the band's
+/// setback is taken off; where it is another direction's, it is no distance
+/// between the two edges.
 ///
 /// **Nor is arm (b) its home**, though both meter a support's outer
 /// boundary against what a band removes: a closed rim's band removes an
@@ -3322,20 +3336,28 @@ fn strip_clearance<T: Decide + Bounds>(
             .iter()
             .any(|o| o.edge() == e && o.link().arm.is_coaxial())
     };
-    // A curved support is admitted only for torus and frustum links whose
-    // feet lie on its boundary (`RequestedBoundary::admit`), whose strips
-    // arm (e) reads whole; anything else reaching here is a plan this
-    // meter cannot read, refused rather than passed.
+    // A curved support is admitted only for torus and frustum links, whose
+    // strips arm (e) reads whole, and for a ruled link that ends at a corner,
+    // whose strip arm (a) and the reach read as they do any ruled link's.
+    // Anything else reaching here is a plan this meter cannot read, refused
+    // rather than passed.
     if outward_of(body, face).is_none() {
-        let mate = support.chords().iter().all(|c| revolved(c.edge))
-            && support.stations().iter().all(|s| !s.kind.spins_a_strut());
+        let ruled = |e: EdgeKey| {
+            opens
+                .iter()
+                .any(|o| o.edge() == e && o.link().arm.is_ruled())
+        };
+        let mate = support
+            .chords()
+            .iter()
+            .all(|c| revolved(c.edge) || ruled(c.edge));
         if mate {
             return Ok(());
         }
         return Err(screen.stopped(invariant_broken(
             EntityId::Face(face),
-            "a curved support reached the planar strip meter other than as a torus or \
-             frustum link's, its feet on its own boundary",
+            "a curved support reached the planar strip meter other than as a torus, \
+             frustum or ruled link's",
         )));
     }
     let outer = body
@@ -3403,15 +3425,32 @@ fn strip_clearance<T: Decide + Bounds>(
             let (lo_d, hi_d) = reach(d.get())
                 .ok_or_else(unread)
                 .map_err(|e| screen.stopped(e))?;
-            let margin = (lo_m - across)
+            let mut margin = (lo_m - across)
                 .max(-hi_m)
                 .max(lo_d - high_d)
                 .max(low_d - hi_d);
+            // An edge far off can still overlap the strip along both its own
+            // directions: a long one that runs past it aslant. What parts
+            // them then is a direction of the edge's.
+            for u in parting(carrier, window, &corners, d.get().cross(m)) {
+                let (lo, hi) = reach(u).ok_or_else(unread).map_err(|e| screen.stopped(e))?;
+                let (low, high) = (along(u), -along(-u));
+                margin = margin.max(lo - high).max(low - hi);
+            }
+            // Or an arc's circle goes round the whole strip.
+            if let Some(circle) = carrier.as_circle() {
+                // At `x` radii from the centre the level is `x² − 1`, and
+                // half of it never overstates the room `1 − x`.
+                let level = (corners.iter())
+                    .map(|&p| circle.level_at(p).0)
+                    .fold(-T::one(), T::max);
+                margin = margin.max(-circle.radius() * level / T::from_f64(2.0));
+            }
             // The claim's room is the first term's, `lo_m`: the strip's
             // near side from the edge, against the setback `across`. Under
             // `size · (lo_m − escalate) / across` that term decides positive
-            // ([`super::battery::ClearanceClaim::share`]); the other three
-            // may still refuse there, so the bound is a candidate the blend
+            // ([`super::battery::ClearanceClaim::share`]); the other
+            // separations are no part of that, so the bound is a candidate the blend
             // door tries just under before stating it.
             let claim = super::battery::ClearanceClaim {
                 size: size.map(certified_lo),
@@ -3426,6 +3465,41 @@ fn strip_clearance<T: Decide + Bounds>(
         }
     }
     Ok(())
+}
+
+/// **The directions of its own along which an edge of a plane face may lie
+/// apart from the convex strip of `corners`** in that plane, whose normal is
+/// `normal`.
+///
+/// - A line's is the square to it: with the strip's own sides, every direction
+///   that a segment and a convex polygon can be parted by.
+/// - An arc's are the square to its chord, past which a strip beside the
+///   part that the arc leaves out stands, and the way from the strip to its
+///   centre, along which a strip outside its circle stands clear. Both are
+///   read over the arc's own extent. An arc is not convex, so a strip in the
+///   crook of one that is neither is not told apart, and refuses.
+/// - Any other carrier has none here, and is read along the strip's sides.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
+fn parting<T: Decide + Bounds>(
+    carrier: &Curve3<T>,
+    (from, to): (T, T),
+    corners: &[Point3<T>; 4],
+    normal: Vec3<T>,
+) -> Vec<Vec3<T>> {
+    let unit = |v: Vec3<T>| (certified_lo(v.norm()) > 0.0).then(|| v.normalize());
+    let chord = || unit(normal.cross(carrier.eval(to) - carrier.eval(from)));
+    let ways = match (carrier, carrier.as_circle()) {
+        (Curve3::Line(_), _) => [chord(), None],
+        (_, Some(c)) => {
+            let [a, b, x, y] = corners;
+            let (_, (along_u, along_v)) = c.level_at(a.mid(*b).mid(x.mid(*y)));
+            let (u, v) = c.plane_basis();
+            [chord(), unit(u * along_u + v * along_v)]
+        }
+        (_, None) => [None, None],
+    };
+    ways.into_iter().flatten().collect()
 }
 
 /// **Each support's boundary against that support's trim**, for one
@@ -7920,8 +7994,13 @@ mod tests {
                     1,
                     "{label} {kind:?}: predicate 4 reads the junction tangent"
                 );
-                let band = OpenBand::admit(body, chain, &verdict.end_faces, &verdict.turns)
-                    .expect("the open door admits a host junction");
+                let band = OpenBand::admit(
+                    body,
+                    chain,
+                    &verdict.end_faces,
+                    (&verdict.turns, &verdict.round_corners),
+                )
+                .expect("the open door admits a host junction");
                 let [hj] = band.junctions() else {
                     panic!("{label} {kind:?}: one host junction");
                 };
@@ -8020,7 +8099,13 @@ mod tests {
             let [chain] = &verdict.chains[..] else {
                 panic!("{kind:?}: the halves walk into one chain");
             };
-            let got = OpenBand::admit(&pinch, chain, &verdict.end_faces, &verdict.turns).err();
+            let got = OpenBand::admit(
+                &pinch,
+                chain,
+                &verdict.end_faces,
+                (&verdict.turns, &verdict.round_corners),
+            )
+            .err();
             assert!(
                 matches!(
                     &got,
