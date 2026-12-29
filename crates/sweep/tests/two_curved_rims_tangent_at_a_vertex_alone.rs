@@ -519,3 +519,358 @@ fn bosses_tangent_at_a_vertex_build_wherever_their_rims_start() {
         "the foot rims start at more than one parameter: {starts:?}"
     );
 }
+
+// ===== Review probes for PR 12113 (probe branch only, never merged) =====
+
+fn r_short(s: &str) -> String {
+    s.chars().take(110).collect()
+}
+
+fn r_catch(f: impl FnOnce() -> String) -> String {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(s) => s,
+        Err(p) => {
+            let m = p
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| p.downcast_ref::<&str>().map(|s| (*s).to_string()))
+                .unwrap_or_default();
+            format!("PANIC {}", r_short(&m.replace('\n', " / ")))
+        }
+    }
+}
+
+fn r_body_sig(b: &AtRestBody<f64>) -> String {
+    let (f, e) = (b.faces().count(), b.edges().count());
+    let closed = topo::validate_closed(b).is_ok();
+    match topo::mass_properties(b, tol(), topo::test_support::pinned_resolution(tol())) {
+        Ok(p) => format!(
+            "OK f{f} e{e} closed={closed} v={:.8e} pad={:.0e}",
+            p.enclosure.volume, p.enclosure.volume_pad
+        ),
+        Err(err) => format!(
+            "OK f{f} e{e} closed={closed} mass:{}",
+            r_short(&format!("{err:?}"))
+        ),
+    }
+}
+
+fn r_op(what: &str, r: Built) -> Result<AtRestBody<f64>, String> {
+    match r {
+        Ok(r) => match r.body() {
+            Some(b) => Ok(b.body.clone()),
+            None => Err(format!("{what}: EMPTY")),
+        },
+        Err(e) => Err(format!("{what}: ERR {}", r_short(&format!("{e:?}")))),
+    }
+}
+
+fn r_rod_az(side: f64, (lx, ly): Lean, below: f64, daz: f64) -> AtRestBody<f64> {
+    let about_y = lx.atan();
+    let across = Vec3::new(about_y.cos(), 0.0, -about_y.sin());
+    let back = -(ly / (1.0 + lx * lx + ly * ly).sqrt()).asin();
+    let az = if side < 0.0 { 0.0 } else { PI };
+    turned_from(
+        "a rod",
+        rim(side * 0.3, 0.3, az + daz),
+        &[(Vec3::unit_y(), about_y), (across, back)],
+        below,
+    )
+}
+
+fn r_bosses(below: f64, d: (f64, f64), boss_first: bool) -> String {
+    let mut plate = slab("the plate", 1.0, (-0.5, 0.0));
+    for (i, (side, lean)) in [(-1.0, (-0.05, 0.25)), (1.0, (0.05, -0.25))]
+        .into_iter()
+        .enumerate()
+    {
+        let daz = if i == 0 { d.0 } else { d.1 };
+        let rod = r_rod_az(side, lean, below, daz);
+        let cut = slab("the slab", 0.7, (0.0, 1.0));
+        let boss = match r_op("boss", topo::intersect(&rod, &cut, tol())) {
+            Ok(b) => b,
+            Err(e) => return format!("{i} {e}"),
+        };
+        let united = if boss_first {
+            topo::union(&boss, &plate, tol())
+        } else {
+            topo::union(&plate, &boss, tol())
+        };
+        match r_op("union", united) {
+            Ok(b) => plate = b,
+            Err(e) => return format!("{i} {e}"),
+        }
+    }
+    r_body_sig(&plate)
+}
+
+fn r_child_bosses() {
+    let ds = [0.0, 1e-9, 1e-7, 1e-5, 1e-3, 1e-2, 0.3];
+    for below in [0.5, 3.0] {
+        for d in ds {
+            for sgn in [1.0, -1.0] {
+                for which in ["second", "first"] {
+                    if d == 0.0 && (sgn < 0.0 || which == "first") {
+                        continue;
+                    }
+                    for boss_first in [false, true] {
+                        let dd = if which == "second" {
+                            (0.0, sgn * d)
+                        } else {
+                            (sgn * d, 0.0)
+                        };
+                        let sig = r_catch(|| r_bosses(below, dd, boss_first));
+                        println!(
+                            "R12113|below {below} d {:+e} {which} bf {boss_first}|{sig}",
+                            sgn * d
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn r_rod(elliptic: bool, az: f64) -> AtRestBody<f64> {
+    let profile = Profile::new(SketchPlane::<f64>::xy(), vec![rim(0.0, 0.3, az)])
+        .validate(tol())
+        .unwrap();
+    let extent = if elliptic {
+        Extrusion::Vector(Vec3::new(0.5, 0.2, 2.0))
+    } else {
+        Extrusion::straight(2.0, ExtrudeSide::Along)
+    };
+    let rod = extrude(&profile, extent, tol()).unwrap().body.into_body();
+    let down = if elliptic {
+        Vec3::new(-0.25, -0.1, -1.0)
+    } else {
+        Vec3::new(0.0, 0.0, -1.0)
+    };
+    let by = geom_core::test_support::rigid(&Affine3::translation(down), tol());
+    finished("rod", topo::transform_rigid(&rod, &by).unwrap(), tol())
+}
+
+type RDims = ((f64, f64), (f64, f64), (f64, f64));
+
+fn r_cutter(dims: RDims, rot: Option<(Vec3<f64>, f64)>) -> AtRestBody<f64> {
+    let b = finished("cutter", brick::<f64>(dims.0, dims.1, dims.2, tol()), tol());
+    match rot {
+        None => b,
+        Some((axis, by)) => {
+            let m = Affine3::rotation_about_axis(Point3::origin(), axis, by);
+            let m = geom_core::test_support::rigid(&m, tol());
+            finished("cutter", topo::transform_rigid(&b, &m).unwrap(), tol())
+        }
+    }
+}
+
+fn r_child_planes() {
+    let turn =
+        Affine3::rotation_about_axis(Point3::new(0.3, -0.2, 0.7), Vec3::new(1.0, 2.0, 3.0), 0.7);
+    let az0 = (-0.1_f64 / 0.3).acos();
+    let phi = (-0.5_f64).atan2(0.2);
+    let wide: RDims = ((-2.0, 2.0), (-2.0, 2.0), (-0.4, 0.4));
+    let half: RDims = ((-0.1, 2.0), (-2.0, 2.0), (-0.4, 0.4));
+    let y = Vec3::new(0.0, 1.0, 0.0);
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let cutters: [(&str, RDims, Option<(Vec3<f64>, f64)>); 7] = [
+        ("square", wide, None),
+        ("tilt", wide, Some((y, 0.35))),
+        ("par", half, None),
+        ("par_e", half, Some((z, phi))),
+        ("tiltpar", half, Some((y, 0.35))),
+        ("near1e-6", half, Some((y, 1e-6))),
+        ("near1e-9", half, Some((y, 1e-9))),
+    ];
+    for elliptic in [false, true] {
+        for (ai, az) in [0.0, 1e-6, 1.0, az0].into_iter().enumerate() {
+            for (name, dims, rot) in cutters {
+                for turned in [false, true] {
+                    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let (rod, cut) = (r_rod(elliptic, az), r_cutter(dims, rot));
+                        if turned {
+                            let t = geom_core::test_support::rigid(&turn, tol());
+                            (
+                                finished("rod", topo::transform_rigid(&rod, &t).unwrap(), tol()),
+                                finished("cut", topo::transform_rigid(&cut, &t).unwrap(), tol()),
+                            )
+                        } else {
+                            (rod, cut)
+                        }
+                    }));
+                    let Ok((rod, cut)) = made else {
+                        println!("R12113|e{elliptic} az{ai} {name} t{turned} build|PANIC");
+                        continue;
+                    };
+                    for op in ["i_rc", "i_cr", "s_cr", "u_rc"] {
+                        let sig = r_catch(|| {
+                            let r = match op {
+                                "i_rc" => topo::intersect(&rod, &cut, tol()),
+                                "i_cr" => topo::intersect(&cut, &rod, tol()),
+                                "s_cr" => topo::subtract(&cut, &rod, tol()),
+                                _ => topo::union(&rod, &cut, tol()),
+                            };
+                            match r_op(op, r) {
+                                Ok(b) => r_body_sig(&b),
+                                Err(e) => e,
+                            }
+                        });
+                        println!("R12113|e{elliptic} az{ai} {name} t{turned} {op}|{sig}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn r_child_rows() {
+    let rows: [(&str, fn()); 2] = [
+        (
+            "crossing",
+            two_bosses_crossing_from_a_common_vertex_are_not_embedded as fn(),
+        ),
+        (
+            "wherever",
+            bosses_tangent_at_a_vertex_build_wherever_their_rims_start as fn(),
+        ),
+    ];
+    for (name, f) in rows {
+        let sig = r_catch(|| {
+            f();
+            "PASS".to_string()
+        });
+        println!("R12113|row {name}|{sig}");
+    }
+}
+
+#[test]
+fn r12113_child() {
+    let Ok(scen) = std::env::var("R12113_SCEN") else {
+        return;
+    };
+    let mask: u8 = std::env::var("R12113_MASK").unwrap().parse().unwrap();
+    geom_brep::REVIEW_12113_MUTANT.store(mask, core::sync::atomic::Ordering::Relaxed);
+    println!("R12113|__eps|{:e}", tol().eps());
+    match scen.as_str() {
+        "bosses" => r_child_bosses(),
+        "planes" => r_child_planes(),
+        _ => r_child_rows(),
+    }
+    println!("R12113|__done|done");
+}
+
+fn r_drive(scen: &str, runs: &[(&str, u8)]) {
+    use std::collections::BTreeMap;
+    let exe = std::env::current_exe().unwrap();
+    let outs: Vec<(Vec<(String, String)>, String)> = std::thread::scope(|s| {
+        let handles: Vec<_> = runs
+            .iter()
+            .map(|&(eps, mask)| {
+                let exe = &exe;
+                s.spawn(move || {
+                    let mut c = std::process::Command::new(exe);
+                    c.args([
+                        "two_curved_rims_tangent_at_a_vertex_alone::r12113_child",
+                        "--exact",
+                        "--nocapture",
+                        "--test-threads=1",
+                    ])
+                    .env("R12113_SCEN", scen)
+                    .env("R12113_MASK", mask.to_string());
+                    if eps == "default" {
+                        c.env_remove("CAD_TOLERANCE_EPS");
+                    } else {
+                        c.env("CAD_TOLERANCE_EPS", eps);
+                    }
+                    let out = c.output().unwrap();
+                    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+                    let lines: Vec<(String, String)> = text
+                        .lines()
+                        .filter_map(|l| {
+                            let at = l.find("R12113|")?;
+                            let mut parts = l[at..].splitn(3, '|');
+                            let _ = parts.next()?;
+                            Some((parts.next()?.to_string(), parts.next()?.to_string()))
+                        })
+                        .collect();
+                    let err = String::from_utf8_lossy(&out.stderr);
+                    let tail: String = err.lines().rev().take(6).collect::<Vec<_>>().join(" // ");
+                    (
+                        lines,
+                        format!("status {:?} stderr tail: {tail}", out.status),
+                    )
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    for (k, &(eps, mask)) in runs.iter().enumerate() {
+        let (lines, status) = &outs[k];
+        let done = lines.iter().any(|(key, _)| key == "__done");
+        println!(
+            "RUN {scen} eps {eps} mask {mask}: {} lines, done {done}",
+            lines.len()
+        );
+        if !done {
+            println!("  {status}");
+        }
+        if mask == 0 {
+            for (key, sig) in lines {
+                println!("FULL {scen} eps {eps} | {key} | {sig}");
+            }
+        } else if let Some(base) = runs.iter().position(|&(e, m)| e == eps && m == 0) {
+            let base: BTreeMap<&String, &String> =
+                outs[base].0.iter().map(|(a, b)| (a, b)).collect();
+            let mut same = 0;
+            for (key, sig) in lines {
+                match base.get(key) {
+                    Some(b) if *b == sig => same += 1,
+                    b => println!(
+                        "DIFF {scen} eps {eps} mask {mask} | {key} | head: {} | mask: {sig}",
+                        b.map_or("(none)", |s| s.as_str())
+                    ),
+                }
+            }
+            println!(
+                "SAME {scen} eps {eps} mask {mask}: {same} of {}",
+                lines.len()
+            );
+        }
+    }
+    panic!("R12113 report printed for {scen}");
+}
+
+const R_EPS: [&str; 4] = ["default", "1e-6", "1e-9", "1.37e-12"];
+
+#[test]
+fn r12113_drive_bosses() {
+    let runs: Vec<(&str, u8)> = R_EPS
+        .into_iter()
+        .flat_map(|e| [0, 7, 4, 2].map(|m| (e, m)))
+        .collect();
+    r_drive("bosses", &runs);
+}
+
+#[test]
+fn r12113_drive_planes() {
+    let mut runs: Vec<(&str, u8)> = R_EPS
+        .into_iter()
+        .flat_map(|e| [0, 7].map(|m| (e, m)))
+        .collect();
+    runs.push(("default", 1));
+    r_drive("planes", &runs);
+}
+
+#[test]
+fn r12113_drive_rows() {
+    r_drive(
+        "rows",
+        &[
+            ("default", 0),
+            ("default", 1),
+            ("default", 2),
+            ("default", 4),
+            ("default", 7),
+        ],
+    );
+}

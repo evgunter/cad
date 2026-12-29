@@ -332,7 +332,12 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                     .carrier()
                     .period()
                     .map(geom_core::period::Period::length);
-                let copies = turn.map_or(vec![T::zero()], |p| vec![T::zero() - p, T::zero(), p]);
+                let one_copy =
+                    geom_brep::REVIEW_12113_MUTANT.load(core::sync::atomic::Ordering::Relaxed) & 4
+                        != 0;
+                let copies = turn
+                    .filter(|_| !one_copy)
+                    .map_or(vec![T::zero()], |p| vec![T::zero() - p, T::zero(), p]);
                 let mut held = false;
                 for by in copies {
                     let inside = ((arc.0 + by).max(a.min(b)), (arc.1 + by).min(a.max(b)));
