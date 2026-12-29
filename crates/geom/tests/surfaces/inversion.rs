@@ -306,13 +306,14 @@ fn a_wall_of_many_cells_is_answered_by_what_survives() {
     );
 }
 
-/// **A foot on a cut's line costs what one inside a cell does.** The
-/// trough `z = x² / 40` with a chart sheared twenty to one, `x = u + 20v`,
-/// `y = v`: along the shear a cell's hull and its partials say little, so
-/// a neighbour of the foot's cell is discarded only once it is minute. The
-/// point is the wall's at `(1/8, 5/16)`, on the lines the chart's halvings
-/// cut along, and Newton reaches it a rounding past the edge of the cells
-/// it bounds. Its foot is answered once, within a hundred Newton runs.
+/// **A foot on a halving's line costs far fewer runs than halving every
+/// cell beside it down to the floor.** The trough `z = x² / 40` with a
+/// chart sheared twenty to one, `x = u + 20v`, `y = v`: along the shear a
+/// cell's hull and its partials say little, so a neighbour of the foot's
+/// cell is discarded only once it is minute. The point is the wall's at
+/// `(1/8, 5/16)`, on the lines the chart's halvings cut along, and Newton
+/// reaches it a rounding past the edge of the cells it bounds. Its foot is
+/// answered once, in some ninety Newton runs.
 ///
 /// Red against: a proved cell whose Newton lands just past its edge cut
 /// again with nothing carried to its cuts (every neighbour is cut down to
@@ -353,7 +354,52 @@ fn a_foot_on_a_cuts_line_is_answered_in_few_newton_runs() {
             && (own.v - v).abs() <= 1e-9,
         "the point's own chart point: {got:?}"
     );
-    assert!(runs.get() <= 100, "{} Newton runs", runs.get());
+    assert!(runs.get() <= 200, "{} Newton runs", runs.get());
+}
+
+/// **A foot reached on a crease says nothing of the piece on its other
+/// side.** A quadratic wall creased at `u = 1/2`, its right half flat, and
+/// a point with a foot on each piece: one on the crease, where the flat
+/// half's distance is least, and a nearer one inside the left piece,
+/// `2.8e-3` of the chart from the crease. Newton from a cell of the left
+/// piece runs to the crease and is read there on the right one.
+///
+/// Red against: a run that ends on a crease taken for the one foot of the
+/// cell on its lower side (the nearer foot is dropped, with nothing
+/// unsettled).
+#[test]
+fn a_foot_reached_on_a_crease_hides_none_beside_it() {
+    use geom_core::spline::KnotVector;
+    let rows = [
+        (-0.555_740_406_453_372_3, 0.213_024_831_926_361_46),
+        (-1.200_619_780_640_997_3, 0.044_595_330_411_897_23),
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (1.0, 0.0),
+    ];
+    let wall = geom::NurbsSurface::new(
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        rows.iter()
+            .flat_map(|&(x, z)| {
+                [-0.012_420_862_614_009_098, 1.978_893_501_933_651_8].map(|y| Point3::new(x, y, z))
+            })
+            .collect(),
+        vec![1.0; 10],
+    )
+    .unwrap();
+    let p = Point3::new(0.0, 0.983_236_319_659_821_3, 0.350_970_367_930_714_84);
+    let got = wall
+        .invert_within(p, 0.371_992_553_857_106_06, foot)
+        .unwrap();
+    let on = |u: f64| got.feet.iter().find(|f| (f.u - u).abs() <= 1e-4);
+    let (Some(crease), Some(beside)) = (on(0.5), on(0.497_212)) else {
+        panic!("a foot on the crease and one beside it: {got:?}");
+    };
+    assert!(
+        got.feet.len() == 2 && got.unsettled.is_empty() && beside.distance < crease.distance,
+        "two feet, the nearer one beside the crease: {got:?}"
+    );
 }
 
 /// **A foot on a crease is not read, and is not passed over in

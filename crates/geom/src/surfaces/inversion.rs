@@ -33,15 +33,18 @@
 //!   best iterate the caller reads as a foot and that lands in the cell
 //!   has found that foot, and the cell is settled. One
 //!   that lands elsewhere has found some other cell's foot, which says
-//!   nothing of this one, and the cell is cut again.
+//!   nothing of this one unless it is in the cell's margin (next), and the
+//!   cell is cut again.
 //! - **Proved to hold no foot but one already reached.** Newton's
-//!   parameter is rounded, so a foot on a cut's line is reached just past
-//!   the edge of a cell it bounds. Where the cell grown by what feet are
-//!   told apart ([`INVERT_SAME_FOOT`]) is still proved to hold one foot
-//!   at most, and Newton from the cell's centre reaches a foot in that
-//!   margin, it is the only foot the cell can hold. The cell is cut
-//!   again, and a cut of it farther from that foot than the margin is
-//!   settled unread: it holds none.
+//!   parameter is rounded, so a foot on the line a cell was halved along
+//!   is reached just past the edge of a cell it bounds. Where the cell
+//!   grown by what feet are told apart ([`INVERT_SAME_FOOT`]) is still
+//!   proved to hold one foot at most, and Newton from the cell's centre
+//!   reaches a foot in that margin, it is the only foot the cell can hold.
+//!   The cell is cut again, and a cut of it farther from that foot than
+//!   the margin is settled with no proof of its own: it holds none. The
+//!   margin ends at a knot line, past which the surface is another
+//!   polynomial piece, so a foot there is looked for from each side.
 //! - **The floor.** A cell none of the above settles is cut, across the
 //!   chart direction it runs farther along in space, until along each
 //!   direction it runs no farther than [`INVERT_FLOOR`] of the radius or
@@ -104,7 +107,8 @@ pub const INVERT_MAX_CELLS: usize = 1 << 16;
 
 /// The share of a chart direction's width within which two feet are one
 /// answer (D9): Newton reaches one foot from neighbouring cells to a few
-/// ulps of the parameter, far inside this.
+/// ulps of the parameter, far inside this. So it is also how far past a
+/// cell's edge a foot of the cell may be reached (module docs).
 pub const INVERT_SAME_FOOT: f64 = 1e-9;
 
 /// The share of the radius a cell that is not proved is cut down to in
@@ -237,6 +241,15 @@ impl Cut {
             b: (self.b + slack).min(self.of.b),
             ..self
         }
+    }
+
+    /// Whether a foot reached at `x` was read on this cut's piece: a run
+    /// evaluates a knot on the piece above it, so one that ends on the
+    /// upper knot of a cell was read on the next piece, which past a
+    /// crease is another surface. `last` is the chart's end, whose piece
+    /// is the one below it.
+    fn reads(self, x: f64, last: f64) -> bool {
+        !(self.of.side.1 && x == self.of.b && self.of.b < last)
     }
 
     /// Whether each end of the cut is a side of the surface.
@@ -512,6 +525,8 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             (Some(first), Some(last)) => last.b - first.a,
             _ => 0.0,
         };
+        let last = |cells: &[KnotCell]| cells.last().map_or(f64::NAN, |cell| cell.b);
+        let (last_u, last_v) = (last(&su), last(&sv));
         let same = (INVERT_SAME_FOOT * width(&su), INVERT_SAME_FOOT * width(&sv));
         let mut out = SurfaceInversion {
             feet: Vec::new(),
@@ -663,6 +678,8 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                         .filter(|&(u, v)| {
                             within(u, (wide_u.a, wide_u.b), 0.0)
                                 && within(v, (wide_v.a, wide_v.b), 0.0)
+                                && cu.reads(u, last_u)
+                                && cv.reads(v, last_v)
                         })
                         .filter(|_| {
                             net_over(wide_u, wide_v).is_some_and(|net| {
