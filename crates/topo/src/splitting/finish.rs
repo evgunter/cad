@@ -1413,8 +1413,8 @@ pub enum SplitFinishError {
     },
     /// A corner of the cut where pieces of the solid touch could not be
     /// read to fuse the pinch's cones ([`super::section_cones`]): a side
-    /// of it has no departure read (a NURBS edge), or its face no normal
-    /// there.
+    /// of it has no departure read (its edge has no certified curve), or
+    /// its face no normal there.
     ConeCornerUnread {
         /// The corner's vertex.
         vertex: VertexKey,
@@ -1845,8 +1845,8 @@ impl SplitFinishError {
             Self::ConeCornerUnread { .. } => write!(
                 f,
                 "a corner of the cut, where pieces of the solid touch, has a side whose \
-                 direction cannot be read (a NURBS edge), so whether it overlaps another \
-                 cannot be decided. {}",
+                 direction cannot be read, so whether it overlaps another cannot be \
+                 decided. {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
             Self::WholeBodySideEscalated { diag, .. } => diag

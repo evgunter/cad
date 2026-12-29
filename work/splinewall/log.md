@@ -48,3 +48,8 @@ held them wait on them and keep the rest at P1.
   application of PRs 6014 and 10406. The one sentence that would say so in
   `[topology.conventions]` is an `[ev]` PR, and nothing waits on it. The egg's
   check waits on two more rows. The nets are being measured.
+- 2026-12-26 — **Ev asked on PR 11452 what one wall costs in time.** Measured:
+  4 to 5 times four quarter walls in a cut. Controls (the same net cut in four)
+  put 12 to 20% of the excess on the degree and the rest on one wall in place
+  of four. Filed as SECTARMS's
+  `a-cut-reads-a-closed-spline-wall-whole-where-a-piece-would-do` (P1, H).

@@ -30,16 +30,6 @@ use editor_core::{
 use fixture::{insert, len, on_frame, step};
 use geom_core::Tol;
 
-fn run(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        prior,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
-}
-
 fn block(
     doc: ProfileDoc,
     (x0, x1): (f64, f64),
@@ -157,13 +147,13 @@ fn is_piece(name: &StableName) -> bool {
 #[test]
 fn a_flip_against_a_wall_no_piece_borders_renames_no_piece() {
     let f = band_cut();
-    let ev1 = run(&f.doc, None);
+    let ev1 = fixture::run_after(&f.doc, None, &EvalOptions::default());
     // Slide the cutter east: the diagonal's east-exit vertex crosses
     // the plane of the FIXED lower wall y = 1 (margins 0.06 → 0.04 at
     // the two positions — fat against every ε row; nothing is
     // band-edge), a wall that piece does not border.
     let doc2 = slide(f.doc.clone(), f.placement, 1.25);
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
     // No delta outside the subtract: the slide moved geometry only the
     // boolean decides about. (Its own choices part at its candidates as
     // the exit vertex moves, so it names no turn either.)

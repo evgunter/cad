@@ -1,4 +1,4 @@
-"""The stub/module name-for-name check, as a TEST.
+"""The stub/module agreement check, as a TEST.
 
 §L4: the `.pyi` lattice must not drift from the compiled module.
 LIB-U9S verified this by hand and recorded a follow-up ("stub-check
@@ -7,14 +7,17 @@ this test is the durable form — it needs only the stdlib, so it runs
 in the same degraded environment as the rest of the suite.
 
 Scope, stated honestly: NAME-level equality at TWO depths, both
-directions —
+directions, and the PARAMETER LIST of the callables the stub declares:
 
 1. the module's TOP-LEVEL surface (classes, functions, constants),
-   which is what this file checked from the day it was written; and
+   which is what this file checked from the day it was written;
 2. the CLASS ATTRIBUTES of every class the stub declares at top level
    — its methods, its `@property` doors, its `Final` class constants
    (which is how every enum member in this stub is spelled), against
-   what the compiled class actually carries.
+   what the compiled class actually carries; and
+3. the PARAMETERS of every function, method and constructor the stub
+   declares — their names, order and kinds, and which may be left out —
+   against the `__text_signature__` PyO3 writes for the compiled one.
 
 Depth 2 exists because depth 1 alone was blind to exactly the drift
 that matters most in a hand-written stub: a forgotten enum member or
@@ -26,8 +29,12 @@ raised off BLEND-5's review of `RimSupport::{Host, Mate}`).
 WHAT IS STILL NOT CHECKED HERE, stated so nobody reads more into a
 green run than it earned:
 
-- SIGNATURES. Argument names, arity, types and return types are
-  `ty`'s job, over `tests/ty_fixtures/`. This file compares NAMES.
+- TYPES. Parameter and return types, and the VALUE of a default, are
+  not compared: the compiled module records no type, and writes a
+  default that is no Python literal as `...`. Types are `ty`'s job,
+  over `tests/ty_fixtures/`.
+- The parameters of DUNDERS other than `__init__`: a slot carries
+  CPython's own generic signature, whatever the binding wrote.
 - COVERAGE — whether the Rust façade's curated surface has a Python
   spelling at all — is `test_binding_census.py`'s. This check is
   satisfied by a stub and a module that agree on nothing being bound.
@@ -325,6 +332,79 @@ def module_class_names(cls):
     return {name for name in vars(cls) if not name.startswith("_")}
 
 
+def parameter_list(arguments):
+    """`(name, kind, may be left out)` for each parameter, in order."""
+    positional = arguments.posonlyargs + arguments.args
+    required = len(positional) - len(arguments.defaults)
+    listed = [
+        (
+            arg.arg,
+            "positional-only" if i < len(arguments.posonlyargs) else "positional",
+            i >= required,
+        )
+        for i, arg in enumerate(positional)
+    ]
+    if arguments.vararg:
+        listed.append((arguments.vararg.arg, "*", True))
+    listed += [
+        (arg.arg, "keyword-only", default is not None)
+        for arg, default in zip(
+            arguments.kwonlyargs, arguments.kw_defaults, strict=True
+        )
+    ]
+    if arguments.kwarg:
+        listed.append((arguments.kwarg.arg, "**", True))
+    return listed
+
+
+def compiled_parameters(compiled):
+    """The parameter list a compiled callable carries, or `None` where
+    it carries no signature. A class's is its constructor's.
+
+    Read from `__text_signature__`, where a leading `$` marks the
+    receiver, which is not a parameter a caller passes.
+    """
+    text = getattr(compiled, "__text_signature__", None)
+    if text is None:
+        return None
+    declared = ast.parse(f"def _{text.replace('$', '', 1)}: ...").body[0]
+    listed = parameter_list(declared.args)
+    return listed[1:] if text.startswith("($") else listed
+
+
+def stub_callables():
+    """Every callable the stub declares whose compiled side can carry a
+    signature: `(its name, the compiled object, [a parameter list per
+    declaration])`, with one declaration per `@overload`.
+
+    A name the module does not carry has `None` for its compiled side.
+    """
+
+    def declarations(body):
+        grouped = {}
+        for stmt in body:
+            if isinstance(stmt, ast.FunctionDef):
+                grouped.setdefault(stmt.name, []).append(stmt)
+        return grouped.items()
+
+    for name, defs in declarations(stub_tree().body):
+        yield name, getattr(pncad, name, None), [parameter_list(d.args) for d in defs]
+    for class_name, node in stub_classes().items():
+        cls = getattr(pncad, class_name, None)
+        for name, defs in declarations(node.body):
+            decorators = {ast.unparse(d) for stmt in defs for d in stmt.decorator_list}
+            if any(d == "property" or d.endswith(".setter") for d in decorators):
+                continue
+            if name.startswith("__") and name != "__init__":
+                continue
+            receiver = 0 if "staticmethod" in decorators else 1
+            yield (
+                f"{class_name}.{name}",
+                cls if name == "__init__" else getattr(cls, name, None),
+                [parameter_list(d.args)[receiver:] for d in defs],
+            )
+
+
 class TestStubDrift(unittest.TestCase):
     def test_stub_and_module_agree_name_for_name(self):
         stub = stub_names()
@@ -577,6 +657,75 @@ class TestStubClassDrift(unittest.TestCase):
             "the class walk is comparing far fewer classes non-vacuously than "
             "the 98 it reached when this floor was written — something has "
             "stopped reading a side rather than the surface having shrunk",
+        )
+
+
+class TestStubSignatureDrift(unittest.TestCase):
+    """The parameter lists. `src/surface_census.rs` reads the keywords
+    of the options doors out of the stub, and this is what makes the
+    stub's answer the module's."""
+
+    def test_parameters_agree_with_the_compiled_signature(self):
+        """Every declaration of a callable names the compiled one's
+        parameters, in its order and by its kinds, and a parameter may
+        be left out in some declaration exactly when the compiled one
+        lets it be.
+
+        "Some declaration" is for `@overload`: one overload may require
+        what another leaves out, since each states one admissible call.
+        """
+        drifted, unsigned, compared = [], [], 0
+        for name, compiled, declarations in stub_callables():
+            if compiled is None:
+                continue  # the name-for-name rows own this failure
+            carried = compiled_parameters(compiled)
+            if carried is None:
+                unsigned.append(name)
+                continue
+            compared += 1
+            shapes = [[(n, kind) for n, kind, _ in d] for d in declarations]
+            optional = {n for d in declarations for n, _, may_omit in d if may_omit}
+            shape = [(n, kind) for n, kind, _ in carried]
+            omittable = {n for n, _, may_omit in carried if may_omit}
+            if any(s != shape for s in shapes) or optional != omittable:
+                drifted.append(f"{name}: stub {declarations}, module {carried}")
+        self.assertEqual(
+            drifted, [], "the stub and the compiled callable differ in a parameter"
+        )
+        # `h.piece` is a property that answers a callable object, so the
+        # class carries no signature for it.
+        self.assertEqual(
+            unsigned,
+            ["AuthoredStep.piece"],
+            "a compiled callable carries no signature to compare",
+        )
+        # Two empty lists are a pass, so the reach is pinned as well. A
+        # drop through the floor is the signal, and a rise is not.
+        self.assertGreater(compared, 300, "almost no callable was compared")
+
+    def test_the_signature_reading_separates_what_it_must(self):
+        """The reader on one signature with every kind of parameter, as
+        PyO3 writes it."""
+
+        def signed(text):
+            return types.SimpleNamespace(__text_signature__=text)
+
+        self.assertEqual(
+            compiled_parameters(
+                signed("($self, a, b=None, *rest, c, d=..., **more)")
+            ),
+            [
+                ("a", "positional", False),
+                ("b", "positional", True),
+                ("rest", "*", True),
+                ("c", "keyword-only", False),
+                ("d", "keyword-only", True),
+                ("more", "**", True),
+            ],
+        )
+        self.assertEqual(
+            compiled_parameters(signed("(a, /, b)")),
+            [("a", "positional-only", False), ("b", "positional", False)],
         )
 
 

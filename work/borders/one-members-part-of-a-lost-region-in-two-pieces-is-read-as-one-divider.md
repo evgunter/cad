@@ -49,3 +49,19 @@ are two pieces, or a piece and its hole, and the part does not say which.
 
 What is to be decided is that, for loops of lines and arcs in one plane. `HeldPart::touches`
 cannot: a point of either loop lies in the part's closure in both cases.
+
+## Read 2026-12-26 (nothing run)
+
+`Obstacles::nodes_of` is no longer in the code. Its work is now in
+`Obstacles::losses_of` (`crates/editor-core/src/names/borders.rs`), which returns
+one `Loss` for each member's `HeldPart`, and the fault is still there: nothing
+splits a part. `Obstacles::touch` carries a *Not yet* that links this row.
+
+What a split has to work from (`crates/topo/src/boolean/overlap.rs`): `HeldPart`
+holds `stretches` as a plain list with no loop order, and `within`, the region
+and the face that hold it. So the loops must first be chained by their ends. The
+inside test that `HeldPart::touches` uses (`holds`) asks for a point within all
+of `within`, so it cannot part two pieces, as the row says. What is missing is a
+containment test of one chained loop against another. The place for the answer is
+`losses_of`, as several `Loss` values for one key; `plane_walls` already keys
+its answers by loss and not by region.

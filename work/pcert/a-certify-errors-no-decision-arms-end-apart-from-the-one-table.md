@@ -62,3 +62,17 @@ Give each arm its decision in `CertifyError::decided`, and read the
 at-rest classifier's ending of it off `CertifyError::ending` rather
 than its own constants. The `Band` arm takes the pcurve door's split.
 The moved goldens are the point of the change.
+
+## Read 2026-12-26 (nothing run)
+
+Does the at-rest classifier need its own change? Little. `classify_certify`
+(`validate.rs`) reads `e.ending(at)` and `e.standing(at)` first and falls to its
+own constants only where they are `None`, so an arm given a decision in
+`CertifyError::decided` takes the table's ending at rest too, and its fallback
+arm there goes dead. The standing moves with it: at rest `Band` and the defect
+arms are `Err(Aborts)` and the "not yet" arms `Ok(Refusal::Limit)` today, so
+check that the table gives the same.
+The list of arms has grown. Also `None` in `decided` now, with an ending of
+`classify_certify`'s own: `KindUnbuilt`, `TangentDriftUnargued` ("not yet"),
+`FitStated`, `PeriodicView` (the defect) and `PendingSurface`. The "not yet" arm
+also takes `Row` on `RowRefusal::Singular`.

@@ -41,3 +41,14 @@ at the vertex nearest the joined arc's middle, as `chord_arc` does.
 
 - Re-banded P3 → P2: a joined arc's far end may land past its carrier's resolution: interval and error propagation, P2 by `work/README.md` Priority.
 - Moved to HONEJOIN (`work/honejoin/`) by `git mv`, id and body unchanged: whose charter is the curved and chord join's residue. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
+
+## Read 2026-12-26 (nothing run)
+
+Still so. `joined_spec` (`crates/topo/src/boolean/edge_join.rs`) ends by
+returning `carrier: carrier.clone()`, the kept piece's, with the far end's
+parameter read on it; nothing there calls `Curve3::seamed_near`.
+The description is pinned to that carrier's parameters too: an
+`Intersection`'s selector goes through `selector.repinned(carrier, a, b)`,
+and a declaration through `mc.restrict` on the kept span. So a re-seam in
+`joined_spec` has to come before those two, and shift `a`, `b` and the kept
+span together. What is left open is the measurement.

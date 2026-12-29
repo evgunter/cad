@@ -157,3 +157,10 @@ A block with a blind pocket whose V-shaped floor has one keel, which arches
 Departure }`: `2v1` is the block's bottom and `9v1` one pocket floor. The body
 is valid, whether its keel's spline has its true end slope or one 4.4e-6 off.
 Not traced to an exit.
+
+## Read 2026-12-26 (nothing run)
+
+How do the four causes stand? By their rows, A, C and D are closed (2026-12-07); B,
+`a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation`, is still open. On main the
+refusal itself does not exist: no `EmbeddingUncertified` is found under `crates/`, so the counts here can
+only be taken on the gate's branch. The title's 320 was counted before those three closed.

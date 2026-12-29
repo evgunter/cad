@@ -41,3 +41,19 @@ is not known.
 
 The four unions are the ball, with its volume, in both orders at the three
 ε, or each cause that is left has a row of its own.
+
+## Read 2026-12-26 (nothing run)
+
+Why `loop_roles` (`crates/topo/src/boolean/join.rs`) can find no point here:
+its readings come from `complex_side` (`boolean/shell_witness.rs`), whose
+ladder takes an interior point from planar faces only.
+`stands::planar_offer` answers none where `face_plane` does, as on a sphere.
+A region of ball patches therefore offers only its vertices and edges.
+Likely, by inference: where the regions' edges lie on the other half's
+boundary, both loops read no side, and `seam_germ_side` gave none either.
+`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`
+(P3) is that limit, and its Evidence records a slab less a ball stopping
+there with every witness on the boundary. The next step is to print the
+two loops' tallies at `c = 0.3`. If all are on the boundary, that row is the
+cause of the first line of the table. The refusal at `c = -0.4` is another
+one, and was not traced.

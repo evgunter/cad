@@ -123,3 +123,23 @@ the op (`boolean::ops::interior_loop_verdict`), a sphere's included,
 however other pairs cross. Whether a certified interior loop is cut in
 (and closed) on every path and surface, or stays a refusal off the
 sphere case, is a design question: `design: true`.
+
+## Read 2026-12-26 (nothing run)
+
+- "The cut-in serves only sphere faces, and only on the no-crossings path"
+  (2026-11-23) no longer holds in its second half. In `boolean/ops.rs`, where
+  `crossings_section_pairs` finds a refusing pair on the first pass, the
+  crossings path now asks `interior_cuts::cut_ins`, applies them
+  (`apply_cut_ins`) and re-enters once (`reenter_cut_in`, `Pass::CutIn`).
+- So the pose that made this P0, a ball at a slab's edge or corner, now has
+  an arm: `interior_cuts.rs` cuts a sphere face against a plane, a sphere, a
+  torus, a cylinder or a cone. Whether every spin of it builds was not read.
+- What is left refused, by that file's `cut_ins`: a pair with no sphere face
+  (two tori, a torus and a cylinder); any op where another pair refuses for
+  a reason other than the loop, since one such pair drops every cut; and a
+  loop that `loop_cut_in` does not read. The guard then raises
+  `InteriorLoopGuard` as before.
+- The half-donut, tilted-rod and grazing-cylinder rows above have no sphere
+  face, so they are likely in that remainder.
+- Next step: replay the 2026-11-23 pip poses. If they build, the P0 reason is
+  spent, and the design question is about the pairs with no sphere face.

@@ -101,7 +101,9 @@
 //! net itself is never refined through an `f64` plan, which would
 //! re-round it): first the parts its own turn needs
 //! (`pcurve_cache::Parts::ByTurn`), and `INCIDENCE_CUTS` parts where
-//! that envelope does not pass (`run_projected_checks`). The edge
+//! that envelope does not pass (`run_projected_checks`), halved further
+//! on a cone where one passes the axis closer than its own ends stand off
+//! it (`axis_cuts`). The edge
 //! certificate's limb 2 (`limb2_offset_sup`) reads the same parts and
 //! halves them further, and takes each part's metres in certification
 //! arithmetic (`SpanHull::meters`), a lever dividing where it is
@@ -3953,6 +3955,67 @@ fn apex_cuts<T: Decide>(
     cuts
 }
 
+/// The halvings [`axis_cuts`] spends at most on a part: it stops there
+/// and the envelope refuses, as it does with no cuts.
+// work-bound: cap — the part is left uncut and the envelope refuses over it, as it does with no cuts
+const AXIS_GRADE: u32 = 12;
+
+/// **The cuts that keep a cone net's parts off the axis**, for check 4 of
+/// an image with no apex end: each knot span is read in the `each` parts
+/// the envelope reads it in, and one whose floor on `ρ`
+/// ([`part_floors`]) is under half of what its nearer end stands off the
+/// axis is cut in half, and so on, at most [`AXIS_GRADE`] times. A
+/// section that passes the apex close by is as narrow there as it stands
+/// off, while its parts are as long as its far end asks: a box on one
+/// then holds the axis though the curve does not, and neither the lever
+/// nor the Lipschitz bound can be read on it. A schedule, as
+/// [`apex_cuts`] is: it changes no bound.
+fn axis_cuts<T: Decide>(twin_net: &NurbsCurve3<T>, each: usize) -> Vec<f64> {
+    let mut cuts = Vec::new();
+    let Some(breaks) = (twin_net.knot_values().breakpoints())
+        .map(held_point)
+        .collect::<Option<Vec<f64>>>()
+    else {
+        return cuts;
+    };
+    let near_axis = |(a, b): (f64, f64)| {
+        ParamRange::new(a, b).is_some_and(|part| {
+            let q = piece_controls(twin_net, part);
+            let (boxed, support, ..) = part_floors(&q);
+            let off = |c: Vec3<T>| (c.x.powi(2) + c.y.powi(2)).sqrt();
+            let ends = off(q[0].0).min(off(q[q.len() - 1].0));
+            let short = |x: T| ((x + x - ends).structure_ends()).is_none_or(|e| e.pair().0 < 0.0);
+            short(boxed) && short(support)
+        })
+    };
+    let share = |(a, b): (f64, f64), i: usize| {
+        #[allow(clippy::cast_precision_loss)]
+        let f = i as f64 / each as f64;
+        a + (b - a) * f
+    };
+    for w in breaks.windows(2) {
+        let span = (w[0], w[1]);
+        for i in 0..each {
+            let mut held = vec![((share(span, i), share(span, i + 1)), 0)];
+            while let Some((part, depth)) = held.pop() {
+                let mid = geom::bracket_mid(part);
+                if depth == AXIS_GRADE || !(part.0 < mid && mid < part.1) || !near_axis(part) {
+                    continue;
+                }
+                cuts.extend(
+                    [part.0, mid, part.1]
+                        .into_iter()
+                        .filter(|&t| w[0] < t && t < w[1]),
+                );
+                held.extend([((part.0, mid), depth + 1), ((mid, part.1), depth + 1)]);
+            }
+        }
+    }
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup();
+    cuts
+}
+
 /// A part's reach, `√(ρ_max² + |z|_max²)`: the farthest its points are
 /// from the chart's origin, the apex on a cone.
 fn part_reach_of<T: Real>(span: &SpanHull) -> Held<T> {
@@ -4863,7 +4926,12 @@ pub(super) fn projected_envelope<T: Decide>(
             let twin_net = framed_net(c, o, &e);
             let d = net_fidelity(net, &twin_net);
             let lane = lane.ok_or(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME })?;
-            let cuts = apex_cuts(image, &twin_net, band);
+            let cuts = match (surface, parts) {
+                (Surface::Cone { .. }, super::Parts::Each(each)) if !image.has_apex_end() => {
+                    axis_cuts(&twin_net, each)
+                }
+                _ => apex_cuts(image, &twin_net, band),
+            };
             let hull = lane.projected_hull(image, &twin_net, surface, parts, &cuts)?;
             for &k in &met {
                 hull_sector::<T>(&hull.pieces[k], k, &image.chart, image.positivity(), band)?;

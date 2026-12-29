@@ -862,10 +862,7 @@ fn extrude_and_revolve_require_their_node_kinds() {
 }
 
 /// A NewDocument under a held pick: a reconciling consumer hears the
-/// drop, typed. (A consumer that SKIPS reconcile is not reliably
-/// caught — fresh inserts re-mint the same small ids and the stale
-/// pick aliases the new node; the module docs state the hazard and
-/// issue #1384 tracks the class.)
+/// drop, typed: the new document does not hold the picked node.
 #[test]
 fn reconcile_drops_the_pick_across_a_new_document() {
     let tol = Tol::witness();

@@ -44,13 +44,13 @@ validated afterwards, which stops an invalid body and **not a valid wrong one**.
 
 At a place on two faces that cross, the direction from the two faces, as
 `census::ground::along_faces` reads it; for a question of which way one curve
-runs along another, the order of places on the two. `runs_ahead` in `census/curved.rs`
-reads the way of a run so, and what it rests on has to be shown again: the two
-are one curve to within the band's zero over the whole stretch, that curve
-nowhere comes back beside itself, and the stretch is long enough for a place
-inside it to be read. On a closed curve the order of two places alone does not
-say which way round, and a third between them has to.
-A conic, an ellipse, a spiric and a line keep their own slopes.
+runs along another, the order of places on the two. `runs_ahead` in
+`census/curved.rs` does this for two edges on one curve, and copying it is not
+enough. It holds only where the two are one curve to within ε over the stretch
+read, that curve nowhere comes back beside itself, and the stretch is some 20 ε
+long or more. On a closed curve the order of two places does not say which way
+round, and a third between them has to. A conic, an ellipse, a spiric and a
+line keep their own slopes.
 
 A row for each reader that a spline reaches: an edge bent back by less than ε
 where the reader takes its slope.

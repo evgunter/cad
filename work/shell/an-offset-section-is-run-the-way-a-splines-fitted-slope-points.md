@@ -33,14 +33,13 @@ the first step. A body that passes the wrong way round makes this a P0.
 
 ## What a fix takes
 
-Read the sense off places on the two. `runs_ahead` in `census/curved.rs`
-reads the way of a run so, and what it rests on has to be shown again: the two
-are one curve to within the band's zero over the whole stretch, that curve
-nowhere comes back beside itself, and the stretch is long enough for a place
-inside it to be read. On a closed curve the order of two places alone does not
-say which way round, and a third between them has to.
-An offset is not one curve with the edge that it comes from: its places stand
-off by the offset, so the order holds only of places farther apart than that.
+Read the sense off the order of places on the two. `runs_ahead` in
+`census/curved.rs` does this for two edges on one curve, and copying it is not
+enough. It holds only where the two are one curve to within ε over the stretch
+read, that curve nowhere comes back beside itself, and the stretch is some 20 ε
+long or more. On a closed curve the order of two places does not say which way
+round, and a third between them has to. An offset is not one curve with its
+edge: its places stand off by the offset.
 
 A row: a spline edge bent back by less than ε at its middle, offset, whose
 section runs as the edge does.

@@ -43,3 +43,28 @@ and by STEP: `CurvedSideUnread`, `NotFound`, from `spline_trim::chart_side`.
 **P1 (2026-12-26):** a revolved spline mints one closed wall
 (`the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits`), so a full egg waits on
 this row.
+
+## Read 2026-12-26 (nothing run)
+
+Does the egg above meet this row? Its `NotFound` is neither of the refusals
+that this row names, so it was traced:
+
+- `NotFound` is raised at the end of `side_within`
+  (`crates/topo/src/spline_trim/side.rs`), when no point that the loops wind
+  round once stands clear of every edge. `face_side` calls it after
+  `Lift::read`, the chain and the rows have all been read. So no joint
+  refused: a joint that did would have come out as `Unlifted`.
+- `decide_joint` (`pcurves/decision.rs`) on a side along a closed channel
+  returns `by(ordinary)`, the turn the marks' gap gives, wherever that
+  decides. Likely, then, a joint at a pole of the egg was given a turn from
+  the gap alone, and the loop so lifted bounds no region. That would be this
+  row's missing turn, met as a wrong lift and not as a refusal. Not shown.
+- `chart_side`'s spline arm passes `both = false` to `face_side`, so
+  `one_outline` is never asked of a net whose loops pass two collapsed ends,
+  though `singular_points` (`geom-brep/src/chart_singularity.rs`) does list a
+  net's collapsed sides and `passes_both_poles` reads that list. With
+  `both` true a face of one loop refuses `BothPoles`, so turning it on
+  alone would change the egg's refusal and not remove it.
+
+Next step: print the egg's loop deck at each pole joint and `NotFound`'s
+measured depth (`deepest`). A depth of zero says that nothing was wound.

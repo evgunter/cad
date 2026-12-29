@@ -1491,7 +1491,8 @@ pub fn said(sentence: &pncad::document::Sentence) -> String {
 }
 
 /// **[`said`] over the document on screen**: each node it mentions by
-/// [`called`], as a drawn sentence says it.
+/// [`called`] and each variable as [`mention_in`] says it, which is how
+/// a drawn sentence says them.
 pub fn said_in(doc: &Doc<ProfileProgram>, sentence: &pncad::document::Sentence) -> String {
     said_by(sentence, &|mention| mention_in(doc, mention))
 }
@@ -1579,11 +1580,18 @@ pub fn mention_text(mention: &pncad::document::Mention) -> String {
 }
 
 /// [`mention_text`] over the document on screen: a node by [`called`]
-/// where the mention is of that document.
+/// where the mention is of that document, and an unnamed variable `doc`
+/// holds by its reader ([`crate::props::variable_label`], VR2), as the
+/// button that offers it says it.
 pub fn mention_in(doc: &Doc<ProfileProgram>, mention: &pncad::document::Mention) -> String {
     match mention.mentioned() {
         pncad::document::Mentioned::Node(node) if mention.document() == Some(doc.id()) => {
             called(doc, node)
+        }
+        pncad::document::Mentioned::Var(var)
+            if var.name().is_none() && doc.var(var.id()).is_some() =>
+        {
+            crate::props::variable_label(doc, var.id())
         }
         _ => mention_text(mention),
     }

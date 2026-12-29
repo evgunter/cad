@@ -676,7 +676,7 @@ fn a_side_a_load_hands_reversed_refuses_typed_at_evaluation() {
     };
     let flipped = tool.read;
     let text = save(&doc, Tol::witness()).expect("saves");
-    let (header, body) = text.split_once('\n').expect("a header line");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut v: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     let swapped = swap(
         &mut v["snapshot"]["nodes"],
@@ -741,7 +741,7 @@ fn a_mate_in_its_older_shape_refuses_at_load_naming_it() {
     }
     let (doc, _) = hung_doc(0.0, TargetAxis::Y, Orientation::IDENTITY);
     let text = save(&doc, Tol::witness()).expect("saves");
-    let (header, body) = text.split_once('\n').expect("a header line");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut v: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     assert!(older(&mut v) > 0, "the save carries a sensed mate");
     let text = format!(
@@ -788,7 +788,7 @@ fn a_document_whose_mates_carry_no_orientation_refuses_naming_it() {
     }
     let (doc, _) = hung_doc(0.0, TargetAxis::Y, Orientation::IDENTITY);
     let text = save(&doc, Tol::witness()).expect("saves");
-    let (header, body) = text.split_once('\n').expect("a header line");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut v: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     assert!(strip(&mut v) > 0, "the save carries the mate's orientation");
     let older = format!(

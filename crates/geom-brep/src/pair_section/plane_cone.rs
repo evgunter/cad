@@ -33,18 +33,19 @@
 //!   alone: a point with no carrier ([`NoCarrier::ApexTouch`]), where
 //!   the region holds it.
 //! - **A parabola or a hyperbola** has no curve kind (C1): each branch
-//!   is listed, its vertex its witness, with no carrier
-//!   ([`NoCarrier::Parabola`], [`NoCarrier::Hyperbola`]), so the pair is
-//!   classified and its carry refuses by name. This is where the value
-//!   stops on the pair: a branch's arc is minted per window as an exact
-//!   rational quadratic ([`crate::OpenConicSection`]), which carries no
-//!   certificate of lying on both surfaces for the carried lane to read.
+//!   the region holds a part of is its arc over the region
+//!   ([`crate::ConicBranch::arc_over`]), an exact rational quadratic
+//!   stored as a NURBS curve ([`ClassCarrier::Span`]), cut at both ends.
+//!   Where that arc does not mint, the branch is listed by its vertex
+//!   with no carrier ([`NoCarrier::Parabola`], [`NoCarrier::Hyperbola`]),
+//!   and the carry refuses by name.
 //!
 //! The apex lane's rows decided `Zero` stand among the section's
 //! verdicts: the apex on the plane (`SectionPoseRead::PlaneConeApex`, the cone apex's
 //! coincidence, [`Coincident::ConeApex`]) wherever the section is the
 //! apex lane's.
 
+use crate::ConicArcError;
 use crate::intersect::SectionPoseRead;
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, MarginDiag, Point3, Real, Vec3};
@@ -179,6 +180,36 @@ fn cut_line<T: Decide>(
     })
 }
 
+/// **An open conic's branch, as a component**: its arc over the region,
+/// carried whole, or its vertex with the refusal the arc's mint took.
+fn open_arc<T: Decide>(
+    vertex: Point3<T>,
+    arc: Result<Curve3<T>, ConicArcError>,
+    conic: OpenConic,
+) -> SectionComponent<T> {
+    let (witness, carrier) = match arc {
+        Ok(curve) => {
+            let Curve3::Nurbs(net) = &curve else {
+                unreachable!("an open conic's arc is minted as a NURBS curve")
+            };
+            let span = net.knot_values().domain();
+            (
+                curve.eval(geom::mid_param(span.0, span.1)),
+                ClassCarrier::Span { curve, span },
+            )
+        }
+        Err(source) => (vertex, ClassCarrier::ArcRefused { conic, source }),
+    };
+    SectionComponent::closed_form(
+        ComponentShape::Open {
+            ends: ComponentEnds::cut(),
+        },
+        [false, false],
+        Some(witness),
+        carrier,
+    )
+}
+
 /// **The plane × cone arm over its decided pose** (module docs).
 ///
 /// # Errors
@@ -251,26 +282,11 @@ pub(super) fn plane_cone<T: Decide>(
             })
             .into_iter()
             .collect(),
-        PlaneConeSection::OpenConic(section) => {
-            let why = match section.conic() {
-                OpenConic::Parabola => NoCarrier::Parabola,
-                OpenConic::Hyperbola => NoCarrier::Hyperbola,
-            };
-            section
-                .vertices()
-                .into_iter()
-                .map(|vertex| {
-                    SectionComponent::closed_form(
-                        ComponentShape::Open {
-                            ends: ComponentEnds::cut(),
-                        },
-                        [false, false],
-                        Some(vertex),
-                        ClassCarrier::Unminted(why),
-                    )
-                })
-                .collect()
-        }
+        PlaneConeSection::OpenConic(section) => section
+            .arcs_over(region, band)
+            .into_iter()
+            .map(|(vertex, arc)| open_arc(vertex, arc, section.conic()))
+            .collect(),
     };
     // The row decides `Zero` on the tangent generator alone, its one
     // component where the region reaches it.
