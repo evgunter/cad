@@ -7,6 +7,7 @@
 //!
 //! The mesher is the reader that no other row replaces: a face of two regions
 //! in one passes every tier of the validator where its touch is recorded.
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom_core::{Point2, Point3, Tol};
 use profile::Profile;
