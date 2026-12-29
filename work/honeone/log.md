@@ -73,3 +73,4 @@ cap alone may move no verdict there.
   - `cone-nappe-…`: H, **single, full** (it changes what every reader of a cone may assume, which takes more than reading to believe; the decision itself is Ev's already). Branch `honeone/one-nappe`, stacked on ONEROUND's `oneround/cone-image-from-the-held-point`. The order proposed to ONEROUND on PR 11948: its readers, then this unit, then its mint. EMBEDGATE's PR 12099 lands as it is, and this unit retires its reading.
   - `point-to-carrier-…`: the design fork, three designers (draw on `analysis/design-fork/honeone-1229`).
   - `surface-pair-sections-…`: a re-cut by reading, on `honeone/recut-pair-sections`.
+- 2026-12-29 — (HONEONE orchestrator) The fork on a point's distance to a surface: three designers, one answer in the first reports. Asked as PR 12130, one question.

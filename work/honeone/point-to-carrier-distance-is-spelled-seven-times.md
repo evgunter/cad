@@ -2,11 +2,12 @@
 id: point-to-carrier-distance-is-spelled-seven-times
 kind: issue
 title: A point's distance to a carrier is spelled seven times over different kind subsets, and the on-carrier decision reads it exact in one door and linearized in another
-status: open
+status: parked
 opened: 2026-10-14
 priority: P1
 cost: H
 design: true
+blocked_on: [12130]
 ---
 
 Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.
@@ -111,3 +112,14 @@ The full report, with every site, is `point-to-carrier.md` on branch `analysis/h
 ## 2026-12-28: what a cone's distance is
 
 Settled by PR 10985: the distance to the half-cone, apex included. PR 10706 is merged. The design question left is the spindle, the spline, and a kind whose residual only bounds the distance, and which readers take the exact form.
+
+## 2026-12-29: three designers agree (PR 12130)
+
+One reading in `geom`, `Surface::on_carrier`, beside `Curve3::on_carrier` and total over the kinds: on by an upper bound, off by a lower one, with the side where the kind has two. The residual's value becomes a type that no `Margin` door takes, which also finds the sites the census missed.
+
+- **Corrections to the sections above.** A spindle's readers agree on the set of points; they differ in how fast their forms grow past an apex, so by a factor there and not by a feature's size. `offset_axial::surface_residual` answers poison for a spline, not zero. Since PR 10706 a vertex decided *on* is not measured again; one in band is.
+- **Two kinds came after the census**, spheroid and elliptic cylinder. They have the two bounds already, each spelled per reader: `geom::cover::{to_spheroid, off_spheroid}`, `carrier_distance::Nearest`. `topo::spline_region` holds a spline's.
+- **A spindle's distance has a sign**, that of the meridian circle's form, everywhere. `geom::sheet_distance`'s doc says it cannot; that sentence goes.
+- **Defects this closes:** `carrier_distance`'s `height` puts an upper bound in `least` for a spheroid, and `chart_distance` decides *off* on one, each up to a thirtieth out; `contain` and `face_normal` decide *on* for an elliptic wall by the residual; `sweep`'s `blend::reach::walls_near` skips a wall of a kind with no `surface_distance`.
+- **SELECT's** `sites-decide-the-linearized-implicit-residual-against-the-band-as-a-distance` is the same edit at the same sites: one unit does both.
+- **Order:** after the one-nappe unit and ONEROUND's cone readers, which rewrite the cone's arm. The reading first, then its readers, then the residual's type.
