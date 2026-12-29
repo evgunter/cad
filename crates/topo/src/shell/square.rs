@@ -26,7 +26,7 @@
 //! as far up as that other wall's own end. The same holds at a corner that
 //! turns into the opening, where it is the ends that run on until they meet.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use geom::{Curve3, Surface};
 use geom_brep::{
@@ -62,6 +62,10 @@ pub enum SquareEndBar {
     Round,
     /// Another opened face shares an edge with this one.
     BesideOpen,
+    /// The hollow's face at the opened one has a corner that the opened face
+    /// has not, or an edge for two of its: a round wall's seam slid past a
+    /// corner of it as the wall moved in.
+    Slid,
 }
 
 /// How a wall ends beside an opened face.
@@ -553,9 +557,18 @@ impl<T: Real> Mouths<T> {
         }
     }
 
-    /// The mouth of the opened face `face`.
-    pub(super) fn of(&self, face: FaceKey) -> FaceKey {
-        self.faces.get(&face).copied().unwrap_or(face)
+    /// The edges and vertices that the cut made.
+    pub(super) fn minted(&self) -> (BTreeSet<EdgeKey>, BTreeSet<VertexKey>) {
+        let struts = self.struts.iter().map(|row| row.0);
+        let past = self.past.iter().map(|row| row.0);
+        let risers = self.risers.iter().map(|row| row.0);
+        let tops = self.risers.iter().map(|row| row.2);
+        (struts.chain(past).chain(risers).collect(), tops.collect())
+    }
+
+    /// The mouth of the opened face `face`, on the hollow that `cells` is of.
+    pub(super) fn of(&self, face: FaceKey, cells: &MovedCells) -> FaceKey {
+        (self.faces.get(&face).copied()).unwrap_or_else(|| cells.moved_face(face))
     }
 }
 
@@ -564,6 +577,8 @@ struct Side<T: Real> {
     he: HeKey,
     edge: EdgeKey,
     wall: FaceKey,
+    /// The operand's wall that `wall` is.
+    of: FaceKey,
     strip: Option<Strip<T>>,
     /// Where the edge goes, at parameters near its own. `None` for an open
     /// conic, which is minted between its ends.
@@ -647,6 +662,7 @@ struct Worn<T: Real> {
 pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
     hollow: &mut Body<T>,
     ends: &Ends<T>,
+    cells: &MovedCells,
     solid_charts: &[(SolidKey, ChartGroups)],
     site: &Site<'_, T>,
 ) -> Result<Mouths<T>, ShellError<T>> {
@@ -666,12 +682,15 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
     if groups.is_empty() {
         return Ok(made);
     }
+    if let Some(&face) = groups.iter().flatten().find(|&&f| cells.moved_face(f) != f) {
+        return Err(barred(face, face, SquareEndBar::Slid));
+    }
     let faces = whole_mouths(hollow, &groups, site)?;
     for &face in &faces {
         for r#loop in loops_of(hollow, face) {
             let sides = cycle_of(hollow, r#loop)
                 .into_iter()
-                .map(|he| side(hollow, face, he, ends, site))
+                .map(|he| side((hollow, cells), face, he, ends, site))
                 .collect::<Result<Vec<_>, _>>()?;
             let n = sides.len();
             let corners = (0..n)
@@ -832,7 +851,7 @@ fn pending<T: Real>(body: &Body<T>, face: FaceKey) -> FaceSurface<T> {
 /// The side that `he`, a half-edge of the hollow's face at the opened `face`,
 /// is on.
 fn side<T: Decide + crate::props::AtRestPolicy>(
-    hollow: &Body<T>,
+    (hollow, cells): (&Body<T>, &MovedCells),
     face: FaceKey,
     he: HeKey,
     ends: &Ends<T>,
@@ -840,17 +859,27 @@ fn side<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<Side<T>, ShellError<T>> {
     let edge = edge_of(hollow, he);
     let wall = hollow.face_of_linked(mate_of(hollow, he));
+    let of = cells.face(wall);
+    // Every edge and corner here is the operand's under its own key, or the
+    // ends read on the operand's say nothing of it.
+    let corner = start(hollow, he);
+    if cells.edge(edge) != EdgeOrigin::Edge(edge)
+        || cells.vertex(corner) != VertexOrigin::Vertex(corner)
+    {
+        return Err(barred(face, of, SquareEndBar::Slid));
+    }
     let outer = site.operand.stored_curve(edge).map_err(rim(face))?;
     let (strip, line) = match ends.by_edge.get(&edge) {
-        Some(End::Open) => return Err(barred(face, wall, SquareEndBar::BesideOpen)),
+        Some(End::Open) => return Err(barred(face, of, SquareEndBar::BesideOpen)),
         Some(End::Strip(strip)) => (Some(strip.clone()), Some(strip.foot.clone())),
-        Some(End::Flat) => (None, flat_line(hollow, face, edge, wall, site)?),
+        Some(End::Flat) => (None, flat_line(hollow, face, edge, (wall, of), site)?),
         None => unreachable!("{edge:?} is an edge of an opened face, and each has its end read"),
     };
     Ok(Side {
         he,
         edge,
         wall,
+        of,
         strip,
         line,
         outer: outer.carrier_as_read(),
@@ -865,7 +894,7 @@ fn flat_line<T: Decide + crate::props::AtRestPolicy>(
     hollow: &Body<T>,
     face: FaceKey,
     edge: EdgeKey,
-    wall: FaceKey,
+    (wall, of): (FaceKey, FaceKey),
     site: &Site<'_, T>,
 ) -> Result<Option<Curve3<T>>, ShellError<T>> {
     use crate::offset_derive::SectionVerdict;
@@ -873,8 +902,8 @@ fn flat_line<T: Decide + crate::props::AtRestPolicy>(
     let (old, span) = (curve.carrier(), curve.params());
     let inner = hollow.proven_face(wall).expect_described();
     let opened = site.operand.proven_face(face).expect_described();
-    let region = geom_brep::Reach::of_span(old, span)
-        .map_err(|_| barred(face, wall, SquareEndBar::Curved))?;
+    let region =
+        geom_brep::Reach::of_span(old, span).map_err(|_| barred(face, of, SquareEndBar::Curved))?;
     let section = crate::offset_derive::section_near(
         T::section_lane(),
         (inner, opened),
@@ -886,8 +915,8 @@ fn flat_line<T: Decide + crate::props::AtRestPolicy>(
     match section {
         Ok(Ok(line)) => Ok(Some(line)),
         Ok(Err(SectionVerdict::OpenConic { .. })) => Ok(None),
-        Ok(Err(SectionVerdict::NoBranch)) => Err(barred(face, wall, SquareEndBar::Short)),
-        Ok(Err(_)) => Err(barred(face, wall, SquareEndBar::Curved)),
+        Ok(Err(SectionVerdict::NoBranch)) => Err(barred(face, of, SquareEndBar::Short)),
+        Ok(Err(_)) => Err(barred(face, of, SquareEndBar::Curved)),
         Err(source) => Err(ShellError::Escalated { source }),
     }
 }
@@ -930,7 +959,7 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
     let strips = before.strip.is_some() && after.strip.is_some();
     let level = |foot: Point3<T>, reaches: &mut Vec<Reach<T>>| {
         for &he in &kept {
-            reaches.push(hold(hollow, (face, after.wall), he, foot, site)?);
+            reaches.push(hold(hollow, (face, after.of), he, foot, site)?);
         }
         Ok(Corner {
             foot,
@@ -961,7 +990,7 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
                     foot = across(of, other, leaves)?;
                 }
             }
-            return level(foot.ok_or_else(|| short(after.wall))?, reaches);
+            return level(foot.ok_or_else(|| short(after.of))?, reaches);
         }
         // The opened face is the highest that an end stands.
         (Some(_), None) => true,
@@ -977,7 +1006,7 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
             // Of the places where the two feet come to the edge between the
             // walls, the lower is the farther in.
             let Some(&spoke) = kept.first() else {
-                return Err(barred(face, after.wall, SquareEndBar::Corner));
+                return Err(barred(face, after.of, SquareEndBar::Corner));
             };
             let curve = hollow
                 .stored_curve(edge_of(hollow, spoke))
@@ -990,7 +1019,7 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
             };
             let (Some(b), Some(a)) = (across(before, after, true)?, across(after, before, false)?)
             else {
-                return Err(short(after.wall));
+                return Err(short(after.of));
             };
             match site.sign(ShellRead::DeeperEnd, (b - a).dot(inward.normalize()))? {
                 Sign::Zero => return level(b, reaches),
@@ -1000,7 +1029,7 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
         }
     };
     let &[spoke] = kept.as_slice() else {
-        return Err(barred(face, after.wall, SquareEndBar::Corner));
+        return Err(barred(face, after.of, SquareEndBar::Corner));
     };
     let (low, high) = if low_before {
         (before, after)
@@ -1010,8 +1039,8 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
     let Some(strip) = &low.strip else {
         unreachable!("the lower of two ends is a strip")
     };
-    let foot = across(low, high, low_before)?.ok_or_else(|| short(low.wall))?;
-    reaches.push(hold(hollow, (face, after.wall), spoke, foot, site)?);
+    let foot = across(low, high, low_before)?.ok_or_else(|| short(low.of))?;
+    reaches.push(hold(hollow, (face, after.of), spoke, foot, site)?);
     // The higher end's inner edge runs on to the lower strip, and ends there.
     let (top, along) = if high.strip.is_some() {
         let Some(line) = &high.line else {
@@ -1019,21 +1048,21 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
         };
         let from = high.near(!low_before);
         let t = root(&strip.end.surface, (line, from), (line, high.span), site)?;
-        (line.eval(t.ok_or_else(|| short(high.wall))?), None)
+        (line.eval(t.ok_or_else(|| short(high.of))?), None)
     } else {
         // The strip meets the opened face along the edge that it stands in
         // from.
         let outer = low.outer.curve();
         let from = low.near(low_before);
         let t = root(inner(high), (outer, from), (outer, low.span), site)?;
-        let t = t.ok_or_else(|| short(high.wall))?;
+        let t = t.ok_or_else(|| short(high.of))?;
         let run = (t - from) * outer.deriv(from).norm();
         // The edge's own side of its corner.
         let inside = if low.ahead == low_before { -run } else { run };
         let past = match site.sign(ShellRead::EndRunsOn, inside)? {
             Sign::Positive => false,
             Sign::Negative => true,
-            Sign::Zero => return Err(short(low.wall)),
+            Sign::Zero => return Err(short(low.of)),
         };
         (outer.eval(t), Some((t, past)))
     };
@@ -1192,7 +1221,7 @@ fn lay_sides<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<(), ShellError<T>> {
     for side in &ring.sides {
         let ends = ends_of(hollow, side.edge);
-        let short = || barred(ring.face, side.wall, SquareEndBar::Short);
+        let short = || barred(ring.face, side.of, SquareEndBar::Short);
         let (carrier, span, run) = if let Some(line) = &side.line {
             let at = |p, near| line.param_near(p, near).unwrap_or(near);
             let span = (at(ends.0, side.span.0), at(ends.1, side.span.1));
@@ -1202,7 +1231,7 @@ fn lay_sides<T: Decide + crate::props::AtRestPolicy>(
             let inner = hollow.proven_face(side.wall).expect_described();
             let opened = site.operand.proven_face(ring.face).expect_described();
             let (carrier, span) = open_conic([inner, opened], ends, site)
-                .ok_or_else(|| barred(ring.face, side.wall, SquareEndBar::Curved))?;
+                .ok_or_else(|| barred(ring.face, side.of, SquareEndBar::Curved))?;
             let outer = side.outer.curve();
             let ran = outer.eval(side.span.1) - outer.eval(side.span.0);
             (carrier, span, (ends.1 - ends.0).dot(ran.normalize()))
@@ -1271,7 +1300,7 @@ fn strips<T: Decide + crate::props::AtRestPolicy>(
                     hollow,
                     riser,
                     (&low.surface, &inner),
-                    (ring.face, high.wall),
+                    (ring.face, high.of),
                     site,
                 )?;
                 let spec = EdgeCurveSpec {
@@ -1316,7 +1345,7 @@ fn strips<T: Decide + crate::props::AtRestPolicy>(
                     hollow,
                     up.edge,
                     (&a.surface, &b.surface),
-                    (ring.face, ring.sides[i].wall),
+                    (ring.face, ring.sides[i].of),
                     site,
                 )?);
             }
@@ -1348,7 +1377,7 @@ fn strips<T: Decide + crate::props::AtRestPolicy>(
         let run = if side.ahead { tb - ta } else { ta - tb };
         let run = run * side.outer.curve().deriv(ta).norm();
         if site.sign(ShellRead::EndRunsOn, run)? != Sign::Positive {
-            return Err(barred(ring.face, side.wall, SquareEndBar::Short));
+            return Err(barred(ring.face, side.of, SquareEndBar::Short));
         }
         let along = |carrier: &StatedCurve<T>, (from, to): (T, T), ahead: bool| {
             if ahead {
@@ -1385,7 +1414,7 @@ fn strips<T: Decide + crate::props::AtRestPolicy>(
         });
         made.ends.push(EndFace {
             face,
-            wall: side.wall,
+            wall: side.of,
             edge: side.edge,
         });
         if round && matches!(strip.end.surface, Surface::Plane { .. }) {
@@ -1495,7 +1524,7 @@ fn ring_of<T: Decide>(
 /// one, as are the edges' opened faces, so the two edges are pieces of one
 /// curve.
 fn one_surface<T: Real>(operand: &Body<T>, a: &Side<T>, b: &Side<T>) -> bool {
-    surface_key(operand, a.wall) == surface_key(operand, b.wall)
+    surface_key(operand, a.of) == surface_key(operand, b.of)
 }
 
 /// A transient spec along `carrier`, a line or a circle.
@@ -1603,7 +1632,8 @@ fn finish<T: Decide + crate::props::AtRestPolicy>(
                 faces: Vec::new(),
             });
         }
-        charts[at].faces.push((made.of(face), view.record().sense));
+        let mouth = made.faces.get(&face).copied().unwrap_or(face);
+        charts[at].faces.push((mouth, view.record().sense));
     }
     let mut by_edge: BTreeMap<EdgeKey, usize> = BTreeMap::new();
     for Worn { face, end, chart } in worn {
@@ -1624,7 +1654,7 @@ fn finish<T: Decide + crate::props::AtRestPolicy>(
             .position(|chart| chart.faces.iter().any(|&(f, _)| f == face))
     };
     let mut specs: Vec<(EdgeKey, Redescription<T>)> = Vec::new();
-    let mut done: std::collections::BTreeSet<EdgeKey> = std::collections::BTreeSet::new();
+    let mut done: BTreeSet<EdgeKey> = BTreeSet::new();
     let of_mouths: Vec<FaceKey> = charts
         .iter()
         .flat_map(|chart| chart.faces.iter().map(|&(face, _)| face))

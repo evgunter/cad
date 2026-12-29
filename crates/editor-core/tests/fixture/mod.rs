@@ -4197,7 +4197,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         RoleSeg::Merged(v) | RoleSeg::BandFace(v) | RoleSeg::RimStrip(v) | RoleSeg::WallEnd(v) => {
             v.iter().collect()
         }
-        RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+        RoleSeg::BandCross { edge, band, .. } | RoleSeg::BandSlit { edge, band } => {
             std::iter::once(edge.as_ref()).chain(band).collect()
         }
         RoleSeg::Fragment(Qualifier::Borders(v) | Qualifier::Keeps(v) | Qualifier::Ends(v)) => {

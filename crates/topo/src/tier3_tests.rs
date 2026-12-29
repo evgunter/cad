@@ -1269,7 +1269,7 @@ fn a_planted_arc_past_a_turn_is_typed_at_rest() {
 /// unit circle over `[0, τ + past]`, described in the split face's chart
 /// and minted at a band coarse enough to read its headroom to a full
 /// turn as zero (a state no door produces).
-fn pillow_with_an_arc_past_a_turn(
+pub(crate) fn pillow_with_an_arc_past_a_turn(
     tol: Tol,
     past: f64,
 ) -> (crate::Body<f64>, crate::construction::MefCreated) {
@@ -1278,7 +1278,7 @@ fn pillow_with_an_arc_past_a_turn(
 
 /// The chart a planted arc's description names.
 #[derive(Clone, Copy)]
-enum ArcChart {
+pub(crate) enum ArcChart {
     /// The split face's own.
     Face,
     /// The split face's, as a wrap edge: a wrap needs a periodic chart,
@@ -1293,7 +1293,7 @@ enum ArcChart {
 }
 
 /// [`pillow_with_an_arc_past_a_turn`], its description in `named`.
-fn pillow_with_an_arc_past_a_turn_in(
+pub(crate) fn pillow_with_an_arc_past_a_turn_in(
     tol: Tol,
     past: f64,
     named: ArcChart,
@@ -1348,7 +1348,7 @@ fn pillow_with_an_arc_past_a_turn_in(
 }
 
 /// `re_mint` panics as a kernel bug naming `site`.
-fn panics_as_a_kernel_bug_at(site: KernelSite, re_mint: impl FnOnce()) {
+pub(crate) fn panics_as_a_kernel_bug_at(site: KernelSite, re_mint: impl FnOnce()) {
     let message = test_utils::panic_capture::caught(std::panic::AssertUnwindSafe(re_mint))
         .unwrap_or_else(|| panic!("{site}: the re-mint returned rather than panicking"));
     assert!(
@@ -1423,7 +1423,7 @@ fn a_re_based_arc_past_a_turn_is_a_kernel_bug() {
 }
 
 /// The pillow's face that is not `split`'s.
-fn other_face(
+pub(crate) fn other_face(
     body: &crate::Body<f64>,
     split: &crate::construction::MefCreated,
 ) -> crate::entity::FaceKey {
@@ -1437,7 +1437,7 @@ fn other_face(
 /// The planted pillow with its other face's plane turned about the
 /// x axis, so the arc's midpoint (on that axis) reads a transverse
 /// dihedral.
-fn tilted_pillow_with_an_arc_past_a_turn(
+pub(crate) fn tilted_pillow_with_an_arc_past_a_turn(
     tol: Tol,
 ) -> (crate::Body<f64>, crate::construction::MefCreated) {
     let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
@@ -1464,45 +1464,6 @@ fn a_seam_described_on_an_arc_past_a_turn_is_a_kernel_bug() {
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamIntersection, || {
         let _ = crate::describe::describe_edges(&mut body, [split.edge], &[], band, tol);
-    });
-}
-
-/// **A split's section boundary description restates a stored curved
-/// carrier** (`[failure]`): it panics at the description's call site.
-#[test]
-fn a_section_boundary_on_an_arc_past_a_turn_is_a_kernel_bug() {
-    let tol = Tol::witness();
-    let (mut body, split) = tilted_pillow_with_an_arc_past_a_turn(tol);
-    let band = geom_core::Band::linear(tol).unwrap();
-    panics_as_a_kernel_bug_at(KernelSite::SectionIntersection, || {
-        let _ =
-            crate::splitting::finish::describe_section_boundary(&mut body, split.face, band, tol);
-    });
-}
-
-/// **A split's section re-chart restates the edges it strands**
-/// (`[failure]`): a stored arc past a full turn among them panics at the
-/// re-chart's call site.
-#[test]
-fn a_section_rechart_of_an_arc_past_a_turn_is_a_kernel_bug() {
-    let tol = Tol::witness();
-    let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
-    let other = other_face(&body, &split);
-    let onto = body.get_face(other).unwrap().surface;
-    let charts = vec![crate::attach::Rechart::shared(
-        onto,
-        split.face,
-        geom_brep::FaceSense::ALONG,
-    )];
-    let stranded = body.stranded_by(&charts).unwrap();
-    let restated =
-        crate::splitting::finish::section_plane_restatements(&body, split.face, &stranded);
-    assert!(
-        restated.iter().any(|(e, _)| *e == split.edge),
-        "the re-chart strands the planted arc: {restated:?}"
-    );
-    panics_as_a_kernel_bug_at(KernelSite::SectionRechart, || {
-        let _ = crate::splitting::finish::rechart_section(&mut body, charts, &restated, tol);
     });
 }
 
@@ -1620,23 +1581,6 @@ fn a_stale_seam_on_an_arc_past_a_turn_is_a_kernel_bug() {
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamAtRest, || {
         let _ = crate::describe::describe_edges(&mut body, [split.edge], &[], band, tol);
-    });
-}
-
-/// **A smooth section boundary edge restates its stored carrier**
-/// (`[failure]`): the pillow's flush faces under-determine the arc,
-/// described in a chart neither wears, so the must-carry rule's
-/// conventional description is written on the stored arc, and panics at
-/// that arm's call site.
-#[test]
-fn a_smooth_section_boundary_on_an_arc_past_a_turn_is_a_kernel_bug() {
-    let tol = Tol::witness();
-    let (mut body, split) =
-        pillow_with_an_arc_past_a_turn_in(tol, 10.0 * tol.k() * tol.eps(), ArcChart::Unworn);
-    let band = geom_core::Band::linear(tol).unwrap();
-    panics_as_a_kernel_bug_at(KernelSite::SectionSmooth, || {
-        let _ =
-            crate::splitting::finish::describe_section_boundary(&mut body, split.face, band, tol);
     });
 }
 

@@ -371,6 +371,7 @@ use crate::entity::{
 use crate::euler::EulerOpError;
 use crate::face_normal::plane_outward_normal;
 use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, proven};
+use crate::moved_cells::{EdgeOrigin, MovedCells, VertexOrigin};
 use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 use crate::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
@@ -1045,6 +1046,9 @@ impl<T: Real> ShellError<T> {
                         "it goes round something no wider than the wall is thick",
                     SquareEndBar::BesideOpen =>
                         "the open face shares an edge with another open face",
+                    SquareEndBar::Slid =>
+                        "it is round, and its seam slides past a corner of the opening as the \
+                         wall moves in",
                 }
             ),
             Self::OpeningShallow { gap, needed, .. } => write!(
@@ -1355,6 +1359,7 @@ impl<T: Real> AsShelled<'_, T> {
                  between them. Recourse: {THINNER_WALL}, or turn a round wall so that its seam \
                  stands farther from the other corner"
             ),
+            R::CutNotLaid { why, .. } => why.write(f, "thinner or thicker wall"),
             R::MovedCornersPass {
                 cause: crate::replace_face::PassCause::Unnamed,
                 ..
@@ -1371,6 +1376,16 @@ impl<T: Real> AsShelled<'_, T> {
                 "a wall this thick leaves a corner of a face no place on an edge beside it: \
                  {verdict}. Recourse: {THINNER_WALL}, or turn a round wall so that its seam \
                  stands clear of the corner"
+            ),
+            R::CornerSection {
+                verdict: crate::offset_derive::CornerVerdict::ComesBack { offset },
+                ..
+            } => write!(
+                f,
+                "a wall {} thick leaves a corner of a face no place on an edge beside it: the \
+                 edge turns back through the face before it reaches the wall's inner side. \
+                 Recourse: {THINNER_WALL}",
+                geom_core::prose::computed(&offset.abs(), geom_core::Dimension::Length)
             ),
             R::CornerSection {
                 verdict:
@@ -1566,11 +1581,12 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
             let opened = rim.parts.iter().filter(|p| p.of == RimOutline::Opened);
             let mut cells: Vec<Cell> = opened
                 .flat_map(|part| {
-                    let edges = part.hollow_edges.iter().map(|&(e, _)| Cell::Edge(e));
-                    let vertices = part.hollow_vertices.iter().chain(&part.end_vertices);
+                    let edges = part.hollow_edges.iter().map(|row| Cell::Edge(row.0));
+                    let vertices = part.hollow_vertices.iter().map(|row| row.0);
+                    let ends = part.end_vertices.iter().map(|row| row.0);
                     edges
-                        .chain(part.end_edges.iter().map(|&(e, _)| Cell::Edge(e)))
-                        .chain(vertices.map(|&(v, _)| Cell::Vertex(v)))
+                        .chain(part.end_edges.iter().map(|row| Cell::Edge(row.0)))
+                        .chain(vertices.chain(ends).map(Cell::Vertex))
                 })
                 .collect();
             cells.sort_unstable();
@@ -1657,8 +1673,10 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
             let corners: Vec<VertexKey> = rim
                 .parts
                 .iter()
-                .flat_map(|part| part.vertices.iter().chain(&part.hollow_vertices))
-                .map(|&(v, _)| v)
+                .flat_map(|part| {
+                    let own = part.vertices.iter().map(|row| row.0);
+                    own.chain(part.hollow_vertices.iter().map(|row| row.0))
+                })
                 .collect();
             // `seam_pieces` is a map from each piece to the seam it
             // divides, the outer seam's first piece keeping its key.
@@ -1720,10 +1738,13 @@ pub struct ShellNaming {
     /// face's twin is listed too; it dies in the rim surgery and is
     /// then in `dead`.
     pub inner: Vec<(FaceKey, FaceKey)>,
-    /// Inner twin edge (result) ← source edge, edge-arena order.
-    pub inner_edges: Vec<(EdgeKey, EdgeKey)>,
-    /// Inner twin vertex (result) ← source vertex, vertex-arena order.
-    pub inner_vertices: Vec<(VertexKey, VertexKey)>,
+    /// Inner twin edge (result) ← what it is of the source edges
+    /// ([`EdgeOrigin`]), edge-arena order: one source edge, but on a round
+    /// wall whose cuts the inset carried past what they met.
+    pub inner_edges: Vec<(EdgeKey, EdgeOrigin)>,
+    /// Inner twin vertex (result) ← what it is of the source
+    /// ([`VertexOrigin`]), vertex-arena order, read as `inner_edges` is.
+    pub inner_vertices: Vec<(VertexKey, VertexOrigin)>,
     /// One row per designated CHART, in designation order (the order
     /// the opening first names each chart).
     pub rims: Vec<RimNaming>,
@@ -1816,10 +1837,11 @@ impl ShellNaming {
     }
 
     /// The edges and vertices a row MINTS: the result half of every row
-    /// whose two columns differ. Survivors keep their operand keys, so a
-    /// row naming a key other than its source names a cell the
-    /// construction made (a cavity twin, a divided seam's later piece);
-    /// a row with equal columns names one the operand carried.
+    /// whose origin is not a plain one under the same key. Survivors keep
+    /// their operand keys, so a row naming a key other than its source names
+    /// a cell the construction made (a cavity twin, a divided seam's later
+    /// piece); one of a plain origin with its own key names one the operand
+    /// carried.
     #[must_use]
     pub(crate) fn row_mints(
         &self,
@@ -1830,19 +1852,19 @@ impl ShellNaming {
         let edges = self
             .inner_edges
             .iter()
+            .cloned()
             .chain(self.rims.iter().flat_map(|rim| {
-                rim.seam_pieces
-                    .iter()
-                    .chain(&rim.cut_edges)
-                    .chain(&rim.cut_twins)
+                let own = rim.seam_pieces.iter().chain(&rim.cut_edges);
+                own.map(|&(piece, of)| (piece, EdgeOrigin::Edge(of)))
+                    .chain(rim.cut_twins.iter().cloned())
             }))
-            .filter(|(result, source)| result != source)
-            .map(|&(result, _)| result)
+            .filter(|(result, source)| *source != EdgeOrigin::Edge(*result))
+            .map(|(result, _)| result)
             .collect();
         let vertices = self
             .inner_vertices
             .iter()
-            .filter(|(result, source)| result != source)
+            .filter(|(result, source)| *source != VertexOrigin::Vertex(*result))
             .map(|&(result, _)| result)
             .chain(
                 self.rims
@@ -1853,22 +1875,24 @@ impl ShellNaming {
         (edges, vertices)
     }
 
-    /// The cavity twin of a source edge, in result keys.
+    /// The cavity twin of a source edge, in result keys: `None` where no
+    /// one edge of the cavity is it.
     #[must_use]
     pub fn twin_edge(&self, source: EdgeKey) -> Option<EdgeKey> {
         self.inner_edges
             .iter()
-            .find(|(_, s)| *s == source)
-            .map(|&(twin, _)| twin)
+            .find(|(_, s)| *s == EdgeOrigin::Edge(source))
+            .map(|row| row.0)
     }
 
-    /// The cavity twin of a source vertex, in result keys.
+    /// The cavity twin of a source vertex, in result keys: `None` where
+    /// the cavity has none.
     #[must_use]
     pub fn twin_vertex(&self, source: VertexKey) -> Option<VertexKey> {
         self.inner_vertices
             .iter()
-            .find(|(_, s)| *s == source)
-            .map(|&(twin, _)| twin)
+            .find(|(_, s)| *s == VertexOrigin::Vertex(source))
+            .map(|row| row.0)
     }
 }
 
@@ -1886,8 +1910,8 @@ pub enum RimShell {
     /// The designated chart is on an operand VOID: the counterpart's
     /// twin survives as the rim (it faces the gap), the designated
     /// face dies, the operand's void shell fuses away, and the ring's
-    /// entities are the designated chart's own (each row's two columns
-    /// equal; no row is an `inner_*` row).
+    /// entities are the designated chart's own (each row is a plain
+    /// origin with the same key; no row is an `inner_*` row).
     Void,
 }
 
@@ -1927,10 +1951,10 @@ pub struct RimPart {
     pub vertices: Vec<(VertexKey, VertexKey)>,
     /// The cavity twins that bound it ← their sources: rows of
     /// [`ShellNaming::inner_edges`], and the later pieces of a divided one.
-    pub hollow_edges: Vec<(EdgeKey, EdgeKey)>,
+    pub hollow_edges: Vec<(EdgeKey, EdgeOrigin)>,
     /// The cavity twins of vertices that bound it: rows of
     /// [`ShellNaming::inner_vertices`].
-    pub hollow_vertices: Vec<(VertexKey, VertexKey)>,
+    pub hollow_vertices: Vec<(VertexKey, VertexOrigin)>,
     /// The edges that bound it past the end of a square end's own edge: rows
     /// of [`WallEnds::run_on`].
     pub end_edges: Vec<(EdgeKey, EdgeKey)>,
@@ -1940,12 +1964,15 @@ pub struct RimPart {
 }
 
 impl RimPart {
-    /// The rows of its edges on one region's outlines.
+    /// Whether an edge of it on one region's outlines is `source`.
     #[must_use]
-    pub fn bounds(&self, on: RimOutline) -> &[(EdgeKey, EdgeKey)] {
+    pub fn bounds(&self, on: RimOutline, source: &EdgeOrigin) -> bool {
         match on {
-            RimOutline::Opened => &self.edges,
-            RimOutline::Hollow => &self.hollow_edges,
+            RimOutline::Opened => {
+                let own = source.edge();
+                own.is_some_and(|own| self.edges.iter().any(|&(_, of)| of == own))
+            }
+            RimOutline::Hollow => self.hollow_edges.iter().any(|(_, of)| of == source),
         }
     }
 }
@@ -1974,14 +2001,15 @@ pub enum RimPlace {
 }
 
 /// One vertex where a rim's two outlines cross.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RimCrossing {
     /// The vertex (result), which stands for no source vertex.
     pub vertex: VertexKey,
     /// The source edge of the opened face's outline there.
     pub edge: EdgeKey,
-    /// The source edge whose cavity twin is the hollow's outline there.
-    pub hollow: EdgeKey,
+    /// What the cavity twin that is the hollow's outline there is of the
+    /// source.
+    pub hollow: EdgeOrigin,
     /// Whether the opened face's outline runs into the hollow's there,
     /// walked with the opened face on its left.
     pub enters: bool,
@@ -2025,9 +2053,9 @@ pub struct RimNaming {
     /// Piece (result) ← the opened face's own edge that a crossing divides,
     /// every piece listed in the edge's order, the first keeping its key.
     pub cut_edges: Vec<(EdgeKey, EdgeKey)>,
-    /// Piece (result) ← the source edge whose cavity twin a crossing
-    /// divides, listed likewise.
-    pub cut_twins: Vec<(EdgeKey, EdgeKey)>,
+    /// Piece (result) ← what the cavity twin that a crossing divides is of
+    /// the source ([`ShellNaming::inner_edges`]), listed likewise.
+    pub cut_twins: Vec<(EdgeKey, EdgeOrigin)>,
 }
 
 /// The result keys the construction retired, in every arena the
@@ -2341,6 +2369,9 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         let mut cavity_body = body.clone();
         let mut cavity = cavity_body.begin_surgery();
         let mut need = WorkNeed::ONE;
+        // What each cavity cell is of the operand: the identity but where a
+        // move parted a round wall anew.
+        let mut cells = MovedCells::default();
         // **Every solid moves SIMULTANEOUSLY**: every chart at once, each
         // edge the section of its two moved surfaces and each corner a root
         // of the moved surfaces meeting it (`offset_surfaces_together`).
@@ -2431,9 +2462,10 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 })
             })?;
             need = need.and(moved.need);
+            cells = cells.and(moved.moved);
         }
         drop(cavity);
-        Ok((cavity_body, need))
+        Ok((cavity_body, need, cells))
     };
     // Every opened face stays put, where that cavity is to be had. A wall
     // that has no flat end leaves none, as one that runs smoothly into the
@@ -2446,7 +2478,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         reason = "spliced whole where this cavity stands, superseded where the second takes its place"
     )]
     let (level, reading) = geom_core::k_stats::detached(|| ends.stays().then(|| move_in(&flat)));
-    let (mut cavity_body, need) = match level {
+    let (mut cavity_body, need, cells) = match level {
         None | Some(Err(_)) if ends.any() => {
             geom_core::k_stats::supersede(
                 reading,
@@ -2474,7 +2506,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     let mut cavity = cavity_body.begin_surgery();
 
     // ---- The mouths, cut up to where the walls end. ----
-    let mouths = square::cut(&mut cavity, &ends, &solid_charts, &site)?;
+    let mouths = square::cut(&mut cavity, &ends, &cells, &solid_charts, &site)?;
     // The cut's faces are in the solids of the mouths they are cut from.
     let partition = crate::offset_together::Scope::whole(&cavity);
     let mut scope = partition.clone();
@@ -2515,7 +2547,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 let opens = shell
                     .faces
                     .iter()
-                    .any(|f| open_faces.iter().any(|&open| mouths.of(open) == *f));
+                    .any(|f| open_faces.iter().any(|&open| mouths.of(open, &cells) == *f));
                 let sign = if opens { Sign::Zero } else { Sign::Positive };
                 (k, VoidContainment::Carried { sign })
             })
@@ -2525,10 +2557,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // ---- The insertion (the degenerate no-crossing arm). ----
     //
     // The cavity's arenas are read HERE, before the door consumes the
-    // body by value: the offset doors write geometry through
-    // `set_face_surface` / `set_edge_curve` and run no Euler operator,
-    // so a cavity key is the operand key it was cloned from, and these
-    // three walks are the record's source columns in arena order.
+    // body by value. `cells` says which operand cell each is, and these
+    // three walks are the record's rows in arena order.
     let cavity_faces: Vec<FaceKey> = cavity.faces().map(|(k, _)| k).collect();
     let cavity_edges: Vec<EdgeKey> = cavity.edges().map(|(k, _)| k).collect();
     let cavity_vertices: Vec<VertexKey> = cavity.vertices().map(|(k, _)| k).collect();
@@ -2539,9 +2569,6 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // whole-body check.
     let mut out_body = body.clone();
     let mut out = out_body.begin_surgery();
-    // The cavity is a CLONE of the operand, so a designated face's
-    // counterpart carries the same key in the cavity's key space —
-    // which is the space `VoidInserted` maps from.
     // **One destination per cavity solid, positionally.** The cavity is
     // a CLONE of the operand and `out` is another, so all three arenas
     // carry the same solid keys in the same slot order — which is the
@@ -2562,11 +2589,14 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         .map_err(|error| ShellError::Insert { error })?;
 
     // ---- The record: the inner twins, read off the graft map at the
-    // insertion rather than matched afterwards. The cavity is a clone
-    // of the operand, so each of its keys names a source entity, and
-    // the door grafts every entity it is handed; a miss of either would
-    // leave an entity of the result unnameable and is a kernel bug.
-    let opened_by = |face: FaceKey| open_faces.iter().copied().find(|&o| mouths.of(o) == face);
+    // insertion rather than matched afterwards. The offset doors say what
+    // each cavity cell is of the operand, and the void door grafts every
+    // entity it is handed; a miss of either would leave an entity of the
+    // result unnameable and is a kernel bug.
+    let opened_by = |face: FaceKey| {
+        let opened = open_faces.iter().copied();
+        opened.into_iter().find(|&o| mouths.of(o, &cells) == face)
+    };
     for face in cavity_faces {
         let twin = inserted
             .face(face)
@@ -2579,7 +2609,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             });
             continue;
         }
-        let source = opened_by(face).unwrap_or(face);
+        let source = opened_by(face).unwrap_or_else(|| cells.face(face));
         proven(&body.faces, source, EntityId::Face);
         naming.inner.push((twin, source));
     }
@@ -2595,14 +2625,16 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     };
     // What the cut of the mouths made is no operand's twin, and has rows of
     // its own.
+    let (cut_edges, cut_vertices) = mouths.minted();
     for edge in cavity_edges {
-        if body.get_edge(edge).is_some() {
-            naming.inner_edges.push((edge_twin(edge), edge));
+        if !cut_edges.contains(&edge) {
+            naming.inner_edges.push((edge_twin(edge), cells.edge(edge)));
         }
     }
     for vertex in cavity_vertices {
-        if body.get_vertex(vertex).is_some() {
-            naming.inner_vertices.push((vertex_twin(vertex), vertex));
+        if !cut_vertices.contains(&vertex) {
+            let origin = cells.vertex(vertex);
+            naming.inner_vertices.push((vertex_twin(vertex), origin));
         }
     }
     let struts = mouths.struts.iter();
@@ -2696,8 +2728,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         let designated = group[0];
         let mut sources: Vec<FaceKey> = Vec::with_capacity(group.len());
         for &f in &group {
-            let twin =
-                (inserted.face(mouths.of(f))).unwrap_or_else(|| ungrafted(EntityId::Face(f)));
+            let mouth = mouths.of(f, &cells);
+            let twin = (inserted.face(mouth)).unwrap_or_else(|| ungrafted(EntityId::Face(mouth)));
             // Several opened faces of one surface can have one mouth.
             if !sources.contains(&twin) {
                 sources.push(twin);
@@ -3017,10 +3049,10 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
     let ends = end_faces.iter().map(|end| (end.face, end.wall));
     let faces: Vec<(FaceKey, FaceKey)> = outer.iter().chain(inner).copied().chain(ends).collect();
     let of_ends = || risers.iter().chain(run_on);
-    let mut edges: Vec<(EdgeKey, EdgeKey)> = inner_edges.clone();
-    edges.extend(of_ends().map(|row| (row.edge, row.of)));
-    let mut vertices: Vec<(VertexKey, VertexKey)> = inner_vertices.clone();
-    vertices.extend(steps);
+    let mut edges: Vec<(EdgeKey, EdgeOrigin)> = inner_edges.clone();
+    edges.extend(of_ends().map(|row| (row.edge, EdgeOrigin::Edge(row.of))));
+    let mut vertices: Vec<(VertexKey, VertexOrigin)> = inner_vertices.clone();
+    vertices.extend((steps.iter()).map(|&(v, s)| (v, VertexOrigin::Vertex(s))));
     // An edge between two ends stands for the corner that it is at.
     let corners = struts.iter().map(|row| row.1);
     for s in corners.chain(of_ends().map(|row| row.at)) {
@@ -3063,17 +3095,21 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
         } in parts
         {
             rim_faces.push(*face);
-            edges.extend(own.iter().chain(hollow_edges).chain(end_edges));
-            vertices.extend(
-                own_vertices
-                    .iter()
-                    .chain(hollow_vertices)
-                    .chain(end_vertices),
-            );
+            edges.extend(own.iter().map(|&(e, s)| (e, EdgeOrigin::Edge(s))));
+            edges.extend(hollow_edges.iter().cloned());
+            edges.extend(end_edges.iter().map(|&(e, s)| (e, EdgeOrigin::Edge(s))));
+            let own = own_vertices.iter().chain(end_vertices);
+            vertices.extend(own.map(|&(v, s)| (v, VertexOrigin::Vertex(s))));
+            vertices.extend(hollow_vertices);
         }
-        crossed.extend(crossings.iter().flat_map(|at| [at.edge, at.hollow]));
+        for at in crossings {
+            crossed.push(at.edge);
+            crossed.extend(at.hollow.edges());
+        }
         met.extend(crossings.iter().map(|at| at.vertex));
-        edges.extend(seam_pieces.iter().chain(cut_edges).chain(cut_twins));
+        let own = seam_pieces.iter().chain(cut_edges);
+        edges.extend(own.map(|&(e, s)| (e, EdgeOrigin::Edge(s))));
+        edges.extend(cut_twins.iter().cloned());
     }
     for &(_, s) in thickened {
         check(operand.get_shell(s).is_some(), &s, SOURCE);
@@ -3081,17 +3117,23 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
     for s in faces.iter().map(|&(_, s)| s).chain(designated) {
         check(operand.get_face(s).is_some(), &s, SOURCE);
     }
-    for s in edges.iter().map(|&(_, s)| s).chain(crossed) {
-        check(operand.get_edge(s).is_some(), &s, SOURCE);
+    for s in edges.iter().flat_map(|(_, of)| of.edges()).chain(&crossed) {
+        check(operand.get_edge(*s).is_some(), s, SOURCE);
     }
-    for &(_, s) in &vertices {
-        check(operand.get_vertex(s).is_some(), &s, SOURCE);
+    for (_, origin) in &vertices {
+        match origin {
+            VertexOrigin::Vertex(v) => check(operand.get_vertex(*v).is_some(), v, SOURCE),
+            VertexOrigin::Crossing { edge, face, .. } => {
+                check(operand.get_edge(*edge).is_some(), edge, SOURCE);
+                check(operand.get_face(*face).is_some(), face, SOURCE);
+            }
+        }
     }
     let minted_f: BTreeSet<FaceKey> = faces.iter().map(|&(r, _)| r).chain(rim_faces).collect();
-    let minted_e: BTreeSet<EdgeKey> = (edges.iter().map(|&(r, _)| r))
+    let minted_e: BTreeSet<EdgeKey> = (edges.iter().map(|row| row.0))
         .chain(struts.iter().map(|&(r, _)| r))
         .collect();
-    let minted_v: BTreeSet<VertexKey> = vertices.iter().map(|&(r, _)| r).chain(met).collect();
+    let minted_v: BTreeSet<VertexKey> = vertices.iter().map(|row| row.0).chain(met).collect();
     for &f in dead_faces {
         check(
             minted_f.contains(&f) || operand.get_face(f).is_some(),
@@ -3127,19 +3169,19 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
     }
 }
 
-/// The inner-twin rows read backwards — result key to the source key
-/// it twins — so a ring walk is one lookup per entity rather than a
+/// The inner-twin rows read backwards — result key to what it is of the
+/// source — so a ring walk is one lookup per entity rather than a
 /// scan of the rows.
 struct TwinIndex {
-    edges: SecondaryMap<EdgeKey, EdgeKey>,
-    vertices: SecondaryMap<VertexKey, VertexKey>,
+    edges: SecondaryMap<EdgeKey, EdgeOrigin>,
+    vertices: SecondaryMap<VertexKey, VertexOrigin>,
 }
 
 impl TwinIndex {
     fn of(naming: &ShellNaming) -> Self {
         let mut edges = SecondaryMap::new();
-        for &(result, source) in &naming.inner_edges {
-            edges.insert(result, source);
+        for (result, source) in &naming.inner_edges {
+            edges.insert(*result, source.clone());
         }
         let mut vertices = SecondaryMap::new();
         for &(result, source) in &naming.inner_vertices {
@@ -3208,13 +3250,12 @@ impl<T: Real> PartRows<'_, T> {
             if let Some(row) = self.ends.run_on.iter().find(|row| row.edge == half.edge) {
                 part.end_edges.push((row.edge, row.of));
             } else {
-                let (on, source) = self.divided.source(half.edge, self.twins);
-                if self.operand.get_edge(source).is_none() {
-                    unexplained(EntityId::Edge(half.edge));
-                }
-                match on {
-                    RimOutline::Opened => part.edges.push((half.edge, source)),
-                    RimOutline::Hollow => part.hollow_edges.push((half.edge, source)),
+                match self.divided.source(half.edge, self.twins) {
+                    outline::Source::Own(own) if self.operand.get_edge(own).is_some() => {
+                        part.edges.push((half.edge, own));
+                    }
+                    outline::Source::Own(_) => unexplained(EntityId::Edge(half.edge)),
+                    outline::Source::Twin(origin) => part.hollow_edges.push((half.edge, origin)),
                 }
             }
             let at = half.start;
@@ -3491,7 +3532,7 @@ fn read_sides_turn<T: Decide>(
 
 /// How a closed cycle turns about its chart's axis ([`turn_of`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Turn {
+pub(crate) enum Turn {
     /// Once round, either way.
     Once,
     /// It comes back to where it started.
@@ -3515,7 +3556,7 @@ impl geom_core::k_stats::Answer for Turn {
 
 /// Why a cycle's turn about its chart's axis was not read
 /// ([`turn_of`]).
-enum TurnUnread {
+pub(crate) enum TurnUnread {
     /// The lever, the turn or an edge's image, in band.
     Undecided(Indeterminate),
     /// An edge of the cycle has no image in the chart: the refusal the
@@ -3615,7 +3656,7 @@ fn meets_axis<T: Decide>(levers: &[T], band: Band) -> Result<bool, Indeterminate
 ///
 /// The lever's or the turn's reading, in band, or an edge's want of an
 /// image.
-fn turn_of<T: Decide>(
+pub(crate) fn turn_of<T: Decide>(
     body: &Body<T>,
     (surface, chart): (&geom::Surface<T>, &crate::chart::Chart<T>),
     cycle: &[HeKey],
@@ -3685,7 +3726,7 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
         return Ok(false);
     };
     let interior = interior_edges(body, faces);
-    let mut boundary: Vec<HeKey> = faces
+    let boundary: Vec<HeKey> = faces
         .iter()
         .map(|&f| body.proven_face(f))
         .flat_map(|face| {
@@ -3699,26 +3740,31 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
         })
         .filter(|&he| !interior.contains(&proven(&body.half_edges, he, EntityId::HalfEdge).edge))
         .collect();
-    // The boundary's cycles, each as its half-edges in order (topology
-    // only: nothing is decided here).
+    let cycles = chained(body, boundary);
+    cycles_wrap(body, (surface, &chart), &interior, &cycles, band)
+}
+
+/// The cycles that the half-edges `open` make, each in order, chained end to
+/// start (topology only: nothing is decided here).
+pub(crate) fn chained<T: Real>(body: &Body<T>, mut open: Vec<HeKey>) -> Vec<Vec<HeKey>> {
     let mut cycles = Vec::new();
-    while let Some(start) = boundary.pop() {
+    while let Some(start) = open.pop() {
         let mut cycle = Vec::new();
         let mut he = start;
         loop {
             cycle.push(he);
             let end = body.proven_half_edge_end(he);
-            let Some(at) = boundary
+            let Some(at) = open
                 .iter()
                 .position(|&h| proven(&body.half_edges, h, EntityId::HalfEdge).start == end)
             else {
                 break;
             };
-            he = boundary.swap_remove(at);
+            he = open.swap_remove(at);
         }
         cycles.push(cycle);
     }
-    cycles_wrap(body, (surface, &chart), &interior, &cycles, band)
+    cycles
 }
 
 /// Whether a group of faces on one chart wraps its period, off the
@@ -4160,8 +4206,14 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
         RimShell::Void => twins
             .edges
             .get(seam)
-            .copied()
-            .unwrap_or_else(|| ungrafted(EntityId::Edge(seam))),
+            .unwrap_or_else(|| ungrafted(EntityId::Edge(seam)))
+            .edge()
+            .ok_or_else(|| {
+                not_expressible(
+                    "the inset parts the seam of the designated chart otherwise than the \
+                     designated face does",
+                )
+            })?,
     };
     let (Some(g_start), Some(g_end), Some((_, g1, g2))) = (
         guest_corner(body, guest, twins, b_start),
@@ -4365,7 +4417,10 @@ fn guest_corner<T: Real>(
     cycle_of(body, body.proven_face(guest).outer().0)
         .into_iter()
         .map(|he| proven(&body.half_edges, he, EntityId::HalfEdge).start)
-        .find(|&g| twins.vertices.get(g) == Some(&v) || twins.vertices.get(v) == Some(&g))
+        .find(|&g| {
+            twins.vertices.get(g) == Some(&VertexOrigin::Vertex(v))
+                || twins.vertices.get(v) == Some(&VertexOrigin::Vertex(g))
+        })
 }
 
 /// Where `corner` projects onto `stretch` — an [`along`] answer — when
@@ -4599,7 +4654,7 @@ fn along<T: Decide>(
         unreachable!("{edge:?} is a seam of a finished wall, and a finished wall has no null edge")
     };
     let (t0, t1) = curve.params();
-    let found = stretch_between(&curve.carrier_as_read(), (t0, t1), (from, to), band)
+    let found = stretch_between(curve.stored_carrier(), (t0, t1), (from, to), band)
         .map_err(|source| ShellError::Escalated { source })?;
     let Some(Stretch {
         carrier,
@@ -5460,6 +5515,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::GroupChartsDiffer { face, .. }
         | ReplaceFaceError::PendingSurface { face }
         | ReplaceFaceError::ApexWindow { face, .. }
+        | ReplaceFaceError::CutNotLaid { face, .. }
         | ReplaceFaceError::ApexWindowUnknown { face }
         | ReplaceFaceError::MovedCornersPass {
             cause: crate::replace_face::PassCause::UsedUp(crate::replace_face::UsedUp { face, .. }),
@@ -6972,7 +7028,7 @@ mod tests {
             let operand = Body::<f64>::new();
             let minted = an_edge(&prism());
             let naming = ShellNaming {
-                inner_edges: vec![(minted, minted)],
+                inner_edges: vec![(minted, crate::EdgeOrigin::Edge(minted))],
                 ..ShellNaming::default()
             };
             record_rooted(&operand, &operand, &naming);
@@ -6989,7 +7045,7 @@ mod tests {
             let result = operand.clone();
             let kept = an_edge(&operand);
             let naming = ShellNaming {
-                inner_edges: vec![(kept, kept)],
+                inner_edges: vec![(kept, crate::EdgeOrigin::Edge(kept))],
                 dead: ShellRetired {
                     edges: vec![kept],
                     ..ShellRetired::default()

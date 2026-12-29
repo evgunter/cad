@@ -1060,6 +1060,18 @@ fn rim_names(
                 };
                 let of_hollow = |name: &StableName| match &name.path[..] {
                     [RoleSeg::Inner(of)] => Some(whole(of.name().clone())),
+                    // Several twins in one stand for the set of their edges.
+                    [RoleSeg::Merged(twins)] => {
+                        let of = twins.iter().map(|twin| match &twin.path[..] {
+                            [RoleSeg::Inner(of)] => Some(of.name().clone()),
+                            _ => None,
+                        });
+                        let path = vec![RoleSeg::Merged(of.collect::<Option<_>>()?)];
+                        Some(StableName {
+                            path,
+                            ..name.clone()
+                        })
+                    }
                     _ => None,
                 };
                 let here: Vec<StableName> = body
@@ -1447,5 +1459,195 @@ fn an_opening_beside_a_risen_wall_names_each_of_its_rims_faces() {
             let first = if side == 3 || at.x > 4.0 { !low } else { low };
             assert_eq!(*enters, first, "{what}: at {at:?}");
         }
+    }
+}
+
+/// **An opening's rim is named for the edges that the inset parted**: a rod's
+/// seam that slides past a corner of its end makes two arcs of the cavity one,
+/// or one two (`sweep::test_support::slid_seam`, drawn here as a document). The
+/// one is the `Merged` set of the two arcs' twins, and the pieces are of the
+/// arc's twin, by their ends. A wall rises beside the end and crosses that arc.
+#[test]
+fn a_rim_is_named_for_the_arcs_a_seam_slid_between() {
+    use editor_core::program::DrawnOn;
+    use editor_core::test_support::{axes_at, frame_on};
+    use editor_core::{Bodies, LoopProgram, Operand, ProfileProgram};
+    use fixture::{ang, len, len2};
+    let (x, y, z) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+    let round = |r, n, phase: f64| LoopProgram::CircleSplit {
+        centre: len2([0.0, 0.0]),
+        radius: len(r),
+        n,
+        phase: ang(phase.to_radians()),
+    };
+    let block = |x, y| LoopProgram::polygon(rect(x, y)).unwrap();
+    for groove in [true, false] {
+        let what = if groove { "a groove" } else { "a bar" };
+        let mut r = corpus::Recorder::new();
+        let mut solid = |outline: LoopProgram<_>, on: Option<(RecipeNodeId, _)>, high| {
+            let on = on.map(|(body, at)| DrawnOn {
+                frame: frame_on(&r.doc, &Operand::output(body, 0), &at, Tol::witness()),
+                faces: Vec::new(),
+            });
+            let profile = r.insert(Node::Profile(ProfileProgram {
+                loops: vec![outline.into()],
+                ids: Vec::new(),
+                on,
+            }));
+            r.insert(Node::Extrude {
+                profile: profile.into(),
+                distance: len(high),
+                slide: editor_core::straight(),
+            })
+        };
+        let rod = solid(
+            round(0.010, 2, if groove { 40.1 } else { 35.45 }),
+            None,
+            0.060,
+        );
+        let up = |z| axes_at([0.0, 0.0, z], x, y);
+        let across = |half: f64| axes_at([-half, 0.0, 0.060], y, z);
+        let low = solid(
+            block((-0.020, 0.020), (-0.020, 0.0)),
+            Some((rod, up(0.057))),
+            0.020,
+        );
+        let (crossing, post) = if groove {
+            let post = block((-0.003, 0.003), (0.0075, 0.014));
+            (
+                solid(round(0.006, 2, 0.0), Some((rod, across(0.030))), 0.060),
+                Some(solid(post, Some((rod, up(0.050))), 0.020)),
+            )
+        } else {
+            let bar = round(0.006, 2, 0.0);
+            (solid(bar, Some((rod, across(0.020))), 0.040), None)
+        };
+        let cut = |from: RecipeNodeId, tool: RecipeNodeId| Node::Subtract {
+            from: from.into(),
+            tool: tool.into(),
+        };
+        let with = |a: RecipeNodeId, b: RecipeNodeId| Node::Union {
+            members: Bodies::spelled(vec![a.into(), b.into()]),
+        };
+        let lowered = r.insert(cut(rod, low));
+        let part = match post {
+            Some(post) => {
+                let grooved = r.insert(cut(lowered, crossing));
+                r.insert(with(grooved, post))
+            }
+            None => r.insert(with(lowered, crossing)),
+        };
+        // The end's face, by the name that the cuts left it.
+        let before = eval::<f64>(&r.doc);
+        let solid = body_of(&before, part);
+        let ends = solid.faces().map(|(face, _)| face).filter(|&face| {
+            topo::face_normal::face_plane(&solid, face).is_some_and(|plane| {
+                plane.normal.z > 1.0 - 1e-9 && (plane.origin.z - 0.060).abs() < 1e-9
+            })
+        });
+        let [end] = ends.collect::<Vec<_>>()[..] else {
+            panic!("{what}: one face at the end")
+        };
+        let key = editor_core::names::EntityRef {
+            body: 0,
+            key: EntityKey::Face(end),
+        };
+        let table = before.table_at(part).expect("evaluated");
+        let end = table.name_of(&key).expect("a named face").clone();
+        let shell = r.insert(Node::shell(
+            Operand::output(part, 0),
+            len(0.001),
+            fixture::flat(vec![end.clone()]),
+        ));
+        let ev = eval::<f64>(&r.doc);
+        assert!(
+            failures(&ev).is_empty(),
+            "{what}: {}",
+            failures(&ev).join("\n")
+        );
+        let (body, table) = (body_of(&ev, shell), ev.table_at(shell).expect("evaluated"));
+        let [rims, strips, ends, crossings] = rim_names(what, &body, table, &end);
+        assert_eq!(rims + strips, 1, "{what}: one part of the end");
+        assert_eq!((ends, crossings), (1, 2), "{what}");
+
+        // The arcs of the end, by the part's own names.
+        let source = ev.table_at(part).expect("evaluated");
+        let solid_part = body_of(&ev, part);
+        let arcs: Vec<StableName> = solid_part
+            .edges()
+            .filter(|&(edge, _)| {
+                let curve = solid_part.edge(edge).unwrap().certified().unwrap();
+                let (a, b) = curve.params();
+                let at = [a, (a + b) / 2.0, b].map(|t| curve.carrier().eval(t));
+                at.iter()
+                    .all(|p| (p.z - 0.060).abs() < 1e-9 && (p.x.hypot(p.y) - 0.010).abs() < 1e-9)
+            })
+            .map(|(edge, _)| {
+                let key = editor_core::names::EntityRef {
+                    body: 0,
+                    key: EntityKey::Edge(edge),
+                };
+                source.name_of(&key).expect("a named edge").clone()
+            })
+            .collect();
+        let twin = |of: &StableName| {
+            fixture::minted(EntityKind::Edge, shell, RoleSeg::Inner(of.clone().into()))
+        };
+        let crossed: Vec<&StableName> = table
+            .iter()
+            .filter_map(|(name, _)| match &name.path[..] {
+                [RoleSeg::RimCrossing { hollow, .. }] => Some(hollow.name()),
+                _ => None,
+            })
+            .collect();
+        if groove {
+            let set = |names: &[StableName]| {
+                let mut names = names.to_vec();
+                names.sort();
+                fixture::minted(EntityKind::Edge, shell, RoleSeg::Merged(names))
+            };
+            let slid: Vec<&StableName> = crossed
+                .iter()
+                .copied()
+                .filter(|name| matches!(name.path[0], RoleSeg::Merged(_)))
+                .collect();
+            let [slid] = slid[..] else {
+                panic!("one crossing is on the arc that two are: {crossed:?}")
+            };
+            let RoleSeg::Merged(of) = &slid.path[0] else {
+                unreachable!("read above")
+            };
+            assert_eq!(of.len(), 2, "{of:?}");
+            assert!(of.iter().all(|of| arcs.contains(of)), "{of:?}, {arcs:?}");
+            let twins: Vec<StableName> = of.iter().map(twin).collect();
+            let of_run = |name: &StableName| {
+                let whole = set(&twins);
+                name.path.first() == whole.path.first()
+            };
+            let pieces = table.iter().filter(|(name, _)| of_run(name)).count();
+            assert_eq!(pieces, 2, "the crossing cuts the one in two");
+            for twin in &twins {
+                assert!(table.lookup(twin).is_none(), "no edge is one arc's alone");
+            }
+        } else {
+            let [arc] = &arcs[..] else {
+                panic!("one arc, and not {arcs:?}")
+            };
+            assert_eq!(
+                crossed,
+                [arc, arc],
+                "each is on a piece of the one arc's twin"
+            );
+            let whole = twin(arc);
+            assert!(table.lookup(&whole).is_none(), "the twin is in pieces");
+            let of_twin = |name: &StableName| name.path.first() == whole.path.first();
+            let pieces = table.iter().filter(|(name, _)| of_twin(name)).count();
+            assert_eq!(pieces, 4, "cut by the seam once and the bar twice");
+        }
+        let tol = Tol::witness();
+        assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "{what}");
+        let closed = topo::test_support::finished(what, body, tol);
+        let mesh = mesh::tessellate(&closed, 1e-4, tol).expect("it meshes");
+        assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "{what}");
     }
 }

@@ -8908,7 +8908,7 @@ pub enum ShellClassifyError {
         shell: ShellKey,
         /// The ray's pair: the face it was aimed at, the two faces it
         /// met, and their gap along it.
-        pair: Box<crate::boolean::AimedPair>,
+        pair: Box<crate::AimedPair>,
     },
     /// No aimed ray read the shell's side, one was set aside at a mark in
     /// band (a corner, a wedge or an unordered crossing,
@@ -11181,7 +11181,6 @@ pub trait AtRestPolicy:
     /// As [`AtRestPolicy::finish_made`], completion's aside.
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -11481,7 +11480,6 @@ mod certifying {
     // the bound to call the validator's door
     pub(super) fn census<T>(
         body: &AtRestBody<T>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         contacts: &crate::ContactRecords,
         tol: Tol,
     ) -> Vec<ValidationError>
@@ -11615,7 +11613,6 @@ impl AtRestPolicy for f64 {
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -11794,7 +11791,6 @@ impl AtRestPolicy for geom_core::Probe {
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -11972,7 +11968,6 @@ impl AtRestPolicy for geom_core::interval::Interval {
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -12170,7 +12165,6 @@ where
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -12410,7 +12404,6 @@ where
     /// gate, whose keys the copy keeps.
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,

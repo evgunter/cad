@@ -400,7 +400,12 @@ impl RoleSeg {
             | RoleSeg::BandFace(set)
             | RoleSeg::RimStrip(set)
             | RoleSeg::WallEnd(set) => set.iter().for_each(|n| f(Owned(n))),
-            RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+            RoleSeg::BandCross { edge, band, sense } => {
+                f(Shared(edge));
+                band.iter().for_each(|n| f(Owned(n)));
+                sense_names(sense, f);
+            }
+            RoleSeg::BandSlit { edge, band } => {
                 f(Shared(edge));
                 band.iter().for_each(|n| f(Owned(n)));
             }
@@ -475,7 +480,12 @@ impl RoleSeg {
             | RoleSeg::WallEnd(set) => {
                 set.iter_mut().for_each(|n| f(Owned(n)));
             }
-            RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+            RoleSeg::BandCross { edge, band, sense } => {
+                f(Shared(edge));
+                band.iter_mut().for_each(|n| f(Owned(n)));
+                sense_names_mut(sense, f);
+            }
+            RoleSeg::BandSlit { edge, band } => {
                 f(Shared(edge));
                 band.iter_mut().for_each(|n| f(Owned(n)));
             }
@@ -2014,6 +2024,9 @@ pub(super) mod tests {
                 R::BandCross {
                     edge: r(a),
                     band: vec![b.clone()],
+                    sense: Sense::Through {
+                        entering: vec![r(b)],
+                    },
                 },
                 R::BandCut(r(a)),
                 R::ConventionalVertex(r(b)),
@@ -2277,6 +2290,7 @@ pub(super) mod tests {
                 _ => RoleSeg::BandCross {
                     edge: NameRef::new(side.clone()),
                     band: vec![n],
+                    sense: Sense::Enters,
                 },
             };
             n = named(EntityKind::Face, level as u64 + 20, vec![seg]);

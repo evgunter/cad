@@ -12105,11 +12105,14 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         RoleSeg::BandCut(n) => {
             h.name(n);
         }
-        RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+        RoleSeg::BandCross { edge, band, .. } | RoleSeg::BandSlit { edge, band } => {
             h.name(edge);
             h.write_u64(band.len() as u64);
             for n in band {
                 h.name(n);
+            }
+            if let RoleSeg::BandCross { sense, .. } = seg {
+                feed_sense(h, sense);
             }
         }
         // The shell's roles. Two wrap one source name; the hole
@@ -12930,6 +12933,7 @@ mod name_feed_tests {
             2 => RoleSeg::BandCross {
                 edge: NameRef::new(leaf(8)),
                 band: vec![name],
+                sense: crate::names::Sense::Enters,
             },
             3 => RoleSeg::SectionEdge { face: r },
             _ => RoleSeg::Seam {

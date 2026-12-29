@@ -146,3 +146,61 @@ fn an_opening_beside_a_risen_wall_survives_a_step_file() {
         }
     }
 }
+
+/// The end that a seam slides past a corner of on the inset walls
+/// ([`slid_seam`]): the rim's outline is parted otherwise than the face's,
+/// and read back it is the same.
+#[test]
+fn an_opening_where_a_seam_slides_past_a_corner_survives_a_step_file() {
+    use sweep::test_support::slid_seam::{Across, slid_end, slid_seam};
+    let (tol, t) = (Tol::witness(), 0.001);
+    for across in [Across::Groove, Across::Bar] {
+        let what = format!("{across:?}");
+        let body = slid_seam(across, 0.0, tol);
+        let want = volume(&body) - volume(&slid_seam(across, t, tol));
+        let open = |body: &AtRestBody<f64>| {
+            let opening = topo::Opening::of([slid_end(body)], topo::OpeningMode::Flat);
+            let made = topo::shell_open(body, t, &opening, tol, WorkAllowance::ONE)
+                .unwrap_or_else(|e| panic!("{what}: {e}"));
+            let kinds = |many: bool| {
+                let origins = made.naming.rims[0]
+                    .parts
+                    .iter()
+                    .flat_map(|p| &p.hollow_edges);
+                let slid = origins.filter(|(_, of)| match of {
+                    topo::EdgeOrigin::Edge(_) => false,
+                    topo::EdgeOrigin::Whole(_) => many,
+                    topo::EdgeOrigin::PartOf(_) => !many,
+                });
+                slid.count()
+            };
+            let slid = (kinds(true) > 0, kinds(false) > 0);
+            assert_eq!(
+                slid,
+                (across == Across::Groove, across == Across::Bar),
+                "{what}"
+            );
+            made.body
+        };
+        let native = open(&body);
+        for (which, got) in [
+            ("opened", native.clone()),
+            ("read back, then opened", open(&read_back(&what, &body))),
+            ("opened, then read back", read_back(&what, &native)),
+        ] {
+            assert_eq!(
+                topo::validate_geometric(&got, tol),
+                Ok(()),
+                "{what}, {which}"
+            );
+            let mesh = mesh::tessellate(&got, 1e-4, tol).unwrap();
+            assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "{what}, {which}");
+            let got_volume = volume(&got);
+            assert!(
+                (got_volume - want).abs() < 1e-8 * want + 6e-3 * tol.eps(),
+                "{what}, {which}: {got_volume}, and not {want}"
+            );
+            assert_eq!(euler_counts(&got), euler_counts(&native), "{what}, {which}");
+        }
+    }
+}
