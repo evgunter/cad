@@ -3747,3 +3747,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 13:26Z **The census's read of the 81 import tests on main runs again**: its probe wasn't on the door imports come in by, so 22 of the 73 that exist there were asked nothing. As tests, 67 pass, five time out and `rods_of_nearly_one_radius_read_back` is red on main. The ~740 unread slow tests are building; first count at 60.
 
 2026-12-29 13:30Z **PR 10686 is cleared to merge**: 967 slow tests at 1e-9, embeddings and refusals, ten red and all ten red on main. It is compiling with today's main. Two `Interval` rows of `tongue_rows` and the poked crowns finish after it; they were green on its earlier head.
+
+2026-12-29 13:31Z **PR 10686 didn't merge**: main's tip conflicts with it in one line, a list of test modules. Its lane merges main, as PR 12100 also changed a reading it uses, and pushes; it merges on that head's hosted run.
