@@ -1030,7 +1030,7 @@ mod kernel {
         pub(super) const REPLACE_FACE_ERROR: ReplaceFaceError = [
             Band, StaleFace, BlendSupport, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
-            NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
+            NappeStraddles, ApexWindowUnknown, ApexInsideFace, NeighborPairUnroutable,
             NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedEdgesUnread,
             MovedEdgeMeetsItself, MovedEdgeItselfUnread, MovedCornersPass, CutNotLaid, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
@@ -8032,6 +8032,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 },
             ),
             ("ApexWindowUnknown", R::ApexWindowUnknown { face }),
+            ("ApexInsideFace", R::ApexInsideFace { face }),
             (
                 "NeighborPairUnroutable",
                 R::NeighborPairUnroutable {

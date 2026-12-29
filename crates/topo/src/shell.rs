@@ -1206,6 +1206,11 @@ impl<T: Real> AsShelled<'_, T> {
                 "the wall is thick enough to carry part of the cone face to or past the cone's \
                  apex. Recourse: {THINNER_WALL}"
             ),
+            R::ApexInsideFace { .. } => write!(
+                f,
+                "a wall this thick puts the tip of a cone inside the cone's own face, where no \
+                 corner stands, and the shell adds none. Recourse: {THINNER_WALL}"
+            ),
             R::Offset {
                 error: O::RadiusFloor { kind, realized },
                 ..
@@ -4891,6 +4896,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::ApexWindow { face, .. }
         | ReplaceFaceError::CutNotLaid { face, .. }
         | ReplaceFaceError::ApexWindowUnknown { face }
+        | ReplaceFaceError::ApexInsideFace { face }
         | ReplaceFaceError::MovedCornersPass {
             cause: crate::replace_face::PassCause::UsedUp(crate::replace_face::UsedUp { face, .. }),
             ..
@@ -5539,7 +5545,7 @@ fn footprints_may_overlap<T: Decide>(
 /// ([`ArcPiece`]): each piece crosses at its chord's ends' sides, and a
 /// piece whose ball reaches `L` adds the ball's cut, since the region
 /// between an arc and its chord lies in that ball. Pieces that reach
-/// `L` are halved until their ball is within the band or
+/// `L` are halved until their ball is zero to the band or
 /// [`ARC_SPLIT_BUDGET`] is spent, so the set read holds the true one.
 /// While the budget lasts it exceeds it by a few bands; past it, by as
 /// much as the leftover pieces' balls reach, which costs refusals,
@@ -5695,7 +5701,7 @@ pub(crate) fn walls_cross<T: Decide>(
 /// its boundary edges, its vertices and the box holding its boundary.
 pub(crate) struct MovedWall<T: Real> {
     pub(crate) face: FaceKey,
-    solid: SolidKey,
+    pub(crate) solid: SolidKey,
     origin: geom_core::Point3<T>,
     normal: geom_core::Vec3<T>,
     /// Every boundary edge as its two ends and its carrier: a line, a
@@ -5743,8 +5749,14 @@ enum EdgeArc<T: Real> {
 #[derive(Clone)]
 struct ArcPiece<T: Real> {
     carrier: geom::Curve3<T>,
-    /// The carrier's speed bound, metres per unit of its parameter.
+    /// The carrier's speed bound over the window, metres per unit of its
+    /// parameter: over the spans a spline's window meets, so a piece is
+    /// not read as wide as a fast stretch elsewhere on the arc would make
+    /// it.
     speed: geom_core::SupSpeed<T>,
+    /// For a spline, its speed bounds by knot span, which every halving
+    /// reads its own from.
+    spans: Option<std::sync::Arc<geom::SpeedsBySpan<T>>>,
     /// For a spline, the ball holding its whole control net.
     hull: Option<(geom_core::Point3<T>, T)>,
     /// From the start vertex's parameter to the end vertex's.
@@ -5765,6 +5777,10 @@ impl<T: Decide> ArcPiece<T> {
         Self {
             carrier: carrier.clone(),
             speed,
+            spans: match carrier {
+                geom::Curve3::Nurbs(net) => Some(std::sync::Arc::new(net.speeds_by_span())),
+                _ => None,
+            },
             hull,
             window: if plus { (t0, t1) } else { (t1, t0) },
         }
@@ -5793,11 +5809,18 @@ impl<T: Decide> ArcPiece<T> {
         )
     }
 
-    /// The two halves of this piece and the carrier point between them.
+    /// The two halves of this piece and the carrier point between them, each
+    /// half at the speed bound over its own window.
     fn split(&self) -> (Self, geom_core::Point3<T>, Self) {
         let (t0, t1) = self.window;
         let mid = geom::mid_param(t0, t1);
-        let half = |window| Self {
+        let half = |window: (T, T)| Self {
+            speed: match &self.spans {
+                Some(spans) => spans
+                    .over(window)
+                    .map_or(self.speed, geom_core::SupSpeed::new),
+                None => geom::carrier_speed::speed_sup_between(&self.carrier, window.0, window.1),
+            },
             window,
             ..self.clone()
         };
@@ -5939,7 +5962,7 @@ impl<T: Decide> MovedWall<T> {
                 // crossing leaves no other coarser than its neighbours.
                 // A piece whose ball misses `L` is on one side with its
                 // chord; one that reaches it splits until its ball is
-                // within the band, or the budget or the parameter runs
+                // zero to the band, or the budget or the parameter runs
                 // out, and then adds the ball's cut to the set. Either
                 // way the piece's chord crosses at its ends' sides.
                 let mut work = std::collections::VecDeque::from([(
@@ -5960,9 +5983,15 @@ impl<T: Decide> MovedWall<T> {
                         Ok(Sign::Negative)
                     ) {
                         let half = ((rho - perp) * (rho + perp)).max(T::zero()).sqrt();
-                        let wide = matches!(
+                        // Split until the radius is decided Zero, an in-band
+                        // one still split: beside the arc's end on `L` the
+                        // pieces left reach past that end by up to twice
+                        // their radius, and what is left of that beyond the
+                        // joint's widening, twice the escalation width
+                        // ([`walls_cross`]), must be decided negative.
+                        let wide = !matches!(
                             decide(ShellRead::WallBallRadius, Margin::of(rho), band),
-                            Ok(Sign::Positive)
+                            Ok(Sign::Zero)
                         );
                         if wide && splits < ARC_SPLIT_BUDGET {
                             let (left, mid, right) = piece.split();
