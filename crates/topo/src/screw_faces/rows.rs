@@ -249,21 +249,49 @@ fn turns_that_overlap_or_stand_within_the_band_are_not_answered() {
 /// **The walls of a steep screw stand far nearer than their section's curves**:
 /// on a climb of a metre at a millimetre from the axis, 160 times. A gap of
 /// fifty bands in the section is then not told apart, and one of a thousand is.
-/// Red where the lean is left out.
+/// Between two lines and between two arcs alike. Red where the lean is left out,
+/// or an arc is taken to stand farther from the axis than it does.
 #[test]
 fn a_gap_in_the_section_of_a_steep_screw_is_not_the_walls() {
     let (climb, r) = (1.0, 1.0e-3);
-    let at = |gap: f64| {
-        let low = line((r, 0.0), (2.0 * r, 0.0));
-        let high = line((r, gap), (2.0 * r, gap));
-        let walls = swept(&[low, high], climb, 0.05, Joined::None);
-        apart(&walls[0], &walls[1])
-    };
+    let flat = |z: f64| line((r, z), (2.0 * r, z));
+    // Its circle comes as near the axis as the lines do.
+    let bow = |z: f64| arc((1.5 * r, z), 0.5 * r, (1.0, 2.1));
     let one = band().escalate();
-    // A gap along the axis is what the lean shortens.
-    assert!(!at(50.0 * one));
-    if 1000.0 * one < 1.0e-3 {
-        assert!(at(1000.0 * one));
+    let kinds: [(&str, &dyn Fn(f64) -> Piece); 2] = [("lines", &flat), ("arcs", &bow)];
+    for (what, of) in kinds {
+        let at = |gap: f64| {
+            let walls = swept(&[of(0.0), of(gap)], climb, 0.05, Joined::None);
+            apart(&walls[0], &walls[1])
+        };
+        // A gap along the axis is what the lean shortens.
+        assert!(!at(50.0 * one), "{what}");
+        if 1000.0 * one < 1.0e-3 {
+            assert!(at(1000.0 * one), "{what}");
+        }
+    }
+}
+
+/// **Two walls whose sections stand climbs apart are asked at the copies that
+/// bring them together**: a line, and an arc or a line five climbs up the axis,
+/// which its fifth copy crosses or clears. Red where either kind's heights are
+/// not read.
+#[test]
+fn sections_that_stand_climbs_apart_are_asked_where_their_copies_meet() {
+    let (r, up) = (5.0e-3, 5.0 * P);
+    let bow = arc((r, up), 0.3 * P, (0.4, 2.7));
+    let slant = line((r - 0.2 * P, up), (r + 0.2 * P, up + 0.3 * P));
+    for high in [bow, slant] {
+        for (z, clear) in [(0.2 * P, false), (0.7 * P, true)] {
+            let low = line((r - 0.5 * P, z), (r + 0.5 * P, z));
+            for climb in [P, -P] {
+                let walls = swept(&[low.clone(), high.clone()], climb, 1.0, Joined::None);
+                for (a, b) in [(0, 1), (1, 0)] {
+                    let told = apart(&walls[a], &walls[b]);
+                    assert_eq!(told, clear, "{z:e}, {climb:e}, {a}: {:?}", high.0);
+                }
+            }
+        }
     }
 }
 
