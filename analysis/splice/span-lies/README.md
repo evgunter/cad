@@ -18,11 +18,11 @@ has a wrong volume on either side.
 
 | | main | ε | operations | refused, now right | right, now refused |
 |---|---|---|---|---|---|
-| a block's edge over a wall's rim | `419a623821` | 1e-9 | 1,280 | 6 | 0 |
-| | | 1e-6 | 1,280 | 1 | 0 |
-| | | 1.37e-12 | 1,280 | 3 | 0 |
-| the same over the wall's own seam | `419a623821` | 1e-9 | 1,536 | 116 | 0 |
-| | | 1e-6 | 1,536 | 49 | 0 |
+| a block's edge over a wall's rim | `d0bc007e21` | 1e-9 | 1,280 | 13 | 0 |
+| | | 1e-6 | 1,280 | 6 | 0 |
+| | | 1.37e-12 | 1,280 | 4 | 0 |
+| the same over the wall's own seam | `d0bc007e21` | 1e-9 | 1,536 | 142 | 0 |
+| | | 1e-6 | 1,536 | 63 | 0 |
 | | | 1.37e-12 | 1,536 | 95 | 0 |
 | a bar's ridge by a wedge's corner, two sets and one of cubics | `e1ade67762` | each | 15,000 | 6 | 0 |
 
@@ -46,12 +46,12 @@ union to each other: they agree to the last figure printed.
 
 | `B` | ε | results | refused, now right | right, now refused |
 |---|---|---|---|---|
-| its edge beside the wall's seam, built on main | 1e-9 | 16,236 | 0 | 0 |
-| | 1e-6 | 16,236 | 0 | 0 |
+| its edge beside the wall's seam | 1e-9 | 16,236 | 867 | 0 |
+| | 1e-6 | 16,236 | 867 | 0 |
 | | 1.37e-12 | 16,236 | 0 | 0 |
-| its edge in the wall over a stretch, or on a ruling (`HELD`) | 1e-9 | 14,883 | 3,749 | 0 |
-| | 1e-6 | 14,883 | 1,924 | 0 |
-| | 1.37e-12 | 14,883 | 3,579 | 0 |
+| its edge in the wall over a stretch, or on a ruling (`HELD`) | 1e-9 | 14,883 | 6,217 | 0 |
+| | 1e-6 | 14,883 | 3,901 | 0 |
+| | 1.37e-12 | 14,883 | 4,281 | 0 |
 
 "Refused, now right" counts a result that main never reached, since an operand
 of it refused. No refusal of the second set is of a record or its carry.
@@ -70,7 +70,12 @@ flat sides.
 - `corner`: a block with a corner on the bottom rim, an edge of its end face from
   `√ε` to 0.3 rad off the rim's tangent.
 
-COUNTS
+Against main `d0bc007e210`, `NEAR_SEED` 7 and 21, 23,000 results of each at each ε:
+
+| | gained at 1e-9 | at 1e-6 | at 1.37e-12 | lost | wrong volume |
+|---|---|---|---|---|---|
+| `near` | 2,115 | 2,248 | 2,001 | 0 | 0 |
+| `corner` | 13 | 17 | 7 | 0 | 0 |
 
 `wall_box.rs` asks the census's run of an edge on a wall
 (`run_on_curved::run_in_curved_face`) over boxes of the heights of the edge's two
