@@ -679,7 +679,7 @@ fn r2_the_carried_azimuth_survives_both_surfaces_moving() {
         })
         .map(|(k, _)| k)
         .collect();
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", pot.clone(), tol),
         T,
         &mouth,
@@ -740,7 +740,7 @@ fn r2_stepped_vase_lift_branch() {
         })
         .map(|(k, _)| k)
         .collect();
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         t,
         &mouth,

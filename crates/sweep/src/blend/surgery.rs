@@ -217,7 +217,7 @@ use topo::{
     Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, ShellKey, SurfaceKey, VertexKey,
 };
 
-use super::admit::{AdmittedOpen, CornerLinks, OpenBand, RequestedBoundary};
+use super::admit::{AdmittedOpen, BoundaryChord, CornerLinks, OpenBand, RequestedBoundary};
 use super::arms::{BallSection, Banded, BlendArm, TrimShape, frame_about, frame_along};
 use super::band_end::Turn;
 use super::battery::{
@@ -2982,7 +2982,10 @@ fn ring_clearance_pass<T: Decide + Bounds>(
     // trimline, a ring carrying a planar band's requested edge is arm
     // (d)'s instead: its own edge sits on the trimline, so the unbounded
     // read would refuse it whatever the strip. A ruled link's trimline
-    // still meters it, since arm (d) meters planar strips alone.
+    // still meters it, since arm (d) meters planar strips alone. Any other
+    // ring that meets a plane–plane link's trimline, run on for ever, is
+    // clear where it stands apart from the strip that arm (d) reads
+    // ([`ChordStrip`]).
     //
     // Under a plane–plane band cut off at both ends, a ring is first
     // read against the strip itself, through the pieces the screen reads
@@ -3001,6 +3004,18 @@ fn ring_clearance_pass<T: Decide + Bounds>(
             .filter(|s| matches!(s.origin, SliverOrigin::CutOff { crease } if crease == edge))
             .count()
             == 2
+    };
+    // The strip of a plane–plane link's band on a face, between its stations
+    // there; a ruled link's support need not be a plane.
+    let strip_of = |edge: EdgeKey, face: FaceKey| -> Result<Option<ChordStrip<T>>, BlendError> {
+        let plane_plane =
+            |o: &AdmittedOpen<'_, T>| o.edge() == edge && o.link().arm.is_plane_plane();
+        let chord = supports
+            .iter()
+            .filter(|s| s.face() == face && opens.iter().any(plane_plane))
+            .flat_map(|s| s.chords())
+            .find(|c| c.edge == edge);
+        chord.map(|c| ChordStrip::of(body, c)).transpose()
     };
     for o in opens {
         let l = o.link();
@@ -3060,10 +3075,10 @@ fn ring_clearance_pass<T: Decide + Bounds>(
                 }
                 let pieces = ring_pieces(body, ring, face, opens, rims)?;
                 let ranges = pieces
-                    .into_iter()
+                    .iter()
                     .map(|(edge, carrier, window)| {
-                        piece_along(&carrier, window, origin, m)
-                            .ok_or_else(|| ring_edge_unmetered(edge))
+                        piece_along(carrier, *window, origin, m)
+                            .ok_or_else(|| ring_edge_unmetered(*edge))
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 // A support that wraps round the band's end (a plate's
@@ -3079,6 +3094,30 @@ fn ring_clearance_pass<T: Decide + Bounds>(
                         classify(BlendSite::Chain, decision, behind, band),
                         Ok(Sign::Positive)
                     ) {
+                        continue;
+                    }
+                }
+                // The trimline runs on past the band's ends, and where a
+                // corner of the requested boundary points into the face so
+                // does the face: a hole in line with a boss's side. What the
+                // band takes there is the strip between its stations. A ring
+                // meets it with an edge or lies inside it, since a ring goes
+                // round no material of the face, so one whose every piece
+                // stands definitely apart is clear. In band falls through, as
+                // above.
+                if let Some(strip) = strip_of(l.edge(), face)? {
+                    let parted = pieces
+                        .iter()
+                        .map(|(_, carrier, window)| Some(strip.parted(carrier, *window)?.1))
+                        .collect::<Option<Vec<_>>>()
+                        .and_then(|each| each.into_iter().reduce(T::min));
+                    let decision = BlendDecision::RingClearance;
+                    if let Some(parted) = parted
+                        && matches!(
+                            classify(BlendSite::Chain, decision, Margin::of(parted), band),
+                            Ok(Sign::Positive)
+                        )
+                    {
                         continue;
                     }
                 }
@@ -3267,9 +3306,14 @@ fn ring_clearance_pass<T: Decide + Bounds>(
 /// unit in-plane direction towards the trimline, and `across`, `low`,
 /// `high` the extremes over the four corners, a convex polygon's
 /// extremes of a linear function being at its corners. An edge
-/// whose range along `m` or `d` misses the rectangle's misses the strip;
-/// the converse does not hold, which is the meter's conservative
-/// direction.
+/// whose range along `m` or `d` misses the rectangle's misses the strip, and
+/// so does one that lies apart from the four corners square to one of the
+/// strip's slanted ends or along a direction of its own ([`parting`]), or an
+/// arc whose circle holds them all ([`ChordStrip::parted`]). The largest of
+/// these separations is the margin, so none in band hides one that is
+/// definite. For a straight edge the converse holds too, those being every
+/// direction that a segment and a convex quadrilateral can be parted by; for
+/// an arc it does not, which is the meter's conservative direction.
 ///
 /// **It is predicate 2's question, in closed form, and refuses as
 /// predicate 2 does** ([`BlendError::FaceClearanceUncertified`], through
@@ -3283,8 +3327,10 @@ fn ring_clearance_pass<T: Decide + Bounds>(
 /// has classified the band's ends, and the strip's extent along the
 /// edge is set by their feet (a cut-off's foot on its rim, a corner's
 /// on its trimline), which only the plan holds. The `gap` the refusal
-/// reports is the margin plus `across`: how far the edge clears the
-/// requested edge before the band's setback is taken off.
+/// reports is the margin plus `across`. Where the margin is the one along
+/// `m`, that is how far the edge clears the requested edge before the band's
+/// setback is taken off; where it is another direction's, it is no distance
+/// between the two edges.
 ///
 /// **Nor is arm (b) its home**, though both meter a support's outer
 /// boundary against what a band removes: a closed rim's band removes an
@@ -3368,24 +3414,8 @@ fn strip_clearance<T: Decide + Bounds>(
     }
     // A torus or frustum link's strip is no rectangle; arm (e) reads it.
     for chord in support.chords().iter().filter(|c| !revolved(c.edge)) {
-        let o = point_of(body, chord.from)
-            .ok_or_else(|| unresolved(EntityId::Vertex(chord.from), "a station's point"))
-            .map_err(|e| screen.stopped(e))?;
-        let t = point_of(body, chord.to)
-            .ok_or_else(|| unresolved(EntityId::Vertex(chord.to), "a station's point"))
-            .map_err(|e| screen.stopped(e))?;
-        let [x, y] = chord.feet;
-        let d = UnitVec3::along(t - o);
-        let m = geom::Line { origin: o, dir: d }.offset(x).normalize();
-        let corners = [o, t, x, y];
-        let along = |u: Vec3<T>| {
-            corners
-                .iter()
-                .map(|p| (*p - o).dot(u))
-                .fold(T::zero(), |acc: T, h| acc.min(h))
-        };
-        let (low_d, high_d) = (along(d.get()), -along(-d.get()));
-        let across = -along(-m);
+        let strip = ChordStrip::of(body, chord).map_err(|e| screen.stopped(e))?;
+        let across = strip.across;
         let size = opens
             .iter()
             .find(|o| o.edge() == chord.edge)
@@ -3398,36 +3428,21 @@ fn strip_clearance<T: Decide + Bounds>(
                 continue;
             }
             let (carrier, window) = stored_piece(body, edge).map_err(|e| screen.stopped(e))?;
-            let reach = |u: Vec3<T>| match carrier {
-                Curve3::Line(_) | Curve3::Circle(..) => piece_along(carrier, window, o, u),
-                Curve3::Ellipse(..)
-                | Curve3::Spiric { .. }
-                | Curve3::Nurbs(_)
-                | Curve3::Periodic(_) => {
-                    let ends = (carrier.eval(window.0), carrier.eval(window.1));
-                    boxed_reach(carrier, window, ends, o, Some(u))
-                }
-            };
-            let unread = || {
-                unbuilt_geometry(
-                    EntityId::Edge(edge),
-                    "a boundary edge of a planar support beside a requested edge's strip has no \
-                     finite certified box",
-                )
-            };
-            let (lo_m, hi_m) = reach(m).ok_or_else(unread).map_err(|e| screen.stopped(e))?;
-            let (lo_d, hi_d) = reach(d.get())
-                .ok_or_else(unread)
+            let (lo_m, margin) = strip
+                .parted(carrier, window)
+                .ok_or_else(|| {
+                    unbuilt_geometry(
+                        EntityId::Edge(edge),
+                        "a boundary edge of a planar support beside a requested edge's strip has \
+                         no finite certified box",
+                    )
+                })
                 .map_err(|e| screen.stopped(e))?;
-            let margin = (lo_m - across)
-                .max(-hi_m)
-                .max(lo_d - high_d)
-                .max(low_d - hi_d);
             // The claim's room is the first term's, `lo_m`: the strip's
             // near side from the edge, against the setback `across`. Under
             // `size · (lo_m − escalate) / across` that term decides positive
-            // ([`super::battery::ClearanceClaim::share`]); the other three
-            // may still refuse there, so the bound is a candidate the blend
+            // ([`super::battery::ClearanceClaim::share`]); the other
+            // separations are no part of that, so the bound is a candidate the blend
             // door tries just under before stating it.
             let claim = super::battery::ClearanceClaim {
                 size: size.map(certified_lo),
@@ -3442,6 +3457,154 @@ fn strip_clearance<T: Decide + Bounds>(
         }
     }
     Ok(())
+}
+
+/// **The strip that a requested edge's band takes off a planar support**,
+/// from the edge's line to its trimline and from station to station: the one
+/// reading of it, for the edges of the support's outer cycle and of its rings
+/// alike ([`strip_clearance`], and arm (a) of [`ring_clearance_pass`]).
+struct ChordStrip<T: Real> {
+    /// The station the edge starts at.
+    o: Point3<T>,
+    /// The edge's unit direction, and the unit across it in the support's
+    /// plane, toward the trimline.
+    d: Vec3<T>,
+    m: Vec3<T>,
+    /// The two stations, and their feet on the trimline.
+    corners: [Point3<T>; 4],
+    /// The strip's width.
+    across: T,
+}
+
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
+impl<T: Decide + Bounds> ChordStrip<T> {
+    fn of(body: &Body<T>, chord: &BoundaryChord<T>) -> Result<Self, BlendError> {
+        let at = |v: VertexKey| {
+            point_of(body, v).ok_or_else(|| unresolved(EntityId::Vertex(v), "a station's point"))
+        };
+        let (o, t) = (at(chord.from)?, at(chord.to)?);
+        let [x, y] = chord.feet;
+        let d = UnitVec3::along(t - o);
+        let m = geom::Line { origin: o, dir: d }.offset(x).normalize();
+        let mut strip = Self {
+            o,
+            d: d.get(),
+            m,
+            corners: [o, t, x, y],
+            across: T::zero(),
+        };
+        strip.across = strip.range(m).1;
+        Ok(strip)
+    }
+
+    /// How low and how high the strip reaches along `u` from its first
+    /// station, which it holds.
+    fn range(&self, u: Vec3<T>) -> (T, T) {
+        let low = |u: Vec3<T>| {
+            self.corners
+                .iter()
+                .map(|p| (*p - self.o).dot(u))
+                .fold(T::zero(), |acc: T, h| acc.min(h))
+        };
+        (low(u), -low(-u))
+    }
+
+    /// The squares to the strip's two ends, each from a station to its foot.
+    fn ends(&self) -> impl Iterator<Item = Vec3<T>> {
+        let [o, t, x, y] = self.corners;
+        let normal = self.d.cross(self.m);
+        [x - o, y - t]
+            .map(|end| normal.cross(end).normalize())
+            .into_iter()
+    }
+
+    /// **How far a piece of the support's boundary lies apart from the
+    /// strip**: the largest separation read, less than nothing where none
+    /// parts them, after the piece's nearest reach along `m` from the edge's
+    /// line. `None` where the piece has no finite certified box.
+    fn parted(&self, carrier: &Curve3<T>, window: (T, T)) -> Option<(T, T)> {
+        let reach = |u: Vec3<T>| match carrier {
+            Curve3::Line(_) | Curve3::Circle(..) => piece_along(carrier, window, self.o, u),
+            Curve3::Ellipse(..)
+            | Curve3::Spiric { .. }
+            | Curve3::Nurbs(_)
+            | Curve3::Periodic(_) => {
+                let ends = (carrier.eval(window.0), carrier.eval(window.1));
+                boxed_reach(carrier, window, ends, self.o, Some(u))
+            }
+        };
+        let (lo_m, hi_m) = reach(self.m)?;
+        let (lo_d, hi_d) = reach(self.d)?;
+        let (low_d, high_d) = self.range(self.d);
+        let mut margin = (lo_m - self.across)
+            .max(-hi_m)
+            .max(lo_d - high_d)
+            .max(low_d - hi_d);
+        // An edge far off can still overlap the strip along both its own
+        // directions: a long one that runs past it aslant. What parts
+        // them then is a direction of the edge's.
+        // Beside a sharp corner it is the slant of the strip's end there.
+        let ways = parting(carrier, window, &self.corners, self.d.cross(self.m));
+        for u in ways.into_iter().chain(self.ends()) {
+            let (lo, hi) = reach(u)?;
+            let (low, high) = self.range(u);
+            margin = margin.max(lo - high).max(low - hi);
+        }
+        // Or an arc's circle goes round the whole strip.
+        if let Some(circle) = carrier.as_circle() {
+            // At `x` radii from the centre the level is `x² − 1`, and
+            // half of it never overstates the room `1 − x`.
+            let level = (self.corners.iter())
+                .map(|&p| circle.level_at(p).0)
+                .fold(-T::one(), T::max);
+            margin = margin.max(-circle.radius() * level / T::from_f64(2.0));
+        }
+        Some((lo_m, margin))
+    }
+}
+
+/// **The directions of its own along which an edge of a plane face may lie
+/// apart from the convex strip of `corners`** in that plane, whose normal is
+/// `normal`.
+///
+/// - A line's is the square to it: with the strip's own sides, every direction
+///   that a segment and a convex polygon can be parted by.
+/// - An arc's are the square to its chord, past which a strip beside the
+///   part that the arc leaves out stands, and the ways from its centre to the
+///   strip's middle and to each of its corners. With the strip's own sides
+///   those to the corners are every direction that a disc and a convex
+///   polygon can be parted by, so a round hole is told apart wherever it is.
+///   All are read over the arc's own extent. An arc is not convex, so a strip
+///   in the crook of one that none of these parts is not told apart, and
+///   refuses.
+/// - Any other carrier has none here, and is read along the strip's sides.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
+fn parting<T: Decide + Bounds>(
+    carrier: &Curve3<T>,
+    (from, to): (T, T),
+    corners: &[Point3<T>; 4],
+    normal: Vec3<T>,
+) -> Vec<Vec3<T>> {
+    let unit = |v: Vec3<T>| (certified_lo(v.norm()) > 0.0).then(|| v.normalize());
+    let chord = || unit(normal.cross(carrier.eval(to) - carrier.eval(from)));
+    let mut ways = Vec::new();
+    match (carrier, carrier.as_circle()) {
+        (Curve3::Line(_), _) => ways.push(chord()),
+        (_, Some(c)) => {
+            let (u, v) = c.plane_basis();
+            let toward = |p: Point3<T>| {
+                let (_, (along_u, along_v)) = c.level_at(p);
+                unit(u * along_u + v * along_v)
+            };
+            let [a, b, x, y] = *corners;
+            ways.push(chord());
+            ways.extend([a.mid(b).mid(x.mid(y)), a, b, x, y].map(toward));
+        }
+        (_, None) => {}
+    }
+    ways.into_iter().flatten().collect()
 }
 
 /// **Each support's boundary against that support's trim**, for one
