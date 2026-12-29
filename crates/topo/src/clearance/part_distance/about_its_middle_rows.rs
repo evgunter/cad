@@ -64,9 +64,11 @@ fn on_long_ellipse(a: f64, off: f64, t: f64) -> Point3<f64> {
 /// at the ends of the box.
 ///
 /// Red where the piece is read by its form over the range alone, whose box is
-/// `√a` times too tall; or if the rate is read at the middle, or over the first,
-/// the last or the middle half of the range, since the speed is greatest at the
-/// far end of the one piece and at the near end of the other.
+/// `√a` times too tall; or if the rate is read at the middle, or over the first
+/// or the last half of the range, since the speed is greatest at the far end of
+/// the one piece and at the near end of the other. Over the middle half it would
+/// hold still: the size of a sine is concave, so the mean of an outer half is no
+/// more than the rate at the middle of that half.
 #[test]
 fn a_short_piece_of_a_long_ellipse_is_as_near_as_it_is_long() {
     let (long, level) = (1e-8, 1.1e-8);
@@ -108,8 +110,10 @@ fn a_short_piece_of_a_long_ellipse_is_as_near_as_it_is_long() {
 /// away from the places the rate is greatest, so its greatest is at the near end
 /// of some and at the far end of others.
 ///
-/// Red if the rate is read at the middle or over any half of the range, or if
-/// the step is taken from the range's start.
+/// Red if the rate is read at the middle, or over the first, the last or the
+/// middle half of the range (the last on the pieces a tenth long beside the
+/// pinch, where the rate grows ever faster), or if the step is taken from the
+/// range's start.
 #[test]
 fn a_short_piece_of_a_spiric_is_held_with_every_point_of_it() {
     const PI: f64 = core::f64::consts::PI;
@@ -139,7 +143,7 @@ fn a_short_piece_of_a_spiric_is_held_with_every_point_of_it() {
                     motion.transform_point(p)
                 };
                 for from in [0.0, 0.7, 1.6, 2.4, PI - 0.05, PI - 0.01, PI, PI + 0.04, 4.0] {
-                    for long in [1e-4, 1e-2] {
+                    for long in [1e-4, 1e-2, 0.1] {
                         let span = (from, from + long);
                         let s = Stretch::of(&carrier, span).unwrap();
                         assert_eq!(
