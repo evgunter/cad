@@ -810,14 +810,19 @@ fn a_loop_that_changes_sides_over_a_shared_run_crosses() {
         found
     };
     assert_eq!(read(&waist), vec![], "the waist");
-    for (label, outline) in [("bent", &bent[..]), ("straight", &straight)] {
-        let found = read(outline);
-        assert!(
-            found.len() == 2
-                && (found.iter()).all(|e| matches!(e, ValidationError::LoopCrossesItself { .. })),
-            "{label}: one crossing per cap: {found:?}"
-        );
-    }
+    let mut other = [("bent", &bent[..]), ("straight", &straight)]
+        .map(|(label, outline)| (label, read(outline)))
+        .to_vec();
+    other.retain(|(_, found)| {
+        !matches!(
+            found[..],
+            [
+                ValidationError::LoopCrossesItself { .. },
+                ValidationError::LoopCrossesItself { .. }
+            ]
+        )
+    });
+    assert_eq!(other, vec![], "one crossing per cap");
 }
 
 /// Two arcs that share the corner `V` near `(1.9, -0.35)` and near one
