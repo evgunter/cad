@@ -161,3 +161,5 @@ Two things break when it meets the gate, both met on a local merge:
 `merge-6-against-main-9d6cc2903a.tsv` asks batch b's refused tests on main of 29 December, by main's own question; its first line says what that can and cannot tell.
 
 `raw/rerun-on-main.sh COMMIT` asks the 89 tests of `main-same-refusal-names.txt` again, on any main commit: those refused alike on merge 6 and on main 9d6cc2903a (60 red, 27 that pass over a refusal, 2 without a verdict).
+
+The rerun's list is `main-rerun-names.txt` since 29 December: those 89 and the 14 embedded on 9d6cc2903a. `over-a-box-files.txt` names the sweep, topo and mesh test files whose bodies hold a value over a box (`param_over`): where a loss like PR 12028's would show; not asked whole.
