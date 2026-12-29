@@ -110,8 +110,8 @@ within `(ρ/2)/(1 − √2/32) < 0.53ρ` of the strand's point. And
 is less than `ρ`, over which `κρ` was charged. Where the chart ends at the edge,
 as a loft's wall does, the sheet is continued past it with no more curvature. A
 chart whose cells bound no curvature at `p` (a pole, or a crease along the cell
-that holds `p`) gives no direction. *Not yet* the direction read on the edge's own side of a
-crease
+that holds `p`) gives no direction. *Not yet* the direction read on the edge's
+own side of a crease
 ([row](../../../../work/censusread/a-spline-edge-at-a-corner-on-a-crease-has-no-direction.md)).
 The arm is read over the chart's whole reach, or as much of it as no crease lies
 within.

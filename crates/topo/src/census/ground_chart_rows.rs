@@ -8,8 +8,8 @@ use std::sync::Arc;
 use super::*;
 use geom::{Curve3, Frame, NurbsCurve2, NurbsCurve3, NurbsSurface, Radius, Surface};
 use geom_brep::Pcurve;
+use geom_core::Tol;
 use geom_core::spline::KnotVector;
-use geom_core::{Point2, Tol};
 use test_utils::fuzz::{self, Rng};
 
 type P = Point3<f64>;
@@ -524,5 +524,31 @@ fn a_chart_is_read_at_interval() {
             e.lo() <= y && y <= e.hi() && e.hi() - e.lo() < 1e-9,
             "{x:?} of {y}"
         );
+    }
+}
+
+/// **An edge that runs past the seam of a closed chart is read on the chart**,
+/// and not on its net's extension: a rim of a round wall, whose image starts
+/// before the seam and ends past it, as a row and as an image that is none.
+/// Red where an image past the seam is not named in the net's domain: the row
+/// then runs along the extension, and the other is not read.
+#[test]
+fn past_the_seam_of_a_closed_chart_the_chart_is_read() {
+    let wall = crate::test_support::barrel(1.0, 0.0);
+    let (from, to) = (0.9, 1.2);
+    let row = Pcurve::iso_row(0.0, (from, to), (0.0, 1.0));
+    let fitted = image_through([(from, 0.0), (to, 0.0)]);
+    for t in [0.0, 0.2, 0.5, 1.0] {
+        let u = from + t * (to - from);
+        let on = if u > 1.0 { u - 1.0 } else { u };
+        let jet = wall.ders(on, 0.0);
+        let got = row_way(&wall, &row, t, band()).unwrap().get();
+        let want = jet.du.normalize();
+        assert!((got - want).norm() < 1e-12, "{t}: {got:?}, not {want:?}");
+        let sheet = Sheet::on_chart(&wall, &fitted, (jet.point, t), band())
+            .unwrap_or_else(|| panic!("{t}: not read"));
+        let normal = jet.du.cross(jet.dv).normalize();
+        assert!(sheet.normal.cross(normal).norm() < 1e-12, "{t}");
+        assert!(sheet.off(jet.point, t) < 1e-12, "{t}");
     }
 }
