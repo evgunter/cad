@@ -3405,7 +3405,9 @@ fn line_beside_conic<T: geom::StoresFoot>(
     };
     let alone = |j| level.found_run(j, (k.speed_hi(), swing), band);
     let touches = |extreme: T, at: T| {
-        in_zero((extreme.powi(2) + level.big_h(at).powi(2)).sqrt(), band)
+        fault::at(11, || {
+            in_zero((extreme.powi(2) + level.big_h(at).powi(2)).sqrt(), band)
+        })
             && level.way_out(&k, den, level.zero).is_some()
     };
     if flat && known.iter().any(alone) {
@@ -3552,10 +3554,68 @@ fn in_zero<T: Decide>(gap: T, band: Band) -> bool {
     let shown = read.prunes(SizedPass::Positive).is_some();
     if shown {
         let _ = read.rests();
-    } else {
+    } else if !fault::is(1) && !fault::here() {
         let _ = read.answers(SizedPass::Positive);
     }
     shown
+}
+
+/// A review's plants, by number: `1` drops the zero's undecided reading, `2`,
+/// `3` and `4` keep `rootless`'s, `across`'s and `found_run`'s.
+pub(super) mod fault {
+    #[cfg(test)]
+    std::thread_local! {
+        static AT: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+    }
+    #[cfg(test)]
+    pub fn set(at: u32) {
+        AT.with(|a| a.set(at));
+    }
+    #[cfg(test)]
+    pub fn is(at: u32) -> bool {
+        AT.with(core::cell::Cell::get) == at
+    }
+    #[cfg(not(test))]
+    pub const fn is(_: u32) -> bool {
+        false
+    }
+    /// The caller of `in_zero` at hand, whose own plant drops its reading alone.
+    #[cfg(test)]
+    std::thread_local! {
+        static CALLER: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+    }
+    pub fn at<R>(site: u32, work: impl FnOnce() -> R) -> R {
+        #[cfg(test)]
+        CALLER.with(|c| c.set(site));
+        #[cfg(not(test))]
+        let _ = site;
+        let out = work();
+        #[cfg(test)]
+        CALLER.with(|c| c.set(0));
+        out
+    }
+    #[cfg(test)]
+    pub fn here() -> bool {
+        CALLER.with(|c| c.get() != 0 && is(c.get()))
+    }
+    #[cfg(not(test))]
+    pub const fn here() -> bool {
+        false
+    }
+}
+
+/// [`shown_first`], its undecided reading kept under a plant.
+fn shown_or_kept(read: OneSided, by: SizedPass, plant: u32) -> bool {
+    if fault::is(plant) {
+        let shown = read.prunes(by).is_some();
+        if shown {
+            let _ = read.rests();
+        } else {
+            let _ = read.answers(by);
+        }
+        return shown;
+    }
+    shown_first(read, by)
 }
 
 /// **Whether a line whose direction's cosine with `k`'s axis is `den`
@@ -3632,7 +3692,7 @@ impl<T: Decide> Slant<T> {
         let reach = Margin::of(self.gap(j.tb) + run);
         let why = "a proof: where a member's reflection is the found meeting, the one that its box offers is ringed by that meeting, or open";
         let read = one_sided(EdgePairPose::FoundRun, reach, band, why);
-        shown_first(read, SizedPass::Zero)
+        shown_or_kept(read, SizedPass::Zero, 4)
     }
 
     /// **The most that the two are apart on the way out** from a pair within the
@@ -4344,12 +4404,12 @@ fn coplanar_circles<T: Decide>(
     let flatter = ra.max(rb);
     let one_with = |at: T, root: T| {
         let rise = ra.powi(2) * (T::one() - (root - at).cos()) / flatter;
-        in_zero(rise, band)
+        fault::at(13, || in_zero(rise, band))
     };
     let [ahead, behind] = range.roots();
     let touches = |extreme: T, at: T| {
         let height = kb.height_of(ka.point_at(at));
-        in_zero((extreme.powi(2) + height.powi(2)).sqrt(), band)
+        fault::at(12, || in_zero((extreme.powi(2) + height.powi(2)).sqrt(), band))
             && (planes == Coplanarity::Read || range.rootless(ra + rb) || one_with(at, ahead))
     };
     let (harmonic, crossed) = match owed(&range, known, |c| c.ta, touches) {
@@ -4601,7 +4661,7 @@ fn cut_deep<T: Decide>(
         let share = deep / (residual(clear).abs() + deep);
         let apart = rise(conics, &nearest, &place(clear, Root::Unread)) * share;
         let at = t.at + (clear - t.at) * share.sqrt();
-        (in_zero(apart, band), at)
+        (fault::at(14, || in_zero(apart, band)), at)
     });
     (!cut.iter().all(|&(at_the_touch, _)| at_the_touch))
         .then(|| cut.map(|(_, at)| place(at, Root::Unread)))
@@ -4968,8 +5028,11 @@ impl<T: Decide> Range<T> {
             let past = Margin::of(x - charge);
             let why = "drawn in `roots_owed_rows`: the touch that is offered then says what it is by readings of its own, open where the members part";
             let read = prove_one_sided(EdgePairPose::RootSide, past, why);
-            shown_first(read, SizedPass::Negative)
+            shown_or_kept(read, SizedPass::Negative, 2)
         };
+        if fault::is(5) || fault::is(6) {
+            return fault::is(5);
+        }
         below(self.hi) || below(T::zero() - self.lo)
     }
 
@@ -5191,10 +5254,13 @@ fn owed<'c, T: Decide>(
     };
     let side = |c: &Candidate<T>| (angle(c) - r.at_hi).sin();
     let across = |c: &Candidate<T>| {
+        if fault::is(7) || fault::is(8) {
+            return fault::is(7);
+        }
         let sides = Margin::of(side(first) * side(c));
         let why = "a meeting whose side a box leaves open is at the extreme at some member, which is then within the zero, and `touches` keeps that; and `roots_owed_rows` draws it";
         let read = prove_one_sided(EdgePairPose::RootSide, sides, why);
-        shown_first(read, SizedPass::Negative)
+        shown_or_kept(read, SizedPass::Negative, 3)
     };
     if touches(r.hi, r.at_hi) {
         Owed::Touch(r.at_hi)

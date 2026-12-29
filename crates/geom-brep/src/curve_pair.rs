@@ -2616,6 +2616,8 @@ mod placed_rows;
 #[cfg(test)]
 mod plane_rows;
 #[cfg(test)]
+mod review_draw;
+#[cfg(test)]
 mod ringed_question_rows;
 #[cfg(test)]
 mod roots_owed_rows;

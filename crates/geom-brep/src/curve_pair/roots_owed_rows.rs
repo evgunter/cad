@@ -12,7 +12,7 @@ use crate::SketchLine;
 
 /// A line and an arc, or two arcs, that meet about an end of one.
 #[derive(Clone, Copy, Debug)]
-struct Pose {
+pub(super) struct Pose {
     /// The first's radius, the arc's in every pose.
     r: f64,
     /// The second's radius, or `None` for a line.
@@ -36,7 +36,7 @@ struct Pose {
     lean: f64,
 }
 
-fn told<T: StoresFoot + Decide>(p: T, pose: Pose) -> Option<String> {
+pub(super) fn told<T: StoresFoot + Decide>(p: T, pose: Pose) -> Option<String> {
     let k = T::from_f64;
     let band = Band::linear(Tol::witness()).unwrap();
     let Pose { r, other, deep, .. } = pose;
@@ -170,7 +170,7 @@ fn told<T: StoresFoot + Decide>(p: T, pose: Pose) -> Option<String> {
 
 /// Pairs that pass each other by about the zero, moved so that whether they
 /// touch turns in most boxes, at radii from a few dozen of the tolerance up.
-fn drawn(draw: &mut Draw, tol: Tol) -> (Pose, f64) {
+pub(super) fn drawn(draw: &mut Draw, tol: Tol) -> (Pose, f64) {
     let eps = tol.eps();
     let r = draw.pick(&[1.0, 0.03, 40.0, 1e3 * eps, 40.0 * eps, 21.0 * eps]);
     // Two circles nearer one size than the band are one curve or are not, which
