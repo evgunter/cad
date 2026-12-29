@@ -4,11 +4,9 @@
 //! where they are joined ([`super::walls_cross`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::BTreeMap;
-
 use geom::{Frame, Surface};
-use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
-use geom_core::{Decide, Interval, Point3, Tol, Vec3};
+use geom_core::test_support::members::{self, Draw, Off, draws, off};
+use geom_core::{Decide, Point3, Tol, Vec3};
 
 use super::{BoundaryEdge, EdgeArc, MovedWall, cycle_of, cycles_wrap, walls_cross};
 use crate::body::Body;
@@ -17,47 +15,9 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, SolidKey, VertexKey};
 use crate::props::AtRestPolicy;
 use crate::test_support_fixtures::{FaceGeometry, prism_ops, seamless_drum};
 
-/// `count` of `pose`'s boxes against their members, of the harness's own widths
-/// or of these, in ε.
-fn run<P: core::fmt::Debug>(
-    (site, seed, count): (&str, u64, usize),
-    halves: Option<[f64; 2]>,
-    mut pose: impl FnMut(&mut Draw) -> P,
-    over: impl Fn(Interval, &P) -> Option<bool>,
-    point: impl Fn(f64, &P) -> Option<bool>,
-) -> Tally {
-    let tol = Tol::witness();
-    let mut draw = Draw(seed);
-    let (mut tally, mut said) = (Tally::default(), BTreeMap::new());
-    for _ in 0..count {
-        let pose = pose(&mut draw);
-        let half = match halves {
-            Some(halves) => draw.pick(&halves) * tol.eps(),
-            None => draw.half(tol),
-        };
-        trial(
-            &mut tally,
-            (half, tol),
-            |p| {
-                let got = over(p, &pose);
-                *said.entry(got).or_insert(0) += 1;
-                got
-            },
-            |p| point(p, &pose),
-            || format!("{pose:?} ±{half:e}"),
-        );
-    }
-    eprintln!("{site}: {said:?} {tally:?}");
-    tally
-}
-
-/// A place about the band's edges of `at`, still or moving.
+/// `at`, moved about the band's edges.
 fn beside(draw: &mut Draw, at: f64) -> Off {
-    let by = [0.0, 0.0, 0.3, 0.97, 1.03, 5.0, 9.95, 10.05, 30.0].map(|n| n * Tol::witness().eps());
-    let near = draw.pick(&by);
-    let by = draw.pick(&[near, near, near, 0.2]);
-    let sign = draw.pick(&[-1.0, 1.0]);
-    (at, sign * by, draw.pick(&[0.0, 1.0, -1.0]))
+    draw.beside(at, 0.2, Tol::witness())
 }
 
 /// Where a block's upright edge stands by the axis, and the group's cycles in the
@@ -126,17 +86,13 @@ fn a_groups_wrap_records_what_every_member_records() {
         vec![Rim, Bottom],
         vec![Top, Bottom, Rim],
     ];
-    let tally = run(
+    let tally = draws(
         ("group wraps", 0x1127_0001, 600),
         // A body's edges certify over a box no wider.
-        Some([0.01, 0.03]),
+        |draw| draw.pick(&[0.01, 0.03]) * Tol::witness().eps(),
         |draw| -> Group {
-            let near = |draw: &mut Draw| {
-                let by = [0.0, 0.0, 0.3, 0.98, 1.02, 5.0, 9.98, 10.02, 30.0];
-                let by = draw.pick(&by.map(|n| n * Tol::witness().eps()));
-                (0.0, by, draw.pick(&[0.0, 1.0, -1.0]))
-            };
             let still = (0.0, 0.0, 0.0);
+            let near = |draw: &mut Draw| draw.beside(0.0, 0.0, Tol::witness());
             let (x, y) = (near(draw), near(draw));
             let at = [x, draw.pick(&[still, y])];
             let cycles = groups[draw.pick(&[0usize, 1, 2, 3, 4, 5])].clone();
@@ -222,9 +178,9 @@ fn crossing<T: Decide>(p: T, teeth: &Teeth) -> Option<bool> {
 
 #[test]
 fn two_moved_walls_crossing_records_what_every_member_records() {
-    let tally = run(
+    let tally = draws(
         ("walls cross", 0x1127_0002, 3_000),
-        None,
+        |draw| draw.half(Tol::witness()),
         |draw| -> Teeth {
             // Each tooth stands in a gap of the first wall, an end of it by one
             // of that wall's.

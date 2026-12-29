@@ -246,7 +246,7 @@ use geom::SurfaceKind;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, Nappe, SurfacePair};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Answered, Kept, ask, decide, decide_bound_reaching, decide_reported};
+use geom_core::k_stats::{Kept, ask_found, decide, decide_bound_reaching, decide_reported};
 use geom_core::ladder::{
     Answering, Climb, Kept as KeptReading, Refusal, Rung, climb, climb_any_found, decided,
 };
@@ -4362,15 +4362,11 @@ fn carried_alike<T: Decide>(
     band: Band,
     tol: Tol,
 ) -> Result<Transported<T>, ReplaceFaceError<T>> {
-    let mut image = None;
-    let read = || {
-        image = image_alike(edge, old, span, sides, band, tol)?;
-        Ok(Answered::<bool, ()>::bare(image.is_some()))
-    };
-    ask(ReplaceFaceRead::CarriedAlike, read, |e| {
-        crate::ray_walk::ending_of(ReplaceFaceError::refusal(e))
-    })?;
-    Ok(image)
+    ask_found(
+        ReplaceFaceRead::CarriedAlike,
+        || image_alike(edge, old, span, sides, band, tol),
+        |e| crate::ray_walk::ending_of(ReplaceFaceError::refusal(e)),
+    )
 }
 
 /// [`carried_alike`]'s reading.

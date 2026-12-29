@@ -352,7 +352,7 @@
 
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Answered, AttemptEnd, ask, decide, gate_measured};
+use geom_core::k_stats::{Answered, AttemptEnd, ask, ask_found, decide, gate_measured};
 use geom_core::ladder::{
     Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb, climb_any,
 };
@@ -5940,15 +5940,10 @@ pub(crate) fn walls_cross<T: Decide>(
     b: &MovedWall<T>,
     band: Band,
 ) -> Result<Option<T>, Indeterminate> {
-    let mut overlap = None;
-    let read = || {
-        overlap = walls_overlap(a, b, band)?;
-        Ok(Answered::<bool, ()>::bare(overlap.is_some()))
-    };
-    ask(ShellRead::MovedWallsCross, read, |&source| {
+    let read = || walls_overlap(a, b, band);
+    ask_found(ShellRead::MovedWallsCross, read, |&source| {
         AttemptEnd::Undecided(source)
-    })?;
-    Ok(overlap)
+    })
 }
 
 /// [`walls_cross`]'s reading.

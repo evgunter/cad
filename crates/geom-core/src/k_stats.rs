@@ -1864,13 +1864,24 @@ pub enum AttemptEnd {
     /// enclosure straddling zero by its own rounding): a narrower box may
     /// settle it, and there is no margin to record.
     Unsettled,
-    /// **A claim that the attempt read nothing at every member of the
-    /// run's box**: a graze, a limit no tolerance moves, a face that
-    /// offers no aim, each read off decisions definite over the box. The
-    /// claim stands only where the attempt's frame holds no escalation
-    /// ([`read_in_turn`]); a reader that makes it owes the argument that
-    /// nothing outside the funnel decided it.
+    /// It read nothing, on no margin: a graze, a limit no tolerance moves, a
+    /// face that offers no aim. It does not say that every member of the run's
+    /// box reads nothing too: [`crate::ladder::climb_any`] and its kin end
+    /// every refusal so, one that the box's width lost among them. So a
+    /// question that ends on it says that it went unanswered ([`ask`]).
     Unread,
+    /// **A claim that every member of the run's box is refused alike**, on
+    /// readings decided over the whole box. The width lost nothing there, so a
+    /// question that ends on it leaves nothing on the record ([`ask`]): a
+    /// caller that answers another way answers as each member does.
+    ///
+    /// The reader that ends an attempt so owes the argument, from the type of
+    /// its refusal: a refusal that the width may have made is
+    /// [`Self::Unsettled`]. A false claim lets a leaf certify over a member that
+    /// reads what the box did not. The door takes it only where the attempt
+    /// left nothing open; over a reading left open it stands as
+    /// [`Self::Unread`].
+    Decided,
 }
 
 impl From<Indeterminate> for AttemptEnd {
@@ -2307,12 +2318,17 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
                 return Ok(Ok(read));
             }
         };
+        let left_open = unsettled || beside || recorded.left_open().any();
+        let ending = match ending {
+            AttemptEnd::Decided if left_open => AttemptEnd::Unread,
+            ending => ending,
+        };
         let (last, inside) = match (ending, undecided) {
             (AttemptEnd::Undecided(source), _) | (AttemptEnd::Unread, Some(source)) => {
                 (source.terminal_sliver, source.in_band())
             }
             (AttemptEnd::Unsettled, _) => (false, false),
-            (AttemptEnd::Unread, None) => (true, true),
+            (AttemptEnd::Unread, None) | (AttemptEnd::Decided, _) => (true, true),
         };
         terminal &= last && all_final;
         in_band &= inside && all_in_band;
@@ -2334,7 +2350,7 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     }
     let first = ended.iter().find_map(|(ending, _)| match ending {
         AttemptEnd::Undecided(source) => Some(*source),
-        AttemptEnd::Unsettled | AttemptEnd::Unread => None,
+        AttemptEnd::Unsettled | AttemptEnd::Unread | AttemptEnd::Decided => None,
     });
     Ok(Err(match first {
         Some(first) => Unanswered::Escalated {
@@ -2373,7 +2389,8 @@ pub fn unanswered() {
 /// record holds the answer and none of them. Where it does not answer, the
 /// reader's own refusal comes back, and the record holds one escalation
 /// for it (`ending`'s, or the first the attempt caught) or says that there
-/// was none ([`unanswered`]).
+/// was none ([`unanswered`]). It holds nothing of a refusal that every member
+/// of the box shares ([`AttemptEnd::Decided`]).
 ///
 /// # Errors
 ///
@@ -2385,6 +2402,33 @@ pub fn ask<A: Answer, V: Value, E>(
 ) -> Result<Answered<A, V>, E> {
     let ending = |refusal: &E| Ok(ending(refusal));
     ask_in_turn(name, [readings], |readings| readings(), ending)
+}
+
+/// **[`ask`], of whether there is a thing, and the thing**: `readings` finds it
+/// or finds that there is none. The record holds whether there is one. Which
+/// one, and what it says, is on no record, and another may be found at a member
+/// of a box: the caller may name a refusal by it, or go on with it where every
+/// one found is the same, and decides nothing on it.
+///
+/// # Errors
+///
+/// `readings`' refusal.
+pub fn ask_found<A, E>(
+    name: impl Names,
+    readings: impl FnOnce() -> Result<Option<A>, E>,
+    ending: impl Fn(&E) -> AttemptEnd,
+) -> Result<Option<A>, E> {
+    let mut found = None;
+    let any = ask(
+        name,
+        || {
+            found = readings()?;
+            Ok(Answered::<bool, ()>::bare(found.is_some()))
+        },
+        ending,
+    )?;
+    debug_assert_eq!(any.answer, found.is_some());
+    Ok(found)
 }
 
 /// **[`ask`] for a question of several attempts in turn**
@@ -2421,7 +2465,10 @@ pub fn ask_in_turn<I, A: Answer, V: Value, E>(
         Ok(answered) => return Ok(answered),
         Err(ended) => ended,
     };
-    if matches!(ended, Unanswered::Unrecorded { .. }) {
+    // Where every attempt was refused as each member's is, nothing was lost.
+    if let Unanswered::Unrecorded { attempts } = &ended
+        && !(attempts.iter()).all(|(ending, _)| *ending == AttemptEnd::Decided)
+    {
         unanswered();
     }
     let Some((_, refusal)) = ended.into_attempts().pop() else {
@@ -6854,6 +6901,89 @@ mod tests {
                 (end, MarkItem::Closed),
             ];
             assert_eq!(marks, standing[..if kept { 5 } else { 1 }], "{read:?}");
+        }
+    }
+
+    /// **A refusal that every member of the box shares leaves nothing, and a
+    /// caller goes past it as each member does** ([`AttemptEnd::Decided`]). A
+    /// length asked whether it is past the band is refused where it is decided
+    /// none, and, over a box wider than it reads, with no margin at all; the
+    /// caller takes a refusal for no. With the second called what it is, no box
+    /// that is open to nothing differs from a member. Called `Decided` it does,
+    /// which is what the claim costs where it is false.
+    #[test]
+    fn a_refusal_that_every_member_shares_leaves_nothing_open() {
+        use crate::test_support::RawEnds as _;
+        use crate::test_support::StandIn;
+        use crate::test_support::members::{Draw, Off, draws, off};
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        enum Refused {
+            InBand(Indeterminate),
+            None,
+            TooWide,
+        }
+        fn past<T: Decide>(p: T, by: &Off, wide: bool, lost: AttemptEnd) -> Option<bool> {
+            let (length, b) = (off(p, *by), band());
+            let read = || match decide(StandIn::Reading, Margin::of(length), b) {
+                Ok(_) if wide => Err(Refused::TooWide),
+                Ok(Sign::Positive) => Ok(Answered::<bool, ()>::bare(true)),
+                Ok(Sign::Negative) => Ok(Answered::<bool, ()>::bare(false)),
+                Ok(Sign::Zero) => Err(Refused::None),
+                Err(why) => Err(Refused::InBand(why.erased())),
+            };
+            let got = ask(StandIn::Another, read, |why| match *why {
+                Refused::InBand(why) => AttemptEnd::Undecided(why),
+                Refused::None => AttemptEnd::Decided,
+                Refused::TooWide => lost,
+            });
+            match got {
+                Ok(got) => Some(got.answer),
+                Err(Refused::InBand(_)) => None,
+                Err(Refused::None | Refused::TooWide) => Some(false),
+            }
+        }
+        let tol = Tol::witness();
+        let run = |lost| {
+            draws(
+                ("a shared refusal", 0x1127_0009, 4_000),
+                |draw: &mut Draw| draw.half(tol),
+                |draw: &mut Draw| draw.beside(0.0, 0.3, tol),
+                |p, by| past(p, by, by.2 != 0.0 && p.hi() > 2.0 * tol.eps(), lost),
+                |p, by| past::<f64>(p, by, false, lost),
+            )
+        };
+        run(AttemptEnd::Unsettled).holds_beside("a shared refusal", 500);
+        let false_claim = run(AttemptEnd::Decided);
+        assert!(false_claim.wrong > 100, "{false_claim:?}");
+    }
+
+    /// A refusal called [`AttemptEnd::Decided`] over a reading that the attempt
+    /// left open stands as unread, whichever way it is open.
+    #[test]
+    fn a_shared_refusal_over_a_reading_left_open_is_no_shared_one() {
+        use crate::test_support::StandIn;
+        const SEARCH: SearchSite = SearchSite::new("inner_search", "the test's inner search");
+        let mid = f64::midpoint(band().zero(), band().escalate());
+        for way in 0..5 {
+            let bracket = Bracket::open();
+            let got = ask(
+                StandIn::Another,
+                || {
+                    match way {
+                        1 => drop(decide(StandIn::Reading, Margin::of(mid), band())),
+                        2 => read_candidate(SEARCH, [0, 1], || (CandidateRead::Unread, ())),
+                        3 => unanswered(),
+                        4 => note_unsettled(),
+                        _ => {}
+                    }
+                    Err::<Answered<bool, ()>, ()>(())
+                },
+                |()| AttemptEnd::Decided,
+            );
+            assert_eq!(got, Err(()));
+            let left = bracket.finish().left_open();
+            let want = (way == 1, way > 1);
+            assert_eq!((left.escalated.is_some(), left.unanswered), want, "{way}");
         }
     }
 

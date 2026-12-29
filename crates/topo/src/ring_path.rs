@@ -800,11 +800,16 @@ impl PathRefusal {
     }
 
     /// How a question that this refuses ended: on its margin, or on a piece
-    /// that is no path.
+    /// that is no path. Of no length over a box, the piece is of none at every
+    /// member; a length past the format may be the box's width alone.
     fn ending(&self) -> AttemptEnd {
         match *self {
             Self::Band(diag) => AttemptEnd::Undecided(diag),
-            Self::Frame { .. } => AttemptEnd::Unread,
+            Self::Frame {
+                cause: UnitVec3Error::Degenerate,
+                ..
+            } => AttemptEnd::Decided,
+            Self::Frame { .. } => AttemptEnd::Unsettled,
         }
     }
 }
@@ -2163,6 +2168,10 @@ fn pairs_parity<'a, P, A>(
         .flat_map(|piece| arcs.iter().enumerate().map(move |arc| (piece, arc)));
     let read = || {
         let mut odd = false;
+        // A piece of no length, behind every reading kept in band
+        // ([`PathRefusal::rung`]). Held here and not as that rung, which would
+        // say that a narrower box may settle it.
+        let mut no_path = None;
         // any-climb: pin — a_pair_that_says_nothing_answers_past_a_pair_in_band
         let climbed = climb(Answering::Any, pairs, |((i, piece), (j, arc))| {
             match pair(piece, arc, i == last && arrives_on == Some(j)) {
@@ -2171,11 +2180,16 @@ fn pairs_parity<'a, P, A>(
                     odd ^= flip;
                     Rung::Passes
                 }
+                Err(refusal) if refusal.ending() == AttemptEnd::Decided => {
+                    no_path = no_path.or(Some(refusal));
+                    Rung::Passes
+                }
                 Err(refusal) => refusal.rung(),
             }
         });
         let parity = match climbed {
             Climb::Answered { .. } => Sign::Zero,
+            Climb::Passed if let Some(refusal) = no_path => return Err(refusal),
             Climb::Passed if odd => Sign::Positive,
             Climb::Passed => Sign::Negative,
             Climb::Undecided(refusal) => return Err(refusal),

@@ -4,49 +4,15 @@
 //! ([`super::carried_alike`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::BTreeMap;
-
 use geom::{Curve3, Frame, Surface};
-use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
-use geom_core::{Decide, Interval, Point3, Size, Tol, Vec3};
+use geom_core::test_support::members::{self, Draw, Off, draws, off};
+use geom_core::{Decide, Point3, Size, Tol, Vec3};
 
 use super::{EdgeKey, MovedChart, Nappe, SurfaceKey, carried_alike, gaps_apart};
 
-/// `at`, moved about the band's edges, still or with the parameter.
+/// `at`, moved about the band's edges.
 fn beside(draw: &mut Draw, at: f64) -> Off {
-    let by = [0.0, 0.3, 0.97, 1.03, 5.0, 9.95, 10.05, 30.0].map(|n| n * Tol::witness().eps());
-    let near = draw.pick(&by);
-    let by = draw.pick(&[near, near, near, 0.2]);
-    let sign = draw.pick(&[-1.0, 1.0]);
-    (at, sign * by, draw.pick(&[0.0, 1.0, -1.0]))
-}
-
-fn run<P: core::fmt::Debug>(
-    (site, seed, count): (&str, u64, usize),
-    mut pose: impl FnMut(&mut Draw) -> P,
-    over: impl Fn(Interval, &P) -> Option<bool>,
-    point: impl Fn(f64, &P) -> Option<bool>,
-) -> Tally {
-    let tol = Tol::witness();
-    let mut draw = Draw(seed);
-    let (mut tally, mut said) = (Tally::default(), BTreeMap::new());
-    for _ in 0..count {
-        let pose = pose(&mut draw);
-        let half = draw.half(tol);
-        trial(
-            &mut tally,
-            (half, tol),
-            |p| {
-                let got = over(p, &pose);
-                *said.entry(got).or_insert(0) += 1;
-                got
-            },
-            |p| point(p, &pose),
-            || format!("{pose:?} ±{half:e}"),
-        );
-    }
-    eprintln!("{site}: {said:?} {tally:?}");
-    tally
+    draw.beside(at, 0.2, Tol::witness())
 }
 
 #[test]
@@ -58,8 +24,9 @@ fn a_gap_past_eps_records_what_every_member_records() {
         Some(past.is_some())
     }
     let eps = Tol::witness().eps();
-    let tally = run(
+    let tally = draws(
         ("gap past", 0x1127_0005, 10_000),
+        |draw| draw.half(Tol::witness()),
         |draw| -> Vec<Off> {
             (0..draw.pick(&[1usize, 2, 3]))
                 .map(|_| beside(draw, eps))
@@ -112,8 +79,9 @@ fn carried<T: Decide>(p: T, moves: &Moves) -> Option<bool> {
 
 #[test]
 fn an_edges_one_image_records_what_every_member_records() {
-    let tally = run(
+    let tally = draws(
         ("carried alike", 0x1127_0006, 6_000),
+        |draw| draw.half(Tol::witness()),
         // Onto the axis, where a circle collapses, or to one place about.
         |draw| -> Moves {
             let at = draw.pick(&[-1.0, 0.5, 0.5]);

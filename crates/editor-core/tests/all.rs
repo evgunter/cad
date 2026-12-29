@@ -153,6 +153,8 @@ mod a_pipes_end_loops_revolve_into_an_elbow;
 mod a_plug_flush_with_a_plate_is_named_for_both;
 #[path = "a_readers_log_follows_from_what_it_reads.rs"]
 mod a_readers_log_follows_from_what_it_reads;
+#[path = "a_reference_lost_by_a_boxs_width_splits_the_leaf_interval.rs"]
+mod a_reference_lost_by_a_boxs_width_splits_the_leaf_interval;
 #[path = "a_rerun_asks_again_only_what_changed.rs"]
 mod a_rerun_asks_again_only_what_changed;
 #[path = "a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided.rs"]

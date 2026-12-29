@@ -3,12 +3,10 @@
 //! wall past a window of it, that run by the window's sides and corners.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::BTreeMap;
+use geom_core::test_support::members::{self, Off, draws, off};
+use geom_core::{Decide, Point3, Size, Tol, Vec3};
 
-use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
-use geom_core::{Decide, Interval, Point3, Size, Tol, Vec3};
-
-use super::{Carrier, LoopArc};
+use super::{Carrier, LoopArc, PathRefusal, RingPathRead, decide, pairs_parity};
 use crate::test_support_fixtures::CylFrame;
 
 /// A window of the wall, its two ends about the axis and along it, and a
@@ -54,42 +52,68 @@ fn read<T: Decide + geom_brep::ScalarLanes>(
 #[test]
 fn a_paths_parity_records_what_every_member_records() {
     let tol = Tol::witness();
-    let mut draw = Draw(0x1127_0003);
-    let (mut tally, mut said) = (Tally::default(), BTreeMap::new());
-    for _ in 0..4_000 {
-        let mut beside = |at: f64| -> Off {
-            let by = [0.0, 0.3, 0.97, 1.03, 5.0, 9.95, 10.05, 30.0].map(|n| n * tol.eps());
-            let near = draw.pick(&by);
-            let by = draw.pick(&[near, near, 0.05]);
-            (
-                at,
-                draw.pick(&[-1.0, 1.0]) * by,
-                draw.pick(&[0.0, 1.0, -1.0]),
-            )
-        };
-        let window = [[beside(0.3), beside(0.9)], [beside(0.2), beside(0.8)]];
-        // Its ends stand on the lines of the window's sides, or clear of them.
-        let ends = [(); 2].map(|()| {
-            [
-                draw.pick(&[-0.4, 0.3, 0.6, 0.9, 1.4]),
-                draw.pick(&[-0.5, 0.2, 0.5, 0.8, 1.5]),
-            ]
-        });
-        let pose: Pose = (window, ends);
-        let which = draw.pick(&[0usize, 1]);
-        let half = draw.half(tol);
-        trial(
-            &mut tally,
-            (half, tol),
-            |p| {
-                let got = read::<Interval>(p, &pose, which);
-                *said.entry(got).or_insert(0) += 1;
-                got
-            },
-            |p| read::<f64>(p, &pose, which),
-            || format!("{pose:?} {which} ±{half:e}"),
-        );
-    }
-    eprintln!("parity: {said:?} {tally:?}");
+    let tally = draws(
+        ("parity", 0x1127_0003, 4_000),
+        |draw| draw.half(tol),
+        |draw| -> (Pose, usize) {
+            let mut beside = |at| draw.beside(at, 0.05, tol);
+            let window = [[beside(0.3), beside(0.9)], [beside(0.2), beside(0.8)]];
+            // Its ends stand on the lines of the window's sides, or clear of
+            // them.
+            let ends = [(); 2].map(|()| {
+                [
+                    draw.pick(&[-0.4, 0.3, 0.6, 0.9, 1.4]),
+                    draw.pick(&[-0.5, 0.2, 0.5, 0.8, 1.5]),
+                ]
+            });
+            ((window, ends), draw.pick(&[0usize, 1]))
+        },
+        |p, (pose, which)| read(p, pose, *which),
+        |p, (pose, which)| read(p, pose, *which),
+    );
     tally.holds_beside("pairs_parity", 500);
+}
+
+/// **A piece of no length at every member leaves nothing on the record**, and
+/// a length past the format, which a box's width may have made, says that the
+/// question went unanswered. Either way a pair in band is the refusal ahead of
+/// it.
+#[test]
+fn a_piece_with_no_frame_leaves_a_word_only_where_a_box_may_have_lost_it() {
+    use geom_core::k_stats::Bracket;
+    use geom_core::{Margin, UnitVec3Error};
+    let band = members::band(Tol::witness());
+    let ask = |pairs: &[Option<UnitVec3Error>]| {
+        let bracket = Bracket::open();
+        let got = pairs_parity(pairs, &[()], None, |&pair, (), _| {
+            Err(match pair {
+                Some(cause) => PathRefusal::Frame {
+                    site: RingPathRead::CrestRadial.erased(),
+                    cause,
+                },
+                None => {
+                    let mid = f64::midpoint(band.zero(), band.escalate());
+                    let read = decide(RingPathRead::CrestRadial, Margin::of(mid), band);
+                    PathRefusal::Band(read.unwrap_err().erased())
+                }
+            })
+        });
+        let left = bracket.finish().left_open();
+        (got.unwrap_err(), left.unanswered, left.escalated.is_some())
+    };
+    let (none, lost) = (
+        Some(UnitVec3Error::Degenerate),
+        Some(UnitVec3Error::NonFiniteLength),
+    );
+    let framed = |got: &PathRefusal| matches!(got, PathRefusal::Frame { .. });
+    for (pairs, want) in [
+        (&[none][..], (true, false, false)),
+        (&[lost], (true, true, false)),
+        (&[none, lost], (true, true, false)),
+        (&[none, None], (false, false, true)),
+        (&[None, lost], (false, false, true)),
+    ] {
+        let (got, unanswered, escalated) = ask(pairs);
+        assert_eq!((framed(&got), unanswered, escalated), want, "{pairs:?}");
+    }
 }
