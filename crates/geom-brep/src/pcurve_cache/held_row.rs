@@ -46,8 +46,12 @@ pub struct HeldRow {
 
 /// **How many readings of a kind one row holds**: a table that has no room is
 /// cleared and filled again, so the readings near the cells asked now are the
-/// ones held. A reading is some hundred bytes, so a row holds a few megabytes
-/// at most.
+/// ones held. A full table takes about 4 MB.
+///
+/// It bounds one row, and a question holds a row for each face an edge is on,
+/// so it is no bound on the question: a hundred edges' tables, all full, are
+/// 1.5 GB. Bodies hold far less. A ball less ten thin rods, forty fitted
+/// edges, held 110,939 readings at once at the most, 26 MB of the process.
 // work-bound: cap — a reading not held is taken again, to the same bits
 pub(super) const ROOM: usize = 1 << 14;
 
