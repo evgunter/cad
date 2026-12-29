@@ -200,3 +200,9 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   an edge for its changes, and a vertex which way each side turns.
 
 - 2026-12-26 — (CURVE orchestrator) PR 11604, in review, touches ground of this program: an oblique end face and the section of two equal cylinders hold a point of their arc and not a far centre, `geom_brep::TiltedSection` is the one mint of a plane's tilted section of a cylinder, and clippy disallows `Curve3::ellipse` and `Ellipse::new` in production. The parameter's zero of those ellipses moves to the anchor.
+- 2026-12-29 — Back after a usage limit (from 12-26 11:39Z). Three lanes: the tier 3
+  fold (`loftmatch/tier-3-fold`, its author); the spring's comparison cell, which
+  NEWVERBS's screw unblocked (`loftmatch/spring-cell`); and the turns that a seed
+  misses at the least ε, with the elbow row's floor and the foot search measured
+  beside it (`loftmatch/turn-seeds`). The foot search is ranked P2: at the default
+  ε the same loft takes 0.27 s, at the least 21 s.

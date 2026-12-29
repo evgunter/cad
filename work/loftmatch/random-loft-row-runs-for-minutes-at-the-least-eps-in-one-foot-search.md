@@ -4,6 +4,8 @@ kind: issue
 title: The random loft row runs for over eight minutes at the least ε on two seeds, inside the search for a point's foot on a wall
 status: open
 opened: 2026-12-26
+priority: P2
+cost: M
 ---
 
 Met by ATTEMPTS on main at `9b05102b77e`, 2026-12-26, while reading
