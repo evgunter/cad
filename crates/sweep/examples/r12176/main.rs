@@ -1,11 +1,17 @@
 //! Reviewer probes of PR 12176: `r12176 <probe> [args]`.
-#![allow(missing_docs, clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    missing_docs,
+    clippy::all,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 mod common;
+mod log;
 mod normal;
 mod ops;
 mod rest;
 mod seam;
-mod log;
 mod split;
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

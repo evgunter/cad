@@ -1,11 +1,18 @@
 //! Reviewer harness of PR 12176: the author's builder, opened up.
-#![allow(dead_code, missing_docs, clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    dead_code,
+    missing_docs,
+    clippy::all,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 use core::f64::consts::{FRAC_1_SQRT_2, PI};
-use std::sync::Arc;
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, StatedCurve};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
+use std::sync::Arc;
 use topo::construction::{Construct as _, FaceSurface, MefSite, MevSite};
 use topo::{AtRestBody, Body, SplitPlane};
 
@@ -217,7 +224,8 @@ impl Turn {
 
 /// The meridian `m` turned.
 pub fn turned(m: &Curve, turn: Turn, tol: Tol) -> AtRestBody<f64> {
-    topo::finish(topo::Built::of(raw(m, turn, tol)), tol).unwrap_or_else(|e| panic!("at rest: {e:?}"))
+    topo::finish(topo::Built::of(raw(m, turn, tol)), tol)
+        .unwrap_or_else(|e| panic!("at rest: {e:?}"))
 }
 pub fn raw(m: &Curve, turn: Turn, tol: Tol) -> Body<f64> {
     let arcs = turn.arcs();
@@ -327,22 +335,31 @@ pub fn raw(m: &Curve, turn: Turn, tol: Tol) -> Body<f64> {
     body
 }
 
-
 impl Curve {
     /// `z -> k z + dz`, `r -> kr r`; a negative `k` runs the meridian back.
     pub fn placed(&self, kr: f64, k: f64, dz: f64) -> Curve {
         let mut c = self.clone();
-        for p in &mut c.points { *p = (p.0 * kr, p.1 * k + dz); }
+        for p in &mut c.points {
+            *p = (p.0 * kr, p.1 * k + dz);
+        }
         if k < 0.0 {
-            c.points.reverse(); c.weights.reverse();
+            c.points.reverse();
+            c.weights.reverse();
             c.knots = self.knots.iter().rev().map(|t| 1.0 - t).collect();
         }
         c
     }
 }
 pub fn plane(o: [f64; 3], n: [f64; 3], tol: Tol) -> SplitPlane<f64> {
-    SplitPlane { origin: Point3::new(o[0], o[1], o[2]),
-        normal: UnitVec3::new(Vec3::new(n[0], n[1], n[2]).normalize(), geom_core::test_support::StandIn::Reading, Band::linear(tol).unwrap()).unwrap() }
+    SplitPlane {
+        origin: Point3::new(o[0], o[1], o[2]),
+        normal: UnitVec3::new(
+            Vec3::new(n[0], n[1], n[2]).normalize(),
+            geom_core::test_support::StandIn::Reading,
+            Band::linear(tol).unwrap(),
+        )
+        .unwrap(),
+    }
 }
 pub fn axial(deg: f64, tol: Tol) -> SplitPlane<f64> {
     let (s, c) = (deg / 180.0 * PI).sin_cos();
@@ -350,8 +367,11 @@ pub fn axial(deg: f64, tol: Tol) -> SplitPlane<f64> {
     plane([0.0; 3], [clean(-s), clean(c), 0.0], tol)
 }
 pub fn vol(b: &AtRestBody<f64>) -> Result<(f64, f64), String> {
-    b.measure(topo::test_support::resolution(1e-6)).map(|m| (m.enclosure.volume, m.enclosure.volume_pad)).map_err(|e| short(&e))
+    b.measure(topo::test_support::resolution(1e-6))
+        .map(|m| (m.enclosure.volume, m.enclosure.volume_pad))
+        .map_err(|e| short(&e))
 }
 pub fn short(e: &impl core::fmt::Debug) -> String {
-    let s = format!("{e:?}"); s.chars().take(420).collect()
+    let s = format!("{e:?}");
+    s.chars().take(420).collect()
 }
