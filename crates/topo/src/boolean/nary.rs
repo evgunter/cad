@@ -1552,7 +1552,8 @@ impl<T: AtRestPolicy> ToolMaterial<T> {
 /// given a verdict on every carrier pair of the group, so it decides none of
 /// its own: a seat's from its record, and any other pair's from the union of
 /// the two, one that overlaps outside `target` alone or only touches among
-/// them. A record within one solid rides with its member.
+/// them, and the walls beside a seat. A record within one solid rides with its
+/// member.
 ///
 /// # Errors
 ///
@@ -1561,7 +1562,8 @@ impl<T: AtRestPolicy> ToolMaterial<T> {
 /// may be an area or a line tangency, or of lower cells of two solids that a
 /// seat joins.
 /// [`BooleanError::ToolFuseRefused`] where how a pair stands is not decided,
-/// or its union refuses: the tool's material is unread there.
+/// or its union refuses and no seat is on record of the two: the tool's
+/// material is unread there.
 /// [`BooleanError::ResultInvalid`] where a solid carved out of the
 /// finished tool does not finish, a kernel defect.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the pair judgements through the
