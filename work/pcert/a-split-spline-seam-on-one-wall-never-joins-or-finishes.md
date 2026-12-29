@@ -2,8 +2,9 @@
 id: a-split-spline-seam-on-one-wall-never-joins-or-finishes
 kind: issue
 title: A spline seam on one round wall, split at a vertex that nothing else meets, refuses to join and to finish: the iso-family reading has no arm for a spline carrier
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-29
 priority: P3
 cost: E
 refs: [a-split-spline-edges-image-stands-a-turn-from-its-pieces]
@@ -32,3 +33,13 @@ refusal leaves as an image that did not derive.
 With an answer of `None` the two pieces would finish as two edges and would not
 join, though they hold one statement of one carrier. Joining them on that
 statement is the other cure.
+
+## Closed
+
+The pieces are joined on their statement (`edge_join::spline_corner`): two
+stretches of one stated carrier that meet end to end are one edge, and the seam
+comes back with its own carrier and interval. A spline beside any other curve in
+one chart is a corner where the two definitely turn, and refuses by name where
+they run on into each other. Rows:
+`a_spline_seam_on_a_round_wall_is_cut::a_split_turning_seam_joins_back` and
+`a_ruling_that_a_spline_carries_on_refuses_to_join`.

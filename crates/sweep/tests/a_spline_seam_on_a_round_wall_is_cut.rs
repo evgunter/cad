@@ -301,3 +301,89 @@ fn image(body: &Body<f64>, edge: EdgeKey) -> Pcurve<f64> {
     };
     (*chart.pcurve).clone()
 }
+
+/// `body` is refused at rest for `n` vertices that join, and for nothing else.
+fn joins_at_rest(what: &str, body: Body<f64>, n: usize) {
+    let Err(refused) = topo::finish(topo::Built::of(body), Tol::witness()) else {
+        panic!("{what}: it finishes")
+    };
+    let named = |e: &_| matches!(e, topo::ValidationError::JoinableVertexAtRest { .. });
+    assert!(refused.iter().all(named), "{what}: {refused:?}");
+    assert_eq!(refused.iter().count(), n, "{what}");
+}
+
+/// **A turning seam split at a vertex that nothing else meets joins back**,
+/// split once and split again: its pieces are one statement of one carrier, so
+/// the check at rest names the vertex as one that joins, and the join gives
+/// back the seam's own carrier and interval.
+#[test]
+fn a_split_turning_seam_joins_back() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    for (from, right) in [(0.3, true), (5.5, false)] {
+        for cuts in [&[0.5][..], &[0.35, 0.8]] {
+            let what = format!("from {from}, right {right}, at {cuts:?}");
+            let (mut body, seam) = pin(from, right);
+            let (cells, mut at, mut split) = (body.edges().count(), 0.0, vec![]);
+            let mut edge = seam;
+            for &t in cuts {
+                let holds = body.edge(edge).unwrap().certified().unwrap().params();
+                assert!(at < t && holds.0 < t && t < holds.1, "{what}");
+                let cut = body.split_edge(edge, t, tol).unwrap();
+                split.push(cut.vertex);
+                edge = cut.new_edge;
+                at = t;
+            }
+            let named = topo::joinable_vertices(&body, band).unwrap();
+            assert_eq!(named, split, "{what}");
+            joins_at_rest(&what, body.clone(), split.len());
+            assert_eq!(
+                body.join_edges(band, tol).unwrap().len(),
+                cuts.len(),
+                "{what}"
+            );
+            assert_eq!(body.edges().count(), cells, "{what}");
+            let held = body.edges().find_map(|(e, _)| {
+                let held = body.edge(e)?.certified()?;
+                matches!(held.carrier(), Curve3::Nurbs(_)).then(|| held.params())
+            });
+            assert_eq!(held, Some((0.0, 1.0)), "{what}");
+            volume(&what, &finished(&what, body, tol), PI * R * R * H);
+        }
+    }
+}
+
+/// **A ruling seam that a spline carries on refuses**: the upper half of the
+/// seam is restated as a spline along the same ruling, so the two halves are
+/// one line and are stated apart. The join cannot run one on over the other,
+/// and says so. The check at rest names the vertex.
+#[test]
+fn a_ruling_that_a_spline_carries_on_refuses_to_join() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let (mut body, seam) = straight(0.3);
+    let surface = wall_of(&body, seam);
+    let (a, b) = body.edge(seam).unwrap().certified().unwrap().params();
+    let cut = body.split_edge(seam, f64::midpoint(a, b), tol).unwrap();
+    let held = body.edge(cut.new_edge).unwrap().certified().unwrap();
+    let ends = [held.params().0, held.params().1].map(|t| held.carrier().eval(t));
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let line = NurbsCurve3::new(knots, ends.to_vec(), vec![1.0; 2]).unwrap();
+    let spec = EdgeCurveSpec {
+        description: EdgeDescriptionSpec::wrap(surface),
+        carrier: StatedCurve::new(Curve3::Nurbs(Arc::new(line))),
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    body.set_edge_curve(cut.new_edge, spec, tol).unwrap();
+    assert_eq!(topo::joinable_vertices(&body, band).unwrap(), [cut.vertex]);
+    let refused = body.join_edges(band, tol).unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            topo::BooleanError::JoinCarrierUnsupported { closed: false, .. }
+        ),
+        "{refused:?}"
+    );
+    joins_at_rest("a ruling and a spline", body, 1);
+}

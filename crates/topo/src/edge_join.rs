@@ -67,6 +67,12 @@
 //!   own among them. Where the faces touch at the vertex, both rows
 //!   touch along their whole length too: an edge ends where its crease
 //!   changes sign (`[topology.conventions]`).
+//! - **a spline in one chart**: both edges `Chart` images in the faces' one
+//!   surface, a spline carrier on either. A spline follows no iso family, so
+//!   the carriers decide ([`spline_corner`]): two stretches of one statement
+//!   that meet end to end are one edge, two that definitely turn at the
+//!   vertex are a corner, and two that run on into each other and are stated
+//!   apart refuse typed, as on the arm below.
 //! - **one carrier of the pair**: an `OnPair` edge beside an `OnPair`, a
 //!   `TangentIntersection` or a shared row's edge, both citing the faces'
 //!   two surface keys, planes included. The pair under-determines an `OnPair`'s
@@ -176,6 +182,12 @@ geom_core::decisions! {
         FarATurnOn,
         /// The joined edge is short of a turn.
         FarShortOfATurn,
+        /// A knot of a spline edge stands apart from the shared vertex.
+        KnotApart,
+        /// A spline edge has a direction at the shared vertex.
+        SplineDirection,
+        /// The two edges turn at the shared vertex.
+        Turns,
     }
 }
 
@@ -306,6 +318,7 @@ impl JoinUndecided {
             JoinReading::Regularity(diag)
             | JoinReading::Crease(diag)
             | JoinReading::Carrier(diag)
+            | JoinReading::Direction(diag)
             | JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)) => {
                 JoinEscalation::Margin(diag)
             }
@@ -387,6 +400,11 @@ enum JoinEscalation<'a> {
 /// The question an undecided join asks ([`JoinRefusal::Undecided`]).
 pub const JOIN_SUBJECT: &str = "whether two edges meeting at a vertex on one curve are one edge";
 
+/// The question a spline edge with no direction at the vertex leaves open
+/// ([`JoinReading::Direction`]).
+const DIRECTION_SUBJECT: &str =
+    "whether a spline edge has a direction at the vertex where it meets another edge";
+
 /// The undecided join's geometry lever.
 pub const JOIN_LEVER: &str = "move the vertex clear of the pole, apex or tangency it sits near";
 
@@ -403,9 +421,13 @@ pub enum JoinReading {
     /// carrier's creases ([`crease_at`]): an enclosure of the parameter
     /// straddles a crease.
     Crease(Indeterminate),
-    /// Whether an edge lies on the other's carrier ([`one_carrier`]): a
-    /// station read in the band.
+    /// Whether an edge lies on the other's carrier ([`one_carrier`]), or
+    /// whether the two turn at the vertex ([`spline_corner`]): a reading in
+    /// the band.
     Carrier(Indeterminate),
+    /// Whether a spline edge has a direction at the vertex
+    /// ([`spline_corner`]): its speed there is none, or in the band.
+    Direction(Indeterminate),
     /// Whether an edge lies on the other's carrier: a spline's walk that
     /// could not run.
     CarrierUnwalked(geom::PieceWalkRefusal),
@@ -483,6 +505,14 @@ impl JoinUndecided {
                 f,
                 "{}",
                 diag.undecided(JOIN_SUBJECT, diag.ending(geom_core::COINCIDENCE_RECOURSE))
+            ),
+            JoinReading::Direction(diag) => write!(
+                f,
+                "{}",
+                diag.undecided(
+                    DIRECTION_SUBJECT,
+                    diag.ending(geom_core::COINCIDENCE_RECOURSE)
+                )
             ),
             JoinReading::CarrierUnwalked(why) => write!(f, "{}", UnwalkedCarrier(*why)),
             JoinReading::SplineFace(why) => write!(f, "{why}"),
@@ -926,6 +956,30 @@ fn joinable<T: crate::props::AtRestPolicy>(
         return Ok(None);
     }
     let undecided = |reading| JoinUndecided { vertex: w, reading };
+    let regularity = |diag| undecided(JoinReading::Regularity(diag));
+    let p = body.linked_vertex_point(w, EntityId::HalfEdge(*h1), "start");
+    let on_the_chart = |d: crate::live::EdgeView<'_, T>| {
+        d.certified().is_some_and(|c| {
+            matches!(c.description(), geom_brep::EdgeDescription::Chart(chart)
+                if sf == sg && chart.surface == sf)
+        })
+    };
+    // Two images in one chart, a spline's among them: a spline follows no iso
+    // family, so what the two carriers say at `w` decides.
+    if on_the_chart(d1)
+        && on_the_chart(d2)
+        && let (Some(kept), Some(gone)) = (Piece::of(body, e2, w), Piece::of(body, e1, w))
+        && (kept.on_a_spline() || gone.on_a_spline())
+    {
+        if singular_at(surf_f, p, band).map_err(regularity)? {
+            return Ok(None);
+        }
+        return match spline_corner(&kept.stretch(), &gone.stretch(), band).map_err(undecided)? {
+            SplineCorner::Same(far) => join(false, None, Some(Some(far))),
+            SplineCorner::Corner => Ok(None),
+            SplineCorner::Smooth => join(false, None, Some(None)),
+        };
+    }
     let locus_of = |d: crate::live::EdgeView<'_, T>| {
         let Some(c) = d.certified() else {
             return Ok(None);
@@ -961,8 +1015,6 @@ fn joinable<T: crate::props::AtRestPolicy>(
         (a, b) if a == b => false,
         _ => return Ok(None),
     };
-    let regularity = |diag| undecided(JoinReading::Regularity(diag));
-    let p = body.linked_vertex_point(w, EntityId::HalfEdge(*h1), "start");
     for s in [surf_f, surf_g] {
         // question-mark: hand-rolled — work/onecopy/question-mark-ladders-the-gate-registered.md:
         // joinable's regularity read over the two surfaces, either of which answers None.
@@ -1235,6 +1287,25 @@ impl<'b, T: Decide> Piece<'b, T> {
         self.curve.stored_carrier()
     }
 
+    /// Whether the edge runs on a spline.
+    fn on_a_spline(&self) -> bool {
+        matches!(
+            self.carrier().kind(),
+            geom::CurveKind::Nurbs | geom::CurveKind::Periodic
+        )
+    }
+
+    /// The edge as [`spline_corner`] reads it.
+    fn stretch(&self) -> Stretch<'b, T> {
+        Stretch {
+            stated: self.carrier(),
+            carrier: self.curve.carrier(),
+            at_w: self.at_w,
+            at_far: self.at_far,
+            starts_at_w: self.starts_at_w,
+        }
+    }
+
     /// `other`'s far parameter where it is this carrier's own run on
     /// through `w`: by the one statement the two are pieces of
     /// ([`carried_far`]). `None` where they are stated apart, whatever their
@@ -1282,6 +1353,111 @@ impl<'b, T: Decide> Piece<'b, T> {
             band,
         )
     }
+}
+
+/// A stretch of a carrier from a vertex `w`: the curve as it is stated, the
+/// one the edge reads (a periodic spline's clamped view), and the parameters
+/// at `w` and at the far end.
+struct Stretch<'c, T: Real> {
+    stated: &'c geom_brep::StatedCurve<T>,
+    carrier: &'c geom::Curve3<T>,
+    at_w: T,
+    at_far: T,
+    starts_at_w: bool,
+}
+
+impl<T: Decide> Stretch<'_, T> {
+    /// The unit direction the edge leaves `w` in, and, of a spline, how far
+    /// along it that direction is known to the tolerance.
+    ///
+    /// A spline stands for its curve to within ε, which says where it is and
+    /// not which way it runs. Over a span of degree `p` and width `Δt` that
+    /// bounds the derivative's error at the end by `2p²ε / Δt` (Markov), so
+    /// the direction is known to `ε` at the arm `|C′| Δt / 2p²`. The span is
+    /// the one between `w` and the nearest knot, or the edge's far end, which
+    /// the certificate ends with. A line's and a conic's direction is exact,
+    /// and has no arm of its own.
+    ///
+    /// # Errors
+    ///
+    /// Whether a knot stands at `w`, undecided, or the arm not decided to be
+    /// any length: the spline has no speed there.
+    fn leaves(&self, band: Band) -> Result<(geom_core::Vec3<T>, Option<T>), JoinReading> {
+        let along = self.carrier.ders1(self.at_w).1;
+        let along = if self.starts_at_w { along } else { -along };
+        let geom::Curve3::Nurbs(n) = self.carrier else {
+            return Ok((along.normalize(), None));
+        };
+        let knots = n.knot_values();
+        let mut width = (self.at_far - self.at_w).abs();
+        for k in knots.breakpoints() {
+            let apart = geom_core::k_stats::param_order(EdgeJoinRead::KnotApart, k, self.at_w)
+                .map_err(|e| JoinReading::Crease(e.erased()))?;
+            if apart != Sign::Zero {
+                width = width.min((k - self.at_w).abs());
+            }
+        }
+        let p = knots.degree();
+        let twice_square = core::iter::repeat_n(T::one(), 2 * p * p).fold(T::zero(), |a, b| a + b);
+        let arm = along.norm() * width / twice_square;
+        crate::validate::decide_nonzero(EdgeJoinRead::SplineDirection, Margin::of(arm), band)
+            .map_err(|e| JoinReading::Direction(e.erased()))?;
+        Ok((along.normalize(), Some(arm)))
+    }
+}
+
+/// What two edges of one chart, a spline among them, are at their vertex
+/// ([`spline_corner`]).
+enum SplineCorner<T> {
+    /// One stated carrier, each edge the other's run on
+    /// ([`carried_far`]), and `gone`'s far parameter on it.
+    Same(T),
+    /// The two turn there, or come back on each other.
+    Corner,
+    /// They run on into each other and are stated apart: one curve by what is
+    /// read, whose far parameter nothing reads yet
+    /// (work/splice/a-spline-join-beside-another-carrier-has-no-far-parameter).
+    Smooth,
+}
+
+/// **Whether two edges of one chart, a spline among them, are one curve
+/// through their vertex.** Two stretches of one stated carrier that meet at
+/// one place on it, end to end, are. Otherwise the two are a corner where
+/// the directions they leave the vertex in are definitely not opposite: `u`
+/// and `v` miss that by `|u + v|`, read at the shorter arm over which a
+/// spline's direction is known ([`Stretch::leaves`]).
+///
+/// # Errors
+///
+/// A reading the band leaves undecided, or a spline with no direction there.
+fn spline_corner<T: Decide>(
+    kept: &Stretch<'_, T>,
+    gone: &Stretch<'_, T>,
+    band: Band,
+) -> Result<SplineCorner<T>, JoinReading> {
+    let onto = |a: &Stretch<'_, T>, b: &Stretch<'_, T>| {
+        let at = (b.at_w, b.at_far);
+        carried_far(a.stated, a.at_w, a.starts_at_w, b.stated, at, band)
+            .map_err(JoinReading::Carrier)
+    };
+    if let (Some(far), Some(_)) = (onto(kept, gone)?, onto(gone, kept)?) {
+        return Ok(SplineCorner::Same(far));
+    }
+    let ((u, a), (v, b)) = (kept.leaves(band)?, gone.leaves(band)?);
+    let ((Some(arm), _) | (None, Some(arm))) = (a, b) else {
+        return Ok(SplineCorner::Corner);
+    };
+    let arm = b.map_or(arm, |b| arm.min(b));
+    // How far the end of the one tangent, `arm` long, stands from the other's
+    // run on.
+    let turn = Margin::norm3(u * arm + v * arm);
+    let read = geom_core::k_stats::decide(EdgeJoinRead::Turns, turn, band)
+        .map_err(|e| JoinReading::Carrier(e.erased()))?;
+    Ok(if read == Sign::Zero {
+        SplineCorner::Smooth
+    } else {
+        SplineCorner::Corner
+    })
 }
 
 /// **`gone`, whose parameters `(gw, gx)` are at the vertex and at its far
@@ -1641,7 +1817,6 @@ impl JoinRefusal {
         f: &mut core::fmt::Formatter<'_>,
         at: Option<geom_brep::recourse::ReadAt>,
     ) -> core::fmt::Result {
-        use geom_brep::recourse::unreadable_margin_note;
         const IMAGE: &str = "two edges meeting at a vertex on one surface read their family off a chart image \
              that did not derive";
         match self {
@@ -1658,15 +1833,14 @@ impl JoinRefusal {
                 ..
             }) => {
                 write!(f, "{JOIN_SUBJECT} is undecided ({})", diag.payload())?;
-                match at {
-                    None => Ok(()),
-                    Some(at) if at.is_build() => write!(f, ". {}", diag.ending(JOIN_LEVER)),
-                    Some(at) => write!(
-                        f,
-                        ". {}",
-                        diag.ending_noted(JOIN_LEVER, unreadable_margin_note(at))
-                    ),
-                }
+                join_ending(f, diag, at)
+            }
+            Self::Undecided(JoinUndecided {
+                reading: JoinReading::Direction(diag),
+                ..
+            }) => {
+                write!(f, "{DIRECTION_SUBJECT} is undecided ({})", diag.payload())?;
+                join_ending(f, diag, at)
             }
             Self::Undecided(JoinUndecided {
                 reading: JoinReading::CarrierUnwalked(why),
@@ -1716,6 +1890,24 @@ impl JoinRefusal {
 }
 
 geom_brep::ended_by_write!(JoinRefusal);
+
+/// How the join door ends a margin at `at` ([`JoinRefusal`]): the join's
+/// lever, with the door's note where the margin could not be read.
+fn join_ending(
+    f: &mut core::fmt::Formatter<'_>,
+    diag: &Indeterminate,
+    at: Option<geom_brep::recourse::ReadAt>,
+) -> core::fmt::Result {
+    match at {
+        None => Ok(()),
+        Some(at) if at.is_build() => write!(f, ". {}", diag.ending(JOIN_LEVER)),
+        Some(at) => write!(
+            f,
+            ". {}",
+            diag.ending_noted(JOIN_LEVER, geom_brep::recourse::unreadable_margin_note(at))
+        ),
+    }
+}
 
 impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// The door [`Construct::join_edges`](crate::construction::Construct::join_edges) forwards to;
@@ -4008,6 +4200,143 @@ mod class_zero_rows {
     #[test]
     fn a_definite_tilt_keeps_both_arcs_at_interval() {
         a_definite_tilt_keeps_both_arcs::<geom_core::Interval>("interval");
+    }
+}
+
+#[cfg(test)]
+mod corner_beside_a_spline {
+    //! **What two edges of one chart, a spline among them, are at their
+    //! vertex** ([`spline_corner`]): two stretches of one statement that meet
+    //! end to end are one curve, and none that overlap or come back; two
+    //! statements are a corner where they definitely turn, and one curve that
+    //! nothing carries on where they do not; and a spline with no speed at the
+    //! vertex says neither.
+    #![allow(clippy::unwrap_used, clippy::panic)]
+
+    use std::sync::Arc;
+
+    use geom::Curve3;
+    use geom_brep::StatedCurve;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::{JoinReading, SplineCorner, Stretch, spline_corner};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The quadratic over `[0, 1]` with these poles, knotted at `0.5`.
+    fn spline(poles: [[f64; 2]; 4]) -> StatedCurve<f64> {
+        let knots = vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0];
+        let knots = geom_core::spline::KnotVector::clamped(knots, 2).unwrap();
+        let poles = poles.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec();
+        let net = geom::NurbsCurve3::new(knots, poles, vec![1.0; 4]).unwrap();
+        StatedCurve::new(Curve3::Nurbs(Arc::new(net)))
+    }
+
+    fn arch() -> StatedCurve<f64> {
+        spline([[0.0, 0.0], [1.0, 1.0], [2.0, 1.0], [3.0, 0.0]])
+    }
+
+    /// The line that leaves the arch's end at `x = 3` by `along`.
+    fn line(along: [f64; 2]) -> StatedCurve<f64> {
+        StatedCurve::new(Curve3::Line(geom::Line {
+            origin: Point3::new(3.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(along[0], along[1], 0.0)),
+        }))
+    }
+
+    fn stretch(stated: &StatedCurve<f64>, (at_w, at_far): (f64, f64)) -> Stretch<'_, f64> {
+        Stretch {
+            stated,
+            carrier: stated,
+            at_w,
+            at_far,
+            starts_at_w: at_w < at_far,
+        }
+    }
+
+    /// Both ways round, by name.
+    fn asked(a: &Stretch<'_, f64>, b: &Stretch<'_, f64>) -> &'static str {
+        let named = |a, b| match spline_corner(a, b, band()) {
+            Ok(SplineCorner::Same(_)) => "same",
+            Ok(SplineCorner::Corner) => "corner",
+            Ok(SplineCorner::Smooth) => "smooth",
+            Err(JoinReading::Direction(_)) => "no direction",
+            Err(JoinReading::Carrier(_)) => "undecided",
+            Err(other) => panic!("{other:?}"),
+        };
+        let (one, other) = (named(a, b), named(b, a));
+        assert_eq!(one, other, "the order they are asked in");
+        one
+    }
+
+    #[test]
+    fn two_stretches_of_one_statement_are_one_where_they_run_on() {
+        let arch = arch();
+        for w in [0.3, 0.5, 0.8] {
+            let kept = stretch(&arch, (w, 0.1));
+            assert_eq!(asked(&kept, &stretch(&arch, (w, 0.9))), "same", "{w}");
+            // Both on one side of the vertex, one over the other.
+            let over = stretch(&arch, (w, 0.2));
+            assert_eq!(asked(&kept, &over), "corner", "{w}");
+        }
+        // The one's end inside the other: they overlap, and run on.
+        let (long, late) = (stretch(&arch, (0.6, 0.1)), stretch(&arch, (0.4, 0.9)));
+        assert_ne!(asked(&long, &late), "same");
+        // Equal numbers stated apart carry nothing on.
+        let twin = self::arch();
+        let kept = stretch(&arch, (0.3, 0.1));
+        assert_eq!(asked(&kept, &stretch(&twin, (0.3, 0.9))), "smooth");
+    }
+
+    #[test]
+    fn a_spline_beside_a_line_turns_or_runs_on() {
+        let arch = arch();
+        let kept = stretch(&arch, (1.0, 0.2));
+        // The arch comes down its end along (1, −1).
+        for (along, want) in [
+            ([1.0, 1.0], "corner"),
+            ([-1.0, 1.0], "corner"),
+            ([1.0, -1.001], "corner"),
+            ([1.0, -1.0], "smooth"),
+        ] {
+            assert_eq!(
+                asked(&kept, &stretch(&line(along), (0.0, 1.0))),
+                want,
+                "{along:?}"
+            );
+        }
+        // The arm there is `|C′| Δt / 2p² = 4√2 · 0.5 / 8`, so a turn whose
+        // chord is a few tolerances long over it is neither.
+        let off = 3.0 * band().zero() * 2.0 / (2.0_f64.sqrt() / 4.0);
+        let near = line([1.0, -1.0 - off]);
+        assert_eq!(asked(&kept, &stretch(&near, (0.0, 1.0))), "undecided");
+    }
+
+    #[test]
+    fn a_spline_with_no_speed_at_the_vertex_has_no_direction() {
+        let stopped = spline([[0.0, 0.0], [1.0, 1.0], [3.0, 0.0], [3.0, 0.0]]);
+        let kept = stretch(&stopped, (1.0, 0.2));
+        for along in [[1.0, 1.0], [1.0, -1.0]] {
+            let line = line(along);
+            assert_eq!(asked(&kept, &stretch(&line, (0.0, 1.0))), "no direction");
+        }
+        let line = line([1.0, 1.0]);
+        let refusal = spline_corner(&kept, &stretch(&line, (0.0, 1.0)), band());
+        let Err(reading) = refusal.map(|_| ()) else {
+            panic!("no direction to read");
+        };
+        let vertex = crate::VertexKey::default();
+        let undecided = super::JoinUndecided { vertex, reading };
+        let build = geom_brep::recourse::Reading::Build;
+        for text in [
+            super::JoinRefusal::Undecided(undecided.clone()).render(build),
+            undecided.render(build),
+        ] {
+            assert!(text.contains(super::DIRECTION_SUBJECT), "{text}");
+            assert!(text.contains("Recourse: "), "{text}");
+        }
     }
 }
 

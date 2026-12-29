@@ -78,3 +78,12 @@ What is left refuses typed, and no public boolean was seen to reach it:
 - an `OnPair` edge beside another with a spline between them
   (`edge_join::one_carrier`), whose readings would have to tell a station
   past a spline's end from one off its curve.
+
+## 2026-12-29: two images in one chart meet it too
+
+A `Chart` edge on a spline beside one on another statement, in the chart of
+their two faces' one surface, refused as an image that did not derive before
+its carriers were read. It is read now (`edge_join::spline_corner`): a corner
+stays, and two that run on into each other refuse here. The witness is
+construction still
+(`a_spline_seam_on_a_round_wall_is_cut::a_ruling_that_a_spline_carries_on_refuses_to_join`).
