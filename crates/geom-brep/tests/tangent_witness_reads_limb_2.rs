@@ -197,5 +197,9 @@ fn a_small_toruss_lever_is_decided_as_a_length() {
         Vec3::new(1.0, 0.0, 0.0),
     );
     let got = geom_brep::analytic_edge_limbs(&latitude, WHOLE, &small, &top, band());
-    assert_eq!(got, Ok(()), "limb 2 bounds the latitude against both");
+    assert_eq!(
+        got.map(|_| ()),
+        Ok(()),
+        "limb 2 bounds the latitude against both"
+    );
 }

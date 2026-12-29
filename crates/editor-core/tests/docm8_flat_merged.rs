@@ -245,7 +245,7 @@ fn recorded_block(
         slide: editor_core::straight(),
     });
     match root {
-        Some(root) => rec.against(root, block, &editor_core::Frame::IDENTITY),
+        Some(root) => rec.against(root, block, &geom_core::RigidMotion::identity()),
         None => block,
     }
 }

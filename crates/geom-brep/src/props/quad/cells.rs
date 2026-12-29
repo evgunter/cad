@@ -4,6 +4,8 @@
 //! certified-refined net ([`RefinedNet`]) and the quotient statement's
 //! per-block reads ([`MeasureCells`]).
 
+use core::cell::OnceCell;
+
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, certified_lo};
 use geom_core::spline::algebra;
@@ -83,6 +85,10 @@ impl RefinedNet {
     }
 }
 
+/// A span cell's quotients, formed at the first read; `None` of a patch
+/// with a degree-0 direction.
+type LazyQuotients = OnceCell<Option<CellMeasureQuotients<Interval>>>;
+
 /// **The rational lane's measure quotients**
 /// ([`cell_measure_quotients`]): one per span cell of the ORIGINAL net
 /// that the trim rectangle meets, formed in the frame of the cell
@@ -90,11 +96,33 @@ impl RefinedNet {
 /// restricting it there. Every cell and block the lane reads lies
 /// inside one span cell, because its cut lists hold every interior knot
 /// ([`knot_aligned_cuts`]), so each is read through its [`SpanCell`].
-pub(super) struct MeasureCells {
-    cells: Vec<((usize, usize), CellMeasureQuotients<Interval>)>,
+///
+/// A span cell's quotients are formed when it is first read, so a lane
+/// that reads some of the cells pays for those.
+pub(super) struct MeasureCells<'n> {
+    net: &'n PatchNet<'n>,
+    /// The two knot lines, bracketed.
+    held: (Vec<Interval>, Vec<Interval>),
+    /// Each span cell met, by its spans, ascending.
+    cells: Vec<((usize, usize), LazyQuotients)>,
 }
 
-impl MeasureCells {
+#[cfg(test)]
+std::thread_local! {
+    /// How often this thread read a face's area bounds ([`areas_bounded_by`]).
+    static AREAS_BOUNDED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// How often `run` reads a rational face's area bounds
+/// ([`MeasureCells::area_bounds`]), which is once for each area it reads.
+#[cfg(test)]
+pub(super) fn areas_bounded_by(run: impl FnOnce()) -> usize {
+    let before = AREAS_BOUNDED.with(core::cell::Cell::get);
+    run();
+    AREAS_BOUNDED.with(core::cell::Cell::get) - before
+}
+
+impl<'n> MeasureCells<'n> {
     /// A restriction or a ratio that does not certify, or is not finite.
     const REFUSED_CUT: PropsError = PropsError::QuadratureUnsupported {
         what: "a rational patch cell whose quotient-statement reading does not certify \
@@ -103,12 +131,13 @@ impl MeasureCells {
                no finite bound there",
     };
 
+    /// The span cells of `net` that `rect` meets.
+    ///
     /// # Errors
     ///
     /// [`PropsError::WallCostly`] past the work spent on a patch
-    /// ([`TooCostly::check`]), before any of it is spent, and
-    /// [`PropsError::QuadratureUnsupported`] for a degree-0 direction.
-    pub(super) fn build<'n>(net: &'n PatchNet<'_>, rect: PatchRect) -> Result<Self, PropsError> {
+    /// ([`TooCostly::check`]), before any of it is spent.
+    pub(super) fn build(net: &'n PatchNet<'n>, rect: PatchRect) -> Result<Self, PropsError> {
         let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
         // The flux's second partials stand over `W⁵`.
         let axis = |kv: &KnotVector| (kv.degree(), kv.breakpoints().count());
@@ -116,38 +145,44 @@ impl MeasureCells {
         let (u0, u1, v0, v1) = rect.corners();
         let held =
             |kv: &KnotVector| -> Vec<Interval> { kv.knots().iter().map(|k| pt(*k)).collect() };
-        let (held_u, held_v) = (held(kv_u), held(kv_v));
         // A span's lower end is a cut of the range (`lo` or a knot), so
         // it locates the span exactly.
-        let meeting = |kv: &'n KnotVector, lo: f64, hi: f64| {
+        let meeting = |kv: &KnotVector, lo: f64, hi: f64| -> Vec<usize> {
             range_spans(kv.knots(), lo, hi)
                 .into_iter()
-                .filter_map(move |(a, _)| kv.span_at(a))
+                .filter_map(|(a, _)| Some(kv.span_at(a)?.index()))
+                .collect()
         };
-        let mut cells = Vec::new();
-        for su in meeting(kv_u, u0, u1) {
-            for sv in meeting(kv_v, v0, v1) {
-                let mut points = Vec::new();
-                let mut ws = Vec::new();
-                for iu in su.window() {
-                    for iv in sv.window() {
-                        let (c, w) = net.at(iu, iv);
-                        points.push(c);
-                        ws.push(pt(w));
-                    }
-                }
-                let q = cell_measure_quotients(
-                    (CellAxis::Span(su, &held_u), CellAxis::Span(sv, &held_v)),
-                    CellBlock::points_about(&points, &ws, points[0].map(certified_lo)),
-                )
-                .ok_or(PropsError::QuadratureUnsupported {
-                    what: "a rational patch with a degree-0 direction, which has no area \
-                           element: its Taylor hulls and area pads have no reading",
-                })?;
-                cells.push(((su.index(), sv.index()), q));
+        let (us, vs) = (meeting(kv_u, u0, u1), meeting(kv_v, v0, v1));
+        Ok(Self {
+            net,
+            held: (held(kv_u), held(kv_v)),
+            cells: us
+                .iter()
+                .flat_map(|&u| vs.iter().map(move |&v| ((u, v), OnceCell::new())))
+                .collect(),
+        })
+    }
+
+    /// The quotients of the span cell `(u, v)`.
+    fn quotients(&self, (u, v): (usize, usize)) -> Option<CellMeasureQuotients<Interval>> {
+        let (su, sv) = (self.net.knots_u().span(u)?, self.net.knots_v().span(v)?);
+        let mut points = Vec::new();
+        let mut ws = Vec::new();
+        for iu in su.window() {
+            for iv in sv.window() {
+                let (c, w) = self.net.at(iu, iv);
+                points.push(c);
+                ws.push(w);
             }
         }
-        Ok(Self { cells })
+        cell_measure_quotients(
+            (
+                CellAxis::Span(su, &self.held.0),
+                CellAxis::Span(sv, &self.held.1),
+            ),
+            CellBlock::points_about(&points, &ws, points[0].map(certified_lo)),
+        )
     }
 
     /// `read` of every block `u × v`, row-major in `u` then `v`. A block
@@ -171,7 +206,13 @@ impl MeasureCells {
                     .cells
                     .binary_search_by_key(&(u.span, v.span), |(k, _)| *k)
                     .map_err(|_| Self::REFUSED_CUT)?;
-                for part in parts(&self.cells[at].1, u.cut(), run).ok_or(Self::REFUSED_CUT)? {
+                let (spans, held) = &self.cells[at];
+                let cell = held.get_or_init(|| self.quotients(*spans)).as_ref();
+                let cell = cell.ok_or(PropsError::QuadratureUnsupported {
+                    what: "a rational patch with a degree-0 direction, which has no area \
+                           element: its Taylor hulls and area pads have no reading",
+                })?;
+                for part in parts(cell, u.cut(), run).ok_or(Self::REFUSED_CUT)? {
                     out.push(read(part)?);
                 }
             }
@@ -202,6 +243,8 @@ impl MeasureCells {
         cells_u: &[SpanCell],
         cells_v: &[SpanCell],
     ) -> Result<Vec<(f64, f64, Interval)>, PropsError> {
+        #[cfg(test)]
+        AREAS_BOUNDED.with(|read| read.set(read.get() + 1));
         self.over(
             cells_u,
             cells_v,
@@ -407,29 +450,25 @@ pub(super) fn advance_block(b: &mut usize, cell_lo: f64, edges: &[f64]) {
     }
 }
 
-/// Cuts per axis in v under the rational lane's exact-v arm — one,
-/// the whole v extent being integrated exactly per column — and the
-/// round's `pieces` otherwise. One home for the loop's cut list and
-/// its cost.
-fn v_pieces(exact_v: bool, pieces: usize) -> usize {
-    if exact_v { 1 } else { pieces }
+/// The hull blocks between `edges` that the knot span `[lo, hi]` holds:
+/// its ends are edges.
+pub(super) fn blocks_of(edges: &[f64], (lo, hi): (f64, f64)) -> core::ops::Range<usize> {
+    edges.partition_point(|e| *e < lo)..edges.partition_point(|e| *e < hi)
 }
 
 /// **A rectangle lane's cut lists at `round`**, per axis: the round's
-/// `pieces` in `u`, and in `v` the same or the exact-v arm's one
-/// ([`v_pieces`]), each knot-aligned ([`knot_aligned_cuts`]). The loop
-/// cuts on them and the round's cost counts their cells.
+/// `pieces` in `u` and in `v`, each knot-aligned ([`knot_aligned_cuts`]).
+/// The loop cuts on them and the round's cost counts their cells.
 pub(super) fn round_cuts(
     rect: PatchRect,
     knots: (&[f64], &[f64]),
-    exact_v: bool,
     round: usize,
 ) -> (Vec<f64>, Vec<f64>) {
     let (u0, u1, v0, v1) = rect.corners();
     let pieces = SPAN_INIT_PIECES << round;
     (
         block_aligned_cuts(u0, u1, pieces, knots.0),
-        block_aligned_cuts(v0, v1, v_pieces(exact_v, pieces), knots.1),
+        block_aligned_cuts(v0, v1, pieces, knots.1),
     )
 }
 
@@ -441,13 +480,12 @@ pub(super) fn round_cuts(
 pub(super) fn span_cell_cuts(
     (su, sv): ((f64, f64), (f64, f64)),
     knots: (&[f64], &[f64]),
-    exact_v: bool,
     round: usize,
 ) -> (Vec<f64>, Vec<f64>) {
     let pieces = SPAN_INIT_PIECES << round;
     (
         block_aligned_cuts(su.0, su.1, pieces, knots.0),
-        block_aligned_cuts(sv.0, sv.1, v_pieces(exact_v, pieces), knots.1),
+        block_aligned_cuts(sv.0, sv.1, pieces, knots.1),
     )
 }
 

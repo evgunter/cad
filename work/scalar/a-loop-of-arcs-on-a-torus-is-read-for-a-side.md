@@ -38,7 +38,7 @@ ones.
   that every asker hears it.
 - The closed form reads the area and the flux by the bit, up to whole tori, as
   the lane does.
-- The census (`geom_brep::props::quad::torus_region_cover`) is then all that
+- The census (`geom_brep::props::quad::region_cover_by_area`) is then all that
   reads such a face's bit, so where it refuses, that refusal has to be reported.
   Today `census_finding` and check 6 drop it, and the closed form speaks for
   those faces.

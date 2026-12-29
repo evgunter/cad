@@ -18,7 +18,7 @@ use crate::fixture::{in_world, insert, insert_pinned, len, on_frame, pin, square
 use editor_core::test_support::{axes_at, evaluate};
 use editor_core::{
     AtRestEvidence, CancelToken, CarriedAtRestFinding, CarriedInterference, CheckEvidence,
-    EvalOptions, Evaluation, Frame, InterferenceFinding, Node, ProfileDoc, RecipeNodeId,
+    EvalOptions, Evaluation, InterferenceFinding, Node, ProfileDoc, RecipeNodeId,
 };
 use geom_core::Tol;
 
@@ -31,7 +31,7 @@ fn block(
     h: f64,
     height: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
-    let up = Frame::translation([0.0, 0.0, z]);
+    let up = editor_core::test_support::shift([0.0, 0.0, z]);
     block_on(doc, (cx, cy), h, height, &up)
 }
 
@@ -41,7 +41,7 @@ fn block_on(
     (cx, cy): (f64, f64),
     h: f64,
     height: f64,
-    frame: &Frame,
+    frame: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = on_frame(
         doc,
@@ -162,7 +162,12 @@ pub(crate) fn instantiating(
     for i in 0..n {
         let along = 3.0 * f64::from(u32::try_from(i).expect("a few instances"));
         let (next, id) = insert(doc, crate::fixture::mated_instance(doc_ref));
-        doc = pin(next, id, &Frame::translation([along, 0.0, 0.0]), &opts);
+        doc = pin(
+            next,
+            id,
+            &editor_core::test_support::shift([along, 0.0, 0.0]),
+            &opts,
+        );
         ids.push(id);
     }
     (doc, ids, opts)
@@ -540,7 +545,12 @@ fn two_pins_of_one_document_are_two_part_rows() {
         let doc = ProfileDoc::empty_derived("seam-two-pins", Tol::witness());
         let (doc, _) = insert_pinned(doc, crate::fixture::mated_instance(refs[0]), &opts);
         let (doc, id) = insert(doc, crate::fixture::mated_instance(refs[1]));
-        let doc = pin(doc, id, &Frame::translation([30.0, 0.0, 0.0]), &opts);
+        let doc = pin(
+            doc,
+            id,
+            &editor_core::test_support::shift([30.0, 0.0, 0.0]),
+            &opts,
+        );
         let reported = gate(&doc, &opts).expect("nothing refuses");
         assert_eq!(
             reported.carried_at_rest().len(),

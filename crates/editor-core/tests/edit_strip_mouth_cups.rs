@@ -51,10 +51,13 @@ fn post(
     let (doc, p) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(x), len(y)],
-                radius: len(A),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(x), len(y)],
+                    radius: len(A),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

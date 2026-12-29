@@ -97,7 +97,7 @@ use common::tol;
 use geom_core::Point2;
 use geom_core::Tol;
 use profile::path::PathNoCornerReason;
-use profile::{ArcSweep, Center, Open, PathError, ProfileLoop, Start};
+use profile::{ArcSweep, Center, Open, PathError, ProfileLoop, Start, start};
 use test_utils::fuzz;
 
 const TAU: f64 = core::f64::consts::TAU;
@@ -619,7 +619,7 @@ fn authored_corner_at<T: profile::ArcCarrierScalar>(
         }
         (OracleLeg::Line { .. }, OracleLeg::Arc { center: c2, .. }) => {
             let (dx, dy) = leg_in.travel_dir(corner, true);
-            Open.at(head)
+            start(head)
                 .toward(f(dx), f(dy), w)?
                 .fillet_arc(
                     f(r),
@@ -635,7 +635,7 @@ fn authored_corner_at<T: profile::ArcCarrierScalar>(
         (OracleLeg::Line { .. }, OracleLeg::Line { .. }) => {
             let (dx1, dy1) = leg_in.travel_dir(corner, true);
             let (dx2, dy2) = leg_out.travel_dir(corner, false);
-            Open.at(head)
+            start(head)
                 .toward(f(dx1), f(dy1), w)?
                 .fillet(f(r), w)?
                 .at(next, w)?
@@ -762,7 +762,7 @@ fn check_at_both_scalars(
         (Ok(lp), Ok(lp_interval)) => (lp, lp_interval),
         (Err(_), Err(_)) => return false,
         (Ok(lp), Err(PathError::Escalated { source, .. })) => {
-            let predicate = source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE);
+            let predicate = source.predicate;
             let ErrorTextReading::Enclosure { lo, hi } =
                 source.margin.diagnostic_f64_for_error_text()
             else {

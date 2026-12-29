@@ -24,13 +24,13 @@ fn end(target: Target<f64>) -> Step<f64> {
 
 /// A tip at the origin heading `+x`, by the author's word.
 fn authored() -> Vec<Step<f64>> {
-    vec![Step::At(pt(0.0, 0.0)), Step::Toward { dx: 1.0, dy: 0.0 }]
+    vec![Step::Start(pt(0.0, 0.0)), Step::Toward { dx: 1.0, dy: 0.0 }]
 }
 
 /// A tip at `(2, 0)` heading `+x`, inherited from the leg there.
 fn inherited() -> Vec<Step<f64>> {
     vec![
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         Step::LineTo(Target::Point(pt(2.0, 0.0))),
         Step::Tangent,
     ]
@@ -46,7 +46,7 @@ fn cap(tangent: bool) -> Vec<Step<f64>> {
         Step::Turn(0.5)
     };
     vec![
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         Step::LineTo(Target::Point(pt(3.0, 0.0))),
         Step::LineTo(Target::Point(pt(3.0, 2.0))),
         Step::LineTo(Target::Point(pt(0.0, 2.0))),

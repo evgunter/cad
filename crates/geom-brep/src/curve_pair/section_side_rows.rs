@@ -162,7 +162,7 @@ pub(super) fn straddled<T: geom_core::Real>(got: &Result<Met<T>, MeetRefusal<T>>
     matches!(
         &m[..],
         [CoMeeting { side: MeetSide::Unread(d), .. }]
-            if d.encloses_a_zero() && d.predicate == Some(ROW.erased())
+            if d.encloses_a_zero() && d.predicate == ROW.erased()
     )
 }
 

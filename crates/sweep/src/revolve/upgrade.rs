@@ -1,7 +1,6 @@
 //! The post-construction description upgrades a revolve performs (the
-//! ratified prefer-intrinsic decisions, M2-LOG 2026-07-19): cap–wall
-//! meridian rims and cap–cap axis edges to `Intersection`, latitude
-//! joins to `Intersection`, full-revolve meridians to `Seam`. All
+//! ratified prefer-intrinsic decisions, M2-LOG 2026-07-19): cap–cap axis
+//! edges to `Intersection`, full-revolve meridians to `Seam`. All
 //! witnesses are the carrier's mid-parameter point (the S2 witness
 //! contract; a full-period rim's witness is the start point's
 //! antipode); every re-description restates the stored carrier and

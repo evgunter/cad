@@ -1,7 +1,7 @@
 ---
 id: split-half-tan-reads-its-second-arm-over-a-box-whose-across-straddles-zero
 kind: issue
-title: split_half_tan's second arm divides by across over the whole box, unbounded where a wide box of along lets across reach zero
+title: each of split_half_tan's arms is read over the whole box, and is unbounded where a wide box of along lets its divisor reach zero
 status: open
 opened: 2026-11-24
 cost: E
@@ -26,3 +26,10 @@ since `across` is not computed from it. Not established: that any
 caller passes a box that wide.
 
 **2026-12-24, tracker clean-up.** Banded P3, cost E: interval width, with no caller known to reach it.
+
+**2026-12-26: the first arm too.** Its divisor `len + along` reaches zero
+where a box that straddles `along = 0` also reaches far behind.
+`tangent_arc` reads the split through `sugar::split_half_tan_on_side`, where
+`across` is the literal side: there the second arm is always bounded, and
+the first is `1/(√(1 + t²) + t)`, `t = along/across`, whose enclosure's
+divisor reaches zero once `t`'s box straddles zero and reaches down to −1.
