@@ -2,10 +2,11 @@
 id: a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot
 kind: issue
 title: A plane and a cylinder of either kind are read over the operation's region: the tilted conic is anchored at the region's foot on the wall's axis, so the pair's own region moves where the closed curve starts and a plate with two crossing bosses refuses a pierce
-status: open
+status: dispatched
 opened: 2026-12-28
 priority: P2
 cost: M
+branch: sectcone/plane-cylinder-own-region
 ---
 
 

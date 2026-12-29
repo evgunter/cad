@@ -547,3 +547,8 @@ No P1 is left on the slate.
 ## 2026-12-29 — eleventh batch closed (orchestrator)
 - Closed `a-coaxial-cone-pairs-circle-is-marched` (PR 12016, merged 2026-12-28 after a single STYLE review, APPROVE-WITH-FIXES, whose one regression against main, an in-band `ConesCoaxial` refusal, the fix pass cured by falling back to the sweep).
 - Closed `the-other-region-arms-read-the-operations-region-not-the-pairs-own` as narrowed (PR 12050, merged 2026-12-29): every pair traced in ℝ³ but the cone pairs and plane × cylinder reads its own region; those two kinds are filed. Dual, letter M, sequential, arm drawn on `analysis/opus-first/sectcone-every-pair-own-region`: the first review raised one MAJOR (a false claim in the body: the window, not a narrower region, builds the near-parallel cylinder poses), cured with a row that parts window from ball; the second review (after the fix pass) raised no MAJOR. Row `docs/opus-first-log/rows/PR-12050.md`, with no model versions, so out of the counts until they are filled in.
+
+## 2026-12-29 — twelfth batch dispatched (orchestrator)
+The two kinds PR 12050 left on the operation's region:
+- `the-cone-pairs-decide-their-apex-where-no-face-holds-it` (P2, H) dispatched (branch `sectcone/cone-pairs-own-region`). Tier dual, letter H (concurrent pair): it moves the apex stance and every lever of the cone pairs, logic that is especially tricky.
+- `a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot` (P2, M) dispatched (branch `sectcone/plane-cylinder-own-region`). Tier single FULL. Both touch `reads_its_own_region`; whichever merges second merges the other's arm in.

@@ -2,10 +2,11 @@
 id: the-cone-pairs-decide-their-apex-where-no-face-holds-it
 kind: issue
 title: The cone pairs (cones.rs ConeRuledPose) read a region only as a ball and decide the apex's stance and lever every clause from it, whether or not a face of the pair holds the apex
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P2
 cost: H
+branch: sectcone/cone-pairs-own-region
 ---
 
 
