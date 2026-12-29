@@ -423,13 +423,13 @@ pub(crate) fn tangent_extrema_inside<T: Decide>(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use geom_brep::OutwardNormal;
     use geom_brep::sector_shape::{SectorShape, sector_shape};
     use geom_core::{Point3, Tol};
 
-    fn band() -> Band {
+    pub(crate) fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
     }
 
@@ -444,7 +444,7 @@ mod tests {
         )
     }
 
-    fn shape(
+    pub(crate) fn shape(
         own: Vec3<f64>,
         next: Vec3<f64>,
         full_circle: bool,
@@ -545,7 +545,7 @@ mod tests {
             below: geom_core::test_support::fixture_lever(1.0),
             above: geom_core::test_support::fixture_lever(10.0),
         });
-        let ruling = |u: f64| UnitVec3::squared(Vec3::new(u.cos(), u.sin(), 1.0));
+        let ruling = |u: f64| UnitVec3::along(Vec3::new(u.cos(), u.sin(), 1.0));
         // The chord `2·sin(w/2)·sin α ≈ w/√2`: 7e-10 at 1, 7e-9 at 10.
         let w = 1e-9;
         let straddle = apex_corner_shape(
@@ -557,7 +557,7 @@ mod tests {
         )
         .expect_err("a straddle is no whole turn");
         assert!(
-            matches!(straddle, SectorFault::Rung { rung: SectorRung::Straight { .. }, diag } if diag.predicate == Some(ApexSectorRead::WindowStraddle.erased())),
+            matches!(straddle, SectorFault::Rung { rung: SectorRung::Straight { .. }, diag } if diag.predicate == ApexSectorRead::WindowStraddle.erased()),
             "refused as the window's straddle: {straddle:?}"
         );
         let turn = apex_corner_shape(
@@ -582,7 +582,7 @@ mod tests {
         )
         .expect_err("the tilt straddles");
         assert!(
-            matches!(refused, SectorFault::Rung { diag, .. } if diag.predicate == Some(ApexSectorRead::TiltStraddle.erased())),
+            matches!(refused, SectorFault::Rung { diag, .. } if diag.predicate == ApexSectorRead::TiltStraddle.erased()),
             "{refused:?}"
         );
     }
@@ -592,47 +592,6 @@ mod tests {
     /// bracket around the call holds exactly the escalation the caller
     /// receives. One row per gate — a collapsed chord at the arm rung,
     /// a spike between distinct edges at the straightness rung.
-    /// **The straightness margin's sign is the recourse's polarity.** A
-    /// corner whose bounds are too short to read decides `geom_brep::SectorRead::Straight`
-    /// in band; the Boolean's ending offers a tighter tolerance exactly
-    /// when a tighter one would decide the corner PASSING — a negative
-    /// `cos θ`, a straight corner — and nothing on the spike side, where
-    /// no tolerance makes it pass. Flipping the metered sign here reds
-    /// this row while the ending table still reads `Negative`.
-    #[test]
-    fn a_straight_corner_offers_to_tighten_and_a_spike_does_not() {
-        // At the least ε the straight corner's offer is withheld (its
-        // ending says no tolerance decides it); the rung rows still run.
-        let tightens = !test_utils::the_offer_stands_down(
-            geom_core::Tol::witness().eps(),
-            "a_straight_corner_offers_to_tighten_and_a_spike_does_not",
-        );
-        // Arm just past the escalation band, so `sin θ` and `cos θ` at
-        // 45° off either axis both land in band.
-        let arm = 1.2 * band().escalate();
-        let next = Vec3::new(arm, 0.0, 0.0);
-        for (theta_deg, offers) in [(135.0_f64, true), (45.0, false)] {
-            let theta = theta_deg.to_radians();
-            let own = Vec3::new(arm * theta.cos(), arm * theta.sin(), 0.0);
-            let Err(SectorFault::Rung { rung, diag }) = shape(own, next, false) else {
-                panic!("{theta_deg}°: an in-band corner is a rung refusal");
-            };
-            assert_eq!(
-                rung,
-                SectorRung::Straight { full_circle: false },
-                "{theta_deg}°"
-            );
-            let text = crate::boolean::refusal_routes::BooleanDecision::Corner(rung)
-                .written(&diag, Some(geom_brep::recourse::Reading::Build.into()))
-                .to_string();
-            assert_eq!(
-                text.contains("tighten the tolerance"),
-                offers && tightens,
-                "{theta_deg}°: {text}"
-            );
-        }
-    }
-
     /// **The anti-re-fork row, for this crate's sources.** The three
     /// sector-shape rungs are decided in `geom_brep::sector_shape` (whose
     /// own suite guards that crate), so no file's code under `topo/src`

@@ -2,8 +2,10 @@
 id: a-void-past-a-straight-turns-inward-corner-refuses-as-an-unfinished-body
 kind: issue
 title: blend: a void in the material that two straight bands take past an inward corner is not read by the reach, and refuses as an unfinished body
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+branch: band/round-rim-corner-carve
 priority: P3
 cost: M
 refs: [a-round-rim-ends-at-no-mitre-and-no-patch]
@@ -15,7 +17,9 @@ at that wall's plane (`reach::straight_reach`), so the material between the
 vertex and the mitre lies in neither band's region, and a face there is not
 read.
 
-**No wrong body comes out.** The at-rest gate refuses, but in the kernel's
+**No wrong body comes out of a void.** (Of a blind hole one does: a hole's
+end is no shell of its own, so nothing counted it.
+`a-rounded-rim-builds-over-a-hole-beside-a-turn`.) The at-rest gate refuses, but in the kernel's
 words and with no recourse: *the blended body is not a finished body: a
 shell of a solid is placed where its other shells make the space it bounds
 count as material −1 times, not 0 or 1*. Where a feature is in reach, a
@@ -33,3 +37,8 @@ two bands take past the vertex, and the same void refuses
 It reads the two bands, the shared face and the seam's two ends, all of
 which a straight turn has too, but its overrun and its mixed corners have
 to be fitted in. Found while that corner was built.
+
+## Closed
+
+With `a-rounded-rim-builds-over-a-hole-beside-a-turn`: a straight corner takes
+the same region as a round one (`reach::turn_reach`).

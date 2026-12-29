@@ -73,9 +73,8 @@ use std::sync::Arc;
 
 use geom_core::{Real, RigidMotion, Tol};
 
-use crate::body::Body;
-// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::ContactRecords;
+use crate::body::Body;
 use crate::face_boxes::HeldBoxes;
 use crate::finish::{FinishedBody, KeptVerdict, KernelOnly, LeafBody, MoveError, NotFinished};
 use crate::props::AtRestPolicy;
@@ -197,7 +196,6 @@ type LeafOver<S> = OverBase<S, <<S as Real>::Value as AtRestPolicy>::Leaf>;
 /// The copy's refusal ([`copied`]), or the base's finish's.
 pub(crate) fn finish_completed<S>(
     body: crate::Completed<S>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: ContactRecords,
     tol: Tol,
 ) -> Result<FinishedOver<S>, NotFinished>
@@ -219,7 +217,6 @@ where
 /// The copy's refusal ([`copied`]), or the base's gate's.
 pub(crate) fn finish_made_completed<S>(
     body: crate::Completed<S>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: ContactRecords,
     made: &crate::Made,
     tol: Tol,
@@ -246,7 +243,6 @@ where
 /// The copy's refusal ([`copied`]), or the base's leaf's.
 pub(crate) fn leaf_completed<S>(
     body: crate::Completed<S>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: ContactRecords,
     tol: Tol,
 ) -> Result<LeafOver<S>, NotFinished>
@@ -435,9 +431,6 @@ fn moved_dual<S: AtRestPolicy>(
     let (mut body, owed) = crate::finish::moved_body(dual, iso, tol).map_err(MoveError::Map)?;
     let refused = match owed {
         crate::finish::Owed::Nothing => Vec::new(),
-        crate::finish::Owed::Faces(faces) => {
-            crate::finish::refusals(crate::pcurves::complete_faces(&mut body, &faces, tol))
-        }
         crate::finish::Owed::Whole => {
             crate::finish::complete_in_place(&mut body, tol).map_err(MoveError::NotFinished)?
         }
@@ -514,7 +507,6 @@ where
         Self::into_body(self)
     }
 
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     fn records(&self) -> &ContactRecords {
         self.base.records()
     }
@@ -530,6 +522,10 @@ where
 
     fn kept_verdict(&self, _: KernelOnly) -> Option<KeptVerdict<S>> {
         None
+    }
+
+    fn edge_class(&self, edge: crate::EdgeKey) -> Option<crate::EdgeClass> {
+        self.base.edge_class(edge)
     }
 
     fn held_boxes(&self, _: KernelOnly) -> &HeldBoxes<S> {
@@ -570,7 +566,6 @@ where
         Self::into_body(self)
     }
 
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     fn records(&self) -> &ContactRecords {
         self.base.records()
     }
@@ -830,8 +825,7 @@ mod rows {
         };
         let mut gather = crate::Assembled::<T>::new();
         let grafted = match gather.graft_finished(&finished, Some(far), tol()) {
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            Err(crate::AssembleError::Graft(crate::boolean::PlacedGraftError::Move(
+            Err(crate::AssembleError::Graft(crate::graft::PlacedGraftError::Move(
                 crate::MoveError::NotFinished(found),
             ))) => found.into_findings(),
             other => panic!("the graft refuses in the box: {:?}", other.map(drop)),

@@ -47,7 +47,7 @@ fn cylinder(phi: f64, tol: Tol) -> AtRestBody<f64> {
 /// reading wanted is `Built`. It is here so the poses that do it are a
 /// pin and not a panic: `the_seam_split_census_reads_no_side_inside_out`
 /// holds which they are, [`read`] how wide they stop
-/// ([`FLOOR_STOP_PAD`]), and
+/// ([`FLOOR_STOPS`]), and
 /// `a_seam_split_a_hair_off_tangency_reads_no_side_inside_out` that its
 /// family has none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,10 +61,11 @@ enum Read {
 }
 
 /// The volume half-width (m³) an [`Read::Unsettled`] pose's sliver side
-/// stops at, about a volume of 2.67e-10: a pin of what is read at ε 1e-9,
-/// held to 1% either way. The wanted measure meets the pinned resolution
+/// stops at, by the pose's tilt `ψ`: 2600 volumes at `5·10⁻⁷`. A pin of
+/// what is read at ε 1e-9, held to 1% either way. The wanted measure meets
+/// the pinned resolution
 /// (work/spiricarm/a-seam-split-slivers-measure-stops-at-its-floor-2600-volumes-wide-since-the-rotational-cylinder-lane.md).
-const FLOOR_STOP_PAD: f64 = 7.039_484e-7;
+const FLOOR_STOPS: [(f64, f64); 2] = [(5e-7, 7.039_484e-7), (1e-6, 2.491_118e-7)];
 
 impl Read {
     /// One letter per reading, for the census's line.
@@ -80,11 +81,27 @@ impl Read {
     }
 }
 
+/// The volume a split tilted a small `psi` off the wall's tangent plane at
+/// the rim leaves outside it, and the area of its cut. At height `z` the
+/// plane is `ψz` inside the wall, where a segment of the unit disk so deep
+/// has area `(4√2/3)(ψz)^{3/2}` on a chord `2√(2ψz)`, each but for a
+/// relative `ψ`; integrated over the unit height, `(8√2/15)ψ^{3/2}` and
+/// `(4√2/3)√ψ`. A split decides its cut at ε, so the volume it leaves is
+/// this one within ε over the cut.
+fn sliver_of(psi: f64) -> (f64, f64) {
+    let root = 2.0_f64.sqrt();
+    (
+        8.0 * root / 15.0 * psi.powf(1.5),
+        4.0 * root / 3.0 * psi.sqrt(),
+    )
+}
+
 /// What the split through the seam vertex at `phi`, tilted `psi` off the
 /// wall's tangent plane, its origin `l` along the rim's tangent, reads
 /// ([`Read`]). A side returned that tier 3 refuses, sides that miss `π`,
+/// a lesser side that misses [`sliver_of`] its tilt,
 /// a measure that stops short of the pinned resolution anywhere but its
-/// floor or at any width but [`FLOOR_STOP_PAD`], a side refused at rest
+/// floor or at any width but its [`FLOOR_STOPS`], a side refused at rest
 /// on anything but the ellipse's rounding or inside out, or a refusal
 /// the at-rest gate should have made, panics.
 fn read(phi: f64, psi: f64, l: f64, sign: f64, tol: Tol) -> Read {
@@ -97,6 +114,7 @@ fn read(phi: f64, psi: f64, l: f64, sign: f64, tol: Tol) -> Read {
     match split(&cyl, &plane, tol) {
         Ok(r) => {
             let mut volume = 0.0;
+            let mut sliver = f64::INFINITY;
             let mut pad = 0.0;
             let mut unsettled = false;
             for (word, part) in [("above", &r.above), ("below", &r.below)] {
@@ -114,6 +132,7 @@ fn read(phi: f64, psi: f64, l: f64, sign: f64, tol: Tol) -> Read {
                         )
                     });
                 volume += measured.enclosure.volume;
+                sliver = sliver.min(measured.enclosure.volume);
                 if measured.stop != Stop::Met {
                     assert_eq!(
                         measured.stop,
@@ -124,10 +143,19 @@ fn read(phi: f64, psi: f64, l: f64, sign: f64, tol: Tol) -> Read {
                     unsettled = true;
                 }
             }
-            if unsettled {
+            let two = [&r.above, &r.below].map(|part| part.body().is_some()) == [true; 2];
+            if two && psi <= 1e-5 {
+                let (want, cut) = sliver_of(psi);
                 assert!(
-                    (pad - FLOOR_STOP_PAD).abs() <= 1e-2 * FLOOR_STOP_PAD,
-                    "{pose}: the measure stops {FLOOR_STOP_PAD:e} wide as pinned, got {pad:e}"
+                    (sliver - want).abs() <= tol.eps() * cut,
+                    "{pose}: the lesser side measures {sliver:e}, not {want:e}"
+                );
+            }
+            if unsettled {
+                let pinned = FLOOR_STOPS.iter().find(|(tilt, _)| *tilt == psi);
+                assert!(
+                    pinned.is_some_and(|(_, wide)| (pad - wide).abs() <= 1e-2 * wide),
+                    "{pose}: the measure stops as wide as pinned ({pinned:?}), got {pad:e}"
                 );
                 assert!(
                     (volume - PI).abs() <= pad + 1e-6,
@@ -220,7 +248,7 @@ fn a_seam_split_a_hair_off_tangency_reads_no_side_inside_out() {
     );
     // Measured: at 1e-9 19 build, and the 17th and 21st poses (`ψ 1e-7`)
     // refuse the split at their section end's pin
-    // (work/conic/a-section-end-pin-reads-its-miss-along-a-grazing-ruling.md);
+    // (work/curve/a-section-end-pin-reads-its-miss-along-a-grazing-ruling.md);
     // at 1e-12 none build, 3 refusing on the ellipse's rounding and 18
     // refusing the split, where five read inside out with the reach at
     // the ellipse's whole carrier; at 1e-6 8 build and 13 refuse the
@@ -286,15 +314,16 @@ fn the_seam_split_census_reads_no_side_inside_out() {
         );
     }
     assert!(inside_out.is_empty(), "no side reads inside out");
-    // Measured: at ε 1e-9 the second azimuth `5·10⁻⁷` off tangency, at
-    // both offsets and either normal, builds both sides and a side's
-    // measure stops at its floor short of the pinned resolution. The
+    // Measured: at ε 1e-9 the second azimuth `5·10⁻⁷` and `10⁻⁶` off
+    // tangency, at both offsets and either normal, builds both sides and a
+    // side's measure stops at its floor short of the pinned resolution. The
     // wanted reading is `Built`, the resolution met:
     // work/spiricarm/a-seam-split-slivers-measure-stops-at-its-floor-2600-volumes-wide-since-the-rotational-cylinder-lane.md
     let floor_stops: Vec<(u32, f64, f64, f64)> = if tol.eps() == 1e-9 {
-        [0.0, 0.1]
+        FLOOR_STOPS
             .into_iter()
-            .flat_map(|l| [1.0, -1.0].map(|sign| (1, 5e-7, l, sign)))
+            .flat_map(|(psi, _)| [0.0, 0.1].map(|l| (psi, l)))
+            .flat_map(|(psi, l)| [1.0, -1.0].map(|sign| (1, psi, l, sign)))
             .collect()
     } else {
         Vec::new()

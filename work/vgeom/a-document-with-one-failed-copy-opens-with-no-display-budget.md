@@ -39,3 +39,18 @@ From VSEAM's `an-empty-new-document-spends-both-fits-on-a-boundless-scene`.
   `app::properties_pane_tests::an_empty_new_documents_first_body_is_framed_and_budgeted`
   shows it: after `NewDocument` and one `AddInstance`, the scene has
   bounds, `fit_delta` is still owed, and nothing has been priced.
+
+## Read 2026-12-26 (nothing run)
+
+Still so, and the first shape's parts now exist. `DocSession::fit_request`
+(`crates/viewer/src/session.rs`) still answers `None` for a whole run whose
+gather is `Err`, and for a document with no product.
+But a run that is not whole gets `FitSubject::PartWay`
+(`crates/viewer/src/evalseam.rs`), which prices the drawn bodies:
+`run_fit` hands `pickindex::bodies_to_draw` to `scene::fit_bodies`, and no
+product is gathered. Those two would price a refused whole run's copies as
+well. What stands against it is in `ViewerApp::price_the_landing`
+(`crates/viewer/src/app.rs`): when the whole run's product refused, it puts
+the delta back to what it was and sets `fit_refused`, and its doc comment says
+that such a document "is drawn at the δ in force, part by part as whole". So
+the next step is to change that arm and `fit_request` together.

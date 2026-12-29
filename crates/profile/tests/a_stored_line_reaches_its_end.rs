@@ -10,12 +10,10 @@
 
 use geom_core::sym::with_session_rules;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{
-    Decide, Expression, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol,
-};
+use geom_core::{Expression, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol};
 use profile::{
-    ConstructedLoop, ConstructedProfile, ConstructedSegment, Open, Profile, SegmentKind,
-    SketchPlane, Start, ValidatedProfile, test_support::bulge_loop,
+    ConstructedLoop, ConstructedProfile, ConstructedSegment, Profile, SegmentKind, SketchPlane,
+    Start, ValidatedProfile, start, test_support::bulge_loop,
 };
 
 fn tol() -> Tol {
@@ -74,8 +72,7 @@ fn reaches(what: &str, lp: &ConstructedLoop<f64>) {
 fn a_stated_leg_after_a_fillet_bound_position_first_reaches_its_end() {
     let t = tol();
     let (east, north) = (0.0_f64, core::f64::consts::FRAC_PI_2);
-    let lp = Open
-        .at(Point2::new(-1.0, -1.0))
+    let lp = start(Point2::new(-1.0, -1.0))
         .angle(east, t)
         .unwrap()
         .fillet(0.25, t)
@@ -99,8 +96,7 @@ fn a_stated_leg_after_a_fillet_bound_position_first_reaches_its_end() {
 fn a_stated_leg_after_a_fillet_bound_direction_first_reaches_its_end() {
     let t = tol();
     let (east, north) = (0.0_f64, core::f64::consts::FRAC_PI_2);
-    let lp = Open
-        .at(Point2::new(-1.0, -1.0))
+    let lp = start(Point2::new(-1.0, -1.0))
         .angle(east, t)
         .unwrap()
         .fillet(0.25, t)
@@ -124,8 +120,7 @@ fn a_stated_leg_after_a_fillet_bound_direction_first_reaches_its_end() {
 #[test]
 fn a_hop_a_fillet_trimmed_reaches_its_end() {
     let t = tol();
-    let lp = Open
-        .at(Point2::new(-1.0, -1.0))
+    let lp = start(Point2::new(-1.0, -1.0))
         .angle(0.0_f64, t)
         .unwrap()
         .fillet(0.25, t)
@@ -146,8 +141,7 @@ fn a_hop_a_fillet_trimmed_reaches_its_end() {
 #[test]
 fn a_closing_hop_a_fillet_trimmed_reaches_its_end() {
     let t = tol();
-    let lp = Open
-        .at(Point2::new(-1.0, -1.0))
+    let lp = start(Point2::new(-1.0, -1.0))
         .angle(0.0_f64, t)
         .unwrap()
         .line(2.0, t)
@@ -172,8 +166,7 @@ fn a_closing_hop_a_fillet_trimmed_reaches_its_end() {
 fn a_first_side_a_seam_fillet_retrimmed_reaches_its_end() {
     let t = tol();
     let (east, south) = (0.0_f64, -core::f64::consts::FRAC_PI_2);
-    let lp = Open
-        .at(Point2::new(0.0, -1.0))
+    let lp = start(Point2::new(0.0, -1.0))
         .angle(east, t)
         .unwrap()
         .line(1.0, t)
@@ -203,7 +196,7 @@ fn in_session<R>(rules: SymRules, f: impl FnOnce() -> R) -> R {
 
 /// The rectangle `(x, 0) (x + w, 0) (x + w, h) (x, h)` as a table,
 /// wound counterclockwise or clockwise.
-fn table<T: Decide>(x: T, w: T, h: T, clockwise: bool) -> ValidatedProfile<T> {
+fn table<T: geom::StoresFoot>(x: T, w: T, h: T, clockwise: bool) -> ValidatedProfile<T> {
     let z = T::zero;
     let mut corners = vec![
         (Point2::new(x, z()), z()),
@@ -337,8 +330,7 @@ fn a_run_in_along_its_ray_reaches_its_end_as_a_form() {
         };
         let l = Lane::from_f64;
         let r = p("r", 0.25);
-        let lp = Open
-            .at(Point2::new(p("ax", 0.1), l(-1.0)))
+        let lp = start(Point2::new(p("ax", 0.1), l(-1.0)))
             .angle(l(0.0), t)
             .unwrap()
             .fillet(r, t)

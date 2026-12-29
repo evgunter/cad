@@ -7,9 +7,9 @@ use geom_core::{Affine3, Interval, Point3, Real as _, Sign, Vec3};
 
 use super::super::margin_rows::{along, band, key};
 use super::super::{
-    Along, Ball, Boundary, Cache, ChartCurve, Curved, EndRead, FaceKey, Form, Harmonic, Local, Map,
-    Piece, Presentation, Presented, Rim, Side, Surface, Unpresented, Use, VertexKey, Zero, at,
-    between_splines, closing_crease, mid, second_order_edge,
+    Along, Ball, Boundary, Cache, ChartCurve, CornerAt, Curved, EndRead, FaceKey, Form, Harmonic,
+    Local, Map, Piece, Presentation, Presented, Rim, Side, Surface, Unpresented, Use, VertexKey,
+    Zero, at, between_splines, closing_crease, mid, second_order_edge,
 };
 use super::{Beside, Quadric, SplineRect, parted, parted_at, world};
 
@@ -842,11 +842,11 @@ fn the_quadric_is_asked_of_an_end_between_two_splines_met_along_sides() {
     let two = |a, b| Zero::Corner((Side::XLo, along(a)), (Side::YLo, along(b)));
     for (zero, want) in [
         (
-            Zero::Point(Side::XLo, Side::YLo, end_vertex),
+            Zero::Point(Side::XLo, Side::YLo, CornerAt::built_at(end_vertex)),
             EndRead::Never,
         ),
         (
-            Zero::Point(Side::XLo, Side::YLo, key(7)),
+            Zero::Point(Side::XLo, Side::YLo, CornerAt::built_at(key(7))),
             EndRead::Undecided,
         ),
         (two(1, 2), EndRead::Never),

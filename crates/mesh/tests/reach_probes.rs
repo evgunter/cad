@@ -25,7 +25,7 @@ use std::collections::HashSet;
 
 use geom::{CurveKind, SurfaceKind};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
-use profile::path::{Open, Start};
+use profile::path::{Start, start};
 use profile::test_support::bulge_loop;
 use profile::{ArcSweep, Center, Profile, ProfileLoop, RawLoop as _, SketchPlane};
 use sweep::test_support::{ball_poled_z, brick, finished, revolved_about_y, stacked_at};
@@ -314,8 +314,9 @@ fn outward(
             let (origin, axis) = (frame.origin(), frame.axis());
             radial(p - origin, axis)
         }
-        S::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        S::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             let w = p - apex;
             let r = radial(w, axis);
             // Off the axis on either nappe: the chart's `−(radial(u)·cos α
@@ -357,8 +358,9 @@ fn distance(surface: &geom::Surface<f64>, p: Point3<f64>) -> Option<f64> {
             let (origin, axis) = (frame.origin(), frame.axis());
             (split(p - origin, axis).1 - radius.get()).abs()
         }
-        S::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        S::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             let (h, rho) = split(p - apex, axis);
             let (s, c) = (slope.sin(), slope.cos());
             // The meridian section is two rays from the apex,
@@ -488,8 +490,7 @@ pub(super) fn vessel_quarter() -> topo::AtRestBody<f64> {
     let (r_foot, r_band, r_neck) = (5.0 / 64.0, 9.0 / 64.0, 7.0 / 64.0);
     let (y_foot, y_shoulder, y_mouth) = (4.0 / 64.0, 12.0 / 64.0, 24.0 / 64.0);
     let (h_tube, r_bellied) = (8.0 / 64.0, 6.0 / 64.0);
-    let lp: ProfileLoop<f64> = Open
-        .at(Point2::new(0.0, 0.0))
+    let lp: ProfileLoop<f64> = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(r_foot, 0.0), tol)
         .unwrap()
         .line_to(Point2::new(r_foot, y_foot), tol)
@@ -739,10 +740,10 @@ fn nappes(body: &topo::AtRestBody<f64>) -> Vec<f64> {
     let points: std::collections::HashMap<_, _> = body.vertex_points().collect();
     body.faces()
         .filter_map(|(fk, face)| {
-            let geom::Surface::Cone { frame, .. } = *body.face_surface(fk).ok()? else {
+            let geom::Surface::Cone(cone) = *body.face_surface(fk).ok()? else {
                 return None;
             };
-            let (apex, axis) = (frame.origin(), frame.axis());
+            let (apex, axis) = (cone.apex(), cone.axis());
             let topo::LoopBoundary::Cycle { first } = body.get_loop(face.outer)?.boundary else {
                 return None;
             };
@@ -970,7 +971,7 @@ fn the_unit_funnel_cut_near_its_apex_meshes_at_every_delta() {
 
 /// **A ball across a cylinder's wall meshes.** The first pose of
 /// `sweep`'s `cylinder_sphere_frame` rows: the section is one closed
-/// fitted loop, a periodic cubic, on a cylinder face and a sphere face
+/// fitted loop, a periodic spline, on a cylinder face and a sphere face
 /// that store its edges' `Pcurve::Projected` images (the union's one-band
 /// ball face holds it as a ring). The sphere face is the chart lane's
 /// sphere row's, and the chord pass sizes the section edge from its
@@ -2281,8 +2282,8 @@ fn ringed_curved_faces_that_still_refuse_answer_by_cause() {
 }
 
 /// **A ringless cone face near its apex meshes sound**
-/// (`work/tesslie/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`,
-/// one step up from `work/tesslie/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge.md`).
+/// (`work/tesslane/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`,
+/// one step up from `work/tesslane/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge.md`).
 /// T1's cone and its box at `s = 0.03` ([`t1_toward_the_apex`]): A ∩ B
 /// and B ∩ A keep no ring, and at `δ = 5·10⁻³` the mesh passes
 /// `check_mesh` and is the body's. With the cone arm reading the ear

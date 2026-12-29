@@ -5,9 +5,8 @@
 
 use eframe::egui;
 use pncad::document::{
-    BoundShape, Claim, Dimension, Doc, Evaluation, Formula, Frame, FreeVar, HeldNodes, MateRef,
-    Node, OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, VarId,
-    VarName,
+    BoundShape, Claim, Dimension, Doc, Evaluation, Formula, FreeVar, HeldNodes, MateRef, Node,
+    OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, VarId, VarName,
 };
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
@@ -376,7 +375,7 @@ impl ViewerBehavior<'_> {
                     crate::widgets::message_toned(ui, unheld, &self.theme, Tone::Actionable);
                 }
                 self.match_row_ui(ui, node);
-                let flip = self.axis_row_ui(ui, node);
+                let flip = (self.axis_row_ui(ui, node)).or_else(|| self.lean_row_ui(ui, node));
                 self.slot_rows_ui(ui, node, &rows);
                 // After the rows, whose fields enter what was typed in
                 // them as the press leaves them.
@@ -773,10 +772,13 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// **A revolve's axis, as a row above its values**: the line it turns
-    /// about in words ([`crate::axispick::axis_said`]), the door that picks
-    /// another in the picture, and **Flip**, which turns it the other way
-    /// by negating its angle. Nothing for a node with no such line. The
+    /// **The axis a node turns about, as a row above its values**: the
+    /// line in words ([`crate::axispick::axis_said`]), and, for a revolve,
+    /// the door that picks another in the picture, and **Flip**, which
+    /// turns it the other way by negating its angle. A screw's row says its
+    /// axis alone: the axis tool re-points a revolve
+    /// ([`crate::axispick::AxisTool::of`]), and a screw's hand is its
+    /// climb's sign. Nothing for a node with no such line. The
     /// numbers a moved axis has are rows of their own under it. Answers a
     /// press of Flip, for the caller to push once the angle's own field is
     /// drawn.
@@ -784,9 +786,13 @@ impl ViewerBehavior<'_> {
     fn axis_row_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) -> Option<SessionOp> {
         let doc = self.session.committed_doc();
         let said = crate::axispick::axis_said(doc, node)?;
+        let tool = crate::axispick::AxisTool::of(doc, node);
         let (mut pick, mut flip) = (false, false);
         crate::widgets::row(ui, |ui| {
             ui.label(format!("{AXIS_ROW}: {said}"));
+            if tool.is_none() {
+                return;
+            }
             pick = (ui.small_button(PICK_AXIS))
                 .on_hover_text("click the line it turns about in the picture")
                 .clicked();
@@ -794,12 +800,37 @@ impl ViewerBehavior<'_> {
                 .on_hover_text("turn the other way about the same line: the angle is negated")
                 .clicked();
         });
-        if pick && let Some(tool) = crate::axispick::AxisTool::of(doc, node) {
+        if pick && let Some(tool) = tool {
             self.tools.open_axis(tool);
         }
         flip.then_some(SessionOp::NegateSlot {
             node,
             slot: SlotId::RevolveAngle,
+        })
+    }
+
+    /// **A draft's lean, as a row above its angle**: **Flip** leans the
+    /// walls the other way by negating the angle. Nothing for any other
+    /// node. Answers a press as [`Self::axis_row_ui`] does.
+    #[must_use = "a press of Flip does nothing until its op is pushed"]
+    fn lean_row_ui(&self, ui: &mut egui::Ui, node: RecipeNodeId) -> Option<SessionOp> {
+        let Some(Node::Draft { .. }) = self.session.committed_doc().node(node) else {
+            return None;
+        };
+        let mut flip = false;
+        crate::widgets::row(ui, |ui| {
+            ui.label("which way the walls lean")
+                .on_hover_text(crate::drafttool::FROM_THE_PULL);
+            flip = (ui.small_button(FLIP))
+                .on_hover_text(format!(
+                    "lean the walls the other way: the angle is negated; {}",
+                    crate::drafttool::FROM_THE_PULL
+                ))
+                .clicked();
+        });
+        flip.then_some(SessionOp::NegateSlot {
+            node,
+            slot: SlotId::DraftAngle,
         })
     }
 
@@ -1429,7 +1460,7 @@ impl ViewerBehavior<'_> {
                     .unseen_display
                     .moved
                     .get(key)
-                    .map_or([0.0; 3], |frame| frame.translation);
+                    .map_or([0.0; 3], |frame| frame.origin().to_array());
                 free_move_probe(ui, node, current, *self.notation, self.ops);
             }
             None => {}
@@ -1542,7 +1573,8 @@ impl ViewerBehavior<'_> {
         let standing = self.session.run_standing();
         // Held itself, or listed by a group the product holds.
         let held = read.filter(|&var| {
-            crate::group::in_product(doc, var).is_some_and(|listed| listed.shows(doc, body))
+            crate::group::in_product_for(doc, var, body)
+                .is_some_and(|listed| listed.shows(doc, body))
         });
         let Settled {
             answer: act,
@@ -3618,7 +3650,10 @@ fn free_move_probe(
     // costs. Each preview composes the FULL frame from all three, so
     // dragging x does not zero y and z. The chrome offers the
     // translation components; the op vocabulary takes any rigid frame.
-    let frame_of = |written: [f64; 3]| Frame::translation(written.map(|v| field.authored(v)));
+    let frame_of = |written: [f64; 3]| {
+        let by = pncad::geom_core::Vec3::from_array(written.map(|v| field.authored(v)));
+        crate::session::ProbeFrame::from(pncad::geom_core::RigidMotion::translation(by))
+    };
     let ProbeOps { gesture, typed } = free_move_gesture(node, frame_of);
     // Under an id of its own, the node's, as a slot's value field is
     // (`widgets::slot_field_key`): the blocks above it come and go, and
@@ -4569,7 +4604,7 @@ mod tests {
             .iter()
             .filter_map(|op| match op {
                 SessionOp::PreviewFreeMove { node, frame } if *node == NODE => {
-                    Some(frame.translation)
+                    frame.motion().ok().map(|at| at.origin().to_array())
                 }
                 _ => None,
             })
@@ -5138,7 +5173,7 @@ mod verdict_tests {
         let mut session = DocSession::inline(doc, tol);
         session.pump();
         let added = session.perform(SessionOp::AddProfile {
-            loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.01, 0.01)],
+            loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.01, 0.01).into()],
         });
         assert!(added.refusal.is_none(), "{:?}", added.refusal);
         let profile = *session.doc().ids().last().expect("the added profile");

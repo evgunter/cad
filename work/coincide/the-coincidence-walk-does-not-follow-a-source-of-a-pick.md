@@ -44,3 +44,24 @@ written documents was not counted.
 What might mend it, not tried: `walk` takes a plain read through its sources
 before it asks for a pick. A read of one member of a family has to stop where
 `through_sources` stops.
+
+
+## Read 2026-12-26 (nothing run)
+
+What the untried mend has to respect, from `coincide.rs` and `doc.rs`:
+
+- `walk` opens its loop with the `⊔` check (`RoleSeg::From { read: member, .. }`
+  with `member == read`), and only then asks `doc.pick(read)`. A `⊔` whose
+  member is written as a source spells that member by the source's id. So
+  the read has to go through its sources after that check and before
+  `doc.pick`: earlier, the check would compare the wrong id.
+- `Doc::through_sources` stops at a member read and answers an indexed
+  `BodyRead`. `walk` carries a `VarId` only, and its `Copied` arm already
+  takes `.read` of the answer, which drops the indices. A plain read can go
+  on; an indexed one should be left where it stands.
+- `piece` has the same `pick` test in its inner loop, but reaches a source
+  only as the source of a copy, which it takes through `through_sources`,
+  or as a step of the pick's path. A step that is itself a source was not
+  traced.
+
+Next step: the one normalising step in `walk`, tried on the `nested` fixture.

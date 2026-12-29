@@ -8,8 +8,8 @@ use geom_core::{Band, Lever, Margin};
 
 use super::{WedgeEscalation, WedgeRung, WedgeWalk};
 use crate::contact::{
-    ChangeThere, Contact, ContactArms, ContactRead, HeldImage, LazyArm, changes_over, place_at,
-    reach_past,
+    ChangeThere, Contact, ContactArms, ContactRead, HeldImage, LazyArm, at_vertex, changes_over,
+    place_at, reach_past,
 };
 use crate::dihedral::{decide_magnitude, smooth_pairing};
 use crate::enters::OutwardNormal;
@@ -78,11 +78,13 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// All of it is read on the value channel, and each place formed at `T`.
     ///
     /// The piece at each end is halved on toward the vertex, where a face
-    /// may come to a point ([`Change::beside`]). **A change there that is
-    /// not decided flat or a fold is left out only where a face is decided
-    /// to lie, from there to the vertex, within the band of the edge**
-    /// ([`ContactRead::ChangePast`]): so what is left out is never larger
-    /// than the band.
+    /// may come to a point ([`Change::beside`]). **A change there is left out
+    /// only where nothing past it is larger than the band.** It is the
+    /// vertex's, however the faces stand, where it is decided to lie within
+    /// the band of the vertex along the edge ([`ContactRead::RowSpan`]). And
+    /// one that is not decided flat or a fold is left out where a face is
+    /// decided to lie, from there to the vertex, within the band of the
+    /// edge ([`ContactRead::ChangePast`]).
     ///
     /// # Errors
     ///
@@ -127,13 +129,15 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
         let read = changes_over(on_values.faces, &carrier, span, arms, band)?;
         let unread = |cause| WedgeEscalation::at(WedgeRung::Span, cause);
         Some(read.map_err(unread).and_then(|changes| {
-            let read = changes.iter().map(|change| {
-                let kind = self.stand(change, extent, band);
-                (change, kind)
+            let place = |change: &ChangeThere<T::Value>| {
+                place_at(on_values.faces, &carrier, span, change.place, band).and_then(Result::ok)
+            };
+            let on_edge = changes.iter().filter(|change| {
+                !place(change).is_some_and(|t| at_vertex(&carrier, span, t, band))
             });
+            let read = on_edge.map(|change| (change, self.stand(change, extent, band)));
             let ends_within = |change: &ChangeThere<T::Value>| {
-                let place = place_at(on_values.faces, &carrier, span, change.place, band);
-                let past = place.and_then(Result::ok).zip(change.beside);
+                let past = place(change).zip(change.beside);
                 past.is_some_and(|past| {
                     on_values.faces.into_iter().any(|face| {
                         reach_past(face, span, past, band).is_some_and(|far| {

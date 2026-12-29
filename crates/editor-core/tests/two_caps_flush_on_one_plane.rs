@@ -22,7 +22,7 @@ fn extruded(
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![loop_],
+            loops: vec![loop_.into()],
             ids: Vec::new(),
             on: None,
         }),

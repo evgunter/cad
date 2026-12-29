@@ -1394,23 +1394,20 @@ impl<P> Doc<P> {
         self.nodes.get(&id)
     }
 
-    /// **Could this document have minted `id`** — the one reading of
-    /// the mint log that DI1's minting-entry walk asks of a history
-    /// entry (`crates/editor-core/IDENTITY.md`).
+    /// **Did this document mint `id`** — the first of the two questions
+    /// a holder of a bare id asks the document in hand
+    /// (`crates/editor-core/IDENTITY.md`, DI1).
     ///
-    /// True exactly when the mint log holds `id` as a node's. The log
-    /// only grows — deletion does not free ids (spec D3) — so along any
-    /// forward path of [`Doc::apply`]s this answer goes false to true
-    /// and never back. That is what makes DI1's walk — up the history
-    /// until the document no longer holds the id — land on the entry
-    /// that minted it: the predicate is false above the mint and true
-    /// from the mint on.
+    /// True exactly when the mint log holds `id` as a node's; an id it
+    /// does not hold is foreign. The log only grows — deletion does not
+    /// free ids (spec D3) — so along any forward path of [`Doc::apply`]s
+    /// this answer goes false to true and never back.
     ///
     /// **What a `true` does NOT mean**: not that the node is there.
     /// A minted id may since have been deleted, and its id is not
     /// reused, so the predicate keeps answering true for it forever.
-    /// Liveness is [`Doc::node`]'s question, and DI1's rule asks both
-    /// — descent first, then liveness.
+    /// Liveness is [`Doc::node`]'s question, the second of the two: an
+    /// id minted here that is not live is deleted.
     pub fn has_minted(&self, id: RecipeNodeId) -> bool {
         self.mint.has_node(id)
     }
@@ -2938,7 +2935,8 @@ impl<P> Doc<P> {
     /// member read's indices each the formula it was written as
     /// ([`Self::written`]), so a selection authored afresh over another
     /// read of its body reads the same member.
-    pub(crate) fn written_body(
+    #[must_use]
+    pub fn written_body(
         &self,
         body: &crate::BodyRead<VarId>,
         read: crate::Operand,
@@ -4225,10 +4223,8 @@ impl<P> Doc<P> {
     /// line it defines. `None` for a node that reads no line, or a line
     /// the document does not hold.
     pub fn axis_line(&self, node: &Node<P>) -> Option<(VarId, &crate::pose2::Pose2Def)> {
-        let Node::Revolve { axis, .. } = node else {
-            return None;
-        };
-        Some((*axis, self.vars.get(axis)?.def().pose2()?))
+        let (_, axis) = node.turned()?;
+        Some((axis, self.vars.get(&axis)?.def().pose2()?))
     }
 
     /// **The variable a node's slot reads** (VARIABLES-DESIGN VR4): an
@@ -5216,7 +5212,9 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             // space; of a free one, in the space it defines.
             Node::Extrude { profile, .. }
             | Node::Revolve { profile, .. }
-            | Node::Sweep { profile, .. }
+            | Node::Sweep {
+                section: profile, ..
+            }
             | Node::Loft { first: profile, .. } => {
                 let profile = *profile;
                 self.var(profile).or_else(|| self.own(id))

@@ -65,6 +65,14 @@ row:
 | wavy loft × a slab through every wall / B∖O | 2.24e-6 | 1e-6 |
 | wavy loft × a slab through every wall / O∩B, B∩O | stops at its floor short of the resolution | |
 
+The slab's cells read again on main at 4ac905217d9 (2026-12-26, the every-wall
+census): O∪B and B∪O ± 1.113e-5 in a band of 7.29e-6, O∩B ± 1.390e-6 and
+B∩O ± 1.357e-6 in 1e-6, B∖O ± 4.087e-6, all pinned wide; O∖B ± 1.633e-6 in
+5.79e-6, pinned in its band. Each meets the resolution asked for. Where in
+the range below it a reading lands moves with any change to how a trim is
+cut, so these pins move with such changes and say nothing of the bracket's
+truth.
+
 At 1e-12 the rod's three results were refused by the mass-property
 door on a non-finite area enclosure, each after some twenty minutes:
 the lofted cylinder's trim held a near-vertical chord (`1.1e-28` wide,

@@ -30,13 +30,13 @@ use super::{
     PieceRead, PosedRow, explore, row_pieces,
 };
 
-/// How many times a bracket is halved: a place within `2^-50` of its knot
+/// How many times a bracket is halved: a place within `2^-52` of its knot
 /// span, which the Newton step then squares.
 // work-bound: unspendable — it always runs in full: the stored place is one Newton step from the part reached
-const HALVINGS: u32 = 50;
+const HALVINGS: u32 = 52;
 
 /// How far the Newton step moves a place, in its first cut, that is a zero
-/// of the sine: a halved bracket is there to some `2^-50`, so more is a
+/// of the sine: a halved bracket is there to some `2^-52`, so more is a
 /// sine that is not zero there, or too flat to say where it is. A sign that
 /// jumps between two knots a few ε apart may have a zero of its next
 /// stretch's polynomial that near before that stretch, which is no place
@@ -160,7 +160,7 @@ fn place<T: Decide>(
         })
 }
 
-/// `num / 2^HALVINGS`: whole numbers below `2^53`, so each is exact.
+/// `num / 2^HALVINGS`: whole numbers up to `2^52`, so each is exact.
 fn share<T: Real>(num: u64) -> T {
     T::integer(num) / T::integer(1_u64 << HALVINGS)
 }
@@ -177,12 +177,7 @@ fn step<T: Real>(sine: &Bern<T>, x: T) -> T {
 /// signs hold for them all; the place itself is formed at the scalar
 /// ([`place_at`]).
 fn root<T: Decide>(sine: &Bern<T>, sign: NonzeroSign, (lo, hi): (u64, u64)) -> Option<u64> {
-    let values = Bern(
-        sine.0
-            .iter()
-            .map(|c| c.middle())
-            .collect::<Option<Vec<f64>>>()?,
-    );
+    let values = Bern(sine.0.iter().map(|c| c.middle()).collect::<Option<_>>()?);
     let holds = |n: u64| {
         let value = values.at(share(n));
         match sign {
@@ -231,6 +226,18 @@ pub(crate) fn place_at<T: Decide>(
     let cut = cover.iter().find(|cut| cut.origin == place.cut)?;
     let sine = &cut.directions.as_deref()?.sine;
     Some(Ok(cut.map.at(step(sine, share(place.num)))))
+}
+
+/// **Whether the edge from `t` to one of its ends is the vertex's**: decided
+/// to be within the band, measured along the edge (C7, "An edge's ends are
+/// its vertices"), as a stretch between two breakpoints is
+/// ([`super::stretches`]).
+pub(crate) fn at_vertex<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, band: Band) -> bool {
+    super::EdgeSpans::of(carrier, span).is_some_and(|edge| {
+        [(span.0, t), (t, span.1)]
+            .into_iter()
+            .any(|(from, to)| matches!(edge.place(from, to, band), Ok(geom_core::Sign::Zero)))
+    })
 }
 
 /// **How far a face goes from the edge between the carrier's `t` and the edge's

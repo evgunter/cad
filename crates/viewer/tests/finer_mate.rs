@@ -524,7 +524,8 @@ fn leaning(by: f64) -> Scene {
                     (x + half + out, y + half),
                     (x - half, y + half),
                 ])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -556,7 +557,7 @@ impl Scene {
             node: profile,
             ids: base.kept_in_place(),
             base,
-            loops: vec![lean],
+            loops: vec![lean.into()],
         });
         assert!(edited.refusal.is_none(), "{:?}", edited.refusal);
         self.session.pump();
@@ -1075,9 +1076,9 @@ fn random_pairs_removals_and_undos_agree_with_a_fresh_solve() {
             again.pump();
             let (doc, ev) = again.landed_pair().expect("landed");
             let solved = pncad::document::SolvedPoses::of(doc, ev)
-                .relative_map(scene.copies[RIGHT])
+                .relative(scene.copies[RIGHT])
                 .expect("it stands");
-            let off = (solved.translation - scene.stands().translation).norm();
+            let off = (solved.to_affine().translation - scene.stands().translation).norm();
             assert!(off < 1e-12, "{what}: a fresh solve stands it {off} off");
         }
         // The angles of what is left part, and its pairs go one by one: each
@@ -1230,7 +1231,8 @@ fn ell() -> Scene {
                     (x - half + WALL, y + half),
                     (x - half, y + half),
                 ])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
             ],
             ids: Vec::new(),
             on: None,

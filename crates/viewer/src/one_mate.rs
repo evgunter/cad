@@ -41,7 +41,8 @@ use pncad::document::{
     Doc, EditError, Evaluation, Formula, Mate, MateFault, MateSide, Mating, NodeErrorKind,
     Orientation, ProfileProgram, RecipeNodeId, VarKind,
 };
-use pncad::geom_core::linalg::{Affine3, UnitVec3, Vec3};
+use pncad::geom_core::RigidMotion;
+use pncad::geom_core::linalg::{UnitVec3, Vec3};
 use pncad::geom_core::{Band, Tol};
 use pncad::select::EntityKind;
 
@@ -464,7 +465,7 @@ impl WayOut {
         ev: &Evaluation<f64>,
         tol: Tol,
         tool: &PlacementEditor,
-        solve: impl FnOnce(&SessionOp) -> Option<Affine3<f64>>,
+        solve: impl FnOnce(&SessionOp) -> Option<RigidMotion<f64>>,
     ) -> Self {
         let read = (doc, ev, tol);
         if !tool.pending().is_some_and(overconstrained) {
@@ -508,7 +509,7 @@ fn mended(
     read: Read<'_>,
     tool: &PlacementEditor,
     turned: Option<Turned>,
-    solve: impl FnOnce(&SessionOp) -> Option<Affine3<f64>>,
+    solve: impl FnOnce(&SessionOp) -> Option<RigidMotion<f64>>,
 ) -> Option<OneMate> {
     let (doc, ev, tol) = read;
     let band = Band::linear(tol).ok()?;
@@ -556,7 +557,7 @@ fn mended(
     let mut taken = tool.clone();
     offer.put(&mut taken);
     let at = solve(&taken.proposal(doc, ev, tol).ok()?.op())?;
-    let held = |asked: &Asked| Some(mate_holds(asked.poses()?, &at, band) == Some(true));
+    let held = |asked: &Asked| Some(mate_holds(asked.poses()?, at, band) == Some(true));
     (held(&a)? && held(&b)?).then_some(offer)
 }
 
@@ -769,7 +770,7 @@ impl Asked {
     }
 
     /// Where the copy stands seated on the mate alone.
-    pub(crate) fn stands(&self) -> Affine3<f64> {
+    pub(crate) fn stands(&self) -> RigidMotion<f64> {
         self.seat.stands()
     }
 
@@ -778,10 +779,10 @@ impl Asked {
     /// run the way the copy's does there. What every row given no sense
     /// opens by. `None` where the two stand square, or the mate brings no
     /// direction together.
-    pub(crate) fn turned_at(&self, at: &Affine3<f64>) -> Option<bool> {
+    pub(crate) fn turned_at(&self, at: RigidMotion<f64>) -> Option<bool> {
         let (on, to) = self.poses()?;
         let (on, to) = (turned_directions(on), turned_directions(to));
-        let along = (at.linear * on.first()?.get()).dot(to.first()?.get());
+        let along = at.transform_vec(on.first()?.get()).dot(to.first()?.get());
         (along.abs() > LEVEL).then_some(along < 0.0)
     }
 
@@ -840,7 +841,7 @@ impl Asked {
     fn parted_by(&self, by: &Self) -> Option<f64> {
         let (on, to) = by.heads()?;
         let Some((own_on, own_to)) = self.heads() else {
-            let seated = self.seat.stands().linear * on.get();
+            let seated = self.seat.stands().transform_vec(on.get());
             // The way round `by` is read is its row's to turn, and no
             // difference of angle.
             return Some(undirected(angle(seated, to.get())));

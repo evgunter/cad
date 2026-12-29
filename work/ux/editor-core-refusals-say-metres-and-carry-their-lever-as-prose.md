@@ -94,3 +94,14 @@ decision's closed lever set), and have `editor-core` resolve the levers
 (`NodeError::failure`). `scripts/gates/told-quantity-fields.uncovered`
 lists the crate until its number arms are done (TOLD's
 `patherror-display-renders-float-noise`, step 3, is the number half).
+
+## Read 2026-12-26 (nothing run)
+
+The census's pattern A lines have moved, and it still holds. In
+`crates/editor-core/src/mate.rs` they are the arms `OutOfRange`,
+`BelowZeroBand` and `PastRoundingReach` of one `Say`: each writes `{x} m`
+into the sentence, and the last two write their `Recourse:` in the same
+string, so one change to the three covers both patterns there. In
+`clearance.rs` the hits are lines of the printed report (the verdict arms,
+`ClearanceVerdict::Crosses` among them, which says two distances in `{:.3e}
+m`), and not refusals.

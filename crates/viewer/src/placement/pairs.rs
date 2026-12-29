@@ -7,7 +7,8 @@
 
 use super::*;
 use crate::one_mate::{joined, joined_as_written};
-use pncad::geom_core::linalg::{Affine3, Point3};
+use pncad::geom_core::RigidMotion;
+use pncad::geom_core::linalg::Point3;
 
 /// What a draft's rows write.
 #[derive(Default)]
@@ -81,9 +82,9 @@ impl Writer<'_, '_> {
     }
 
     /// Where the copy stands now.
-    fn stands(&self) -> Option<Affine3<f64>> {
+    fn stands(&self) -> Option<RigidMotion<f64>> {
         let (doc, ev, _) = self.read;
-        pncad::document::SolvedPoses::of(doc, ev).relative_map(self.draft.door.placement)
+        pncad::document::SolvedPoses::of(doc, ev).relative(self.draft.door.placement)
     }
 
     /// Row `at` read with its `to` not turned, where its sense is no one's
@@ -158,7 +159,7 @@ impl Writer<'_, '_> {
                     Some(one) if whole => self.asked(one.mate.clone()).map(|one| one.stands()),
                     _ => self.stands(),
                 };
-                if let Some(turned) = stands.and_then(|at| plain.turned_at(&at)) {
+                if let Some(turned) = stands.and_then(|at| plain.turned_at(at)) {
                     if whole {
                         self.turn(at, turned);
                     } else {
@@ -260,7 +261,7 @@ impl Writer<'_, '_> {
         let fixed = (self.out.mates.iter().cloned().chain(leaving)).find_map(|mate| {
             let mate = self.asked(mate.mate)?;
             mate.agreeing(&plain, tol)?;
-            plain.turned_at(&mate.stands())
+            plain.turned_at(mate.stands())
         });
         if let Some(turned) = fixed {
             return vec![turned];
@@ -272,7 +273,7 @@ impl Writer<'_, '_> {
             return Vec::new();
         };
         let stands = self.asked(mate.mate.clone()).map(|mate| mate.stands());
-        let turned = stands.and_then(|at| plain.turned_at(&at));
+        let turned = stands.and_then(|at| plain.turned_at(at));
         match self.draft.rows[at].kind {
             VarKind::Axis => {
                 let turned = turned.unwrap_or(false);
@@ -307,8 +308,7 @@ impl Writer<'_, '_> {
         let to = self.asked(one.mate)?.stands();
         let from = self.stands()?;
         let moved = |p: Point3<f64>| {
-            let own = from.linear.transpose() * (p - Point3::origin() - from.translation);
-            to.transform_point(Point3::origin() + own)
+            to.transform_point(Point3::origin() + from.linear().transpose() * (p - from.origin()))
         };
         let reach = |side, moved: &dyn Fn(Point3<f64>) -> Point3<f64>| {
             let (face, on) = row.side(side).seat(MateSeat::One)?.drawn()?;

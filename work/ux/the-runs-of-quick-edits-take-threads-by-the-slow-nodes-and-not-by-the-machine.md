@@ -25,3 +25,15 @@ nodes, and the run that the person waits for shares the cores with them.
 **Repair shape.** A limit across the nodes of a document's runs: a run that is
 given up works in as many threads as leave the newest its own, or an operation
 of an older version yields between its parallel parts.
+
+## Read 2026-12-26 (nothing run)
+
+Still so. `AT_ONCE` is counted for each node (`Node::has_room`,
+`crates/editor-core/src/eval/kept.rs`), and `hire`
+(`crates/editor-core/src/eval/crew.rs`) sizes a pool from its own run's
+`threads` and the pool's place in that run, with nothing read of other runs.
+The one limit across runs is on IDLE pools: `keep` drops the oldest while
+those in `UNLENT` hold `most_kept()` threads or more, which is 3 for each of
+the machine's threads and one more. `Pool::lent` builds a new pool whenever
+none of that width is idle, and counts none that are in use. So a count of
+the threads lent out, beside `UNLENT`, is what a limit would start from.

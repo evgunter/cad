@@ -30,3 +30,16 @@ Pinned by `band_round_turn::walls_that_lean_differently_refuse` and
 `band_round_turn::a_corner_on_a_curved_third_edge_refuses`. The second is
 the smaller half: the foot is the seam's own end, so its parameter is a
 projection to be certified within the band.
+
+## Read 2026-12-26 (nothing run)
+
+Where the walls-lean-alike half stops: `foot_param` calls
+`surgery::split_param_in_span`, which asks `Curve3::param_near`. That answers
+for a line, a circle, an ellipse and a spiric, and `None` for `Nurbs` and
+`Periodic`. So a third edge held as an ellipse or a spiric passes this read,
+and only a spline-held one refuses. The splines do have a point projection,
+a solve (`project` in `crates/geom/src/curves/projection.rs`), which this path
+does not call. What follows it is an inside-the-span test on the parameter's
+enclosure (`certified_lo(t - st0) > 0`), so a projected parameter has to carry
+its own error there. That error is not looked at here. The same function also
+serves `seam_split_param` and the split itself, so the answer goes in one place.

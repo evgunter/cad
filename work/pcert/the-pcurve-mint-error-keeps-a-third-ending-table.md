@@ -59,3 +59,20 @@ walk and carries none of them, so every one ends "not yet" and none can
 name its lever or a tolerance. The recourse follows from the decision and
 its verdict (`[tolerance.recourse]`), so give the arm a closed decision,
 set where each reading is made. Priced M for the two together.
+
+## Read 2026-12-26 (nothing run)
+
+The merged half is partly done. `PcurveMintError::Escalated` now carries
+`asks: UndecidedPcurve` (`Gap`, `Side`, `Interval`), set where the reading
+is made (`joint_refusal` in `pcurves/decision.rs`, `loop_windings` in
+`pcurves/tier3.rs`, the interval check in `pcurves/mint.rs`), and
+`UndecidedPcurve::write` gives each its own ending in the message.
+
+Two readers still drop it: `PcurveMintError::ending` matches
+`Escalated { cause, .. }` and answers `not_yet` for all three, and
+`classify_pcurve` (`topo/src/validate.rs`) does the same at rest. So the
+message can offer a tolerance (`Side`, through `COINCIDENCE_RECOURSE`) where
+`ending` says "not yet". Next step for that half: have both read `asks`.
+
+`JointWithoutRoom` still ends two ways, as the row says. In `topo/src` its
+one constructor outside tests is `read_loop` in `tier3.rs`.

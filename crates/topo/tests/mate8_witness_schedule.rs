@@ -60,62 +60,21 @@ use crate::common;
 use geom_core::Tol;
 use topo::{Body, CensusContact, ContactRecords, FaceKey, ValidationError};
 
-/// The thin seat (MATE-4a's overhang seat, verbatim): the cap crosses
+/// The thin seat ([`common::overhang_seat`]): the cap crosses
 /// the shelf's `y = 0.30` boundary edge at H and B and touches it at T,
 /// leaving the triangle H-A-B (~7.5e-3 m²) under the shelf.
 fn overhang_seat() -> (Body<f64>, FaceKey, FaceKey) {
-    let post: common::Prism<f64> = common::prism_z(
-        &[
-            (0.20, 0.20), // A (below the line)
-            (0.40, 0.30), // B (crossing vertex, on the shelf edge)
-            (0.60, 0.42), // C1 (above)
-            (0.70, 0.30), // T (tangent vertex, on the shelf edge)
-            (0.80, 0.42), // C2 (above)
-            (0.85, 0.50), // G2 (above, clears the spikes)
-            (0.15, 0.50), // G (above)
-            (0.25, 0.30), // H (crossing vertex, on the shelf edge)
-        ],
-        0.0,
-        0.5,
-        Tol::witness(),
-    );
-    shelf_over(post)
+    let seat = common::overhang_seat(Tol::witness());
+    (seat.body, seat.post_top, seat.shelf_bottom)
 }
 
-/// The fat seat (`r1_mate4a_probes`'s probe fixture, verbatim): the cap
+/// The fat seat ([`common::spike_overhang_seat`]): the cap
 /// is mostly under the shelf with one spike overhanging, so the overlap
 /// is large and the OLD schedule's first candidate already landed in
 /// it.
 fn spike_overhang_seat() -> (Body<f64>, FaceKey, FaceKey) {
-    let post: common::Prism<f64> = common::prism_z(
-        &[
-            (0.10, 0.10),
-            (0.70, 0.10),
-            (0.70, 0.20),
-            (0.55, 0.30), // crossing vertex, on the shelf edge interior
-            (0.45, 0.40), // spike top (overhangs)
-            (0.35, 0.30), // crossing vertex, on the shelf edge interior
-            (0.10, 0.20),
-        ],
-        0.0,
-        0.5,
-        Tol::witness(),
-    );
-    shelf_over(post)
-}
-
-/// The shelf both seats rest under, and the two faces of the interface.
-fn shelf_over(post: common::Prism<f64>) -> (Body<f64>, FaceKey, FaceKey) {
-    let shelf: common::Prism<f64> = common::prism_z(
-        &[(0.0, 0.0), (0.9, 0.0), (0.9, 0.30), (0.0, 0.30)],
-        0.5,
-        0.54,
-        Tol::witness(),
-    );
-    let mut body = post.body;
-    let keys = topo::graft_disjoint_all_keyed(&mut body, &shelf.body).unwrap();
-    let shelf_bottom = keys.face(shelf.bottom_face).unwrap();
-    (body, post.top_face, shelf_bottom)
+    let seat = common::spike_overhang_seat(Tol::witness());
+    (seat.body, seat.post_top, seat.shelf_bottom)
 }
 
 fn errors(body: &Body<f64>, a: FaceKey, b: FaceKey) -> Vec<ValidationError> {

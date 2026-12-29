@@ -103,7 +103,7 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
         let lofted = loft::<S>(S::param(symbol, b0));
         let wall = arc_wall(&lofted);
         let weights: Vec<Option<u64>> = wall
-            .weights()
+            .held_weights()
             .iter()
             .map(|w| revalue(w.node(), &at_b1).map(f64::to_bits))
             .collect();
@@ -272,7 +272,7 @@ fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
                     other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
                 };
                 let weights: Vec<Option<f64>> = wall
-                    .weights()
+                    .held_weights()
                     .iter()
                     .map(|w| revalue(w.node(), &at_b1))
                     .collect();
@@ -320,7 +320,7 @@ fn a_lofted_arc_walls_weight_carries_the_bulges_derivative() {
     use geom_core::Dual64;
     let b = 0.2;
     let wall = arc_wall(&loft(Dual64::variable(b)));
-    let w = wall.weights()[pole(&wall, 1, 0)];
+    let w = wall.held_weights()[pole(&wall, 1, 0)];
     let want = -(2.0 * b.atan()).sin() * 2.0 / (1.0 + b * b);
     assert!(
         (w.deriv - want).abs() <= 1e-12,
@@ -558,7 +558,10 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
         1,
         Tol::witness(),
     ) {
-        Err(LoftError::PlacementNotFinite { section: 1 }) => {}
+        Err(LoftError::Skin(sweep::SkinError::Section {
+            section: 1,
+            source: sweep::ProfileRefusal::Invalid(profile::ProfileError::PlaneNotFinite),
+        })) => {}
         other => panic!(
             "expected section 1's placement refusal, got {:?}",
             other.map(|_| ())
@@ -628,70 +631,19 @@ fn a_swept_profile_that_does_not_validate_refuses_as_the_profile_at_every_door()
 }
 
 /// **What the enclosure skin cannot carry refuses typed.** A carrier's
-/// weights and knots are points at every scalar
+/// knots are points at every scalar
 /// (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`):
-/// - an arc's weight `cos(Δ/2)` is an enclosure at `Interval`, from a
-///   wide bulge or from rounding alone, so an arc section refuses at the
-///   carrier's door (`CarrierWeightNotAPoint`, until C6's S4/S5): a loft
-///   names the section holding it, and a path sweep its one profile;
-/// - four sections at v-degree 2 put a mean of their middle parameters
-///   in the skin's knot vector: the fit encloses over a wide one (C6
-///   S5c), and the skinned wall's carrier refuses it at its door
-///   (`CarrierKnotNotAPoint`, until C6's S5z). At v-degree 1 no wall
-///   holds a section's parameter as a knot, so that loft builds
-///   (`a_degree_one_loft_over_a_wide_section_encloses_its_family`).
+/// four sections at v-degree 2 put a mean of their middle parameters
+/// in the skin's knot vector: the fit encloses over a wide one (C6
+/// S5c), and the skinned wall's carrier refuses it at its door
+/// (`CarrierKnotNotAPoint`, until C6's S5z). At v-degree 1 no wall
+/// holds a section's parameter as a knot, so that loft builds
+/// (`a_degree_one_loft_over_a_wide_section_encloses_its_family`).
 #[test]
 fn what_a_carrier_cannot_hold_refuses_typed_at_interval() {
     use geom_core::Interval;
     use geom_core::spline::SplineError;
-    use sweep::{LoftError, ProfileRefusal, SegmentError, SkinError};
-    let weight = |e: &SegmentError| {
-        matches!(e, SegmentError::Structure(e)
-            if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }))
-    };
-    let places = [0.0, 1.0].map(|z| at_height(Interval::from_f64(z)));
-    for (what, b) in [
-        ("a wide bulge", {
-            let (lo, hi) = box_about(0.2);
-            Interval::from_bounds(lo, hi)
-        }),
-        (
-            "a point bulge, its sweep widened by `atan`",
-            Interval::from_f64(0.2),
-        ),
-    ] {
-        let square = quad(Interval::one());
-        match loft_body::<Interval>(
-            &[square, section(b)],
-            &places,
-            &sweep::LoftMatch::InOrder,
-            1,
-            Tol::witness(),
-        ) {
-            Err(LoftError::Skin(SkinError::Section {
-                section: 1,
-                source: ProfileRefusal::Segment(e),
-            })) if weight(&e) => {}
-            other => panic!(
-                "{what}: expected section 1's arc refusal, got {:?}",
-                other.map(|_| ())
-            ),
-        }
-        match sweep::test_support::sweep_body_construction::<Interval>(
-            &section(b),
-            SketchPlane::xy(),
-            &sweep::test_support::elbow_path(),
-            3,
-            1,
-            Tol::witness(),
-        ) {
-            Err(LoftError::Skin(SkinError::Profile(ProfileRefusal::Segment(e)))) if weight(&e) => {}
-            other => panic!(
-                "{what}: expected the swept profile's arc refusal, got {:?}",
-                other.map(|_| ())
-            ),
-        }
-    }
+    use sweep::{LoftError, SkinError};
     let ends = Interval::from_f64(1.2);
     let (lo, hi) = box_about(1.2);
     match loft_body::<Interval>(
@@ -722,11 +674,10 @@ fn what_a_carrier_cannot_hold_refuses_typed_at_interval() {
 /// rounding. At v-degree 1 each slab's wall is its two sections' rows,
 /// so any number of sections lofts.
 /// What a carrier cannot hold refuses for a family of one as for a box
-/// (`what_a_carrier_cannot_hold_refuses_typed_at_interval`): an arc
-/// section, whose weight `cos(Δ/2)` is an enclosure from rounding
-/// alone, and four sections at v-degree 2, whose walls' interior v knot
+/// (`what_a_carrier_cannot_hold_refuses_typed_at_interval`): four
+/// sections at v-degree 2, whose walls' interior v knot
 /// is the mean of two computed parameters. Red where the `f64` skin is
-/// lifted into the lane instead: the two refusals build.
+/// lifted into the lane instead: the refusal builds.
 #[test]
 fn point_inputs_loft_in_t_at_interval() {
     use geom_core::Interval;
@@ -754,11 +705,15 @@ fn point_inputs_loft_in_t_at_interval() {
     };
 
     let four = [quad(1.2), quad(1.3), quad(1.25), quad(1.2)];
+    let (arcs, unlike) = ([section(0.2), section(0.2)], [section(0.2), section(0.3)]);
     for (what, sections, degree) in [
         ("two line sections, v-degree 1", &four[..2], 1),
         ("three line sections, v-degree 2", &four[..3], 2),
         ("three line sections, v-degree 1", &four[..3], 1),
         ("four line sections, v-degree 1", &four[..], 1),
+        // An arc's weight `cos(Δ/2)` is an enclosure from rounding alone.
+        ("two arc sections, v-degree 1", &arcs[..], 1),
+        ("two unlike arc sections, v-degree 1", &unlike[..], 1),
     ] {
         #[allow(clippy::cast_precision_loss)]
         let zs: Vec<f64> = (0..sections.len()).map(|i| i as f64).collect();
@@ -788,16 +743,6 @@ fn point_inputs_loft_in_t_at_interval() {
         );
     }
 
-    match at_interval(&[section(0.2), section(0.2)], &[0.0, 1.0], 1) {
-        Err(LoftError::Skin(SkinError::Section {
-            section: 0,
-            source: sweep::ProfileRefusal::Segment(sweep::SegmentError::Structure(e)),
-        })) if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }) => {}
-        other => panic!(
-            "an arc section: expected its weight's refusal, got {:?}",
-            other.map(|_| ())
-        ),
-    }
     match at_interval(&four, &[0.0, 1.0, 2.0, 3.0], 2) {
         Err(LoftError::Skin(SkinError::Structure(e)))
             if matches!(e.refusal(), SplineError::CarrierKnotNotAPoint { .. }) => {}
@@ -1018,18 +963,18 @@ fn a_loft_at_a_dual_over_an_interval_carries_the_sections_tangent() {
 /// stay exactly 1 and its new middle pole is the exact midpoint, the
 /// `f64` elevation lifted; the carrier's door admits it. A rational
 /// section whose refinement writes a weight wider than a point (from
-/// rounding alone) refuses at the door, typed, at that weight. Curves
+/// rounding alone) holds that weight, and is the same curve. Curves
 /// already compatible come back as themselves. Red where the enclosure
-/// branch refuses what the algebra can do, forms a weight quotient that
-/// widens a unit weight, or admits a wide weight.
+/// branch refuses what the algebra can do, or forms a weight quotient that
+/// widens a unit weight.
 #[test]
 fn make_compatible_at_interval_runs_the_knot_algebra_homogeneous() {
     use core::num::NonZeroUsize;
     use geom::NurbsCurve3;
-    use geom_core::spline::{Knots, SplineError};
+    use geom_core::spline::Knots;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Point3};
-    use sweep::{SketchLine, SketchSegment, SkinError, make_compatible, segment_curve};
+    use sweep::{SketchLine, SketchSegment, make_compatible, segment_curve};
     let i = Interval::from_f64;
     let p = |x: f64, y: f64| Point2::new(i(x), i(y));
     let line = segment_curve::<Interval>(SketchSegment::Line(
@@ -1065,15 +1010,15 @@ fn make_compatible_at_interval_runs_the_knot_algebra_homogeneous() {
         })
         .collect();
     assert_eq!(got, want, "the elevated line's poles");
-    for w in elevated.weights() {
+    for w in elevated.held_weights() {
         assert_eq!(
             (w.lo(), w.hi()),
             (1.0, 1.0),
             "a unit weight stays exactly 1"
         );
     }
-    // A rational section refined onto an interior knot writes a weight
-    // that rounds: the door refuses it.
+    // A rational section refined onto an interior knot writes weights
+    // that round, and is the same curve.
     let with_knot = NurbsCurve3::new(
         Knots::new(
             vec![
@@ -1093,15 +1038,21 @@ fn make_compatible_at_interval_runs_the_knot_algebra_homogeneous() {
         vec![i(1.0); 4],
     )
     .expect("an integral quadratic with an interior knot");
-    match make_compatible(&[quadratic(0.7), with_knot]) {
-        Err(SkinError::KnotAlgebra(e))
-            if matches!(
-                e.refusal(),
-                geom_core::spline::KnotAlgebraError::Structure(
-                    SplineError::CarrierWeightNotAPoint { .. }
-                )
-            ) => {}
-        other => panic!("a rational refinement at Interval: {:?}", other.map(|_| ())),
+    let refined = make_compatible(&[quadratic(0.7), with_knot]).expect("a rational refinement");
+    assert_eq!(refined[0].control().len(), 4, "one knot is inserted");
+    assert!(
+        refined[0].point_weights().is_none(),
+        "0.7 blended at 0.3 rounds: a weight is an enclosure"
+    );
+    for k in 0..=10 {
+        let t = i(f64::from(k) / 10.0);
+        let (got, want) = (refined[0].eval(t), quadratic(0.7).eval(t));
+        for (g, w) in [(got.x, want.x), (got.y, want.y), (got.z, want.z)] {
+            assert!(
+                g.lo() <= w.hi() && w.lo() <= g.hi() && g.hi() - g.lo() < 1e-14,
+                "at {k}/10 the refined curve is {g:?}, the curve {w:?}"
+            );
+        }
     }
     let same = make_compatible(&[line.clone(), line.clone()]).expect("two lines are compatible");
     for c in &same {
@@ -1247,7 +1198,7 @@ fn wall_values<
                 for p in n.control() {
                     out.extend([f(p.x), f(p.y), f(p.z)]);
                 }
-                out.extend(n.weights().iter().map(|w| f(*w)));
+                out.extend(n.held_weights().iter().map(|w| f(*w)));
                 out.extend(n.knot_values_v().values().iter().map(|k| f(*k)));
             }
             other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
@@ -1340,7 +1291,7 @@ fn a_mixed_strips_skin_re_values_its_parameters_and_merged_knots() {
         for p in n.control() {
             got.extend([p.x, p.y, p.z].map(re));
         }
-        got.extend(n.weights().iter().map(|w| re(*w)));
+        got.extend(n.held_weights().iter().map(|w| re(*w)));
         got.extend(n.knot_values_v().values().iter().map(|k| re(*k)));
         got
     });
@@ -1428,7 +1379,7 @@ fn a_placement_in_t_stays_a_function_of_its_parameter() {
             panic!("a swept wall is a NURBS surface");
         };
         assert!(
-            n.weights().iter().all(|w| w.deriv == 0.0),
+            n.held_weights().iter().all(|w| w.deriv == 0.0),
             "no swept weight moves with the start frame's height"
         );
     }
