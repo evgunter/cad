@@ -544,7 +544,7 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
             Some(_) => ApartAsked::WhereOpen,
             None => ApartAsked::First,
         };
-        let parts = a.edge != b.edge && (a.is_a_part() || b.is_a_part());
+        let parts = false && a.edge != b.edge && (a.is_a_part() || b.is_a_part());
         let held = core::cell::Cell::new(self.wholes.get(&[a.he, b.he]).copied());
         let apart = || {
             let answer = held.get().unwrap_or_else(|| self.wholes_apart(a.he, b.he));
