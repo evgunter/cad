@@ -716,11 +716,11 @@ fn rims_are_rows<T: Lane>() {
 
 /// **A spheroid's latitude rim is the row that both its walls share**, a
 /// flat one's and a long one's, whole and as a wedge: against a cone, another
-/// spheroid, and a cylinder or a cone that it runs on into, at any angle off
-/// tangent. Against a plane there is none to share. Each body is at rest.
+/// spheroid, and a cylinder or a cone that it runs on into, tangent or a hair
+/// off. Against a plane there is none to share. Each body is at rest.
 ///
 /// Mutant: the row's admission without a spheroid, where the join whose class
-/// is undecided refuses and every other rim keeps its witness.
+/// is undecided refuses and every other rim states no row.
 #[test]
 fn a_spheroids_latitude_rims_are_rows_of_both_walls() {
     rims_are_rows::<f64>();
