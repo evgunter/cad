@@ -4300,7 +4300,9 @@ fn root_read(
         // tangency's band reading, an end window beside a found root, the
         // door's band readings of a transverse root) fixes the vertex at
         // no root the kernel read and admitted, so it fixes nothing.
-        C::NoRoot | C::Graze { .. } | C::Undecided { .. } => RootRead::Decided,
+        C::NoRoot | C::ComesBack { .. } | C::Graze { .. } | C::Undecided { .. } => {
+            RootRead::Decided
+        }
     }
 }
 

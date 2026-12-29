@@ -4416,6 +4416,7 @@ fn run_back<T: Decide>(
                         selector: selector.try_map_images(
                             pair,
                             |_, image| image.run_back().ok_or(ARC_RIM_BACK).map_err(invariant),
+                            geom_brep::BandRow::run_back,
                             || invariant("a shared row's image, run back, is no row"),
                         )?,
                     }
@@ -6119,6 +6120,26 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
         Ok(side) => Ok(side?.unwrap_or(RingSide::Unsaid)),
         Err(refusal) => Err(refusal.at(newf)),
     }
+}
+
+/// **Whether `ring`, a loop of `oldf`, lies on `newf`'s side** of an edge
+/// that just parted the two on a curved wall ([`path_ring_side`]); `None`
+/// where no path decides.
+///
+/// # Errors
+///
+/// [`path_ring_side`]'s, and a wall it does not read.
+pub(crate) fn ring_on_the_new_side<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (oldf, newf): (FaceKey, FaceKey),
+    ring: LoopKey,
+    band: Band,
+) -> Result<Option<bool>, JoinError> {
+    Ok(match path_ring_side(body, (oldf, newf), ring, band)? {
+        RingSide::In => Some(true),
+        RingSide::Out => Some(false),
+        RingSide::Unsaid | RingSide::Tied => None,
+    })
 }
 
 /// **A ring's side by the paths from its `points` to `newf`'s edges**
@@ -10958,5 +10979,50 @@ mod apex_section_standing_rows {
             Err(Aborts),
             "an operand the arm's form does not read"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod run_back_rows {
+    use geom_brep::{
+        BandRow, BlendFoot, CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, Structural,
+        SurfacePair,
+    };
+    use geom_core::{Point3, UnitVec3};
+
+    use crate::entity::FaceKey;
+    use crate::geometry::SurfaceKey;
+
+    /// **A chord run back along a band's edge states the row run back**,
+    /// as its carrier is: from `t` on the edge to `−t` on the chord.
+    #[test]
+    fn a_chord_run_back_along_a_bands_row_turns_the_row() {
+        let mut arena = slotmap::SlotMap::<SurfaceKey, ()>::with_key();
+        let (band, across) = (arena.insert(()), arena.insert(()));
+        let pair = SurfacePair::new(band, across);
+        let row = BandRow::new(pair, band, BlendFoot::First).unwrap();
+        let spec = EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair,
+                selector: CurveSelector::Structural(Structural::BandRow(row)),
+            },
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::line(
+                Point3::new(0.0, 0.0, 0.0),
+                UnitVec3::exact_x(),
+            )),
+            param_start: 0.25,
+            param_end: 1.0,
+        };
+        let back = super::run_back(&spec, FaceKey::default(), None).unwrap();
+        assert_eq!((back.param_start, back.param_end), (-1.0, -0.25));
+        let EdgeDescriptionSpec::Intersection {
+            selector: CurveSelector::Structural(Structural::BandRow(turned)),
+            ..
+        } = back.description
+        else {
+            panic!("the chord states the edge's row")
+        };
+        assert_eq!(turned, row.run_back());
     }
 }
