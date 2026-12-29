@@ -7525,11 +7525,9 @@ fn carry_rows<'b, T: Decide + AtRestPolicy>(
 }
 
 /// A face of a row the reduction found, divided after the row was
-/// written ([`place_found`]): the record cell's index in the row, its
-/// live pieces and chords, its removed clone cells, and every clone
-/// cell of it.
+/// written ([`place_found`]): its live pieces and chords, its removed
+/// clone cells, and every clone cell of it.
 struct FoundDivision {
-    at: usize,
     pieces: Vec<Cell>,
     chords: Vec<Cell>,
     gone: Vec<Cell>,
@@ -7542,7 +7540,7 @@ struct FoundDivision {
 /// restated on a cell that a join or a merge grew. A row of the
 /// reduction's own (`found`, its index in the working set) on a face the
 /// join divided after the row was written (the re-cut operand's face,
-/// [`Keys::Recut`]) has that face divided into its live pieces and the
+/// [`Keys::Recut`]) has that face, or each of its two, divided into its live pieces and the
 /// chords between them ([`face_fragments`], [`Interior::chords`]), each piece whose removal the
 /// op stated ([`stated_removed`]) a removed member read in the face's
 /// operand clone (`clones`) against the other cell where that operand
@@ -7588,7 +7586,9 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
         },
     };
     let unread = |cell| refused(crate::CarryRefusal::DivisionUnread { record: 0, cell });
-    let mut divided: Option<FoundDivision> = None;
+    // Each of the row's cells that the join divided. Two faces that touch along
+    // a line are both divided where each operand cuts the other's.
+    let mut divided: [Option<FoundDivision>; 2] = [None, None];
     if found.is_some() {
         for (i, &(side, cell)) in ends.iter().enumerate() {
             let Cell::Face(f) = cell else { continue };
@@ -7596,11 +7596,6 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             let fragments = face_fragments(desc, scaffold, (side, Keys::Recut), f);
             if fragments.len() < 2 {
                 continue;
-            }
-            if divided.is_some() {
-                return Err(BooleanError::JoinDesync {
-                    what: "a row the reduction found names two faces the join divided",
-                });
             }
             let chords = interior(side)
                 .chords(&fragments)
@@ -7629,8 +7624,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
                 &mut gone,
                 &mut back,
             )?;
-            divided = Some(FoundDivision {
-                at: i,
+            divided[i] = Some(FoundDivision {
                 pieces,
                 chords,
                 gone,
@@ -7665,91 +7659,93 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
         what: "a row the reduction found names one cell twice",
     };
     let held = |c| crate::Fate::Held(crate::Holders::one(c));
-    let (row, lineage) = match divided {
-        None => {
-            let (Some(x), Some(y)) = (live(0)?, live(1)?) else {
+    // Each cell the join kept whole, as the result holds it; a row leaves
+    // with its cell.
+    let mut whole: [Option<Cell>; 2] = [None, None];
+    for i in 0..2 {
+        if divided[i].is_none() {
+            let Some(c) = live(i)? else {
                 return Ok(Vec::new());
             };
-            let cells = keyed(0);
-            let lineage = crate::Lineage::new()
-                .glued()
-                .with(cells[0], held(x))
-                .and_then(|l| l.with(cells[1], held(y)))
-                .map_err(twice)?
-                .with_grown(desc.grown().filter(|by| [x, y].contains(by)));
-            (cells, lineage)
+            whole[i] = Some(c);
         }
-        Some(FoundDivision {
-            at: i,
-            pieces,
-            chords,
-            gone,
-            all,
-        }) => {
-            let Some(other) = live(1 - i)? else {
-                return Ok(Vec::new());
-            };
-            // A vertex on the boundary of a piece of the face now rests on
-            // none of it: the pieces are parts of one surface with no
-            // interior in common, so its point is inside no other. It is a
-            // vertex of that boundary, or a merge took it into an edge
-            // there. What else of the face is there is a pinch's other
-            // cone, which the point key ties.
-            let bounds = |&p: &Cell| crate::cell::incident(body, [other, p]);
-            if matches!(ends[1 - i].1, Cell::Vertex(_)) && pieces.iter().any(bounds) {
-                return Ok(Vec::new());
-            }
-            let cells = keyed(i);
-            // The removed fragments are the divided face's operand
-            // clone's, read with the other cell in the two clones' one
-            // body.
-            let gone = match clones {
-                Some(clones) if !gone.is_empty() => {
-                    let (joint, map) = clones.joint()?;
-                    let there = |(side, cs): (Operand, Vec<Cell>)| -> Result<_, BooleanError> {
-                        cs.into_iter()
-                            .map(|c| {
-                                in_joint(map, side, c).ok_or(BooleanError::JoinDesync {
-                                    what: "an operand clone's cell is missing from the clones' graft",
-                                })
-                            })
-                            .collect::<Result<Vec<Cell>, _>>()
-                    };
-                    let (other_side, _) = ends[1 - i];
-                    let others = clone_cells(
-                        desc,
-                        interior(other_side),
-                        clones.mints,
-                        (other_side, Keys::Recut),
-                        ends[1 - i].1,
-                    )
-                    .map_err(|PathUnread| unread(ends[1 - i].1))?
-                    .all();
-                    let mut in_clones = BTreeMap::new();
-                    in_clones.insert(cells[i], there((ends[i].0, all))?);
-                    in_clones.insert(cells[1 - i], there((other_side, others))?);
-                    removed = Some(crate::contact_records::RemovedIn {
-                        body: joint,
-                        cells: in_clones,
-                    });
-                    there((ends[i].0, gone))?
+    }
+    // A vertex on the boundary of a piece of the face now rests on
+    // none of it: the pieces are parts of one surface with no
+    // interior in common, so its point is inside no other. It is a
+    // vertex of that boundary, or a merge took it into an edge
+    // there. What else of the face is there is a pinch's other
+    // cone, which the point key ties.
+    for (d, i) in divided.iter().zip(0..2) {
+        if let (Some(d), Some(other), Cell::Vertex(_)) = (d, whole[1 - i], ends[1 - i].1)
+            && d.pieces
+                .iter()
+                .any(|&p| crate::cell::incident(body, [other, p]))
+        {
+            return Ok(Vec::new());
+        }
+    }
+    let row = keyed(usize::from(divided[0].is_none() && divided[1].is_some()));
+    // The removed fragments are the divided faces' operand clones',
+    // read with the other cell in the two clones' one body.
+    if let Some(clones) = clones
+        && divided.iter().flatten().any(|d| !d.gone.is_empty())
+    {
+        let (joint, map) = clones.joint()?;
+        let there = |side: Operand, cs: &[Cell]| -> Result<Vec<Cell>, BooleanError> {
+            cs.iter()
+                .map(|&c| {
+                    in_joint(map, side, c).ok_or(BooleanError::JoinDesync {
+                        what: "an operand clone's cell is missing from the clones' graft",
+                    })
+                })
+                .collect()
+        };
+        let mut in_clones = BTreeMap::new();
+        for (i, d) in divided.iter_mut().enumerate() {
+            let (side, cell) = ends[i];
+            let all = match d {
+                Some(d) => {
+                    d.gone = there(side, &d.gone)?;
+                    there(side, &d.all)?
                 }
-                _ => gone,
+                None => there(
+                    side,
+                    &clone_cells(
+                        desc,
+                        interior(side),
+                        clones.mints,
+                        (side, Keys::Recut),
+                        cell,
+                    )
+                    .map_err(|PathUnread| unread(cell))?
+                    .all(),
+                )?,
             };
-            let fate = fate_of(pieces, chords, true, gone)?;
-            #[cfg(feature = "sweep-testing")]
-            record_carried_minted(body, &fate);
-            let mut images = fate.images();
-            images.push(other);
-            let lineage = crate::Lineage::new()
-                .glued()
-                .with(cells[i], fate)
-                .and_then(|l| l.with(cells[1 - i], held(other)))
-                .map_err(twice)?
-                .with_grown(desc.grown().filter(|by| images.contains(by)));
-            (cells, lineage)
+            in_clones.insert(row[i], all);
         }
-    };
+        removed = Some(crate::contact_records::RemovedIn {
+            body: joint,
+            cells: in_clones,
+        });
+    }
+    let mut lineage = crate::Lineage::new().glued();
+    let mut images: Vec<Cell> = Vec::new();
+    for ((d, whole), cell) in divided.into_iter().zip(whole).zip(row) {
+        let fate = match (d, whole) {
+            (Some(d), _) => {
+                let fate = fate_of(d.pieces, d.chords, true, d.gone)?;
+                #[cfg(feature = "sweep-testing")]
+                record_carried_minted(body, &fate);
+                fate
+            }
+            (None, Some(c)) => held(c),
+            (None, None) => unreachable!("a cell the join did not divide was read live above"),
+        };
+        images.extend(fate.images());
+        lineage = lineage.with(cell, fate).map_err(twice)?;
+    }
+    let lineage = lineage.with_grown(desc.grown().filter(|by| images.contains(by)));
     let landed = crate::contact_records::landings(
         &[row],
         &lineage,
