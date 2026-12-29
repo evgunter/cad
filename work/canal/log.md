@@ -747,3 +747,6 @@ concurrent pair: it argues from geometry that some fillets need no check, and a 
 argument lets a body through that meets itself. The draw follows.
 
 08:56Z. PR 12163's two reviews are under way, on c299c16d7ef.
+
+10:17Z. One of PR 12163's two reviews is in; what it says waits here for the other. PR 12083's
+author has the last list since 10:03Z: messages to a cloud session wait for the end of its turn.
