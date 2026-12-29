@@ -3292,3 +3292,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 01:08Z **PR 10475's hosted kernel:** every test passes, red for main's slow ball test alone (1.160 s); compiling with today's main, then merged by hand; said on the PR.
 
 2026-12-29 01:10Z **PR 12091 (a spline edge's row keeps every range it reads) is frozen and in review** at cb0fd00252b; M, one reviewer. 215 solids the same, most asks two to six times as fast; it is what makes the gate's cost bearable.
+
+2026-12-29 01:10Z **PR 10475's merge stopped before it happened.** Its lane found that its worktrees shared one target directory: sweep's fast set and the body's rows at 1.37e-12 ran on another tree's `topo` and `geom-brep`, and topo's sets are unproven. The hosted run is a clean build and has topo's fast set at three ε and sweep's at 1e-9, all green. It waits for the body's rows at three ε and topo's slow refusal rows, rebuilt in a directory of its own.
