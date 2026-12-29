@@ -3032,6 +3032,44 @@ mod tests {
         });
     }
 
+    /// **A turn that a box leaves open escalates, and no path is picked**: `to`
+    /// stands half a turn from `from`, to a part of the band's zero either way,
+    /// so the box holds both ways round and the turn reads `[0, π]`. At either
+    /// end of that box the turn is half the way round and both paths are read.
+    #[test]
+    fn a_half_turn_over_a_box_that_holds_both_ways_round_escalates() {
+        use geom_core::{Interval, Real};
+        fn ends<T: Real>(across: T) -> (Point3<T>, Point3<T>) {
+            let k = T::from_f64;
+            (
+                Point3::new(k(1.0), k(0.0), k(0.0)),
+                Point3::new(k(-1.0), across, k(1.0)),
+            )
+        }
+        fn unit<T: Decide>() -> Quadric<T> {
+            Quadric::Cylinder {
+                axis: geom::Line {
+                    origin: Point3::origin(),
+                    dir: UnitVec3::exact_z(),
+                },
+                radius: T::from_f64(1.0),
+            }
+        }
+        let half = 0.1 * band().zero();
+        let read = unit::<Interval>().paths(ends(Interval::from_bounds(-half, half)), band());
+        let Err(PathRefusal::Band(diag)) = &read else {
+            panic!(
+                "the turn is open, and was read: {:?}",
+                read.map(|p| p.len())
+            );
+        };
+        assert_eq!(diag.predicate, RingPathRead::Turn.erased(), "{diag:?}");
+        for across in [-half, half] {
+            let paths = unit::<f64>().paths(ends(across), band()).unwrap();
+            assert_eq!(paths.len(), 2, "{across:e}: round first, and up first");
+        }
+    }
+
     /// **A segment from a point on an arc's plane, off the arc, meets
     /// the arc nowhere.** The unit cylinder about `z` cut by a plane
     /// tilted `atan 2.5` about `y`, in an ellipse, its arc between

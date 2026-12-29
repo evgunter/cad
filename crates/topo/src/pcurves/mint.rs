@@ -788,48 +788,51 @@ pub(crate) fn intersection_draft<T: Decide>(
     }
 }
 
-/// **A transverse seam's `Intersection`, its selector chosen by D2's
-/// question: is the curve known in advance?** Where both faces are spline
-/// walls and the edge's image on each ([`picked_pcurve_of`]) is a row on
-/// its chart's domain side, the curve is that shared row, straight or
-/// curved ([`geom_brep::IntersectionDraft::shared_row`]), whose
-/// certificate then checks it where the description is written; otherwise
-/// the draft's witness. Built for boundary rows (the reader's scope, not D2's rule).
-/// `sides` are the seam's two half-edges, each with its face's surface
-/// key and surface.
+/// **A seam's `Intersection` where its curve is known in advance** (D2's
+/// question): where both faces are spline walls and the edge's image on each
+/// ([`picked_pcurve_of`]) is a row on its chart's domain side, the curve is
+/// that shared row, straight or curved
+/// ([`geom_brep::IntersectionDraft::shared_row`]), whose certificate then
+/// checks it where the description is written. `None` where it is no such
+/// row. Built for boundary rows (the reader's scope, not D2's rule).
+///
+/// Asked where the walls' class is decided, of a crossing and a smooth seam
+/// alike: `crates/topo/README.md`, *A seam is a joint of the result where two
+/// surfaces meet smoothly*, says why the smooth one owes no second order. Two
+/// analytic walls are not asked here: which of their edges are rows is
+/// [`geom_brep::analytic_shared_row`]'s to say. `sides` are the seam's two
+/// half-edges, each with its face's surface key and surface.
+pub(crate) fn spline_seam_row<T: AtRestPolicy>(
+    body: &Body<T>,
+    draft: &geom_brep::IntersectionDraft<T>,
+    sides: [(HalfEdgeKey, geom_brep::SurfaceKey, &Surface<T>); 2],
+    band: Band,
+) -> Option<geom_brep::DraftedIntersection<T>> {
+    let [(ha, ka, wa), (hb, kb, wb)] = sides;
+    (wa.spline_chart().is_some() && wb.spline_chart().is_some()).then_some(())?;
+    // A picked arc rim comes back unchecked, so the shared row's
+    // certificate is the one that reads it. What still refuses here is a
+    // lane the pick sent the edge to (the general image, a tangency's) or an
+    // edge with no carrier: no row was picked, so there is none, and no
+    // certificate gave a verdict.
+    let (ia, ib) = (
+        picked_pcurve_of(body, ha, band).ok()?,
+        picked_pcurve_of(body, hb, band).ok()?,
+    );
+    let pair = geom_brep::SurfacePair::new(ka, kb);
+    draft.shared_row(pair, [(ka, wa, ia), (kb, wb, ib)], band)
+}
+
+/// **A transverse seam's `Intersection`**: the row both walls share, where
+/// it is one ([`spline_seam_row`]), and otherwise the draft's witness.
 pub(crate) fn seam_intersection<T: AtRestPolicy>(
     body: &Body<T>,
     draft: geom_brep::IntersectionDraft<T>,
     sides: [(HalfEdgeKey, geom_brep::SurfaceKey, &Surface<T>); 2],
     band: Band,
 ) -> geom_brep::DraftedIntersection<T> {
-    let [(ha, ka, wa), (hb, kb, wb)] = sides;
-    let pair = geom_brep::SurfacePair::new(ka, kb);
-    let spline = wa.spline_chart().is_some() && wb.spline_chart().is_some();
-    let row = spline
-        .then(|| {
-            // A picked arc rim comes back unchecked, so the shared row's
-            // certificate is the one that reads it. What still refuses
-            // here is a lane the pick sent the edge to (the general image,
-            // a tangency's) or an edge with no carrier: no row was picked,
-            // so the witness is the answer, not a certificate's verdict.
-            let (ia, ib) = (
-                picked_pcurve_of(body, ha, band).ok()?,
-                picked_pcurve_of(body, hb, band).ok()?,
-            );
-            draft.shared_row(pair, [(ka, wa, ia), (kb, wb, ib)], band)
-        })
-        .flatten();
-    match row {
-        // The images were read on the edge's own carrier and interval.
-        Some(selector) => {
-            geom_brep::DraftedIntersection::Kept(geom_brep::EdgeDescriptionSpec::Intersection {
-                pair,
-                selector,
-            })
-        }
-        None => draft.into_intersection(pair),
-    }
+    let pair = geom_brep::SurfacePair::new(sides[0].1, sides[1].1);
+    spline_seam_row(body, &draft, sides, band).unwrap_or_else(|| draft.into_intersection(pair))
 }
 
 /// The chart image of a carrier on an ANALYTIC chart, on the chart's

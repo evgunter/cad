@@ -457,15 +457,29 @@ fn runs_on<T: geom::StoresFoot>(
     }
 }
 
-/// The least metres the run `(l, r)` of `carrier` goes along the unit `d`,
-/// were each point of it to go on at the least rate any does: positive only
-/// where every one of them goes on. [`mod@super::apart`]'s parts read the same
-/// of a spline's control net; this is any carrier's, a spiric's too, and one
-/// margin at the scalar for the funnel to decide.
+/// [`least_run`] of the run `(l, r)` of `carrier` along the unit `d`, by its slope
+/// at the middle. [`mod@super::apart`]'s parts read the same of a spline's control
+/// net; this is any carrier's, a spiric's too, and one margin at the scalar for the
+/// funnel to decide.
 fn run_along<T: geom::StoresFoot>(carrier: &Curve3<T>, (l, r): (T, T), d: Vec3<T>) -> T {
+    least_run(carrier, (l, r), carrier.deriv(geom::mid_param(l, r)).dot(d))
+}
+
+/// **The least metres that the run `(l, r)` of `carrier`, `l < r`, goes along a unit
+/// direction**, `slope` being its velocity along that, metres per parameter, at the
+/// run's middle or at either end of it.
+///
+/// With `h` the run's length in the parameter and `A` a bound on `|C″|` over it, it is
+/// `(slope − ½·A·h)·h`. Read at the middle, the slope stays above the bracket at every
+/// point of the run, so where that is positive every point goes on along the direction.
+/// Read at an end, the points `u` of the parameter from it have gone
+/// `u·slope − ½·A·u²` at least, which is concave in `u` and zero at that end: where it
+/// is positive for the whole run, no other point of the run is back at the end's height.
+/// `A` is infinite over a crease, where the velocity may jump, and nothing is shown there.
+pub fn least_run<T: geom_core::SpanLocate>(carrier: &Curve3<T>, (l, r): (T, T), slope: T) -> T {
     let h = (r - l).abs();
     let turn = geom::carrier_speed::accel_hi_over(carrier, (l, r)) * h * T::from_f64(0.5);
-    (carrier.deriv(geom::mid_param(l, r)).dot(d) - turn) * h
+    (slope - turn) * h
 }
 
 /// **The parts of `span` none of which meets itself**, in order, each the
