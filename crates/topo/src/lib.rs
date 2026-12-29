@@ -2344,5 +2344,12 @@ mod stand_rows;
 #[allow(clippy::disallowed_methods, clippy::disallowed_macros, clippy::unwrap_used)]
 pub fn rmut() -> u32 {
     static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    let set = RMUT_SET.load(std::sync::atomic::Ordering::Relaxed);
+    if set != u32::MAX {
+        return set;
+    }
     *M.get_or_init(|| std::env::var("RMUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
 }
+/// The reviewer's switch set from inside one test process.
+#[doc(hidden)]
+pub static RMUT_SET: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);

@@ -5119,6 +5119,19 @@ mod branches {
         }
     }
 
+    /// The reviewer's runner: the row under the break that drops an unread component.
+    #[test]
+    fn rmut_pick_rows() {
+        let mut out = String::new();
+        for m in [0u32, 21] {
+            crate::RMUT_SET.store(m, std::sync::atomic::Ordering::Relaxed);
+            let red = std::panic::catch_unwind(a_component_of_no_way_refuses_only_where_it_is_nearest).is_err();
+            out.push_str(&format!("GATEROW|RMUT={m}|a_component_of_no_way_refuses_only_where_it_is_nearest|{}\n", if red { "RED" } else { "green" }));
+        }
+        crate::RMUT_SET.store(u32::MAX, std::sync::atomic::Ordering::Relaxed);
+        panic!("PROBE-END\n{out}");
+    }
+
     /// **A component whose way is not read refuses only where it is the
     /// nearest.** The unit circle's continuation, and beside it a loop
     /// standing across the section's way at its foot, so that which way it

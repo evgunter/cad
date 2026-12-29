@@ -7501,6 +7501,32 @@ mod tests {
         }
     }
 
+    /// The reviewer's runner: each cut row under each deliberate break.
+    #[test]
+    fn rmut_gate_rows() {
+        let rows: [(&str, fn()); 9] = [
+            ("the_tilted_cut_reads_a_conic_at_its_roots", the_tilted_cut_reads_a_conic_at_its_roots),
+            ("a_piece_crossing_answers_past_a_piece_in_band", a_piece_crossing_answers_past_a_piece_in_band),
+            ("the_tilted_read_takes_an_adjacent_pair_less_its_common_edge", the_tilted_read_takes_an_adjacent_pair_less_its_common_edge),
+            ("the_tilted_read_accepts_a_touch_only_at_a_shared_vertex", the_tilted_read_accepts_a_touch_only_at_a_shared_vertex),
+            ("a_rational_spline_piece_is_read_in_its_control_ball", a_rational_spline_piece_is_read_in_its_control_ball),
+            ("a_contact_on_the_line_is_read_from_either_side_in_either_order", a_contact_on_the_line_is_read_from_either_side_in_either_order),
+            ("the_tilted_cut_reads_a_spline_on_its_carrier", the_tilted_cut_reads_a_spline_on_its_carrier),
+            ("a_reversed_spline_wall_crossing_a_rectangle_refuses", a_reversed_spline_wall_crossing_a_rectangle_refuses),
+            ("the_tilted_cut_reads_a_spiric_on_its_carrier", the_tilted_cut_reads_a_spiric_on_its_carrier),
+        ];
+        let mut out = String::new();
+        for m in [0u32, 61, 62, 63, 64] {
+            crate::RMUT_SET.store(m, std::sync::atomic::Ordering::Relaxed);
+            for (name, row) in rows {
+                let red = std::panic::catch_unwind(row).is_err();
+                out.push_str(&format!("GATEROW|RMUT={m}|{name}|{}\n", if red { "RED" } else { "green" }));
+            }
+        }
+        crate::RMUT_SET.store(u32::MAX, std::sync::atomic::Ordering::Relaxed);
+        panic!("PROBE-END\n{out}");
+    }
+
     /// **Nesting on a curved chart is read in the chart, at any width
     /// short of the period.** Two nested windows on a unit cylinder about
     /// `z`, each sampled as the loop it is (along its bottom, back along

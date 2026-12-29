@@ -661,39 +661,146 @@ fn f7_a_chamfered_prism() {
 }
 
 /// F8: a countersunk hole cut by a flat along its axis: the hyperbola on a
-/// wall that faces the axis.
+/// wall that faces the axis. At `x = 0.5` the flat cuts the countersink
+/// alone; at `x = 0.15` it cuts the bore too, and its face is in two.
 #[test]
 fn f8_a_countersunk_hole_cut_by_a_flat() {
     if !selected("f8") {
         return;
     }
-    let c0 = 0.15;
-    let made = guard(|| {
-        let block = fin(&sweep::test_support::brick::<f64>((-2.0, 2.0), (0.0, 1.0), (-2.0, 2.0), tol()));
-        let tool = fin(&revolved(
-            &[(0.0, -0.2), (0.3, -0.2), (0.3, 0.5), (0.9, 1.1), (0.0, 1.1)],
-            Revolution::Full,
-        ));
-        let got = topo::subtract(&block, &tool, tol()).map_err(|e| short(&format!("{e:?}")))?;
-        let drilled = Body::clone(&got.body().ok_or("no body")?.body);
-        keep(&drilled, Point3::new(c0, 0.0, 0.0), x_hat(), true)
-    });
-    // The block past `x = c` less the hole past it, each face in by `t`.
-    let oracle = |c: f64, t: f64| {
-        let block = (4.0 - 2.0 * t) * (1.0 - 2.0 * t) * ((2.0 - t) - (c + t));
-        let hole = move |y: f64| (0.3 + t).max(0.3 + (y - 0.5) + t * 2f64.sqrt());
-        let cut = Hp::of(Point3::new(c + t, 0.0, 0.0), x_hat(), true);
-        block - volume(&hole, (t, 1.0 - t), &[cut])
-    };
-    let v = oracle(c0, 0.0);
-    row("F8 countersink, as cut", &made, &|b| Ok(fin(b)), v);
-    let at = Point3::new(c0, 0.0, 0.0);
-    for d in [0.05, -0.05, -0.1, 0.1, -0.3] {
-        both(&format!("F8 countersink, cut face moved {d:+}"), &made, &|b| move_face(b, at, x_hat(), d), oracle(c0 + d, 0.0));
+    for c0 in [0.5, 0.15] {
+        let made = guard(|| {
+            let block = fin(&sweep::test_support::brick::<f64>((-2.0, 2.0), (0.0, 1.0), (-2.0, 2.0), tol()));
+            let tool = fin(&revolved(
+                &[(0.0, -0.2), (0.3, -0.2), (0.3, 0.5), (0.9, 1.1), (0.0, 1.1)],
+                Revolution::Full,
+            ));
+            let got = topo::subtract(&block, &tool, tol()).map_err(|e| short(&format!("{e:?}")))?;
+            let drilled = Body::clone(&got.body().ok_or("no body")?.body);
+            keep(&drilled, Point3::new(c0, 0.0, 0.0), x_hat(), true)
+        });
+        // The block past `x = c` less the hole past it, each face in by `t`.
+        let oracle = |c: f64, t: f64| {
+            let block = (4.0 - 2.0 * t) * (1.0 - 2.0 * t) * ((2.0 - t) - (c + t));
+            let hole = move |y: f64| (0.3 + t).max(0.3 + (y - 0.5) + t * 2f64.sqrt());
+            let cut = Hp::of(Point3::new(c + t, 0.0, 0.0), x_hat(), true);
+            block - volume(&hole, (t, 1.0 - t), &[cut])
+        };
+        let v = oracle(c0, 0.0);
+        let what = format!("F8 countersink cut at {c0}");
+        row(&format!("{what}, as cut"), &made, &|b| Ok(fin(b)), v);
+        let at = Point3::new(c0, 0.0, 0.0);
+        if c0 == 0.5 {
+            for d in [0.05, -0.05, -0.15, 0.2, -0.25] {
+                both(&format!("{what}, cut face moved {d:+}"), &made, &|b| move_face(b, at, x_hat(), d), oracle(c0 + d, 0.0));
+            }
+        }
+        for t in [0.03, -0.03] {
+            both(&format!("{what}, general door {t:+}"), &made, &|b| all_in(b, t), oracle(c0, t));
+            both(&format!("{what}, axial door {t:+}"), &made, &|b| axial_in(b, t), oracle(c0, t));
+        }
+        both(&format!("{what}, shell 0.03"), &made, &|b| shelled(b, 0.03), v - oracle(c0, 0.03));
     }
-    both("F8 countersink, general door +0.03", &made, &|b| all_in(b, 0.03), oracle(c0, 0.03));
-    both("F8 countersink, axial door +0.03", &made, &|b| axial_in(b, 0.03), oracle(c0, 0.03));
-    both("F8 countersink, shell 0.03", &made, &|b| shelled(b, 0.03), v - oracle(c0, 0.03));
+    done();
+}
+
+/// F10: a quarter of a frustum, each cap moved in and out through the
+/// per-chart door: a generator becomes a hyperbola's arc, on both nappes.
+#[test]
+fn f10_wedge_caps_moved_in_and_out() {
+    if !selected("f10") {
+        return;
+    }
+    for (name, r0, r1) in [("narrowing", 1.0, 0.5), ("widening", 0.5, 1.0), ("whole, apex up", 1.0, 0.0)] {
+        for turn in [FRAC_PI_2, 2.0 * PI / 3.0] {
+            let pts: Vec<(f64, f64)> = if r1 == 0.0 {
+                vec![(0.0, 0.0), (r0, 0.0), (0.0, 1.0)]
+            } else {
+                vec![(0.0, 0.0), (r0, 0.0), (r1, 1.0), (0.0, 1.0)]
+            };
+            let body = guard(|| Ok(revolved(&pts, Revolution::Partial(turn))));
+            // The caps as the oracle has them, and as they may be mirrored.
+            let caps = [
+                (Vec3::new(0.0, 0.0, -1.0), Vec3::new(0.0, 0.0, 1.0)),
+                (Vec3::new(-turn.sin(), 0.0, turn.cos()), Vec3::new(-turn.sin(), 0.0, -turn.cos())),
+            ];
+            let solid = Solid { ya: 0.0, yb: 1.0, r0, k: r1 - r0, hps: vec![] };
+            let hp = |n: Vec3<f64>, c: f64| Hp { a: n.x, b: n.z, ny: 0.0, c };
+            let v = solid.with(hp(caps[0].0, 0.0)).with(hp(caps[1].0, 0.0)).inset(0.0);
+            let what = format!("F10 {name} turn {turn:.3}");
+            row(&format!("{what}, as built"), &body, &|b| Ok(fin(b)), v);
+            for which in 0..2 {
+                for d in [-0.05, 0.05] {
+                    // `d` along the cap's outward normal.
+                    let mut hps = [0.0, 0.0];
+                    hps[which] = d;
+                    let want = solid.with(hp(caps[0].0, hps[0])).with(hp(caps[1].0, hps[1])).inset(0.0);
+                    let op = |b: &Body<f64>| {
+                        // The cap is the one the oracle names or its mirror image.
+                        let (n, mirrored) = caps[which];
+                        move_face(b, Point3::new(0.0, 0.0, 0.0), n, d)
+                            .or_else(|first| move_face(b, Point3::new(0.0, 0.0, 0.0), mirrored, d).map_err(|e| format!("{first} / {e}")))
+                    };
+                    both(&format!("{what}, cap {which} moved {d:+} along its outward normal"), &body, &op, want);
+                }
+            }
+        }
+    }
+    done();
+}
+
+/// F11: a pencil's wedge, a cylinder under a cone to its tip, united from
+/// two bodies of which the cone is turned over: its chart's axis runs
+/// against the cylinder's, and the corner at the tip is the cone's own.
+#[test]
+fn f11_a_tip_whose_cone_runs_against_the_frame() {
+    if !selected("f11") {
+        return;
+    }
+    let turn = FRAC_PI_2;
+    for bis in [1.0, -1.0] {
+        for flip_cone in [true, false] {
+            let made = guard(|| {
+                let line = unit(Vec3::new((turn / 2.0).cos(), 0.0, bis * (turn / 2.0).sin()));
+                let over = |b: &Body<f64>, y: f64| -> Result<Body<f64>, String> {
+                    let m = geom_core::RigidMotion::rotation_about_axis(Point3::new(0.0, y, 0.0), line, PI)
+                        .map_err(|e| format!("{e:?}"))?;
+                    topo::transform_rigid(b, &m).map_err(|e| short(&format!("{e:?}")))
+                };
+                let mut cyl = revolved(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], Revolution::Partial(turn));
+                let mut cone = if flip_cone {
+                    // Tip down between 0 and 1, turned over about the height 1.
+                    over(&revolved(&[(0.0, 0.0), (1.0, 1.0), (0.0, 1.0)], Revolution::Partial(turn)), 1.0)?
+                } else {
+                    revolved(&[(0.0, 1.0), (1.0, 1.0), (0.0, 2.0)], Revolution::Partial(turn))
+                };
+                if !flip_cone {
+                    cyl = over(&cyl, 0.5)?;
+                }
+                let got = topo::union(&fin(&cyl), &fin(&cone), tol()).map_err(|e| short(&format!("{e:?}")))?;
+                let mut body = Body::clone(&got.body().ok_or("no body")?.body);
+                body.merge_coplanar_faces(tol()).map_err(|e| short(&format!("{e:?}")))?;
+                Ok(body)
+            });
+            let oracle = |t: f64| {
+                let hps = [
+                    Hp { a: 0.0, b: -1.0, ny: 0.0, c: -t },
+                    Hp { a: -turn.sin(), b: turn.cos(), ny: 0.0, c: -t },
+                ];
+                let r = move |y: f64| (1.0 - t).min(2.0 - y - t * 2f64.sqrt()).max(0.0);
+                let kink = 1.0 + t - t * 2f64.sqrt();
+                                let top = 2.0 - t * 2f64.sqrt();
+                volume(&r, (t, kink), &hps) + volume(&r, (kink, top.max(kink)), &hps)
+            };
+            let what = format!("F11 pencil, bisector {bis:+}, {} turned over", if flip_cone { "cone" } else { "cylinder" });
+            let faces = made.as_ref().map(|b| b.faces().count()).unwrap_or(0);
+            row(&format!("{what}, as united ({faces} faces)"), &made, &|b| Ok(fin(b)), oracle(0.0));
+            for t in [0.05, 0.1] {
+                row(&format!("{what}, axial door in {t} [native]"), &made, &|b| axial_in(b, t), oracle(t));
+                row(&format!("{what}, shell {t} [native]"), &made, &|b| shelled(b, t), oracle(0.0) - oracle(t));
+            }
+        }
+    }
     done();
 }
 
