@@ -176,9 +176,10 @@
 //! configuration-scoped, and an offset can carry the moved surface out
 //! of the configuration its arm serves, so the door refuses that pose
 //! by the arm's own grounds rather than admitting it on the kind pair's.
-//! A wedge cap through a cone's apex, moved off it, cuts a hyperbola:
-//! a served pose whose arc has no certificate on a cone yet, refused by
-//! the section's verdict (`SectionVerdict::OpenConic`). A served pose
+//! A wedge cap through a cone's apex, moved off it, cuts a hyperbola,
+//! and the edge takes its exact arc (`offset_derive::section_components`);
+//! an edge derived as a line of the pair through the apex, whose own span
+//! reads the conic, refuses (`SectionVerdict::OpenConic`). A served pose
 //! whose section the door does not derive, has no branch near the edge
 //! or is a tangency there refuses by the section's own verdict
 //! ([`ReplaceFaceError::EdgeSection`]), and an edge still scaffolded
@@ -215,6 +216,12 @@
 //! window is read again, off the moved cone and the carriers the face
 //! now has, and its near end must still clear the moved apex — the same
 //! predicate and the same refusal, stated on the base chart.
+//!
+//! **A boundary can clear the apex and wind round it.** Then the apex is
+//! inside the face with no corner there, which no window shows. A moved
+//! plane does it as well as a moved cone. So every offset door asks, on the
+//! body it made, whether a cone face it touched holds its apex inside it
+//! (`tips_outside`), and refuses [`ReplaceFaceError::ApexInsideFace`].
 //!
 //! # Discipline
 //!
@@ -502,6 +509,17 @@ pub enum ReplaceFaceError<T: Real> {
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     ApexWindowUnknown {
         /// The cone-faced face with no derivable window.
+        face: FaceKey,
+    },
+    /// **The move puts a cone's tip inside the cone's own face**
+    /// ([`tips_outside`]): the face runs on around its apex, where no corner
+    /// of the moved boundary stands. A cone face holds its apex only as a
+    /// vertex (`docs/DESIGN.md` `[topology.tiers]`), and the offset adds
+    /// none.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    ApexInsideFace {
+        /// The cone face.
         face: FaceKey,
     },
     /// **The C5 boundary.** An intrinsic description's pair — the moved
@@ -1213,6 +1231,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::ApexWindow { .. }
             | Self::NappeStraddles { .. }
             | Self::ApexWindowUnknown { .. }
+            | Self::ApexInsideFace { .. }
             | Self::NeighborPairUnroutable { .. }
             | Self::MovedEdgesUnread { .. }
             | Self::MovedEdgeMeetsItself { .. }
@@ -1317,6 +1336,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::NeighborPoseUnroutable { .. }
             | Self::MovedEdgeOffRegion { .. }
             | Self::MovedEdgesMeet { .. }
+            | Self::ApexInsideFace { .. }
             | Self::MovedEdgeMeetsItself { .. }
             | Self::MovedCornersPass { .. }
             | Self::CutNotLaid { .. }
@@ -1532,6 +1552,11 @@ impl<T: Real> ReplaceFaceError<T> {
                  two share no corner, and the offset adds none. Recourse: use a smaller offset, \
                  or, where one of them is a round wall's seam, turn that wall so that the seam \
                  stands clear of the other",
+            ),
+            Self::ApexInsideFace { .. } => write!(
+                f,
+                "the move puts the tip of a cone inside the cone's own face, where no corner \
+                 stands, and the offset adds none. Recourse: {SMALLER_OFFSET}"
             ),
             Self::MovedEdgeMeetsItself { .. } => write!(
                 f,
@@ -2164,17 +2189,18 @@ struct EdgePlan<T: Real> {
     /// a move that runs past an edge's end more precisely than the
     /// section that then has no branch.
     refused: Option<ReplaceFaceError<T>>,
-    /// The `(plane, cone)` a derived line was served off as a line pair
-    /// through the apex: read again over the edge's own span once its
-    /// ends are ([`pair_over_its_span`]).
-    apex_pair: Option<(Surface<T>, Surface<T>)>,
+    /// The `(plane, cone)` a derived line or open conic's arc is the
+    /// section of: read again over the edge's own span once its ends are
+    /// ([`pair_over_its_span`]).
+    plane_cone: Option<(Surface<T>, Surface<T>)>,
     /// The ball a derived section's poses were read across: the edge it
     /// became must lie inside it once its ends are read
     /// ([`inside_its_reading`]).
     read_over: Option<geom_brep::ExtentBall<T>>,
-    /// Whether a derived section is a marched one's component
-    /// (`Sectioned::over`).
-    marched: bool,
+    /// Whether a derived section's carrier runs on past the edge
+    /// (`Sectioned::over`): a marched section's component, or an open
+    /// conic's arc over the region.
+    runs_past: bool,
 }
 
 /// Replaces `face`'s surface with its certified offset at signed
@@ -3263,7 +3289,7 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
     }
     work.close_gated("offset_charts_staged")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
-    moved_edges_apart(&staged, written.iter().copied(), band)?;
+    moved_boundary_holds(&staged, written.iter().copied(), band)?;
     let ends: std::collections::BTreeSet<crate::VertexKey> = written
         .iter()
         .filter_map(|&e| staged.get_edge(e))
@@ -3790,9 +3816,9 @@ fn plan_edge<'s, T: crate::props::AtRestPolicy>(
                 hold: None,
                 sides,
                 refused: None,
-                apex_pair: None,
+                plane_cone: None,
                 read_over: None,
-                marched: false,
+                runs_past: false,
             });
         }
     }
@@ -4130,9 +4156,9 @@ fn plan_edge<'s, T: crate::props::AtRestPolicy>(
         hold,
         sides,
         refused: None,
-        apex_pair: None,
+        plane_cone: None,
         read_over: None,
-        marched: false,
+        runs_past: false,
     })
 }
 
@@ -4248,9 +4274,9 @@ fn plan_between_moved<'w, 's, T: crate::props::AtRestPolicy>(
             hold: None,
             sides,
             refused: None,
-            apex_pair: None,
+            plane_cone: None,
             read_over: None,
-            marched: false,
+            runs_past: false,
         });
     }
     let extent = geom_brep::edge_extent_inf(old, t0, t1);
@@ -4516,7 +4542,7 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
     let ruled = |k| matches!(k, SurfaceKind::Cylinder | SurfaceKind::Cone);
     let cut = marches.general.is_some() && ruled(kind) && ruled(other_kind);
     let (read_over, section) = read_across(if cut { &widths } else { &widths[..1] }, read)?;
-    let marched = matches!(&section, Ok(got) if got.over.is_some());
+    let runs_past = matches!(&section, Ok(got) if got.over.is_some());
     let (carrier, iso, over, refused) = match section {
         Ok(crate::offset_derive::Sectioned { carrier, iso, over }) => (carrier, iso, over, None),
         // A marched section at a scalar with no march: refused by name.
@@ -4525,26 +4551,23 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
         {
             return Err(unlaned());
         }
-        // The moved pair meets in an arc no door certifies: a fact about
-        // the pose, not about where the corners land, so no corner solve
-        // could name it better.
-        Err(verdict @ SectionVerdict::OpenConic { .. }) => return Err(refused(verdict)),
         Err(verdict) => (old.clone(), None, None, Some(refused(verdict))),
     };
     // The plane×cone arm serves a line only as the pair through the apex,
-    // read over the old edge's span; the new edge's is read once its ends
-    // are known.
-    let apex_pair = match (&carrier, &refused, new_surface, neighbour) {
-        (Curve3::Line(_), None, plane @ Surface::Plane { .. }, cone @ Surface::Cone(_))
-        | (Curve3::Line(_), None, cone @ Surface::Cone(_), plane @ Surface::Plane { .. }) => {
+    // and a spline as an open conic's arc, both read over the old edge's
+    // span; the new edge's is read once its ends are known.
+    let plane_cone = match (new_surface, neighbour) {
+        _ if refused.is_some() || !matches!(carrier, Curve3::Line(_) | Curve3::Nurbs(_)) => None,
+        (plane @ Surface::Plane { .. }, cone @ Surface::Cone(_))
+        | (cone @ Surface::Cone(_), plane @ Surface::Plane { .. }) => {
             Some((plane.clone(), cone.clone()))
         }
         _ => None,
     };
     // A derived section is a new curve running with the old carrier: the
-    // old edge's parameters name nothing on it. A marched component is
-    // read under the old edge's ends, a spline wall's section spans its
-    // own domain, and a closed form the feet of the old edge's ends, read on
+    // old edge's parameters name nothing on it. A marched component or an
+    // open conic's arc is read under the old edge's ends, a spline wall's
+    // section spans its own domain, and a closed form the feet of the old edge's ends, read on
     // the new carrier alone: each quarter point's foot is read near the
     // last, a step well short of the half turn `param_near` ties at, so a
     // closed edge keeps its full turn and the old carrier's parameter
@@ -4610,9 +4633,9 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
         hold: None,
         sides,
         read_over: read_over.filter(|_| refused.is_none()),
-        marched,
+        runs_past,
         refused,
-        apex_pair,
+        plane_cone,
     })
 }
 
@@ -5167,10 +5190,10 @@ enum Made {
     /// A section the move derived ([`derive_edge`]), the carrier ending
     /// where the edge's reading does.
     Derived,
-    /// A derived section that is a marched one's component, whose carrier
-    /// runs on past the edge (`Sectioned::over`): its own end is no end of
-    /// the edge's.
-    Marched,
+    /// A derived section whose carrier runs on past the edge
+    /// (`Sectioned::over`), a marched one's component or an open conic's
+    /// arc: its own end is no end of the edge's.
+    RunsPast,
 }
 
 impl Made {
@@ -5427,7 +5450,7 @@ struct CarrierFoot<T> {
 /// [`ReplaceFaceError::ReanchorPastCarrierEnd`] with its gap, and a
 /// move through the whole carrier [`ReplaceFaceError::ReanchorCollapse`].
 ///
-/// A `marched` section's ends are no edge's and no wall's: they are where
+/// The ends of one made [`Made::RunsPast`] are no edge's and no wall's: they are where
 /// its reading's region cut it, or a loop's view was opened. A surface it
 /// does not meet between them has no root on it
 /// ([`CornerVerdict::NoRoot`](crate::offset_derive::CornerVerdict::NoRoot)).
@@ -5479,7 +5502,7 @@ fn corner_of_root<T: Decide>(
             near_gap,
             near: true,
         }) if gap_within_eps_along(near_gap, None, tol, band)? => Ok(Ok((end, None))),
-        Ok(SplineRoot::Short { .. }) if made == Made::Marched => Ok(Err(CornerVerdict::NoRoot)),
+        Ok(SplineRoot::Short { .. }) if made == Made::RunsPast => Ok(Err(CornerVerdict::NoRoot)),
         Ok(SplineRoot::Short {
             near_gap,
             near: true,
@@ -6415,10 +6438,10 @@ fn incident_edges<T: Decide>(
                 sides: plan.sides,
                 ends,
                 boundary: true,
-                made: match (&plan.ends, plan.marched) {
+                made: match (&plan.ends, plan.runs_past) {
                     (Some(_), _) => Made::Kept,
                     (None, false) => Made::Derived,
-                    (None, true) => Made::Marched,
+                    (None, true) => Made::RunsPast,
                 },
             });
         } else {
@@ -6812,7 +6835,7 @@ fn on_loop<T: Decide>(
     plans: &[EdgePlan<T>],
     moved: &BTreeMap<VertexKey, Point3<T>>,
 ) -> Option<OnLoop<T>> {
-    if !plan.marched || plan.start == plan.end {
+    if !plan.runs_past || plan.start == plan.end {
         return None;
     }
     let pair = |p: &EdgePlan<T>| {
@@ -6821,7 +6844,7 @@ fn on_loop<T: Decide>(
     };
     let mut rest: Vec<&EdgePlan<T>> = plans
         .iter()
-        .filter(|p| p.marched && p.edge != plan.edge && pair(p) == pair(plan))
+        .filter(|p| p.runs_past && p.edge != plan.edge && pair(p) == pair(plan))
         .collect();
     let mut corners = vec![plan.start, plan.end];
     let mut arcs = Vec::new();
@@ -7088,14 +7111,14 @@ fn is_used_up<T: Decide>(
 }
 
 /// **What a derived edge has read again over the edge it became**, its ends
-/// at its corners: a line pair through a cone's apex
+/// at its corners: a plane and a cone's line pair or open conic
 /// ([`pair_over_its_span`]), and the edge is held inside the ball its
 /// section was read across ([`inside_its_reading`]).
 fn read_over_its_span<T: Decide>(
     plan: &mut EdgePlan<T>,
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
-    if plan.apex_pair.is_none() && plan.read_over.is_none() {
+    if plan.plane_cone.is_none() && plan.read_over.is_none() {
         return Ok(());
     }
     let reach = its_own_reach(plan)?;
@@ -7197,23 +7220,81 @@ fn past_its_reading<T: Decide>(
     Ok(None)
 }
 
-/// **No moved edge runs into another edge of a face it bounds, or into
-/// itself on a flat one**: the edges
-/// `written` on the body `staged` that an offset door made, read as
-/// [`crate::edges_apart`] reads a moved face's boundary. Every offset door
-/// asks it before it adopts the body.
-pub(crate) fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
+/// **The faces beside the edges `written` on the body `staged` that an
+/// offset door made are bounded as a face is**: no edge of one runs into
+/// another ([`moved_edges_apart`]), and none has its cone's apex inside it
+/// ([`tips_outside`]). Every offset door asks it before it adopts the body.
+pub(crate) fn moved_boundary_holds<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     staged: &Body<T>,
     written: impl IntoIterator<Item = EdgeKey>,
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
-    use crate::edges_apart::{EdgesMeet, HowEdgesMeet, Met, edges_stand_apart};
     let written: std::collections::BTreeSet<EdgeKey> = written.into_iter().collect();
     let faces: std::collections::BTreeSet<FaceKey> = written
         .iter()
         .flat_map(|&edge| crate::edge_faces(staged, edge))
         .collect();
-    edges_stand_apart(staged, faces, &written, band).map_err(|found| {
+    moved_edges_apart(staged, &faces, &written, band)?;
+    tips_outside(staged, &faces, band)
+}
+
+/// **No cone face among `faces` holds its apex inside it**: the face's door
+/// asked at the apex, as tier 3 asks it (`crate::validate`'s check 6, the
+/// chart singularities). A move of the cone, or of a face that cuts it, can
+/// carry the boundary across the apex, and the face then runs on around it.
+/// An apex at a corner of the face is the vertex it owes, which that door
+/// does not know: it reads a point off the boundary. One that the door does
+/// not place stands for that check to read.
+///
+/// # Errors
+///
+/// [`ReplaceFaceError::ApexInsideFace`]; [`ReplaceFaceError::Escalated`]
+/// where the side is read in band.
+fn tips_outside<T: geom_brep::ScalarLanes>(
+    staged: &Body<T>,
+    faces: &std::collections::BTreeSet<FaceKey>,
+    band: Band,
+) -> Result<(), ReplaceFaceError<T>> {
+    for &face in faces {
+        let Ok(cone_chart @ Surface::Cone(cone)) = staged.proven_face(face).surface() else {
+            continue;
+        };
+        let apex = cone.apex();
+        let mut held = false;
+        for member in staged.proven_face(face).boundary() {
+            let corner = staged.resolve_vertex_point(member.vertex(), crate::live::Proven);
+            held |= crate::edge_join::singular_at(cone_chart, corner, band)
+                .map_err(|source| ReplaceFaceError::Escalated { source })?;
+        }
+        if held {
+            continue;
+        }
+        let side = crate::one_region::door_region(staged, face, band)
+            .map_or(Ok(None), |mut door| {
+                crate::one_region::door_side(&mut door, apex, band)
+            });
+        match side {
+            Ok(Some(true)) => return Err(ReplaceFaceError::ApexInsideFace { face }),
+            Ok(Some(false) | None) => {}
+            Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+        }
+    }
+    Ok(())
+}
+
+/// **No moved edge runs into another edge of a face it bounds, or into
+/// itself on a flat one**: the edges
+/// `written` on the body `staged` that an offset door made, over the `faces`
+/// beside them, read as [`crate::edges_apart`] reads a moved face's
+/// boundary.
+fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
+    staged: &Body<T>,
+    faces: &std::collections::BTreeSet<FaceKey>,
+    written: &std::collections::BTreeSet<EdgeKey>,
+    band: Band,
+) -> Result<(), ReplaceFaceError<T>> {
+    use crate::edges_apart::{EdgesMeet, HowEdgesMeet, Met, edges_stand_apart};
+    edges_stand_apart(staged, faces.iter().copied(), written, band).map_err(|found| {
         let EdgesMeet { face, how } = found;
         // The face is on one side of an edge that is read against itself.
         let across = |edge| {
@@ -7246,44 +7327,76 @@ pub(crate) fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     })
 }
 
-/// **A line pair through a cone's apex, read over the edge it became.**
+/// **A plane and a cone's section, read over the edge it became.**
 /// [`derive_edge`] asks the plane×cone arm over the OLD edge's span,
-/// which picks the line; the new edge ends at its corners, which move
+/// which picks the carrier; the new edge ends at its corners, which move
 /// with the moved face where a neighbour there is not across the cone's
 /// axis, so the old span can stand farther from the apex than the new
-/// one and overstate how far the pair stands within the section. Once
+/// one and overstate how far a line pair stands within the section. Once
 /// [`read_ends`] has put the edge's ends, the arm is asked again over
-/// the edge's own span, and the line stands only where it serves the
-/// pair there too.
+/// the edge's own span:
+///
+/// - a line stands only where the line pair serves the edge there too;
+/// - an open conic's arc over the region is minted again between the
+///   edge's two ends ([`geom_brep::OpenConicSection::arc_beside`]). Two edges of one
+///   conic that meet at a vertex so end there, as a split's chords and the
+///   axial door's arcs do, and neither is a stretch of a longer carrier
+///   that the other's is not.
 fn pair_over_its_span<T: Decide>(
     plan: &mut EdgePlan<T>,
     reach: &geom_brep::Reach<T>,
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
-    let Some((plane, cone)) = plan.apex_pair.take() else {
+    use crate::offset_derive::SectionVerdict;
+    use geom_brep::PlaneConeSection as Pk;
+    let Some((plane, cone)) = plan.plane_cone.take() else {
         return Ok(());
     };
+    let (edge, kinds) = (plan.edge, (plane.kind(), cone.kind()));
     let refused = |verdict| ReplaceFaceError::EdgeSection {
-        edge: plan.edge,
-        kind: plane.kind(),
-        other_kind: cone.kind(),
+        edge,
+        kind: kinds.0,
+        other_kind: kinds.1,
         verdict,
     };
-    match geom_brep::plane_cone_section(&plane, &cone, reach, band) {
-        Ok(geom_brep::PlaneConeSection::ApexLinePair { .. }) => Ok(()),
-        Ok(geom_brep::PlaneConeSection::OpenConic(section)) => {
-            Err(refused(crate::offset_derive::SectionVerdict::OpenConic {
-                conic: section.conic(),
-            }))
+    let escalated = |source| ReplaceFaceError::Escalated { source };
+    let section = match geom_brep::plane_cone_section(&plane, &cone, reach, band) {
+        Ok(section) => section,
+        Err(geom_brep::SectionError::Escalated(margin)) => return Err(escalated(margin.reading())),
+        Err(e) => return Err(refused(SectionVerdict::Closed(e))),
+    };
+    let arc = matches!(plan.spec.carrier.curve(), Curve3::Nurbs(_));
+    match section {
+        Pk::ApexLinePair { .. } if !arc => Ok(()),
+        Pk::OpenConic(section) if arc => {
+            let (t0, t1) = (plan.spec.param_start, plan.spec.param_end);
+            let [from, mid, to] =
+                [t0, geom::mid_param(t0, t1), t1].map(|t| plan.spec.carrier.eval(t));
+            let (own, (t0, t1)) =
+                section
+                    .arc_beside(mid, (from, to), band)
+                    .map_err(|why| match why {
+                        geom_brep::ConicArcError::Escalated(source) => escalated(source),
+                        source => refused(SectionVerdict::Carry(geom_brep::CarryError::Refused(
+                            geom_brep::CarryRefusal::OpenArc {
+                                conic: section.conic(),
+                                source,
+                            },
+                        ))),
+                    })?;
+            crate::offset_restate::repin(&mut plan.spec.description, (&own, t0, t1));
+            plan.spec.param_start = t0;
+            plan.spec.param_end = t1;
+            plan.spec.carrier = geom_brep::StatedCurve::new(own);
+            Ok(())
         }
-        Ok(_) => Err(refused(crate::offset_derive::SectionVerdict::Unsupported {
-            what: "the plane meets the cone in a line pair over the old edge but not over \
-                   the new one",
+        Pk::OpenConic(section) => Err(refused(SectionVerdict::OpenConic {
+            conic: section.conic(),
         })),
-        Err(geom_brep::SectionError::Escalated(margin)) => Err(ReplaceFaceError::Escalated {
-            source: margin.reading(),
-        }),
-        Err(e) => Err(refused(crate::offset_derive::SectionVerdict::Closed(e))),
+        _ => Err(refused(SectionVerdict::Unsupported {
+            what: "the plane meets the cone in another curve over the new edge than over the \
+                   old one",
+        })),
     }
 }
 
@@ -8082,9 +8195,9 @@ mod pose_reach_rows {
             hold: None,
             sides,
             refused: None,
-            apex_pair: None,
+            plane_cone: None,
             read_over: None,
-            marched: true,
+            runs_past: true,
         }
     }
 
@@ -9217,9 +9330,9 @@ mod read_ends_rows {
             hold: None,
             sides: [SurfaceKey::default(); 2],
             refused: None,
-            apex_pair: None,
+            plane_cone: None,
             read_over: None,
-            marched: false,
+            runs_past: false,
         }
     }
 
@@ -9370,9 +9483,9 @@ mod place_on_pair_rows {
                 hold: None,
                 sides,
                 refused: None,
-                apex_pair: None,
+                plane_cone: None,
                 read_over: Some(ball),
-                marched: false,
+                runs_past: false,
             };
             let got = place_on_pair(
                 (VertexKey::default(), old),
@@ -9510,9 +9623,9 @@ mod pair_over_its_span_rows {
                 hold: None,
                 sides: [SurfaceKey::default(); 2],
                 refused: None,
-                apex_pair: Some((plane.clone(), cone.clone())),
+                plane_cone: Some((plane.clone(), cone.clone())),
                 read_over: None,
-                marched: false,
+                runs_past: false,
             };
             let reach = super::its_own_reach(&plan).unwrap();
             let got = pair_over_its_span(&mut plan, &reach, band);
@@ -9587,9 +9700,9 @@ mod pair_over_its_span_rows {
                 hold: None,
                 sides: [SurfaceKey::default(); 2],
                 refused: None,
-                apex_pair: Some((plane, cone.clone())),
+                plane_cone: Some((plane, cone.clone())),
                 read_over: None,
-                marched: false,
+                runs_past: false,
             };
             let reach = super::its_own_reach(&plan).unwrap();
             let got = pair_over_its_span(&mut plan, &reach, band);
@@ -9696,7 +9809,7 @@ mod spline_corner {
                     VertexKey::default(),
                     EdgeKey::default(),
                     if marched {
-                        Made::Marched
+                        Made::RunsPast
                     } else {
                         Made::Derived
                     },
