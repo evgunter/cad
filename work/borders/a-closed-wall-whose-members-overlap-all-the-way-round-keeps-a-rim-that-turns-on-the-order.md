@@ -41,6 +41,9 @@ vertices, on main `8be4fa1db06` and since PR 11252, by the turn of `r`:
 | 2, 2.9 | 9, 19, 12 | 7, 13, 8 | 5, 13, 10 | 5, 9, 6 |
 | π/2, 3π/2 | 8, 16, 10 | 7, 11, 6 | 5, 13, 10 | 5, 7, 4 |
 
+No order has more cells than the same order had on main, but at π/2 and 3π/2 the two
+orders are further apart: 6 edges and 6 vertices, against 5 and 4.
+
 The line that parts the wall follows the first listed rod's rulings, steps along
 a rim to the other rod's, and goes on. Each step is an arc and two vertices that
 no answer needs: two straight rulings would part the wall. A user can pick such an
