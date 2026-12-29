@@ -2,9 +2,10 @@
 id: a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part
 kind: issue
 title: a piece of a face that an earlier cut divides keeps its name on one part, and a selection of it carries over silently
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
+branch: borders/divided-names
 ---
 
 **A silent wrong answer, on main too.** Found by the second review of PR

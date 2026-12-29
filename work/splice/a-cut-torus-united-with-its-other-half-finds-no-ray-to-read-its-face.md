@@ -1,11 +1,12 @@
 ---
 id: a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face
 kind: issue
-title: "A torus cut by a plane through its hole refuses its two halves' union at a curved pierce"
-status: open
+title: A torus cut by a plane through its hole refuses its two halves' union at a curved pierce
+status: dispatched
 opened: 2026-12-24
 priority: P0
 cost: M
+branch: splice/torus-halves
 ---
 
 Found by the lane on `a-ball-cut-by-a-rod-combines-with-neither-again`,
