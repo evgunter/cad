@@ -226,9 +226,9 @@ fn every_search_names_the_candidates_that_stand() {
             &[("census_backstop_solids", &[[0, 1]])],
         ),
         (
-            "a post on a face, whose touch is named where it was found",
+            "a post on a face, whose touch the found rest answers for",
             of(&with(&post((0.5, 0.5, 1.0)))),
-            &[("census_backstop_reaches", &[])],
+            &[("census_backstop_reaches", &[[0, 1]])],
         ),
         (
             "two posts run into each other at two heights",

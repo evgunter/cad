@@ -209,6 +209,52 @@ impl<T: Decide> SketchSpan<T> {
     }
 }
 
+impl<T: Decide> SketchSpan<T> {
+    /// **An edge as a span of the plane of `frame`**, in that plane's
+    /// coordinates (module docs, "What the chart moves"), its ends where the
+    /// edge's own are. That the edge lies in the plane is the caller's to
+    /// hold, as it is of [`InOnePlane::on_record`].
+    ///
+    /// # Errors
+    ///
+    /// [`PlanePairRefusal::NoArm`].
+    pub fn charted(frame: Frame<T>, edge: &Span<'_, T>) -> Result<Self, PlanePairRefusal> {
+        Chart(frame).span(edge).map(Self)
+    }
+
+    /// The straight segment from `a` to `b`.
+    pub(crate) fn chord(a: Point2<T>, b: Point2<T>) -> Self {
+        let stride = b - a;
+        let line = SketchLine::along(a, UnitVec2::normalized(stride), stride.norm());
+        Self::line(&line, b)
+    }
+
+    /// The stretch `params` of a carrier that stands in the plane's
+    /// coordinates `(x, y, 0)`, from `start` to `stop`.
+    pub(crate) fn on_chart(
+        carrier: Curve3<T>,
+        params: (T, T),
+        [start, stop]: [Point2<T>; 2],
+    ) -> Self {
+        Self(InPlane {
+            carrier,
+            params,
+            ends: [lifted(start), lifted(stop)],
+            endless: false,
+        })
+    }
+
+    /// Its carrier, in `(x, y, 0)`.
+    pub(crate) fn carrier(&self) -> &Curve3<T> {
+        &self.0.carrier
+    }
+
+    /// The parameters it runs between.
+    pub(crate) fn params(&self) -> (T, T) {
+        self.0.params
+    }
+}
+
 /// The way an arc sweeps, by its sweep's sign: structure, which no band
 /// reads.
 fn turn_of<T: Decide>(arc: Arc2<T>) -> Result<ArcSweep, SketchSpanRefusal> {

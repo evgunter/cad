@@ -271,6 +271,12 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             undescribed: None,
         }),
     ];
+    v.extend(
+        geom_brep::curve_pair::MeetUnread::of(MeetFault::Unwalked(
+            geom::PieceWalkRefusal::Exhausted,
+        ))
+        .map(ChartRegionError::ArcUnread),
+    );
     v.push(ChartRegionError::ChartDivergence {
         detail: "two descriptions that do not read bit-identical — no one chart holds both",
     });

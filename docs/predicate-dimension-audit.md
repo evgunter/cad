@@ -2542,7 +2542,10 @@ Flagged, NOT fixed here (dispositions):
   line edges on different plane records (`topo/src/census.rs`
   `lines_meeting`) the same reading (`segments_meeting`) serves pass 5's
   sweep, the confirm of a record of the two, and the interiors of two
-  planar faces (`planar_interiors_meet`). Whether two such edges overlap
+  planar faces (`planar_interiors_meet`). The region door reads two edges
+  of its outlines the same way where one is an arc
+  (`geom_brep::outline::meet`): what it makes of a crossing is read under
+  its own names. Whether two such edges overlap
   along a length (`census.rs` `edges_overlap`: `collinear_overlaps`,
   `line_holds_another_edge`, `line_overlap`) is read under a scope of its
   own, since it takes the pose of the two lines alone

@@ -1431,8 +1431,7 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         body,
         &geo,
         &declared,
-        &found.same_side,
-        &found.apart,
+        &found,
         &pass.answered,
         band,
         tol,
@@ -8769,9 +8768,11 @@ struct FacePairs {
     /// that may hide an overlap and a kernel fault, which are found whether
     /// or not one does.
     unread: Vec<UnreadPair>,
-    /// The curved aligned pairs whose interiors are certified apart
-    /// ([`curved_same_side_pairs`]), both orientations: no overlap, so
-    /// arm 1 of [`sweep_cross_solid_backstop`] does not refuse them.
+    /// The pairs on one carrier whose interiors are certified apart, both
+    /// orientations: planar ones, and curved ones facing one way
+    /// ([`curved_same_side_pairs`]). They share no area, and a point of both
+    /// is on both boundaries, whose meetings the sweeps read, so arm 1 of
+    /// [`sweep_cross_solid_backstop`] does not refuse them.
     apart: BTreeSet<(FaceKey, FaceKey)>,
 }
 
@@ -9264,7 +9265,10 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                             b: fb.key,
                             margin,
                         }),
-                        OpposedArea::NoArea => return CandidateRead::Clear,
+                        OpposedArea::NoArea => {
+                            found.apart.extend([(fa.key, fb.key), (fb.key, fa.key)]);
+                            return CandidateRead::Clear;
+                        }
                         OpposedArea::Meeting => {}
                         OpposedArea::Unread => return CandidateRead::Unread,
                     }
@@ -9275,7 +9279,10 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                             b: fb.key,
                             margin,
                         }),
-                        Ok(false) => return CandidateRead::Clear,
+                        Ok(false) => {
+                            found.apart.extend([(fa.key, fb.key), (fb.key, fa.key)]);
+                            return CandidateRead::Clear;
+                        }
                         Err(cause) => {
                             found.unread.push(UnreadPair {
                                 a: fa.key,
@@ -9917,7 +9924,7 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
                 }
                 InteriorReading::Faces => {
                     let touching = refused(|why| matches!(why, ChartRegionError::TouchingBoundary));
-                    let arcs = refused(|why| matches!(why, ChartRegionError::NonPlanarTrim { .. }));
+                    let arcs = !(fa.polygon && fb.polygon) && refused(|_| true);
                     let deduced = also.deduced && refused(area_deduced);
                     if touching && !(exact || fa.polygon && fb.polygon) {
                         let unbuilt = InteriorsUnread::Unbuilt;
@@ -13700,8 +13707,7 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
-    same_side: &[FoundPair],
-    apart: &BTreeSet<(FaceKey, FaceKey)>,
+    found: &FacePairs,
     answered: &[((EntityId, EntityId), Undecidable)],
     band: Band,
     tol: Tol,
@@ -13717,8 +13723,7 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
         body,
         geo,
         declared,
-        same_side,
-        apart,
+        found,
         &reaches,
         band,
         cands,
@@ -13726,7 +13731,16 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
         errors,
     );
     backstop_instance_containment(
-        body, geo, declared, same_side, answered, band, tol, cands, trace, errors,
+        body,
+        geo,
+        declared,
+        &found.same_side,
+        answered,
+        band,
+        tol,
+        cands,
+        trace,
+        errors,
     );
 }
 
@@ -13944,8 +13958,7 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
-    same_side: &[FoundPair],
-    apart: &BTreeSet<(FaceKey, FaceKey)>,
+    found: &FacePairs,
     reaches: &[ProximityFace<T>],
     band: Band,
     cands: &Candidates,
@@ -13953,10 +13966,10 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
     errors: &mut Vec<ValidationError>,
 ) {
     use crate::entity::FaceKey as FK;
-    // The face pairs the aligned face-pair arms decided overlap, either
-    // order: arm 2 reports their solids' interference.
-    let decided: BTreeSet<(FK, FK)> = same_side
-        .iter()
+    // The face pairs that the face-pair arms found sharing an area, either
+    // order: an aligned one is arm 2's to report, and an opposed one is
+    // [`report_found_pairs`]'s.
+    let decided: BTreeSet<(FK, FK)> = (found.same_side.iter().chain(&found.opposed))
         .flat_map(|p| [(p.a, p.b), (p.b, p.a)])
         .collect();
     let met = decided_meetings(body, geo, errors);
@@ -14057,9 +14070,9 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 continue; // the conformal arm's pair, or a recorded face pair's
             }
             if decided.contains(&(a.face, b.face)) {
-                continue; // an overlap the aligned arms decided: arm 2's
+                continue; // a shared area the face-pair arms found
             }
-            if apart.contains(&(a.face, b.face)) {
+            if found.apart.contains(&(a.face, b.face)) {
                 continue; // one carrier, interiors certified apart
             }
             let vf_deferred = (a.planar && planar_face_bridged(a.face, &b.verts))
@@ -14098,15 +14111,25 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 };
                 // A pair an earlier finding decided to meet is no candidate:
                 // no reading parts it, and that finding's own pair is on the
-                // record. The search asks whether a direction parts the two,
+                // record. Two flat faces are one all the same: where the
+                // sweeps read all that the two can share, a touch they found
+                // is the whole of it. The search asks whether a direction parts the two,
                 // so a pair parted along none stands, a margin in band among
                 // them leaving its escalation, and one a reading refused is
                 // unread.
-                let apart = !met.contains(&(a.face, b.face))
+                let met = met.contains(&(a.face, b.face));
+                let flat = a.planar && b.planar && !a.lone && !b.lone;
+                let apart = (!met || flat)
                     && read_candidate(BACKSTOP_REACHES, [i, j], || {
                         let (x, y) = ((body, a.face), (body, b.face));
-                        if world() {
+                        if !met && world() {
                             return (CandidateRead::Clear, true);
+                        }
+                        if flat && in_plane::arcs_in_sight(x, y, band) {
+                            return (CandidateRead::Clear, true);
+                        }
+                        if met {
+                            return (CandidateRead::Stands, false);
                         }
                         match face_pair::faces_parted(x, y, &[], pad, band) {
                             Some(true) => (CandidateRead::Clear, true),

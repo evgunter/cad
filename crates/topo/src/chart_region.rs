@@ -65,8 +65,9 @@
 //!
 //! # The planar trim inventory, defined structurally (C6)
 //!
-//! The area test is *exact in chart space* on loops whose chart images
-//! are straight segments, and refuses typed outside that inventory —
+//! The area test is *exact in chart space* on loops whose edges chart to
+//! straight segments, or in a plane's chart to arcs of circles and
+//! ellipses, and refuses typed outside that inventory —
 //! the F5 census's envelope discipline moved to `(u, v)`. Membership is
 //! read as STRUCTURE, never as a scalar zero-test on `T` (the
 //! [`geom_brep::Pcurve::IsoLine`]-variant rationale is the binding
@@ -81,11 +82,21 @@
 //!   rectangle-trim precedent: a point bracket at exactly `0.0`) — a
 //!   numerically-almost-zero channel REFUSES typed;
 //! - planar faces' derive-on-demand affine images (their line edges
-//!   chart to exactly this zero-trig `Harmonic` form).
+//!   chart to exactly this zero-trig `Harmonic` form);
+//! - an edge of a planar face on a circle or an ellipse — an arc, by its
+//!   carrier's kind. A plane's chart is an isometry, so the arc's image is
+//!   the arc ([`geom_brep::outline::OutlineArc`]), and a face with arcs is
+//!   read as one without them: an outline is its corners and the arcs
+//!   between them ([`geom_brep::outline::Outline`]). Its area is closed
+//!   form ([`geom_brep::outline::Outline::measures`]), where it meets
+//!   another is [`geom_brep::curve_pair`]'s to say, and a point is placed
+//!   against it by its crossings with a ray.
 //!
-//! Everything else — sinusoid `Harmonic`s (the **tilted cylinder cut**
-//! corpus is the honest exclusion this module names), `Fitted`, conic
-//! trims in a plane chart — refuses [`ChartRegionError::NonPlanarTrim`].
+//! Everything else — sinusoid `Harmonic`s in a curved chart (the **tilted
+//! cylinder cut** corpus is the honest exclusion this module names),
+//! `Fitted`, a planar face's spline edges — refuses
+//! [`ChartRegionError::NonPlanarTrim`]. Two arcs whose meeting a reading
+//! does not run to refuse [`ChartRegionError::ArcUnread`].
 //! Loop points come from **pcurve endpoints gated on variant**, never
 //! from a chord-polygon read that would silently accept a curved loop.
 //!
@@ -166,6 +177,7 @@
 
 use geom::Surface;
 use geom_brep::ChartWindow;
+use geom_brep::outline::{self, Outline, OutlineArc, OutlineEdge, Placed, Unplaced};
 use geom_brep::outline_apart::{self, Interiors, Middle};
 use geom_brep::ssi::ChartAxis;
 use geom_core::interval::certified_lo;
@@ -454,6 +466,10 @@ pub enum ChartRegionError {
     /// Every ray of the fixed 2-D schedule grazed the polygon
     /// ([`crate::ray_walk::NoRaySettled`]).
     RayExhausted,
+    /// A reading of an arc of a flat face's trim, against an edge of the
+    /// other's or against a point, did not run to an answer, and no margin
+    /// says how far it was ([`geom_brep::curve_pair::MeetUnread`]).
+    ArcUnread(geom_brep::curve_pair::MeetUnread),
     /// The interior-witness schedule did not run: the pair carries
     /// more boundary segments than [`WITNESS_SEGMENT_CAP`], so the
     /// arrangement was never built and no cell was probed. No
@@ -563,6 +579,7 @@ impl ray_walk::AttemptRefusal for ChartRegionError {
             | Self::LoopWinds { .. }
             | Self::WitnessSegmentCapExceeded { .. }
             | Self::NoOutline(_)
+            | Self::ArcUnread(_)
             | Self::MissingCache { .. }
             | Self::CarrierTilt
             | Self::PendingFace { .. }
@@ -604,7 +621,8 @@ impl ChartRegionError {
     ///   structure beside a lune from pole to pole, a reading not built),
     ///   since a ladder must never read past what may be a fault.
     /// - By its cause: [`Self::FaceUncovered`]
-    ///   ([`crate::cover::FaceUncovered::refusal`]).
+    ///   ([`crate::cover::FaceUncovered::refusal`]) and [`Self::ArcUnread`]
+    ///   ([`geom_brep::curve_pair::MeetUnread::refusal`]).
     ///
     /// # Errors
     ///
@@ -632,6 +650,7 @@ impl ChartRegionError {
             | Self::WitnessCellCapExceeded { .. }
             | Self::EdgeScale => Ok(Refusal::Limit),
             Self::FaceUncovered(why) => why.refusal(),
+            Self::ArcUnread(why) => why.refusal(),
             Self::NoOutline(_) => Ok(crate::live::LONE_LOOP_REFUSAL),
             Self::MissingCache { .. }
             | Self::CarrierTilt
@@ -664,7 +683,7 @@ impl ChartRegionError {
                 f,
                 "chart-region: face {face} half-edge {half_edge} is outside the \
                  planar trim inventory ({what}) — the area test is exact on straight \
-                 chart segments and refuses typed beyond them. Re-mint the pcurve \
+                 chart segments and on arcs in a plane's, and refuses typed beyond them. Re-mint the pcurve \
                  as a straight chart segment where the geometry admits one, or read \
                  the pair on a chart the trim is straight in; the tilted-cut class \
                  is the named exclusion and has neither, so it waits on the curved \
@@ -779,6 +798,12 @@ impl ChartRegionError {
                 "chart-region: a decision about {OVERLAP_SUBJECT} is too close to call: {diag}"
             ),
             Self::RayExhausted => write!(f, "chart-region: {}", ray_walk::NoRaySettled),
+            Self::ArcUnread(why) => write!(
+                f,
+                "chart-region: an arc of a flat face's boundary could not be read against \
+                 the other face: {}",
+                why.sentence()
+            ),
             Self::WitnessSegmentCapExceeded { segments } => write!(
                 f,
                 "chart-region: the interior-witness schedule did not run on a \
@@ -1164,7 +1189,7 @@ mod wiring_rows {
 /// }
 /// ```
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
-pub fn chart_region_overlap<T: Decide + CertifiedBounds>(
+pub fn chart_region_overlap<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -1395,7 +1420,7 @@ enum ChartRead {
 /// identity → inventory → arms → seam → machinery), run on whichever
 /// chart the authority produced.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
-fn overlap_on<T: Decide + Bounds>(
+fn overlap_on<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -1416,7 +1441,7 @@ fn overlap_on<T: Decide + Bounds>(
 /// The pipeline below the loop extraction: arms, seam, machinery.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 #[allow(clippy::too_many_arguments)] // the pipeline's whole state, no less
-fn overlap_of_uv<T: Decide + Bounds>(
+fn overlap_of_uv<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -2006,13 +2031,9 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     let uv_b_own = extract_face_uv(body_b, face_b, &surface_b, ChartRead::Minted, band)?;
     let map = |p: &Point2<T>| Point2::new(delta + sigma * p.x, c + sigma * p.y);
     let uv_b = FaceUv {
-        outer: uv_b_own.outer.iter().map(map).collect(),
+        outer: uv_b_own.outer.with_corners(map),
         first_row: uv_b_own.first_row,
-        rings: uv_b_own
-            .rings
-            .iter()
-            .map(|r| r.iter().map(map).collect())
-            .collect(),
+        rings: uv_b_own.rings.iter().map(|r| r.with_corners(map)).collect(),
     };
 
     // --- The MEASURED discharge (doc above): the transfer's residual
@@ -2043,13 +2064,9 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     let overlap_at = |shift: T| {
         let fold = |p: &Point2<T>| Point2::new(p.x + shift, p.y);
         let folded = FaceUv {
-            outer: uv_b.outer.iter().map(fold).collect(),
+            outer: uv_b.outer.with_corners(fold),
             first_row: uv_b.first_row,
-            rings: uv_b
-                .rings
-                .iter()
-                .map(|r| r.iter().map(fold).collect())
-                .collect(),
+            rings: uv_b.rings.iter().map(|r| r.with_corners(fold)).collect(),
         };
         // The shared pipeline, in A's chart (arms (r_a, 1); the seam
         // gate is the window-fit decline the doc names).
@@ -2133,17 +2150,12 @@ fn transfer_residual<T: Decide + Bounds>(
     phi_a: &impl Fn(&Point2<T>) -> geom_core::Point3<T>,
 ) -> Result<T, ChartRegionError> {
     let points = face_boundary_points(body, face)?;
-    let n_uv = uv.outer.len() + uv.rings.iter().map(Vec::len).sum::<usize>();
+    let n_uv = uv.corners().count();
     if points.len() != n_uv {
         return Err(ChartRegionError::Corrupt);
     }
     let mut worst = T::zero();
-    for (q, p) in uv
-        .outer
-        .iter()
-        .chain(uv.rings.iter().flatten())
-        .zip(points.iter())
-    {
+    for (q, p) in uv.corners().zip(points.iter()) {
         worst = worst.max((phi_a(q) - *p).norm());
     }
     Ok(worst)
@@ -2154,20 +2166,16 @@ fn transfer_residual<T: Decide + Bounds>(
 fn window_mid<T: Decide + Bounds>(uv: &FaceUv<T>) -> T {
     let mut lo: Option<T> = None;
     let mut hi: Option<T> = None;
-    let mut visit = |poly: &Vec<Point2<T>>| {
-        for p in poly {
-            lo = Some(match lo {
-                None => p.x,
-                Some(m) => m.min(p.x),
-            });
-            hi = Some(match hi {
-                None => p.x,
-                Some(m) => m.max(p.x),
-            });
-        }
-    };
-    visit(&uv.outer);
-    uv.rings.iter().for_each(&mut visit);
+    for p in uv.corners() {
+        lo = Some(match lo {
+            None => p.x,
+            Some(m) => m.min(p.x),
+        });
+        hi = Some(match hi {
+            None => p.x,
+            Some(m) => m.max(p.x),
+        });
+    }
     match (lo, hi) {
         (Some(l), Some(h)) => geom::mid_param(l, h),
         // A `FaceUv` exists only past extraction, which refuses every
@@ -2205,7 +2213,8 @@ fn wrap_band<T: Decide>(
     let Some(row) = uv.first_row else {
         return Ok(None);
     };
-    let (from, to, across) = (uv.outer[row], uv.outer[row + 1], uv.outer[(row + 2) % 4]);
+    let corners = uv.outer.corners();
+    let (from, to, across) = (corners[row], corners[row + 1], corners[(row + 2) % 4]);
     // A span forward neither way (none, or one in the band near zero) is
     // certainly no whole turn, so it is no band, and an in-band reading's
     // escalation is superseded by that answer.
@@ -2247,7 +2256,7 @@ pub(crate) fn full_wrap<T: Decide>(
     band: Band,
 ) -> Result<Option<(T, T)>, ChartRegionError> {
     let uv = FaceUv {
-        outer: corners.to_vec(),
+        outer: Outline::straight(corners.to_vec()),
         first_row: Some(0),
         rings: Vec::new(),
     };
@@ -2283,11 +2292,8 @@ fn band_overlap<T: Decide + Bounds>(
     let mut tot_p = two * (circumference + h);
     for rings in [&uv_a.rings, &uv_b.rings] {
         for poly in rings.iter() {
-            let scaled: Vec<Point2<T>> = poly
-                .iter()
-                .map(|p| Point2::new(p.x * radius, p.y))
-                .collect();
-            let (r2a, rp) = loop_measures(&scaled);
+            let scaled = poly.with_corners(|p| Point2::new(p.x * radius, p.y));
+            let (r2a, rp) = scaled.measures();
             net_2a = net_2a - r2a.abs();
             tot_p = tot_p + rp;
         }
@@ -2648,6 +2654,89 @@ fn decomposition_witness<T: Decide + Bounds>(
 struct NominalSeg {
     p: [f64; 2],
     q: [f64; 2],
+    /// The arc it is, where it is one that runs one way along the chart's
+    /// first axis; `None` for the straight segment.
+    arc: Option<NominalArc>,
+}
+
+/// An arc `c + a·cos x + b·sin x`, `x` in `turns`, whose first coordinate
+/// runs one way over it.
+struct NominalArc {
+    c: [f64; 2],
+    a: [f64; 2],
+    b: [f64; 2],
+    turns: (f64, f64),
+}
+
+/// How many places two segments, one of them an arc, are compared at for
+/// where they pass each other. An arc that runs one way along an axis bends
+/// one way or changes its bend nowhere inside, so few are needed; two
+/// passings between neighbouring places are lost, a sliver the hint does
+/// not see.
+// work-bound: unspendable — every place is read, and which passings the hint sees turns on how many
+const NOMINAL_PLACES: u32 = 32;
+/// Halvings of a bracketed `f64`: past them its two ends are neighbours.
+// work-bound: unspendable — every halving runs, and how near the hint comes turns on how many
+const NOMINAL_HALVINGS: u32 = 60;
+
+impl NominalArc {
+    fn at(&self, x: f64) -> [f64; 2] {
+        let (sin, cos) = geom_core::Real::sin_cos(x);
+        [0, 1].map(|k| self.c[k] + self.a[k] * cos + self.b[k] * sin)
+    }
+
+    /// The second coordinate where the first is `x`, between its ends'.
+    fn over(&self, x: f64) -> f64 {
+        let (mut lo, mut hi) = self.turns;
+        let rises = self.at(lo)[0] < self.at(hi)[0];
+        for _ in 0..NOMINAL_HALVINGS {
+            let mid = geom::mid_param(lo, hi);
+            if (self.at(mid)[0] < x) == rises {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        self.at(lo)[1]
+    }
+
+    /// The arc of an outline cut where it turns back along the first axis;
+    /// `None` where a coordinate of it has no finite middle.
+    // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
+    fn pieces<T: Decide + Bounds>(arc: &OutlineArc<T>) -> Option<Vec<NominalSeg>> {
+        let (c, a, b, turn) = arc.from_start();
+        let nominal = |x: T| x.middle().filter(|x| x.is_finite());
+        let (c, a, b, turn) = (
+            [nominal(c.x)?, nominal(c.y)?],
+            [nominal(a.x)?, nominal(a.y)?],
+            [nominal(b.x)?, nominal(b.y)?],
+            nominal(turn)?,
+        );
+        // atan2: harmonic — a harmonic's phase, read once
+        let back = geom_core::Real::atan2(b[0], a[0]);
+        let mut stops = vec![0.0];
+        stops.extend((-2..=3).map(|k| back + f64::from(k) * core::f64::consts::PI));
+        stops.retain(|&x| x == 0.0 || (x > 0.0 && x < turn));
+        stops.push(turn);
+        Some(
+            stops
+                .windows(2)
+                .map(|w| {
+                    let arc = Self {
+                        c,
+                        a,
+                        b,
+                        turns: (w[0], w[1]),
+                    };
+                    NominalSeg {
+                        p: arc.at(w[0]),
+                        q: arc.at(w[1]),
+                        arc: Some(arc),
+                    }
+                })
+                .collect(),
+        )
+    }
 }
 
 impl NominalSeg {
@@ -2665,8 +2754,53 @@ impl NominalSeg {
         if !(t > 0.0 && t < 1.0) {
             return None;
         }
-        let y = self.p[1] + t * (self.q[1] - self.p[1]);
+        let y = match &self.arc {
+            None => self.p[1] + t * (self.q[1] - self.p[1]),
+            Some(arc) => arc.over(x),
+        };
         y.is_finite().then_some(y)
+    }
+
+    /// The abscissae where this segment meets `other`: the one
+    /// [`Self::meeting_abscissa`] solves of two straight ones, and with an
+    /// arc in the pair every one that a change of which is above brackets.
+    fn meeting_abscissae(&self, other: &Self) -> Vec<f64> {
+        if self.arc.is_none() && other.arc.is_none() {
+            return self.meeting_abscissa(other).into_iter().collect();
+        }
+        let ends = |s: &Self| (s.p[0].min(s.q[0]), s.p[0].max(s.q[0]));
+        let ((a0, a1), (b0, b1)) = (ends(self), ends(other));
+        let (from, to) = (a0.max(b0), a1.min(b1));
+        let above = |x: f64| Some(self.at_abscissa(x)? > other.at_abscissa(x)?);
+        let place = |k: u32| from + (to - from) * f64::from(k) / f64::from(NOMINAL_PLACES);
+        let mut out = Vec::new();
+        for k in 0..NOMINAL_PLACES {
+            // The ends of the range are ends of a segment, at which neither
+            // reads a height.
+            let (mut lo, mut hi) = (place(k), place(k + 1));
+            if k == 0 {
+                lo = lo.next_up();
+            }
+            if k + 1 == NOMINAL_PLACES {
+                hi = hi.next_down();
+            }
+            let (Some(first), Some(last)) = (above(lo), above(hi)) else {
+                continue;
+            };
+            if first == last {
+                continue;
+            }
+            for _ in 0..NOMINAL_HALVINGS {
+                let mid = geom::mid_param(lo, hi);
+                if above(mid) == Some(first) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            out.push(lo);
+        }
+        out
     }
 
     /// The abscissa where this segment meets `other`, endpoints
@@ -2677,7 +2811,7 @@ impl NominalSeg {
     /// # Two spellings of one determinant, on purpose
     ///
     /// `perp_dot(r, s)` and the two advance fractions below are the same
-    /// quantities [`proper_crossings`] computes, and this is deliberately
+    /// quantities [`outline_crossings`] computes, and this is deliberately
     /// NOT a call into it. The difference is the whole hint/certificate
     /// split: there, every one of them is a DECIDED row
     /// (`ChartRegionRead::Parallel`, `ChartRegionRead::CrossSpan`) carrying a
@@ -2733,19 +2867,23 @@ fn boundary_segments<T: Decide + Bounds>(
 ) -> Option<Vec<NominalSeg>> {
     let mut out = Vec::new();
     for uv in [uv_a, uv_b] {
-        for poly in uv.polygons() {
-            if poly.len() < 3 {
+        for poly in uv.outlines() {
+            if poly.corners().len() < 3 && poly.is_straight() {
                 continue;
             }
             let nominal = |p: &Point2<T>| {
                 let c = [p.x.middle()?, p.y.middle()?];
                 (c[0].is_finite() && c[1].is_finite()).then_some(c)
             };
-            for i in 0..poly.len() {
-                out.push(NominalSeg {
-                    p: nominal(&poly[i])?,
-                    q: nominal(&poly[(i + 1) % poly.len()])?,
-                });
+            for edge in poly.edges() {
+                match &edge.arc {
+                    None => out.push(NominalSeg {
+                        p: nominal(&edge.from)?,
+                        q: nominal(&edge.to)?,
+                        arc: None,
+                    }),
+                    Some(arc) => out.extend(NominalArc::pieces(arc)?),
+                }
             }
         }
     }
@@ -2763,9 +2901,7 @@ fn event_abscissae(segments: &[NominalSeg]) -> Vec<f64> {
     }
     for i in 0..segments.len() {
         for j in (i + 1)..segments.len() {
-            if let Some(x) = segments[i].meeting_abscissa(&segments[j]) {
-                xs.push(x);
-            }
+            xs.extend(segments[i].meeting_abscissae(&segments[j]));
         }
     }
     xs.sort_by(f64::total_cmp);
@@ -2773,16 +2909,22 @@ fn event_abscissae(segments: &[NominalSeg]) -> Vec<f64> {
     xs
 }
 
-/// The witness schedule of one trim polygon (fixed order, D9): its
-/// vertex centroid, then each ear midpoint in cycle order.
-fn candidate_points<T: Decide>(poly: &[Point2<T>]) -> Vec<Point2<T>> {
+/// The witness schedule of one trim outline (fixed order, D9): its
+/// vertex centroid, then each ear midpoint in cycle order. An arc's middle
+/// stands among the vertices as one of them.
+fn candidate_points<T: Decide>(outline: &Outline<T>) -> Vec<Point2<T>> {
+    let half = T::one() / (T::one() + T::one());
+    let mut poly = Vec::new();
+    for (i, &corner) in outline.corners().iter().enumerate() {
+        poly.push(corner);
+        poly.extend(outline.arc(i).map(|arc| arc.at(half)));
+    }
     let n = poly.len();
     if n < 3 {
         return Vec::new();
     }
-    let half = T::one() / (T::one() + T::one());
     let mut sum = Point2::new(T::zero(), T::zero());
-    for p in poly {
+    for p in &poly {
         sum = Point2::new(sum.x + p.x, sum.y + p.y);
     }
     let count = T::integer(n);
@@ -2876,10 +3018,11 @@ fn surface_bits_equal<T: Decide + Bounds>(a: &Surface<T>, b: &Surface<T>) -> boo
     }
 }
 
-/// A face's trim loops as chart-space polygons (unscaled chart
-/// coordinates, cycle order, entry vertex per half-edge).
+/// A face's trim loops as chart-space outlines (unscaled chart
+/// coordinates, cycle order, entry vertex per half-edge). A plane's hold
+/// arcs where their edges are arcs; every other chart's are polygons.
 struct FaceUv<T: Decide> {
-    outer: Vec<Point2<T>>,
+    outer: Outline<T>,
     /// Where the outer loop is a rectangle of the chart, four edges
     /// alternately on a row and on a column of it, the first edge (0 or 1)
     /// on a row. Read off the edges' image kinds ([`held_axis`]), never
@@ -2887,13 +3030,18 @@ struct FaceUv<T: Decide> {
     /// image that winds is a row only where its linear term is exactly
     /// zero, so an enclosure of zero with width reads `None` there.
     first_row: Option<usize>,
-    rings: Vec<Vec<Point2<T>>>,
+    rings: Vec<Outline<T>>,
 }
 
 impl<T: Decide> FaceUv<T> {
-    /// The polygons, the outer first, in the face's loop order.
-    fn polygons(&self) -> impl Iterator<Item = &Vec<Point2<T>>> {
+    /// The outlines, the outer first, in the face's loop order.
+    fn outlines(&self) -> impl Iterator<Item = &Outline<T>> {
         core::iter::once(&self.outer).chain(&self.rings)
+    }
+
+    /// Every corner of them.
+    fn corners(&self) -> impl Iterator<Item = &Point2<T>> {
+        self.outlines().flat_map(Outline::corners)
     }
 }
 
@@ -2982,12 +3130,17 @@ fn pcurve_entry<T: Decide + Bounds>(
 
 /// A loop's chart polygon, and the coordinate each of its edges' images
 /// holds ([`held_axis`]).
-type LoopUv<T> = (Vec<Point2<T>>, Vec<Option<ChartAxis>>);
+type LoopUv<T> = (Outline<T>, Vec<Option<ChartAxis>>);
 
-/// Walks one loop into its chart polygon: per half-edge, the stored
+/// Walks one loop into its chart outline: per half-edge, the stored
 /// cache (minting charts, and only under [`ChartRead::Minted`]) or the
 /// derive-on-demand affine image (plane charts), then the
 /// variant-gated entry vertex.
+///
+/// **An edge of a flat face on a circle or an ellipse is an arc of the
+/// outline**, by its carrier's kind and never by its image's coefficients.
+/// Its image is still derived first: that is what reads the edge on the
+/// face's plane.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn loop_uv_polygon<T: Decide + Bounds>(
     body: &Body<T>,
@@ -2999,6 +3152,7 @@ fn loop_uv_polygon<T: Decide + Bounds>(
 ) -> Result<LoopUv<T>, ChartRegionError> {
     let lk = lp.key();
     let mut poly = Vec::new();
+    let mut arcs = Vec::new();
     let mut axes = Vec::new();
     let cycle = lp.cycle_loop().cycle();
     // The minted rows as the loop's lift places them
@@ -3035,7 +3189,7 @@ fn loop_uv_polygon<T: Decide + Bounds>(
             axes.push(held_axis(image));
             pcurve_entry(image, cache.params(), forward, Some(lift.joint_point(row)))
                 .map_err(refuse)?
-        } else if matches!(surface, Surface::Plane { .. }) {
+        } else if let Surface::Plane { frame } = surface {
             // Derive-on-demand affine image (C4's standing plane
             // status). A plane chart has no branches, so the
             // no-loop-context caveat of `pcurve_of` is vacuous here.
@@ -3056,21 +3210,33 @@ fn loop_uv_polygon<T: Decide + Bounds>(
                         None => refuse("no closed-form chart image for this carrier kind"),
                     }
                 })?;
+            let span = geom_brep::curve_pair::Span::new(curve.carrier(), (t0, t1));
+            if curve.carrier().conic().is_some() {
+                let Ok(Some(arc)) = OutlineArc::charted(*frame, &span, forward) else {
+                    unreachable!("a conic charts on a plane as a conic")
+                };
+                axes.push(None);
+                poly.push(arc.at(T::zero()));
+                arcs.push(Some(arc));
+                continue;
+            }
             axes.push(held_axis(&pcurve));
             pcurve_entry(&pcurve, curve.params(), forward, None).map_err(refuse)?
         } else {
             return Err(ChartRegionError::MissingCache { half_edge: he });
         };
         poly.push(entry);
+        arcs.push(None);
     }
-    if poly.len() < 3 {
+    // Two arcs bound a region, and so does one that closes on itself.
+    if poly.len() < 3 && arcs.iter().all(Option::is_none) {
         return Err(ChartRegionError::ShortLoop {
             face,
             r#loop: lk,
             vertices: poly.len(),
         });
     }
-    Ok((poly, axes))
+    Ok((Outline::new(poly, arcs), axes))
 }
 
 /// The chart coordinate an image holds, by its kind: `V` along a row,
@@ -3400,7 +3566,7 @@ fn arm_values<T: geom_core::Real, E>(
 /// where no loop has a vertex.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn pair_window<T: Decide + Bounds>(a: &FaceUv<T>, b: &FaceUv<T>) -> Option<ChartWindow<T>> {
-    let mut points = [a, b].into_iter().flat_map(FaceUv::polygons).flatten();
+    let mut points = [a, b].into_iter().flat_map(FaceUv::corners);
     let at = |p: &Point2<T>| ChartWindow {
         u_min: p.x,
         u_max: p.x,
@@ -3530,31 +3696,16 @@ pub(crate) fn seam_span_over<T: Decide>(
         .map_err(|undecided| ChartRegionError::Escalated(undecided.diag.erased()))
 }
 
-/// Shoelace + perimeter of a chart polygon (evaluation lane): `2A`
-/// signed about the first vertex, for its conditioning, `P` the segment-length sum.
-fn loop_measures<T: Decide>(poly: &[Point2<T>]) -> (T, T) {
-    let o = poly[0];
-    let mut twice_area = T::zero();
-    let mut perimeter = T::zero();
-    for i in 0..poly.len() {
-        let p = poly[i] - o;
-        let q = poly[(i + 1) % poly.len()] - o;
-        twice_area = twice_area + p.perp_dot(q);
-        perimeter = perimeter + (q - p).norm();
-    }
-    (twice_area, perimeter)
-}
-
 /// A face's region in METRED chart coordinates, outer loop normalized
 /// CCW; rings kept as conservative `(|2A|, P)` deductions (module
 /// docs: subtraction can only under-state the intersection area and
 /// over-state its perimeter — escalation-safe, never
 /// false-certifying).
 struct ScaledFace<T: Decide> {
-    outer: Vec<Point2<T>>,
-    /// The outer polygon's `2A` (positive: CCW after normalization).
+    outer: Outline<T>,
+    /// The outer outline's `2A` (positive: CCW after normalization).
     outer_2a: T,
-    /// The outer polygon's perimeter.
+    /// The outer outline's perimeter.
     outer_p: T,
     /// Per ring: (`|2A|`, `P`).
     rings: Vec<(T, T)>,
@@ -3571,32 +3722,27 @@ impl<T: Decide + Bounds> ScaledFace<T> {
         band: Band,
     ) -> Result<Self, ChartRegionError> {
         let face_data = body.get_face(face).ok_or(ChartRegionError::Corrupt)?;
-        let scale = |poly: &[Point2<T>]| -> Vec<Point2<T>> {
-            poly.iter()
-                .map(|p| Point2::new(arm_u.to_meters(p.x), arm_v.to_meters(p.y)))
-                .collect()
+        // An outline that holds arcs is a plane chart's, whose arms are one.
+        let scale = |poly: &Outline<T>| -> Outline<T> {
+            poly.with_corners(|p| Point2::new(arm_u.to_meters(p.x), arm_v.to_meters(p.y)))
         };
         // Orientation trilean per loop. Margin: `over_lever(2A, P)` is
         // the loop's signed mean width in metres (m²/m) — the sign IS
         // the winding; a Zero loop bounds no decidable region.
-        let orient = |mut poly: Vec<Point2<T>>,
-                      lk: LoopKey|
-         -> Result<(Vec<Point2<T>>, T, T), ChartRegionError> {
-            let (twice_area, perimeter) = loop_measures(&poly);
-            match decide(
-                ChartRegionRead::Orientation,
-                Margin::over_lever(twice_area, perimeter),
-                band,
-            ) {
-                Ok(Sign::Positive) => Ok((poly, twice_area, perimeter)),
-                Ok(Sign::Negative) => {
-                    poly.reverse();
-                    Ok((poly, T::zero() - twice_area, perimeter))
+        let orient =
+            |poly: Outline<T>, lk: LoopKey| -> Result<(Outline<T>, T, T), ChartRegionError> {
+                let (twice_area, perimeter) = poly.measures();
+                match decide(
+                    ChartRegionRead::Orientation,
+                    Margin::over_lever(twice_area, perimeter),
+                    band,
+                ) {
+                    Ok(Sign::Positive) => Ok((poly, twice_area, perimeter)),
+                    Ok(Sign::Negative) => Ok((poly.reversed(), T::zero() - twice_area, perimeter)),
+                    Ok(Sign::Zero) => Err(ChartRegionError::DegenerateLoop { face, r#loop: lk }),
+                    Err(diag) => Err(ChartRegionError::Escalated(diag.erased())),
                 }
-                Ok(Sign::Zero) => Err(ChartRegionError::DegenerateLoop { face, r#loop: lk }),
-                Err(diag) => Err(ChartRegionError::Escalated(diag.erased())),
-            }
-        };
+            };
         let (outer, outer_2a, outer_p) = orient(scale(&uv.outer), face_data.outer)?;
         let mut rings = Vec::with_capacity(uv.rings.len());
         for (poly, &rk) in uv.rings.iter().zip(&face_data.rings) {
@@ -3619,12 +3765,12 @@ impl<T: Decide + Bounds> ScaledFace<T> {
 ///
 /// # Matched vertices are matched edges
 ///
-/// The planar trim inventory (module docs) admits only edges whose chart
-/// images are straight segments, and refuses an arc before a polygon is
-/// built. A polygon's edge is therefore its two vertices' segment, and the
-/// distance between points at one fraction `s` of two matched segments is
-/// convex in `s`, so it is greatest at an end: `g` bounds every matched
-/// edge along its whole length.
+/// Two matched edges are both straight, or both arcs; a rotation that
+/// matches one of each is left unread. The distance between points at one
+/// fraction `s` of two matched segments is convex in `s`, so it is greatest
+/// at an end, a vertex. Of two matched arcs it is no more than
+/// [`OutlineArc::parted_by`] says, which is read in the vertices' place. So
+/// `g` bounds every matched edge along its whole length.
 ///
 /// # The bound
 ///
@@ -3669,7 +3815,8 @@ fn matched_area<T: Decide>(
     band: Band,
 ) -> Result<Sign, Ended<AreaReport>> {
     let undecided = |diag| AreaReport::stopped(ChartRegionError::Escalated(diag));
-    let n = a.outer.len();
+    let (corners_a, corners_b) = (a.outer.corners(), b.outer.corners());
+    let n = corners_a.len();
     let half = T::one() / (T::one() + T::one());
     let perimeter = (a.outer_p + b.outer_p) * half;
     let (net_2a, tot_p) = less_rings(
@@ -3679,8 +3826,14 @@ fn matched_area<T: Decide>(
     );
     let mut gap = T::zero();
     let mut unsettled = None;
-    for i in 0..n {
-        let apart = (a.outer[i] - b.outer[(i + shift) % n]).norm();
+    for (i, &corner) in corners_a.iter().enumerate() {
+        let j = (i + shift) % n;
+        let apart = (corner - corners_b[j]).norm();
+        let apart = match (a.outer.arc(i), b.outer.arc(j)) {
+            (None, None) => apart,
+            (Some(on_a), Some(on_b)) => on_a.parted_by(on_b, apart),
+            _ => return Err(AreaReport::Silent.unread()),
+        };
         let (read, recording) = geom_core::k_stats::detached(|| {
             decide_magnitude(ChartRegionRead::Match, Margin::of(apart), band)
         });
@@ -3761,7 +3914,7 @@ const SCHEDULE_2D: [Vec2<f64>; 16] = [
 /// population — so the names stay distinct even though the walk is one.
 const ROWS: ParityRows<ChartRegionRead> = crate::rows::CHART_REGION;
 
-/// Ray-parity containment of `q` in the (CCW, metred) `poly`.
+/// Ray-parity containment of `q` in the (CCW, metred) outline `of`.
 ///
 /// The walk is [`crate::ray_walk`]'s, shared with the 3-D
 /// `polygon_walk`; what this function owns is the 2-D frame, which
@@ -3786,16 +3939,43 @@ const ROWS: ParityRows<ChartRegionRead> = crate::rows::CHART_REGION;
 ///
 /// The last two are facts about one ray: an in-band reading on either
 /// sets the ray aside ([`ray_walk::walk`]).
-fn point_in_polygon<T: Decide>(
-    poly: &[Point2<T>],
+///
+/// **An arc is read on its carrier.** `q` is on it by its distance to the
+/// arc ([`outline::on_arc`]), and a ray crosses it where
+/// [`crate::containment::arc_crossings`] says, on that walk's own rows, the
+/// chart standing as the plane `z = 0`.
+fn point_in_outline<T: geom_brep::ScalarLanes>(
+    of: &Outline<T>,
     q: Point2<T>,
     band: Band,
 ) -> Result<PolyContainment, ChartRegionError> {
     let escalate = ChartRegionError::Escalated;
+    let poly = of.corners();
+    let n = poly.len();
 
-    if ray_walk::on_boundary(ChartRegionRead::OnBoundary, poly, q, &ROWS, band).map_err(escalate)? {
+    // An arc whose reading ran out holds nothing, and is the refusal where
+    // no other edge holds the point.
+    let mut unread = None;
+    let on = ray_walk::any_segment(ChartRegionRead::OnBoundary, n, |i| match of.arc(i) {
+        None => ray_walk::on_segment(poly[i], poly[(i + 1) % n], q, &ROWS.segment_rows(), band),
+        Some(arc) => match outline::on_arc(arc, q, band) {
+            Ok(on) => Ok(on),
+            Err(Unplaced::Margin(diag)) => Err(diag),
+            Err(why) => {
+                unread = Some(why);
+                Ok(false)
+            }
+        },
+    })
+    .map_err(escalate)?;
+    if on {
         return Ok(PolyContainment::OnBoundary);
     }
+    if let Some(why) = unread {
+        return Err(unplaced(why));
+    }
+    let lifted = |x: T, y: T| geom_core::Point3::new(x, y, T::zero());
+    let normal = geom_core::Vec3::new(T::zero(), T::zero(), T::one());
     let side = ray_walk::walk(
         ChartRegionRead::PointRead,
         &SCHEDULE_2D,
@@ -3804,11 +3984,26 @@ fn point_in_polygon<T: Decide>(
             //   held as f64): a fixed ray direction of the schedule
             let d = r.map(T::from_f64).normalize();
             let side_axis = Vec2::new(T::zero() - d.y, d.x); // in-plane ⟂, unit
-            RayFault::of(
-                ray_walk::ray_verdict(poly, q, d, side_axis, &ROWS, band),
+            let mut crossings = RayFault::of(
+                ray_walk::ray_crossings(poly, q, d, side_axis, &ROWS, band, |i| {
+                    of.arc(i).is_none()
+                }),
                 escalate,
-            )
-            .map(Strict::of_inside)
+            )?;
+            for arc in (0..n).filter_map(|i| of.arc(i)) {
+                crossings += RayFault::of(
+                    crate::containment::arc_crossings(
+                        geom_brep::keys::SurfaceKey::default(),
+                        arc.on_carrier(),
+                        normal,
+                        lifted(q.x, q.y),
+                        geom_core::Vec3::new(d.x, d.y, T::zero()),
+                        band,
+                    ),
+                    escalate,
+                )?;
+            }
+            Ok(Strict::of_inside(!crossings.is_multiple_of(2)))
         },
         || ChartRegionError::RayExhausted,
     )?;
@@ -3818,12 +4013,24 @@ fn point_in_polygon<T: Decide>(
     })
 }
 
+/// Why no reading places a pair of edges, or a point against an arc, as
+/// this door's refusal. Two arcs that meet and are not decided to cross
+/// touch, at this band.
+fn unplaced(why: Unplaced) -> ChartRegionError {
+    match why {
+        Unplaced::Margin(diag) => ChartRegionError::Escalated(diag),
+        Unplaced::InBand => ChartRegionError::TouchingBoundary,
+        Unplaced::Unread(why) => ChartRegionError::ArcUnread(why),
+    }
+}
+
 /// A proper (transverse, segment-interior) boundary crossing between
 /// edge `ai` of polygon A and edge `bi` of polygon B.
 struct Crossing<T: Decide> {
     ai: usize,
     bi: usize,
-    /// Advance fraction along edge `ai` (dimensionless; ordering key).
+    /// Advance fraction along edge `ai` (dimensionless; ordering key), of
+    /// an arc its parameter's.
     ta: T,
     /// Advance fraction along edge `bi`.
     tb: T,
@@ -3838,13 +4045,15 @@ struct Crossing<T: Decide> {
 /// Each edge's length, `edge i` running from vertex `i` to `i + 1`:
 /// [`ChartRegionError::EdgeScale`] where one is unbounded or flushed
 /// to zero, because every crossing rung levers by these and an `∞`
-/// lever divides a finite height to an exact Zero.
-fn edge_lengths<T: Decide>(poly: &[Point2<T>]) -> Result<Vec<T>, ChartRegionError> {
-    (0..poly.len())
-        .map(|i| {
-            let e = poly[(i + 1) % poly.len()] - poly[i];
-            let len = e.norm();
-            if !len.is_bounded() || is_underflowed_length(len, e.norm_witness()) {
+/// lever divides a finite height to an exact Zero. An arc's is one that it
+/// is no shorter than.
+fn edge_lengths<T: Decide>(of: &Outline<T>) -> Result<Vec<T>, ChartRegionError> {
+    (of.edges())
+        .map(|edge| {
+            let e = edge.to - edge.from;
+            let len = edge.length_lo();
+            let flushed = edge.arc.is_none() && is_underflowed_length(len, e.norm_witness());
+            if !len.is_bounded() || flushed {
                 return Err(ChartRegionError::EdgeScale);
             }
             Ok(len)
@@ -3852,7 +4061,7 @@ fn edge_lengths<T: Decide>(poly: &[Point2<T>]) -> Result<Vec<T>, ChartRegionErro
         .collect()
 }
 
-/// All proper crossings between two CCW metred polygons, every
+/// All proper crossings between two CCW metred outlines, every
 /// decision through named rows (fixed pair order, D9).
 ///
 /// # Rows
@@ -3889,6 +4098,9 @@ fn edge_lengths<T: Decide>(poly: &[Point2<T>]) -> Result<Vec<T>, ChartRegionErro
 /// The division by the determinant in `t`/`u` is certified: the
 /// parallel row's definite sign excludes zero from the enclosure.
 ///
+/// **A pair with an arc in it** is read by where the two meet
+/// ([`arc_pair_crossings`]).
+///
 /// # Argument-order symmetry (#1063)
 ///
 /// Every row here answers the same for `(a, b)` and `(b, a)`:
@@ -3919,24 +4131,30 @@ fn edge_lengths<T: Decide>(poly: &[Point2<T>]) -> Result<Vec<T>, ChartRegionErro
 /// schedule in [`crate::ray_walk`] is fixed in CHART coordinates, so
 /// which configurations refuse rather than decide still rotates with
 /// the frame.
-fn proper_crossings<T: Decide>(
-    a: &[Point2<T>],
-    b: &[Point2<T>],
+fn outline_crossings<T: geom::StoresFoot>(
+    a: &Outline<T>,
+    b: &Outline<T>,
     band: Band,
 ) -> Result<Vec<Crossing<T>>, ChartRegionError> {
     use geom_core::ladder::{Answering, Rung, climb};
     let escalate = ChartRegionError::Escalated;
     let a_lens = edge_lengths(a)?;
     let b_lens = edge_lengths(b)?;
+    let b_edges: Vec<_> = b.edges().collect();
     let mut out = Vec::new();
-    for ai in 0..a.len() {
-        let p = a[ai];
-        let r = a[(ai + 1) % a.len()] - p;
+    for (ai, edge_a) in a.edges().enumerate() {
+        let p = edge_a.from;
+        let r = edge_a.to - p;
         let r_len = a_lens[ai];
-        for bi in 0..b.len() {
-            let q = b[bi];
-            let s = b[(bi + 1) % b.len()] - q;
+        for (bi, edge_b) in b_edges.iter().enumerate() {
+            let q = edge_b.from;
+            let s = edge_b.to - q;
             let s_len = b_lens[bi];
+            if edge_a.arc.is_some() || edge_b.arc.is_some() {
+                let pair = ((ai, &edge_a, r_len), (bi, edge_b, s_len));
+                out.extend(arc_pair_crossings(pair, band)?);
+                continue;
+            }
             let qp = q - p;
             let (line_a, line_b) = (
                 geom_core::Line2 { origin: p, dir: r },
@@ -3992,7 +4210,7 @@ fn proper_crossings<T: Decide>(
                             // Collinear: do the spans share length?
                             let rhat = r.normalize();
                             let s0 = qp.dot(rhat);
-                            let s1 = (b[(bi + 1) % b.len()] - p).dot(rhat);
+                            let s1 = (edge_b.to - p).dot(rhat);
                             let (lo, hi) = (s0.min(s1), s0.max(s1));
                             let overlap = hi.min(r_len) - lo.max(T::zero());
                             match decide(
@@ -4057,7 +4275,60 @@ fn proper_crossings<T: Decide>(
     Ok(out)
 }
 
-/// The intersection pieces of two CCW polygons with proper crossings:
+/// An edge of an outline, with its place in it and its length.
+type Numbered<'a, T> = (usize, &'a OutlineEdge<T>, T);
+
+/// The proper crossings of one edge of each outline, one of the two an arc,
+/// each given with its index and its length ([`edge_lengths`]).
+///
+/// Where the two meet is [`outline::meet`]'s to say, and a crossing is a
+/// meeting it reads as one, clear of the four corners. Any other (a touch,
+/// an end of either on the other, a run they share, or a meeting not decided
+/// between a crossing and a touch) is a boundary touch, as it is of two
+/// segments.
+///
+/// Which way A runs over B at a crossing is the sign of the cross product of
+/// their directions there, which `ChartRegionRead::Parallel` reads as it
+/// reads two segments': the sine of the angle between them, levered by the
+/// shorter edge.
+fn arc_pair_crossings<T: geom::StoresFoot>(
+    ((ai, a, a_len), (bi, b, b_len)): (Numbered<'_, T>, Numbered<'_, T>),
+    band: Band,
+) -> Result<Vec<Crossing<T>>, ChartRegionError> {
+    use geom_brep::curve_pair::MeetingKind;
+    let met = outline::meet(a, b, band).map_err(unplaced)?;
+    if met.shares_a_run() {
+        return Err(ChartRegionError::TouchingBoundary);
+    }
+    let mut out = Vec::new();
+    for m in met.points.iter().chain(&met.beside) {
+        let places = outline::places((a, b), (m.on_a, m.on_b));
+        let (MeetingKind::Crossing, (Placed::On(ta), Placed::On(tb))) = (m.kind, places) else {
+            return Err(ChartRegionError::TouchingBoundary);
+        };
+        let turn = (a.along(ta).normalize()).perp_dot(b.along(tb).normalize());
+        let read = decide(
+            ChartRegionRead::Parallel,
+            Margin::metered(turn, InfSpeed::new(a_len.min(b_len))),
+            band,
+        );
+        let entering = match read.map_err(|e| ChartRegionError::Escalated(e.erased()))? {
+            Sign::Zero => return Err(ChartRegionError::TouchingBoundary),
+            sign => sign == Sign::Negative,
+        };
+        out.push(Crossing {
+            ai,
+            bi,
+            ta,
+            tb,
+            entering,
+            point: a.at(ta),
+        });
+    }
+    Ok(out)
+}
+
+/// The intersection pieces of two CCW outlines with proper crossings:
 /// the standard clip walk — follow A while inside B, switch at every
 /// crossing, follow B while inside A — with every switch point a
 /// definite crossing and every inconsistency a fail-loud `Corrupt`.
@@ -4077,12 +4348,12 @@ fn proper_crossings<T: Decide>(
 /// consumption checks remain the fail-loud backstop: an adjacent
 /// mis-sort breaks alternation and lands in `Corrupt`.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
-fn intersection_pieces<T: Decide + Bounds>(
-    a: &[Point2<T>],
-    b: &[Point2<T>],
+fn shared_pieces<T: Decide + Bounds>(
+    a: &Outline<T>,
+    b: &Outline<T>,
     crossings: &[Crossing<T>],
     band: Band,
-) -> Result<Vec<Vec<Point2<T>>>, ChartRegionError> {
+) -> Result<Vec<Outline<T>>, ChartRegionError> {
     let m = crossings.len();
     if m == 0 || !m.is_multiple_of(2) {
         return Err(ChartRegionError::Corrupt); // parity: closed curves cross evenly
@@ -4118,7 +4389,7 @@ fn intersection_pieces<T: Decide + Bounds>(
         // bracket-overlapping pair lands in-band: both escalate typed
         // (no silent assumption, no Corrupt masquerade — the geometry
         // is degenerate/unresolvable at this ε, not corrupt).
-        let poly: &[Point2<T>] = if on_a { a } else { b };
+        let outline = if on_a { a } else { b };
         for w in idx.windows(2) {
             let (ei, fi) = if on_a {
                 (crossings[w[0]].ai, crossings[w[0]].ta)
@@ -4133,7 +4404,7 @@ fn intersection_pieces<T: Decide + Bounds>(
             if ei != ej {
                 continue; // distinct edges order exactly by index
             }
-            let edge_len = (poly[(ei + 1) % poly.len()] - poly[ei]).norm();
+            let edge_len = outline.edge(ei).length_lo();
             let sep = Margin::metered(fj - fi, InfSpeed::new(edge_len));
             // question-mark: not-a-search — an order needs every neighbouring pair apart.
             decide_positive(ChartRegionRead::CrossOrder, sep, band)
@@ -4153,38 +4424,49 @@ fn intersection_pieces<T: Decide + Bounds>(
         pos_b[c] = p;
     }
 
-    // Walk helper: push the polygon vertices strictly between crossing
-    // `cur` and its boundary successor `nxt` (cyclic; a wrap or an
-    // edge change walks vertex starts up to and including `nxt`'s
-    // edge's start vertex).
-    let push_between = |piece: &mut Vec<Point2<T>>,
-                        poly: &[Point2<T>],
-                        cur_edge: usize,
-                        nxt_edge: usize,
+    // Walk helper: push onto a piece the stretches of `outline` between
+    // crossing `cur` and its boundary successor `nxt`, each by the corner it
+    // starts at and the arc it runs along (cyclic; a wrap or an edge change
+    // walks whole edges up to `nxt`'s own).
+    type Walked<T> = (Vec<Point2<T>>, Vec<Option<OutlineArc<T>>>);
+    let push_between = |piece: &mut Walked<T>,
+                        outline: &Outline<T>,
+                        cur: (usize, T, Point2<T>),
+                        nxt: (usize, T, Point2<T>),
                         same_edge_forward: bool| {
+        let mut push = |edge: OutlineEdge<T>| {
+            piece.0.push(edge.from);
+            piece.1.push(edge.arc);
+        };
+        let (leaves, stops) = (Some((cur.1, cur.2)), Some((nxt.1, nxt.2)));
         if same_edge_forward {
+            push(outline.edge(cur.0).part(leaves, stops));
             return;
         }
-        let n = poly.len();
-        let mut e = cur_edge;
+        push(outline.edge(cur.0).part(leaves, None));
+        let n = outline.corners().len();
+        let mut e = cur.0;
         loop {
             e = (e + 1) % n;
-            piece.push(poly[e]);
-            if e == nxt_edge {
+            if e == nxt.0 {
+                push(outline.edge(e).part(None, stops));
                 break;
             }
+            push(outline.edge(e));
         }
     };
+    let on_a = |c: usize| (crossings[c].ai, crossings[c].ta, crossings[c].point);
+    let on_b = |c: usize| (crossings[c].bi, crossings[c].tb, crossings[c].point);
 
     let mut used = vec![false; m];
     let mut pieces = Vec::new();
-    let budget = 4 * (m + a.len() + b.len());
+    let budget = 4 * (m + a.corners().len() + b.corners().len());
     let mut steps = 0usize;
     for &seed in &a_order {
         if used[seed] || !crossings[seed].entering {
             continue;
         }
-        let mut piece: Vec<Point2<T>> = Vec::new();
+        let mut piece: Walked<T> = (Vec::new(), Vec::new());
         let mut cur = seed;
         loop {
             steps += 1;
@@ -4196,14 +4478,13 @@ fn intersection_pieces<T: Decide + Bounds>(
                 return Err(ChartRegionError::Corrupt);
             }
             used[cur] = true;
-            piece.push(crossings[cur].point);
             let nxt = a_order[(pos_a[cur] + 1) % m];
             let wrap = pos_a[cur] + 1 == m;
             push_between(
                 &mut piece,
                 a,
-                crossings[cur].ai,
-                crossings[nxt].ai,
+                on_a(cur),
+                on_a(nxt),
                 !wrap && crossings[nxt].ai == crossings[cur].ai,
             );
             // The successor must be an EXIT; follow B from it.
@@ -4211,14 +4492,13 @@ fn intersection_pieces<T: Decide + Bounds>(
                 return Err(ChartRegionError::Corrupt);
             }
             used[nxt] = true;
-            piece.push(crossings[nxt].point);
             let nxt2 = b_order[(pos_b[nxt] + 1) % m];
             let wrap_b = pos_b[nxt] + 1 == m;
             push_between(
                 &mut piece,
                 b,
-                crossings[nxt].bi,
-                crossings[nxt2].bi,
+                on_b(nxt),
+                on_b(nxt2),
                 !wrap_b && crossings[nxt2].bi == crossings[nxt].bi,
             );
             if nxt2 == seed {
@@ -4226,7 +4506,8 @@ fn intersection_pieces<T: Decide + Bounds>(
             }
             cur = nxt2;
         }
-        if piece.len() < 3 {
+        let piece = Outline::new(piece.0, piece.1);
+        if piece.corners().len() < 3 && piece.is_straight() {
             return Err(ChartRegionError::Corrupt);
         }
         pieces.push(piece);
@@ -4299,6 +4580,7 @@ impl AreaReport {
             ChartRegionError::TouchingBoundary
                 | ChartRegionError::Escalated(_)
                 | ChartRegionError::RayExhausted
+                | ChartRegionError::ArcUnread(_)
         ))
     }
 }
@@ -4337,15 +4619,15 @@ impl AreaReport {
 /// own reading, and from an undecided one it does not
 /// (`work/boxfinish/the-census-reads-whether-two-planar-faces-interiors-meet-beside-the-outline-rule.md`).
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
-fn shared_area<T: Decide + Bounds>(
+fn shared_area<T: geom_brep::ScalarLanes + Bounds>(
     a: &ScaledFace<T>,
     b: &ScaledFace<T>,
     same_face: bool,
     witness: Option<&dyn Fn() -> WitnessOutcome>,
     band: Band,
 ) -> Result<ChartOverlap, ChartRegionError> {
-    let rotations = if a.outer.len() == b.outer.len() {
-        a.outer.len()
+    let rotations = if a.outer.corners().len() == b.outer.corners().len() {
+        a.outer.corners().len()
     } else {
         0
     };
@@ -4382,7 +4664,7 @@ fn shared_area<T: Decide + Bounds>(
             AreaReading::Rest if said(|r| matches!(r, AreaReport::Alike)) => {
                 match outline_apart::every_pair_placed(&a.outer, &b.outer, band) {
                     Ok(()) => silent(),
-                    Err(diag) => Err(AreaReport::stopped(ChartRegionError::Escalated(diag))),
+                    Err(why) => Err(AreaReport::stopped(unplaced(why))),
                 }
             }
             AreaReading::Rest => silent(),
@@ -4419,13 +4701,13 @@ fn shared_area<T: Decide + Bounds>(
 /// What the two outers say of [`shared_area`]'s question: no area where
 /// their interiors are apart and they do not touch, and otherwise how they
 /// stand, for the readings after.
-fn outlines_area<T: Decide>(
-    a: &[Point2<T>],
-    b: &[Point2<T>],
+fn outlines_area<T: geom_brep::ScalarLanes>(
+    a: &Outline<T>,
+    b: &Outline<T>,
     band: Band,
 ) -> Result<Sign, Ended<AreaReport>> {
-    let middle = |outline: &[Point2<T>], q| {
-        point_in_polygon(outline, q, band).map(|at| match at {
+    let middle = |outline: &Outline<T>, q| {
+        point_in_outline(outline, q, band).map(|at| match at {
             PolyContainment::In => Middle::Inside,
             PolyContainment::Out => Middle::Outside,
             PolyContainment::OnBoundary => Middle::OnBoundary,
@@ -4433,7 +4715,7 @@ fn outlines_area<T: Decide>(
     };
     let read = edge_lengths(a)
         .and_then(|_| edge_lengths(b))
-        .and_then(|_| outline_apart::interiors((a, b), middle, ChartRegionError::Escalated, band));
+        .and_then(|_| outline_apart::interiors((a, b), middle, unplaced, band));
     Err(match read {
         Ok(Interiors::Disjoint { touching: false }) => return Ok(Sign::Zero),
         Ok(Interiors::Disjoint { touching: true }) => AreaReport::Touching.unread(),
@@ -4448,7 +4730,7 @@ fn outlines_area<T: Decide>(
 /// [`shared_area`] of two regions with no interior witness to read.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 #[cfg(test)]
-fn overlap_of_regions<T: Decide + Bounds>(
+fn overlap_of_regions<T: geom_brep::ScalarLanes + Bounds>(
     a: &ScaledFace<T>,
     b: &ScaledFace<T>,
     same_face: bool,
@@ -4470,13 +4752,13 @@ enum WalkStop {
 /// nothing else. The area is the one the two outers' crossings cut out, or that
 /// of the one inside the other.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
-fn walked_area<T: Decide + Bounds>(
+fn walked_area<T: geom_brep::ScalarLanes + Bounds>(
     a: &ScaledFace<T>,
     b: &ScaledFace<T>,
     same_face: bool,
     band: Band,
 ) -> Result<(), WalkStop> {
-    let crossings = proper_crossings(&a.outer, &b.outer, band).map_err(WalkStop::Refused)?;
+    let crossings = outline_crossings(&a.outer, &b.outer, band).map_err(WalkStop::Refused)?;
     let pieces = if crossings.is_empty() {
         // No boundary crossings: the relation is uniform — decide
         // it by vertex probes (cycle order, skipping on-boundary
@@ -4488,8 +4770,8 @@ fn walked_area<T: Decide + Bounds>(
         // refusal depend on which face the caller named first — the
         // same one-sided shape as the crossing rows' lever, in the
         // arm that decides `Empty`.
-        let ab = polygon_relation(&a.outer, &b.outer, band).map_err(WalkStop::Refused)?;
-        let ba = polygon_relation(&b.outer, &a.outer, band).map_err(WalkStop::Refused)?;
+        let ab = outline_relation(&a.outer, &b.outer, band).map_err(WalkStop::Refused)?;
+        let ba = outline_relation(&b.outer, &a.outer, band).map_err(WalkStop::Refused)?;
         match (ab, ba) {
             // Containment either way. Both arms hold only for
             // coincident regions, where the two measures agree, so
@@ -4512,11 +4794,11 @@ fn walked_area<T: Decide + Bounds>(
         }
     } else {
         let pieces =
-            intersection_pieces(&a.outer, &b.outer, &crossings, band).map_err(WalkStop::Refused)?;
+            shared_pieces(&a.outer, &b.outer, &crossings, band).map_err(WalkStop::Refused)?;
         let mut sum_2a = T::zero();
         let mut sum_p = T::zero();
         for piece in &pieces {
-            let (p2a, pp) = loop_measures(piece);
+            let (p2a, pp) = piece.measures();
             sum_2a = sum_2a + p2a;
             sum_p = sum_p + pp;
         }
@@ -4598,7 +4880,7 @@ fn shared_width<T: Decide>(
         .map_err(geom_core::decision::Escalation::erased)
 }
 
-/// The uniform relation of polygon `of`'s region to polygon `to`'s,
+/// The uniform relation of outline `of`'s region to outline `to`'s,
 /// valid only when their boundaries have no proper crossing: the
 /// first definite vertex verdict in cycle order (D9), `None` when
 /// every vertex sits on `to`'s boundary.
@@ -4609,14 +4891,14 @@ fn shared_width<T: Decide>(
 /// answers. That is a premise about the input, not a theorem of the
 /// rule, so the ladder climbs under [`geom_core::ladder::Answering::First`] (a kept vertex
 /// ahead stays live on the record).
-fn polygon_relation<T: Decide>(
-    of: &[Point2<T>],
-    to: &[Point2<T>],
+fn outline_relation<T: geom_brep::ScalarLanes>(
+    of: &Outline<T>,
+    to: &Outline<T>,
     band: Band,
 ) -> Result<Option<PolyContainment>, ChartRegionError> {
     use geom_core::ladder::{Answering, Rung, climb};
-    climb(Answering::First, of, |v| {
-        match point_in_polygon(to, *v, band) {
+    climb(Answering::First, of.corners(), |v| {
+        match point_in_outline(to, *v, band) {
             Ok(PolyContainment::OnBoundary) => Rung::Passes,
             Ok(verdict) => Rung::Answers(Ok(verdict)),
             Err(e) => Rung::refused(e, ChartRegionError::refusal, Err),
@@ -4626,10 +4908,72 @@ fn polygon_relation<T: Decide>(
     .and_then(|answer| answer.transpose())
 }
 
+/// The walk's readings asked of bare polygons, as the rows below state them.
+#[cfg(test)]
+mod of_polygons {
+    use super::*;
+
+    /// An outline, or the corners of a straight one.
+    pub(super) trait Traced<T: Decide> {
+        fn traced(&self) -> Outline<T>;
+    }
+    impl<T: Decide> Traced<T> for Outline<T> {
+        fn traced(&self) -> Self {
+            self.clone()
+        }
+    }
+    impl<T: Decide> Traced<T> for Vec<Point2<T>> {
+        fn traced(&self) -> Outline<T> {
+            Outline::straight(self.clone())
+        }
+    }
+    impl<T: Decide, const N: usize> Traced<T> for [Point2<T>; N] {
+        fn traced(&self) -> Outline<T> {
+            Outline::straight(self.to_vec())
+        }
+    }
+
+    pub(super) fn loop_measures<T: Decide>(of: &impl Traced<T>) -> (T, T) {
+        of.traced().measures()
+    }
+
+    pub(super) fn point_in_polygon<T: geom_brep::ScalarLanes>(
+        of: &impl Traced<T>,
+        q: Point2<T>,
+        band: Band,
+    ) -> Result<PolyContainment, ChartRegionError> {
+        point_in_outline(&of.traced(), q, band)
+    }
+
+    pub(super) fn proper_crossings<T: geom::StoresFoot>(
+        a: &impl Traced<T>,
+        b: &impl Traced<T>,
+        band: Band,
+    ) -> Result<Vec<Crossing<T>>, ChartRegionError> {
+        outline_crossings(&a.traced(), &b.traced(), band)
+    }
+
+    // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
+    pub(super) fn intersection_pieces<T: Decide + Bounds>(
+        a: &impl Traced<T>,
+        b: &impl Traced<T>,
+        crossings: &[Crossing<T>],
+        band: Band,
+    ) -> Result<Vec<Outline<T>>, ChartRegionError> {
+        shared_pieces(&a.traced(), &b.traced(), crossings, band)
+    }
+}
+#[cfg(test)]
+use of_polygons::{intersection_pieces, loop_measures, point_in_polygon, proper_crossings};
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "chart_region_r2_probes.rs"]
 mod r2_probes;
+
+#[cfg(test)]
+#[path = "chart_region_arc_rows.rs"]
+mod arc_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -4743,6 +5087,11 @@ mod tests {
             }),
             ChartRegionErrorKind::Escalated => ChartRegionError::Escalated(diag),
             ChartRegionErrorKind::RayExhausted => ChartRegionError::RayExhausted,
+            ChartRegionErrorKind::ArcUnread => {
+                use geom_brep::curve_pair::{MeetFault, MeetUnread};
+                let ran_out = MeetFault::Unwalked(geom::PieceWalkRefusal::Exhausted);
+                ChartRegionError::ArcUnread(MeetUnread::of(ran_out).unwrap())
+            }
             ChartRegionErrorKind::WitnessSegmentCapExceeded => {
                 ChartRegionError::WitnessSegmentCapExceeded {
                     segments: WITNESS_SEGMENT_CAP + 1,
@@ -4787,6 +5136,7 @@ mod tests {
                 | ChartRegionErrorKind::PeriodFold
                 | ChartRegionErrorKind::DegenerateLoop
                 | ChartRegionErrorKind::TrimOffFace => Ok(Refusal::InBand),
+                ChartRegionErrorKind::ArcUnread => Ok(Refusal::Unsettled),
                 ChartRegionErrorKind::ChartDivergence
                 | ChartRegionErrorKind::NonPlanarTrim
                 | ChartRegionErrorKind::ArmUnbounded
@@ -5055,7 +5405,10 @@ mod tests {
         outer: &[Point2<f64>],
         rings: &[Vec<Point2<f64>>],
     ) -> ScaledFace<T> {
-        assert!(loop_measures(outer).0 > 0.0, "test polygons are CCW");
+        assert!(
+            loop_measures(&outer.to_vec()).0 > 0.0,
+            "test polygons are CCW"
+        );
         let lift = |poly: &[Point2<f64>]| -> Vec<Point2<T>> {
             poly.iter()
                 .map(|p| Point2::new(T::from_f64(p.x), T::from_f64(p.y)))
@@ -5064,7 +5417,7 @@ mod tests {
         let outer = lift(outer);
         let (outer_2a, outer_p) = loop_measures(&outer);
         ScaledFace {
-            outer,
+            outer: Outline::straight(outer),
             outer_2a,
             outer_p,
             rings: rings
@@ -5421,7 +5774,11 @@ mod tests {
 
     /// What `proper_crossings` answers for the pair `a`, `b` scaled by
     /// `k`, as a class: the crossing count, or the refusal's variant.
-    fn crossing_class<T: Decide>(k: f64, a: [(f64, f64); 2], b: [(f64, f64); 2]) -> String {
+    fn crossing_class<T: geom_brep::ScalarLanes>(
+        k: f64,
+        a: [(f64, f64); 2],
+        b: [(f64, f64); 2],
+    ) -> String {
         let at = |(x, y): (f64, f64)| Point2::new(T::from_f64(x * k), T::from_f64(y * k));
         let (a, b) = (a.map(at).to_vec(), b.map(at).to_vec());
         match proper_crossings(&a, &b, band()) {
@@ -5714,8 +6071,8 @@ mod tests {
         let axes: Vec<_> = (0..n).map(|i| axis(outer[i], outer[(i + 1) % n])).collect();
         FaceUv {
             first_row: first_row(&axes),
-            outer,
-            rings,
+            outer: Outline::straight(outer),
+            rings: rings.into_iter().map(Outline::straight).collect(),
         }
     }
 
@@ -6526,7 +6883,12 @@ mod tests {
             "the first vertex reads in band"
         );
         assert_eq!(
-            polygon_relation(&of, &sq, band()).unwrap(),
+            outline_relation(
+                &Outline::straight(of.to_vec()),
+                &Outline::straight(sq.to_vec()),
+                band()
+            )
+            .unwrap(),
             Some(PolyContainment::In)
         );
     }
@@ -7311,7 +7673,8 @@ mod r2_mate8_probes {
     }
 
     fn in_region(uv: &FaceUv<f64>, x: f64, y: f64) -> bool {
-        strictly_in(&uv.outer, x, y, 1e-9) && uv.rings.iter().all(|r| !strictly_in(r, x, y, -1.0))
+        strictly_in(uv.outer.corners(), x, y, 1e-9)
+            && (uv.rings.iter()).all(|r| !strictly_in(r.corners(), x, y, -1.0))
     }
 
     /// P1 — every boundary edge of the overlap is VERTICAL or
@@ -8348,11 +8711,11 @@ mod lane_rows {
         let i = Interval::from_f64;
         let lengths = |far: f64| {
             let x = Interval::from_bounds(1.0, far);
-            edge_lengths(&[
+            edge_lengths(&Outline::straight(vec![
                 Point2::new(i(0.0), i(0.0)),
                 Point2::new(x, i(0.0)),
                 Point2::new(x, i(1.0)),
-            ])
+            ]))
         };
         let scale = lengths(1e200).expect_err("no bounded length over the box");
         assert_eq!(scale, ChartRegionError::EdgeScale);
@@ -8380,7 +8743,7 @@ mod lane_rows {
         let outer = lift(corners);
         let (outer_2a, outer_p) = loop_measures(&outer);
         ScaledFace {
-            outer,
+            outer: Outline::straight(outer),
             outer_2a,
             outer_p,
             rings: Vec::new(),

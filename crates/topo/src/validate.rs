@@ -5311,6 +5311,13 @@ fn classify_chart_region(
         // The rays are the check's own: no coincidence to declare, and no
         // margin to size a tolerance by (`ray_walk::NoRaySettled`).
         ChartRegionError::RayExhausted => (GRAZED, geom_core::MOVE_RECOURSE),
+        ChartRegionError::ArcUnread(why) => {
+            return (
+                why.sentence().into(),
+                why.recourse().render(),
+                Ok(why.recourse().standing()),
+            );
+        }
         ChartRegionError::WitnessSegmentCapExceeded { .. }
         | ChartRegionError::WitnessCellCapExceeded { .. } => (
             "their boundaries cross too many times for the check to finish",

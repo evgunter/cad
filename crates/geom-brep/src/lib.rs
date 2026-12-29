@@ -140,6 +140,7 @@ pub mod offset_fit_lane;
 pub mod offset_meters;
 pub mod one_net;
 pub mod order;
+pub mod outline;
 pub mod outline_apart;
 pub mod pair_section;
 pub mod patch_bound;

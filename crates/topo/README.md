@@ -1023,6 +1023,15 @@ blocks the other touches of those two solids. A pair whose area could
 not be read is `MayOverlap` too, unless another reading shows that it is
 not. A definite finding always stands.
 
+**An arc in a flat face's outline is read as a segment is.** Two flat
+faces whose outlines hold arcs of circles or ellipses share an area, or
+none, by the same reading as two polygons. A pair of flat faces that no
+direction parts is refused only where an arc of one could meet the inside
+of the other, since the sweeps read everything else that the two could
+share (`census/in_plane.rs`). *Not yet*: where a curved wall stands on the
+rim of such a seat, the wall and the other flat face are left undecided
+([row](../../work/atrest/a-flat-seat-on-a-rim-leaves-the-rims-wall-undecided.md)).
+
 **A pierce is never backed** (`EdgeFacePierce`). An edge that goes
 through a face is interpenetration, and no record makes it right.
 

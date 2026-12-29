@@ -17,11 +17,11 @@ disjoint, and all are live:
   faces: no vertex of either inside the other, no proper crossing, and no
   material shared by the two cones at a boundary touch.
 - `geom_brep::outline_apart::interiors` (`crates/geom-brep/src/outline_apart.rs`), on
-  oriented segments in a chart: every piece of either outline outside the
+  oriented segments and arcs of conics in a chart: every piece of either outline outside the
   other, or shared and walked the opposite way. The region door reads it.
 - `census::arc_interiors_meet` (`crates/topo/src/census.rs`), on every
   edge's pieces between its meetings with the other boundary. It is the same
-  rule as the second, with holes and arcs, so it is the closest to it.
+  rule as the second, with holes, so it is the closest to it.
 
 The second takes no region or census type, so the census can ask it. What
 it lacks for that:
@@ -31,7 +31,6 @@ it lacks for that:
 - **Facing.** The census reads pairs facing one way or against each other;
   the outline rule takes two outlines already walked interior on the left.
 - **A chart.** The census reads world points.
-- **Arcs.** Its edges are segments.
 
 **They differ where a pair is undecided, and that decides the fold.** The
 census's two readers climb `Answering::Any`: one meeting answers past a

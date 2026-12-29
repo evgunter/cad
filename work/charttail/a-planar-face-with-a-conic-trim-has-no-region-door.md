@@ -2,11 +2,20 @@
 id: a-planar-face-with-a-conic-trim-has-no-region-door
 kind: issue
 title: chart_region refuses a conic trim in a plane chart (NonPlanarTrim), so no recorded seat on an arc-bounded planar face verifies, and no region-confined census rung can back an event on one
-status: open
+status: dispatched
 opened: 2026-10-10
-priority: P2
+priority: P1
 cost: H
+branch: atrest/region-door-reads-arcs
 ---
+
+**A plate with one rounded corner cannot take a part quietly**, which is
+why this is P1. A box 2 × 1.5 × 0.5 stands on a plate 4 × 3 × 1, flush in
+front. With square corners the check records a rest and a flush front and
+finds nothing else. With one upright corner of the plate filleted by 0.25,
+nowhere near the box, it records no rest, and reports eight contacts that
+no record holds and six it cannot decide. The plate's top has an arc in
+its boundary, so the region door refuses the pair.
 
 Found by CONTACTHOLD (`contacthold/census-edge-pass`), measuring
 `census-edge-pass-reads-no-line-conic-crossing`.
@@ -60,6 +69,19 @@ arm of the plane-chart straight-segment read). The node therefore
 refuses `ContactCarry { Unread { record: 0, cells: [A.top, B.bottom] } }`
 where it used to build with no records. A chamfer of the same edge (a
 chord) and a fillet of a horizontal top edge (straight trimlines) carry
-the record. Witness:
-`crates/editor-core/tests/blend_carries_contacts.rs::a_fillet_trimming_a_census_face_record_with_an_arc_refuses_unread`.
-When this door reads the arc, that witness turns into a carry.
+the record. Its witness is a carry on this branch: the vertical edge's row
+of `crates/editor-core/tests/blend_carries_contacts.rs`
+`a_blend_clear_of_a_census_face_record_carries_it`.
+
+**What the door reads on this branch.** `crates/topo/README.md` ("An arc in a
+flat face's outline is read as a segment is") says it. Left:
+
+- a curved wall that stands on the rim of such a seat is still undecided
+  against the other flat face
+  (`work/atrest/a-flat-seat-on-a-rim-leaves-the-rims-wall-undecided.md`), so
+  a post on a plate, a block over a hole and a block over a rounded corner
+  have their rest found and no row recorded;
+- a flat face trimmed by a spline still refuses `NonPlanarTrim`;
+- a flat face that stands wholly inside another's hole is refused, as it is
+  for polygons
+  (`work/charttail/a-flat-face-standing-in-anothers-hole-is-refused-by-the-region-door.md`).

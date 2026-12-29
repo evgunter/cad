@@ -231,6 +231,8 @@ fn reading(finding: &ValidationError) -> Reading {
                 // In the band, or every ray grazed: looked, undecided.
                 | Region::Escalated(_)
                 | Region::RayExhausted
+                // An arc's reading ran out: looked, and did not decide.
+                | Region::ArcUnread(_)
                 // The carriers disagree by more than the pair absorbs:
                 // read, and not one contact.
                 | Region::CarrierTilt

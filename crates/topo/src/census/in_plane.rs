@@ -196,9 +196,77 @@ fn standing<T: geom_brep::ScalarLanes>(
     edges_apart: &EdgesApart<'_, T>,
     band: Band,
 ) -> Option<bool> {
+    let Some(feet) = feet_on((x, a), (body, b, lb), band)? else {
+        return Some(false);
+    };
+    every(feet.into_iter().flat_map(|(e, ends)| {
+        let points = (ends.into_iter().flatten()).map(|p| outside(x, a, p, band));
+        let of_a = la.iter().flat_map(|l| &l.edges);
+        points.chain(of_a.map(move |&ea| edges_apart((body, e), (x, ea))))
+    }))
+}
+
+/// **Whether the sweeps of cells read all that the planar faces `a` and `b`
+/// can share**, an arc in the boundary of either or both: with this, a pair
+/// that no reading parts hides nothing from them.
+///
+/// The sweeps read each vertex and each straight edge of one face against
+/// the other face and its boundary, and each curved edge against the other's
+/// vertices and edges. A point the two share is on a piece of the two
+/// planes' line in both faces, or in an area on one plane, which the
+/// face-pair arm reads; the piece ends on a boundary of one of them, and the
+/// one end no sweep reads is a curved edge's inside the other face. There is
+/// none in either of two poses:
+///
+/// - every arc of each is apart from the other face, along a direction;
+/// - one stands on the other's plane (module docs), where all that the two
+///   share is within the band of the standing face's straight edges there.
+///
+/// `false` where neither is proved.
+pub(super) fn arcs_in_sight<T: geom_brep::ScalarLanes>(
+    (x, a): (&Body<T>, FaceKey),
+    (y, b): (&Body<T>, FaceKey),
+    band: Band,
+) -> bool {
+    let (Some(la), Some(lb)) = (loops(x, a), loops(y, b)) else {
+        return false;
+    };
+    let mut axes = world_axes().to_vec();
+    axes.extend(
+        [(x, a), (y, b)]
+            .map(|(body, f)| planar_axis(body, f, band))
+            .into_iter()
+            .flatten(),
+    );
+    let clear = |(of, loops): (&Body<T>, &[Loop<T>]), (on, face): (&Body<T>, FaceKey)| {
+        let edges = loops.iter().flat_map(|l| &l.edges).copied();
+        let mut arcs = edges.filter(|&e| super::edge_line(of, e).is_none());
+        arcs.all(|e| {
+            let (arc, face) = ((of, Item::Edge(e)), (on, Item::Face(face)));
+            parted(arc, face, &axes, sweep_pad(band), band) == Some(true)
+        })
+    };
+    let stands = |on, by| matches!(feet_on(on, by, band), Some(Some(_)));
+    clear((x, &la), (y, b)) && clear((y, &lb), (x, a))
+        || stands((x, a), (y, b, &lb))
+        || stands((y, b), (x, a, &la))
+}
+
+/// A straight edge with an end on a plane, and the ends of it that are.
+type Foot<T> = (EdgeKey, [Option<Point3<T>>; 2]);
+
+/// The feet of `b`, bounded by `lb`, where it stands on the plane of `x`'s
+/// face `a` (module docs): the straight edges that `b`'s section by the plane
+/// lies within `2z` of. `Some(None)` where it does not stand there, and
+/// `None` where a reading refused.
+fn feet_on<T: geom_brep::ScalarLanes>(
+    (x, a): (&Body<T>, FaceKey),
+    (body, b, lb): (&Body<T>, FaceKey, &[Loop<T>]),
+    band: Band,
+) -> Option<Option<Vec<Foot<T>>>> {
     let face = x.proven_face(a);
     let Ok(&geom::Surface::Plane { frame, .. }) = face.surface() else {
-        return Some(false);
+        return Some(None);
     };
     let origin = frame.origin();
     let (Some((n, _)), Some((nb, lever))) = (normal(x, a, band), normal(body, b, band)) else {
@@ -210,7 +278,7 @@ fn standing<T: geom_brep::ScalarLanes>(
         decide(InPlaneRead::Slope, Margin::of(steep), band),
         Ok(Sign::Positive)
     ) {
-        return Some(false);
+        return Some(None);
     }
     let side = |p: Point3<T>| {
         decide(
@@ -227,22 +295,23 @@ fn standing<T: geom_brep::ScalarLanes>(
         let edge = proven(&body.edges, e, EntityId::Edge);
         let ends = [edge.he_plus, edge.he_minus].map(|he| edge_end_point(body, e, he, "end"));
         let [Some(s0), Some(s1)] = ends.map(side) else {
-            return Some(false);
+            return Some(None);
         };
         for s in [s0, s1] {
             if s != Sign::Zero && *sense.get_or_insert(s) != s {
-                return Some(false);
+                return Some(None);
             }
         }
         let straight = super::edge_line(body, e).is_some();
         if !straight {
             arcs.push(e);
         } else if s0 == Sign::Zero || s1 == Sign::Zero {
-            touching.push((e, ends, [s0, s1]));
+            let on = |i: usize| ([s0, s1][i] == Sign::Zero).then_some(ends[i]);
+            touching.push((e, [on(0), on(1)]));
         }
     }
     let Some(sense) = sense else {
-        return Some(false);
+        return Some(None);
     };
     let off = |e: EdgeKey| {
         // cover-reader: refuses — a curved edge's cover's support must lie definitely off the plane: a looser cover asks more of the edge and refuses a pair that is apart
@@ -257,14 +326,9 @@ fn standing<T: geom_brep::ScalarLanes>(
             Ok(Sign::Positive)
         ))
     };
-    let touching = touching.iter().flat_map(|&(e, ends, signs)| {
-        let on_plane = ends
-            .into_iter()
-            .zip(signs)
-            .filter(|(_, s)| *s == Sign::Zero);
-        let points = on_plane.map(|(p, _)| outside(x, a, p, band));
-        let of_a = la.iter().flat_map(|l| &l.edges);
-        points.chain(of_a.map(move |&ea| edges_apart((body, e), (x, ea))))
-    });
-    every(arcs.into_iter().map(off).chain(touching))
+    Some(every(arcs.into_iter().map(off))?.then_some(touching))
 }
+
+#[cfg(test)]
+#[path = "in_sight_rows.rs"]
+mod in_sight_rows;

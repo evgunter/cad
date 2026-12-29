@@ -4080,23 +4080,32 @@ mod line_conic_review {
     }
 
     /// The row's own seat: the shelf's `y = 0.30` underside edge crosses
-    /// the cap's rim twice, coplanar. Bare and with the (cap, underside)
-    /// patch, the overlap cell on the cap is a hard finding.
+    /// the cap's rim twice, coplanar. The two faces share an area, so bare the
+    /// census names their rest, which answers for the edge's cell on the cap.
+    /// With the (cap, underside) patch the rest is recorded and confirmed. The
+    /// post's wall under the shelf is undecided either way.
     #[test]
     fn a_shelf_edge_crossing_the_rim_in_plane_never_validates_clean() {
         let (body, cap, under) = post_and_box((0.0, 0.9), (0.0, 0.30), (0.5, 0.54));
-        for records in [ContactRecords::default(), patch(cap, under)] {
+        let rests = |errors: &[ValidationError]| {
+            let rest = |e: &&ValidationError| {
+                matches!(e, ValidationError::UnrecordedContact {
+                    contact: crate::CensusContact::ConformalPatch { finding },
+                    ..
+                } if [(cap, under), (under, cap)].contains(&(finding.pair.a, finding.pair.b)))
+            };
+            errors.iter().filter(rest).count()
+        };
+        let undecided = |errors: &[ValidationError]| {
+            errors.iter().any(|e| {
+                matches!(e, ValidationError::CensusUndecidable { a, b, .. }
+                    if [*a, *b].contains(&crate::EntityId::Face(under)))
+            })
+        };
+        for (records, found) in [(ContactRecords::default(), 1), (patch(cap, under), 0)] {
             let errors = validate(&body, &records);
-            assert!(
-                errors.iter().any(|e| matches!(
-                    e,
-                    ValidationError::UnrecordedContact {
-                        contact: crate::CensusContact::EdgeFaceOverlap { face, .. },
-                        ..
-                    } if *face == cap
-                )),
-                "the shelf edge's cell in the cap stays hard: {errors:?}"
-            );
+            assert_eq!(rests(&errors), found, "{errors:?}");
+            assert!(undecided(&errors), "{errors:?}");
         }
     }
 
@@ -4104,7 +4113,7 @@ mod line_conic_review {
     /// rim at its apex only, coplanar, so no cell lies in the cap and no
     /// pass reads the touch. It refuses all the same (measured: the
     /// backstop's `CurvedWithinReach` on the wall and the cap against the
-    /// box's faces; with the patch, Door 2's `NonPlanarTrim` as well).
+    /// box's faces; with the patch, Door 2's `TouchingBoundary` as well).
     #[test]
     fn a_shelf_edge_tangent_to_the_rim_in_plane_never_validates_clean() {
         let (body, cap, under) = post_and_box((0.0, 0.9), (APEX.1, 0.75), (0.5, 0.54));

@@ -31,7 +31,7 @@
 //!
 //! # The two readings
 //!
-//! - **Parity** ([`on_boundary`], [`ray_crossings`], [`ray_verdict`]):
+//! - **Parity** ([`any_segment`], [`ray_crossings`], [`ray_verdict`]):
 //!   count proper crossings of a closed planar boundary; odd ⇒ inside.
 //!   Orientation-blind, which the chord join's ring re-homing and
 //!   validation's ring nesting rely on. Served to a planar loop in
@@ -648,21 +648,8 @@ impl<T: Decide> RaySpace<T> for Point2<T> {
     }
 }
 
-/// The boundary pre-pass: is `q` within the band of any closed
-/// segment of the cycle `verts`?
-///
-/// Run once, before any ray. A `true` here is the `OnBoundary` verdict, and
-/// the record holds that answer alone, under `question`. It also licenses
-/// [`ray_verdict`] to treat a zero advance as a grazing retry rather than a
-/// real answer.
-///
-/// # Errors
-///
-/// The raw [`Indeterminate`] of an in-band margin on the
-/// [`ParityRows::segment`] or [`ParityRows::boundary`] row. It is
-/// returned rather than wrapped: the caller's own
-/// `.map_err(escalate)` stays visible at the call site, and this
-/// module has no way to drop the diagnostic on the way out.
+/// [`any_segment`] of the polygon `verts` and the point `q`.
+#[cfg(test)]
 pub(crate) fn on_boundary<N: geom_core::decision::Names, T, P>(
     question: N,
     verts: &[P],
@@ -680,14 +667,22 @@ where
     })
 }
 
-/// **Whether any of a cycle's `n` closed segments holds a point**
-/// (`question`), each as `holds` reads it: one that does puts the point on
-/// the boundary, whatever an earlier one read ([`climb_any`]), and one read
-/// in band is kept, refusing only where none does.
+/// **The boundary pre-pass: whether any of a cycle's `n` closed edges holds
+/// a point** (`question`), each as `holds` reads it: one that does puts the
+/// point on the boundary, whatever an earlier one read ([`climb_any`]), and
+/// one read in band is kept, refusing only where none does.
+///
+/// Run once, before any ray. A `true` here is the `OnBoundary` verdict, and
+/// the record holds that answer alone. It also licenses [`ray_verdict`] to
+/// treat a zero advance as a grazing retry rather than a real answer.
 ///
 /// # Errors
 ///
-/// As [`on_boundary`].
+/// The raw [`Indeterminate`] of an in-band margin on the
+/// [`ParityRows::segment`] or [`ParityRows::boundary`] row. It is
+/// returned rather than wrapped: the caller's own
+/// `.map_err(escalate)` stays visible at the call site, and this
+/// module has no way to drop the diagnostic on the way out.
 pub(crate) fn any_segment(
     question: impl geom_core::decision::Names,
     n: usize,
@@ -698,12 +693,12 @@ pub(crate) fn any_segment(
 }
 
 /// Is `q` within the band of the closed segment `[a, b]`? One step of
-/// [`on_boundary`], between two bare points: a polygon's corners. A caller
+/// [`any_segment`], between two bare points: a polygon's corners. A caller
 /// that holds an edge reads the edge's own line ([`on_segment_margin`]).
 ///
 /// # Errors
 ///
-/// As [`on_boundary`].
+/// As [`any_segment`].
 pub(crate) fn on_segment<N: geom_core::decision::Names, T, P>(
     a: P,
     b: P,
@@ -764,7 +759,7 @@ where
 ///
 /// The raw [`Indeterminate`] of an in-band margin on the
 /// [`ParityRows::side`] or [`ParityRows::advance`] row — see
-/// [`on_boundary`] on why it is not wrapped here.
+/// [`any_segment`] on why it is not wrapped here.
 pub(crate) fn ray_verdict<N: geom_core::decision::Names, T, P>(
     verts: &[P],
     q: P,

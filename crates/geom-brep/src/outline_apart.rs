@@ -1,13 +1,13 @@
 //! **Whether two closed outlines in one chart bound disjoint interiors**
-//! ([`interiors`]): a rule over oriented segments, which knows no face, no
-//! region and no body.
+//! ([`interiors`]): a rule over oriented edges, straight or arcs of conics
+//! ([`crate::outline`]), which knows no face, no region and no body.
 //!
 //! # The rule
 //!
-//! Two simple polygons `A` and `B`, each walked with its interior on its
+//! Two simple outlines `A` and `B`, each walked with its interior on its
 //! left. Cut every edge of each where it meets the other's boundary; call
 //! what is left between two cuts a *piece*. **If every piece of both
-//! outlines either lies outside the other polygon, or is shared with it and
+//! outlines either lies outside the other, or is shared with it and
 //! walked there the opposite way, the two interiors are disjoint.**
 //!
 //! *Proof.* No open piece meets the other's boundary except where it lies
@@ -24,10 +24,11 @@
 //!
 //! - **A shared piece is not required**, nor a crossing: `∂A` has a piece,
 //!   and one that is outside `B` already tells the two apart.
-//! - **Both outlines are read.** One polygon inside the other has every
+//! - **Both outlines are read.** One outline inside the other has every
 //!   piece of the outer one outside the inner, and is refused by the inner
 //!   one's pieces, which are inside, or shared and walked the same way.
-//! - **Convexity is not used**, only that each outline is simple.
+//! - **Convexity is not used, nor straightness**, only that each outline is a
+//!   simple closed curve.
 //! - **A touch at a vertex** is a cut, or an edge's own end, and no piece:
 //!   where the outlines cross at it, the pieces beside it are inside.
 //! - **Holes are not read.** A hole takes points away from a region, so two
@@ -54,6 +55,13 @@
 //! end on it is a touch where it stands between the edge's ends
 //! (`OutlineRead::Along`).
 //!
+//! **A pair with an arc in it is placed by where the two meet**
+//! ([`crate::outline::meet`]). A crossing is one. A touch, or an end of
+//! either on the other, is a cut. Two arcs of one conic that share a run walk
+//! it alike or opposite ways; walked opposite ways it is no crossing, the
+//! run's ends are cuts, and a piece between two cuts is shared where its
+//! middle is on the arc it runs along.
+//!
 //! **A pair that no reading places leaves the rule undecided**, a crossing
 //! elsewhere notwithstanding, so over a box a pair that some member crosses
 //! is never passed over in silence. Every pair is read, with one exception:
@@ -64,8 +72,12 @@
 //! reading places the outcome may be either. A caller that certifies no area
 //! asks [`every_pair_placed`], and its answer then turns on no start.
 
+use geom::StoresFoot;
 use geom_core::k_stats::{decide, detached, splice, splice_superseded};
 use geom_core::{Band, Decide, Escalation, Indeterminate, Line2, Margin, Point2, Sign};
+
+use crate::curve_pair::MeetingKind;
+use crate::outline::{Outline, OutlineEdge, Placed, Unplaced, on_arc};
 
 geom_core::decisions! {
     /// Where two outlines' edges stand to each other.
@@ -119,6 +131,10 @@ struct Edge<T: Decide> {
     /// The outline's own two vertices.
     ends: [Point2<T>; 2],
     line: Line2<T>,
+    /// The edge itself, where it is an arc: `line` is then its chord's, and
+    /// is not read.
+    arc: Option<OutlineEdge<T>>,
+    /// Its length, for an arc one that it is no longer than.
     length: T,
     /// The cuts in order along the edge, in distances from its start, with
     /// its two ends.
@@ -126,6 +142,9 @@ struct Edge<T: Decide> {
     /// For each piece, between a stop and the next, whether the other
     /// outline runs along it the opposite way.
     shared: Vec<bool>,
+    /// The other outline's arcs that run along this one the opposite way.
+    /// Which pieces they share is asked at the pieces' middles.
+    along: Vec<OutlineEdge<T>>,
 }
 
 /// Where a height along an edge stands.
@@ -137,26 +156,41 @@ enum Along {
 }
 
 impl<T: Decide> Edge<T> {
-    fn of(outline: &[Point2<T>]) -> Vec<Self> {
-        (0..outline.len())
-            .map(|i| {
-                let (from, to) = (outline[i], outline[(i + 1) % outline.len()]);
+    fn of(outline: &Outline<T>) -> Vec<Self> {
+        (outline.edges())
+            .map(|edge| {
+                let (from, to) = (edge.from, edge.to);
                 let dir = to - from;
-                let length = dir.norm();
+                let length = edge.length_hi();
                 Self {
                     ends: [from, to],
                     line: Line2 { origin: from, dir },
                     length,
                     stops: vec![T::zero(), length],
                     shared: vec![false],
+                    along: Vec::new(),
+                    arc: edge.arc.is_some().then_some(edge),
                 }
             })
             .collect()
     }
 
-    /// The point `height` metres along the edge.
+    /// The point `height` metres along the edge; along an arc, at that share
+    /// of its walk.
     fn at(&self, height: T) -> Point2<T> {
-        self.line.at(height / self.length)
+        match &self.arc {
+            None => self.line.at(height / self.length),
+            Some(arc) => arc.at(height / self.length),
+        }
+    }
+
+    /// The edge as the outline has it.
+    fn edge(&self) -> OutlineEdge<T> {
+        self.arc.clone().unwrap_or(OutlineEdge {
+            from: self.ends[0],
+            to: self.ends[1],
+            arc: None,
+        })
     }
 
     /// The middle of each piece the other outline does not run along.
@@ -165,6 +199,24 @@ impl<T: Decide> Edge<T> {
         (self.stops.windows(2).zip(&self.shared))
             .filter(|(_, shared)| !**shared)
             .map(move |(ends, _)| (ends[0] + ends[1]) / two)
+    }
+
+    /// Whether the piece whose middle is `q` is shared with an arc that runs
+    /// along this one the opposite way. That arc's ends are cuts where they
+    /// are on this edge, so it holds the whole piece or none of it.
+    fn shares(&self, q: Point2<T>, band: Band) -> Result<bool, Unplaced>
+    where
+        T: StoresFoot,
+    {
+        use geom_core::ladder::{Answering, Rung, climb};
+        let arcs = self.along.iter().filter_map(|edge| edge.arc.as_ref());
+        // Any arc that holds the middle holds the piece.
+        // any-climb: pin — a_piece_one_arc_holds_is_shared_past_an_arc_in_band
+        let held = climb(Answering::Any, arcs, |arc| {
+            let on = on_arc(arc, q, band).map(|on| on.then_some(Ok(())));
+            Rung::of_option(on, |why| Rung::refused(why, Unplaced::refusal, Err))
+        });
+        Ok(held.into_reading()?.transpose()?.is_some())
     }
 
     /// Places `height` along the edge, cutting it there where that is
@@ -350,7 +402,43 @@ fn run<T: Decide>(
 }
 
 /// Places one edge of each outline and cuts them where they meet.
-fn pair<T: Decide>(
+fn pair<T: StoresFoot>(a: &mut Edge<T>, b: &mut Edge<T>, band: Band) -> Result<EdgeMeet, Unplaced> {
+    if a.arc.is_none() && b.arc.is_none() {
+        return Ok(straight_pair(a, b, band)?);
+    }
+    let (ea, eb) = (a.edge(), b.edge());
+    let met = crate::outline::meet(&ea, &eb, band)?;
+    if met.shares_a_run()
+        && let Some(sense) = met.shared
+    {
+        if crate::outline::walked_alike((&ea, &eb), sense) {
+            return Ok(EdgeMeet::Alike);
+        }
+        a.along.push(eb.clone());
+        b.along.push(ea.clone());
+    }
+    let mut out = EdgeMeet::Clear;
+    for m in met.points.iter().chain(&met.beside) {
+        match m.kind {
+            MeetingKind::Crossing => return Ok(EdgeMeet::Cross),
+            MeetingKind::Undecided => return Err(Unplaced::InBand),
+            MeetingKind::Touch { .. } | MeetingKind::AtEnd | MeetingKind::Along => {}
+        }
+        out = EdgeMeet::Touch;
+        let (on_a, on_b) = crate::outline::places((&ea, &eb), (m.on_a, m.on_b));
+        for (edge, place) in [(&mut *a, on_a), (&mut *b, on_b)] {
+            // An end it is at is a stop already.
+            if let Placed::On(s) = place {
+                // question-mark: not-a-search — every cut is needed.
+                edge.cut(s * edge.length, band)?;
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// [`pair`] of two straight edges.
+fn straight_pair<T: Decide>(
     a: &mut Edge<T>,
     b: &mut Edge<T>,
     band: Band,
@@ -387,11 +475,11 @@ fn pair<T: Decide>(
 /// # Errors
 ///
 /// The first pair none places.
-pub fn every_pair_placed<T: Decide>(
-    a: &[Point2<T>],
-    b: &[Point2<T>],
+pub fn every_pair_placed<T: StoresFoot>(
+    a: &Outline<T>,
+    b: &Outline<T>,
     band: Band,
-) -> Result<(), Indeterminate> {
+) -> Result<(), Unplaced> {
     let (mut of_a, mut of_b) = (Edge::of(a), Edge::of(b));
     for ea in &mut of_a {
         for eb in &mut of_b {
@@ -409,10 +497,10 @@ pub fn every_pair_placed<T: Decide>(
 /// # Errors
 ///
 /// The first pair or piece no reading places.
-pub fn interiors<T: Decide, E>(
-    (a, b): (&[Point2<T>], &[Point2<T>]),
-    middle: impl Fn(&[Point2<T>], Point2<T>) -> Result<Middle, E>,
-    undecided: impl Fn(Indeterminate) -> E,
+pub fn interiors<T: StoresFoot, E>(
+    (a, b): (&Outline<T>, &Outline<T>),
+    middle: impl Fn(&Outline<T>, Point2<T>) -> Result<Middle, E>,
+    undecided: impl Fn(Unplaced) -> E,
     band: Band,
 ) -> Result<Interiors, E> {
     let (mut of_a, mut of_b) = (Edge::of(a), Edge::of(b));
@@ -435,10 +523,13 @@ pub fn interiors<T: Decide, E>(
     for (edges, other) in [(&of_a, b), (&of_b, a)] {
         for edge in edges {
             for height in edge.alone() {
-                match middle(other, edge.at(height))? {
+                let q = edge.at(height);
+                match middle(other, q)? {
                     Middle::Outside => {}
                     Middle::Inside => inside = true,
-                    Middle::OnBoundary => along = true,
+                    Middle::OnBoundary => {
+                        along |= !edge.shares(q, band).map_err(&undecided)?;
+                    }
                 }
             }
         }
@@ -457,6 +548,59 @@ pub fn interiors<T: Decide, E>(
 mod tests {
     use super::*;
     use geom_core::Tol;
+
+    /// **An arc that holds a piece answers past one the piece is in band
+    /// of.** Red under a loop that refuses at the first.
+    #[test]
+    fn a_piece_one_arc_holds_is_shared_past_an_arc_in_band() {
+        use crate::curve_pair::Span;
+        use crate::outline::OutlineArc;
+        use core::f64::consts::PI;
+        let band = Band::linear(Tol::witness()).unwrap();
+        let world = geom::Frame::of_motion(&geom_core::RigidMotion::world());
+        let half = |r: f64| {
+            let size = geom_core::Size::new(r).unwrap();
+            let circle = geom::Curve3::Circle(geom::Circle::new(world, size));
+            let arc = OutlineArc::charted(world, &Span::new(&circle, (0.0, PI)), true);
+            let arc = arc.unwrap().unwrap();
+            let ends = [arc.at(0.0), arc.at(1.0)];
+            Outline::new(ends.to_vec(), vec![Some(arc), None])
+        };
+        let near = 0.5 * (band.zero() + band.escalate());
+        let (first, second) = (half(0.5 + near).edge(0), half(0.5).edge(0));
+        let q = second.at(0.5);
+        let mut edge = Edge::of(&half(0.5)).remove(0);
+        edge.along = vec![first.clone()];
+        assert!(matches!(edge.shares(q, band), Err(Unplaced::Margin(_))));
+        edge.along = vec![first, second];
+        assert_eq!(edge.shares(q, band), Ok(true));
+    }
+
+    /// The rule over two polygons, a margin its only refusal.
+    fn interiors(
+        (a, b): (&[Point2<f64>], &[Point2<f64>]),
+        middle: impl Fn(&[Point2<f64>], Point2<f64>) -> Result<Middle, Indeterminate>,
+        band: Band,
+    ) -> Result<Interiors, Indeterminate> {
+        let (a, b) = (Outline::straight(a.to_vec()), Outline::straight(b.to_vec()));
+        super::interiors((&a, &b), |o, q| middle(o.corners(), q), margin, band)
+    }
+
+    fn every_pair_placed(
+        a: &[Point2<f64>],
+        b: &[Point2<f64>],
+        band: Band,
+    ) -> Result<(), Indeterminate> {
+        let (a, b) = (Outline::straight(a.to_vec()), Outline::straight(b.to_vec()));
+        super::every_pair_placed(&a, &b, band).map_err(margin)
+    }
+
+    fn margin(why: Unplaced) -> Indeterminate {
+        match why {
+            Unplaced::Margin(diag) => diag,
+            other => panic!("two straight edges refuse on a margin: {other:?}"),
+        }
+    }
 
     /// Crossing parity off a point the rows keep clear of every edge's ends.
     fn middle(outline: &[Point2<f64>], q: Point2<f64>) -> Result<Middle, Indeterminate> {
@@ -601,7 +745,7 @@ mod tests {
                     let (a, b) = (from(a, i), from(b, j));
                     for (x, y) in [(&a, &b), (&b, &a)] {
                         assert_eq!(
-                            interiors((x, y), middle, |diag| diag, band),
+                            interiors((x, y), middle, band),
                             Ok(want),
                             "{what}: {i}, {j}"
                         );
@@ -625,7 +769,7 @@ mod tests {
         let square = points(&SQUARE);
         let read = |b: &[(f64, f64)]| {
             let b = points(b);
-            [(&square, &b), (&b, &square)].map(|(x, y)| interiors((x, y), middle, |d| d, band))
+            [(&square, &b), (&b, &square)].map(|(x, y)| interiors((x, y), middle, band))
         };
         let beside = [(4.0 - near, 1.0), (6.0, 1.0), (6.0, 3.0), (4.0 - near, 3.0)];
         // Its foot in band of the square's left side, its arm across the right.
@@ -657,7 +801,7 @@ mod tests {
         let square = points(&SQUARE);
         for (left, placed) in [(near, false), (1.0, true)] {
             let lapping = points(&[(left, 0.0), (6.0, 0.0), (6.0, 1.0), (left, 1.0)]);
-            let said = interiors((&square, &lapping), middle, |d| d, band);
+            let said = interiors((&square, &lapping), middle, band);
             assert_eq!(said, Ok(Interiors::Alike));
             let rest = every_pair_placed(&square, &lapping, band);
             assert_eq!(rest.is_ok(), placed, "{rest:?}");
@@ -683,7 +827,7 @@ mod tests {
                     .copied()
                     .unwrap_or(Ok(Middle::Outside))
             };
-            interiors((&square, &clear), middle, |d| d, band)
+            interiors((&square, &clear), middle, band)
         };
         use Middle::{Inside, OnBoundary};
         assert_eq!(read(&[Ok(Inside), Err(undecided)]), Err(undecided));
@@ -704,7 +848,7 @@ mod tests {
             let y = 4.0 - k * band.zero();
             let block = points(&[(4.0, y), (6.0, y), (6.0, 7.0), (4.0, 7.0)]);
             for (x, z) in [(&square, &block), (&block, &square)] {
-                let said = interiors((x, z), middle, |d| d, band);
+                let said = interiors((x, z), middle, band);
                 assert_eq!(said, Ok(Interiors::Disjoint { touching: true }), "{k}");
             }
         }
@@ -721,7 +865,7 @@ mod tests {
         let first = points(&[(-200.0, 0.0), (1.0, 0.0), (1.0, 1.0), (-200.0, 1.0)]);
         let second = points(&[(1.5, 0.0), (101.5, lean), (101.5, 1.0 + lean), (1.5, 1.0)]);
         for (x, y) in [(&first, &second), (&second, &first)] {
-            let said = interiors((x, y), middle, |d| d, band);
+            let said = interiors((x, y), middle, band);
             assert_eq!(said, Ok(Interiors::Disjoint { touching: false }));
         }
     }
