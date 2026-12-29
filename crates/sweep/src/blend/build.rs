@@ -104,9 +104,11 @@ pub struct Blended<T: topo::AtRestPolicy> {
     /// chamfer's planar patches, one per original vertex, in
     /// original-vertex order.
     pub corner_faces: Vec<FaceKey>,
-    /// The closed-rim band faces — one per CLOSED chain (the fillet's
-    /// torus, the chamfer's cone frustum), in first-link-edge order.
-    /// Empty when no requested chain closes.
+    /// The closed-rim band faces: one per CLOSED chain (the fillet's
+    /// torus, the chamfer's cone frustum), in first-link-edge order, and
+    /// then one per closed run that no arm covers, a spline fitted to its
+    /// description (`geom::Surface::Approx`). Empty when nothing requested
+    /// closes.
     pub band_faces: Vec<FaceKey>,
     /// **Per-entity birth records**: what the blend minted and which
     /// source entity each mint was made for. The surgery writes the rows
