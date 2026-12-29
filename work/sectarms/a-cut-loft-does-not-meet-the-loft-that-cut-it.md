@@ -16,8 +16,8 @@ Two crossing lofts build under every operation
 refuses its next boolean with either of them. A part cut by a tool and joined
 to it, or trimmed again, is ordinary authoring, so the row is P0.
 
-Found by both reviews of PR 11582. Below: that branch at `db1abf1c770` (main
-of 2026-12-29 merged in), ε 1e-9, release. Every refusal is typed, and nothing
+Found by both reviews of PR 11582. Below: that branch at `10c66f1162a`, with
+PRs 11663 and 12103 and commit `999fbaed1fa` in, ε 1e-9, release. Every refusal is typed, and nothing
 wrong is built.
 
 | | square rod | cylinders | cone and rod | barrels |
@@ -38,7 +38,9 @@ wrong is built.
 3. `Escalated`, `Coincidence(SectorSide)` or `Coincidence(Sectors)`: a side
    read 1.3 ε (cylinders) and 2.2 ε (cone) from the partner, which is the fit
    of the crossing's own edge off the wall that it was cut by.
-4. `Join(BooleanJoin(SectionLoopUndecided))`.
+4. `OneRecordUncertified { OutlivesMerge, Unimplemented }`, after 23 s: every
+   chord is cut, and an edge that outlives the merge has no certificate on one
+   of its two faces. Before those PRs, `Join(SectionLoopUndecided)`.
 5. `ShellWitnessExhausted`, as [a loft with its own
    copy](a-loft-refuses-every-boolean-with-its-own-copy.md).
 
@@ -57,13 +59,6 @@ Each loft has straight sides and stands on `z` unless said:
   long, placed as the last.
 - **barrels**: squares of half-width 1, 1.3 and 1 at `z` 0, 0.5 and 1,
   quadratic; B the same, turned 0.7 rad about `z` at `(0.9, 0.6, 0.2)`.
-
-## What else is on its way
-
-PR 11663 (a boolean with a spline edge in the other's face) and PR 12103 (a
-loft cut twice unites again) are open drafts that read such edges. Commit `999fbaed1fa`'s
-change is on main, and is in the table. **P0 if it is still so once 11663 and
-12103 are in**: run the table again then, and rank what is left.
 
 **Done when** each cell of the table holds: the first two rows are `A ∪ B`,
 (A ∖ B) ∖ B is A ∖ B, (A ∖ B) ∪ (A ∩ B) is A, (A ∪ B) ∖ B is A ∖ B, (A ∪ B) ∩ A
