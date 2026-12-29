@@ -291,6 +291,18 @@ fn a_lens_cut_short_in_the_band_is_refused_by_its_shared_arcs() {
                         | crate::ValidationError::TransverseNotIntrinsic { .. }
                 )
             };
+            eprintln!(
+                "TMP {what}: {}",
+                tier_3
+                    .as_ref()
+                    .err()
+                    .map(|f| f
+                        .iter()
+                        .map(|e| format!("{e:?}").chars().take(260).collect::<String>())
+                        .collect::<Vec<_>>()
+                        .join(" || "))
+                    .unwrap_or_default()
+            );
             assert!(
                 matches!(&tier_3, Err(found) if found.iter().any(at_an_arc)),
                 "{what}: {tier_3:?}"

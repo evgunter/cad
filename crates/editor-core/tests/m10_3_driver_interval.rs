@@ -1016,6 +1016,24 @@ fn evidence_two_param_plate_whole_certifying_half_width() {
 fn the_two_parameter_drive_certifies_the_plate_whole_and_accounts_for_all_of_it() {
     let doc = two_param_plate(uniform(0.16), uniform(0.16));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    for h in [0.16, 0.12, 0.05] {
+        let doc = two_param_plate(uniform(h), uniform(h));
+        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let v = drive(
+            &doc,
+            &analyzed,
+            &DriveConfig {
+                max_depth: 0,
+                ..DriveConfig::default()
+            },
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .unwrap();
+        for l in v.refused() {
+            println!("TMP {h} {:?}", l.reason);
+        }
+    }
     let v = drive(
         &doc,
         &analyzed,
