@@ -14,3 +14,6 @@
   calls. The transcript names the model of each stretch.
 - R2: report 2026-12-29T21:37Z, 10,539,912 ms, 243,035 tokens, 141 tool calls, Fable 5.2 (from its transcript), waits for
   the build slot included. It glimpsed a process path of the other lane in `ps`, and no finding.
+- R1: report 2026-12-29T23:28Z, 17,210,640 ms, 293,263 tokens, 118 tool calls, Opus 5.6 (from its transcript), waits for
+  the build slot included. It glimpsed the other lane's target path in a process list, and no finding.
+- Blind coding: byte 7 (even: A is R1; odd: A is R2). A = q, where p is R1 and q is R2. Reports stripped of lane letters: A.md, B.md.
