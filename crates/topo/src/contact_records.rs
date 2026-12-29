@@ -756,7 +756,7 @@ impl ContactRecords {
             let at = there.get(&member);
             at.is_some_and(|&at| {
                 let touch = touch_of(&confirm, at, left(other), &beside);
-                matches!(touch, Ok(Touched::On))
+                matches!(touch, Ok(RowTouch::On))
             })
         };
         let asked = asked.into_iter().filter(rests);
@@ -1077,7 +1077,7 @@ impl<T: Real> RemovedIn<'_, T> {
 
 /// What a row's touch read as against a member the op removed
 /// ([`RemovedMembers::touched`]).
-enum Touched {
+enum RowTouch {
     /// It lies on the member.
     On,
     /// It does not.
@@ -1125,7 +1125,7 @@ impl<'r, 'b, T: crate::props::AtRestPolicy> RemovedMembers<'r, 'b, T> {
         (member, other): (Cell, Cell),
         held: &mut Option<crate::census::RecordConfirm<'b, T>>,
         (band, region): (geom_core::Band, Option<T::RegionLane>),
-    ) -> Result<Touched, CarryRefusal> {
+    ) -> Result<RowTouch, CarryRefusal> {
         let unread = |cells| CarryRefusal::Unread {
             record: index(record),
             cells,
@@ -1157,16 +1157,16 @@ fn touch_of<T: crate::props::AtRestPolicy>(
     member: Cell,
     others: Vec<Cell>,
     beside: &crate::census::TouchingFaces,
-) -> Result<Touched, [Cell; 2]> {
+) -> Result<RowTouch, [Cell; 2]> {
     let body = confirm.body();
     let member = conventional_edge(body, member);
-    let mut out = Touched::Unasked;
+    let mut out = RowTouch::Unasked;
     let mut unsettled = None;
     for o in others {
         let Ok(pair) = Contact::new(body, member, conventional_edge(body, o)) else {
             continue;
         };
-        out = Touched::Off;
+        out = RowTouch::Off;
         // The reading body holds the cells as the cut left them, not as the
         // result's sides and senses, so the touch is read for its presence
         // alone.
@@ -1175,7 +1175,7 @@ fn touch_of<T: crate::props::AtRestPolicy>(
             _ => confirm.meets(pair, beside),
         };
         match touch {
-            Ok(true) => return Ok(Touched::On),
+            Ok(true) => return Ok(RowTouch::On),
             Ok(false) => {}
             Err(_) => unsettled = unsettled.or(Some(pair.cells())),
         }
@@ -1571,12 +1571,12 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
         let named = RemovedMembers::<T>::named(lineage, cells);
         for at in named.into_iter().filter(|_| held_by == [true, true]) {
             match removed.touched(k, at, &mut confirms.removed, (band, region)) {
-                Ok(Touched::On) => {
+                Ok(RowTouch::On) => {
                     on_removed = true;
                     break;
                 }
-                Ok(Touched::Off) => removed_read = true,
-                Ok(Touched::Unasked) => {}
+                Ok(RowTouch::Off) => removed_read = true,
+                Ok(RowTouch::Unasked) => {}
                 Err(refusal) => unread = unread.or(Some(refusal)),
             }
         }
