@@ -83,4 +83,14 @@ In one plane the difference is a place in `took_in`. In space it is a second
 meeting left undecided, seen on arcs of 40 ε alone. After the change: none, of
 38,338, 39,678 and 40,831 boxes of 120,000.
 
-@@BODY@@
+**It reached no body and no profile that was drawn** (`attempts/touch-draws`,
+`dc4db592ec`, on the code before the change), at `Sym<Interval>`:
+
+- a block and a drum, two drums, and a drum inside another, touching to 0.6, 0.98
+  and 1.02 ε at ε 1e-9, flush and offset, a union and a cut: 289 boxes. 285
+  refuse, and the 4 that build leave a reading undecided, so none certifies. The
+  block and drum pairs were cut off at 25 minutes, after 24 and 25 of their 60.
+- a profile with a corner whose leg passes its own arc by about ε, 7,000 boxes at
+  each of the three ε: 4,360, 4,532 and 3,352 certify as valid, and none holds a
+  member that is refused. Of the boxes drawn, 47, 63 and 27 hold members of both
+  kinds, and those leave something undecided.
