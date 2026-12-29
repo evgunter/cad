@@ -26,22 +26,20 @@
 //! | plane | `x` | `y` |
 //! | cylinder | azimuth of `(x, y)` | `h` |
 //! | elliptic cylinder | azimuth of `(x·b/a, y)` | `h` |
-//! | cone | azimuth of `σ·(x, y)` | `h·cos α + σ·ρ·sin α` |
+//! | cone | azimuth of `(x, y)` | `h·cos α + ρ·sin α`, and no less than the apex's |
 //! | sphere | azimuth of `(x, y)` | latitude of `(ρ, h)` |
 //! | spheroid | azimuth of `(x, y)` | latitude of `(ρ, h·a/c)` |
 //! | torus, spindle | azimuth of `(x, y)` | tube angle of `(ρ − R, h)` |
 //!
 //! The table is spelled once, in [`ChartChannels::read`], which decides
 //! nothing: each angle leaves as the direction it is read off, and the
-//! caller names it. [`ChartInverse::point`] names it in its window and
-//! decides the cone's nappe on `h`; `geom_brep`'s projected image (C4)
-//! names it on the branch its piece's sector decided at derivation
-//! ([`Azimuth::about`]), its nappe fixed per image.
+//! caller names it. [`ChartInverse::point`] names it in its window;
+//! `geom_brep`'s projected image (C4) names it on the branch its piece's
+//! sector decided at derivation ([`Azimuth::about`]).
 //!
-//! A cone's `v` is the point's foot on the nearer generator of its
-//! half-plane pair, `σ` the sign of `h`: on the mirror nappe (`σ = −1`)
-//! the radial term runs against `radial(u)`, so the azimuth is read off
-//! `−(x, y)`.
+//! A cone's `v` is the point's foot on the ruling of its own half-plane.
+//! Behind the apex, where that foot would be past the ruling's end, the
+//! nearest point of the cone is the apex, and `v` is the apex's.
 //!
 //! **A spheroid and an elliptic cylinder read no foot.** A spheroid's arm undoes the stretch, the point
 //! `(ρ, h·a/c)` read on the sphere of radius `a`. A stretch keeps
@@ -63,9 +61,8 @@
 //! **Where an angle names nothing.** A point within the band of the
 //! axis (a sphere's pole, a cone's apex), or of a torus's tube circle,
 //! lies within it of points of every angle, so its own says nothing of
-//! where it stands, and a point within the
-//! band of a cone's apex plane (`h` undecided) lies within it of both
-//! its generators, whose azimuths are half a turn apart; the reading answers the
+//! where it stands, and a point behind a cone's apex is as near to it from
+//! every azimuth; the reading answers the
 //! value [`Azimuth::principal`] reads there (`0` at the axis itself, and a
 //! whole turn over an enclosure that reaches it) and says so
 //! ([`ChartPoint::singular`]). A consumer that needs a unique preimage
@@ -84,9 +81,9 @@ geom_core::decisions! {
     /// **Where a point's chart coordinates are singular**, as
     /// [`ChartInverse::point`] reads it.
     pub enum ChartPointRead {
-        /// Which nappe of a cone the point lies on: the sign of its height
-        /// above the apex.
-        ConeNappe,
+        /// Whether the point's foot on a cone is clear of the apex: how far
+        /// up its ruling it stands ([`crate::Cone::along_ruling`]).
+        ClearOfApex,
         /// Whether the point stands off the chart's axis.
         OnAxis,
         /// Whether the point stands off a torus's tube centre circle.
@@ -298,8 +295,8 @@ impl ChartAngle {
 /// The arm carries its scalars as the channels read them (a cone's
 /// `sin α` and `cos α`, a torus's `R`), so a caller holding them copied
 /// (the projected image stores its chart's) reads through the same
-/// arithmetic, and the cone's nappe is the caller's: decided on `h` by
-/// [`ChartInverse::point`], fixed per image by the projected image.
+/// arithmetic. A cone's channels are its rulings' lines, read on past the
+/// apex; [`ChartInverse::point`] ends them there.
 #[derive(Clone, Copy, Debug)]
 pub enum ChartChannels<T: Real> {
     /// `u = x`, `v = y`.
@@ -321,8 +318,8 @@ pub enum ChartChannels<T: Real> {
         sin: T,
         /// `cos α`.
         cos: T,
-        /// The mirror nappe, `σ = −1`; the opening one, `σ = 1`, when
-        /// false.
+        /// The other half of the double cone, `σ = −1`, for an image that
+        /// is stored so; the cone itself, `σ = 1`, when false.
         mirror: bool,
     },
     /// `u` the azimuth, `v` the latitude.
@@ -380,7 +377,7 @@ impl<T: Real> ChartChannels<T> {
                 mirror,
             } => {
                 let rho = rho();
-                // On the mirror nappe the radial term runs against
+                // On the other half the radial term runs against
                 // `radial(u)`, so the azimuth is read off `−(x, y)`.
                 let (direction, sigma) = if mirror {
                     (Azimuth::of(T::zero() - y, T::zero() - x), -T::one())
@@ -434,12 +431,12 @@ impl<T: Real> ChartChannels<T> {
 impl<T: Decide> ChartInverse<T> {
     /// The chart coordinates of `p`, its angles read at `band` (module
     /// docs): [`ChartChannels::read`] on `p`'s frame-local components,
-    /// each angle named in its window, the cone's nappe decided on `h`.
+    /// each angle named in its window, a cone's `v` ended at its apex.
     pub fn point(&self, p: Point3<T>, band: Band) -> ChartPoint<T> {
         let (x, y, h) = self.frame.local(p);
         let off_as =
             |name, length: T| !matches!(decide(name, Margin::of(length), band), Ok(Sign::Positive));
-        let (channels, nappe_decided) = self.channels(h, band);
+        let channels = self.channels();
         let mut tube = None;
         let read = channels.read((x, y, h), |angle, direction| {
             if matches!(angle, ChartAngle::Tube | ChartAngle::SheetTube) {
@@ -453,9 +450,18 @@ impl<T: Decide> ChartInverse<T> {
         };
         let on_tube_circle =
             || tube.is_some_and(|tube| off_as(ChartPointRead::OnTubeCircle, tube.length()));
-        let singular = !nappe_decided || on_axis() || on_tube_circle();
+        let at_apex = || {
+            let ChartArm::Cone(cone) = self.arm else {
+                return false;
+            };
+            read.rho.is_some_and(|rho| {
+                let up = cone.slope().along_ruling(rho, cone.radius_at(h));
+                off_as(ChartPointRead::ClearOfApex, up)
+            })
+        };
+        let singular = at_apex() || on_axis() || on_tube_circle();
         ChartPoint {
-            uv: read.uv,
+            uv: Point2::new(read.uv.x, self.ended(read.uv.y)),
             singular,
         }
     }
@@ -465,26 +471,26 @@ impl<T: Decide> ChartInverse<T> {
     /// the axis or the chart's cut reads in band, is not read.
     pub fn second(&self, p: Point3<T>, band: Band) -> T {
         let local = self.frame.local(p);
-        let (channels, _) = self.channels(local.2, band);
-        let read = channels.read(local, |angle, direction| match angle {
+        let read = self.channels().read(local, |angle, direction| match angle {
             ChartAngle::Azimuth => T::zero(),
             ChartAngle::Latitude | ChartAngle::Tube | ChartAngle::SheetTube => {
                 direction.principal_in(angle.window(), band)
             }
         });
-        read.uv.y
+        self.ended(read.uv.y)
     }
 
-    /// The chart's channels at a point `h` above its frame's origin, and
-    /// whether the point's nappe is decided, which off a cone it is.
-    fn channels(&self, h: T, band: Band) -> (ChartChannels<T>, bool) {
-        // The cone's nappe ([`crate::Cone::above_apex`]): the nearer of the two
-        // generators in the point's half-plane pair, the `+radial` one on
-        // the opening nappe, the mirror one on the other. Within the band
-        // of the apex plane both pass within it, so neither is the
-        // point's.
-        let mut nappe_decided = true;
-        let channels = match self.arm {
+    /// `v`, no less than the apex's on a cone, whose rulings end there.
+    fn ended(&self, v: T) -> T {
+        match self.arm {
+            ChartArm::Cone(cone) => v.max(cone.apex_v()),
+            _ => v,
+        }
+    }
+
+    /// The chart's channels.
+    fn channels(&self) -> ChartChannels<T> {
+        match self.arm {
             ChartArm::Plane => ChartChannels::Plane,
             ChartArm::Cylinder { .. } => ChartChannels::Cylinder,
             ChartArm::EllipticCylinder { semi_u, semi_v } => ChartChannels::EllipticCylinder {
@@ -492,17 +498,11 @@ impl<T: Decide> ChartInverse<T> {
             },
             ChartArm::Cone(cone) => {
                 let (sin, cos) = cone.slope().sin_cos();
-                let nappe = decide(
-                    ChartPointRead::ConeNappe,
-                    Margin::of(cone.above_apex(h)),
-                    band,
-                );
-                nappe_decided = matches!(nappe, Ok(Sign::Positive | Sign::Negative));
                 ChartChannels::Cone {
                     radius: cone.radius(),
                     sin,
                     cos,
-                    mirror: matches!(nappe, Ok(Sign::Negative)),
+                    mirror: false,
                 }
             }
             ChartArm::Sphere { .. } => ChartChannels::Sphere,
@@ -511,8 +511,7 @@ impl<T: Decide> ChartInverse<T> {
             },
             ChartArm::Torus { major, .. } => ChartChannels::Torus { major },
             ChartArm::Spindle { major, .. } => ChartChannels::Spindle { major },
-        };
-        (channels, nappe_decided)
+        }
     }
 }
 
@@ -540,23 +539,16 @@ impl<T: Decide> Surface<T> {
     /// the point of the surface nearest `p`, read off the surface's
     /// geometric fields alone. It reads no `u_ref` and no chart frame, so a
     /// surface charted on another frame, or about its flipped axis, has
-    /// the same foot to the bit, with one exception: a `p` on a cone's apex
-    /// plane, as near one nappe as the other, where the signed radius reads
-    /// zero. There the foot is on the nappe that opens along the stored
-    /// axis, and the flipped axis names the other.
+    /// the same foot to the bit. (A cone about its flipped axis is another
+    /// surface.)
     ///
     /// | kind | foot |
     /// |---|---|
     /// | plane | `p` less its offset along the normal ([`Line::square_foot`]) |
     /// | cylinder | the axis's foot `q` ([`Line::foot`]), then `radius` along `p − q`; a point on the wall by its expression is its own |
-    /// | cone | on the generator in `p`'s half-plane, on the nappe of `p`'s side of the apex plane by the raw sign of [`crate::Cone::radius_at`], `b + g·((p − b)·g)` from where the generator passes the held point's plane, `b` |
+    /// | cone | on the ruling in `p`'s half-plane, `b + g·((p − b)·g)` from where the ruling passes the held point's plane, `b`; behind the apex, the apex |
     /// | sphere | `radius` along `p − center` |
     /// | torus | the tube circle's point `m` along `p − q`, then `minor_radius` along `p − m` |
-    ///
-    /// The cone's nappe is not decided: within the band of the apex plane
-    /// a point is as near one nappe as the other, and a reader that pairs
-    /// this foot with chart coordinates reads the chart's own point there,
-    /// where the chart names the nappe ([`ChartPoint::singular`]).
     ///
     /// `None` where the direction a foot is read along may be the zero
     /// vector ([`Vec3::checked_direction`]): `p` at a sphere's centre, on
@@ -615,16 +607,17 @@ impl<T: Decide> Surface<T> {
                 let (held, axis) = (cone.held_point(), cone.axis());
                 along(about(held, cone.axis_unit()).1).map(|r| {
                     let (sin, cos) = cone.slope().sin_cos();
-                    let rho = cone.radius_at(axis.dot(p - held));
-                    // copysign-mint: asked — Surface::foot on a cone, the nappe of p's side of the
-                    // apex plane by the sign bit of its signed radius; undecided within the apex
-                    // plane's band, where QueryFoot takes the chart's foot instead, and no measured
-                    // document reaches it
-                    let g = axis * cos.copysign(rho) + r * sin;
-                    // Where `p`'s generator passes the held point's plane.
-                    // copysign-mint: asked — as above, the same nappe's sign on the held radius
-                    let base = held + r * cone.radius().copysign(rho);
-                    base + g * (p - base).dot(g)
+                    let g = axis * cos + r * sin;
+                    // Where `p`'s ruling passes the held point's plane.
+                    let base = held + r * cone.radius();
+                    let (on, apex) = (base + g * (p - base).dot(g), cone.apex());
+                    let behind = T::zero() - cone.along_ruling(p);
+                    let nearer = |on: T, apex| behind.select_le_zero(on, apex);
+                    Point3::new(
+                        nearer(on.x, apex.x),
+                        nearer(on.y, apex.y),
+                        nearer(on.z, apex.z),
+                    )
                 })
             }
             Self::Sphere { frame, radius, .. } => {
@@ -708,8 +701,8 @@ mod tests {
     /// **Each arm inverts `eval`, and reads a point off the surface as
     /// its foot**: a point evaluated at `(u, v)` reads back `(u, v)`
     /// modulo a turn, and so does that point moved along the normal by
-    /// `±δ`, on both nappes of a narrow and of a wide cone and at every
-    /// angle round the window; the angles read lie in their windows.
+    /// `±δ`, on a narrow and on a wide cone and at every angle round the
+    /// window; the angles read lie in their windows.
     #[test]
     fn each_arm_reads_a_point_as_its_foot() {
         let mut all = surfaces();
@@ -751,7 +744,11 @@ mod tests {
             };
             for i in 0..48 {
                 let u = -3.1 + 0.13 * f64::from(i);
-                let v = (-1.4 + 0.06 * f64::from(i)) * stretch;
+                let along = -1.4 + 0.06 * f64::from(i);
+                let v = match surface {
+                    Surface::Cone(_) => 1.5 + along,
+                    _ => along * stretch,
+                };
                 let on = surface.eval(u, v);
                 let n = surface.normal(u, v);
                 for d in [0.0, 1e-6, -1e-6, 1e-3] {
@@ -1068,7 +1065,7 @@ mod tests {
     ///   lies along the surface's normal there (the oracle: the nearest
     ///   point is where the normal points at `p`) and the foot is the
     ///   round trip to rounding. Within the band of one, the chart names
-    ///   a foot by convention (a cone's nappe, an azimuth beside an axis)
+    ///   a foot by convention (an azimuth beside an axis)
     ///   that the closed form need not share, and the foot's direction
     ///   is read off a difference no longer than the band, so only its
     ///   nearness is asked;
@@ -1113,18 +1110,7 @@ mod tests {
                         "{surface:?} at {p:?}: p lies off the foot along the normal"
                     );
                 }
-                // Exactly on a cone's apex plane the nappe is the stored
-                // axis's, so the flipped frame names the other (`foot`'s
-                // docs).
-                let on_apex_plane = match surface {
-                    Surface::Cone(cone) => cone.axis().dot(p - cone.apex()) == 0.0,
-                    _ => false,
-                };
-                let frames = crate::test_support::CHART_FRAMES[1..].iter();
-                for (other, &(_, flip)) in others.iter().zip(frames) {
-                    if on_apex_plane && flip {
-                        continue;
-                    }
+                for other in &others {
                     let again = other.foot(p).unwrap();
                     assert_eq!(
                         (again.x.to_bits(), again.y.to_bits(), again.z.to_bits()),
@@ -1326,10 +1312,10 @@ mod tests {
     }
 
     /// A sphere's poles and a cone's apex read as singular, and a point
-    /// a hair off the axis past the band does not. On a wide cone a
-    /// mirror-nappe point whose `h` lies in the band reads singular
-    /// (both generators pass within the band of it, half a turn apart),
-    /// and one past the band reads its own foot.
+    /// a hair off the axis past the band does not. Behind a cone's apex every
+    /// point reads the apex, singular, however far off the axis. In the plane
+    /// through the apex square to the axis a wide cone's point reads its
+    /// ruling, clear of the apex.
     #[test]
     fn poles_the_apex_and_a_wide_cones_apex_plane_are_singular() {
         let surfaces = surfaces();
@@ -1384,15 +1370,28 @@ mod tests {
                 ),
                 crate::ConeSlope::fixture_half_angle(alpha),
             ));
-            let in_band = wide.chart_point(wide.eval(0.7, -2e-8), band()).unwrap();
-            assert!(in_band.singular, "α {alpha}: an apex-plane point in band");
-            let past = wide.eval(0.7, -1e-6);
-            let read = wide.chart_point(past, band()).unwrap();
+            let Surface::Cone(cone) = wide else {
+                panic!("a cone");
+            };
+            let out = cone.u_ref();
+            let (sin, cos) = cone.slope().sin_cos();
+            let normal = out * cos - cone.axis() * sin;
+            for (back, off) in [(5e-9, 0.7), (0.3, 0.7), (0.3, 0.1)] {
+                let ruling = cone.axis() * cos + out * sin;
+                let p = cone.apex() + normal * off - ruling * back;
+                let read = wide.chart_point(p, band()).unwrap();
+                assert!(read.singular, "α {alpha}: {back} behind, {off} off");
+                assert_eq!(read.uv.y, 0.0, "α {alpha}: {back} behind, {off} off");
+                assert_eq!(wide.foot(p), Some(cone.apex()));
+            }
+            let level = cone.apex() + out * 1e-6;
+            let read = wide.chart_point(level, band()).unwrap();
             assert!(!read.singular, "α {alpha}: past the band");
+            assert!((read.uv.y - 1e-6 * sin).abs() < 1e-15, "α {alpha}");
+            let gap = level - wide.eval(read.uv.x, read.uv.y);
             assert!(
-                (wide.eval(read.uv.x, read.uv.y) - past).norm() < 1e-15,
-                "α {alpha}: {:?} is not the point's own preimage",
-                read.uv
+                (gap.norm() - 1e-6 * cos).abs() < 1e-15,
+                "α {alpha}: {gap:?}"
             );
         }
     }

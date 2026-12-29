@@ -59,7 +59,7 @@ use geom_core::lift::{Lift, TryLift};
 use geom_core::running::Rounded;
 use geom_core::size::le_zero;
 use geom_core::told::{Dimension, Tell, Told};
-use geom_core::{Notation, Real, SizeRole};
+use geom_core::{Notation, Point3, Real, SizeRole};
 
 /// The slope that is as wide as a plane to the mint, `2^52`: every
 /// half-angle under [`RIGHT`] has a slope below it, and every slope below

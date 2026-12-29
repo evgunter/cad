@@ -282,7 +282,8 @@ pub const CHART_FRAMES: [(f64, bool); 6] = [
 ];
 
 /// **`surface` on another chart**: its frame's seam turned by `t` about
-/// its axis (or a plane's normal), and the axis flipped when `flip`.
+/// its axis (or a plane's normal), and the axis flipped when `flip`, but
+/// for a cone's, which runs into the cone.
 /// The locus is the same, and only its chart moves. The turn's sine and
 /// cosine are the workspace's pure-Rust `libm`'s ([`geom_core::Real`]),
 /// so a chart is the same bits on every platform. A spline or a
@@ -324,10 +325,7 @@ pub fn reframed(surface: &Surface<f64>, t: f64, flip: bool) -> Surface<f64> {
             }
         }
         Surface::Cone(cone) => {
-            // A turn that flips the axis has the cone's other nappe open
-            // along it, which only a cone held at its apex can say.
-            assert!(matches!(cone.hold(), crate::ConeHold::Apex));
-            let (axis, u_ref) = turn(cone.axis(), cone.u_ref());
+            let (axis, (_, u_ref)) = (cone.axis(), turn(cone.axis(), cone.u_ref()));
             Surface::Cone(cone.placed(crate::Frame::new(cone.held_point(), axis, u_ref)))
         }
         Surface::Sphere {

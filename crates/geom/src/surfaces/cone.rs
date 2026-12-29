@@ -492,17 +492,15 @@ mod tests {
 
     /// **The chart is read back from the held circle.** `(u, v)` returns
     /// to 1e-13 for a point on the wall and for one off it along the
-    /// normal, and the foot of the second is the first, on both nappes and
-    /// at each ε. Red where the radius is left out of the inversion or of
-    /// the foot, and where a nappe is read off the height alone, which
-    /// puts half of every wall here on the mirror.
+    /// normal, and the foot of the second is the first, at each ε. Red where
+    /// the radius is left out of the inversion or of the foot.
     #[test]
     fn a_cone_held_at_its_circle_inverts_its_chart() {
         for zero in [1e-6, 1e-9, 1.37e-12] {
             let band = Band::new(zero, 10.0 * zero).unwrap();
             for k in SLOPES {
                 let (cone, _) = held_twice::<f64>(k);
-                for (u, v) in params(k) {
+                for (u, v) in params(k).into_iter().filter(|p| p.1 > -4.0) {
                     let what = format!("ε {zero:e}, k = {k:e}, (u, v) = ({u}, {v})");
                     let on = cone.eval(u, v);
                     let n = cone.normal(u, v);
@@ -737,14 +735,14 @@ mod tests {
         }
     }
 
-    /// **A nappe is one verdict, wherever the cone is held.** Points on
-    /// each side of the apex, inside the band and outside it, read alike
+    /// **Behind the apex is one verdict, wherever the cone is held.** Points
+    /// on each side of the apex, inside the band and outside it, read alike
     /// off one cone held at its apex and at two circles, and by the sign
     /// that their side has. A margin formed as the radius there is `k`
     /// times the height, and puts the wider ones in the band.
     #[test]
-    fn a_nappe_is_one_verdict_wherever_the_cone_is_held() {
-        use crate::ChartPointRead::ConeNappe;
+    fn behind_the_apex_is_one_verdict_wherever_the_cone_is_held() {
+        use crate::ChartPointRead::ClearOfApex;
         use geom_core::k_stats::decide;
         use geom_core::{Margin, Sign};
         for zero in [1e-6, 1e-9, 1.37e-12] {
@@ -769,8 +767,8 @@ mod tests {
                 ] {
                     let p = Point3::new(0.0, 0.0, off);
                     for cone in holds {
-                        let h = cone.axis_line().height(p);
-                        let read = decide(ConeNappe, Margin::of(cone.above_apex(h)), band);
+                        let up = Margin::of(cone.along_ruling(p));
+                        let read = decide(ClearOfApex, up, band);
                         assert_eq!(read.ok(), want, "ε {zero:e}, {cone:?}, {off:e} off");
                     }
                 }
