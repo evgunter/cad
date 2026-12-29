@@ -1863,6 +1863,8 @@ mod session_box_reach;
 
 #[path = "a_grazed_rim_never_pinches.rs"]
 mod a_grazed_rim_never_pinches;
+#[path = "an_offset_chooses_a_pairs_section_once.rs"]
+mod an_offset_chooses_a_pairs_section_once;
 #[path = "an_offset_corner_travels_along_its_held_edge.rs"]
 mod an_offset_corner_travels_along_its_held_edge;
 #[path = "an_op_never_joins_two_pieces_that_rest_on_each_other.rs"]
