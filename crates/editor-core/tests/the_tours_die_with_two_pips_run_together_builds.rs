@@ -27,12 +27,12 @@ use crate::corpus::body_of;
 use editor_core::{DocEdit, FreeValue, FreeVar, Node, NodeErrorKind, RoleSeg};
 use geom_core::Tol;
 
-/// Each moved variable, by the number the document gave it (`#132` of
-/// `#132:…`, whose tail turns with the document's encoding), with its
-/// nominal, and how far the moved pip's centre then stands from each neighbour
-/// whose ball its own meets: a 0.58 pip between two neighbours meets
-/// the one 0.08 off and the one 0.14 off, or at a face's end only the
-/// one 0.14 off.
+/// Each moved variable, by its mint ordinal (`#132` of `#132:…`, whose
+/// tail is the mint chain's digest and changes with what the chain
+/// digests), with its nominal, and how far the moved pip's centre then
+/// stands from each neighbour whose ball its own meets: a 0.58 pip
+/// between two neighbours meets the one 0.08 off and the one 0.14 off,
+/// or at a face's end only the one 0.14 off.
 const MOVED: [(&str, f64, &[f64]); 8] = [
     ("#132", 0.28, &[0.08, 0.14]),
     ("#360", 0.28, &[0.08, 0.14]),
