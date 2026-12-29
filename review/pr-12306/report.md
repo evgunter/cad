@@ -32,6 +32,11 @@ other (`switch.patch`).
    vertex, and listed hole first the turned one's. Correct the body, and
    file it (P2) or let it stand.
 
+4. **NOTE, demonstrated, main's own.** Ball of radius 1, holes cone, round and round
+   that run into one another, and a flat (seed 16). As one cut, the tools listed in
+   one order leave 10 faces and one tied name, and in the reverse order 8 faces and
+   none. The volume is the same (3.7433274). It is the same before this PR.
+
 ## What held
 
 | asked | result |
@@ -40,7 +45,7 @@ other (`switch.patch`).
 | what newly builds | 132, all with the volume of the same solid made another way |
 | other words | 12 refuse before and here, in one scene of three holes, for a tied name of an edge (`MemberEdgeTied`) |
 | meshes | 390 of 390 close |
-| names by order | the same but for the vertex in 3; no new tie by order seen |
+| names by order | the same but for the vertex in 3, and one scene that is main's (4) |
 | ε 1e-6 | 205 answers: 204 as at 1e-9. One refuses, in the order with the flat first, and does so before too |
 | ε 2e-12 | 58 answers, all as at 1e-9 |
 
