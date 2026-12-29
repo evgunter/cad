@@ -286,8 +286,8 @@ fn turns_of<T: Decide>(
             continue;
         }
         let leans = |k: usize, sign: NonzeroSign| {
-            signs_past(&read[k].0, edge, arms, band)
-                .is_some_and(|signs| signs.contains(&(sign == NonzeroSign::Positive)))
+            let past = signs_past(&read[k].0, edge, arms, band);
+            past.is_some_and(|past| past.contains(&Some(Lean::One(sign))))
         };
         // From the last piece that leans the one way to the first after it
         // that leans the other: a flat stretch beside them is no change.
@@ -367,7 +367,8 @@ impl<T: Decide> Turns<T> {
 /// flat, and a lean that the band holds are let go so. Where they change sign
 /// more often, all that is hidden lies from the first of those changes to the
 /// last ([`Hiding`]). That stretch is let go where it is decided to be within
-/// the band by its length along the edge, and is halved otherwise, until its
+/// the band by its length along the edge, and where the sine goes one way over
+/// it ([`goes_one_way`]), and is halved otherwise, until its
 /// signs are decided or its coefficients no longer pass the band. Between a
 /// crossing and an end of the edge any change of sign may be hidden, and the
 /// stretch runs from that end.
@@ -428,11 +429,17 @@ fn told_between<T: Decide>(
         let mut hidden = hiding(before, &read, edge, arms, band);
         hidden.retain(|hidden| {
             let stretch = hidden.stretch(&read);
-            !geom_core::k_stats::sealed(|| edge.within(stretch, band)).dropped_under("F86")
+            let within = geom_core::k_stats::sealed(|| edge.within(stretch, band));
+            let between = before.is_some()
+                && read[hidden.to..]
+                    .iter()
+                    .any(|(_, got)| got.crossing().is_some());
+            !within.dropped_under("F86")
+                && !(between && goes_one_way(&read[hidden.from..=hidden.to], band))
         });
         let halved: Vec<usize> = (hidden.iter())
             .flat_map(|hidden| hidden.from..=hidden.to)
-            .filter(|&k| halving_may_tell(&read[k]))
+            .filter(|&k| halving_may_tell(&read[k], edge, arms, band))
             .collect();
         spent += 2 * halved.len();
         if halved.is_empty() || spent > HIDDEN_READS {
@@ -455,6 +462,45 @@ fn told_between<T: Decide>(
     }
 }
 
+/// Whether the sine is decided to go one way over all of `pieces`, abutting in
+/// one cut: it changes sign there once at most, so between two crossings it
+/// changes as they say. A change of a box is told so, where many of its
+/// coefficients may have either sign.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a slope is asked only for whether its stretch is read on"
+)]
+fn goes_one_way<T: Decide>(pieces: &[(Piece<T>, PieceRead)], band: Band) -> bool {
+    let (Some((first, _)), Some((last, _))) = (pieces.first(), pieces.last()) else {
+        return false;
+    };
+    let mut pieces = pieces.iter();
+    if !pieces.all(|(piece, _)| piece.origin == first.origin && piece.open.is_none()) {
+        return false;
+    }
+    let Some(directions) = first.directions.as_deref() else {
+        return false;
+    };
+    let part = |num: u64, depth: u8| T::integer(num) / T::integer(1_u64 << depth);
+    let (from, to) = (part(first.num, first.depth), part(last.num + 1, last.depth));
+    // A mean of the two, so that a box is no wider at each level.
+    let split = |form: &Bern<T>, x: T| form.split_by(|a, b| a * (T::one() - x) + b * x);
+    let (to_end, _) = split(&directions.sine.derivative(), to);
+    let (_, slope) = split(&to_end, from / to);
+    let mut ways = slope.0.iter().map(|&way| {
+        geom_core::k_stats::sealed(|| {
+            crate::dihedral::decide(ContactRead::Crossing, Margin::of(way), band)
+        })
+        .dropped_under("F86")
+        .ok()
+        .filter(|&way| way != geom_core::Sign::Zero)
+    });
+    let Some(Some(way)) = ways.next() else {
+        return false;
+    };
+    ways.all(|other| other == Some(way))
+}
+
 /// `piece` as read, but for one that leans past the band and parts from the
 /// other face by no more than it: that one is within the band. Rounding
 /// leans a wall that is a rounding wide.
@@ -465,7 +511,8 @@ fn parting<T: Decide>(
     band: Band,
 ) -> (Piece<T>, PieceRead) {
     let within = matches!(got, PieceRead::Crossing(_))
-        && signs_past(&piece, edge, arms, band).is_some_and(|signs| signs.is_empty());
+        && signs_past(&piece, edge, arms, band)
+            .is_some_and(|past| past.iter().all(Option::is_none));
     (piece, if within { PieceRead::Touching } else { got })
 }
 
@@ -506,14 +553,11 @@ fn hiding<T: Decide>(
     let mut found = Vec::new();
     // Of the run since the last crossing: its sign, the last sign met, and
     // how often that changed, first and last where.
-    let mut before = side.map(|side| side == NonzeroSign::Positive);
+    let mut before = side.map(Lean::One);
     let mut last = before;
     let mut changed: Vec<usize> = Vec::new();
-    let mut close = |changed: &mut Vec<usize>, before: Option<bool>, after: Option<bool>| {
-        let said = match (before, after) {
-            (Some(a), Some(b)) => usize::from(a != b),
-            _ => 0,
-        };
+    let mut close = |changed: &mut Vec<usize>, before: Option<Lean>, after: Option<Lean>| {
+        let said = usize::from(before.is_some() && after.is_some() && before != after);
         if changed.len() > said
             && let (Some(&from), Some(&to)) = (changed.first(), changed.last())
         {
@@ -524,28 +568,41 @@ fn hiding<T: Decide>(
         }
         changed.clear();
     };
+    // The place the last piece ends at, where its coefficient may have either
+    // sign.
+    let mut ambiguous: Option<(u32, u64)> = None;
     for (k, (piece, got)) in read.iter().enumerate() {
+        let from = ambiguous.take();
         if let Some(sign) = got.crossing() {
-            let positive = sign == NonzeroSign::Positive;
-            if last.is_some_and(|last| last != positive) {
+            let sign = Lean::One(sign);
+            if last.is_some_and(|last| last != sign) {
                 // The change is where the pieces before it end; at the first
                 // piece it is between two crossings, and hides nothing.
                 changed.push(k.saturating_sub(1));
             }
-            last = Some(positive);
-            close(&mut changed, before, Some(positive));
-            before = Some(positive);
+            last = Some(sign);
+            close(&mut changed, before, Some(sign));
+            before = Some(sign);
         } else if !matches!(got, PieceRead::Touching) {
-            let Some(signs) = signs_past(piece, edge, arms, band) else {
+            let Some(past) = signs_past(piece, edge, arms, band) else {
                 // Nothing says how often the sine changes sign here.
                 changed.extend([k, k]);
                 continue;
             };
-            for positive in signs {
-                if last.is_some_and(|last| last != positive) {
+            // Two pieces that abut have one coefficient there.
+            let shared = past.first() == Some(&Some(Lean::Either)) && from == Some(piece.key());
+            if past.last() == Some(&Some(Lean::Either)) {
+                ambiguous = Some(piece.end_key());
+            }
+            for lean in past.into_iter().skip(usize::from(shared)).flatten() {
+                if last.is_some_and(|last| lean == Lean::Either || last != lean) {
                     changed.push(k);
                 }
-                last = Some(positive);
+                // What may be of either sign is taken to have changed.
+                last = Some(match (lean, last) {
+                    (Lean::Either, Some(Lean::One(last))) => Lean::One(last.flip()),
+                    _ => lean,
+                });
             }
         }
     }
@@ -553,8 +610,16 @@ fn hiding<T: Decide>(
     found
 }
 
-/// **The signs of a piece's coefficients that may pass the band**, in the
-/// edge's order: each over the most that the piece's norms take it to, as a
+/// Which way a coefficient that may pass the band leans.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lean {
+    One(NonzeroSign),
+    /// Its enclosure reaches past the band to both sides, or has no sign.
+    Either,
+}
+
+/// **Which of a piece's coefficients may pass the band, and to which side**, in
+/// the edge's order, `None` for one that does not: each over the most that the piece's norms take it to, as a
 /// lean levered as the piece's touch is, and as how far that lean parts the
 /// faces over the narrower one's own width. Beside a wall's point the second
 /// is what tells rounding from a turn: the wall is a rounding wide there, so
@@ -571,7 +636,7 @@ fn signs_past<T: Decide>(
     edge: Edge<'_, T>,
     arms: ContactArms<'_, T>,
     band: Band,
-) -> Option<Vec<bool>> {
+) -> Option<Vec<Option<Lean>>> {
     use geom_core::k_stats::sealed;
     let norms = norm_bounds(piece).ok()?;
     let may_pass = |read: Result<Magnitude, Indeterminate>| match read {
@@ -582,8 +647,8 @@ fn signs_past<T: Decide>(
     let width = core::cell::LazyCell::new(|| {
         (edge.narrower)((piece.param(piece.num), piece.param(piece.num + 1)))
     });
-    let passes = |c: &&T| {
-        let most = norms.magnitude(c.abs());
+    let passes = |c: T| {
+        let most = norms.magnitude(c.max(T::zero()));
         let leans = sealed(|| touch(most, None, arms.touching, band)).dropped_under("F86");
         may_pass(leans)
             && width.is_none_or(|width| {
@@ -593,17 +658,29 @@ fn signs_past<T: Decide>(
                 may_pass(parts.map_err(Escalation::erased))
             })
     };
-    let past = piece.sine.0.iter().filter(passes);
-    Some(past.filter_map(|c| Some(c.middle()? > 0.0)).collect())
+    let past = piece.sine.0.iter().map(|&c| match (passes(c), passes(-c)) {
+        (false, false) => None,
+        (true, false) => Some(Lean::One(NonzeroSign::Positive)),
+        (false, true) => Some(Lean::One(NonzeroSign::Negative)),
+        (true, true) => Some(Lean::Either),
+    });
+    Some(past.collect())
 }
 
-/// Whether a piece may be halved: it is undecided, with directions to read,
-/// and longer than an end's last piece ([`END_DEPTH`]).
-fn halving_may_tell<T: Decide>((piece, got): &(Piece<T>, PieceRead)) -> bool {
+/// Whether a piece is halved: it is undecided, with directions to read, and
+/// longer than an end's last piece ([`END_DEPTH`]). One whose every
+/// coefficient may have either sign is a box's, whose halves say no more.
+fn halving_may_tell<T: Decide>(
+    (piece, got): &(Piece<T>, PieceRead),
+    edge: Edge<'_, T>,
+    arms: ContactArms<'_, T>,
+    band: Band,
+) -> bool {
     matches!(got, PieceRead::Undecided(_))
         && piece.open.is_none()
         && piece.depth < END_DEPTH
-        && norm_bounds(piece).is_ok()
+        && signs_past(piece, edge, arms, band)
+            .is_some_and(|past| past.iter().any(|&lean| lean != Some(Lean::Either)))
 }
 
 /// The place between `from` and `to`, two places in the edge's order
@@ -828,7 +905,7 @@ mod tests {
     fn between<T: Decide, R>(
         (degree, knots): (usize, &[(f64, usize)]),
         row: &[[f64; 3]],
-        steps: [&[[f64; 3]]; 2],
+        steps: [&[[T; 3]]; 2],
         ask: impl FnOnce(
             [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
             &Curve3<T>,
@@ -842,10 +919,10 @@ mod tests {
             geom_core::spline::Knots::new(runs.iter().map(run).collect(), degree).unwrap()
         };
         let point = |[x, y, z]: [f64; 3]| Point3::new(c(x), c(y), c(z));
-        let wall = |step: &[[f64; 3]]| {
-            let control = row.iter().zip(step).flat_map(|(&at, by)| {
-                let off = [at[0] + by[0], at[1] + by[1], at[2] + by[2]];
-                [point(at), point(off)]
+        let wall = |step: &[[T; 3]]| {
+            let control = row.iter().zip(step).flat_map(|(&at, &[x, y, z])| {
+                let at = point(at);
+                [at, Point3::new(at.x + x, at.y + y, at.z + z)]
             });
             Surface::Nurbs(Arc::new(
                 geom::NurbsSurface::new(
@@ -887,11 +964,13 @@ mod tests {
         )
     }
 
-    /// Asks `ask` of a unit edge between two walls that leave it square to it: one by `x` to one side and the other by `x` to the other, and both
-    /// up, by `e` less and more `t`. Each is a cubic in the way from the
+    /// Asks `ask` of a unit edge between two walls that leave it square to
+    /// it: one by `x` to one side and the other by `x` to the other, and both
+    /// up, by `e` and `lift`, less and more `t`. Each is a cubic in the way from the
     /// edge's middle, by its coefficients. So the sine has the sign of `x·e`.
     fn on_a_unit_edge<T: Decide, R>(
         [x, t, e]: [[f64; 4]; 3],
+        lift: T,
         ask: impl FnOnce(
             [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
             &Curve3<T>,
@@ -908,10 +987,11 @@ mod tests {
         let row = [0.0, 1.0, 2.0, 3.0].map(|k| [k / 3.0, 0.0, 0.0]);
         let steps = [1.0, -1.0].map(|way| {
             [0, 1, 2, 3].map(|k| {
+                let up = control(e, k) + way * control(t, k);
                 [
-                    0.0,
-                    way * control(x, k),
-                    control(e, k) + way * control(t, k),
+                    T::zero(),
+                    T::from_f64(way * control(x, k)),
+                    T::from_f64(up) + lift,
                 ]
             })
         });
@@ -924,7 +1004,7 @@ mod tests {
         walls: [[f64; 4]; 3],
         band: Band,
     ) -> Result<Vec<f64>, Indeterminate> {
-        let read = on_a_unit_edge::<T, _>(walls, |faces, carrier, span, arms| {
+        let read = on_a_unit_edge::<T, _>(walls, T::zero(), |faces, carrier, span, arms| {
             changes_over(faces, carrier, span, arms, band).expect("one row of both walls")
         });
         let places = (read?.into_iter()).map(|c| c.map(|c| share::<f64>(c.place.num)));
@@ -1082,22 +1162,30 @@ mod tests {
 
     /// **The side beside an end is the one before the first turn**, though
     /// the pieces that lean to it are undecided as the cover first reads
-    /// them: the sine is zero at the end, passes the band in the middle of a
-    /// hump `2^-12` of the edge long, and is of the other sign past it. Red,
-    /// the other side, where an undecided piece is passed over.
+    /// them. From that end the sine is a cubic that dips by less than the band
+    /// decides, passes it to the other side in the two pieces that hold its
+    /// two zeros, and comes back past it for the rest of the edge. Red, the
+    /// side of the rest, where an undecided piece is passed over.
     #[test]
     fn a_turn_between_an_end_and_the_first_decided_piece_is_read() {
         fn case<T: Decide>() {
             let band = Band::linear(Tol::witness()).unwrap();
-            let hump = 1.0 / 4096.0;
-            // Its sine is `2e` at most 1.2 of what the band decides.
-            let c = 2.4 * band.escalate() / (hump * hump);
             for (end, way) in [(EdgeEnd::Start, 1.0), (EdgeEnd::Finish, -1.0)] {
-                // `c·x·(hump − x)`, `x` from that end.
-                let e = [0.5 * (hump - 0.5), way * (hump - 1.0), -1.0, 0.0].map(|k| c * k);
+                // `−x·(x − 1.3)·(x − 3.9)` halves of what the band decides,
+                // `x` in units of `2^-13` of the edge from that end: it is
+                // -0.7 at 0.6, 2.3 at 2.9, and the pieces are cut at 1, 2 and
+                // 4. The sine is twice `e`.
+                let (w, h) = (8192.0, 4096.0);
+                let cubic = [
+                    h * (h * h - 5.2 * h + 5.07),
+                    way * w * (3.0 * h * h - 10.4 * h + 5.07),
+                    w * w * (3.0 * h - 5.2),
+                    way * w * w * w,
+                ];
+                let e = cubic.map(|k| -0.25 * band.escalate() * k);
                 let walls = [[1.0, 0.0, 0.0, 0.0], [0.0; 4], e];
                 let read = |end| {
-                    on_a_unit_edge::<T, _>(walls, |faces, carrier, span, arms| {
+                    on_a_unit_edge::<T, _>(walls, T::zero(), |faces, carrier, span, arms| {
                         crossing_beside(faces, carrier, span, arms, end, band)
                     })
                     .expect("one row of both walls")
@@ -1113,5 +1201,31 @@ mod tests {
         }
         case::<f64>();
         case::<Interval>();
+    }
+
+    /// **A box whose members may turn is not told to have no change**: two
+    /// unit walls lean by `(x − 1/2)² + lift`, and the box holds every lift
+    /// within 1e-3 of none, so one member has two changes, 0.06 of the edge
+    /// apart, and another has none. Where every member has none, or two that
+    /// the sine passes through one way each, the box answers as they do. Red
+    /// where an enclosure's middle stands for its sign, and where nothing but
+    /// the signs of coefficients is asked.
+    #[test]
+    fn a_box_that_may_turn_is_not_told_to_have_no_change() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read = |lift: f64| {
+            let walls = [[1.0, 0.0, 0.0, 0.0], [0.0; 4], [0.0, 0.0, 1.0, 0.0]];
+            on_a_unit_edge(
+                walls,
+                Interval::from_bounds(lift - 1e-3, lift + 1e-3),
+                |faces, carrier, span, arms| {
+                    let read = changes_over(faces, carrier, span, arms, band);
+                    read.expect("one row of both walls").expect("it is read")
+                },
+            )
+        };
+        assert!(matches!(read(0.0)[..], [Err(_)]), "{:?}", read(0.0));
+        assert!(read(1e-2).is_empty(), "{:?}", read(1e-2));
+        assert!(matches!(read(-0.1)[..], [Ok(_), Ok(_)]), "{:?}", read(-0.1));
     }
 }
