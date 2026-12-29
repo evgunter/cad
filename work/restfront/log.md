@@ -965,3 +965,12 @@ was to merge main into it, which would have kept its thread and its number.
 
 - **Letter H, tier dual**: every edge of every body reads it, and it changes
   what tier 3 passes.
+
+## 2026-12-29, 00:15Z: PR 10868 is on main
+
+Merged at a314e535e3c. Hosted CI was green on the merged head but for the
+time bar of one test of `ssi::certify`, which SECTCONE has. The full slow set
+has not run on it: tonight's nightly is its first, so read that nightly for
+reds in `topo`, `sweep`, `step-import` and `editor-core`.
+
+PR 10099 is closed once `restfront/shorter-run` has a PR; its thread says so.
