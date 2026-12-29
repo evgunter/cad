@@ -30,7 +30,7 @@ here when the budget came to count only the rows a sitting dispatches:
 | item | pri | cost | state | where the work lands |
 | --- | --- | --- | --- | --- |
 | `topo-shared-cores-hosted-in-one-half` | P1 | H, design | open; released by INTENT stage 4 F | `splitting/{finish,classify}.rs` → a shared home; `SplitFinishError`/`SplitJoinError`; `docs/DESIGN.md`'s Layering `topo` row |
-| `S5` | P1 | H, design | parked on the row above | `crates/topo/src/{splitting,boolean}/**` |
+| `S5` | P2 | H, design | open | `crates/topo/src/{splitting,boolean}/**` |
 
 Order: `topo-shared-cores-hosted-in-one-half`, then `S5`. The
 orchestrator re-reads both rows against the tree, has two designers
