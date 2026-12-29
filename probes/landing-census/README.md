@@ -157,3 +157,5 @@ Two things break when it meets the gate, both met on a local merge:
   without the gate's `max_decisions`.
 
 `merge-6-a0016677372.tsv` is the census's tests by name on merge 6 (a0016677372), batch by batch as they are read; its first line says how each column was read.
+
+`merge-6-against-main-9d6cc2903a.tsv` asks batch b's refused tests on main of 29 December, by main's own question; its first line says what that can and cannot tell.
