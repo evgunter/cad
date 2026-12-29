@@ -262,6 +262,21 @@ fn two_ends_clear_of_each_other_are_two_solids() {
     }
 }
 
+/// **The low end of one loft and the high end of another, clear of each other,
+/// are two solids**, whichever is first. Their walls are of two surfaces, which
+/// near each other between the two ends. Red where the walls' section is read
+/// before the faces are asked whether they stand apart: it refuses.
+#[test]
+fn ends_of_two_lofts_clear_of_each_other_are_two_solids() {
+    let low = between(&BARREL.loft(), -5.0, 0.7);
+    let high = between(&TWIST.loft(), 1.4, 5.0);
+    let ((v, a), (w, b)) = (BARREL.measures(0.0, 0.7), TWIST.measures(1.4, 2.0));
+    for (x, y) in [(&low, &high), (&high, &low)] {
+        let two = built(topo::union(x, y, tol()));
+        holds("ends of two lofts", &two, 2, (v + w, a + b));
+    }
+}
+
 /// **Two ends clear of each other have no section to read**, though a wall of
 /// one and a wall of the other are one surface, or two that meet along a corner
 /// of the loft. Nine tolerances apart they are not shown to be clear, and every
