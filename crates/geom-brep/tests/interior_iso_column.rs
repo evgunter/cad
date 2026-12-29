@@ -257,7 +257,7 @@ fn a2_an_interior_column_of_a_separable_rational_chart_certifies_at_interval() {
 /// weights are then computed, and it certifies to a rounding against a carrier
 /// that is it, whatever common factor their weights stand at; against one with
 /// weights of its own it is refused, by how far they part.
-fn a2b_body<T: Decide + Bounds>(row: &str) {
+fn a2b_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(row: &str) {
     let chart = imported_wall(Some(11)); // row 5, column 1: `u ∈ [2√3, 3√3]`, far from u*
     let u_star = 3f64.sqrt() / 2.0;
     let carrier = |weights: [f64; 2]| {

@@ -345,12 +345,14 @@ fn through_the_axis(deg: f64, tol: Tol) -> SplitPlane<f64> {
 
 /// `body`'s volume is `want`, inside its own certified error, which is small.
 fn holds(what: &str, body: &AtRestBody<f64>, want: f64) {
+    // A micron of the boundary, at every ε: a half wall's volume takes minutes
+    // at the least one.
     let m = body
-        .measure(topo::test_support::pinned_resolution::<f64>(Tol::witness()))
+        .measure(topo::test_support::resolution(1e-6))
         .unwrap_or_else(|e| panic!("{what}: {e:?}"));
     let (v, pad) = (m.enclosure.volume, m.enclosure.volume_pad);
     assert!(
-        (v - want).abs() <= pad + 1e-11 && pad < 1e-2,
+        (v - want).abs() <= pad + 1e-11 && pad < 1e-4,
         "{what}: {v} ± {pad:e}, not {want}"
     );
 }
