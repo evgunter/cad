@@ -49,6 +49,14 @@ use super::{Declared, stands_on};
 use crate::body::Body;
 use crate::entity::FaceKey;
 
+/// PROBE (review/11556-r1): the planted fault named by `R1_FAULT`.
+pub(super) fn fault(name: &str) -> bool {
+    static F: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    F.get_or_init(|| std::env::var("R1_FAULT").unwrap_or_default())
+        .split(',')
+        .any(|f| f == name)
+}
+
 /// The faces that `wall` meets along an edge.
 fn beside<T: Real>(body: &Body<T>, wall: FaceKey) -> BTreeSet<FaceKey> {
     (body.proven_face(wall).edges().into_iter())
@@ -67,7 +75,7 @@ pub(super) fn seats<T: Real>(
     w: FaceKey,
     v: FaceKey,
 ) -> Vec<[FaceKey; 2]> {
-    if declared.area.is_empty() {
+    if declared.area.is_empty() || fault("noseat") {
         return Vec::new();
     }
     let (of_w, of_v) = (beside(body, w), beside(body, v));
@@ -92,13 +100,24 @@ pub(super) fn parts<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<(), stands_on::Unshown> {
     let over = stands_on::Over::outward(body, g, band).ok_or(stands_on::Unshown::No)?;
-    stands_on::stands_over(
-        (body, w),
-        over,
-        &stands_on::Held::boundary(body, w, f),
-        band,
-    )?;
-    let under = over.reversed();
+    if !fault("skipw") {
+        stands_on::stands_over(
+            (body, w),
+            over,
+            &stands_on::Held::boundary(body, w, f),
+            band,
+        )?;
+    }
+    if fault("skipv") {
+        return Ok(());
+    }
+    let mut under = over.reversed();
+    if fault("ownplane") {
+        under = stands_on::Over::outward(body, f, band).ok_or(stands_on::Unshown::No)?;
+    }
+    if fault("flipped") {
+        under = over;
+    }
     stands_on::stands_over(
         (body, v),
         under,

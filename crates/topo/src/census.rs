@@ -8992,6 +8992,10 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     let cells = (EntityId::Edge(a), EntityId::Edge(b));
     let sides = (&[sides_a.0, sides_a.1][..], &[sides_b.0, sides_b.1][..]);
     let recorded = declared.ee_recorded(a, b);
+    let mut all = all;
+    if seat_between::fault("first") {
+        all.truncate(1);
+    }
     // A confirmed pair answers for a meeting where it lies, so each is asked
     // of it. The first that none answers for is the finding of the two edges.
     let answered = !recorded
@@ -9013,7 +9017,16 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
             answered
         });
     // Where it answered for every one found, whether there are more is open.
-    if answered && let Some(curved::Unlisted::Refused(fault)) = left {
+    if std::env::var_os("R1_TRACE").is_some() && left.is_some() {
+        eprintln!(
+            "R1 left {left:?} met {} answered {answered} recorded {recorded}",
+            all.len()
+        );
+    }
+    if answered
+        && !seat_between::fault("quietgiveup")
+        && let Some(curved::Unlisted::Refused(fault)) = left
+    {
         curved::refuse_unsettled([a, b], fault, errors);
     }
     let met = &all[0];
