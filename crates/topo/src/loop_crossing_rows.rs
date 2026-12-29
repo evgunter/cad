@@ -1634,7 +1634,7 @@ fn a_door_names_the_fault_that_says_most() {
 /// level too, and the sides read where they do may lie apart
 /// (`curve_pair::beside_a_touch`): what refuses then is that the walk does
 /// not settle there. The offset doors' reading of a moved edge
-/// ([`crate::replace_face::moved_edges_apart`]) refuses it too, unread or, at
+/// ([`crate::replace_face::moved_boundary_holds`]) refuses it too, unread or, at
 /// a fine ε, as edges that meet.
 #[test]
 fn a_spline_side_crossing_at_its_inflection_is_not_passed() {
@@ -1653,7 +1653,7 @@ fn a_spline_side_crossing_at_its_inflection_is_not_passed() {
     let (body, _, e) = splined_sheet::<f64>(&outline, &[(3, poles)]);
     // Nor does a door that moved the edge pass it.
     let band = Band::linear(tol()).unwrap();
-    let moved = crate::replace_face::moved_edges_apart(&body, [e[3]], band).unwrap_err();
+    let moved = crate::replace_face::moved_boundary_holds(&body, [e[3]], band).unwrap_err();
     assert!(
         matches!(
             moved,

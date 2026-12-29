@@ -363,25 +363,29 @@ fn slotted(at: f64, width: f64, tol: Tol) -> Result<Body<f64>, Vec<ValidationErr
 /// areas then make one whole ball either way round, within the band, so
 /// nothing tells the turned ones from the right ones. The slot's two long sides
 /// may be undecided too: over so many bands of length the search for a place
-/// where they meet runs out. A wider slot is read, and turned it is claimed
-/// twice.
+/// where they meet runs out. That is all that can refuse one of 30 ε, whose
+/// ball is read. A wider slot finishes, and turned it is claimed twice.
 #[test]
 fn a_slot_in_the_band_is_refused_across_a_seam_as_it_is_inside_a_face() {
     let tol = Tol::witness();
     let eps = tol.eps();
+    let sides_alone = |rest: &[ValidationError]| {
+        rest.iter()
+            .all(|e| matches!(e, ValidationError::LoopSelfMeetingUndecided { .. }))
+    };
     let across = slotted(0.0, 14.0 * eps, tol).expect_err("the slot across the seam");
     assert!(
         matches!(
             across.as_slice(),
-            [ValidationError::SeamRegionCoverUnresolved { .. }, rest @ ..]
-                if rest.iter().all(|e| matches!(
-                    e,
-                    ValidationError::LoopSelfMeetingUndecided { .. }
-                ))
+            [ValidationError::SeamRegionCoverUnresolved { .. }, rest @ ..] if sides_alone(rest)
         ),
         "{across:?}"
     );
     assert!(slotted(1.2, 14.0 * eps, tol).is_err(), "inside one lune");
-    let body = slotted(0.0, 30.0 * eps, tol).expect("a slot past the band");
+    match slotted(0.0, 30.0 * eps, tol) {
+        Ok(body) => claimed_once(&body, (2, 2), tol),
+        Err(findings) => assert!(sides_alone(&findings), "{findings:?}"),
+    }
+    let body = slotted(0.0, 2000.0 * eps, tol).expect("a slot past the band");
     claimed_once(&body, (2, 2), tol);
 }

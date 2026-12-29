@@ -20,7 +20,9 @@ over a metre.
 - A slot 14 ε wide and 0.6 m long across a ball's seam. The ball's side is
   unread there too, so the body is refused either way
   (`seam_region_cover_census::a_slot_in_the_band_is_refused_across_a_seam_as_it_is_inside_a_face`).
-  At 30 ε it finishes.
+  A slot of 30 ε finishes at an ε of 1e-9 and of 1e-6. At the least ε
+  (1.37e-12, a gap of 4e-11 m) it is refused for this alone, and finished
+  before the arm read curved faces.
 - Two edges that stay 30 to 150 escalations apart over a metre of a donut's
   wall, on a body, and the same as bare pairs on a sphere and on long spline
   walls (PR 11603's second review).
