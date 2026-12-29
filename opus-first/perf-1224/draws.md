@@ -28,3 +28,5 @@ R1 is an Opus, R2 the drawn one. Exposure: eight commits of the unit's branch ca
 - Protocol: `1a309b8744c`. Frozen head: `3a118026e1d5459d203f87c437c2a2e058de1473`, merge base `f9607d0ac83`.
 - Byte: **13**, arm **OF**, 2026-12-29T11:52Z.
 - 2026-12-29T13:12Z: the one review is in (dispatched 11:53Z): APPROVE-WITH-FIXES, 0 MAJOR, 5 MINOR, 4 NOTE; kept as `pr-12200/R1.md`. No MAJOR, so the drawn second reviewer does not run.
+
+- 2026-12-29T15:05Z (PR 11250): the fix pass is whole at `183b28f7c9210909715e0261d17c5b6387340253` (4 h 42 min, 115k output tokens by the author's count). The second look at the delta goes to R1 (rev-a), dispatched through the author's session with the orchestrator's text.
