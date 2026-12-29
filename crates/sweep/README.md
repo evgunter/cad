@@ -719,9 +719,12 @@ off** (`blend/cut_parts.rs`): the strip of each support between its trimline and
 the blended edge, and the piece of each side edge that goes with it. The
 lineage names them removed, each in the body that the carve cut it in.
 A band's own seam, or a junction's section, that takes the key of such a piece
-is no piece of the edge: it lies on the band. A face that a band gives more to,
-as the end of a fill does to the cap it ends in, is named as grown, whatever
-another band takes of it, and is read as made. What is named does not depend on
+is no piece of the edge: it lies on the band. The face that a band ends in is
+named by which way its corner points there. Where the corner points out, the
+band cuts a part of it off, or covers it, as a fill does to the wall or floor it
+ends at, and that part is named with the strips. Where it points in, the band
+gives the face more, as a fill does to the top it ends in. Such a face is named
+as grown, whatever another band takes of it, and is read as made. What is named does not depend on
 whether the body has a touch at all.
 
 - *A touch wholly on them* goes, whether the band takes them off or covers

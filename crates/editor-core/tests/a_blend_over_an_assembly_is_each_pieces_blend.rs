@@ -1139,3 +1139,72 @@ fn a_rod_against_the_wall_at_a_chamfers_edge_is_in_it() {
     let wrong = [rod("a thin rod", 0.6), rod("a thick one", 0.8)].concat();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// **What touches the wall or the floor that a fill ends at is in the fill where
+/// the fill covers it, and rests there where it does not**: a tray's corner,
+/// whose low edge ends at a wall and whose upright one stands on the floor.
+/// Red where the face that a fill ends at is said to have grown, as the top that
+/// it ends in has.
+#[test]
+fn a_piece_on_the_wall_or_floor_a_fill_ends_at() {
+    let room = |z| slab((1.0, 3.0), (1.0, 3.0), z);
+    let tray = Piece::Less(
+        Box::new(slab((0.0, 3.0), (0.0, 3.0), (0.0, 3.0))),
+        Box::new(room((1.0, 3.0))),
+    );
+    let low = Pick::Edge([1.0, 1.0, 1.0], [3.0, 1.0, 1.0]);
+    let scene = |what, pick, q, overlaps, left| Scene {
+        pieces: vec![tray.clone(), q],
+        blend: (vec![pick], 0.3),
+        ..beside_the_fill(what, room(TOP), overlaps, left)
+    };
+    let on_wall = |what, at: (f64, f64), overlaps, left| {
+        scene(what, low, slab((1.0, 1.5), at, at), overlaps, left)
+    };
+    let on_floor = |what, at: (f64, f64), overlaps, left| {
+        let pick = upright(1.0, 1.0, (1.0, 3.0));
+        scene(what, pick, slab(at, at, (1.0, 1.5)), overlaps, left)
+    };
+    hold(vec![
+        on_wall("under the fill, on the wall", (1.02, 1.06), 1, &[]),
+        on_wall("half under it, on the wall", (1.05, 1.6), 1, &["FF"]),
+        on_wall("clear of it, on the wall", (1.4, 1.6), 0, &["FF"]),
+        on_floor("under the fill, on the floor", (1.02, 1.06), 1, &[]),
+        on_floor("half under it, on the floor", (1.05, 1.6), 1, &["FF"]),
+        on_floor("clear of it, on the floor", (1.4, 1.6), 0, &["FF"]),
+    ]);
+}
+
+/// **A cut that ends at a wall lays some of the wall bare**, and what rests on
+/// the wall beside it rests there still: a step against a wall, its ridge cut,
+/// and a block on the wall below the ridge's line, before the step's face. Red
+/// where the wall is said to have lost what the cut runs round.
+#[test]
+fn a_piece_on_the_wall_a_cut_ends_at_rests_as_it_did() {
+    let step = Piece::Both(
+        Box::new(slab((0.0, 1.0), (0.0, 3.0), (0.0, 3.0))),
+        Box::new(slab((0.5, 2.0), (1.0, 2.0), TALL)),
+    );
+    let ridge = Pick::Edge([1.0, 1.0, 1.0], [2.0, 1.0, 1.0]);
+    let block = |what, x, y, z, left| Scene {
+        pieces: vec![step.clone(), slab(x, y, z)],
+        blend: (vec![ridge], 0.3),
+        ..beside_the_fill(what, slab(x, y, z), 0, left)
+    };
+    hold(vec![
+        block(
+            "on the wall alone",
+            (1.0, 1.4),
+            (0.5, 0.9),
+            (0.5, 0.9),
+            &["FF"],
+        ),
+        block(
+            "on the wall and the step",
+            (1.0, 1.4),
+            (0.6, 1.0),
+            (0.4, 1.3),
+            &["FF", "FF"],
+        ),
+    ]);
+}

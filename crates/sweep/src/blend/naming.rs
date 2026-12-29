@@ -326,8 +326,8 @@ pub struct BlendNaming {
     /// Where the carves split the source's edges, and the piece that each split
     /// cut off: the other side of it from a [`Self::meridian_remnants`] row.
     pub splits: Vec<super::cut_parts::Split>,
-    /// Each face that a band gave more to, as the end of a fill does to the
-    /// cap it ends in, whether or not another band took of it.
+    /// Each face that a band gave more to, whether or not another band took of
+    /// it: an end face whose corner points in, as the top that a fill ends in.
     pub grown: Vec<FaceKey>,
     /// What the blend retired from the source.
     pub dead: Retired,
