@@ -41,6 +41,11 @@ Since `main` at `91dc5c2adf` some of these refuse sooner: with blocks 60 tall an
 a lean of 0.3 ε, splitting the assembly across refuses already
 (`ResultNotAtRest`, `CoincidentWedgesOverlap`).
 
+**Main red (slow set) since PR 11081** (d0ce4af3fa6, 2026-12-29): that test
+fails at ε 1e-9, and passes at 3ac759d1da6, the merge before it. Its ∩ at 255°
+over blocks 20 tall, split across and leaning 0.9 ε, refuses at the split, the
+same way (edges at (1.5, 1, 10)). The table above was taken before it.
+
 ## The cause, by reading and not proved
 
 `boolean::carrier_pair` reads whether two faces are on one carrier over one ball
