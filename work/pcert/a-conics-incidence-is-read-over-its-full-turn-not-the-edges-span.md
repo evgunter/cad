@@ -2,10 +2,12 @@
 id: a-conics-incidence-is-read-over-its-full-turn-not-the-edges-span
 kind: issue
 title: A conic's incidence is read over its full turn, not the edge's span, so an arc on its face reads as a definite miss
-status: open
+status: closed
 opened: 2026-10-28
+closed: 2026-12-29
 priority: P2
 cost: M
+branch: sectarms/nurbs-cone-arm-4
 ---
 
 
@@ -109,3 +111,14 @@ keeps the whole turn, so `chart_region` was not changed in E1c; the fix
 rides this item. The disagreement is pinned by
 `chart_incidence::chart_regions_plane_path_reads_an_arc_over_its_whole_turn_where_the_planar_tier_reads_its_span`,
 which this item's fix has to flip.
+
+## Closed
+
+Every door asks one read (`geom_brep::read_incidence`). It asks the turn first, whose
+samples every arc of a circle shares, and the edge alone only where the turn does not
+show the conic on the chart; so an arc whose circle is on its face costs what it did.
+The edge is read by a bound over its span and not by samples. Rows:
+`chart_incidence::an_arc_on_its_face_is_read_on_it_by_every_door`, which took the place
+of the two that pinned the difference, and
+`an_edge_on_a_wall_that_its_conic_leaves`. A spheroid has no bound over a span and
+still reads the turn alone.
