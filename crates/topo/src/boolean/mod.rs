@@ -337,7 +337,7 @@ pub use crate::contain::{
 // them back here under their bare names.
 use crate::contain::{CurvedPlacement, one_vertex_at};
 pub use descent::{FaceDescent, FaceSource, PartedRegions};
-pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch};
+pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch, ToolFold, ToolStep};
 pub use fate::{SubstitutedFace, UncutFace};
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;

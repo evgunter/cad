@@ -2097,7 +2097,6 @@ fn name_parted(
             operand,
             face,
             region: super::RegionCell::Line(p.kept),
-            united: None,
             bordered: vec![super::LostStretch {
                 edge: p.kept,
                 ends: p.ends,
