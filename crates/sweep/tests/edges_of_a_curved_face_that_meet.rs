@@ -520,7 +520,7 @@ fn a_rim_that_crosses_itself_past_its_cusp_refuses_at_the_certified_scalar() {
 }
 
 /// **A pass over and back beside a cusp is refused where the rim's edge is read
-/// in parts**: a spline that turns 170° round the wall over a parallel, and
+/// in parts**: a spline that turns 140° round the wall over a parallel, and
 /// keeps in the band of it for half the way, so that a part of it is cut there.
 /// It finishes as it is. With a dip under the parallel, three escalations
 /// deep and a twenty-fifth of the way long, it does not, wherever the dip is.
@@ -534,9 +534,9 @@ fn a_dip_beside_a_cusp_refuses_on_an_edge_read_in_parts() {
         let found = |dip: &dyn Fn(f64) -> f64| {
             // An escalation at the half, and a thousand at the end.
             let rise = |t: f64| (e * (2.0 * t).powi(10) - dip(t)) / long;
-            let at = |t: f64| (3.0 * t, foot + (top - foot) * rise(t));
+            let at = |t: f64| (2.4 * t, foot + (top - foot) * rise(t));
             let mut body = wall.body.clone();
-            let corners = [(0.0, foot), (3.0, foot), at(1.0)];
+            let corners = [(0.0, foot), (2.4, foot), at(1.0)];
             plant_by(&mut body, face, frame, &corners, |body, k, a, b| {
                 if k < 2 {
                     return side(frame, a, b);
