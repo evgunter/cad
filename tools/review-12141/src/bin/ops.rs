@@ -147,7 +147,7 @@ impl Run {
             geom_core::Point3::new(0.0, 0.0, 0.0),
             axis,
             angle,
-        ));
+        ), self.tol);
         b.moved_by(&topo::Isometry::Proper(m), self.tol).unwrap()
     }
     /// The brick over `x > d`, turned by `tilt` about `z` and `spin` about `y`.
@@ -387,7 +387,7 @@ fn main() {
                 r.general(&format!("ball d{d}"), &ball, &t, vb);
             }
             for (n, arcs) in [("cyl2", 2), ("cyl5", 5)] {
-                let c = r.fin(disc_of_arcs(arcs, 1.0, 2.0, r.tol).into_body());
+                let c = finished("a disc", disc_of_arcs(arcs, 1.0, 2.0, r.tol), r.tol);
                 for (d, tilt, spin) in [(0.2, 0.0, 0.0), (0.3, 0.0, PI / 2.0 - 0.4), (0.5, 0.0, 1.2)] {
                     let (t, _) = r.past(d, tilt, spin, 5.0);
                     r.general(&format!("{n} d{d} s{spin}"), &c, &t, 2.0 * PI);
@@ -410,6 +410,46 @@ fn main() {
             for (k, at) in [[0.4, -2.0, -4.0], [1.2, -0.4, -3.0], [-1.0, -5.0, 0.3], [0.2, 0.1, -0.2]].into_iter().enumerate() {
                 let t = r.fin(topo::test_support::turned_brick([7.0, 6.0, 8.0], at, r.tol));
                 r.general(&format!("turned{k}"), &w, &t, v);
+            }
+        }
+        "roundmoves" => {
+            // Halves whose cut edges main reads, moved by a few zeros.
+            let ball = r.fin(ball_poled(1.0, Vec3::zero(), Vec3::unit_z(), r.tol));
+            let cyl = finished("a disc", disc_of_arcs(3, 1.0, 2.0, r.tol), r.tol);
+            let rod = {
+                let disc = profile::circle(Point2::new(0.3, 0.0), 0.4, r.tol).unwrap();
+                let plane = profile::SketchPlane::xy_at(geom_core::Point3::new(0.0, 0.0, -4.0));
+                let p = profile::Profile::new(plane, vec![disc.into()]).validate(r.tol).unwrap();
+                r.fin(extrude(&p, Extrusion::straight(8.0, ExtrudeSide::Along), r.tol).unwrap().body.into_body())
+            };
+            let slant = r.turned(&r.fin(brick::<f64>((0.2, 5.0), (-5.0, 5.0), (-5.0, 5.0), r.tol)), Vec3::unit_y(), 0.7);
+            let flat = r.fin(brick::<f64>((0.2, 5.0), (-5.0, 5.0), (-5.0, 5.0), r.tol));
+            let torus = r.torus(2.0, 1.0, 2);
+            let side = r.fin(brick::<f64>((1.6, 5.0), (-5.0, 5.0), (-5.0, 5.0), r.tol));
+            for (n, w, t) in [
+                ("ball flat", &ball, &flat),
+                ("cyl slant", &cyl, &slant),
+                ("cyl flat", &cyl, &flat),
+                ("ball rod", &ball, &rod),
+                ("torus1.6", &torus, &side),
+            ] {
+                let (Some(lo), Some(hi)) = (r.less(&format!("{n} lo"), w, t, None), r.both(&format!("{n} hi"), w, t, None)) else { continue };
+                let vol = |b: &B| topo::mass_properties(b, r.tol, topo::test_support::resolution(1e-5)).map_or(f64::NAN, |m| m.enclosure.volume);
+                let (vl, vh) = (vol(&lo), vol(&hi));
+                let e = r.tol.eps();
+                for k in [0.5, 0.99, 1.5, 3.0, 7.0, 12.0, 20.0] {
+                    for (name, d) in [("+x", [1.0, 0.0, 0.0]), ("-x", [-1.0, 0.0, 0.0]), ("+y", [0.0, 1.0, 0.0]), ("+z", [0.0, 0.0, 1.0]), ("diag", [0.6, 0.5, -0.6])] {
+                        let m = r.moved(&hi, d.map(|c| c * k * e));
+                        let w = format!("{n} {k}eps{name}");
+                        r.union(&format!("{w} lo+hi"), &lo, &m, Some(vl + vh));
+                        r.union(&format!("{w} hi+lo"), &m, &lo, Some(vl + vh));
+                        r.less(&format!("{w} lo-hi"), &lo, &m, Some(vl));
+                        r.both(&format!("{w} hi*lo"), &m, &lo, Some(0.0));
+                        r.union(&format!("{w} hi+hi"), &hi, &m, Some(vh));
+                        r.both(&format!("{w} hi*hi"), &hi, &m, Some(vh));
+                        r.less(&format!("{w} whole-hi"), if n.starts_with("ball") { &ball } else if n.starts_with("cyl") { &cyl } else { &torus }, &m, Some(vl));
+                    }
+                }
             }
         }
         "splines" => {

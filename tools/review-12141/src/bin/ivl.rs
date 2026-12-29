@@ -17,9 +17,41 @@ fn main() {
             geom_core::Point3::new(f(0.0), f(0.0), f(0.0)),
             Vec3::new(f(axis[0]), f(axis[1]), f(axis[2])),
             f(by),
-        ))
+        ), tol)
     };
     let shift = |by: [f64; 3]| geom_core::RigidMotion::translation(Vec3::new(f(by[0]), f(by[1]), f(by[2]))).unwrap();
+    // `ivl wide`: a torus whose tube is a box, cut through its hole, and the cut.
+    if only.as_deref() == Some("wide") {
+        use geom_core::Bounds;
+        for w in [0.0, 1e-11, 1e-10, 1e-9, 1e-8, 1e-7, 1e-6, 1e-4] {
+            let r = Interval::from_bounds(1.0 - w, 1.0 + w);
+            for (what, d) in [("x.5", 0.5), ("x-.3", -0.3)] {
+                let poly = arc_polygon(2, 1.0, Point2::new(2.0, 0.0)).into_iter().map(|(p, b)| (Point2::new(f(2.0) + f((p.x - 2.0).round()) * r, f(0.0)), f(b))).collect();
+                let whole = finished("whole", revolved_about_y_at::<I>(poly, Revolution::Full, tol), tol);
+                let tool = finished("tool", brick::<I>((d, 9.0), (-9.1, 9.3), (-9.2, 9.4), tol), tol);
+                for (op, f) in [("less", 0), ("in", 1), ("less, and less again", 2)] {
+                    let log = geom_core::k_stats::Bracket::open();
+                    let got = match f {
+                        0 => topo::subtract(&whole, &tool, tol),
+                        1 => topo::intersect(&whole, &tool, tol),
+                        _ => match topo::subtract(&whole, &tool, tol) {
+                            Ok(BooleanResult::Body(b)) => topo::subtract(&b.body, &tool, tol),
+                            other => other,
+                        },
+                    };
+                    let left = log.finish().escalations;
+                    let said: String = match &got {
+                        Ok(BooleanResult::Empty) => "EMPTY".into(),
+                        Ok(BooleanResult::Body(b)) => format!("OK {} {} {}", b.body.vertices().count(), b.body.edges().count(), b.body.faces().count()),
+                        Err(e) => format!("REFUSED {e:?}").chars().take(100).collect(),
+                    };
+                    let first: Vec<String> = left.iter().take(2).map(|e| format!("{:?} terminal={}", e.predicate(), e.source.terminal_sliver)).collect();
+                    println!("tube 1 +- {w:e} {what} {op}|{said}|{} left {first:?}", left.len());
+                }
+            }
+        }
+        return;
+    }
     for (name, poly, d, tilt) in [
         ("torus x.5", arc_polygon(2, 1.0, Point2::new(2.0, 0.0)), 0.5, 0.0),
         ("cylinder tilted", vec![(Point2::new(0.0, -2.0), 0.0), (Point2::new(1.0, -2.0), 0.0), (Point2::new(1.0, 2.0), 0.0), (Point2::new(0.0, 2.0), 0.0)], 0.2, 1.1),

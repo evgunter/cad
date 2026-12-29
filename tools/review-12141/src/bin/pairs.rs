@@ -191,7 +191,7 @@ fn edge(draws: usize, seed: u64) {
     let mut tally = [[0usize; 3]; 5];
     for _ in 0..draws {
         let kind = g.pick(5);
-        let by = z * [0.3, 0.9, 1.1, 2.0, 11.0, 30.0, 1e3, 1e6][g.pick(8)];
+        let by = (z * [0.3, 0.9, 1.1, 2.0, 11.0, 30.0, 1e3, 1e6][g.pick(8)]).min(0.3);
         let (a, pa, b, pb) = match kind {
             // Splines alike but for some controls past the corner.
             0..=2 => {
@@ -270,12 +270,47 @@ fn record() {
             let log = geom_core::k_stats::Bracket::open();
             let met = meet(&Span::new(&a, (f(s.0), f(s.1))), &Span::new(&b, (f(t.0), f(t.1))), band());
             let left = log.finish();
-            let said: Vec<String> = left.escalations.iter().map(|e| format!("{:?} terminal={}", e.predicate(), e.source.terminal_sliver)).collect();
+            let said: Vec<String> = left.escalations.iter().take(2).map(|e| format!("{:?} terminal={}", e.predicate(), e.source.terminal_sliver)).collect();
             let ans = match met {
                 Ok(m) => format!("ok shared {:?} points {}", m.shared, m.points.len()),
                 Err(e) => format!("refused {:?}", e.fault).chars().take(160).collect(),
             };
-            println!("{what}, {name}: {ans}; escalations {said:?}");
+            println!("{what}, {name}: {ans}; escalations {} {said:?}", left.escalations.len());
+        }
+    }
+}
+
+/// One oval of a torus whose tube is a box `w` wide, and two spans of it.
+fn boxed() {
+    use geom_core::{Bounds, Real};
+    let f = Interval::from_f64;
+    for w in [0.0, 1e-12, 1e-10, 1e-9, 1e-8, 1e-7, 1e-5, 1e-3] {
+        let minor = Interval::from_bounds(1.0 - w, 1.0 + w);
+        let oval = || Curve3::Spiric {
+            frame: Frame::new(
+                Point3::new(f(0.0), f(0.0), f(0.0)),
+                Vec3::new(f(0.0), f(1.0), f(0.0)),
+                Vec3::new(f(1.0), f(0.0), f(0.0)),
+            ),
+            ring: RingTorus::fixture(f(2.0), minor, Tol::witness()),
+            offset: f(0.5),
+        };
+        for (name, s, t) in [
+            ("apart", (0.0, 1.0), (2.0, 3.0)),
+            ("abutting", (0.0, 1.5), (1.5, 3.0)),
+            ("two halves", (0.0, core::f64::consts::PI), (core::f64::consts::PI, TAU)),
+            ("copies", (0.0, 1.5), (0.0, 1.5)),
+        ] {
+            let (a, b) = (oval(), oval());
+            let log = geom_core::k_stats::Bracket::open();
+            let met = meet(&Span::new(&a, (f(s.0), f(s.1))), &Span::new(&b, (f(t.0), f(t.1))), band());
+            let left = log.finish().escalations;
+            let said: Vec<String> = left.iter().take(2).map(|e| format!("{:?} terminal={}", e.predicate(), e.source.terminal_sliver)).collect();
+            let ans = match met {
+                Ok(m) => format!("ok shared {:?} points {}", m.shared, m.points.len()),
+                Err(e) => format!("refused {:?}", e.fault).chars().take(60).collect(),
+            };
+            println!("tube 1 +- {w:e}, {name}: {ans}; escalations {} {said:?}", left.len());
         }
     }
 }
@@ -287,6 +322,7 @@ fn main() {
     match a[1].as_str() {
         "bound" => bound(n, seed),
         "edge" => edge(n, seed),
+        "boxed" => boxed(),
         _ => record(),
     }
 }
