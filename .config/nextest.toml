@@ -6435,7 +6435,7 @@ failure-output = "immediate-final"
 #    0.5 s  sweep::all an_edge_holds_how_its_faces_meet::a_cut_reads_no_standing_rims_contact_again
 #    0.3 s  sweep::all an_edge_holds_how_its_faces_meet::a_moved_plates_result_holds_its_contacts
 # Two rods united and moved, to see their loops' certificates told apart (alone, at opt-level 1 on a development machine):
-#    TIME s  sweep::all a_held_locus_compares_every_number::a_loop_whose_openings_moved_reads_no_held_locus
+#    3.7 s  sweep::all a_held_locus_compares_every_number::a_loop_whose_openings_moved_reads_no_held_locus
 default-filter = """
 not (
   (binary_id(sweep::all) & (test(=encl_curved_loft_shell::a_curved_fitted_cap_moved_in_is_embedded_beside_a_side))) |
