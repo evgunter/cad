@@ -30,3 +30,9 @@ R1 is an Opus, R2 the drawn one. Exposure: eight commits of the unit's branch ca
 - 2026-12-29T13:12Z: the one review is in (dispatched 11:53Z): APPROVE-WITH-FIXES, 0 MAJOR, 5 MINOR, 4 NOTE; kept as `pr-12200/R1.md`. No MAJOR, so the drawn second reviewer does not run.
 
 - 2026-12-29T15:05Z (PR 11250): the fix pass is whole at `183b28f7c9210909715e0261d17c5b6387340253` (4 h 42 min, 115k output tokens by the author's count). The second look at the delta goes to R1 (rev-a), dispatched through the author's session with the orchestrator's text.
+
+## PR 12310, a boolean over a copy of an assembled part
+
+- Letter M, tier DUAL, logged in `work/perf/log.md` (merged with PR 11250) before this draw. Sequential: one Opus review; the drawn second reviewer runs only if it raises a MAJOR.
+- Protocol: `1a309b8744c`. Frozen head: `c1a3e1260ed60d9c393f4e71415bc8be678e2961`, merge base `ee28c070384`.
+- Byte: **153**, arm **OF**, 2026-12-29T22:12Z.
