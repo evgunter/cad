@@ -15588,6 +15588,68 @@ fn is_on_line<T: Real>(body: &Body<T>, e: EdgeKey) -> bool {
     curve.is_some_and(|curve| curve.carrier().as_line().is_some())
 }
 
+/// One pass of a face's loops through a point, as its tangent cone holds it.
+struct FacePass<T: Real> {
+    /// Where the pass is: its corner's vertex, or the point itself.
+    at: Point3<T>,
+    /// The face's outward normal there.
+    normal: Vec3<T>,
+    /// The ray the loop leaves along, and the ray it comes back along.
+    rays: [crate::link::Dir<T>; 2],
+    /// The edges along them.
+    bounds: [crate::link::Bound<T>; 2],
+    /// The loop leaves back along the half-edge it came in by.
+    spur: bool,
+}
+
+/// **Where each of one face's `passes` through `p` ends**
+/// ([`crate::link::arc::arcs`]): the pass whose ray back its sector ends at,
+/// and whether the two rays are one edge's, or two lines', so that the sector
+/// is the whole turn between them. Two curves on one ray are ordered by their
+/// bends ([`crate::link::tied`]).
+///
+/// # Errors
+///
+/// [`TouchUnread::InBand`] where two rays are in band of each other;
+/// [`TouchUnread::Unanalysed`] where the rays out and back do not alternate
+/// round the point, or several come back along one ray out and nothing says
+/// which ends it.
+fn ends_of_passes<T: Decide>(
+    p: Point3<T>,
+    passes: &[FacePass<T>],
+    band: Band,
+) -> Result<Vec<(usize, bool)>, TouchUnread> {
+    use crate::link::arc::{ArcsUnread, Tie, arcs};
+    let kept = |out: usize, back: usize| {
+        let (leaves, comes) = (passes[out].bounds[0], passes[back].bounds[1]);
+        (out == back && passes[out].spur) || leaves.kept_with(comes)
+    };
+    let tie = |out: usize, back: usize| {
+        if kept(out, back) {
+            return Ok(Tie::FullTurn);
+        }
+        let leaves = (passes[out].rays[0], passes[out].bounds[0].bend);
+        let comes = (passes[back].rays[1], passes[back].bounds[1].bend);
+        crate::link::tied(passes[out].normal, leaves, comes, band).map_err(ArcsUnread::Unread)
+    };
+    let rays: Vec<_> = passes
+        .iter()
+        .map(|pass| (pass.rays[0], pass.rays[1]))
+        .collect();
+    let normal = passes.first().ok_or(TouchUnread::Corrupt)?.normal;
+    let plain = crate::link::plain_reading(band).into();
+    let read = arcs(p, normal, &rays, tie, plain).map_err(|why| match why {
+        ArcsUnread::Unread(TouchUnread::PieceInBand) => TouchUnread::InBand,
+        ArcsUnread::Unread(why) => why,
+        ArcsUnread::Tied { .. } | ArcsUnread::Twice { .. } => TouchUnread::Unanalysed,
+    })?;
+    let whole = |out, back, tie| tie == Some(Tie::FullTurn) && kept(out, back);
+    Ok(read
+        .iter()
+        .map(|arc| (arc.back, whole(arc.out, arc.back, arc.tie)))
+        .collect())
+}
+
 /// **Face `f`'s tangent sectors at `p`**, held as `holds` say
 /// ([`Link::tangent_of`]): one per pass of its loops through a corner it
 /// is held at (a horn where a cusp corner is one,
@@ -15598,9 +15660,13 @@ fn is_on_line<T: Real>(body: &Body<T>, e: EdgeKey) -> bool {
 /// half plane on its left; held inside two edges (a pinch), the face left of
 /// one ends at the other where that comes first
 /// ([`crate::link::ends_at_other`]), and its sector is the corner, or the
-/// horn, between them. More than two passes, three edges or one edge run
-/// along both ways beside another, are
-/// [`crate::CurvedUnread::Unreadable`]. A lone-vertex loop at a
+/// horn, between them. More than two such passes and no corner, three edges
+/// or one edge run along both ways beside another, are
+/// [`crate::CurvedUnread::Unreadable`]. Where a corner is one of several
+/// passes, each ends at the first ray by which any of them comes back
+/// ([`crate::link::arc::arcs`]): what a corner spans between its own two
+/// edges holds more than the face where another pass comes between them. Not
+/// a corner at the cone's apex, whose lobe is its own two edges'. A lone-vertex loop at a
 /// corner held is [`TouchUnread::LoneLoop`].
 fn tangent_sectors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -15632,6 +15698,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
         }
     }
     let mut out = Vec::new();
+    let mut corners: Vec<FacePass<T>> = Vec::new();
     for cycle in &cycles {
         for &he in cycle {
             let half = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?;
@@ -15665,9 +15732,10 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             let (d1, line1, bend1) = departure(body, half.start, back)?;
             let e_in = body.get_half_edge(into).ok_or(TouchUnread::Corrupt)?.edge;
             let apex = *geo.vmap.get(&half.start).ok_or(TouchUnread::Corrupt)?;
-            let fan = TangentFan::Corner {
-                d0,
-                d1,
+            corners.push(FacePass {
+                at: apex,
+                normal,
+                rays: [d0, d1],
                 bounds: [
                     Bound {
                         edge: half.edge,
@@ -15683,15 +15751,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                     },
                 ],
                 spur: back == he,
-            };
-            out.push(FaceSector::tangent_on(
-                carrier(),
-                face.sense,
-                normal,
-                apex,
-                fan,
-                band,
-            )?);
+            });
         }
     }
     // The face's reach from the point: from below, its boundary's
@@ -15716,7 +15776,42 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             passes.push((he, edge));
         }
     }
+    // Beside a corner, every pass ends at the first ray back of any.
+    let beside_a_corner = !corners.is_empty() && corners.len() + passes.len() > 1;
+    let (first_edge, mut every) = (corners.len(), corners);
+    let ends = if beside_a_corner {
+        for &(he, _) in &passes {
+            let own = half_edge_tangent(body, he, p, band)?;
+            every.push(FacePass {
+                at: p,
+                normal: foot_normal(body, f, p, band)?,
+                rays: own.ways(body, geo, p)?,
+                bounds: [own.bound; 2],
+                spur: false,
+            });
+        }
+        ends_of_passes(p, &every, band)?
+    } else {
+        every.iter().map(|own| own.spur).enumerate().collect()
+    };
+    for (k, &(back, spur)) in ends.iter().enumerate() {
+        // An edge's pass that ends at its own ray is the half plane below.
+        if k >= first_edge && back == k {
+            continue;
+        }
+        let (own, last) = (&every[k], &every[back]);
+        let fan = TangentFan::Corner {
+            d0: own.rays[0],
+            d1: last.rays[1],
+            bounds: [own.bounds[0], last.bounds[1]],
+            spur,
+        };
+        let sense = face.sense;
+        let read = FaceSector::tangent_on(carrier(), sense, own.normal, own.at, fan, band);
+        out.push(read?);
+    }
     let pinched = match passes[..] {
+        _ if beside_a_corner => false,
         [_] | [] => false,
         [(_, a), (_, b)] => a != b,
         _ => return Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
@@ -15727,7 +15822,10 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
     // horn and the other a half plane that holds it: the pieces then do not
     // close, and the link they are gathered into refuses
     // ([`TouchUnread::Unanalysed`]).
-    for &(he, _) in &passes {
+    for (k, &(he, _)) in (first_edge..).zip(&passes) {
+        if beside_a_corner && ends[k].0 != k {
+            continue;
+        }
         let own = half_edge_tangent(body, he, p, band)?;
         if let Some(&(other, _)) = passes.iter().find(|&&(o, _)| pinched && o != he) {
             let normal = foot_normal(body, f, p, band)?;
