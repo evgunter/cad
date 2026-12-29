@@ -924,3 +924,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 12140 merged**: the rows, sentences and the P2 row (`a-lumps-bound-that-ends-in-a-kernel-fault-…`) of PR 11494's review. The rods' 163 poses build at ε 1e-10; 2e-12 is running.
 - **PR 10855 is cut to `vtxfac::cone_classes`**: 13 of 464 leaves of its drawn documents part on today's main, 50 before. Its lane first looks at the two `editor-core` rows that PR 10991 left red.
 - PR 11018: one of its two driven rows shows the cure on today's main (0 leaves, `SpanRead::On`), the other is a check of members. A row of PR 11851 changes with it, and is to be justified by the exact reference.
+
+2026-12-29, 09:22Z
+
+- **PR 12166 (a join that every member makes; P1) is under its single review.** The second PR of that pair is written, stacked on it.
+- **`a-reference-in-band-…` can certify, without the premise that every reference of a cone reads one class**, and that premise is false: with every refused reference dropped, 65 more boxes of 87,757 hold a member of another class, where a solid's corners share material. What holds: a refused reference goes only where all it left is in band at every member; and where one ray decides a point out of a wedge, the other ray's reading goes. Go given. The `cone_classes` unit is told, since it rested on the premise.
+- **The eight agreeing ladders leave the P1 row** (116,000 drawn ladders, none parts). Of the 27 hand-held runs 12 cannot part a leaf and leave it too; 15 are measured over the corpus drives first.
