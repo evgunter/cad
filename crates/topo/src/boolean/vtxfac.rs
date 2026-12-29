@@ -1387,6 +1387,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 declared
                     .tangent_locus(piercing, s.face, pierced_op, contact.face)
                     .map(|c| geom_core::scalar_map::MapScalar::projected(&c)),
+                declared.cover(piercing, s.face, pierced_op, contact.face),
                 read,
                 band,
             )?;

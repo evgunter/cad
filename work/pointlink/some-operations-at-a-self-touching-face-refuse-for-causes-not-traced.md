@@ -27,7 +27,7 @@ No operation builds a wrong volume in any of them.
 Of 2,635 operations that main refuses `NonManifoldResult` on 900 drawn
 documents (families `pair`, `twice` and `spin`, 300 seeds each), 214 build and
 are right, 199 build and are refused at rest (`ResultInvalid`), 78 refuse
-`LineWedges`, 66 `SharedVertexCrossings`, 69 `NonManifoldResult` still, 19
+`CoincidentWedges`, 66 `SharedVertexCrossings`, 69 `NonManifoldResult` still, 19
 `EdgeInFace`, 12 `JoinDesync`, and 1 an invariant of the fates; the other 1,977
 are runs between two vertices. The 199 are not traced: main's refusal
 said that no body holds the result, and at least the 214 show that it said so

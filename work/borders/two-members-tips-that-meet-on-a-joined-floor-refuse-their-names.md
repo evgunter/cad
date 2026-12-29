@@ -2,11 +2,11 @@
 id: two-members-tips-that-meet-on-a-joined-floor-refuse-their-names
 kind: issue
 title: Two members whose tips meet at a point of a floor that a third member joins flush refuse their union as a kernel bug
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
-branch: borders/split-crossing-names
 ---
 
 ## What a user meets
@@ -60,12 +60,15 @@ across members as well. To check first: a finished vertex where two members'
 corners truly run together must still get both, so the fold's name there has to
 cite both.
 
-## Another scene (2026-12-29)
+## Closed (2026-12-29)
 
-Two walls, z 0 to 1, that close a ring on a slab [0, 8]² × [-1, 0]: outlines
-(4, 1), (1, 1), (1, 7), (4, 7), (4, 6), (2, 6), (2, 2) and (4, 1), (7, 1), (7, 7),
-(4, 7), (4, 6), (6, 6), (6, 2). They meet flush at x = 4 between y = 6 and 7, so their
-tops are one face, and touch along the upright line at (4, 1). The kernel builds the body
-of 18 faces in every order (`crates/sweep/tests/a_face_is_one_region.rs`), and naming
-refuses it in all six, printed: the two copies are the two vertices at (4, 1, 1), each
-with one wall's two sides and the joined top, and no discard is recorded there.
+The cause was as read: each of the two finished vertices took both members'
+corners off the joined face. Where the finished body has several vertices on a
+point, a member's corner is now that of the vertex that holds a face of it which
+not all of them hold (`Flush::others_corners`, `names/emit_union.rs`). It is read
+off the finished body, so no order of the members shows. The fold's name, which the
+note above would have asked, is not.
+
+`two_members_corners_that_meet_on_a_joined_face_keep_their_own_names`
+(`crates/editor-core/tests/union_pinch_member_order.rs`) holds the two wedges, the
+wedges opposite each other and the walls that close a ring, in all six orders.
