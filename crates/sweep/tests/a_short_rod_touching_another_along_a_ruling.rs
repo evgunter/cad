@@ -222,6 +222,56 @@ fn slant_inside_a_thin_ring(slope: f64, [pa, pb]: [f64; 2]) {
     touch(&what, &long, &ring, [PI * 0.25 * 3.0, volume]);
 }
 
+/// The part of `whole` over (or under) two planes that meet on `y = 2.5` at
+/// `z = at`, each rising from there at `slope`.
+fn beside_a_valley(
+    whole: &AtRestBody<f64>,
+    (slope, at): (f64, f64),
+    over: bool,
+) -> AtRestBody<f64> {
+    let end = at + 2.0 * slope;
+    let far = if over { -20.0 } else { 20.0 };
+    let mut off = vec![(0.5, far), (4.5, far), (4.5, end), (2.5, at), (0.5, end)];
+    if !over {
+        off.reverse();
+    }
+    let off = off
+        .into_iter()
+        .map(|(y, z)| Point2::new(y, z))
+        .collect::<Vec<_>>();
+    let off = extruded(SketchPlane::yz(), vec![RawLoop::polygon(off)], 4.0, tol());
+    let Ok(BooleanResult::Body(left)) =
+        topo::subtract(whole, &finished("a cut", off, tol()), tol())
+    else {
+        panic!("the valley cut");
+    };
+    left.body
+}
+
+/// **Two touches that end beside an edge at one vertex**: a post whose foot
+/// rises both ways from the touch, beside a thin slice of another that falls
+/// both ways from it. Two crossings that are not there leave an even count at
+/// the vertex, and the join is left with ends that pair with none: refused by
+/// the touch's name there too.
+#[test]
+fn two_touches_that_end_at_one_vertex_are_refused_by_that_name() {
+    let h = stub();
+    let long = beside_a_valley(&post(1.0, 0.5, 0.0, [-4.0, 4.0]), (1.0, 0.0), true);
+    let thin = beside_a_valley(&post(2.0, 0.5, 0.0, [-4.0, 4.0]), (-1.0, -h), true);
+    let thin = beside_a_valley(&thin, (-1.0, 2.0 * h), false);
+    for (a, b) in [(&long, &thin), (&thin, &long)] {
+        let out = topo::union(a, b, tol());
+        assert!(
+            matches!(out, Err(BooleanError::TouchEndsBesideEdge { .. })),
+            "{out:?}"
+        );
+        assert!(matches!(
+            topo::intersect(a, b, tol()),
+            Ok(BooleanResult::Empty)
+        ));
+    }
+}
+
 /// **A stub about the height where the slant crosses the touch** ends beside
 /// an edge that only one of the two walls runs on beside. Its union is refused
 /// by that name, never as a fault of the kernel's; the other ops are the touch's.

@@ -4054,6 +4054,10 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// one: the pairs the section certificates answer without their
     /// section, the touch being all of where they meet.
     pub(in crate::boolean) point_touches: Vec<(FaceKey, FaceKey)>,
+    /// Two faces whose glued touch does not decide a bound at one of the
+    /// op's vertex pairs, A's first ([`sectors::abstaining_touch`]): what the
+    /// join names where its loose ends do not pair.
+    pub(in crate::boolean) abstaining: Option<[FaceKey; 2]>,
     /// Every cross-operand face pair the declaration door verified ONE
     /// carrier on the operands at rest (rung 2), sorted and
     /// deduplicated. The whole-shell `On` verdict reads these
@@ -5362,8 +5366,8 @@ pub enum BooleanError {
     /// off their touch on the side that an edge at a vertex of it leaves to,
     /// so the touch says nothing of that edge: the side is the neighbouring
     /// face's to give. The reader there held the edge on the face instead
-    /// (`sectors::SideRead::Abstains`), and the crossings counted at the
-    /// vertex contradict each other.
+    /// (`sectors::SideRead::Abstains`), and the crossings contradict each
+    /// other: an odd count at a vertex, or ends that the join pairs with none.
     ///
     /// A limit: the neighbouring face's reading not built (row 2,
     /// `work/heldrecords/a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell.md`).
@@ -9909,6 +9913,10 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         &classified.iter().map(|(c, ..)| *c).collect::<Vec<_>>(),
         &crossing,
     );
+    let abstaining = classified.iter().find_map(|(_, a_sectors, b_sectors, ..)| {
+        let touch = |fa, fb| declared.touch(Operand::A, fa, Operand::B, fb);
+        sectors::abstaining_touch(a_sectors, b_sectors, touch, band)
+    });
     let mut plans = classified
         .iter()
         .zip(leads)
@@ -10014,6 +10022,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         rest_contacts,
         junction_contacts,
         point_touches,
+        abstaining,
         coincident,
         riding,
         mints,

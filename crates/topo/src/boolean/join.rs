@@ -2079,6 +2079,9 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         .map(|r| r.a.iter().filter(|(_, u)| !u).count())
         .sum();
     if leftovers != 0 {
+        if let Some(faces) = red.abstaining {
+            return Err(BooleanError::TouchEndsBesideEdge { faces });
+        }
         return Err(BooleanError::from(JoinError::UnpairedLooseEnds {
             count: leftovers,
         }));

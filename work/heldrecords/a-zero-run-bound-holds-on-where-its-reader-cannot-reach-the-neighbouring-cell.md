@@ -4,6 +4,8 @@ kind: issue
 title: A bound a true Zero run does not decide holds On where its reader cannot yet reach the other body's cell beside it
 status: open
 opened: 2026-12-18
+priority: P2
+cost: M
 ---
 
 
@@ -61,3 +63,26 @@ every such lump would lose the 10. The poses scale with `√ε`: they are met at
 1e-6 and 1.37e-12 with the stub `0.1·√ε` below the crossing and twice that above.
 The refused one is pinned in
 `crates/sweep/tests/a_short_rod_touching_another_along_a_ruling.rs`.
+
+Pressed in or held apart by up to 1 ε (2,880 operations) 45 lump so and 30 of them
+build; in a bore (576) 27 and 18. So 58 right bodies rest on the interim `On`, and
+29 operations are refused by the name.
+
+**Two abstaining touches at one vertex** can both be read wrong and leave an even
+count. Built with a post whose foot is cut two ways from the touch beside a stub or a
+slice cut so too (6,144 operations at each of three ε): no wrong body, on main or
+since. 66 unions had an even count and ends that the join could not pair; they are
+refused by the same name (`BooleanReduction::abstaining`). That no such count can end
+in a wrong body is not proven.
+
+## What the reading by the neighbouring cell would take
+
+An estimate, from the code as read and with nothing built. The operand's sectors at the
+vertex are in hand at both of `recl.rs`'s callers of `tangent_lump` and at
+`flank_keys`; the cell beside the bound is the sector across the reference's bound
+on the locus. Where that sector's face is glued `Tangent` to the bound's too, its
+recorded side answers (`GluedPairs::cover`); where it leaves the locus at an
+angle, the first order does. Those two readers are the ones that the poses above
+meet, and are an M. `pair_codes` and `across_tangent` read one pair at a time
+and would have to be handed the fan; `vtxfac.rs` holds a face and no fan.
+

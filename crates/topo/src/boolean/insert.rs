@@ -545,6 +545,15 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
     if survivors.is_empty() {
         return Ok(plan); // touching without crossing: 3′ contact only
     }
+    // Beside a touch that abstains, a bound held `On` is an interim that may
+    // have marked a crossing that is not there, or lost one. An odd count shows
+    // one such reading and not two. An even count is taken as read: a section
+    // that a wrong pair of crossings opens has no partner across the face, so
+    // its ends are left over at the join, which refuses by the same name
+    // (`super::BooleanReduction::abstaining`). Every pose measured with two
+    // abstaining touches at one vertex builds right, is refused so, or is
+    // refused for something else; that none can end in a wrong body is not
+    // proven (`work/heldrecords/a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell.md`).
     if !survivors.len().is_multiple_of(2) {
         let touch = |fa, fb| declared.touch(Operand::A, fa, Operand::B, fb);
         if let Some(faces) = super::sectors::abstaining_touch(a_sectors, b_sectors, touch, band) {
