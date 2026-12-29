@@ -1,0 +1,16 @@
+# Balls against wedges and slabs through their poles: review probes (PR 12181)
+
+A stage is a directory with a built `pncad.so`, made as
+`../merged-walls/README.md` says. Then `./run.sh <head-stage> <base-stage> <out>`
+(about half an hour on four cores).
+
+- `bw.py`: 354 scenes: drilled and slotted balls against a wedge with a far face
+  (`w`), a slab with a face through the poles (`s`), two wedges (`t`), cuts in steps
+  (`step`), wedges that lean (`tilt`), and an apex or a face a little off the poles
+  (`band`). Each runs in six operations, both orders, and with the hole and the
+  wedge as the tools of one Subtract. The volumes are computed there, by slices.
+- `cmpbw.py <out>`: volumes, the mesh, validity, names and ties, against the base.
+- `ord.py <scene>...`: whether the two orders of an operation give one set of names
+  (`STAGE=<stage>`). `w0` is a ball whose two orders keep different seam pieces.
+- `tight.py`: three volumes at finer measuring steps.
+- `EPS=1e-6` with module `bwe` runs a third of the scenes at another tolerance.
