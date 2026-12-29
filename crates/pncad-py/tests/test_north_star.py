@@ -50,6 +50,7 @@ from pncad import (
     PoseDef,
     Radius,
     RoleRead,
+    ScrewStance,
     SegPat,
     SegTag,
     Selector,
@@ -2514,6 +2515,41 @@ class TestDuctAdapter(unittest.TestCase):
         # The two caps, and outside and in the bore four walls to the
         # square collar, eight to the transition and four to the round one.
         self.assertEqual(len(ev.all_faces(adapter)), 2 + 2 * 16)
+
+
+class TestSprings(unittest.TestCase):
+    """Tour scene `springs` (demos/tour/src/springs.rs, row 59 — NO, G2):
+    the right one of its two, a square-wire spring of four turns swept
+    along a screw. The left one follows a helix, a path that leaves its
+    plane.
+
+    The scene's closed form is Pappus's: the wire's section through the
+    axis, times the way its middle goes round."""
+
+    COIL_R: ClassVar[float] = 0.05
+    WIRE_H: ClassVar[float] = 0.01
+    PITCH: ClassVar[float] = 0.04
+    TURNS: ClassVar[int] = 4
+
+    def test_the_screwed_spring_meets_the_scenes_volume(self):
+        side = 2 * self.WIRE_H
+        doc = Doc()
+        wire = doc.insert(Node.profile([rectangle((self.COIL_R * m, 0 * m), side * m, side * m)]))
+        screw = SweepMotion.screw(
+            ScrewStance.beside(Pose2Def.moved("y")), self.PITCH * m, self.TURNS
+        )
+        spring = doc.insert(Node.sweep(wire, screw))
+        ev = evaluate(doc)
+        body = ev.value(spring).body()
+        body.validate()
+        # A millionth of the wire's half-side over the walls, as the scene
+        # asks.
+        props = met(body.mass_properties(Settle.resolution(1e-8 * m).within(BUDGET)))
+        want = side * side * math.tau * self.COIL_R * self.TURNS
+        self.assertLessEqual(abs(props.volume - want), props.volume_pad + 1e-9 * props.surface_area)
+        self.assertLess(props.volume_pad, 1e-5 * want)
+        # The wire's four walls and its two flat ends.
+        self.assertEqual(len(ev.all_faces(spring)), 6)
 
 
 class TestKlein(unittest.TestCase):

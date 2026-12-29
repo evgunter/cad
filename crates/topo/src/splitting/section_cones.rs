@@ -21,8 +21,8 @@
 //! from `i` to `j` ([`crate::fuse::fuse`]). The chord swaps the two
 //! corners' arriving sides, so `i` then runs to `j`'s and `j` to `i`'s;
 //! it divides the face, and the face it makes is a section face of the
-//! side, with the holes of the divided face that lie in it. Each fusion leaves one vertex fewer at the point, so the
-//! reading ends.
+//! side, with the holes of the divided face that lie in it. Each fusion
+//! leaves one vertex fewer at the point, so the reading ends.
 //!
 //! A corner fused this way is the one corner its leaving side has in
 //! the section (the wedge to the next arriving side round the point,

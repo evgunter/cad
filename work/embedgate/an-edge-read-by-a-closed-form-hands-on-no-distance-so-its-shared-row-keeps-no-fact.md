@@ -4,7 +4,8 @@ kind: issue
 title: An edge that a closed form reads within the band hands on no bound, so it keeps no fact that it lies on the other face's surface: almost every edge on a cone
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
+cost: M
 ---
 
 ## Finding
@@ -47,3 +48,13 @@ reading at `Interval` first.
 
 Neither is known to be enough for a body: each edge needs both of its
 distances. The cones' lane is freeing its bodies another way, with no fact.
+
+## A body it is enough for (EMBEDGATE, 2026-12-29)
+
+A circle on a sphere, where only the carrier's distance is missing: two balls that
+cross, one with a 270° corner at each end of the shared arc. Three bodies of one
+`sweep` test refuse `Departure` on main `549f255621d` for want of this fact, and
+all three are `Embedded` once `within_band::stages`' closed form hands on limb 2's
+bound too (a scratch change). The at-rest gate refuses the first of them, so it
+waits on this: `work/embedgate/two-balls-refuse-across-their-circle-where-ones-seam-ends-on-it.md`,
+P1, has the trace.

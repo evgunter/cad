@@ -5070,20 +5070,6 @@ fn plane_lines(doc: &ProfileDoc) -> Vec<String> {
 /// typed angle then proves too.
 #[test]
 fn a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn() {
-    // Pinned red since PR 10991 read a reference's side of a sheet no
-    // farther out than both sheets run: a node fails its naming,
-    // `PartnerUnread` with its edge in band (`work/attempts/two-editor-rows-refuse-or-fail-a-naming-since-pr-10991-reads-a-reference-no-farther-than-both-sheets-run.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &test_utils::pinned_red::every_row(),
-        "a half turns kept plane is one plane only at the half turn",
-        &["kind: Naming(PartnerUnread {", "in_band: EdgeInBand {"],
-        a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn_row,
-    );
-}
-
-/// The row [`a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn`] runs, under its pin.
-fn a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn_row() {
     use crate::corpus::{PlacePart, Recorder, placed_in};
     use editor_core::{Coord, Dimension, Operand, Placed, TargetAxis};
     for (angle, want) in [
