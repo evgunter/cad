@@ -8556,28 +8556,28 @@ fn past_line(
         }
     };
     let end = if high { t1 } else { t0 };
-    let (stored, l) = (over(end, end)?.ends()?, line.ends()?);
-    let above = if stored.hi() < l.lo() {
-        true
-    } else if l.hi() < stored.lo() {
-        false
-    } else {
+    let l = line.ends()?;
+    // Whether `x` is wholly below the line, or wholly above it.
+    let below = |x: Interval| x.ends().is_some_and(|x| x.hi() < l.lo());
+    let above = |x: Interval| x.ends().is_some_and(|x| l.hi() < x.lo());
+    let stored = over(end, end)?;
+    let ends_below = below(stored);
+    if !ends_below && !above(stored) {
         return None;
-    };
-    // The row less its last `d` of parameter, where that is clear.
+    }
+    // On the end's side of the line, and on the other.
+    let beyond = |x| if ends_below { below(x) } else { above(x) };
+    let clear = |x| if ends_below { above(x) } else { below(x) };
+    // The row less its last `d` of parameter, where that is clear. One cut
+    // at a point still past the line holds that point, so it is not: that is
+    // read first, off the one piece there, and spares the box of every piece.
     let rest = |d: f64| {
-        let rest = if high {
-            over(t0, t1 - d)
-        } else {
-            over(t0 + d, t1)
-        }?;
-        let r = rest.ends()?;
-        (if above {
-            l.hi() < r.lo()
-        } else {
-            r.hi() < l.lo()
-        })
-        .then_some(rest)
+        let cut = if high { t1 - d } else { t0 + d };
+        if over(cut, cut).is_some_and(beyond) {
+            return None;
+        }
+        let rest = if high { over(t0, cut) } else { over(cut, t1) }?;
+        clear(rest).then_some(rest)
     };
     // From the shortest up: a row's box is loose by where it is cut, so one
     // clear of the line at a length need not be at every longer one.
