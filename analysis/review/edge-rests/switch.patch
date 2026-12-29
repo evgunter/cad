@@ -1,0 +1,23 @@
+diff --git a/crates/mesh/src/lib.rs b/crates/mesh/src/lib.rs
+index d4dd0f70141..a44e42cd09d 100644
+--- a/crates/mesh/src/lib.rs
++++ b/crates/mesh/src/lib.rs
+@@ -334,3 +334,6 @@ pub use memo::{PatchDigest, PatchKeys, PatchMemo, StoredPatchId};
+ pub use planar::PlanarRead;
+ pub use tessellate::{Tessellation, tessellate, tessellate_with};
+ pub use types::{BoundaryPolyline, FacePatch, Mesh, TessellateError};
++
++/// Review switch: leaves every chain as it was scheduled.
++pub static RESTS_OFF: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+diff --git a/crates/mesh/src/rests.rs b/crates/mesh/src/rests.rs
+index c77c1d0ccc6..9872b14adc5 100644
+--- a/crates/mesh/src/rests.rs
++++ b/crates/mesh/src/rests.rs
+@@ -36,6 +36,7 @@ use crate::types::TessellateError;
+ /// [`TessellateError::MissingEntity`] where a record names a cell that the
+ /// body does not hold.
+ pub(crate) fn lay(body: &AtRestBody<f64>, chains: &mut Chains<'_>) -> Result<(), TessellateError> {
++    if crate::RESTS_OFF.load(core::sync::atomic::Ordering::Relaxed) { return Ok(()); }
+     let missing = |what| TessellateError::MissingEntity { what };
+     let mut on: BTreeMap<EdgeKey, Vec<_>> = BTreeMap::new();
+     for (vk, ek) in topo::FinishedBody::records(body).vertex_edge() {
