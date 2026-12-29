@@ -3560,3 +3560,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 08:54Z **`wall_row`'s 40 poses are closed by PR 12100's near-side ask alone.** While it waits, the JUNCTION lane traces two P1 rows without an owner: the drum joined with a ring (does the answer hang on the order of the faces?) and the steep elliptic end's brick at 1.37e-12.
 
 2026-12-29 08:55Z **PR 12086, the first of two reviews: APPROVE-WITH-FIXES**, no MAJOR. 900,000 random cells at each ε dropped no face outside a joint, and no body is lost. Its fixes are to what the text says is conceded, and one row that doesn't test its claim. The second review runs. **PR 12160's review started** in its place.
+
+2026-12-29 08:59Z **PR 12100's fix is approved by its delta reviewer**: no hole left in the reflex corner, the two-arc corner or the spline fold-back. Seven small points are with the lane (one of the two guards is pinned by no row); then its fast sets, one push, my read, the hosted run and the merge. **PR 12164 is H, dual**: its byte is drawn now; the first review takes the host's free place, the second the next place. Its merge still waits for Ev's answer.
