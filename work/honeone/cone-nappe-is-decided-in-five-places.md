@@ -2,7 +2,8 @@
 id: cone-nappe-is-decided-in-five-places
 kind: issue
 title: which nappe of a cone a face or point lies on is decided by five predicates in four files — one fact, five spellings, none reconciled
-status: open
+status: dispatched
+branch: honeone/one-nappe
 opened: 2026-09-08
 priority: P1
 cost: H
@@ -180,3 +181,31 @@ Report, with every site: `cone-nappe.md` on `analysis/honeone/re-read-1225`, by 
 Ev approved it, and `docs/DESIGN.md` `[surfaces]` says it. The cone's axis runs from the apex into its nappe. A point's distance to it is `√(e² + min(s, 0)²)`, with `e = ρ·cos α − h·sin α` and `s = h·cos α + ρ·sin α`, so that behind the apex the nearest point is the apex.
 
 ONEROUND's `a-cone-is-stored-in-steps-form-with-its-apex-derived` is in flight and edits the same mints. The two are built in an order agreed with its orchestrator: with this rule, its stored radius is a length and a narrowing wall turns its axis.
+
+## The build, re-censused and cut (2026-12-29)
+
+On `honeone/one-nappe`, off ONEROUND's `oneround/cone-image-from-the-held-point` with main `1d9d98c769e` merged.
+
+**The mints.** Production code makes a cone, or gives one another axis, in few places, and only two of them could put the wall behind the apex:
+
+| Mint | Its axis |
+|---|---|
+| `revolve::surfaces::wall_surface` | the authored heading, whichever way the wall narrows: **turns** where it narrows |
+| step-import's `CONICAL_SURFACE` | the file's, whose cone is the double cone: **read from the face** (`step-import::cone_half`) |
+| the coaxial chamfer (`blend::arms::coaxial_chamfer`), recognition (`recognize::estimate_cone`) | runs into the wall already |
+| `ConeOffset::cone`, `transform`, `snap::carry`, the seam turns of `blend::junction`, `blend::surgery` and `on_surface`, `quad_lane` | carries its source's |
+
+There is no draft on main yet (PR 11600). Sections mint none. Export writes the held circle and its axis, a radius of 0 or more, which is what STEP asks for.
+
+**The readers** are those of the census of 2026-12-25, and since then `replace_face`'s and `tangent_sectors`' use of `offset_nappe`, `step-import::normalize::nappe_at`, `pcurve_cache`'s slant and rim signs, now asked of `Cone::above_apex` and `Cone::radius_along`. `ConeApex::nappe` joins them with PR 12099.
+
+**The cut.** Each lands on its own:
+
+1. **The mints**: the revolve turns the axis, import reads the half once, and the test bodies are built so. Debug builds check a cone face where its half is read. No type or refusal goes yet.
+2. **The distance**, to the half: the implicit reading, its gradient, the foot and the chart inverse, and with them the incidence that a boundary is held to. From here a boundary off its half is refused as one off its surface.
+3. **The readers and the types**: `Nappe`, `NappeStraddles`, `NappeSpanning`, `BothNappes`, `TwoNappes`, `Placed::OffNappe` and `NappeGap`, `ProjectedChart::Cone`'s `nappe`, the sign in `pcurve_cache`, and the double cone's locus.
+4. **The sections**: one branch of a hyperbola, the ruling on the half, no meeting with the other half. The *Not yet* in `[surfaces]` goes, and the design pages are put right.
+
+The distance comes before the readers go, and not after: `NappeStraddles` and `NappeSpanning` are today what refuses a face on both halves, since every incidence is read against the double cone, which holds both. Taken out first, nothing would refuse it.
+
+**An offset past the apex.** The offset of a half is the half whose apex has slid by `d/sin α`. Inward, a point nearer the old apex than `|d|/tan α` along its slant lands behind the new one, where the half is not: that part of the wall is gone, and a wall that reaches into it is refused (`ReplaceFaceError::ApexWindow`), as today. Outward, the new half runs on from the image of the old apex to its own; no face reaches that part unless its boundary is derived there.
