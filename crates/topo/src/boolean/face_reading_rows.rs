@@ -2639,7 +2639,17 @@ fn r12113_a_whole_turns_seam_touch_against_the_face() {
                     geom_core::Size::fixture(3.0),
                     Vec3::new(-u.cos(), -u.sin(), 0.0),
                 );
-                for params in [(0.0, tau), (-tau, 0.0), (-3.0, tau - 3.0), (-0.5, 0.5)] {
+                // The touch strictly inside the span, half the edge's distance
+                // from the seam: `eta` as a parameter of the radius-3 circle.
+                let eta = 0.5 * k * band().escalate().sqrt() / 3.0;
+                for params in [
+                    (0.0, tau),
+                    (-tau, 0.0),
+                    (-3.0, tau - 3.0),
+                    (-0.5, 0.5),
+                    (-eta, tau - eta),
+                    (eta - tau, eta),
+                ] {
                     let span = Span::new(&circle, params);
                     let answer = geom_brep::curve_face::cross(&span, &unit_wall(), band());
                     let asked = match &answer {
