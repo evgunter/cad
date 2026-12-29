@@ -91,8 +91,8 @@ pub(crate) use nest::HoldMut;
 pub use nest::NameTextError;
 pub(crate) use nest::{read_door, write_door};
 pub use placed::PlacedPart;
-pub(crate) use placed::{Bare, continued_table, marked_through};
-pub use role::Level;
+pub(crate) use placed::{LeftOut, left_out, marked_through};
+pub(crate) use role::Level;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use role::read_edge;
 pub use role::{
@@ -112,7 +112,7 @@ pub use select::{
     select_where, select_where_member,
 };
 pub use successor::successors;
-pub(crate) use successor::{Carries, recarried, recarried_by};
+pub(crate) use successor::{Carries, recarried};
 pub(crate) use table::EdgeDescent;
 pub use table::{
     DuplicateName, EntityKey, EntityNamed, EntityRef, Entry, KindMismatch, NameTable,
@@ -122,7 +122,7 @@ pub use table::{
 /// layer renders quotes the kernel's own words.
 pub use topo::{CONTACT_RECOURSE, ContactPair, ContactReach, ContactRefusal};
 pub(crate) use words::said_at;
-pub use words::{LeafRole, Spelled, Whose, leaf_role, role_leaf};
+pub use words::{LeafRole, leaf_role, role_leaf};
 
 /// **Every edge name of a node's output body, as of THIS evaluation**
 /// — the materializer for an every-edge fillet selection (M6-5, the

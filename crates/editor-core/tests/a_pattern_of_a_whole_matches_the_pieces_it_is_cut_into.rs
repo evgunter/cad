@@ -11,7 +11,7 @@ use editor_core::{
     LoftSection, LoftStrut, LoftStrutEnd, LoopProgram, NamePat, Node, PartEnd, PieceRole,
     ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
     RecipeNodeId, RoleSeg, SegPat, SegTag, Selector, SplitHalf, StableName, StationMove, StepId,
-    StrutId, select,
+    StrutId,
 };
 use geom_core::Tol;
 
@@ -107,7 +107,8 @@ fn tag(tag: SegTag) -> SegPat {
 
 /// How many names of `at` a pattern of `kind` and `path` selects.
 fn count((ev, at): &(Evaluation<f64>, RecipeNodeId), kind: EntityKind, path: Vec<SegPat>) -> usize {
-    select(ev, *at, &Selector::of(NamePat::of_kind(kind).path(path))).len()
+    editor_core::test_support::selected(ev, *at, &Selector::of(NamePat::of_kind(kind).path(path)))
+        .len()
 }
 
 /// **A whole's pattern selects a built loft's pieces, and none of its
@@ -226,7 +227,7 @@ fn a_pattern_matches_what_it_spells_and_pieces_beside() {
     let mut beside = 0;
     for split in [None, Some(0.1), Some(0.5)] {
         let (ev, loft) = evaluated(half_discs(split));
-        let names = select(&ev, loft, &Selector::of(NamePat::any()));
+        let names = editor_core::test_support::selected(&ev, loft, &Selector::of(NamePat::any()));
         for name in &names {
             for (path, pat) in &paths {
                 let (spelled, matched) = (spells(name, path), pat.matches(name));

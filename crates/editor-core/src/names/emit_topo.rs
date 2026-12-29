@@ -253,14 +253,7 @@ pub(crate) fn name_split<T: Decide>(
     let [mut above, mut below] = halves;
     above.t.keep_left_of_half(target_table, &below.t);
     below.t.keep_left_of_half(target_table, &above.t);
-    Ok([above, below].map(|mut h| {
-        let bare = target_table.bare().cloned().map(|mut bare| {
-            bare.since.push(node);
-            bare
-        });
-        h.t = h.t.holding(bare);
-        Emitted::new(h.t, h.rec, EdgeDescent::default())
-    }))
+    Ok([above, below].map(|h| Emitted::new(h.t, h.rec, EdgeDescent::default())))
 }
 
 /// The half a split's record names by its side; `row` is the record's
@@ -3033,10 +3026,9 @@ fn name_boolean_vertices<T: Decide>(
         let (name, lineage) = side.cite_whole(node, a, b, &u);
         (name, lineage, parent)
     };
-    // Candidate seam-vertex names, grouped for multiplicity: the key
-    // is the (A, B) parent pair, the value (descends-from-a-tie,
-    // vertices).
-    let mut groups: BTreeMap<RoleSeg, (bool, Vec<VertexKey>)> = BTreeMap::new();
+    // Candidate seam-vertex names, grouped for multiplicity: each name →
+    // (descends-from-a-tie, vertices).
+    let mut groups: BTreeMap<StableName, (bool, Vec<VertexKey>)> = BTreeMap::new();
     // Operand corners, each a candidate of its name → where it descends
     // from, the operand keys read there, and the result vertices that
     // are it: several where the boolean leaves several at one corner
@@ -3460,7 +3452,11 @@ fn name_boolean_vertices<T: Decide>(
                         })
                         .collect(),
                 });
-                put(t, tie, from_tie, name, ent(0, EntityKey::Vertex(v)))?;
+                // Vertices where the same seams meet tie, as any that share a
+                // name do (N4).
+                let slot = groups.entry(name).or_insert((false, Vec::new()));
+                slot.0 |= from_tie;
+                slot.1.push(v);
                 continue;
             }
             // Operand edges, no one edge pair being the parentage: a
@@ -3535,7 +3531,8 @@ fn name_boolean_vertices<T: Decide>(
             }
         };
         // Vertices that share a name tie (N4).
-        let slot = groups.entry(seg).or_insert((false, Vec::new()));
+        let name = name1(EntityKind::Vertex, node, seg);
+        let slot = groups.entry(name).or_insert((false, Vec::new()));
         slot.0 |= from_tie;
         slot.1.push(v);
     }
@@ -3547,8 +3544,7 @@ fn name_boolean_vertices<T: Decide>(
     }
     name_corner_copies(t, tie, held, corner_walls)?;
     // A seam vertex is never qualified, so it forms no fragment group.
-    for (seg, (from_tie, verts)) in groups {
-        let base = name1(EntityKind::Vertex, node, seg);
+    for (base, (from_tie, verts)) in groups {
         let ents: Vec<_> = verts
             .iter()
             .map(|&v| ent(0, EntityKey::Vertex(v)))
@@ -7533,7 +7529,7 @@ mod a_fused_tools_losses {
         ins(doc, extrude)
     }
 
-    /// **A loss of the fusing that the record leaves out refuses.** A bar
+    /// **A region lost in the fusing that the record leaves out refuses.** A bar
     /// lies along a plate from end to end, and a block that holds the plate's
     /// length is cut by the two. The plate's top is left in two pieces with
     /// nothing but what the fusing took between them, so the names stand on
@@ -7596,7 +7592,8 @@ mod a_fused_tools_losses {
         named(&whole, &whole.lost).expect("the whole record names the cut");
         let mut short = cut();
         let lost = std::mem::replace(&mut short.lost, topo::LostRegions::none());
-        let refused = named(&short, &lost.without_fused()).expect_err("a record is missing");
+        let refused =
+            named(&short, &lost.without_fused_regions()).expect_err("a record is missing");
         assert!(
             matches!(refused, NamingError::Emission { what } if what.contains("no recorded discard")),
             "{refused:?}"

@@ -78,7 +78,7 @@ let cap = |end| Selector::of(
 // The face the position rule is written against: the cube's own
 // bottom cap, the plane z = 0 with its outward normal along -z. It is
 // a name like any other, so the rule moves WITH the part.
-let [floor] = select(&ev, cube, &cap(CapEnd::Start)).try_into().expect("one bottom cap");
+let [floor] = select(&ev, cube, &cap(CapEnd::Start)).expect("a pattern that can match here").try_into().expect("one bottom cap");
 
 // EXACT: every edge of a box is a line. Exact atoms are TOTAL, so
 // this can never refuse — and an empty conjunction is plain
@@ -89,7 +89,7 @@ let straight = select_where(
     &params,
     tol,
 ).expect("exact atoms cannot refuse");
-assert_eq!(straight, select(&ev, cube, &edges));
+assert_eq!(straight, select(&ev, cube, &edges).expect("a pattern that can match here"));
 assert_eq!(straight.len(), 12);
 
 // EXACT, and UNORDERED across the edge: no plane/sphere rim here.
@@ -120,7 +120,7 @@ let top = select_where(
 ).expect("no candidate is in-band here");
 assert_eq!(
     top,
-    select(&ev, cube, &cap(CapEnd::End)),
+    select(&ev, cube, &cap(CapEnd::End)).expect("a pattern that can match here"),
 );
 
 // DECIDED: a mould's three questions, of the box pulled out the way its
@@ -210,7 +210,7 @@ assert_eq!(all_bodies(&ev, cube).len(), 1);
 let top_rim = Selector::of(
     NamePat::of_kind(EntityKind::Edge).seg(SegPat::tag(SegTag::RimEdge).side(CapEnd::End)),
 );
-let names = select(&ev, cube, &top_rim);
+let names = select(&ev, cube, &top_rim).expect("a pattern that can match here");
 assert_eq!(names.len(), 4);
 
 // What comes back is a frozen, canonical set — ready to STORE.
@@ -390,7 +390,7 @@ let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(
 let top = Selector::of(
     NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(CapEnd::End)),
 );
-let names = select(&ev, cube, &top);
+let names = select(&ev, cube, &top).expect("a pattern that can match here");
 assert_eq!(names.len(), 1);
 
 // The name resolves uniquely...
