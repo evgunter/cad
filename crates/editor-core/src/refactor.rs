@@ -2853,10 +2853,9 @@ struct Crossing<'a> {
     base: &'a dyn Fn(&StableName) -> usize,
     /// A cut name in the part's ids.
     part: &'a dyn Fn(&StableName) -> Result<StableName, SplitError>,
-    /// The steps of a way to a piece that are of the cut, in the part's ids,
-    /// after those before them ([`way_crosses`]); `None` for a way that has
-    /// none.
-    way: &'a dyn Fn(RecipeNodeId, &[PieceStep]) -> Result<Option<(PieceWay, PieceWay)>, SplitError>,
+    /// A way to a piece of an operand of a kept boolean, going into the new
+    /// instance's copy where the steps of the cut begin ([`way_crosses`]).
+    way: &'a dyn Fn(RecipeNodeId, &[PieceStep]) -> Result<PieceWay, SplitError>,
     mark: crate::names::PlacedPart,
 }
 
@@ -2889,16 +2888,8 @@ impl SegRewrite for Crossing<'_> {
         })
     }
 
-    /// A way goes into the new instance's copy where the cut's steps begin.
     fn way(&mut self, at: RecipeNodeId, way: &[PieceStep]) -> Result<PieceWay, Self::Error> {
-        Ok(match (self.way)(at, way)? {
-            Some((mut kept, part)) => {
-                kept.push(PieceStep::Through(self.mark.instance));
-                kept.extend(part);
-                kept
-            }
-            None => way.to_vec(),
-        })
+        (self.way)(at, way)
     }
 
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
@@ -4916,7 +4907,7 @@ pub fn split(
     };
     let part_way = |at: RecipeNodeId, way: &[PieceStep]| {
         let Ok(Some(into)) = way_crosses(doc, cut, at, way) else {
-            return Ok(None);
+            return Ok(way.to_vec());
         };
         let (kept, part) = way.split_at(into);
         let mut maps = Remapping(NameMaps {
@@ -4933,7 +4924,8 @@ pub fn split(
                 at: Some(into),
             })
         })?;
-        Ok(Some((kept.to_vec(), part)))
+        let through = PieceStep::Through(mark.instance);
+        Ok([kept, &[through], &part].concat())
     };
     let mut crossing_names = Crossing {
         cut,

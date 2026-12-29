@@ -3333,6 +3333,8 @@ NOT_BOUND = {
     # struts ends: parts of `RoleSeg::AtFacing` and `RoleSeg::Between`.
     "LoftFacing": SHAPE,
     "PartEnd": SHAPE,
+    "PieceStep": SHAPE,
+    "PieceWay": SHAPE,
     # The pick index's memo across pictures (PERF-5): a cache handle
     # the viewer's index worker owns, threaded through
     # `NodePick::build_with`. Python reaches the pick vocabulary through
