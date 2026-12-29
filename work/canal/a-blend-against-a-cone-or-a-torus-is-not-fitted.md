@@ -1,11 +1,21 @@
 ---
 id: a-blend-against-a-cone-or-a-torus-is-not-fitted
 kind: issue
+<<<<<<< HEAD
 title: A blend with no closed form is not fitted where a support is a cone, a torus or a spline
 status: dispatched
 priority: P1
 cost: M
 opened: 2026-12-24
+=======
+title: A blend with no closed form is not fitted where a support is a cone or a torus
+status: closed
+priority: P1
+cost: M
+opened: 2026-12-24
+closed: 2026-12-28
+pr: 12072
+>>>>>>> origin/main
 branch: canal/cone-torus-fit
 ---
 
@@ -45,3 +55,22 @@ What each kind needs:
   other sign inside. A net has no distance in closed form: the certificate
   would carry the foot curve on it as one more spline to find again and
   admit.
+
+## Closed
+
+A cone and a ring torus are served, on either side and as a ball's or a
+chamfer's support. The reading is
+`crates/geom-brep/src/blend_fit/support.rs`. Two things differ from what is
+proposed above:
+
+- the helper is a spline fitted to `1/|q|` and not to `|q|`. Then `q·w` is
+  the direction from the axis, so the normal is a polynomial as it is on
+  the other kinds, and no channel carries a weight;
+- the proof that a circle of the setback meets the support once on each
+  side is one for every kind, by the balls that rest on the support at the
+  two points. It lets a cylinder's or a sphere's setback reach `2R`, where
+  it reached `√2·R`.
+
+What is left has rows of its own:
+`a-blend-against-a-spline-or-a-spindle-is-not-fitted`, and the edge of such
+a band, `a-bands-edge-on-a-cone-or-a-torus-has-no-certificate`.

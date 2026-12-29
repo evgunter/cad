@@ -802,18 +802,32 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
 /// it decides, they were superseded by its decision. A run beside an end
 /// left undecided decides `asked`'s [`MeetingAsked::Whether`] and not its
 /// [`MeetingAsked::Whole`].
+///
+/// Whether the two stand apart is not asked: a reader that needs that where
+/// the meeting gives out asks [`meet_or_apart_unlogged`].
 pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     asked: MeetingAsked,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    meet_unlogged_past(a, b, None, asked, band).0
+    meet_or_apart_unlogged(a, b, None, asked, band).0
 }
 
 /// The ends two spans share, each on the one and on the other, and the
 /// normal of a plane that holds both, where one is known.
 type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], Option<geom_core::Vec3<T>>);
+
+/// The meetings of two spans that have none.
+pub(crate) fn no_meetings<T: geom_core::Real>() -> Meetings<T> {
+    Meetings {
+        shared: None,
+        points: Vec::new(),
+        beside: Box::default(),
+        undecided: None,
+        took_in: Box::default(),
+    }
+}
 
 /// [`meet_unlogged`], with the fault that leaves the question `asked` open,
 /// where one does: the meeting refuses it, or leaves it open beside a run,
@@ -837,7 +851,7 @@ type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], Option<geom_core::Vec3<T>>);
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it leaves the question asked open its escalations are the node's cue, where it decides they were superseded by the decision"
 )]
-pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
+pub(crate) fn meet_or_apart_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     ends: Option<SharedEnds<'_, T>>,
@@ -852,14 +866,7 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
                 || ends.is_some_and(|(ends, plane)| apart_past_ends(a, b, ends, plane, band));
             let walked = walked(a, b);
             if walked && apart() {
-                let none = Meetings {
-                    shared: None,
-                    points: Vec::new(),
-                    beside: Box::default(),
-                    undecided: None,
-                    took_in: Box::default(),
-                };
-                return (Ok(none), None);
+                return (Ok(no_meetings()), None);
             }
             let met = geom_brep::curve_pair::meet(a, b, band);
             let fault = match (&met, asked) {
@@ -894,7 +901,7 @@ pub(crate) enum OffJoints {
 /// with the other's a crossing, a touch or a shared run. A meeting placed
 /// before a refusal stands. A refusal that placed none is settled where the
 /// two are shown apart but beside the ends they share
-/// ([`meet_unlogged_past`]), `plane` the normal of a plane that holds both
+/// ([`meet_or_apart_unlogged`]), `plane` the normal of a plane that holds both
 /// edges, where one is known. An edge with no certified curve or no length has nothing to
 /// cross, and is the validator's to refuse.
 pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
@@ -935,7 +942,7 @@ pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
         .filter(|&(x, y)| super::on_one_point_key(end(&ra, x), end(&rb, y)))
         .collect();
     let ends = Some((shared.as_slice(), plane));
-    let (met, open) = meet_unlogged_past(&sa, &sb, ends, MeetingAsked::Whether, band);
+    let (met, open) = meet_or_apart_unlogged(&sa, &sb, ends, MeetingAsked::Whether, band);
     let (points, beside) = match &met {
         Ok(met) => (&met.points, &met.beside),
         Err(refusal) => (&refusal.found, &refusal.beside),

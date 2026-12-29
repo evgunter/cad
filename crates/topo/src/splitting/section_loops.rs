@@ -350,11 +350,11 @@ impl<K> UnplacedHole<K> {
 /// Whether two loops in the section plane, with `normal`, are DECIDED
 /// disjoint: `true` only where every pair of their edges is.
 ///
-/// - **Line, circle and ellipse edges**: tier 3's check 9 contact reading
-///   ([`ring_outer_contact_about_as`]), which on loops in one plane that
-///   carry only these kinds decides every shared point — at a vertex of
-///   either loop, along an arc, or where two edges cross.
-/// - **A pair with an edge of any other kind**, an ellipse's once more
+/// - **Every pair of edges**: tier 3's check 9 contact reading
+///   ([`ring_outer_contact_about_as`]), which on loops in one plane reads
+///   every shared point — at a vertex of either loop, along an arc, or
+///   where two edges cross.
+/// - **A pair with an edge that is no line or circle**, once more
 ///   (`work/restfront/the-split-reads-two-section-loops-ellipse-pairs-twice.md`): the curve-pair meeting
 ///   reader over the two edges' spans ([`edges_clear`]).
 /// - **An edge with no certified curve**: nothing decides it, so

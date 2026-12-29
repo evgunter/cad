@@ -689,3 +689,6 @@ added its row (57b8cbacee7); it is out of draft and the full gate runs. The auth
 04:45Z. PR 12072's gate: `test (kernel)` has 4,385 rows green and is red on the
 false time bar alone (`carrier_resolution`, by the bare module name `tests`; filed in
 vigil). Said on the PR. The slow set, the lints and the mesh job still run.
+
+04:52Z. PR 12072 is merged (1e51d1aed73): fits against a cone and a ring torus.
+Its gate was green but for the false time bar. PR 12083 now points at main.
