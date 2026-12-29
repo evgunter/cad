@@ -454,7 +454,7 @@ fn an_edge_whose_faces_turn_through_flat_keeps_its_place() {
 /// pieces that meet where the corner turns stay two.
 ///
 /// Red where a piece's pair is asked the must-carry rule, and where the turn
-/// at the vertex is not read.
+/// at the vertex is not read, or is read only off a stored image.
 #[test]
 fn a_piece_of_an_edge_on_its_pair_stays_on_the_pair() {
     let tol = Tol::witness();
@@ -471,7 +471,7 @@ fn a_piece_of_an_edge_on_its_pair_stays_on_the_pair() {
             let split = body.split_edge(edge, t0 + place * (t1 - t0), tol);
             (body, keys, split)
         };
-        let (mut body, [plane, net_key], pieces) = split(0.0);
+        let (body, [plane, net_key], pieces) = split(0.0);
         let on = geom_brep::SurfacePair::new(plane, net_key);
         let resting = |body: &crate::Body<f64>| {
             body.edges()
@@ -485,19 +485,26 @@ fn a_piece_of_an_edge_on_its_pair_stays_on_the_pair() {
         };
         let pieces = pieces.unwrap_or_else(|e| panic!("{what}: {e:?}"));
         assert_eq!(resting(&body), 2, "{what}: each piece rests on the pair");
-        let (joined, ..) = crate::edge_join::join_all(
-            &mut body,
-            band(),
-            tol,
-            &|_| true,
-            &std::collections::BTreeSet::from([pieces.vertex]),
-        )
-        .unwrap_or_else(|e| panic!("{what}, joined: {e:?}"));
-        assert_eq!(
-            (joined.len(), resting(&body)),
-            (joins, 2 - joins),
-            "{what}: one edge again, or two"
-        );
+        // A Boolean joins before its edges' images are minted.
+        for minted in [true, false] {
+            let mut body = body.clone();
+            if !minted {
+                body.pcurves.clear();
+            }
+            let (joined, ..) = crate::edge_join::join_all(
+                &mut body,
+                band(),
+                tol,
+                &|_| true,
+                &std::collections::BTreeSet::from([pieces.vertex]),
+            )
+            .unwrap_or_else(|e| panic!("{what}, minted {minted}, joined: {e:?}"));
+            assert_eq!(
+                (joined.len(), resting(&body)),
+                (joins, 2 - joins),
+                "{what}, minted {minted}: one edge again, or two"
+            );
+        }
         let (_, _, off) = split(1e-3);
         assert!(off.is_err(), "{what}: a piece off its plane");
     }

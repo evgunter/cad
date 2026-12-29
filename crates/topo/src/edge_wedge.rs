@@ -405,14 +405,16 @@ pub(crate) fn touches_throughout<T: crate::props::AtRestPolicy>(
 }
 
 /// Which way the corner of `edge` turns beside its `end`
-/// ([`geom_brep::WedgeWalk::turn_beside`]), as [`edge_end_stands`] reads.
+/// ([`geom_brep::WedgeWalk::turn_beside`]), as [`edge_end_stands`] reads. An
+/// image that no row holds is certified here: the join asks this of a body
+/// whose edges have none yet.
 pub(crate) fn edge_turn_beside<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     (edge, end): (EdgeKey, geom_brep::EdgeEnd),
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Option<geom_brep::Convexity> {
-    walk_of(body, edge, band, is_arc_rim)?
+    walk_of(body, edge, band, |_| true)?
         .walk
         .turn_beside(end, reach, band)
 }
