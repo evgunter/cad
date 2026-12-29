@@ -23,7 +23,7 @@ These have one number of faces, edges and vertices in every order since PR
 The edges and vertices can differ too. A half rod, z 0 to 2, and a rod of the
 same radius, z 1 to 3, turned 1.3 rad, unite in six faces in both orders, with 12
 edges and 8 vertices listed rod first and 13 and 9 listed half first: the outline
-that parts the wall passes one corner more
+that parts the wall passes one corner more. Main `8be4fa1db06` has 7, 13, 8 and 7, 15, 10
 (`crates/sweep/tests/a_ruling_lying_on_a_wall.rs`,
 `a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face`). A document
 refuses that pose for a name in one order
