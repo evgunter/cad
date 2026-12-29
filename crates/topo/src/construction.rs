@@ -14,8 +14,8 @@
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, PcurveCache};
 use geom_core::{Band, Decide, Point3, Real, Tol, Vec3};
 
+use crate::BooleanError;
 use crate::EdgeJoin;
-use crate::boolean::BooleanError;
 use crate::{
     AtRestPolicy, Body, CurveKey, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, JointElement,
     LoopKey, ShellKey, SolidKey, SurfaceKey, VertexKey,
@@ -1741,7 +1741,8 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// Every change that a reading shows is decided flat before anything is
     /// cut there: a piece beside a fold is by itself a crease that closes
-    /// toward its end, so no reading of the pieces tells one. The pieces
+    /// toward its end, so a cut would leave the fold to be found at the
+    /// vertex, by tier 3. The pieces
     /// are then read as the edge was, until none turns. An
     /// edge that no reader follows comes back whole, as does one whose
     /// crease touches flat and returns to its own side.

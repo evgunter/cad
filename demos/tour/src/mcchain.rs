@@ -221,7 +221,7 @@ fn body_at(ev: &Evaluation<f64>, id: RecipeNodeId, tol: Tol) -> Body<f64> {
 fn bar_outline(ev: &Evaluation<f64>, bar: RecipeNodeId) -> Vec<(f64, f64)> {
     let start_cap =
         NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(CapEnd::Start));
-    let caps = select(ev, bar, &Selector::of(start_cap));
+    let caps = select(ev, bar, &Selector::of(start_cap)).expect("a pattern that can match here");
     let [cap] = &caps[..] else {
         panic!("an extruded bar has one start cap, got {caps:?}");
     };

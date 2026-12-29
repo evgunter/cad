@@ -133,8 +133,8 @@ fn no_inner_error_opens_with_a_verb_word_on_either_door() {
 /// `UnsupportedChain` sites (`junction::admit`, here two consecutive
 /// links on the same two faces), whose `Display` appends the assembly
 /// recourse, and so do its closed rims (a frustum rim sharing its host),
-/// so that recourse's closed clause names no verb ("where the verb's
-/// arms cover it"). This row holds the rendered text to the purity
+/// so that recourse's closed clause names no verb ("where the verb
+/// covers it"). This row holds the rendered text to the purity
 /// property `assert_speaks_as_the_chamfer` states: a chamfer refusal
 /// never says "fillet".
 #[test]

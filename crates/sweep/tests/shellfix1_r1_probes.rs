@@ -144,7 +144,7 @@ fn p1_partial_revolve_cap_is_never_a_validated_wrong_body() {
     let chart = plane_chart_at_y(&body, 0.4);
     println!("[p1] wedge cap chart: {} face(s)", chart.len());
     assert!(!chart.is_empty(), "the wedge has a top cap");
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         0.05,
         &chart,
@@ -198,7 +198,7 @@ fn p2_counterbore_mouth_two_half_annuli_split_into_two_rims() {
     // merge whose leftover duplicate is anchored at BOTH ends) stays
     // door-unreachable here. Pinned as the typed refusal it is: never
     // a validated wrong body.
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &chart,
@@ -292,7 +292,7 @@ fn p3_vase_opened_at_its_bottom_mints_one_annular_rim() {
     ]);
     let chart = plane_chart_at_y(&body, 0.0);
     assert_eq!(chart.len(), 1, "the base is one disc");
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &chart,
@@ -340,7 +340,7 @@ fn p4_annular_split_holds_on_fresh_radii() {
         1,
         "a full revolve builds its annular cap whole"
     );
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &chart,
@@ -372,7 +372,7 @@ fn p4_annular_split_holds_on_fresh_radii() {
 // ---------------------------------------------------------------------
 
 #[test]
-fn p5_two_holed_designation_refuses_typed() {
+fn p5_two_holed_designation_opens() {
     let (w, d, h, t) = (1.2, 0.9, 0.3, 0.04);
     let s = 0.1; // hole half-side
     let outer = polygon(&[(0.0, 0.0), (w, 0.0), (w, d), (0.0, d)]);
@@ -392,31 +392,18 @@ fn p5_two_holed_designation_refuses_typed() {
         2,
         "carrying two holes"
     );
-    match topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &top,
         Tol::witness(),
         geom_core::WorkAllowance::ONE,
-    ) {
-        Err(ShellError::OpenFaceRimNotExpressible { what, .. }) => {
-            println!("[p5] refused: {what}");
-            assert!(
-                what.contains("single"),
-                "[p5] the refusal must name the single-hole scope, got: {what}"
-            );
-        }
-        Err(e) => panic!(
-            "[p5] expected OpenFaceRimNotExpressible, got {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        ),
-        Ok(topo::Shelled { body: cup, .. }) => {
-            // If it builds, it must at least be coherent — but the PR
-            // says this door refuses, so a build is a finding either way.
-            assert_coherent("p5 two-holed cup", &cup, None);
-            panic!("[p5] the PR says a two-holed designation refuses; it built");
-        }
-    }
+    )
+    .expect("the twice-holed plate opens")
+    .body;
+    let (outer, hole) = ((w - 2.0 * t) * (d - 2.0 * t), 2.0 * (s + t));
+    let want = (w * d - 8.0 * s * s) * h - (outer - 2.0 * hole * hole) * (h - t);
+    assert_coherent("p5 two-holed cup", &cup, Some(want));
 }
 
 // ---------------------------------------------------------------------
@@ -440,7 +427,7 @@ fn p6_single_square_hole_splits_on_line_carriers() {
     let body = extruded(vec![outer, hole], h);
     let top = plane_chart_at_z(&body, h);
     assert_eq!(top.len(), 1);
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &top,
@@ -501,7 +488,7 @@ fn p7_thickness_gate_shields_check_9s_band_at_this_door() {
     let top = plane_chart_at_z(&body, 4.0);
     // In the band or below: the thickness gate refuses first.
     for t in [3e-7, 5e-6] {
-        match topo::shell_open(
+        match crate::common::shell_flat(
             &finished("the operand", body.clone(), Tol::witness()),
             t,
             &top,
@@ -522,7 +509,7 @@ fn p7_thickness_gate_shields_check_9s_band_at_this_door() {
     // At the escalation floor: certifiably positive, must build, and
     // the ring at 1e-5 from the outer loop must NOT trip check 9.
     let t = 2e-5;
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &top,
