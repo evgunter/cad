@@ -190,3 +190,4 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   path sweep makes beside the one a screw makes, out of the project box. Its
   row closes, and with it what this program had of the square-wire spring.
 - 2026-12-29 — **From EMBEDGATE, at Ev's word in chat:** `a-loft-cannot-end-at-a-point` is filed, P1: Ev asked whether a loft can go to a single point, and it cannot. It has a design question first: how the point is written.
+- 2026-12-29 — **From EMBEDGATE, on the comment at PR 12116:** the lofts that end at a point which the embedding question refuses are EMBEDGATE's to mend (`a-loft-that-ends-at-a-point-is-refused-by-the-embedding-question`, P1), a table by body first. The at-rest gate doesn't land while it refuses them, so this needn't hold PR 12194 or its build. PR 12116 reads a pointed wall only where its last net row is one stored point, number for number: say so if a build stores the tip another way.

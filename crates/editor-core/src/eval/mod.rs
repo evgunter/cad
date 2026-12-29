@@ -11742,6 +11742,9 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::Inner => 42,
         S::Rim => 43,
         S::HoleRim => 44,
+        S::RimStrip => 75,
+        S::RimCrossing => 76,
+        S::WallEnd => 77,
         S::Member => 57,
         // 40 was a part's entity qualifier's and 51 a placed copy's,
         // retired with them: a copy's names are its source's; 26 was a
@@ -12063,7 +12066,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         | RoleSeg::BandSection { vertex } => {
             h.name(vertex);
         }
-        RoleSeg::BandFace(names) => {
+        RoleSeg::BandFace(names) | RoleSeg::RimStrip(names) | RoleSeg::WallEnd(names) => {
             h.write_u64(names.len() as u64);
             for n in names {
                 h.name(n);
@@ -12089,7 +12092,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
                 feed_sense(h, sense);
             }
         }
-        // The shell's three roles. Each wraps one source name; the hole
+        // The shell's roles. Two wrap one source name; the hole
         // rim carries its pairing index beside it, the way `Instance`
         // carries `i`.
         RoleSeg::Inner(n) => h.name(n),
@@ -12097,6 +12100,15 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         RoleSeg::HoleRim { of, hole } => {
             h.write_u64(u64::from(*hole));
             h.name(of);
+        }
+        RoleSeg::RimCrossing {
+            edge,
+            hollow,
+            enters,
+        } => {
+            h.name(edge);
+            h.name(hollow);
+            h.write_u64(u64::from(*enters));
         }
     }
 }
@@ -12549,14 +12561,16 @@ mod tag_vocabulary_tests {
             seen.push((*seg, tag));
         }
         assert_eq!(seen.len(), SegTag::ALL.len());
-        // The newest words, pinned: the carried-in read key and the
-        // shell's three roles, read off the source the numbers were
-        // committed in.
+        // The carried-in read key and the shell's roles, pinned, read off
+        // the source the numbers were committed in.
         for (seg, want) in [
             (SegTag::From, 52),
             (SegTag::Inner, 42),
             (SegTag::Rim, 43),
             (SegTag::HoleRim, 44),
+            (SegTag::RimStrip, 75),
+            (SegTag::RimCrossing, 76),
+            (SegTag::WallEnd, 77),
         ] {
             assert_eq!(seg_content_tag(seg), want, "{seg:?}'s committed number");
         }
