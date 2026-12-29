@@ -305,7 +305,7 @@ pub use implicit::{
     graph_acceleration, implicit_gradient, implicit_graph_acceleration, implicit_hessian,
     implicit_hessian_form, implicit_max_normal_curvature, implicit_outward_normal,
     implicit_residual, implicit_section_acceleration, min_radius_of_curvature,
-    min_radius_of_curvature_toward, one_sheet_radius, signed_distance,
+    min_radius_of_curvature_toward, one_sheet_radius, stand_off,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use intersect::apex_ruling_miss;

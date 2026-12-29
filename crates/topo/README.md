@@ -735,9 +735,15 @@ promises. Here is how each is checked.
     sheet pass the other by more than ε; or, where the sheets open from
     the edge, each face gets past the band from the other's surface
     somewhere. That is a sliver's tip, which is thin across its edge and
-    thick farther in.
+    thick farther in. It is asked too where the normals are square to each
+    other within what is read, so that they neither agree nor oppose.
+    *Not yet* that both faces are there at one place, so two that are
+    wide only where the other is not are read as thick
+    (`work/restfront/a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end.md`).
 - **Whether the edge is a crease or a tangency is asked only by a reader
-  that needs it**, such as a fillet. It is a crease where no move within
+  that needs it**, such as a fillet. An `Intersection` does not: it states
+  that its two surfaces determine the curve they cross in, which is asked
+  over all that the faces reach. An edge is a crease where no move within
   the band could take the edge off either face, or turn their surfaces
   tangent beside it. Today's means is how far apart the surfaces get over
   the same run, bending toward each other at worst:

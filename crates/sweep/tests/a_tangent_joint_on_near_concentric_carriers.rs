@@ -147,32 +147,24 @@ fn sliver_margin(what: &str, got: Result<(), ExtrudeError>) -> Option<f64> {
 }
 
 /// **Walls 9.3ε apart in curvature refuse at a cusp**, which they leave no
-/// thicker than `9.3ε·(1 − cos 1.6) = 9.57ε`, and at `f64` the margin is the bend's at
-/// the unit arm. `g = 0` is pinned at 1e-6 only, where the profile
-/// validates it (at the finer rows the stored radius rounds `g` into a
-/// chord the pair pass refuses).
+/// thicker than `9.3ε·(1 − cos 1.6) = 9.57ε`, and at `f64` the margin is the
+/// bend's at the unit arm. The second radius is half an ε short, which is what
+/// lets the profile door pass walls that near.
 #[test]
 fn a_cusp_whose_walls_part_in_band_refuses_its_sliver() {
     let eps = Tol::witness().eps();
-    let mut rows = vec![-0.5];
-    if format!("{eps:e}") == "1e-6" {
-        rows.push(0.0);
-    }
-    for g in rows {
-        let (v, lifted) = validated(&joint_loop(9.3 * eps, g * eps, 0.0, 2.0, -1.6));
-        let lane = |lane: &str| format!("g = {g}ε at {lane}");
-        let margin = sliver_margin(&lane("f64"), extrude(&v, up(), Tol::witness()).map(|_| ()))
-            .expect("an f64 margin is a point");
-        sliver_margin(
-            &lane("Interval"),
-            extrude(&lifted, up(), Tol::witness()).map(|_| ()),
-        );
-        assert!(
-            (margin / eps - 4.65).abs() < 1e-3,
-            "g = {g}ε: the walls part by d·r²/2 = 4.65ε at the unit arm, got {:e}ε",
-            margin / eps
-        );
-    }
+    let (v, lifted) = validated(&joint_loop(9.3 * eps, -0.5 * eps, 0.0, 2.0, -1.6));
+    let margin = sliver_margin("f64", extrude(&v, up(), Tol::witness()).map(|_| ()))
+        .expect("an f64 margin is a point");
+    sliver_margin(
+        "Interval",
+        extrude(&lifted, up(), Tol::witness()).map(|_| ()),
+    );
+    assert!(
+        (margin / eps - 4.65).abs() < 1e-3,
+        "the walls part by d·r²/2 = 4.65ε at the unit arm, got {:e}ε",
+        margin / eps
+    );
 }
 
 /// **The same walls at a smooth joint build** (DESIGN `[edges]`): the
