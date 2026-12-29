@@ -144,10 +144,12 @@ pub struct FittedLane<T: geom_core::Certifies> {
         crate::pcurve_cache::Parts,
         &[f64],
     ) -> Result<ProjectedHull, PcurveCertifyError>,
+    /// [`FittedLane::proved_line`]'s body.
+    proved_line_lane: fn(&crate::EdgeCurve<T>, &Surface<T>) -> Option<crate::Pcurve<T>>,
 }
 
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: the fitted door value FittedLane::certified,
-// the certification right its value stands for; holds four pcurve_cache pointers and reads no
+// the certification right its value stands for; holds its derivations' pointers and reads no
 // bracket
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> FittedLane<T> {
     /// The certified fitted-pcurve door — the whole inventory of this
@@ -161,6 +163,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> FittedLane<T> {
             general_image_lane: crate::pcurve_cache::general_image_lane::<T>,
             chart_foot_lane: crate::pcurve_cache::chart_foot_lane::<T>,
             projected_lane: crate::pcurve_cache::projected_hull_lane::<T>,
+            proved_line_lane: crate::locus_certificate::proved_line::<T>,
         }
     }
 }
@@ -187,6 +190,21 @@ impl<T: geom_core::Certifies> FittedLane<T> {
         band: Band,
     ) -> Result<f64, PcurveCertifyError> {
         (self.fitted_lane)(carrier, image, chart, params, band)
+    }
+
+    /// **The line of `chart` that `edge`'s own certificate proved it on**: a
+    /// line from a pole on a plane ([`crate::LocusCertificate`]). It is a
+    /// candidate for the edge's image there, at the edge's parameter, whose
+    /// row's certificate is asked as any other's; `None` where the
+    /// certificate proved no line of this chart. Beside a pole no foot of the
+    /// carrier names its line, so nothing else finds it.
+    #[must_use]
+    pub fn proved_line(
+        self,
+        edge: &crate::EdgeCurve<T>,
+        chart: &Surface<T>,
+    ) -> Option<crate::Pcurve<T>> {
+        (self.proved_line_lane)(edge, chart)
     }
 
     /// **The chart image of a carrier on a spline chart, fitted and
@@ -322,6 +340,13 @@ pub trait FittedLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         band: Band,
     ) -> Result<crate::pcurve_cache::PcurveVerdict<T>, PcurveCertifyError>;
 
+    /// [`FittedLane::proved_line`].
+    fn proved_line(
+        self,
+        edge: &crate::EdgeCurve<T>,
+        chart: &Surface<T>,
+    ) -> Option<crate::Pcurve<T>>;
+
     /// [`FittedLane::general_image`].
     ///
     /// # Errors
@@ -392,6 +417,14 @@ impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
         crate::pcurve_cache::run_fitted_checks(image, span, carrier, surface, band, self)
     }
 
+    fn proved_line(
+        self,
+        edge: &crate::EdgeCurve<T>,
+        chart: &Surface<T>,
+    ) -> Option<crate::Pcurve<T>> {
+        FittedLane::proved_line(self, edge, chart)
+    }
+
     fn general_image(
         self,
         carrier: &Curve3<T>,
@@ -445,6 +478,14 @@ impl<T: Real> FittedLaneOf<T> for geom_core::NoLane {
         _surface: &Surface<T>,
         _band: Band,
     ) -> Result<crate::pcurve_cache::PcurveVerdict<T>, PcurveCertifyError> {
+        match self {}
+    }
+
+    fn proved_line(
+        self,
+        _edge: &crate::EdgeCurve<T>,
+        _chart: &Surface<T>,
+    ) -> Option<crate::Pcurve<T>> {
         match self {}
     }
 

@@ -1649,7 +1649,15 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         | geom_brep::EdgeDescription::OnPair { .. }
         | geom_brep::EdgeDescription::Chart(_)
         | geom_brep::EdgeDescription::Scaffold(_) => {
-            iso_schedule(PcurveMintRead::SeamColumn, SeamColumns::none())
+            // A line from a pole of the chart, which the edge's certificate
+            // proved, leads the schedule: no foot beside the pole names it.
+            let curve = half_edge_curve(body, half_edge)?;
+            let proved = T::fitted_lane().and_then(|lane| lane.proved_line(curve, surface));
+            let stated = SeamColumns {
+                held: proved.into_iter().collect(),
+                ..SeamColumns::none()
+            };
+            iso_schedule(PcurveMintRead::SeamColumn, stated)
         }
         // A tangency has no lane written, a capability gap reached only
         // behind the chart's incidence read: a carrier shown off the wall,

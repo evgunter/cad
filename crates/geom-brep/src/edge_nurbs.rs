@@ -1527,6 +1527,11 @@ impl Run {
         turn: None,
     };
 
+    /// Whether the edge runs the carrier back, over the negated parameter.
+    pub(crate) fn runs_back(self) -> bool {
+        self.back
+    }
+
     /// Where the images hold the edge's parameter `t`.
     fn on_images(self, t: f64) -> f64 {
         let t = if self.back { -t } else { t };

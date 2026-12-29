@@ -727,6 +727,36 @@ fn sides<T: Real>(pair: [&Surface<T>; 2]) -> SplinePair<'_, T> {
     SplinePair::of(pair).unwrap_or_else(|| unreachable!("a chart proof's pair has a chart"))
 }
 
+/// [`crate::FittedLane::proved_line`]'s body.
+// bounds: limbs — C2, what an edge's certificate proved of it, read back
+pub(crate) fn proved_line<T: Certifies + CertifiedBounds>(
+    edge: &crate::EdgeCurve<T>,
+    chart: &Surface<T>,
+) -> Option<crate::Pcurve<T>> {
+    let locus = T::held(edge.certificate()).locus()?;
+    let (stored, params) = (edge.stored_carrier(), edge.params());
+    let Prover::Line { read, .. } = &locus.0.by else {
+        return None;
+    };
+    if !locus.holds_on(chart, stored, params) {
+        return None;
+    }
+    let (t0, t1) = params;
+    let along = if locus.run_of(stored, params)?.runs_back() {
+        (-t0, -t1)
+    } else {
+        params
+    };
+    let (fixed, at) = read.line.at();
+    // from_f64: owed(a-screw-walls-certified-bounds-enter-as-t) — where the line stands on
+    // the chart, as the section's own certificate holds it
+    let at = T::from_f64(at);
+    Some(match fixed {
+        crate::ssi::ChartAxis::U => crate::Pcurve::iso_column(at, along, (t0, t1)),
+        crate::ssi::ChartAxis::V => crate::Pcurve::iso_row(at, along, (t0, t1)),
+    })
+}
+
 // bounds: limbs — C2, a certificate's constructors run the limbs on the curve they hold
 impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
     /// **An edge's locus certificate on a spline wall**: the first of
