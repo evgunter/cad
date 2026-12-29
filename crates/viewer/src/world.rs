@@ -436,23 +436,29 @@ fn is_tool(seat: pncad::document::OperandSlot) -> bool {
     matches!(seat, OperandSlot::Cut(_) | OperandSlot::Cuts)
 }
 
-/// Each seat of `node` that takes a body's material, with the read there.
+/// Each seat of `node` that takes a body's material, with the entry there: one
+/// read, or a family spliced in.
 fn material_seats(
     node: &Node<ProfileProgram>,
-) -> impl Iterator<Item = (pncad::document::OperandSlot, BodyRead<VarId>)> + '_ {
+) -> impl Iterator<Item = (pncad::document::OperandSlot, Spell<VarId>)> + '_ {
     let rows = node.operand_rows().into_iter();
     let rows = rows.filter(|&(seat, _)| seatclass::class(seat) == SeatClass::Material);
     rows.map(|(seat, var)| {
         let read = node.body_read(seat).cloned();
-        (seat, read.unwrap_or_else(|| BodyRead::plain(var)))
+        let read = read.unwrap_or_else(|| BodyRead::plain(var));
+        let entry = match node.family_read(seat) {
+            Some(less) => Spell::less(read, less.to_vec()),
+            None => Spell::One(read),
+        };
+        (seat, entry)
     })
 }
 
-/// The reads of the bodies that the feature `node` puts in what it makes: each
+/// The entries of the bodies that the feature `node` puts in what it makes: each
 /// seat's that takes material, but a subtract's tools.
-pub(crate) fn operands(node: &Node<ProfileProgram>) -> impl Iterator<Item = BodyRead<VarId>> + '_ {
+pub(crate) fn operands(node: &Node<ProfileProgram>) -> impl Iterator<Item = Spell<VarId>> + '_ {
     let seats = material_seats(node).filter(|&(seat, _)| !is_tool(seat));
-    seats.map(|(_, read)| read)
+    seats.map(|(_, entry)| entry)
 }
 
 /// The bodies `id` reads at the seats that `of` admits.
@@ -473,13 +479,7 @@ fn reads(
     }
     material_seats(node)
         .filter(|&(seat, _)| of(seat))
-        .filter_map(|(seat, read)| {
-            let entry = match node.family_read(seat) {
-                Some(less) => Spell::less(read, less.to_vec()),
-                None => Spell::One(read),
-            };
-            crate::lists::shows(doc, id, &entry)
-        })
+        .filter_map(|(_, entry)| crate::lists::shows(doc, id, &entry))
         .collect()
 }
 

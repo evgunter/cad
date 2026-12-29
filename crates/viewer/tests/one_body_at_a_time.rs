@@ -803,3 +803,106 @@ fn every_other_half_on_the_way_comes_once() {
     let want = Some(2.6 + shelled);
     an_add(&boxes, (t, Some(0)), want, "the lower half in its shell");
 }
+
+/// `of` spliced into a list, the row at `at` of it or all, less `less`.
+fn spliced(of: RecipeNodeId, at: Vec<Formula>, less: &[&[i64]]) -> Spell<Formula> {
+    let key = |key: &&[i64]| key.iter().map(|&at| Formula::count(at)).collect();
+    let read = BodyRead::indexed(Operand::from(of), at);
+    Spell::less(read, less.iter().map(key).collect())
+}
+
+/// **Of a union that takes a family by a splice, the members that it takes give
+/// way, and no other**: a union of each row of a pattern of the boxes, one of
+/// each box with all of that pattern less a copy, and one of a shell of each box
+/// with all boxes less one. Red if a body that the union does not have goes with
+/// it, or if one that it has stays beside it.
+#[test]
+fn a_union_of_a_splice_takes_the_place_of_what_it_has() {
+    let union = |entries| Node::Union {
+        members: Bodies::Spelled(entries),
+    };
+    let made = [Made::EachPattern, Made::EachShell];
+    let (session, f, made) = a_group_with(None, (false, &made, false));
+    let (doc, copies, shells) = (session.committed_doc(), made[0], made[1]);
+    let boxes = |of: &[i64]| -> Vec<String> {
+        let name = |at: &i64| format!("the pattern of Extrude[{at}]");
+        of.iter().map(name).collect()
+    };
+    let copied = |of: &[[i64; 2]]| -> Vec<String> {
+        let name = |[a, b]: &[i64; 2]| format!("the pattern of the pattern of Extrude[{a}, {b}]");
+        of.iter().map(name).collect()
+    };
+    let (rows, of_rows) = of_each(doc, f, |each| union(vec![spliced(copies, each.at, &[])]));
+    let (most, of_most) = of_each(doc, f, |each| {
+        let copies = spliced(copies, Vec::new(), &[&[2, 1]]);
+        union(vec![Spell::One(each), copies])
+    });
+    let (with, of_with) = of_each(doc, shells, |each| {
+        union(vec![Spell::One(each), spliced(f, Vec::new(), &[&[1]])])
+    });
+    let but_1 = || vec![cells(f, &[], &[&[1]])];
+    for (what, doc, union, stays, volume) in [
+        (
+            "a row, of boxes",
+            held(&rows, vec![whole(f)]),
+            of_rows,
+            boxes(&[1, 2]),
+            4.0,
+        ),
+        (
+            "a row, of copies",
+            held(&rows, vec![whole(copies)]),
+            of_rows,
+            copied(&[[1, 0], [1, 1], [2, 0], [2, 1]]),
+            6.0,
+        ),
+        (
+            "all copies less one",
+            held(&most, vec![whole(copies)]),
+            of_most,
+            copied(&[[2, 1]]),
+            6.0,
+        ),
+        (
+            "a shell with boxes less one",
+            held(&with, but_1()),
+            of_with,
+            Vec::new(),
+            2.0,
+        ),
+    ] {
+        let label = an_add(&doc, (union, Some(0)), Some(volume), what);
+        let after = after_adds(&doc, &[(union, Some(0))]);
+        let shown: Vec<String> = shown_by_name(&after).into_keys().collect();
+        let first = std::iter::once("Union[0]".to_owned());
+        assert_eq!(shown, first.chain(stays).collect::<Vec<_>>(), "{what}");
+        assert_eq!(said_wrong(&doc, &after, &label), None, "{what}");
+    }
+}
+
+/// **A copy that stands on the box is the box**: where a group lists a pattern of
+/// the boxes, a shell of box 0 takes the place of the copy there. Red if the
+/// shell stands inside its own box.
+#[test]
+fn a_shell_takes_the_place_of_the_copy_on_its_box() {
+    let made = [Made::EachPattern, Made::EachShell];
+    let (session, _, made) = a_group_with(None, (false, &made, false));
+    let doc = held(session.committed_doc(), vec![whole(made[0])]);
+    let label = an_add(&doc, (made[1], Some(0)), Some(5.0 + SHELL), "the copy goes");
+    let says = "Place Shell[0] into the world and replace the pattern of the pattern of \
+                Extrude[0, 0] with Shell[0] in the product";
+    assert_eq!(label, says);
+}
+
+/// **A button says that one of two groups gives its box up**, where the other,
+/// which stands elsewhere, has the same one still. Red if the box goes unsaid.
+#[test]
+fn a_box_that_goes_from_one_of_two_groups_is_said() {
+    let (session, f, made) = a_group_with(None, (false, &[Made::EachShell], false));
+    let whole = || vec![whole(f)];
+    let (doc, _) = two_groups(session.committed_doc(), whole(), whole(), true);
+    let label = an_add(&doc, (made[0], Some(0)), Some(5.0 + SHELL), "one of two");
+    let says = "Place Shell[0] into the world and replace the pattern of Extrude[0] in one group \
+                with Shell[0] in the product";
+    assert_eq!(label, says);
+}

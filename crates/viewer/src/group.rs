@@ -222,6 +222,9 @@ pub struct Group {
     /// Whether an add of one body reads it: each entry stays as the product shows
     /// it, but for what the body was made of.
     as_shown: bool,
+    /// What gave way to that one body, member by member. A group that stands
+    /// elsewhere may show the same still.
+    gone: BTreeSet<(VarId, u32)>,
     /// The product's copies of other groups that are left with nothing.
     emptied: Vec<VarId>,
     /// Where the world holds it.
@@ -373,7 +376,7 @@ impl Group {
             Asked::Whole | Asked::AsItIs | Asked::AsListed => None,
         };
         let one = one.filter(|_| beside);
-        let goes = one.flatten().map(|at| made_of_all(doc, (body, at)));
+        let goes = one.flatten().map(|at| gives_way(doc, (body, at)));
         let goes = goes.unwrap_or_default();
         let groups = shows.lists.iter().map(|&(list, _)| list);
         let groups = groups
@@ -399,6 +402,7 @@ impl Group {
         };
         let mut comes = Vec::new();
         let mut emptied = Vec::new();
+        let mut gone = BTreeSet::new();
         let has_it = match list {
             Some(list) if as_shown => {
                 let mut under = AsNow::default();
@@ -441,7 +445,7 @@ impl Group {
                     let halves = other_halves(&shows, (body, at), &gone).into_iter();
                     comes.extend(halves.map(|half| as_member(doc, half)));
                 }
-                (_, now, emptied) = give_way(&mut comes);
+                (gone, now, emptied) = give_way(&mut comes);
                 has_it
             }
             Some(list) => {
@@ -584,6 +588,7 @@ impl Group {
             joining,
             brings,
             as_shown,
+            gone,
             emptied,
             in_world,
         }))
@@ -611,6 +616,7 @@ impl Group {
             joining,
             brings: None,
             as_shown: false,
+            gone: BTreeSet::new(),
             emptied: Vec::new(),
             in_world: InWorld::Nowhere,
         })
@@ -634,15 +640,23 @@ impl Group {
             set.iter().filter(|(var, _)| *var == was).copied().collect()
         };
         let (had, has) = (of(&self.before), of(&self.shown));
-        let gone: BTreeSet<(VarId, u32)> = had.difference(&has).copied().collect();
+        let mut gone: BTreeSet<(VarId, u32)> = had.difference(&has).copied().collect();
+        gone.extend(of(&self.gone));
         if gone.is_empty() {
             None
         } else if has.is_empty() {
             Some((named(doc, &[was]), false))
         } else {
-            let each = gone
-                .iter()
-                .filter_map(|&(var, at)| member_named_at(doc, var, at));
+            let each = gone.iter().map(|&(var, at)| {
+                let name = member_named_at(doc, var, at);
+                let name = name.unwrap_or_else(|| named(doc, &[var]));
+                // Another group has it still.
+                if has.contains(&(var, at)) {
+                    format!("{name} in one group")
+                } else {
+                    name
+                }
+            });
             Some((joined(&each.collect::<Vec<_>>()), true))
         }
     }
@@ -1739,6 +1753,24 @@ pub(crate) fn made_of_all(doc: &Doc<ProfileProgram>, of: (VarId, u32)) -> BTreeS
     found
 }
 
+/// **What gives way to member `at` of `body`**, or to the one body: all that it
+/// was made of ([`made_of_all`]), and each pattern's copy that stands on one of
+/// those, which is that body.
+fn gives_way(doc: &Doc<ProfileProgram>, of: (VarId, u32)) -> BTreeSet<(VarId, u32)> {
+    let mut all = made_of_all(doc, of);
+    let mut next: Vec<(VarId, u32)> = all.iter().copied().collect();
+    while let Some((var, at)) = next.pop() {
+        for (copies, on) in stand_in_for(doc, var) {
+            let copies = on
+                .iter()
+                .filter(|(_, of)| **of == at)
+                .map(|(&at, _)| (copies, at));
+            next.extend(copies.filter(|&copy| copy != of && all.insert(copy)));
+        }
+    }
+    all
+}
+
 /// `body` with its member, that of one body being none.
 fn as_member(doc: &Doc<ProfileProgram>, (body, at): (VarId, u32)) -> (VarId, Option<u32>) {
     (body, crate::lists::is_a_family(doc, body).then_some(at))
@@ -1761,7 +1793,7 @@ fn other_halves(
             continue;
         };
         let is_split = matches!(doc.node(split), Some(Node::Split { .. }));
-        if !is_split || made_of_all(doc, (half, at)).is_disjoint(gone) {
+        if !is_split || gives_way(doc, (half, at)).is_disjoint(gone) {
             continue;
         }
         let others = bodies_out(doc, split).into_iter().map(|out| (out, at));
@@ -1774,19 +1806,22 @@ fn other_halves(
 
 /// The bodies whose material the feature of `made` put in its member `at`, each
 /// with its member: at each seat the member that is read there for that one, by
-/// its index or by the one binder of both; or, of a family read whole, each.
+/// its index or by the one binder of both; and of a family spliced in, those that
+/// the entry lists for that one. Where that cannot be told, none.
 fn made_into(doc: &Doc<ProfileProgram>, (made, at): (VarId, u32)) -> BTreeSet<(VarId, u32)> {
     let mut of = BTreeSet::new();
     let Some(node) = doc.operation_of(made) else {
         return of;
     };
+    let nth = usize::try_from(at).ok();
+    let reader = nth.and_then(|at| doc.members(node)?.get(at));
     let beside = |held: &&_| !matches!(held, Node::Mirror { .. } | Node::Assemble { .. });
-    let reads = { doc.node(node).filter(beside) }.map(crate::world::operands);
-    for read in reads.into_iter().flatten() {
+    let entries = { doc.node(node).filter(beside) }.map(crate::world::operands);
+    for entry in entries.into_iter().flatten() {
         // A selection of a body is read in it.
-        let read = match doc.var(read.read).map(|var| var.def()) {
+        let read = match doc.var(entry.read().read).map(|var| var.def()) {
             Some(VarDef::Select(select)) => doc.selected_body(select),
-            _ => read,
+            _ => entry.read().clone(),
         };
         let through = doc.through_sources(read.read);
         let by = if read.is_indexed() {
@@ -1804,19 +1839,18 @@ fn made_into(doc: &Doc<ProfileProgram>, (made, at): (VarId, u32)) -> BTreeSet<(V
         let Some(&var) = outputs.get(usize::from(port)) else {
             continue;
         };
-        let each = (!by.is_empty()).then(|| crate::world::members_read(doc, node, family, by));
-        let each = each.flatten().and_then(|each| {
-            let own = usize::try_from(at).ok().and_then(|at| each.get(at));
-            own.or(each.first()).copied()
-        });
-        match each {
-            Some(at) => {
-                of.insert((var, at));
-            }
-            None => {
-                let into = members_made_into(doc, (var, None), (made, at));
-                of.extend(into.into_iter().map(|at| (var, at)));
-            }
+        if entry.is_splice() {
+            let value = |key: &[VarId]| key.iter().map(|&at| doc.count_at(at, reader)).collect();
+            let listed = (0u32..).zip(doc.members(family).into_iter().flatten());
+            let listed = listed.filter(|(_, member)| entry.lists(&member.at, value) == Some(true));
+            of.extend(listed.map(|(at, _)| (var, at)));
+        } else if by.is_empty() {
+            let into = members_made_into(doc, (var, None), (made, at));
+            of.extend(into.into_iter().map(|at| (var, at)));
+        } else {
+            let each = crate::world::members_read(doc, node, family, by);
+            let own = each.and_then(|each| each.get(nth?).copied());
+            of.extend(own.map(|at| (var, at)));
         }
     }
     of
@@ -1849,7 +1883,7 @@ pub(crate) fn takes_a_place(
         groups.filter(|&list| list != RecipeNodeId::WORLD && only.is_none_or(|only| only == list));
     let groups: Vec<RecipeNodeId> = groups.collect();
     members.iter().any(|&at| {
-        let goes = made_of_all(shows.doc, (made, at));
+        let goes = gives_way(shows.doc, (made, at));
         let mut groups = groups.iter();
         groups.any(|&list| shows_any_of(shows.doc, list, &goes))
     })
