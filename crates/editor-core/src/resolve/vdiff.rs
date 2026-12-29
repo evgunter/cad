@@ -479,6 +479,12 @@ pub fn compare(old: Path<'_>, new: Path<'_>) -> Comparison {
             .collect()
     };
     let (branch, at) = first_of(&choices(&old), &choices(&new));
+    if let Some(k) = at {
+        let (o, n) = (choices(&old), choices(&new));
+        for i in k.saturating_sub(6)..k + 8 {
+            println!("TMPC {i} | {:?} | {:?}", o.get(i), n.get(i));
+        }
+    }
     // A run's checks, each beside its index along the whole record, before
     // its `at`-th choice step; every check where the branch agrees.
     let stretch = |walk: &[RecordStep]| -> (Vec<usize>, Vec<RecordStep>) {
