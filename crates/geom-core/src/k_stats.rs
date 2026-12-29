@@ -683,6 +683,11 @@ fn classify_as(
     classify_saying(name, read, quote, |decided| decided.sign)
 }
 
+std::thread_local! {
+    #[allow(missing_docs)]
+    pub static DBG: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
 /// **The one classification body**: every door's name, record and outcome
 /// are written here.
 ///
@@ -720,6 +725,21 @@ fn classify_saying(
             .map(|settled| settled.named(name))
             .map_err(|open| open.named(name))
     };
+    if DBG.with(|d| d.get()) {
+        match &outcome {
+            Ok(d) => eprintln!("DBGD {name:?} {:?} {:?}", d.margin, d.sign),
+            Err(e) => {
+                let bt = std::backtrace::Backtrace::force_capture().to_string();
+                let at: Vec<&str> = bt
+                    .lines()
+                    .map(str::trim)
+                    .filter(|l| l.contains("topo::"))
+                    .take(9)
+                    .collect();
+                eprintln!("DBGE {name:?} {:?} {at:?}", e.margin);
+            }
+        }
+    }
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
     // feature off there is no branch here at all, which is the whole

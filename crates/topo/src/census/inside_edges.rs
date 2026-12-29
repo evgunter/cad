@@ -2,7 +2,7 @@
 //! an edge touching a face inside both. Which of them the records and the
 //! confirmed pairs vouch for, where each is, and which are at one point.
 
-use geom_core::{Band, Margin, Point3, Real};
+use geom_core::{Band, Margin, Point3, Real, k_stats};
 
 use super::{
     CensusRead, Declared, EdgesMeeting, EdgesUnread, Geo, Held, Magnitude, MeetingAsked,
@@ -101,10 +101,26 @@ impl<T: geom_brep::ScalarLanes> SelfTouch<T> {
         geo: &Geo<T>,
         band: Band,
     ) -> Option<ValidationError> {
+        let dbg = witness(self.at);
+        let on = dbg.starts_with("(1.0,") && dbg.contains("e-10");
+        if on {
+            eprintln!("DBG at {dbg}");
+        }
+        k_stats::DBG.with(|d| d.set(on));
         let verdict = match self.unread {
             Some(why) => why.into(),
             None => self_link_verdict(body, geo, &self.holds, self.at, band),
         };
+        k_stats::DBG.with(|d| d.set(false));
+        if on {
+            eprintln!(
+                "DBG finding at {dbg} holds {:?} unread {:?} verdict {verdict:?}",
+                self.holds, self.unread
+            );
+            for f in self.holds.keys() {
+                eprintln!("DBG    {f:?} {:?}", body.face_surface(*f));
+            }
+        }
         let (solid, witness) = (self.solid, witness(self.at));
         match verdict {
             TouchVerdict::Rest(_) => None,
