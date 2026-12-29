@@ -3853,10 +3853,8 @@ Notes (verified honest, kept for the design conversation):
   conics that is parted or not in one plane (`conic_conic`), a refusal of two
   carriers whose spans are then read apart (`curve_pair/plane.rs`
   `closed_or_parted`), a gap that refutes nothing (`locus.rs`
-  `definite_over_in_band`), a parameter's place that chooses a road
-  (`curve_pair/walk.rs` `place_choosing`), and a turn of a chart along its edge
-  that shows with the zero at an end divided out, which the chart's own normal
-  is then read for (`contact.rs` `sides_along`).
+  `definite_over_in_band`), and a parameter's place that chooses a road
+  (`curve_pair/walk.rs` `place_choosing`).
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
   record, or, where `bound_or_identity` runs inside a question (`contact.rs`

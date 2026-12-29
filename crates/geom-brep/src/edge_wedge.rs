@@ -3157,6 +3157,8 @@ mod tests {
             let s = (c + depth) / (m * m);
             [c, c - s * m, c + s * (1.0 - 2.0 * m)]
         };
+        // A fold no wider than one of the reading's least pieces, or two.
+        let narrow = |m: f64| [0.0, -50.0 * m / eps, 100.0 * (1.0 - m) / eps];
         let to = |tail: [f64; 3]| [tail[0], tail[1], tail[2], 0.3 / eps, 0.6 / eps];
         for (side, folds) in [
             (&to([0.5, -5.0, 0.0])[..], false),
@@ -3165,6 +3167,9 @@ mod tests {
             (&dips(0.5, 0.9 * past), false),
             (&dips(0.0, 1.2 * past), true),
             (&dips(0.5, 1.2 * past), true),
+            (&narrow(1e-3), true),
+            (&narrow(1.5e-3), true),
+            (&narrow(1.9e-3), true),
         ] {
             let at_start: Vec<f64> = side.iter().map(|c| c * eps).collect();
             let at_finish = at_start.iter().rev().copied().collect();
@@ -3184,6 +3189,33 @@ mod tests {
                 };
                 assert!(right, "{side:?}, folds {folds}: {got:?}");
             }
+        }
+    }
+
+    /// **What a wall's weights are all multiplied by is no part of the answer**: it
+    /// moves no point. A wall flush with the floor keeps its seam and one square to
+    /// it its crease, and one whose next row lies some ε from the edge gains no
+    /// class.
+    #[test]
+    fn a_wall_reads_alike_at_every_scale_of_its_weights() {
+        let (floor, upright) = (plane(Vec3::unit_z()), plane(Vec3::unit_y()));
+        let near = 4.0 * band().zero();
+        let xs = [0.0, 1.0];
+        let read = |y: f64, other: &Surface<f64>, scale: f64| {
+            let (wall, axis) = weighted_wall(&xs, [&[scale; 2]; 2], &[y; 2]);
+            let senses = [crate::FaceSense::ALONG, crate::FaceSense::AGAINST];
+            senses.map(|sense| beside_along(&wall, other, sense, true, &axis))
+        };
+        for scale in [1e-6, 1e-4, 1e-2, 0.1, 1.0, 1e2, 1e4, 1e6] {
+            let flush = read(0.3, &floor, scale);
+            let seams = |got: &WedgeVerdict| matches!(got, WedgeVerdict::Seam { .. });
+            assert!(flush.iter().any(seams), "scale {scale}: {flush:?}");
+            let square = read(0.3, &upright, scale);
+            let creases = |got: &WedgeVerdict| matches!(got, WedgeVerdict::Crease { .. });
+            assert!(square.iter().all(creases), "scale {scale}: {square:?}");
+            let close = read(near, &upright, scale);
+            let open = |got: &WedgeVerdict| matches!(got, WedgeVerdict::InBand(_));
+            assert!(close.iter().all(open), "scale {scale}: {close:?}");
         }
     }
 

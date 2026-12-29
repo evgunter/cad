@@ -31,9 +31,9 @@ fn dipping(dip: f64) -> [f64; 4] {
 /// side along the `x` axis at `x` along `(x(1 − x)/2, side(x))`, where `side`
 /// is 1 less `fall`, by its powers of `x`: in the chart, `y` is
 /// `s·side(x) + s²(1 − side(x))`. Where `side` is negative the chart runs back
-/// over the axis first, by at most `side²/4`. Its rows weigh 1, `light` and the
-/// square of `light`, which moves no point of it.
-fn square(fall: [f64; 4], light: f64) -> NurbsSurface<f64> {
+/// over the axis first, by at most `side²/4`. Its rows weigh `weights`: where they are
+/// 1, `w` and `w²`, or one number, they move no point of it.
+fn square(fall: [f64; 4], weights: [f64; 3]) -> NurbsSurface<f64> {
     // Powers `x^i s^j` to the Bernstein form of degree (`ALONG`, 2).
     let choose =
         |n: usize, k: usize| (0..k).fold(1.0, |c, i| c * (n as f64 - i as f64) / (i + 1) as f64);
@@ -62,14 +62,14 @@ fn square(fall: [f64; 4], light: f64) -> NurbsSurface<f64> {
         clamped(ALONG),
         clamped(2),
         control,
-        [1.0, light, light * light].repeat(ALONG + 1),
+        weights.repeat(ALONG + 1),
     )
     .unwrap()
 }
 
 /// A slab of height 1 whose top is two unit squares either side of the `x` axis,
 /// the one below it on a plane and the one above on [`square`].
-fn slab(fall: [f64; 4], light: f64) -> Body<f64> {
+fn slab(fall: [f64; 4], weights: [f64; 3]) -> Body<f64> {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
     let outline = [
@@ -105,7 +105,7 @@ fn slab(fall: [f64; 4], light: f64) -> Body<f64> {
         .set_face_surface_unvouched_for_tests(
             upper,
             FaceSurface::New {
-                surface: Surface::Nurbs(std::sync::Arc::new(square(fall, light))),
+                surface: Surface::Nurbs(std::sync::Arc::new(square(fall, weights))),
                 sense: FaceSense::ALONG,
             },
         )
@@ -144,7 +144,7 @@ fn slab(fall: [f64; 4], light: f64) -> Body<f64> {
 /// where the chart leaves their shared edge one way all along.
 #[test]
 fn a_spline_face_flush_with_its_neighbour_passes() {
-    let got = validate_geometric(&slab(dipping(-0.1), 1.0), Tol::witness());
+    let got = validate_geometric(&slab(dipping(-0.1), [1.0; 3]), Tol::witness());
     assert_eq!(got, Ok(()));
 }
 
@@ -164,21 +164,27 @@ fn is_folded(got: &Result<(), Vec<ValidationError>>) -> bool {
 /// meets no other edge.
 #[test]
 fn a_face_folded_back_over_its_neighbour_between_two_stations_is_refused() {
-    let got = validate_geometric(&slab(dipping(0.02), 1.0), Tol::witness());
+    let got = validate_geometric(&slab(dipping(0.02), [1.0; 3]), Tol::witness());
     assert!(is_folded(&got), "{got:?}");
 }
 
-/// **It is refused as well where the chart's rows past the edge are light**,
-/// which moves no point of the face.
+/// **It is refused as well where the chart's rows past the edge are light, or all
+/// of them heavy**, neither of which moves a point of the face.
 #[test]
-fn a_folded_face_whose_next_rows_are_light_is_refused() {
-    // Such a face has no certified edges at an ε near rounding.
-    if Tol::witness().eps() < 1e-10 {
-        return;
-    }
-    for light in [1e-3, 3e-4] {
-        let got = validate_geometric(&slab(dipping(0.02), light), Tol::witness());
-        assert!(is_folded(&got), "light {light}: {got:?}");
+fn a_folded_face_is_refused_whatever_its_rows_weigh() {
+    // Much lighter rows have no certified edges at an ε near rounding.
+    let light = if Tol::witness().eps() < 1e-10 {
+        [0.1, 0.03]
+    } else {
+        [1e-3, 3e-4]
+    };
+    for weights in light
+        .map(|w| [1.0, w, w * w])
+        .into_iter()
+        .chain([[1e4; 3], [1e-4; 3]])
+    {
+        let got = validate_geometric(&slab(dipping(0.02), weights), Tol::witness());
+        assert!(is_folded(&got), "weights {weights:?}: {got:?}");
     }
 }
 
@@ -204,7 +210,7 @@ fn a_face_that_comes_closer_to_its_edge_beside_a_corner_passes() {
         let least = side((k / (3.0 * (1.0 - c + k))).sqrt());
         assert!(0.0 < least && least < eps, "least {least}");
         let fall = [1.0 - c, k, 0.0, -(1.0 - c + k)];
-        let got = validate_geometric(&slab(fall, 1.0), Tol::witness());
+        let got = validate_geometric(&slab(fall, [1.0; 3]), Tol::witness());
         assert_eq!(got, Ok(()), "c {c}, k {k}");
     }
 }

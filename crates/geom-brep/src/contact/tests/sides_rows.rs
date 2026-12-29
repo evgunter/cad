@@ -22,6 +22,7 @@ fn piece(piece: u32, held: bool, one_way: bool) -> Sides<f64> {
         held,
         run: Bern::constant(1.0),
         normals: [up(1.0), up(if one_way { 1.0 } else { -1.0 })],
+        undivided: None,
     }
 }
 
