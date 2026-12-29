@@ -61,6 +61,8 @@ mod wire;
 
 #[path = "a_ball_sunk_in_a_block_certifies_over_its_height_interval.rs"]
 mod a_ball_sunk_in_a_block_certifies_over_its_height_interval;
+#[path = "a_barrel_on_a_shaft_certifies_over_its_height_in_a_block_interval.rs"]
+mod a_barrel_on_a_shaft_certifies_over_its_height_in_a_block_interval;
 #[path = "a_bell_on_a_rod_interval.rs"]
 mod a_bell_on_a_rod_interval;
 #[path = "a_blend_refusal_names_its_edge.rs"]
