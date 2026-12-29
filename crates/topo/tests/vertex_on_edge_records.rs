@@ -1181,9 +1181,11 @@ fn a_removed_member_consumes_only_where_the_touch_is_found_on_it() {
 /// the piece is handed back to be read.** P's bottom and Q's top meet along a
 /// line, so whether they share an area does not decide. The record of them,
 /// P's bottom kept as a piece of itself beside a removed member: over Q's top
-/// the member holds the touch, nothing lands, and the two faces are answered as
-/// unread. Away from it the kept pair refuses. Red where the kept pair refuses
-/// before the member is asked, and where what it left unread is not said.
+/// the member holds the touch, nothing lands, and P's bottom is answered as
+/// unread. Q's top is not: the op did not change it. Away from it the kept pair
+/// refuses. Red where the kept pair refuses before the member is asked, where
+/// what it left unread is not said, and where a cell that the op did not cut is
+/// handed back too.
 #[test]
 fn a_removed_member_settles_what_a_kept_piece_leaves_unread() {
     let tol = Tol::witness();
@@ -1214,7 +1216,7 @@ fn a_removed_member_settles_what_a_kept_piece_leaves_unread() {
         if settled {
             let (records, unread) = got.expect("the member settles it");
             assert!(records.is_empty(), "nothing lands");
-            assert_eq!(unread, topo::Contact::new(&body, x, y).unwrap().cells());
+            assert_eq!(unread, [x], "the piece, and not the face it rested on");
         } else {
             let unread = Err(topo::CarryRefusal::Unread {
                 record: 0,

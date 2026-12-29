@@ -1307,7 +1307,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
 /// rested on the source, in search of a place in what the blend added
 /// ([`added_material`]). Spent, the pair is said undecided.
 // work-bound: cap — the pair is left undecided, and said so (`AddedMaterial::Reaching`)
-const BESIDE_A_CORNER: i32 = 10;
+const BESIDE_A_CORNER: u32 = 10;
 
 /// **What the material the blend added does to the other pieces of the
 /// body** ([`super::reach::Neighbour`]), each named by the face the blend
@@ -1381,10 +1381,10 @@ fn added_material<T: Decide + topo::AtRestPolicy>(
                     }
                 })
                 .collect();
-            let count = u32::try_from(edges.len()).ok().filter(|n| *n > 0)?;
-            let share = T::one() / T::from_f64(f64::from(count));
-            let near = |k: i32| {
-                let step = T::from_f64(0.5_f64.powi(k));
+            let count = std::num::NonZeroUsize::new(edges.len())?.get();
+            let share = T::share(geom_core::Share::of(1_u32, count));
+            let near = |k: u32| {
+                let step = T::share(geom_core::Share::of(1_u32, 1_u32 << k));
                 let on: Vec<Point3<T>> = (edges.iter())
                     .map(|(carrier, end, far)| carrier.eval(*end + (*far - *end) * step))
                     .collect();

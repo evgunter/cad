@@ -7,7 +7,7 @@ opened: 2026-12-29
 priority: P2
 ---
 
-Found by the confirming read of PR 11327 (2026-12-29).
+Found on PR 11327 (2026-12-29).
 
 Where every corner of one piece lies on the other's boundary, a `⊔` cannot tell
 which side the piece is on. It says the touches it found (`UnrecordedContact`)

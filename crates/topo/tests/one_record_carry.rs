@@ -704,6 +704,59 @@ fn a_pit_under_a_carried_rest_consumes_it() {
     );
 }
 
+/// **Two corners that an op made on a recorded touch are its gate's to decide,
+/// between two solids alone.** The edge kiss of two cubes, its split's lineage
+/// restated as an op's that declares no one cut, carried for a door whose gate
+/// reads what it made: the edges' record lands, and the corners' meeting, which
+/// that gate reads, is neither recorded nor refused. The same kiss within one
+/// solid, whose two sides go round and join: no gate reads a solid against
+/// itself, so the carry refuses. Red where either answer is given for both.
+#[test]
+fn two_made_corners_are_left_to_the_gate_between_two_solids_alone() {
+    let whole = (0.0, 1.0);
+    let (two, _) = edge_kiss();
+    let round = [((-1.0, 0.0), (0.0, 3.0)), ((0.0, 2.0), (2.0, 3.0))];
+    let one = round.into_iter().fold(edge_kiss().0, |joined, (x, y)| {
+        union_of(&joined.body, &box_of(x, y, whole, "round"))
+    });
+    let carried = |base: &BooleanBody<f64>, solids: usize| {
+        let ee = record_of(base.contacts(), |k| matches!(k, ContactKind::EdgeEdge(..)));
+        let plane =
+            common::split_plane(Point3::new(0.0, 0.0, 0.5), Vec3::new(0.0, 0.0, 1.0), tol());
+        let split = topo::split(&base.body, &plane, tol()).expect("it splits");
+        assert!(split.naming.edge_joins.is_empty(), "no join to restate");
+        let above = split.above.body().expect("material above");
+        assert_eq!(above.solids().count(), solids, "FIXTURE");
+        let row = base.contacts().rows()[ee as usize].clone();
+        let mut restated = topo::Lineage::new();
+        for c in row.record.cells() {
+            let fate = split.lineage().fate(c);
+            restated = restated.with(c, fate).expect("one fate per cell");
+        }
+        let one: ContactRecords = [row].into_iter().collect();
+        let certified = Some(topo::RegionLane::certified());
+        let carried = one.carried_through_removing(0, &restated, above, &[], band(), certified);
+        carried.map(|(records, unread)| {
+            let kinds: Vec<ContactKind> = records.rows().iter().map(|r| r.record.kind()).collect();
+            (kinds, unread)
+        })
+    };
+    let between = carried(&two, 2);
+    assert!(
+        matches!(&between, Ok((kinds, unread))
+            if matches!(kinds[..], [ContactKind::EdgeEdge(..)]) && unread.is_empty()),
+        "{between:?}"
+    );
+    let within = carried(&one, 1);
+    assert!(
+        matches!(
+            within,
+            Err(topo::CarryRefusal::MintedMeeting { record: 0, .. })
+        ),
+        "{within:?}"
+    );
+}
+
 /// Two unit cubes kissing along the vertical edge x = y = 1: two
 /// vertex–vertex records and the edge–edge record, whose index is
 /// returned.

@@ -15,8 +15,11 @@
 //! overlap elsewhere, still says each that it does not read
 //! (`work/bypiece/a-blend-says-each-unread-touch-beside-an-overlap-it-found.md`).
 //!
-//! Every scene also says what is right of it: how many overlaps, and the kinds
-//! of the records. Each row reads all its scenes before it fails.
+//! Two solids that a request makes overlap in two places are one finding to a
+//! blend and two to an assembly, so no scene has that.
+//!
+//! Every scene also says what is right of it: how many overlaps, what the blend
+//! may leave undecided that the assembly reads, and the kinds of the records. Each row reads all its scenes before it fails.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -371,8 +374,9 @@ impl Scene {
             } else {
                 got.unread
             };
+            // What the scene lets the blend leave undecided, held above.
             let got = Said {
-                added: want.added,
+                added: got.added.saturating_sub(self.undecided),
                 unread,
                 ..got
             };

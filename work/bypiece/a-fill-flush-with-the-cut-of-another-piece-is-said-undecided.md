@@ -29,7 +29,7 @@ The rows that hold it today: `two_pieces_cut_alike_rest_on_each_other` and
 `a_rest_that_the_request_itself_takes_out_of_the_fill_is_in_no_fill`
 (`crates/editor-core/tests/a_blend_over_an_assembly_is_each_pieces_blend.rs`).
 
-**The other piece need not be cut** (2026-12-29, PR 11327's confirming read).
+**The other piece need not be cut** (2026-12-29, PR 11327).
 An L's concave edge and the two edges of its top that meet it, all chamfered at
 0.2: a corner with one fill and two cuts. A block on the crease's wall at x 1 to
 1.02, y 1.01 to 1.02, z 0.95 to 0.97 is in the air, since the cuts took the fill
