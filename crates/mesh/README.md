@@ -204,8 +204,10 @@ holds by construction.
   reads a triangle's side from incidence and not from where two chains
   fall. Which edges form a tie is read from the body's records, never
   from a shared carrier or vertex pair: a circle cut at two vertices is
-  two such arcs, and no tie. *Not yet:* reading ties from the records,
-  or chording them alike. A face that holds both and whose chains differ
+  two such arcs, and no tie. A vertex that a vertex–edge record rests on
+  a straight edge is a point of that edge's chords, at the vertex's own
+  position (`mesh`'s `rests`). *Not yet:* a vertex on a curved edge, and
+  the two edges of an edge–edge record, which are chorded apart. A face that holds both and whose chains differ
   refuses `TieChainsApart`
   (`work/tesslane/a-ties-edges-are-chorded-alike-from-its-contact-records.md`).
 - **`tessellate` takes a finished body** (`AtRestBody`), whose records

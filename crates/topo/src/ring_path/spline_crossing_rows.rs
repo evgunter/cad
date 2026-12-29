@@ -158,6 +158,7 @@ fn only_crossings_count() {
     let on = Hit::On {
         t: 0.0,
         margin: geom_core::MarginDiag::value(0.0),
+        members: geom_brep::curve_pair::Members::Enclosed,
     };
     let read = |on_a, kind, arrival| {
         let point = Point3::<f64>::origin();
