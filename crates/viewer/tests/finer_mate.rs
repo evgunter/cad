@@ -1706,3 +1706,186 @@ fn a_pivot_parted_on_either_part_says_its_angle() {
         assert!((by - 0.1_f64.atan()).abs() < 1e-9, "{body}: {by}");
     }
 }
+
+/// Reviewer probes of the re-read (head 1c380fc589): the rule for which way
+/// a joined pair opens.
+mod r2_reread {
+    #![allow(clippy::print_stdout)]
+    use super::*;
+
+    /// Where the left copy stands.
+    fn left_stands(scene: &Scene) -> Affine3<f64> {
+        let (doc, ev) = scene.session.landed_pair().expect("landed");
+        pncad::document::SolvedPoses::of(doc, ev)
+            .relative_map(scene.copies[LEFT])
+            .expect("the target stands")
+    }
+
+    /// The copy `body` moved by its own values: slides, then a spin about
+    /// each of x, y, z, by index into its six freedoms.
+    fn moved(scene: &mut Scene, body: usize, by: &[(usize, f64)]) {
+        if by.is_empty() {
+            return;
+        }
+        let mut tool =
+            PlacementEditor::edit(scene.session.committed_doc(), scene.copies[body]).expect("open");
+        let coords: Vec<Coord<Operand>> = {
+            let (doc, ev) = scene.session.landed_pair().expect("landed");
+            let proposal = tool.proposal(doc, ev, scene.session.tol()).expect("a bundle");
+            proposal.values.iter().map(|row| row.coord.clone()).collect()
+        };
+        assert_eq!(coords.len(), 6, "{coords:?}");
+        for &(nth, value) in by {
+            let by = if nth < 3 { len(value) } else { viewer::test_support::ang(value) };
+            tool.type_value(coords[nth].clone(), by);
+        }
+        let session = &scene.session;
+        let op = tool
+            .offer_proposed(|tool| session.placement_proposal(tool), |op| session.bundle_door(op))
+            .expect("it lands");
+        let outcome = scene.session.perform(op);
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+        scene.session.pump();
+    }
+
+    /// The block's middle, in the target's own coordinates.
+    fn middle_in_target(scene: &Scene) -> Point3<f64> {
+        let world = scene.at([0.0, 0.0, MATING_HEIGHT[RIGHT] / 2.0]);
+        let left = left_stands(scene);
+        let off = Point3::new(world[0], world[1], world[2]) - Point3::origin() - left.translation;
+        Point3::origin() + left.linear.transpose() * off
+    }
+
+    const MOVES: [(&str, &[(usize, f64)]); 6] = [
+        ("as drawn", &[]),
+        ("slid y -0.1", &[(1, -0.1)]),
+        ("slid z 0.3", &[(2, 0.3)]),
+        ("spun z 90", &[(5, core::f64::consts::FRAC_PI_2)]),
+        ("spun x 90", &[(3, core::f64::consts::FRAC_PI_2)]),
+        ("slid and spun", &[(0, 0.2), (1, -0.15), (4, 2.0), (5, 0.7)]),
+    ];
+
+    /// The wall scene with either part drawn elsewhere or turned first: the
+    /// block must end against the wall, on its open side.
+    #[test]
+    fn r2_the_wall_with_parts_moved_or_turned() {
+        let mut bad = Vec::new();
+        for (target, by_target) in MOVES {
+            for (copy, by_copy) in [MOVES[0], MOVES[2], MOVES[5]] {
+                let mut scene = ell();
+                moved(&mut scene, LEFT, by_target);
+                moved(&mut scene, RIGHT, by_copy);
+                let mut tool = scene.editor();
+                let foot = vec![scene.face(RIGHT, FRONT), scene.inner(REAR)];
+                scene.give(&mut tool, foot);
+                let a = scene.offered(&mut tool);
+                let wall = vec![scene.face(RIGHT, X), scene.inner(X)];
+                scene.give(&mut tool, wall);
+                let b = scene.offered(&mut tool);
+                let m = middle_in_target(&scene);
+                // Open side of the wall: x beyond the inner face.
+                let off = m.x - (MATING_AT[LEFT] - HALF[LEFT] + WALL);
+                let line = format!(
+                    "target {target}, copy {copy}: landed {a} {b}, off the wall {off:.4}, above base {:.4}",
+                    m.y - (-HALF[LEFT] + WALL)
+                );
+                println!("{line}");
+                if !(a && b) || (off - HALF[RIGHT]).abs() > 1e-9 {
+                    bad.push(line);
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// The plate scene the same way: a side must come level, the block on
+    /// the plate.
+    #[test]
+    fn r2_the_plate_with_parts_moved_or_turned() {
+        let mut bad = Vec::new();
+        for (target, by_target) in MOVES {
+            for (copy, by_copy) in [MOVES[0], MOVES[2], MOVES[5]] {
+                let mut scene = Scene::blocks();
+                moved(&mut scene, LEFT, by_target);
+                moved(&mut scene, RIGHT, by_copy);
+                let mut tool = scene.editor();
+                let picks = scene.faces(REST);
+                scene.give(&mut tool, picks);
+                let a = scene.offered(&mut tool);
+                let picks = scene.faces(RIGHT_LEVEL);
+                scene.give(&mut tool, picks);
+                let b = scene.offered(&mut tool);
+                let m = middle_in_target(&scene);
+                let line = format!(
+                    "target {target}, copy {copy}: landed {a} {b}, middle in the plate's frame ({:.4}, {:.4}, {:.4})",
+                    m.x, m.y, m.z
+                );
+                println!("{line}");
+                // On the plate, its +x side level: x = 0.025 - 0.02, z = 0.02 + 0.015.
+                if !(a && b) || (m.x - 0.005).abs() > 1e-9 || (m.z - 0.035).abs() > 1e-9 {
+                    bad.push(line);
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// A rest sunk or lifted by an offset, then the sides: level is what a
+    /// person asks for.
+    #[test]
+    fn r2_a_sunk_rest_then_the_sides() {
+        let mut bad = Vec::new();
+        for by in [0.0, 0.002, -1e-7, -0.0005, -0.002] {
+            let mut scene = Scene::blocks();
+            let mut tool = scene.mated(&[REST]);
+            if by != 0.0 {
+                tool.set_offset(0, Some(len(by)));
+                scene.lands(&mut tool);
+            }
+            let picks = scene.faces(RIGHT_LEVEL);
+            scene.give(&mut tool, picks);
+            let landed = scene.offered(&mut tool);
+            let (off, facing) = scene.gap(RIGHT_LEVEL);
+            let line = format!("rest offset {by}: landed {landed}, side gap {off:.4}, facing {facing:.1}");
+            println!("{line}");
+            if !landed || facing < 0.0 {
+                bad.push(line);
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// Three pairs in every order: where the block ends.
+    #[test]
+    fn r2_three_pairs_in_every_order() {
+        let pairs = [("rest", REST), ("side", RIGHT_LEVEL), ("front", FRONT_LEVEL)];
+        let mut bad = Vec::new();
+        for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+            let mut scene = Scene::blocks();
+            let mut tool = scene.editor();
+            let mut landed = Vec::new();
+            for nth in order {
+                let picks = scene.faces(pairs[nth].1);
+                scene.give(&mut tool, picks);
+                let ok = scene.offered(&mut tool);
+                if !ok {
+                    tool.discard(scene.session.committed_doc());
+                }
+                landed.push(ok);
+            }
+            let m = scene.at([0.0, 0.0, MATING_HEIGHT[RIGHT] / 2.0]);
+            let up = scene.stands().linear.c2;
+            let names: Vec<&str> = order.iter().map(|&n| pairs[n].0).collect();
+            let inside = m[0].abs() < HALF[LEFT] && m[1].abs() < HALF[LEFT] && m[2] < TOP;
+            let line = format!(
+                "{names:?}: landed {landed:?}, middle ({:.4}, {:.4}, {:.4}), its up z {:.1}, in the plate {inside}",
+                m[0], m[1], m[2], up.z
+            );
+            println!("{line}");
+            if inside {
+                bad.push(line);
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+}
