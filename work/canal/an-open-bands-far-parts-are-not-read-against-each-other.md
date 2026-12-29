@@ -5,7 +5,7 @@ title: Whether an open edge's band runs into a far part of itself is not read
 status: open
 opened: 2026-12-29
 priority: P1
-cost: S
+cost: E
 parent: a-fillet-along-two-crossing-cylinders-refuses
 ---
 

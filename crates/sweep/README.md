@@ -557,6 +557,9 @@ exists, it refuses `Ungrown`, which says what fails: the ball is caught
 between the faces or fills a face's bend, a face reaches no farther than
 the setback, the two contacts meet, or the band folds. Where one does
 exist it refuses `SpineUnsupported` or `ChamferArmUnsupported`.
+*Not yet*: a chamfer whose feet meet those of another stretch of the same
+edge is no blend either, and is told as one that is not built
+(`work/canal/a-grown-chamfers-far-feet-can-meet.md`).
 
 - **Those two say something of the kernel and nothing of the part.** They
   are given, too, for an edge that is not judged: one with a support whose
@@ -715,8 +718,9 @@ chamfer's region is not kept
 form is not read against a grown one of the same request
 (`work/canal/a-grown-band-is-not-read-against-one-with-a-closed-form.md`).
 Nor is a band read
-against a far part of itself
-(`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
+against a far part of itself where its run is open
+(`work/canal/an-open-bands-far-parts-are-not-read-against-each-other.md`); a
+closed run's growth shows that of a fillet (`geom_brep::growth`).
 
 ## Fillet arms and the seam vertex (ARMS3-DESIGN A3-1…A3-3)
 

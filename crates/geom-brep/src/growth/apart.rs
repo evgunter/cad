@@ -2,13 +2,17 @@
 //! any size it grew through, by an argument over the supports' kinds, or by
 //! a reading of the growth's cells two at a time.
 //!
+//! **The premise, that the band folds at no size on the way**, is read first,
+//! at every size from nothing to the one asked for and for every pair of
+//! supports ([`room`]). [`Growth::fold`](super::Growth::fold) says it of the
+//! last size alone. All that follows rests on it.
+//!
 //! **Where it would begin.** The band of size `ρ` is the arcs of that
 //! radius, one at each station of a closed edge. Small enough, it runs
-//! beside the edge and crosses itself nowhere. Suppose that no size up to
-//! `r` folds it ([`room`]), so that it is a smooth sheet at each, and take
-//! the first size `ρ` at which two of its stations share a point `p`. Off
-//! the supports the two sheets are tangent there, or they had crossed at a
-//! smaller size. On a support `p` would be the contact of both balls, whose
+//! beside the edge and crosses itself nowhere. As it folds at no size it is
+//! a smooth sheet at each. Take the first size `ρ` at which two of its
+//! stations share a point `p`. Off the supports the two sheets are tangent
+//! there, or they had crossed at a smaller size. On a support `p` would be the contact of both balls, whose
 //! centres would be one. Tangent, the two balls have one centre, which a
 //! path that goes once round has at one station, or they stand on either
 //! side of `p`. So the centres `c₁` and `c₂` are `2ρ` apart, and `u`, the way
@@ -57,12 +61,12 @@ use super::read::bend_toward_the_arc;
 use super::region::Part;
 use super::support::{Jet, one_enclosure, square};
 use super::tube::{Cell, Pair, jets};
-use super::{Run, V3, Work, greatest, least};
+use super::{V3, Work, greatest, least};
 use crate::SurfaceSide;
 
 /// How many pieces of the growth, and pairs of them, may be cut.
 // work-bound: cap — the growth is told undecided past the sizes that are shown clear
-const CUTS: u32 = 40_000;
+const CUTS: u32 = 60_000;
 
 /// Whether a support's distance is convex, and whether it is concave, over
 /// all of space.
@@ -145,7 +149,7 @@ fn halves(x: Interval) -> Option<[Interval; 2]> {
 /// the growth went through, `known` where [`never`] says so of the supports.
 /// The error is a size up to which it is shown, and a centre beside which it
 /// is not past that.
-pub(super) fn of_itself(run: &Run, swept: &[Part], known: bool) -> Result<(), (f64, V3)> {
+pub(super) fn of_itself(pair: &Pair, swept: &[Part], known: bool) -> Result<(), (f64, V3)> {
     let work = &mut Work(CUTS);
     for layer in swept.chunk_by(|a, b| a.cell.rho == b.cell.rho) {
         let Some(first) = layer.first() else { continue };
@@ -153,11 +157,11 @@ pub(super) fn of_itself(run: &Run, swept: &[Part], known: bool) -> Result<(), (f
         let bits: Vec<Bit> = layer
             .iter()
             .enumerate()
-            .map(|(i, part)| Bit::new(&run.pair, (i, &part.cell), part.stations, size))
+            .map(|(i, part)| Bit::new(pair, (i, &part.cell), part.stations, size))
             .collect();
-        let read = room(&run.pair, &bits, size, work).and_then(|()| match known {
+        let read = room(pair, &bits, size, work).and_then(|()| match known {
             true => Ok(()),
-            false => far(&run.pair, (layer, &bits), size, work),
+            false => far(pair, (layer, &bits), size, work),
         });
         read.map_err(|at| (least(size), at))?;
     }
@@ -370,14 +374,18 @@ mod rows {
         })
     }
 
+    fn part(pair: &Pair, c: Vec3<f64>, h: f64, (r, half): (f64, f64)) -> Part {
+        Part {
+            cell: Cell::new(pair, c, 1.0, h, (r, half)).unwrap(),
+            stations: Interval::from_bounds(-h, h),
+            radii: Interval::from_bounds(-half, half),
+        }
+    }
+
     /// The cells about the two balls of [`bars`], `h` long either way.
     fn ends(pair: &Pair, h: f64) -> Vec<Part> {
         [-1.0, 1.0]
-            .map(|z| Part {
-                cell: Cell::new(pair, Vec3::new(0.0, 0.0, z), 1.0, h, (1.0, 0.02)).unwrap(),
-                stations: Interval::from_bounds(-h, h),
-                radii: Interval::from_bounds(-0.02, 0.02),
-            })
+            .map(|z| part(pair, Vec3::new(0.0, 0.0, z), h, (1.0, 0.02)))
             .into()
     }
 
@@ -400,24 +408,33 @@ mod rows {
         // The two centres part more slowly than the balls grow.
         assert!(read((0.985, 0.99)).is_ok());
         assert!(read((1.01, 1.015)).is_ok());
+        // Where the supports' kinds are not taken to settle it.
+        let (shown, _) = of_itself(&pair, &layer, false).unwrap_err();
+        assert!((shown - 0.98).abs() < 1e-9, "{shown}");
+        assert!(of_itself(&pair, &layer, true).is_ok());
     }
 
-    /// **A band that folds is not passed over**: at the thin side of a hole
-    /// of radius 3 through a shaft of 10, where it folds at a little over 3.
+    /// **A band that folds on the way is not passed over**, though it does
+    /// not at the last size: at the thin side of a hole of radius 3 through
+    /// a shaft of 10, where a ball folds it from a little over 3.
     #[test]
-    fn a_size_at_which_the_band_folds_is_not_passed_over() {
-        let read = |r: f64| {
-            let (y, h) = (3.0 + r, 0.01);
-            let c = Vec3::new(((10.0 - r).powi(2) - y * y).sqrt(), y, 0.0);
-            let pair = [(Z, X, 10.0, Inner), (X, Z, 3.0, Outer)].map(|(axis, u, of, side)| {
-                Support::of(&round([0.0; 3], axis, u, of), side, lift(c)).unwrap()
-            });
-            let cell = Cell::new(&pair, c, 1.0, h, (r, 0.001)).unwrap();
-            let size = Interval::from_bounds(r - 0.001, r + 0.001);
-            let bit = Bit::new(&pair, (0, &cell), Interval::from_bounds(-h, h), size);
-            room(&pair, &[bit], size, &mut Work(CUTS))
+    fn a_band_that_folds_on_the_way_is_not_passed_over() {
+        let center = |r: f64| {
+            let y = 3.0 + r;
+            Vec3::new(((10.0 - r).powi(2) - y * y).sqrt(), y, 0.0)
         };
-        assert!(read(2.9).is_ok());
-        assert!(read(3.2).is_err());
+        let pair = [(Z, X, 10.0, Inner), (X, Z, 3.0, Outer)].map(|(axis, u, of, side)| {
+            Support::of(&round([0.0; 3], axis, u, of), side, lift(center(3.0))).unwrap()
+        });
+        let read = |sizes: &[f64]| {
+            let swept: Vec<Part> = sizes
+                .iter()
+                .map(|&r| part(&pair, center(r), 0.01, (r, 0.001)))
+                .collect();
+            of_itself(&pair, &swept, true).map_err(|(shown, _)| shown)
+        };
+        assert_eq!(read(&[2.7, 2.8, 2.9]), Ok(()));
+        let shown = read(&[2.8, 3.2, 2.9]).unwrap_err();
+        assert!((shown - 3.199).abs() < 1e-9, "{shown}");
     }
 }

@@ -1059,6 +1059,16 @@ supports whose distance has a closed form.
   support shows a curve, and the foot is where that curve leaves the circle
   of the setback about the edge. The growth stops where the curve reaches
   no farther, and where the two feet meet.
+- **A closed edge's band is shown to run into no part of itself**, at every
+  size on the way. It folds beside no station, which is read. Two stations
+  far apart could then first meet only as two balls that touch, their
+  centres two radii apart and each one's contact with the other between its
+  own two contacts. Most pairs of supports leave no room for that, by an
+  argument from their distances alone, and the rest are read two cells at a
+  time (`src/growth/apart.rs`). *Not yet*: an open edge
+  (`work/canal/an-open-bands-far-parts-are-not-read-against-each-other.md`),
+  and a flat, whose far parts can meet
+  (`work/canal/a-grown-chamfers-far-feet-can-meet.md`).
 - **What is neither proved nor refuted says so**, with the size it is
   proved to. *Not yet*: a stop along a whole circle at once
   (`work/canal/a-ball-caught-along-a-whole-circle-is-undecided.md`), and

@@ -9,7 +9,8 @@
 //! band, the boundary of the region (and, for an open edge, onto the arcs
 //! at its ends, where the next edge's region begins). A point of the
 //! region that no arc passes through would be one that this image misses
-//! while its boundary winds once about it, which cannot be.
+//! while its boundary winds once about it, which cannot be. That the band
+//! meets itself nowhere is shown of a closed edge ([`apart`](super::apart)).
 //!
 //! **Where the region meets its supports.** `φ` is 1-Lipschitz, so a point
 //! `p` of an arc has `φᵢ(p) ≥ φᵢ(c) − ρ = 0`, and zero only where `p` is

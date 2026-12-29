@@ -58,8 +58,9 @@
 //! band has no region to read (`Growth::region`) and refuses; a band read in
 //! closed form is not read against a grown one of the same request
 //! (`work/canal/a-grown-band-is-not-read-against-one-with-a-closed-form.md`);
-//! and nothing reads whether one band runs into a far part of itself
-//! (`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
+//! and nothing reads whether an open run's band runs into a far part of
+//! itself (`work/canal/an-open-bands-far-parts-are-not-read-against-each-other.md`),
+//! as the growth of a closed run shows that it does not.
 
 use geom::Surface;
 use geom_brep::Convexity;

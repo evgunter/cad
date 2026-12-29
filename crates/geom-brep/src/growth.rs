@@ -319,6 +319,8 @@ impl Growth {
     }
 
     /// **The region the growth swept**: what the blend takes off or fills.
+    /// A closed edge's runs into no part of itself, where [`Self::fold`] is
+    /// clear of nought; of an open edge's nothing says so.
     /// `None` for a flat, whose feet are not kept at the sizes on the way,
     /// and whose region meets its supports by an argument of its own.
     #[must_use]
@@ -637,7 +639,7 @@ impl Run {
         // A band that folds is no blend, whatever its far parts do, and an
         // open edge's are not read.
         if self.along.to.is_none() && least(fold.least) > self.band.escalate() {
-            apart::of_itself(self, &swept, self.never)
+            apart::of_itself(&self.pair, &swept, self.never)
                 .map_err(|(shown, at)| Self::undecided(shown, at))?;
         }
         let sections = last
