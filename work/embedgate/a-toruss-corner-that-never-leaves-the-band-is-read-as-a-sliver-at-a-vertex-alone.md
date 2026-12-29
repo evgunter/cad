@@ -2,8 +2,10 @@
 id: a-toruss-corner-that-never-leaves-the-band-is-read-as-a-sliver-at-a-vertex-alone
 kind: issue
 title: At a vertex the pair shares alone, a torus's corner whose wall comes back over its meridian within the band is read as the sliver between them
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-29
+pr: 10438
 priority: P2
 cost: E
 ---
@@ -16,7 +18,7 @@ wall leaves the line, held against no band. A hair before an equator the wall is
 over its meridian within the band, and the sign then reads the sliver between the two
 where the face is all the rest. The loop as stored crosses itself there.
 
-**What main answers** (`0a429e6f53`): the torus `R = 2`, `r = 0.5`, a plane 1.2 off its
+**What main answered before PR 10438** (`0a429e6f53`): the torus `R = 2`, `r = 0.5`, a plane 1.2 off its
 axis, both edges 0.4 rad long and leaving up, against a wedge of the cutting plane that
 the spiric runs on into, sharing the vertex alone. The neighbourhood of the vertex,
 1e-2 rad either way, is split until each pair is apart, certified or 42 cuts deep.
@@ -36,7 +38,7 @@ their joint, the vertex 1e-7 to 1e-2 rad short of an equator (all but one lean a
 outer one): up to 1e-5 the cut snaps onto the joint's own vertex, and from 1e-4 the op
 refuses.
 
-## What closes it
+## What closed it
 
 PR 10438: `vertex_corner_in` asks `stands_clear`, whether the curve gets past the band
 off the line before it turns back, and such a corner is `Structural`. Its rows are
