@@ -4533,6 +4533,11 @@ pub enum NodeWhy {
     /// whose two lines all but coincide, as at a cone's apex on a curved
     /// face near the tilt where the face's tangent plane leaves the cone.
     SeamRaysUnparted,
+    /// No crossing of two curves, but the point where one crosses a seam
+    /// of a closed wall's chart, inside a face of each operand: the arcs
+    /// on its two sides are not joined there
+    /// ([`geom_brep::SectionJoint`]).
+    SeamUnjoined(geom_brep::Unjoined),
 }
 
 thread_local! {
@@ -7923,6 +7928,22 @@ impl BooleanError {
                         "move or turn the parts so that no edge of either part runs along \
                          the other's wall from a crossing point",
                     ),
+                    NodeWhy::SeamUnjoined(why) => {
+                        let what = match why {
+                            geom_brep::Unjoined::Partner => {
+                                "beside another curve, or beside no end of its own"
+                            }
+                            geom_brep::Unjoined::Bend => "at a bend",
+                            geom_brep::Unjoined::Along => "all but along it",
+                        };
+                        return write!(
+                            f,
+                            "two faces meet along a curve that crosses the line a curved face \
+                             closes on {what}, and the Boolean cannot yet carry the curve across \
+                             it. Recourse: move or turn the parts so that the curve crosses that \
+                             line at a clear angle, away from any other"
+                        );
+                    }
                     NodeWhy::SeamRaysUnparted => {
                         return write!(
                             f,
@@ -9575,6 +9596,23 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
             };
             edge_classes.extend(piece_classes(body, operand, vertex, &classes, &mints)?);
         }
+    }
+
+    // The points where a section crosses a closed wall's seam inside a
+    // face of each operand, each minted in both (`node::mint_joints`).
+    let joint_pairs =
+        glue::overlapping_pairs(node::JOINT_PAIRS, a_indexed, b_indexed, node::holds_joints);
+    for minted in node::mint_joints(
+        &declared.sections,
+        (&mut a, &mut b),
+        (a_indexed, b_indexed),
+        &joint_pairs,
+        band,
+        tol,
+    )? {
+        null_edges.extend(minted.edges)?;
+        null_pairs.extend(minted.pairs);
+        pierce_rings.extend(minted.ring);
     }
 
     // Vertex-vertex classification, every pair read before the first
