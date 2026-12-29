@@ -70,3 +70,29 @@ own, which BOXFINISH holds.
 - **The record counts the cells**: of 286 boxes that answered with nothing
   open, 15 had a member with other verdicts, all on a curved rational wall,
   and 2 a member with an escalation. Every member answered as its box.
+
+## The table again (2026-12-29)
+
+At `f64`, ε 1e-9, on main at b43df9b5f53 with PR 11172. The probe is `probe/loft-drives` on the branch
+`attempts/probe-loft-table` (e877923dbc7, never to be merged), and its README has the commands.
+
+| document | open at `f64` |
+|---|---|
+| cut level, upright or on a slant; a block flush under; two copies apart | nothing |
+| a frustum loft and a block through its side, united or cut out | 1,136 `SplineRegionRead::Carrier`, 575 `PairWalkRead::FootClear`, 420 `PairWalkRead::FootPiece` |
+| a curved loft and the same block, united or cut out | 1,006, 575 and 420 of the same |
+| a shelled loft | not measured: it is refused at `f64` |
+
+So `CompositeRead` and `CellRead` leave nothing any more, and **only a block through the side is left**.
+No reading is terminal, and each margin is between ε and K·ε.
+
+- **`Carrier` has one asker**, `reduce::spline_ends`, by `contain::curved_interior_placement`,
+  `spline_face_placement` and `carrier_walk`. Every one stands beside an `In`: the walks that answer
+  `OffCarrier` leave nothing, and none answers `Out`. They are two readings under one name, the floor of a
+  cell (668 on the frustum, 590 on the curved loft) and the distance of a cell's middle (468 and 416).
+  Leaving out the floors alone would clear none of these nodes.
+- **`FootClear` and `FootPiece` have one asker too**, `ring_path::spline_crossings`, by `curve_pair::meet`
+  and `walked`, whose `near_runs` reads the feet in `point_walk_within`. It asks for a ring's parity at a
+  point, while a ring's run is joined (`join::ring_run_turn`).
+
+Each of the four nodes needs both cured before a leaf over it can certify.

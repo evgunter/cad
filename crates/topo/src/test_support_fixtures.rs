@@ -3881,19 +3881,35 @@ pub fn crossed_blocks_on_one_top(tol: Tol) -> Body<f64> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 pub(crate) fn two_cubes_on_one_spline_edge(tol: Tol) -> (Body<f64>, [EdgeKey; 2]) {
-    use geom::NurbsCurve3;
-    use geom_brep::CurveSelector;
-    use geom_core::spline::{KnotVector, Knots};
     let cube = |at: (f64, f64)| brick::<f64>(at, at, (0.0, 1.0), tol);
     let mut body = cube((0.0, 1.0));
     crate::instance::graft_disjoint(&mut body, &cube((1.0, 2.0))).unwrap();
+    let shared = splined(&mut body, |q| q.x == 1.0 && q.y == 1.0, tol);
+    let [(a, a0), (b, b0)] = shared[..] else {
+        panic!("an edge of each cube: {}", shared.len())
+    };
+    assert!(a0.z == b0.z, "both run one way, so on one net");
+    (body, [a, b])
+}
+
+/// Re-carries each edge of `body` both of whose ends are `on` as a degree-1
+/// spline between them: the edges, each with its start.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+pub(crate) fn splined(
+    body: &mut Body<f64>,
+    on: impl Fn(Point3<f64>) -> bool,
+    tol: Tol,
+) -> Vec<(EdgeKey, Point3<f64>)> {
+    use geom::NurbsCurve3;
+    use geom_brep::CurveSelector;
+    use geom_core::spline::{KnotVector, Knots};
     let shared: Vec<_> = body
         .edges()
         .filter_map(|(k, e)| {
             let (v0, v1) = body.edge_vertices(k)?;
             let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
             let (p0, p1): (Point3<f64>, Point3<f64>) = (p(v0), p(v1));
-            let on = |q: Point3<f64>| q.x == 1.0 && q.y == 1.0;
             (on(p0) && on(p1)).then_some((k, [e.he_plus, e.he_minus], p0, p1))
         })
         .collect();
@@ -3915,11 +3931,7 @@ pub(crate) fn two_cubes_on_one_spline_edge(tol: Tol) -> (Body<f64>, [EdgeKey; 2]
         };
         body.set_edge_curve(key, spec, tol).unwrap();
     }
-    let [(a, _, a0, _), (b, _, b0, _)] = shared[..] else {
-        panic!("an edge of each cube: {}", shared.len())
-    };
-    assert!(a0.z == b0.z, "both run one way, so on one net");
-    (body, [a, b])
+    shared.into_iter().map(|(k, _, p0, _)| (k, p0)).collect()
 }
 
 /// **What a reading answers, and all that it leaves on the record**: what a
