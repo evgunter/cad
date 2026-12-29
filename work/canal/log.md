@@ -655,3 +655,12 @@ that a measured one has. It is older than the PR (a cylinder shows it on main), 
 the PR opens it to cones and rings. No chamfer is carved on a grown edge, so no
 body has it. Fixed in 12083, or refused there and filed; then the drawn second
 review.
+
+02:41Z. `canal/far-parts` reports at 021d4a42775. Fillets: proved for a
+ball outside both supports, inside both, or on a plane or a sphere; every other pair
+is read, and the fold is now asked at every size on the way, which the proof needs
+and the growth did not say. The one pair of PR 10424 that is read and not proved is
+a ball inside one cylinder and outside the other. **The mug waits for this**: a ring
+with a cylinder is not proved either. A test change and the PR wait on the
+permission. PR 10424's first reviewer confirms its fix pass, with two sentences and
+a guard's row to put right; the second is still at it.
