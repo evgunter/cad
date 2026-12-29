@@ -1525,7 +1525,7 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// and 896 → 928. Whether an edge's faces part is then asked by the thickness
 /// between them too, and not only by whether they run on. On both washers four
 /// edges between a cylinder and a plane state their row once more for it, 38
-/// readings on the full one and 34 on the partial. The parting is read at an
+/// readings. The parting is read at an
 /// edge's seven stations, with three readings of how its faces stand: 40
 /// readings on the full one's four edges, and 80 on the partial's eight, where
 /// four edges are no longer asked their class, 88 fewer. Besides, 20 and 30 more

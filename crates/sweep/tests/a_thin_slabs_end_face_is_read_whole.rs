@@ -29,9 +29,10 @@
 //! finish, on those two walls or one of them and undecided
 //! ([`Slab::may_refuse`]). At `f64` it finishes as built, so do its
 //! turned and mirrored copies, and one refused elsewhere is not asked, no
-//! door handing on its body. At `Interval` it is asked all the same,
-//! through `ConstructionFacts::geometric_but_self_near`, but where it is
-//! placed at the least `ε`.
+//! door handing on its body. At `Interval` one that is moved once built is
+//! asked all the same, through `ConstructionFacts::geometric_but_self_near`,
+//! but at the least `ε`, and one extruded elsewhere refuses at the extrude
+//! door.
 //!
 //! **What "turned" is, slab by slab** ([`Pose::ExtrudedTurned`],
 //! [`Pose::Turned`]). Past the band at `f64` the slab is extruded in the
@@ -201,15 +202,16 @@ const AT_F64: Row = Row {
 };
 
 /// At `Interval` the enclosures straddle the band's edge in every
-/// placement but as built.
+/// placement but as built, and a slab extruded away from the origin refuses
+/// at the extrude door, which does not read its rims for creases.
 const AT_INTERVAL: Row = Row {
     slabs: SLABS,
     rests: false,
     at_the_band: [
         (Pose::AsBuilt, Reads::Embedded),
         (Pose::Turned, Reads::BandGap),
-        (Pose::Far, Reads::BandGap),
-        (Pose::OffGrid, Reads::BandGap),
+        (Pose::Far, Reads::Unfinished),
+        (Pose::OffGrid, Reads::Unfinished),
         (Pose::Mirrored, Reads::BandGap),
     ],
     past_it: [
