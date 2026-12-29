@@ -47,11 +47,8 @@ interior-loop guard cannot settle that no loop lies inside the two faces, and
 refuses after 21 s (`CurvedPairUnsupported` or `FallbackExtentUnsupported`, by
 the order). It answered so before the pair was held too.
 
-A against a B of 1 × 1, 1.1 × 1 and 1.3 × 1 at `z = 0`, `0.5` and `1.2`, which
-stand on one square, stops at the crossings' own reading:
-`SplineCrossingUnsettled { edge: 9v1, face: 3v1, why: Floor }`, all six runs,
-in 0.2 s, and before the pair was held too. Which edge and face those are, and
-why the reading reaches its floor there, is not traced.
+Two that share a whole bottom side stop at the crossings' own reading:
+[their row](a-loft-on-the-whole-of-anothers-rim-that-crosses-it-above-is-not-read.md).
 
 ## What a cure has to say
 
