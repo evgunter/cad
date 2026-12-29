@@ -1397,6 +1397,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
         lever: pose.lever(),
         nodes,
         node_sets,
+        joints: Vec::new(),
         pose: PairPose::CylinderCylinder(pose),
         decided,
         components,
