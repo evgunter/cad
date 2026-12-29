@@ -1986,10 +1986,22 @@ const STATIONS: u32 = 16;
 const OWN_STATIONS: u32 = 4;
 
 /// The most cells of a window whose nets are written in a frame that is one
-/// of many ([`NurbsBoxes::framed_read`]); a wider window is read off its
-/// control points.
+/// of many ([`NurbsBoxes::framed_read`]); a window over more is read off its
+/// control points where they lie about it ([`FRAMED_REACH`]).
 // work-bound: unspendable — no loop: which of two readings a window gets, and how wide its box is turns on it
 const FRAMED_CELLS: usize = 4;
+
+/// How far along each axis a window's control points may reach, in its
+/// lengths, for the window to be read off them ([`NurbsBoxes::framed_read`]).
+/// A window at a knot that others stand at, or a hair from, touches cells
+/// much smaller than those its control points are of, however small it is.
+/// Their box would not narrow with it, so no search would clear it.
+const FRAMED_REACH: f64 = 4.0;
+
+/// How many of the spans `within` of `k` are cells: those not empty.
+fn cells_of(k: &KnotVector, within: core::ops::RangeInclusive<usize>) -> usize {
+    within.filter(|&i| k.span_is_nonempty(i)).count()
+}
 
 /// The step nearest the middle of `r`, of the range `(from, to)` cut in
 /// `steps`, and its parameter; the ends are steps, where a wall's nodes and
@@ -2241,7 +2253,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
 
     /// How many cells the wall is read on: its nonempty spans.
     pub(crate) fn span_cells(&self) -> usize {
-        let spans = |k: &KnotVector| k.knots().windows(2).filter(|w| w[0] < w[1]).count();
+        let spans = |k: &KnotVector| cells_of(k, k.first_span()..=k.last_span());
         let (ku, kv) = self.cell_knots();
         spans(ku) * spans(kv)
     }
@@ -2957,24 +2969,28 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
 
     /// **[`Self::rect_read`] in a frame that few windows are read in**: over
     /// more than [`FRAMED_CELLS`] cells, the box of the control points that
-    /// those cells read. The wall over the window is a mean of them, each
-    /// weight being positive. It is wider than the wall there by the bend of
-    /// a cell and by what of the outer cells the window leaves out, and it
-    /// writes no cell's nets in the frame, which over a window of many cells
-    /// is most of what a reading costs in time and in what it keeps.
+    /// those cells read, where these reach no further than [`FRAMED_REACH`]
+    /// of the window's lengths. The wall over the window is a mean of them,
+    /// each weight being positive. It is wider than the wall there by what of
+    /// the wall that reach takes in past the window, and it writes no cell's
+    /// nets in the frame, which over a window of many cells is most of what a
+    /// reading costs in time and in what it keeps.
     /// A refined net's cells are not the control points', and are read.
     pub(crate) fn framed_read(&self, w: UvWindow) -> RectRead<'_, 'a, T> {
         let whole = self.clamped(w);
         let (ku, kv) = self.cell_knots();
+        // The cells `r` touches, the control points they read, and whether
+        // those lie about it: point `i` is of the knots `i + 1` to `i + p`.
         let reads = |k: &KnotVector, r: ParamRange| {
             let (first, last) = k.span_range(r);
-            (
-                first.index()..=last.index(),
-                first.index() - k.degree()..=last.index(),
-            )
+            let (first, last, p) = (first.index(), last.index(), k.degree());
+            let reach = k.knots()[last + p] - k.knots()[first + 1 - p];
+            let about = reach <= FRAMED_REACH * (r.end() - r.start());
+            (cells_of(k, first..=last), first - p..=last, about)
         };
-        let ((us, rows), (vs, columns)) = (reads(ku, whole.u), reads(kv, whole.v));
-        if self.grid.is_some() || us.count() * vs.count() <= FRAMED_CELLS {
+        let ((us, rows, u_about), (vs, columns, v_about)) =
+            (reads(ku, whole.u), reads(kv, whole.v));
+        if self.grid.is_some() || us * vs <= FRAMED_CELLS || !(u_about && v_about) {
             return self.rect_read(w);
         }
         let across = self.surface.control().len() / ku.control_count().max(1);

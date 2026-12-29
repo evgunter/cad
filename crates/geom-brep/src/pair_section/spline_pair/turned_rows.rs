@@ -139,14 +139,14 @@ fn a_wall_that_bends_is_apart_along_a_flat_partners_normal() {
 
 /// **Over a window of many cells the control points' box holds the wall**
 /// ([`NurbsBoxes::framed_read`]), and over one of few the wall's own box is
-/// read: a rippled wall of six cells a side, in its own frame.
+/// read: a rippled wall of six cells by four, in its own frame.
 ///
 /// Red against: the control points of the window's first cells left out,
-/// or its last.
+/// or its last, and a row's length taken for a column's.
 #[test]
 fn a_wide_windows_box_holds_the_walls_points() {
-    let k = || {
-        let inner = (1..6).map(|k| f64::from(k) / 6.0);
+    let k = |cells: i32| {
+        let inner = (1..cells).map(|k| f64::from(k) / f64::from(cells));
         let knots = [0.0; 4].into_iter().chain(inner).chain([1.0; 4]);
         KnotVector::clamped(knots.collect(), 3).unwrap()
     };
@@ -154,10 +154,10 @@ fn a_wide_windows_box_holds_the_walls_points() {
         let (x, z) = (f64::from(i) / 4.0, f64::from(j) / 4.0);
         pt(x, 0.2 * (3.0 * x).sin() * (2.0 * z).cos(), z)
     };
-    let control = (0..9).flat_map(|i| (0..9).map(move |j| at(i, j))).collect();
-    let weights = (0..81).map(|k| 1.0 + f64::from(k % 3)).collect();
+    let control = (0..9).flat_map(|i| (0..7).map(move |j| at(i, j))).collect();
+    let weights = (0..63).map(|k| 1.0 + f64::from(k % 3)).collect();
     let rippled = turned(
-        &NurbsSurface::new(k(), k(), control, weights).unwrap(),
+        &NurbsSurface::new(k(6), k(4), control, weights).unwrap(),
         PLACED[2],
         HOME,
     );
@@ -182,6 +182,50 @@ fn a_wide_windows_box_holds_the_walls_points() {
                 let (b, p) = (b.ends().unwrap(), p.ends().unwrap());
                 assert!(b.lo() <= p.hi() && p.lo() <= b.hi(), "{w:?}, axis {axis}");
             }
+        }
+    }
+}
+
+/// **Knots that stand together leave a search as short as it was.** A
+/// bicubic wall and its copy, 0.1 m off, are cleared in some ten cells. So
+/// they are with a knot of the middle twice or three times on either axis or
+/// both, and with three knots there a nanometre apart: one shape in one
+/// chart, cut into cells of no size or next to none.
+///
+/// Red against: a window's empty spans counted as cells of it, and a window
+/// read off its control points however far they reach.
+#[test]
+fn walls_with_knots_that_stand_together_are_cleared_as_soon() {
+    let k = || KnotVector::clamped([[0.0; 4], [1.0; 4]].concat(), 3).unwrap();
+    let wall = |off: f64| {
+        let control = (0..16).map(|n| {
+            let (i, j) = (n / 4, n % 4);
+            let y = 0.1 * f64::from((7 * n + 3) % 11) / 11.0;
+            pt(f64::from(i) / 3.0, y + off, f64::from(j) / 3.0)
+        });
+        NurbsSurface::new(k(), k(), control.collect(), vec![1.0; 16]).unwrap()
+    };
+    let hair = [0.5 - 1e-9, 0.5, 0.5 + 1e-9];
+    let cuts: [[&[f64]; 2]; 6] = [
+        [&[], &[]],
+        [&[0.5; 2], &[0.5]],
+        [&[0.5], &[0.5; 2]],
+        [&[0.5; 2], &[0.5; 2]],
+        [&[0.5; 3], &[0.5; 3]],
+        [&hair, &hair],
+    ];
+    for [us, vs] in cuts {
+        for turn in PLACED {
+            let [a, b] = [0.0, 0.1].map(|off| {
+                let cut = wall(off).refine_knots_u(us).unwrap();
+                turned(&cut.refine_knots_v(vs).unwrap(), turn, HOME)
+            });
+            let about = domain_about(pt(0.0, 0.0, 0.0), 6.0, 12.0);
+            let read = Section::of(&a, &b, about, band()).and_then(|s| s.all());
+            let read = read.unwrap_or_else(|e| panic!("{us:?} by {vs:?}, {turn:?}: {e:?}"));
+            assert!(read.branches.is_empty());
+            let cells = read.exhaustiveness.examined;
+            assert!(cells < 100, "{us:?} by {vs:?}, {turn:?}: {cells} cells");
         }
     }
 }
