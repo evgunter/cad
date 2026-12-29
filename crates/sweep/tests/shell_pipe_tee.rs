@@ -359,10 +359,11 @@ fn rims_are_drawn(label: &str, before: &Body<f64>, out: &topo::Shelled<f64>, t: 
             })
             .filter_map(|edge| {
                 let curve = before.edge(edge).unwrap().certified().unwrap();
-                let geom::Curve3::Circle { frame, radius } = curve.carrier() else {
+                let geom::Curve3::Circle(circle) = curve.carrier() else {
                     return None;
                 };
-                Some((edge, frame.origin(), *radius, along(before, edge, 4096)))
+                let centre = circle.frame().origin();
+                Some((edge, centre, circle.radius(), along(before, edge, 4096)))
             })
             .collect();
         let mut held = 0;
