@@ -660,7 +660,12 @@ impl<T: Decide> ConeRuledPose<T> {
             _ => return None,
         };
         let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
-        Some(Self::decide_read(a, b, Over::cut(ball, region), band))
+        Some(Self::decide_read(
+            a,
+            b,
+            Over::cut(ball, region.filter(|_| false)),
+            band,
+        ))
     }
 
     fn decide_read(
