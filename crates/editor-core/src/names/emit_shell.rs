@@ -533,7 +533,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
         };
         let pieces = faces
             .iter()
-            .map(|&f| Ok((keeps(body, f, &line)?, ent(0, EntityKey::Face(f)))))
+            .map(|&f| Ok((keeps(body, f, line)?, ent(0, EntityKey::Face(f)))))
             .collect::<Result<Vec<_>, NamingError>>()?;
         super::emit_topo::mint_qualified(&mut t, &mut tie, tied, &base, pieces)?;
     }
