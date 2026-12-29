@@ -606,3 +606,202 @@ fn a_corner_stuck_in_the_turned_chart_too_stays_stuck() {
         Some(Unpresented::Structural(Stuck::at(key(1))))
     );
 }
+
+struct Rng(u64);
+impl Rng {
+    fn unit(&mut self) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+    fn of(&mut self, a: f64, b: f64) -> f64 {
+        a + (b - a) * self.unit()
+    }
+    fn log(&mut self, a: f64, b: f64) -> f64 {
+        self.of(a.ln(), b.ln()).exp()
+    }
+}
+
+/// A cubic from the vertex: its control points, `len` long, leaving along `dir`,
+/// bent sideways.
+fn cubic(dir: f64, len: f64, bend: [f64; 2]) -> [[f64; 2]; 4] {
+    let (c, s) = (dir.cos(), dir.sin());
+    let p = |k: f64, w: f64| [len * (k * c - w * s), len * (k * s + w * c)];
+    [p(0.0, 0.0), p(1.0 / 3.0, 0.0), p(2.0 / 3.0, bend[0]), p(1.0, bend[1])]
+}
+
+fn on_cubic(c: &[[f64; 2]; 4], t: f64) -> [f64; 2] {
+    let s = 1.0 - t;
+    let w = [s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t];
+    [0, 1].map(|i| (0..4).map(|k| w[k] * c[k][i]).sum())
+}
+
+fn spline_edge(n: u64, ends: [u64; 2], c: &[[f64; 2]; 4]) -> Rim {
+    let net = geom::NurbsCurve3::new(
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).expect("knots"),
+        c.iter().map(|q| Point3::new(q[0], q[1], 0.0)).collect(),
+        vec![1.0; 4],
+    )
+    .expect("a cubic");
+    let net = geom::Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed);
+    Rim {
+        arc: Some(run_edge((net, (at(0.0), at(1.0))))),
+        ..straight(n, ends, [c[0], c[3]], false)
+    }
+}
+
+fn seg_dist(q: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let w = [q[0] - a[0], q[1] - a[1]];
+    let l = d[0] * d[0] + d[1] * d[1];
+    let t = if l > 0.0 { ((w[0] * d[0] + w[1] * d[1]) / l).clamp(0.0, 1.0) } else { 0.0 };
+    (w[0] - t * d[0]).hypot(w[1] - t * d[1])
+}
+
+/// **Scratch, not for main: which points of the face a presentation leaves out**,
+/// and how deep, in ε. A corner of a long edge (shared) and a short one of 5 to
+/// 300 ε, the vertex on or beside the cell's edge. The face is told by a polygon
+/// drawn from the control points, and by nothing the reader says. A hole is a point of
+/// it in the cell, more than 1.5 ε off its boundary and off the rectangle read.
+///
+/// - `production`: `present_plane`, over the chart's own axes or a turned one;
+/// - `its-axis`: the axis `Turned::of` picks, asked where the chart's own read too;
+/// - `any-axis`: an axis at random.
+///
+/// `PN` draws, `PSEED` the seed, `PAIM` set for angles of 90° to 180° alone (else 3° to
+/// 357°), `CAD_TOLERANCE_EPS` the ε. It prints the first three holes of each kind,
+/// and the counts, and asserts nothing.
+#[test]
+fn probe_fold() {
+    use std::collections::BTreeMap;
+    let eps = band().zero();
+    let get = |k: &str, d: u64| std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d);
+    let (n, seed) = (get("PN", 2000), get("PSEED", 1));
+    let aim = std::env::var_os("PAIM").is_some();
+    let mut g = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut count = BTreeMap::<String, (u64, f64)>::new();
+    let mut said = BTreeMap::<String, u32>::new();
+    for _ in 0..n {
+        let beta = g.of(0.0, core::f64::consts::TAU);
+        let alpha = if aim { g.of(90.0, 180.0) } else { g.of(3.0, 357.0) }.to_radians();
+        let short = g.log(5.0, 300.0) * eps;
+        let h = g.log(1.5, 150.0) * eps;
+        let long = if g.unit() < 0.5 { 1.0 } else { g.log(3.0 * h, 1.0) };
+        let mut bends = || {
+            let k = if g.unit() < 0.3 { 0.0 } else { g.log(1e-3, 0.6) };
+            [g.of(-k, k), g.of(-k, k)]
+        };
+        let (bs, bl) = (bends(), bends());
+        // Whether the short edge leaves the vertex or comes to it.
+        let leaves = g.unit() < 0.5;
+        let (ds, dl) = if leaves { (beta, beta + alpha) } else { (beta + alpha, beta) };
+        let (cs, cl) = (cubic(ds, short, bs), cubic(dl, long, bl));
+        let on = |c: &[[f64; 2]; 4], dir: f64, turn: f64| {
+            let (e, d) = (c[3], dir + turn);
+            [e[0] + 3.0 * d.cos(), e[1] + 3.0 * d.sin()]
+        };
+        let (ws, wl) = (on(&cs, ds, g.of(-1.0, 1.0)), on(&cl, dl, 0.0));
+        // Counter-clockwise: out along `beta`'s, round, and back along the other.
+        let path = |c: &[[f64; 2]; 4], w: [f64; 2]| {
+            let mut v: Vec<[f64; 2]> = vec![[0.0; 2]];
+            // Dense near the vertex, whatever the edge's length.
+            let m = 160;
+            let first = (0.05 * eps / (c[3][0].hypot(c[3][1]))).min(0.01);
+            for k in 0..=m {
+                v.push(on_cubic(c, (first.ln() * (1.0 - f64::from(k) / f64::from(m))).exp()));
+            }
+            v.push(w);
+            v
+        };
+        let (out, back) = if leaves { (path(&cs, ws), path(&cl, wl)) } else { (path(&cl, wl), path(&cs, ws)) };
+        let ang = |p: &[f64; 2]| p[1].atan2(p[0]);
+        let (a0, mut a1) = (ang(&out[out.len() - 1]), ang(&back[back.len() - 1]));
+        while a1 < a0 { a1 += core::f64::consts::TAU; }
+        if (a1 - a0 - alpha).abs() > 1.3 { continue; }
+        let mut poly = out.clone();
+        for k in 0..=24 {
+            let t = a0 + (a1 - a0) * f64::from(k) / 24.0;
+            poly.push([5.0 * t.cos(), 5.0 * t.sin()]);
+        }
+        poly.extend(back.iter().skip(1).rev());
+        // The two edges and their next cross nowhere.
+        let cross = |a: [f64; 2], b: [f64; 2], c: [f64; 2]| (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+        let meet = out.windows(2).skip(1).any(|p| back.windows(2).skip(1).any(|q| {
+            cross(p[0], p[1], q[0]) * cross(p[0], p[1], q[1]) < 0.0 && cross(q[0], q[1], p[0]) * cross(q[0], q[1], p[1]) < 0.0
+        }));
+        if meet { continue; }
+        let inside = |q: [f64; 2]| {
+            let mut odd = false;
+            for i in 0..poly.len() {
+                let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+                if (a[1] > q[1]) != (b[1] > q[1]) && q[0] < a[0] + (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) { odd = !odd; }
+            }
+            odd
+        };
+        let dist = |q: [f64; 2]| (0..poly.len()).map(|i| seg_dist(q, poly[i], poly[(i + 1) % poly.len()])).fold(f64::MAX, f64::min);
+        let rev = |c: &[[f64; 2]; 4]| [c[3], c[2], c[1], c[0]];
+        let edges = if leaves {
+            vec![spline_edge(1, [2, 1], &rev(&cl)), spline_edge(2, [1, 3], &cs), straight(3, [3, 4], [cs[3], ws], false), straight(4, [5, 2], [wl, cl[3]], false)]
+        } else {
+            vec![spline_edge(1, [1, 2], &cl), spline_edge(2, [3, 1], &rev(&cs)), straight(3, [4, 3], [ws, cs[3]], false), straight(4, [2, 5], [cl[3], wl], false)]
+        };
+        let b = bounded(edges);
+        let mut side = |h: f64| match (g.unit() * 5.0) as u32 { 0 | 1 => 0.0, 2 => g.of(0.0, 0.3) * eps, 3 => g.of(0.0, 0.05) * h, _ => g.of(0.0, 1.0) * h };
+        let (s0, s1) = (side(h), side(h));
+        let (hu, hv) = (h * g.log(0.3, 1.0), h * g.log(0.3, 1.0));
+        let u = if g.unit() < 0.5 { (-hu, s0) } else { (-s0, hu) };
+        let v = if g.unit() < 0.5 { (-hv, s1) } else { (-s1, hv) };
+        let surface = floor(0.0);
+        let ball = chart_ball(&surface, u, v);
+        let local = Local::of(&b, ball, band());
+        let piece = Piece { toward: None, face: FaceKey::default(), surface: &surface, whole: false, boundary: &b, u, v, local: &local, ball };
+        let Some(shared) = b.edges.iter().position(|r| r.key == key(1)) else { continue };
+        let Some(next) = b.edges.iter().position(|r| r.key == key(2)) else { continue };
+        let (shared_e, shared_v) = ([shared], [key(1)]);
+        let shares = Shares { edges: &shared_e, vertices: &shared_v };
+        let frame = plane_frame(&surface).expect("a plane");
+        let any = g.of(0.0, core::f64::consts::TAU);
+        let mut tell = |mode: &str, got: Result<Presentation<'_>, Unpresented>| {
+            let pieces = match &got { Ok(p) => p.pieces(), Err(_) => { count.entry(format!("{mode} refused")).or_default().0 += 1; return; } };
+            let (mut deep, mut worst) = (0.0f64, [0.0; 2]);
+            for i in 0..=16 { for j in 0..=16 {
+                let q = [u.0 + (u.1 - u.0) * f64::from(i) / 16.0, v.0 + (v.1 - v.0) * f64::from(j) / 16.0];
+                if !inside(q) || pieces.iter().any(|p| within(p, q)) { continue; }
+                let off = pieces.iter().map(|p| {
+                    let (o, a, b) = axes(p);
+                    let w = [q[0] - mid(o[0]), q[1] - mid(o[1])];
+                    let x = w[0] * mid(a[0]) + w[1] * mid(a[1]);
+                    let y = w[0] * mid(b[0]) + w[1] * mid(b[1]);
+                    (p.x.0 - x).max(x - p.x.1).max(0.0).hypot((p.y.0 - y).max(y - p.y.1).max(0.0))
+                }).fold(f64::MAX, f64::min);
+                let d = off.min(dist(q)) / eps;
+                if d > deep { deep = d; worst = q; }
+            } }
+            let p = pieces[0];
+            let kind = match &p.zero {
+                Zero::Curve(_, c) if c.run.is_none() && c.past.is_none() => "fold",
+                Zero::Curve(_, c) if c.run.is_some() => "run",
+                Zero::Curve(..) => "curve",
+                _ => "other",
+            };
+            let turned = matches!(p.map, Map::Affine { .. });
+            let k = format!("{mode} {} {kind}", if turned { "turned" } else { "chart" });
+            let e = count.entry(k.clone()).or_default();
+            e.0 += 1; e.1 = e.1.max(deep);
+            if deep > 1.5 {
+                count.entry(format!("{k} HOLE")).or_default().0 += 1;
+                let s = said.entry(k.clone()).or_default();
+                *s += 1;
+                if *s <= 3 { eprintln!("HIT {k} depth={deep:.1} alpha={:.2} short={:.1} long={:.1} h={:.1} bs={bs:.3?} at {:.1?}", alpha.to_degrees(), short / eps, long / eps, h / eps, worst.map(|x| x / eps)); }
+            }
+        };
+        tell("production", present_plane(&piece, &shared_e, &shared_v, band()));
+        if let Some(t) = Turned::of(frame, &b, &[shared, next], key(1), shares, band()) {
+            tell("its-axis", over(&piece, &t, shares, band()));
+        }
+        let t = Turned::by(frame, &b, Turn::along(any.cos(), any.sin()));
+        tell("any-axis", over(&piece, &t, shares, band()));
+    }
+    for (k, (c, d)) in &count { eprintln!("COUNT {k}: {c} deepest {d:.2}"); }
+}
