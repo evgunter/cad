@@ -2,10 +2,11 @@
 id: main-red-a-rod-grazing-a-barrel-refuses-at-1e-6-since-pr-9607
 kind: issue
 title: Main red: a rod 30 ε deep in a barrel's bulge refuses its union at 1e-6 with a chord crossing its component's seat, since PR 9607
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: oneround/rod-grazing-a-barrel
 ---
 
 `sweep::all a_rod_through_a_lofted_wall::a_rod_grazing_the_bulge_builds`

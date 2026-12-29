@@ -31,7 +31,7 @@ use crate::body::Body;
 use crate::boxes::sweep_pad;
 use crate::cover::FaceCovered;
 use crate::entity::FaceKey;
-use crate::solid_contain::{PointInSolidError, SolidFaces};
+use crate::solid_contain::{BodyMaterial, PointInSolidError};
 
 /// A face's certified box as two corners, `lo ≤ hi` per axis — NaN at
 /// every coordinate for a poison box.
@@ -575,7 +575,7 @@ impl<T: Real> Finishing<'_, T> {
 }
 
 /// **A selection's face boxes with how a query enters them**
-/// ([`SolidFaces::near`]).
+/// ([`crate::SolidFaces`]'s `near`).
 #[derive(Clone, Debug)]
 pub(crate) struct Near<T: Real> {
     boxes: Arc<BodyBoxes<T>>,
@@ -623,7 +623,7 @@ impl<T: Real> Near<T> {
 }
 
 /// **An operand as an operation reads it**: its body, that body's face
-/// boxes, and its faces selected for point queries, each read once an
+/// boxes, and its solids selected for point queries, each read once an
 /// operation, when first asked. It derefs to the body.
 #[derive(Debug)]
 pub(crate) struct Indexed<'a, T: Real> {
@@ -634,7 +634,7 @@ pub(crate) struct Indexed<'a, T: Real> {
     role: Option<crate::props::ShellRole>,
     reads: BoxReads<T>,
     boxes: OnceLock<Arc<BodyBoxes<T>>>,
-    faces: OnceLock<Result<SolidFaces<'a, T>, PointInSolidError>>,
+    material: OnceLock<Result<BodyMaterial<'a, T>, PointInSolidError>>,
 }
 
 impl<T: Real> core::ops::Deref for Indexed<'_, T> {
@@ -678,7 +678,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Indexed<'a, T> {
             role,
             reads: BoxReads::held(),
             boxes: OnceLock::new(),
-            faces: OnceLock::new(),
+            material: OnceLock::new(),
         }
     }
 }
@@ -703,24 +703,31 @@ impl<'a, T: geom_brep::ScalarLanes> Indexed<'a, T> {
         }
     }
 
-    /// Its faces, selected for point queries that read what is near
-    /// ([`crate::solid_contain::operand_faces`]).
+    /// Its material, each solid selected for point queries that read what
+    /// is near ([`BodyMaterial::near`]).
     ///
     /// # Errors
     ///
     /// [`PointInSolidError::CorruptFace`] for a face whose chart does not
     /// group.
-    pub(crate) fn faces(&self) -> Result<&SolidFaces<'a, T>, PointInSolidError> {
-        self.faces
-            .get_or_init(|| {
-                let faces = crate::solid_contain::operand_faces(self.body)?.near(self.near());
-                Ok(match self.role {
-                    Some(role) => faces.with_role(role),
-                    None => faces,
-                })
-            })
+    pub(crate) fn material(&self) -> Result<&BodyMaterial<'a, T>, PointInSolidError> {
+        self.material
+            .get_or_init(|| Ok(BodyMaterial::as_given(self.body)?.near(self.near(), self.role)))
             .as_ref()
             .map_err(Clone::clone)
+    }
+
+    /// Its one solid's faces, as [`Self::material`] selects them: a row's
+    /// fixture.
+    #[cfg(test)]
+    pub(crate) fn faces(&self) -> Result<&crate::SolidFaces<'a, T>, PointInSolidError> {
+        self.material().map(|material| {
+            let mut solids = material.solids();
+            match (solids.next(), solids.next()) {
+                (Some((_, one)), None) => one,
+                _ => unreachable!("the fixture holds one solid"),
+            }
+        })
     }
 }
 

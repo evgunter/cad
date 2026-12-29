@@ -551,8 +551,8 @@ fn measurement_err(py: Python<'_>, err: &topo::MassPropsError) -> PyErr {
 impl MassProperties {
     fn __repr__(&self) -> String {
         format!(
-            "MassProperties(volume={} m^3, surface_area={} m^2)",
-            self.volume, self.surface_area
+            "MassProperties(volume={:?} ± {:?} m^3, surface_area={:?} ± {:?} m^2)",
+            self.volume, self.volume_pad, self.surface_area, self.area_pad
         )
     }
 }
@@ -827,7 +827,7 @@ impl MassMeasurement {
 
     fn __repr__(&self) -> String {
         format!(
-            "MassMeasurement(stop={}, volume={} ± {} m^3)",
+            "MassMeasurement(stop={}, volume={:?} ± {:?} m^3)",
             self.measured.stop.word(),
             self.measured.enclosure.volume,
             self.measured.enclosure.volume_pad

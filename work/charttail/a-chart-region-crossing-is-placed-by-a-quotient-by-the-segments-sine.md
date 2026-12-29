@@ -49,3 +49,27 @@ past the band on opposite sides both ways are a crossing, an end within the
 zero is a touch or, past the segment, none. `census.rs` `crossing_run` and
 `crates/profile/src/seg.rs` `line_line` are two readers of that shape. The
 crossing's parameters are then formed only once the crossing is decided.
+
+## Read 2026-12-26 (nothing run)
+
+The "Not traced" question, what a wrong answer does to the region's area
+(`crates/topo/src/chart_region.rs`):
+
+- `proper_crossings` is called by `walked_area` alone, and in `shared_area`
+  that reading can answer only `PositiveArea` or refuse. `Empty` comes from
+  `matched_area` and `outlines_area`, so a wrong crossing or miss here cannot
+  give a false `Empty`.
+- The walk runs after those two, and not at all where `outlines_area` has
+  reported `Touching`. So a plain touch from outside reaches this code only
+  where that reading did not show it.
+- One wrong crossing or miss makes the count odd, and `intersection_pieces`
+  refuses an odd count `Corrupt`. An error in two pairs keeps it even; the
+  walk then cuts out a piece whose mean width `shared_width` must still find
+  past the band, so a sliver within the band refuses there.
+- Likely, then, the usual harm is a refusal (`Corrupt` or `Escalated`) of a
+  pair that should decide. A false `PositiveArea` was not ruled out for the
+  case of no crossings left, where `walked_area` goes by `polygon_relation`'s
+  first definite vertex.
+
+Next step: a pose with one T contact at a small angle on a true overlap, to
+see whether `Corrupt` comes out of `chart_region_overlap`.

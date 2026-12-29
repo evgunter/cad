@@ -105,6 +105,13 @@ fn a_typed_value_is_offered_the_variables_of_equal_value_and_kind() {
         ),
         "an anonymous variable is said by the slot that reads it (VR2)"
     );
+    let doc = session.committed_doc();
+    let mention = pncad::document::Speaker::of(doc).var(&doc.spoken_var(b_reads));
+    assert_eq!(
+        &viewer::nodes::said_in(doc, &pncad::document::sentence!(mention)),
+        said,
+        "a sentence over the document says it as the offer's button does"
+    );
 }
 
 /// **Accepting is the slot-write gesture**: one `SetParam` whose

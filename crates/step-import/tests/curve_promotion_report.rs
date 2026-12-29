@@ -1,6 +1,6 @@
 //! **The curve-promotion REPORTING surface, exercised end to end**
 //! (#327; both PR-#391 reviews measured that deleting the reporting
-//! insert in `Resolver::nurbs` broke nothing, because no test anywhere
+//! insert in `Within::nurbs` broke nothing, because no test anywhere
 //! read `curve_promotions`).
 //!
 //! Why a `GEOMETRIC_CURVE_SET` fixture and not a solid: promotion is a

@@ -54,3 +54,19 @@ loop's re-homing.
 
 The pipe builds at each seam of the table, with the one volume, or refuses
 with a reason that names what the user drew.
+
+## Read 2026-12-26 (nothing run)
+
+Which reading refuses, for the first refusal: the words are
+`BooleanError::CurvedPierceUnsupported` with no `trim`. The seam is a straight
+line tangent to the pin's cylinder with both ends clear outside it, so it likely
+comes from `curved_face_arm` (`crates/topo/src/boolean/reduce.rs`), its arm for
+two positive ends. There `wall_crossing` answers `SpanVerdict::Unsettled` for a
+tangency, and the arm raises the frontier. The same answer is deferred to the
+fragments (`CurvedEvent::Deferred`) where one of the edge's faces is certified to
+lie on one side of the pin's surface (`covered`). The pipe's two wall faces beside
+the seam cross the pin, so likely neither is.
+
+The arm is a line's against any cylinder or sphere and knows nothing of seams,
+so a drawn straight edge that grazes a pin the same way likely refuses alike. The
+second refusal of the table has other words and was not traced.

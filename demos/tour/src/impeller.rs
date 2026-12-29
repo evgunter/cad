@@ -315,7 +315,7 @@ fn build_doc(tol: Tol) -> Recipe {
     )
     .expect("a count and a length");
     let group = insert(&mut doc, Box::new(ring));
-    // GAP (work/formwords/the-tours-pattern-scenes-write-their-yields-by-hand.md):
+    // GAP (work/demos/the-tours-pattern-scenes-write-their-yields-by-hand.md):
     // the yield and the splice are written by hand until the pattern
     // writers write the binder whole.
     // The blades are the binder's yield: what the union outside

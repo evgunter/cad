@@ -107,16 +107,25 @@
 //!
 //! ## The transcription sweep, and its hit list
 //!
-//! The pattern swept for was that paragraph's own quantities — the
-//! literals `8 pairs` / `16 of` / `22,545` / `1327` / `five of the
-//! eight` and their spellings with and without the thousands comma —
-//! over every `*.md` and `*.rs` in the tree. **What it could not
-//! match**: a copy that paraphrases the figures without repeating a
-//! literal, and a copy in a non-text artefact. It also matches text
-//! about other subjects entirely — a `topo` review probe's "8 pairs",
-//! `SMELL-E-LOG`'s "five of the eight edited files", a GitHub issue
-//! numbered 1327 — which are read out rather than counted. Four hits
-//! on this paragraph:
+//! The sweep looks for prose copies of the figures the two censuses
+//! assert. **Its pattern is re-derived from the assertions below each
+//! time and is not written here**, because it goes stale at the next
+//! re-cut. No rule says when to run it. The latest run was on
+//! 2026-12-26, over the tree's
+//! `md`, `rs`, `py`, `sh`, `toml` and `yml` files, and found no
+//! current-tense copy outside this file;
+//! `work/instr/baseline-census-transcription-sweep-literals-stale.md`
+//! records its pattern.
+//!
+//! **What it cannot match**: a copy that paraphrases the figures without
+//! repeating a literal, a copy in a non-text artefact, and a figure too
+//! short to search for alone (the sized-row and scene counts). A short
+//! phrase also matches text about other subjects, which is read out
+//! rather than counted.
+//!
+//! The first run used the literals of its day, `8 pairs` / `16 of` /
+//! `22,545` / `1327` / `five of the eight`, none of which the census
+//! asserts any more. Four hits on the face-identity figures:
 //!
 //! * `lib.rs`'s module docs — FIXED, they now point here.
 //! * `work/instr/C15.md` — FIXED, points here.
@@ -182,8 +191,8 @@
 //! report folds sees the same multiset: EXACT for the integer sums,
 //! and no more than suggestive for the floating ones, where
 //! `extrapolated_triangles` is the standing counterexample. That the
-//! PRINTED report comes back byte-identical for all seven pairs is a
-//! separate thing — a measurement over one corpus, which survives in
+//! PRINTED report comes back byte-identical for every pair it was
+//! tried on is a separate thing — a measurement over one corpus, which survives in
 //! part because that last-bit move dies at the `{:.1}x` the column
 //! prints at. `work/instr/C15.md` carries the method.
 //!

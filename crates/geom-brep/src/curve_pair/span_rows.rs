@@ -190,7 +190,7 @@ fn a_point_reads_on_at_an_end_or_none() {
 /// whole turns away reads where the point lies, and the
 /// parameter an `On` reports is the span's.
 #[test]
-fn a_closed_carrier_reads_the_parameter_on_the_spans_branch() {
+fn a_closed_carrier_reads_the_parameter_on_the_spans_turn() {
     let b = band();
     for carrier in [circle(), ellipse()] {
         let span = Span::new(&carrier, (-0.4, 0.6));
@@ -202,7 +202,7 @@ fn a_closed_carrier_reads_the_parameter_on_the_spans_branch() {
             };
             assert!((t - 0.1).abs() < 1e-12, "{turns} turns away: read at {t}");
         }
-        // The antipode of the middle is past the span, whichever branch.
+        // The antipode of the middle is past the span, on whichever turn.
         let far = carrier.eval(0.1 + PI);
         assert_eq!(read(&span, far, 0.1 + PI), "none");
         assert_eq!(read(&span, far, 0.1 - PI), "none");

@@ -203,12 +203,15 @@
 //!   string is kept undecoded (`parse::UndecodedString`).
 //! - **Units** ([`units`], [`entities`]): `CONVERSION_BASED_UNIT`
 //!   resolves through the conversion expression THE FILE states —
-//!   inch and degree both, never a table of what an inch is — and the
-//!   units that govern are the ones the geometry's own context names,
-//!   so a mass-property unit cluster and Open CASCADE's dimensionless
-//!   per-pcurve `GEOMETRIC_REPRESENTATION_CONTEXT(2)` are simply not
-//!   consulted. A file's angle scale reaches the one angle in the
-//!   subset, a cone's `semi_angle`.
+//!   inch and degree both, never a table of what an inch is. A length or
+//!   an angle is read in the units that the context of its own
+//!   representation states, so the parts and the levels of an assembly
+//!   may each state their own, and a mass-property unit cluster or Open
+//!   CASCADE's dimensionless per-pcurve
+//!   `GEOMETRIC_REPRESENTATION_CONTEXT(2)` is not consulted. A context
+//!   that states no unit for what is read in it, or two, refuses. The one
+//!   angle in the subset is a cone's `semi_angle`. An uncertainty is read
+//!   in the unit its own record names.
 //! - **Directions and vectors**: a `VECTOR` may have any positive
 //!   magnitude and a `DIRECTION` need not be normalized (both are
 //!   ratios per ISO 10303-42); an `AXIS2_PLACEMENT_3D` may leave its
@@ -220,11 +223,14 @@
 //!   `INTERSECTION_CURVE`) is read as the 3-D curve it states. Its
 //!   pcurves are not read: the importer mints its own and certifies the
 //!   3-D curve on both faces.
-//! - **Assemblies**: one rigid `ITEM_DEFINED_TRANSFORMATION` covering
-//!   all of a file's content places the body through
-//!   [`topo::transform_rigid`]. Per-component placement, and any
-//!   transformation stated as an operator (which can mirror or
-//!   scale), refuse typed.
+//! - **Assemblies**: each path of `ITEM_DEFINED_TRANSFORMATION`s from a
+//!   part up to the root places one copy of the part, by the motions
+//!   composed along it. The first placement of a pair is read in the
+//!   placed representation's unit and the second in its holder's. A
+//!   transformation stated as an operator (which can mirror or scale) and
+//!   a `MAPPED_ITEM` refuse typed, and so does a file whose placements ask
+//!   for more copies than one import makes
+//!   ([`StepImportError::AssemblySpent`]).
 //! - **Edge sense**: `EDGE_CURVE` `same_sense` `.F.` composes into the
 //!   half-edge direction; no carrier is ever reversed.
 //!

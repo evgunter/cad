@@ -112,8 +112,8 @@
 //!
 //! # Survival
 //!
-//! Tool state survives a picked reference vanishing (GQ7's recorded
-//! constraint): [`PlacementEditor::reconcile`] re-reads each held pick against
+//! Tool state survives a picked reference vanishing:
+//! [`PlacementEditor::reconcile`] re-reads each held pick against
 //! the landed pair and **empties the seat of each lost pick**, typed
 //! ([`PlacementEvent::PickLost`]) — the seated tools' rule
 //! ([`crate::seats`]). No pick moves between seats.
@@ -1959,6 +1959,7 @@ impl Shape {
                 S::Cylinder => "cylindrical",
                 S::Cone => "conical",
                 S::Sphere => "spherical",
+                S::Spheroid => "spheroidal",
                 S::Torus | S::Spindle => "ring-shaped",
                 S::Nurbs | S::Approx => "freeform",
             },
@@ -2012,10 +2013,17 @@ fn listed(items: &[&str], last: &str) -> String {
 }
 
 /// **What `seat` of a mate of `kind` reads, to pick**: `a flat face`,
-/// `a straight or round edge`, the words of every [`Shape`] it reads.
+/// `a straight or round edge`, the words of every [`Shape`] it reads. A
+/// spheroid is left out, though it is read: no feature makes a face on one
+/// (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`),
+/// so there is none to pick.
 fn pickable(kind: VarKind, seat: MateSeat) -> String {
+    use pncad::geom::SurfaceKind;
+    let spheroid = Some(pose::Carrier::Surface(SurfaceKind::Spheroid));
     let mut nouns: Vec<(&str, Vec<&str>)> = Vec::new();
-    for shape in Shape::all().filter(|shape| shape.reading(kind, seat).is_some()) {
+    for shape in Shape::all()
+        .filter(|shape| shape.carrier != spheroid && shape.reading(kind, seat).is_some())
+    {
         let (adjective, noun) = shape.words();
         let at = nouns.iter().position(|(held, _)| *held == noun);
         let at = at.unwrap_or_else(|| {
@@ -7533,10 +7541,10 @@ mod side_tests {
 
         /// How a mate of `kind` reads `shape`, `None` where it does not.
         fn reads(kind: VarKind, shape: Shape) -> Option<HowRead> {
-            let turned = [S::Cylinder, S::Cone, S::Torus, S::Spindle]
+            let turned = [S::Cylinder, S::Cone, S::Spheroid, S::Torus, S::Spindle]
                 .map(face)
                 .contains(&shape);
-            let centred = [S::Cone, S::Sphere, S::Torus, S::Spindle]
+            let centred = [S::Cone, S::Sphere, S::Spheroid, S::Torus, S::Spindle]
                 .map(face)
                 .contains(&shape);
             let ringed = turned && shape != face(S::Cylinder);
@@ -7615,6 +7623,7 @@ mod side_tests {
                 Some(Surface(S::Cylinder)) => ("cylindrical face", "cylindrical faces"),
                 Some(Surface(S::Cone)) => ("conical face", "conical faces"),
                 Some(Surface(S::Sphere)) => ("spherical face", "spherical faces"),
+                Some(Surface(S::Spheroid)) => ("spheroidal face", "spheroidal faces"),
                 Some(Surface(S::Torus | S::Spindle)) => ("ring-shaped face", "ring-shaped faces"),
                 Some(Surface(S::Nurbs | S::Approx)) => ("freeform face", "freeform faces"),
                 Some(Curve(C::Line)) => ("straight edge", "straight edges"),

@@ -52,3 +52,19 @@ names, and `an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order`
 (`crates/editor-core/tests/intent_dprime3_assemble_product_slot.rs`) admits no
 refusal. If that changes a name that the three building orders give today, say
 which.
+
+## Read 2026-12-26 (nothing run)
+
+What the "Why" says of `Unread` holds in the code: `Through::of`
+(`crates/topo/src/boolean/material.rs`) puts such an edge in `run_together`, and
+`restate` turns a made edge with no `piece_of` into `FusedEdge::Unread`.
+
+Why the order matters: for two straight edges with no crease, `kept_edge`
+(`edge_join.rs`) always answers the second. `joinable` takes the two from
+`Pass::starts`, filled in half-edge arena order. So the key kept follows the
+arena, not which stretch is a tool edge.
+
+The record a cure needs exists: each step's `BooleanNaming::edge_joins` has both
+`kept` and `gone`, and `join_covers` lists every edge a kept one holds. Of the
+joins themselves, `Through::of` reads `kept` alone, into `many_edges`. Next step:
+whether both stretches' tool edges and seams can be read off `join_covers` there.

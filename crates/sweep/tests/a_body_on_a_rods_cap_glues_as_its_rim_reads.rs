@@ -969,10 +969,7 @@ fn a_sector_with_its_corner_off_the_rim_refuses_a_half_ball_off_it_the_other_way
         assert!(
             matches!(
                 answer,
-                Err(topo::BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Containment { .. },
-                    ..
-                })
+                Err(topo::BooleanError::Escalated(asked)) if matches!(asked.decision(), topo::BooleanDecision::Containment { .. })
             ),
             "the corner {off:e} off the rim: {answer:?}"
         );

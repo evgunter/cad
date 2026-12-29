@@ -4,6 +4,8 @@ kind: issue
 title: step-import: a finding of the at-rest gate names the kernel's face or edge key, and not the record of the file it was built from
 status: open
 opened: 2026-12-23
+priority: P3
+cost: M
 ---
 
 

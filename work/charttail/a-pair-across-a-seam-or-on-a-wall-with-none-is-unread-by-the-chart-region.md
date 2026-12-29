@@ -43,3 +43,9 @@ every kind:
 
 - For `SeamBranch`: read the one face against each copy of the other, moved by the whole periods at which their hulls meet. The pair shares an area where one copy does, and is `Empty` only where every copy is.
 - For `LoopWinds`: the region between two winding loops over one period, cut at a chosen place, or the band's own reading.
+
+## Read 2026-12-26 (nothing run)
+
+Where the `SeamBranch` half would go, in `crates/topo/src/chart_region.rs`. The caller of `seam_gate` takes the pair's window (`pair_window`), certifies the lower arms over that window (`certified_arms`), gates, then builds two `ScaledFace`s and calls `shared_area`. The gate's own refusal is one loop at its end, a channel at a time, through `seam_span_over`.
+So a shifted copy has to be made before the window is taken, not after the gate: the window and both arm readings are of the pair as drawn, and moving one face by a period changes them. The number of copies is per channel, and a torus closes in both.
+`seam_gate` also answers the `LoopSides` that `ScaledFace::build` needs, which depends on the surface alone and not on the drawing, so it can be read once for all copies.

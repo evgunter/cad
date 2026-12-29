@@ -37,9 +37,9 @@ pub enum AdoptionCandidate {
     /// the printed carrier lies along at the file's band, or the row of it
     /// that an adjacent plane holds.
     IsoCurve,
-    /// A conventional mapped-curve self-description (the locus the
-    /// surfaces under-determine).
-    MappedCurve,
+    /// A curve in one surface's chart, its image derived from the carrier:
+    /// the edge between two faces of one surface.
+    Chart,
 }
 
 impl fmt::Display for AdoptionCandidate {
@@ -49,9 +49,24 @@ impl fmt::Display for AdoptionCandidate {
             Self::TangentIntersection => "tangent intersection",
             Self::Wrap => "wrap edge",
             Self::IsoCurve => "boundary iso-curve",
-            Self::MappedCurve => "mapped curve",
+            Self::Chart => "curve in one surface's chart",
         })
     }
+}
+
+/// **Rendered refusals as a numbered list, one to a line**, each line
+/// opened by a line break: `"\n  1. …\n  2. …"`. An item is another
+/// type's sentence and may hold any mark, so no separator between items
+/// would tell them apart. Here an item's own line breaks are indented past
+/// the numbers, so a line that opens with a number is always an item.
+fn listed<D: fmt::Display>(items: impl Iterator<Item = D> + Clone) -> impl fmt::Display {
+    fmt::from_fn(move |f| {
+        for (i, item) in items.clone().enumerate() {
+            let text = item.to_string().replace('\n', "\n     ");
+            write!(f, "\n  {}. {text}", i + 1)?;
+        }
+        Ok(())
+    })
 }
 
 /// What [`BuildQuestion::Meeting`] asks.
@@ -101,14 +116,14 @@ pub(crate) const TANGENCY_READING: SizedDecision = SizedDecision {
     no_size: None,
 };
 
-/// What [`BuildQuestion::Crossing`] asks.
-pub(crate) const CROSSING_SUBJECT: &str =
-    "whether an edge's surfaces cross along the circle that the edge is an arc of";
+/// What [`BuildQuestion::SharedCircle`] asks.
+pub(crate) const SHARED_CIRCLE_SUBJECT: &str =
+    "whether an edge's surfaces meet along the circle that the edge is an arc of";
 
-/// **Whether an edge's surfaces cross along its circle**, read at the run's
+/// **Whether an edge's surfaces meet along its circle**, read at the run's
 /// band: as [`TANGENCY_READING`], it passes only where they do.
-pub(crate) const CROSSING_READING: SizedDecision = SizedDecision {
-    lever: "move the edge's surfaces so they cross along it",
+pub(crate) const SHARED_CIRCLE_READING: SizedDecision = SizedDecision {
+    lever: "move the edge's surfaces so they meet along it",
     size: "distance",
     passes: geom_brep::recourse::SizedPass::Zero,
     side: geom_brep::recourse::RefusedSide::Lever,
@@ -137,9 +152,9 @@ pub enum BuildQuestion {
     /// ball it is marched in, which ends at the edge's own ends: another
     /// tolerance may answer it, and none is sure to.
     SectionExit,
-    /// Whether an edge's surfaces cross along the circle it is an arc of:
-    /// only their crossing there answers it.
-    Crossing,
+    /// Whether an edge's surfaces meet along the circle it is an arc of, to
+    /// cross or to touch there: only their meeting answers it.
+    SharedCircle,
 }
 
 impl BuildQuestion {
@@ -148,7 +163,7 @@ impl BuildQuestion {
         match self {
             Self::Meeting => BUILD_SUBJECT,
             Self::Tangency => TANGENCY_SUBJECT,
-            Self::Crossing => CROSSING_SUBJECT,
+            Self::SharedCircle => SHARED_CIRCLE_SUBJECT,
             Self::SectionExit => SECTION_EXIT_SUBJECT,
         }
     }
@@ -158,7 +173,7 @@ impl BuildQuestion {
         match self {
             Self::Meeting => BUILD_READING.recourse(arm, at),
             Self::Tangency => TANGENCY_READING.recourse(arm, at),
-            Self::Crossing => CROSSING_READING.recourse(arm, at),
+            Self::SharedCircle => SHARED_CIRCLE_READING.recourse(arm, at),
             Self::SectionExit => SECTION_EXIT_READING.recourse(arm, at),
         }
     }
@@ -388,9 +403,9 @@ pub enum StepImportError {
     Adoption {
         /// The `EDGE_CURVE` entity instance.
         id: u64,
-        /// The description stated and its refusal (one attempt: the build
-        /// chooses one description per edge).
-        attempts: Vec<AdoptionAttempt>,
+        /// The description stated and its refusal: one, since the build
+        /// chooses one description per edge.
+        attempt: Box<AdoptionAttempt>,
         /// The file's ε_in, which picks the words of each refusal's
         /// ending (D4 ¶1).
         file: FileCoincidence,
@@ -633,6 +648,17 @@ pub enum StepImportError {
         /// The file's ε_in, the import door the refusal is read at.
         file: FileCoincidence,
     },
+    /// **A cap of the kernel's was reached before the file's assembly was
+    /// laid out**: it asks for more copies than one import makes, or for
+    /// more placements composed on the way to them. Placements multiply, so
+    /// a short file can ask for any number; they are counted, and no copy
+    /// is made.
+    AssemblySpent {
+        /// The representation whose copies did not fit under the cap.
+        id: u64,
+        /// The cap that ran out.
+        out: geom_core::work::RanOut,
+    },
     /// The adopted body failed the kernel's shared at-rest validation
     /// gate (M7-7, the #260 ruling (a)): `topo::validate_geometric` —
     /// tiers 1–3, the SAME function on the SAME body that a native
@@ -780,26 +806,14 @@ impl StepImportError {
                 "step import: assembling entity #{id}: {}",
                 read_at(source, door(file))
             ),
-            Self::Adoption { id, attempts, file } => {
-                write!(
-                    f,
-                    "step import: edge #{id}: no intensional description certifies (a lever \
-                     applies to the model the file was exported from, which is then \
-                     re-exported) — "
-                )?;
-                for (i, attempt) in attempts.iter().enumerate() {
-                    if i > 0 {
-                        write!(f, "; ")?;
-                    }
-                    write!(
-                        f,
-                        "{}: {}",
-                        attempt.candidate,
-                        read_at(&attempt.refusal, door(file))
-                    )?;
-                }
-                Ok(())
-            }
+            Self::Adoption { id, attempt, file } => write!(
+                f,
+                "step import: edge #{id}: its intensional description does not certify (a \
+                 lever applies to the model the file was exported from, which is then \
+                 re-exported) — {}: {}",
+                attempt.candidate,
+                read_at(&attempt.refusal, door(file))
+            ),
             Self::WallColumnStructure { id, source } => write!(
                 f,
                 "step import: edge #{id}: an adjacent NURBS wall's control net, or the \
@@ -874,6 +888,20 @@ impl StepImportError {
                 }
                 Ok(())
             }
+            Self::AssemblySpent { id, out } => {
+                write!(
+                    f,
+                    "step import: the copies of representation #{id} that the file's assembly \
+                     places were not laid out: {out} with the copies still being counted"
+                )?;
+                if ended {
+                    f.write_str(
+                        ". Recourse: export the assembly as several files that each place \
+                         fewer copies or nest them less deeply",
+                    )?;
+                }
+                Ok(())
+            }
             Self::TierInvalid {
                 solid,
                 errors,
@@ -881,10 +909,7 @@ impl StepImportError {
             } => {
                 // The gate's findings are over a body built from the file
                 // alone, so each ends at the file's door (D4 ¶1 (iv)).
-                let verdicts: Vec<String> = errors
-                    .iter()
-                    .map(|e| read_at(e, door(file)).to_string())
-                    .collect();
+                let verdicts = errors.iter().map(|e| read_at(e, door(file)));
                 let subject = match solid {
                     Some(id) => format!("solid #{id}, asked about on its own,"),
                     None => "the assembled body".to_owned(),
@@ -892,13 +917,13 @@ impl StepImportError {
                 write!(
                     f,
                     "step import: {subject} is a body the kernel's shared at-rest \
-                     validation gate refuses ({} verdict{}): {} — every imported solid is \
-                     held to the same tiers, by the same function, as a natively \
-                     constructed one, so a body that is invalid at rest refuses at \
-                     import rather than shipping the failure downstream",
+                     validation gate refuses: every imported solid is held to the same \
+                     tiers, by the same function, as a natively constructed one, so a \
+                     body that is invalid at rest refuses at import rather than shipping \
+                     the failure downstream. {} verdict{}:{}",
                     errors.len(),
                     if errors.len() == 1 { "" } else { "s" },
-                    verdicts.join("; ")
+                    listed(verdicts)
                 )
             }
             Self::Join {
@@ -1161,12 +1186,9 @@ mod nested_at_the_door {
     /// file, whoever declared the curve, with no ε_in offer: its margin
     /// is no reading of the miss. An undecided reading ends on the file's
     /// door as rest reads it (the last resort, not the damaged file).
-    /// Each ending stands at the end of its verdict, just before
-    /// `TierInvalid`'s own fixed tail.
+    /// Each ending stands at the end of its verdict, which ends the text.
     #[test]
     fn a_pcurve_finding_at_the_gate_names_the_file() {
-        // `TierInvalid`'s sentence after its verdicts.
-        const TAIL: &str = " — every imported solid is held to the same tiers";
         let tier = |finding| {
             StepImportError::TierInvalid {
                 solid: None,
@@ -1174,12 +1196,6 @@ mod nested_at_the_door {
                 file: FileCoincidence::new(1e-6),
             }
             .render()
-        };
-        // The one verdict's text, the fixed tail cut off.
-        let verdict = |text: &str| -> String {
-            let at = text.rfind(TAIL);
-            assert!(at.is_some(), "TierInvalid's tail: {text}");
-            text[..at.unwrap_or(text.len())].to_owned()
         };
         for margin in [
             None,
@@ -1198,10 +1214,7 @@ mod nested_at_the_door {
                     ),
                 ),
             });
-            assert!(
-                verdict(&off).ends_with(DAMAGED_FILE_ENDING),
-                "{margin:?}: {off}"
-            );
+            assert!(off.ends_with(DAMAGED_FILE_ENDING), "{margin:?}: {off}");
             for word in ["ε_in", "declared", "kernel defect"] {
                 assert!(!off.contains(word), "{margin:?}: {word}: {off}");
             }
@@ -1220,7 +1233,7 @@ mod nested_at_the_door {
             },
         });
         assert!(
-            verdict(&undecided).ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
+            undecided.ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
             "{undecided}"
         );
     }
@@ -1252,6 +1265,21 @@ mod nested_at_the_door {
             !plain.contains("kernel defect") && !plain.contains("damaged"),
             "{plain}"
         );
+    }
+
+    /// **An item of a refusal's list is never read as two**, whatever its
+    /// own text holds: a `"; "`, a line break, a list of its own. Its lines
+    /// after the first are indented past the numbers, so the lines that open
+    /// with a number are the items, one each.
+    #[test]
+    fn a_listed_refusal_cannot_be_mistaken_for_two() {
+        let items = ["a; b", "c\n  2. d\n\n  3. e", "f"];
+        let text = super::listed(items.iter()).to_string();
+        let opened: Vec<&str> = text
+            .lines()
+            .filter(|l| l.starts_with("  ") && l[2..].starts_with(|c: char| c.is_ascii_digit()))
+            .collect();
+        assert_eq!(opened, ["  1. a; b", "  2. c", "  3. f"], "{text}");
     }
 
     /// **An instance the graft refuses is the file's too**: the body

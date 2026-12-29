@@ -25,8 +25,11 @@
 //! point of the branch. A branch no slice isolates a root of carries no
 //! witness.
 //!
-//! The fitted carriers are not kept: no reader carries a spline pair's
-//! section ([`super::NoCarrier::SplinePairWhole`]).
+//! **A branch is carried as the reading fitted it**, as a spline wall's
+//! against an implicit partner is ([`super::ClassCarrier::Fitted`]): on its
+//! certificate, its cells read on both walls ([`TwoWalls`]) and held apart
+//! from the section's other branches' ([`apart`]). A region carries none
+//! ([`super::NoCarrier::RowRegion`]).
 //!
 //! A refusal maps by name, as the plane × spline lane's does
 //! (`pair_section::whole_reading_refused`, the one classification): a
@@ -46,6 +49,7 @@
 use geom::{NurbsSurface, Surface};
 use geom_core::{Band, Decide, Real};
 
+use super::cells::{Enclosure, Listed, TwoWalls, apart};
 use super::{
     ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, PairPose, PairSection,
     SectionComponent, SsiLaneOf,
@@ -55,6 +59,9 @@ use crate::PcurveCache;
 use crate::intersect::SectionError;
 use crate::ssi::pose::Anchor;
 use crate::ssi::{BoundaryChart, BranchEnd, PairCorner, PairRegion, PairRow};
+
+#[cfg(test)]
+pub(super) mod carry_rows;
 
 /// **A row the caller hands in as known**: each wall's image of one
 /// curve over one parameter span, certified on that wall against that
@@ -239,7 +246,7 @@ fn section_read(
             .on_grid(grid)
             .read_all()
             .map_err(super::whole_reading_refused)?;
-    listed(pose, grid, reading)
+    listed(pose, grid, reading, band)
 }
 
 /// **The whole reading as the section's components** (module docs).
@@ -252,6 +259,7 @@ fn listed(
     pose: SplinePairPose<f64>,
     grid: Anchor,
     reading: crate::ssi::PairReading,
+    band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
     let open = |rims: [ChartReach; 2]| ComponentShape::Open {
         ends: ComponentEnds {
@@ -268,7 +276,16 @@ fn listed(
     };
     let out = reading.outcome;
     let mut components = Vec::with_capacity(out.branches.len() + reading.regions.len());
-    for b in &out.branches {
+    let mut arcs: Vec<Listed<TwoWalls<'_>>> = out
+        .branches
+        .iter()
+        .map(|b| {
+            let nets = (&pose.nets[0], &pose.nets[1]);
+            Listed::arc(Enclosure::first_two(b, nets, grid, band))
+        })
+        .collect();
+    let meets = apart(&mut arcs, band);
+    for ((b, arc), meet) in out.branches.iter().zip(arcs).zip(meets) {
         let shape = match b.end {
             BranchEnd::Closed => ComponentShape::Loop,
             BranchEnd::Rim { from, to } => {
@@ -297,7 +314,7 @@ fn listed(
             winds: [false, false],
             witness: witness.map(|(q, _)| q),
             pad: witness.map_or(0.0, |(_, pad)| pad),
-            carrier: ClassCarrier::Unminted(super::NoCarrier::SplinePairWhole),
+            carrier: arc.carrier(meet, |cells| cells.carried(b, shape)),
             cut_ends: None,
         });
     }

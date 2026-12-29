@@ -2,7 +2,7 @@
 id: select
 kind: program
 title: SELECT — the D2 selector: a two-surface edge picked by a structural selector or a witness, and the OnPair lanes it retires
-status: ready
+status: active
 opened: 2026-10-17
 group: kernel/topo/certify
 prefix: select/

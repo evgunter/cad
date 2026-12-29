@@ -134,7 +134,7 @@ fn assert_family(
         );
         // The two solids touch at the nodes along curved faces, which
         // the census's cross-solid backstop cannot read yet
-        // (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`):
+        // (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`):
         // that refusal is admitted, and nothing else.
         assert!(
             d.three_prime
@@ -2566,7 +2566,7 @@ fn assert_pipe_cross(
             cut("∖")
         );
         // The two solids touch at the nodes along curved faces
-        // (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+        // (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
         assert!(
             d.three_prime
                 .as_ref()
@@ -2727,7 +2727,7 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
                 for (order, r) in [("A, B", &ab), ("B, A", &ba)] {
                     // At the narrowest band alone, a body that builds may
                     // fail its at-rest volume on a chart junction in band
-                    // (`work/tesslie/main-red-a-cylinder-wall-through-a-prism-corner-union-is-volume-uncomputable-at-1e-12.md`).
+                    // (`work/tesslane/main-red-a-cylinder-wall-through-a-prism-corner-union-is-volume-uncomputable-at-1e-12.md`).
                     let unmeasured = zero < 1e-11
                         && r.as_ref().is_err_and(|e| {
                             matches!(e, topo::BooleanError::ResultInvalid { .. })

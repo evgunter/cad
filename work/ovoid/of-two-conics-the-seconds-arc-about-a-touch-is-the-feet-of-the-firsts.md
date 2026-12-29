@@ -2,7 +2,7 @@
 id: of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts
 kind: issue
 title: Of two conics that touch, the second's arc is the feet of the first's, so a kiss with a slanted ellipse can read as shared material
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 ---

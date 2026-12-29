@@ -110,6 +110,7 @@ use crate::pcurve_cache::projected::Meters;
 use std::sync::Arc;
 
 use geom::{NurbsCurve3, Surface};
+use geom_core::SizedPass;
 use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove};
@@ -465,7 +466,8 @@ fn read<T: crate::ScalarLanes>(
             CompositeRead::PastTheBand,
             Margin::of(v / divisor),
             band,
-            "a piece not shown clear is read by its slope, or cut",
+            "a proof: a member's piece on one side has its parts there, and no root; one not shown \
+             so is read by its slope, cut, or refused on what it was not shown",
         )
     };
     let read = |v: T| match test(v).rests().map(|decided| decided.sign) {
@@ -1003,8 +1005,8 @@ fn clear<T: Decide>(piece: &Piece<T>, test: &impl Fn(T) -> OneSided) -> Result<(
     for (&n, &d) in piece.num.iter().zip(&piece.den) {
         let read = test(n / d);
         wanting.note(&read);
-        match read.shows() {
-            Some(s) if s != Sign::Zero && side.is_none_or(|held| held == s) => side = Some(s),
+        match read.prunes(SizedPass::NonZero) {
+            Some(s) if side.is_none_or(|held| held == s) => side = Some(s),
             _ => return Err(wanting),
         }
     }

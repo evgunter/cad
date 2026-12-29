@@ -39,30 +39,8 @@ use topo::{Body, ContactRecords, FaceKey, ValidationError};
 /// crossing vertices (0.35, 0.30) and (0.55, 0.30), both on the shelf
 /// edge's interior.
 fn spike_overhang_seat() -> (Body<f64>, FaceKey, FaceKey) {
-    let post: common::Prism<f64> = common::prism_z(
-        &[
-            (0.10, 0.10),
-            (0.70, 0.10),
-            (0.70, 0.20),
-            (0.55, 0.30), // crossing vertex, on the shelf edge interior
-            (0.45, 0.40), // spike top (overhangs)
-            (0.35, 0.30), // crossing vertex, on the shelf edge interior
-            (0.10, 0.20),
-        ],
-        0.0,
-        0.5,
-        Tol::witness(),
-    );
-    let shelf: common::Prism<f64> = common::prism_z(
-        &[(0.0, 0.0), (0.9, 0.0), (0.9, 0.30), (0.0, 0.30)],
-        0.5,
-        0.54,
-        Tol::witness(),
-    );
-    let mut body = post.body;
-    let keys = topo::graft_disjoint_all_keyed(&mut body, &shelf.body).unwrap();
-    let shelf_bottom = keys.face(shelf.bottom_face).unwrap();
-    (body, post.top_face, shelf_bottom)
+    let seat = common::spike_overhang_seat(Tol::witness());
+    (seat.body, seat.post_top, seat.shelf_bottom)
 }
 
 fn errors(body: &Body<f64>, records: &ContactRecords) -> Vec<ValidationError> {

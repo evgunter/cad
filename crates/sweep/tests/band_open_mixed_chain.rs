@@ -726,7 +726,7 @@ where
 /// heading is read off its side (`topo::injective`'s `heading`).
 ///
 /// Red if a pair at that vertex is refused in any pose
-/// (`work/embed/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving.md`):
+/// (`work/embedcorner/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving.md`):
 /// at `Interval`, `r = 0.14`, as built, where the heading was the chord
 /// to the strip's middle.
 #[test]

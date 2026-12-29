@@ -595,23 +595,11 @@ fn the_first_undecided_node_in_evaluation_order_chooses_the_axis() {
 /// following a read at its definition.
 #[test]
 fn moving_a_variable_moves_no_key_outside_its_readers() {
-    fn run(
-        doc: &ProfileDoc,
-        prior: Option<&editor_core::Evaluation<f64>>,
-    ) -> editor_core::Evaluation<f64> {
-        editor_core::test_support::evaluate::<f64>(
-            doc,
-            prior,
-            &editor_core::CancelToken::new(),
-            &editor_core::EvalOptions::default(),
-            Tol::witness(),
-        )
-    }
     let mut compared = 0usize;
     let mut moved = 0usize;
     for d in crate::corpus::documents() {
         let reads = d.doc.free_reads();
-        let nominal = run(&d.doc, None);
+        let nominal = crate::fixture::run_after(&d.doc, None, &editor_core::EvalOptions::default());
         let continuous: Vec<(VarId, f64)> = d
             .doc
             .free_vars()
@@ -629,7 +617,11 @@ fn moving_a_variable_moves_no_key_outside_its_readers() {
             let there = editor_core::apply(&d.doc, &edit, Tol::witness())
                 .unwrap_or_else(|e| panic!("{}: a value edit applies: {e:?}", d.name))
                 .doc;
-            let at = run(&there, Some(&nominal));
+            let at = crate::fixture::run_after(
+                &there,
+                Some(&nominal),
+                &editor_core::EvalOptions::default(),
+            );
             for &node in &nominal.order {
                 let (Some(a), Some(b)) = (nominal.value(node), at.value(node)) else {
                     continue;

@@ -2,10 +2,11 @@
 id: a-boolean-or-split-corner-turns-on-a-splines-fitted-slope
 kind: issue
 title: The boolean's and the splitter's corner sectors are bounded by a spline edge's fitted slope, which its certificate does not bound
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: H
+branch: splitdoor/corner-directions
 ---
 
 Found by EMBEDGATE from the code, 2026-12-24, on main `458085c7a7`, while

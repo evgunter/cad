@@ -6,18 +6,16 @@ and `docs/DESIGN.md` `[surfaces]`.
 
 ## The slate, in dependency order
 
-1. **`measure-what-an-exact-nurbs-wall-of-revolution-does-today`** (M,
-   open): the designer's probe on hosted CI, plus a full-turn variant;
-   nothing merges. Runs at once.
-2. **`a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it`**
-   (H, on OVOID's ellipse segment and PROFILE's planar-reader build).
-3. **`the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits`** (H,
-   on 1 and OVOID's pair-rows unit).
+1. **`a-spline-walls-collapsed-side-is-not-read-at-a-dual`** (E, open): an egg at a dual.
+2. **`the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits`** (H, on OVOID's pair
+   rows): one wall for each run; its net is being measured.
+3. **`a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it`**
+   (H, on NEWVERBS's spline segment).
 4. **`extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment`**
-   (H, `design`, on 1 and OVOID's ellipse segment): the elliptic
-   cylinder is weighed first.
-5. **`the-egg-and-the-elliptic-prism-meet-the-bar`** (X, 24, on 3 and
-   4): re-cut into units when 1 reports.
+   (H, on NEWVERBS's extruded spline): the loft's walls and the sweep's.
+5. **`the-egg-and-the-elliptic-prism-meet-the-bar`** (M, on 1 to 3, LATHE's
+   elliptic cylinder, SPLICE's and RESTFRONT's rows on a pole, and
+   CHARTTAIL's and SECTARMS's on a closed wall).
 
 ## Exit shape
 

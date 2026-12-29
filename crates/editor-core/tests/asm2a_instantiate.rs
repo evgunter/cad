@@ -1975,7 +1975,7 @@ fn two_cubes_glued_on_a_wall() -> (
 /// across the seam refuses. The door's replay reads no node's row on a
 /// part, since resolving the parts at `Sym` costs seconds and has bought
 /// such a row no proof
-/// (`work/intent/an-unmated-row-on-a-part-resolves-parts-at-sym-for-seconds.md`):
+/// (`work/atrest/an-unmated-row-on-a-part-resolves-parts-at-sym-for-seconds.md`):
 /// handed the evaluation's resolver or none, each row on a part says the
 /// replay resolved no part and names an assertion as its recourse, but
 /// for a pair of planes a mate of the second copy settles: with the

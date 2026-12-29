@@ -1,0 +1,59 @@
+---
+id: a-spline-walk-along-a-trim-close-by-spends-its-budget
+kind: issue
+title: An edge lying along a spline wall close past its trim refuses Spent though it meets no face
+status: open
+opened: 2026-12-24
+priority: P2
+cost: M
+---
+
+## What
+
+An edge that lies in a loft wall's surface, past what a cut left of the
+wall, meets no face. The walk that looks for its meetings
+(`geom_brep::curve_face::spline_face::isolate_on`) leaves out a box that is
+wholly off the face, so far from the trim it settles in a few boxes. Close
+to the trim a box has to be about as small as the distance to be off, and
+the edge's length takes more of them than the walk's budget
+(`geom_core::bisect::PIECE_BUDGET`): it refuses
+`SplineCrossingUnsettled { why: Spent }`.
+
+## Measured
+
+A square loft of half-widths 1, 1.4 and 1, cut at `x = 1.3 − d`, united
+with the brick `x 0.3..1.3, y 0.5..2, z 0.5..1.5`, whose edge at
+`(x, z) = (1.3, 0.5)` lies in the wall. ε 1e-9:
+
+| d | |
+|---|---|
+| 30 and 300 ε | refuses `Floor`: a box at the walk's floor, about 1e-5 m, holds the trim |
+| 3e4 ε (3e-5 m) | refuses `Spent` |
+| 1e-3 m and more | builds, at its volume |
+
+An edge that only crosses the wall there builds from 3e4 ε. The row
+`a_brick_through_what_a_cut_took_from_a_loft::an_edge_along_a_trim_close_by_spends_the_budget`
+pins the refusal.
+
+## Who meets it
+
+Both have to hold, at ε 1e-9:
+
+- an edge of the other part lies in the wall's own surface along a
+  stretch, as a brick's does when it is made to the loft's width at a
+  height;
+- that edge runs along what is left of the wall, clear of it by some ten
+  microns to somewhere under a millimetre, for its length (1.5 m here).
+  The boxes it takes go as length over distance, so a run a tenth as long
+  should reach ten times closer. Only 3e-5 m and 1e-3 m were run, so where
+  between them it starts to build is not known.
+
+A brick set flush on the cut face doesn't: its edges leave the trim at a
+right angle. So it takes a slit that thin beside a long run, left on
+purpose or by a slip of a dimension. Hence P2.
+
+## Shape of a fix, unweighed
+
+Read the edge against the face's boundary along its length instead of box
+by box: it lies in the surface, so its image in the chart is one curve, and
+that curve's distance from the trim decides it.

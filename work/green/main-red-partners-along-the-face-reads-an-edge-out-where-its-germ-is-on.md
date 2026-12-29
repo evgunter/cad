@@ -24,3 +24,18 @@ Reproduce: `cargo nextest run -p topo --test all --ignore-default-filter -E
 Not bisected. The closed row of this test
 (`main-red-partners-along-the-face-reads-an-edge-inside-the-along-face-at-1e-6`)
 is another reading, at 1e-6.
+
+## Read 2026-12-26 (nothing run)
+
+- Which check failed: the germ check (`check`, in the test file), which reads
+  the reduction's vertex rows. It is not the check on the built solid. A
+  `[Out]` with one entry is its `wrong` count: one row was found, with the
+  wrong class, so none was missing or doubled.
+- The same cell then goes to `probe_material`, which builds the ops, runs
+  tier 3 and asks points beside MEET. Its failures go in the same list, and
+  this row quotes none. So likely either the bodies came out right or those
+  ops refused; no wrong solid is shown by what is quoted.
+- `tally.first` keeps one message a cell, so other edges of the same two
+  scenes may be wrong too and not printed.
+- Next step: from a run, take the whole `probe.bad` list and the `refused`
+  tally. They say whether this is a wrong answer or a row's class alone.
