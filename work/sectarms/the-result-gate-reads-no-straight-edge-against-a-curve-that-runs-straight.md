@@ -16,7 +16,13 @@ straight, beside a straight edge on the same line, is in neither list. If the jo
 material does not, the result is built with the line's material counted twice, and tier 3 passes it. Where the
 pair is recorded, the finish reads it (`census::confirm_edge_edge`).
 
+## The same between two kinds of curve
+
+Two curved edges on one curve whose carriers are of different kinds, a circle beside a spline that runs along
+it, are asked, and are never read as one curve: `curve_pair::meet` reports a shared run only of two carriers of
+one kind. They count as a meeting at points, neither an overlap nor unread. By reading; no body is known.
+
 ## Done when
 
-The gate reads such a pair too, or a body is shown never to hold one. A loft's straight side beside a block's
+The gate reads such pairs too, or a body is shown never to hold one. A loft's straight side beside a block's
 edge is the pose to try.

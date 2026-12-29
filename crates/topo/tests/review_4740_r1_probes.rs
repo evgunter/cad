@@ -71,8 +71,8 @@ fn ee_rows(what: &str, r: &BooleanBody<f64>) -> (usize, usize) {
 /// the z-axis over (0, 1).
 fn refuses_overlap_on_the_axis(what: &str, got: Result<BooleanResult<f64>, BooleanError>) {
     match &got {
-        Err(BooleanError::LineWedges {
-            fault: topo::LineWedgeFault::Overlap { .. },
+        Err(BooleanError::CoincidentWedges {
+            fault: topo::WedgeFault::Overlap { .. },
             run: topo::WedgeRun::Line { from, to },
         }) => {
             let mut ends = [from.as_str(), to.as_str()];
@@ -192,8 +192,8 @@ fn a_kiss_the_op_drops_records_no_edge_edge_row() {
     // `a − nested` leaves a pinch of two 20° wedges; the result carries
     // them as edges of 90° and 310°, overlapping by 40°, and refuses.
     match subtract(&a, &nested, tol()) {
-        Err(BooleanError::LineWedges {
-            fault: topo::LineWedgeFault::Overlap { .. },
+        Err(BooleanError::CoincidentWedges {
+            fault: topo::WedgeFault::Overlap { .. },
             ..
         }) => {}
         other => panic!("a − nested: {other:?}, not the overlap's refusal"),

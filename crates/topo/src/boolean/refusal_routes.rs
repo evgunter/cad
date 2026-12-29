@@ -290,7 +290,7 @@ pub enum BooleanDecision {
     /// sets that differ by rung, so the lever alone is named; and it
     /// names only the move that builds, the edges clearly apart, since
     /// two edges clearly on one line go on to have their wedges read
-    /// (`BooleanDecision::LineWedges`), or refuse the reversal
+    /// (`BooleanDecision::CoincidentWedges`), or refuse the reversal
     /// ([`crate::RevertError`]).
     LineEdges,
     /// The order along an edge of the result that lies in a face along
@@ -328,8 +328,7 @@ pub enum BooleanDecision {
     /// Whether the material the result's edges along one line or curve bound
     /// overlaps there, asked at the result gate of every op of each pair
     /// of the result's edges on one line (`census::line_wedges`) or one
-    /// curve (`census::curved_wedges`), a pair of curved edges in band of
-    /// lying along one included: each
+    /// curve (`census::curved_wedges`): each
     /// edge's face sheets and an interior direction, and whether a sheet
     /// or interior direction of one lies strictly inside another. The
     /// faces meeting on the line are the operands', their surfaces
@@ -337,8 +336,8 @@ pub enum BooleanDecision {
     /// geometry reaches it; its rungs pass on different sets, so the
     /// lever alone is named. It names only the move that builds, the faces clearly
     /// parting, since wedges that clearly overlap refuse
-    /// ([`crate::BooleanError::LineWedges`]).
-    LineWedges,
+    /// ([`crate::BooleanError::CoincidentWedges`]).
+    CoincidentWedges,
     /// Whether an edge of the result lies on both faces it bounds: its
     /// line chord's residual against one of the two faces' surfaces, at
     /// the attachment gate that certifies its description
@@ -921,8 +920,8 @@ const CLOSED_DISC_LEVER: &str = geom_core::move_lever!(
                                  its plane"
 );
 
-/// [`BooleanDecision::LineWedges`]' lever.
-const LINE_WEDGES_LEVER: &str = geom_core::move_lever!(
+/// [`BooleanDecision::CoincidentWedges`]' lever.
+const COINCIDENT_WEDGES_LEVER: &str = geom_core::move_lever!(
     "so the faces meeting along it clearly \
                                  part there"
 );
@@ -1953,7 +1952,7 @@ impl AskedReading {
 
     /// The wedges along a line, a lower door's margin in band.
     pub(super) fn of_line_wedges(margin: crate::census::WedgeMargin) -> Self {
-        Self::new(BooleanDecision::LineWedges, margin.reading())
+        Self::new(BooleanDecision::CoincidentWedges, margin.reading())
     }
 
     /// Two straight edges' overlap on one line, in band: whether they lie
@@ -2683,7 +2682,7 @@ impl BooleanDecision {
             Self::RiderPass => {
                 "which pass of a face's loops through a vertex an edge lying in the face leaves into"
             }
-            Self::LineWedges => {
+            Self::CoincidentWedges => {
                 "whether the material that the result's edges along one line or curve bound overlaps \
                  there"
             }
@@ -2915,7 +2914,7 @@ impl BooleanDecision {
             Self::PartingOrder => Ending::Lever(PARTING_ORDER_LEVER),
             Self::ClosedDisc => Ending::Lever(CLOSED_DISC_LEVER),
             Self::RiderPass => Ending::Lever(RIDER_PASS_LEVER),
-            Self::LineWedges => Ending::Lever(LINE_WEDGES_LEVER),
+            Self::CoincidentWedges => Ending::Lever(COINCIDENT_WEDGES_LEVER),
             Self::EdgeOnFaces => Ending::Lever(crate::merge_faces::EDGE_ON_FACES_LEVER),
             Self::Sphere(question) => question.ending(),
             // The walk's decision ends as the Boolean's own containment
@@ -3296,7 +3295,7 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::PartingOrder => vec![BooleanDecision::PartingOrder],
                 BooleanDecisionKind::ClosedDisc => vec![BooleanDecision::ClosedDisc],
                 BooleanDecisionKind::RiderPass => vec![BooleanDecision::RiderPass],
-                BooleanDecisionKind::LineWedges => vec![BooleanDecision::LineWedges],
+                BooleanDecisionKind::CoincidentWedges => vec![BooleanDecision::CoincidentWedges],
                 BooleanDecisionKind::EdgeOnFaces => vec![BooleanDecision::EdgeOnFaces],
                 BooleanDecisionKind::Sphere => SphereQuestion::iter()
                     .map(BooleanDecision::Sphere)
@@ -3739,7 +3738,7 @@ pub(in crate::boolean) mod tests {
                      face's loops pass more than once clearly across the face's edges there",
                 ),
             ),
-            BooleanDecision::LineWedges => (
+            BooleanDecision::CoincidentWedges => (
                 "whether the material that the result's edges along one line or curve bound overlaps \
                  there",
                 Ending::Lever(
@@ -5288,7 +5287,7 @@ pub(in crate::boolean) mod tests {
             SphereQuestion::CutIn,
         ));
         raises::<crate::FateRead>(sectors);
-        raises::<crate::LineWedgeRead>(BooleanDecision::LineWedges);
+        raises::<crate::LineWedgeRead>(BooleanDecision::CoincidentWedges);
         raises::<geom_brep::ConicBendRead>(BooleanDecision::ConicBend);
         raises::<crate::ArcOrderRead>(BooleanDecision::Coincidence(
             Coincide::EdgeOnCurvedFace,

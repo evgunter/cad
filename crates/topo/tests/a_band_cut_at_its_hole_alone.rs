@@ -120,8 +120,8 @@ fn at_interval(toward: Toward, up: f64) -> Result<topo::SplitResult<Interval>, t
 /// the rim's vertex too.** With the pocket at `+y` the path from the rim to
 /// the section turns a quarter of the way round. With it at `+x` the
 /// section's far point stands half a turn from the rim's vertex, where a
-/// box leaves the turn open, and the arrivals off the middle of the section
-/// read the side. Each half is at rest and holds the volume it holds at
+/// box leaves the turn open, and the arrivals at the middles of the loop's
+/// other edges read the side. Each half is at rest and holds the volume it holds at
 /// `f64`, half of the drum's.
 ///
 /// That an open turn is never picked is `ring_path`'s
@@ -332,7 +332,10 @@ fn a_cut_level_with_a_pocket_splits_at_interval() {
                 );
                 volume(half)
             });
-            let near = |v: (f64, f64), want: f64, slack: f64| (v.0 - want).abs() <= v.1 + slack;
+            let near = |v: (f64, f64), want: f64, slack: f64| {
+                let slack = v.1 + slack;
+                (v.0 - want).abs() <= slack && slack < 1e-6
+            };
             // The plain side is above a roof, and below a floor.
             let plain = held[usize::from((z > 1.0) != (up > 0.0))];
             assert!(near(plain, pi * 0.7, 0.0), "{label}, {up:+}: {plain:?}");

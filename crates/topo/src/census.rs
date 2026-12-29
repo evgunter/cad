@@ -4173,7 +4173,7 @@ pub(crate) enum WedgeRefusal {
     /// the line, which a Boolean's result carries unchanged from its
     /// operands, so moving the parts reaches them: the Boolean types both
     /// as an escalation of its input
-    /// ([`crate::boolean::BooleanDecision::LineWedges`]).
+    /// ([`crate::boolean::BooleanDecision::CoincidentWedges`]).
     Inside(Escalation<LineWedgeRead>),
     /// A lower door's decision landed in band, or a wedge has no reading
     /// at this tolerance (a spike, an arm too short to meter).
@@ -4332,7 +4332,7 @@ fn wedges_overlap_at<P, T: Decide>(
 /// pair it is). One question, [`CensusRead::WedgesOverlap`]. The pair's
 /// index is on no record: its callers read it only to
 /// name the fault's edges (`ValidationError::CoincidentWedgesOverlap`,
-/// `BooleanError::LineWedges`), so which overlapping pair answers does
+/// `BooleanError::CoincidentWedges`), so which overlapping pair answers does
 /// not matter to them. No pair asks nothing. `wedge(pair, side)` reads one of a pair's two wedges,
 /// `probes` a wedge's three directions, and `inside` whether a direction
 /// lies strictly inside a wedge. A pair or a probe read in band refuses
@@ -8957,33 +8957,8 @@ pub(crate) fn curved_meeting<T: geom::StoresFoot>(
     b: EdgeKey,
     band: Band,
 ) -> Option<Option<curved::Interior<T>>> {
-    curved_meeting_read(body, a, b, band).ok()
-}
-
-/// [`curved_meeting`] with why it did not read the pair, as a side reading
-/// refuses: its first decision in band, or that an edge of the pair is not
-/// read.
-fn curved_meeting_read<T: geom::StoresFoot>(
-    body: &Body<T>,
-    a: EdgeKey,
-    b: EdgeKey,
-    band: Band,
-) -> Result<Option<curved::Interior<T>>, WedgeRefusal> {
-    let mut left = PairFindings::of(EntityId::Edge(a), EntityId::Edge(b));
-    curved::interiors_meeting(body, a, b, band, &mut left).ok_or_else(|| {
-        left.found()
-            .iter()
-            .find_map(|finding| match finding {
-                ValidationError::CensusEscalated { cause, .. } => {
-                    Some(WedgeRefusal::Undecided(WedgeMargin { diag: *cause }))
-                }
-                _ => None,
-            })
-            .unwrap_or(WedgeRefusal::Unread(
-                a,
-                TouchUnread::Curved(CurvedUnread::Unreadable),
-            ))
-    })
+    let mut dropped = PairFindings::of(EntityId::Edge(a), EntityId::Edge(b));
+    curved::interiors_meeting(body, a, b, band, &mut dropped)
 }
 
 /// `met` where it is an overlap along one curve
@@ -9024,14 +8999,6 @@ impl<T: Real> CurvedOverlap<T> {
     }
 }
 
-/// What [`curved_overlaps`] finds.
-pub(crate) struct CurvedOverlaps<T: Real> {
-    /// The pairs read overlapping along one curve.
-    pub(crate) overlaps: Vec<CurvedOverlap<T>>,
-    /// The pairs whose meeting was not read, each with why.
-    pub(crate) unread: Vec<([EdgeKey; 2], WedgeRefusal)>,
-}
-
 /// **Every two curved edges of `body` [`curved_overlap`] reads overlapping
 /// along one curve**, each pair in arena order with their meeting,
 /// candidates where their boxes (`boxed`, the caller's padded edge
@@ -9039,22 +9006,20 @@ pub(crate) struct CurvedOverlaps<T: Real> {
 /// which ∖ refuses before it reverts an operand part
 /// (`boolean::ops::no_unjoined_coincidence`) and whose material the result
 /// gate reads ([`curved_wedges`]). A pair whose meeting is not read is not
-/// one, and is listed beside them.
+/// one: where its edges tie at a vertex tier 3 refuses the tie
+/// (`crate::tied_vertex::settle`, `CurveAlike`).
 pub(crate) fn curved_overlaps<T: geom::StoresFoot>(
     body: &Body<T>,
     band: Band,
     boxed: impl Fn(EdgeKey) -> Aabb,
-) -> CurvedOverlaps<T> {
+) -> Vec<CurvedOverlap<T>> {
     let curved: Vec<(EdgeKey, Aabb)> = body
         .edges
         .keys()
         .filter(|&k| !edge_is_line(body, k))
         .map(|k| (k, boxed(k)))
         .collect();
-    let mut found = CurvedOverlaps {
-        overlaps: Vec::new(),
-        unread: Vec::new(),
-    };
+    let mut found = Vec::new();
     mark_search(CURVED_OVERLAPS);
     for (i, &(a, box_a)) in curved.iter().enumerate() {
         for (j, &(b, box_b)) in curved.iter().enumerate().skip(i + 1) {
@@ -9062,14 +9027,10 @@ pub(crate) fn curved_overlaps<T: geom::StoresFoot>(
                 continue;
             }
             let met = read_candidate(CURVED_OVERLAPS, [i, j], || {
-                let read = curved_meeting_read(body, a, b, band);
-                if let Err(why) = read {
-                    found.unread.push(([a, b], why));
-                }
-                met_or_clear(read.ok())
+                met_or_clear(curved_meeting(body, a, b, band))
             });
             if let Some(met) = one_curve(met) {
-                found.overlaps.push(CurvedOverlap { edges: [a, b], met });
+                found.push(CurvedOverlap { edges: [a, b], met });
             }
         }
     }
@@ -10040,13 +10001,24 @@ fn curved_overlap_sides<T: geom::StoresFoot>(
     met: &curved::Interior<T>,
     band: Band,
 ) -> Option<ValidationError> {
-    let read = curved_wedges_of(body, &[([a, b], met)], band);
+    let read = match curved_wedges_of(body, &[([a, b], met)], band) {
+        Ok(None) => run_sheets::keep_apart(body, (a, b), band)
+            .map(|()| None)
+            .map_err(|why| (0, why)),
+        read => read,
+    };
     sides_finding(ordered(a, b), met.point, read)
 }
 
 /// **A curved overlap whose material wedges overlap** ([`curved_overlaps`]):
-/// the curved twin of [`line_wedges`], each pair's sides read as tier 3′
-/// reads them ([`curved_overlap_sides`]), with the pair's index.
+/// the curved twin of [`line_wedges`], each pair's sides read at the points
+/// tier 3′ reads them at ([`side_points`]), with the pair's index.
+///
+/// It answers for those points. Tier 3′ also owes the proof that no sheet
+/// crosses another between them ([`curved_overlap_sides`]), which is not
+/// asked here: it is made on the enclosures of a spline face's image, and an
+/// image fitted to a cut has none, so every body with two such edges would
+/// refuse.
 pub(crate) fn curved_wedges<T: geom::StoresFoot>(
     body: &Body<T>,
     pairs: &[CurvedOverlap<T>],
@@ -10057,8 +10029,7 @@ pub(crate) fn curved_wedges<T: geom::StoresFoot>(
 }
 
 /// [`curved_wedges`] over borrowed meetings: one ladder over every point of
-/// every pair's run ([`side_points`]), then, where no wedge overlaps at any,
-/// the proof along each run ([`run_sheets::keep_apart`]).
+/// every pair's run ([`side_points`]).
 fn curved_wedges_of<T: geom::StoresFoot>(
     body: &Body<T>,
     pairs: &[([EdgeKey; 2], &curved::Interior<T>)],
@@ -10073,22 +10044,13 @@ fn curved_wedges_of<T: geom::StoresFoot>(
                 .map(move |point| (i, point))
         })
         .collect();
-    let read = wedges_overlap_at(body, &points, band, |(i, point), side| {
+    wedges_overlap_at(body, &points, band, |(i, point), side| {
         let &(q, (ta, tb)) = point.as_ref().map_err(|refused| *refused)?;
         let edge = pairs[*i].0[side];
         Ok((curved_edge_at(body, edge, [ta, tb][side])?, q))
-    });
-    match read {
-        Ok(None) => pairs
-            .iter()
-            .enumerate()
-            .try_for_each(|(i, &([a, b], _))| {
-                run_sheets::keep_apart(body, (a, b), band).map_err(|why| (i, why))
-            })
-            .map(|()| None),
-        Ok(Some(at)) => Ok(Some(points[at].0)),
-        Err((at, why)) => Err((points[at].0, why)),
-    }
+    })
+    .map(|at| at.map(|at| points[at].0))
+    .map_err(|(at, why)| (points[at].0, why))
 }
 
 /// A point of two edges' run along one curve with its parameter on each
@@ -13636,7 +13598,7 @@ impl TouchUnread {
     /// The reason and its recourse, where two coincident edges' wedges
     /// on one line were not read
     /// ([`ValidationError::CoincidentWedgesOverlapUndecided`],
-    /// [`crate::BooleanError::LineWedges`]): a face or an edge there,
+    /// [`crate::BooleanError::CoincidentWedges`]): a face or an edge there,
     /// read along the line rather than at a point.
     ///
     /// A defect's reason ends as [`Self::fault`] names it, at `at`.
@@ -27800,7 +27762,7 @@ mod tests {
             assert!(curved_overlap(&body, a, b, band()).is_some(), "a tie's");
             let pad = crate::boxes::sweep_pad(band());
             let boxed = |e| crate::boxes::edge_box(&body, e, pad);
-            let named = curved_overlaps(&body, band(), boxed).overlaps;
+            let named = curved_overlaps(&body, band(), boxed);
             let named: Vec<_> = named.into_iter().map(|pair| pair.edges).collect();
             assert_eq!(named, vec![crate::census::ordered(a, b)], "∖'s");
         }

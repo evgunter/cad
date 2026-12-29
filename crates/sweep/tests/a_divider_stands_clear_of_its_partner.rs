@@ -383,7 +383,7 @@ fn assert_all_build(
         let what = format!("{what}, {op}");
         if refused == Some(op) {
             assert!(
-                matches!(got, Err(topo::BooleanError::LineWedges { .. })),
+                matches!(got, Err(topo::BooleanError::CoincidentWedges { .. })),
                 "{what}: {got:?}"
             );
             continue;
@@ -423,7 +423,7 @@ const ELL: [(f64, f64); 6] = [
 /// other's wall. The shortest there is 0.4 long, which clears it from 25 ε.
 ///
 /// `A ∖ B` refuses where the brick stands in the L but for a sliver, whose
-/// two walls meet the brick's along one line (`BooleanError::LineWedges`).
+/// two walls meet the brick's along one line (`BooleanError::CoincidentWedges`).
 #[test]
 fn an_l_and_a_brick_at_its_reflex_corner_build_a_few_eps_off_square() {
     const NOT: Option<&str> = Some("A ∖ B");

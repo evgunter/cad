@@ -21,7 +21,7 @@
 //! line inside `B`, where the complement of the pinch's two wedges pairs
 //! its sheets across the two solids. ∖ does not build that re-pairing,
 //! so the result's two edges there overlap (270° each, or 311.1° and
-//! 90°) and the result gate refuses `BooleanError::LineWedges`. The
+//! 90°) and the result gate refuses `BooleanError::CoincidentWedges`. The
 //! staircase refuses at its own second cut, the same way.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -30,7 +30,7 @@ use crate::common;
 use common::{brick, finished};
 use geom_core::Tol;
 use topo::{
-    AtRestBody, Body, BooleanError, BooleanResult, LineWedgeFault, intersect, subtract, union,
+    AtRestBody, Body, BooleanError, BooleanResult, WedgeFault, intersect, subtract, union,
     validate_geometric, validate_pseudomanifold,
 };
 
@@ -78,8 +78,8 @@ fn refuses_overlap(what: &str, got: Result<BooleanResult<f64>, BooleanError>) {
     assert!(
         matches!(
             got,
-            Err(BooleanError::LineWedges {
-                fault: LineWedgeFault::Overlap { .. },
+            Err(BooleanError::CoincidentWedges {
+                fault: WedgeFault::Overlap { .. },
                 ..
             })
         ),
@@ -225,7 +225,7 @@ fn the_staircase_refuses_at_its_second_cut() {
         BooleanResult::Empty => panic!("the first cut leaves material"),
     };
     let got = subtract(&first, &block((1.5, 2.0), (1.0, 1.5), (0.27, 2.0)), t());
-    if let Err(BooleanError::LineWedges { run, .. }) = &got {
+    if let Err(BooleanError::CoincidentWedges { run, .. }) = &got {
         let topo::WedgeRun::Line { from, to } = run else {
             panic!("the staircase's second cut: a line, not {run}");
         };

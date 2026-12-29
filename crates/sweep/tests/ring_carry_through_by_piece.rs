@@ -436,8 +436,8 @@ fn a_ring_pinched_to_a_rim_vertex_refuses_its_overlapping_wedges() {
         assert!(
             matches!(
                 &r,
-                Err(topo::BooleanError::LineWedges {
-                    fault: topo::LineWedgeFault::Overlap { .. },
+                Err(topo::BooleanError::CoincidentWedges {
+                    fault: topo::WedgeFault::Overlap { .. },
                     run: topo::WedgeRun::Line { from, to },
                 }) if [from.as_str(), to.as_str()].contains(&"(0.5, 0.5, 0.8)")
                     && [from.as_str(), to.as_str()].contains(&"(0.5, 0.5, 1.0)")

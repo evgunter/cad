@@ -1930,18 +1930,18 @@ const VACUOUS_HISTORY: &[Vacuous] = &[
     ("bridging / after an unrelated node", BRIDGE_FOLDED_LAST),
     (
         "the plate less the pinch's blocks / authored in another order",
-        LINE_WEDGES,
+        COINCIDENT_WEDGES,
     ),
     (
         "the plate less the twins / authored in another order",
-        LINE_WEDGES,
+        COINCIDENT_WEDGES,
     ),
 ];
 
 /// A plate less blocks that meet on a line through it refuses
-/// `LineWedges`: the contact is two coincident edges whose material
+/// `CoincidentWedges`: the contact is two coincident edges whose material
 /// wedges overlap.
-const LINE_WEDGES: &str =
+const COINCIDENT_WEDGES: &str =
     "work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md";
 
 // ------------------------------------------------------------------ //

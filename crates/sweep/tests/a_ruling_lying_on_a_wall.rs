@@ -143,7 +143,7 @@ type Want = Option<(Census, [usize; 6])>;
 /// `t ∖ b` is a notch whose edge runs down the wall from the rim: off a
 /// seam ruling two edges, a slit of the curved wall, which refuses
 /// `CurvedFace` as well. On a seam ruling `t ∖ b` refuses
-/// `LineWedges`, inside and across: its result keeps the seam edge
+/// `CoincidentWedges`, inside and across: its result keeps the seam edge
 /// (180°) and the void's edge along it (270°) on one line, overlapping,
 /// which every tier passed; the material there is two 45° wedges, each
 /// between a void face and the wall. It returns, with the v-e and
@@ -208,8 +208,8 @@ fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting() {
                     assert!(
                         matches!(
                             r,
-                            Err(BooleanError::LineWedges {
-                                fault: topo::LineWedgeFault::Overlap { .. },
+                            Err(BooleanError::CoincidentWedges {
+                                fault: topo::WedgeFault::Overlap { .. },
                                 ..
                             })
                         ),

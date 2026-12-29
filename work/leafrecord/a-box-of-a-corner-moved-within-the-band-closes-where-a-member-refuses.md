@@ -24,7 +24,7 @@ Over nine members and six operations at ±3e-10:
 | both | 6 | 21, the same |
 
 A member that refuses does so in all six operations, where the box builds five
-and says `LineWedges` once. A verdict parts as Positive over the box and Zero
+and says `CoincidentWedges` once. A verdict parts as Positive over the box and Zero
 (`Plane`) or Negative (`Wedge`) at the member. Along y at ±2.5e-9 the box closes
 too, and 33 of its members' operations part from it.
 

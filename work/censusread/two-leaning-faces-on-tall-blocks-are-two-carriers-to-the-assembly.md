@@ -28,7 +28,7 @@ the blocks are whole or split across; ε 1e-9.
 |---|---|---|
 | 0.5 | build | − builds, ∩ refuses |
 | 2, 4 | `ResultInvalid`, `CoincidentWedgesOverlap` | `Coincidence(Sectors, Moot)` in band |
-| 6, 8, 20 | `LineWedges { fault: Overlap … }` | the same |
+| 6, 8, 20 | `CoincidentWedges { fault: Overlap … }` | the same |
 
 It is the same in both orders of the assembly. (∪ at 285° refuses over flush
 blocks too, and ∩ at 255° builds at every height.) The pose is `a_long_edge_over_a_seam_within_the_band_is_named_as_over_a_flush_one`'s

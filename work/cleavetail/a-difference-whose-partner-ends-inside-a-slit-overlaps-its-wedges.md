@@ -1,7 +1,7 @@
 ---
 id: a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges
 kind: issue
-title: "Where four sheets meet on a line or a curve, the join does not re-pair them as the material decides, and the result refuses LineWedges Overlap"
+title: "Where four sheets meet on a line or a curve, the join does not re-pair them as the material decides, and the result refuses CoincidentWedges Overlap"
 status: open
 opened: 2026-10-25
 priority: P1
@@ -20,7 +20,7 @@ An operand `y` carries a slit or zero-area ring in face F, and the
 other solid `x` has an edge along the slit's line that ends inside it.
 `x − y` builds coincident edges on the line, from the slit's tip to
 where `x`'s edge ends, whose material wedges overlap, and the result
-gate refuses `LineWedges { fault: Overlap }` (`boolean/ops.rs`, `gate`).
+gate refuses `CoincidentWedges { fault: Overlap }` (`boolean/ops.rs`, `gate`).
 Where `x`'s edge runs the slit's whole length, or past it, the same
 difference builds sound.
 
@@ -54,7 +54,7 @@ The box `[−1, 5]² × [−1, 0.5]` less the wide vee along `(1.7, 2.3)` or
 ends or open at one, `x − y`, joins these cells there: the closing now
 parts the keel across the vee's stretch (`slit::part_mid_slit`), where
 it refused `SlitFaceClosesMidSlit` on main, and the stretches beyond
-refuse `LineWedges` `Overlap`, at ε default, 1e-6 and 1e-12, at rest,
+refuse `CoincidentWedges` `Overlap`, at ε default, 1e-6 and 1e-12, at rest,
 turned and flipped and turned. Pinned (Boolean's and split's slit, the
 closed keel, `(1.7, 2.3)`) by
 `a_keel_on_the_floor_subtracts_as_a_slit::a_face_closed_across_part_of_the_slit_refuses_typed`.
@@ -76,12 +76,12 @@ the box `[1, 2] × [0.5, 1.5] × [0.3, 1.5]` straddling the top over the
 whole ring. `x − y` is the box's part above the top and the void, which
 touch along the ring's line: the void's wedge below the line and a
 face of the upper part continuing across it. It refuses
-`LineWedges { fault: Overlap }` at the result gate (`boolean/ops.rs`,
+`CoincidentWedges { fault: Overlap }` at the result gate (`boolean/ops.rs`,
 `gate`): the result holds coincident edges on the line whose wedges
 overlap. The other five ops build, tier 3 and 3′, as the closed form
 says.
 
-`LineWedges` is the typed refusal of a re-pairing the kernel has not
+`CoincidentWedges` is the typed refusal of a re-pairing the kernel has not
 built, so this is a construction gap, not a wrong body.
 
 ### Owed
@@ -100,7 +100,7 @@ at ε default, 1e-6 and 1e-12, at rest, turned, and flipped and turned.
 - `x` is the cube `[0, 1]³` ∪ the S `[1, 2] × [0, 1] × [1, 2]` ∪ the S2
   `[1, 2] × [1, 2] × [0, 1]`, in either union order: four pieces of
   material meet at `(1, 1, 1)`. `y` is `[−0.5, 2.5] × [−0.5, 1.5] ×
-  [0.5, 1]`. `y − x` refuses `LineWedges { fault: Overlap }` on the line
+  [0.5, 1]`. `y − x` refuses `CoincidentWedges { fault: Overlap }` on the line
   `(1, 1, z)`, `z ∈ [0.5, 1]`. Main refuses it `ClassificationInvariant`
   ("a fate cut's end lies inside no one piece of its face");
   PR 5812's fate placement moves it on to the result gate.
@@ -108,10 +108,10 @@ at ε default, 1e-6 and 1e-12, at rest, turned, and flipped and turned.
   lying under its top): `y` less two boxes flush under the top that
   touch along the edge `x = tip.x, y = tip.y` at the ring's tip,
   `[1, tip.x] × [0.5, tip.y] × [0.3, 1]` ∪ `[tip.x, 2.2] × [tip.y, 1.8] ×
-  [0.3, 1]`. `y − x` refuses `LineWedges` `Overlap` on that edge, on
+  [0.3, 1]`. `y − x` refuses `CoincidentWedges` `Overlap` on that edge, on
   main and on PR 5812 alike.
 
-`LineWedges` is the typed refusal of a re-pairing the kernel has not
+`CoincidentWedges` is the typed refusal of a re-pairing the kernel has not
 built (four sheets meet on the line and the material decides which
 pair into edges), so these are construction gaps.
 
@@ -129,7 +129,7 @@ notched prism of
 `two_dangling_null_edges_meeting_on_the_pinch_line_build_in_every_op`
 stood in the plane `x = 0` and extruded along `+x` or `−x`, so the
 reflex edge of its notch runs along the bottom edge `y = 0, z = 0.5` of
-the brick it holds. `y − x` refuses `LineWedges { fault: Overlap }` on
+the brick it holds. `y − x` refuses `CoincidentWedges { fault: Overlap }` on
 that line, from `(0, 0, 0.5)` to `(±1, 0, 0.5)`, at four notches
 (−40° to 200°, −20° to 220°, −60° to 240°, −10° to 190°), at ε default,
 1e-6 and 1e-12, on main and on the branch alike: the prism's 240°
@@ -144,7 +144,7 @@ Priced H on 2026-12-24, when the two rows above were merged in: one re-pairing i
 
 SECTARMS asks for this one. The first curved witness is an ordinary cut that refuses: the lens of two balls of
 radius 0.806225774829855 (`√0.65`) about `y` = 0.1 and 0.3, less the cone about `y` of base radius 0.8 at `y` = 0.2 with its
-apex at 1.2. The lens's crease is the cone's rim. It refuses `LineWedges { fault: Overlap, run: Curve }`, in
+apex at 1.2. The lens's crease is the cone's rim. It refuses `CoincidentWedges { fault: Overlap, run: Curve }`, in
 both orders of the meet, with the balls poled on `x`, `y`, `z` or aslant, at ε 1e-6, 1e-9 and 1.37e-12.
 
 The answer is **two solids that touch along the crease**, the circle of radius 0.8 at `y` = 0.2:

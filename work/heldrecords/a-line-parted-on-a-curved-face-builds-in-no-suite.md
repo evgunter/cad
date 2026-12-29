@@ -46,7 +46,7 @@ What it does:
 
 - θ = 45° or 90°: `ResultInvalid { NotFinished { MergeableFacesAtRest } }`
   across the extruded wall's two seam edges (its two half-faces);
-- θ = 180°, on a seam: `LineWedges { Overlap }` along the ruling.
+- θ = 180°, on a seam: `CoincidentWedges { Overlap }` along the ruling.
 
 ## Owed
 

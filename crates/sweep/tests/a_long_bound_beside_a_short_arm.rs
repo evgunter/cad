@@ -23,7 +23,7 @@
 //! where the closed form is. One run refuses, at every ε: the slab
 //! difference that leaves two wedges of material on the vertex's
 //! vertical edge, which the finished-body gate reads as overlapping
-//! there (`LineWedges`, the re-pairing
+//! there (`CoincidentWedges`, the re-pairing
 //! `work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`
 //! owes); it refuses so with the short edges `0.2` long too.
 
@@ -165,7 +165,7 @@ fn a_boss_beside_a_holes_long_edge_at_every_angle() {
 /// `z0 = −0.5`. Where `θ > 0` the boss pokes out of the slab in the
 /// wedge, and every op builds; where `θ < 0` it lies inside, and the
 /// slab less the boss leaves material either side of the boss's
-/// corner on the vertical edge there, which refuses `LineWedges`
+/// corner on the vertical edge there, which refuses `CoincidentWedges`
 /// (module docs). At the arm, `θ = 10⁻²` refused `topo::WithinSectorRead::Within`
 /// and `θ = 10⁻³` the intersection `ClassificationInvariant` ("a fate
 /// cut's end lies in no corner of the dropped face").
@@ -188,8 +188,8 @@ fn two_slabs_beside_a_short_arm() {
                     assert!(
                         matches!(
                             r,
-                            Err(BooleanError::LineWedges {
-                                fault: topo::LineWedgeFault::Overlap { .. },
+                            Err(BooleanError::CoincidentWedges {
+                                fault: topo::WedgeFault::Overlap { .. },
                                 ..
                             })
                         ),

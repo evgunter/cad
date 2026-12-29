@@ -1249,7 +1249,7 @@ fn overlap(pieces: &[Brick]) -> bool {
 const FLUSH_REFUSALS: [BooleanErrorKind; 11] = [
     BooleanErrorKind::VertexReadTwice,
     BooleanErrorKind::PartnerAlongFace,
-    BooleanErrorKind::LineWedges,
+    BooleanErrorKind::CoincidentWedges,
     BooleanErrorKind::ClassificationInvariant,
     BooleanErrorKind::JoinDesync,
     BooleanErrorKind::ResultInvalid,

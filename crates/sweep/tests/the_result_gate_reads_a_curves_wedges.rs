@@ -2,7 +2,7 @@
 //! curve**, as it reads that of edges on one line
 //! (`topo`'s `gate_reads_coincident_wedges`): each bounds its own wedge of
 //! material (D1), so a result whose wedges overlap along a circle refuses
-//! `LineWedges`, and one whose wedges touch only there is built.
+//! `CoincidentWedges`, and one whose wedges touch only there is built.
 //!
 //! Four sheets meet along a circle where one operand's rim is the other's
 //! crease. The material pairs them into edges there, and the join pairs each
@@ -19,7 +19,7 @@ use core::f64::consts::PI;
 use geom_core::{Point2, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{ball_poled, brick, finished, revolved_about_y};
-use topo::{AtRestBody, BooleanError, BooleanResult, LineWedgeFault, WedgeRun};
+use topo::{AtRestBody, BooleanError, BooleanResult, WedgeFault, WedgeRun};
 
 use crate::common::oracles::{ball_volume, cap_volume};
 
@@ -72,8 +72,8 @@ fn built(what: &str, out: Result<BooleanResult<f64>, BooleanError>) -> Solid {
 /// `out` refuses the overlap along the circle of radius [`CREASE`] about `y`
 /// at height `y`.
 fn assert_overlap(what: &str, y: f64, out: Result<BooleanResult<f64>, BooleanError>) {
-    let Err(BooleanError::LineWedges {
-        fault: LineWedgeFault::Overlap { edges: [a, b] },
+    let Err(BooleanError::CoincidentWedges {
+        fault: WedgeFault::Overlap { edges: [a, b] },
         run: WedgeRun::Curve { at },
     }) = out
     else {
@@ -182,7 +182,8 @@ fn a_lens_less_a_drum_on_its_crease_is_two_caps() {
     let half = cap_volume(TWIN, TWIN - 0.1);
     let above = cap_volume(TWIN, 0.1 + TWIN - 0.4);
     let want = half + above;
-    // Poled on `x` and `z` the pair is not supported yet.
+    // Poled on `x` and `z` it refuses
+    // (`work/germ/a-post-less-a-ball-poled-off-its-axis-finishes-with-a-negative-volume.md`).
     for (pole, dir) in [POLES[1], POLES[3]] {
         let what = format!("the balls poled on {pole}");
         let (low, high) = (ball(TWIN, 0.1, dir), ball(TWIN, 0.3, dir));
@@ -196,5 +197,44 @@ fn a_lens_less_a_drum_on_its_crease_is_two_caps() {
             "{what}: volume {}, not {want} within {slack}",
             read.volume
         );
+    }
+}
+
+/// **Two rims a few ε apart that the operation does not touch are carried
+/// into its result.** A drum and a ring round the top of it, their nearest
+/// rims `gap` apart, and a block far off, which alone is cut.
+///
+/// Red where the gate refuses every two curved edges whose meeting it does
+/// not read.
+#[test]
+fn a_bystanders_rims_in_band_are_carried() {
+    let tol = tol();
+    let drum = turned(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+    let far = block((9.0, 11.0), (0.0, 2.0), (-1.0, 1.0));
+    let bite = block((10.0, 12.0), (1.0, 3.0), (-2.0, 2.0));
+    for gap in [1.5, 4.0, 9.0] {
+        let inner = 1.0 + gap * tol.eps();
+        let ring = turned(&[(inner, 1.0), (2.0, 1.0), (2.0, 2.0), (inner, 2.0)]);
+        let mut all = drum.body().clone();
+        for part in [&ring, &far] {
+            topo::graft_disjoint_all_keyed(&mut all, part).unwrap();
+        }
+        let all = topo::Assembled::of_solids(all);
+        let all = topo::finish_assembled(all, tol).unwrap().body;
+        for (what, out, taken) in [
+            ("less", topo::subtract(&all, &bite, tol), 2.0),
+            ("with", topo::union(&all, &bite, tol), 2.0 - 16.0),
+        ] {
+            let what = format!("{gap} ε apart, {what} the bite");
+            let out = built(&what, out);
+            assert_eq!(out.solids().count(), 3, "{what}");
+            let read = topo::test_support::pinned_volume(&what, &out, tol);
+            let want = PI + 3.0 * PI + 8.0 - taken;
+            assert!(
+                (read.volume - want).abs() < read.volume_pad + 1e-4,
+                "{what}: volume {}, not {want}",
+                read.volume
+            );
+        }
     }
 }

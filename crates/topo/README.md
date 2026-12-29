@@ -766,7 +766,7 @@ promises. Here is how each is checked.
   touches an edge from outside its wedge leaves one edge, and a contact.
   No face passes through an edge's material. *Not yet*: a Boolean whose
   join would pair the sheets otherwise, on a line or on a curve, refuses
-  (`BooleanError::LineWedges`,
+  (`BooleanError::CoincidentWedges`,
   `work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`).
 - **Such a line that ends inside a face** is a ring of that face with no
   area, which bounds nothing. Where it reaches the face's boundary it is
