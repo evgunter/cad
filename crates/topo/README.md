@@ -1280,6 +1280,15 @@ blocks the other touches of those two solids. A pair whose area could
 not be read is `MayOverlap` too, unless another reading shows that it is
 not. A definite finding always stands.
 
+**A face beside a spline wall's touch.** Where a slab ends beside a touch,
+or has a pocket there, the wall and the slab's other faces run up to one
+plane, and no direction parts them. The touch's certificate does: outside
+the near part the whole wall is over the plane by a proved height, so a
+face on the plane or behind it, and clear of the near part, is clear of
+the wall (`point::clear_beside_touch`). The record only names which plane
+to read. A face that comes into the near part, or stands out of the
+plane, is left as it was.
+
 **A pierce is never backed** (`EdgeFacePierce`). An edge that goes
 through a face is interpenetration, and no record makes it right.
 
