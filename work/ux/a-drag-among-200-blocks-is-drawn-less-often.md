@@ -41,3 +41,17 @@ own, so 54 in 2 s here is not to be set against 11 a second there.
 Time what the longest frame is made of first (`app::drive::drag_rate::many_blocks`
 takes the figures). If it is the landing, one that changes nothing in the picture
 need not be made.
+
+## Read 2026-12-26 (nothing run)
+
+Does the landing of an older run that changes nothing get skipped already? In
+part. `fill_in` (`crates/viewer/src/session.rs`) answers `Stale`, with no new
+index, where it has no news. But its test of news is by run: a node that the
+landed run still owes, has a body, and was last drawn of an earlier run than
+this one. It does not ask whether the result is the very one already drawn.
+So of 200 blocks, the ones that a drag does not reach likely count as news
+while the newest run still owes them, though their kept result is the same.
+Such a landing takes a new part number (`next_part`), and with it a new
+`PictureKey`, so an index is asked for. Comparing the result with what the last
+body was drawn of would be the narrow repair. The timing of the longest frame
+is still to be taken first, as the row says.

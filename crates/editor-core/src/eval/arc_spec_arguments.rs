@@ -126,7 +126,7 @@ fn written(step: Step<f64>) -> LoopProgram<crate::Formula> {
 
 fn program(step: Step<f64>) -> ProfileProgram<crate::Formula> {
     ProfileProgram {
-        loops: vec![written(step)],
+        loops: vec![written(step).into()],
         ids: Vec::new(),
         on: None,
     }

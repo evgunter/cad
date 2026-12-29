@@ -140,7 +140,7 @@ use pncad::document::{
     RecipeNodeId, SlotId, SpokenVar, UnitSym, VarEnv, VarId, VarName, eval, eval_count, spoken_by,
 };
 use pncad::quantity::{
-    Decimal, LengthUnit, ONE, UnitDef, UnitQuantity, WrittenAngle, WrittenLength,
+    AngleUnit, Decimal, LengthUnit, ONE, UnitDef, UnitQuantity, WrittenAngle, WrittenLength,
 };
 
 /// **Which way [`one_figure_length`] rounds**: the unit door's own
@@ -150,8 +150,8 @@ pub use pncad::quantity::Rounding;
 /// **`metres` written in `unit` at one significant figure**, rounded
 /// as `rounding` says, so a default a form inserts reads as a round
 /// number in the unit the person works in (`1 mm`, `0.04 in`). The one
-/// home of that rounding: a blend's size and a pattern row's spacing
-/// are written through it.
+/// home of that rounding, with [`one_figure_angle`] beside it: a blend's
+/// size and a pattern row's spacing are written through it.
 ///
 /// The figure is the exact number of the unit that `metres` is, rounded
 /// at one figure ([`UnitDef::decimal`]). [`Rounding::Up`]
@@ -177,32 +177,53 @@ pub fn one_figure_length(
 /// The length, in metres, [`one_figure_length`] writes; `metres` itself
 /// where that is not finite.
 pub fn one_figure(metres: f64, unit: LengthUnit, rounding: Rounding) -> f64 {
-    let row = unit.def();
-    if !metres.is_finite() {
-        return metres;
+    figure_in(metres, unit.def(), rounding)
+}
+
+/// **`radians` written in `unit` at one significant figure**, as
+/// [`one_figure_length`] writes a length: `2 deg`, `0.01 pi rad`.
+///
+/// # Errors
+///
+/// A value whose figure is not finite (the literal door's refusal).
+pub fn one_figure_angle(
+    radians: f64,
+    unit: AngleUnit,
+    rounding: Rounding,
+) -> Result<Formula, DimensionError> {
+    Formula::written_angle(WrittenAngle::canonical_in(
+        figure_in(radians, unit.def(), rounding),
+        unit,
+    ))
+}
+
+/// The canonical value of `value` at one figure of the unit `row`.
+fn figure_in(value: f64, row: UnitDef, rounding: Rounding) -> f64 {
+    if !value.is_finite() {
+        return value;
     }
     let figure = match rounding {
-        // The least figure whose length is at least `metres`: the one
+        // The least figure whose value is at least `value`: the one
         // below the exact number where that already reads back so.
         Rounding::Up => {
-            let below = row.decimal(metres, 1, Rounding::Down);
-            if row.canonical(&below) >= metres {
+            let below = row.decimal(value, 1, Rounding::Down);
+            if row.canonical(&below) >= value {
                 below
             } else {
-                row.decimal(metres, 1, Rounding::Up)
+                row.decimal(value, 1, Rounding::Up)
             }
         }
-        // The greatest figure whose length is at most `metres`: the one
+        // The greatest figure whose value is at most `value`: the one
         // above the exact number where that already reads back so.
         Rounding::Down => {
-            let above = row.decimal(metres, 1, Rounding::Up);
-            if row.canonical(&above) <= metres {
+            let above = row.decimal(value, 1, Rounding::Up);
+            if row.canonical(&above) <= value {
                 above
             } else {
-                row.decimal(metres, 1, Rounding::Down)
+                row.decimal(value, 1, Rounding::Down)
             }
         }
-        Rounding::Nearest => row.decimal(metres, 1, rounding),
+        Rounding::Nearest => row.decimal(value, 1, rounding),
     };
     row.canonical(&figure)
 }
@@ -2014,8 +2035,9 @@ pub struct VariableRow {
 /// reads it (`Doc::written` replaces it by what it holds), so no door
 /// names it and a row for it would repeat every literal in the
 /// document. An anonymous index is not written away — a placement
-/// reads it as itself — so it has a row, spelled by its tag, for its
-/// doors to land on (`pane::properties::edit_doors`).
+/// reads it as itself — so it has a row, spelled as
+/// [`crate::nodes::UNNAMED_VARIABLE`], for its doors to land on
+/// (`pane::properties::edit_doors`).
 pub fn listed(doc: &Doc<ProfileProgram>, var: VarId) -> bool {
     let Some(held) = doc.var(var) else {
         return false;
@@ -2344,9 +2366,7 @@ pub fn slot_formula_edit(
 pub struct Offered {
     /// The variable accepting the offer makes the slot read.
     pub var: VarId,
-    /// How the offer names it: its name, or for an anonymous variable
-    /// the slot that reads it (`the depth of "base" (3fa9c1d2a0b1)`), as VR2
-    /// says an unnamed variable reads; its tag where no slot reads it.
+    /// How the offer names it ([`variable_label`]).
     pub label: String,
 }
 

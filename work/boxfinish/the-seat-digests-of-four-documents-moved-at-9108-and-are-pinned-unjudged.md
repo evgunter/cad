@@ -26,7 +26,7 @@ Filed by PICKUP, closing GREEN's `main-red-the-seat4-seat7-seat8-digest-pins-at-
 | seat7 | `boss_union` | `0x38bc596c0ed07f95` | `0x9af2d73e091fb731` |
 | seat7, seat8 | `kitchen_sink` | `0x1981eade2e8c0957` | `0x839c73b96345e555` |
 
-`cut_cylinder` moved once more, at PR 9159: `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`. Main pins its later value.
+`cut_cylinder` moved once more, at PR 9159: `work/curve/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`. Main pins its later value.
 
 **A lead, not a judgment.** PR 9108's body says `recertify` (n2) "now always derives where it used to read the row's record when its support matched". A re-derived row in place of a stored record is the kind of change that moves a body, and the slow digest rows did not run on that PR (its diff edits none of their files).
 

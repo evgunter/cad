@@ -189,3 +189,11 @@ lists the crate until its number arms are done (TOLD's
 ## Merged from ssi-payloads-print-round-numbers-in-exponent-form
 
 `SsiError`'s `Display` and `ssi/exhaust.rs` print with `{:e}`, so a round number reads as "3.125e0 m step" or "2e0 m per chart unit". Telling them through `Told` fixes it. The pins beside `SsiError::TraceUnresolved` and in `crates/geom-brep/tests/exhaust_lane_meters.rs` move with it, and the latter's substring anchors were chosen against the exponent form ("5e-1 m" inside "2.5e-1 m").
+
+## Read 2026-12-26 (nothing run)
+
+How many of the 117 "production" lines are production: about 75. 40 sit in files that are themselves modules declared under `#[cfg(test)]` (the `*_rows.rs` and `rows.rs` files, and both `shallow_sweep.rs` and `in_band_sweep.rs`), which the first-`#[cfg(test)]` split cannot see. Two more were in `pcurve_cache/general_climb_rows.rs`, which is no longer there.
+
+The rest, by file: `ssi.rs` 32, `offset_fit.rs` 11, `edge_nurbs.rs` 10, `certify.rs` 8, `ssi/exhaust.rs` 5, `pair_section.rs` 3, `offset.rs` 2, `ssi/boundary.rs` 2, `pcurve.rs` 1, `intersect/conic_arc.rs` 1. I checked each file's module declaration, and did not open each line. So `ssi.rs` is by far the largest single piece, and the merged exponent-form finding is in it.
+
+In Pattern B, `pcurve_cache/ellipse_lane_rows.rs` is a test module too.

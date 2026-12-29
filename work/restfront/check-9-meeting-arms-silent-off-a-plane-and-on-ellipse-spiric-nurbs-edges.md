@@ -110,7 +110,7 @@ edges on a planar face's loops are the shape that reaches the silent arms.
 Ev's plane ruling (PR 7290) reads check 9's edge pairs on a plane face
 through C5's plane instance, whose arms include line × ellipse,
 circle × ellipse and ellipse × ellipse. So an `Ellipse` edge on a planar
-face is read by `work/planar/check-9-reads-ring-against-outer-through-the-plane-instance.md`.
+face is read by `work/cpair/check-9-reads-ring-against-outer-through-the-plane-instance.md`.
 This row keeps the non-planar faces and the spiric and NURBS edges.
 
 ## Note from `tier3-never-checks-a-planar-loop-is-simple` (2026-12-19)
@@ -152,10 +152,11 @@ an `Ellipse` in it through `geom_brep::curve_pair::meet`
 (`validate::spans_meet`, arm 5), and `shell.rs`'s two calls and the
 split's `outlines_disjoint` read the same answer. What is left:
 
-- a face on a non-planar surface, this row's;
-- `Spiric`, NURBS and periodic edges on a planar face. They join when
-  `validate::reads_carrier` names them, which is
-  `a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`.
+- a face on a non-planar surface, this row's.
+
+`Spiric`, NURBS and periodic edges on a planar face are read since
+`a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`
+closed.
 
 ## Note from SHELL (2026-12-24): a verb made this shape on a cylinder
 

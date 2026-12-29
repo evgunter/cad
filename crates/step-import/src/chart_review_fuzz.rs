@@ -56,10 +56,10 @@ fn review_fuzz_roundtrip() {
                 frame: geom::Frame::new(origin, axis, u_ref),
                 radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(origin, axis, u_ref),
-                slope: geom::ConeSlope::fixture_half_angle(0.05 + s.unit() * 1.4),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(origin, axis, u_ref),
+                geom::ConeSlope::fixture_half_angle(0.05 + s.unit() * 1.4),
+            )),
             Surface::Sphere {
                 frame: geom::Frame::new(origin, axis, u_ref),
                 radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
@@ -89,7 +89,7 @@ fn review_fuzz_roundtrip() {
                     let Some(uv) = uv_of(surf, p, file_band(1e-9, Tol::witness())) else {
                         // Only poles/apex may answer None.
                         assert!(
-                            matches!(surf, Surface::Sphere { .. } | Surface::Cone { .. }),
+                            matches!(surf, Surface::Sphere { .. } | Surface::Cone(_)),
                             "t{trial} k{k} ({u},{v}): unexpected None — {}",
                             fuzz::replay()
                         );
@@ -112,10 +112,10 @@ fn review_fuzz_roundtrip() {
     println!("review_fuzz worst rel err: {worst:e}");
     // Cone mirror nappe: eval at v<0 must round-trip too.
     let (axis, u_ref) = frame(&mut s);
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.3, -0.2, 0.9), axis, u_ref),
-        slope: geom::ConeSlope::fixture_half_angle(0.6),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.3, -0.2, 0.9), axis, u_ref),
+        geom::ConeSlope::fixture_half_angle(0.6),
+    ));
     let nappe = fuzz::scaled(25);
     for i in 0..nappe {
         let u = ((i as f64) / (nappe as f64)) * 2.0 * pi - pi;

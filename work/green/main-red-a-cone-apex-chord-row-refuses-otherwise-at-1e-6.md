@@ -24,7 +24,7 @@ Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p mesh --profile ci
 --ignore-default-filter -E 'test(/near_a_cones_apex_the_count/)'`.
 
 The pose's other refusals are in
-`work/ssiarith/a-ball-beside-a-cone-apex-misses-a-march-component.md`.
+`work/ssi/a-ball-beside-a-cone-apex-misses-a-march-component.md`.
 
 ## Done when
 

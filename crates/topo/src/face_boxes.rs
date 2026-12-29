@@ -31,7 +31,7 @@ use crate::body::Body;
 use crate::boxes::sweep_pad;
 use crate::cover::FaceCovered;
 use crate::entity::FaceKey;
-use crate::solid_contain::{PointInSolidError, SolidFaces};
+use crate::solid_contain::{BodyMaterial, PointInSolidError};
 
 /// A face's certified box as two corners, `lo ≤ hi` per axis — NaN at
 /// every coordinate for a poison box.
@@ -341,6 +341,14 @@ impl<T: Real> BodyBoxes<T> {
         })
     }
 
+    /// **The hull of every face's cover**, a refusal absorbing it
+    /// ([`crate::cover::hull_of_covers`]), as a cover: the region whose
+    /// extent [`Self::region`] reads. `None` for a body with no face.
+    pub(crate) fn covers_hull(&self) -> Option<FaceCovered<T>> {
+        // cover-reader: two-sided — the hull of a body's covers is an operand's half of the operation's region (`BodyBoxes::region`, which states what the region levers): a longer one decides sooner, a shorter one misses section points
+        crate::cover::hull_of_covers(self.covers.iter().cloned())
+    }
+
     /// A cover holding every face.
     ///
     /// # Errors
@@ -482,6 +490,21 @@ impl<T: Real> Default for HeldBoxes<T> {
     }
 }
 
+/// Boxes as [`HeldBoxes`] takes them, whose text leaves out the rings' boxes:
+/// those are made as they are asked for, so one reading may hold more of them.
+struct Read<T: Real>(Arc<BodyBoxes<T>>);
+
+impl<T: Real> core::fmt::Debug for Read<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let b = &self.0;
+        write!(
+            f,
+            "{:?} {:?} {:?} {:?} {:?}",
+            b.faces.faces, b.faces.boxes, b.covers, b.extent, b.reach
+        )
+    }
+}
+
 impl<T: Real> HeldBoxes<T> {
     /// `body`'s boxes at `band`. A reading at another band is not kept.
     fn get(&self, body: &Body<T>, band: Band, reads: BoxReads<T>) -> Arc<BodyBoxes<T>> {
@@ -490,19 +513,10 @@ impl<T: Real> HeldBoxes<T> {
             .0
             .get()
             .filter(|(boxes, _)| boxes.faces.band == band)
-            .map(|(boxes, record)| (Arc::clone(boxes), record));
-        // By text, since a poison box equals nothing; the rings' boxes are
-        // made as they are asked for, so one reading may hold more of them.
-        let text = |b: &BodyBoxes<T>| {
-            format!(
-                "{:?} {:?} {:?} {:?} {:?}",
-                b.faces.faces, b.faces.boxes, b.covers, b.extent, b.reach
-            )
-        };
-        let same = |a: &Arc<BodyBoxes<T>>, b: &Arc<BodyBoxes<T>>| text(a) == text(b);
-        match replay_or_derive(held, || Arc::new((reads.faces)(body, band)), same) {
-            Got::Held(boxes) => boxes,
-            Got::Derived(boxes, record) => {
+            .map(|(boxes, record)| (Read(Arc::clone(boxes)), record));
+        match replay_or_derive(held, || Read(Arc::new((reads.faces)(body, band)))) {
+            Got::Held(Read(boxes)) => boxes,
+            Got::Derived(Read(boxes), record) => {
                 let _ = self.0.set((Arc::clone(&boxes), record));
                 boxes
             }
@@ -535,7 +549,13 @@ pub(crate) struct Finishing<'f, T: Real> {
 
 impl<T: Real> core::fmt::Debug for Finishing<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_tuple("Finishing").field(self.held).finish()
+        let Self {
+            held,
+            reads: _,
+            caller: _,
+            made: _,
+        } = self;
+        f.debug_tuple("Finishing").field(held).finish()
     }
 }
 
@@ -575,7 +595,7 @@ impl<T: Real> Finishing<'_, T> {
 }
 
 /// **A selection's face boxes with how a query enters them**
-/// ([`SolidFaces::near`]).
+/// ([`crate::SolidFaces`]'s `near`).
 #[derive(Clone, Debug)]
 pub(crate) struct Near<T: Real> {
     boxes: Arc<BodyBoxes<T>>,
@@ -623,7 +643,7 @@ impl<T: Real> Near<T> {
 }
 
 /// **An operand as an operation reads it**: its body, that body's face
-/// boxes, and its faces selected for point queries, each read once an
+/// boxes, and its solids selected for point queries, each read once an
 /// operation, when first asked. It derefs to the body.
 #[derive(Debug)]
 pub(crate) struct Indexed<'a, T: Real> {
@@ -634,7 +654,7 @@ pub(crate) struct Indexed<'a, T: Real> {
     role: Option<crate::props::ShellRole>,
     reads: BoxReads<T>,
     boxes: OnceLock<Arc<BodyBoxes<T>>>,
-    faces: OnceLock<Result<SolidFaces<'a, T>, PointInSolidError>>,
+    material: OnceLock<Result<BodyMaterial<'a, T>, PointInSolidError>>,
 }
 
 impl<T: Real> core::ops::Deref for Indexed<'_, T> {
@@ -678,7 +698,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Indexed<'a, T> {
             role,
             reads: BoxReads::held(),
             boxes: OnceLock::new(),
-            faces: OnceLock::new(),
+            material: OnceLock::new(),
         }
     }
 }
@@ -703,24 +723,31 @@ impl<'a, T: geom_brep::ScalarLanes> Indexed<'a, T> {
         }
     }
 
-    /// Its faces, selected for point queries that read what is near
-    /// ([`crate::solid_contain::operand_faces`]).
+    /// Its material, each solid selected for point queries that read what
+    /// is near ([`BodyMaterial::near`]).
     ///
     /// # Errors
     ///
     /// [`PointInSolidError::CorruptFace`] for a face whose chart does not
     /// group.
-    pub(crate) fn faces(&self) -> Result<&SolidFaces<'a, T>, PointInSolidError> {
-        self.faces
-            .get_or_init(|| {
-                let faces = crate::solid_contain::operand_faces(self.body)?.near(self.near());
-                Ok(match self.role {
-                    Some(role) => faces.with_role(role),
-                    None => faces,
-                })
-            })
+    pub(crate) fn material(&self) -> Result<&BodyMaterial<'a, T>, PointInSolidError> {
+        self.material
+            .get_or_init(|| Ok(BodyMaterial::as_given(self.body)?.near(self.near(), self.role)))
             .as_ref()
             .map_err(Clone::clone)
+    }
+
+    /// Its one solid's faces, as [`Self::material`] selects them: a row's
+    /// fixture.
+    #[cfg(test)]
+    pub(crate) fn faces(&self) -> Result<&crate::SolidFaces<'a, T>, PointInSolidError> {
+        self.material().map(|material| {
+            let mut solids = material.solids();
+            match (solids.next(), solids.next()) {
+                (Some((_, one)), None) => one,
+                _ => unreachable!("the fixture holds one solid"),
+            }
+        })
     }
 }
 

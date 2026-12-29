@@ -28,7 +28,7 @@ azimuth −0.01 has no path to any other point, while points at −0.3 and
 `ring_path::spline_wall_rows::an_island_across_a_closed_walls_seam_is_read_but_not_from_just_below_the_seam`.
 
 The curve half has the same stop:
-`work/nurbs/a-closed-splines-projection-stops-at-its-start-short-of-the-seam.md`.
+`work/curve/a-closed-splines-projection-stops-at-its-start-short-of-the-seam.md`.
 A ring lane whose every outer reference stands just below a seam would
 refuse `RingIslandUnread`; no boolean reaches that today.
 

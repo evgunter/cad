@@ -228,7 +228,8 @@ fn the_acceptance_exports_parse_back_honestly_and_never_drift() {
             for tri in &patch.triangles {
                 for (j, &i) in tri.iter().enumerate() {
                     let p = mesh.positions[i as usize];
-                    let want = [p.x as f32, p.y as f32, p.z as f32];
+                    // `+ 0.0`: the file states one zero.
+                    let want = [p.x as f32 + 0.0, p.y as f32 + 0.0, p.z as f32 + 0.0];
                     let got = facets[k].verts[j];
                     assert_eq!(
                         got.map(f32::to_bits),
@@ -241,8 +242,8 @@ fn the_acceptance_exports_parse_back_honestly_and_never_drift() {
             }
         }
         assert_eq!(k, facets.len(), "CAST: {name}: exact facet count");
-        // ---- NORMAL / WINDING: unit length (f32-rounded), aligned with
-        // the f64 winding normal.
+        // ---- NORMAL / WINDING: unit length (f32-rounded), and the normal
+        // of the file's own vertices.
         for (k, f) in facets.iter().enumerate() {
             let n = f.normal.map(f64::from);
             let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
@@ -261,15 +262,10 @@ fn the_acceptance_exports_parse_back_honestly_and_never_drift() {
             ];
             let dot = n[0] * w[0] + n[1] * w[1] + n[2] * w[2];
             let wlen = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt();
-            // f32-collinear slivers have wlen == 0 from the file's own
-            // vertices — the documented narrowing artifact; the stored
-            // normal is the f64 truth there and cannot be re-derived.
-            if wlen > 0.0 {
-                assert!(
-                    dot > 0.0,
-                    "WINDING: facet {k}: stored normal disagrees with winding ({name})"
-                );
-            }
+            assert!(
+                dot > (1.0 - 1e-6) * wlen,
+                "WINDING: facet {k}: stored normal disagrees with winding ({name})"
+            );
         }
         // ---- VOLUME: globally outward, and within 3δA of the exact
         // body volume.

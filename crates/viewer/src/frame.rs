@@ -914,6 +914,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
         | SessionOp::AddShell { .. }
+        | SessionOp::AddDraft { .. }
         | SessionOp::AddChamfer { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. }
@@ -1322,7 +1323,7 @@ pub const NOTICE_MARK: char = '\u{2022}';
 /// It was [`LIST_SEPARATOR`] until this rule existed, and the two
 /// being one spelling is what made the line ambiguous at two notices
 /// — a [`Withdrawal`] joins its own causes with the same string, and
-/// `DisplayFault::NonRigidFrame` writes one inside a single sentence,
+/// a preferences notice writes one inside a single sentence,
 /// so a reader met a separator that might be a boundary or might be
 /// the notice talking. The inner level is answered by its element
 /// type rather than by a second mark
@@ -1881,9 +1882,9 @@ impl core::fmt::Display for Withdrawal<'_> {
         // hope about wording is the element type: this joins
         // [`crate::display::AdmissionFault`]s, whose sentences are the whole
         // population the claim ranges over and which cannot gain one
-        // without an arm in its `Display`. `DisplayFault::NonRigidFrame`
-        // writes the mark inside one sentence and is outside that
-        // enum, so this join cannot reach it.
+        // without an arm in its `Display`. A
+        // [`crate::display::DisplayFault`] carrying the kernel's findings
+        // is outside that enum, so this join cannot reach it.
         for (position, entry) in withdrawn.iter().enumerate() {
             if position > 0 {
                 f.write_str(LIST_SEPARATOR)?;
@@ -2533,6 +2534,7 @@ pub fn tool_notice(
         | ToolNotice::OnFace(_)
         | ToolNotice::Blend(_)
         | ToolNotice::Shell(_)
+        | ToolNotice::Draft(_)
         | ToolNotice::Mirror(_)
         | ToolNotice::Split(_)
         | ToolNotice::Assertion(_)
@@ -2563,7 +2565,13 @@ pub fn tool_notice(
             ..
         } => Retold::Never,
         ToolNotice::Blend(event) => blend_retold(event),
-        ToolNotice::Shell(event) => shell_retold(event),
+        ToolNotice::Shell(event) => faces_retold(event),
+        ToolNotice::Draft(event) => match event {
+            crate::drafttool::DraftEvent::Neutral(event)
+            | crate::drafttool::DraftEvent::NeutralLost(event) => plane_retold(event),
+            crate::drafttool::DraftEvent::Walls(event) => faces_retold(event),
+            crate::drafttool::DraftEvent::Curved { .. } => Retold::Again,
+        },
         // A declined click, like the blend tool's other-target pick:
         // the same miss says it again.
         ToolNotice::Missed { .. }
@@ -2586,7 +2594,7 @@ pub fn tool_notice(
             }
             crate::combine::RepickEvent::Plane(event) => plane_retold(event),
             crate::combine::RepickEvent::Blend(event) => blend_retold(event),
-            crate::combine::RepickEvent::Shell(event) => shell_retold(event),
+            crate::combine::RepickEvent::Faces(event) => faces_retold(event),
         },
     };
     Message::new(
@@ -2622,12 +2630,12 @@ fn blend_retold(event: &BlendEvent) -> Retold {
 
 /// A held face list's event, retold: a drop never, a declined pick
 /// again.
-fn shell_retold(event: &crate::shelltool::ShellEvent) -> Retold {
+fn faces_retold(event: &crate::facelist::FaceListEvent) -> Retold {
     match event {
-        crate::shelltool::ShellEvent::TargetLost { .. }
-        | crate::shelltool::ShellEvent::FacesLost { .. } => Retold::Never,
-        crate::shelltool::ShellEvent::OtherTarget { .. }
-        | crate::shelltool::ShellEvent::FacesHeld { .. } => Retold::Again,
+        crate::facelist::FaceListEvent::TargetLost { .. }
+        | crate::facelist::FaceListEvent::FacesLost { .. } => Retold::Never,
+        crate::facelist::FaceListEvent::OtherTarget { .. }
+        | crate::facelist::FaceListEvent::FacesHeld { .. } => Retold::Again,
     }
 }
 
@@ -3257,15 +3265,17 @@ fn overlap_bounds(
     let CheckEvidence::Interference { finding } = &finding.evidence else {
         return Vec::new();
     };
-    let Overlap::Bounded { faces } = &finding.overlap else {
-        return Vec::new();
+    let faces = match &finding.overlap {
+        Overlap::Bounded { faces } => faces.clone(),
+        Overlap::Added { added, reached } => vec![added.clone(), reached.clone()],
+        Overlap::Unlocalized(_) => return Vec::new(),
     };
     // Between a part's pieces the names are the part's: each selects the
     // instance they entered through.
     let part = CopyRef::pair_through(finding.a, finding.b);
     faces
         .iter()
-        .zip(pncad::document::faces_apart(faces, part, by))
+        .zip(pncad::document::faces_apart(&faces, part, by))
         .filter_map(|(site, label)| {
             let named = match part {
                 Some(instance) => (

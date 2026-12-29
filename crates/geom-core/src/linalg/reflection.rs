@@ -53,4 +53,12 @@ impl<T: Real> Reflection<T> {
     pub fn to_affine(&self) -> Affine3<T> {
         self.map
     }
+
+    /// **`direction` reflected**: its image through the linear part,
+    /// made unit as [`RigidMotion::turn`](super::RigidMotion::turn) makes one
+    /// through a rotation.
+    #[must_use]
+    pub fn turn(&self, direction: UnitVec3<T>) -> UnitVec3<T> {
+        super::rigid_motion::image_of(&self.map.linear, direction)
+    }
 }

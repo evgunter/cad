@@ -23,7 +23,7 @@ use topo::{
 test_utils::gated_to![
     "crates/topo/src/line_runs.rs",
     "crates/topo/src/census/touch_ends.rs",
-    "crates/topo/src/boolean/records.rs",
+    "crates/topo/src/contact_records.rs",
     "crates/topo/src/splitting/finish.rs",
     "crates/geom-brep/src/curve_pair/span.rs",
 ];

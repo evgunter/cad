@@ -43,18 +43,18 @@ impl<'b, T: crate::props::AtRestPolicy> EndsRead<'b, T> {
     }
 
     /// The line `locus`, where a run of it is read inside both faces
-    /// ([`crate::boolean::rest_line_with_ends`]).
+    /// ([`crate::touch_at_rest::rest_line_with_ends`]).
     pub(super) fn line(
         &self,
         locus: (
             geom::Curve3<T>,
             (T, T),
-            crate::boolean::contact_verify::TouchReach<T>,
+            crate::contact_verify::TouchReach<T>,
         ),
-    ) -> Option<crate::boolean::RestLineInBothFaces<'b, T>> {
+    ) -> Option<crate::touch_at_rest::RestLineInBothFaces<'b, T>> {
         let (a, b) = self.faces;
         let read = self.read.as_ref().ok()?;
-        crate::boolean::rest_line_with_ends(self.body, [a, b], locus, read)
+        crate::touch_at_rest::rest_line_with_ends(self.body, [a, b], locus, read)
     }
 
     /// **Each end against the records `declared` beside the touch's own.** An
@@ -210,9 +210,9 @@ fn ends_of<'b, T: crate::props::AtRestPolicy>(
     if planar_face(&on.geo, a).is_some() && planar_face(&on.geo, b).is_some() {
         return None;
     }
-    let crate::boolean::RestTangent::Locus {
+    let crate::touch_at_rest::RestTangent::Locus {
         carrier, overlap, ..
-    } = crate::boolean::tangent_pair_at_rest(body, a, b, band).ok()?
+    } = crate::touch_at_rest::tangent_pair_at_rest(body, a, b, band).ok()?
     else {
         return None;
     };
@@ -254,8 +254,7 @@ fn pairs_at<T: crate::props::AtRestPolicy>(
     let pairs = x.iter().flat_map(|&x| y.iter().map(move |&y| [x, y]));
     pairs
         .filter_map(|cells| {
-            let [x, y] =
-                cells.map(|cell| crate::boolean::records::conventional_edge(on.body, cell));
+            let [x, y] = cells.map(|cell| crate::contact_records::conventional_edge(on.body, cell));
             let pair = Contact::new(on.body, x, y).ok()?;
             if on.meets(pair, touching) == Ok(true) {
                 return Some(vec![pair]);

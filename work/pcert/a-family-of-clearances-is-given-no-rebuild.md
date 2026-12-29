@@ -25,3 +25,24 @@ answers there is read off the code, and not run.
 **Repair shape.** Hand the members the run's witness. It must read a side that
 is a member's own body. Then a member is held to the rebuild that it
 read, as one clearance is.
+
+## Read 2026-12-26 (nothing run)
+
+Still so: the loop in `eval/members.rs` sets `witness: None`, and
+`wire_clearance` (`eval/wire.rs`) turns that into the refusal above.
+
+The run's witness is a `Witnessing { results, param }`, built once in
+`eval/mod.rs` from the midpoint evaluation, or else the nominal one
+(`Results::of(settled_of(ev))`). `op_env.lane.witness` is in scope at the
+loop, where `op_env.lane.nominal` and `pass_two` are already read, so
+passing it on is no new plumbing. What is missing is the member:
+`Witnessing::bodies` is asked with the two seats' node and body index
+only, and `wire_clearance` hands it no index values. So a seat that is a
+member's own body likely needs those values passed too, or a witness
+narrowed per member as the loop does with `overlay.at(&bound)`.
+
+`Witnessing::bodies` already reads a node that is a family, as the body
+at `index` among all the bodies the family's read gathers. A member's own
+seat, read under the overlay, likely carries an index within that member
+instead, so handing over the run's witness unchanged could read another
+member's body. That mapping is the part to check first.
