@@ -342,19 +342,11 @@ impl Comparison {
         self.branch.turned() || self.checks.turned()
     }
 
-    /// **Whether the new run left undecided what the old one answered**:
-    /// nothing turned, and one part first differs at a search's candidate
-    /// the new run could not read. Over a leaf that is a question no reading
-    /// decided, whether or not the node built.
-    #[must_use]
-    pub fn unread(&self) -> bool {
-        !self.turned() && (self.branch.unread() || self.checks.unread())
-    }
-
     /// **Where the records part, where nothing turned**
     /// ([`Self::turned`]): the branch's parting, else the checks', else a
-    /// moved check; `None` where a decision turned, a candidate is unread
-    /// ([`Self::unread`]), or the two records are equal.
+    /// moved check; `None` where a decision turned, one part first
+    /// differs at a candidate that the new run left unread, or the two records
+    /// are equal.
     #[must_use]
     pub fn parted(&self) -> Option<PartedAt> {
         match (self.branch, self.checks) {
@@ -381,13 +373,6 @@ impl FirstTurn {
             Self::Stood(pair) => pair.answered(),
             Self::Agree | Self::Parted(_) => false,
         }
-    }
-
-    /// Whether this part first differs at a candidate the new run left
-    /// unread.
-    #[must_use]
-    pub fn unread(self) -> bool {
-        matches!(self, Self::Stood(pair) if !pair.answered())
     }
 
     /// The decision that turned, where this part turned at one: a choice

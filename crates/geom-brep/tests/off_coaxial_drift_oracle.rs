@@ -149,10 +149,10 @@ fn off_coaxial_drift_stays_within_the_stated_bound() {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), z, x),
                 radius: geom::Radius::fixture(sin, geom_core::Tol::witness()),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(o, z, x),
-                slope: geom::ConeSlope::fixture_half_angle(alpha),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(o, z, x),
+                geom::ConeSlope::fixture_half_angle(alpha),
+            )),
             Point3::new(0.0, 0.0, cos * cos),
             sin * cos,
         ));

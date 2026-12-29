@@ -44,13 +44,23 @@ fn validated(lp: &ConstructedLoop<f64>) -> Result<ValidatedProfile<f64>, Profile
     ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()]).validate(tol())
 }
 
+/// Whether a validated profile holds an ellipse arc.
+fn holds_an_ellipse(v: &ValidatedProfile<f64>) -> bool {
+    let mut segments = v.loops().iter().flat_map(|lp| lp.segments());
+    segments.any(|s| matches!(s.kind, SegmentKind::Ellipse { .. }))
+}
+
 /// What validation makes of a loop with an ellipse leg beside another
 /// segment: `Some` where every ellipse leg took a circle's arc, and
-/// `None` where one stayed and its pair is not read yet.
-fn beside<T: core::fmt::Debug>(got: Result<T, ProfileError>, what: &str) -> Option<T> {
+/// `None` where one stayed. A leg that stayed is read against the others,
+/// and can be too near one to be told from it.
+fn beside(
+    got: Result<ValidatedProfile<f64>, ProfileError>,
+    what: &str,
+) -> Option<ValidatedProfile<f64>> {
     match got {
-        Ok(v) => Some(v),
-        Err(ProfileError::EllipsePairUnbuilt { .. }) => None,
+        Ok(v) => (!holds_an_ellipse(&v)).then_some(v),
+        Err(ProfileError::MeetingUndecided { .. } | ProfileError::MeetingUnread { .. }) => None,
         Err(e) => panic!("{what}: {e}"),
     }
 }
@@ -375,7 +385,7 @@ fn a_cusp_reads_its_bend_against_the_way_back() {
             (on(from), Segment::Ellipse(leg)),
             (end, Segment::Arc(next)),
             (next.landing(end), Segment::Line),
-            (p(3.0, 0.0), Segment::Line),
+            (p(if rho > 0.0 { 3.0 } else { 0.3 }, 0.0), Segment::Line),
         ]);
         beside(table(lp), &format!("a cusp onto radius {rho}")).is_some()
     };
@@ -582,6 +592,84 @@ fn a_replay_keeps_the_recorded_form() {
     assert!(point.is_ok_and(|v| is_circle(&v)));
 }
 
+/// **The verdicts of `profile`'s choice of form**, less what guidance pins,
+/// with what was validated, once a replay of the record is seen to log the
+/// same and to leave as many questions open. `None` where it is refused.
+fn logged_alike(
+    profile: &Profile<f64>,
+    what: &str,
+) -> Option<(ValidatedProfile<f64>, Vec<geom_core::k_stats::Verdict>)> {
+    use geom_core::k_stats::Bracket;
+    let bracket = Bracket::open();
+    let chosen = profile.validate_recording(tol());
+    let choice = bracket.finish();
+    let (v, structure) = chosen.ok()?;
+    let bracket = Bracket::open();
+    let replay = profile.validate_guided(tol(), &structure);
+    let replayed = bracket.finish();
+    assert!(replay.is_ok(), "{what}: {:?}", replay.err());
+    let pinned = |p| profile::validate::PINNED_UNDER_GUIDANCE.contains(&p);
+    let kept: Vec<_> = (choice.verdicts.iter().copied())
+        .filter(|v| !pinned(v.predicate))
+        .collect();
+    assert_eq!(kept, replayed.verdicts, "{what}");
+    assert_eq!(
+        choice.escalations.len(),
+        replayed.escalations.len(),
+        "{what}: {:?}",
+        choice.escalations
+    );
+    Some((v, kept))
+}
+
+/// **A whole ellipse's choice of form and its replay log alike**: at every
+/// distance from a circle, in band included, what a replay of the record asks
+/// at one point is what the choice left on the log, less what guidance pins.
+/// The circle's readings are on both, and the ellipse's on neither.
+#[test]
+fn a_choice_and_its_replay_log_alike() {
+    for gap in [0.0, 0.3, 0.8, 3.0, 30.0, 1e6] {
+        let what = format!("{gap} from round");
+        let profile = whole(1.0 + gap * tol().eps()).into_profile();
+        let (v, kept) = logged_alike(&profile, &what).expect("validates");
+        let round = profile::Gate::EllipseRound.erased();
+        assert_eq!(kept.iter().any(|v| v.predicate == round), is_circle(&v));
+    }
+}
+
+/// **So do a leg's between others**, where the joints beside it are asked
+/// too: at a corner, smooth into a line, and smooth into an arc that bends
+/// with it or against it. Red where the readings that kept an ellipse arc
+/// stay on the log.
+#[test]
+fn a_choice_beside_neighbours_and_its_replay_log_alike() {
+    let (mut ellipses, mut circles) = (0, 0);
+    for step in STEPS {
+        let gap = step * tol().eps();
+        let near_a_corner = -(tol().k() + 0.6) * tol().eps();
+        for (kind, lp) in [
+            ("smooth into a line", left_at(gap, FRAC_PI_4, 0.0, false)),
+            ("the same reversed", left_at(gap, FRAC_PI_4, 0.0, true)),
+            ("a corner", left_at(gap, FRAC_PI_4, 0.4, false)),
+            (
+                "a corner near the band",
+                left_at(gap, FRAC_PI_2, near_a_corner, false),
+            ),
+            ("into a wider arc", into_an_arc(gap, FRAC_PI_4, 1.05)),
+            ("into an arc bent back", into_an_arc(gap, FRAC_PI_4, -0.9)),
+        ] {
+            let profile = Profile::new(SketchPlane::xy(), vec![lp]);
+            let what = format!("{kind}, step {step}");
+            match logged_alike(&profile, &what) {
+                Some((v, _)) if holds_an_ellipse(&v) => ellipses += 1,
+                Some(_) => circles += 1,
+                None => {}
+            }
+        }
+    }
+    assert!(ellipses > 40 && circles > 20, "{ellipses}, {circles}");
+}
+
 /// **A derivative that parts the semi-axes has no circle to run along**: the
 /// recorded form holds at a dual, whose value is a circle's, and the arc's
 /// slopes along a parameter that stretches one semi-axis alone are unknown,
@@ -699,11 +787,8 @@ fn a_turned_loops_record_is_read_by_leg_and_turn() {
     let mut oval = circle.clone();
     oval.loops[0].segments[3] = shape_of(ArcSweep::Ccw);
     let kept = head(1.0).validate_guided(tol(), &oval);
-    assert!(
-        matches!(kept, Err(ProfileError::EllipsePairUnbuilt { .. })),
-        "kept as an ellipse arc, whose pairs are not read: {:?}",
-        kept.err()
-    );
+    let kept = kept.unwrap_or_else(|e| panic!("kept as an ellipse arc: {e}"));
+    assert!(holds_an_ellipse(&kept));
 }
 
 /// Semi-axes that are one form over a box are a circle at every member of

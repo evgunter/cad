@@ -222,9 +222,6 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             read: geom_brep::IncidenceRead::Off(Some(geom_core::MarginDiag::value(0.5))),
         },
         ChartRegionError::ArmUnbounded { chart: "sphere" },
-        ChartRegionError::KindUnbuilt {
-            kind: geom::SurfaceKind::Spheroid,
-        },
         ChartRegionError::SeamBranch {
             seam: crate::SeamChannel::AboutAxis,
         },
@@ -614,6 +611,10 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         },
         PlaneNurbsRefusal::TubeNotOneArc {
             rungs: 16,
+            cause: geom_brep::ssi::OneArcRefusal::JoinsArms,
+        },
+        PlaneNurbsRefusal::TubeNotOneArc {
+            rungs: 16,
             cause: geom_brep::ssi::OneArcRefusal::AlongSide { chart: 0 },
         },
         PlaneNurbsRefusal::TubeNotOneArc {
@@ -712,9 +713,6 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::UnresolvedSurface { key },
         CertifyError::PendingSurface { key },
         CertifyError::Unimplemented,
-        CertifyError::KindUnbuilt {
-            kind: geom::SurfaceKind::Spheroid,
-        },
         CertifyError::PlaneNurbs(PlaneNurbsRefusal::ArcRim(geom_brep::ArcRimRefusal {
             iso: None,
             read: None,
@@ -750,6 +748,18 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::Row {
             surface: key,
             refusal: geom_brep::RowRefusal::Singular,
+        },
+        CertifyError::Row {
+            surface: key,
+            refusal: geom_brep::RowRefusal::NoBand,
+        },
+        CertifyError::Row {
+            surface: key,
+            refusal: geom_brep::RowRefusal::NotTheSupport,
+        },
+        CertifyError::Row {
+            surface: key,
+            refusal: geom_brep::RowRefusal::UnservedSupport(geom::SurfaceKind::Cone),
         },
         CertifyError::WrapOnNonPeriodic,
         CertifyError::FitStated,
@@ -1258,6 +1268,7 @@ fn props_errors() -> Vec<PropsError> {
             degrees: (29, 29),
             spans: (2, 1),
         }),
+        PropsError::ScrewWallHoled,
     ]
 }
 
@@ -1283,8 +1294,12 @@ pub(crate) fn copy_out_errors() -> Vec<crate::copy_out::CopyOutError> {
             .map(|error| C::Approx { surface, error }),
     );
     v.extend(
-        [geom::DescribedKind::Offset, geom::DescribedKind::Screw]
-            .map(|of| C::ApproxUnfitted { surface, of }),
+        [
+            geom::DescribedKind::Offset,
+            geom::DescribedKind::Screw,
+            geom::DescribedKind::Blend,
+        ]
+        .map(|of| C::ApproxUnfitted { surface, of }),
     );
     v.extend(band_errors().into_iter().map(C::Band));
     v.push(C::OrphanCurve {
@@ -1545,6 +1560,45 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
     // fieldless, so its compiler-derived roster is the sample list.
     v.extend(PatchBoundError::iter().map(OffsetFitError::PatchBound));
     v.extend(band_errors().into_iter().map(OffsetFitError::Band));
+    v.extend(blend_cert_errors().into_iter().map(OffsetFitError::Blend));
+    v
+}
+
+fn blend_cert_errors() -> Vec<geom_brep::BlendCertError> {
+    use geom_brep::{BlendCertError as B, BlendDescriptionError as D, BlendLimb};
+    let mut v = vec![
+        B::Description(D::Length { length: 0.0 }),
+        B::Description(D::Support {
+            support: 1,
+            kind: geom::SurfaceKind::Torus,
+        }),
+        B::Description(D::NoRoom {
+            support: 0,
+            radius: 1e-3,
+            length: 2e-3,
+        }),
+        B::NotABand,
+        B::SpineUnfound {
+            at: [0.0, 0.01, 0.02],
+        },
+        B::Bound {
+            bound: 3e-6,
+            tolerance: 1e-6,
+        },
+        B::Bound {
+            bound: f64::INFINITY,
+            tolerance: 1e-6,
+        },
+    ];
+    for limb in [
+        BlendLimb::Spine,
+        BlendLimb::Feet,
+        BlendLimb::Cover,
+        BlendLimb::Turn,
+        BlendLimb::Branch,
+    ] {
+        v.push(B::Unproved { limb });
+    }
     v
 }
 
@@ -1879,17 +1933,17 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ValidationError::ScaffoldAtRest { edge },
         ValidationError::JoinableVertexAtRest { vertex },
         ValidationError::JoinUndecidedAtRest {
-            undecided: crate::boolean::JoinUndecided {
+            undecided: crate::JoinUndecided {
                 vertex,
-                reading: crate::boolean::JoinReading::Regularity(diag()),
+                reading: crate::JoinReading::Regularity(diag()),
             },
         },
         ValidationError::JoinUndecidedAtRest {
-            undecided: crate::boolean::JoinUndecided {
+            undecided: crate::JoinUndecided {
                 vertex,
-                reading: crate::boolean::JoinReading::ChartClass(
-                    geom_brep::IsoFamilyRefusal::Undecided(diag()),
-                ),
+                reading: crate::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(
+                    diag(),
+                )),
             },
         },
         ValidationError::MergeableFacesAtRest {
@@ -1993,7 +2047,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         },
         ValidationError::FaceRegionUnbuilt {
             face,
-            kind: geom::SurfaceKind::Spheroid,
+            kind: geom::SurfaceKind::EllipticCylinder,
         },
         ValidationError::RingWoundWithFace { face, ring: loop_ },
         ValidationError::LoopsNotShownApart {
@@ -2106,6 +2160,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ),
         ("Unlifted", crate::CurvedSideWhy::Unlifted),
         ("BothPoles", crate::CurvedSideWhy::BothPoles),
+        ("PoleUntold", crate::CurvedSideWhy::PoleUntold),
         (
             "Chain",
             crate::CurvedSideWhy::Chain(crate::pcurves::SplineTrimGap::NoClosedLift),
@@ -2281,7 +2336,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             WedgeCheck::Normal,
             WedgeCheck::Image,
             WedgeCheck::Span,
-            WedgeCheck::Kind(geom::SurfaceKind::Spheroid),
             WedgeCheck::Arm,
             WedgeCheck::Dihedral,
             WedgeCheck::Sign,
@@ -2482,6 +2536,20 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 r#loop: crate::LoopKey::default(),
                 parts: [crate::Cell::Vertex(vertex), crate::Cell::Edge(edge)],
                 why: crate::SelfMeetingUnread::Tied(cause),
+            },
+        ));
+    }
+    for (name, cause) in [
+        ("Cross", crate::IntoCornerRefused::Cross(face)),
+        ("InBand", crate::IntoCornerRefused::InBand(diag())),
+    ] {
+        s.push((
+            format!("EdgeIntoCornerUnparted/{name}"),
+            ValidationError::EdgeIntoCornerUnparted {
+                vertex,
+                edge,
+                face,
+                cause,
             },
         ));
     }
@@ -3137,10 +3205,10 @@ fn past_reach() -> geom_brep::session_box::PastReach {
     );
     let bound = geom_core::tolerance::stored_extent_bound(eps, k);
     geom_brep::session_box::PastReach {
-        what: geom::StoredPoint::Centre,
+        what: geom_brep::session_box::Kept::Extent(geom::StoredPoint::Centre),
         margin: geom_core::MarginDiag::value(bound - 1e7),
         bound,
-        admitted_from: geom_core::tolerance::eps_admitting_extent(1e7, k),
+        admitted_from: Some(geom_core::tolerance::eps_admitting_extent(1e7, k)),
     }
 }
 
@@ -3191,7 +3259,7 @@ pub(crate) mod doors {
             let defect_at_rest = rest.ends_with(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
                 || rest.ends_with(geom_core::KERNEL_DEFECT_ENDING);
             if defect_at_rest
-                && !self.names_the_file()
+                && !file.ends_with(geom_core::to_the_files_writer!())
                 && !file.contains("the file's declared coincidence distance ε_in")
             {
                 problems.push(format!("{label}: a defect at rest names no file: {file}"));
@@ -4077,7 +4145,6 @@ mod tests {
                 CertifyError::UnresolvedSurface { .. }
                     | CertifyError::PendingSurface { .. }
                     | CertifyError::Unimplemented
-                    | CertifyError::KindUnbuilt { .. }
                     | CertifyError::IntersectionSameSurface { .. }
                     | CertifyError::WrapOnNonPeriodic
                     | CertifyError::FitStated
@@ -4086,7 +4153,11 @@ mod tests {
                     | CertifyError::PeriodicView(_)
                     | CertifyError::Band(_)
                     | CertifyError::Row {
-                        refusal: geom_brep::RowRefusal::OffSide | geom_brep::RowRefusal::Singular,
+                        refusal: geom_brep::RowRefusal::OffSide
+                            | geom_brep::RowRefusal::Singular
+                            | geom_brep::RowRefusal::NoBand
+                            | geom_brep::RowRefusal::NotTheSupport
+                            | geom_brep::RowRefusal::UnservedSupport(_),
                         ..
                     }
             )

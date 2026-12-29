@@ -150,8 +150,14 @@ fn cancel_uniform(r: &mut PairRecord) {
 /// as first read, parallel to `records`, which the germ loci are derived
 /// from ([`super::sectors::germ_locus`]); a declared-`Tangent` record's
 /// is overwritten with its second-order reading.
+///
+/// `pinches` holds the fates to what a face that passes the point at two of
+/// its operand's `vertices` holds there ([`super::pinch`]): a kept edge cuts
+/// the dropped face only where it runs inside it, and a corner is named by a
+/// direction that both faces hold.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
+    (pinches, vertices): (&super::pinch::Pinches<T>, [crate::VertexKey; 2]),
     records: &mut [PairRecord],
     first_read: &mut [PairRecord],
     a_sectors: &[BoolSector<T>],
@@ -381,7 +387,11 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 .into_iter()
                 .zip(curves)
             {
-                if super::sectors::runs_into(other, (dir, reach, curve.as_ref()), band)? {
+                let dropped = keeper.other();
+                let site = (dropped, vertices[dropped.index()]);
+                if super::sectors::runs_into(other, (dir, reach, curve.as_ref()), band)?
+                    && pinches.runs_inside(site, other, (dir, reach), band)?
+                {
                     runs = true;
                     fates.edges.push(super::fate::FateEdge {
                         holder: keeper,
@@ -398,7 +408,13 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 // dropped sector names the piece of the kept face over it,
                 // wherever the join divides that face after; the kept
                 // sector's own may lie in another piece.
-                let inside = super::fate::inside(other, Some(own), band)?;
+                // Where a corner spans more than its face, it is a direction
+                // that both faces hold.
+                let part = pinches.overlap(vertices, [sa, sb], rel.aligned(), band)?;
+                let inside = match part {
+                    super::pinch::Overlap::At(inside) => inside,
+                    _ => super::fate::inside(other, Some(own), band)?,
+                };
                 fates.corners.push(super::fate::FateCorner {
                     holder: keeper,
                     dropped: super::fate::SectorAt {
@@ -1601,7 +1617,7 @@ fn laid_in_faces<'a, T: Decide>(
                 Which::End => (s.end, s.end_reach),
             };
             let m = s.plane(operand)?.vec();
-            let ray = geom_core::UnitVec3::squared(dir).get();
+            let ray = geom_core::UnitVec3::along(dir).get();
             let off = ray.dot(m);
             let along = ray - m * off;
             let across = m.cross(axis).normalize();
@@ -1611,7 +1627,7 @@ fn laid_in_faces<'a, T: Decide>(
                 band,
             )
             .map_err(|_| unclear())?;
-            let along = geom_core::UnitVec3::squared(along).get();
+            let along = geom_core::UnitVec3::along(along).get();
             let reach = match reach {
                 BoundSupport::Chord { base, far } => BoundSupport::Chord {
                     base,
@@ -2197,6 +2213,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         intersect: true,
         coincident: None,
         ray: None,
+        unplaced: None,
     };
     Ok((EdgeEdge::Germ(germ), flank_read))
 }
@@ -2428,6 +2445,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
         intersect: true,
         coincident: None,
         ray: None,
+        unplaced: None,
     })))
 }
 
@@ -2680,7 +2698,7 @@ mod tests {
             Vec3::new(-1.0, 0.0, 1.0) * (40.0 / 2_f64.sqrt()),
         )];
         let line = crate::link::Dir::at(
-            geom_core::UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0)),
+            geom_core::UnitVec3::along(Vec3::new(0.0, 0.0, 1.0)),
             geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0)),
         );
         let sheets = [LineSheet::Across(0)];
@@ -3710,7 +3728,7 @@ mod tests {
         let carry = |s: &mut BoolSector<f64>, operand, recorded: Option<Vec<_>>| {
             let dir = if mirrored { s.end } else { s.start };
             let edge = recorded.map(|recorded| BoundCurve {
-                carrier: geom::Curve3::line(o, geom_core::UnitVec3::squared(dir)),
+                carrier: geom::Curve3::line(o, geom_core::UnitVec3::along(dir)),
                 params: (0.0, 1.0),
                 from: geom_brep::curve_pair::SpanEnd::Start,
                 recorded,
@@ -4018,6 +4036,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
         }
     }
 
@@ -4480,15 +4499,15 @@ mod tests {
     /// `K = 1.4`. Flush at one point, the flank lies on A's face, and the
     /// pair, which no glue backs, refuses on the flank's own tie, Zero.
     /// Dipped `1.5·zero` at one point, the band decides the flank into A's
-    /// material, and the pass goes on to the parity arcs, which read nothing:
-    /// halfway along either sheet the two are one within the band. Dipped
-    /// `1.2·zero` at one point, in band, the reading hands no side and the
-    /// cone reads the flank in band of A's face: its side. With the tie
-    /// `0.9·zero`, the band decides the dip and the tie as slack does
-    /// not: the flank's side is unresolved, so it lies on A's face to the
-    /// orders read, and the corner refuses on what put it there: the dip
-    /// moved by the slack either way, `[d − s, d + s]`, which straddles
-    /// the band.
+    /// material and A's along the plane into B's, so each solid crosses the
+    /// other: halfway along either sheet the two are one within the band, and
+    /// at the sheet's own edge they are not. Dipped `1.2·zero` at one point, in
+    /// band, the reading hands no side and the cone reads the flank in band of
+    /// A's face: its side. With the tie `0.9·zero`, the band decides the dip
+    /// and the tie as slack does not: the flank's side is unresolved, so it
+    /// lies on A's face to the orders read, and the corner refuses on what put
+    /// it there: the dip moved by the slack either way, `[d − s, d + s]`, which
+    /// straddles the band.
     #[test]
     fn a_sheets_side_decided_within_the_cones_tie_is_the_corners() {
         use super::super::sectors::BoundSupport;
@@ -4554,8 +4573,8 @@ mod tests {
                 Wedge::at_bound(&sb, 0),
                 None,
             )
-            .expect_err("a typed refusal")
         };
+        let refused = |tie: f64, d: f64| run(tie, d).expect_err("a typed refusal");
         // The corner's own reading: its predicate, and the sign it rejected.
         let corner = |read: &BooleanError| match read {
             BooleanError::Escalated(asked) => {
@@ -4568,7 +4587,7 @@ mod tests {
             }
             _ => None,
         };
-        let flush = run(0.0, 0.0);
+        let flush = refused(0.0, 0.0);
         assert_eq!(
             corner(&flush),
             Some((
@@ -4579,7 +4598,7 @@ mod tests {
         );
         // Dipped in band at one point: no side, so the cone reads the flank
         // in band of A's face, that side, not the corner's.
-        let in_band = run(0.0, 1.2 * zero);
+        let in_band = refused(0.0, 1.2 * zero);
         assert!(
             matches!(
                 &in_band,
@@ -4590,13 +4609,14 @@ mod tests {
             ),
             "dipped in band, the flank's side: {in_band:?}"
         );
-        let dipped = run(0.0, 1.5 * zero);
+        let (dipped, inside) = run(0.0, 1.5 * zero).expect("dipped at one point, decided");
+        assert!(matches!(dipped, EdgeEdge::Germ(_)), "{dipped:?}");
         assert_eq!(
-            corner(&dipped),
-            None,
-            "dipped at one point, decided: {dipped:?}"
+            inside,
+            [[true, false], [false, true]],
+            "the two flanks along the plane, each in the other's material"
         );
-        let slack = run(0.9 * zero, 1.5 * zero);
+        let slack = refused(0.9 * zero, 1.5 * zero);
         assert_eq!(
             corner(&slack),
             Some((BooleanSiteRead::CornerSideSlackStraddle.erased(), None)),
@@ -5725,6 +5745,10 @@ mod tests {
         );
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let _ = recl_sectors(
+            (
+                &super::super::pinch::Pinches::default(),
+                [crate::VertexKey::default(); 2],
+            ),
             &mut records,
             &mut first,
             &a_sectors,

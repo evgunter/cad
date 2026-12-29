@@ -164,6 +164,23 @@ impl Poly3 {
         }
     }
 
+    /// Truncated quotient, from `Q·D = P` solved coefficient by
+    /// coefficient in ascending order. **Poison unless `D`'s constant term
+    /// is finite and off zero**, where the quotient is no series at `s = 0`.
+    fn over(self, d: Self) -> Self {
+        let (p, d) = (self.c, d.c);
+        if !d[0].is_finite() || d[0] == 0.0 {
+            return Self { c: [f64::NAN; 4] };
+        }
+        let q0 = p[0] / d[0];
+        let q1 = (p[1] - q0 * d[1]) / d[0];
+        let q2 = (p[2] - q0 * d[2] - q1 * d[1]) / d[0];
+        let q3 = (p[3] - q0 * d[3] - q1 * d[2] - q2 * d[1]) / d[0];
+        Self {
+            c: [q0, q1, q2, q3],
+        }
+    }
+
     /// `|P|` where the sign is taken from the **constant term** —
     /// legitimate only because the implicit forms that use `abs` (the
     /// cone's axial coordinate) are sign-stable along a short step.
@@ -233,7 +250,7 @@ fn path(p: Point3<f64>, d1: Vec3<f64>, d2: Vec3<f64>) -> Vec3Poly {
 /// residual** `f` of `surface` (`geom_brep::implicit`'s meters form),
 /// as a truncated third-order series.
 ///
-/// The five analytic kinds are written out against the same algebra as
+/// The six analytic kinds are written out against the same algebra as
 /// [`crate::implicit::implicit_residual`], term for term and in the
 /// same order, so the two agree on the constant coefficient (pinned by
 /// test). [`Surface::Nurbs`] has no implicit form and yields poison —
@@ -271,8 +288,9 @@ pub(crate) fn implicit_path_jet(
             w2.sub(Poly3::constant(radius.get() * radius.get()))
                 .scale(1.0 / (2.0 * radius.get()))
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             let (h, w) = axial_radial(r, apex, axis);
             let rho = w.dot(w).sqrt();
             // `implicit_residual`'s own form.
@@ -290,6 +308,24 @@ pub(crate) fn implicit_path_jet(
                 .add(h.mul(h))
                 .sub(Poly3::constant(minor_radius * minor_radius))
                 .scale(1.0 / (2.0 * minor_radius))
+        }
+        // `G/|∇G|` of the wall's dimensionless form, in its section's own
+        // axes ([`crate::implicit`]).
+        Surface::EllipticCylinder { frame, section } => {
+            let q = r.sub_const(frame.origin());
+            let along = |e: Vec3<f64>, semi: f64| {
+                let e = Vec3Poly {
+                    x: Poly3::constant(e.x),
+                    y: Poly3::constant(e.y),
+                    z: Poly3::constant(e.z),
+                };
+                q.dot(e).scale(1.0 / semi)
+            };
+            let (a, b) = (section.semi_u(), section.semi_v());
+            let (x, y) = (along(frame.u_ref(), a), along(frame.v_ref(), b));
+            let g = x.mul(x).add(y.mul(y)).sub(Poly3::constant(1.0)).scale(0.5);
+            let (gx, gy) = (x.scale(1.0 / a), y.scale(1.0 / b));
+            g.over(gx.mul(gx).add(gy.mul(gy)).sqrt())
         }
         // No implicit form (module docs).
         // No implicit form for a spline stand-in, so no univariate
@@ -355,13 +391,27 @@ mod tests {
     }
 
     fn cone() -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 2.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.4),
+            geom::ConeSlope::fixture_half_angle(0.4),
+        ))
+    }
+
+    /// The wall of semi-axes 0.8 and 0.5 the paths' point stands just
+    /// outside of, where `G/|∇G|` is the residual and not its box floor.
+    fn oval() -> Surface<f64> {
+        let radius = |r| geom::Radius::fixture(r, geom_core::Tol::witness());
+        Surface::EllipticCylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.2, 0.1, 0.0),
+                Vec3::new(0.1, 0.2, 1.0),
+                Vec3::new(1.0, 0.5, 0.0),
+            ),
+            section: geom::SectionAxes::new(radius(0.8), radius(0.5)),
         }
     }
 
@@ -373,7 +423,7 @@ mod tests {
         let p = Point3::new(0.9, 0.35, 0.6);
         let d1 = Vec3::new(0.4, -0.7, 0.2);
         let d2 = Vec3::new(-0.1, 0.25, 0.05);
-        for s in [sphere(), cylinder(), torus(), cone()] {
+        for s in [sphere(), cylinder(), oval(), torus(), cone()] {
             let j = implicit_path_jet(&s, p, d1, d2);
             let f = implicit_residual(&s, p);
             assert!(
@@ -394,7 +444,7 @@ mod tests {
         let d1 = Vec3::new(0.4, -0.7, 0.2);
         let d2 = Vec3::new(-0.1, 0.25, 0.05);
         let h = 1.0e-3;
-        for s in [sphere(), cylinder(), torus(), cone()] {
+        for s in [sphere(), cylinder(), oval(), torus(), cone()] {
             let j = implicit_path_jet(&s, p, d1, d2);
             let at = |t: f64| {
                 let q = p + d1 * t + d2 * (0.5 * t * t);
