@@ -45,3 +45,12 @@ No boxed loft of the census rows meets either: every edge of
 **What done is.** A reversed copy and a knot-inserted copy each read as
 one run at both scalars. Reversal is the net read backwards; a common
 refinement of the two knot vectors would answer the other.
+
+## A union that stops here (2026-12-29, `splice/torus-halves`)
+
+The torus of radii 2 and 1 about `y`, cut by the plane
+`x·cos 80° + y·sin 80° = 0.9`. Its one closed section loop is a whole spline of
+426 control points on one half, with one vertex, and on the other two pieces of
+214 and 218, with a vertex more where that half's meridian ends on it. Each piece
+against the whole is `Unsettled(Exhausted)`, and the union refuses in both orders
+at 1e-9, `CurvedPierceUnsupported`.

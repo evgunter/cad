@@ -636,10 +636,9 @@ mod rows {
         let (up, along) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let at = Point3::new(0.0, 0.0, 0.0);
         let unit = geom::Curve3::circle(at, up, Size::fixture(1.0), along);
-        let k = super::conic_of(&unit).unwrap();
         let read = |hi: f64, off: Off<f64>| {
             let copy = Common { lo: 0.0, hi, off };
-            run_of(&[copy.length(k)], band).map(|run| run.is_some())
+            run_of(&[copy.length(&unit).unwrap()], band).map(|run| run.is_some())
         };
         for (length, run) in [(12e-9, true), (8e-9, false)] {
             assert_eq!(read(length, Off::none()), Ok(run));

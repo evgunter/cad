@@ -6105,6 +6105,74 @@ mod tests {
         assert_eq!(pair(0.5, 1.0), BoundsOverlap::Touch, "swapped: a touch");
     }
 
+    /// **Two copies of one edge, as bounds of two sectors, have no side, read
+    /// before any direction of theirs.** `a` is above one spline out of the
+    /// origin and `b` below it, each holding a copy that runs its own way. `b`'s
+    /// direction for it is turned into `a` by a lean in the band's gap, and by
+    /// one far past it. Red where the directions are read: the first refuses
+    /// and the second overlaps.
+    ///
+    /// Where the copies part by a length in the gap the question has no answer,
+    /// and the directions give theirs: nothing is refused for the asking.
+    #[test]
+    fn two_copies_of_one_edge_have_no_side_whatever_their_directions_say() {
+        use geom_brep::curve_pair::SpanEnd;
+        let b = band();
+        let spline = |lift: f64| {
+            let control = [[0.0, 0.0], [0.4, 0.0], [0.8, 0.3], [1.0, 0.7]];
+            let control = control.map(|[x, y]| Point3::new(x, y, lift * x));
+            let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+            let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+            let net = geom::NurbsCurve3::new(knots, control.to_vec(), vec![1.0; 4]).unwrap();
+            geom::Curve3::Nurbs(std::sync::Arc::new(net))
+        };
+        let bound = |carrier, params, from| BoundCurve {
+            carrier,
+            params,
+            from,
+            recorded: Vec::new(),
+            rims: Vec::new(),
+        };
+        let carried = |start, end| {
+            Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
+                start,
+                end,
+                face: None,
+                at: Point3::new(0.0, 0.0, 0.0),
+                arm: None,
+                who: (Operand::B, FaceKey::default()),
+            }))
+        };
+        let read = |lean: f64, lift: f64| {
+            let own = bound(spline(0.0), (0.0, 1.0), SpanEnd::Start);
+            let copy = bound(spline(lift).reversed(), (-1.0, 0.0), SpanEnd::Stop);
+            let above = BoolSector {
+                carried: carried(Some(own), None),
+                ..sector([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
+            };
+            let below = BoolSector {
+                carried: carried(None, Some(copy)),
+                ..sector([0.0, -1.0, 0.0], [1.0, lean, 0.0], [0.0, 0.0, 1.0])
+            };
+            [
+                bounds_overlap(&above, &below, b),
+                bounds_overlap(&below, &above, b),
+            ]
+        };
+        for lean in [0.0, 3.0 * b.zero(), 1e-3] {
+            for got in read(lean, 0.0) {
+                assert_eq!(got.unwrap(), BoundsOverlap::Touch, "a lean of {lean:e}");
+            }
+        }
+        for got in read(0.0, 3.0 * b.zero()) {
+            assert!(
+                matches!(got, Ok(BoundsOverlap::Tied(_))),
+                "in band: {got:?}"
+            );
+        }
+    }
+
     /// **The curvature charge, on the R1 review's witness.** A HOLE
     /// wall of radius 1 (material outside, so the outward normal points
     /// at the axis) and the direction `(-0.1, 1, 0)/|·|`, a definite

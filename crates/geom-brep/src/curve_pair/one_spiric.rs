@@ -20,6 +20,8 @@
 //!            / (f_min + f′_min)
 //! ```
 //!
+//! at every `v`: each `max` and `min` is over the whole turn, so two ovals that
+//! agree along an arc and part beyond it are bounded by where they part. It holds
 //! since `f² − f′² = (ρ − ρ′)(ρ + ρ′) − (d² − d′²)`, and `f_min > 0` on an oval.
 //! The converse is not claimed: past the band the bound says nothing, and the
 //! walk reads the pair.
@@ -34,7 +36,7 @@ use super::{Found, MeetRefusal, Meetings, Span};
 
 /// The most that two spirics part at one place, the second run as `sense`
 /// says (module docs); `None` where either carrier is another kind.
-fn part<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, sense: Sense) -> Option<T> {
+pub(super) fn part<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, sense: Sense) -> Option<T> {
     let (
         Curve3::Spiric {
             frame: f,
@@ -72,7 +74,7 @@ fn part<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, sense: Sense) -> Option<T> {
 /// **Whether two spirics are one curve, and which way each runs**: the way in
 /// which they part by the band's zero at most (`PairWalkRead::OneSpiric`).
 /// `None` where neither is shown to be, which claims nothing.
-fn one_curve<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, band: Band) -> Option<Sense> {
+pub(super) fn one_curve<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, band: Band) -> Option<Sense> {
     [Sense::Same, Sense::Opposite].into_iter().find(|&sense| {
         part(a, b, sense).is_some_and(|part| {
             let read = decide(PairWalkRead::OneSpiric, Margin::of(part), band);

@@ -4472,7 +4472,7 @@ pub(crate) fn contact_over<T: Decide>(
 /// surface is one by its stored values, each a point. That one asks nothing
 /// of the carrier, so it is the answer along a spiric or a periodic spline
 /// too, which no form is written along ([`carrier_pieces`]), where the surface
-/// has a normal at each of its points ([`regular`]). A reading
+/// is one sheet with a normal everywhere ([`one_sheet`]). A reading
 /// not taken leaves nothing on the record: the turn bound's stands alone.
 #[expect(
     clippy::disallowed_methods,
@@ -4502,7 +4502,7 @@ pub(crate) fn contact_held<T: Decide>(
     // One value, and a point: two boxes alike may hold two surfaces.
     let one = |x: T, y: T| x.same_value(y) && (x - y).same_value(T::zero());
     let own = plus.shares_content_by(minus, one);
-    if own && regular(plus) && matches!(carrier, Curve3::Spiric { .. } | Curve3::Periodic(_)) {
+    if own && one_sheet(plus) && matches!(carrier, Curve3::Spiric { .. } | Curve3::Periodic(_)) {
         return Some(Ok(Contact::Touching));
     }
     let anywhere = planes || own;
@@ -4527,9 +4527,11 @@ pub(crate) fn contact_held<T: Decide>(
     }
 }
 
-/// Whether an analytic surface has a normal at each of its points: a cone's
-/// apex and a spindle's have none, and a spline may fold.
-fn regular<T: Real>(surface: &Surface<T>) -> bool {
+/// Whether a surface is one smooth sheet: it passes no point twice and has a
+/// normal at each, so its two sides along any curve in it are one piece of it.
+/// A torus's radii are decided a ring's where it is minted. A cone and a
+/// spindle have an apex, and a spline may fold or cross itself.
+fn one_sheet<T: Real>(surface: &Surface<T>) -> bool {
     match surface {
         Surface::Plane { .. }
         | Surface::Sphere { .. }
@@ -4714,6 +4716,49 @@ mod tests {
 
     fn touching<T: Debug>(got: &Result<Contact<T>, Indeterminate>) -> bool {
         matches!(got, Ok(Contact::Touching))
+    }
+
+    /// **One smooth sheet on both sides of a spiric or a periodic edge
+    /// touches itself, and nothing else is said along either**: a torus of
+    /// other radii is another surface, however near, and a cone and a spindle
+    /// have an apex. Red where the carrier's having no form leaves the first
+    /// unread, or where one key's worth of values is enough for any surface.
+    #[test]
+    fn one_sheet_on_both_sides_touches_along_an_edge_with_no_form() {
+        let own = torus::<f64>([0.0; 3], 2.0, 1.0);
+        let near = torus([0.0; 3], 2.0, 1.0 + 1e-15);
+        let (cone, spindle) = (cone([0.0; 3], 0.5), lemon());
+        let spiric = Curve3::Spiric {
+            frame: frame([0.0; 3], [0.0, 0.0, 1.0]),
+            ring: geom::RingTorus::fixture(2.0, 1.0, Tol::witness()),
+            offset: 0.5,
+        };
+        let round = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0].map(|t: f64| {
+            let (s, c) = t.sin_cos();
+            Point3::new(2.0 * c, 2.0 * s, 1.0)
+        });
+        let round = geom::PeriodicNurbs3::interpolate(&round).unwrap();
+        let periodic = Curve3::Periodic(std::sync::Arc::new(round));
+        let read = |faces: [&Surface<f64>; 2], carrier: &Curve3<f64>| {
+            let arm = geom_core::test_support::fixture_lever(1.0);
+            let arms = ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            };
+            let faces = faces.map(|face| (face, None));
+            contact_held(faces, carrier, (0.1, 0.4), arms, band())
+        };
+        for carrier in [&spiric, &periodic] {
+            let got = read([&own, &own.clone()], carrier);
+            assert!(matches!(got, Some(Ok(Contact::Touching))), "{got:?}");
+            for (what, faces) in [
+                ("another torus", [&own, &near]),
+                ("a cone", [&cone, &cone]),
+                ("a spindle", [&spindle, &spindle]),
+            ] {
+                assert!(read(faces, carrier).is_none(), "{what}");
+            }
+        }
     }
 
     /// **Each analytic pair's closed-form row reads its class**, on every

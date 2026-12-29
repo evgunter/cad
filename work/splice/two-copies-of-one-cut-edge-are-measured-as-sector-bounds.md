@@ -2,8 +2,9 @@
 id: two-copies-of-one-cut-edge-are-measured-as-sector-bounds
 kind: issue
 title: Two copies of one cut edge, as the bounds of two sectors at a corner, are read against each other by their fitted tangents
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-29
 priority: P0
 cost: M
 branch: splice/torus-halves
@@ -80,3 +81,18 @@ agrees and not by an answer.
 `Coincidence(SectorSide, Moot)` on `EntersRead::Enters`, margin −1.4e-12. It
 builds at 1e-9 and 1e-6. So it is the pose for the row that "Done when" asks
 for, being red today, and a change to the fit can bring any of the five back.
+
+## Closed 2026-12-29 (`splice/torus-halves`)
+
+A corner asks whether two bounds are one edge (`sectors::one_edge`) before it
+reads a wall or a direction, wherever it reads two bounds' curves: a bound's side
+of another (`curve_side`), two sectors' bounds pairwise (`bounds_overlap`) and an
+edge along a face's own (`runs_into`). One edge has no side. A reading of it in
+band is no answer, and the directions are read as before, so no pair decided
+before is refused for the asking.
+
+The cut at `x = 2.3` unites at 1.37e-12 in both orders
+(`a_torus_cut_in_two_unites_again`), and
+`two_copies_of_one_edge_have_no_side_whatever_their_directions_say` holds the
+question without a torus: a direction a milliradian off its own edge read as an
+overlap.

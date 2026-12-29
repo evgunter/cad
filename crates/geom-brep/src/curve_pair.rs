@@ -2616,6 +2616,8 @@ mod no_run_over_a_box_rows;
 #[cfg(test)]
 mod one_curve_rows;
 #[cfg(test)]
+mod one_spiric_rows;
+#[cfg(test)]
 mod one_spline_fuzz;
 #[cfg(test)]
 mod one_spline_rows;
