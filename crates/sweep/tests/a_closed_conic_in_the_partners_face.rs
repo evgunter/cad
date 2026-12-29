@@ -842,7 +842,9 @@ fn a_boss_over_a_hole_by_pose() {
             let m =
                 mesh::tessellate(&b.body, 5e-3, tol()).unwrap_or_else(|e| panic!("{row}: {e:?}"));
             assert_eq!(mesh::validate::check_mesh(&m), Ok(()), "{row}: the mesh");
-            let j = judged_within(r, Some(want), tol(), VOLUME_PAD_BUDGET);
+            let j = topo::test_support::answered_unasked(|| {
+                judged_within(r, Some(want), tol(), VOLUME_PAD_BUDGET)
+            });
             assert!(j.line.starts_with("OK SOUND"), "{row}: {}", j.line);
         }
     }
