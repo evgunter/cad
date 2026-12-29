@@ -944,3 +944,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 12178 merged** (094d835a558): a box keeps the undecided reading of a touch. **PR 11172 merged**: a cell's size over a box is the least that a member's can be, so a ball is shown clear of a spline wall only where every member shows it (main: 6 boxes of 402 over a member that refuses).
 - PR 12166's fix pass (the bound that each search proved is carried, the unproved factor gone) and PR 12218 (a reference in band; P1) are with their readers; PR 11018's delta too. PR 12184 has its review and comes back with words and two rows.
 - `a-tie-is-read-past-the-sheets-…`: over 45 poses and 570 pairs the reading was asked 0 times, and it is wrong where it is forced (4 of 17). So it becomes a typed refusal, and the row closes with that.
+
+2026-12-29, 16:20Z
+
+- **PR 12218 (a reference in band) is not mergeable as it was**: where a wedge's first ray is in band throughout and its second only straddles, the reference goes off the record though a member answers by it (12 of 15 aimed poses, main 0; 45,000 random boxes saw none). The cure judges the whole run, as `Run::passed` does. So PR 12205 (a lost reference is named) lands first; it is in review.
+- PR 11018 and PR 12166 have their second reads, both APPROVE-WITH-FIXES, and a last fix pass each. PR 12184 waits on its drive row, red at 1e-9 since main was merged in. PR 12244 (six more ladder sites) is in review.
+- **A refusal where neither tied face's run is known loses unions that build and are right** (five rows of a face that touches itself), so the unit cures `face_run` instead and refuses only for what is left.
