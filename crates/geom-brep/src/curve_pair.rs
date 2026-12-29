@@ -1438,8 +1438,8 @@ impl<T: Decide> Seat<T> {
         far_edge(MeetRead::Same, geom_core::Margin::of(distance), band)
     }
 
-    /// **How far every member's lies from the meeting `m`**, where its own is
-    /// short of the far edge: `None` where that says it. **A point scalar is its
+    /// **How far every member's lies from the meeting `m`**, as much nearer than
+    /// its own as farther: `None` where its own says it. **A point scalar is its
     /// own one member** ([`one_member`]), whose pair this is, however far off the
     /// curves' free crossing lies: past an end that the pair is held at, it is no
     /// pair of the spans.
@@ -1447,18 +1447,16 @@ impl<T: Decide> Seat<T> {
         let (_, members) = self.pair.filter(|_| !one_member::<T>())?;
         let own = self.own(m);
         Some(geom_core::k_stats::step(
-            "the ring's own reading is on the record, and one left open is held apart",
-            || Self::near(own.enclosure_hull(own + members), band),
+            "decided, it is the ring's answer, and one left open is held apart",
+            || Self::near((own - members).enclosure_hull(own + members), band),
             |_| true,
         ))
     }
 
     /// It and every member's, against the ring of the meeting `m`.
     fn against(self, m: Point3<T>, band: Band) -> FarEdge {
-        match Self::near(self.own(m), band) {
-            FarEdge::Short(near) => self.members(m, band).unwrap_or(FarEdge::Short(near)),
-            read => read,
-        }
+        self.members(m, band)
+            .unwrap_or_else(|| Self::near(self.own(m), band))
     }
 }
 

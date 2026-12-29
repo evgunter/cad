@@ -488,6 +488,31 @@ fn an_open_ring_stands_where_a_found_crossing_turns_on_it() {
     }
 }
 
+/// **A root whose place slides across the ring of a found meeting is left
+/// open**: a line that starts beside a circle and leaves its plane at a shallow
+/// slant, lifted, so that where it crosses is nearer to its start than the
+/// escalation at some members and past it at others. Nearer, the crossing is the
+/// meeting at the start, and past it a place that the meeting took in. Red where
+/// the ring is asked about the box's own place alone once that is past it.
+#[test]
+fn a_root_that_slides_across_a_found_meetings_ring_is_left_open() {
+    let slant = 2.8e-3_f64;
+    fn lifted<T: StoresFoot>(p: T, slant: f64) -> Said {
+        let k = T::from_f64;
+        let along = UnitVec3::along(Vec3::new(k(slant.cos()), k(0.0), k(slant.sin())));
+        let own = Curve3::line(Point3::new(k(0.0), k(0.0), p), along);
+        let round = circle([k(0.0), k(0.157), k(0.0)], k(0.157));
+        let start = -FRAC_PI_2;
+        said(
+            &Span::new(&own, (k(-10.3 * Z), k(0.8))),
+            &Span::new(&round, (k(start - 1.7), k(start + 0.5))),
+        )
+    }
+    let half = 0.5 * Z * slant;
+    let boxed = over_a_box(0.0, half, |p| lifted(p, slant));
+    is_left_open(&boxed, &[lifted(-half, slant), lifted(half, slant)]);
+}
+
 /// **A box that answers with nothing left open answers as each of its
 /// members, and each of them answers**, over lines, circles and ellipses that pass near one point, and
 /// over two copies of one, with any one quantity boxed. The box is set about
