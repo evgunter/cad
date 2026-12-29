@@ -44,4 +44,8 @@ in leaves is not measured.
 
 `one_stretch` keeps an undecided reading, as `in_zero` does (`proved_or_parted`). The pose is
 `found_meeting_rows::a_box_across_the_crossings_threshold_is_left_open`.
-COST
+
+The draw above again, 90,000 lines: 16,958 boxes answer with nothing open without the
+cure, and 68 hold a member that answers otherwise. With it 16,555 do and none does. In
+draws that are not aimed at the threshold (9,043 silent boxes of a line and a circle or
+an ellipse, at three tolerances) no box is opened by it.
