@@ -22,8 +22,8 @@ use std::sync::Arc;
 type P = Point3<f64>;
 
 /// The cone's half-angle, and its height.
-const WIDE: f64 = 1.4;
-const HIGH: f64 = 0.1;
+pub(crate) const WIDE: f64 = 1.4;
+pub(crate) const HIGH: f64 = 0.1;
 /// The least ε a spline that ends at the apex certifies at, along the axes:
 /// 1e-9.
 pub(crate) const LEAST: f64 = 0.9e-9;

@@ -11,7 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::{Operand, SideCode};
-use crate::census::apex_seam_rows::{LEAST, cone};
+use crate::census::apex_seam_rows::{HIGH, LEAST, WIDE, cone};
 use crate::offset_nappe::Nappe;
 use crate::test_support_fixtures::{brick, prism_z};
 use crate::{AtRestBody, Body, BooleanResult, intersect, subtract, union};
@@ -121,7 +121,8 @@ fn a_cubes_edges_at_an_apex_are_in_the_cone_it_stands_in() {
     let leaning = tol().eps() >= LEAST;
     let off = if leaning { 14_f64.to_radians() } else { 0.0 };
     let cone = turned(&cone(off, Nappe::Opening), &[]);
-    let (_, given) = given("a cube in the cone", intersect(&cone, &cube(), tol()));
+    let (held, given) = given("a cube in the cone", intersect(&cone, &cube(), tol()));
+    assert!((held - 0.03_f64.powi(3)).abs() <= 1e-9, "{held}");
     assert_eq!(classes(&given, Operand::B), [SideCode::In; 3], "{given:?}");
 }
 
@@ -147,7 +148,7 @@ fn a_block_with_the_axis_in_its_face_holds_half_the_cone() {
         &[about],
     );
     let (held, _) = given("half", intersect(&cone, &block, tol()));
-    let half = 0.5 * volume(&cone);
+    let half = core::f64::consts::PI / 6.0 * (HIGH * WIDE.tan()).powi(2) * HIGH;
     assert!((held - half).abs() <= 1e-9, "{held} of {half}");
 }
 
