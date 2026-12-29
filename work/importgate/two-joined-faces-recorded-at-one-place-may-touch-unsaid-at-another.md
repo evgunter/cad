@@ -52,9 +52,10 @@ ring ∪ rod refuses.
   volume 48.414917611. The cavity's two walls hold both touches, and the
   record of the one states the pair. It does so with the rule as it was before
   that lane, and as it is after.
-- The block cut off at x −0.5, 0 or 0.9 refuses `JoinedTouchUnsettled`, and so
-  does the union with a slab or an arm across the ring's hollow. There the
-  second touch lies on pieces that hold no part of the record
+- The block with y ±0.6, which cuts the ring's walls between the two touches,
+  refuses `JoinedTouchUnsettled`. So does the first block cut off at x −0.5, 0
+  or 0.9, and the union with a slab or an arm across the ring's hollow. There
+  the second touch lies on pieces that hold no part of the record
   (`a_ring_and_a_rod_with_one_of_their_two_touches_on_record_refuse`,
   `crates/sweep/tests/an_op_settles_how_the_pieces_it_joins_meet.rs`).
 

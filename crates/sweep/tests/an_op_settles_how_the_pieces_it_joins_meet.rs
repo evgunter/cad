@@ -337,11 +337,15 @@ fn a_ring_and_a_rod_with_one_of_their_two_touches_on_record_refuse() {
         })
         .expect("the record names the wall that holds the corner");
 
-    // The host's side at x −0.5 parts the two touches: the cavity holds the
-    // one that is not on record.
-    let host = block((-2.0, -0.5), (-0.6, 6.0), (-0.7, 1.2));
-    let cut = op(BooleanOp::Subtract, &host, &both);
-    refuses_the_touch("a block less the two", Operand::B, &both, false, cut);
+    // The host's sides at y ±0.6 cut the ring's walls between the two touches.
+    let host = block((-2.0, 2.0), (-0.6, 0.6), (-0.7, 1.2));
+    let deep = block((-2.0, 2.0), (-0.6, 0.6), (-1.4, 1.2));
+    let gap = block((-0.3, 0.3), (-1.0, 1.0), (-0.7, 2.0));
+    let bent = finished(built("the bent host", op(BooleanOp::Subtract, &deep, &gap)).into_body());
+    for (what, host) in [("a block", &host), ("a bent block", &bent)] {
+        let cut = op(BooleanOp::Subtract, host, &both);
+        refuses_the_touch(what, Operand::B, &both, false, cut);
+    }
     for (what, over) in [
         ("a slab", block((-0.3, 0.3), (-2.0, 2.0), (-1.0, 0.5))),
         ("a tall slab", block((-0.3, 0.3), (-2.0, 2.0), (-1.0, 1.5))),
