@@ -14,11 +14,10 @@ cost: E
 (`crates/topo/src/splitting/lens_rest_rows.rs`). The two unturned poses split
 at `Interval` again, and every rest read on them holds.
 
-- **Seen** in the slow-set job of PR 11922 (run 52465750008, main
-  `18f1e90f9b5` in it), and by PR 11625 on main `14bc7989f62`, with main's own
-  file in place of that PR's.
+- **Seen** on main `18f1e90f9b5` alone (run 52470948152), and in the
+  slow-set job of PR 11922, which had that main in it (run 52465750008).
 - **It passed** in the 12-28 nightly (run 52231440220, main `2d867c8eb8`), so
-  the change came to main between that and `14bc7989f62`. Not bisected.
+  the change came to main between the two. Not bisected.
 - **The assertion pins a refusal that was accepted once.**
   `main-red-the-sliver-as-built-refuses-its-split-at-interval` (closed
   2026-12-26) re-blessed the row when PR 11053 made both poses refuse. Before
