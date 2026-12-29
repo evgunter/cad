@@ -260,10 +260,7 @@ fn a_delete_hands_a_sources_definition_back() {
     };
     let (doc, f) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: Operand::select(Operand::Node(b), vec![top]),
-        },
+        Node::shell(Operand::Node(b), len(0.1), crate::fixture::flat(vec![top])),
     );
     let (doc, _) = step(
         doc,
@@ -498,10 +495,7 @@ fn a_body_source_redefined_onto_a_family_is_refused_at_its_placement() {
     };
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: Operand::select(Operand::Node(c), vec![top]),
-        },
+        Node::shell(Operand::Node(c), len(0.1), crate::fixture::flat(vec![top])),
     );
     let bracket = doc.var_named("bracket").expect("bracket");
     let refused = redefine(&doc, bracket, VarDecl::source(Operand::Node(row)))
@@ -560,10 +554,11 @@ fn a_placements_own_on_sides_are_its_reading_and_no_other_selection_is() {
     };
     let refused = insert_placed(
         &doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: Operand::select(Operand::Var(source), vec![top]),
-        },
+        Node::shell(
+            Operand::Var(source),
+            len(0.1),
+            crate::fixture::flat(vec![top]),
+        ),
     );
     assert!(
         matches!(refused, Err(EditError::SharedVarNeedsName { ref var }) if var.id() == source),
