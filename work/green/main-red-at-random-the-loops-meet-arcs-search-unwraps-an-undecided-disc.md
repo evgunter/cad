@@ -1,7 +1,7 @@
 ---
 id: main-red-at-random-the-loops-meet-arcs-search-unwraps-an-undecided-disc
 kind: issue
-title: Main red at random (slow set, least eps): the loops-meet-arcs search panics in its fixture where a disc's span is undecided over the box
+title: Main red at random (slow set, least eps): the loops-meet-arcs search panics in its fixture where the strut to a disc is undecided over the box
 status: open
 opened: 2026-12-29
 priority: P2
@@ -12,6 +12,7 @@ cost: E
 (slow set) draws a new seed on each run. At the least ε
 `CAD_FUZZ_SEED=0x7ce3370a9a6942b3 CAD_FUZZ_EFFORT=1` panics:
 `plant_disc_face` (`crates/topo/src/test_support_fixtures.rs`) unwraps
+the strut that it runs to the disc's rim (`mev_line`):
 `DescriptionUncertified { .. ParamSpan .. }`, the span's margin
 `[6.8e-13, 2.7e-10]` against a band of `1.37e-12`
 (`geom_brep::IntervalSpan::Forward`).
@@ -25,5 +26,5 @@ cost: E
   reached its question on this draw, and nothing here says that the kernel is
   wrong.
 
-**Done when** a disc whose rim is undecided over the box is "not built" too,
+**Done when** a disc whose strut is undecided over the box is "not built" too,
 and the seed passes at the least ε.
