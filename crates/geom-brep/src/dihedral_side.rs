@@ -723,7 +723,7 @@ pub fn interior_crease_at<T: Decide>(
 /// The images are the caller's, each certified on the edge already, and the
 /// edge is not placed on them again.
 ///
-/// - *One line*: both are iso lines ([`Pcurve::IsoLine`]) stated by the same
+/// - *One line*: both are iso lines ([`crate::Pcurve::IsoLine`]) stated by the same
 ///   numbers, read as structure. A curve of space that a chart carries at two
 ///   places has two images, and an image of another form is not compared.
 /// - *All of it*: its stretch stays in the domain of the coordinate that moves

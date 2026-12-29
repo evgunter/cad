@@ -1630,7 +1630,8 @@ pub struct BesideLine<T> {
 /// The run is cut to the knot domain, as [`window_normal_turn`] cuts a window.
 ///
 /// `None` where there is no bound: a strip that runs past an end of the domain
-/// at a side it is asked for, one that a crease value of the chart's knots lies
+/// at a side it is asked for (all of it, at the outer side of a line at the
+/// domain's end), one that a crease value of the chart's knots lies
 /// in or that meets the run, one that meets a cell whose curvature the bound
 /// refuses or whose area it does not show past zero, or one not finite; and
 /// where the patch bound refuses the chart.
@@ -1700,11 +1701,13 @@ pub(crate) fn bend_radius_beside(
         };
         let met = span_cells.iter().filter(|&&(_, u, v)| meets(u, v));
         let (mut bend, mut crossed) = (0.0, 0.0);
+        let mut read = false;
         for cell in cells_at(&chart, resolution, met)
             .iter()
             .flat_map(|c| c.iter())
             .filter(|c| meets(c.u, c.v))
         {
+            read = true;
             let (lo, hi) = cell_curvature(cell)?;
             bend = max_bound(bend, max_bound(-lo, hi));
             let other = [cell.s_u_sup, cell.s_v_sup][along];
@@ -1714,7 +1717,8 @@ pub(crate) fn bend_radius_beside(
             Interval::from_bounds(strip.within, strip.within)
                 * Interval::from_bounds(crossed, crossed),
         );
-        if !(wide.is_finite() && bend.is_finite()) {
+        // A line at the domain's end has no cell at its outer side.
+        if !(read && wide.is_finite() && bend.is_finite()) {
             return None;
         }
         if wide <= width {
