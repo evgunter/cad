@@ -48,7 +48,7 @@ The words are wrong too: "the material the blend removes reaches a boundary of t
 |---|---|
 | `RingClearance` → builds | 351 |
 | `RingClearance` → `FaceClearance`, though it fits | 231 |
-| still `RingClearance`, though it fits | 24, all but a few at 97% or more of the size that fits |
+| still `RingClearance`, though it fits | 24; those that I looked at stand at 97% or more of the size that fits |
 
 The 231 are the reach's box, as the author's rows say. But 61 of the first 181 have a slot of *less* than half round, all of them turned in space. The row's title covers that, its text for a bent slot does not.
 
@@ -67,4 +67,4 @@ Nothing here blocks.
 - **Q8 (unsure).** The search for both links now runs for every pair of edges, and not only for a pair of one chain. On a face with hundreds of requested edges that is a third loop.
 - **Q2, Q5, Q6.** The body is open about what was tried and left out.
 
-Probe: `crates/sweep/tests/review_12267.rs` (`RW`, `RW_RIB`, `RW_HAIR`, `RW_LEFT`); it needs `switch.patch`.
+Probe: `review_12267.rs` beside this page (`RW`, `RW_RIB`, `RW_HAIR`, `RW_LEFT`). It goes into `crates/sweep/tests` with `switch.patch` applied, so it is on no test list here.
