@@ -341,9 +341,10 @@ fn an_edge_that_pierces_beside_the_touch_takes_the_recorded_side() {
 }
 
 /// **A fault elsewhere is not laid to a touch that has no part in it**: a saddle
-/// cut by its tangent plane leaves its node's four ends unpaired, and two posts
-/// ten units off, one joined to each part, touch along their seams. The posts'
-/// touch abstains and all of its own ends pair.
+/// cut by its tangent plane leaves its node's four ends unpaired. Two posts clear
+/// of it, one joined to each part, touch from inside along their seams, and cross
+/// at the vertex where the inner one's slanted foot meets the outer one's end.
+/// Their touch does not decide a bound there, and all of that vertex's ends pair.
 #[test]
 fn a_touch_away_from_the_loose_ends_is_not_named_for_them() {
     let section = |s: f64| {
@@ -361,16 +362,16 @@ fn a_touch_away_from_the_loose_ends_is_not_named_for_them() {
     )
     .expect("the saddle lofts");
     let saddle = finished("the saddle", saddle.body, tol());
-    let half = topo::test_support::brick::<f64>((-4.0, 4.0), (0.0, 4.0), (-4.0, 4.0), tol());
+    let half = topo::test_support::brick::<f64>((-1.5, 1.5), (0.0, 4.0), (-4.0, 4.0), tol());
     let half = finished("the half-space", half, tol());
-    let joined = |part: &AtRestBody<f64>, cx: f64| {
-        let post = post(cx, 0.5, 0.0, [0.0, 1.0]);
-        match topo::union(part, &post, tol()) {
-            Ok(BooleanResult::Body(both)) => both.body,
-            other => panic!("a part and a post apart from it: {other:?}"),
-        }
+    let outer = post(3.0, 1.0, 0.0, [0.0, 0.25]);
+    let inner = over_a_slant(&post(2.5, 0.5, 0.0, [-3.0, 3.0]), 1.0);
+    let both = |a: &AtRestBody<f64>, b: &AtRestBody<f64>| match topo::union(a, b, tol()) {
+        Ok(BooleanResult::Body(both)) => both.body,
+        other => panic!("two parts whose union builds: {other:?}"),
     };
-    let out = topo::union(&joined(&saddle, -10.5), &joined(&half, -9.5), tol());
+    both(&outer, &inner);
+    let out = topo::union(&both(&saddle, &outer), &both(&half, &inner), tol());
     let Err(BooleanError::Join(join)) = &out else {
         panic!("{out:?}");
     };

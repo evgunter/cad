@@ -18,10 +18,13 @@ the ruling through the origin (`y` from the touch). Slopes 1 and −2, and seams
 - `A ∪ B`, `B ∪ A`, `A ∖ B`: `ResultInvalid`, one `Pcurve` finding, "the carrier's
   points are not at the cylinder's radius from its axis".
 - `A ∩ B` and `B ∖ A` build with their volumes.
+- With the seams at 0 and a slope of 1 or 2, the ops that take the stub first refuse
+  `CurvedPierceUnsupported` instead, before this.
 
-At other poses of the family main gives the same finding, 432 times in 86,472
-operations of a random set (review of PR 12189). PR 12189 brings it to 698: poses
-that had stopped earlier, at an odd count of crossings.
+Main at e0dc4845915 gives the same finding for `A ∪ B` where the seams are at 0.7 or
+π/2, and an odd count of crossings (`ClassificationInvariant`) for the other two. In
+86,472 operations of a random set main gives it 432 times and PR 12189 698 times:
+poses that had stopped earlier, at the odd count (that PR's review).
 
 ## Cause
 
