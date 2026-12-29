@@ -350,7 +350,7 @@ fn the_planar_dumbbell_refuses_at_the_planar_gate() {
 }
 
 /// How many of `recorded`'s verdicts and escalations are the clearance
-/// engine's cell readings: its five distance compares and its cells'
+/// engine's cell readings: its six distance compares and its cells'
 /// region readings.
 fn cell_readings(recorded: &geom_core::k_stats::Recorded) -> usize {
     let engine = |p: geom_core::Predicate| {
@@ -359,6 +359,7 @@ fn cell_readings(recorded: &geom_core::k_stats::Recorded) -> usize {
             topo::ClearanceRead::SupportGap.erased(),
             topo::ClearanceRead::DepthGap.erased(),
             topo::ClearanceRead::RadialGap.erased(),
+            topo::ClearanceRead::NearGap.erased(),
             topo::ClearanceRead::Margin.erased(),
         ]
         .contains(&p)

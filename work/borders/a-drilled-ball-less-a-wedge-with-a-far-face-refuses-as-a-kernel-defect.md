@@ -2,8 +2,9 @@
 id: a-drilled-ball-less-a-wedge-with-a-far-face-refuses-as-a-kernel-defect
 kind: issue
 title: A drilled ball less a wedge whose far face cuts it too refuses, in five ways that turn on the hole and the seam
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P1
 cost: M
 branch: borders/ring-through-a-wall
@@ -56,10 +57,13 @@ far face's circle, and the slot was left on the wrong piece. That is cured
 `a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune`), and over
 18 turns of each of the four scenes the four refusals are gone.
 
-The last row stands: the cut cannot be closed again where one part of the result
-has a vertex at the ball's pole and another does not
-(`a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read`,
-LATHE). A slot whose own opening the meridian runs through is a third:
+The last row was the closing of that cut: the face kept inside the wedge has two
+boundaries, the wedge's sides and the far face's circle, and the ball's pole lies
+beyond neither, but on the first. The closing takes it for the outline now
+(`slit::at_a_pole`; LATHE's
+`a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read`).
+
+A hole that the cut's meridian runs through still refuses, by another cause:
 `a-flat-across-the-mouth-of-a-balls-hole-refuses`.
 
 ## Done when
@@ -78,3 +82,10 @@ mid-operation, `ring_run_turn` in `boolean/join.rs`. "a shell ... inside another
 piece's material" is `pieces.rs`, over the shells of a body. The pole and
 region words were not traced. So the first two stop while the sections are
 joined, and the shell words come later. One cause upstream of all is still open.
+
+## Done (2026-12-26)
+
+The four holed scenes, turned to 18 places of the seam each, build in every op the
+table names, and the ball with no hole builds each way round. Row: `sweep`'s
+`a_wedge_with_a_far_face_leaves_a_balls_hole_alone`. The one cause upstream that the reading above leaves open
+is the slot left on the wrong piece of the cut (The causes).

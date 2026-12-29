@@ -55,9 +55,12 @@ named as a sine, a cosine, a cross, a turn, a tilt or a direction, and read each
 for its dimension. Beyond the sites above, each to be judged, none measured
 misdeciding:
 
-- `crates/topo/src/offset_derive.rs`, `OffsetDeriveRead::SectionSense`, three
-  times: the cosine of a section's direction with the old carrier's. It reads
-  about ±1 where the two run together.
+- `crates/topo/src/offset_derive.rs`, `OffsetDeriveRead::SectionSense`, twice:
+  the cosine of a section's direction with the old carrier's. It reads about ±1
+  where the two run together.
+- `crates/topo/src/replace_face.rs`, `ReplaceFaceRead::MovedArcSide`: the
+  difference of two cosines, each how nearly two walls somewhere on an arc face
+  as they did at a point (2026-12-29).
 - `crates/topo/src/boolean/ops.rs`, `InteriorCutRead::Meridian`: the norm of an
   axis crossed with `CutSection::Loop`'s `toward`, a direction that states no
   length.
