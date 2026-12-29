@@ -1,0 +1,44 @@
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index e3b9b8ed6b..a8f0ea956d 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -2701,7 +2701,38 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
+         // cut operands ([`crate::coincidence`]), through the one
+         // door ([`spell`]).
+         respell_through_cuts(&mut out.coincidences, cuts)?;
+-        name_the_inputs_edges(&mut out.naming, cuts);
++        if std::env::var_os("RV_OFF").is_some() {
++            out.naming.edge_classes.retain(|row| {
++                !matches!(cuts[row.operand.index()].input_cell(Cell::Edge(row.edge)), Cell::Face(_))
++            });
++        } else {
++            if std::env::var_os("RV_SAY").is_some() {
++                let half = |o: Operand, e: EdgeKey| match cuts[o.index()].input_cell(Cell::Edge(e)) {
++                    Cell::Edge(x) if x == e => "own",
++                    Cell::Edge(_) => "half",
++                    _ => "meridian",
++                };
++                let mut n = BTreeMap::<String, usize>::new();
++                for r in &out.naming.edge_classes { *n.entry(format!("class {}", half(r.operand, r.edge))).or_default() += 1; }
++                for r in &out.naming.shared_rims { *n.entry(format!("rim {} {}", half(Operand::A, r.a), half(Operand::B, r.b))).or_default() += 1; }
++                for r in &out.naming.rim_chords { *n.entry(format!("chord {}", half(r.operand, r.edge))).or_default() += 1; }
++                for r in &out.naming.reduction_contacts.rows {
++                    for (o, c) in r.record.iter() {
++                        let was = cuts[o.index()].input_cell(*c);
++                        let what = match (c, was) { (Cell::Edge(_), w) if w != *c => "contact cut edge", (Cell::Vertex(_), w) if w != *c => "contact cut vertex", (Cell::Face(_), w) if w != *c => "contact cut face", _ => continue };
++                        *n.entry(what.into()).or_default() += 1;
++                    }
++                }
++                for r in &out.naming.unread_partners {
++                    if cuts[r.operand.index()].input_cell(Cell::Vertex(r.vertex)) != Cell::Vertex(r.vertex) || cuts[r.operand.other().index()].input_cell(Cell::Vertex(r.partner)) != Cell::Vertex(r.partner) { *n.entry("unread cut vertex".into()).or_default() += 1; }
++                }
++                for &(o, x, y) in &out.naming.null_copies {
++                    if [x, y].iter().any(|&v| cuts[o.index()].input_cell(Cell::Vertex(v)) != Cell::Vertex(v)) { *n.entry("null cut vertex".into()).or_default() += 1; }
++                }
++                println!("SAY {n:?}");
++            }
++            name_the_inputs_edges(&mut out.naming, cuts);
++        }
+     }
+     Ok(result)
+ }

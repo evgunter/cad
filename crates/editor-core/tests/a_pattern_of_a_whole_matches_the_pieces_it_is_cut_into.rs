@@ -402,3 +402,68 @@ fn a_whole_inside_a_seam_or_a_junction_matches_a_piece() {
         assert_eq!(pat.matches(&junction), want, "{what}");
     }
 }
+
+/// **A pattern of a seam, or of a set of flush edges, finds each stretch of it**,
+/// since such an edge states its ends wherever another shares its line. One that
+/// states the ends finds the stretches alone. A section line is not left out so:
+/// its pattern finds the lines that nothing divides.
+#[test]
+fn a_pattern_of_a_seam_finds_each_stretch_of_it() {
+    let name = |kind, path| StableName {
+        kind,
+        node: RecipeNodeId::new(0, 9),
+        path,
+    };
+    let face = |path| name(EntityKind::Face, path);
+    let edge = |line: &RoleSeg, ends: Option<u64>| {
+        let mut path = vec![line.clone()];
+        if let Some(at) = ends {
+            let end = |i| StableName {
+                kind: EntityKind::Vertex,
+                node: RecipeNodeId::new(0, i),
+                path: vec![RoleSeg::OutputBody],
+            };
+            let ends = vec![end(at), end(at + 1)];
+            path.push(RoleSeg::Fragment(Qualifier::Ends(ends)));
+        }
+        name(EntityKind::Edge, path)
+    };
+    let top = face(vec![RoleSeg::Cap(CapEnd::End)]);
+    let wall = face(vec![RoleSeg::LoftWall(Vec::new())]);
+    let seam = RoleSeg::Seam {
+        a: top.clone().into(),
+        b: wall.into(),
+    };
+    let rim = |i| StableName {
+        kind: EntityKind::Edge,
+        node: RecipeNodeId::new(0, i),
+        path: vec![RoleSeg::OutputBody],
+    };
+    let set = RoleSeg::Merged(vec![rim(1), rim(2)]);
+    let section = RoleSeg::SectionEdge { face: top.into() };
+
+    let by = |tags: &[SegTag]| {
+        NamePat::of_kind(EntityKind::Edge).path(tags.iter().copied().map(SegPat::tag))
+    };
+    for (line, tag, stretches) in [
+        (&seam, SegTag::Seam, true),
+        (&set, SegTag::Merged, true),
+        (&section, SegTag::SectionEdge, false),
+    ] {
+        let (whole, one, other) = (edge(line, None), edge(line, Some(20)), edge(line, Some(30)));
+        let bare = by(&[tag]);
+        assert!(bare.matches(&whole), "{tag:?}");
+        assert_eq!(bare.matches(&one), stretches, "{tag:?}");
+        assert_eq!(bare.matches(&other), stretches, "{tag:?}");
+        let ends = by(&[tag, SegTag::Fragment]);
+        assert!(!ends.matches(&whole), "{tag:?}");
+        assert!(ends.matches(&one) && ends.matches(&other), "{tag:?}");
+    }
+    // The two walls are asked for alike, stretch or no.
+    let cap = NamePat::any().seg(SegPat::tag(SegTag::Cap));
+    let loft = NamePat::any().seg(SegPat::tag(SegTag::LoftWall));
+    let pat = NamePat::any().seg(SegPat::tag(SegTag::Seam).of([cap.clone(), loft]));
+    assert!(pat.matches(&edge(&seam, Some(20))));
+    let pat = NamePat::any().seg(SegPat::tag(SegTag::Seam).of([cap.clone(), cap]));
+    assert!(!pat.matches(&edge(&seam, Some(20))));
+}
