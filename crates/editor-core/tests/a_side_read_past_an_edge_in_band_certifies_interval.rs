@@ -302,24 +302,29 @@ fn only_a_box_across_the_bands_edge_sets_the_ray_aside() {
 }
 
 /// **The same with one of the edge's walls a cylinder**, the wall from
-/// `V` an arc, so the edge is read off its carrier: it certifies in one
-/// leaf wherever in the band the edge lies. Red at ±5 ε where the
-/// carrier's escalation stays beside an edge met on the gap at its foot.
+/// `V` an arc, so the edge is read off its carrier: wherever in the band the
+/// edge lies, the box certifies whole, in the leaves it takes with the edge
+/// 20 ε off, past the band. That is one leaf, or 8 at ε 1e-6, where a reading
+/// that the edge has no part in splits it. Red at ±5 ε where the carrier's
+/// escalation stays beside an edge met on the gap at its foot.
 #[test]
 fn a_cut_whose_side_is_read_past_a_cylinders_edge_in_band_certifies_whole() {
     let eps = Tol::witness().eps();
-    for k in [0.5, 5.0, -5.0, 20.0] {
+    let mut past = None;
+    for k in [20.0, 0.5, 5.0, -5.0] {
         let spread = |by, half| Spread {
             bulge: 0.2,
             at: (3.0 + by, 0.0),
             half: (half, 0.0),
         };
         let v = drive_of(&cut_prism(k * eps, spread(0.0, 0.1)));
+        let leaves = v.certified().len();
         assert_eq!(
-            (v.certified().len(), refusals(&v)),
-            (1, Vec::new()),
+            (leaves, refusals(&v)),
+            (*past.get_or_insert(leaves), Vec::new()),
             "the edge {k} ε off the ray"
         );
+        assert_ne!(leaves, 0, "the edge {k} ε off the ray");
         members_agree(&v, |by| cut_prism(k * eps, spread(by, 0.0)));
     }
 }
