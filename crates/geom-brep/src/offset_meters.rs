@@ -895,6 +895,27 @@ pub(crate) fn chart_arm(
     ChartArmCells::of(net)?.arm_outward(p, 0.0, reach)
 }
 
+/// [`chart_arm`] over `reach`, or over as much of it as no crease of the
+/// chart lies within ([`ChartArmCells::clear_of_creases`]).
+///
+/// # Errors
+///
+/// As [`chart_arm`], and [`ChartArmRefusal::CreaseWithinReach`] only where a
+/// cell beside a crease may hold `p`.
+pub(crate) fn chart_arm_short_of_creases(
+    net: &geom::surfaces::NurbsSurface<Interval>,
+    p: [Ends; 3],
+    reach: Ends,
+) -> Result<f64, ChartArmRefusal> {
+    if arm_question_is_poison(&p, 0.0) {
+        return Err(ChartArmRefusal::Poisoned);
+    }
+    let cells = ChartArmCells::of(net)?;
+    let clear = cells.clear_of_creases(p)?;
+    let (lo, hi) = reach.pair();
+    cells.arm_over(p, 0.0, (lo.min(clear), hi.min(clear)))
+}
+
 /// Whether an arm's question names no bounded box of points or no slack: a
 /// slack is a finite length.
 fn arm_question_is_poison(p: &[Ends; 3], slack: f64) -> bool {
@@ -1062,30 +1083,57 @@ impl ChartArmCells {
         slack: f64,
         reach: Ends,
     ) -> Result<f64, ChartArmRefusal> {
+        self.arm_over(p, slack, reach.pair())
+    }
+
+    /// [`Self::arm_outward`] over the reaches from `lo` to `hi`.
+    fn arm_over(
+        &self,
+        p: [Ends; 3],
+        slack: f64,
+        (lo, hi): (f64, f64),
+    ) -> Result<f64, ChartArmRefusal> {
         if arm_question_is_poison(&p, slack) {
             return Err(ChartArmRefusal::Poisoned);
         }
-        // Between the two ends whatever the halves round to.
-        let middle = p.map(|x| geom_core::mid_param(x.lo(), x.hi()).clamp(x.lo(), x.hi()));
-        let slack = if p.iter().all(|x| x.point().is_some()) {
-            slack
-        } else {
-            let point = |x: f64| Interval::from_bounds(x, x);
-            let square = middle
-                .iter()
-                .zip(&p)
-                .map(|(&m, &x)| (Interval::from(x) - point(m)).powi(2))
-                .fold(point(0.0), |sum, d| sum + d);
-            certified_hi(point(slack) + point(certified_hi(square)).sqrt())
-        };
-        let [x, y, z] = middle;
-        let walked = self.arm_within(geom_core::Point3::new(x, y, z), slack, reach.hi())?;
-        let arm = walked.min(reach.lo());
+        let (middle, slack) = box_about_its_middle(p, slack);
+        let walked = self.arm_within(middle, slack, hi)?;
+        let arm = walked.min(lo);
         if arm > 0.0 {
             Ok(arm)
         } else {
             Err(ChartArmRefusal::Unbounded)
         }
+    }
+
+    /// **A reach within which no point of the box `p` has a crease of the
+    /// chart**: the greatest short of the nearest cell beside one, `∞` where
+    /// the chart has none. An arm over any reach up to it is not refused for a
+    /// crease ([`Self::arm_outward`]).
+    ///
+    /// # Errors
+    ///
+    /// [`ChartArmRefusal::CreaseWithinReach`] where a cell beside a crease may
+    /// hold a point of the box, which no reach clears.
+    fn clear_of_creases(&self, p: [Ends; 3]) -> Result<f64, ChartArmRefusal> {
+        let (middle, slack) = box_about_its_middle(p, 0.0);
+        let mut clear = f64::INFINITY;
+        for held in self.cells.iter().filter(|held| self.beside_crease(held)) {
+            let d = clear_by(held.distance(&self.net, middle), slack);
+            // A distance that reads NaN is none.
+            if d > 0.0 {
+                clear = clear.min(d.next_down());
+            } else {
+                return Err(ChartArmRefusal::CreaseWithinReach);
+            }
+        }
+        Ok(clear)
+    }
+
+    /// Whether `held` has a crease of the chart along a side.
+    fn beside_crease(&self, held: &ArmCell) -> bool {
+        let on = |c: &[f64], (lo, hi): (f64, f64)| c.iter().any(|&k| k == lo || k == hi);
+        on(&self.crease_u, held.cell.u) || on(&self.crease_v, held.cell.v)
     }
 
     /// **[`chart_arm`] at once for every point within `slack` of `p`**:
@@ -1109,8 +1157,8 @@ impl ChartArmCells {
         {
             return Err(ChartArmRefusal::Poisoned);
         }
-        let (net, crease_u, crease_v) = (&self.net, &self.crease_u, &self.crease_v);
-        let clear = |d: f64| (d - slack).max(0.0);
+        let net = &self.net;
+        let clear = |d: f64| clear_by(d, slack);
         let mut finer = None;
         let mut near = Vec::new();
         for held in self.cells.iter() {
@@ -1118,8 +1166,7 @@ impl ChartArmCells {
             if d > reach {
                 continue;
             }
-            let on = |c: &[f64], (lo, hi): (f64, f64)| c.iter().any(|&k| k == lo || k == hi);
-            if on(crease_u, cell.u) || on(crease_v, cell.v) {
+            if self.beside_crease(held) {
                 return Err(ChartArmRefusal::CreaseWithinReach);
             }
             // At the points read, a bend that says nothing of the cell is
@@ -1181,6 +1228,32 @@ impl ChartArmCells {
             Err(ChartArmRefusal::Unbounded)
         }
     }
+}
+
+/// A distance at least `d` less `slack`, which may round, and no less than
+/// zero.
+fn clear_by(d: f64, slack: f64) -> f64 {
+    (d - slack).max(0.0)
+}
+
+/// The box `p`'s middle, and how far any point within `slack` of the box
+/// lies from there, rounded up.
+fn box_about_its_middle(p: [Ends; 3], slack: f64) -> (geom_core::Point3<f64>, f64) {
+    // Between the two ends whatever the halves round to.
+    let middle = p.map(|x| geom_core::mid_param(x.lo(), x.hi()).clamp(x.lo(), x.hi()));
+    let slack = if p.iter().all(|x| x.point().is_some()) {
+        slack
+    } else {
+        let point = |x: f64| Interval::from_bounds(x, x);
+        let square = middle
+            .iter()
+            .zip(&p)
+            .map(|(&m, &x)| (Interval::from(x) - point(m)).powi(2))
+            .fold(point(0.0), |sum, d| sum + d);
+        certified_hi(point(slack) + point(certified_hi(square)).sqrt())
+    };
+    let [x, y, z] = middle;
+    (geom_core::Point3::new(x, y, z), slack)
 }
 
 /// A cell's largest principal curvature in magnitude, bounded from above

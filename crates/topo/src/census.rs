@@ -9360,42 +9360,32 @@ fn curved_overlap_sides<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<ValidationError> {
     let points = side_points(body, (a, b), met, band);
+    // The two edges' directions at the first point, the meeting.
+    let mut ways = [None; 2];
     let read = wedges_overlap_at(body, &points, band, |point, side| {
         let &(q, (ta, tb)) = point.as_ref().map_err(|refused| *refused)?;
         let (edge, t) = if side == 0 { (a, ta) } else { (b, tb) };
-        Ok((curved_edge_at(body, edge, (q, t), band)?, q))
+        let at = curved_edge_at(body, edge, (q, t), band)?;
+        ways[side].get_or_insert(at.along.dir);
+        Ok((at, q))
     });
+    let apart = || {
+        if !run_sheets::owed(body, (a, b))? {
+            return Ok(());
+        }
+        let unread = TouchUnread::Curved(CurvedUnread::EdgeDirection);
+        let run = match ways {
+            [Some(a), Some(b)] => run_sheets::Run::of(a.get(), b.get()),
+            _ => None,
+        };
+        let run = run.ok_or(WedgeRefusal::Unread(a, unread))?;
+        run_sheets::keep_apart(body, (a, b), run, band)
+    };
     let read = match read {
-        Ok(None) => run_one_way(body, (a, b), met, band)
-            .and_then(|one_way| run_sheets::keep_apart(body, (a, b), one_way, band))
-            .map(|()| None)
-            .map_err(|why| (0, why)),
+        Ok(None) => apart().map(|()| None).map_err(|why| (0, why)),
         read => read,
     };
     sides_finding(ordered(a, b), met.point, read)
-}
-
-/// Whether `a`'s and `b`'s carriers run one way along the run that `met` is
-/// on: the sign of their directions' product at the meeting, each read as its
-/// wedge there reads it ([`curved_edge_at`]).
-fn run_one_way<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    (a, b): (EdgeKey, EdgeKey),
-    met: &curved::Interior<T>,
-    band: Band,
-) -> Result<bool, WedgeRefusal> {
-    let way = |edge, t| Ok(curved_edge_at(body, edge, (met.point, t), band)?.along.dir);
-    let product = way(a, met.params.0)?.get().dot(way(b, met.params.1)?.get());
-    if geom_core::structure_ascends(T::zero(), product) {
-        Ok(true)
-    } else if geom_core::structure_ascends(product, T::zero()) {
-        Ok(false)
-    } else {
-        Err(WedgeRefusal::Unread(
-            a,
-            TouchUnread::Curved(CurvedUnread::EdgeDirection),
-        ))
-    }
 }
 
 /// A point of two edges' run along one curve with its parameter on each
@@ -12555,6 +12545,8 @@ mod held_tangent_touch_rows;
 mod ladder_question_rows;
 #[cfg(test)]
 mod opposed_box_review_rows;
+#[cfg(test)]
+mod overlap_row;
 #[cfg(test)]
 mod own_pairs_rows;
 pub(crate) mod point;
@@ -29935,8 +29927,9 @@ mod curved_edge_edge {
             let [p, q] = [v0, v1].map(|v| body.points[body.vertices[v].point]);
             q - p
         };
-        let one_way = runs(a).dot(runs(b)) > 0.0;
-        super::run_sheets::keep_apart(body, (a, b), one_way, band).map_err(|why| match why {
+        let run = super::run_sheets::Run::of(runs(a), runs(b)).unwrap();
+        assert_eq!(super::run_sheets::owed(body, (a, b)), Ok(true));
+        super::run_sheets::keep_apart(body, (a, b), run, band).map_err(|why| match why {
             super::WedgeRefusal::Unread(
                 edge,
                 TouchUnread::Curved(crate::CurvedUnread::SheetsNotShownApart),
@@ -30124,8 +30117,12 @@ mod curved_edge_edge {
                 let half = 1e-3 * tol.eps();
                 (e, (t - half, t + half))
             };
-            let one_way = runs_up(a) == runs_up(b);
-            let apart = super::run_sheets::apart_at(&body, piece(a), piece(b), one_way);
+            let run = if runs_up(a) == runs_up(b) {
+                super::run_sheets::Run::Together
+            } else {
+                super::run_sheets::Run::Opposed
+            };
+            let apart = super::run_sheets::apart_at(&body, piece(a), piece(b), run);
             assert_eq!(apart, Ok(false), "the sheets that meet at {low}");
         }
     }

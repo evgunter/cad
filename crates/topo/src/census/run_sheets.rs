@@ -60,10 +60,47 @@ use crate::link::{CurvedUnread, TouchUnread};
 // work-bound: cap — the two edges' sides are not read: `ValidationError::CoincidentWedgesOverlapUndecided`, for `CurvedUnread::SheetsNotShownApart`
 const MOST_PAIRS: usize = 4096;
 
+/// Which way two edges' carriers run along a run they share.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Run {
+    /// Both one way.
+    Together,
+    /// Each against the other.
+    Opposed,
+}
+
+impl Run {
+    /// How two that run along `a` and `b` at one point of it do; `None` where
+    /// the two directions' product tells neither.
+    pub(super) fn of<T: geom_core::Decide>(a: Vec3<T>, b: Vec3<T>) -> Option<Self> {
+        let product = a.dot(b);
+        if geom_core::structure_ascends(T::zero(), product) {
+            Some(Self::Together)
+        } else if geom_core::structure_ascends(product, T::zero()) {
+            Some(Self::Opposed)
+        } else {
+            None
+        }
+    }
+}
+
+/// Whether [`keep_apart`] has anything to prove of the two edges: a spline
+/// face beside one of them.
+///
+/// # Errors
+///
+/// [`beside_a_spline`]'s, on its edge.
+pub(super) fn owed<T: Real>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+) -> Result<bool, WedgeRefusal> {
+    let of = |e| beside_a_spline(body, e).map_err(|why| WedgeRefusal::Unread(e, why));
+    Ok(of(a)? || of(b)?)
+}
+
 /// **That no sheet of `a` meets a sheet of `b` where the two edges run
-/// together**, over the pairs with a spline face's sheet in them (module
-/// docs); nothing to prove where neither edge has one. `one_way` says whether
-/// the two edges' carriers run the same way there. A certifying scalar
+/// together**, `run` one way or not, over the pairs with a spline face's sheet
+/// in them (module docs), which there are where it is [`owed`]. A certifying scalar
 /// proves it, and a dual's answer is its base build's (`geom-core` README,
 /// DL5.3).
 ///
@@ -77,15 +114,37 @@ const MOST_PAIRS: usize = 4096;
 pub(super) fn keep_apart<T: Real>(
     body: &Body<T>,
     (a, b): (EdgeKey, EdgeKey),
-    one_way: bool,
+    run: Run,
     band: Band,
 ) -> Result<(), WedgeRefusal> {
     T::certified(RunApart {
         body,
         a,
         b,
-        one_way,
+        run,
         band,
+        most: MOST_PAIRS,
+    })?;
+    Ok(())
+}
+
+/// [`keep_apart`] with `most` pairs to spend, for a row to ask what the proof
+/// says where the bound would end it.
+#[cfg(test)]
+pub(super) fn keep_apart_within(
+    body: &Body<f64>,
+    (a, b): (EdgeKey, EdgeKey),
+    run: Run,
+    band: Band,
+    most: usize,
+) -> Result<(), WedgeRefusal> {
+    <f64 as Real>::certified(RunApart {
+        body,
+        a,
+        b,
+        run,
+        band,
+        most,
     })?;
     Ok(())
 }
@@ -97,10 +156,10 @@ pub(super) fn apart_at(
     body: &Body<f64>,
     (a, ta): (EdgeKey, (f64, f64)),
     (b, tb): (EdgeKey, (f64, f64)),
-    one_way: bool,
+    run: Run,
 ) -> Result<bool, TouchUnread> {
     let (ea, eb) = (Edge::of(body, a)?, Edge::of(body, b)?);
-    Ok(ea.over(ta).sheets_apart(&eb.over(tb), one_way))
+    Ok(ea.over(ta).sheets_apart(&eb.over(tb), run))
 }
 
 /// [`keep_apart`]'s half.
@@ -108,8 +167,9 @@ struct RunApart<'a, T: Real> {
     body: &'a Body<T>,
     a: EdgeKey,
     b: EdgeKey,
-    one_way: bool,
+    run: Run,
     band: Band,
+    most: usize,
 }
 
 impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
@@ -126,13 +186,11 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
             body,
             a,
             b,
-            one_way,
+            run,
             band,
+            most,
         } = self;
         let of = |edge| move |why| WedgeRefusal::Unread(edge, why);
-        if !beside_a_spline(body, a).map_err(of(a))? && !beside_a_spline(body, b).map_err(of(b))? {
-            return Ok(());
-        }
         let ea = Edge::of(body, a).map_err(of(a))?;
         let eb = Edge::of(body, b).map_err(of(b))?;
         let halves = |edge: &Edge, (lo, hi): (f64, f64)| {
@@ -149,12 +207,12 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
                 continue;
             }
             read += 1;
-            if read > MOST_PAIRS {
+            if read > most {
                 return Err(of(a)(TouchUnread::Curved(
                     CurvedUnread::SheetsNotShownApart,
                 )));
             }
-            if pa.sheets_apart(&pb, one_way) {
+            if pa.sheets_apart(&pb, run) {
                 continue;
             }
             for ha in halves(&ea, ta) {
@@ -319,13 +377,13 @@ impl Piece {
     /// cross product holds no zero, or the sheets face away from each other,
     /// as where one solid's face runs on smoothly into the other's across the
     /// edge.
-    fn sheets_apart(&self, other: &Self, one_way: bool) -> bool {
+    fn sheets_apart(&self, other: &Self, run: Run) -> bool {
         self.sheets.iter().all(|a| {
             other.sheets.iter().all(|b| {
                 let across = a.normal.cross(b.normal);
                 let facing = a.normal.dot(b.normal);
                 // Whether the two halves walk the run one way.
-                let together = (a.along == b.along) == one_way;
+                let together = (a.along == b.along) == (run == Run::Together);
                 !(a.turns || b.turns)
                     || [across.x, across.y, across.z]
                         .into_iter()

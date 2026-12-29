@@ -3825,6 +3825,20 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         crate::offset_meters::chart_arm(&chart.read_brackets(), p, reach)
     }
 
+    /// [`crate::offset_meters::chart_arm_short_of_creases`] at `T`, read as
+    /// [`Self::certified_chart_arm`] is.
+    pub(crate) fn certified_chart_arm_short_of_creases(
+        chart: &geom::NurbsSurface<T>,
+        p: Point3<T>,
+        reach: T,
+    ) -> Result<f64, crate::ChartArmRefusal> {
+        use geom_core::scalar_map::Reads;
+        let (Some(p), Some(reach)) = (point_ends(p, T::ends), reach.ends()) else {
+            return Err(crate::ChartArmRefusal::Poisoned);
+        };
+        crate::offset_meters::chart_arm_short_of_creases(&chart.read_brackets(), p, reach)
+    }
+
     /// [`crate::offset_meters::window_normal_turn`] at `T`, the chart read
     /// as [`Self::certified_chart_arm`] reads it, so the turn bounds every
     /// chart's the scalar stands for, and each window as the

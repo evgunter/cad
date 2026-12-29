@@ -1,9 +1,9 @@
 //! **A solid that touches itself at a corner of a loft is sound, and passes
 //! with the op's own records** (tier 3′): a pocket's corner on a pocket, a
 //! pocket's corner on the bottom, and a joined solid's corner on another
-//! corner of it. Each edge of the corner but the caps' is a spline beside a
-//! spline wall, and runs along the line that its two walls' tangent planes
-//! share, read at the edge's image on each
+//! corner of it. The rising edge at the corner is a spline between two
+//! spline walls, and is a row of each one's net, which says its direction
+//! whether the walls cross there or run smoothly into each other
 //! (`topo`'s `link/README.md`, "A spline edge's direction").
 //!
 //! Red where such an edge is given no direction (undecided).
@@ -11,7 +11,8 @@
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::RawLoop;
-use sweep::test_support::{brick, finished, stacked_at};
+use profile::test_support::bulge_loop;
+use sweep::test_support::{brick, finished, prism_at, stacked_at};
 use topo::{AtRestBody, BooleanBody, BooleanError, BooleanResult};
 
 /// The box `x × y` over the heights `z`, its middle section moved by `sway`,
@@ -98,5 +99,110 @@ fn a_loft_joined_to_a_brick_at_its_corner() {
         let stem = built("the stem", topo::union(&base, &post, tol));
         let all = built("the whole", topo::union(&stem.body, &hook.body, tol));
         only_touches(&format!("sway {sway}"), &all, tol);
+    }
+}
+
+/// A straight-sided outline whose corners are round, `w` by `h` from `(x, y)`:
+/// each corner's arc of radius `r` runs smoothly into the two sides. Two of the
+/// sides are of no length where `h = 2r`, a slot's, and left out.
+fn rounded((x, y): (f64, f64), (w, h): (f64, f64), r: f64) -> Vec<(f64, f64, f64)> {
+    let quarter = (core::f64::consts::PI / 8.0).tan();
+    let slot = h <= 2.0 * r;
+    let at = |dx: f64, dy: f64, bulge: f64| (x + dx, y + dy, bulge);
+    if slot {
+        return vec![
+            at(r, 0.0, 0.0),
+            at(w - r, 0.0, 1.0),
+            at(w - r, h, 0.0),
+            at(r, h, 1.0),
+        ];
+    }
+    vec![
+        at(r, 0.0, 0.0),
+        at(w - r, 0.0, quarter),
+        at(w, r, 0.0),
+        at(w, h - r, quarter),
+        at(w - r, h, 0.0),
+        at(r, h, quarter),
+        at(0.0, h - r, 0.0),
+        at(0.0, r, quarter),
+    ]
+}
+
+/// **A pocket's corner on a loft's where a flat wall runs smoothly into a
+/// round one.** The two walls' tangent planes are one along their edge, so
+/// they share no line, and the edge is the row that both walls end at.
+///
+/// Red where only the walls' planes are asked: each is undecided.
+#[test]
+fn a_block_less_a_rounded_loft_and_a_prism_that_meet_where_its_walls_are_smooth() {
+    let tol = Tol::witness();
+    let slot = |by: f64, r: f64| rounded((by - r, 0.5 * by), (1.0 + 2.0 * (r - by), 2.0 * r), r);
+    let rect = |(x, y), r: f64| rounded((x, y), (1.0, 0.8), r);
+    let shapes = [
+        ("a tapered slot", 1, vec![slot(0.0, 0.3), slot(0.1, 0.2)]),
+        (
+            "a bent slot",
+            2,
+            vec![slot(0.0, 0.3), slot(0.04, 0.3), slot(0.0, 0.3)],
+        ),
+        (
+            "a tapered rectangle",
+            1,
+            vec![rect((0.0, 0.0), 0.2), rounded((0.1, 0.1), (0.8, 0.6), 0.1)],
+        ),
+        (
+            "a bent rectangle",
+            2,
+            vec![
+                rect((0.0, 0.0), 0.2),
+                rect((0.1, 0.03), 0.2),
+                rect((0.0, 0.0), 0.2),
+            ],
+        ),
+    ];
+    for (what, degree, outlines) in &shapes {
+        for size in [1.0, 0.03, 0.001] {
+            let what = format!("{what} at {size} m");
+            let sections: Vec<sweep::Section> = outlines
+                .iter()
+                .map(|o| {
+                    let points = o
+                        .iter()
+                        .map(|&(x, y, b)| (Point2::new(x * size, y * size), b));
+                    vec![bulge_loop(points.collect()).into()]
+                })
+                .collect();
+            // The sections rise from the pocket's floor at half a size.
+            let rise = 1.0 / (sections.len() - 1) as f64;
+            let heights: Vec<f64> = (0..sections.len())
+                .map(|i| size * (0.5 + rise * i as f64))
+                .collect();
+            let in_order = sweep::LoftMatch::InOrder;
+            let planes = stacked_at(&heights);
+            let pocket = sweep::loft_body::<f64>(&sections, &planes, &in_order, *degree, tol);
+            let pocket = finished("a loft", pocket.unwrap().body.into_body(), tol);
+            let all = (-3.0 * size, 3.0 * size);
+            let block = cuboid(all, all, (0.0, 2.0 * size), tol);
+            // A prism from below, a corner of its top on the end of the first
+            // outline's first side, which its arc starts from.
+            let (x, y, _) = outlines[0][1];
+            let corner = |turn: f64, r: f64| {
+                let (sin, cos) = (turn - core::f64::consts::FRAC_PI_2).sin_cos();
+                (Point2::new((x + r * cos) * size, (y + r * sin) * size), 0.0)
+            };
+            let under = vec![
+                corner(-0.4, 1.0),
+                corner(-0.9, 1.5),
+                corner(0.9, 1.5),
+                corner(0.4, 1.0),
+                corner(0.0, 0.0),
+            ];
+            let under = prism_at(under, -0.5 * size, size, tol);
+            let under = finished("a prism", under, tol);
+            let one = built(&what, topo::subtract(&block, &pocket, tol));
+            let both = built(&what, topo::subtract(&one.body, &under, tol));
+            only_touches(&what, &both, tol);
+        }
     }
 }
