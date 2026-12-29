@@ -479,15 +479,6 @@ lines.
   united its tool's parts (`[topo.cut-material]`). A seam between two faces of
   one operand that runs along edges of that operand is those edges' line. A
   face that bounds no line there is not cited.
-- **Where the faces of two operands are tangent at a point, the vertex is
-  named by what each operand has there**: its edge where one runs through the
-  point, else its face, by the operand's own name, and by whether the two
-  bodies lie on one side of the common tangent plane or on opposite sides.
-  The seams that meet there are not cited. Two surfaces can touch at several
-  points, and every seam between them runs through each, so the seams tell
-  none from another. *Not yet:* such a vertex is an `EdgeCrossing` of its
-  seams
-  (`work/borders/a-corner-where-two-surfaces-touch-is-named-by-the-seams-through-it.md`).
 - **A direction is read, never chosen.** One edge is read as its body
   stores it. A line of several things may hold them running opposite
   ways, so its transversal crossing says which of them run inward
@@ -623,6 +614,9 @@ fragment's identity changes only at a recorded flip.
   - *Not yet:* a tie is asked of the finished body, so a corner whose twin
     was cut away resolves, and its selection can move to the twin in silence
     (`work/borders/a-selected-corner-jumps-to-its-twin-when-a-cut-changes-sides.md`).
+  - Saying which place is meant should be a short step, above all where one
+    place is left. *Not yet:* outside a split it takes a change of the part
+    (`work/borders/a-corner-whose-twin-was-cut-away-has-no-short-way-to-be-selected.md`).
 - **A tie is repaired in the recipe**, by a feature that tells the
   candidates apart or a `Rebind` to a name that already does. There is
   no choice of candidate, because a candidate's number is storage order

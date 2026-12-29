@@ -37,6 +37,8 @@ was cut before can so hide the other place: `(A - block) ∩ B`. Asking the cite
 evaluator to hand over the makers' bodies and placements. By reading only: where a stored reference is resolved, the
 whole evaluation is at hand.
 
+**Order.** Lands with `a-corner-whose-twin-was-cut-away-has-no-short-way-to-be-selected`, or after it.
+
 ## Done when
 
 In both recipes, `(A ∩ B) - block` and `(A - block) ∩ B`, a selection of the corner that is left refuses `Ambiguous` and says
