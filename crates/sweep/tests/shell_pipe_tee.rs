@@ -503,7 +503,7 @@ fn a_corner_at_a_long_loops_far_tip_shells() {
         seams: (2, 2),
         spins: (5.1338, 0.0211),
     };
-    a_slanted_hole_shells(drilled, 0.000_21);
+    a_slanted_hole_shells(drilled, 0.000_05);
 }
 
 /// **An edge on a loop too long to be followed whole refuses in those
@@ -570,7 +570,7 @@ fn a_mouth_that_goes_alone_refuses() {
 /// **Two mouths that run into one as a hole breaks out of the rod's side
 /// refuse**, square and at a slant: each edge has one corner, on the hole's
 /// only seam, and the one loop that is left passes through both. Red where
-/// moved edges are not asked whether they meet.
+/// that loop is read near the edge, which cuts it open.
 #[test]
 fn a_hole_that_breaks_out_of_the_side_refuses() {
     for degrees in [90.0, 40.0] {
