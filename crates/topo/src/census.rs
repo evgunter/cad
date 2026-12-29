@@ -13193,7 +13193,7 @@ enum Recorded {
 mod confirm_only;
 mod curved;
 pub(crate) use curved::{
-    EdgeUnread, MeetingAsked, OffJoints, meet_off_joints, meet_unlogged, meet_unlogged_past,
+    EdgeUnread, MeetingAsked, OffJoints, meet_off_joints, meet_or_apart_unlogged, meet_unlogged,
     meeting_unread, no_meetings,
 };
 use pair_findings::{PairFindings, TakesUndecided, cell_unread, cells_undecided, faces_unread};
