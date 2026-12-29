@@ -274,7 +274,9 @@ pub(super) fn from_every_cell<T: geom_brep::ScalarLanes>(
     }
     match whole_links(body, geo, edges, q, band) {
         Ok(None) => read,
-        Ok(Some(TouchVerdict::Unread(why))) | Err(why) if why.curved_unread() => read,
+        Ok(Some(TouchVerdict::Unread(why))) | Err(why) if why.curved_unread() => {
+            TouchSides::Unread(why)
+        }
         Ok(Some(whole)) => whole.into(),
         Err(why) => TouchSides::Unread(why),
     }
