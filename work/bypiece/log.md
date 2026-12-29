@@ -321,3 +321,20 @@
   cells") for a cell that the op cut, and for no other. The reader took it for a
   new decision. If the code needs more, it goes to Ev.
 - PR 11330 merged at 09:24Z.
+
+## 2026-12-29, 20:35Z: fixes in on both PRs; what comes after them
+
+- **PR 11130** at `b30079bd33` and **PR 11327** at `fc0339d0c63` have their
+  fixes, and each has a confirming reader. PR 11316 is on main, so both merge
+  main now.
+- **Piece C takes a run for every solid** of a cut's target and of a meet, and
+  not only for those that overlap: the ruling said plainly, one path for two,
+  and no census of the operand. The alternative was to keep the one run where
+  nothing overlaps; it refuses 16 more of the 768 probe documents, and its
+  census is most of the door's cost.
+- **A flat rest that a round tool cuts refuses** (a round hole through a post
+  and its plate): 48 of the 768. It builds today only by the editor's own
+  distribution, so it comes before piece C, as a unit of its own at P1
+  (`bypiece/round-cut-of-a-rest`), by the lane of PR 11327.
+- The machine of this session slept from 10:15Z to 20:27Z, and the check-in did
+  not wake it. The lanes' reports waited six hours.
