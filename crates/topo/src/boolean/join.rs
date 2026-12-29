@@ -1541,7 +1541,7 @@ fn in_armed_order<S: Copy>(segments: Vec<S>) -> Vec<S> {
 /// (`ops::Joined::Connected`'s `interior_loops`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum UncutLoops {
-    /// The guard read every pair but the declared ones, and none holds one.
+    /// The guard read every pair but the glued ones, and none holds one.
     Excluded,
     /// The guard refused: it found one, or could not exclude it.
     Possible,
