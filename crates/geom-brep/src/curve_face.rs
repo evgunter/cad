@@ -335,9 +335,8 @@ pub struct BoundaryReading<T: geom_core::Real> {
 /// **A stretch of the span a reading could not read**, and why: outside
 /// it the reading is exact, inside it says nothing. The boundary pass's
 /// is a member it could not read and the stretch outside which that
-/// member meets nothing ([`located`], [`located_closely`]); the crossing
-/// reading's is a stretch of the span against the surface
-/// ([`CrossWhy`]).
+/// member meets nothing ([`Span::window_near`]); the crossing reading's
+/// is a stretch of the span against the surface ([`CrossWhy`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Undecided<T: geom_core::Real, W = BoundaryRefusal> {
     /// The span's parameters, `(lo, hi)`, the unread meetings lie
@@ -357,23 +356,11 @@ pub struct Located<T: geom_core::Real> {
     reading: BoundaryReading<T>,
     /// The members not read, in the pass's order.
     undecided: Vec<Undecided<T>>,
-    /// Which member each of them is, in the same order.
-    unread: Vec<UnreadMember<T>>,
     /// The edges whose meetings with the span are not known to be all read,
     /// by index in the walk: those among them, and one that shares a run with
     /// the span with an end left undecided beside it
     /// ([`crate::curve_pair::Meetings::undecided`]).
     unsettled: Vec<usize>,
-}
-
-/// A member that the boundary pass did not read ([`Located::unread`]).
-#[derive(Clone, Copy, Debug)]
-pub enum UnreadMember<T: geom_core::Real> {
-    /// A vertex, as the pass names it.
-    Vertex(OnBoundary<T>),
-    /// The edge at this index in the walk, and the part of it that its window
-    /// is of, by its span's parameters.
-    Edge(usize, (T, T)),
 }
 
 /// The span against one edge of the boundary ([`Located::with_edge`]).
@@ -425,7 +412,7 @@ pub fn read<T: geom::StoresFoot>(
     lone: &[Point3<T>],
     band: Band,
 ) -> Result<BoundaryReading<T>, BoundaryRefusal> {
-    let pass = pass(span, edges, lone, band, None);
+    let pass = pass(span, edges, lone, band, false);
     pass.undecided
         .first()
         .map_or(Ok(pass.reading), |u| Err(u.why))
@@ -442,28 +429,7 @@ pub fn located<T: geom::StoresFoot>(
     lone: &[Point3<T>],
     band: Band,
 ) -> Located<T> {
-    pass(span, edges, lone, band, Some(Windows::Whole))
-}
-
-/// **[`located`], the window of an edge it cannot read no wider than the part
-/// of the edge near the span** ([`Span::part_beside`]): for a reader that
-/// turns on where the doubt is. The two decide the same members.
-pub fn located_closely<T: geom::StoresFoot>(
-    span: &Span<'_, T>,
-    edges: &[(Point3<T>, Span<'_, T>)],
-    lone: &[Point3<T>],
-    band: Band,
-) -> Located<T> {
-    pass(span, edges, lone, band, Some(Windows::Near))
-}
-
-/// How much of an edge that the pass cannot read its window is taken over.
-#[derive(Clone, Copy)]
-enum Windows {
-    /// All of it.
-    Whole,
-    /// What of it may stand near the span.
-    Near,
+    pass(span, edges, lone, band, true)
 }
 
 /// **The boundary pass, located, each meeting carrying its stretch**
@@ -477,7 +443,7 @@ pub fn located_stretched<T: geom::StoresFoot>(
     lone: &[Point3<T>],
     band: Band,
 ) -> Located<T> {
-    let mut pass = pass(span, edges, lone, band, Some(Windows::Whole));
+    let mut pass = pass(span, edges, lone, band, true);
     for i in 0..pass.reading.meetings.len() {
         let m = pass.reading.meetings[i];
         pass.reading.meetings[i].stretch = Some(stretch::stretch(span, edges, lone, &m, band));
@@ -520,12 +486,6 @@ impl<T: Decide> Located<T> {
     #[must_use]
     pub fn undecided(&self) -> &[Undecided<T>] {
         &self.undecided
-    }
-
-    /// **Which member each of [`Self::undecided`] is**, in its order.
-    #[must_use]
-    pub fn unread(&self) -> &[UnreadMember<T>] {
-        &self.unread
     }
 
     /// **Where the span is cut**: each meeting's parameter strictly inside
@@ -767,7 +727,7 @@ fn pass<T: geom::StoresFoot>(
     edges: &[(Point3<T>, Span<'_, T>)],
     lone: &[Point3<T>],
     band: Band,
-    past: Option<Windows>,
+    past: bool,
 ) -> Located<T> {
     let (t0, t1) = span.params();
     let mid = geom::mid_param(t0, t1);
@@ -777,7 +737,6 @@ fn pass<T: geom::StoresFoot>(
             shared: Vec::new(),
         },
         undecided: Vec::new(),
-        unread: Vec::new(),
         unsettled: Vec::new(),
     };
     let window = |cover: Option<geom::cover::Cover<T>>| span.window_near(cover.as_ref(), band);
@@ -792,13 +751,10 @@ fn pass<T: geom::StoresFoot>(
             stretch: None,
         }),
         Ok(None) => {}
-        Err(refusal) => {
-            pass.unread.push(UnreadMember::Vertex(on_boundary));
-            pass.undecided.push(Undecided {
-                window: window(geom::cover::Cover::points(vec![point])),
-                why: carrier(refusal.refused()),
-            });
-        }
+        Err(refusal) => pass.undecided.push(Undecided {
+            window: window(geom::cover::Cover::points(vec![point])),
+            why: carrier(refusal.refused()),
+        }),
     };
     let mut met_edges = Vec::with_capacity(edges.len());
     // The members in the pass's order: the lone vertices, then each
@@ -814,7 +770,7 @@ fn pass<T: geom::StoresFoot>(
         ]
     });
     for member in lone_members.chain(walk_members) {
-        if past.is_none() && !pass.undecided.is_empty() {
+        if !past && !pass.undecided.is_empty() {
             break;
         }
         match member {
@@ -823,15 +779,10 @@ fn pass<T: geom::StoresFoot>(
                 Ok(met) => met_edges.push((i, met)),
                 Err(refusal) => {
                     pass.unsettled.push(i);
-                    let part = match past {
-                        Some(Windows::Near) => span.part_beside(edge, band),
-                        Some(Windows::Whole) | None => None,
-                    };
-                    let part = part.unwrap_or_else(|| edge.params());
+                    let (e0, e1) = edge.params();
                     let cover = edge
                         .carrier()
-                        .cover_over(geom::cover::ParamWindow::new(part.0, part.1));
-                    pass.unread.push(UnreadMember::Edge(i, part));
+                        .cover_over(geom::cover::ParamWindow::new(e0, e1));
                     pass.undecided.push(Undecided {
                         window: window(cover.ok()),
                         why: BoundaryRefusal::of(refusal.fault),

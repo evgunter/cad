@@ -72,38 +72,12 @@ fn kind(body: &Body<f64>, f: FaceKey) -> geom::SurfaceKind {
 
 /// The gate's answer to `body` holding the one record `x`–`y`.
 fn handed(body: &Body<f64>, x: Cell, y: Cell) -> Result<AtRestBody<f64>, NotFinished> {
-    handed_all(body, &[(x, y)])
-}
-
-/// The gate's answer to `body` holding a record of each of `pairs`.
-fn handed_all(body: &Body<f64>, pairs: &[(Cell, Cell)]) -> Result<AtRestBody<f64>, NotFinished> {
     let mut records = ContactRecords::default();
-    records.extend(
-        pairs
-            .iter()
-            .map(|&(x, y)| Cited::new(Contact::new(body, x, y).unwrap(), Cites::decided(0))),
-    );
+    records.extend([Cited::new(
+        Contact::new(body, x, y).unwrap(),
+        Cites::decided(0),
+    )]);
     topo::finish(Built::of(body.clone()).recording(records), tol())
-}
-
-/// The edge of `edges` whose span has its middle at `p`.
-fn mid_at(body: &Body<f64>, edges: &[EdgeKey], p: [f64; 3]) -> Cell {
-    let p = geom_core::Point3::new(p[0], p[1], p[2]);
-    let found = edges.iter().copied().find(|&e| {
-        let curve = body.stored_curve(e).unwrap();
-        let (a, b) = curve.params();
-        (curve.carrier().eval(0.5 * (a + b)) - p).norm() < 1e-9
-    });
-    Cell::Edge(found.expect("an edge with its middle there"))
-}
-
-/// The records of the two ends of a touch along `(0, 0.5, z)`, `z` from 0
-/// to 1: of each end's two edges, each with its middle there.
-fn at_both_ends(body: &Body<f64>, a: &[EdgeKey], b: &[EdgeKey]) -> [(Cell, Cell); 2] {
-    [0.0, 1.0].map(|z| {
-        let p = [0.0, 0.5, z];
-        (mid_at(body, a, p), mid_at(body, b, p))
-    })
 }
 
 fn names(r: &Result<AtRestBody<f64>, NotFinished>) -> String {
@@ -221,13 +195,12 @@ fn an_edge_on_a_faces_carrier_beside_the_face_refuses() {
     assert!(read > 0, "pairs were read");
 }
 
-/// A true tangency of each shape the certifier holds confirms, and the body
-/// names tier 3′: a rod against a block's side along a ruling, and two rods
-/// side by side along a generator. Each touches along `(0, 0.5, z)`, and holds
-/// a record of each end, where an edge of one touches an edge of the other. It
-/// lies inside the walls: a rod's wall is two faces meeting at `y = 0`, and a
-/// touch along that seam is the seam edge's record, not the faces'. Without
-/// either end's record none confirms.
+/// A true tangency of each shape the certifier holds confirms, and the
+/// body names tier 3′: a rod against a block's side along a ruling,
+/// and two rods side by side along a generator. Each touches along
+/// `(0, 0.5, z)`, inside the walls: a rod's wall is two faces meeting
+/// at `y = 0`, and a touch along that seam is the seam edge's record,
+/// not the faces'.
 #[test]
 fn a_true_tangency_of_each_certified_shape_confirms() {
     let block = finished(
@@ -235,29 +208,20 @@ fn a_true_tangency_of_each_certified_shape_confirms() {
         sweep::test_support::brick::<f64>((-1.0, 1.0), (0.5, 1.5), (0.0, 1.0), tol()),
         tol(),
     );
-    let confirms = |body: &Body<f64>, pair, ends: [_; 2]| {
-        let confirms = |pairs: &[_]| {
-            handed_all(body, pairs).is_ok_and(|done| done.bar() == topo::Bar::Tier3Prime)
-        };
-        for short in [&[pair][..], &[pair, ends[0]], &[pair, ends[1]]] {
-            assert!(!confirms(short), "an end with no record: {short:?}");
-        }
-        confirms(&[pair, ends[0], ends[1]])
-    };
-    let (body, [(a, ae), (b, be)]) = joined(&rod(0.0, 0.0, 0.5, 0.0, 1.0), &block);
-    let ends = at_both_ends(&body, &ae, &be);
-    let wall = Cell::Face(wall(&body, &a));
+    let (body, [(a, _), (b, _)]) = joined(&rod(0.0, 0.0, 0.5, 0.0, 1.0), &block);
     let confirmed = b
         .iter()
-        .filter(|&&f| confirms(&body, (wall, Cell::Face(f)), ends))
+        .filter(|&&f| {
+            handed(&body, Cell::Face(wall(&body, &a)), Cell::Face(f))
+                .is_ok_and(|done| done.bar() == topo::Bar::Tier3Prime)
+        })
         .count();
     assert_eq!(
         confirmed, 1,
         "the block's side at y = 0.5, and no other face"
     );
-    let (body, [(a, ae), (b, be)]) =
+    let (body, [(a, _), (b, _)]) =
         joined(&rod(0.0, 0.0, 0.5, 0.0, 1.0), &rod(0.0, 1.0, 0.5, 0.0, 1.0));
-    let ends = at_both_ends(&body, &ae, &be);
     let walls = |faces: &[FaceKey]| -> Vec<FaceKey> {
         faces
             .iter()
@@ -268,7 +232,10 @@ fn a_true_tangency_of_each_certified_shape_confirms() {
     let confirmed = walls(&a)
         .into_iter()
         .flat_map(|x| walls(&b).into_iter().map(move |y| (x, y)))
-        .filter(|&(x, y)| confirms(&body, (Cell::Face(x), Cell::Face(y)), ends))
+        .filter(|&(x, y)| {
+            handed(&body, Cell::Face(x), Cell::Face(y))
+                .is_ok_and(|done| done.bar() == topo::Bar::Tier3Prime)
+        })
         .count();
     assert_eq!(
         confirmed, 1,

@@ -2,11 +2,8 @@
 id: a-two-carrier-curve-touch-has-no-bounded-locus
 kind: issue
 title: A face-face record on two carriers is confirmed at one point of its tangent line: the touch's endpoints are not bounded by vertex records or the locus's closure (C3)
-status: closed
+status: open
 opened: 2026-10-11
-closed: 2026-12-25
-branch: censusread/touch-ends
-pr: 11102
 cost: M
 priority: P1
 ---
@@ -62,18 +59,24 @@ Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACT
   a seam away (`reachhold/split-keeps-a-merged-seams-touch`). No pose is
   known in which a boolean or a split leaves such an end unrecorded.
 
-## Closed (2026-12-25)
+## Read 2026-12-26 (nothing run)
 
-The gate asks a face–face record that it confirms along a line or a circle
-for a record at each end of each stretch the two faces share, and refuses
-an end with none as `CensusContact::FaceFaceTangentEnd`
-(`census::touch_ends::EndsRead`, over `line_runs::touch_ends`).
-An end is stated by the reading that states an edge's ends in a face
-(`census::Declared::states`), or by a recorded meeting of an edge that stays
-in the other face, and in its band, as far as that meeting. Rows:
-`sweep/tests/a_touch_of_two_faces_is_recorded_at_its_ends.rs`.
+Does anything at the gate ask for the touch's ends yet? No.
+`confirm_face_pair` (`crates/topo/src/census.rs`) goes from
+`rest_line_in_both_faces` to `tangent_table_at_rest` and returns on
+`TangentVerdict::Touch`. It is not handed the body's records (no `Declared`
+and no `beside`, which `confirm_edge_face` does get), so it could not look
+for an end's record as it stands.
 
-A split did leave such an end unrecorded, where its cut makes an end or
-parts one from the corner whose record stated it. It records both now
-(`splitting::finish`, `Sides::ends_carried`). No other operation was found
-that does.
+- The midpoint read of the first section is gone: the line is read through
+  both faces station by station (`line_through_both_faces`).
+- `RestLineInBothFaces` keeps the overlap of the two faces' extents, and not
+  the runs the line has inside both, so the ends to back are not in hand
+  either.
+  They are found and dropped: `line_runs_through_faces`
+  (`line_runs.rs`) returns them, and `line_through_both_faces` keeps only
+  whether one is interior.
+
+Next step: keep those runs (its `all` flag is passed `false` there today),
+and pass the records in, before an end can be asked for its backing as `ef_bound_backed`
+asks for an edge's.

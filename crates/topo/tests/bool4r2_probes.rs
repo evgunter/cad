@@ -182,7 +182,6 @@ fn contact_kind(c: &CensusContact) -> &'static str {
         CensusContact::EdgeFacePierce { .. } => "EdgeFacePierce",
         CensusContact::EdgeEdgeCross { .. } => "EdgeEdgeCross",
         CensusContact::FaceFaceTangent { .. } => "FaceFaceTangent",
-        CensusContact::FaceFaceTangentEnd { .. } => "FaceFaceTangentEnd",
         CensusContact::ConformalPatch { .. } => "ConformalPatch",
     }
 }
