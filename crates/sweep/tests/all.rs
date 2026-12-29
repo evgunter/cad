@@ -297,8 +297,6 @@ mod a_one_band_face_covers_its_face;
 mod a_part_turn_of_a_spindle_capped_frustum_finishes_at_home;
 #[path = "a_parted_edge_keeps_its_tangent.rs"]
 mod a_parted_edge_keeps_its_tangent;
-#[path = "review_12227_r2_probes.rs"]
-mod review_12227_r2_probes;
 #[path = "a_partner_through_a_frustums_virtual_apex.rs"]
 mod a_partner_through_a_frustums_virtual_apex;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
@@ -785,6 +783,8 @@ mod rays_near_the_bands_edges_read_what_their_members_read;
 mod rehome_rings_lune;
 #[path = "review_10503_searches.rs"]
 mod review_10503_searches;
+#[path = "review_12227_r2_probes.rs"]
+mod review_12227_r2_probes;
 #[path = "review_4704_flush_round_oracle.rs"]
 mod review_4704_flush_round_oracle;
 #[path = "review_4996_blend_cap.rs"]
