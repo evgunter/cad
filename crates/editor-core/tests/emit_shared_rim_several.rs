@@ -283,7 +283,8 @@ fn cited_faces(doc: &ProfileDoc, side: &StableName) -> Vec<(RecipeNodeId, Stable
 /// runs from x = 1 to x = 0 (segment 2 of `a`'s profile), and the
 /// slab's walls cut the line at 0.3 and 0.4: 0.0..0.3 lies within `a`'s
 /// rim alone, 0.3..0.4 lies inside `g`, and 0.4..1.5 runs along `a`'s
-/// rim and on along `b`'s, which together cover it. This order once
+/// rim and on along `b`'s, which together cover it. Both lie along `a`'s
+/// rim, so each states its ends (N2). This order once
 /// refused `SharedRim { found: Several }`.
 #[test]
 fn the_chord_is_named_for_the_rims_it_lies_along() {
@@ -320,16 +321,22 @@ fn the_chord_is_named_for_the_rims_it_lies_along() {
         crate::fixture::member_entity(union, out(&docx, b), rim(b, 2), EntityKind::Edge),
     ];
     set.sort();
-    let joined = StableName {
-        kind: EntityKind::Edge,
-        node: union,
-        path: vec![RoleSeg::Merged(set)],
+    let joined: Vec<&StableName> = t
+        .iter()
+        .map(|(n, _)| n)
+        .filter(|n| n.kind == EntityKind::Edge && n.path[0] == RoleSeg::Merged(set.clone()))
+        .collect();
+    let [joined] = joined[..] else {
+        panic!("one edge is named for the set: {joined:?}");
     };
-    assert_eq!(
-        span(&joined),
-        (micro(0.4), micro(1.5)),
-        "the set-named edge"
+    assert!(
+        matches!(
+            joined.path[1..],
+            [RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))]
+        ),
+        "it states its ends: {joined:?}"
     );
+    assert_eq!(span(joined), (micro(0.4), micro(1.5)), "the set-named edge");
 }
 
 /// PR 3112's review corpus: `a` and `b` flush on all four

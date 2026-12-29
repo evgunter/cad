@@ -1539,7 +1539,10 @@ fn held_arcs<T: geom_brep::ScalarLanes>(part: &HeldPart<T>, own: EdgeKey) -> Vec
 }
 
 /// Half-edge `he`'s edge, and the face across it.
-fn edge_and_across<T: Real>(body: &Body<T>, he: topo::HalfEdgeKey) -> (EdgeKey, FaceKey) {
+pub(super) fn edge_and_across<T: Real>(
+    body: &Body<T>,
+    he: topo::HalfEdgeKey,
+) -> (EdgeKey, FaceKey) {
     let edge = body
         .get_half_edge(he)
         .unwrap_or_else(|| {

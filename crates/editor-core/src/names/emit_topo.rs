@@ -14,7 +14,7 @@ use topo::PlaneSide;
 use topo::splitting::SplitNaming;
 use topo::{Body, EdgeKey, FaceKey, Provenance, VertexKey};
 
-use super::borders::Obstacles;
+use super::borders::{Obstacles, edge_and_across};
 use super::canonical;
 use super::defer::{Lineage, TieRows, Upstream, mint_candidates, mint_rows, put, upstream_name};
 use super::discriminate::{NameRead, band};
@@ -30,6 +30,7 @@ use super::role::{
     EntityKind, NameRef, Qualifier, RoleSeg, RunLine, Sense, SplitHalf, StableName, edge_line,
 };
 use super::seam_pair;
+use super::shared_lines::{Listed, beside_the_same_walls};
 use super::split_crossings::{HalfEdges, SplitCrossings};
 use super::table::{EdgeDescent, EntityKey, EntityRef, Entry, NameTable, Stretch};
 use crate::node::RecipeNodeId;
@@ -1900,7 +1901,9 @@ pub(super) fn held_base(node: RecipeNodeId, cited: Vec<StableName>) -> StableNam
 /// that border two or more of the faces holding them divide
 /// ([`Obstacles::held_walls`]), and a face's walls are the faces across
 /// its own edges along which it meets one. A wall is cited by the base
-/// name of the face across it. A holder that meets no divider takes no
+/// name of the face across it, with the piece's stretches of it where another of
+/// the pieces lies along it too ([`cited_wall`]): along a face that holds a member
+/// face in common with it. `t` names every vertex. A holder that meets no divider takes no
 /// wall: it meets the others along edges inside the held region, where
 /// what they hold differs and its base tells it apart. One that meets
 /// no divider beside a holder of exactly what it holds refuses: the
@@ -1942,18 +1945,13 @@ pub(super) fn name_held_faces<T: geom_brep::ScalarLanes, K: Ord + Clone>(
         slot.0.insert(m.clone());
         slot.1.extend(holders[i].iter().copied());
     }
-    let wall = |g: FaceKey| -> Result<StableName, NamingError> {
-        Ok(faces
-            .get(&g)
-            .unwrap_or_else(|| {
-                unreachable!(
-                    "wall {g:?} is no face of the boolean's body: a wall is a face across a \
-                     piece's boundary edge"
-                )
-            })
-            .base
-            .name()
-            .clone())
+    let wall = |g: FaceKey| {
+        faces.get(&g).unwrap_or_else(|| {
+            unreachable!(
+                "wall {g:?} is no face of the boolean's body: a wall is a face across a piece's \
+                 boundary edge"
+            )
+        })
     };
     // A face shares a member face with another exactly where its joined
     // member faces have two or more holders.
@@ -1964,10 +1962,35 @@ pub(super) fn name_held_faces<T: geom_brep::ScalarLanes, K: Ord + Clone>(
             continue;
         }
         let pieces: Vec<FaceKey> = pieces.iter().copied().collect();
-        let read = obstacles.held_walls(body, held, &pieces, bnd, &wall)?;
-        for (ws, &f) in read.into_iter().zip(&pieces) {
+        let read = obstacles.held_walls(body, held, &pieces, bnd, Ok)?;
+        // Each piece's edges with the face across, and by each member face the
+        // pieces that a face holding it is across from.
+        let rims: Vec<Vec<(EdgeKey, FaceKey)>> = pieces
+            .iter()
+            .map(|&f| {
+                let hes = face_half_edges(body, f);
+                hes.into_iter()
+                    .map(|he| edge_and_across(body, he))
+                    .collect()
+            })
+            .collect();
+        let mut beside: BTreeMap<&K, BTreeSet<usize>> = BTreeMap::new();
+        for (i, rim) in rims.iter().enumerate() {
+            for &(_, g) in rim {
+                for m in &wall(g).holds {
+                    beside.entry(m).or_default().insert(i);
+                }
+            }
+        }
+        for ((ws, &f), rim) in read.into_iter().zip(&pieces).zip(&rims) {
             if !ws.is_empty() {
-                walls.insert(f, ws);
+                let cite = |g: FaceKey| {
+                    let shared = wall(g).holds.iter().any(|m| beside[m].len() > 1);
+                    let along = rim.iter().filter(|&&(_, across)| across == g);
+                    let along: Vec<EdgeKey> = along.map(|&(e, _)| e).collect();
+                    cited_wall(t, body, wall(g).base.name(), shared, &along)
+                };
+                walls.insert(f, ws.into_iter().flat_map(cite).collect());
                 continue;
             }
             // A holder meeting no divider is told apart by its base, so
@@ -2517,7 +2540,13 @@ fn name_boolean_edges<T: Decide>(
     for (e, r) in joined_one {
         groups.entry(r).or_default().push(e);
     }
-    let in_sets: BTreeSet<OpSide<EdgeKey>> = joined_sets.keys().flatten().copied().collect();
+    let listed = Listed::of(
+        joined_sets
+            .keys()
+            .map(Vec::as_slice)
+            .chain(groups.keys().map(core::slice::from_ref)),
+    );
+    let shared = beside_the_same_walls(body, |f| held_faces.get(&f).map(|h| &h.holds));
     let mut out = Vec::with_capacity(seam_groups.len() + groups.len() + joined_sets.len());
     for (set, edges) in joined_sets {
         for r in &set {
@@ -2539,8 +2568,8 @@ fn name_boolean_edges<T: Decide>(
             base: NameRef::new(base),
             lineage: Lineage::minted(tied),
             edges,
+            lone: Lone::unless(listed.shares(&set)),
             of: EdgeParent::Set(set),
-            lone: Lone::Whole,
         });
     }
     for ((fa, fb, _), (from_tie, one, edges)) in seam_groups {
@@ -2553,11 +2582,11 @@ fn name_boolean_edges<T: Decide>(
         out.push(EdgeGroup {
             base: NameRef::new(base),
             lineage: Lineage::minted(from_tie),
+            lone: Lone::unless(edges.iter().any(|e| shared.contains(e))),
             edges,
             of: EdgeParent::Seam {
                 one_operand: one.is_some(),
             },
-            lone: Lone::Whole,
         });
     }
     for (root, edges) in groups {
@@ -2578,11 +2607,7 @@ fn name_boolean_edges<T: Decide>(
             }
             _ => false,
         };
-        let lone = if in_sets.contains(&root) || !whole {
-            Lone::Piece
-        } else {
-            Lone::Whole
-        };
+        let lone = Lone::unless(!whole || listed.shares(&[root]));
         // An edge left whole has no entry where the names pass on: the
         // result holds it under its name. A fold's step keeps one, since
         // the step after it reads the edge by key.
@@ -5607,29 +5632,72 @@ pub(super) fn name_edge_pieces<T: geom_core::Real>(
     let lineage = Lineage::minted(lineage.tied());
     let line = edge_line(base);
     for &e in edges {
-        let (v0, v1) = edge_ends(body, e);
-        let mut ends = Vec::with_capacity(2);
-        for v in [v0, v1] {
-            let end = t.name_of(&ent(ix, EntityKey::Vertex(v)));
-            // A closed edge's conventional vertex is named for the edge,
-            // so the edge's name cites none of it.
-            if super::emit::conventional_edge(body, v, end).is_some() {
-                continue;
-            }
-            let Some(end) = end else {
-                unreachable!(
-                    "edge piece {e:?} under {base:?} ends at vertex {v:?}, which the table does \
-                     not name: every caller (split, boolean, shell, union) names each vertex of \
-                     its body before its edge pieces"
-                )
-            };
-            ends.push(end.clone());
-        }
-        ends.sort();
         let mut name = (*line).clone();
-        name.path.push(RoleSeg::Fragment(Qualifier::Ends(ends)));
+        name.path.push(ends_of(t, (body, ix), e));
         out.push(NameRef::new(name), lineage, ent(ix, EntityKey::Edge(e)));
     }
+}
+
+/// **The stretch that edge `e` of `body` is**: `Fragment(Ends)`, the sorted
+/// names of its two end vertices as `t` publishes them. A closed edge has none
+/// to name, since its conventional vertex is named for the edge.
+///
+/// # Panics
+///
+/// Where `t` does not name an end: every caller names its body's vertices
+/// first.
+#[track_caller]
+fn ends_of<T: geom_core::Real>(t: &NameTable, (body, ix): (&Body<T>, u32), e: EdgeKey) -> RoleSeg {
+    let (v0, v1) = edge_ends(body, e);
+    let mut ends = Vec::with_capacity(2);
+    for v in [v0, v1] {
+        let end = t.name_of(&ent(ix, EntityKey::Vertex(v)));
+        if super::emit::conventional_edge(body, v, end).is_some() {
+            continue;
+        }
+        let Some(end) = end else {
+            unreachable!(
+                "edge {e:?}, cited by its ends, ends at vertex {v:?}, which the table does not \
+                 name: every caller (split, boolean, shell, union) names each vertex of its body \
+                 before what cites an edge's ends"
+            )
+        };
+        ends.push(end.clone());
+    }
+    ends.sort();
+    RoleSeg::Fragment(Qualifier::Ends(ends))
+}
+
+/// **A divider wall as one piece of a face cites it** (N2, "What a name cites
+/// bare"), the one place that says so: `wall`, its base name, where the piece has
+/// it alone, and where another piece lies along it too (`shared`), the wall with
+/// each stretch of it that the piece has, `rim` being the piece's edges with that
+/// wall across them.
+///
+/// # Panics
+///
+/// Where a shared wall has no rim: a wall is a face across one of the piece's
+/// own edges.
+#[track_caller]
+fn cited_wall<T: geom_core::Real>(
+    t: &NameTable,
+    body: &Body<T>,
+    wall: &StableName,
+    shared: bool,
+    rim: &[EdgeKey],
+) -> Vec<StableName> {
+    if !shared {
+        return vec![wall.clone()];
+    }
+    if rim.is_empty() {
+        unreachable!("wall {wall:?} is across none of the edges of the piece that cites it");
+    }
+    let stretch = |&e| {
+        let mut name = wall.clone();
+        name.path.push(ends_of(t, (body, 0), e));
+        name
+    };
+    rim.iter().map(stretch).collect()
 }
 
 /// **The edge pieces of one emission**, gathered over every parent edge
@@ -5659,12 +5727,19 @@ impl EdgePieces {
 }
 
 /// What a lone piece of a parent edge is named for: the parent whole,
-/// or, where a set-named edge holds the rest of the parent, a piece of
-/// it by its ends (the parent is not the piece's cell; N3).
+/// or, where another edge lies along part of it ([`super::shared_lines`])
+/// or some of it is gone, a piece of it by its ends (N2, N3).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Lone {
     Whole,
     Piece,
+}
+
+impl Lone {
+    /// A piece where `parted`, and else the parent whole.
+    pub(super) fn unless(parted: bool) -> Self {
+        if parted { Self::Piece } else { Self::Whole }
+    }
 }
 
 /// Mints each piece as `base` + `Fragment(q)` over its qualifier, the
@@ -5848,7 +5923,7 @@ fn live_vertex_faces<T: geom_core::Real>(
 /// Where `e` is not live in `body` (`topo::readback::edge_sides`
 /// refuses only a stale key): `held` says why the caller holds it live.
 #[track_caller]
-fn live_edge_sides<T: geom_core::Real>(
+pub(super) fn live_edge_sides<T: geom_core::Real>(
     body: &Body<T>,
     e: EdgeKey,
     held: &'static str,
