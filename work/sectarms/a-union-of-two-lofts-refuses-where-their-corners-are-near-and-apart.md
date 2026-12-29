@@ -2,9 +2,10 @@
 id: a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart
 kind: issue
 title: A union of two lofts refuses where a corner of one is near a corner of the other and not at it
-status: open
+status: closed
 opened: 2026-12-24
 priority: P0
+closed: 2026-12-29
 ---
 
 Two lofts stacked with a corner of one's foot on a side of the other unite

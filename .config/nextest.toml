@@ -77,9 +77,9 @@ failure-output = "immediate-final"
 #   0.3 to 2.5 s  geom-brep props::quad::rotational::swap_rows::elliptic (the spline's faces and the sharp end)
 #   0.3 to 2.5 s  geom-brep::all an_elliptic_cylinder_wall (the two that sample the section)
 # A wall against a plane it ends on, turned together, and a round loft cut
-# aslant through its knot (this box, dev; the last is 355 s at ε 1.37e-12):
+# aslant through its knot (this box, dev; the last is 276 s at ε 1.37e-12):
 #   40 s  geom-brep ssi::implicit_chart::tests::a_side_near_a_plane_reads_alike_however_the_pair_is_turned
-#   20 s  sweep::all a_loft_set_a_small_gap_off_another_unites_with_it::a_loft_slid_off_another_unites_with_it_turned_off_the_axes (161 s at ε 1e-6)
+#   20 s  sweep::all a_loft_set_a_small_gap_off_another_unites_with_it::a_loft_slid_off_another_unites_with_it_turned_off_the_axes
 #   80 s  sweep::all a_lofts_wall_clipped_or_cut_twice_has_a_volume::a_round_loft_is_cut_aslant_through_its_knot
 # A section a few eps wide, cut, held at rest and taken through the Booleans
 # (this box, dev, alone):
