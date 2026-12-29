@@ -5,7 +5,7 @@ title: Fifty-six new reds in the 12-29 nightly at ea04d42367, and the teapot's v
 status: open
 opened: 2026-12-29
 priority: P1
-cost: L
+cost: H
 ---
 
 
