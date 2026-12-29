@@ -885,5 +885,6 @@ fn a_reach_along_a_curve_holds_every_parameter_within_it() {
     let bounded = |(lo, hi): (f64, f64)| lo.is_finite() && hi.is_finite();
     assert!(bounded(places(0.02, 4.0)));
     assert!(!bounded(places(0.2, 4.0)), "it can stop on the way");
+    assert!(!bounded(places(0.15, 2.5)), "it can leave the window");
     assert!(!bounded(places(f64::NAN, 0.0)), "it bounds nothing");
 }
