@@ -198,3 +198,7 @@ with. All are red there with the same text, so none is PR 12051's.
 
 - `asked.tsv`: every test asked, passes too, with the head, the ε and the verdict. `raw/verdicts.py` makes its rows from a run's log.
 - `not-asked.tsv`: the tests left out on purpose, with the reason.
+
+`step-import-by-cause.tsv`: step-import's reds on merge 6 by cause, beside main's own answer.
+`raw/main-ask-each-finish-40d88241647.patch` is the probe that asks main, with the door imports
+come in by (`finish_assembled`); `raw/main-ask-each-finish.patch` does not have it.

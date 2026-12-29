@@ -1,0 +1,51 @@
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index f8478fa09d4..87ac76894cc 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -14521,6 +14521,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+                 if let Some(to) = std::env::var_os("CAD_DUMP_LOG") {
+                     let body = &self.body;
+                     let mut out = format!("ASK {test} faces {n} records {} {:?} {text}\n", !self.records.is_empty(), self.records.vertex_vertex().collect::<Vec<_>>());
++                    let r = &self.records;
++                    out += &format!("R vv {:?} ve {:?} vf {:?} ee {:?} ef {:?} ff {:?}\n", r.vertex_vertex().collect::<Vec<_>>(), r.vertex_edge().collect::<Vec<_>>(), r.vertex_face().collect::<Vec<_>>(), r.edge_edge().collect::<Vec<_>>(), r.edge_face().collect::<Vec<_>>(), r.face_face().collect::<Vec<_>>());
+                     for (k, f) in body.faces() { out += &format!("F {k:?} {f:?} {:?}\n", body.face_surface(k)); }
+                     for (k, l) in body.loops() { out += &format!("L {k:?} {l:?}\n"); }
+                     for (k, h) in body.half_edges() { out += &format!("H {k:?} {h:?}\n"); }
+@@ -14536,8 +14538,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+             let kinds: Vec<String> = self.body.faces().filter(|(f, _)| text.contains(&format!("{f:?}")))
+                 .map(|(f, _)| format!("{f:?}={:?}", self.body.face_surface(f).map(|s| s.kind()).ok())).collect();
+             if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+-                let _ = file.write_all(format!("{test}\t{}\t{n}\t{:.3}\t{candidates}\t{splits}\t{}\t{}\t{}\n", std::any::type_name::<T>(), t.elapsed().as_secs_f64(),
+-                    self.records.is_empty(), kinds.join(" "), text.chars().take(400).collect::<String>()).as_bytes());
++                let _ = file.write_all(format!("{test}\t{}\t{n}\t{:.3}\t{candidates}\t{splits}\t{}\t{}\t{}\t{}\n", std::any::type_name::<T>(), t.elapsed().as_secs_f64(),
++                    self.records.is_empty(), kinds.join(" "), text.chars().take(400).collect::<String>(), if format!("{}", std::backtrace::Backtrace::force_capture()).contains("step_import::") { "imported" } else { "built" }).as_bytes());
+             }
+         }
+     }
+@@ -14764,15 +14766,18 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+                 recorded.rows.len()
+             );
+         }
++        // MEASUREMENT ONLY: an import, or a graft, asked as the other doors are.
++        let made = Self {
++            body,
++            records,
++            bar,
++            kept,
++            held: None,
++            boxes,
++        };
++        made.census_ask(tol);
+         Ok(crate::finish::Censused {
+-            body: Self {
+-                body,
+-                records,
+-                bar,
+-                kept,
+-                held: None,
+-                boxes,
+-            },
++            body: made,
+             rows: recorded.rows,
+             findings: recorded.findings,
+         })
