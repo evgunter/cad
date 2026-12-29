@@ -67,7 +67,7 @@ use topo::{
 };
 
 use crate::common::differential::{
-    VOLUME_PAD_BUDGET, every_op_both_orders, judged_within, outcome,
+    VOLUME_PAD_BUDGET, every_op_both_orders, every_op_both_orders_by, judged_within, outcome,
 };
 use crate::common::oracles::{ball_volume, cap_volume};
 use crate::common::poses::torax_pose;
@@ -782,8 +782,11 @@ fn by_pose((pose, hx, hr, hole_az, boss_az, cells): Pose, turn: Option<&Affine3<
 /// nested internal kiss: each wall's own π seam on the ruling and an
 /// edge–edge record of the two, `SOUND`, and the mesher keeps the two
 /// seams apart, each on its own chord ids. Its crescents are material,
-/// so D1 tier 3 owes two coincident cusp edges there; the cells are
-/// pinned as they stand and turn when that row's typed refusal lands
+/// so D1 tier 3 owes two coincident cusp edges there. The at-rest gate
+/// refuses it: across the ruling the two walls (4v1 and 9v3, of A ∩ B) are
+/// tangent, a seam of its own each, and no reading parts them, so the question
+/// spends its budget ([`spends_its_budget`]). The cells are pinned on the body
+/// with that question unasked, and turn when tier 3's typed refusal lands
 /// (`work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material.md`).
 #[test]
 fn a_boss_over_a_hole_by_pose() {
@@ -816,7 +819,17 @@ fn a_boss_over_a_hole_by_pose() {
         } else {
             [1, 6, 0, 12, 6]
         };
-        for (op, r, want) in every_op_both_orders(&boss, &beside, v, tol()) {
+        let ran = every_op_both_orders_by(&boss, &beside, v, tol(), |op, run| {
+            if !op.contains('∩') {
+                return run();
+            }
+            // One of the four, each of which spends its budget the same.
+            if form && op == "A ∩ B" {
+                spends_its_budget(&format!("{what}: {op}"), &run());
+            }
+            topo::test_support::answered_unasked(run)
+        });
+        for (op, r, want) in ran {
             let row = format!("{what}: {op}");
             if !op.contains('∩') {
                 holds(&row, r, want, VOLUME_PAD_BUDGET);
@@ -833,6 +846,25 @@ fn a_boss_over_a_hole_by_pose() {
             assert!(j.line.starts_with("OK SOUND"), "{row}: {}", j.line);
         }
     }
+}
+
+/// `r` is refused by the at-rest gate's embedding question alone, out of its
+/// budget of cell pairs.
+fn spends_its_budget(what: &str, r: &Result<BooleanResult<f64>, BooleanError>) {
+    use topo::clearance::EngineRefusal;
+    let Err(BooleanError::ResultInvalid { findings }) = r else {
+        panic!("{what}: the at-rest gate refuses, got {r:?}");
+    };
+    assert!(
+        matches!(
+            findings.as_slice(),
+            [ValidationError::EmbeddingUncertified {
+                refusal: EngineRefusal::Budget { .. },
+                ..
+            }]
+        ),
+        "{what}: {findings:?}"
+    );
 }
 
 /// **The tangent poses turned**: each tangent pose of

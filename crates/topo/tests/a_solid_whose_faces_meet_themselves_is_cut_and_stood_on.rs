@@ -113,7 +113,12 @@ fn prisms_notched_to_where_their_walls_cross_share_no_face_area() {
         let mut both = prism_z::<f64>(a, 0.0, 1.0, tol()).body;
         topo::graft_disjoint_all_keyed(&mut both, &prism_z::<f64>(b, 0.0, 1.0, tol()).body)
             .unwrap();
-        let stood = topo::finish_assembled(Assembled::of_solids(both), tol()).unwrap();
+        // Each solid meets itself where no record says so, and its finish
+        // refuses it for that.
+        let stood = topo::test_support::answered_unasked(|| {
+            topo::finish_assembled(Assembled::of_solids(both), tol())
+        })
+        .unwrap();
         let wrong: Vec<_> = (stood.findings.iter())
             .filter(|found| !matches!(found, ValidationError::UnrecordedContact { .. }))
             .collect();

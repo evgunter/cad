@@ -1509,7 +1509,11 @@ fn what_stands_on_the_touch_of_a_faces_own_two_edges_is_answered_for_by_its_seat
     let [left, right] = discs();
     let plate_last = union(&union(&finished(left), right), plate());
     let touches = |solids: Body<f64>| {
-        let stood = topo::finish_assembled(Assembled::of_solids(solids), tol()).unwrap();
+        // Without its records the body's own touch refuses its finish.
+        let stood = topo::test_support::answered_unasked(|| {
+            topo::finish_assembled(Assembled::of_solids(solids), tol())
+        })
+        .unwrap();
         let of_faces = |contact: &CensusContact| {
             use CensusContact::{ConformalPatch, FaceFaceTangent};
             matches!(contact, ConformalPatch { .. } | FaceFaceTangent { .. })
