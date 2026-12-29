@@ -23,9 +23,9 @@ use geom_brep::edge_nurbs::{pick_arc_rim, sub_arc_joint};
 use geom_brep::keys::SurfaceKey;
 use geom_brep::pcurve_cache::{Pcurve, PcurveCache};
 use geom_brep::{
-    CertifyError, CurveSelector, DraftedIntersection, EdgeCurve, EdgeCurveSpec, EdgeDescription,
-    EdgeDescriptionSpec, IntersectionDraft, NurbsLane, PcurveCertifyError, RowRefusal, SharedRow,
-    Structural, SurfacePair,
+    CertifyError, CurveSelector, EdgeCurve, EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec,
+    IntersectionDraft, NurbsLane, PcurveCertifyError, RowRefusal, SharedRow, Structural,
+    SurfacePair,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
@@ -231,22 +231,14 @@ impl Pair {
         images: [Pcurve<f64>; 2],
     ) -> Option<CurveSelector<f64>> {
         let [ia, ib] = images.map(|pcurve| geom_brep::ChartImage::Image { pcurve, t0, t1 });
-        let drafted = self.draft(description, carrier, (t0, t1)).shared_row(
+        self.draft(description, carrier, (t0, t1)).shared_row(
             self.pair(),
             [
                 (self.keys[0], self.wall(0), ia),
                 (self.keys[1], self.wall(1), ib),
             ],
             band(),
-        )?;
-        match drafted {
-            DraftedIntersection::Kept(EdgeDescriptionSpec::Intersection { pair, selector })
-                if pair == self.pair() =>
-            {
-                Some(selector)
-            }
-            _ => panic!("a shared row is stated on the edge as it stands, of its own pair"),
-        }
+        )
     }
 
     /// The draft of the edge over `carrier` on `params`, certified as
