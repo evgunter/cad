@@ -709,3 +709,9 @@ proved one crease over the whole edge, as a measured one is. The drawn second re
 is out on that head. The PR rewords half a sentence of C7 ("a chamfer's crosses them").
 Ruled: it lands with the PR. What Ev decided in PR 10289 is that a smooth contact is known
 from the description, which stands; the half about a chamfer stated a fact, and it is false.
+
+06:39Z. Ev, in this session's chat: there is no implementer experiment now, so
+implementer commits carry the usual attribution, the model included. That lifts the
+"no trailer" of rule 5 of the Opus-first protocol for implementers, and my own addition
+to it (no session link). Reviewers' commits and reports still name no model. The last commit of
+canal/far-parts and its draft PR, held up since 02:05Z, go ahead on it.
