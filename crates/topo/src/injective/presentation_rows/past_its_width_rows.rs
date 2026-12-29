@@ -313,3 +313,63 @@ fn a_cell_past_its_width_is_read_toward_a_circle_closed_at_a_vertex_beside_it() 
     }
     assert!(!parted((0.175, 0.0), CELL.1).1, "crossed in the cell");
 }
+
+/// **A refusal of the widened cells is not the pair's.** The ball leaves the wall
+/// at a crease that tier 3's fact has turning the other way, so the widened cells,
+/// whose sides lie along it, contradict it. The cells as they are lie along
+/// nothing: too wide to be told apart, they split, and each half is.
+///
+/// *Breaks if* the widened cells' refusal is taken for the pair's.
+#[test]
+fn a_refusal_of_the_widened_cells_leaves_the_pair_to_split() {
+    let class = crate::EdgeClass::Crease(geom_brep::Convexity::Convex);
+    let (s, w) = (cylinder(), wall().with_class(edge(1), class));
+    let (q, b, _) = ball(1.0, 0.0);
+    let b = b.with_class(edge(1), class);
+    let local = Local {
+        edges: vec![0],
+        vertices: Vec::new(),
+    };
+    let near = Near {
+        edges: vec![(0, 0)],
+        vertices: Vec::new(),
+    };
+    let z = (0.05, 0.065);
+    let lat = |z: f64| ((z - 1.0) / 2.0_f64.sqrt()).asin();
+    let pair = |u| {
+        let piece = |n, surface, boundary, v| Piece {
+            toward: None,
+            face: face(n),
+            surface,
+            whole: false,
+            boundary,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        (piece(1, &s, &w, z), piece(2, &q, &b, (lat(z.0), lat(z.1))))
+    };
+    let (x, y) = pair((0.4, 0.8));
+    let poses = (FacePoses::default(), FacePoses::default());
+    let widened = first_order(
+        &x.presented_toward(Toward::Widened(0)),
+        &y.presented_toward(Toward::Widened(0)),
+        &near,
+        band(),
+        true,
+        (&poses.0, &poses.1),
+        None,
+    );
+    assert!(matches!(widened, Outcome::Refuse(_)), "{widened:?}");
+    let whole = certify_pair(&x, &y, &near, band());
+    assert!(matches!(whole, Outcome::Split { .. }), "{whole:?}");
+    for half in [(0.4, 0.6), (0.6, 0.8)] {
+        let (x, y) = pair(half);
+        let got = certify_pair(&x, &y, &near, band());
+        assert!(
+            matches!(got, Outcome::Certified { .. }),
+            "{half:?}: {got:?}"
+        );
+    }
+}
