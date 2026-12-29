@@ -352,3 +352,31 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   An undecided run is no answer, so its readings are still spliced, superseded where the reader refuses on
   what it is handed, and the site keeps its citation of this row. (BOXFINISH,
   `boxfinish/an-ends-run-is-one-question`)
+- 2026-12-29 — **What is left, counted again on main** (`ab736d73a7`, by reading and by a
+  search of callers; not each caller traced). A site is left where it goes past an
+  undecided reading outside any question of the reader door.
+  - **Written, not merged** (`attempts/ladder-answers-1`, then `-2`): `chart_singularity`'s
+    `Sides::holds`, `sphere_region_material_sign`; `cycles_wrap`, `walls_cross`,
+    `pairs_parity`, `gaps_apart`, `carried_alike`, and `link::place` if PR 10855's
+    ruling leaves it standing.
+  - **`climb_paths` and `path_ring_side`** (`chord_join`), by themselves: a draw of
+    two decided paths that differ comes first. If a member can have them differ, it is
+    an agreeing ladder.
+  - **The rest that go past any kept reading**: `either_has_width` (`chord_join`),
+    `proper_crossings` (`chart_region`, whose `touches` is set beside the climb and has
+    to be in the answer), `link::arc::common` with `common_from`,
+    `face_nappe_reading` (its marker is a proof), `one_smooth_line` (`dihedral_side`),
+    and `solid_contain::held_by` for `place` alone, its other reader being off the
+    record (ledger row F101).
+  - **Agreeing ladders**: `unanimous_rim_side`, `seam_germ_side`, `tangent_lump`,
+    `read_paths_from`, `inside_at_every_vertex`, `side_every_vertex_agrees_on`,
+    `ask_rims`, `ladder_agreeing`. What each still costs under the driver's
+    open-question rule is said before any moves: a leaf that parts, a leaf split for
+    nothing, or neither. One that costs nothing leaves this row.
+  - **Held by hand and citing this row**: 27, sorted the same way. Only those that can
+    part a leaf stay with this row.
+  - **Known and left**: `pieced_arc`'s `contact`, `stands::witness_insides`, and
+    `curve_pair::pose`'s `run_left_open`, the router's.
+  - **Owe nothing**: `edge_wedge`'s `carry` (F95: `covers` logs one verdict a span),
+    `link::second_order`'s `thorns` (an unread pair ends it, so none is kept), and
+    `junction_end_boundary_clear` (its marker proves it).
