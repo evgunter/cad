@@ -95,7 +95,7 @@ use super::refusal_routes::{AskedReading, BOUNDS_PARALLEL, Parallelism};
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead, Operand, SideCode};
 use crate::body::Body;
 use crate::chord_join::StaleSite;
-use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use crate::entity::{EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::{Proven, proven};
 use crate::sector_face::{ConeApex, SectorFaceError};
 use crate::sector_shape::SlitTips;
@@ -2699,16 +2699,24 @@ fn germ_curve<T: Decide>(
 /// Two closed edges (each one vertex, both its ends) pair their far
 /// ends, the site, always: [`germ_loci`] asks [`closed_reach`] first,
 /// and comes here where both run along the partner's boundary.
-fn one_segment<T: crate::props::AtRestPolicy>(
-    a: GermSide<'_, T>,
+fn one_segment<'a, T: crate::props::AtRestPolicy>(
+    a: GermSide<'a, T>,
     ea: Along,
-    b: GermSide<'_, T>,
+    b: GermSide<'a, T>,
     eb: Along,
-    declared: &super::GluedPairs<T>,
+    declared: &'a super::GluedPairs<T>,
     band: Band,
 ) -> Result<(super::Locus, super::Locus), BooleanError> {
     let one = Ok((germ_along(ea.edge), germ_along(eb.edge)));
-    if same_construction(a, ea, b, eb, declared)? {
+    let cut = |side: GermSide<'a, T>, along: Along| super::one_section::Cut {
+        body: side.body,
+        operand: side.operand,
+        edge: along.edge,
+    };
+    let record = super::one_section::Crosswise::of(cut(a, ea), cut(b, eb), declared)?;
+    if let Some(record) = &record
+        && record.plane_and_quadric()?
+    {
         return one;
     }
     let (ca, cb) = (germ_curve(a.body, ea.edge)?, germ_curve(b.body, eb.edge)?);
@@ -2718,7 +2726,15 @@ fn one_segment<T: crate::props::AtRestPolicy>(
             geom::Curve3::Line(_) | geom::Curve3::Circle(..)
         )
     };
-    if (simple(ca) && simple(cb)) || one_run(&span_of(ca), &span_of(cb), band)? {
+    if simple(ca) && simple(cb) {
+        return one;
+    }
+    if let Some(record) = &record
+        && record.arcs(band)? == Some(super::one_section::Arcs::Same)
+    {
+        return one;
+    }
+    if one_run(&span_of(ca), &span_of(cb), band)? {
         return one;
     }
     let (side, e) = if simple(ca) { (b, eb) } else { (a, ea) };
@@ -2799,7 +2815,7 @@ fn one_run<T: geom::StoresFoot>(
 /// # Errors
 ///
 /// A pair read in the band, where none is apart.
-fn ends_apart<T: Decide>(
+pub(super) fn ends_apart<T: Decide>(
     ends: impl IntoIterator<Item = (Point3<T>, Point3<T>)>,
     band: Band,
 ) -> Result<bool, geom_core::Escalation<geom_brep::curve_pair::MeetRead>> {
@@ -2817,60 +2833,6 @@ fn ends_apart<T: Decide>(
         },
         |undecided| Ok(Refusal::Margin(undecided.erased())),
     )
-}
-
-/// Whether the faces either side of `ea` and of `eb` pair crosswise
-/// as carriers the glue door verified one
-/// ([`super::GluedPairs::verified_one_carrier`]), one of the two a plane
-/// and the other a cylinder or cone: the two edges are then sections of
-/// one plane and one quadric ([`one_segment`]). A plane meets a sphere
-/// in a circle and two faces on one plane are one face, so neither
-/// reaches here past the kind rule. An edge bounding one face on both
-/// sides (a wrap edge) is no section of two faces.
-///
-/// # Errors
-///
-/// [`BooleanError::ClassificationInvariant`] where a germ edge's half
-/// has no mate or no face, or a face's carrier does not read.
-fn same_construction<T: crate::props::AtRestPolicy>(
-    a: GermSide<'_, T>,
-    ea: Along,
-    b: GermSide<'_, T>,
-    eb: Along,
-    declared: &super::GluedPairs<T>,
-) -> Result<bool, BooleanError> {
-    use geom::SurfaceKind::{Cone, Cylinder, Plane};
-    let lost = |what| BooleanError::ClassificationInvariant { what };
-    let faces = |side: GermSide<'_, T>, e: EdgeKey| {
-        let plus = proven(&side.body.edges, e, EntityId::Edge).he_plus;
-        let minus = side
-            .body
-            .mate(plus)
-            .ok_or(lost("a germ edge's half has no mate"))?;
-        let face = |h| {
-            side.body
-                .face_of_half_edge(h)
-                .ok_or(lost("a germ edge's half bounds no face"))
-        };
-        Ok::<_, BooleanError>([face(plus)?, face(minus)?])
-    };
-    let ([a0, a1], fb) = (faces(a, ea.edge)?, faces(b, eb.edge)?);
-    if a0 == a1 || fb[0] == fb[1] {
-        return Ok(false);
-    }
-    let kind = |f| {
-        crate::readback::face_carrier_kind(a.body, f)
-            .map_err(|_| lost("a germ edge's face carrier does not read"))
-    };
-    let section = matches!(
-        (kind(a0)?, kind(a1)?),
-        (Plane, Cylinder | Cone) | (Cylinder | Cone, Plane)
-    );
-    let one = |fa, fb| declared.verified_one_carrier(a.operand, fa, b.operand, fb);
-    Ok(section
-        && [fb, [fb[1], fb[0]]]
-            .iter()
-            .any(|&[b0, b1]| one(a0, b0) && one(a1, b1)))
 }
 
 /// Where a closed edge leaving the site runs against the partner

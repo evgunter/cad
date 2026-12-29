@@ -2622,13 +2622,18 @@ pub(crate) fn seamed_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
             tol,
         )
         .unwrap();
+    let (foot, tip) = (at(radius, 0.0), at(radius, height));
     let strut = body
-        .mev_line(
+        .mev(
             MevSite::Fan {
                 he1: rim.he_minus,
                 he2: rim.he_minus,
             },
-            at(radius, height),
+            tip,
+            EdgeCurveSpec {
+                description: EdgeDescriptionSpec::wrap(wall),
+                ..line(foot, tip)
+            },
             tol,
         )
         .unwrap();

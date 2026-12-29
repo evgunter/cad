@@ -3191,31 +3191,31 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
     match (locus_a.edge(), locus_b.edge()) {
         (Some(_), Some(_)) => return Ok(SectionPick::Only),
         // A germ along an edge of one solid inside the other's face lies
-        // on both faces' surfaces, so on their section. A conic edge
-        // rides its own plane (the edge-plane lane); a straight one has
-        // no plane, and on a pair the join carries it rides the component
-        // its site's foot lies on (a parallel pair's seam lying on the
-        // other wall is one of the pair's rulings). A plane and a spline
-        // wall have no plane lane on either side, a plane holding the
-        // edge lying in its plane and a spline wall cut by none, so every
-        // edge germ of theirs rides its foot's component. Any other rides
-        // its edge's own curve, or refuses where the join reads it.
+        // on both faces' surfaces, so on their section. On a pair that the
+        // join carries it rides the component that its site's foot lies on:
+        // a seam that lies on the other wall is one of a parallel pair's
+        // rulings, and a fitted edge is a section that an earlier operation
+        // cut. A conic edge has a plane of its own and rides that (the
+        // edge-plane lane), save where the pair is a plane and a spline
+        // wall: a plane that holds the edge lies in the edge's plane, and
+        // no plane cuts a spline wall. Any other rides its edge's own curve,
+        // or refuses where the join reads it.
         (Some(edge), None) | (None, Some(edge)) => {
             let body = if locus_a.edge().is_some() {
                 body_a
             } else {
                 body_b
             };
-            let straight = body
+            let conic = body
                 .edge(edge)
                 .and_then(crate::live::EdgeView::certified)
                 .ok_or(BooleanError::JoinDesync {
                     what: "an OnEdge germ's edge carries no certified curve",
                 })?
                 .carrier()
-                .as_line()
+                .conic()
                 .is_some();
-            if !(straight || plane_spline(kind(body_a, face_a), kind(body_b, face_b)))
+            if (conic && !plane_spline(kind(body_a, face_a), kind(body_b, face_b)))
                 || !rides_carried(sections, (body_a, face_a), (body_b, face_b))?
                 || tangent_along_a_ruling(sections, (body_a, face_a), (body_b, face_b))
             {
@@ -3982,6 +3982,22 @@ fn along_facing<T: crate::props::AtRestPolicy>(
         ((f1.t, up1), (f2.t, p2)),
         band,
     )
+}
+
+/// Whether what leaves the foot `t1` along `component`, `up` it or not, comes
+/// to the foot `t2` of another site `p2` ([`foot_travel`]): on a closed one it
+/// always does, and on an open one where that foot lies ahead.
+///
+/// # Errors
+///
+/// [`foot_travel`]'s.
+pub(super) fn reaches<T: Decide>(
+    component: &geom_brep::CarriedComponent<T>,
+    from: (T, bool),
+    to: (T, Point3<T>),
+    band: Band,
+) -> Result<bool, BooleanError> {
+    foot_travel(component, (from, to), band).map(|faced| matches!(faced, Faced::Along(_)))
 }
 
 /// **How far along `component` the foot `t2` of the site `p2` lies from

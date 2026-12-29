@@ -33,7 +33,7 @@ use crate::node_lens::{arc, arcs, band, pair, top_piece};
 /// arc and `e₁`'s `lo` arc, every face on `B` until the end, when each
 /// lune takes the wall it lies on: `A` where its arcs are both `hi` or
 /// both `lo`. `flip` mints the seed the other way round.
-fn bicylinder(flip: bool) -> Body<f64> {
+pub(super) fn bicylinder(flip: bool) -> Body<f64> {
     let tol = Tol::witness();
     let (sa, sb, e1, e2) = pair();
     let mut body = Body::new();

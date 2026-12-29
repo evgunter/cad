@@ -228,6 +228,7 @@ mod node;
 mod off_touch_rows;
 #[cfg(test)]
 mod one_record_seam_rows;
+mod one_section;
 mod ops;
 mod overlap;
 #[cfg(test)]

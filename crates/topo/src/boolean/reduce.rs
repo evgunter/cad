@@ -6442,13 +6442,40 @@ fn interior<T: crate::props::AtRestPolicy>(
             node: None,
         }))
     };
+    // The boundary edges that the record puts beside the edge on its section:
+    // the two share their ends at most, so none has a meeting inside it.
+    let mut beside = Vec::new();
+    if on_carrier && !(curve.carrier().conic().is_some() || curve.carrier().as_line().is_some()) {
+        use super::one_section::{Arcs, Crosswise, Cut};
+        let cut = |body, operand, edge| Cut {
+            body,
+            operand,
+            edge,
+        };
+        let swept = cut(x, x_is, edge_key);
+        let boundary = crate::face_boundary::face_boundary(y, face)?;
+        for of in boundary.iter().flat_map(|b| &b.edges) {
+            let of = cut(y, x_is.other(), of.key);
+            let arcs = match Crosswise::of(swept, of, declared)? {
+                Some(record) => record.arcs(band)?,
+                None => None,
+            };
+            match arcs {
+                // The edge is a part of the boundary, which meets itself at
+                // its vertices alone.
+                Some(Arcs::Same) => return Ok(Interior::Clear),
+                Some(Arcs::Beside) => beside.push(of.edge),
+                None => {}
+            }
+        }
+    }
     let read = boundary_crossing(
         y,
         (x_is.other(), edge_key, on_carrier),
         face,
         curve.carrier(),
         curve.params(),
-        &|other| a_row_and_its_rim((x, edge_key), (y, other), band),
+        &|other| beside.contains(&other) || a_row_and_its_rim((x, edge_key), (y, other), band),
         band,
     )?;
     match (read, on_carrier) {
