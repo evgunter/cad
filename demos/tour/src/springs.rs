@@ -210,12 +210,17 @@ fn about_the_axis(area: f64) -> f64 {
 /// it is a stack of slabs between its stations.
 pub const COIL_GAP: f64 = 6e-6;
 
+/// How far the first spring's roll may be from the helix's (rad). The path
+/// is an interpolant, and its tangent at each end is about 1.3e-3 off the
+/// helix's; carrying the frame from station to station adds 1e-7.
+const ROLL_GAP: f64 = 1.5e-3;
+
 /// The volume (m³) and the area (m²) of the round-wire spring's own slabs,
 /// by a quadrature that shares nothing with the kernel's
 /// (`tests/springs.rs`,
 /// `the_round_springs_own_quadrature_is_the_pinned_oracle`).
-pub const ROUND_V: f64 = 0.0;
-pub const ROUND_A: f64 = 0.0;
+pub const ROUND_V: f64 = 3.979_696_836_411_393e-4;
+pub const ROUND_A: f64 = 0.080_222_350_022_218_77;
 
 /// A volume and an area as the kernel certifies them, each with its
 /// half-width.
@@ -391,16 +396,15 @@ pub fn stop(tol: Tol) -> TourStop {
         strays.len() == 4 && strays.iter().all(|(lo, hi)| hi - lo > WIRE_H),
         "every wall of the spring along the path rolls against the axis: {strays:?}"
     );
-    // It rolls the way the helix does not: the tangent turns about the
-    // axis, and the wire does not turn with it.
+    // It rolls back against the climb, as a frame carried along a helix
+    // without a turn about its tangent does.
     let want = -TAU * f64::from(TURNS) * climb_angle().0;
     let roll = roll_at_the_top(&rolled, tol);
     let off = (roll - want + PI).rem_euclid(TAU) - PI;
-    println!("   ROLL off {off:e}");
     assert!(
         off.abs() <= ROLL_GAP,
-        "the wire ends rolled by {roll} rad, and by {want} for a frame that turns about no \
-         tangent"
+        "the wire's end stands rolled by {roll} rad, {off:.1e} from the {want} of a frame that \
+         turns about no tangent"
     );
 
     let (doc, coil) = document(tol);
@@ -424,7 +428,6 @@ pub fn stop(tol: Tol) -> TourStop {
         .zip([(near, near), (near, far), (near, far), (far, far)])
         .map(|(got, want)| (got.0 - want.0).abs().max((got.1 - want.1).abs()))
         .fold(0.0, f64::max);
-    println!("   KEPT {apart:e}");
     assert!(
         kept.len() == 4 && apart <= tol.eps() + 1e-12,
         "the wire of the spring along the screw keeps a face to the axis at {near} and one away \
@@ -450,15 +453,18 @@ pub fn stop(tol: Tol) -> TourStop {
         ops: "sweep::sweep_body(square, a 4-turn helix) -> the left one; a document: \
               Node::Profile (square beside the sketch's y) -> Node::Sweep(SweepMotion::Screw, \
               ScrewStance::Beside) -> Node::place, stood on z -> the right one",
-        delta: 5e-4,
+        // GAP (work/newverbs/a-helix-is-meshed-along-its-straight-flank.md):
+        // at this deviation the screw's walls take 210,038 triangles, where
+        // the same wire along the path takes 21,920.
+        delta: 1e-3,
         note: Some(format!(
             "coil radius {COIL_R}, wire {side}, climb {PITCH} a turn, {TURNS} turns. LEFT: V \
              within {gap:.2e} (relative) of A x L, the length of the helix (gap cap \
              {COIL_GAP:.0e}: it is slabs between stations); no wall keeps its distance from the \
              axis; its wire ends rolled {deg:.1} deg, as 2 pi sin(alpha) a turn makes it. RIGHT: \
              V = {held:.6e} m^3, A x 2 pi R x turns, 0.8% less, since A is its section through \
-             the axis; its inner wall stands {near} from the axis from end to end and its outer \
-             {far}, to {apart:.0e}",
+             the axis; its inner wall stands {near:.2} from the axis from end to end and its \
+             outer {far:.2}, to {apart:.0e}",
             side = 2.0 * WIRE_H,
             deg = want.abs().to_degrees(),
         )),
@@ -475,7 +481,3 @@ pub fn stop(tol: Tol) -> TourStop {
         ],
     }
 }
-
-/// How far the roll that is read may be from the closed form (rad): the
-/// carry is fourth order in the station's step.
-const ROLL_GAP: f64 = 1e-4;
