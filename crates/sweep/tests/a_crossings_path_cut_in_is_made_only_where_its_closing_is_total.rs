@@ -147,14 +147,15 @@ fn turned(x: (f64, f64), y: (f64, f64), z: (f64, f64), phi: f64) -> AtRestBody<f
 fn cap_and_turned_boxes(delta: f64) -> AtRestBody<f64> {
     let half = 0.8 / 0.6;
     let fixed = [0.0, 0.125, -0.125, 0.25, -0.25, 0.375, -0.375, 0.5, -0.5];
-    let wide = [0.25, -0.25, 0.5, -0.5, 0.75, -0.75].map(|share| share * half);
+    let fixed = fixed.map(|t| (t, (0.15, 0.25)));
+    let wide = [0.25, -0.25, 0.5, -0.5, 0.75, -0.75].map(|share| (share * half, (0.3, 0.4)));
     fixed
         .into_iter()
         .chain(wide)
-        .fold(cap_box(), |other, t: f64| {
+        .fold(cap_box(), |other, (t, z): (f64, _)| {
             joined(
                 &other,
-                &turned((-0.01, 0.0), (0.5, 2.0), (0.15, 0.25), t.atan() + delta),
+                &turned((-0.01, 0.0), (0.5, 2.0), z, t.atan() + delta),
             )
         })
 }

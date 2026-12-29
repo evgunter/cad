@@ -9453,7 +9453,6 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
             })?,
         (None, CutSection::Loop { toward: d, .. }) => {
             let k = axis.cross(*d);
-            // question-mark: not-a-search — every cut needs its own meridian.
             if decide(InteriorCutRead::Meridian, Margin::of(k.norm()), band)? == Sign::Zero {
                 return Err(refuse_at(
                     cut.face,

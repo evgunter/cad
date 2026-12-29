@@ -313,27 +313,27 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
 /// tangent of the turn to its foot's distance at its rim, so a small circle has
 /// some too.
 fn meridian_turns<T: Real>(half: T) -> [T; MERIDIANS] {
-    let fixed = T::from_f64;
     [
-        fixed(0.0),
-        fixed(0.125),
-        fixed(-0.125),
-        fixed(0.25),
-        fixed(-0.25),
-        fixed(0.375),
-        fixed(-0.375),
-        fixed(0.5),
-        fixed(-0.5),
-        half * fixed(0.25),
-        half * fixed(-0.25),
-        half * fixed(0.5),
-        half * fixed(-0.5),
-        half * fixed(0.75),
-        half * fixed(-0.75),
+        T::from_f64(0.0),
+        T::from_f64(0.125),
+        T::from_f64(-0.125),
+        T::from_f64(0.25),
+        T::from_f64(-0.25),
+        T::from_f64(0.375),
+        T::from_f64(-0.375),
+        T::from_f64(0.5),
+        T::from_f64(-0.5),
+        half * T::from_f64(0.25),
+        half * T::from_f64(-0.25),
+        half * T::from_f64(0.5),
+        half * T::from_f64(-0.5),
+        half * T::from_f64(0.75),
+        half * T::from_f64(-0.75),
     ]
 }
 
 /// How many meridians there are to try ([`meridian_turns`]).
+// work-bound: cap — where none of them takes the cut, the op refuses as the circle's own does
 const MERIDIANS: usize = 15;
 
 /// The normal of the plane at the turn `at` ([`meridian_turns`]) from the
