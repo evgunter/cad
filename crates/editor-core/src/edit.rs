@@ -2296,21 +2296,14 @@ fn lists_pieces<P>(doc: &Doc<P>, mut var: VarId, past: Past) -> Lists {
             Some(Node::Place { source, .. }) => doc.through_sources(source.read).read,
             Some(Node::InstantiatePart { .. }) => return Lists::Part(at),
             Some(Node::Assemble { .. }) => return Lists::Node(at),
-            Some(Node::Subtract { from, .. }) if past == Past::Booleans => {
-                doc.through_sources(from.read).read
-            }
-            Some(Node::Intersect { members } | Node::Union { members })
-                if past == Past::Booleans =>
-            {
-                match members.seated()[..] {
-                    // One body's is that body's.
-                    [(_, one)] => doc.through_sources(one.read).read,
-                    _ if matches!(doc.node(at), Some(Node::Intersect { .. })) => {
-                        return Lists::Node(at);
-                    }
-                    _ => return Lists::None,
-                }
-            }
+            Some(Node::Subtract { from, .. }) if past == Past::Booleans => from.read,
+            // An intersect takes even its one operand in by its read.
+            Some(Node::Intersect { .. }) if past == Past::Booleans => return Lists::Node(at),
+            // A union of one body is that body, and of several has no pieces.
+            Some(Node::Union { members }) if past == Past::Booleans => match members.seated()[..] {
+                [(_, one)] => one.read,
+                _ => return Lists::None,
+            },
             _ => return Lists::None,
         };
     }

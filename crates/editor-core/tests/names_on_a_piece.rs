@@ -297,6 +297,32 @@ fn a_way_is_each_list_and_instance_down_to_the_piece() {
     }
 }
 
+/// **A part in a part, whose own product is a cut of a list**: a way goes in
+/// through both instances, the outer first, and then on as the cut in the
+/// part says it. Red where the instances are said in the other order, or the
+/// inner one is left out.
+#[test]
+fn a_way_goes_in_through_each_instance() {
+    use PieceStep::Through;
+    let mut store = PartStore::new();
+    let (part, both) = pair(empty("deep-part"));
+    let (part, cut) = with_a_bar(part, Op::Cut, both, 0);
+    let ev = fixture::run(&part, &EvalOptions::default());
+    let within = walls(&ev, cut);
+    assert_eq!(within.len(), 2, "{within:?}");
+    let part = store.insert(producing(&part, cut), Tol::witness());
+    let (middle, inner) = fixture::insert(empty("deep-middle"), fixture::mated_instance(part));
+    let middle = store.insert(producing(&middle, inner), Tol::witness());
+    let (doc, outer) = fixture::insert(empty("deep-host"), fixture::mated_instance(middle));
+    let (doc, cut) = with_a_bar(doc, Op::Cut, outer, 1);
+    let said = walls(&fixture::run(&doc, &with_resolver(store)), cut);
+    let through = [Through(outer), Through(inner)];
+    let expected: BTreeSet<Vec<PieceWay>> = (within.iter())
+        .map(|ways| ways.iter().map(|w| [&through[..], w].concat()).collect())
+        .collect();
+    assert_eq!(said, expected);
+}
+
 /// **Two assembled operands.** An intersect of two lists says a piece of
 /// each to a cut of it, since either alone stands for two pieces of the
 /// result, and what each list brings in says the piece of the other. A cut by
@@ -420,9 +446,27 @@ fn a_cut_taken_out_of_the_middle_leaves_the_walls_their_names() {
 /// and the way to the piece goes in through the instance, and out again. A
 /// list that stays, over a plate that goes, reads the cut afresh and refuses.
 /// Red where a way's ids are carried as if they were all this document's.
+///
+/// The same with an intersect of the one list on the way, whose own read is a
+/// step: one that goes into the part, and one that stays.
 #[test]
 fn a_split_and_an_inline_below_a_cut_keep_the_wall_on_its_piece() {
-    let (doc, all) = pairs(empty("way-split"));
+    for met in [None, Some(true), Some(false)] {
+        split_and_inline_below_a_cut(met);
+    }
+}
+
+/// `met`: whether an intersect of the list goes into the part, `None` where
+/// there is none.
+fn split_and_inline_below_a_cut(met: Option<bool>) {
+    let alone = |doc, of| {
+        let members = Bodies::spelled(vec![read(of)]);
+        fixture::insert(doc, Node::Intersect { members })
+    };
+    let (mut doc, mut all) = pairs(empty("way-split"));
+    if met == Some(true) {
+        (doc, all) = alone(doc, all);
+    }
     let (doc, placed) = fixture::insert(doc, fixture::stood(all));
     let mut below = BTreeSet::from([placed]);
     let mut above = doc.upstream(placed);
@@ -444,7 +488,12 @@ fn a_split_and_an_inline_below_a_cut_keep_the_wall_on_its_piece() {
         at += 1;
     }
     let plate: BTreeSet<_> = plate.into_iter().collect();
-    let (doc, first) = with_a_bar(doc, Op::Cut, placed, 0);
+    let (mut doc, mut from) = (doc, placed);
+    if met == Some(false) {
+        (doc, from) = fixture::insert(doc, fixture::stood(placed));
+        (doc, from) = alone(doc, from);
+    }
+    let (doc, first) = with_a_bar(doc, Op::Cut, from, 0);
     let (doc, cut) = with_a_bar(doc, Op::Cut, first, 1);
     let ev = fixture::run(&doc, &EvalOptions::default());
     let made = names(&ev, cut);
