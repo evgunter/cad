@@ -42,10 +42,21 @@ what it took and "rest" what it left:
 
 ## Why
 
-Not traced. `CurvedBooleanUnsupported` is raised in many places; it is not
-`boolean::join::choose_roles`'s ring closed along an edge, which none of the
-notch's lines reaches. That the level cut depends on which operand comes first
-is a defect of its own, whatever the cause.
+Traced on the cut lofts, 2026-12-28, on main at 17b15543f9c and ε 1e-9. The
+notch's lines are not traced. Three causes:
+
+1. **An edge that ends in a spline face has no normal to be read against.**
+   `boolean::fate::normal_at` asks `face_outward_normal_or_why`, which has no
+   arm for a spline surface, so the reading refuses `CurvedBooleanUnsupported`.
+   It stops W ∩ half at both cuts, and half ∪ W and half ∩ W at the upright
+   one. What the fate pass meets next is
+   `a-fate-cut-into-a-complete-spline-face-refuses-spline-chart`.
+2. **The half first, cut level**: a spline edge split at a point,
+   `PointSplitCarrierUnsupported`. PR 11722 answers that split; the poses have
+   not been run again since.
+3. **The four edges and vertices too many** in W ∪ upright half are on the
+   caps' rims, which the join does not take:
+   `a-chart-image-between-two-surfaces-is-never-joined`.
 
 ## Done when
 
