@@ -5915,9 +5915,9 @@ pub(super) enum Line<'a, T: Real> {
 /// **The premise: the sheets' wedges of material are disjoint.** Two of a
 /// solid's own along one line are. A void's edge that lies in the outer face
 /// from within breaks it, since the face's inside holds the void's wedge. No
-/// answer rests on such a body today: a boolean builds none (it parts the face
-/// at the edge, or refuses [`BooleanError::LineWedges`]), and one that is
-/// handed in was seen to refuse before this is asked
+/// answer rests on such a body today: no boolean is known to build one (it
+/// parts the face at the edge, or refuses [`BooleanError::CoincidentWedges`]),
+/// and one that is handed in was seen to refuse before this is asked
 /// ([`BooleanError::PartnerAlongFace`], [`BooleanError::VertexReadTwice`]).
 ///
 /// **The midpoint speaks for the line.** The sweep split each edge of either
