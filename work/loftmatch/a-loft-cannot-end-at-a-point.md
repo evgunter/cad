@@ -37,33 +37,54 @@ from a circle (oblique where the point is off the axis), a spike from any
 outline. No cap at that end, one vertex, and every wall a triangle or a piece
 of a cone.
 
-## To settle in the work
+## The design
 
-This looks like a design question, so it goes through the fork procedure
-before it is built.
+`crates/sweep/README.md`, "How a loft ends". What it leaves to the work:
 
-- **How the point is written.** For instance a section that is a point with a
-  station, or a point datum the loft reads, so that it can be placed by
-  mates and dimensions.
-- **The match.** With every strut at the point, the other section alone gives
-  their order, so none of the three matches has a choice to make there: every
-  vertex goes to the tip.
-- **Names.** The end has a vertex where a cap and its rims were, and an edit
-  from a loop to a point drops theirs.
-- **More than two sections.** At v-degree 1 the walls are what is built today.
-  At 2 or more a corner for a rim refuses (`CornerRimDegree`,
-  `work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`), so a
-  smooth nose through three sections waits on that.
-- **Holes.** A hole that runs to the tip meets the outer wall there, so a
-  section with holes refuses, or its holes need an end of their own.
-- **A point between two sections** (an hourglass) pinches the solid at one
-  vertex, and should refuse.
+- **The document's form.** An optional point before the first outline and one
+  after the last, each with a station (`StationMove`s), beside the list of
+  outlines, which may then be one. A strut has one end for each outline and
+  none for a point.
+- **Not a loop with one place.** A loop whose struts all meet at one vertex
+  still has the loop to go round, and which gap carries it is undecided
+  (`WallsUndecided`). A point has no loop, so it stays out of the order of the
+  struts, and the kernel holds the two as different values.
+- **One outline and a point has no pair to match**, so `in_order` and `wrap`
+  both build it, `wrap` for a concave outline too. The Loft tool hides the
+  match's row until there are two outlines.
+- **v-degree 2 or more** builds where every outline gives a wall one row of
+  weights (polygons, circles cut alike), which the point then takes. Elsewhere
+  it refuses `CornerRimDegree` and waits for
+  `work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`.
+  The lily's leaves (`demos/tour/src/lily.rs`), whose tips are small lenses
+  only for want of this, are of that second kind.
+- **Refusals that say what to do**: on the wrong side of its outline, put the
+  point at the loft's other end. Beside a hole, loft the outline without it and
+  cut it with a loft of the hole to a point of its own.
+- **An edit that drops an outline from a list of struts** can leave two struts
+  that are one. The tool that makes the edit drops the double.
+- **The tool's first point** stands a step above the outline beside it, over
+  the middle of its box, as three slides.
+- `docs/KERNEL-VERBS.md` loses its row "Loft to a point".
 
-What the finish makes of a tip isn't known. Lofts with walls to a corner are
-refused beside it today
-(`work/embedgate/two-walls-of-a-loft-beside-a-walls-point-refuse-departure.md`,
-PR 12116), so ask it first with a pyramid and a cone built by the kernel's
-door.
+## What was measured
+
+Two scratch builds that make the last section one point (`f64`, the default ε,
+2026-12-29; the patches are kept with the fork's reports):
+
+- **Main's finish passes every one**: over a square, a triangle, a concave L, a
+  circle, a lens and a stadium, the point over the outline and off it, and
+  through a second outline first. Volume right to about 1e-14, mesh watertight.
+- **`topo::clearance::embedded` refuses them all at v-degree 1**, which the
+  finish does not ask yet. The pyramids whose walls are stored as planes pass
+  it in under 0.2 s. So PR 11433 (flat walls as planes) and
+  `work/embedgate/two-walls-of-a-loft-beside-a-walls-point-refuse-departure.md`
+  (cones off their axis) come before that gate, or it takes these bodies away.
+- **A Boolean that cuts the point off refuses**, as any wall that comes to a
+  corner does
+  (`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
+- Not tried: Interval and Dual, another ε, STEP, a point at both ends, a tilted
+  outline beside the point.
 
 **Done when** the Loft tool takes a point for an end, a square and a circle
 loft to one, on the axis and off it, and each is a finished body that meshes

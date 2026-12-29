@@ -82,14 +82,49 @@ validation, however the author wrote them.
 - **A half turn's two caps are one plane** facing one way, so the
   revolve ends by merging them into one cap.
 
+### How a loft ends
+
+**Each end of a loft is an outline, closed by a flat cap, or a point, which
+closes the walls by itself. Between its ends a loft runs through outlines
+only.** A loft is a family of closed curves joined point to point, and its
+body is what the walls enclose once the two ends are closed. A curve that has
+shrunk to a point is closed already. So a point is a fact about an end: it is
+no section of the loft, no profile and no operation of its own.
+
+- **The match says nothing of it.** The match pairs the points of outlines,
+  and a point has none to pair: every strut that reaches that end runs on to
+  it. So an outline and a point have one loft, whichever match is written.
+- **Its walls are the walls that any loft has** ("What a loft's wall is"),
+  with `P_k(u)` the one point for every `u`. At v-degree 1 the slab beside the
+  point is the cone over the outline: a side gives a flat triangle, an arc a
+  piece of a cone. That slab never crosses itself, whatever the outline and
+  wherever the point stands off its plane. The point is sharp at every
+  degree. A rounded nose is a condition on how the walls leave an end, and
+  that would be written on the end too.
+- **It is placed as a later section is**, by a station from the first
+  outline, so dimensions and formulas move it and no mate does. It is held to
+  the order of the stack like any section: in the plane of the outline beside
+  it, or on the wrong side of it, the loft refuses.
+- **The body has one vertex there and no cap or rims.** The vertex is named
+  by its end of the loft, as a cap is. An edit from an outline to a point
+  drops the names of the cap and its rims, and nothing takes their place in a
+  selection.
+- **Two solids that touch at a point are not one loft.** So a point between
+  two outlines can't be written. An outline with a hole beside a point does
+  have a meaning, its two walls touching at the one point, and refuses as
+  not built.
+
+*Not yet:* an end that is a point
+(`work/loftmatch/a-loft-cannot-end-at-a-point.md`).
+
 ### A loft's correspondence is written on the loft
 
 **Which point of one section joins which point of the next is
 information the sections do not hold.** So the loft states it, as its
 **match**, and the kernel never supplies one. A match is stored as a
 rule, so it follows an edit to a profile. It yields the loft's
-**struts**, each a seam through one point of every section, and one wall
-runs between consecutive struts. Every vertex of every section lies on
+**struts**, each a seam through one point of every section, and on to an
+end that is a point, and one wall runs between consecutive struts. Every vertex of every section lies on
 one. A match that does not decide the walls refuses, naming the sections
 and a match that would build. Loops pair outer to outer and holes in
 written order, and different hole counts refuse.
