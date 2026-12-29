@@ -24,7 +24,8 @@ which has the refusal untraced; the first is not read here.
 **Main refuses the pair too.** Main's own question
 (`clearance::embedded`), asked of each solid main finishes in the test, says
 the same of the same faces at the same vertex. Main builds the body because
-its finish does not ask.
+its finish does not ask, so the body is one the at-rest gate's landing would
+lose (`the-at-rest-gate-certifies-embedding`).
 
 | head | ε | verdict on the 14-face body | splits |
 |---|---|---|---|
