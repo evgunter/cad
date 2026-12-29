@@ -768,33 +768,32 @@ fn two_plane_walls_a_sliver_apart_refuse_typed() {
         );
     };
     names(&slabs, [(0, 0), (0, 1)]);
-    // The section reads the two sides as one line, half a width apart at
-    // their ends; twelve up, the same turn stands three widths.
-    let bend = tol().eps() / 4.0;
-    let five: ProfileLoop<f64> = RawLoop::polygon(
-        [
-            (-1.0, -1.0),
-            (0.0, -1.0 - bend),
-            (1.0, -1.0),
-            (1.0, 1.0),
-            (-1.0, 1.0),
-        ]
-        .map(|(x, y)| Point2::new(x, y)),
-    );
-    let sides = loft_body::<f64>(
-        &[vec![five.clone()], vec![five]],
-        &stacked_at(&[0.0, 12.0]),
-        &sweep::LoftMatch::InOrder,
-        1,
-        tol(),
-    );
-    let sides = sides.expect_err("a turn of three widths is not decided");
-    names(&sides, [(0, 0), (1, 0)]);
-    let said = sides.to_string();
+    let said = slabs.to_string();
     assert!(
         said.contains("of loop 0, does not join the flat faces beside it"),
         "the wall is named: {said}"
     );
+}
+
+/// **A side that a section reads as one line is one face however tall the
+/// loft**, as an extrusion's is. Its corner stands a quarter of a tolerance
+/// out, so twelve metres up the two halves' own planes turn by three widths:
+/// they are read by their points, which stand no further out than the corner.
+#[test]
+fn a_side_drawn_as_two_lines_is_one_face_at_any_height() {
+    let bend = tol().eps() / 4.0;
+    let five = polygon(&[
+        (-1.0, -1.0),
+        (0.0, -1.0 - bend),
+        (1.0, -1.0),
+        (1.0, 1.0),
+        (-1.0, 1.0),
+    ]);
+    let sections = [five.clone(), five];
+    let lofted = loft("twelve up", &sections, &stacked_at(&[0.0, 12.0]), 1);
+    assert_eq!(counts(&lofted.body), (8, 12, 6));
+    let (got, pad) = volume(&lofted.body);
+    assert!((got - 48.0).abs() <= pad + 1e2 * tol().eps(), "{got}");
 }
 
 /// **A run of slabs that each lie in their neighbour's plane, where no one
@@ -942,17 +941,13 @@ fn a_thin_slab_runs_on_in_the_plane_beside_it() {
 /// **A bend is read off the thin slab's corners too**: beside a slab a metre
 /// tall, one of a centimetre whose section stands a hundredth of a
 /// tolerance out of line runs on in its plane, as it does half a tolerance
-/// out; three out is in the band, and refuses naming the wall; thirty out
-/// is a face of its own.
+/// out. Three out is in the band, so the slab keeps its own plane, and that
+/// turns from the other's by three hundred tolerances a metre: it is a face
+/// of its own, as at thirty out.
 #[test]
 fn a_thin_slabs_bend_is_read_off_its_corners() {
     let eps = tol().eps();
-    for (off, faces) in [
-        (0.01, Some(6)),
-        (0.5, Some(6)),
-        (3.0, None),
-        (30.0, Some(7)),
-    ] {
+    for (off, faces) in [(0.01, 6), (0.5, 6), (3.0, 7), (30.0, 7)] {
         let out = off * eps;
         let last = polygon(&[
             (-1.0, -1.0 - out),
@@ -963,15 +958,10 @@ fn a_thin_slabs_bend_is_read_off_its_corners() {
         let sections = [square(1.0), square(1.0), last];
         let places = stacked(&Affine3::identity(), &[0.0, 1.0, 1.01]);
         let made = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol());
-        match (made, faces) {
-            (Ok(lofted), Some(faces)) => {
-                assert_eq!(counts(&lofted.body).2, faces, "{off} tolerances out");
-                let (got, pad) = volume(&lofted.body);
-                assert!((got - 4.04).abs() <= pad + 1e3 * eps, "{off}: {got}");
-            }
-            (Err(LoftError::MergeUndecided { site: Some(_), .. }), None) => {}
-            (made, _) => panic!("{off} tolerances out: {:?}", made.map(|l| counts(&l.body))),
-        }
+        let lofted = made.unwrap_or_else(|e| panic!("{off} tolerances out: {e}"));
+        assert_eq!(counts(&lofted.body).2, faces, "{off} tolerances out");
+        let (got, pad) = volume(&lofted.body);
+        assert!((got - 4.04).abs() <= pad + 1e3 * eps, "{off}: {got}");
     }
 }
 
@@ -1051,7 +1041,7 @@ fn a_thin_walls_collinear_corner_makes_no_face() {
 
 /// **A cap and a wall a sliver out of its plane**: a tenth of the tolerance
 /// is the cap's face still, with a hole through the loft and without, and a
-/// whole one, two at the cap's far side, refuses naming the cap or the wall.
+/// whole one, two at the cap's far side, refuses naming the wall.
 #[test]
 fn a_wall_nearly_flush_with_a_cap_glues_or_refuses() {
     let t = tol();
@@ -1079,15 +1069,18 @@ fn a_wall_nearly_flush_with_a_cap_glues_or_refuses() {
             } else {
                 let refused =
                     lofted.expect_err("two tolerances are neither one plane nor a corner");
-                assert!(
-                    matches!(
-                        refused,
-                        LoftError::MergeUndecided { site: Some(_), .. }
-                            | LoftError::SliverRim { section: 0, .. }
-                    ),
-                    "{what}: {refused:?}"
-                );
-                eprintln!("PROBE {what}: {refused:?}");
+                let LoftError::MergeUndecided {
+                    site: Some(site), ..
+                } = &refused
+                else {
+                    panic!("{what}: {refused:?}");
+                };
+                let flush = sweep::MergeSite::Wall {
+                    loop_index: 0,
+                    segment: 3,
+                    slab: 0,
+                };
+                assert_eq!(*site, flush, "{what}");
             }
         }
     }

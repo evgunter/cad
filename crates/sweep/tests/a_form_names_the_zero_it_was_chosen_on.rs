@@ -99,12 +99,13 @@ fn a_wall_swept_by_two_lines_rests_on_their_being_one_line() {
 
 /// **A loft's wall is a plane only while its sections make it one.** A
 /// square lofted up to the same square through `n` sections, but for one
-/// corner of the last, `y` from the side's line: where that is a variable, the
-/// two walls at the corner are planes at this value alone, and rest on it. As
-/// the number 0 every wall is a plane at every value of the rest.
+/// corner of the last, `y` along one of its sides and off the other: where
+/// that is a variable, the wall it leaves is a plane at this value alone, and
+/// rests on it. As the number 0 every wall is a plane at every value of the
+/// rest.
 #[test]
 fn a_lofts_flat_wall_rests_on_its_sections_making_it_one() {
-    for (y, open) in [(p as fn(&str, f64) -> S, 2), (|_, v| lit(v), 0)] {
+    for (y, open) in [(p as fn(&str, f64) -> S, 1), (|_, v| lit(v), 0)] {
         for (sections, degree) in [(2, 1), (3, 2)] {
             let got = in_session(|| {
                 let square = |y: S| {
