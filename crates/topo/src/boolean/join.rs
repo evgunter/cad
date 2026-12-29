@@ -177,7 +177,7 @@ use std::collections::BTreeMap;
 
 use super::fan::FanRead;
 use super::refusal_routes::AskedReading;
-use super::shell_witness::{Against, ShellWitnessRead, complex_side};
+use super::shell_witness::{Against, Asked, ShellWitnessRead, complex_side};
 use super::{
     BooleanDecision, BooleanError, BooleanReduction, Coincide, DeclarationRead, HalfGerm, Operand,
     SectionUnbuilt, SideCode,
@@ -193,7 +193,7 @@ use crate::face_normal::{NoNormalAt, NormalAtError, face_outward_normal};
 use crate::geometry::PointKey;
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::null::NullFacePair;
-use crate::stands::Strict;
+use crate::stands::{Rungs, Strict};
 use crate::validate::decide;
 use geom_core::Tol;
 use geom_core::k_stats::{Answered, AttemptEnd, Ended, checking, read_in_turn_with};
@@ -1502,6 +1502,9 @@ pub(super) struct Connected {
     /// The cuts dividing each dropped coincident face where its fate
     /// changes, made after the join ([`super::fate::cut`]).
     pub fates: super::fate::FateCuts,
+    /// Whether a section loop may cross either operand uncut: what the
+    /// finish's reading of a shell may rest on.
+    pub uncut: UncutLoops,
 }
 
 #[cfg(feature = "sweep-testing")]
@@ -1534,13 +1537,26 @@ fn in_armed_order<S: Copy>(segments: Vec<S>) -> Vec<S> {
     })
 }
 
+/// Whether a section loop inside a face of each operand may be there, which
+/// the join leaves uncut: what the interior-loop guard said, before the join
+/// (`ops::Joined::Connected`'s `interior_loops`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum UncutLoops {
+    /// The guard read every pair but the glued ones, and none holds one.
+    Excluded,
+    /// The guard refused: it found one, or could not exclude it.
+    Possible,
+}
+
 /// The lockstep joining sweep (module docs). Mutates both annotated
 /// clones in `red` in place; returns the completed polygon pairs in
-/// completion order, with [`NullFacePair::Boolean`] records set.
+/// completion order, with [`NullFacePair::Boolean`] records set. `uncut`
+/// is what the role reading may rest on ([`resolve_roles_geometric`]).
 pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     red: &mut BooleanReduction<T>,
     a_pristine: &Indexed<'_, T>,
     b_pristine: &Indexed<'_, T>,
+    uncut: UncutLoops,
     band: Band,
     tol: Tol,
 ) -> Result<Connected, BooleanError> {
@@ -2033,7 +2049,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     let mut resolved = Vec::with_capacity(completed.len());
     for c in completed {
         let (a_in_loop, a_out_loop) = resolve_roles_geometric(
-            red,
+            (red, uncut),
             Operand::A,
             b_pristine,
             c.a_face,
@@ -2042,7 +2058,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             tol,
         )?;
         let (b_in_loop, b_out_loop) = resolve_roles_geometric(
-            red,
+            (red, uncut),
             Operand::B,
             a_pristine,
             c.b_face,
@@ -2093,6 +2109,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         absorbed: [sa.joiner.take_absorbed(), sb.joiner.take_absorbed()],
         along: [sa.along, sb.along],
         fates: super::fate::FateCuts::default(),
+        uncut,
     })
 }
 
@@ -5494,8 +5511,13 @@ fn cut_pair<T: crate::props::AtRestPolicy>(
 /// **A loop whose regions no witness reads** reads its regions' germs
 /// at its seam instead ([`seam_germ_side`]), where a limit met nothing:
 /// a region face narrower than the band holds no point off it.
+///
+/// **A point inside a spline region face is asked only where no section loop
+/// may be left uncut** ([`UncutLoops`]). It speaks for the whole of its region
+/// where nothing crosses the region, and may lie past a loop that the join
+/// left uncut, on the other side of the boundary.
 fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
-    red: &BooleanReduction<T>,
+    (red, uncut): (&BooleanReduction<T>, UncutLoops),
     side: Operand,
     other_pristine: &Indexed<'_, T>,
     face: FaceKey,
@@ -5509,9 +5531,8 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     };
     // The premise: the regions are read once every polygon is cut, so no
     // crossing that the join cut runs through one. A section loop inside a
-    // region's face is not among those, and where the guard did not exclude
-    // one the operation refuses after the join, whatever is read here
-    // ([`super::shell_witness`], "On the crossings path").
+    // region's face is not among those: where the guard did not exclude one the
+    // operation refuses ([`super::shell_witness`], "On the crossings path").
     //
     // No lines are handed in: a cut region leaves the other boundary along
     // the chords it was cut by, and those are read below, where no point of
@@ -5520,17 +5541,18 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     // along every chord of both loops that part from the boundary further on,
     // and chords that two sheets of the other hold
     // (`work/boxfinish/a-union-on-a-rim-that-two-sheets-hold-refuses-at-the-role-read.md`).
-    let read = |l: LoopKey| -> Result<Against, BooleanError> {
+    let read = |l: LoopKey, rungs: Rungs| -> Result<Against, BooleanError> {
         complex_side(
             body,
             &region_faces(body, face, l)?,
+            Asked::Region(rungs),
             (other_pristine, side.other()),
-            None,
             band,
             tol,
         )
     };
-    let (mut o, mut r) = (read(outer)?, read(ring)?);
+    let below = Rungs::BelowSpline;
+    let (mut o, mut r) = (read(outer, below)?, read(ring, below)?);
     // Only where [`loop_roles`] would refuse `SectionLoopUndecided`:
     // a limit or a cap either loop's witnesses met still refuses as its own.
     let undecided = |x: &Against| match x {
@@ -5553,6 +5575,13 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
                     SideCode::Out => Against::Off(Strict::Out),
                     SideCode::On => continue,
                 };
+            }
+        }
+    }
+    if uncut == UncutLoops::Excluded && undecided(&o) && undecided(&r) {
+        for (l, reading) in [(outer, &mut o), (ring, &mut r)] {
+            if let side @ Against::Off(_) = read(l, Rungs::SplineAlone)? {
+                *reading = side;
             }
         }
     }
@@ -6386,13 +6415,10 @@ impl HoldingUnread {
 /// [`JoinError::SectionLoopUndecided`]: every witness of both
 /// loops' regions read the other boundary or too near it, and no chord
 /// read a germ ([`seam_germ_side`]). A crossing's two flanks can both do
-/// that only where no region face offers an interior witness off it.
-/// One such face is curved
-/// (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
-/// Another is planar, with an inward line from each edge's midpoint that
-/// meets no line or conic carrier beyond the band (`crate::stands`,
-/// rung 3), such as one whose nearest boundary there is a spline or a
-/// spiric.
+/// that only where no region face offers an interior witness off it: a
+/// planar one, say, whose nearest boundary along the inward line from each
+/// edge's midpoint is a spline or a spiric (`crate::stands`, rung 3), or a
+/// spline one too narrow for its chart's grid (rung 4).
 /// No in-band reading is named as the cause: it is about one point. A
 /// witness refused near a face the door cannot read is, as it is for a
 /// shell ([`super::shell_witness`]).

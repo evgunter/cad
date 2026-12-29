@@ -226,6 +226,7 @@ mod nary;
 mod node;
 #[cfg(test)]
 mod off_touch_rows;
+mod one_cycle;
 #[cfg(test)]
 mod one_record_seam_rows;
 mod ops;
@@ -1214,7 +1215,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "where an edge of the body crosses an arc bounding a face of it"
             }
             R::CurvedResidual => "whether a straight edge of the body lies on a curved face of it",
-            R::SheetRun => {
+            R::SheetRun | R::WedgesAlone => {
                 "whether a face of the body runs as far from a straight edge on it as the edge is long"
             }
             R::WallOver => {
@@ -1258,6 +1259,11 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::RaysNear | R::RaysRound => "how two edges of the body leave a point",
             R::ConfirmVertices => "whether two vertices a contact record names lie at one point",
+            R::TouchesTogether => "whether a part touches itself twice at one point",
+            R::PastASeat | R::BehindASeat => "whether a part reaches past the face it rests on",
+            R::PastAWall | R::PartedByAWall | R::CrossedMaterials => {
+                "whether two parts overlap where an edge of one crosses an edge of the other"
+            }
             R::ConfirmVertexFace => "whether a vertex a contact record names lies inside its face",
             R::ConfirmEdgeFace => {
                 "whether an edge a contact record names meets its face where the record says"
@@ -1293,7 +1299,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::census::point::PointTouchRead as R;
         return Some(match read {
-            R::Gap | R::Centre | R::Radii | R::Kappa => {
+            R::Gap | R::Centre | R::Radii | R::Kappa | R::Side => {
                 "whether two curved faces of the body touch at a point"
             }
             R::KappaOnLine => {
@@ -4371,6 +4377,11 @@ pub enum RefusedRow {
     /// divisions and partings before rewrote it. No row reaches it with a
     /// valid input.
     PartingReread,
+    /// A record of the result naming an edge that was divided where two
+    /// cycles of a face met, read again on its pieces and refused: the
+    /// index is the result's record list's when that meeting was joined.
+    /// No row reaches it with a valid input.
+    CycleReread,
     /// A record of the result the merge after the parting carried onto
     /// the faces it merged: the index is the result's record list's as
     /// the parting left it. No row reaches it with a valid input.
@@ -8397,6 +8408,11 @@ impl BooleanError {
                     RefusedRow::PartingReread => {
                         "a contact record the parting read again on what it divided".to_owned()
                     }
+                    RefusedRow::CycleReread => {
+                        "one of the result's records on an edge divided where two cycles of a \
+                         face met"
+                            .to_owned()
+                    }
                     RefusedRow::PartingMerge => {
                         "a contact record the merge after the parting carried".to_owned()
                     }
@@ -8546,7 +8562,7 @@ impl BooleanError {
             } => write!(
                 f,
                 "the solids do not cross, and none of the {} points tried on the {} \
-                 solid (corners, edge middles, flat-face interiors) tells whether it \
+                 solid (corners, edge middles, face interiors) tells whether it \
                  is inside the other: {on_boundary} lie on the other's boundary, \
                  {in_band} too near it to tell. Recourse: if they nearly touch, move \
                  them clearly together or apart",
@@ -9132,7 +9148,7 @@ pub(in crate::boolean) fn join_refusal(
         return Ok(None);
     }
     red.enter_join_surgery();
-    let connected = join::bool_connect(&mut red, a, b, band, tol);
+    let connected = join::bool_connect(&mut red, a, b, join::UncutLoops::Possible, band, tol);
     red.leave_join_surgery(connected.is_ok());
     Ok(connected.err())
 }

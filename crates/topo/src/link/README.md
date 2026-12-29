@@ -8,6 +8,61 @@ question is whether those sheets bound one material.
 Throughout, `l` is the *arm*, the length that a sign is read over in
 metres. `z` is the band's zero, and `K·z` its escalation.
 
+## A planar face at the point
+
+A planar face is read by its *piece*: the part of it that `p` sees, a fan
+through every vertex of the face and out to its boundary (`face_piece`).
+Its points are the face's own, so a crossing read at them is confirmed
+where the faces are.
+
+A piece says more than a touch needs, and can leave a clear touch in band.
+Building it places every other edge of the face about `p`: a point a band
+or two off the centre of a square sees two opposite corners along one line,
+as nearly as it can tell. And its rays run no farther than a corner near
+`p`, over which little reads clear.
+
+Where the pieces leave a touch in band, it is read again with every planar
+face as its *whole sector* (`cleared_fan`): all of the face about `p`, or
+what lies between the edges that hold `p`. `Faces::in_turn` is that order,
+for one solid and for two. Within the distance to its nearest other edge the
+sector is the face itself. That distance is its *radius*, and the least of
+the link's radii is its ball.
+
+An edge that holds `p` is read both ways for its whole length, however near
+one of its ends `p` is, since a ray of a few ε reads nothing. So a sector's
+rays run past the radius, where the face may have stopped, and its two
+verdicts stand on different grounds:
+
+- **A crossing is one only inside the ball**, where it is read again with
+  every point drawn in, past the band. Past the ball the faces may have
+  ended, so the only overlap sure to be there is the one inside it, and that
+  can be within the band. Where two sheets run on across one ray, that ray
+  lies on both planes at any distance, so what is read in the ball is that
+  one sheet passes from one side of the other's plane to the other
+  (`rest::passes_in_ball`).
+- **A rest needs no such reading, because the rays never stop short of the
+  ball.** Everything read is a plane or a ray through `p`, so a sign read far
+  out is the sign near by, and what reads as zero far out is nearer to zero
+  near by. It does not go the other way: rays drawn in to a face's own ends
+  would call a wall that leans into another by a few ε at its far corner a
+  rest (`a_wall_rest_off_by_a_band_width_never_rests`).
+
+What the faces do beyond the ball is no part of this touch: it is another
+touch, or a pierce, with its own site. An edge that does not hold `p` and is
+not clear of it by more than the band leaves the face no such radius, and the
+touch keeps the cause that the pieces gave.
+
+Two crossed edges of two solids that these readings leave in band are read over
+their whole faces: a face's plane with one solid's faces behind it and the
+other's in front, to within the zero band, parts them
+(`census::parted_by_a_wall`). It says that two solids rest, and never that they
+cross.
+
+*Not yet*: where an edge some tens of ε long, or a ledge as narrow, takes part
+in any other touch, or in a crossing that no face's plane parts, its rays are
+read against faces a metre out, and a sound touch can be left undecided
+(`work/censusread/a-touch-by-an-edge-tens-of-eps-long-is-read-a-metre-out-and-left-undecided.md`).
+
 ## A face's arcs (`arc`)
 
 A face's boundary passes `p` once or more: at one vertex or at several,
@@ -20,7 +75,9 @@ along another. The face's directions at `p` are *arcs* between those rays.
 > vertex.
 
 `arc::first_back` reads that end, for the faces of a link of real points
-(`face_piece`) and for a face held inside two edges (`ends_at_other`). What
+(`face_piece`) and for a face held inside two edges (`ends_at_other`). A
+tangent cone's face that passes `p` at a corner and again elsewhere is its
+arcs too (`census::ends_of_passes`). What
 a corner spans between its own two edges is more than the face where
 another pass comes between them.
 
