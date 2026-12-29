@@ -4,7 +4,7 @@ kind: issue
 title: A fill that is clear of another piece, or flush with it, because of a cut in the same request is said undecided
 status: open
 opened: 2026-12-26
-priority: P3
+priority: P2
 cost: M
 ---
 
