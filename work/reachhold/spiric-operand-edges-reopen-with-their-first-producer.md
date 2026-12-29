@@ -2,7 +2,7 @@
 id: spiric-operand-edges-reopen-with-their-first-producer
 kind: unit
 title: spiric operand edges re-open with their first producer, through the section reduction to the conic x torus lanes
-status: deferred
+status: open
 opened: 2026-10-03
 priority: P3
 cost: M
@@ -65,3 +65,14 @@ is a touch of `Π ∩ S` with `T`. For a sphere face that is
 sections' torus lanes as this row says. The minted chord is the
 producer this row waits on, for the riders' reading at least; the
 pierce lanes are another matter.
+
+## Its condition is met (2026-12-29)
+
+Half a torus, cut by a plane through its hole, has two spiric edges, and a
+second cut across them is an ordinary verb on an ordinary body. The planar
+lane refused it, and reads it since
+`work/sectarms/a-half-torus-cut-again-across-its-oval-refuses.md`. **The
+curved lane is what is left here**: a spiric edge against a cylinder, cone,
+sphere, torus or spline face still refuses
+(`EdgeCarrierUnsupported { site: CurvedCrossing }`), as the table has no
+door for those pairs.

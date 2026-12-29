@@ -1,8 +1,8 @@
 //! **A spline or spiric carrier at the sweep's two arms**: the plane
-//! arm reads a spline edge through the curve × face table's
+//! arm reads each through the curve × face table, a spline by the
 //! ring-composite arm (the curved arm's rows are
-//! `curved_lane_spline_rows`), and a spiric has no crossing lane at
-//! either and refuses.
+//! `curved_lane_spline_rows`) and a spiric by its section reduction. At
+//! the curved arm a spiric has no crossing lane and refuses.
 //!
 //! Two operands, each a planar sheet bounded by one curved edge and the
 //! chord back:
@@ -262,13 +262,13 @@ fn an_arc_crossing_a_face_on_its_trim_edge_is_split_there() {
     );
 }
 
-/// **A spiric that dips through a plane face and back refuses.** Its ends
-/// (`v = ±π/2`) lie at `y = √3.75 ≈ 1.94`, below the brick's face
-/// `y = 2.5`, and its middle (`v = 0`) at `y = √8.75 ≈ 2.96`, above it;
-/// the closed form crosses `y = 2.5` where `ρ = √6.5`, at
-/// `z = ±√(1 − (√6.5 − 2)²) ≈ ±0.82`, inside the face.
+/// **A spiric that dips through a plane face and back is split at both
+/// crossings.** Its ends (`v = ±π/2`) lie at `y = √3.75 ≈ 1.94`, below the
+/// brick's face `y = 2.5`, and its middle (`v = 0`) at `y = √8.75 ≈ 2.96`,
+/// above it; the closed form crosses `y = 2.5` where `ρ = √6.5`, at
+/// `z = ±√(1 − (√6.5 − 2)²) ≈ ±0.84`, inside the face.
 #[test]
-fn a_spiric_dipping_through_a_plane_face_refuses() {
+fn a_spiric_dipping_through_a_plane_face_is_split_at_both_crossings() {
     let (_, y_end, _) = spiric_at(core::f64::consts::FRAC_PI_2);
     let (_, y_mid, _) = spiric_at(0.0);
     assert!(
@@ -277,22 +277,42 @@ fn a_spiric_dipping_through_a_plane_face_refuses() {
     );
     let z = (1.0 - (6.5f64.sqrt() - 2.0).powi(2)).sqrt();
     assert!(
-        z < 1.2,
+        z < 1.0,
         "the oracle's crossings land inside the face: z = ±{z}"
     );
-    let (b, _) = brick_face((0.0, 1.0), (2.5, 4.0), Vec3::new(0.0, -1.0, 0.0));
-    let (a, e) = spiric_cap(
+    let (b, face) = brick_face((0.0, 1.0), (2.5, 4.0), Vec3::new(0.0, -1.0, 0.0));
+    let (a, _) = spiric_cap(
         2.0,
         1.0,
         0.5,
         (-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2),
         Tol::witness(),
     );
-    assert_refused(
-        sweep_a(&a, &b),
-        e,
-        [&a, &b],
-        EdgeCarrierSite::PlanarCrossing,
+    let mut got = on_face(sweep_a(&a, &b), face);
+    got.sort_by(|p, q| p.z.total_cmp(&q.z));
+    let off: Vec<f64> = (got.iter().zip([-z, z]))
+        .map(|(p, z)| (*p - Point3::new(0.5, 2.5, z)).norm())
+        .collect();
+    assert!(
+        got.len() == 2 && off.iter().all(|off| *off < 1e-9),
+        "at (0.5, 2.5, ±{z}): {got:?}"
+    );
+}
+
+/// **A spiric whose plane is the face's meets no crossing there**: it lies in
+/// the brick's face `x = ½`, and its ends are the face's to hold.
+#[test]
+fn a_spiric_lying_in_a_plane_face_is_held_by_its_ends() {
+    let (b, face) = brick_face((0.5, 1.5), (1.0, 4.0), Vec3::new(-1.0, 0.0, 0.0));
+    let (a, _) = spiric_cap(2.0, 1.0, 0.5, (-0.5, 0.5), Tol::witness());
+    let got = on_face(sweep_a(&a, &b), face);
+    let want = [-0.5, 0.5].map(spiric_at);
+    assert!(
+        got.len() == 2
+            && want.iter().all(|&(x, y, z)| got
+                .iter()
+                .any(|p| (*p - Point3::new(x, y, z)).norm() < 1e-9)),
+        "its two ends {want:?}: {got:?}"
     );
 }
 

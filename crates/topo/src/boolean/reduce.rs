@@ -1833,8 +1833,8 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // plane's vertex-section rule, [`vertex_face_side`]) and the
     // touch treatment (a touch the face holds is split at its
     // point, the graze net). A spline's pierce is a proposal,
-    // admitted where it is stored ([`spline_verdict`]); a spiric
-    // has no arm.
+    // admitted where it is stored ([`free_span_verdict`]); a spiric's
+    // is a closed form.
     let curve = certified(x.proven_edge(edge_key))?.clone();
     let (t0, t1) = curve.params();
     let carrier = curve.carrier();
@@ -2144,68 +2144,49 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
     if rides {
         return in_plane(y, contacts);
     }
+    if !geom_brep::curve_face::route(carrier.kind(), surface.kind()).implemented {
+        return Err(BooleanError::EdgeCarrierUnsupported {
+            operand: x_is,
+            edge: x
+                .split_root(edge_key, |_| false)
+                .map_err(BooleanError::SplitLineage)?,
+            face,
+            face_of: x_is.other(),
+            site: super::EdgeCarrierSite::PlanarCrossing,
+        });
+    }
+    use geom_brep::curve_face::{Crossings, Pose};
+    let answer = geom_brep::curve_face::cross(&span, &surface, band);
+    agree(&span, &answer)?;
+    match answer {
+        Ok(Crossings {
+            pose: Pose::Apart, ..
+        }) => return Ok(Examined::Clear),
+        Ok(Crossings {
+            pose: Pose::Lies(_),
+            ..
+        }) => return in_plane(y, contacts),
+        _ => {}
+    }
     let verdict = if carrier.conic().is_some() {
-        use geom_brep::curve_face::{Crossings, Pose};
-        let answer = geom_brep::curve_face::cross(&span, &surface, band);
-        agree(&span, &answer)?;
-        match answer {
-            Ok(Crossings {
-                pose: Pose::Apart, ..
-            }) => return Ok(Examined::Clear),
-            Ok(Crossings {
-                pose: Pose::Lies(_),
-                ..
-            }) => {
-                return in_plane(y, contacts);
-            }
-            answer if touch_at_end.is_none() => Some(span_verdict(
+        if touch_at_end.is_none() {
+            Some(span_verdict(
                 (y, x_is.other(), face),
                 &surface,
                 &span,
                 answer,
                 band,
                 (&no_nappe, &refused, &unstored, &beside),
-            )?),
-            _ => None,
+            )?)
+        } else {
+            None
         }
     } else {
         // A spline or a spiric: its endpoints' sides neither find
-        // its crossings nor place them. A spline span is the curve ×
-        // face table's ring-composite arm, read through the trim as
-        // a line's and a conic's answers are. Under the one-sided
+        // its crossings nor place them. Under the one-sided
         // touch at an end the found crossings are the cover's to
         // contradict and are not placed; a window the face may
         // hold still refuses.
-        let answer = spline_cross(
-            (x, x_is, edge_key),
-            (face, &surface),
-            (
-                carrier,
-                match carrier {
-                    geom::Curve3::Nurbs(net)
-                        if {
-                            let arm = geom_brep::curve_face::route(carrier.kind(), surface.kind());
-                            arm.door == geom_brep::curve_face::Door::SplineComposite
-                                && arm.implemented
-                        } =>
-                    {
-                        Some(&**net)
-                    }
-                    _ => None,
-                },
-                (t0, t1),
-            ),
-            super::EdgeCarrierSite::PlanarCrossing,
-            band,
-        )?;
-        agree(&span, &answer)?;
-        if let Ok(geom_brep::curve_face::Crossings {
-            pose: geom_brep::curve_face::Pose::Lies(_),
-            ..
-        }) = answer
-        {
-            return in_plane(y, contacts);
-        }
         let answer = if touch_at_end.is_some() {
             answer.map_err(|refusal| geom_brep::curve_face::CrossRefusal {
                 found: Vec::new(),
@@ -2214,13 +2195,13 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
         } else {
             answer
         };
-        let SplineRead { verdict, refusal } = if touch_at_end.is_some() && answer.is_ok() {
-            SplineRead {
+        let FreeSpanRead { verdict, refusal } = if touch_at_end.is_some() && answer.is_ok() {
+            FreeSpanRead {
                 verdict: SpanVerdict::NoInterior,
                 refusal: None,
             }
         } else {
-            spline_verdict(
+            free_span_verdict(
                 (x, x_is, edge_key),
                 (y, face, &surface),
                 (carrier, (t0, t1), named),
@@ -2291,10 +2272,7 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
             Ok(Examined::of(hit))
         }
-        // `Lies` was read off the answer above, and a line's or a conic's
-        // `Apart`. No other curve's comes: a spline has none against a plane
-        // but its pieces' meetings, and a spiric, which may be shown clear of
-        // one, is refused before it is read ([`spline_cross`]). The plane's
+        // `Lies` and `Apart` were read off the answer above. The plane's
         // reading answers neither an apex nor a frontier (`plane_refused`
         // refuses where the face may hold a window).
         Some(
@@ -4799,7 +4777,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
         }
         // A spline span: the curve × face table's ring-composite arm.
-        (None, carrier @ geom::Curve3::Nurbs(net))
+        (None, carrier @ geom::Curve3::Nurbs(_))
             if {
                 let arm = geom_brep::curve_face::route(geom::CurveKind::Nurbs, kind);
                 arm.door == geom_brep::curve_face::Door::SplineComposite && arm.implemented
@@ -4808,7 +4786,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             return spline_wall_event(
                 (x, x_is, edge_key, edge),
                 y,
-                (carrier, net, curve.params(), &surface),
+                (carrier, curve.params(), &surface),
                 [(u, pu), (v, pv)],
                 face,
                 (&covers, declared),
@@ -6045,7 +6023,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
             }
             Ok::<_, BooleanError>(match refusal {
                 SplineFaceRefusal::Unsettled(why) => {
-                    spline_unsettled((x, x_is, edge_key), face, why)?
+                    crossing_unsettled((x, x_is, edge_key), face, why)?
                 }
                 SplineFaceRefusal::Escalated(_) | SplineFaceRefusal::Unread(_) => unbuilt(),
                 SplineFaceRefusal::Fault(what) => BooleanError::ClassificationInvariant { what },
@@ -7430,9 +7408,10 @@ pub(super) enum SpanVerdict<T: geom_core::Real> {
     AtApex,
 }
 
-/// What the face reading made of a spline span against an analytic face
-/// ([`spline_verdict`]).
-struct SplineRead<T: geom_core::Real> {
+/// What the face reading made of a spline's or a spiric's span against an
+/// analytic face
+/// ([`free_span_verdict`]).
+struct FreeSpanRead<T: geom_core::Real> {
     /// The span's event, a pierce at its stored parameter.
     verdict: SpanVerdict<T>,
     /// The lane's typed refusal where a window the face may hold, or a
@@ -7460,39 +7439,9 @@ fn inside_crossings<T: geom_core::Real>(answer: &CrossAnswer<T>) -> (usize, bool
     (inside, complete)
 }
 
-/// **A spline span's crossing reading against an analytic face**, for
-/// both lanes: the curve × face table's ring-composite arm
-/// ([`geom_brep::curve_face::cross()`]), read before anything is stored,
-/// so a span that meets the face nowhere stores nothing at any scalar.
-///
-/// # Errors
-///
-/// [`BooleanError::EdgeCarrierUnsupported`] at `site` where there is no
-/// arm (`net` is `None`: a spiric).
-fn spline_cross<T: crate::props::AtRestPolicy>(
-    (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
-    (face, surface): (FaceKey, &geom::Surface<T>),
-    (carrier, net, params): (&geom::Curve3<T>, Option<&geom::NurbsCurve3<T>>, (T, T)),
-    site: super::EdgeCarrierSite,
-    band: Band,
-) -> Result<CrossAnswer<T>, BooleanError> {
-    if net.is_none() {
-        return Err(BooleanError::EdgeCarrierUnsupported {
-            operand: x_is,
-            edge: x
-                .split_root(edge_key, |_| false)
-                .map_err(BooleanError::SplitLineage)?,
-            face,
-            face_of: x_is.other(),
-            site,
-        });
-    }
-    let span = geom_brep::curve_pair::Span::new(carrier, params);
-    Ok(geom_brep::curve_face::cross(&span, surface, band))
-}
-
-/// **A spline span's event against an analytic face**, for both lanes
-/// (C5's curve × face clause): `answer` ([`spline_cross`]) read through
+/// **The event against an analytic face of a span whose ends say nothing
+/// of its crossings**, a spline's or a spiric's, for both lanes (C5's
+/// curve × face clause): `answer` ([`geom_brep::curve_face::cross()`]) read through
 /// the face's trim by the lanes' one event reading ([`span_verdict`]).
 /// A meeting at an end is the end's, which the lane reads by its vertex.
 /// Each crossing inside the span is a proposal, stored through the
@@ -7517,18 +7466,18 @@ fn spline_cross<T: crate::props::AtRestPolicy>(
 /// scalar is not built, and [`span_verdict`]'s.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
 // face_reading::face_crossings; reads no bracket of its own
-fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
+fn free_span_verdict<T: Bounds + crate::props::AtRestPolicy>(
     (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
     (y, face, surface): (&Body<T>, FaceKey, &geom::Surface<T>),
     (carrier, params, named): (&geom::Curve3<T>, (T, T), EdgeEnds),
     answer: CrossAnswer<T>,
     band: Band,
     raise: &impl Fn(AskedReading) -> BooleanError,
-) -> Result<SplineRead<T>, BooleanError> {
+) -> Result<FreeSpanRead<T>, BooleanError> {
     use geom_brep::curve_face::{CrossWhy, StoreRefusal};
     use geom_brep::curve_pair::MeetFault;
     use geom_core::solved::Unadmitted;
-    let unsettled = |u| spline_unsettled((x, x_is, edge_key), face, u);
+    let unsettled = |u| crossing_unsettled((x, x_is, edge_key), face, u);
     let refusal = core::cell::RefCell::new(None);
     let refuse = |typed| {
         *refusal.borrow_mut() = Some(typed);
@@ -7615,7 +7564,7 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
             &beside,
         ),
     )?;
-    Ok(SplineRead {
+    Ok(FreeSpanRead {
         verdict,
         refusal: refusal.into_inner(),
     })
@@ -7627,7 +7576,7 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
 /// # Errors
 ///
 /// [`BooleanError::SplitLineage`] where the edge's lineage does not read.
-fn spline_unsettled<T: Decide>(
+fn crossing_unsettled<T: Decide>(
     (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
     face: FaceKey,
     why: geom_brep::roots::Unsettled,
@@ -7645,7 +7594,7 @@ fn spline_unsettled<T: Decide>(
 
 /// **A spline span against a cylinder, cone, sphere or torus face**: the
 /// curve × face table's ring-composite arm, read through the face's trim
-/// ([`spline_verdict`]). The arm locates every crossing it answers, each
+/// ([`free_span_verdict`]). The arm locates every crossing it answers, each
 /// certified ON the carrier and apart from the others and from the span's
 /// ends; a touch, a run along the carrier or a meeting at a crease is a
 /// window. So, unlike a line's or a conic's arms, nothing here rests on
@@ -7672,7 +7621,7 @@ fn spline_unsettled<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`spline_cross`]'s and [`spline_verdict`]'s, an escalation
+/// [`free_span_verdict`]'s, an escalation
 /// [`BooleanError::CurvedPierceEscalated`];
 /// [`BooleanError::CurvedPierceUnsupported`] as above.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
@@ -7681,12 +7630,7 @@ fn spline_unsettled<T: Decide>(
 fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (x, x_is, edge_key, edge): (&Body<T>, Operand, EdgeKey, &crate::entity::Edge),
     y: &mut Body<T>,
-    (carrier, net, params, surface): (
-        &geom::Curve3<T>,
-        &geom::NurbsCurve3<T>,
-        (T, T),
-        &geom::Surface<T>,
-    ),
+    (carrier, params, surface): (&geom::Curve3<T>, (T, T), &geom::Surface<T>),
     [(u, pu), (v, pv)]: [End<T>; 2],
     face: FaceKey,
     (covers, declared): (&[super::CoverSide], &super::GluedPairs<T>),
@@ -7712,7 +7656,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
     } else {
         row_meetings((x, edge_key), surface, band)
     };
-    let (inside, complete, SplineRead { verdict, refusal }) = if let Some(known) = known {
+    let (inside, complete, FreeSpanRead { verdict, refusal }) = if let Some(known) = known {
         let span = geom_brep::curve_pair::Span::new(carrier, params);
         let (inside, verdict) = on_known_points((y, face), (carrier, &span), &known, band, || {
             BooleanError::CurvedBooleanUnsupported {
@@ -7722,20 +7666,15 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
         })?;
         let refusal = None;
-        (inside, true, SplineRead { verdict, refusal })
+        (inside, true, FreeSpanRead { verdict, refusal })
     } else {
-        let answer = spline_cross(
-            (x, x_is, edge_key),
-            (face, surface),
-            (carrier, Some(net), params),
-            super::EdgeCarrierSite::CurvedCrossing,
-            band,
-        )?;
+        let span = geom_brep::curve_pair::Span::new(carrier, params);
+        let answer = geom_brep::curve_face::cross(&span, surface, band);
         let (inside, complete) = inside_crossings(&answer);
         if covered && inside > 0 {
             return Err(frontier());
         }
-        let read = spline_verdict(
+        let read = free_span_verdict(
             (x, x_is, edge_key),
             (y, face, surface),
             (carrier, params, EdgeEnds::of(x_is, (face, side), [u, v])),
@@ -7823,7 +7762,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
 
 /// **A span's event against a face whose carrier it meets at `known` points
 /// alone** ([`row_meetings`]): how many of them are inside the span, and the
-/// first that the face holds, as [`spline_verdict`] answers it.
+/// first that the face holds, as [`free_span_verdict`] answers it.
 fn on_known_points<T: crate::props::AtRestPolicy>(
     (y, face): (&Body<T>, FaceKey),
     (carrier, span): (&geom::Curve3<T>, &geom_brep::curve_pair::Span<'_, T>),
@@ -15211,7 +15150,7 @@ mod end_rule_rows {
     }
 
     /// **The spline reading reads a joined end through the trim**
-    /// ([`super::spline_cross`], [`super::spline_verdict`]): a brick's top
+    /// ([`super::free_span_verdict`]): a brick's top
     /// face, and a cubic that leaves `0.5ε` above its plane and crosses it
     /// `20K·ε` along, then dives into the brick. Started well inside the
     /// face, the crossing is the start's and the span reads no interior.
@@ -15251,15 +15190,9 @@ mod end_rule_rows {
                 crate::boolean::Operand::A,
                 crate::entity::EdgeKey::default(),
             );
-            let answer = super::spline_cross(
-                edge,
-                (top, &plane),
-                (&carrier, Some(&net), net.domain()),
-                crate::boolean::EdgeCarrierSite::PlanarCrossing,
-                band,
-            )
-            .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
-            super::spline_verdict(
+            let span = geom_brep::curve_pair::Span::new(&carrier, net.domain());
+            let answer = geom_brep::curve_face::cross(&span, &plane, band);
+            super::free_span_verdict(
                 edge,
                 (&body, top, &plane),
                 (&carrier, net.domain(), super::EdgeEnds::unnamed()),
@@ -15368,19 +15301,11 @@ mod end_rule_rows {
             crate::boolean::Operand::A,
             crate::entity::EdgeKey::default(),
         );
-        let answer = match super::spline_cross(
-            edge,
-            (top, &plane),
-            (&carrier, Some(&net), net.domain()),
-            crate::boolean::EdgeCarrierSite::PlanarCrossing,
-            band,
-        ) {
-            Ok(answer) => answer,
-            Err(e) => return (crossing, Err(e)),
-        };
+        let span = geom_brep::curve_pair::Span::new(&carrier, net.domain());
+        let answer = geom_brep::curve_face::cross(&span, &plane, band);
         (
             crossing,
-            super::spline_verdict(
+            super::free_span_verdict(
                 edge,
                 (&body, top, &plane),
                 (&carrier, net.domain(), super::EdgeEnds::unnamed()),
@@ -15443,7 +15368,7 @@ mod end_rule_rows {
     /// every datum lifted by `lift`: its verdict, with its refusal beside
     /// it.
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-    // built at f64 and Dual64, calling spline_verdict
+    // built at f64 and Dual64, calling free_span_verdict
     fn joined_cubic_read<T: geom_core::Bounds + crate::props::AtRestPolicy>(
         x0: f64,
         dir: f64,
@@ -15474,9 +15399,6 @@ mod end_rule_rows {
         let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
         let carrier =
             geom::Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Stated(lift));
-        let geom::Curve3::Nurbs(net) = &carrier else {
-            unreachable!("a spline maps to a spline")
-        };
         let params = (lift(0.0), lift(1.0));
         let x = crate::Body::<T>::new();
         let edge = (
@@ -15484,15 +15406,9 @@ mod end_rule_rows {
             crate::boolean::Operand::A,
             crate::entity::EdgeKey::default(),
         );
-        let answer = super::spline_cross(
-            edge,
-            (top, &plane),
-            (&carrier, Some(net), params),
-            crate::boolean::EdgeCarrierSite::PlanarCrossing,
-            band,
-        )
-        .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
-        super::spline_verdict(
+        let span = geom_brep::curve_pair::Span::new(&carrier, params);
+        let answer = geom_brep::curve_face::cross(&span, &plane, band);
+        super::free_span_verdict(
             edge,
             (&body, top, &plane),
             (&carrier, params, super::EdgeEnds::unnamed()),
