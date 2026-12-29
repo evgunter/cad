@@ -3713,3 +3713,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 12:43Z **PR 12148 is on main** as bfd23e4bd5f. 12081 is rebuilt on 65ec5e2c5c8 and in its checks; 10475 is merged with it locally, 934 rows passing in the trial.
 
 2026-12-29 12:45Z **PR 12159: both reviews in, joint list sent.** No wrong certificate in either search. One MAJOR: a disc that touches a rim made of two smoothly joined arcs is embedded by the gate and refused here (8 of 8 bodies at three ε), and the body says otherwise. Ruled: the shape is read again, not filed.
+
+2026-12-29 12:48Z **What PR 12100 costs corners past a straight angle** (with 10475, 1e-9): 714 of 718 pairs keep their certificate; the four lost are cells 1.8 to 4 ε wide, and whether a walk ever asks them is being read. 10475: 934 of 934 rows at three ε on the trial.
