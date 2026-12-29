@@ -1232,6 +1232,8 @@ where
     let mut orients = Vec::new();
     // The datums' charts the target-side reads hold.
     let mut passed = Vec::new();
+    // How far across an axis each direction runs that ends a mate's turn.
+    let mut across = Vec::new();
     for c in constraints {
         let mate = MateRef::new(id, c.id);
         let m = match &c.kind {
@@ -1322,6 +1324,14 @@ where
             None => crate::mate::solve::tightened(to),
         };
         passed.extend(pose::datum_charts(doc, to_results, m.to));
+        for (side, results, read) in [
+            (MateSide::On, on_results, m.on),
+            (MateSide::To, to_results, m.to),
+        ] {
+            let sines = pose::turned_across(doc, results, seat(side), read, params, tol)
+                .map_err(|kind| unevaluated(side, kind))?;
+            across.extend(sines.into_iter().map(|sine| (mate, sine)));
+        }
         orients.push(m.orient());
         mates.push(crate::mate::solve::ReadMate {
             mate,
@@ -1383,6 +1393,17 @@ where
         ),
         _ => None,
     };
+    // A datum carries nothing, so nothing is asked of its turn here.
+    if let Some(arm) = carried_arm {
+        for (mate, sine) in across {
+            crate::mate::solve::holds_its_turn(sine, arm, b).map_err(|refusal| {
+                fault(MateFault::Unleverable {
+                    mate,
+                    refusal: Box::new(refusal),
+                })
+            })?;
+        }
+    }
     let charted = mates.iter().zip(&orients).filter(|_| !values.is_empty());
     for (read, orient) in charted {
         let crate::mate::solve::ReadMate {

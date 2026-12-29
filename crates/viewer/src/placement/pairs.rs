@@ -6,7 +6,8 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use super::*;
-use crate::one_mate::{joined, joined_as_written};
+use crate::one_mate::{Joined, SaysSecond, facing, joined, joined_as_written};
+use pncad::document::pose::PoseValue;
 use pncad::geom_core::RigidMotion;
 use pncad::geom_core::linalg::{Point3, Vec3};
 
@@ -177,7 +178,8 @@ impl Writer<'_, '_> {
             let made = if as_loaded {
                 joined_as_written(doc, &held, &next)
             } else {
-                joined(self.read, &held, &next).ok().flatten()
+                let joined = joined(self.read, &held, &next).ok().flatten();
+                joined.map(|joined| joined.one)
             };
             one = Some(made.unwrap_or_else(|| {
                 stray.push(next);
@@ -197,7 +199,9 @@ impl Writer<'_, '_> {
 
     /// **Row `at`, which is no pair of a mate yet**: joined to the first mate
     /// before it that it repeats an equation of, in the first of
-    /// [`Self::ways_round`] that joins, or a mate of its own.
+    /// [`Self::ways_round`] that says it whole, else in the one that brings
+    /// it nearest, the earlier where two bring it as near; or a mate of its
+    /// own.
     fn new_row(&mut self, at: usize) -> Result<(), PlacementError> {
         let (doc, ..) = self.read;
         let next = self.mate(at)?;
@@ -210,6 +214,7 @@ impl Writer<'_, '_> {
             })
             .filter(|_| !self.draft.datum);
         let ways = self.ways_round(at, beside, &next);
+        let mut nearest: Option<(Option<bool>, Joined)> = None;
         for way in ways
             .iter()
             .copied()
@@ -221,12 +226,22 @@ impl Writer<'_, '_> {
             }
             let next = self.mate(at)?;
             if let Some(nth) = beside
-                && let Ok(Some(one)) = joined(self.read, &self.out.mates[nth], &next)
+                && let Ok(Some(made)) = joined(self.read, &self.out.mates[nth], &next)
+                && (nearest.as_ref()).is_none_or(|(_, held)| made.is_nearer_than(held))
             {
-                self.out.mates[nth] = one;
-                self.out.opens.extend(way.map(|turned| (at, turned)));
-                return Ok(());
+                let whole = !matches!(made.says, SaysSecond::Near(_));
+                nearest = Some((way, made));
+                if whole {
+                    break;
+                }
             }
+        }
+        if let (Some(nth), Some((way, made))) = (beside, nearest) {
+            self.out.mates[nth] = made.one;
+            if let Some(turned) = way {
+                self.open(at, turned);
+            }
+            return Ok(());
         }
         if let Some(&turned) = ways.first() {
             self.open(at, turned);
@@ -247,7 +262,9 @@ impl Writer<'_, '_> {
     /// are tried: an axis, read off an edge that runs either way, first the
     /// way it stands; and two faces first level, unless they look at each
     /// other already or [`Self::level_is_inside`], and else against each
-    /// other.
+    /// other. Two faces or edges read for the way they look beside an axis
+    /// have one way, the one that fits them about it
+    /// ([`Self::fits_opposed`]).
     fn ways_round(&self, at: usize, beside: Option<usize>, next: &ProposedMate) -> Vec<bool> {
         let (doc, _, tol) = self.read;
         let Some(plain) = self.unturned(at) else {
@@ -266,7 +283,17 @@ impl Writer<'_, '_> {
         if let Some(turned) = fixed {
             return vec![turned];
         }
-        let Some(mate) = beside.map(|nth| &self.out.mates[nth]).filter(|mate| {
+        let beside = beside.map(|nth| &self.out.mates[nth]);
+        if let Some(mate) = beside
+            && facing(self.read, mate, next).is_some()
+        {
+            let turned = (self.fits_opposed(at, mate)).or_else(|| {
+                let stands = self.asked(mate.mate.clone())?.stands();
+                plain.turned_at(stands)
+            });
+            return vec![turned.unwrap_or(false)];
+        }
+        let Some(mate) = beside.filter(|mate| {
             joined_as_written(doc, mate, next).is_some()
                 || joined_as_written(doc, next, mate).is_some()
         }) else {
@@ -279,6 +306,53 @@ impl Writer<'_, '_> {
             _ => turned.unwrap_or(false),
         };
         vec![turned, !turned]
+    }
+
+    /// **Whether two faces beside `mate`'s axis fit about it set against each
+    /// other**: they do where the axis lies behind one of them and before the
+    /// other, as behind a shaft's flat and before its hub's, and else level.
+    /// `None` where the axis runs through either face's plane, where neither
+    /// way fits better, and of edges: those take the nearer turn.
+    fn fits_opposed(&self, at: usize, mate: &ProposedMate) -> Option<bool> {
+        if self.draft.rows[at].kind != VarKind::Plane {
+            return None;
+        }
+        let held = self.asked(mate.mate.clone())?;
+        let faces = self.asked(self.mate(at).ok()?.mate)?;
+        let ((axis_on, axis_to), (on, to)) = (held.poses()?, faces.poses()?);
+        // Drawn, the copy's own face stands where the copy does.
+        let drawn = self.stands()?.inverse().ok()?;
+        let into_copy = |end| drawn.transform_point(end);
+        let ahead = |axis: &PoseValue<f64>, face: &PoseValue<f64>, side, own: &dyn Fn(_) -> _| {
+            let line = match axis {
+                PoseValue::Axis(line) => *line,
+                PoseValue::Pivot { point, dir } => pose::AxisLine::through(*point, *dir),
+                _ => return None,
+            };
+            // Read level with the face's middle, since one that leans stands
+            // further from the axis at one end.
+            let middle = self.middle_of(at, side).map_or(line.foot(), own);
+            let off = -pose::pose_distance(face, line.foot_of(middle))?;
+            (off.abs() > self.read.2.eps()).then_some(off > 0.0)
+        };
+        let own = ahead(axis_on, on, MateSide::On, &into_copy)?;
+        let met = ahead(axis_to, to, MateSide::To, &|end| end)?;
+        // `to` is as the mate equates it, turned where the row reads so.
+        Some((own != met) != self.draft.rows[at].flip())
+    }
+
+    /// The mean of the corners of the face that row `row` reads on `side`,
+    /// where it is drawn.
+    fn middle_of(&self, row: usize, side: MateSide) -> Option<Point3<f64>> {
+        let (on, face) = self.face_of(row, side)?;
+        let edges = pncad::select::boundary_corners(self.read.1, on, &[], &face).ok()?;
+        let ends: Vec<_> = (edges.iter())
+            .flat_map(|edge| edge.ends.iter().map(|(_, end)| *end - Point3::origin()))
+            .collect();
+        let sum = ends
+            .iter()
+            .fold(Vec3::new(0.0, 0.0, 0.0), |sum, end| sum + *end);
+        (!ends.is_empty()).then(|| Point3::origin() + sum * (1.0 / ends.len() as f64))
     }
 
     /// **Whether the two faces of row `at`, brought level beside `mate`, put
@@ -294,6 +368,10 @@ impl Writer<'_, '_> {
     /// not this pair's doing, so it is asked with that taken out too, and
     /// level is inside only where it is so both ways. It is always asked
     /// without an offset of this one's.
+    ///
+    /// Two whose parts' angles differ are asked about with this row's faces
+    /// quite level, and the pair before off by the difference: tilted, they
+    /// share no area anywhere.
     ///
     /// Where a reading decides nothing, or a face is not known, level is not
     /// inside, and the pair before is taken to meet where the copy stands.
@@ -311,13 +389,17 @@ impl Writer<'_, '_> {
             };
             self.draft.mate_of(self.read, row, &bare).ok()
         });
-        let level = |mate| self.brought_level(at, mate);
+        let level = |mate| self.brought_level(at, mate, true);
         let inside = |motion| self.share_area(at, motion) == Some(true);
-        let Some((row, bare)) = held.zip(bare.as_ref().and_then(level)) else {
+        let rested = bare
+            .as_ref()
+            .and_then(|bare| self.brought_level(at, bare, false));
+        let Some(((row, rested), bare)) = held.zip(rested).zip(bare.as_ref().and_then(level))
+        else {
             return level(mate).is_some_and(inside);
         };
-        let along = match self.share_area(row, bare) {
-            Some(false) => self.to_the_middle(at, row, bare),
+        let along = match self.share_area(row, rested) {
+            Some(false) => self.to_the_middle(at, row, rested),
             _ => None,
         };
         let there = |motion: RigidMotion<f64>| match along {
@@ -330,17 +412,29 @@ impl Writer<'_, '_> {
     }
 
     /// Where the copy goes from where it is drawn, with row `at`'s two faces
-    /// level beside `mate`; `None` where no one mate holds both.
-    fn brought_level(&self, at: usize, mate: &ProposedMate) -> Option<RigidMotion<f64>> {
+    /// level beside `mate`; `None` where no one mate brings them so. Where the
+    /// parts' angles differ, `whole` holds this row's rather than `mate`'s.
+    fn brought_level(
+        &self,
+        at: usize,
+        mate: &ProposedMate,
+        whole: bool,
+    ) -> Option<RigidMotion<f64>> {
         let level = MateRow {
             flip: Some(false),
             offset: None,
             ..self.draft.rows[at].clone()
         };
         let level = self.draft.mate_of(self.read, at, &level).ok()?;
-        let one = joined(self.read, mate, &level).ok()??;
+        let mut one = joined(self.read, mate, &level).ok()??;
+        if whole
+            && matches!(one.says, SaysSecond::Near(_))
+            && let Ok(Some(other)) = joined(self.read, &level, mate)
+        {
+            one = other;
+        }
         let from = self.stands()?.inverse().ok()?;
-        self.asked(one.mate)?.stands().compose(from).ok()
+        self.asked(one.one.mate)?.stands().compose(from).ok()
     }
 
     /// The face that row `row` reads on `side`, by a named plane's name too,
@@ -514,18 +608,33 @@ pub(super) fn pairs_apart(
     draft: &DraftInputs,
     read: Landed<'_>,
     mates: &[ProposedMate],
-) -> Vec<(usize, f64)> {
+) -> Vec<Apart> {
+    let asked = |row: &MateRow, at| {
+        let pair = draft.mate_of(read, at, row).ok()?;
+        draft.asked(read, pair.mate)
+    };
     let mut apart = Vec::new();
     for mate in mates.iter().filter(|mate| mate.rows.len() > 1) {
         let Some(whole) = draft.asked(read, mate.mate.clone()) else {
             continue;
         };
         for &at in &mate.rows[1..] {
-            let pair =
-                (draft.row_mate(read, at).ok()).and_then(|pair| draft.asked(read, pair.mate));
-            let either = draft.rows[at].sense_follows();
-            let angle = pair.and_then(|pair| whole.leaves_apart(&pair, either, read.2));
-            apart.extend(angle.map(|angle| (at, angle)));
+            let row = &draft.rows[at];
+            let by = asked(row, at)
+                .and_then(|pair| whole.leaves_apart(&pair, row.sense_follows(), read.2));
+            // Faces read for the way they look stand where the parts put them.
+            let as_planes = || {
+                let planes = MateRow {
+                    kind: VarKind::Plane,
+                    offset: None,
+                    ..row.clone()
+                };
+                let faces = asked(&planes, at).filter(|_| row.kind == VarKind::Direction)?;
+                whole.leaves_faces_apart(&faces, read.2)
+            };
+            let looks = by.is_none();
+            let by = by.or_else(as_planes);
+            apart.extend(by.map(|by| Apart { row: at, by, looks }));
         }
     }
     apart

@@ -262,6 +262,15 @@ impl PoseDef {
     ///   the first, at the point where they cross.
     /// - A flag cut by a plane is a frame: its origin where the flag's line
     ///   crosses the plane, `z` the flag's normal and `x` along its line.
+    /// - A flag cut by an axis that is not parallel to its line is that frame
+    ///   at the point of the line nearest the axis.
+    /// - An axis taken with a direction across it is a flag: its line the
+    ///   axis, its plane the one through the axis that faces the direction. A
+    ///   pivot taken with one is a frame: its origin the pivot's point, `z`
+    ///   the axis and `x` the part of the direction across it. The direction
+    ///   is a role, `RoleRead(PoseDef.plane(body, flat), "normal")` or
+    ///   `RoleRead(PoseDef.axis(body, edge), "direction")`: it says which way
+    ///   the part faces, and not how far the face stands from the axis.
     ///
     /// Any other pair refuses `pose_shape` at the edit, and two that do not
     /// cross refuse `pose_degenerate` at `evaluate`.

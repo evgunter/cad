@@ -52,8 +52,8 @@ pub(crate) mod value;
 pub use corner::{PinRefusal, corner_frame, corner_frame_in};
 pub use coset::{Coset, PoseSymmetry, Subgroup, SubgroupFamily};
 pub use finer::{
-    FinerOrder, NoFinerMate, Paired, finer_mate, finer_pose, finer_written, one_direction,
-    repeat_an_equation, said_apart, stand_alike,
+    FinerOrder, Gap, NoFinerMate, Paired, finer_mate, finer_pose, finer_written, leans,
+    one_direction, repeat_an_equation, said_apart, stand_alike, stands_apart,
 };
 pub use member::{Headed, Member, Placing, head_face, head_of, member_of, member_reading};
 pub use orient::{Orientation, SignedAxis};
@@ -1279,6 +1279,16 @@ pub enum LeverRefusal {
         /// The run's rounding reach, in metres.
         reach: f64,
     },
+    /// **A direction that ends a turn runs too nearly along its axis for
+    /// what the turn carries** (`crate::pose::CutOf::is_by_a_direction`):
+    /// the arm over the sine of the angle between them is longer than the
+    /// run's rounding can hold, or cannot be decided shorter.
+    AlongItsAxis {
+        /// That lever, in metres, read for the report.
+        lever: f64,
+        /// The run's rounding reach, in metres.
+        reach: f64,
+    },
 }
 
 // The part's own refusal is numbered in the part, so it is said by its
@@ -1343,6 +1353,14 @@ impl crate::spoken::Say for LeverRefusal {
                  carries reaches too far from its origin for this tolerance's rounding. \
                  Recourse: bring what the turn carries nearer its origin, or commit a coarser \
                  tolerance"
+            ),
+            Self::AlongItsAxis { lever, reach } => write!(
+                f,
+                "the direction that ends its turn runs so nearly along its axis that the turn is \
+                 not known to the tolerance at the copy's far points: its lever there, {lever} m, \
+                 passes, or cannot be decided within, the run's rounding reach, {reach} m. \
+                 Recourse: read a direction that runs further across the axis, or commit a \
+                 coarser tolerance"
             ),
         }
     }
@@ -1610,6 +1628,10 @@ pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
         MateRead::SlidesIndependent.erased(),
         "whether a placement's slides, along the directions they name, are independent",
     ),
+    (
+        MateRead::TurnAcross.erased(),
+        "whether the direction that ends a copy's turn runs far enough across its axis to say it over the copy",
+    ),
 ];
 
 geom_core::decisions! {
@@ -1644,6 +1666,10 @@ geom_core::decisions! {
         /// Whether a bundle's slides, along the directions they name,
         /// are independent.
         SlidesIndependent,
+        /// Whether a direction that ends a turn runs far enough across its
+        /// axis for the copy it turns: the run's rounding reach times the
+        /// sine of the angle between them, less the copy's arm.
+        TurnAcross,
         /// The snap's least turn ([`turn_onto`]).
         SnapTurn,
         /// A seat's direction, carried back into the copy's own

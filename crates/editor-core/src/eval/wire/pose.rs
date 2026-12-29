@@ -346,6 +346,65 @@ pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     }
 }
 
+/// **How far across its axis each direction runs that ends a turn of
+/// `read`**, the sine of the angle between them ([`CutOf::is_by_a_direction`]):
+/// of each such cut that `read` reaches, but through the axis alone, which
+/// the direction does not move. The turn is a quotient by it, so whoever
+/// carries something by the turn asks whether it is large enough for what
+/// it carries ([`crate::mate::solve::holds_its_turn`]).
+///
+/// # Errors
+///
+/// As [`eval_pose`], of a read that has evaluated.
+pub(crate) fn turned_across<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    results: &View<'_, T>,
+    slot: OperandSlot,
+    read: RoleRead<VarId>,
+    env: &VarEnv<T>,
+    tol: Tol,
+) -> Result<Vec<T>, NodeErrorKind> {
+    use crate::pose::PoseRole;
+    let Some(def) = doc.var(read.read).and_then(|held| held.def().pose()) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    if let PoseDef::Cut { pose, by } = def
+        && let Some(kinds) =
+            crate::mate::side_kind(doc, *pose).zip(crate::mate::side_kind(doc, *by))
+        && crate::pose::cut_of(kinds.0, kinds.1).is_some_and(CutOf::is_by_a_direction)
+    {
+        if matches!(
+            read.role,
+            Some(PoseRole::Line | PoseRole::Z | PoseRole::Origin)
+        ) {
+            return Ok(out);
+        }
+        let evaluated = |read: &RoleRead<VarId>| {
+            let admits =
+                crate::SlotKind::Is(doc.var(read.read).map_or(K::Scalar, crate::Var::kind));
+            Ok::<_, NodeErrorKind>(
+                eval_pose_as(doc, results, slot, admits, read.read, env, tol)?.through(read.role),
+            )
+        };
+        let held = evaluated(pose)?;
+        let by = evaluated(by)?.read_into(&held.frame, band(tol)?)?;
+        let axis = match held.value {
+            PoseValue::Axis(line) => line.dir(),
+            PoseValue::Pivot { dir, .. } => dir,
+            _ => unreachable!("the table takes an axis or a pivot with a direction"),
+        };
+        if let PoseValue::Direction { dir } = by {
+            out.push(axis.get().cross(dir.get()).norm());
+        }
+    }
+    for (_, &inner, role, _) in def.reads() {
+        let inner = RoleRead { read: inner, role };
+        out.extend(turned_across(doc, results, slot, inner, env, tol)?);
+    }
+    Ok(out)
+}
+
 /// **A pose read bound against an evaluation's results**, with no
 /// reader seat: what a report over the document's pose variables reads
 /// ([`crate::mate::unobservable()`]). Its refusals name no seat a reader
@@ -640,6 +699,31 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                     let at = flag.frame().standing_at(at);
                     PoseValue::Frame(at.map_err(NodeErrorKind::Motion)?)
                 }
+                CutOf::FlagByAxis => {
+                    let PoseValue::Flag(flag) = held else {
+                        unread()
+                    };
+                    let at = nearest_the(&axis(&cutter), &flag.line(), b)
+                        .map_err(|e| degenerate(e, refused.clone()))?;
+                    let at = flag.frame().standing_at(at);
+                    PoseValue::Frame(at.map_err(NodeErrorKind::Motion)?)
+                }
+                CutOf::AxisByDirection => {
+                    let line = axis(&held);
+                    let towards = towards(line.foot(), line.dir(), &cutter, refused, b)?;
+                    // The line along `u` and the plane facing the direction's
+                    // part across it, so the side is `w × u`.
+                    let at = towards
+                        .with_signed_axes((2, false), (1, true))
+                        .unwrap_or_else(|| unreachable!("a frame's z and y are two axes"));
+                    PoseValue::Flag(FlagLine::on_its_foot(at, line.dir()))
+                }
+                CutOf::PivotByDirection => {
+                    let PoseValue::Pivot { point, dir } = held else {
+                        unread()
+                    };
+                    PoseValue::Frame(towards(point, dir, &cutter, refused, b)?)
+                }
             };
             in_frame(frame, value)
         }
@@ -691,6 +775,49 @@ fn crossing<T: Decide>(
     UnitVec3::new(n * climb, topo::PoseQueryRead::UnitNorm, b)?;
     let foot = line.foot();
     Ok(foot + d * ((offset - (foot - Point3::origin()).dot(n)) / climb))
+}
+
+/// **The frame at `origin` with `axis` for its `z` and the part of the
+/// direction `by` across it for its `x`**. That part has a length where the
+/// direction does not run along the axis: the sine of the angle between
+/// them, decided as every pose direction's is. How far off the axis is far
+/// enough for what the frame carries is asked where it is carried
+/// ([`turned_across`]).
+///
+/// # Errors
+///
+/// That length's zero, as `refused`, or its escalation.
+fn towards<T: Decide>(
+    origin: Point3<T>,
+    axis: UnitVec3<T>,
+    by: &PoseValue<T>,
+    refused: PoseConstruction,
+    b: geom_core::Band,
+) -> Result<RigidMotion<T>, NodeErrorKind> {
+    let PoseValue::Direction { dir } = *by else {
+        unreachable!("the table takes an axis or a pivot with a direction")
+    };
+    RigidMotion::from_aim_and_reference(origin, axis, dir.get(), topo::PoseQueryRead::UnitNorm, b)
+        .map_err(|e| degenerate(e.error, refused))
+}
+
+/// **The point of `line` nearest the axis `to`**. There is one where the two
+/// are not parallel: the sine of the angle between them, the length of the
+/// cross of their directions, decided as it is where two planes meet.
+///
+/// # Errors
+///
+/// That length's zero, or its escalation.
+fn nearest_the<T: Decide>(
+    to: &AxisLine<T>,
+    line: &AxisLine<T>,
+    b: geom_core::Band,
+) -> Result<Point3<T>, UnitVec3Error> {
+    let (d, e) = (line.dir().get(), to.dir().get());
+    let across = d.cross(e);
+    UnitVec3::new(across, topo::PoseQueryRead::UnitNorm, b)?;
+    let along = (to.foot() - line.foot()).cross(e).dot(across) / across.norm_squared();
+    Ok(line.foot() + d * along)
 }
 
 /// **The line two planes meet in**, each its normal and its offset, along
