@@ -85,7 +85,7 @@ Not closed by this, each with its own file:
   and the plane's term could be read off the walk too:
   `check-7s-volume-reading-is-loose-over-a-box`.
 - A premise false at every member of a box refuses as undecided:
-  `work/sym/a-margin-whose-form-is-a-nonzero-constant-escalates-over-a-box.md`.
+  `work/boxfinish/a-margin-whose-form-is-a-nonzero-constant-escalates-over-a-box.md`.
 - Other decisions taken on lifted values:
   `a-lifted-copy-reads-exact-structure-on-the-value-channel-in-three-lanes`
   (the lane's sweep row, with its dispositions).

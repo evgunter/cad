@@ -162,10 +162,12 @@ pub fn every_pose<T: AtRestPolicy>(scalar: &str, tol: Tol) -> Vec<Posed<T>> {
 /// The piece of the drum on the normal's side of the plane through the
 /// pose's origin: the sliver, as `above` splits it off (`topo::split`,
 /// handed in: a fixture at the root names no engine's door). `None` where
-/// the split refuses at `Interval` in a pose that turns the drum's axis off
-/// `z`, as it does at its ring path's turn
-/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`);
-/// every other pose splits.
+/// the split refuses at `Interval` at its ring path's turn: in a pose that
+/// turns the drum's axis off `z`
+/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`),
+/// and since PR 11053 in every pose, the turn's margin in band with no
+/// terminal sliver, which an agreeing ladder no longer passes over a box.
+/// At `f64` every pose splits.
 pub fn sliver<T: AtRestPolicy>(
     p: &Posed<T>,
     interval: bool,
@@ -176,7 +178,6 @@ pub fn sliver<T: AtRestPolicy>(
         Err(read) => {
             assert!(
                 interval
-                    && p.pose.turns_the_axis()
                     && read.starts_with("Join(Escalated")
                     && read.contains(crate::RingPathRead::Turn.key()),
                 "{}: splits: {read}",

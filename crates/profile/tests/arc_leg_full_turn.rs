@@ -19,7 +19,7 @@ const R: f64 = 0.5;
 /// and back, so a leg that ends near its start still closes a loop.
 fn program(leg: ArcData<f64>) -> Vec<Step<f64>> {
     vec![
-        Step::At(Point2::new(0.0, 0.0)),
+        Step::Start(Point2::new(0.0, 0.0)),
         Step::Toward { dx: 1.0, dy: 0.0 },
         Step::ArcTo(leg),
         Step::LineTo(Target::Point(Point2::new(-5.0 * R, -4.0 * R))),

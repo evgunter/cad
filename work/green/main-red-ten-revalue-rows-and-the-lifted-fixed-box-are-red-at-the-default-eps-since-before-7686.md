@@ -20,7 +20,8 @@ is not the cause, and the last green commit is not known. The nightly
 cannot show them
 (`the-nightlys-default-eps-full-suite-is-killed-at-its-budget-and-reports-nothing`).
 
-- `revalue_corpus`, ten rows (`revalue_loft_prism` is green):
+- `revalue_corpus`, ten rows (`revalue_loft_prism` passed then, as a red
+  pinned at its stop; it fails since, see the end of this row):
   `a_chart_on_a_cap_tilted_at_zero`, `boss_union`,
   `boss_union_apart_to_its_parting`, `cut_cylinder`,
   `declared_tangency`, `die_chamfer`, `heat_sink_fins`, `measured_web`,
@@ -149,3 +150,12 @@ It is the third filing of the one red (11-23, 11-24, 12-05), and this
 one cost a nine-build bisect.
 
 Signed: (BOXFINISH orchestrator)
+
+## `revalue_loft_prism` is not green (2026-12-26, ATTEMPTS)
+
+It passed above because it is a `pinned_red::row`: it is pinned to stop on
+"compared under another move than its pin", in step. On main at `e5036646f6d`
+it fails at the default ε: the two builds now compare under `Move::Apart`, and
+the row stops on six `topo::CensusRead::EdgesParallel` turns that it does not
+owe. The open row that holds it is
+`main-red-two-revalue-rows-count-other-steps-since-10657s-pins`.

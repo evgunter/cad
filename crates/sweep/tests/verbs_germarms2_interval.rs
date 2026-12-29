@@ -127,7 +127,7 @@ fn union_err(a: &Body<Interval>, b: &Body<Interval>) -> BooleanError {
 ///   check: EndpointStart, sample: 0, cause: Indeterminate {
 ///     margin: Enclosure { lo: 0.0, hi: 1.5324803774465046e-12 },
 ///     band: Band { zero: 1e-12, escalate: 1e-11 },
-///     predicate: Some("carrier_endpoint_start") } } })))
+///     predicate: "carrier_endpoint_start" } } })))
 /// ```
 ///
 /// **Both narrowings matter, and neither is cosmetic.**
@@ -181,7 +181,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     {
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::EntersRead::Enters.erased()),
+            geom_brep::EntersRead::Enters.erased(),
             "{what}: the escape admits its site's measured predicate alone; direct {d}, re-posed {r}"
         );
         let text = format!("{:?}", diag.margin);
@@ -231,7 +231,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
         assert!(
             site_predicate == geom_brep::CertifyRead::MappedSource.erased()
                 && r.contains("Incidence(IncidenceRefusal(Undecided")
-                && r.contains("predicate: Some(\"geom_brep::ChartIncidence::Line\")"),
+                && r.contains("predicate: \"geom_brep::ChartIncidence::Line\""),
             "{what}: the only admitted incidence escape is the crossing insertion's line \
              chart, undecided; direct {d}, re-posed {r}"
         );
@@ -245,15 +245,14 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
             cause.decided::<geom_brep::CcDecision>(),
             // The frame asks the section table's own rows,
             // `geom_brep::CcDecision::AxesMeet` and `geom_brep::CcDecision::Parallel`
-            // (`geom_brep::cylinder_axes_coplanar` / `_parallel`).
+            // (`geom_brep::CylinderCylinderPose`).
             Some(geom_brep::CcDecision::AxesMeet | geom_brep::CcDecision::Parallel)
         ),
         "{what}: a germ-frame predicate going indeterminate is the defect this unit \
          pins, never an accepted escape; direct {d}, re-posed {r}"
     );
     assert_eq!(
-        cause.predicate,
-        Some(site_predicate),
+        cause.predicate, site_predicate,
         "{what}: the escape admits its site's measured predicate alone; direct {d}, re-posed {r}"
     );
 }

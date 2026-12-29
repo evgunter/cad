@@ -47,3 +47,15 @@ the tool's table. The rule is N2's (`crates/editor-core/src/names/README.md`,
 is. Give it the case of an edge joined of several of the tool's, with all of
 them, and name it `Merged`. That changes names that a saved document may
 hold, so say which.
+
+## Read 2026-12-26 (nothing run)
+
+Question: does `many_edges` hold enough to name the `Merged`? No. It is a
+`BTreeSet<EdgeKey>` of kept keys, filled in `crates/topo/src/boolean/material.rs`
+from `naming.edge_joins` by `j.kept` alone. The `gone` edge is not kept there, so
+which other tool edge went in is lost at that line. It also takes every join of
+the step, whether or not the two edges lie on two parts, so the flag by itself
+does not say "several of the tool's". It reaches the later code only as the
+`alone` bit of `Hop::Tool`. `OperandEdge` (`crates/topo/src/boolean/ops.rs`) has
+`Of`, `Seam` and `Unread`, and none carries a list. So the next step starts at
+that `extend`: keep the tool edge of each `gone` beside the kept one.

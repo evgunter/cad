@@ -135,7 +135,7 @@ Residue rows:
 - `a-trimmed-sphere-face-holding-a-pole-inside-it-refuses`;
 - `cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm`;
 - `work/tesslane/the-trimmed-sphere-arm-has-no-worst-triangle-theorem`;
-- `work/tesslie/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge` (the curved and NURBS lanes).
+- `work/tesslane/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge` (the curved and NURBS lanes).
 
 Lily wall 7's three seams refuse `RingOnCurvedFace` (`valid-ringed-torus-faces-build-but-cannot-be-meshed`).
 

@@ -73,7 +73,7 @@ Pinned:
     δ 1e-2 and 4e-2. At 4e-2 the boundary-only fold is a triangle with a
     side the other ball's face may make too, so the trimmed lane's
     shared-side cure (carried to the sphere arm by
-    `work/tesslie/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`)
+    `work/tesslane/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`)
     splits it, and the fold goes with it;
   - `a_section_near_a_pole_meshes_at_every_delta`: the (1, 0.8, 0)
     pose at every δ from 0.1 to 1e-3.
@@ -245,7 +245,7 @@ Each would read a re-charted image: minted per face in the mesher, or re-stored 
 | arm | lever | class? |
 |---|---|---|
 | trimmed sphere | `ρ` from the pole axis, `1/d` | yes (this row), with a budget |
-| trimmed cone (`Lever::Axis`) | `ρ` from the axis, `1/d` at the apex | yes, with no budget: `MAX_COUNT` only (`work/tesslie/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`) |
+| trimmed cone (`Lever::Axis`) | `ρ` from the axis, `1/d` at the apex | yes, with no budget: `MAX_COUNT` only (`work/tesslane/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`) |
 | trimmed spindle | the axis meets the sheet at its apices | yes, at the apices |
 | trimmed ring torus | `ρ ≥ R − r`, tube lever `r` | bounded ratio `(R + r)/(R − r)`: graded saves at most that factor |
 | curved lane, sphere rows | iso images, speed (1, 0) / (0, 1) | no: constant speed, and graded is uniform there |

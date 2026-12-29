@@ -2,10 +2,12 @@
 id: the-stl-writers-write-a-negative-zero-as-its-own-value
 kind: issue
 title: The STL writers write a negative zero as -0 in ASCII and with its sign bit in binary, where the STEP writer states 0.0
-status: open
+status: closed
 opened: 2026-12-24
 priority: P4
 cost: E
+closed: 2026-12-26
+branch: export/easy-stl
 ---
 
 Found by ONECOPY's `onecopy/moved-bodies` lane (PR 10358), which made the STEP writer state one zero (`step_export::fmt_real`, by `geom_core::fold_signed_zero`), sweeping for other writers of stored floats.
@@ -22,3 +24,7 @@ An STL file has no vertex table, so a reader joins triangles by their vertices' 
 ## What closing it takes
 
 Fold after the narrowing, in one place that both writers read, or say why the sign is kept. The crate's docs promise that the text parses back to the bits the binary writer holds, so the two change together.
+
+## Closed
+
+2026-12-26, branch `export/easy-stl`. Every component either writer writes goes through one function (`written`, `crates/stl/src/lib.rs`), which narrows to f32 and then drops a zero's sign.

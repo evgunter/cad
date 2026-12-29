@@ -92,7 +92,7 @@ pub const BORE: &str = "bore";
 fn rectangle(inner: &Formula, outer: &Formula, (lo, hi): (f64, f64)) -> Vec<ProgramStep<Formula>> {
     let to = |x: &Formula, y| ProgramTarget::Point([x.clone(), len(y)]);
     vec![
-        ProgramStep::At([inner.clone(), len(lo)]),
+        ProgramStep::Start([inner.clone(), len(lo)]),
         ProgramStep::LineTo(to(outer, lo)),
         ProgramStep::LineTo(to(outer, hi)),
         ProgramStep::LineTo(to(inner, hi)),
@@ -166,7 +166,7 @@ pub fn split_bore(bore2_at_top: bool) -> CorpusDoc {
     };
     let to = |x: &Formula, y| ProgramTarget::Point([x.clone(), len(y)]);
     let housing = vec![
-        ProgramStep::At([lo, len(0.0)]),
+        ProgramStep::Start([lo, len(0.0)]),
         ProgramStep::LineTo(to(&len(HOUSING_R), 0.0)),
         ProgramStep::LineTo(to(&len(HOUSING_R), HOUSING_H)),
         ProgramStep::LineTo(to(&hi, HOUSING_H)),
@@ -209,7 +209,7 @@ pub fn rounded_mouth() -> CorpusDoc {
         ),
         (
             vec![
-                ProgramStep::At(len2([HOUSING_R, 0.0])),
+                ProgramStep::Start(len2([HOUSING_R, 0.0])),
                 ProgramStep::LineTo(ProgramTarget::Point(len2([HOUSING_R, HOUSING_H]))),
                 ProgramStep::Toward {
                     dx: scl(-1.0),
@@ -303,7 +303,7 @@ fn scene(
             let ball = revolved(
                 &mut r,
                 vec![
-                    ProgramStep::At(len2([0.0, -BALL_R])),
+                    ProgramStep::Start(len2([0.0, -BALL_R])),
                     ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
                         target: ProgramTarget::Point(len2([0.0, BALL_R])),
                         b: scl(1.0),
