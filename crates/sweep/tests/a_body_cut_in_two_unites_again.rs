@@ -272,6 +272,56 @@ fn halves_with_the_rim_alone_share_nothing() {
     }
 }
 
+/// Every operation of `whole`, of volume `volume`, with a part of itself of
+/// volume `held`, in either order: they unite to the whole and meet in the
+/// part, the whole less the part is the rest of it, and the part less the
+/// whole is nothing.
+fn assert_holds(
+    pose: &str,
+    (whole, volume): (&AtRestBody<f64>, f64),
+    (part, held): (&AtRestBody<f64>, f64),
+) {
+    for (order, a, b) in [("whole, part", whole, part), ("part, whole", part, whole)] {
+        let united = topo::union(a, b, tol());
+        assert_body(&format!("{pose}: ∪ {order}"), united, volume);
+        let met = topo::intersect(a, b, tol());
+        assert_body(&format!("{pose}: ∩ {order}"), met, held);
+    }
+    let left = topo::subtract(whole, part, tol());
+    assert_body(&format!("{pose}: whole ∖ part"), left, volume - held);
+    let none = topo::subtract(part, whole, tol());
+    assert!(
+        matches!(none, Ok(BooleanResult::Empty)),
+        "{pose}: part ∖ whole: {none:?}"
+    );
+}
+
+/// **The ball and a half of itself**, poled along the cut and beside it. The
+/// half's round face lies on the ball's, and its flat one in it. At the
+/// negative cuts the rim is one closed edge inside the ball's one face, and
+/// its lone vertex stands there with the section leaving and arriving along
+/// that edge, so a strut is minted at it.
+///
+/// Red where that strut is refused. Which way it faces changes no answer
+/// here: both of its germs run along the one closed edge, and the join reads
+/// the chord's sense off the loop (`closed_chord_runs_forward`).
+#[test]
+fn a_ball_holds_each_half_of_itself() {
+    for pole in [Y, Z] {
+        let whole = rest("the whole", ball(pole).0);
+        for c in [-0.999, -0.4, 0.0, 0.3] {
+            let pose = format!("the ball poled {pole:?}, cut at x = {c}");
+            for (i, (half, held)) in halves(&pose, ball(pole), beyond_x(c), cap(c))
+                .iter()
+                .enumerate()
+            {
+                let pose = format!("{pose}, half {i}");
+                assert_holds(&pose, (&whole, ball_volume(1.0)), (half, *held));
+            }
+        }
+    }
+}
+
 /// What a tool holds of a whole, read off the operands' own difference:
 /// a rim of several arcs has no short closed form, and the union is held
 /// to the whole's.
