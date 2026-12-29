@@ -1,0 +1,44 @@
+diff --git a/crates/editor-core/src/names/emit_union.rs b/crates/editor-core/src/names/emit_union.rs
+index 8cdb3b71c07..2946fead4b6 100644
+--- a/crates/editor-core/src/names/emit_union.rs
++++ b/crates/editor-core/src/names/emit_union.rs
+@@ -1122,6 +1122,17 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
+         v: topo::VertexKey,
+         lines: &EdgeLines<'_>,
+         pair_senses: &PairSenses<T>,
++    ) -> Result<Option<StableName>, NamingError> {
++        self.meeting_by(v, lines, pair_senses, true)
++    }
++
++    // TRIAL: `touch` false reads the seams alone.
++    fn meeting_by(
++        &self,
++        v: topo::VertexKey,
++        lines: &EdgeLines<'_>,
++        pair_senses: &PairSenses<T>,
++        touch: bool,
+     ) -> Result<Option<StableName>, NamingError> {
+         let bug = |what| NamingError::Emission { what };
+         let at = self.inc.vertex_edges.get(&v).map_or(&[][..], Vec::as_slice);
+@@ -1150,8 +1161,10 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
+             }
+         }
+         let bases: BTreeSet<_> = seam_edges.iter().map(|&(_, base)| base).collect();
+-        if along.is_empty() && bases.len() >= 2 && self.inc.surfaces_at(self.body, v).len() == 2 {
++        let mut touched = false;
++        if touch && along.is_empty() && bases.len() >= 2 && self.inc.surfaces_at(self.body, v).len() == 2 {
+             along = self.touching(v, at, pair_senses)?;
++            touched = !along.is_empty();
+         }
+         // Member edges that run flush on one line are that line once,
+         // as the set of them.
+@@ -1215,6 +1228,9 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
+                 // manifold union of planar faces reaches this shape. Curved
+                 // faces are outside that argument, so no rule names this
+                 // vertex.
++                (Some(_), Some(_)) if touched => {
++                    return self.meeting_by(v, lines, pair_senses, false);
++                }
+                 (Some(_), Some(_)) => {
+                     return Err(NamingError::UnsupportedSeamVertex {
+                         vertex: v,

@@ -1,0 +1,1 @@
+S=$1; cd $S/e; for s in $2; do for w in $3; do for k in 0 1 2 3; do CAD_TOLERANCE_EPS=${4:-1e-9} PROBE_FILE=$s.txt PROBE_SHARD=$k/4 timeout ${TO:-1500} ../zn-$w > o-$w-$s${5}-$k.txt 2>o-$w-$s${5}-$k.err & done; wait; echo "$s$5 $w $(date +%T)" >> fin; done; done
