@@ -3745,3 +3745,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 13:25Z **Correction to the entry above, on the thin slot.** Main's 12 splits were on the slot's operands, not on the finished body of 11 faces that the gate refuses. Main's answer on that body isn't in, so it isn't shown to be a loss. The lane asks main (405b44efc9d) first for every red, and the old tip only where main embeds, as most of these test files aren't on the old tip.
 
 2026-12-29 13:26Z **The census's read of the 81 import tests on main runs again**: its probe wasn't on the door imports come in by, so 22 of the 73 that exist there were asked nothing. As tests, 67 pass, five time out and `rods_of_nearly_one_radius_read_back` is red on main. The ~740 unread slow tests are building; first count at 60.
+
+2026-12-29 13:30Z **PR 10686 is cleared to merge**: 967 slow tests at 1e-9, embeddings and refusals, ten red and all ten red on main. It is compiling with today's main. Two `Interval` rows of `tongue_rows` and the poked crowns finish after it; they were green on its earlier head.
