@@ -262,3 +262,12 @@
   80 outputs build and 234 refuse, as on PR 11316, and every name is the same.
 - PR 11130 has PR 11316's head and main merged in. Its `by_solid` refused the
   two-feet tool over overlapping pieces (`CarryRefused`); cured, with a row.
+
+## 2026-12-29, 06:12Z: work goes on after the usage limit
+
+- The account's weekly limit stopped every lane on 12-26, between 11:35Z and
+  12:22Z. Nothing that was pushed is lost. All three are woken: PR 11130 (its
+  runs, then the freeze), PR 11327 (main merged in, its runs, then the fresh
+  reader), PR 11330 (the rest of its fix list).
+- PR 11316 (BORDERS) is not merged and conflicts with main. PR 11130 stays
+  stacked on it and does not wait.
