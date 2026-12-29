@@ -59,13 +59,14 @@ fn ring_closed_at_a_corner(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
     (doc, vec![slab, low, high])
 }
 
-
 #[test]
 fn zz() {
     std::fs::write("/tmp/ZZ", "").unwrap();
     for cut in [true, false] {
         eprintln!("N ===== cut {cut}");
-        if !cut { std::fs::write("/tmp/NOCUT", "").unwrap(); }
+        if !cut {
+            std::fs::write("/tmp/NOCUT", "").unwrap();
+        }
         each();
     }
     panic!("shown");
@@ -78,23 +79,64 @@ fn each() {
     ];
     for (what, fixture) in scenes {
         let mut first: Option<Vec<String>> = None;
-        for order in [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]] {
+        for order in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
             let doc = ProfileDoc::empty_derived("zz", Tol::witness());
             let (doc, m) = fixture(doc);
-            let (doc, u) = insert(doc, Node::Union { members: editor_core::Bodies::spelled(order.iter().map(|&i| m[i].into()).collect()) });
+            let (doc, u) = insert(
+                doc,
+                Node::Union {
+                    members: editor_core::Bodies::spelled(
+                        order.iter().map(|&i| m[i].into()).collect(),
+                    ),
+                },
+            );
             eprintln!("N {what} {order:?}");
             let ev = run(&doc);
             match failure(&ev, u) {
                 Some(e) => eprintln!("N   REFUSED {e:?}"),
                 None => {
                     let own = u.to_string();
-                    let mut n: Vec<String> = table(&ev, u).iter().map(|(n, e)| format!("{} = {}", n.to_string().replace(&own, "U"), match e { editor_core::names::Entry::Unique(_) => 1, editor_core::names::Entry::Tied(es) => es.len() })).collect();
+                    let mut n: Vec<String> = table(&ev, u)
+                        .iter()
+                        .map(|(n, e)| {
+                            format!(
+                                "{} = {}",
+                                n.to_string().replace(&own, "U"),
+                                match e {
+                                    editor_core::names::Entry::Unique(_) => 1,
+                                    editor_core::names::Entry::Tied(es) => es.len(),
+                                }
+                            )
+                        })
+                        .collect();
                     n.sort();
                     let mut diff = vec![];
-                    if let Some(f) = &first { for x in f { if !n.contains(x) { diff.push(format!("-{x}")); } } for x in &n { if !f.contains(x) { diff.push(format!("+{x}")); } } } 
+                    if let Some(f) = &first {
+                        for x in f {
+                            if !n.contains(x) {
+                                diff.push(format!("-{x}"));
+                            }
+                        }
+                        for x in &n {
+                            if !f.contains(x) {
+                                diff.push(format!("+{x}"));
+                            }
+                        }
+                    }
                     eprintln!("N   ok {} names, {} differ", n.len(), diff.len());
-                    for d in diff { eprintln!("N      {d}"); }
-                    if first.is_none() { first = Some(n); }
+                    for d in diff {
+                        eprintln!("N      {d}");
+                    }
+                    if first.is_none() {
+                        first = Some(n);
+                    }
                 }
             }
         }

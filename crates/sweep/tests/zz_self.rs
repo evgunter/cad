@@ -139,7 +139,15 @@ fn check(what: &str, (a, b): (&AtRestBody<f64>, &AtRestBody<f64>), want: [Said; 
             (Builds(x), Builds(y)) => (x - y).abs() < 1e-9,
             _ => got == want,
         };
-        println!("Z {} {what}, {name}: {got:?}, want {want:?}", if same {"same"} else {"MOVED"}); if !same { if let Err(e) = operate(k, a, b) { println!("Z    {e:?}\nZ    {e}"); } }
+        println!(
+            "Z {} {what}, {name}: {got:?}, want {want:?}",
+            if same { "same" } else { "MOVED" }
+        );
+        if !same {
+            if let Err(e) = operate(k, a, b) {
+                println!("Z    {e:?}\nZ    {e}");
+            }
+        }
     }
 }
 
@@ -441,7 +449,18 @@ fn what_meets_a_horns_own_ray_across_the_arc_refuses_where_it_survives() {
 
 /// The six operations of `a` and `b`, which have `both` in common.
 fn along_the_horn(a: &AtRestBody<f64>, b: &AtRestBody<f64>, both: f64) {
-    for k in 0..6 { let o = operate(k, a, b); if let Err(e)=&o {println!("Z {k} {e:?}");} println!("Z horn {k} {:?} sum {} {} {both}", std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| said(o))), volume(a), volume(b)); }
+    for k in 0..6 {
+        let o = operate(k, a, b);
+        if let Err(e) = &o {
+            println!("Z {k} {e:?}");
+        }
+        println!(
+            "Z horn {k} {:?} sum {} {} {both}",
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| said(o))),
+            volume(a),
+            volume(b)
+        );
+    }
     let Ok(BooleanResult::Body(union)) = operate(0, a, b) else {
         panic!("a ∪ b builds")
     };
@@ -557,7 +576,12 @@ fn a_box_of_poses_records_what_its_members_do() {
         let mut closed = 0;
         for at in [-half, 0.0, half] {
             for ((k, over), member) in OPS.iter().zip(&over).zip(recorded(moved, at)) {
-                if at == 0.0 { println!("Z open {k:?} {moved:?} {:?}: {:#?}", over.0, over.1.escalations); }
+                if at == 0.0 {
+                    println!(
+                        "Z open {k:?} {moved:?} {:?}: {:#?}",
+                        over.0, over.1.escalations
+                    );
+                }
                 if !over.1.escalations.is_empty() {
                     continue;
                 }
@@ -574,45 +598,127 @@ fn a_box_of_poses_records_what_its_members_do() {
 }
 
 fn six(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) {
-    print!("Q {what} v{} e{} f{}:", a.vertices().count(), a.edges().count(), a.faces().count());
+    print!(
+        "Q {what} v{} e{} f{}:",
+        a.vertices().count(),
+        a.edges().count(),
+        a.faces().count()
+    );
     for k in 0..6 {
         match operate(k, a, b) {
             Ok(BooleanResult::Empty) => print!(" 0"),
-            Ok(BooleanResult::Body(r)) => print!(" {:.6}{}", volume(&r.body), if r.holdings.faces().all(|(_, h)| h.faces().is_some()) {""} else {"UNNAMED"}),
+            Ok(BooleanResult::Body(r)) => print!(
+                " {:.6}{}",
+                volume(&r.body),
+                if r.holdings.faces().all(|(_, h)| h.faces().is_some()) {
+                    ""
+                } else {
+                    "UNNAMED"
+                }
+            ),
             Err(e) => print!(" {:?}", e.kind()),
         }
     }
     println!();
 }
 fn all_orders(what: &str, m: [AtRestBody<f64>; 3], b: &AtRestBody<f64>) {
-    for [i, j, k] in [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]] {
-        let r = topo::union(&m[i], &m[j], tol()).ok().and_then(|r| match r { BooleanResult::Body(b) => Some(b.body), _ => None }).and_then(|x| topo::union(&x, &m[k], tol()).map_err(|e| println!("Q {what} {i}{j}{k} operand {:?}", e.kind())).ok()).and_then(|r| match r { BooleanResult::Body(b) => Some(b.body), _ => None });
-        if let Some(a) = r { six(&format!("{what} {i}{j}{k}"), &a, b); }
+    for [i, j, k] in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let r = topo::union(&m[i], &m[j], tol())
+            .ok()
+            .and_then(|r| match r {
+                BooleanResult::Body(b) => Some(b.body),
+                _ => None,
+            })
+            .and_then(|x| {
+                topo::union(&x, &m[k], tol())
+                    .map_err(|e| println!("Q {what} {i}{j}{k} operand {:?}", e.kind()))
+                    .ok()
+            })
+            .and_then(|r| match r {
+                BooleanResult::Body(b) => Some(b.body),
+                _ => None,
+            });
+        if let Some(a) = r {
+            six(&format!("{what} {i}{j}{k}"), &a, b);
+        }
     }
 }
 #[test]
 fn operand_orders() {
     let part = |top: f64, foot: f64| {
-        [boxed((4.0, 5.0), (4.0, top), (3.0, 4.0)),
-         along_x(&[(foot, 2.0), (5.0, 2.0), (5.0, 3.0)], (4.0, 5.0)),
-         along_x(&[(1.0, 0.0), (6.0, 0.0), (6.0, 4.0)], (3.0, 4.0))]
+        [
+            boxed((4.0, 5.0), (4.0, top), (3.0, 4.0)),
+            along_x(&[(foot, 2.0), (5.0, 2.0), (5.0, 3.0)], (4.0, 5.0)),
+            along_x(&[(1.0, 0.0), (6.0, 0.0), (6.0, 4.0)], (3.0, 4.0)),
+        ]
     };
-    all_orders("wedge", part(7.0, 2.0), &along_x(&[(5.0, 3.0), (6.0, 3.0), (5.0, 4.0)], (2.0, 5.0)));
-    all_orders("edgebox", part(6.0, 3.0), &boxed((2.0, 4.0), (5.0, 6.0), (2.0, 5.0)));
+    all_orders(
+        "wedge",
+        part(7.0, 2.0),
+        &along_x(&[(5.0, 3.0), (6.0, 3.0), (5.0, 4.0)], (2.0, 5.0)),
+    );
+    all_orders(
+        "edgebox",
+        part(6.0, 3.0),
+        &boxed((2.0, 4.0), (5.0, 6.0), (2.0, 5.0)),
+    );
     for (n, o, b) in [
-        ("horn", corner([270.0, 360.0], [-30.0, 30.0], 0.5), corner([45.0, 135.0], [0.0, -60.0], 0.45)),
-        ("ownray", corner([225.0, 360.0], [0.0, 30.0], 0.5), corner([0.0, 180.0], [60.0, 60.0], 0.45)),
-        ("across", corner([180.0, 315.0], [0.0, 0.0], 0.5), corner([180.0, 225.0], [20.0, 20.0], 0.45)),
-        ("crescent", corner([270.0, 315.0], [30.0, -60.0], 0.5), corner([90.0, 180.0], [-30.0, -30.0], 0.45)),
+        (
+            "horn",
+            corner([270.0, 360.0], [-30.0, 30.0], 0.5),
+            corner([45.0, 135.0], [0.0, -60.0], 0.45),
+        ),
+        (
+            "ownray",
+            corner([225.0, 360.0], [0.0, 30.0], 0.5),
+            corner([0.0, 180.0], [60.0, 60.0], 0.45),
+        ),
+        (
+            "across",
+            corner([180.0, 315.0], [0.0, 0.0], 0.5),
+            corner([180.0, 225.0], [20.0, 20.0], 0.45),
+        ),
+        (
+            "crescent",
+            corner([270.0, 315.0], [30.0, -60.0], 0.5),
+            corner([90.0, 180.0], [-30.0, -30.0], 0.45),
+        ),
     ] {
-        let raise = |of: Vec<(Point2<f64>, f64)>, (from, to): (f64, f64)| at_rest(&prism_at(of, from, to - from, tol()), tol());
+        let raise = |of: Vec<(Point2<f64>, f64)>, (from, to): (f64, f64)| {
+            at_rest(&prism_at(of, from, to - from, tol()), tol())
+        };
         let (half, bend) = (0.9_f64, 0.3_f64);
         let sin = half * bend;
         let rise = (1.0 - (1.0 - sin * sin).sqrt()) / bend;
         let bulge = (sin.asin() / 2.0).tan();
         let at = |x: f64, y: f64| Point2::new(x, y);
-        let through = vec![(at(-half, rise), bulge), (at(half, rise), 0.0), (at(half, 1.2), 0.0), (at(-half, 1.2), 0.0)];
-        let slab = vec![(at(-0.6, -0.15), 0.0), (at(0.6, -0.15), 0.0), (at(0.6, 0.6), 0.0), (at(-0.6, 0.6), 0.0)];
-        all_orders(n, [raise(through, (1.0, 2.0)), raise(o, (1.0, 2.0)), raise(slab, (0.0, 1.0))], &raise(b, (0.4, 1.0)));
+        let through = vec![
+            (at(-half, rise), bulge),
+            (at(half, rise), 0.0),
+            (at(half, 1.2), 0.0),
+            (at(-half, 1.2), 0.0),
+        ];
+        let slab = vec![
+            (at(-0.6, -0.15), 0.0),
+            (at(0.6, -0.15), 0.0),
+            (at(0.6, 0.6), 0.0),
+            (at(-0.6, 0.6), 0.0),
+        ];
+        all_orders(
+            n,
+            [
+                raise(through, (1.0, 2.0)),
+                raise(o, (1.0, 2.0)),
+                raise(slab, (0.0, 1.0)),
+            ],
+            &raise(b, (0.4, 1.0)),
+        );
     }
 }

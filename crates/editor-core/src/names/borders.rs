@@ -1030,13 +1030,18 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 for &he in &at {
                     let (e, across) = edge_and_across(body, he);
                     let (s, t) = body.edge_vertices(e).unwrap();
-                    let q = |v| { let p = topo::readback::vertex_point(body, v).unwrap(); [p.x, p.y, p.z] };
+                    let q = |v| {
+                        let p = topo::readback::vertex_point(body, v).unwrap();
+                        [p.x, p.y, p.z]
+                    };
                     eprintln!("C    {e:?} {:?}-{:?} across {across:?}", q(s), q(t));
                 }
             }
             boundaries.push(at);
         }
-        if std::path::Path::new("/tmp/ZZ").exists() { eprintln!("C lost {:?}", self.lost_by(parent).len()); }
+        if std::path::Path::new("/tmp/ZZ").exists() {
+            eprintln!("C lost {:?}", self.lost_by(parent).len());
+        }
         let mut mine = self.lost_by(parent);
         mine.extend(self.lines_along(body, boundaries.iter().flatten().copied()));
         let walls = self.walls(
