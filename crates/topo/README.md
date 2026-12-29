@@ -34,10 +34,15 @@ and re-exported by `lib.rs`, and nothing in it is `pub(crate)`. Nothing
 outside imports from it, tests included, and the two operations do not
 import each other. A shared reading refuses with an error type of its
 own. A predicate's name starts with the module that decides the margin,
-and not with a caller's. The compiler holds the leaf: an operation's
-insides are `pub(in crate::<operation>)`, so naming one from outside
-does not build. When you need one there, it belongs at the root or
-lower.
+and not with a caller's.
+
+The compiler holds the insides: they are `pub(in crate::<operation>)`,
+so naming one from outside does not build.
+When you need one there, it belongs at the root or lower. An offer of
+one operation used inside the other belongs at the root too, and
+`scripts/gates/engine-doors-cross.sh` holds that. It reads each
+operation's offers from `lib.rs`'s re-exports and keeps no list of its
+own.
 
 ## Where in the code
 
@@ -1152,7 +1157,9 @@ it.
   spline faces it is read so, and elsewhere by its size, which is no
   less.
 - The error of the shared vertex or edge itself is held within ε
-  separately.
+  separately. Of an edge read over a family against a plane, that error is one
+  sum: how far the edge is held from the plane, and the other face's image from
+  the edge.
   It is one error for the pair. Each face holds its own image of the
   vertex or edge, off the separator either way, and what lets the two
   overlap is how far the one's image lies past the other's, read the way

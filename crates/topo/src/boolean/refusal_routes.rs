@@ -2942,7 +2942,6 @@ pub(in crate::boolean) mod tests {
     use crate::contain::ContainRead;
     use crate::entity::{EdgeKey, VertexKey};
     use crate::euler::EulerOpError;
-    use crate::splitting::SplitReduceError;
     use geom_brep::curve_face::{CrossWhy, PoseRefusal, PoseRung};
     use geom_brep::curve_pair::MeetFault;
     use geom_brep::recourse::Classified;
@@ -3171,12 +3170,7 @@ pub(in crate::boolean) mod tests {
             ),
             (
                 "the split",
-                SplitReduceError::CrossingInsertion {
-                    edge,
-                    endpoints: (VertexKey::default(), VertexKey::default()),
-                    source: Box::new(raise().0),
-                }
-                .render(geom_brep::recourse::Reading::Build),
+                crate::engine_pair_fixtures::split_insertion_words(edge, raise().0),
             ),
             (
                 "the Boolean",
@@ -4304,7 +4298,7 @@ pub(in crate::boolean) mod tests {
                 face: crate::entity::FaceKey::default(),
                 source: geom_brep::SectionError::Carrier(carrier(diag)),
             };
-            let split = crate::SplitError::Join(join()).render(geom_brep::recourse::Reading::Build);
+            let split = crate::engine_pair_fixtures::split_join_words(join());
             let boolean = BooleanError::from(join()).render(geom_brep::recourse::Reading::Build);
             for text in [&split, &boolean] {
                 let problems = short_of_the_guard(text, &[]);
@@ -4398,11 +4392,7 @@ pub(in crate::boolean) mod tests {
         );
         for (why, subject, crossing) in faults {
             let fault = why;
-            let split = SplitReduceError::CrossingEscalated {
-                edge: EdgeKey::default(),
-                fault: why,
-            }
-            .render(geom_brep::recourse::Reading::Build);
+            let split = crate::engine_pair_fixtures::split_crossing_words(why);
             let boolean = crate::boolean::reduce::plane_refused::<f64>(
                 why,
                 crate::boolean::reduce::EdgeEnds::unnamed(),
