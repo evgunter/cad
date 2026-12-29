@@ -6173,6 +6173,8 @@ failure-output = "immediate-final"
 #    2.7 s   geom-brep curve_pair::found_meeting_rows::a_ring_is_open_where_a_members_pair_may_leave_it (the same)
 #    2.2 s  geom-brep curve_pair::member_join_rows::a_box_about_two_ends_answers_as_its_members (hosted gate, alone)
 #    0.42 s  geom-brep curve_pair::member_join_rows::a_box_joins_no_ends_that_a_member_keeps_apart (hosted gate, alone)
+#    0.53 s  geom-brep curve_pair::answer_rows::whether_two_arcs_about_one_centre_are_one_is_left_open_over_a_box (local, alone)
+#    0.23 s  geom-brep curve_pair::answer_rows::whether_two_arcs_that_the_spans_part_are_one_is_left_open_over_a_box (local, alone)
 #    0.57 s  topo census::one_carrier::rows::two_parts_of_one_spline_wall_are_parted_past_the_band (hosted gate, alone)
 #    0.26 s  geom-brep ssi::apart::rows::a_corner_two_walls_share_is_all_they_share (hosted gate, alone)
 #    0.26 s  geom-brep ssi::apart::rows::walls_that_meet_again_past_a_standing_corner_are_not_cleared (hosted gate, alone)
@@ -6635,6 +6637,8 @@ not (
   (binary_id(geom-brep) & (test(=curve_face::composite::member_rows::a_box_of_spans_that_start_on_the_plane_answers_as_every_member) | test(=curve_face::composite::member_rows::a_box_of_slides_answers_as_every_member) | test(=curve_face::composite::member_rows::a_crossing_about_the_end_of_a_starts_run_is_placed_as_at_every_member))) |
   (binary_id(geom-brep) & test(=curve_pair::member_join_rows::a_box_about_two_ends_answers_as_its_members)) |
   (binary_id(geom-brep) & test(=curve_pair::member_join_rows::a_box_joins_no_ends_that_a_member_keeps_apart)) |
+  (binary_id(geom-brep) & test(=curve_pair::answer_rows::whether_two_arcs_about_one_centre_are_one_is_left_open_over_a_box)) |
+  (binary_id(geom-brep) & test(=curve_pair::answer_rows::whether_two_arcs_that_the_spans_part_are_one_is_left_open_over_a_box)) |
   (binary_id(topo) & test(=census::one_carrier::rows::two_parts_of_one_spline_wall_are_parted_past_the_band)) |
   (binary_id(geom-brep) & test(=ssi::apart::rows::a_corner_two_walls_share_is_all_they_share)) |
   (binary_id(geom-brep) & test(=ssi::apart::rows::walls_that_meet_again_past_a_standing_corner_are_not_cleared)) |
