@@ -14,15 +14,17 @@
 //! other.
 //!
 //! Every body's volume is checked against the outline moved in by the wall,
-//! and so is each corner of its cavity (`sweep::test_support::turned_outline`): near a touch a corner on the wrong
-//! side of the tangent point leaves the volume the same to second order.
+//! and so is each corner of its cavity
+//! (`sweep::test_support::turned_outline`): near a touch a corner on the
+//! wrong side of the tangent point leaves the volume the same to second
+//! order.
 //! Neither reads anything of the kernel's: a corner at an angle is followed
 //! in small steps, each to the crossing nearest the last.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
-use geom_core::{Tol, WorkAllowance};
+use geom_core::{Real, Tol, Vec2, WorkAllowance};
 use sweep::test_support::turned_outline::{
     Outline, WALL, against_a_side, arc_into_arc, arc_into_line, has_corners, lens, moved_together,
     shells, volume_of,
@@ -129,6 +131,37 @@ fn a_lens_shells() {
             (1e-11, 1e-12),
             Tol::witness(),
         );
+    }
+}
+
+/// **A sharp corner of an arc bulging out and one bulging in shells at any
+/// wall**, and so does its mirror image: a ball with a round dimple, and a
+/// rim with a round trough in it. The outer arc shrinks as the inner grows,
+/// so on the way they part where the one is asked to move before the other.
+#[test]
+fn a_dimple_and_a_trough_shell_under_a_thick_wall() {
+    for share in [0.1, 0.3, 0.45, 0.6] {
+        // The ball's radius, that the wall is this share of it.
+        let r = WALL / share;
+        let (rim, dimple) = (0.545 * r, 1.1135);
+        let ball = PI - Real::asin(rim / r);
+        shells(
+            &lens([rim, 0.0], ball, -dimple),
+            None,
+            (1e-11, 1e-12),
+            Tol::witness(),
+        );
+    }
+    let trough = Outline::floor(1.0)
+        .arc(0.1, 2.618)
+        .corner(FRAC_PI_2 * 3.0)
+        .arc(0.03, -2.8)
+        .top();
+    let by = trough.walls(WALL, None);
+    let parts = 0.1 - WALL + 0.03 < Vec2::new(0.02, 0.0866).norm();
+    assert!(parts && trough.moved(&by).is_some(), "FIXTURE: {trough:?}");
+    for turn in [None, Some(2.0), Some(4.0)] {
+        shells(&trough, turn, (1e-11, 1e-12), Tol::witness());
     }
 }
 

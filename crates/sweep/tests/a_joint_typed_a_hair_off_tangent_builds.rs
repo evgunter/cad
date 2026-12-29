@@ -716,7 +716,8 @@ fn a_thin_blade_in_the_band_still_refuses() {
 /// `quantum`: the prism less the sketch moved in, `deep`. The arc keeps its
 /// centre, so each corner on it goes along its line from the centre's foot.
 /// `None` where the wall uses the arc up: a line leaves the arc's circle, or
-/// the arc's ends pass each other.
+/// the arc's ends pass each other. It is written apart from
+/// `turned_outline`'s, so that the two check each other's rule.
 fn hollow(sketch: Sketch, quantum: f64, t: f64, deep: f64) -> Option<f64> {
     type P = [f64; 2];
     let Sketch { l, r, s, turn } = sketch;

@@ -4,10 +4,13 @@
 //! kernel's. For the `sweep` and `step-import` suites.
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
-use geom_core::{Band, Point2, Real, Tol, Vec2, WorkAllowance};
+use geom_core::{Band, Point2, Point3, Real, Tol, UnitVec3, Vec2, WorkAllowance};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
-use topo::{AtRestBody, FaceKey, ReplaceFaceError, ShellError, SurfaceKey};
+use topo::{
+    AtRestBody, FaceKey, FinishedBody, Isometry, Reflection, ReplaceFaceError, ShellError,
+    SurfaceKey,
+};
 
 use super::finished;
 use crate::{Revolution, RevolveAxis};
@@ -393,10 +396,16 @@ pub fn has_corners(
     }
 }
 
-/// [`shells_as_drawn`] of `outline`, turned.
+/// [`shells_as_drawn`] of `outline`, turned, and of its mirror image, whose
+/// vertices list the same walls the other way round.
 pub fn shells(outline: &Outline, turn: Option<f64>, (within, corner): (f64, f64), tol: Tol) {
     let body = outline.turned(turn, tol);
     shells_as_drawn(&body, outline, turn, (within, corner), tol);
+    // Across a plane that holds the axis, so the outline is its own image.
+    let mirror = Reflection::across_unit(Point3::new(0.0, 0.0, 0.0), UnitVec3::exact_x());
+    let image = FinishedBody::moved_by(&body, &Isometry::Improper(mirror), tol)
+        .unwrap_or_else(|e| panic!("{outline:?}: its mirror image: {e:?}"));
+    shells_as_drawn(&image, outline, turn, (within, corner), tol);
 }
 
 /// `body`, which is `outline` turned, shelled, sealed and opened at the
@@ -424,9 +433,16 @@ pub fn shells_as_drawn(
         } else {
             0.0
         };
+        // Past a half turn the planes have cut two caps off the disc before
+        // they meet, and the wedge holds them both.
+        let caps = if t > 0.0 && angle > PI {
+            2.0 * (low.powi(2) * Real::acos(t / low) - t * (low.powi(2) - t.powi(2)).sqrt())
+        } else {
+            0.0
+        };
         move |rho: f64| {
             if rho > low {
-                area(rho) - area(low.max(t))
+                area(rho) - area(low.max(t)) + caps
             } else {
                 0.0
             }

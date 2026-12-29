@@ -1000,8 +1000,8 @@ which is what actually moves the number.
 | offset_axial.rs (`cut_away`) | offset_axial_meeting_line_cut | the moved meeting line's signed distance past a supporting third plane's moved plane, along its outward unit normal, metres; only `Positive` cuts the line away | m | OK (new) |
 | offset_axial.rs (VERBS-RIMCAP) | offset_axial_datum_arm | the old corner's distance from its own profile circle's centre (2-D norm in the meridian half-plane, metres) — the carried-datum direction's lever, dead exactly when no direction exists | m | OK (new in VERBS-RIMCAP) |
 | offset_axial.rs (`meet`, `near_tangent`) | `topo::OffsetAxialRead::Tangency` | how far apart two curves stand between their two crossings, at the widest (metres), in the profile half-plane or square to the axis. A steer (F107): not past the band, the corner is carried where the moves agree; the crossing is asked otherwise | m | OK |
-| offset_axial.rs (`meet`) | `topo::OffsetAxialRead::CornerCarried` | the difference of the two curves' moves (metres). `Zero` beside a touch, or where the crossing is too flat for the corner's edges, answers the old corner moved with both; a definite side leaves the pair to its crossing | m | OK |
-| offset_axial.rs (`meet`) | `topo::OffsetAxialRead::Corner` / `CornerStraddle` | the least sine that the two curves cross at on the way of the move × each of the corner's edges' reach, read at both bounds. `Positive` at every edge places the crossing | m | OK |
+| offset_axial.rs (`meet`) | `topo::OffsetAxialRead::CornerCarried` | the difference of the two curves' moves (metres). `Zero` beside a touch, or where the crossing is too flat for the corner's edges, answers the old corner moved with both; a definite side leaves the pair to its crossing. In band it is kept only where the crossing does not place the corner: a crossing that does is decided on its own readings, whatever the moves | m | OK |
+| offset_axial.rs (`meet`) | `topo::OffsetAxialRead::Corner` / `CornerStraddle` | the sine that the two moved curves cross at, from the old angle, the curvatures and the moves (no path between) × each of the corner's edges' reach, read at both bounds. `Positive` at every edge places the crossing | m | OK |
 | offset_axial.rs (`meet`) | `topo::OffsetAxialRead::SameWay` | the cosine between the two curves' normals at the carried corner × an edge's reach from below: whether two too flat to cross run together or face each other | m | OK |
 | offset_axial.rs (`meet`) | `topo::OffsetAxialRead::BranchSide` | how far the old corner stands from the line through the two curves' centres (metres), and for two lines their sine × an edge's reach from below. Its sign is the sense the curves cross in, which the corner keeps; `Zero` is a touch whose moves differ, and refuses as the tie | m | OK |
 | offset_axial.rs (SHELL axial-closed) | offset_axial_rim_side | `(a × n)·(q_mid − c)` for the OLD rim's midpoint, the torus axis `a`, the cap normal `n` and the torus centre `c`: a projection of a metre vector — names which of the section's two torus curves is the rim | m | OK (re-spelled in SHELL axial-closed; new in CURVED-SPIRIC) |
@@ -3609,11 +3609,13 @@ Flagged, NOT fixed here (dispositions):
   cosine:
   `OffsetAxialRead::Tangency` (`near_tangent`), whether the two stand within
   the band of each other between their two crossings, and
-  `OffsetAxialRead::PairOrder`, which way round a normal points (the
-  cosine), which curve is named first and what part of the move they share.
+  `OffsetAxialRead::PairNormals`, whether their normals point away from
+  each other, so that one of them is turned round.
 
-  **Kind: search.** `PairOrder`'s candidates are one crossing written two
-  ways. `Tangency` steers which reading of the pair is taken first, the
+  **Kind: search.** `PairNormals`' two answers part at a right angle, and
+  there each writes the one crossing: turning a normal swaps the sum and the
+  difference of the two moves, and the sine and the cosine of the half
+  angle. `Tangency` steers which reading of the pair is taken first, the
   corner carried or the crossing. Each is decided on its own margins
   (`CornerCarried`, or `Corner` and `BranchSide`), and the corner either
   gives is then read onto every surface that meets there, so

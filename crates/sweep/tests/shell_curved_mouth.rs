@@ -677,8 +677,8 @@ fn a_dome_short_of_tangent_shells_at_its_upper_root() {
     }
 }
 
-/// **Two distinct roots the same distance from the corner still
-/// refuse.** Opening the tangent dome leaves the cavity's sphere at
+/// **A touch that opens into two crossings refuses**, since nothing says
+/// which of them the corner becomes. Opening the tangent dome leaves the cavity's sphere at
 /// radius `r`, which CROSSES the cavity's cylinder at `r − t` at two
 /// stations `h ± √(r² − (r − t)²)`, symmetric about the old corner at
 /// the equator. The two touched there, so neither crossing is the way

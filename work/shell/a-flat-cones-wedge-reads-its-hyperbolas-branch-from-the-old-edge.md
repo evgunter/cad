@@ -38,6 +38,11 @@ edge stands only 0.007 to 0.010 above the old apex. So the moved apex is past
 the old edge, whose middle is then beside the other branch. The corner had the
 same fault until `cone_side` read the side from the face's nappe.
 
+It is not only cones this flat: in the review's random wedges (`shell/review-12174`,
+n1) 9 of about 280 refuse so, with walls up to a quarter of the part, and in
+all 9 the apex slides past the old edge's middle, by 1.2 to 3.8 times its
+height above the old apex.
+
 ## What closes it
 
 Not tried: the branch on the side that `cone_side` gives, with a row for a
