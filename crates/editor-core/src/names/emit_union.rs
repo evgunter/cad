@@ -2094,6 +2094,17 @@ fn cite_member_edges<T: geom_core::Decide>(
         .iter()
         .map(|(name, entry)| (name.clone(), entry.clone()))
         .chain(vertex_rows);
+    // Vertices that a step tied, since the same seams run through each, are
+    // read one at a time, as they are where no step held two at once.
+    let rows = rows.flat_map(|(name, entry)| {
+        let held = match entry {
+            Entry::Tied(held) if is_junction(&name) => {
+                held.iter().copied().map(Entry::Unique).collect()
+            }
+            whole => vec![whole],
+        };
+        held.into_iter().map(move |entry| (name.clone(), entry))
+    });
     for (name, entry) in rows {
         // The vertex a row names, when it names one vertex, and its
         // row's entity.
