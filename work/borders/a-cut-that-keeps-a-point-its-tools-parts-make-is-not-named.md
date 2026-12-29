@@ -2,10 +2,11 @@
 id: a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named
 kind: issue
 title: A cut whose tool's parts were put together by an Assemble refuses its names where it keeps a point at which two of the parts' rims cross
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: borders/a-fused-tools-edges-are-told
 ---
 
 ## What a user meets

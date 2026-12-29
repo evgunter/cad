@@ -4,7 +4,7 @@ kind: issue
 title: A cut by two parts whose sides run flush names the edge that both lie on for one part, picked by the order of the parts
 status: closed
 opened: 2026-12-25
-closed: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
 ---

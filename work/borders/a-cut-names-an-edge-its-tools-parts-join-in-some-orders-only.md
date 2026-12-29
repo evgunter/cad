@@ -4,7 +4,7 @@ kind: issue
 title: A cut whose tool holds an L flush on two bars is named in three orders of the parts and refuses in the other three
 status: closed
 opened: 2026-12-25
-closed: 2026-12-26
+closed: 2026-12-29
 priority: P0
 cost: M
 ---
