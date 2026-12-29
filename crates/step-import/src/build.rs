@@ -1829,7 +1829,9 @@ fn served_pair(
                 Ok(geom_brep::SiteReading::OnArc(foot)) => {
                     Some(&carried.components()[foot.component])
                 }
-                Ok(geom_brep::SiteReading::AtNode(_)) | Err(_) => None,
+                // A joint is a spline wall's, whose edges another reader chooses.
+                Ok(geom_brep::SiteReading::AtNode(_) | geom_brep::SiteReading::AtJoint(_))
+                | Err(_) => None,
             });
     let Some(found) = on_crossing else {
         if tangency {

@@ -1559,7 +1559,11 @@ const SPAN_STEPS: u32 = 8;
 /// has no such side. A hyperbola's two branches are on the two nappes and
 /// run opposite ways, and the other nappe's can stand nearer than the
 /// edge's own, so there a component is passed over that does not run with
-/// the old edge. No component left is [`SectionVerdict::NoBranch`]. How
+/// the old edge. A cylinder near a cone's tip is not asked for that: in the
+/// poses run with the cylinder moved alone past the tip, no edge took the other
+/// nappe's component. The move refused at a corner (`CornerSection`), at an edge
+/// (`EdgeSection`) or for the tip (`ApexInsideFace`), or gave the right body.
+/// No component left is [`SectionVerdict::NoBranch`]. How
 /// far one may stand is the bound of the edge's own ball: it is the old
 /// edge's, inflated by how far the section may slide (`replace_face`'s
 /// `moved_region`), and the moved edge is held inside it (`replace_face`'s
