@@ -549,7 +549,8 @@ fn the_last_touch_of_a_round_is_a_record() {
 
 /// The vertex is an operand's like any other: a box over it, and a cut
 /// level through the slab below it, give what they give of the body whose
-/// join spliced it.
+/// join spliced it, whichever operand the body is, and the three results'
+/// volumes add up to the operands'.
 #[test]
 fn a_cut_after_reads_the_vertex() {
     let parts = [plate(), rod((0.0, 2.5), 0.0), slab_at_the_side()];
@@ -567,13 +568,28 @@ fn a_cut_after_reads_the_vertex() {
             ("∩", |a, b, t| topo::intersect(a, b, t)),
             ("∪", |a, b, t| topo::union(a, b, t)),
         ];
-        for (name, op) in ops {
-            let [x, y] = [&spliced, &joined].map(|body| match op(body, &tool, tol()) {
-                Ok(BooleanResult::Body(b)) => b,
-                other => panic!("{name} {what}: {:?}", other.map(|_| ())),
+        let whole = volume(&spliced);
+        let alone = volume(&tool);
+        for swap in [false, true] {
+            let [less, common, both] = ops.map(|(name, op)| {
+                let what = format!("{name} {what}, the tool first: {swap}");
+                let [x, y] = [&spliced, &joined].map(|body| {
+                    let (a, b) = if swap { (&tool, body) } else { (body, &tool) };
+                    match op(a, b, tol()) {
+                        Ok(BooleanResult::Body(b)) => b,
+                        other => panic!("{what}: {:?}", other.map(|_| ())),
+                    }
+                });
+                sound(&what, &x, volume(&y.body));
+                assert_eq!(counts(&x.body), counts(&y.body), "{what}");
+                volume(&x.body)
             });
-            sound(&format!("{name} {what}"), &x, volume(&y.body));
-            assert_eq!(counts(&x.body), counts(&y.body), "{name} {what}");
+            let first = if swap { alone } else { whole };
+            assert!((less + common - first).abs() < 1e-6, "{what}: {swap}");
+            assert!(
+                (both + common - whole - alone).abs() < 1e-6,
+                "{what}: {swap}"
+            );
         }
     }
 }
