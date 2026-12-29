@@ -648,7 +648,8 @@ fn a_cuts_tool_stays_where_the_cut_comes() {
 
 /// **What was made of a box is no other version of it**: with a union of box 0
 /// in the group, an add of the whole pattern leaves something of each box. Red
-/// if the union and the box each give way to the other.
+/// if the union and the box each give way to the other, or if one union brings
+/// the rest.
 #[test]
 fn an_add_of_a_pattern_beside_a_union_of_its_box_keeps_both() {
     let (mut session, f, _) = a_group_of(None, (false, Made::Nothing, false));
@@ -663,10 +664,18 @@ fn an_add_of_a_pattern_beside_a_union_of_its_box_keeps_both() {
         }
     });
     let doc = held(&doc, vec![whole(f)]);
-    let after = after_adds(&doc, &[(u, Some(0)), (f, None)]);
+    let first = after_adds(&doc, &[(u, Some(0))]);
+    let boxes = [
+        "Union[0]",
+        "pattern 1 of Extrude[1]",
+        "pattern 1 of Extrude[2]",
+    ];
+    let shown: Vec<String> = shown_by_name(&first).into_keys().collect();
+    assert_eq!(shown, boxes, "one union, and the others as they were");
+    let after = after_adds(&first, &[(f, None)]);
     let shown = shown_by_name(&after);
     let of_box = |at: u32| {
-        let names = ["Union", "the pattern of Extrude"].map(|of| format!("{of}[{at}]"));
+        let names = ["Union", "pattern 1 of Extrude"].map(|of| format!("{of}[{at}]"));
         names
             .iter()
             .filter_map(|name| shown.get(name))
