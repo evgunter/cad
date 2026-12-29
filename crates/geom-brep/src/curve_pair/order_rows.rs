@@ -1730,7 +1730,8 @@ fn an_order_that_a_box_leaves_open_is_never_taken_for_one() {
             let listed: Vec<_> = list.iter().map(|&k| points[k]).collect();
             let first = |&k: &usize| list.iter().position(|&l| of[l] == of[k]).unwrap();
             let stands: Vec<_> = list.iter().map(first).collect();
-            stretches(&a, &b, (&listed, &stands), band())
+            let on = super::stands_on((&a, &b), &listed, &vec![at(0.0); listed.len()]);
+            stretches((&a, &on), &b, (&listed, &stands), band())
         };
         assert!(
             asked(&[1, 2]).is_ok(),
@@ -1788,7 +1789,8 @@ fn a_meeting_at_a_whole_circles_seam_reads_the_same_at_either_end() {
                     on_b: on(0.0),
                     kind: MeetingKind::Crossing,
                 });
-                let got = stretches(&a, &b, (&points, &[0, 1]), band());
+                let on = super::stands_on((&a, &b), &points, &[0.0; 2]);
+                let got = stretches((&a, &on), &b, (&points, &[0, 1]), band());
                 assert_eq!(
                     got.is_ok(),
                     parted,

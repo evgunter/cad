@@ -720,9 +720,7 @@ fn closed<T: geom::StoresFoot>(
     let mut found = Found::default();
     for &(on_a, on_b) in vertices {
         let at = (a.end(on_a).1, Hit::End(on_a), Hit::End(on_b));
-        found
-            .points
-            .push(tangent::meeting((a, b), Root::Own, at, band));
+        found.list(tangent::meeting((a, b), Root::Own, at, band), T::zero());
     }
     let ends = pose::end_candidates(a, b, vertices, band);
     for end in &ends {
@@ -976,7 +974,7 @@ fn posed_meetings<T: geom::StoresFoot>(
     match pose {
         Pose::Run { sense, at, margin } => {
             let middle = inside((a, b), at, margin, band);
-            found.points.push(middle);
+            found.list(middle, T::zero());
             Ok(Meetings {
                 shared: Some(sense),
                 points: vec![middle],
@@ -998,7 +996,7 @@ fn posed_meetings<T: geom::StoresFoot>(
             };
             match runs_along::read((a, b), sense, overlap, &found.points, band) {
                 Ok(Some((at, length))) => {
-                    found.points.push(inside((a, b), at, length, band));
+                    found.list(inside((a, b), at, length, band), T::zero());
                     return Ok(along(found));
                 }
                 Ok(None) => {}
@@ -1629,6 +1627,9 @@ fn off_a_span((on_a, on_b): &(PlaceRead, PlaceRead)) -> bool {
 #[derive(Clone)]
 struct Found<T: geom_core::Real> {
     points: Vec<Meeting<T>>,
+    /// Of each of `points`, how far from it a member's can lie: a polished
+    /// pair's ([`Seat::pair`]), and zero of a point read on both spans.
+    members: Vec<T>,
     held: Vec<(Seat<T>, MeetFault)>,
     /// A polished pair that is not shown to stand for what its pieces hold
     /// (`walk`'s `strayed`): no ring answers it, so the pair of spans refuses.
@@ -1659,6 +1660,7 @@ impl<T: geom_core::Real> Default for Found<T> {
     fn default() -> Self {
         Self {
             points: Vec::new(),
+            members: Vec::new(),
             held: Vec::new(),
             strayed: None,
             holds: Holds::Posed,
@@ -1958,6 +1960,12 @@ impl<T: Decide> Found<T> {
         }
     }
 
+    /// `meeting` found, a member's as far from it as `members`.
+    fn list(&mut self, meeting: Meeting<T>, members: T) {
+        self.points.push(meeting);
+        self.members.push(members);
+    }
+
     /// `seat`, in no found meeting's ring, kept as it was `read`. Where its
     /// ring is `open`, read on both spans it is held as undecided: it is a
     /// found meeting at one member and may be another at the next. One decided
@@ -1976,7 +1984,8 @@ impl<T: Decide> Found<T> {
             (Ok(None), Some(open)) => open.passed("the point is off a span, so no meeting"),
             (Ok(Some((on_a, on_b))), None) => {
                 let at = (seat.point, on_a, on_b);
-                self.points.push(tangent::meeting((a, b), root, at, band));
+                let members = seat.pair.map_or(T::zero(), |(_, members)| members);
+                self.list(tangent::meeting((a, b), root, at, band), members);
             }
             (Ok(Some(_)), Some(open)) => {
                 self.held.push((seat, MeetFault::Escalated(open.stands())));
@@ -2068,12 +2077,20 @@ impl<T: Decide> Found<T> {
     {
         let Self {
             points: all,
+            members,
             held,
             strayed,
             holds,
         } = self;
-        let of = if shared.is_none() {
-            joined_to_ends(a, b, &all, band)
+        // Of one meeting nothing is joined and nothing parted.
+        let on = if all.len() > 1 {
+            stands_on((a, b), &all, &members)
+        } else {
+            Vec::new()
+        };
+        let on_b: Vec<_> = on.iter().map(|&[a, b]| [b, a]).collect();
+        let of = if shared.is_none() && all.len() > 1 {
+            joined_to_ends((a, &on), (b, &on_b), band)
         } else {
             (0..all.len()).collect()
         };
@@ -2099,11 +2116,8 @@ impl<T: Decide> Found<T> {
             None if a_run(shared, &points) => None,
             None => shared
                 .map_or(Ok(()), |_| one_meeting_holds_one_end(a, b, &points, band))
-                .and_then(|()| stretches(a, b, (&all, &of), band))
-                .and_then(|()| {
-                    let swapped: Vec<_> = all.iter().map(|m| m.swapped()).collect();
-                    stretches(b, a, (&swapped, &of), band)
-                })
+                .and_then(|()| stretches((a, &on), b, (&all, &of), band))
+                .and_then(|()| stretches((b, &on_b), a, (&all, &of), band))
                 .err(),
         };
         let (points, off) = Self::placed((a, b), holds, points, band);
@@ -2197,23 +2211,20 @@ fn window_off<T: geom::StoresFoot>(
 /// it and the vertices of both edges read off it alone. So one of the joined
 /// stands for all, an end where there is one.
 ///
-/// Answers, for each of `points`, the index of the one that stands for it.
+/// Answers, for each of the meetings, the index of the one that stands for it.
 /// Each end's run is read over all the meetings found, whichever another
 /// end's has joined, and the joins are combined after: meetings joined to one
 /// another are one. **The first span's end stands for them if they hold one,
 /// else the second's**, a start before a stop.
 fn joined_to_ends<T: Decide>(
-    a: &Span<'_, T>,
-    b: &Span<'_, T>,
-    points: &[Meeting<T>],
+    (a, on_a): (&Span<'_, T>, &[[Stand<T>; 2]]),
+    (b, on_b): (&Span<'_, T>, &[[Stand<T>; 2]]),
     band: Band,
 ) -> Vec<usize> {
-    let on_a: Vec<_> = points.iter().map(|m| (m.on_a, m.on_b)).collect();
-    let on_b: Vec<_> = points.iter().map(|m| (m.on_b, m.on_a)).collect();
-    let mut of: Vec<usize> = (0..points.len()).collect();
-    for (own, other, hits) in [(a, b, on_a), (b, a, on_b)] {
+    let mut of: Vec<usize> = (0..on_a.len()).collect();
+    for (own, other, on) in [(a, b, on_a), (b, a, on_b)] {
         for end in [SpanEnd::Start, SpanEnd::Stop] {
-            for (to_end, joined) in run_from(own, end, other, &hits, band) {
+            for (to_end, joined) in run_from(own, end, other, on, band) {
                 let (one, was) = (of[to_end], of[joined]);
                 of.iter_mut()
                     .filter(|of| **of == was)
@@ -2221,50 +2232,112 @@ fn joined_to_ends<T: Decide>(
             }
         }
     }
-    let rank = |&k: &usize| match (points[k].on_a, points[k].on_b) {
-        (Hit::End(SpanEnd::Start), _) => 0,
-        (Hit::End(SpanEnd::Stop), _) => 1,
-        (_, Hit::End(SpanEnd::Start)) => 2,
-        (_, Hit::End(SpanEnd::Stop)) => 3,
-        (Hit::On { .. }, Hit::On { .. }) => 4,
+    let rank = |&k: &usize| match on_a[k].map(|stand| stand.hit) {
+        [Hit::End(SpanEnd::Start), _] => 0,
+        [Hit::End(SpanEnd::Stop), _] => 1,
+        [_, Hit::End(SpanEnd::Start)] => 2,
+        [_, Hit::End(SpanEnd::Stop)] => 3,
+        [Hit::On { .. }, Hit::On { .. }] => 4,
     };
     let stands = |one: usize| (0..of.len()).filter(|&k| of[k] == one).min_by_key(rank);
     of.iter().map(|&one| stands(one).unwrap_or(one)).collect()
 }
 
 /// The meetings that `own`'s run from `end` joins to the meeting there, each
-/// with that one, of `hits`, the meetings' places on `own` and on `other`.
+/// with that one, of `on`, where the meetings stand on `own` and on `other`.
 fn run_from<T: Decide>(
     own: &Span<'_, T>,
     end: SpanEnd,
     other: &Span<'_, T>,
-    hits: &[(Hit<T>, Hit<T>)],
+    on: &[[Stand<T>; 2]],
     band: Band,
 ) -> Vec<(usize, usize)> {
     let mut joins = Vec::new();
-    let at_the_end = |(on, _): &(Hit<T>, Hit<T>)| matches!(on, Hit::End(e) if *e == end);
-    let Some(to_end) = hits.iter().position(at_the_end) else {
+    let at_the_end = |[on, _]: &[Stand<T>; 2]| matches!(on.hit, Hit::End(e) if e == end);
+    let Some(to_end) = on.iter().position(at_the_end) else {
         return joins;
     };
-    let mut along: Vec<(usize, T)> = Vec::new();
-    for (k, &(on, _)) in hits.iter().enumerate().filter(|&(k, _)| k != to_end) {
-        let t = own.at(on);
-        let nearer = |&(_, s): &(usize, T)| match end {
-            SpanEnd::Start => before(t, s),
-            SpanEnd::Stop => before(s, t),
+    let places = |k: usize| (on[k][0].over, on[k][1].over);
+    let mut along: Vec<usize> = Vec::new();
+    for k in (0..on.len()).filter(|&k| k != to_end) {
+        let t = places(k).0;
+        let nearer = |&s: &usize| match end {
+            SpanEnd::Start => before(t, places(s).0),
+            SpanEnd::Stop => before(places(s).0, t),
         };
         let at = along.iter().position(nearer).unwrap_or(along.len());
-        along.insert(at, (k, t));
+        along.insert(at, k);
     }
-    let at = own.at(Hit::End(end));
-    let held = (at, other.at(hits[to_end].1));
-    for (k, t) in along {
-        if !run_joins(own, other, [held, (t, other.at(hits[k].1))], band) {
+    for k in along {
+        if !run_joins(own, other, [places(to_end), places(k)], band) {
             break;
         }
         joins.push((to_end, k));
     }
     joins
+}
+
+/// Where a meeting stands on one span.
+#[derive(Clone, Copy, Debug)]
+struct Stand<T> {
+    hit: Hit<T>,
+    /// Its parameter at every member ([`over_members`]).
+    over: T,
+}
+
+/// Where each of `points` stands on both spans, a member's as far from it as its
+/// one of `members`.
+fn stands_on<T: Decide>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    points: &[Meeting<T>],
+    members: &[T],
+) -> Vec<[Stand<T>; 2]> {
+    let stand = |span: &Span<'_, T>, hit, (point, members)| Stand {
+        hit,
+        over: over_members(span, hit, (point, members)),
+    };
+    let of = |(m, &members): (&Meeting<T>, &T)| {
+        [
+            stand(a, m.on_a, (m.point, members)),
+            stand(b, m.on_b, (m.point, members)),
+        ]
+    };
+    points.iter().zip(members).map(of).collect()
+}
+
+/// **Where on `span` a meeting listed at `hit` stands at every member**, `point`
+/// its point and `members` how far from it a member's can lie: what joins two
+/// meetings ([`run_joins`]) or parts them ([`stretches`]) is read between the
+/// places that this encloses, so that it holds of each member's own two.
+///
+/// An end is one parameter. On a line and on a circle a point's foot is a closed
+/// form, whose enclosure holds every member's, and a polished pair is `members`
+/// from it, over the speed. On any other carrier the foot is a search's on the
+/// value channel: one place for a whole box, where a member's search ends at its
+/// own. Each is where `C'·(p - C)` is zero, so they differ by what that comes to
+/// at the place held, over its slope `|C'|² - |C''|·|p - C|`. Both are read twice
+/// over, for how speed and slope move on the way. A slope that the box does not
+/// hold off zero bounds no place, and then nothing is decided by it.
+fn over_members<T: Decide>(span: &Span<'_, T>, hit: Hit<T>, (point, members): (Point3<T>, T)) -> T {
+    let Hit::On { t, .. } = hit else {
+        return span.at(hit);
+    };
+    if one_member::<T>() {
+        return t;
+    }
+    let carrier = span.carrier();
+    let d = carrier.deriv(t);
+    let from_pair = members / d.norm();
+    let by = if carrier.as_line().is_some() || carrier.as_circle().is_some() {
+        from_pair
+    } else {
+        let off = point - carrier.eval(t);
+        let slope = d.norm_squared() - carrier.deriv2(t).norm() * off.norm();
+        from_pair + d.dot(off).abs() / slope
+    } * T::from_f64(2.0);
+    // Added to `t` and not a hull about it, so that what `t` is of the
+    // parameter stays known.
+    t + (-by).enclosure_hull(by)
 }
 
 /// **Whether `own`'s run from the meeting at its end joins the one it goes
@@ -2394,8 +2467,8 @@ fn one_meeting_holds_one_end<T: Decide>(
 /// meeting is next to the first, across the carrier's seam. A stretch is
 /// one span's, so the answer reads them along each span in turn.
 ///
-/// `points` are all that were found, each with the one that stands for it
-/// ([`joined_to_ends`]). Two that one stands for are in one stretch, and the
+/// `points` are all that were found, `on` where each stands on `a` and on `b`,
+/// at every member, with the one that stands for it ([`joined_to_ends`]). Two that one stands for are in one stretch, and the
 /// halfway point is asked between the stretches' own edges.
 ///
 /// Only neighbours are asked, so every two meetings of different stretches
@@ -2403,22 +2476,27 @@ fn one_meeting_holds_one_end<T: Decide>(
 /// (`MeetRead::Order`). Two of one stretch may stay in an open order, but not
 /// listed against a meeting of another that is decided to lie between them.
 fn stretches<T: geom::StoresFoot>(
-    a: &Span<'_, T>,
+    (a, on): (&Span<'_, T>, &[[Stand<T>; 2]]),
     b: &Span<'_, T>,
     (points, of): (&[Meeting<T>], &[usize]),
     band: Band,
 ) -> Result<(), MeetFault> {
+    if points.len() < 2 {
+        return Ok(());
+    }
     let decided = |s: T, t: T| {
         geom_core::k_stats::param_order(MeetRead::Order, s, t)
             .map_err(|open| MeetFault::Escalated(open.erased()))
     };
-    let mut order: Vec<(&Meeting<T>, usize)> = Vec::with_capacity(points.len());
-    for (m, &of) in points.iter().zip(of) {
-        let t = a.at(m.on_a);
+    // Each by its place in the list, along `a`.
+    let mut order: Vec<usize> = Vec::with_capacity(points.len());
+    let (on_a, on_b) = (|k: usize| on[k][0].over, |k: usize| on[k][1].over);
+    for (this, &stands) in of.iter().enumerate() {
+        let t = on_a(this);
         let mut at = order.len();
-        for (k, &(o, stands)) in order.iter().enumerate() {
-            let s = a.at(o.on_a);
-            let read = if stands == of {
+        for (k, &other) in order.iter().enumerate() {
+            let s = on_a(other);
+            let read = if stands == of[other] {
                 compare(MeetRead::Order, t, s)
             } else {
                 // question-mark: not-a-search — a sort: every order is owed before any neighbours
@@ -2431,7 +2509,7 @@ fn stretches<T: geom::StoresFoot>(
                 // listed first.
                 Some(_) if at < k => {
                     // question-mark: not-a-search — a sort: the open order that two were listed in.
-                    decided(a.at(order[at].0.on_a), s)?;
+                    decided(on_a(order[at]), s)?;
                     return Err(MeetFault::Contradiction {
                         readings: "three meetings read in no one order",
                     });
@@ -2440,28 +2518,28 @@ fn stretches<T: geom::StoresFoot>(
                 Some(_) | None => {}
             }
         }
-        order.insert(at, (m, of));
+        order.insert(at, this);
     }
     let mut between: Vec<_> = order
         .windows(2)
-        .filter(|pair| pair[0].1 != pair[1].1)
-        .map(|pair| {
-            let [m, n] = [pair[0].0, pair[1].0];
-            let ta = geom::mid_param(a.at(m.on_a), a.at(n.on_a));
-            (m, n, ta, geom::mid_param(b.at(m.on_b), b.at(n.on_b)))
+        .map(|pair| (pair[0], pair[1]))
+        .filter(|&(m, n)| of[m] != of[n])
+        .map(|(m, n)| {
+            let ta = geom::mid_param(on_a(m), on_a(n));
+            (m, n, ta, geom::mid_param(on_b(m), on_b(n)))
         })
         .collect();
-    if let (false, [(first, of), .., (last, last_of)]) = (a.ended(), &order[..])
-        && of != last_of
+    if let (false, [first, .., last]) = (a.ended(), &order[..])
+        && of[*first] != of[*last]
     {
         // Halfway along the arc from the last over the seam to the first.
         let (t0, t1) = a.params();
         // `order` runs up the parameter, whichever way the span does.
         let (t0, t1) = (t0.min(t1), t0.max(t1));
-        let half = ((t1 - a.at(last.on_a)) + (a.at(first.on_a) - t0)) * T::from_f64(0.5);
-        let past = a.at(last.on_a) + half - t1;
-        let ta = past.select_le_zero(a.at(last.on_a) + half, t0 + past);
-        between.push((*last, *first, ta, b.at(first.on_b)));
+        let half = ((t1 - on_a(*last)) + (on_a(*first) - t0)) * T::from_f64(0.5);
+        let past = on_a(*last) + half - t1;
+        let ta = past.select_le_zero(on_a(*last) + half, t0 + past);
+        between.push((*last, *first, ta, on_b(*first)));
     }
     for (m, n, ta, tb) in between {
         let q = a.carrier().eval(ta);
@@ -2493,7 +2571,7 @@ fn stretches<T: geom::StoresFoot>(
         };
         let apart = geom_core::k_stats::decide_reported(
             MeetRead::Same,
-            geom_core::Margin::norm3(m.point - n.point),
+            geom_core::Margin::norm3(points[m].point - points[n].point),
             band,
         )
         .map_err(Escalation::erased)?;
@@ -2593,6 +2671,8 @@ mod lines_beside_rows;
 mod meet_oracle;
 #[cfg(test)]
 mod meet_rows;
+#[cfg(test)]
+mod member_join_rows;
 #[cfg(test)]
 mod meridian_rows;
 #[cfg(test)]
