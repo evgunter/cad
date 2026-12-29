@@ -1414,8 +1414,8 @@ Flagged, NOT fixed here (dispositions):
 - **F17** (added by M10-5, the clearance engine; the support compare
   by CLEAR's DIRSUPPORT unit) `topo/src/clearance.rs`
   `clearance_margin`, `self_intersection_gap`,
-  `clearance_support_gap`, `clearance_depth_gap` and
-  `clearance_radial_gap`: the compares the
+  `clearance_support_gap`, `clearance_depth_gap`,
+  `clearance_radial_gap` and `clearance_near_gap`: the compares the
   E7 inner subdivision makes on a pair decided by DISTANCE. SELFX added the injectivity
   question's local certificates beside them, each its own row in the
   `injective.rs` block above; this entry is about the distance test,
@@ -1506,6 +1506,14 @@ Flagged, NOT fixed here (dispositions):
   as `L` does. It is read as `L` is: only where it clears the
   bound. Its own name, so the cells'
   radial margins and their support margins are two populations.
+  A sixth compare, `clearance_near_gap` (`near_points::show_no_gap`), is
+  asked of a cell pair at the depth budget that the five directions leave
+  open, before a better one is searched for. Its comparand is `D − c`: `D`
+  the distance between a point of each cell's hull, at its high end, in
+  METRES, so **the site is not flagged**. `D` bounds from ABOVE every gap a
+  direction can show, so it is read the other way round: where it does not
+  clear the bound the pair is not searched, and nothing is discharged. Its
+  own name, since a bound from above is no support margin.
 
 - **F18** (added by M10-8's fix pass, found by scoping the recorder's
   name) `editor-core/src/expr.rs` `refuse_non_finite`: the ruled
