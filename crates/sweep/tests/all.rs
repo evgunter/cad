@@ -1938,10 +1938,14 @@ mod a_closed_conic_in_the_partners_face;
 mod a_cone_with_a_tilted_seam;
 #[path = "a_corner_of_two_section_splines_is_embedded.rs"]
 mod a_corner_of_two_section_splines_is_embedded;
+#[path = "a_corner_resting_on_an_edge_is_on_its_chords.rs"]
+mod a_corner_resting_on_an_edge_is_on_its_chords;
 #[path = "a_cut_body_answers_its_own_tool_again.rs"]
 mod a_cut_body_answers_its_own_tool_again;
 #[path = "a_cut_loft_unites_again.rs"]
 mod a_cut_loft_unites_again;
+#[path = "a_cut_that_goes_on_past_another_leaves_whole_edges.rs"]
+mod a_cut_that_goes_on_past_another_leaves_whole_edges;
 #[path = "a_cylinder_and_an_annulus_pinched_along_one_circle.rs"]
 mod a_cylinder_and_an_annulus_pinched_along_one_circle;
 #[path = "a_cylinder_through_a_hole_tangent_to_its_wall.rs"]
@@ -2109,6 +2113,10 @@ mod check_seven_over_a_box_review;
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
 mod completion_refuses_a_stale_row;
+#[path = "review_curved_sign.rs"]
+mod review_curved_sign;
+#[path = "review_curved_sign_2.rs"]
+mod review_curved_sign_2;
 #[path = "screw_walls_cut_square.rs"]
 mod screw_walls_cut_square;
 #[path = "screw_walls_turned_and_bored.rs"]

@@ -1073,7 +1073,14 @@ how a touch is kept.
   where it rested on reading a carrier, unless both edges are pieces of
   one input edge. A pole, an apex or a crossing is never joinable, and
   neither is a vertex where the way the two faces meet changes
-  (DESIGN [topology.conventions]).
+  (DESIGN [topology.conventions]). *Not yet*: one that stands on a point
+  with another vertex, unless a boolean's records tie the two, both are of
+  one shell and all their edges are lines (`edge_join::tied`), or a record
+  names it and it is its shell's only one there (`edge_join::free_vertices`).
+  Joined, their edges would touch where no record says so
+  (`work/borders/a-groove-along-a-slots-wall-leaves-two-more-vertices-when-the-slot-is-cut-first.md`),
+  and two shells' are not paired yet
+  (`work/borders/lumps-that-touch-along-a-line-keep-a-vertex-where-their-edges-run-on.md`).
 - **A closed edge keeps one vertex, its *conventional vertex***,
   wherever it falls. That place is the kernel's choice, so it has no
   identity of its own: it is named for its edge, and a reference or a
@@ -1350,6 +1357,17 @@ escalates. A yes or no would lose the difference.
   of a cone, beside its own ruling is read as its chord, no farther out
   than its verdict allows, because at the edge's length the arc may have
   bent back.
+  Two directions part by the angle between them times how far both run, so
+  a flat face beside a straight edge is weighed as far as it runs from the
+  edge, however long the edge is (`census::sheet_reach`): two tall blocks
+  whose narrow sides lean within ε as far as they run rest.
+  *Not yet*: a face is weighed at its farthest point from the edge's line,
+  also where that is beside another part of the line than the two share, so
+  an L-shaped face can be read as crossing where it is in band
+  (`work/honeone/a-line-wedge-weighs-a-face-beyond-the-part-beside-the-span.md`);
+  and a curved face, and both faces of a curved edge, are weighed at the
+  edge's length
+  (`work/honeone/a-line-wedge-weighs-a-curved-sheet-at-the-edges-length.md`).
 - **At a point inside two faces**, on which side of each the other lies
   (`point::Sides`): each clear of the other's material is a rest, and one
   clear and the other not is a crossing. Neither clear is the crescent

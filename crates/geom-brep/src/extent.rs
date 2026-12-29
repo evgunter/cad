@@ -2130,6 +2130,31 @@ pub fn cover_run_from<T: Real>(cover: &Cover<T>, pivot: Point3<T>, dir: Vec3<T>)
     Lever::of_consumed_extent(cover.range_along(pivot, dir).1)
 }
 
+/// **How far `points` run from `pivot` along `dir`**, `dir` unit: the
+/// farthest of them there, never below zero. Of a region's own points it is
+/// the bound from below beside [`cover_run_from`]'s from above.
+#[must_use]
+pub fn points_run_from<T: Real>(
+    points: impl IntoIterator<Item = Point3<T>>,
+    pivot: Point3<T>,
+    dir: Vec3<T>,
+) -> Lever<T> {
+    let along = points.into_iter().map(|q| (q - pivot).dot(dir));
+    Lever::of_consumed_extent(along.fold(T::zero(), T::max))
+}
+
+/// **How much of a wall's run stands over or under a flat face**, the wall
+/// leaving a line of the face at `slope`, the sine of its angle off the
+/// face's plane: `face` is how far the face runs along the wall's own
+/// direction, and the rest of the wall's run there is its rise off the plane.
+/// So it is the face's run for a wall that lies near the face, the wall's own
+/// where that is less, and the whole wall's for one square to it.
+#[must_use]
+pub fn wall_run_over_face<T: Real>(wall: Lever<T>, face: Lever<T>, slope: T) -> Lever<T> {
+    let rise = wall.length() * slope.abs();
+    Lever::of_consumed_extent(wall.length().min(face.length() + rise))
+}
+
 /// **A face's window along `dir`, read from the point it was measured
 /// from**: bounds on `(x − at)·dir` for every direction, given that
 /// `x − at` runs from `below` against `axis` to `above` along it and is no

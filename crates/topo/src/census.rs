@@ -5424,7 +5424,7 @@ fn on_edge_interior_reading<T: geom::StoresFoot>(
     let e = e.span();
     let line = geom::Curve3::line(e.p0, e.dir);
     match CarrierSpan::new(&line, (T::zero(), e.arc)).contact(q, T::zero(), band) {
-        Ok(Some(Hit::On { t, margin })) => Ok(Some((t, margin))),
+        Ok(Some(Hit::On { t, margin, .. })) => Ok(Some((t, margin))),
         Ok(Some(Hit::End(_)) | None) => Ok(None),
         Err(refusal) => Err(refusal
             .escalation()
@@ -6993,22 +6993,15 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
     };
     let across = |way: Vec3<T>| crate::wedge_reach::sheet_run(body, face, p, way);
     // A wall is behind the face by its slope times the part of its run that
-    // the face runs beside. `beside` is that part of a wall along the face,
-    // and the wall's whole run of a steep one, which is behind the face
-    // however little of it stands over it. From below: a Zero is a wall
-    // read as tangent, which the touch analysis reads again, and a definite
-    // sign is what is acted on.
+    // the face runs beside. From below: a Zero is a wall read as tangent,
+    // which the touch analysis reads again, and a definite sign is what is
+    // acted on.
     let behind = |sheet: Vec3<T>, run: geom_brep::LeverBounds<T>| {
-        let slope = sheet.dot(floor);
-        let run = run.below().length();
-        let beside = across(sheet).map_or(run, |face| {
-            run.min(face.below().length() + run * slope.abs())
+        let (slope, wall) = (sheet.dot(floor), run.below());
+        let over = across(sheet).map_or(wall, |face| {
+            geom_brep::extent::wall_run_over_face(wall, face.below(), slope)
         });
-        decide(
-            CensusRead::WallSide,
-            Margin::levered(slope, geom_core::Lever::of_consumed_extent(beside)),
-            band,
-        )
+        decide(CensusRead::WallSide, Margin::levered(slope, over), band)
     };
     let sides = [behind(w.own, w.own_run), behind(w.next, w.next_run)];
     if sides.contains(&Ok(Sign::Negative)) {
@@ -7860,19 +7853,14 @@ fn parted_by_a_wall<T: geom_brep::ScalarLanes>(
 /// **Whether the wedge reading answers alone for a line touch** of
 /// `edges` (one edge in `face`, or two coincident edges), read at `at`:
 /// every wall of every edge is planar, and no edge is longer than any
-/// sheet the reading levers at it runs from the line. The reading
-/// levers every sheet, the walls' and, for an edge in a face, the face's
-/// on either side, at an edge's length; where a sheet runs shorter, a
-/// sign read there can stand past the sheet's own end, where it may
-/// already have met the other material, and the reading could decide a
-/// touch the geometry leaves in band. There the touch analysis answers,
-/// at its own scale: it reads each sheet at points of its own face, so it
-/// needs no sheet to be long or short beside the edge. So it answers too
+/// sheet the reading reads at it runs from the line. Elsewhere the touch
+/// analysis answers, at points of the faces themselves, so it needs no sheet
+/// to be long or short beside the edge. So it answers too
 /// where a sheet runs as far as the edge within the band, and where a wedge
 /// reads in band: the comparison says only which of the two readings is
-/// asked, and either's verdict stands for the sheets that it reads. How two
-/// planes part near tangency over the sheets' own runs is open
-/// (`work/lever/unsourced-levers-await-a-source.md`).
+/// asked, and either's verdict stands for the sheets that it reads, each
+/// weighed over the sheets' own runs. Whether the comparison is still needed
+/// is `work/honeone/arm-two-chooses-between-two-line-readings-by-a-sheets-run.md`.
 /// A ruled wall is read by its tangent, levered at the edge's length,
 /// which says nothing of where its arc bends back: the touch analysis
 /// reads it by its chord against a planar face, and two coincident edges
@@ -8591,6 +8579,56 @@ mod edge_in_face_agreement {
                 .any(|e| matches!(e, ValidationError::TouchInterference { .. }))),
             "an exact rest is no interference: {got:?}"
         );
+    }
+
+    /// **Passes 4 and 5 find no overlap on a sheet that ends within the zero
+    /// band of the other solid**, their own readings of the bodies above that
+    /// stand 0.24 or 0.12 zeros off: 12 on a sheet as long as the edge, which
+    /// is a crossing. Red where a sheet is read at the edge's length.
+    #[test]
+    fn passes_four_and_five_find_no_overlap_past_a_short_sheets_end() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let eps = band.zero();
+        let tilt = 12.0 * eps;
+        let strip = [(0.0, 0.0), (1.0, 0.0), (1.0, 0.02), (0.0, 0.02)];
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let corner = |dy: f64| slab_and_spike_apart((4.0, 1.0), (4.0 + dy, 0.98), (4.5, 1.2));
+        let short_wall = slab_and_spike_apart((2.0, 1.0), (2.02, 1.0 + 0.12 * eps), (2.0, 2.0));
+        for (what, body, crosses) in [
+            ("strip lifted", plate_on_floor(&strip, -tilt), false),
+            ("strip dipped", plate_on_floor(&strip, tilt), false),
+            ("short wall", short_wall, false),
+            ("corner dipped", corner(-0.12 * eps), false),
+            ("corner lifted", corner(0.12 * eps), false),
+            ("block dipped", block_on_floor(&square, 1.0, tilt), true),
+        ] {
+            let geo = snapshot(&body);
+            let mut found = Vec::new();
+            for (site, ..) in line_sites(&body) {
+                found.push(match site {
+                    TouchSite::EdgeEdge(a, b) => {
+                        let (a, b) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
+                        let span = ee_overlap_span(a, b);
+                        let finding = ee_overlap_sides(&body, (a, b), span, band);
+                        matches!(
+                            finding,
+                            Some(ValidationError::CoincidentWedgesOverlap { .. })
+                        )
+                    }
+                    TouchSite::EdgeInFace(e, f) => {
+                        let cells = site.cells_in_face(&body, &geo, band).unwrap();
+                        let e = geo.line_edge(e).unwrap();
+                        cells.iter().any(|c| {
+                            edge_in_face_sides(&body, &geo, e, f, c.mid, band)
+                                == TouchSides::Crossing
+                        })
+                    }
+                    _ => continue,
+                });
+            }
+            assert!(!found.is_empty(), "{what}: a line site");
+            assert_eq!(found.contains(&true), crosses, "{what}: {found:?}");
+        }
     }
 }
 
@@ -13837,6 +13875,8 @@ mod touch_beside_its_carrier_rows;
 mod two_edges_fuzz;
 #[cfg(test)]
 mod undecided_pair_rows;
+#[cfg(test)]
+mod wedge_run_rows;
 
 /// **A face normal's abort at a census reader renders by its row**: a
 /// touch carries the row ([`TouchUnread::NormalFault`]), the kernel's
@@ -32003,8 +32043,8 @@ mod curved_edge_edge {
     /// tangent, levered at its extent.** The half-disc cap's arc, the
     /// unit circle over `[0, π]` from `(1, 0, 0)`, read at `π/2`: its
     /// plus half runs along `−x` there, on the face its `he_plus` bounds,
-    /// and its arm is its extent from below, the half-circle's
-    /// diameter `2` to within the extent's own bound. Red if the tangent
+    /// and each of its sheets is levered at the edge's reach from its start,
+    /// the half-circle's diameter `2` from below. Red if the tangent
     /// is reversed (each wedge then reads the other's side, so a right
     /// side overlaps and a wrong one passes), or the arm is not the
     /// edge's.
@@ -32024,11 +32064,16 @@ mod curved_edge_edge {
             body.face_of_half_edge(plus),
             "the plus half's face"
         );
-        assert!(
-            at.arm > 1.5 && at.arm <= 2.0,
-            "the arm is the arc's extent: {}",
-            at.arm
-        );
+        let top = Point3::new(0.0, 1.0, 0.0);
+        let band = Band::linear(Tol::witness()).unwrap();
+        let wedge = super::wedge(&body, &at, top, band).expect("the arc's wedge reads");
+        for run in [wedge.own_run, wedge.next_run] {
+            let below = run.below().length();
+            assert!(
+                below > 1.5 && below <= 2.0 + 1e-12,
+                "the arm is the arc's extent: {below}"
+            );
+        }
     }
 
     /// A unit cube whose top bulges beside its edge at `y = 0` on the
