@@ -355,6 +355,20 @@ pub(crate) fn edge_at_rest<T: crate::props::AtRestPolicy>(
     } else {
         None
     };
+    if open.is_some() {
+        println!(
+            "TMPE {edge:?} {:?} run {:?} below {:?} carrier {:?}",
+            verdict.look(),
+            geom_core::k_stats::sealed(
+                || crate::edge_wedge_reach(body, edge, band).map(|r| r.runs().map(|l| l.length()))
+            )
+            .superseded(),
+            reach.below().length(),
+            body.edge(edge)
+                .and_then(|e| e.certified())
+                .map(|c| c.carrier().kind()),
+        );
+    }
     let verdict = verdict.splice_where(|_| open.is_none());
     Some(match (open, verdict) {
         (Some(parts), _) => EdgeAtRest::Open(parts),
