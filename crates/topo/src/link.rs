@@ -90,6 +90,7 @@
 //! [`rest::by_round`] refuse it).
 
 use geom_core::UnitVec3;
+use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
 use geom_core::ladder::{Aborts, Answering, Climb, Refusal, Rung, Undecided, climb};
 
 use crate::validate::EdgeTangentUnread;
@@ -1459,6 +1460,13 @@ pub enum Material {
     Boundary,
 }
 
+/// The references that a reading of a cone went past on no margin
+/// ([`Cone::reads_with`]).
+pub(crate) const REFERENCES_PASSED: SearchSite = SearchSite::new(
+    "link_references_passed",
+    "the references that a cone's reading went past with no margin to say so",
+);
+
 /// **Why one reading of a cone read nothing.**
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Unsettled<T> {
@@ -1481,6 +1489,13 @@ pub(crate) enum Unsettled<T> {
     /// miss the sector ([`Cone::crossing`]). In band (row 1(b)): each
     /// arm is a band decision ([`Unsettled::refusal`]).
     Unplaced,
+    /// The place on a parity arc where it comes to a sector's plane has no
+    /// extent ([`Picture::between`]'s and [`Picture::meet`]'s `None`),
+    /// though each end's side of it is decided: the chord's place is taken
+    /// over all the readings stand for, and spreads with them. In band (row
+    /// 1(b)): it is placed at one member of a box where it is not over the
+    /// box.
+    Spread,
     /// `q`'s side of the sector's plane was given, and the cone's own
     /// reading decided another ([`Cone::reads_given`]). An abort: two
     /// readings of one fact disagree (row 4).
@@ -1494,7 +1509,7 @@ impl<T> Unsettled<T> {
         match self {
             Self::InBand(why) => Some(why.predicate),
             Self::Zero(name, _) => Some(name.erased()),
-            Self::Slack | Self::Unplaced | Self::Contradicted => None,
+            Self::Slack | Self::Unplaced | Self::Spread | Self::Contradicted => None,
         }
     }
 
@@ -1517,7 +1532,7 @@ impl<T> Unsettled<T> {
     pub(crate) const fn refusal(&self) -> Result<Refusal, Aborts> {
         match self {
             Self::InBand(diag) => Ok(Refusal::Margin(*diag)),
-            Self::Zero(..) | Self::Slack | Self::Unplaced => Ok(Refusal::InBand),
+            Self::Zero(..) | Self::Slack | Self::Unplaced | Self::Spread => Ok(Refusal::InBand),
             Self::Contradicted => Err(Aborts),
         }
     }
@@ -1615,7 +1630,10 @@ impl<T: Decide> Unread<T> {
         match *self.why()? {
             Unsettled::InBand(why) => Some(why),
             Unsettled::Zero(name, d) => metric::zero_refused(name, d, band),
-            Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
+            Unsettled::Slack
+            | Unsettled::Unplaced
+            | Unsettled::Spread
+            | Unsettled::Contradicted => None,
         }
     }
 }
@@ -2851,7 +2869,11 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // (`work/honeone/a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie.md`
         // shows it failing), so the ladder climbs under
         // [`Answering::First`]: a reference refused ahead of the answer
-        // stays live on the record. Every reference is read at
+        // stays live on the record: by its escalation, or by name where the
+        // width of what is read lost it with none ([`REFERENCES_PASSED`]),
+        // since a narrower box may read by it. What the band decided of the
+        // others it decided for every member of the box, and each is refused
+        // them alike. Every reference is read at
         // `q`'s distance first; only where none answers there is each read
         // again out at its wedge's reach ([`ArcReach::Out`]). A reference
         // refused at `q`'s distance is kept by its standing
@@ -2900,12 +2922,18 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // decide, or a reference refused out at its reach.
         let mut in_band =
             (0..against.len()).any(|t| !own[t] || matches!(against[t], Against::Off(_)));
-        let climbed = climb(Answering::First, references, |(arc, t, base, w)| {
-            let mut refused = |why: Unread<T>| match arc {
-                ArcReach::Near => Rung::refused(why, Unread::refusal, Err),
-                ArcReach::Out => {
-                    in_band = true;
-                    Rung::Passes
+        let references = references.enumerate();
+        let climbed = climb(Answering::First, references, |(n, (arc, t, base, w))| {
+            let mut refused = |why: Unread<T>| {
+                if matches!(why.why(), Some(Unsettled::Slack | Unsettled::Spread)) {
+                    read_candidate(REFERENCES_PASSED, [n, t], || (CandidateRead::Unread, ()));
+                }
+                match arc {
+                    ArcReach::Near => Rung::refused(why, Unread::refusal, Err),
+                    ArcReach::Out => {
+                        in_band = true;
+                        Rung::Passes
+                    }
                 }
             };
             if let Err(why) = q.clears(p, w, arc, rd) {
@@ -2983,7 +3011,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             let rd = end.against_plane(p, s, rd);
             rd.band.zero_width().at::<T>() + rd.slack()
         };
-        let at = |t: T| q.between(w, t).ok_or(Unsettled::Unplaced);
+        let at = |t: T| q.between(w, t).ok_or(Unsettled::Spread);
         let missed = |hit: bool| if hit { Ok(0) } else { Err(Unsettled::Unplaced) };
         match (sq, at_w) {
             (None, Sign::Zero) => Err(Unsettled::Unplaced),
@@ -2999,9 +3027,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             }
             (Some(at_q), at_w) if at_q == at_w => Ok(0),
             (Some(at_q), _) => {
-                let x = q
-                    .meet(w, (oq, at_q), (ow, at_w))
-                    .ok_or(Unsettled::Unplaced)?;
+                let x = q.meet(w, (oq, at_q), (ow, at_w)).ok_or(Unsettled::Spread)?;
                 match s.place(p, x, rd)? {
                     Place::Inside if at_q == Sign::Negative => Ok(1),
                     Place::Inside => Ok(-1),
@@ -8965,6 +8991,8 @@ mod turn_unread_rows {
 mod apart_rows;
 #[cfg(test)]
 mod dir_rows;
+#[cfg(test)]
+mod passed_reference_rows;
 #[cfg(test)]
 mod tied_sheet_rows;
 

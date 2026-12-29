@@ -753,6 +753,8 @@ failure-output = "immediate-final"
 #    0.80 s  editor-core::all a_documents_loft_holds_its_match::sections_drawn_in_opposite_senses_join_where_they_say
 #    0.75 s  editor-core::all a_documents_loft_holds_its_match::a_match_written_again_is_read_afresh_over_a_prior
 #    0.60 s  editor-core::all a_documents_loft_holds_its_match::a_fraction_written_through_the_slot_door_moves_its_strut
+# Boxes of drawn cones against their members (a cloud box, topo at opt 1, alone):
+#    TIME s  topo link::passed_reference_rows::a_box_that_lost_a_reference_is_split_and_none_certifies_over_another_class
 # Corner walls against oracles of their own (a cloud box, dev, beside a build):
 #     31 s  mesh trimmed::collapsed_rows::a_corner_beside_an_arc_cut_by_another_sections_joint_meshes
 #     31 s  mesh trimmed::collapsed_rows::every_arc_to_a_corner_reads_affine_across_its_rulings
@@ -6603,6 +6605,7 @@ not (
   (binary_id(sweep::all) & test(=split_section_rings::a_flat_cut_answers_whatever_the_gap_between_crossings_on_different_faces)) |
   (binary_id(topo) & test(=props::at_rest_policy_tests::sym_over_f64_gates_run_the_doors)) |
   (binary_id(topo) & test(=census::self_touch_curved::random_corners_beside_an_edge_on_the_ruling_are_read_as_they_stand)) |
+  (binary_id(topo) & test(=link::passed_reference_rows::a_box_that_lost_a_reference_is_split_and_none_certifies_over_another_class)) |
   (binary_id(topo) & test(=link::cone_oracle::a_near_triple_point_reads_alike_in_every_face_order)) |
   (binary_id(geom-brep) & test(=props::quad::patch::tests::nurbs_patch_flux_matches_flat_and_warped_oracles)) |
   (binary_id(topo) & test(=chart_region::lane_rows::two_copies_of_a_cylinder_wall_read_the_enclosure)) |
