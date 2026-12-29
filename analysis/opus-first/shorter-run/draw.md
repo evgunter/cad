@@ -9,3 +9,6 @@
 ## Phases
 
 - R1 and R2 dispatched together 2026-12-29T18:41Z, identical briefs.
+- Implementation (one lane, resumed several times, cut off by usage limits on the way): dispatched
+  2026-12-28T22:30Z, report 2026-12-29T19:25Z. The harness gives 77,839,150 ms, 246,627 tokens and 791 tool
+  calls. The transcript names the model of each stretch.
