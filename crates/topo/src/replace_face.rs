@@ -3465,7 +3465,7 @@ fn group_cone_v_window<T: Decide>(
 /// [`group_cone_v_window`]).
 fn cone_v_range<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T, cone: &geom::Cone<T>) -> (T, T) {
     let (held, axis, cos_a) = (cone.held_point(), cone.axis(), cone.slope().cos());
-    let slant = |up: T| cone.slant_from_apex(up / cos_a);
+    let slant = |up: T| up / cos_a;
     let v_of = |p: Point3<T>| slant((p - held).dot(axis));
     match carrier {
         // `v` is affine in `t`, so the endpoints are the extremes.
