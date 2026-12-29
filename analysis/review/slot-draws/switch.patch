@@ -1,0 +1,93 @@
+diff --git a/crates/sweep/src/blend/mod.rs b/crates/sweep/src/blend/mod.rs
+index 17b2ccb2649..5eef65c7932 100644
+--- a/crates/sweep/src/blend/mod.rs
++++ b/crates/sweep/src/blend/mod.rs
+@@ -5148,3 +5148,14 @@ mod recourse_tests {
+         );
+     }
+ }
++
++/// Review switch.
++pub static ZZ: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(99);
++/// Pairs the new reading took off.
++pub static ZHIT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
++fn zz() -> u8 {
++    match ZZ.load(core::sync::atomic::Ordering::Relaxed) {
++        99 => std::env::var("FAULT").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
++        n => n,
++    }
++}
+diff --git a/crates/sweep/src/blend/strips.rs b/crates/sweep/src/blend/strips.rs
+index 9cb792e0a3a..cd07225cb0a 100644
+--- a/crates/sweep/src/blend/strips.rs
++++ b/crates/sweep/src/blend/strips.rs
+@@ -114,7 +114,7 @@ fn highest<T: Decide + Bounds>(
+     Ok(match (level, &of.level) {
+         (&Level::Line { on, into }, &Level::Line { into: wide_way, .. }) => {
+             let along = |p: Point3<T>| (p - on).dot(into);
+-            let far = wide_way * of.wide;
++            let far = if super::zz() == 1 { wide_way * T::zero() } else { wide_way * of.wide };
+             let mut top = along(from)
+                 .max(along(to))
+                 .max(along(from + far))
+@@ -131,7 +131,7 @@ fn highest<T: Decide + Bounds>(
+                         let Some((_, high)) = piece_along(carrier, window, on, into) else {
+                             return Ok(None);
+                         };
+-                        top = top.max(high);
++                        if super::zz() != 2 { top = top.max(high); }
+                     }
+                     // The two trimlines cross within both widths over the
+                     // sine of the angle between the edges.
+@@ -147,7 +147,7 @@ fn highest<T: Decide + Bounds>(
+                         if certified_lo(sine) <= 0.0 {
+                             return Ok(None);
+                         }
+-                        let past = (of.wide + of.wide) / sine;
++                        let past = if super::zz() == 2 { T::zero() } else { (of.wide + of.wide) / sine };
+                         let out = if l.end() == v { way } else { -way };
+                         top = top + (out.dot(into) * past).max(T::zero());
+                     }
+@@ -163,7 +163,7 @@ fn highest<T: Decide + Bounds>(
+                 return Ok(None);
+             };
+             let Some(at) = of.trim else { return Ok(None) };
+-            Some((centre - on).dot(into) + high.max(high * (at / radius)))
++            Some((centre - on).dot(into) + if super::zz() == 1 { high } else { high.max(high * (at / radius)) })
+         }
+         (
+             &Level::Circle {
+@@ -181,7 +181,7 @@ fn highest<T: Decide + Bounds>(
+                     Some(at),
+                 ) => {
+                     let off = (c - centre).norm();
+-                    (radius.min(at) - off, off + radius.max(at))
++                    if super::zz() == 1 { (radius - off, off + radius) } else { (radius.min(at) - off, off + radius.max(at)) }
+                 }
+                 (&Level::Line { into, .. }, _) => {
+                     let Some((near, far)) = piece_distance(carrier, window, centre) else {
+@@ -189,7 +189,7 @@ fn highest<T: Decide + Bounds>(
+                     };
+                     let past = into * of.wide;
+                     let corner = |p: Point3<T>| (p + past - centre).norm();
+-                    (near - of.wide, far.max(corner(from)).max(corner(to)))
++                    if super::zz() == 1 { (near, far) } else { (near - of.wide, far.max(corner(from)).max(corner(to))) }
+                 }
+                 (Level::Circle { .. }, None) => return Ok(None),
+             };
+@@ -248,6 +248,7 @@ pub(super) fn run_apart<T: Decide + Bounds>(
+     pair: [&Link<T, ArmRecord<T>>; 2],
+     (boundary, requested): (&[EdgeKey], &dyn Fn(EdgeKey) -> bool),
+ ) -> Result<bool, BlendError> {
++    if super::zz() == 8 { return Ok(false); }
+     if !matches!(body.face_surface(face), Ok(geom::Surface::Plane { .. })) {
+         return Ok(false);
+     }
+@@ -260,6 +261,7 @@ pub(super) fn run_apart<T: Decide + Bounds>(
+         if let Some(top) = highest(body, level, (l, of), &ends)?
+             && certified_hi(top) < 0.0
+         {
++            super::ZHIT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+             return Ok(true);
+         }
+     }
