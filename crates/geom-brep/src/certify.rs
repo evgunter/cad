@@ -2919,6 +2919,8 @@ impl<T: Real> geom_core::CertifyHalf<T> for HeldContact<'_, T> {
     type Record = ();
     type Finding = core::convert::Infallible;
 
+    // bounds: certify-half — PR 8100's clause: HeldContact's run restates what CertifyHalf declares
+    // to open a held certificate; reads no bracket
     fn run(self) -> Result<(), core::convert::Infallible>
     where
         T: geom_core::Certifies + geom_core::CertifiedBounds,
