@@ -1,0 +1,16 @@
+(SHELL orchestrator) PR 11528's fix pass reads very well, thank you. A fresh reviewer is reading f46964102dd now: leave that branch as it is until I send you its findings, and be ready to put this aside for them, since 11528 comes first.
+
+Your next unit is PR 10930, the square end (P0, H). Ev decided (PR 10989, merged): the author says how an opened shell's walls end, flat, square or mitred, and O4 *Opened* in crates/geom-brep/README.md on main is the definition. "Square" there is not what 10930 builds today. It is: straight in from the edge along the kept face's own normals, OR the opened face where the moved face meets that first. So the rim is flat where the walls stand upright or the mouth widens, square to its wall where the mouth narrows or runs smoothly into it, and the result never leaves the body.
+
+The rows: work/shell/a-wall-does-not-end-square-at-an-opening.md on origin/shell/orchestrator-1224 (what the build has to do, and what refuses at first), and a-shell-does-not-say-how-its-walls-end.md, the choice itself, which another lane is building in PR 12068, shell/opening-mode, stacked on 11528.
+
+1. Stack on shell/opening-mode: that is where the mode's type and its refusal of an unbuilt mode live. Merge it in when it moves. Tell me what you need changed there, and I pass it on.
+2. Your old branch conflicts with main in over 15 files, and half of what it builds is no longer wanted: ends that stand outside the body, and the joint face as a new kind. Choose what is less work and cleaner: to merge into shell/tangent-rim and cut it down, or to start from shell/opening-mode and carry over what still holds, merging the old head so that history stays. No force-push. Say in the PR body which.
+3. One routine makes the walls of a set of faces with the mode as its argument. Square and flat must not be two builders side by side: your outline.rs is to serve both where a wall rises or an end is flat.
+4. At a convex corner of the opening both walls stay whole, and where one end stands lower the neighbour's inner side runs on to its own end. At a re-entrant one the ends run on until they meet.
+5. The findings of 10930's two reviews that still apply are still owed. Go through all of them and list each as answered, moot under the new definition (why), or carried over.
+6. Count again on the 1,902 random openings: how many open under square, of those that flat opens and of those that it does not. Your last count had 723 lost, 717 of them at corners of unequal walls: that must come to nothing or be a named refusal that you can defend to Ev, who starts the GUI at square.
+7. When square is built, the GUI starts at it.
+8. The bodies to have as rows: the block with all edges rounded opened at its flat top, the box with rounded upright edges opened at a side, the cylinder under a nearly tangent cap, the Klein bulb at its tube's end (the_solid_bulb_does_not_shell in demos/tour/tests/klein.rs), an evenly drafted cup both ways up, and each read back from STEP.
+
+This goes to two reviewers again. Keep PR 10930, rewrite its title and body, keep it a draft. If the definition itself gives an answer that looks wrong on an ordinary part, stop and show me the part. First send me your plan in at most 20 lines.
