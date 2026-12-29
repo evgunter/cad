@@ -52,8 +52,14 @@ box proved a run a little shorter than that member's, whose far end is past the
 width that a run is shown to join at.
 
 A run is joined, and two stretches are parted, between places that enclose every
-member's (`over_members`, `crates/geom-brep/src/curve_pair.rs`). At a point
-nothing moves.
+member's (`every_members_place`, `crates/geom-brep/src/curve_pair.rs`). A meeting
+carries how far along the span a member's own can lie, as what listed it proved it
+(`Hit::On`'s `reach`): a foot's search its bracket, a polished pair its window's bound, a
+touch its spread. A root solved over the box needs none. At a point nothing moves.
+
+One place it does not hold: beside an ellipse's end that bends within half a zero, where
+a member's search can end on the other flank
+(`work/leafrecord/a-search-over-a-box-starts-at-one-place-and-a-members-can-lead-to-another-branch.md`).
 
 Rows: `member_join_rows::a_box_joins_no_ends_that_a_member_keeps_apart` is the
 pose, and `...::a_box_about_two_ends_answers_as_its_members` draws ends some tens

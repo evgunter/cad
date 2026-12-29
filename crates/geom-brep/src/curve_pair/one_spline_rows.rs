@@ -822,7 +822,11 @@ fn is_the_copys_turned(
     label: &str,
 ) -> (usize, usize) {
     let turned = |hit: Hit<f64>| match hit {
-        Hit::On { t, margin } => Hit::On { t: -t, margin },
+        Hit::On { t, margin, reach } => Hit::On {
+            t: -t,
+            margin,
+            reach,
+        },
         Hit::End(SpanEnd::Start) => Hit::End(SpanEnd::Stop),
         Hit::End(SpanEnd::Stop) => Hit::End(SpanEnd::Start),
     };

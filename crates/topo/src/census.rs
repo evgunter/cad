@@ -5069,7 +5069,7 @@ fn on_edge_interior_reading<T: geom::StoresFoot>(
     let e = e.span();
     let line = geom::Curve3::line(e.p0, e.dir);
     match CarrierSpan::new(&line, (T::zero(), e.arc)).contact(q, T::zero(), band) {
-        Ok(Some(Hit::On { t, margin })) => Ok(Some((t, margin))),
+        Ok(Some(Hit::On { t, margin, .. })) => Ok(Some((t, margin))),
         Ok(Some(Hit::End(_)) | None) => Ok(None),
         Err(refusal) => Err(refusal
             .escalation()

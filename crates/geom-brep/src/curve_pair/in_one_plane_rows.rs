@@ -1225,6 +1225,7 @@ fn a_root_whose_places_part_is_refused() {
             tb,
             bound: None,
             root: Root::Crossing,
+            reach: None,
         };
         let spans = [&a, &b].map(|c| Span::new(c, (0.0, 1.0)));
         found.read_placed(&spans[0], &spans[1], root, band());

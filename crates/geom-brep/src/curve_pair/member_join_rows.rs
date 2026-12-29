@@ -1,4 +1,5 @@
-//! **What a run joins over a box, it joins at every member** ([`super::over_members`]):
+//! **What a run joins over a box, it joins at every member**
+//! ([`super::every_members_place`]):
 //! two ends some tens of zeros apart along a shallow run, which one pair of a box
 //! may read as one meeting and the next as two. A box that answers with nothing
 //! left open answers as each of its members, and each of them answers.
@@ -14,16 +15,21 @@ use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, TAU};
 
 use geom::{Circle, Curve3, Ellipse, Frame, StoresFoot};
 use geom_core::k_stats::Bracket;
+use geom_core::solved::Reach;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, MarginDiag, Point3, Real, Size, UnitVec3, Vec3};
 use test_utils::fuzz;
 
 use super::found_meeting_rows::over_a_box;
 use super::{
-    Hit, Meeting, MeetingKind, Span, SpanEnd, Stand, meet, over_members, stands_on, stretches,
+    Candidate, Found, Hit, InOnePlane, Meeting, MeetingKind, Root, Span, SpanEnd, Stand,
+    WindowBound, WindowSpans, every_members_place, meet, run_from, stands_on, stretches,
 };
 
 const Z: f64 = 1e-9;
+
+/// One box at least of this many about a turn answers, in the draw.
+const FLOOR: usize = 20;
 
 /// A line, a circle or an ellipse in the plane `z = 0`.
 #[derive(Clone, Copy, Debug)]
@@ -221,10 +227,10 @@ fn drawn(rng: &mut fuzz::Rng) -> Pair {
 
 /// **A box about two ends that a shallow run joins answers as its members**:
 /// lines, circles and ellipses against circles and ellipses, one quantity of a
-/// pair boxed so that the box ends just past where the `f64` answer turns, or
-/// just short of it. A member that refuses counts against a box that answers
-/// with nothing left open. Red where a run is read from one place for a box: at
-/// one seed in eight of this size, and at each of four drawn 24 times as far.
+/// pair boxed so that the box ends just past where the `f64` answer turns, which
+/// few answer, or some of the way there, which most do. A member that refuses
+/// counts against a box that answers with nothing left open. Red where a run is
+/// read from one place for a box, at some seeds alone:
 /// [`a_box_joins_no_ends_that_a_member_keeps_apart`] holds it at every run.
 #[test]
 fn a_box_about_two_ends_answers_as_its_members() {
@@ -251,8 +257,8 @@ fn a_box_about_two_ends_answers_as_its_members() {
             if turned(by) { hi = by } else { lo = by }
         }
         let past = rng.log_uniform(1e-6, 3e-2);
-        let half = if rng.below(4) == 0 {
-            lo * (1.0 - past)
+        let half = if rng.below(2) == 0 {
+            lo * rng.range(0.05, 0.99)
         } else {
             hi * (1.0 + past)
         };
@@ -272,69 +278,224 @@ fn a_box_about_two_ends_answers_as_its_members() {
         }
     }
     println!("{turns} turns, {closed} boxes answer");
+    assert!(FLOOR * closed > turns, "{closed} boxes of {turns} answer");
 }
 
 fn on<T>(t: T) -> Hit<T> {
     Hit::On {
         t,
         margin: MarginDiag::value(0.0),
+        reach: None,
     }
+}
+
+/// The ellipse of semi-axes `a` and `b`, or the circle where they are one, with
+/// its first axis at `angle`.
+fn turned<T: StoresFoot>(centre: [f64; 2], [a, b]: [f64; 2], angle: f64) -> Curve3<T> {
+    let k = T::from_f64;
+    let (y, x) = angle.sin_cos();
+    let frame = Frame::new(
+        Point3::new(k(centre[0]), k(centre[1]), k(0.0)),
+        Vec3::unit_z(),
+        Vec3::new(k(x), k(y), k(0.0)),
+    );
+    let (first, second) = (Size::fixture(k(a)), Size::fixture(k(b)));
+    if a == b {
+        Curve3::Circle(Circle::new(frame, first))
+    } else {
+        Curve3::Ellipse(Ellipse::new(frame, first, second))
+    }
+}
+
+fn band() -> Band {
+    Band::new(Z, 10.0 * Z).unwrap()
 }
 
 /// **A meeting's place over a box holds every member's foot and no more than it
 /// has to**: a point beside an ellipse, boxed along it, whose foot is held at
-/// the middle's. A polished pair's holds its charge too, over the speed, and a
-/// span's end is one parameter. Red where the foot's shift is left out, or the
-/// pair's charge.
+/// the middle's. What more it is said to reach is added, over the speed, and a
+/// span's end is one parameter. Red where the reach that the foot's search
+/// proved is dropped, or the one that is added.
 #[test]
 fn a_meetings_place_over_a_box_holds_every_members() {
-    fn oval<T: StoresFoot>() -> Curve3<T> {
+    let (at, wide): (f64, f64) = (0.7, 1e-10);
+    let own = turned::<f64>([0.0; 2], [2.0, 1.0], 0.0);
+    let (p, d) = own.ders1(at);
+    let way = d * (1.0 / d.norm());
+    let boxed = turned::<Interval>([0.0; 2], [2.0, 1.0], 0.0);
+    let k = Interval::from_f64;
+    let span = Span::new(&boxed, (k(0.0), k(1.0)));
+    let over = Interval::from_bounds(-wide, wide);
+    let along = Vec3::new(k(way.x), k(way.y), k(way.z));
+    let point = Point3::new(k(p.x), k(p.y), k(p.z)) + along * over;
+    let hit = span.contact(point, k(at), band()).unwrap().unwrap();
+    let place = every_members_place(&span, hit);
+    let own_span = Span::new(&own, (0.0, 1.0));
+    for by in [-1.0, -0.5, 0.5, 1.0] {
+        let foot = own_span.foot(p + way * (by * wide), at, band()).seed();
+        assert!(place.lo() <= foot && foot <= place.hi(), "{by}: {place:?}");
+    }
+    let shift = wide / d.norm();
+    let wide = place.hi() - at;
+    assert!(wide < 8.0 * shift, "{wide:e} against {shift:e}");
+    let more = 1e-6;
+    let reaching = |hit: Hit<Interval>| hit.reaching(Some(Reach::metres(more)));
+    let place = every_members_place(&span, reaching(hit));
+    assert!(place.hi() - at >= more / d.norm(), "what more it reaches");
+    let end = every_members_place(&span, reaching(Hit::End(SpanEnd::Stop)));
+    assert_eq!((end.lo(), end.hi()), (1.0, 1.0));
+}
+
+/// **How far a member's can lie goes with the meeting that is listed**: a
+/// polished pair's by its window, and a touch's by its spread. Red where either
+/// is dropped on the way to the list.
+#[test]
+fn a_candidates_reach_goes_with_its_meeting() {
+    let k = Interval::from_f64;
+    let far = 1e-6;
+    let line = |way| Curve3::line(Point3::origin(), way);
+    let (along, across) = (line(UnitVec3::exact_x()), line(UnitVec3::exact_y()));
+    let whole = (k(-1.0), k(1.0));
+    let (a, b) = (Span::new(&along, whole), Span::new(&across, whole));
+    let window = WindowBound {
+        floor: k(f64::NEG_INFINITY),
+        reach: k(f64::INFINITY),
+        bend: k(f64::INFINITY),
+        members: k(far),
+        spans: WindowSpans::Held,
+    };
+    let at = |bound, reach| Candidate {
+        point: Point3::origin(),
+        ta: k(0.0),
+        tb: k(0.0),
+        bound,
+        root: Root::Own,
+        reach,
+    };
+    let mut listed = [Found::default(), Found::default(), Found::default()];
+    listed[0].read_posed(&a, &b, at(Some(window), None), band());
+    let touch = at(None, Some(Reach::metres(far)));
+    listed[1].read(&a, &b, touch, band());
+    listed[2].read_placed(&a, &b, touch, band());
+    let labels = ["a pair", "a touch", "a touch of two in one plane"];
+    for (label, found) in labels.into_iter().zip(listed) {
+        let place = every_members_place(&a, found.points[0].on_a);
+        assert!(
+            place.lo() <= -far && far <= place.hi(),
+            "{label}: {place:?}"
+        );
+    }
+}
+
+/// **The place of a touch over a box holds each member's**: a circle that an
+/// ellipse touches inside, slid by less than a hundredth of the zero. The touch
+/// is placed at the middle of a bracket, one number for the box. Red where its
+/// spread is not on the candidate.
+#[test]
+fn a_touchs_place_over_a_box_holds_every_members() {
+    fn read<T: StoresFoot>(slid: T) -> [T; 2] {
         let k = T::from_f64;
+        let radius = 0.247_104;
+        let axes = [0.325_232, 0.135_091];
+        let round = Curve3::Circle(Circle::new(
+            Frame::new(
+                Point3::new(slid, k(axes[1] - radius), k(0.0)),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            ),
+            Size::fixture(k(radius)),
+        ));
+        let oval = turned::<T>([0.0; 2], axes, 0.0);
+        let near = (k(FRAC_PI_2 - 0.4), k(FRAC_PI_2 + 0.4));
+        let (a, b) = (Span::new(&oval, near), Span::new(&round, near));
+        let met = meet(&a, &b, band()).unwrap();
+        let [touch] = &met.points[..] else {
+            panic!("{met:?}")
+        };
+        assert!(matches!(touch.kind, MeetingKind::Touch { .. }), "{touch:?}");
+        [
+            every_members_place(&a, touch.on_a),
+            every_members_place(&b, touch.on_b),
+        ]
+    }
+    let half = 4.8e-12;
+    let places = read(Interval::from_bounds(-half, half));
+    for by in [-1.0, -0.3, 0.0, 0.3, 1.0] {
+        for (place, own) in places.iter().zip(read(by * half)) {
+            assert!(
+                place.lo() <= own && own <= place.hi(),
+                "{by}: {own:e}, {place:?}"
+            );
+        }
+    }
+}
+
+/// **A box answers as its members where a root is an enclosure already**: an
+/// ellipse's arc and a circle's in one plane that cross twice within the zero,
+/// at no width and at a small one. Red where a root solved over the box is
+/// widened by a search's reach, which it has none of: the run to it is then not
+/// shown at any width.
+#[test]
+fn a_root_solved_over_a_box_is_no_wider_than_it_was() {
+    let own: ([f64; 2], [f64; 2], f64) = (
+        [-0.032_337_668_801_299_13, 0.079_664_239_225_239_78],
+        [0.105_313_083_657_058_67, 0.070_339_060_862_563_11],
+        2.644_153_131_069_185,
+    );
+    let other = ([0.0, 0.103_388_944_193_862_8], [0.103_388_944_193_862_8; 2]);
+    for half in [0.0, 1e-13] {
+        let k = Interval::from_f64;
+        let slid = Vec3::new(Interval::from_bounds(-half, half), k(0.0), k(0.0));
+        let Curve3::Ellipse(oval) = turned::<Interval>(own.0, own.1, own.2) else {
+            unreachable!("an ellipse")
+        };
+        let frame = oval.frame().with_origin(oval.frame().origin() + slid);
+        let (first, second) = (Size::fixture(k(own.1[0])), Size::fixture(k(own.1[1])));
+        let oval = Curve3::Ellipse(Ellipse::new(frame, first, second));
+        let round = turned::<Interval>(other.0, other.1, -FRAC_PI_2);
+        let a = Span::new(
+            &oval,
+            (k(1.953_392_613_551_514_3), k(2.254_154_801_565_527)),
+        );
+        let b = Span::new(&round, (k(-0.000_507_076_683_424_603_3), k(0.3)));
+        let key = crate::keys::SurfaceKey::default();
         let frame = Frame::new(
             Point3::new(k(0.0), k(0.0), k(0.0)),
             Vec3::unit_z(),
             Vec3::unit_x(),
         );
-        Curve3::Ellipse(Ellipse::new(
-            frame,
-            Size::fixture(k(2.0)),
-            Size::fixture(k(1.0)),
-        ))
+        let plane = super::on_surface::Charted::record(key, &geom::Surface::Plane { frame });
+        let pair = InOnePlane::on_record(&plane, [(key, a), (key, b)]).unwrap();
+        let met = pair.meet(band()).map(|met| met.points.len());
+        assert_eq!(met.as_ref().ok(), Some(&1), "± {half:e}: {met:?}");
     }
-    let (at, wide): (f64, f64) = (0.7, 1e-8);
-    let own = oval::<f64>();
-    let (p, d) = own.ders1(at);
-    let way = d * (1.0 / d.norm());
-    let boxed = oval::<Interval>();
-    let span = Span::new(&boxed, (Interval::from_f64(0.0), Interval::from_f64(1.0)));
-    let over = Interval::from_bounds(-wide, wide);
-    let point = {
-        let k = Interval::from_f64;
-        let along = Vec3::new(k(way.x), k(way.y), k(way.z));
-        Point3::new(k(p.x), k(p.y), k(p.z)) + along * over
+}
+
+/// **A run joins two ends only where its place on the other curve is held too**:
+/// a line's start on an arc, and the arc's stop fifty zeros along the line. The
+/// arc goes from the one to the other, or round the rest of its circle, and which
+/// is read halfway on it. Red where that is read between the held places.
+#[test]
+fn a_run_joins_only_where_the_other_curves_place_is_every_members() {
+    let k = Interval::from_f64;
+    let run = 50.0 * Z;
+    let along = Curve3::line(Point3::origin(), UnitVec3::exact_x());
+    let round = turned::<Interval>([0.0, 1.0], [1.0; 2], -FRAC_PI_2);
+    let own = Span::new(&along, (k(0.0), k(1.0)));
+    let other = Span::new(&round, (k(-1.0), k(run)));
+    let joined = |by: f64| {
+        let wide = |t: f64| k(t) + Interval::from_bounds(-by, by);
+        let stand = |hit: Hit<Interval>, over| Stand { hit, over };
+        let start = stand(Hit::End(SpanEnd::Start), k(0.0));
+        let stop = stand(Hit::End(SpanEnd::Stop), k(run));
+        let on = [
+            [start, stand(on(k(0.0)), wide(0.0))],
+            [stand(on(k(run)), k(run)), stop],
+        ];
+        run_from(&own, SpanEnd::Start, &other, &on, band())
     };
-    let held = on(Interval::from_f64(at));
-    let place = |members: f64| over_members(&span, held, (point, Interval::from_f64(members)));
-    let own_span = Span::new(&own, (0.0, 1.0));
-    let band = Band::new(Z, 10.0 * Z).unwrap();
-    for by in [-1.0, -0.5, 0.5, 1.0] {
-        let foot = own_span.foot(p + way * (by * wide), at, band).seed();
-        let place = place(0.0);
-        assert!(place.lo() <= foot && foot <= place.hi(), "{by}: {place:?}");
-    }
-    let shift = wide / d.norm();
-    assert!(
-        place(0.0).hi() - at < 3.0 * shift,
-        "no wider than it has to"
-    );
-    let charge = 1e-6;
-    assert!(place(charge).hi() - at >= charge / d.norm(), "the charge");
-    let end = over_members(
-        &span,
-        Hit::End(SpanEnd::Stop),
-        (point, Interval::from_f64(charge)),
-    );
-    assert_eq!((end.lo(), end.hi()), (1.0, 1.0));
+    assert_eq!(joined(0.0), [(0, 1)]);
+    assert_eq!(joined(1.0), [], "some member's halfway point is far off");
 }
 
 /// **Two meetings are parted between the places that hold every member's**: the
@@ -354,17 +515,47 @@ fn two_stretches_are_parted_between_every_members_places() {
         on_b: on(k(0.0)),
         kind: MeetingKind::Crossing,
     });
-    let band = Band::new(Z, 10.0 * Z).unwrap();
     let parted = |by: f64| {
-        let places: Vec<_> = stands_on((&a, &b), &points, &[k(0.0); 2])
+        let places: Vec<_> = stands_on((&a, &b), &points)
             .into_iter()
             .map(|[on_a, on_b]| {
                 let over = on_a.over + Interval::from_bounds(-by, by);
                 [Stand { over, ..on_a }, on_b]
             })
             .collect();
-        stretches((&a, &places), &b, (&points, &[0, 1]), band).is_ok()
+        stretches((&a, &places), &b, (&points, &[0, 1]), band()).is_ok()
     };
     assert!(parted(0.01), "every halfway point is off the other line");
+    assert!(!parted(0.1), "some member's is on it");
+}
+
+/// **And so round the seam of a closed span**: two meetings either side of a
+/// circle's seam, a tenth past it between them, and a line that crosses the circle
+/// a twentieth past that. Red where the way over the seam is halved between the held places.
+#[test]
+fn two_stretches_are_parted_over_a_seam_between_every_members_places() {
+    let k = Interval::from_f64;
+    let round = turned::<Interval>([0.0; 2], [1.0; 2], 0.0);
+    let (y, x) = 0.15_f64.sin_cos();
+    let out = UnitVec3::along(Vec3::new(k(x), k(y), k(0.0)));
+    let across = Curve3::line(Point3::new(k(x), k(y), k(0.0)), out);
+    let a = Span::new(&round, (k(0.0), k(TAU))).endless();
+    let b = Span::new(&across, (k(-0.5), k(0.5)));
+    let points = [0.6, TAU - 0.4].map(|t| Meeting {
+        point: round.eval(k(t)),
+        on_a: on(k(t)),
+        on_b: on(k(0.0)),
+        kind: MeetingKind::Crossing,
+    });
+    let parted = |by: f64| {
+        let wide = |[on_a, on_b]: [Stand<Interval>; 2]| {
+            let over = on_a.over + Interval::from_bounds(-by, by);
+            [Stand { over, ..on_a }, on_b]
+        };
+        let places = stands_on((&a, &b), &points);
+        let places: Vec<_> = places.into_iter().map(wide).collect();
+        stretches((&a, &places), &b, (&points, &[0, 1]), band()).is_ok()
+    };
+    assert!(parted(0.01), "every halfway point is off the line");
     assert!(!parted(0.1), "some member's is on it");
 }

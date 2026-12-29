@@ -413,7 +413,11 @@ fn a_least_speed_left_undecided_escalates() {
     let whole = (Interval::from_f64(0.0), Interval::from_f64(1.0));
     let half = Interval::from_f64(0.5);
     let margin = geom_core::MarginDiag::value(0.0);
-    let on = Hit::On { t: half, margin };
+    let on = Hit::On {
+        t: half,
+        margin,
+        reach: None,
+    };
     let meeting = Meeting {
         point: straight.eval(half),
         on_a: on,

@@ -1551,6 +1551,7 @@ fn a_candidate_in_a_found_meetings_ring_is_not_read_again() {
         tb: 0.0,
         bound: None,
         root: crate::curve_pair::Root::Own,
+        reach: None,
     };
     let ring = super::Candidate {
         point: Point3::new(5e-9, 0.0, 0.0),
@@ -1558,6 +1559,7 @@ fn a_candidate_in_a_found_meetings_ring_is_not_read_again() {
         tb: 0.0,
         bound: None,
         root: crate::curve_pair::Root::Own,
+        reach: None,
     };
     let mut alone = super::Found::default();
     alone.read(&a, &b, ring, band());
@@ -1810,6 +1812,7 @@ fn two_meetings_across_an_endless_spans_seam_escalate() {
                 tb,
                 bound: None,
                 root: crate::curve_pair::Root::Own,
+                reach: None,
             },
             band(),
         );
@@ -1938,6 +1941,7 @@ fn meetings_are_neighbours_along_the_span_whatever_order_they_are_found_in() {
                 tb,
                 bound: None,
                 root: crate::curve_pair::Root::Own,
+                reach: None,
             },
             band(),
         );
@@ -2531,6 +2535,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
         tb: 0.0,
         bound,
         root: super::Root::Unread,
+        reach: None,
     };
     let read = |b: &Span<'_, f64>, bound| {
         let a = Span::new(&x, (-1.0, 1.0));
@@ -2730,6 +2735,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
             tb: 0.0,
             bound: Some(bound),
             root: crate::curve_pair::Root::Own,
+            reach: None,
         };
         found.read_pair(&a, &b, c, places(&a, &b, c), band());
         found.finish(&a, &b, None, band())
@@ -3007,6 +3013,7 @@ fn a_candidate_with_a_window_read_at_its_point_is_a_desync() {
             tb: 0.0,
             bound: Some(super::polish::undecided()),
             root: crate::curve_pair::Root::Own,
+            reach: None,
         },
         band(),
     );

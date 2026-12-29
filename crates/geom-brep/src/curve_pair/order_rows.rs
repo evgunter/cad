@@ -1708,6 +1708,7 @@ fn an_order_that_a_box_leaves_open_is_never_taken_for_one() {
     let on = |t| Hit::On {
         t,
         margin: geom_core::MarginDiag::value(0.0),
+        reach: None,
     };
     let axis = Curve3::line(from(0.0), UnitVec3::exact_x());
     let a = Span::new(&axis, (at(0.0), at(10.0)));
@@ -1730,7 +1731,7 @@ fn an_order_that_a_box_leaves_open_is_never_taken_for_one() {
             let listed: Vec<_> = list.iter().map(|&k| points[k]).collect();
             let first = |&k: &usize| list.iter().position(|&l| of[l] == of[k]).unwrap();
             let stands: Vec<_> = list.iter().map(first).collect();
-            let on = super::stands_on((&a, &b), &listed, &vec![at(0.0); listed.len()]);
+            let on = super::stands_on((&a, &b), &listed);
             stretches((&a, &on), &b, (&listed, &stands), band())
         };
         assert!(
@@ -1769,6 +1770,7 @@ fn a_meeting_at_a_whole_circles_seam_reads_the_same_at_either_end() {
     let on = |t| Hit::On {
         t,
         margin: geom_core::MarginDiag::value(0.0),
+        reach: None,
     };
     let other = 1.0;
     // Where the other curve crosses the circle, and whether the two meetings
@@ -1789,7 +1791,7 @@ fn a_meeting_at_a_whole_circles_seam_reads_the_same_at_either_end() {
                     on_b: on(0.0),
                     kind: MeetingKind::Crossing,
                 });
-                let on = super::stands_on((&a, &b), &points, &[0.0; 2]);
+                let on = super::stands_on((&a, &b), &points);
                 let got = stretches((&a, &on), &b, (&points, &[0, 1]), band());
                 assert_eq!(
                     got.is_ok(),
