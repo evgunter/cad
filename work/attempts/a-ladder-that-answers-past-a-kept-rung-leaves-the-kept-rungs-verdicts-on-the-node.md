@@ -409,3 +409,14 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   - *Left as it is*: `place` reads both turns of a wedge at once, so a wedge that one
     turn rules out leaves the other's reading open beside the answer, and a leaf is
     split for it. It was so before.
+  - **A question refused on no margin leaves `DoorRead::Unanswered`, which ends a drive
+    at its witness, and that is owed only where a box's width may have lost the
+    reading.** Without a question the refusal left nothing. `place` is refused so at a
+    corner's own point, its callers go past it and answer, and a gap held at nought
+    between two cells that touch was refused at every width (PR 12244's review; on no
+    main). `AttemptEnd::Decided` is a site's claim that every member is refused alike,
+    and leaves nothing. `place` makes it by `Unsettled::lost_over_a_box`, and
+    `pairs_parity` for a piece of no length. Rows:
+    `a_refusal_that_every_member_shares_leaves_nothing_open`,
+    `a_box_refused_with_nothing_open_is_refused_at_every_member`, and the drive
+    `a_gap_held_at_nought_between_cells_that_touch_certifies_interval`.
