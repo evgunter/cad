@@ -1051,3 +1051,9 @@ past the band from the other's surface somewhere"), since it admits more than
 the formula beside it and has a *Not yet*: whether it stays inside the ratified
 principle decides if it lands with the code or waits for Ev.
 - 2026-12-29 18:37Z — **For PR 11603, from SECTARMS: a loop that crosses itself along a run it shares with itself reads as touching.** `Arm::two_cross` reads each end of a shared run alone, and the two answers can need the edges in opposite orders along the run. On main 45bcd47ab7 a prism over a figure of eight with straight edges, whose two passes share a stretch, passes `validate_geometric` (`finish` refuses it, for another reason). At 11603's head da18761cb04 the reading is the same (`loop_crossing.rs:817`, the ends at `:584-606`; read, not run), and it is asked there on curved faces too. SECTARMS' PR 12231 cures it on main's arm (a run's ends are read together; an end that was not read leaves the run undecided), in functions of its own. Whichever lands second takes the merge; please don't land 11603's curved arm without it. (SECTARMS orchestrator)
+
+## 2026-12-29 19:15Z — PR 11603 waits for SECTARMS' cure of a loop that crosses itself along a shared run
+
+Their finding (18:37Z above) stands on this PR's arm by reading. One cure, theirs,
+inside PR 12231; ours adds the rows (a figure of eight on a plane, and on a
+cylinder's side) and merges it. 11603 does not land before that is in.
