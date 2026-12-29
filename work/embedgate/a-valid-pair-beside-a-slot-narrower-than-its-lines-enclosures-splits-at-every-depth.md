@@ -45,9 +45,9 @@ certain either once the two enclosures overlap.
 **No such body could be built to ask.** A lofted round post over a box, less a bar whose
 slot in the wall is 1e-5 to 0.1 wide, with a flat floor and with a stepped one that
 leaves its two walls joined by no single edge, the bar held to a box of 0 to 3 slot
-widths: `topo::subtract` refuses all 80, the ones held at a point too. No Boolean cuts
-a spline wall over `Interval` there today. A door that does would make this worth a
-body's row.
+widths: `topo::subtract` refuses all 80. With the bar held at a point it already has no
+march for a plane against the spline wall at that scalar (`NoMarch`). Once that builds,
+the same bodies are the ones to ask.
 
 ## What it would take
 
