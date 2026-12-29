@@ -13729,6 +13729,7 @@ fn escalated(errors: &[ValidationError]) -> Vec<geom_core::Predicate> {
 }
 #[cfg(test)]
 mod apex_seam_rows;
+mod cells_at;
 #[cfg(test)]
 mod curved_attempt_rows;
 #[cfg(test)]
@@ -15055,6 +15056,12 @@ impl TouchSite {
     /// ([`rest::meet`] over [`Self::links`], and [`touch_reading`] at the
     /// middle of every cell of an edge in a face), as
     /// [`Self::verdict_at`] takes it where the wedge reading does not.
+    ///
+    /// Two crossed edges are one cell of each solid. A rest of the two stands,
+    /// since every other two cells there are a site of their own. Anything else is
+    /// read again from every cell of both ([`cells_at::from_every_cell`]). An edge
+    /// at a face needs no more than its own two: the edge lies on the face's
+    /// tangent plane, and each has only its own material beside it off the point.
     fn touch_verdict_at<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
@@ -15090,13 +15097,30 @@ impl TouchSite {
         let Self::EdgeCross(a, b) = self else {
             return (links().into(), at.get());
         };
+        // The site's own two edges, and where they do not rest, every other
+        // cell that either solid has at the point.
+        let q = geo.line_edge(a).zip(geo.line_edge(b));
+        let q = q.map(|(ea, eb)| ee_cross_point(ea, eb));
+        let whole = |read| match q {
+            Some(q) => cells_at::from_every_cell(body, geo, (a, b), q, read, band),
+            None => read,
+        };
         let read = k_stats::read_in_turn_with(
             CensusRead::CrossedMaterials,
-            [CrossingBy::Links, CrossingBy::AWall],
+            [CrossingBy::Links, CrossingBy::AWall, CrossingBy::EveryCell],
             |by, _| {
                 let read = match by {
-                    CrossingBy::Links => links().into(),
+                    CrossingBy::Links => match links().into() {
+                        TouchSides::Crossing => match whole(TouchSides::Crossing) {
+                            // Two cells whose wedges overlap: no wall parts
+                            // them, so nothing is left to ask.
+                            TouchSides::Unread(why) => return Err(why),
+                            read => read,
+                        },
+                        read => read,
+                    },
                     CrossingBy::AWall => parted_by_a_wall(body, geo, (a, b), band),
+                    CrossingBy::EveryCell => whole(TouchSides::Unread(TouchUnread::InBand)),
                 };
                 match read {
                     TouchSides::Rest(rest) => Ok(Ok(Answered::with(Materials::Apart, rest))),
@@ -15117,13 +15141,13 @@ impl TouchSite {
             })) => TouchSides::Rest(rest),
             Ok(Ok(Answered { value: None, .. })) => TouchSides::Crossing,
             Ok(Err(open)) => {
-                // reader_door: refusal — neither reading answered: the links' cause is the touch's
+                // reader_door: refusal — no reading answered: the links' cause is the touch's
                 let first = open.into_attempts().into_iter().next();
                 TouchSides::Unread(first.map_or(TouchUnread::InBand, |(_, why)| why))
             }
             Err(why) => TouchSides::Unread(why),
         };
-        (sides, at.get())
+        (sides, at.get().or(q))
     }
 
     /// **Two solids meeting along a line, read by the wedge reading**
@@ -15285,6 +15309,8 @@ enum CrossingBy {
     Links,
     /// The plane of a face there that parts the two ([`parted_by_a_wall`]).
     AWall,
+    /// Every cell of the two solids there ([`cells_at::from_every_cell`]).
+    EveryCell,
 }
 
 /// A touch's reading, taken once per unit ([`TouchSite::unit`]) and kept
@@ -15599,44 +15625,20 @@ fn gather<T: Real>(
         .map(|&(v, _)| v)
         .filter(|v| on(v) && mine(EntityId::Vertex(*v)))
         .collect();
-    let mut holds: std::collections::BTreeMap<FaceKey, Vec<Held>> =
-        std::collections::BTreeMap::new();
-    let mut hold = |f: FaceKey, h: Held| {
-        let all = holds.entry(f).or_default();
-        if !all.contains(&h) {
-            all.push(h);
-        }
-    };
-    for &v in &verts {
-        for &f in geo.vertex_faces.get(&v).ok_or(TouchUnread::Corrupt)? {
-            hold(f, Held::Corner(v));
-        }
-    }
+    let mut cells: Vec<crate::Cell> = verts.iter().copied().map(crate::Cell::Vertex).collect();
     for (v, e) in &ties.ve {
         if !on(v) || !mine(EntityId::Edge(*e)) {
             continue;
         }
-        let edge = body.get_edge(*e).ok_or(TouchUnread::Corrupt)?;
-        let halves = [edge.he_plus, edge.he_minus]
-            .map(|he| body.get_half_edge(he).ok_or(TouchUnread::Corrupt));
-        let halves = [halves[0]?, halves[1]?];
-        if halves.iter().any(|h| verts.contains(&h.start)) {
-            continue;
-        }
-        for h in halves {
-            let f = body
-                .get_loop(h.parent_loop)
-                .ok_or(TouchUnread::Corrupt)?
-                .face;
-            hold(f, Held::Edge(*e));
+        let (a, b) = body.edge_vertices(*e).ok_or(TouchUnread::Corrupt)?;
+        if !(verts.contains(&a) || verts.contains(&b)) {
+            cells.push(crate::Cell::Edge(*e));
         }
     }
-    for (v, f) in &ties.vf {
-        if on(v) && mine(EntityId::Face(*f)) {
-            hold(*f, Held::Inside);
-        }
-    }
-    Ok(holds)
+    let inside = ties.vf.iter();
+    let inside = inside.filter(|(v, f)| on(v) && mine(EntityId::Face(*f)));
+    cells.extend(inside.map(|&(_, f)| crate::Cell::Face(f)));
+    cells_at::holds_of(body, geo, &cells)
 }
 
 /// **Every face of a link read into its sectors** by `read`, in turn:
@@ -21789,47 +21791,6 @@ fn share_a_run<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// The edges and vertices of `solid` that `q` lies on, an edge by its
-/// interior; `None` where a reading refused. Of a face,
-/// [`crate::contain::face_cells_at`], which says why there are two.
-fn solid_cells_at<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    solid: crate::SolidKey,
-    q: Point3<T>,
-    band: Band,
-) -> Option<Vec<crate::Cell>> {
-    let mut edges = BTreeSet::new();
-    for f in body.faces_of_solid(solid)? {
-        edges.extend(body.face(f)?.edges().iter().map(|g| g.edge));
-    }
-    let mut vertices = BTreeSet::new();
-    for &e in &edges {
-        let (a, b) = body.edge_vertices(e)?;
-        vertices.extend([a, b]);
-    }
-    let mut undecided: Vec<Indeterminate> = Vec::new();
-    let mut on = BTreeSet::new();
-    for &v in &vertices {
-        let gap = Margin::norm3(crate::link::position(body, v).ok()? - q);
-        if gap_zero_reading(CensusRead::VertexVertex, gap, band, &mut undecided)?.is_some() {
-            on.insert(v);
-        }
-    }
-    let mut cells: Vec<crate::Cell> = on.iter().copied().map(crate::Cell::Vertex).collect();
-    for e in edges {
-        let (a, b) = body.edge_vertices(e)?;
-        if on.contains(&a) || on.contains(&b) {
-            continue; // at its end, that vertex's
-        }
-        let line = edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
-        let read = vertex_on_edge_reading(body, line.as_ref(), e, q, band);
-        if read.ok()?.is_some() {
-            cells.push(crate::Cell::Edge(e));
-        }
-    }
-    Some(cells)
-}
-
 /// **The faces of `solid` whose boundary holds `q`**: those of every edge
 /// and vertex of it there. A face that only its interior holds `q` by is
 /// not among them. `None` where a reading refused.
@@ -21840,14 +21801,11 @@ pub fn faces_bounded_at<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Option<BTreeSet<FaceKey>> {
+    let cells = cells_at::solid_cells_at(body, solid, q, band).ok()?;
     Some(
-        solid_cells_at(body, solid, q, band)?
+        cells
             .into_iter()
-            .flat_map(|cell| match cell {
-                crate::Cell::Vertex(v) => body.faces_of_vertex_linked(v),
-                crate::Cell::Edge(e) => crate::edge_faces(body, e).to_vec(),
-                crate::Cell::Face(f) => vec![f],
-            })
+            .flat_map(|cell| cells_at::faces_of(body, cell))
             .collect(),
     )
 }
