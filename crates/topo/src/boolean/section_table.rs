@@ -47,8 +47,9 @@
 //! pair is read whole and carried on its first read that needs a carrier
 //! or a list no closed form counts, through the scalar's march door
 //! ([`crate::AtRestPolicy::ssi_lane`]) held from the build: so only a
-//! pair with a germ, or one the guard reads whose components are the
-//! march's, is ever marched. The table is read
+//! pair with a germ, one the guard reads whose components are the
+//! march's, or one whose section may cross a closed wall's seam inside both
+//! its faces ([`super::node::mint_joints`]), is ever marched. The table is read
 //! through a [`SectionReader`], which takes the operation's one band and
 //! one region at its making, so every pair is classified and carried at
 //! that band. A plane × cone pair is read over the region its own faces

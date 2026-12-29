@@ -629,6 +629,12 @@ fn is_spline(kind: geom::SurfaceKind) -> bool {
 /// pair's section there, and on an edge or a vertex of either the sweep's
 /// own site stands at it.
 ///
+/// A section with no such joint is not read for them, and so not marched
+/// here: one of walls that close in no channel, and one the two faces' own
+/// reading clears ([`super::faces_first::clears`]). A section that passed
+/// through a seam inside both faces would cross a side of the chart that
+/// does not bound the wall's face, which leaves the pair uncleared.
+///
 /// # Errors
 ///
 /// [`BooleanError::NodeUnbuilt`] for a point on the seam inside both faces
@@ -636,22 +642,41 @@ fn is_spline(kind: geom::SurfaceKind) -> bool {
 /// joint that a face's trim cannot place, unless the other face does not
 /// hold it; the containment door's refusals, and
 /// [`super::vtxfac::mint_joint`]'s. A pair whose section refuses is
-/// skipped: a germ riding it refuses the same at the join.
+/// skipped: a germ riding it refuses the same at the join, and a loop of
+/// it inside both faces, which no germ rides, is the interior-loop guard's
+/// to refuse (`ops::pair_verdict`).
 pub(super) fn mint_joints<T: Decide + crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): (&mut Body<T>, &mut Body<T>),
-    (a_operand, b_operand): (&Body<T>, &Body<T>),
+    (a_indexed, b_indexed): (
+        &crate::face_boxes::Indexed<'_, T>,
+        &crate::face_boxes::Indexed<'_, T>,
+    ),
     pairs: &[crate::face_boxes::OfferedPair],
     band: Band,
     tol: Tol,
 ) -> Result<Vec<super::vtxfac::NodeOut<T>>, BooleanError> {
+    let (a_operand, b_operand) = (a_indexed.body(), b_indexed.body());
     let mut out = Vec::new();
     for &(place, (fa, fb)) in pairs {
-        let kind = |body: &Body<T>, f| body.proven_face(f).expect_described().kind();
-        if !is_spline(kind(a_operand, fa)) && !is_spline(kind(b_operand, fb)) {
+        let rows = (
+            super::ops::FaceRow::of(a_indexed, fa),
+            super::ops::FaceRow::of(b_indexed, fb),
+        );
+        let walls = [
+            rows.0.surface().spline_chart(),
+            rows.1.surface().spline_chart(),
+        ];
+        if walls.iter().all(Option::is_none) {
             continue;
         }
         let mut examine = || {
+            let closes = |net| geom_brep::curve_face::spline_face::ClosedIn::of(net, band).any();
+            if !walls.into_iter().flatten().any(closes)
+                || super::faces_first::clears((a_operand, &rows.0), (b_operand, &rows.1), band)
+            {
+                return Ok(CandidateRead::Clear);
+            }
             let section = match sections.listed((a_operand, fa), (b_operand, fb)) {
                 Some(Ok(section)) => section,
                 Some(Err(_)) => return Ok(CandidateRead::Unread),

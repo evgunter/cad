@@ -9603,7 +9603,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     for minted in node::mint_joints(
         &declared.sections,
         (&mut a, &mut b),
-        (a_operand, b_operand),
+        (a_indexed, b_indexed),
         &joint_pairs,
         band,
         tol,

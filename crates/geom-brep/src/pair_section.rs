@@ -5734,7 +5734,7 @@ pub enum SiteReading<T: Real> {
     AtNode(usize),
     /// The point two arc ends are joined at ([`SectionJoint`]): which of
     /// them a germ there rides is the direction it leaves in
-    /// ([`CarriedSection::leaving`]).
+    /// ([`CarriedSection::left`]).
     AtJoint(JoinedEnds<T>),
     /// A point of one component, off every node.
     OnArc(SiteFoot<T>),
@@ -5901,6 +5901,84 @@ fn at_node<T: Decide>(
     Ok((found, apart))
 }
 
+/// How far `p` stands from a joint's `point`, decided: the one reading of
+/// whether a site stands at a joint.
+fn off_joint<T: Decide>(
+    point: Point3<T>,
+    p: Point3<T>,
+    band: Band,
+) -> Result<Decided, SiteRefusal> {
+    let off = Margin::norm3(p - point);
+    geom_core::k_stats::decide_reported(SectionSiteRead::SiteAtJoint, off, band)
+        .map_err(|e| SiteRefusal::undecided(e.erased()))
+}
+
+/// **The refusal of a site read on both arcs `(i, j)` of a joint and not at
+/// it**: its distance from the nearest such joint, rejected, of `off`, the
+/// joints it is decided off. `None` where the two are joined nowhere.
+fn beside_joint<T: Decide>(
+    off: &[(JoinedEnds<T>, Decided)],
+    (i, j): (usize, usize),
+    band: Band,
+) -> Option<SiteRefusal> {
+    let joins = |ends: &JoinedEnds<T>| {
+        let [(a, _), (b, _)] = ends.ends;
+        (a, b) == (i, j) || (b, a) == (i, j)
+    };
+    let away = |d: &Decided| d.margin.bounds().map_or(f64::INFINITY, |(lo, _)| lo);
+    let nearest = (off.iter().filter(|(ends, _)| joins(ends)).map(|&(_, d)| d))
+        .min_by(|a, b| away(a).total_cmp(&away(b)))?;
+    let rejected = geom_core::k_stats::gate_rejection(
+        SectionSiteRead::SiteAtJoint,
+        nearest,
+        band,
+        geom_core::SizedPass::Zero,
+    );
+    Some(SiteRefusal::undecided(rejected.erased()))
+}
+
+/// The joints a component's start and its end stand at, where they do
+/// ([`CarriedSection::joints_of`]).
+#[derive(Clone, Copy, Debug)]
+pub struct EndJoints<T: Real>([Option<Point3<T>>; 2]);
+
+impl<T: Decide> EndJoints<T> {
+    /// Of a component neither of whose ends is joined.
+    #[must_use]
+    pub const fn none() -> Self {
+        Self([None; 2])
+    }
+
+    /// Whether the start and whether the end stand at `p`.
+    ///
+    /// # Errors
+    ///
+    /// The distance in the band, as [`CarriedSection::site`] refuses it.
+    pub fn at(&self, p: Point3<T>, band: Band) -> Result<[bool; 2], SiteRefusal> {
+        let stands = |joint: Option<Point3<T>>| {
+            joint.map_or(Ok(false), |q| Ok(off_joint(q, p, band)?.sign == Sign::Zero))
+        };
+        let [start, end] = self.0;
+        Ok([stands(start)?, stands(end)?])
+    }
+}
+
+/// **The arc a germ leaves its site along** ([`CarriedSection::left`]).
+#[derive(Clone, Copy, Debug)]
+pub enum LeftAlong<T: Real> {
+    /// The site is the node with this index, whose arcs its rays tell
+    /// apart ([`CarriedSection::end_at`]).
+    Node(usize),
+    /// One arc, and the site's foot on it.
+    Arc {
+        /// The foot: at a joint, the end of the arc that leaves it.
+        foot: SiteFoot<T>,
+        /// Whether the arc leaves a joint forward; `None` off a joint,
+        /// where the caller reads it ([`CarriedSection::heading`]).
+        up: Option<bool>,
+    },
+}
+
 impl<T: Decide> CarriedSection<T> {
     /// The components.
     pub fn components(&self) -> &[CarriedComponent<T>] {
@@ -5934,8 +6012,7 @@ impl<T: Decide> CarriedSection<T> {
     ///
     /// [`SiteRefusal`]: a site on no component, or on two that share no
     /// node and no joint, is a desync; one on two arcs that share a node or
-    /// a joint it is not
-    /// decided at escalates on its distance from that point, an in-band
+    /// a joint it is not decided at escalates on its distance from that point, an in-band
     /// reading near a crossing, and so does one in a node's own box
     /// ([`PadBox::node`]) that it is not decided at.
     pub fn site(&self, p: Point3<T>, band: Band) -> Result<SiteReading<T>, SiteRefusal>
@@ -5946,17 +6023,17 @@ impl<T: Decide> CarriedSection<T> {
         if let Some(n) = node {
             return Ok(SiteReading::AtNode(n));
         }
+        let mut off_joints = Vec::new();
         for joint in &self.joints {
             let Ok(ends) = joint.joined else {
                 continue;
             };
-            let off = Margin::norm3(p - joint.point);
             // question-mark: which — the answer names the joint the site stands at.
-            let at = geom_core::k_stats::decide(SectionSiteRead::SiteAtJoint, off, band)
-                .map_err(|e| SiteRefusal::undecided(e.erased()))?;
-            if at == Sign::Zero {
+            let off = off_joint(joint.point, p, band)?;
+            if off.sign == Sign::Zero {
                 return Ok(SiteReading::AtJoint(ends));
             }
+            off_joints.push((ends, off));
         }
         let mut found: Option<(usize, Reaching<T>)> = None;
         for (k, c) in self.components.iter().enumerate() {
@@ -5993,11 +6070,9 @@ impl<T: Decide> CarriedSection<T> {
                         )
                         .erased(),
                     ),
-                    None => self
-                        .beside_joint((first, k), p, band)?
-                        .unwrap_or(SiteRefusal::Desync(
-                            "a site lies on two components of its section",
-                        )),
+                    None => beside_joint(&off_joints, (first, k), band).unwrap_or(
+                        SiteRefusal::Desync("a site lies on two components of its section"),
+                    ),
                 });
             }
             found = Some((k, t));
@@ -6064,50 +6139,43 @@ impl<T: Decide> CarriedSection<T> {
         geom_core::k_stats::decide(read, Margin::levered(cos, self.lever.projected()), band)
     }
 
-    /// **The refusal of a site `p` read on both arcs of a joint and not at
-    /// it**: its distance from the nearest such joint, rejected. `None`
-    /// where the two components are joined nowhere.
-    ///
-    /// # Errors
-    ///
-    /// The distance in the band, which [`Self::site`] refuses first.
-    fn beside_joint(
-        &self,
-        (i, j): (usize, usize),
-        p: Point3<T>,
-        band: Band,
-    ) -> Result<Option<SiteRefusal>, SiteRefusal> {
-        let off = |joint: &&SectionJoint<T>| (p - joint.point).norm().point_value();
-        let joins = |joint: &&SectionJoint<T>| {
-            joint.joined.as_ref().is_ok_and(|at| {
-                let [(a, _), (b, _)] = at.ends;
-                (a, b) == (i, j) || (b, a) == (i, j)
-            })
-        };
-        let Some(nearest) = self.joints.iter().filter(joins).min_by(|a, b| {
-            let d = |joint| off(joint).unwrap_or(f64::INFINITY);
-            d(a).total_cmp(&d(b))
-        }) else {
-            return Ok(None);
-        };
-        let read = SectionSiteRead::SiteAtJoint;
-        let off = Margin::norm3(p - nearest.point);
-        let off = geom_core::k_stats::decide_reported(read, off, band)
-            .map_err(|e| SiteRefusal::undecided(e.erased()))?;
-        let rejected =
-            geom_core::k_stats::gate_rejection(read, off, band, geom_core::SizedPass::Zero);
-        Ok(Some(SiteRefusal::undecided(rejected.erased())))
-    }
-
     /// The joints component `k`'s start and its end stand at, where they
     /// do ([`SectionJoint`]).
     #[must_use]
-    pub fn joints_of(&self, k: usize) -> [Option<Point3<T>>; 2] {
-        [SpanEnd::Start, SpanEnd::End].map(|end| {
+    pub fn joints_of(&self, k: usize) -> EndJoints<T> {
+        EndJoints([SpanEnd::Start, SpanEnd::End].map(|end| {
             self.joints.iter().find_map(|joint| {
                 let ends = joint.joined.as_ref().ok()?;
                 ends.ends.contains(&(k, end)).then_some(joint.point)
             })
+        }))
+    }
+
+    /// **The arc a germ at `p` leaves along**, in the direction `dir`: the
+    /// one the site lies on ([`Self::site`]), and at a joint, where two
+    /// arc ends are one point, the one `dir` leaves it along. The one
+    /// place a joint is told from a point of an arc for a reader of germs.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::site`]'s; at a joint, the direction's side of the seam
+    /// undecided, or the direction across the section (a desync).
+    pub fn left(
+        &self,
+        p: Point3<T>,
+        dir: Vec3<T::Value>,
+        band: Band,
+    ) -> Result<LeftAlong<T>, SiteRefusal>
+    where
+        T: geom::StoresFoot,
+    {
+        Ok(match self.site(p, band)? {
+            SiteReading::AtNode(n) => LeftAlong::Node(n),
+            SiteReading::OnArc(foot) => LeftAlong::Arc { foot, up: None },
+            SiteReading::AtJoint(ends) => {
+                let (foot, up) = self.leaving(&ends, dir, band)?;
+                LeftAlong::Arc { foot, up: Some(up) }
+            }
         })
     }
 
@@ -6119,7 +6187,7 @@ impl<T: Decide> CarriedSection<T> {
     ///
     /// [`SiteRefusal`]: the direction's side of the seam undecided, or the
     /// direction across the section (a desync).
-    pub fn leaving(
+    pub(crate) fn leaving(
         &self,
         ends: &JoinedEnds<T>,
         dir: Vec3<T::Value>,

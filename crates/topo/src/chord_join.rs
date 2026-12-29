@@ -194,8 +194,6 @@ geom_core::decisions! {
         /// The place of a chord's site on its component is the component's
         /// seat, or the end of the row of a screw's wall.
         CarriedAtSeat,
-        /// A chord's end stands off a joint of its section.
-        CarriedAtJoint,
         /// A carried branch leaves along its germ.
         CarriedLeave,
         /// Which side of the run a ring that it does not cross lies on, asked
@@ -1829,7 +1827,7 @@ pub(crate) struct CarriedCtx<T: Real> {
     pub(crate) nodes: Vec<geom_brep::SectionNode<T>>,
     /// The joints the component's start and its end stand at
     /// ([`geom_brep::CarriedSection::joints_of`]).
-    pub(crate) joints: [Option<Point3<T>>; 2],
+    pub(crate) joints: geom_brep::EndJoints<T>,
 }
 
 /// The section conic — the curve both chord lanes take an arc
@@ -3972,17 +3970,8 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     };
     // Which ends of an open component joined to an arc stand at `p`.
     let at_joint = |p: Point3<T>| -> Result<[bool; 2], JoinError> {
-        let stands = |joint: Option<Point3<T>>| -> Result<bool, JoinError> {
-            let Some(q) = joint else {
-                return Ok(false);
-            };
-            let off = Margin::norm3(p - q);
-            Ok(decide(ChordJoinRead::CarriedAtJoint, off, band)
-                .map_err(|e| escalated(e.erased()))?
-                == Sign::Zero)
-        };
-        let [low, high] = ctx.joints;
-        Ok([stands(low)?, stands(high)?])
+        let at = ctx.joints.at(p, band);
+        at.map_err(|refused| (face, refused).into())
     };
     // The section's reading of a site, asked of this component: at a
     // node, its arc's end there, which fixes the way it leaves; off every

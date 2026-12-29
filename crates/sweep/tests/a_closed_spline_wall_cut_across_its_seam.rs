@@ -194,18 +194,6 @@ fn over(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> (Body<f64>, f64) {
     )
 }
 
-/// Which results hold a stretch of the generator between the wall's two
-/// faces. Each refuses to describe that edge again, `LeverArm(Seam)`
-/// (`work/sectarms/a-brick-edge-on-a-closed-spline-walls-seam-or-beside-it-refuses.md`),
-/// after it is joined.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Parted {
-    /// The difference and the union.
-    OutsideTheBrick,
-    /// Every one.
-    Everywhere,
-}
-
 /// Holds `wall`, the straight wall's solid, with a brick of volume
 /// `of_brick` to the volume `shared` that the two share and to the faces,
 /// edges and vertices of the intersection, the difference and the union: the
@@ -215,7 +203,6 @@ fn holds(
     wall: Body<f64>,
     (brick, of_brick): (Body<f64>, f64),
     shared: f64,
-    parted: Parted,
     want: [[usize; 3]; 3],
 ) {
     let wall = finished("the wall", wall, tol());
@@ -250,11 +237,6 @@ fn holds(
         ),
     ] {
         let what = format!("{what}: the wall {op} the brick");
-        if parted == Parted::Everywhere || !matches!(op, "meets" | "is met by") {
-            let refused = format!("{:?}", result.err());
-            assert!(refused.contains("LeverArm(Seam)"), "{what}: {refused}");
-            continue;
-        }
         let Ok(BooleanResult::Body(built)) = result else {
             panic!("{what} in a body: {result:?}");
         };
@@ -300,7 +282,6 @@ fn a_pocket_across_the_seam_has_its_closed_form() {
             straight(cuts),
             over((0.5, 1.5), (-0.13, 0.17), (0.3, 0.6)),
             in_the_pocket(0.13),
-            Parted::OutsideTheBrick,
             [[6, 14, 10], [9, 20, 14], [9, 20, 14]],
         );
     }
@@ -319,7 +300,6 @@ fn a_moved_pocket_across_the_seam_has_its_closed_form() {
         moved(&straight(APART)),
         (moved(&brick), of_brick),
         in_the_pocket(0.13),
-        Parted::OutsideTheBrick,
         [[6, 14, 10], [9, 20, 14], [9, 20, 14]],
     );
 }
@@ -372,7 +352,6 @@ fn a_leaning_pocket_across_the_seam_has_its_volume() {
         straight(APART),
         (brick, of_brick),
         under_a_leaning_square(0.1, lean),
-        Parted::OutsideTheBrick,
         [[6, 14, 10], [9, 20, 14], [9, 20, 14]],
     );
 }
@@ -392,9 +371,34 @@ fn a_pocket_cornered_on_the_seam_mints_no_joint() {
             over((0.5, 1.5), (y, 0.17), (0.3, 0.6)),
             // The wall stands `1` from the axis there, to a square of ε.
             in_the_pocket(0.0) - 0.3 * 0.5 * y,
-            Parted::OutsideTheBrick,
             [[6, 12, 8], [9, 18, 12], [9, 18, 12]],
         );
+    }
+}
+
+/// **A corner that is not decided on the seam or off it refuses**, by the
+/// reading of where it stands to the joint: 1.5 ε and 5 ε from the seam, to
+/// either side.
+///
+/// *Breaks if* the reading is dropped (a corner is then read on an arc it
+/// may not stand on).
+#[test]
+fn a_pocket_cornered_in_the_band_of_the_seam_refuses() {
+    let wall = finished("the wall", straight(APART), tol());
+    for off in [1.5, 5.0, -1.5, -5.0] {
+        let (brick, _) = over((0.5, 1.5), (off * tol().eps(), 0.17), (0.3, 0.6));
+        let brick = finished("the brick", brick, tol());
+        for (op, result) in [
+            ("meets", topo::intersect(&wall, &brick, tol())),
+            ("less", topo::subtract(&wall, &brick, tol())),
+            ("and", topo::union(&wall, &brick, tol())),
+        ] {
+            let refused = format!("{:?}", result.err());
+            assert!(
+                refused.contains("SiteAtJoint"),
+                "the wall {op} the brick {off} ε off the seam: {refused}"
+            );
+        }
     }
 }
 
@@ -407,7 +411,6 @@ fn a_notch_down_from_the_top_across_the_seam_has_its_closed_form() {
         straight(APART),
         over((0.5, 1.5), (-0.13, 0.17), (0.4, 2.0)),
         2.0 * in_the_pocket(0.13),
-        Parted::OutsideTheBrick,
         [[6, 13, 9], [8, 19, 13], [10, 25, 17]],
     );
 }
@@ -422,7 +425,6 @@ fn a_level_cut_goes_once_round_the_wall() {
         straight(APART),
         over((-3.0, 3.0), (-3.0, 3.0), (0.4, 2.0)),
         0.6 * barrel_section(),
-        Parted::Everywhere,
         [[4, 7, 5], [4, 7, 5], [9, 19, 13]],
     );
 }
@@ -444,7 +446,6 @@ fn a_tilted_cut_goes_once_round_the_wall() {
             straight(APART),
             (topo::transform_rigid(&half_space, &motion).unwrap(), of_it),
             0.5 * barrel_section(),
-            Parted::Everywhere,
             [[4, 7, 5], [4, 7, 5], [9, 19, 13]],
         );
     }

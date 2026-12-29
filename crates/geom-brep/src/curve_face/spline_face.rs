@@ -491,6 +491,13 @@ impl ClosedIn {
         }))
     }
 
+    /// Whether the wall closes in either channel.
+    #[must_use]
+    pub fn any(self) -> bool {
+        let [u, v] = self.0;
+        u || v
+    }
+
     /// Whether the wall closes in `channel`.
     pub(crate) fn holds(self, channel: ChartAxis) -> bool {
         let [u, v] = self.0;

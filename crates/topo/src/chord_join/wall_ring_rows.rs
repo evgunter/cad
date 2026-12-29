@@ -1032,7 +1032,7 @@ fn node_chord(
         // The unit wall's radius, the scale its sections turn on.
         lever: geom_core::Lever::curvature_radius(1.0),
         nodes,
-        joints: [None; 2],
+        joints: geom_brep::EndJoints::none(),
     };
     let leave = Departure {
         dir,

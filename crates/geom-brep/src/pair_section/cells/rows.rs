@@ -627,6 +627,42 @@ fn two_arcs_meet_at_their_own_joint_alone() {
     }
 }
 
+/// **Two joined arcs that run side by side past their joint carry
+/// neither**: on the flat wall, two lines within twice the band's
+/// escalation of each other all along, joined at one of their ends, are
+/// let meet near it ([`JOINT_REACH`]) and nowhere farther along.
+///
+/// Red against: a reach a hundred times as long, which holds both lines
+/// whole.
+#[test]
+fn two_arcs_side_by_side_past_their_joint_refuse() {
+    let (r, bd) = (0.009, band_escalating(0.01));
+    let net = flat();
+    let p = flat_rod(r);
+    let form = ImplicitForm::of(&p).expect("a cylinder has a form");
+    let partner = Bracketed {
+        surface: &p,
+        form: &form,
+    };
+    let lines = [0.5 - r, 0.5 + r].map(|y| line(y, 0.0, &[0.5, 0.9], 0.004, [None, None]));
+    let first = |b| Listed::arc(Enclosure::first(b, &net, partner, [None, None], bd));
+    let mut read: Vec<Listed<OneWall<'_>>> = lines.iter().map(first).collect();
+    let joint = crate::SectionJoint {
+        point: pt(1.0, 0.5, 0.0),
+        joined: Ok(crate::JoinedEnds {
+            ends: [(0, crate::SpanEnd::End), (1, crate::SpanEnd::End)],
+            dir: Vec3::unit_x(),
+        }),
+    };
+    let joint = Joint::of(&joint, bd).expect("it joins two arcs");
+    let met = apart_but_at(&mut read, &[joint], bd);
+    assert!(
+        met.iter()
+            .all(|m| matches!(m, Some(CarryRefusal::PadsMeet { .. }))),
+        "{met:?}"
+    );
+}
+
 /// **Two arcs ending at different nodes whose boxes meet carry
 /// neither**: on the flat wall, the lines `v = ½ ∓ r` each end in a
 /// node's box, at two nodes, and the boxes stand within twice the

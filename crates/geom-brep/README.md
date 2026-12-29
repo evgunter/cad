@@ -309,6 +309,9 @@ accounting of the whole domain shows that none was missed.
   Boolean puts a vertex at a joint inside both its faces, so an edge that
   runs smoothly over a seam is left in two there
   (`work/sectarms/an-edge-that-runs-smoothly-across-a-closed-walls-seam-is-left-in-two.md`).
+  *Not yet* where both surfaces are splines: that section lists no joint,
+  and its arcs end at the seam
+  (`work/sectarms/a-section-of-two-spline-walls-lists-no-joint-at-a-seam.md`).
 - **More spans go only where the fit or the certificate asked for
   them.** The fitted curve holds none of the march's samples, and a span
   of it that misses them is halved. When limb 1 or 2 refuses, it names
