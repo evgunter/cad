@@ -109,9 +109,10 @@ fn a_rod_hung_on_a_plate_stands_at_rest() {
 /// and by much, 700 m from the origin, and mirrored across a plane askew. In
 /// each pose the question answers it embedded on the facts the move carried
 /// with it, the two touches among them, and it finishes again on its records,
-/// each touch read afresh. Red where a mirror leaves the sides of a touch on
-/// the half-edges that run the other way, a move leaves its point behind, or a
-/// reading decides only for a body square to the axes.
+/// each touch read afresh. Red where a move leaves a touch's point behind. The
+/// half-edge each side of a touch is kept under, which a mirror turns over, is
+/// no part of what the question reads:
+/// `census::edge_touch_rows::a_touch_moves_with_its_body` holds that one.
 #[test]
 fn a_hung_rod_stands_at_rest_in_any_pose() {
     let body = hung();

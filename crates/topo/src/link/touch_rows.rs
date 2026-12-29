@@ -551,12 +551,14 @@ fn the_ray_behind_the_line_changes_nothing<T: Decide>() {
 const TOUCH_INSIDE: Option<[usize; 2]> = Some([0, 1]);
 
 /// **A wall through the plate on one side of the line refuses**: a saddle
-/// that stands off it on the other. Red where one side's pair answers for
-/// both, or the join behind the line hides that one side did not read.
+/// that stands off it on the other. The pair on that side does not read; were
+/// it passed over, the plate and the wall would be left on each other there,
+/// which refuses too.
 fn a_wall_through_the_plate_on_one_side_refuses<T: Decide>() {
     for p in hung_apexes::<T>() {
         let got = read(p, hang(p, saddle(p)), TOUCH_INSIDE);
-        assert!(!rests(&got), "{got:?}");
+        let unread = TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
+        assert_eq!(got, unread);
     }
 }
 
