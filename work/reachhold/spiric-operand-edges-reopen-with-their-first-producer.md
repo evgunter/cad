@@ -65,3 +65,19 @@ is a touch of `Π ∩ S` with `T`. For a sphere face that is
 sections' torus lanes as this row says. The minted chord is the
 producer this row waits on, for the riders' reading at least; the
 pierce lanes are another matter.
+
+## Its producer is here, and the plane is what it meets (2026-12-29, `splice/torus-halves`)
+
+A torus or a pipe's bend cut flat off its axis is a valid operand with spiric
+edges, and it unites with its other half. What stops next is the edge against a
+**plane** face it is not recorded on, `EdgeCarrierUnsupported { site: PlanarCrossing }`,
+from `reduce`'s planar lane. Read at 1e-6, 1e-9 and 1.37e-12:
+
+- the elbow of `an-elbow-cut-across-its-joint-refuses-the-union-on-a-contact-of-no-margin`,
+  cut by `y > 0.1` over `1.2 < z < 1.4`: both parts build, and their union
+  refuses in both orders;
+- the torus of radii 2 and 1 about `y`, cut at `x = 0.5` and united: cut again by
+  the same brick, or less either half, it refuses.
+
+The section reduction above answers it: the oval's own plane meets the face's in
+a line, and the line meets the torus.

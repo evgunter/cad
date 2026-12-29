@@ -919,6 +919,7 @@ which is what actually moves the number.
 | profile seg.rs (`end_clear_of_circle`) | profile::Gate::CircleEndClear | `‖q − c‖ − r` at a segment's end, moved toward zero by its rounding, the end's own carrier's included; a pair's screen, as above | m | OK |
 | profile seg.rs (`span_excludes`) | profile::Gate::CircleExtremePastArc | `‖a − apex‖ − ‖q − apex‖`, the chordal defect of the point of an arc's circle nearest or farthest from another carrier, with its rounding added, the arc's own over `cos(Δθ/4)`; a pair's screen, as above | m | OK |
 | geom-brep props/curved.rs (`pole_side`) | SphereFaceRead::PoleSide | the reader door's question (`geom_core::k_stats::asked`): where a pole stands to a spherical loop, Positive on its right, Negative on its left, Zero on it, read off the loop's arcs and their winding together; no margin, the readings' own rows are the attempt's | — | OK |
+| geom-brep props/curved.rs (`sphere_region_material_sign`) and chart_singularity.rs (`Sides::holds`) | SphereFaceRead::PoleHeld / ChartSingularityRead::InFace | the reader door's questions (`geom_core::ladder::climb_any`, `climb_every`), Positive yes and Negative no: whether some arc of a seam region's members holds a pole, and whether a singular point is on the face's side of every loop; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/insert.rs (`blocked`), boolean/slit.rs (`pieces_hold`), boolean/ops/interior_cuts.rs (`read_loop_tube`), boolean/face_reading.rs (`first_held`), boolean/reduce.rs (`wall_crossing`) and boolean/sectors.rs (`ends_apart`) | InsertRead::CutHeld / SlitRead::EdgeInFace / InteriorCutRead::LoopCrosses / FaceReadingRead::WindowHeld / SectorPairRead::EndsApart | the reader door's questions (`geom_core::ladder::climb_any`, `geom_core::k_stats::asked`): whether some run at a shared corner holds another pair's cut, some piece of an edge is in a face, a loop crosses a meridian, a face may hold some crossing of an edge with its surface, and some end of two edges that share a run is apart; no margin, the readings' own rows are the attempt's | — | OK |
 | census.rs (`line_holds_another_edge`, `wedges_overlap`, `shared_edge_run`, `planar_interiors_meet`, `arc_interiors_meet`, `face_interiors_meet`, `shared_interior_witness`, `rest_place`, `probe_vertices`) | CensusRead::LineHeld / CensusRead::WedgesOverlap / CensusRead::RunShared / CensusRead::PlanarShared / CensusRead::PiecesShared / CensusRead::FacesShared / CensusRead::PlaceMeets / CensusRead::PlaceRests / CensusRead::VertexInside / CensusRead::VertexOutside | the reader door's questions (`geom_core::ladder::climb_any`, `geom_core::k_stats::ask`, `asked_bare`, `read_in_turn_with`), Positive yes and Negative no: whether another line edge overlaps one along its line, two edges' wedges overlap, two boundaries share a run, two flat faces share interior, two faces do by their boundaries' pieces, two faces do by a place found or else by those pieces, a search finds a place two faces' interiors meet at, or rest on each other over an area at, a no of either search being no certificate, and a vertex of one solid is inside another, or else outside it; no margin, the readings' own rows are the attempt's | — | OK |
 | stands.rs (`insides_at`), splitting/finish.rs (`shell_side`), chord_join.rs (`ring_side`) and boolean/fate.rs (`rehome`) | StandsRead::OnShell / StandsRead::InsideShell / SplitFinishRead::ShellSide / ChordJoinRead::RingSide / FateRead::RingSide | the reader door's questions (`geom_core::k_stats::ask`, `asked_bare`): whether a shell's witness lies on any other shell, and where it lies on none, whether it is inside each, Positive yes and Negative no; which side of the splitting plane a shell that no section touches lies on, Positive above, Negative below and Zero in it; and which side of a run, or of a cut, a ring that it does not cross lies on, Positive inside, Negative outside and Zero on it or unplaced; no margin, the readings' own rows are the attempt's | — | OK |
@@ -1001,9 +1002,11 @@ which is what actually moves the number.
 | offset_axial.rs (`supports_scope`) | offset_axial_meeting_line_support | the scope's support along a third axis-parallel plane's outward normal (an upper bound: its faces' boundaries and their carriers' crests not placed off them, `cover::face_support_along`) less that plane's offset, `h_K(ν̂) − c`, metres; `Zero` or `Negative` proves the plane supports the operand, which a cut by it needs. Unlike its neighbours, an indeterminate here does not escalate: it reads as not proven, and the line is read (its escalation stays on the log only where the stage then refuses or escalates) | m | OK (new) |
 | offset_axial.rs (`cut_away`) | offset_axial_meeting_line_cut | the moved meeting line's signed distance past a supporting third plane's moved plane, along its outward unit normal, metres; only `Positive` cuts the line away | m | OK (new) |
 | offset_axial.rs (VERBS-RIMCAP) | offset_axial_datum_arm | the old corner's distance from its own profile circle's centre (2-D norm in the meridian half-plane, metres) — the carried-datum direction's lever, dead exactly when no direction exists | m | OK (new in VERBS-RIMCAP) |
-| offset_axial.rs (`solve_pairs`, the azimuth) | offset_axial_tangency | a line–circle pair's gap `r − \|d\|`, the circle's radius less its centre's distance from the line (metres), in the profile half-plane or square to the axis. Past the band the pair's roots answer; anything else asks `carried_corner` first | m | OK |
-| offset_axial.rs (`carried_corner`) | offset_axial_corner_carried / offset_axial_azimuth_carried | the old corner's image under one curve's own move, its distance from the other moved curve (metres). `Zero` answers the old corner continued; a definite side leaves the pair to its crossing | m | OK |
-| offset_axial.rs (`branch`) | offset_axial_branch_side | the old corner's offset from the pair's foot projected onto the unit direction to the upper root, `along / reach` (metres). Read only where the two roots tie: a definite side picks the root on that side, `Zero` leaves the corner to `carried_corner` or the tie refusal | m | OK (new in SHELL apex-and-tangent) |
+| offset_axial.rs (`meet`, `near_tangent`) | `topo::OffsetAxialRead::Tangency` | how far apart two curves stand between their two crossings, at the widest (metres), in the profile half-plane or square to the axis. A steer (F107): not past the band, the corner is carried where the moves agree; the crossing is asked otherwise | m | OK |
+| offset_axial.rs (`meet`) | `topo::OffsetAxialRead::CornerCarried` | the difference of the two curves' moves (metres). `Zero` beside a touch, or where the crossing is too flat for the corner's edges, answers the old corner moved with both; a definite side leaves the pair to its crossing. In band it is kept only where the crossing does not place the corner: a crossing that does is decided on its own readings, whatever the moves | m | OK |
+| offset_axial.rs (`meet`) | `topo::OffsetAxialRead::Corner` / `CornerStraddle` | the sine that the two moved curves cross at, from the old angle, the curvatures and the moves (no path between) × each of the corner's edges' reach, read at both bounds. `Positive` at every edge places the crossing | m | OK |
+| offset_axial.rs (`meet`) | `topo::OffsetAxialRead::SameWay` | the cosine between the two curves' normals at the carried corner × an edge's reach from below: whether two too flat to cross run together or face each other | m | OK |
+| offset_axial.rs (`meet`) | `topo::OffsetAxialRead::BranchSide` | how far the old corner stands from the line through the two curves' centres (metres), and for two lines their sine × an edge's reach from below. Its sign is the sense the curves cross in, which the corner keeps; `Zero` is a touch whose moves differ, and refuses as the tie | m | OK |
 | offset_axial.rs (SHELL axial-closed) | offset_axial_rim_side | `(a × n)·(q_mid − c)` for the OLD rim's midpoint, the torus axis `a`, the cap normal `n` and the torus centre `c`: a projection of a metre vector — names which of the section's two torus curves is the rim | m | OK (re-spelled in SHELL axial-closed; new in CURVED-SPIRIC) |
 | offset_axial.rs (SHELL axial-closed) | offset_axial_rim_sense | the old carrier's plane normal (a circle's `axis`, a spiric's `u_ref`) against the section curve's, a cosine of unit vectors levered at the body's radial extent | m | OK (re-spelled in SHELL axial-closed; new in CURVED-SPIRIC) |
 | offset_axial.rs (cone × axis-parallel cap) | offset_axial_generator_side | the old generator's midpoint's distance from the moved pair's second line less its distance from the first | m | OK (new in OFFSET conic arc) |
@@ -3616,14 +3619,21 @@ Flagged, NOT fixed here (dispositions):
   **Carried as `k_stats::Sealed::dropped_under("F104")`.** Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
-- **F107** (added by SHELL's smooth joints) whether a line and a circle are
-  within the band of tangency at a corner, in `topo/src/offset_axial.rs`
-  `near_tangent`: `OffsetAxialRead::Tangency`, in metres.
+- **F107** (added by SHELL's axial corners) how two moved curves are read
+  at a corner, in `topo/src/offset_axial.rs` `meet`, in metres but for a
+  cosine:
+  `OffsetAxialRead::Tangency` (`near_tangent`), whether the two stand within
+  the band of each other between their two crossings, and
+  `OffsetAxialRead::PairNormals`, whether their normals point away from
+  each other, so that one of them is turned round.
 
-  **Kind: search.** It steers which reading of the pair is taken first, the
-  old corner carried or the crossing. Each is decided on its own margins
-  (`CornerCarried` and `AzimuthCarried`, or `Corner` and `Azimuth`), and the
-  corner either gives is then read onto every surface that meets there, so
+  **Kind: search.** `PairNormals`' two answers part at a right angle, and
+  there each writes the one crossing: turning a normal swaps the sum and the
+  difference of the two moves, and the sine and the cosine of the half
+  angle. `Tangency` steers which reading of the pair is taken first, the
+  corner carried or the crossing. Each is decided on its own margins
+  (`CornerCarried`, or `Corner` and `BranchSide`), and the corner either
+  gives is then read onto every surface that meets there, so
   whichever way the choice went it is within `ε` of each of them. Its place
   along them is weaker near a touch. Moved alike, a carried corner is the
   crossing. Where the two moves differ, by less than `ε`, it can stand
@@ -3883,23 +3893,29 @@ Notes (verified honest, kept for the design conversation):
 - **F84** (added with `k_stats::Sealed`) a reading that is not taken, another
   taken in its place: a magnitude whose identity is proved
   (`geom-brep/src/contact.rs` `bound_or_identity`), a contact that the turn
-  bound reads instead (`contact_over`), a shorter road that does not answer
-  (`curve_pair/pose.rs` `first_road`), the one-curve reading of a pair of
+  bound reads instead (`contact_over`), the one-curve reading of a pair of
   conics that is parted or not in one plane (`conic_conic`), a refusal of two
   carriers whose spans are then read apart (`curve_pair/plane.rs`
   `closed_or_parted`), a gap that refutes nothing (`locus.rs`
-  `definite_over_in_band`), and a parameter's place that chooses a road
-  (`curve_pair/walk.rs` `place_choosing`).
+  `definite_over_in_band`), a parameter's place that chooses a road
+  (`curve_pair/walk.rs` `place_choosing`), and a corner's two bounds not shown
+  to be one edge (`topo/src/boolean/sectors.rs` `one_edge`).
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
   record, or, where `bound_or_identity` runs inside a question (`contact.rs`
-  `touch`), by the question's. The one left was undecided, or does not bear on it. That rests on
-  another being taken, in each of these: every caller of `first_road` goes
-  on to a longer reading, whatever is read after a contact not taken is
-  recorded by itself, and the road that a place chooses reads its own: a
+  `touch`), by the question's. The one left was undecided, or does not bear on it. *Not yet*: of two
+  spans shown apart it bears on whether they are said to be one curve (`conic_conic`,
+  `closed_or_parted`), where a box drops it undecided and a member can say that they are
+  (`work/attempts/a-box-says-that-two-spans-apart-are-not-one-curve-where-a-member-says-they-are.md`).
+  For the rest it rests on
+  another being taken, in each of these: whatever is read after a contact not
+  taken is recorded by itself, and the road that a place chooses reads its own: a
   shared run's witness reads its two places again, two spans that share none
   are walked, and a part of one is read by whether it leaves its cut
-  (`leaves`) or by where it comes back to it (`returns`).
+  (`leaves`) or by where it comes back to it (`returns`). Two bounds not shown
+  to be one edge are read by their directions. Where some member of the box may
+  show them one, and the directions answer otherwise, `where_one_edge` puts what
+  the question left open on the record.
 
   **Carried as `k_stats::Sealed::dropped_under("F84")`.**
 
@@ -3920,8 +3936,10 @@ Notes (verified honest, kept for the design conversation):
 - **F86** (added with `k_stats::Sealed`) how a contact's cover is cut, and what
   its pieces read, `geom-brep/src/contact.rs`: a piece's reading and its
   ends' (`classify`, `end_read`), whether halving it could settle it
-  (`unread_throughout`), which factor touches (`factor_touch`), and one
-  decision of all the pieces that does not decide (`take_all`).
+  (`unread_throughout`), which factor touches (`factor_touch`), one
+  decision of all the pieces that does not decide (`take_all`), and which way
+  the faces leave a piece, or one point of it that may show a turn
+  (`decide_side`).
 
   **Kind: search.** The pieces that are kept are decided again in the
   caller's frame, in their own order (`record`), and one left undecided is
@@ -4201,3 +4219,17 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::Sealed::dropped_under("F100")`**; the search's K
   samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
+
+- **F105** (added by SHELL's words for a flat wall with no place to end)
+  `topo/src/shell.rs` `ends_square`, under `ShellRead::SquareEndInside`:
+  whether a wall ended square to itself would end inside an opened body, on
+  how deep below the opened face that end lies, a length in metres. The
+  shell is refused before it is asked, and it says in that refusal whether
+  another end has a place; what it cannot decide offers none. So nothing that
+  a leaf certifies rests on it, and logged, it would leave an escalation
+  beside a refusal that is decided, as F75's would.
+
+  **Kind: search.** It words a refusal that is made either way.
+
+  **Carried as `k_stats::check_unlogged(.., "F105")`**, one a station. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
