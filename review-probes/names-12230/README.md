@@ -11,3 +11,12 @@
 - `trial.patch`: a fallback to the seams where a touching edge crosses several
   faces. `main_defects.txt`: `plain22Ucab` panics and `plain42Uabc` refuses as a
   kernel defect, both on main.
+
+## PR 12263 at `5e354faf120`, against its merge base `31004f8997e`
+
+- `zn_cutins.py 220 3`: balls with holes against tools whose faces cut the ball
+  in circles that cross no edge. `zn_rims.py`: such a tool with a feature on the
+  hole's rim, or with a side through the point where the kernel's cut ends.
+- `zn_gained.py`: whether both operand orders carry the same names.
+- `a_plug_on_a_balls_rim_shares_the_rim.patch`: a test for `sweep` in which a row
+  of `shared_rims` is on a rim that the cut split.
