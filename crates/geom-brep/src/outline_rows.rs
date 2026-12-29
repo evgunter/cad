@@ -451,3 +451,15 @@ fn a_run_that_ends_in_the_bands_gap_refuses() {
         }
     }
 }
+
+/// **A face as small as the band is told to share nothing by no reading**: a
+/// disc of twice the band's zero in radius, about a point of a round face's
+/// rim. Each point of it is within the band of that rim, and it runs along no
+/// edge there, so the rule says that it proves nothing. Red where such an
+/// outline is read as one that shares an edge.
+#[test]
+fn a_disc_as_small_as_the_band_on_a_rim_proves_nothing() {
+    let eps = Tol::witness().eps();
+    let (small, wide) = (disc([0.0; 2], 2.0 * eps, 0.3), disc([0.0, 0.7], 0.7, 0.3));
+    assert_eq!(said(&small, &wide), Ok(Interiors::Unproven));
+}

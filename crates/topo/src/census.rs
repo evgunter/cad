@@ -34523,6 +34523,40 @@ mod decided_meeting_rows {
         }
         assert!(left > 0, "the premise");
     }
+
+    /// **Two flat faces on one plane that share no area are told as apart**,
+    /// whichever way they face, though an arc bounds each: a post above another
+    /// and beside it, foot on the plane of the top, and one level with it. Red
+    /// where either answer of the region door is not handed to arm 1, which
+    /// then has to part the two for itself.
+    #[test]
+    fn flat_faces_that_share_no_area_are_told_as_apart() {
+        let tol = Tol::witness();
+        for high in [0.5, 0.0] {
+            let post = |at| crate::tier3_tests::half_disc(0.4, 0.5, at, false, tol);
+            let mut body = post((0.0, 0.0, 0.0));
+            crate::graft_disjoint_all_keyed(&mut body, &post((0.6, 0.6, high))).unwrap();
+            let geo = super::snapshot(&body);
+            let all = super::Candidates::build(
+                &body,
+                &geo,
+                band(),
+                super::CensusStrategy::Realized,
+                None,
+            );
+            let pairs = super::PairCandidates {
+                all: &all,
+                reads: super::PairScope::Every,
+            };
+            let region = <f64 as crate::props::AtRestPolicy>::region_lane();
+            let found = super::planar_face_pairs(&body, &geo, band(), region, &pairs);
+            let level = |&(a, b): &(FaceKey, FaceKey)| on_one_plane(&body, (a, b));
+            // The one pair of a top and a foot, or the tops and the feet.
+            let told = if high > 0.0 { 1 } else { 2 };
+            assert_eq!(found.apart.len(), 2 * told, "both orders of each, {high}");
+            assert!(found.apart.iter().all(level), "{high}");
+        }
+    }
 }
 
 #[cfg(test)]

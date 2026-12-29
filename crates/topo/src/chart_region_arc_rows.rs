@@ -973,3 +973,34 @@ fn faces_with_arcs_drawn_by_hand_are_read_as_they_stand_over_an_enclosure() {
 fn faces_with_arcs_drawn_by_hand_are_read_as_they_stand_of_a_symbol() {
     read_by_hand::<geom_core::Sym<f64>>();
 }
+
+/// **A disc whose one corner lies on a side of a block it crosses refuses as a
+/// touch** where no point is searched for: the crossing there is an end of the
+/// arc, so the walk along both boundaries does not know it. Red where a
+/// meeting that is no crossing is passed over, which leaves the walk an odd
+/// number of crossings and calls the faces corrupt.
+#[test]
+fn a_disc_that_starts_on_a_side_refuses_as_a_touch() {
+    use core::f64::consts::TAU;
+    let block = Drawn(vec![vec![
+        Edge::Line([-1.0, -1.0]),
+        Edge::Line([1.0, -1.0]),
+        Edge::Line([1.0, 1.0]),
+        Edge::Line([-1.0, 1.0]),
+    ]]);
+    let (r, from) = (0.5, -0.8);
+    let disc = Drawn(vec![vec![Edge::Arc(Arc {
+        c: [0.0, 0.0],
+        tilt: 0.0,
+        ra: r,
+        rb: r,
+        span: (from, from + TAU),
+        forward: true,
+    })]]);
+    let by = [1.0 - r * libm::cos(from), 0.1];
+    let said = door::<f64>(&block, (&disc, by), false, band());
+    assert!(
+        matches!(said, Err(ChartRegionError::TouchingBoundary)),
+        "{said:?}"
+    );
+}

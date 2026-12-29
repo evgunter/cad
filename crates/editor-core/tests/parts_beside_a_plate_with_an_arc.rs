@@ -301,8 +301,7 @@ fn a_hair_of_overlap_is_loud_and_a_gap_is_quiet() {
 /// and facing one way. The region door has no answer for a face that stands
 /// in the other's hole
 /// (`work/charttail/a-flat-face-standing-in-anothers-hole-is-refused-by-the-region-door.md`),
-/// and the two faces' own edges have. Red where they are asked only of a trim
-/// that the door does not read.
+/// and the two faces' own edges have.
 #[test]
 fn a_post_level_in_a_wider_hole_touches_nothing() {
     for turn in TURNS {
@@ -313,6 +312,27 @@ fn a_post_level_in_a_wider_hole_touches_nothing() {
         let (doc, _) = fixture::in_world(doc, post, &turned(turn, 0.0));
         assert_eq!(said(&doc), (Vec::new(), Vec::new()), "turned {turn}");
     }
+}
+
+/// **Nor does one in a plate with as many holes as the region door does not
+/// search**: with an arc in either, the faces' own edges are asked whatever
+/// the door refused on. Red where they are asked only at some of its
+/// refusals.
+#[test]
+fn a_post_level_in_one_of_many_holes_touches_nothing() {
+    let at = [2.5, 2.2];
+    let small = |i: usize| {
+        let [x, y] = [i % 16, i / 16].map(|k| f64::from(u8::try_from(k).unwrap()));
+        circle([0.2 + 0.24 * x, 0.2 + 0.24 * y], 0.05)
+    };
+    let mut loops = vec![rect([0.0; 2], [4.0, 3.0]), circle(at, 0.4)];
+    loops.extend((0..80).map(small));
+    let doc = ProfileDoc::empty_derived("post-in-one-of-many-holes", Tol::witness());
+    let (doc, body) = extruded(doc, loops, 1.0);
+    let (doc, _) = fixture::in_world(doc, body, &turned(true, 0.0));
+    let (doc, post) = extruded(doc, vec![circle(at, 0.2)], 1.0);
+    let (doc, _) = fixture::in_world(doc, post, &turned(true, 0.0));
+    assert_eq!(said(&doc), (Vec::new(), Vec::new()));
 }
 
 /// **What stays loud: a touch that runs to where the arc starts.** The block
