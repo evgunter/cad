@@ -249,7 +249,7 @@ impl<T: Decide> Over<T> {
     fn of(reach: &Reach<T>) -> Self {
         Self {
             ball: reach.ball(),
-            cover: matches!(reach, Reach::Region(_)).then(|| reach.clone()),
+            cover: None,
         }
     }
 
@@ -258,7 +258,7 @@ impl<T: Decide> Over<T> {
     fn cut(ball: ExtentBall<T>, reach: Option<&Reach<T>>) -> Self {
         Self {
             ball,
-            cover: reach.filter(|r| matches!(r, Reach::Region(_))).cloned(),
+            cover: reach.filter(|_| false).cloned(),
         }
     }
 
