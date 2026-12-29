@@ -932,3 +932,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **The eight agreeing ladders leave the P1 row** (116,000 drawn ladders, none parts). Of the 27 hand-held runs 12 cannot part a leaf and leave it too; 15 are measured over the corpus drives first.
 - **The last two rows that PR 10991 had turned red pass at the three ε**, and main has unpinned them (48470ce7d9, another program's); our PR 12157 for the same is closed unmerged. They pass at PR 12082's merge already, so that is the likely cure.
 - PR 11018 on today's main: over 8,000 ellipse boxes at `Sym` main reads 6 clear over a member that is not, with nothing left open, and over 20,000 spiric boxes at Interval 9; the branch 0 and 0. The freeze follows its full run.
+
+2026-12-29, 11:04Z
+
+- **PR 12166 reviewed: APPROVE-WITH-FIXES**, the report on the PR. No wrong certificate through the join. It goes back for one thing that blocks: 8 of some 14,000 drawn poses lose their certificate at every width, since a root that is already an enclosure is widened again. The cure asked for carries the bound that the search has proved already and that is dropped at `Span::contact`.
+- **PR 12184 (two ladder sites) is under its single review**; six more sites follow in a second PR.
+- `in_zero`: a fault of the pair pose, up to 6% of the answering boxes of a drawn pair in one plane; no body of 289 and no profile of 21,000 shows it. P2; its cure comes first, and the `meet` PR stacks on it.
