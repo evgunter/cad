@@ -10654,7 +10654,7 @@ fn focal_cone_vertex_envelope<T: Real>(
     let half = T::from_f64(0.5);
     let (ecc, root, short) = kepler(beta);
     let v_v = v.at(t0);
-    let vertex = cone.radius_along(v_v);
+    let vertex = (v_v * cone.slope().sin());
     let (n, held) = (cone.axis(), cone.held_point());
     let (sin_a, cos_a) = cone.slope().sin_cos();
     let m = (s0 + s1) * half;
