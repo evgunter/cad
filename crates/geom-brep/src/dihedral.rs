@@ -986,16 +986,27 @@ pub enum SpanCap {
     Halvings,
     /// The stations read between the walk's own.
     Stations,
+    /// The halvings of one span of a fitted band's edge.
+    BandHalvings,
+    /// The stations read between the walk's own on a fitted band's edge.
+    BandStations,
 }
 
 impl SpanCap {
+    /// The constant it is.
+    pub(crate) const fn cap(self) -> geom_core::work::Cap {
+        match self {
+            Self::Halvings => crate::edge_wedge::SPAN_HALVINGS,
+            Self::Stations => crate::edge_wedge::SPAN_STATIONS,
+            Self::BandHalvings => crate::edge_wedge::BAND_HALVINGS,
+            Self::BandStations => crate::edge_wedge::BAND_STATIONS,
+        }
+    }
+
     /// The cap run out: the walk stops with all of it spent.
     #[must_use]
     pub const fn ran_out(self) -> geom_core::work::RanOut {
-        let cap = match self {
-            Self::Halvings => crate::edge_wedge::SPAN_HALVINGS,
-            Self::Stations => crate::edge_wedge::SPAN_STATIONS,
-        };
+        let cap = self.cap();
         geom_core::work::Allowed::fixed(cap).ran_out(cap.size())
     }
 }
@@ -2421,6 +2432,16 @@ pub enum MixedStations {
         /// crossing beside a touch.
         sign: bool,
     },
+    /// Two faces that touch along the edge go on across it on one side of a
+    /// stretch of it, and lie folded back on each other on the other side: a
+    /// face turns over inside it, at a point no station need have read
+    /// (`crate::contact::sides_along`).
+    Fold {
+        /// Where the stretch starts on the reader's cover.
+        from: crate::contact::CoverPoint,
+        /// Where it ends.
+        to: crate::contact::CoverPoint,
+    },
     /// The contact reader ([`crate::contact`]) decided over the whole
     /// edge a class its stations do not read: a definite disagreement of
     /// two readings C7 makes one, not an edge either leaves undecided.
@@ -2574,6 +2595,12 @@ impl core::fmt::Display for MixedStations {
                 f,
                 "the edge's contact reading decides its faces touch along all of it, where its \
                  samples read a corner: the two readings disagree"
+            ),
+            Self::Fold { from, to } => write!(
+                f,
+                "the faces go on across the edge on one side of the stretch of it from {from} \
+                 to {to} of its contact reading, and are folded back on each other on the other: \
+                 a face turns over inside it"
             ),
             Self::Turn { from, to, sign } => {
                 let sides = if sign {

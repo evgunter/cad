@@ -67,7 +67,10 @@ fn outline(feet: (f64, f64), tip: f64, end: f64) -> Vec<(f64, f64)> {
 
 /// Each name of `node`'s table, read past the node's own id → where what it
 /// names stands: its vertices, to a millionth.
-fn placed(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeMap<String, Vec<Vec<String>>> {
+pub(crate) fn placed(
+    ev: &Evaluation<f64>,
+    node: RecipeNodeId,
+) -> BTreeMap<String, Vec<Vec<String>>> {
     let body = body_of(ev, node);
     let at = |v: VertexKey| {
         let p = topo::readback::vertex_point(&body, v).expect("a live vertex");
