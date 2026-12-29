@@ -548,15 +548,48 @@ definition.
   somewhere else, or a flat of that setback can be drawn between feet that
   have passed each other.
 
-*Not yet*: a band with no closed form
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+**A band with no closed form is fitted**, and is carved where its run
+closes on itself. The run bears one face, whatever its walls' seams cut it
+into, since a face is maximal and the band is smooth across them.
 
-**An edge that no arm covers is judged before it refuses as not built**
+- **A wall's seam ends on the band's edge at an intersection**: the
+  crossing of that edge with the half-plane of the seam, and never a
+  sample. The band's own slit starts at one of these, where the ball's
+  centre is solved in that half-plane and the fit starts from it. Each
+  trim meets its own wall's seams in the order the edge does from there,
+  each clear of the next by a length that an edge can have, so the start is
+  a crossing for which that holds.
+- **The other wall's edge runs through** there, with no vertex. So two
+  walls' seams may stand in one order on the edge and in the other across
+  the band.
+- **It is carved after every band with a closed form**, and its reach is
+  read on the body that they leave. So it meets them as faces.
+- **It refuses where no fit lies within the tolerance** (`Unfitted`), and
+  where the seams leave the slit nowhere to start (`UnbuiltRun`), which
+  another drawing of the same solid mends.
+
+The means are `blend/fitted.rs`, on the same moves as a rim's band
+(`blend/cycle.rs`).
+
+*Not yet*: a run that ends
+(`work/canal/a-fillet-along-a-general-edge-that-ends-is-not-carved.md`),
+seams that cross the band at two places or in another order at every start
+(`work/canal/a-fitted-band-whose-seams-part-or-pass-refuses.md`), a wall
+whose seam lies beside the edge and does not meet it
+(`work/canal/a-seam-in-a-fitted-bands-strip-refuses.md`), a boolean or a
+split that meets the band
+(`work/canal/a-boolean-that-meets-a-fitted-band-refuses.md`), a
+chamfer (`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`),
+and any scalar but `f64`
+(`work/canal/a-fitted-band-is-derived-only-at-f64.md`).
+
+**An edge that no arm covers is judged before it is fitted or refused**
 (`blend/grown.rs`, on `geom_brep::growth`). Where no blend of the size
 exists, it refuses `Ungrown`, which says what fails: the ball is caught
 between the faces or fills a face's bend, a face reaches no farther than
 the setback, the two contacts meet, or the band folds. Where one does
-exist it refuses `SpineUnsupported` or `ChamferArmUnsupported`.
+exist it is built, or refuses `SpineUnsupported` or
+`ChamferArmUnsupported`.
 
 - **Those two say something of the kernel and nothing of the part.** They
   are given, too, for an edge that is not judged: one with a support whose
@@ -709,12 +742,8 @@ one put together from any others is refused. Today's means is `grown_reach`,
 and the head of `blend/reach/grown.rs` lists what it reads and what it leaves
 out.
 
-*Not yet:* no blend asks for it, since none is carved from a growth. A
-chamfer's region is not kept
-(`work/canal/a-grown-chamfers-region-is-not-kept.md`). A band with a closed
-form is not read against a grown one of the same request
-(`work/canal/a-grown-band-is-not-read-against-one-with-a-closed-form.md`).
-Nor is a band read
+*Not yet:* a chamfer's region is not kept
+(`work/canal/a-grown-chamfers-region-is-not-kept.md`). Nor is a band read
 against a far part of itself
 (`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
 
@@ -759,7 +788,7 @@ decides which face that is. At a vertex of three edges between planes:
 |---|---|---|
 | one | the **cut-off** | the end face's section of the band: a chord for a chamfer; for a fillet a circle where the face is square to the edge and an ellipse otherwise |
 | two | the **mitre** | the two bands meet along their intersection. Where one band's foot on the third edge is further, that band is cut off past the mitre by the other band's face of that edge, the **overrun** |
-| all three, rounding one way | the **patch** | the ball at rest, a sphere octant, or the chamfer's plane through the three feet |
+| all three, rounding one way | the **patch** | the ball at rest, a triangle of a sphere, or the chamfer's plane through the three feet |
 
 - **Mitre or overrun** is decided on two readings, the gap between the
   feet and the overrun's chord, because a small gap can carry a definite
@@ -820,15 +849,25 @@ where the two walls lean alike off the shared face.
   or a whole circle, a side that is cut off at an end face or ends at a
   corner of mixed convexity, and a band that has gone right over a hole,
   whose trims cross nothing: other checks read those.
+- **All three edges beside a round rim** take the fillet's patch, as
+  between planes: the ball at rest stands one radius below the trims'
+  crossing, touches the shared face there and both walls, and all three
+  bands end on great circles of it. So no seam is read, and a corner nearly
+  tangent builds as far as its upright edge does alone.
 - *Not yet*, beside a round rim: a fillet whose two bands cross at too
   small an angle for the certificate. It refuses at every size tried within
   a degree of tangent and close under the largest size, and at scattered
   sizes at wider angles, the more of them the coarser the tolerance
   (`work/band/a-round-corners-fillet-refuses-where-its-bands-cross-at-a-small-angle.md`);
   walls that lean off the shared face, alike
-  or not (`work/band/a-round-corner-over-walls-that-lean-refuses.md`); the
-  patch of three requested edges
-  (`work/band/a-corner-of-three-requested-edges-with-a-round-rim-builds-no-patch.md`);
+  or not (`work/band/a-round-corner-over-walls-that-lean-refuses.md`); a
+  chamfer of all three edges, whose upright has no strip
+  (`work/band/chamfer-over-an-upright-edge-of-a-round-wall-has-no-strip.md`)
+  and whose patch waits on it
+  (`work/band/the-chamfers-corner-patch-over-a-round-wall-is-not-built.md`);
+  all three where the upright rounds unlike the rims, which refuses
+  `RoundMixedCorner`
+  (`work/band/a-mixed-corner-with-a-round-rim-builds-no-link.md`);
   and a turn on a curved shared face
   (`work/band/a-round-rim-and-the-upright-edge-at-its-end-meet-in-no-mitre.md`).
 
@@ -867,6 +906,7 @@ site:
 | `NearlyTangent` | at a corner with a round rim, the two edges cross by no more than the tolerance, so they are as good as tangent, at any size |
 | `SeamUnread` | at a corner with a round rim, two fillets cross too close to tangent for the seam to be certified at this tolerance: the edges are nearly tangent there, or the bands are about to come apart, or the tolerance is coarse |
 | `WallsLeanApart` | at a corner with a round rim, the two walls lean differently off that face |
+| `RoundMixedCorner` | all three edges of a corner with a round rim are requested, and the one between the two walls, which it names, rounds unlike the rims |
 | `FootInsideAFace` | a foot lands inside a support and not on its rim |
 | `FeetCross` | two ends' feet cross along one edge |
 | `Valence`, `DependentNormals`, `Seam`, `Indeterminate` | the vertex is not a trihedron that can be read |

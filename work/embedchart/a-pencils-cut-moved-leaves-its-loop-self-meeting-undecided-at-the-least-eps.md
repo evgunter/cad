@@ -3,6 +3,8 @@ id: a-pencils-cut-moved-leaves-its-loop-self-meeting-undecided-at-the-least-eps
 kind: issue
 title: A pencil's cut, moved, leaves its loop's self-meeting undecided at the least eps 1.37e-12
 status: closed
+closed: 2026-12-29
+pr: 12144
 opened: 2026-12-25
 priority: P2
 cost: E
@@ -62,10 +64,11 @@ The fix here unpins all three.
   `apart_past_ends` answers `false` for "not shown", so either of the two may
   be the reader to narrow.
 
-## Closed (RESTFRONT, PR 11603)
+## Resolution (EMBEDGATE, 2026-12-29, PR 12144)
 
-The two edges share a corner. On a curved face main shows two such edges apart
-by distance alone; PR 11603 reads as well which side of the one the other keeps
-to, about the surface's own normal along the edge
-(`crates/geom-brep/src/curve_pair/on_face.rs`). With it all three rows pass at
-1.37e-12, and their pins are out.
+All three rows pass at 1.37e-12 on main `aae50539f22`, and are unpinned. The
+loop's meeting is decided there now; which change narrowed it was not traced.
+
+PR 11603 reads as well which side of the one edge the other keeps to, about the
+surface's own normal along it (`crates/geom-brep/src/curve_pair/on_face.rs`), and
+all three rows pass with it too.

@@ -1869,6 +1869,17 @@ FAMILIES: dict[str, str] = {
         "a Python shape for the edge, a `pncad.pyi` entry and one Python "
         "row asking a box's face for its four corners."
     ),
+    # The door came for the viewer, which asks it before it brings two
+    # sides level. The finding is in
+    # `work/pydoor/python-evaluation-has-no-edge-carrier-kind-twin`.
+    "B-FACES-SHARE-AREA": (
+        "whether two named faces would share area once the body of the "
+        "first is moved — `select::faces_share_area`, `None` where the "
+        "two do not lie on one carrier or nothing decides it. Closing it "
+        "needs a method beside `Evaluation.face_frame` that takes the "
+        "motion as a `Frame`, a `pncad.pyi` entry and one Python row asking a "
+        "box over a plate, on it and beside it."
+    ),
     # THE FOURTH ARRIVED WITH THE VARIABLE TABLE (INTENT-VARS-1 PR 2):
     # a document's variables are keyed by a minted id with the name a
     # label beside it, and the Rust surface names that id, its kind and
@@ -3539,6 +3550,9 @@ NOT_BOUND = {
     # edge inside it.
     "UnbuiltEnd": INTERIOR,
     "OddEdge": INTERIOR,
+    # `BlendError::UnbuiltRun`'s reason, which the blend's tag
+    # (`unbuilt_run`) already names at the Python seam.
+    "UnbuiltRun": INTERIOR,
     # `BlendError::WedgeUnsettled`'s payload, which the blend's tag
     # (`wedge_unsettled`) already names at the Python seam.
     "UnsettledWedge": INTERIOR,
@@ -3951,6 +3965,7 @@ NOT_BOUND = {
     "entity_pose_beside": f"{GAP}: B-ENTITY-POSE the flag or pivot a named face gives with another",
     "boundary_corners": f"{GAP}: B-BOUNDARY-CORNERS the ends of the edges round a named face",
     "BoundaryEdge": f"{GAP}: B-BOUNDARY-CORNERS one edge of that boundary",
+    "faces_share_area": f"{GAP}: B-FACES-SHARE-AREA whether two faces share area once one is moved",
     "edge_carrier_kind": f"{GAP}: B-EDGE-KIND the named edge's stored carrier tag",
     "edge_facing": f"{GAP}: B-EDGE-KIND the outward normal of the one flat face a named edge bounds",
     # --- gap: assorted single doors -------------------------------
@@ -4270,6 +4285,9 @@ MEMBERS_BOUND_AS = {
     "ValidationError::NoDihedralArm": "ValidationFinding.variant",
     "ValidationError::TransverseNotIntrinsic": "ValidationFinding.variant",
     "ValidationError::MixedDihedral": "ValidationFinding.variant",
+    "ValidationError::EdgeTurnFolds": "ValidationFinding.variant",
+    "ValidationError::TurnFolds": "ValidationFinding.variant",
+    "ValidationError::TurnUndecidedAtRest": "ValidationFinding.variant",
     "ValidationError::ScaffoldAtRest": "ValidationFinding.variant",
     "ValidationError::JoinableVertexAtRest": "ValidationFinding.variant",
     "ValidationError::JoinUndecidedAtRest": "ValidationFinding.variant",

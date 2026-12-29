@@ -466,6 +466,68 @@ fn a_memoised_edge_restricts_each_range_as_the_plain_edge_does() {
     }
 }
 
+/// **A long range is the hull of its spans' pieces, bit for bit, and a
+/// memoised edge reads each whole span in it once.** On the circle, whose
+/// knots sit at quarters, a range that holds two whole spans and part of the
+/// two beside them: the enclosure and the derivative are the hulls of the four
+/// pieces asked alone. The memo then holds the range and the two spans. A
+/// second such range adds itself alone, and a span asked for itself adds
+/// nothing. Red where a part of a span is kept as the span, and where a whole
+/// span is cut again.
+#[test]
+fn a_memoised_edge_reads_a_whole_span_of_a_long_range_once() {
+    use geom_core::spline::SpanLocate as _;
+    let plain = nurbs_circle().included::<geom_core::Interval>();
+    let memo = plain.with_span_memo();
+    let bits =
+        |cs: [Interval; 3]| cs.map(|c| (c.lo().to_bits(), c.hi().to_bits(), c.is_certified()));
+    let boxed = |edge: &NurbsCurve3<Interval>, (lo, hi)| {
+        let p = edge.span_enclosure(lo, hi).expect("inside the domain");
+        [p.x, p.y, p.z]
+    };
+    let slope = |edge: &NurbsCurve3<Interval>, (lo, hi)| {
+        let d = edge.span_deriv(lo, hi).expect("inside the domain");
+        [d.x, d.y, d.z]
+    };
+    let hull = |pieces: [[Interval; 3]; 4]| {
+        let [a, b, c, d] = pieces;
+        let two = |a: [Interval; 3], b: [Interval; 3]| [0, 1, 2].map(|k| a[k].enclosure_hull(b[k]));
+        two(two(a, b), two(c, d))
+    };
+    let entries = || memo.memo_entries().expect("the edge keeps");
+    let mut held = 0;
+    // What each range adds: itself and its whole spans not held yet, of the
+    // boxes and of the derivatives.
+    for ((lo, hi), adds) in [((0.1, 0.9), 3), ((0.05, 0.8), 1)] {
+        let pieces = [(lo, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, hi)];
+        for pass in ["first", "second"] {
+            for (what, edge) in [("plain", &plain), ("memoised", &memo)] {
+                assert_eq!(
+                    bits(boxed(edge, (lo, hi))),
+                    bits(hull(pieces.map(|p| boxed(&plain, p)))),
+                    "the {what} edge over {lo}..{hi}, {pass} read"
+                );
+                assert_eq!(
+                    bits(slope(edge, (lo, hi))),
+                    bits(hull(pieces.map(|p| slope(&plain, p)))),
+                    "the {what} edge's derivative over {lo}..{hi}, {pass} read"
+                );
+            }
+        }
+        held += 2 * adds;
+        assert_eq!(entries(), held, "after {lo}..{hi}");
+    }
+    for span in [(0.25, 0.5), (0.5, 0.75)] {
+        assert_eq!(bits(boxed(&memo, span)), bits(boxed(&plain, span)));
+        assert_eq!(bits(slope(&memo, span)), bits(slope(&plain, span)));
+    }
+    assert_eq!(
+        entries(),
+        held,
+        "a span held for a range is held for itself"
+    );
+}
+
 /// **The memo tells apart ranges a few ulps apart.** On the circle, whose
 /// knots sit at quarters, ranges ending at `0.1`, `⅓` and `0.6`, and the
 /// same ends moved one ulp, and ranges ending an ulp either side of the

@@ -2622,6 +2622,8 @@ mod plane_rows;
 #[cfg(test)]
 mod ringed_question_rows;
 #[cfg(test)]
+mod roots_owed_rows;
+#[cfg(test)]
 mod router_question_rows;
 #[cfg(test)]
 mod seam_rows;
