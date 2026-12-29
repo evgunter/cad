@@ -1795,10 +1795,10 @@ code decides it, and never that two supports are near each other. Today's
 means are such as these:
 
 - **The same support, bit for bit** (`LocusCertificate::covers`; for how an
-  edge's two faces meet, `ContactCertificate::covers`). *Not yet*: a locus
-  certificate and a row's compare neither a frame's stored second axis nor a
-  loop's openings, which can be a rounding apart
-  (`work/perf/a-held-certificate-does-not-compare-a-frames-stored-second-axis.md`).
+  edge's two faces meet, `ContactCertificate::covers`): every number
+  stored, a frame's second axis and a loop's openings among them. The sign
+  of a zero in a second axis is no difference: it says which way a
+  placement was written.
 - **A piece of the span** that a curve was proved over: what holds at
   every point of a curve holds at every point of a piece of it. So a
   proof may stand where proving the piece alone would stop at a limit of
