@@ -7197,6 +7197,7 @@ impl ValidationError {
                 // "no way through yet", row 2.
                 Merge::UnsupportedConfiguration { .. }
                 | Merge::PeriodClosure { .. }
+                | Merge::ChartVertex { .. }
                 | Merge::CapWithNoVertex { .. }
                 | Merge::WithheldRunNotWhole { .. }
                 | Merge::NeighbourNetsUndecided { .. } => Ok(Refusal::Limit),

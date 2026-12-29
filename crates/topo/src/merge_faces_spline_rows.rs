@@ -803,7 +803,7 @@ fn a_strut_to_a_collapsed_side_is_not_pruned() {
         body.plan_strut_prune(seed.face, toward, band)
             .map(|plan| plan.free)
     };
-    assert_eq!(planned(up.edge), Err(StrutRefusal::Curved), "to the apex");
+    assert_eq!(planned(up.edge), Err(StrutRefusal::Singular), "to the apex");
     assert_eq!(planned(along.edge), Ok(along.vertex), "along the rim");
 }
 

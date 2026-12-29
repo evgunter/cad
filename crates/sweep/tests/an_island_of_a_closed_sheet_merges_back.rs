@@ -410,3 +410,43 @@ fn goes_back(
         "{what}: volume {got} ± {pad} against {want} ± {slack}"
     );
 }
+
+/// **A pocket filled again beside one that stays open takes its own rim
+/// alone.** Two pockets cut in a ball by blocks, clear of its seam, and one
+/// of the two filled with the piece that was cut out: the other's rim is a
+/// ring of the same face, and what is left is the ball less that pocket, its
+/// faces, edges, vertices and volume. Then the other is filled too, and the
+/// ball is the one that was never cut.
+///
+/// *Breaks if* the ring that goes with a rim's last vertex is another of the
+/// face's rings.
+#[test]
+fn a_pocket_filled_again_beside_an_open_one_leaves_it_open() {
+    use sweep::test_support::{brick, finished};
+    let tol = Tol::witness();
+    let ball = finished("a ball", ball_poled_y(1.0, Vec3::zero(), tol), tol);
+    let tools =
+        [(0.8, 1.5), (-1.5, -0.8)].map(|z| brick::<f64>((-0.2, 0.25), (-0.15, 0.2), z, tol));
+    let built = |what: &str, result: Result<topo::BooleanResult<f64>, topo::BooleanError>| {
+        let topo::BooleanResult::Body(built) = result.unwrap_or_else(|e| panic!("{what}: {e:?}"))
+        else {
+            panic!("{what}: no body")
+        };
+        built.body
+    };
+    let near = |what: &str, got: &Body<f64>, want: &Body<f64>| {
+        assert_eq!(counts(got), counts(want), "{what}");
+        let ((a, pad_a), (b, pad_b)) = (volume(got, tol), volume(want, tol));
+        assert!((a - b).abs() <= pad_a + pad_b, "{what}: {a} for {b}");
+    };
+    let one = |k: usize| built("one pocket", topo::subtract(&ball, &tools[k], tol));
+    let piece = |k: usize| built("the piece", topo::intersect(&ball, &tools[k], tol));
+    let both = built("two pockets", topo::subtract(&one(0), &tools[1], tol));
+    for (filled, open) in [(0, 1), (1, 0)] {
+        let what = format!("pocket {filled} filled");
+        let half = built(&what, topo::union(&both, &piece(filled), tol));
+        near(&what, &half, &one(open));
+        let whole = built(&what, topo::union(&half, &piece(open), tol));
+        near("both filled", &whole, &ball);
+    }
+}

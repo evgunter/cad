@@ -1373,7 +1373,7 @@ impl ClosedStrut {
 ///
 /// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a strut's free end is
 /// where its curved face's chart is singular, or the strut is that face's
-/// whole outline ([`crate::strut::StrutRefusal::Curved`]);
+/// whole outline ([`crate::strut::StrutRefusal`]);
 /// [`BooleanError::SlitFaceClosesMidSlit`] where a stretch does not part
 /// its loop into a ring of the slit ([`part_mid_slit`]);
 /// [`BooleanError::JoinDesync`] where a strut with both ends free is a
@@ -1406,7 +1406,7 @@ pub(super) fn close_struts<T: Decide + crate::props::AtRestPolicy>(
         let plan =
             body.plan_strut_prune(face, toward_free, band)
                 .map_err(|refusal| match refusal {
-                    crate::strut::StrutRefusal::Curved => {
+                    crate::strut::StrutRefusal::Singular | crate::strut::StrutRefusal::Curved => {
                         BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
                     }
                     crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
@@ -1639,7 +1639,7 @@ pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
             let plan = body
                 .plan_strut_prune(face, toward_free, band)
                 .map_err(|refusal| match refusal {
-                    crate::strut::StrutRefusal::Curved => {
+                    crate::strut::StrutRefusal::Singular | crate::strut::StrutRefusal::Curved => {
                         BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
                     }
                     crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {

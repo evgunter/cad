@@ -684,13 +684,20 @@ pub enum MergeCoplanarError {
     ///   torus, a spline chart not decided open both ways), any that does
     ///   not dangle, since it may be the cut that keeps the face's period
     ///   open, and one that dangles too but on a cylinder or a torus;
-    /// - on one that is, a strut that stays ([`crate::strut`]: an end of it
-    ///   where the chart is singular, or the strut the whole outline), a
-    ///   closed edge whose one vertex is where the chart is singular, or one that
-    ///   joins two loops, or any where the face's lift does not single out
-    ///   the run's outline.
+    /// - on one that is, a strut that is the whole outline
+    ///   ([`crate::strut`]), one that joins two loops, or any where the
+    ///   face's lift does not single out the run's outline.
     PeriodClosure {
         /// The shared edge whose kill would close the period.
+        edge: EdgeKey,
+    },
+    /// A curved run whose last edge would take with it a vertex on a
+    /// singular point of the face's chart (a pole, an apex, a collapsed
+    /// side), or in the band of one: a strut's end, or the one vertex of a
+    /// closed edge. A face over such a point holds it at a vertex
+    /// ([`crate::strut`]), so the edge stays. Always a recorded skip.
+    ChartVertex {
+        /// The edge that stays.
         edge: EdgeKey,
     },
     /// A run on a torus that would glue into a cap with no vertex on its
@@ -1707,6 +1714,13 @@ impl MergeCoplanarError {
                  period, which the coplanar merge does not do: such a run keeps its cut{}",
                 not_yet()
             ),
+            Self::ChartVertex { .. } => write!(
+                f,
+                "an edge between curved faces ends where the parametrization of their \
+                 surface comes to a point (a sphere's pole, a cone's apex), and the merged \
+                 face needs that vertex: the coplanar merge keeps the edge{}",
+                not_yet()
+            ),
             Self::CapWithNoVertex { .. } => write!(
                 f,
                 "faces of a ring that meet inside a cap keep the edges between them, since a \
@@ -1923,6 +1937,18 @@ impl MergeCoplanarError {
 }
 
 geom_brep::ended_by_write!(MergeCoplanarError);
+
+impl MergeCoplanarError {
+    /// Why the run keeps `edge`, where its delete is refused.
+    fn strut_stays(refusal: crate::strut::StrutRefusal, edge: EdgeKey) -> Self {
+        use crate::strut::StrutRefusal;
+        match refusal {
+            StrutRefusal::Singular => Self::ChartVertex { edge },
+            StrutRefusal::Curved => Self::PeriodClosure { edge },
+            StrutRefusal::LoneOutline => Self::UnsupportedConfiguration { edge },
+        }
+    }
+}
 
 impl std::error::Error for MergeCoplanarError {}
 
@@ -4310,11 +4336,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 self.refuse_lone_outline(rep, kept_loop, edge_key)?;
                 let at =
                     self.linked_vertex_point(dying.start, EntityId::HalfEdge(dying_he), "start");
-                if let Ok(surface) = self.proven_face(rep).surface()
-                    && crate::strut::chart_needs_vertex(surface, at, band)
-                {
-                    return Err(MergeCoplanarError::PeriodClosure { edge: edge_key });
-                }
+                self.chart_spares_vertex(rep, at, band)
+                    .map_err(|refusal| MergeCoplanarError::strut_stays(refusal, edge_key))?;
             }
             #[cfg(test)]
             tear_before_kef(self, dying_he, edge_key, other);
@@ -4347,7 +4370,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // On a PLANAR survivor, and on a bridging run's, every duplicate
         // is one of two things, told apart by topology alone (a curved
         // strut that stays, an end of it where the chart is singular or the
-        // strut the whole outline, refuses `PeriodClosure` at its plan):
+        // strut the whole outline, refuses at its plan):
         //
         // - **A dangling seam edge** — one end has no other edge (a
         //   valence-one vertex). It encloses no area: deleting it and
@@ -4394,7 +4417,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             // rest of, and goes with its ring. A ring that is the
             // survivor's outline is refused before any write.
             // On a curved run it is the first a curved face can lose
-            // ([`crate::strut::StrutRefusal::Curved`]).
+            // ([`crate::strut::StrutRefusal`]).
             let strut = duplicates.iter().find_map(|&(edge_key, _, _)| {
                 self.toward_free_end(edge_key)
                     .filter(|&toward| {
@@ -4406,14 +4429,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             if let Some((edge_key, toward_free)) = strut {
                 let plan = self
                     .plan_strut_prune(rep, toward_free, band)
-                    .map_err(|refusal| match refusal {
-                        crate::strut::StrutRefusal::Curved => {
-                            MergeCoplanarError::PeriodClosure { edge: edge_key }
-                        }
-                        crate::strut::StrutRefusal::LoneOutline => {
-                            MergeCoplanarError::UnsupportedConfiguration { edge: edge_key }
-                        }
-                    })?;
+                    .map_err(|refusal| MergeCoplanarError::strut_stays(refusal, edge_key))?;
                 #[cfg(test)]
                 tear_before_kev(self, toward_free, edge_key);
                 let deleted = self.prune_strut(&plan)?;

@@ -55,28 +55,18 @@ pub(crate) struct StrutPrune {
 /// Why [`Body::plan_strut_prune`] does not delete a strut.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StrutRefusal {
-    /// The face is curved, and an end that would go is on a singular point
-    /// of its chart, or not decided off one; or both ends are free and the
-    /// strut is the face's outline, so that what is left is a closed
-    /// surface with no edge on it. Or the face's surface is not described,
-    /// and neither is read.
+    /// A vertex that would go is on a singular point of the face's chart, or
+    /// not decided off one ([`Body::chart_spares_vertex`]).
+    Singular,
+    /// The face is curved, both ends are free and the strut is the face's
+    /// outline, so that what is left is a closed surface with no edge on
+    /// it. Or the face's surface is not described, and neither this nor its
+    /// singular points are read.
     Curved,
     /// The face is a plane, both ends are free and the strut is its
     /// outline: the face would be left with a lone vertex for its outline,
     /// which bounds no area.
     LoneOutline,
-}
-
-/// Whether a face on `surface` needs its vertex at `at`: whether `at` is,
-/// or may be at `band`, a singular point of the surface's chart.
-pub(crate) fn chart_needs_vertex<T: geom_core::Decide>(
-    surface: &geom::Surface<T>,
-    at: Point3<T>,
-    band: Band,
-) -> bool {
-    singular_points(surface)
-        .into_iter()
-        .any(|(_, point)| vertex_at_singular_point(at, point, band) != Ok(false))
 }
 
 impl<T: geom_core::Real> Body<T> {
@@ -112,16 +102,46 @@ impl<T: geom_core::Real> Body<T> {
 }
 
 impl<T: crate::props::AtRestPolicy> Body<T> {
+    /// **Can `face` lose its vertex at `at`**, as far as its chart goes? It
+    /// can where `at` is decided at `band` off every singular point of the
+    /// chart.
+    ///
+    /// # Errors
+    ///
+    /// [`StrutRefusal::Singular`] where `at` is, or may be, on one, and
+    /// [`StrutRefusal::Curved`] where `face`'s surface is not described.
+    ///
+    /// # Panics
+    ///
+    /// Where `face` does not resolve.
+    #[track_caller]
+    pub(crate) fn chart_spares_vertex(
+        &self,
+        face: FaceKey,
+        at: Point3<T>,
+        band: Band,
+    ) -> Result<(), StrutRefusal> {
+        let Ok(surface) = self.proven_face(face).surface() else {
+            return Err(StrutRefusal::Curved);
+        };
+        let needed = singular_points(surface)
+            .into_iter()
+            .any(|(_, point)| vertex_at_singular_point(at, point, band) != Ok(false));
+        if needed {
+            return Err(StrutRefusal::Singular);
+        }
+        Ok(())
+    }
+
     /// **Plans the delete of a strut of `face`** by `toward_free`, its
     /// half running toward a free end ([`Body::toward_free_end`]). Reads
     /// only.
     ///
     /// # Errors
     ///
-    /// [`StrutRefusal::Curved`] where an end that would go is not decided
-    /// off every singular point of `face`'s chart at `band`, where both ends
-    /// are free and the strut is the outline of a curved face, and where
-    /// `face`'s surface is not described. [`StrutRefusal::LoneOutline`]
+    /// [`Body::chart_spares_vertex`]'s for each end that would go.
+    /// [`StrutRefusal::Curved`] where both ends are free and the strut is
+    /// the outline of a curved face. [`StrutRefusal::LoneOutline`]
     /// where both ends are free and the strut is the outline of a plane
     /// face.
     ///
@@ -143,23 +163,19 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             unreachable!("strut half {toward_free:?} resolved above, and a live half has an end")
         });
         let lone = self.strut_tip(toward_free).then_some((other_end, ring));
-        let Ok(surface) = view.surface() else {
-            return Err(StrutRefusal::Curved);
-        };
         let holder = EntityId::HalfEdge(toward_free);
-        let stays = core::iter::once((free, "end"))
-            .chain(lone.map(|(other, _)| (other, "start")))
-            .map(|(end, field)| self.linked_vertex_point(end, holder, field))
-            .any(|at| chart_needs_vertex(surface, at, band));
-        if stays {
-            return Err(StrutRefusal::Curved);
+        let ends = core::iter::once((free, "end")).chain(lone.map(|(other, _)| (other, "start")));
+        for (end, field) in ends {
+            self.chart_spares_vertex(face, self.linked_vertex_point(end, holder, field), band)?;
         }
         if lone.is_some() && ring == view.record().outer {
-            return Err(if matches!(surface, geom::Surface::Plane { .. }) {
-                StrutRefusal::LoneOutline
-            } else {
-                StrutRefusal::Curved
-            });
+            return Err(
+                if matches!(view.surface(), Ok(geom::Surface::Plane { .. })) {
+                    StrutRefusal::LoneOutline
+                } else {
+                    StrutRefusal::Curved
+                },
+            );
         }
         Ok(StrutPrune {
             toward_free,
@@ -291,7 +307,7 @@ mod tests {
             describe_pending_as(&mut body, &poled(off * band.zero()));
             let plan = body.plan_strut_prune(seed.face, strut.he_plus, band);
             let want = if stays {
-                Err(StrutRefusal::Curved)
+                Err(StrutRefusal::Singular)
             } else {
                 Ok(strut.vertex)
             };
@@ -363,7 +379,7 @@ mod tests {
                 if stays {
                     assert_eq!(
                         plan.map(|p| p.free),
-                        Err(StrutRefusal::Curved),
+                        Err(StrutRefusal::Singular),
                         "{off} ε off"
                     );
                     continue;
