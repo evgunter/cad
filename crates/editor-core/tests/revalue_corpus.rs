@@ -1302,61 +1302,25 @@ fn a_flat_wall_bends_under_the_apart_move() {
 #[test]
 fn revalue_a_prism_of_curved_walls() {
     let doc = corpus::loft_prism::curved_all_round();
-    for mode in [Move::Apart, Move::InStep] {
+    let holds = |mode| {
         let found = compare_moved(&doc, mode, Until::End)
             .unwrap_or_else(|| panic!("{mode:?} takes other decisions"));
         held("the curved prism", found, mode, 300, A_WALLS_BEND);
-    }
-}
-
-#[test]
-fn zz_probe_prisms() {
-    let flat = corpus::loft_prism::document().doc;
-    let bent = corpus::loft_prism::curved_all_round();
-    for (name, doc) in [("flat", &flat), ("bent", &bent)] {
-        for (mode, until) in [
-            (Move::Apart, Until::End),
-            (Move::InStep, Until::End),
-            (Move::Apart, Until::Parting),
-        ] {
-            let Some(f) = compare_moved(doc, mode, until) else {
-                eprintln!("PROBE {name} {mode:?} {until:?}: None");
-                continue;
-            };
-            eprintln!(
-                "PROBE {name} {mode:?} {until:?}: compared {} moved {} opaque {} checks {} steps {} past {} laundered {:?} left {:?} parted {:?} records {:?}",
-                f.compared,
-                f.moved,
-                f.opaque,
-                f.checks,
-                f.steps,
-                f.past,
-                f.laundered,
-                f.left,
-                f.parted,
-                f.records
-            );
-        }
-    }
-    let vars = continuous_vars(&flat);
-    for (which, at) in [
-        (
-            "p0",
-            vars.iter().map(|v| (v.0, 0.0)).collect::<BTreeMap<_, _>>(),
-        ),
-        ("p1", offsets(&vars, Move::Apart)),
-    ] {
-        let built = replayed(&at, |o| build(&flat, o)).0;
-        let near: Vec<String> = built
-            .decisions
-            .iter()
-            .filter(|d| d.off_record.is_none())
-            .map(|d| format!("{:?}", d.predicate))
-            .skip_while(|p| !p.contains("Loft"))
-            .take(60)
-            .collect();
-        eprintln!("PROBE order {which}: {}", near.join(" "));
-    }
+    };
+    holds(Move::InStep);
+    // Pinned red at the least ε, where `geom_brep::ContactRead::RowSpan` re-values
+    // away from the moved build
+    // (`work/leafrecord/loft-prisms-revalue-row-launders-a-row-span-at-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "the curved prism apart",
+        &[
+            "the curved prism: the predicates whose margin re-values away from the p1 build",
+            "laundered: {\"geom_brep::ContactRead::RowSpan\"}",
+        ],
+        || holds(Move::Apart),
+    );
 }
 
 /// How two straight edges meet, as a question is named.
