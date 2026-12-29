@@ -362,6 +362,7 @@ impl Group {
             Some(list) => keeps_in_the_product(doc, standing, list, (body, asked)),
             None => keeps_of(body, asked),
         };
+        let one_made = beside && keeps.iter().any(|&(family, _)| family != body);
         let mut now = AsNow {
             keeps: if beside { keeps } else { Vec::new() },
             ..AsNow::default()
@@ -406,6 +407,14 @@ impl Group {
         }
         let stays = match asked {
             Asked::Shown(_) => Some(mated_as_listed(doc, standing, space, &now.held)),
+            // Of one made body, what is made of it stays out too.
+            _ if one_made => {
+                let mut held = now.held.clone();
+                held.insert(body);
+                let mut stays = mated_as_listed(doc, standing, space, &held);
+                stays.insert(body);
+                Some(stays)
+            }
             _ => None,
         };
         let joining: Vec<Member> = mated
@@ -1584,19 +1593,16 @@ fn keeps_in_the_product(
     list: RecipeNodeId,
     (body, asked): (VarId, Asked),
 ) -> Vec<(VarId, Keeps)> {
-    let mut keeps = keeps_of(body, asked);
     let of = |at| made_of_a_listed(doc, standing, list, (body, at));
-    match asked {
-        Asked::Member(at) => match of(at) {
-            Some(of @ (_, Keeps::AllBut { .. })) => keeps = vec![of],
-            Some(of) => keeps.push(of),
-            None => {}
-        },
+    let of = match asked {
+        Asked::Member(at) => of(at),
         // One that is there already moves nothing.
-        Asked::Shown(at) => keeps.extend(of(at).map(|(family, _)| (family, Keeps::All))),
-        Asked::Whole | Asked::AsItIs | Asked::AsListed => {}
-    }
-    keeps
+        Asked::Shown(at) => of(at).map(|(family, _)| (family, Keeps::All)),
+        Asked::Whole | Asked::AsItIs | Asked::AsListed => None,
+    };
+    // What is made of `body` takes no place of it either.
+    let made = of.map(|of| vec![of, (body, Keeps::All)]);
+    made.unwrap_or_else(|| keeps_of(body, asked))
 }
 
 /// The family that the `⊔` `list` has an entry of and that features made the
@@ -1612,15 +1618,8 @@ fn made_of_a_listed(
     let mut families = listed.filter_map(|var| drawn_as(doc, var));
     families.find_map(|family| {
         crate::lists::member_count(doc, family)?;
-        let copied = (family != made).then(|| copied_on_the_way(doc, standing, family, made))??;
-        // Where a pattern is on the way, what the copy stands on.
-        let of = if copied {
-            stands_on_last(doc, (made, at))
-        } else {
-            Some((made, at))
-        };
-        let of = of.filter(|&(of, _)| of != family);
-        let gives = of.and_then(|of| member_given(doc, standing, family, of));
+        let made_of = family != made && is_made_from(doc, standing, family, made);
+        let gives = made_of.then(|| member_under(doc, standing, family, (made, at)))?;
         let keeps = gives.map_or(Keeps::All, |member| Keeps::AllBut {
             member,
             made,
@@ -1630,41 +1629,50 @@ fn made_of_a_listed(
     })
 }
 
-/// The one member of `family` that member `at` of `made`, or the one body
-/// `made`, was made of with no pattern on the way.
-fn member_given(
+/// The one member of `family` that member `at` of `made` stands for: down from
+/// it through each feature to the one body that it was made of, and through each
+/// pattern to what its copy stands on. `None` for what is made of several, for a
+/// copy that stands on nothing, and where the way ends with no feature on it.
+fn member_under(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
     family: VarId,
-    (made, at): (VarId, u32),
+    made: (VarId, u32),
 ) -> Option<u32> {
-    if copied_on_the_way(doc, standing, family, made)? {
-        return None;
+    let mut on = made;
+    let mut featured = false;
+    while on.0 != family {
+        let node = doc.operation_of(on.0)?;
+        on = if doc.node(node).is_some_and(Node::makes_a_copy) {
+            stands_on(doc, on)?
+        } else {
+            featured = true;
+            one_made_into(doc, standing, on)?
+        };
     }
-    if let Some(key) = member_key(doc, made, at) {
-        let keys = crate::world::members_of(doc, doc.operation_of(family)?)?;
-        let of = |own: &Vec<i64>| pncad::document::key_covers(own, &key, |a, b| a == b);
-        return u32::try_from(keys.iter().position(of)?).ok();
-    }
-    let node = doc.operation_of(made)?;
-    let taken = takers(doc, standing, family).into_iter();
-    let taken = taken.filter(|(taker, _)| *taker == node);
-    let taken: BTreeSet<MemberAt> = taken.filter_map(|(_, only)| only).flatten().collect();
-    let one = taken.iter().next().filter(|_| taken.len() == 1);
-    one.map(|&MemberAt(at)| at)
+    featured.then_some(on.1)
 }
 
-/// What copy `at` of the pattern `made` stands on, down through every pattern;
-/// `None` where it stands on nothing.
-fn stands_on_last(doc: &Doc<ProfileProgram>, (made, at): (VarId, u32)) -> Option<(VarId, u32)> {
-    let mut on = (made, at);
-    loop {
-        let node = doc.operation_of(on.0)?;
-        if !doc.node(node).is_some_and(Node::makes_a_copy) {
-            return Some(on);
+/// The one body that the feature of `made` made its member `at` of; `None`
+/// where it is of several.
+fn one_made_into(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    (made, at): (VarId, u32),
+) -> Option<(VarId, u32)> {
+    let node = doc.operation_of(made)?;
+    let mut of: BTreeSet<(VarId, u32)> = BTreeSet::new();
+    for read in crate::world::made_of(doc, node) {
+        for var in bodies_out(doc, read.node) {
+            let seats = takers(doc, standing, var).into_iter();
+            for (_, only) in seats.filter(|(taker, _)| *taker == node) {
+                let into = members_made_into(doc, (var, only.as_ref()), (made, at));
+                of.extend(into.into_iter().map(|at| (var, at)));
+            }
         }
-        on = stands_on(doc, on)?;
     }
+    let one = of.iter().next().filter(|_| of.len() == 1);
+    one.copied()
 }
 
 /// What copy `at` of `var` stands on ([`stand_in_for`]): a member of the family
@@ -1679,28 +1687,25 @@ fn stands_on(doc: &Doc<ProfileProgram>, (var, at): (VarId, u32)) -> Option<(VarI
     Some((of, *on.get(&at)?))
 }
 
-/// Whether the drawn body `made` is made from the body `var`, at any depth, and
-/// then whether a pattern is on the way.
-fn copied_on_the_way(
+/// Whether the drawn body `made` is made from the body `var`, at any depth.
+fn is_made_from(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
     var: VarId,
     made: VarId,
-) -> Option<bool> {
+) -> bool {
     let mut seen = BTreeSet::new();
-    let mut next = vec![(var, false)];
-    while let Some((at, copied)) = next.pop() {
+    let mut next = vec![var];
+    while let Some(at) = next.pop() {
         if at == made {
-            return Some(copied);
+            return true;
         }
         if seen.insert(at) {
-            for (taker, _) in takers(doc, standing, at) {
-                let copied = copied || doc.node(taker).is_some_and(Node::makes_a_copy);
-                next.extend(doc.outputs(taker).into_iter().map(|out| (out, copied)));
-            }
+            let taken = takers(doc, standing, at).into_iter();
+            next.extend(taken.flat_map(|(taker, _)| doc.outputs(taker)));
         }
     }
-    None
+    false
 }
 
 /// Whether the `⊔` `list` shows a member that one of those at `members` of the

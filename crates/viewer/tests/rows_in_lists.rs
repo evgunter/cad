@@ -1652,11 +1652,11 @@ fn nothing_stands_twice_by_an_add() {
     let doc = session.committed_doc();
     let add = (made[0], Some(0));
     an_add(doc, add, Some(6.0 * SHELL), "a shell and a pattern of them");
-    // One that lists box 0 gets the row that takes its place.
+    // One that lists box 0 gets the shell in its place, and not the row of it.
     let (session, _, made) = a_group_with(Some(vec![one(f, &[0])]), (false, &shells, true));
     let add = (made[0], Some(0));
     let doc = session.committed_doc();
-    an_add(doc, add, Some(2.0 * SHELL), "a row of shells for one box");
+    an_add(doc, add, Some(SHELL), "a shell for one box");
 }
 
 /// **A step on the way to what comes is not named**: of a pattern whose copies
@@ -2038,17 +2038,21 @@ fn a_member_is_taken_out_of_the_group_that_shows_it() {
 
 /// **One made body that is there is in already, and moves no other**, and a copy
 /// comes by itself whatever is made of the copies: a shell takes its box's
-/// place also as the first of a row of shells. Each is added to a group of three
+/// place also as the first of a row of shells, and as the shell of a copy that
+/// stands on the box. Each is added to a group of three
 /// boxes in the product, and asked for again. Red if the second press lands, or
 /// if a box stays under what stands for its shell.
 #[test]
 fn one_made_body_that_is_there_is_held() {
     let (_, f, _) = a_group_of(None, (false, Made::Nothing, false));
     let shelled = 2.0 + SHELL;
-    let cases: [(&[Made], usize, u32, f64); 6] = [
+    let cases: [(&[Made], usize, u32, f64); 9] = [
         (&[Made::EachShell], 0, 1, shelled),
         (&[Made::EachPattern], 0, 1, 4.0),
         (&[Made::EachPattern, Made::ShellOfLast], 0, 1, 4.0),
+        (&[Made::EachPattern, Made::ShellOfLast], 1, 0, shelled),
+        (&[Made::EachPattern, Made::ShellOfLast], 1, 1, 3.0 + SHELL),
+        (&[Made::EachShell, Made::RowOfLast], 0, 1, shelled),
         (&[Made::EachShell, Made::RowOfLast], 1, 0, shelled),
         (&[Made::EachShell, Made::RowOfLast], 1, 1, 3.0 + SHELL),
         (&[Made::Shell(0), Made::RowOfLast], 1, 0, shelled),
