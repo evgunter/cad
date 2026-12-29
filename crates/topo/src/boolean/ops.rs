@@ -519,6 +519,15 @@ pub struct BooleanNaming {
     /// copies are one place on the operand, and an operand edge ending at
     /// one ends at all of them. A path that never classifies has none.
     pub null_copies: Vec<(super::Operand, VertexKey, VertexKey)>,
+    /// Each vertex of the result that a parting put on a crossing of two
+    /// operand edges, with each operand vertex that the reduction had there,
+    /// in that operand's clone keys as `edge_classes`. The output's joins made
+    /// the two edges whole again, and an edge that runs on past a face it lies
+    /// in is divided where it crosses the face's boundary
+    /// (`boolean::slit::divide`), so without this the new vertex would lead to
+    /// none of the classes read at its point. A crossing that the reduction's
+    /// records do not tell from another has no row.
+    pub recrossed: Vec<(VertexKey, (super::Operand, VertexKey))>,
     /// The splits of a vertex per cone, `(new, split)` in the order made, in
     /// result keys: `new` is a copy of `split` on its point, holding one cone
     /// of the result's boundary there, so it is the operand vertex
@@ -651,6 +660,7 @@ impl Default for BooleanNaming {
             zipped_edges: Default::default(),
             unread_partners: Default::default(),
             null_copies: Default::default(),
+            recrossed: Default::default(),
             cone_splits: crate::lineage::ConeCopies::new(crate::lineage::LineageRows::ConeCopies),
             edge_joins: Default::default(),
             killed_lineage: Default::default(),
@@ -2017,7 +2027,11 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     crate::lineage::record_killed_lineage(&mut killed_lineage, &split_from, gone);
     joined_over(&one_cycle.joins, &mut output)?;
     edge_joins.extend(&one_cycle.joins);
-    let (parted, contacts) = super::slit::part_riders(
+    let super::slit::Riders {
+        parted,
+        records: contacts,
+        recrossed,
+    } = super::slit::part_riders(
         &mut body,
         &contacts,
         (&mut coincidences, &mut read_back),
@@ -2067,9 +2081,11 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
             .unwrap_or_else(|| unreachable!("each operand's clone is asked for once"))
     };
     let lost = super::LostRegions::new(op, &discards, clone_of, lines);
+    let recrossed = recrossed_rows(&recrossed, &reduction_contacts, &edge_classes);
     let mut naming = BooleanNaming {
         a_keys: OperandKeys::Direct,
         b_keys: OperandKeys::Grafted,
+        recrossed,
         graft_vertices,
         graft_edges,
         graft_dead_edges,
@@ -2175,6 +2191,40 @@ fn name_parted(
         });
     }
     Ok(())
+}
+
+/// [`BooleanNaming::recrossed`], from the crossings the partings put a vertex
+/// on again: those of two edges that `contacts` pairs at one point, each edge
+/// by the vertex that `classes` lists on it there.
+fn recrossed_rows(
+    recrossed: &[super::slit::Recrossed],
+    contacts: &ReductionContacts,
+    classes: &[super::EdgePieceClass],
+) -> Vec<(VertexKey, (Operand, VertexKey))> {
+    let mut rows = Vec::new();
+    for crossing in recrossed {
+        let on = |(operand, edge): (Operand, EdgeKey), vertex| {
+            classes
+                .iter()
+                .any(|c| c.operand == operand && c.vertex == vertex && c.clone_edge() == edge)
+        };
+        let [mut a, mut b] = crossing.of;
+        if a.0 == Operand::B {
+            core::mem::swap(&mut a, &mut b);
+        }
+        if (a.0, b.0) != (Operand::A, Operand::B) {
+            continue;
+        }
+        let mut pairs = contacts.vv().filter(|p| on(a, p.a) && on(b, p.b));
+        let (Some(pair), None) = (pairs.next(), pairs.next()) else {
+            continue;
+        };
+        for vertex in crossing.at {
+            rows.push((vertex, (Operand::A, pair.a)));
+            rows.push((vertex, (Operand::B, pair.b)));
+        }
+    }
+    rows
 }
 
 /// The faces the partings divided off, for the reading of what each holds.
@@ -10666,7 +10716,11 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             });
             coincidences.extend(join_rows(&class_zeros, &read_back));
             share_recorded_points(&mut body, (&contacts, &coincidences), views, tol)?;
-            let (parted, contacts) = super::slit::part_riders(
+            let super::slit::Riders {
+                parted,
+                records: contacts,
+                recrossed,
+            } = super::slit::part_riders(
                 &mut body,
                 &contacts,
                 (&mut coincidences, &mut read_back),
@@ -10729,6 +10783,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             let naming = BooleanNaming {
                 a_keys: OperandKeys::Direct,
                 b_keys: OperandKeys::Grafted,
+                recrossed: recrossed_rows(&recrossed, &red.contacts, &red.edge_classes),
                 graft_vertices,
                 graft_edges,
                 graft_dead_edges,

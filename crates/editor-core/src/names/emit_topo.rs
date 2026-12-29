@@ -3831,8 +3831,10 @@ fn operand_vertex_keys(
 
 /// The operand keys at the point of the vertices `stand`
 /// ([`Fused::stands_for`]): each read through the layout ([`operand_key`]),
-/// and, transitively, every key a null edge (`BooleanNaming::null_copies`)
-/// joins to any of those: it leaves two keys of one point.
+/// those that the reduction had at a crossing where the vertex was put again
+/// (`BooleanNaming::recrossed`), and, transitively, every key a null edge
+/// (`BooleanNaming::null_copies`) joins to any of those: it leaves two keys of
+/// one point.
 fn keys_at(
     naming: &topo::BooleanNaming,
     inv_vertices: &BTreeMap<VertexKey, VertexKey>,
@@ -3842,6 +3844,8 @@ fn keys_at(
     let mut keys = BTreeSet::new();
     for &k in stand {
         keys.insert(operand_key(naming, inv_vertices, k).0.of_operand());
+        let had = naming.recrossed.iter().filter(|(v, _)| *v == k);
+        keys.extend(had.map(|&(_, had)| had));
     }
     loop {
         let new: Vec<_> = fused
