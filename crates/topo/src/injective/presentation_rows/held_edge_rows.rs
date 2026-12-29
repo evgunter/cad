@@ -36,6 +36,7 @@ fn wall<'a>(surface: &'a Surface<Interval>, edges: &[u64], on_edges: bool) -> Pr
     let along = Along {
         edges: edges.iter().map(|&e| edge(e)).collect(),
         on_edges,
+        clipped: true,
         ..Along::default()
     };
     Presented {
@@ -106,7 +107,8 @@ fn a_boxed_caps_edge_concedes_the_two_numbers_together() {
 }
 
 /// **What is not held of every edge the side lies on is not read**: a number
-/// missing on either face, a side that runs past its edge, and a second edge
+/// missing on either face, a side that runs past its edge, one that no clip put
+/// at its line's bound, and a second edge
 /// with no number, or farther off than ε. Each refuses though edge 1's two
 /// numbers are zero.
 #[test]
@@ -124,6 +126,11 @@ fn a_side_not_held_on_all_its_edges_is_not_read() {
         signed(&psi, &past, &plane, &face).is_none(),
         "past its edge"
     );
+    let mut kept = wall(&s, &[1], true);
+    if let Zero::Side(_, along) = &mut kept.zero {
+        along.clipped = false;
+    }
+    assert!(signed(&psi, &kept, &plane, &face).is_none(), "not clipped");
     let two = wall(&s, &[1, 2], true);
     assert!(signed(&psi, &two, &plane, &face).is_none(), "edge 2 unheld");
     let far = plane_facts(&[zero(1), (2, 1.5 * eps())]);
@@ -142,7 +149,9 @@ fn a_side_not_held_on_all_its_edges_is_not_read() {
 /// **A side decided off the plane stays refused, whatever is held.** The cap
 /// `100 ε` above the side or below it, at one height and over a family of
 /// them, is decided apart from it, and two numbers of zero turn none of it
-/// round. Red if they are asked wherever the value is not zero.
+/// round. Red if they are asked wherever the value is not zero. Decided is past
+/// the band: a cap `1.5 ε` from the side, at one height, decides nothing by its
+/// value, and the numbers, which say where the edge is, sign it.
 #[test]
 fn a_side_decided_off_the_plane_is_not_turned_round() {
     let s = cylinder();
@@ -161,6 +170,106 @@ fn a_side_decided_off_the_plane_is_not_turned_round() {
             "the cap at {heights:?}"
         );
     }
+    for off in [1.5 * e, -1.5 * e] {
+        let cap = cap((off, off));
+        assert!(sign_on(&cap, None, &p, None, band()).is_none(), "{off:e}");
+        assert!(signed(&cap, &p, &plane, &face).is_some(), "{off:e}");
+    }
+}
+
+/// **A side is read by the numbers only where every value of its line is in the
+/// rectangle, on the chart the row was certified on.** A wall over
+/// `u ∈ [1, 3]`, `v ∈ [0, 1]` whose low rim, shared, stands at `v = 0 ± 1e-6`.
+/// A cell across the rim is clipped at its line's bound, and so is a whole
+/// patch that reaches past it; a whole patch that starts at `v = 0` keeps its
+/// cell, inside the line's enclosure, and a pose's rim is the pose's lift.
+#[test]
+fn a_side_is_clipped_at_its_lines_bound_on_the_stored_chart_alone() {
+    let s = cylinder();
+    let line = |n, ends: [u64; 2], held, at, a: (f64, f64), b: (f64, f64)| Rim {
+        key: edge(n),
+        ends: ends.map(vertex),
+        uses: vec![Use {
+            plus: true,
+            image: Some([a, b].map(|(u, v)| geom_core::Point2::new(iv0(u), iv0(v)))),
+            iso: Some(Iso {
+                held,
+                at,
+                full: false,
+            }),
+            curve: None,
+        }],
+        ..Rim::bare()
+    };
+    let low = Interval::from_bounds(-1e-6, 1e-6);
+    let mut b = Boundary {
+        closes: false,
+        unmet: None,
+        loops: [None; 2],
+        corners: Vec::new(),
+        sense: geom_brep::FaceSense::ALONG,
+        edges: vec![
+            line(1, [1, 2], Axis::V, low, (1.0, 0.0), (3.0, 0.0)),
+            line(2, [2, 3], Axis::U, iv0(3.0), (3.0, 0.0), (3.0, 1.0)),
+            line(3, [3, 4], Axis::V, iv0(1.0), (3.0, 1.0), (1.0, 1.0)),
+            line(4, [4, 1], Axis::U, iv0(1.0), (1.0, 1.0), (1.0, 0.0)),
+        ],
+        vertices: BTreeMap::new(),
+        extent: None,
+        walk: None,
+        facts: None,
+        posed: false,
+    }
+    .with_tier_3_read();
+    let local = Local {
+        edges: vec![0],
+        vertices: Vec::new(),
+    };
+    let clipped = |b: &Boundary, whole: bool, v: (f64, f64)| {
+        let piece = Piece {
+            toward: None,
+            face: FaceKey::default(),
+            surface: &s,
+            whole,
+            boundary: b,
+            u: (1.5, 2.0),
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        match present_chart(&piece, &[0], &[], band()) {
+            Ok(Presentation::Of(q)) => match &q.zero {
+                Zero::Side(Side::YLo, a) => a.clipped,
+                zero => panic!("not the rim's side: {zero:?}"),
+            },
+            other => panic!("not presented: {:?}", other.err()),
+        }
+    };
+    assert!(clipped(&b, false, (-0.1, 0.1)), "a cell across the rim");
+    assert!(clipped(&b, true, (-0.1, 0.1)), "a patch that reaches past");
+    assert!(!clipped(&b, true, (0.0, 0.1)), "a patch that starts at it");
+    b.posed = true;
+    assert!(!clipped(&b, false, (-0.1, 0.1)), "a pose");
+}
+
+/// **Of a slit's two rows the greater envelope is the edge's**, whichever is
+/// certified first, and one row's is its own.
+#[test]
+fn a_slits_image_is_as_far_off_as_the_farther_of_its_rows() {
+    let held = |rows: &[f64]| {
+        let mut kept = crate::Tier3Facts::<Interval>::default();
+        for &row in rows {
+            kept.keep_image(face(1), edge(1), row);
+        }
+        Facts::of(&kept, face(1), &[], &BTreeMap::new())
+            .images
+            .get(&edge(1))
+            .copied()
+    };
+    assert_eq!(held(&[0.1, 0.4]), Some(0.4));
+    assert_eq!(held(&[0.4, 0.1]), Some(0.4));
+    assert_eq!(held(&[0.1]), Some(0.1));
+    assert_eq!(held(&[]), None);
 }
 
 /// **A family with one member's edge off the plane holds nothing.** The unit

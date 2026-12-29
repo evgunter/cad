@@ -6943,13 +6943,6 @@ impl<T: CertifiedEnclosure> PcurveCache<T> {
 }
 
 impl<T: Real> RowCertificate<T> {
-    /// How far the row's image stands from its edge, at most, over the
-    /// edge's span ([`PcurveCertificate::envelope`]).
-    #[must_use]
-    pub fn envelope(&self) -> f64 {
-        self.certificate.envelope
-    }
-
     /// This record with its support dropped: the certificate a door
     /// keeps across a move that changes what the checks read.
     fn unsupported(&self) -> Self {
@@ -7774,6 +7767,26 @@ impl<'a, T: Real> RowAtRest<'a, T> {
             ),
             ran: None,
         }
+    }
+}
+
+/// **[`RowAtRest`], keeping of its certificate the envelope alone**: how far
+/// the row's image stands from its edge, at most, over the edge's span
+/// ([`PcurveCertificate::envelope`]), in metres.
+pub struct RowEnvelope<'a, T: Real>(pub RowAtRest<'a, T>);
+
+impl<T: Real> geom_core::CertifyHalf<T> for RowEnvelope<'_, T> {
+    type Record = f64;
+    type Finding = PcurveCertifyError;
+
+    // bounds: certify-half — 2026-12-29, the clause on CertifyHalf::run, which makes a half no
+    // function at a dual; runs RowAtRest and reads its record's envelope
+    fn run(self) -> Result<f64, PcurveCertifyError>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        let held = self.0.run()?;
+        Ok(held.certificate.envelope)
     }
 }
 
@@ -14237,28 +14250,21 @@ pub fn read_edge_incidence_held<T: Decide>(
 /// bound nothing between them.
 ///
 /// The conic's height along the plane's normal is a first-degree trigonometric
-/// function, whose sup over the span is a closed form ([`first_degree_sup`]).
-/// Nothing is decided here: each of its terms that the scalar's expression
-/// proves zero is spelled so ([`geom_core::Expression::proves_zero`]), and the
-/// bound is the enclosure's upper end.
-///
-/// # Errors
-///
-/// None: the half has no finding.
+/// function, whose sup over the span is a closed form ([`first_degree_sup`]),
+/// and the bound is its enclosure's upper end. Nothing is decided here. The
+/// jet's own rounding bounds ([`geom::Rounded`]) are not charged: they are of an
+/// evaluation at a point scalar, and at an enclosure, the one kind of scalar
+/// read here, every operation's rounding is in its ends.
 pub fn conic_off_plane<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     surface: &Surface<T>,
-) -> Result<T::Carries<Option<f64>>, core::convert::Infallible> {
+) -> T::Carries<Option<f64>> {
     let read = match (surface, carrier.conic(), T::WITNESS) {
         (Surface::Plane { frame }, Some(conic), geom_core::Witness::Exact) => {
-            use geom_core::Expression as _;
             let half = T::from_f64(0.5);
             let height = conic.position().height(frame.origin(), frame.axis());
-            let [value, first, second, _] = height.jet_at((t0 + t1) * half).map(|d| {
-                let proof = d.value.expression().and_then(|e| e.proves_zero());
-                proof.map_or(d.value, geom_core::ProvedZero::zero)
-            });
+            let [value, first, second, _] = height.jet_at((t0 + t1) * half).map(|d| d.value);
             Some(first_degree_sup(
                 [value, first, second],
                 (t1 - t0).abs() * half,
@@ -14266,7 +14272,13 @@ pub fn conic_off_plane<T: Decide>(
         }
         _ => None,
     };
-    let bound = T::certified(UpperEnd(read))?;
+    let Ok(bound) = upper_end(read);
+    bound
+}
+
+/// `x`'s [`UpperEnd`], held where the scalar certifies.
+fn upper_end<T: Real>(x: Option<T>) -> Result<T::Carries<Option<f64>>, core::convert::Infallible> {
+    let bound = T::certified(UpperEnd(x))?;
     Ok(bound)
 }
 

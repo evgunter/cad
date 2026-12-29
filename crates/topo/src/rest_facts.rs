@@ -22,8 +22,15 @@
 //!   within ε of the face's plane.
 //! - **An edge's end pins**: the carrier's distance from its vertex at
 //!   each end, as its re-certification (check 2) decided it.
+//! - **How far a plane face's conics stand from its plane, at most**: a
+//!   bound over each one's span, kept beside check 5's reading, which
+//!   decides samples of it ([`geom_brep::conic_off_plane`]).
+//! - **How far a face's image of each edge stands from it, at most**: the
+//!   envelope check 8 certified each row with, over the edge's span.
 //!
-//! The last three keep, beside the verdict and where the scalar
+//! The last two are bounds and no residuals: they are kept at an enclosure
+//! scalar alone, and no check of tier 3 reads them. The three before them
+//! keep, beside the verdict and where the scalar
 //! certifies, the residual the check decided zero and how it was decided
 //! ([`HeldResidual`], [`geom_brep::Recorded`]), so a read that needs two of them
 //! at one point composes them and decides the sum once at its own level.
@@ -301,10 +308,10 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// over the span ([`geom_brep::conic_off_plane`]), where an enclosure
     /// scalar bounds it: check 5 decides their samples alone. A bound, on
     /// which no check rests.
-    off_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, T::Carries<Option<f64>>>>,
-    /// **Each face's images of its edges as check 8 certified them**
-    /// ([`geom_brep::RowCertificate`]), at an enclosure scalar: how far each
-    /// stands from its edge over the edge's span. A slit's edge has two.
+    conics_off_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, T::Carries<Option<f64>>>>,
+    /// **How far each face's image of an edge stands from it, at most**, over
+    /// the edge's span: the envelope check 8 certified the row with, at an
+    /// enclosure scalar. One for each use, as a slit's edge has two.
     images: SecondaryMap<FaceKey, BTreeMap<EdgeKey, Vec<crate::pcurves::HeldImage<T>>>>,
     /// **Each plane face's vertices check 3 read on its plane**
     /// (`crate::validate::vertex_on_plane`): each within ε of the plane, at
@@ -386,7 +393,7 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             ties: SecondaryMap::new(),
             into_corners: SecondaryMap::new(),
             on_plane: SecondaryMap::new(),
-            off_plane: SecondaryMap::new(),
+            conics_off_plane: SecondaryMap::new(),
             images: SecondaryMap::new(),
             vertices_on_plane: SecondaryMap::new(),
             end_pins: SecondaryMap::new(),
@@ -425,15 +432,17 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         keep_first(&mut self.on_plane, face, edge, held);
     }
 
-    pub(crate) fn keep_off_plane(
+    pub(crate) fn keep_conic_off_plane(
         &mut self,
         face: FaceKey,
         edge: EdgeKey,
         held: T::Carries<Option<f64>>,
     ) {
-        keep_first(&mut self.off_plane, face, edge, held);
+        keep_first(&mut self.conics_off_plane, face, edge, held);
     }
 
+    /// Every use's envelope is kept, where the facts beside this one keep
+    /// their first: a slit's two rows are two images of one edge.
     pub(crate) fn keep_image(
         &mut self,
         face: FaceKey,
@@ -538,7 +547,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             ties,
             into_corners,
             on_plane,
-            off_plane,
+            conics_off_plane,
             images,
             vertices_on_plane,
             end_pins,
@@ -564,9 +573,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                     .collect(),
             );
         }
-        for (f, edges) in off_plane {
+        for (f, edges) in conics_off_plane {
             keep_fresh(
-                &mut self.off_plane,
+                &mut self.conics_off_plane,
                 face(f),
                 edges
                     .iter()
@@ -733,18 +742,18 @@ impl<T: geom_core::Real> Tier3Facts<T> {
 
     /// The edges of `face`, a plane, that are no lines, each with a bound on
     /// its distance from the plane where one is held.
-    pub(crate) fn off_plane(
+    pub(crate) fn conics_off_plane(
         &self,
         face: FaceKey,
     ) -> impl Iterator<Item = (EdgeKey, &T::Carries<Option<f64>>)> {
-        self.off_plane
+        self.conics_off_plane
             .get(face)
             .into_iter()
             .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held)))
     }
 
-    /// The certificates of `face`'s images of its edges, as check 8 held
-    /// them; empty at a point scalar and for a face that stores no row.
+    /// The envelopes of `face`'s images of its edges, one for each use; empty
+    /// at a point scalar and for a face that stores no row.
     pub(crate) fn images(
         &self,
         face: FaceKey,

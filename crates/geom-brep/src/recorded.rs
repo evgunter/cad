@@ -105,11 +105,7 @@ impl<T: Real> Recorded<T> {
     /// names; an end pin's pass has no discount to leave out.
     #[must_use]
     pub fn count(&self, band: Band) -> T {
-        match self.by {
-            DecidedBy::Identity => T::zero(),
-            DecidedBy::Value => self.value.abs(),
-            DecidedBy::Band => band.zero_width().at::<T>(),
-        }
+        self.read().unwrap_or_else(|| band.zero_width().at::<T>())
     }
 
     /// What the residual was read as: zero for an identity, the value's

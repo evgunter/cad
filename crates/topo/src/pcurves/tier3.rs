@@ -324,28 +324,29 @@ pub(crate) enum TipReading {
 /// its half-edge.
 ///
 /// This helper exists to name the half-edge on the finding. Its one
-/// caller reports the refusal and builds nothing on it; it is not a
+/// caller reports the refusal and builds nothing on it, and hands the
+/// envelope of a row that certified to the embedding question alone; it is not a
 /// way to hold a half's refusal where
 /// `scripts/gates/certify-half-refusals-propagate.sh` does not read.
 fn row_at_rest<T: geom_core::Real>(
     half_edge: HalfEdgeKey,
     at_rest: geom_brep::RowAtRest<'_, T>,
 ) -> Result<HeldImage<T>, PcurveMintError> {
-    let held =
-        T::certified(at_rest).map_err(|error| PcurveMintError::Certify { half_edge, error })?;
+    let held = T::certified(geom_brep::RowEnvelope(at_rest))
+        .map_err(|error| PcurveMintError::Certify { half_edge, error })?;
     Ok(held)
 }
 
-/// A row's certificate at rest, held where the scalar certifies
-/// ([`geom_brep::RowAtRest`]).
-pub(crate) type HeldImage<T> = <T as geom_core::Real>::Carries<geom_brep::RowCertificate<T>>;
+/// A row's envelope as it certified at rest, metres, held where the scalar
+/// certifies ([`geom_brep::RowEnvelope`]).
+pub(crate) type HeldImage<T> = <T as geom_core::Real>::Carries<f64>;
 
 /// [`validate_pcurves`]' findings, the wrap tips its joint reading
-/// places off their face's chart singularity, and each row's certificate.
+/// places off their face's chart singularity, and each row's envelope.
 pub(crate) struct PcurvePass<T: geom_core::Real> {
     pub(crate) findings: Vec<PcurveMintError>,
     pub(crate) tips: Vec<TipOff>,
-    /// Each stored row's certificate, by its face and edge, at an enclosure
+    /// Each stored row's envelope, by its face and edge, at an enclosure
     /// scalar: a point scalar's envelope is a rounded reading, and is not
     /// handed on. A slit's edge has two.
     pub(crate) images: Vec<(crate::entity::FaceKey, crate::entity::EdgeKey, HeldImage<T>)>,
@@ -439,9 +440,11 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
                 // A report, and nothing more: the half's refusal joins
                 // this pass's findings and the pass goes on to the next
                 // row as it would have. Nothing is built, chosen or
-                // skipped on it (DL5.3), which is what lets a reporting
+                // skipped on the refusal (DL5.3), which is what lets a reporting
                 // pass hold it one level above `row_at_rest`'s `?`; a
-                // door that builds may not copy this shape.
+                // door that builds may not copy this shape. A row that
+                // certified hands on its envelope, which no finding of
+                // tier 3 reads ([`crate::Tier3Facts::images`]).
                 match (row_at_rest(he, at_rest), T::WITNESS) {
                     (Err(e), _) => findings.push(e),
                     (Ok(held), geom_core::Witness::Exact) => {
