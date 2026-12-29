@@ -7,6 +7,7 @@ opened: 2026-12-29
 closed: 2026-12-29
 priority: P1
 cost: E
+branch: shell/a-slots-air-is-no-wall
 ---
 
 A block of 60 by 40 by 30 mm with a groove across its top, 20 mm deep, does not

@@ -37,3 +37,6 @@ They shell before they are written.
 The two refusals are the ones that
 `work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`
 describes. Either that is cured, or the rows stand down where they refuse and name it.
+
+**When it turned at the default ε.** `a_corner_nearer_the_far_side` passes at
+1e-9 at 0395ab8a0e8 and refuses at 2db5e2c2fe7, the merge of PR 11224.

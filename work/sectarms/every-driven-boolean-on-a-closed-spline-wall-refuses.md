@@ -104,3 +104,20 @@ and the level cut above of the smooth barrel is likely the same.
 **One pose more, not in the table:** a brick taken out across the seam of such a
 wall (one closed wall, unweighted, `splinewall/ovoid-probe` at `613f38050d`)
 refuses `RingIslandUnread`. Clear of the seam the same brick builds.
+
+## 2026-12-26: a section over the seam is joined
+
+The level half space and the half space tilted 0.3 rad about `x` or `y` no
+longer stop at the join: the section's two ends on the seam are joined
+(`SectionJoint`, `crates/geom-brep/README.md`, C3). On the straight barrel cut
+at 0.2 and 0.7 both now refuse `LeverArm(Seam)`, for the stretch of the
+wall's parting generator that every such result keeps
+(`a-brick-edge-on-a-closed-spline-walls-seam-or-beside-it-refuses`,
+its third row). The rows are `a_level_cut_goes_once_round_the_wall` and
+`a_tilted_cut_goes_once_round_the_wall`
+(`crates/sweep/tests/a_closed_spline_wall_cut_across_its_seam.rs`).
+
+A ball of radius about 0.3 on the seam refuses
+`CurvedPairUnsupported { site: InteriorLoopGuard }` at 1e-9, no longer
+`PadsMeet`: its two arcs meet at their joints. That guard is
+`work/germ/interior-loop-cut-in.md`'s.
