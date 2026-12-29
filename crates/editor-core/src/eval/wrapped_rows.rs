@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 fn a_capped_shell() -> NodeErrorKind {
     let cap = geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP;
     let face = topo::FaceKey::default();
-    NodeErrorKind::Shell(Box::new(topo::ShellError::Face {
+    let error = topo::ShellError::Face {
         face,
         error: Box::new(topo::ReplaceFaceError::Fit {
             face,
@@ -22,7 +22,11 @@ fn a_capped_shell() -> NodeErrorKind {
                 grid: (49, 49),
             },
         }),
-    }))
+    };
+    NodeErrorKind::Shell {
+        error: Box::new(error),
+        site: Box::default(),
+    }
 }
 
 fn at_a_member(source: NodeErrorKind) -> NodeErrorKind {
@@ -57,7 +61,7 @@ fn a_quoted_refusal_answers_for_its_cap() {
         at_a_member(at_a_step(shell)),
     ] {
         assert_eq!(quoting.capped(), capped, "{quoting:?}");
-        assert!(matches!(quoting.raised(), NodeErrorKind::Shell(_)));
+        assert!(matches!(quoting.raised(), NodeErrorKind::Shell { .. }));
         assert!(quoting.carried().is_none(), "it is the node's own");
     }
     assert_eq!(at_a_member(NodeErrorKind::RecordRefused).capped(), None);
