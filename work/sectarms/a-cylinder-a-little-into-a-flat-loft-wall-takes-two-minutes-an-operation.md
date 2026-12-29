@@ -11,11 +11,11 @@ cost: M
 ## What
 
 Two plain convex solids: the middle of a square loft with flat walls (half
-width 1, cut to 0.7 < z < 1.3), and an upright cylinder of radius 0.3, 0.9 < z <
+width 1, cut to 0.7 < z < 1.4), and an upright cylinder of radius 0.3, 0.9 < z <
 1.2, beside its wall at x = 1. The wall is a spline face that lies in a plane.
 Where the cylinder reaches a little into the wall, or stands 13 ε clear of it,
-one operation of the two takes two minutes. The answer is right, or a refusal
-by name.
+one operation of the two takes two minutes, then builds or refuses by name. Of
+what it built, only the solids were counted.
 
 Release build at `d4fb4b1cb9`, which is on main, one operation at a time, with a
 build beside it for part of the run. ε 1e-9; the common part takes as long as the
@@ -30,13 +30,15 @@ union to within a fifth:
 | 100 ε in | 138 s | builds | 5.8 s | builds |
 | 50 ε in | 130 s | builds | 10 s | builds |
 | 20 ε in | 144 s | `EdgeInFace` | 0.02 s | `SplineCrossingUnsettled` |
-| 11, 5 and 1.5 ε in, and a touch | under 0.1 s | `SplineCrossingUnsettled` | the same | the same |
+| 11, 5 and 1.5 ε in | under 0.1 s | `SplineCrossingUnsettled` | 0.1 s or less | the same |
+| a touch | 0.02 s | `SplineCrossingUnsettled` | not run | |
 | 13 ε clear | 130 s | two solids | 134 s | two solids |
 | 100 ε clear | 0.3 s | two solids | 0.2 s | two solids |
 
 **An operation on more bodies pays it several times.** A block less the loft's
 low end and the cylinder, less the middle with a bar through it, taken as one
-n-ary subtraction with the cylinder 20 ε in, took 12 minutes to refuse. So did
+n-ary subtraction with the cylinder 20 ε in, took 12 minutes to refuse (at
+`f7c1f8884c`). So did
 the same with the cylinder lying on its side. Both ran side by side on a 4-core
 box with builds beside them, so that is good to about a factor of two.
 
