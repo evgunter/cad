@@ -636,6 +636,7 @@ fn a_pockets_corner_on_the_arc_parts_two_chords() {
 fn the_halves_of_a_pockets_corner_on_the_arc_are_embedded() {
     use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
     for (what, half) in pockets_corner_halves() {
+        let half = sweep::test_support::finished("the half", half, Tol::witness());
         let report = embedded(
             &half.geometric(),
             half.faces().map(|(k, _)| k).collect(),

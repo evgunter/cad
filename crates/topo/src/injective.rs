@@ -69115,11 +69115,17 @@ mod presentation_rows {
     }
 
     /// The pair of [`a_run_along_two_shared_arcs_is_parted_by_the_surface_that_holds_both`]
-    /// at `V`, in cells of half-width `h`, asked either way round: `on` how far
+    /// at `V`, in cells of half-width `h`, the plane's reaching `inward` of it,
+    /// asked either way round: `on` how far
     /// each arc lies off the cylinder as tier 3 has it, in ε, where it has it,
     /// `gap` how far out the plane's image of the second arc starts, and `fold`
     /// whether that arc lies back over the first.
-    fn along_two_arcs(on: [Option<f64>; 2], gap: f64, fold: bool, h: f64) -> [Outcome; 2] {
+    fn along_two_arcs(
+        on: [Option<f64>; 2],
+        gap: f64,
+        fold: bool,
+        (h, inward): (f64, f64),
+    ) -> [Outcome; 2] {
         let eps = band().zero();
         let (phi, half) = (0.3_f64, 0.5_f64.sqrt());
         let (px, py, v) = (phi.cos(), phi.sin() / half, phi.sin());
@@ -69166,7 +69172,7 @@ mod presentation_rows {
             &at_notch,
             ((phi - h, phi + h), (v - h, v + h)),
         );
-        let cell = ((px - h, px + h), (py - h, py + h));
+        let cell = ((px - inward, px + h), (py - h, py + h));
         let y = lean_piece(2, &plane, &disc, &local, cell);
         let none = FacePoses::default();
         let poses = Poses::none(&none);
@@ -69217,12 +69223,34 @@ mod presentation_rows {
             ([None, None], false),
         ] {
             for h in [1e-3, 1e-5] {
-                for got in along_two_arcs(on, 0.0, false, h) {
+                for got in along_two_arcs(on, 0.0, false, (h, h)) {
                     let as_said = match parted {
                         true => matches!(got, Outcome::Certified { .. }),
                         false => matches!(got, Outcome::Refuse(_)),
                     };
                     assert!(as_said, "{on:?}, {h:e}: {got:?}");
+                }
+            }
+        }
+    }
+
+    /// **A cell too coarse for the surface to sign is split, not refused**
+    /// ([`holds_its_run`]): the pair of
+    /// [`a_run_along_two_shared_arcs_is_parted_by_the_surface_that_holds_both`],
+    /// the plane's cell reaching in past the cylinder's axis, over which the
+    /// plane's face leaves the cylinder no one way. Where the cylinder does not
+    /// hold both arcs no smaller cell is signed, and the pair is refused at once.
+    /// Red if it is refused though both are held.
+    #[test]
+    fn a_run_too_coarse_for_the_surface_that_holds_it_is_split() {
+        for h in [0.3, 0.1, 0.01] {
+            for (on, split) in [([Some(0.0); 2], true), ([Some(0.6); 2], false)] {
+                for got in along_two_arcs(on, 0.0, false, (h, 1.2)) {
+                    let as_said = match split {
+                        true => matches!(got, Outcome::Split { .. }),
+                        false => matches!(got, Outcome::Refuse(_)),
+                    };
+                    assert!(as_said, "{on:?}, {h}: {got:?}");
                 }
             }
         }
@@ -69236,7 +69264,7 @@ mod presentation_rows {
     #[test]
     fn a_run_whose_second_arc_folds_back_is_not_parted_by_the_surface_that_holds_both() {
         for h in [1e-3, 1e-5] {
-            for got in along_two_arcs([Some(0.0); 2], 0.0, true, h) {
+            for got in along_two_arcs([Some(0.0); 2], 0.0, true, (h, h)) {
                 assert!(!matches!(got, Outcome::Certified { .. }), "{h:e}: {got:?}");
             }
         }
@@ -69262,7 +69290,7 @@ mod presentation_rows {
             ([1.1, 0.0], 0.0, false),
         ] {
             for h in [1e-3, 1e-5] {
-                for got in along_two_arcs(on.map(Some), gap, false, h) {
+                for got in along_two_arcs(on.map(Some), gap, false, (h, h)) {
                     let as_said = match parted {
                         true => matches!(got, Outcome::Certified { .. }),
                         false => matches!(got, Outcome::Refuse(_)),
