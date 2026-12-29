@@ -23,3 +23,9 @@ and was not run.
 re-cut the constant. The method is on
 `work/ux/main-red-kitchen-sinks-seat-digest-moved-again-on-2026-12-24.md`
 (write both feeds out and compare them).
+
+**`seat7`'s row too** (PERF, 2026-12-29). `the_sweep_documents_evaluate_to_their_committed_digests`
+(`crates/editor-core/tests/seat7_sweep_lowering.rs`, slow set) is red on main at
+`1e0d0553fc`, default ε, for `kitchen_sink` alone, with the same two values as
+above. It is red in the nightly of 2026-12-29 as well (run 52457101177, main at
+`ea04d42367`). PR 11250's branch reads the same value.

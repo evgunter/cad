@@ -66,3 +66,22 @@ instance:
 does not show that an emitter can decide without the read (which of two equal
 names comes first, whether a set is one face), so the third unit starts with
 that.
+
+**What a split lost by it, in silence** (2026-12-29, run on main at
+`1e0d0553fc` for PR 11250). A copy of a part and a block of the document's own
+are gathered, one face of the result is painted, and the copy is split out into a
+part of its own. The split writes the gathering operation's read of the copy
+afresh. The face's name says the old read, so the paint denotes nothing in the
+remainder, and nothing says so:
+
+| gathered by | faces | paint lost on main | after PR 11250 |
+|---|---|---|---|
+| a union | 14 | 9 | the split refuses those 9 |
+| an assemble | 12 | 6 | the split refuses those 6 |
+| an intersect | 6 | 4 | the split refuses those 4 |
+
+A copy of a placed copy reads the same. Over a placed body of the document's own
+main refuses already, with the same counts (`NameStraddlesCut`), and it did not
+over an instance's copy because the names did not say whose they were. With PR
+11250 they do. **Nothing of the silent loss was left in these runs**, so the
+priority stays. What is left is the refusal, which the units above lift.
