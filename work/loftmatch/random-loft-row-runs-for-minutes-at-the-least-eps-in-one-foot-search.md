@@ -5,6 +5,8 @@ title: The random loft row runs for over eight minutes at the least ε on two se
 status: closed
 opened: 2026-12-26
 closed: 2026-12-29
+pr: 12204
+priority: P2
 ---
 
 Met by ATTEMPTS on main at `9b05102b77e`, 2026-12-26, while reading
