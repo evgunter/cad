@@ -34,6 +34,14 @@
 //!   has found that foot, and the cell is settled. One
 //!   that lands elsewhere has found some other cell's foot, which says
 //!   nothing of this one, and the cell is cut again.
+//! - **Proved to hold no foot but one already reached.** Newton's
+//!   parameter is rounded, so a foot on a cut's line is reached just past
+//!   the edge of a cell it bounds. Where the cell grown by what feet are
+//!   told apart ([`INVERT_SAME_FOOT`]) is still proved to hold one foot
+//!   at most, and Newton from the cell's centre reaches a foot in that
+//!   margin, it is the only foot the cell can hold. The cell is cut
+//!   again, and a cut of it farther from that foot than the margin is
+//!   settled unread: it holds none.
 //! - **The floor.** A cell none of the above settles is cut, across the
 //!   chart direction it runs farther along in space, until along each
 //!   direction it runs no farther than [`INVERT_FLOOR`] of the radius or
@@ -221,6 +229,16 @@ struct Cut {
 }
 
 impl Cut {
+    /// The cut grown by `slack` at each end, inside its knot cell: past
+    /// that is another polynomial piece.
+    fn grown(self, slack: f64) -> Self {
+        Self {
+            a: (self.a - slack).max(self.of.a),
+            b: (self.b + slack).min(self.of.b),
+            ..self
+        }
+    }
+
     /// Whether each end of the cut is a side of the surface.
     fn sides(self) -> (bool, bool) {
         (
@@ -231,10 +249,17 @@ impl Cut {
 }
 
 /// What the subdivision still holds: a block of knot cells (index ranges
-/// into each direction's), or one cell of a knot cell.
+/// into each direction's), or one cell of a knot cell, its depth, and the
+/// one foot it can hold where a cell it is cut from proved that (module
+/// docs).
 enum Held {
     Block(core::ops::Range<usize>, core::ops::Range<usize>),
-    Cell(Cut, Cut, u32),
+    Cell(Cut, Cut, u32, Option<(f64, f64)>),
+}
+
+/// Whether `x` lies in `[a, b]` or past it by no more than `slack`.
+fn within(x: f64, (a, b): (f64, f64), slack: f64) -> bool {
+    a - slack <= x && x <= b + slack
 }
 
 /// The largest gap along an axis between `p` and the box `[lo, hi]`,
@@ -501,7 +526,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         // it is settled.
         let mut leaves: Vec<([f64; 4], bool)> = Vec::new();
         while let Some(held) = stack.pop() {
-            let (cu, cv, depth) = match held {
+            let (cu, cv, depth, mut only) = match held {
                 Held::Block(iu, iv) => {
                     // The control points active over the block's knot
                     // cells: the block's piece of the surface lies in
@@ -529,7 +554,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                             a: of.a,
                             b: of.b,
                         };
-                        stack.push(Held::Cell(cut(su[iu.start]), cut(sv[iv.start]), 0));
+                        stack.push(Held::Cell(cut(su[iu.start]), cut(sv[iv.start]), 0, None));
                     } else if iu.len() >= iv.len() {
                         let half = iu.start + iu.len() / 2;
                         stack.push(Held::Block(half..iu.end, iv.clone()));
@@ -541,12 +566,13 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                     }
                     continue;
                 }
-                Held::Cell(cu, cv, depth) => (cu, cv, depth),
+                Held::Cell(cu, cv, depth, only) => (cu, cv, depth, only),
             };
-            let net = self
-                .window(cu.of.span, cv.of.span)
-                .and_then(|win| restricted(win, &lifted, (cu.a, cu.b), (cv.a, cv.b)))
-                .ok_or(SurfaceInversionRefusal::NotFinite)?;
+            let net_over = |cu: Cut, cv: Cut| {
+                self.window(cu.of.span, cv.of.span)
+                    .and_then(|win| restricted(win, &lifted, (cu.a, cu.b), (cv.a, cv.b)))
+            };
+            let net = net_over(cu, cv).ok_or(SurfaceInversionRefusal::NotFinite)?;
             let cartesian = |h: &Hom| [h[0] / h[3], h[1] / h[3], h[2] / h[3]];
             let Some((lo, hi)) = bounding(net.iter().flatten().map(cartesian)) else {
                 return Err(SurfaceInversionRefusal::NotFinite);
@@ -559,6 +585,15 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                 return Err(SurfaceInversionRefusal::Budget { cells });
             }
             let rectangle = [cu.a, cu.b, cv.a, cv.b];
+            // Whether a chart point lies in the cell or past its edge by no
+            // more than feet are told apart.
+            let beside = |(u, v): (f64, f64)| {
+                within(u, (cu.a, cu.b), same.0) && within(v, (cv.a, cv.b), same.1)
+            };
+            if only.is_some_and(|foot| !beside(foot)) {
+                leaves.push((rectangle, true));
+                continue;
+            }
             let what = proved(&net, target, cu.sides(), cv.sides());
             if what == Proved::Empty {
                 leaves.push((rectangle, true));
@@ -598,9 +633,8 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                 // apart of its cell. Above it a proved cell's lies in it,
                 // and one just past an edge can be the next cell's.
                 let slack = if floor { same } else { (0.0, 0.0) };
-                let within =
-                    |x: f64, (a, b): (f64, f64), slack: f64| a - slack <= x && x <= b + slack;
-                let landed = foot(self.project_from_seed(p, mu, mv)).filter(|foot| {
+                let reached = foot(self.project_from_seed(p, mu, mv));
+                let landed = reached.filter(|foot| {
                     within(foot.u, (cu.a, cu.b), slack.0) && within(foot.v, (cv.a, cv.b), slack.1)
                 });
                 if let Some(foot) = &landed {
@@ -619,6 +653,23 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                     leaves.push((rectangle, landed.is_some()));
                     continue;
                 }
+                // A foot reached in the cell's margin is the only one its
+                // cuts can hold, where one at most is proved over the cell
+                // and the margin together.
+                if only.is_none() {
+                    let (wide_u, wide_v) = (cu.grown(same.0), cv.grown(same.1));
+                    only = reached
+                        .map(|foot| (foot.u, foot.v))
+                        .filter(|&(u, v)| {
+                            within(u, (wide_u.a, wide_u.b), 0.0)
+                                && within(v, (wide_v.a, wide_v.b), 0.0)
+                        })
+                        .filter(|_| {
+                            net_over(wide_u, wide_v).is_some_and(|net| {
+                                proved(&net, target, wide_u.sides(), wide_v.sides()) == Proved::One
+                            })
+                        });
+                }
             }
             // The cut goes across the direction the cell runs farther
             // along, so a long thin cell is not cut along its length.
@@ -630,11 +681,11 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             // The far half first, so the near one is read next and the
             // order of the feet is the chart's.
             if along_u {
-                stack.push(Held::Cell(Cut { a: mu, ..cu }, cv, depth + 1));
-                stack.push(Held::Cell(Cut { b: mu, ..cu }, cv, depth + 1));
+                stack.push(Held::Cell(Cut { a: mu, ..cu }, cv, depth + 1, only));
+                stack.push(Held::Cell(Cut { b: mu, ..cu }, cv, depth + 1, only));
             } else {
-                stack.push(Held::Cell(cu, Cut { a: mv, ..cv }, depth + 1));
-                stack.push(Held::Cell(cu, Cut { b: mv, ..cv }, depth + 1));
+                stack.push(Held::Cell(cu, Cut { a: mv, ..cv }, depth + 1, only));
+                stack.push(Held::Cell(cu, Cut { b: mv, ..cv }, depth + 1, only));
             }
         }
         out.unsettled = unanswered(&leaves, &out.feet);

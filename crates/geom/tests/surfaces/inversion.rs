@@ -306,6 +306,56 @@ fn a_wall_of_many_cells_is_answered_by_what_survives() {
     );
 }
 
+/// **A foot on a cut's line costs what one inside a cell does.** The
+/// trough `z = x² / 40` with a chart sheared twenty to one, `x = u + 20v`,
+/// `y = v`: along the shear a cell's hull and its partials say little, so
+/// a neighbour of the foot's cell is discarded only once it is minute. The
+/// point is the wall's at `(1/8, 5/16)`, on the lines the chart's halvings
+/// cut along, and Newton reaches it a rounding past the edge of the cells
+/// it bounds. Its foot is answered once, within a hundred Newton runs.
+///
+/// Red against: a proved cell whose Newton lands just past its edge cut
+/// again with nothing carried to its cuts (every neighbour is cut down to
+/// the floor: 630 runs).
+#[test]
+fn a_foot_on_a_cuts_line_is_answered_in_few_newton_runs() {
+    use geom_core::spline::KnotVector;
+    let shear = 20.0;
+    let knots = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    // The Bernstein coefficients of `u`, `v` and `(u + shear·v)²`.
+    let control = [0.0, 1.0, 2.0]
+        .into_iter()
+        .flat_map(|i| {
+            [0.0, 1.0, 2.0].map(|j| {
+                let (u, v) = (0.5 * i, 0.5 * j);
+                let squares = f64::from(i > 1.0) + shear * shear * f64::from(j > 1.0);
+                let square = squares + 2.0 * shear * u * v;
+                Point3::new(u + shear * v, v, square / (2.0 * shear))
+            })
+        })
+        .collect();
+    let wall = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 9]).unwrap();
+    let (u, v) = (0.125, 0.3125);
+    let runs = core::cell::Cell::new(0_u32);
+    let got = wall
+        .invert_within(wall.eval(u, v), 1e-8, |run| {
+            runs.set(runs.get() + 1);
+            foot(run)
+        })
+        .unwrap();
+    let [own] = got.feet.as_slice() else {
+        panic!("one foot: {got:?}");
+    };
+    assert!(
+        got.unsettled.is_empty()
+            && own.distance <= BAND
+            && (own.u - u).abs() <= 1e-9
+            && (own.v - v).abs() <= 1e-9,
+        "the point's own chart point: {got:?}"
+    );
+    assert!(runs.get() <= 100, "{} Newton runs", runs.get());
+}
+
 /// **A foot on a crease is not read, and is not passed over in
 /// silence.** A point above the ridge of a tent, nearer the ridge than
 /// either panel's own foot of it: its foot is on the ridge, where the
