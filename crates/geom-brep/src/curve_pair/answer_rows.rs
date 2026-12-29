@@ -23,15 +23,15 @@ use geom_core::spline::{KnotVector, Knots};
 use geom_core::sym::with_session_rules;
 use geom_core::{
     Arc2, Band, Interval, MarginDiag, ParamSymbol, Point2, Point3, Real, Sign, Size, Sym,
-    SymBudget, SymRules, UnitVec3, Vec3,
+    SymBudget, SymRules, UnitVec3, Vec2, Vec3,
 };
 use test_utils::fuzz;
 
 use crate::SketchLine;
 
 use super::{
-    Candidate, Found, Hit, InOnePlane, MeetRead, Meeting, MeetingKind, Meetings, Root, Sense,
-    SketchSpan, Span, SpanEnd, meet, said as asked,
+    Candidate, Found, Hit, InOnePlane, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Root,
+    Sense, SketchSpan, Span, SpanEnd, meet, said as asked,
 };
 
 type Boxed = Sym<Interval>;
@@ -93,8 +93,13 @@ fn spelled<T: Real>(met: &Meetings<T>) -> String {
 }
 
 fn said<T: StoresFoot>(a: &Span<'_, T>, b: &Span<'_, T>) -> Said {
+    heard(|| meet(a, b, band()))
+}
+
+/// What the pair that `meet` reads said.
+fn heard<T: Real>(meet: impl FnOnce() -> Result<Meetings<T>, MeetRefusal<T>>) -> Said {
     let bracket = Bracket::open();
-    let met = meet(a, b, band());
+    let met = meet();
     let log = bracket.finish();
     Said {
         answer: met.ok().as_ref().map(spelled),
@@ -329,6 +334,32 @@ fn whether_two_circles_apart_are_one_is_left_open_over_a_box() {
     }
     let boxed = over_a_box(0.0, 30.0 * Z, slid);
     is_left_open(&boxed, &[slid(0.0), slid(30.0 * Z)]);
+}
+
+/// **The same of two arcs of one sketch, which the carriers refuse and the spans
+/// answer**: two that follow one another round a circle with fifteen zeros
+/// between, one slid. Red where the answer that the spans give leaves the
+/// carriers' refusal behind it unsaid.
+#[test]
+fn whether_two_arcs_that_the_spans_part_are_one_is_left_open_over_a_box() {
+    fn slid<T: StoresFoot>(p: T) -> Said {
+        let k = T::from_f64;
+        let arc = |y: T, (from, to): (f64, f64)| {
+            let centre = Point2::new(k(0.0), y);
+            let round = Arc2 {
+                centre,
+                radius: k(0.14),
+                sweep: k(to) - k(from),
+            };
+            let at = |t: f64| centre + Vec2::new(k(t).cos(), k(t).sin()) * k(0.14);
+            SketchSpan::arc(at(from), at(to), round).unwrap()
+        };
+        let gap = 15.0 * Z / 0.14;
+        let pair = InOnePlane::in_sketch(arc(k(0.0), (-2.8, 0.0)), arc(p, (gap, 1.3)));
+        heard(|| pair.meet(band()))
+    }
+    let boxed = over_a_box(0.0, 1.6 * Z, slid);
+    is_left_open(&boxed, &[slid(0.0), slid(1.6 * Z)]);
 }
 
 /// **The same of two ellipses, one grown.**

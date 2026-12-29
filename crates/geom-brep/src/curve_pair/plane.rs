@@ -91,7 +91,7 @@ use geom_core::{
 
 use super::beside::parted_past_ends;
 use super::on_surface::Charted;
-use super::pose::{Coplanarity, conic_of, first_road, one_curve_gap};
+use super::pose::{Coplanarity, conic_of, first_road, one_curve_gap, whether_one_left_open};
 use super::{
     Hit, MeetFault, MeetKind, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method,
     Parting, Span, SpanEnd,
@@ -553,6 +553,11 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             return read.splice();
         }
         read.dropped_under("F84").or_else(|refusal| {
+            // The carriers' refusal may be of whether the two are one curve,
+            // which the answer still says.
+            if refusal.shared.is_none() {
+                whether_one_left_open((a, b), band)?;
+            }
             Ok(Meetings {
                 shared: refusal.shared,
                 points: refusal.found,

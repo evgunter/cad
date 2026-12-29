@@ -4044,6 +4044,35 @@ fn one_curve_left_open(one: OneLook, level: impl FnOnce() -> bool) {
     };
 }
 
+/// **Leaves open whether two spans that answer as apart are of one curve**, where
+/// some member may read them so ([`one_curve_left_open`],
+/// [`Laid::one_line_left_open`]): for an answer that is not the pose's
+/// ([`super::InOnePlane::meet`]'s, of two spans in one plane read apart by
+/// themselves). A line and a conic are never one.
+///
+/// # Errors
+///
+/// A span of no closed form.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: as `one_curve_left_open`, which takes it (ledger row F84)"
+)]
+pub(super) fn whether_one_left_open<T: Decide>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    band: Band,
+) -> Result<(), MeetFault> {
+    match (a.carrier().as_line(), b.carrier().as_line()) {
+        (Some(_), Some(_)) => Laid::of(a, b)?.one_line_left_open(band),
+        (None, None) => {
+            let (ka, kb) = (conic_of(a.carrier())?, conic_of(b.carrier())?);
+            let one = geom_core::k_stats::sealed(|| one_curve(&ka, &kb, band));
+            one_curve_left_open(one, || true);
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// The one-curve reading ([`one_curve`]), sealed with its record.
 type OneLook = geom_core::k_stats::Sealed<Result<bool, MeetFault>>;
 
