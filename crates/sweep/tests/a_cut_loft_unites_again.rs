@@ -79,11 +79,10 @@ fn built(r: Result<BooleanResult<f64>, BooleanError>) -> AtRestBody<f64> {
 /// point on a spline edge has none: the half less the barrel refuses
 /// `PointSplitCarrierUnsupported`.
 ///
-/// The union with the half first, and the intersection, refuse: a seam of
-/// the half along the barrel's is one curve on two nets, which no reader
-/// takes as one run
-/// (`work/nearcopy/coincident-spline-copies-on-two-nets-walk-to-the-piece-budget.md`).
-/// Red where one builds: hold it to its volume then.
+/// The union with the half first, and both intersections, refuse where the
+/// cut of the fates asks a spline wall's normal at a point alone
+/// (`topo`'s `fate::normal_at`). Red where one builds: hold it to its volume
+/// then.
 #[test]
 fn a_barrel_less_its_own_half_is_the_other_half() {
     let tol = Tol::witness();
