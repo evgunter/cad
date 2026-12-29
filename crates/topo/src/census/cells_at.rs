@@ -114,7 +114,6 @@ pub(super) fn solid_cells_at<T: geom_brep::ScalarLanes>(
             continue; // at its end, that vertex's
         }
         let line = edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
-        // question-mark: not-a-search — every cell at the point is needed, and one not read may be there.
         let read =
             vertex_on_edge_reading(body, line.as_ref(), e, q, band).map_err(|why| match why {
                 EdgeUnread::Undecided(_) => TouchUnread::InBand,
@@ -149,7 +148,6 @@ pub(super) fn every_cell_at<T: geom_brep::ScalarLanes>(
         .difference(&bounded)
         .copied()
     {
-        // question-mark: not-a-search — every cell at the point is needed, and one not read may be there.
         let at = placement_region_first(body, f, q, band).map_err(|why| match why {
             ContainError::Escalated { .. } => TouchUnread::InBand,
             _ => TouchUnread::Curved(CurvedUnread::Unreadable),
