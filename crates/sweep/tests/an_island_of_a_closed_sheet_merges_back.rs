@@ -425,8 +425,13 @@ fn a_pocket_filled_again_beside_an_open_one_leaves_it_open() {
     use sweep::test_support::{brick, finished};
     let tol = Tol::witness();
     let ball = finished("a ball", ball_poled_y(1.0, Vec3::zero(), tol), tol);
-    let tools =
-        [(0.8, 1.5), (-1.5, -0.8)].map(|z| brick::<f64>((-0.2, 0.25), (-0.15, 0.2), z, tol));
+    let tools = [(0.8, 1.5), (-1.5, -0.8)].map(|z| {
+        finished(
+            "a block",
+            brick::<f64>((-0.2, 0.25), (-0.15, 0.2), z, tol),
+            tol,
+        )
+    });
     let built = |what: &str, result: Result<topo::BooleanResult<f64>, topo::BooleanError>| {
         let topo::BooleanResult::Body(built) = result.unwrap_or_else(|e| panic!("{what}: {e:?}"))
         else {
