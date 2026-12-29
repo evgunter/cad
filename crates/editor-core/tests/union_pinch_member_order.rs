@@ -704,9 +704,9 @@ fn the_copies_of_a_corner_tie_in_every_order_of_the_cuts() {
     for order in orders(3) {
         let doc = ProfileDoc::empty_derived("pockets", Tol::witness());
         let (doc, base) = block_of(doc, ((0.0, 4.0), (0.0, 4.0), 0.0, 3.0));
-        let (doc, low) = prism(doc, Stand::World, &square, 0.5, 0.5);
-        let (doc, mid) = prism(doc, Stand::World, &square, 1.0, 1.0);
-        let (doc, top) = prism(doc, Stand::World, &square, 2.0, 1.0);
+        let (doc, low) = prism(doc, Stand::On(base), &square, 0.5, 0.5);
+        let (doc, mid) = prism(doc, Stand::On(base), &square, 1.0, 1.0);
+        let (doc, top) = prism(doc, Stand::On(base), &square, 2.0, 1.0);
         let tools = [low, mid, top];
         let (doc, last) = order.iter().fold((doc, base), |(doc, from), &i| {
             let tool = tools[i].into();
