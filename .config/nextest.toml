@@ -4635,6 +4635,9 @@ failure-output = "immediate-final"
 #   1.0 s    geom-brep curve_pair::apart::rows::a_knot_put_in_a_bend_does_not_change_what_is_read (local)
 #   0.475 s  topo clearance::part_distance::feet_rows::feet_a_band_off_a_corner_are_read_by_their_box
 #   0.250 s  geom-brep curve_pair::one_spline_rows::a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set
+# Two edges on one curve, on two nets, at three scalars and both ways round (this box, opt 1, alone):
+#   0.73  s  geom-brep curve_pair::in_step_rows::a_whole_edge_on_its_own_net_runs_with_it_at_interval
+#   0.62  s  geom-brep curve_pair::in_step_rows::a_straight_spline_runs_with_a_line_where_it_runs_evenly
 #   0.260 s  geom::all curves_n3r2_probes::n3r2_interval_box_dominates_every_realization_ascending
 #   0.273 s  topo link::dir_fuzz::a_cone_reads_alike_in_both_pictures
 #   0.273 s  geom-brep half_angle::subdivision_guard_rows::review_r1_the_recut_keeps_every_root
@@ -6607,6 +6610,7 @@ not (
   (binary_id(topo) & test(=link::dir_fuzz::a_cone_reads_alike_in_both_pictures)) |
   (binary_id(geom::all) & test(=curves_n3r2_probes::n3r2_interval_box_dominates_every_realization_ascending)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_rows::a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set)) |
+  (binary_id(geom-brep) & (test(=curve_pair::in_step_rows::a_whole_edge_on_its_own_net_runs_with_it_at_interval) | test(=curve_pair::in_step_rows::a_straight_spline_runs_with_a_line_where_it_runs_evenly))) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::feet_a_band_off_a_corner_are_read_by_their_box)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_rows::a_loop_near_a_narrow_bands_edge_is_no_contradiction)) |
   (binary_id(geom-brep) & test(=curve_pair::apart::rows::the_door_reads_two_spans_side_by_side_by_their_nets)) |
