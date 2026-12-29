@@ -2854,6 +2854,7 @@ fn name_the_inputs_edges(naming: &mut BooleanNaming, cuts: &CutsPerOperand) {
         zipped_edges: _,
         unread_partners: _,
         null_copies: _,
+        restood: _,
         cone_splits: _,
         edge_joins: _,
         killed_lineage: _,
@@ -9148,7 +9149,7 @@ struct SphereCutIn<T: Real> {
     /// sections and of its other cuts ([`interior_cuts::closing_meridians`]).
     clear_of: Vec<(Point3<T>, Vec3<T>)>,
     /// Where the turns that are left to try start
-    /// ([`interior_cuts::meridian_turns`]).
+    /// (`interior_cuts::meridian_turns`).
     turn: usize,
 }
 
@@ -9861,7 +9862,7 @@ fn meridian_plane<T: Real>(
 ///
 /// **Where the section's own meridian does not take the cut, others do**: a
 /// hole may stand in its way that a meridian beside it passes. They are tried in
-/// one fixed order ([`interior_cuts::meridian_turns`]) and the first that takes
+/// one fixed order (`interior_cuts::meridian_turns`) and the first that takes
 /// it is the cut. The closing deletes the cut again, so the result has the same
 /// faces and edges whichever it is. What is left of it is where the circle's one
 /// conventional vertex stands, if no other edge ends on the circle: at a crossing
