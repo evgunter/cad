@@ -1382,15 +1382,16 @@ fn member_rows(
     Ok(())
 }
 
-/// **A copy, named** (D10 `[placement.placement]`): a placement's or
-/// an instance's copy keeps every name of its source, so a placement
-/// adds no name segment. The copy's own body row is minted here, at the
-/// copying node, since the copy is that node's output; a family's rows,
-/// body rows included, pass through whole.
+/// **A copy, named** (D10 `[placement.placement]`): a placement's copy
+/// keeps every name of its source, so a placement adds no name segment,
+/// and an instance's keeps every name of its part with the instance's mark
+/// on it, which `source` has already ([`super::marked_through`]). The
+/// copy's own body row is minted here, at the copying node, since the copy
+/// is that node's output; a family's rows, body rows included, pass through
+/// whole.
 ///
 /// Keys hold verbatim, because a copy is its source's body under its
-/// frame. An instance's `source` is its part's table with the instance's
-/// mark on it ([`super::marked_through`]).
+/// frame.
 pub(crate) fn name_copy<T: geom_core::Real>(
     node: RecipeNodeId,
     source: &NameTable,

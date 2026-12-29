@@ -434,7 +434,7 @@ fn carried_back(dead: &Dead, name: &StableName) -> StableName {
 /// **Names carried back through handed copies**: a `From { read, of }`
 /// segment whose `read` is one of `bodies` (the outputs of nodes that
 /// carry a handed copy's names) carries `of` back ([`carried_back`]).
-/// The walk is the forward takeover's (`names::recarried_by`), the
+/// The walk is the forward takeover's (`names::recarried`), the
 /// carries read off the names instead of an evaluation.
 struct CarryBack<'a> {
     bodies: &'a BTreeSet<VarId>,
@@ -1116,7 +1116,7 @@ fn rebinds<P: crate::program::ProfilePayload>(
             } else {
                 name.clone()
             };
-            let to = crate::names::recarried_by(&top, &carry).unwrap_or(top);
+            let to = crate::names::recarried(&top, &carry).unwrap_or(top);
             if to != *name && seen.insert((select.body.read, name.clone())) {
                 out.push(DocEdit::Rebind {
                     body: Some(select.body.read),

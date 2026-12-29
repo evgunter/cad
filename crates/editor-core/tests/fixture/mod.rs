@@ -4730,11 +4730,7 @@ pub fn own_failure<T: topo::AtRestPolicy + geom_core::Decide>(
 
 /// `name`, a part's in the part's ids, as the copy `instance` holds it.
 pub fn marked(instance: RecipeNodeId, name: StableName) -> StableName {
-    StableName {
-        kind: name.kind,
-        node: instance,
-        path: vec![RoleSeg::OfPart(editor_core::NameRef::new(name))],
-    }
+    editor_core::PlacedPart { instance }.marked(name)
 }
 
 /// `name` without the marks of the placed parts it was copied out of: the

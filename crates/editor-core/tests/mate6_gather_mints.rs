@@ -934,8 +934,8 @@ fn the_world_records_the_placed_seat_and_not_the_loose_one() {
 }
 
 /// **The name of `body`'s entity `seg` in `instance`'s copy**: the
-/// part's own name, which the instance's copy carries verbatim, read at
-/// the instance ([`fixture::resolver::in_part_of`]).
+/// part's own name under the instance's mark, read at the instance
+/// ([`fixture::resolver::in_part_of`]).
 fn in_part_entity(
     instance: RecipeNodeId,
     body: RecipeNodeId,

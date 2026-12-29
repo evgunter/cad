@@ -1079,17 +1079,23 @@ impl Selector {
 ///
 /// [`SelectRefusal::Unmarked`] where nothing matches for want of an
 /// instance's mark: every name of a placed part's copy has it, so a
-/// pattern without it matches none of them, whatever the copy holds. Past
-/// an operation that names what it makes, an empty answer is honest: it
-/// says that nothing of that shape was made there.
+/// pattern without it matches none of them, whatever the copy holds.
+///
+/// **A pattern written without the mark answers for this document's own
+/// names alone.** Where the table holds such names too, an answer is what
+/// it says and nothing refuses: past a cut, at a family, at an assembly or
+/// a union that a copy is a member of, and at a split's half, whose
+/// section this document made. So the answer can be a part of what the
+/// person meant, or empty, with the copy's entities of that shape left out:
+/// ask those with an [`OfPart`](super::RoleSeg::OfPart) segment.
 ///
 /// **"No value" answers "no names" here, deliberately**: the question
 /// is which names the table `at` names holds, and a node with no value
 /// holds no table, nor does a node named alone whose outputs carry
-/// names apart (a split: read a half, NAMES N1). The empty list is not the last word on it — the node that
-/// consumes the stored selection reads `node` as its input, so it is
-/// poisoned through it while it has no value, and refuses the empty
-/// selection once it has one.
+/// names apart (a split: read a half, NAMES N1). The empty list is not the
+/// last word on it — the node that consumes the stored selection reads
+/// `node` as its input, so it is poisoned through it while it has no value,
+/// and refuses the empty selection once it has one.
 pub fn select<T: topo::AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
     at: impl Into<crate::At>,

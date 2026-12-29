@@ -355,28 +355,20 @@ impl ResolveError {
         })
     }
 
-    /// **`name` is a part's, and does not say whose copy it is on**: it is
-    /// read in `body`, whose names come from an instance's copy, and `table`,
-    /// that body's, holds it under the instance's mark. A document saved
-    /// before an instance marked its copy's names holds such a name. Asked
-    /// before rung 1, which would read the part's id as this document's.
-    /// With the refusal, the name that the table holds, to offer.
+    /// **`name` is a part's, and does not say whose copy it is on**: `table`,
+    /// that of the body it is read in, holds it with an instance's mark, or
+    /// with one more. Asked of the table, wherever the copy's names went on
+    /// to, and before rung 1, which would read the part's id as this
+    /// document's ([`crate::names::left_out`]). With the refusal, the name
+    /// that the table holds, to offer, where it is one.
     pub(crate) fn unmarked<P: crate::program::ProfilePayload>(
         name: &StableName,
         doc: &Doc<P>,
-        body: crate::VarId,
         table: &crate::names::NameTable,
-    ) -> Option<(Self, StableName)> {
-        let (_, instance) = doc.passing_reads(body).pop()?;
-        if !matches!(
-            doc.node(instance),
-            Some(crate::Node::InstantiatePart { .. })
-        ) || table.denotes(name).is_some()
-        {
-            return None;
-        }
-        let marked = crate::names::PlacedPart { instance }.marked(name.clone().into());
-        table.denotes(&marked)?;
+    ) -> Option<(Self, Option<StableName>)> {
+        let minted = |id| doc.has_minted(id);
+        let crate::names::LeftOut { instance, marked } =
+            crate::names::left_out(table, name, &minted)?;
         let refused = Self::Vanished {
             name: name.clone(),
             diagnosis: Diagnosis::RecipeEdit {
@@ -1950,11 +1942,11 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
 ) -> Resolution {
     let name = crate::names::resolves_as(name);
     if let Some(table) = new.eval.table(site)
-        && let Some((error, marked)) = ResolveError::unmarked(name, new.doc, site, table)
+        && let Some((error, marked)) = ResolveError::unmarked(name, new.doc, table)
     {
         return Resolution::Failed(ResolutionFailure {
             error,
-            offers: vec![marked],
+            offers: marked.into_iter().collect(),
         });
     }
     // 1. NodeGone: the minting node is not live.
@@ -3739,6 +3731,24 @@ mod walk_tests {
         seen.clear();
         walk_names(&name, Partners::Skip, &mut |n| seen.push(n.node.0.digest()));
         assert_eq!(seen, [2, 1], "partners skipped");
+    }
+
+    /// What stands under an instance's mark is in the part's ids, so no
+    /// walk reads it: this document's node of such an id is another.
+    #[test]
+    fn a_walk_goes_on_to_nothing_under_a_mark() {
+        let marked = crate::names::PlacedPart {
+            instance: RecipeNodeId::new(0, 5),
+        }
+        .marked(over(leaf(1), 2));
+        let name = over(marked, 3);
+        for partners in [Partners::Include, Partners::Skip, Partners::Cascade] {
+            let mut seen = Vec::new();
+            walk_names(&name, partners, &mut |n| seen.push(n.node.0.digest()));
+            let partner = (partners == Partners::Include).then_some(1003);
+            let want: Vec<u64> = [5].into_iter().chain(partner).collect();
+            assert_eq!(seen, want, "{name}");
+        }
     }
 
     /// A name whose only mention of node 3 is the thing a `Through`

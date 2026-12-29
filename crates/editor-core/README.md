@@ -335,9 +335,12 @@ what reads one refuses and says so, and the document still saves.
 
 A document saved before an instance marked its copy's names can hold a
 part's name bare. No migration respells it. It loads, and what reads the
-name refuses by name where it is evaluated, though this document minted the
-same id for something else, until a `Rebind` at the copy puts the marked name
-in its place. So the load door lets through a name whose node nothing
+name refuses by name where it is evaluated, until a `Rebind` at the copy puts
+the marked name in its place. The refusal says that the mark is missing and
+offers the marked name wherever the body's table has the name but for the
+marks, at any depth. It says neither where this document minted all of those
+ids for something else, since the name is then this document's for all that it
+says, nor past an operation that changed more of the name than the mark. So the load door lets through a name whose node nothing
 minted, which a door that writes a name refuses.
 
 ## The profile-parameter lift (PP1–PP6)

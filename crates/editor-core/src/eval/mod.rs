@@ -2225,7 +2225,8 @@ pub struct Pieces<T: topo::AtRestPolicy + Decide> {
     /// **The instances the holder came in through since it took these**,
     /// innermost first: each marks the holder's names, and so what the
     /// holder calls a piece's ([`Self::spelled`]). A piece's own pieces say
-    /// theirs, against the piece.
+    /// theirs, against the piece, so what is read out of the holder is read
+    /// through [`Reached`], which puts the holder's on.
     pub marks: Vec<RecipeNodeId>,
     /// The pieces, in member order.
     pub pieces: Vec<Piece<T>>,
@@ -2307,12 +2308,14 @@ impl<T: topo::AtRestPolicy + Decide> Pieces<T> {
     }
 }
 
-/// **A piece that a path reaches** ([`crate::VarDef::Pick`]), and the
-/// holders gone down through, outermost first.
+/// **A piece that a path reaches** ([`crate::VarDef::Pick`]), as this
+/// document reads it: its names, and what it carries, are the piece's with
+/// the marks of the holders gone down through, which the piece alone does
+/// not have. So it hands out the two, and not the piece.
 pub(crate) struct Reached<'v, T: topo::AtRestPolicy + Decide> {
-    /// The piece.
-    pub(crate) piece: &'v Piece<T>,
-    holders: Vec<&'v Pieces<T>>,
+    piece: &'v Piece<T>,
+    /// Every instance on the way to it, innermost first.
+    marks: Vec<RecipeNodeId>,
 }
 
 impl<'v, T: topo::AtRestPolicy + Decide> Reached<'v, T> {
@@ -2323,28 +2326,44 @@ impl<'v, T: topo::AtRestPolicy + Decide> Reached<'v, T> {
         path: &[crate::VarId],
     ) -> Result<Self, usize> {
         let mut pieces = pieces;
-        let mut holders = Vec::with_capacity(path.len());
+        let mut marks = Vec::new();
         let mut reached = None;
         for (at, &step) in path.iter().enumerate() {
             let held = pieces.ok_or(at)?;
             let piece = held.piece(step).ok_or(at)?;
-            holders.push(held);
+            marks.splice(0..0, held.marks.iter().copied());
             pieces = piece.carry.pieces.as_deref();
             reached = Some(piece);
         }
         let piece = reached.ok_or(0usize)?;
-        Ok(Self { piece, holders })
+        Ok(Self { piece, marks })
     }
 
     /// **The piece's names as this document spells them**: with the mark of
     /// every instance on the way to it, so that they say which copy it is
     /// of, and in that copy which piece.
     pub(crate) fn names(&self) -> Result<Arc<crate::names::NameTable>, crate::names::NamingError> {
-        let mut table = Arc::clone(&self.piece.table);
-        for held in self.holders.iter().rev() {
-            table = held.marked(&table)?;
-        }
-        Ok(table)
+        crate::names::marked_through(&self.piece.table, &self.marks)
+    }
+
+    /// **What the piece carries**, its own pieces with the same marks.
+    pub(crate) fn carry(&self) -> Carry<T> {
+        self.piece.carry.marked(&self.marks)
+    }
+
+    /// The read that its `⊔` took it through.
+    pub(crate) fn read(&self) -> crate::VarId {
+        self.piece.read
+    }
+
+    /// Whether it is a family ([`Piece::family`]).
+    pub(crate) fn family(&self) -> bool {
+        self.piece.family
+    }
+
+    /// Its bodies ([`Piece::bodies`]).
+    pub(crate) fn bodies(&self) -> &'v [Option<Framed<T>>] {
+        &self.piece.bodies
     }
 }
 

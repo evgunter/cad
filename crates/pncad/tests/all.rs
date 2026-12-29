@@ -3395,11 +3395,7 @@ fn marked(
     instance: pncad::document::RecipeNodeId,
     name: pncad::prelude::StableName,
 ) -> pncad::prelude::StableName {
-    pncad::prelude::StableName {
-        kind: name.kind,
-        node: instance,
-        path: vec![pncad::select::RoleSeg::OfPart(name.into())],
-    }
+    pncad::select::PlacedPart { instance }.marked(name)
 }
 
 /// A part's one body, whose one world copy is its product.

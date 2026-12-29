@@ -89,7 +89,7 @@ pub(crate) use nest::HoldMut;
 pub use nest::NameTextError;
 pub(crate) use nest::{read_door, write_door};
 pub use placed::PlacedPart;
-pub(crate) use placed::marked_through;
+pub(crate) use placed::{LeftOut, left_out, marked_through};
 pub(crate) use role::Level;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use role::read_edge;
@@ -110,7 +110,7 @@ pub use select::{
     select_where, select_where_member,
 };
 pub use successor::successors;
-pub(crate) use successor::{Carries, recarried, recarried_by};
+pub(crate) use successor::{Carries, recarried};
 pub(crate) use table::EdgeDescent;
 pub use table::{
     DuplicateName, EntityKey, EntityNamed, EntityRef, Entry, KindMismatch, NameTable,

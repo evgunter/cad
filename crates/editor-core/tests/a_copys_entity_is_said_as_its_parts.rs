@@ -305,8 +305,7 @@ fn upright(host: &ProfileDoc, opts: &EvalOptions, copy: RecipeNodeId) -> StableN
         .unwrap()
 }
 
-/// `name` without the mark of a placed part that it holds, if it does: an
-/// operation puts one on each of the part's names that it passes on.
+/// `name` without the mark of a placed part that it holds, if it does.
 fn bare(name: &StableName) -> &StableName {
     match name.path.as_slice() {
         [RoleSeg::OfPart(of)] => of,

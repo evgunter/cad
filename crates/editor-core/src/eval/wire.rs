@@ -3604,7 +3604,7 @@ mod ladder {
         table: &NameTable,
         refuse: impl Fn(Box<ResolveError>) -> super::NodeErrorKind,
     ) -> Result<(u32, K), super::NodeErrorKind> {
-        if let Some((unmarked, _)) = ResolveError::unmarked(name, doc, read, table) {
+        if let Some((unmarked, _)) = ResolveError::unmarked(name, doc, table) {
             return Err(refuse(Box::new(unmarked)));
         }
         let live = live(name, doc, read).map_err(&refuse)?;
@@ -4503,13 +4503,11 @@ impl Witnessing<'_> {
                 // read it (`pick_of`).
                 (Ok(Stand::Value(value)), Some(path)) => {
                     let pieces = value.carry.pieces.as_deref();
-                    let piece = super::Reached::along(pieces, path)
-                        .map_err(|at| {
-                            format!("the f64 rebuild's copy holds no piece at step {at} of a pick")
-                        })?
-                        .piece;
-                    match &piece.bodies[..] {
-                        [Some(body)] if !piece.family => Ok(body),
+                    let piece = super::Reached::along(pieces, path).map_err(|at| {
+                        format!("the f64 rebuild's copy holds no piece at step {at} of a pick")
+                    })?;
+                    match piece.bodies() {
+                        [Some(body)] if !piece.family() => Ok(body),
                         _ => Err("the f64 rebuild's piece at a pick is no one body".to_owned()),
                     }
                 }
@@ -5089,21 +5087,20 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     let value = value_as(results, placement, super::family::BODY)?;
     let reached = super::Reached::along(value.carry.pieces.as_deref(), path)
         .map_err(|at| NodeErrorKind::NoSuchPiece { pick: var, at })?;
-    let piece = reached.piece;
-    if piece.family || indexed {
+    if reached.family() || indexed {
         return Err(NodeErrorKind::PieceShape {
             pick: var,
-            family: piece.family,
+            family: reached.family(),
         });
     }
-    let [body] = &piece.bodies[..] else {
+    let [body] = reached.bodies() else {
         unreachable!("a piece that is a body holds one place")
     };
     let body = body.clone();
     // The piece already stands where its holder stands.
-    let carry = piece.carry.copied(
+    let carry = reached.carry().copied(
         super::carry::Stands::Still,
-        &crate::coincide::CitedInput::Read(piece.read),
+        &crate::coincide::CitedInput::Read(reached.read()),
     )?;
     // A piece that is ∅ is read as ∅.
     let Some(body) = body else {

@@ -477,9 +477,8 @@ struct Round {
 /// down a chain of name-carrying edges from it (a copy of the copy, a
 /// mirror, a split or a draft of it, today) walked over the one census of those
 /// edges (`names::verbatim_edge`), so a carrying node added there is
-/// followed here without being remembered. An instance's copy carries
-/// its part's names, read in no body of this document, and starts no
-/// chain.
+/// followed here without being remembered. An instance reads no body of
+/// this document, and marks what it holds, so it starts no chain.
 fn chains(doc: &Doc<ProfileProgram>, taken: &TakenOver) -> BTreeMap<RecipeNodeId, RecipeNodeId> {
     carrying_chains(doc, taken.copies.keys().copied())
 }

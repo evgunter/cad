@@ -142,7 +142,11 @@ tells apart only what that variable holds.
     is can be read off the name alone, with the instance deleted too.
     Within an instance's mark the ids are the part's, and nothing reads them
     as this document's: a part and its host can mint one id. A part that
-    holds a part has the inner mark under the outer one.
+    holds a part has the inner mark under the outer one. A name that leaves
+    a mark out is asked of the body's table (`names::left_out`): where the
+    marks are all that it lacks, the refusal says so and offers the name that
+    has them, if one does. It is taken for this document's own where the
+    document minted every id that this would read as the part's.
   - A family's names carry `Member { at, of }`, keyed by the ids of its
     index variables, where the family is read whole or an operation carries
     an entity on from a member (REFERENCES DM3).
@@ -172,6 +176,11 @@ tells apart only what that variable holds.
     A cut of a `⊔` keys what it mints by the piece's read, since one wall of
     one tool can stand on several pieces. The work is
     `work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`.
+  - Over a copy of a part that is an assembly, what a cut makes is keyed by
+    the part's read of the piece, and so is every name of an intersect, with
+    no mark over it. So a selection past an intersect goes over to the other
+    copy without a word when the intersect is re-pointed
+    (`work/refs/a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read.md`).
   - A placement and a mirror mark nothing: their copies hold the source's
     names as it spells them
     (`work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`).

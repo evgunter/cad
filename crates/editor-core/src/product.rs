@@ -1698,7 +1698,6 @@ fn gather_pick<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
         return Err(ProductError::StrandedProduct { read: var });
     }
     let (reached, holder) = picked(doc, evaluation, var)?;
-    let piece = reached.piece;
     let table = reached
         .names()
         .unwrap_or_else(|e| unreachable!("a piece's table marked stays a table: {e:?}"));
@@ -1706,12 +1705,12 @@ fn gather_pick<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
         crate::eval::Stand::Value(value) => &value.whole,
         crate::eval::Stand::Family(family) => &family.whole,
     };
-    let carry = &piece.carry;
+    let carry = &reached.carry();
     let node = doc
         .operation_of(var)
         .unwrap_or_else(|| unreachable!("a pick that reached a piece reads a live copy"));
-    let sources = piece
-        .bodies
+    let sources = reached
+        .bodies()
         .iter()
         .enumerate()
         .filter_map(|(i, body)| Some((i, body.as_ref()?)))

@@ -177,31 +177,42 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
     /// `through` ([`super::Piece::through`]). The part's census is its
     /// own door's, keyed by a node of the part's document, so none rides
     /// in: what it decided is carried as the part's findings
-    /// ([`Self::findings`]). The instance marks the names of its copy, so
-    /// it marks those pieces that the copy holds itself
-    /// ([`super::Pieces::marks`]).
+    /// ([`Self::findings`]). The instance marks the names of its copy
+    /// ([`Self::marked`]).
     pub(crate) fn through_part(&self, through: crate::RecipeNodeId) -> Self {
-        self.entered(through, true)
+        self.entered(through).marked(&[through])
     }
 
-    /// [`Self::through_part`], of the copy's own carry where `by_holder`,
-    /// and otherwise of a piece's.
-    fn entered(&self, through: crate::RecipeNodeId, by_holder: bool) -> Self {
+    /// **This, of a body whose names have the further marks `marks`**,
+    /// innermost first: they mark what its own table says of the pieces
+    /// that it holds ([`super::Pieces::marks`]), and each member's.
+    pub(crate) fn marked(&self, marks: &[crate::RecipeNodeId]) -> Self {
+        Self {
+            pieces: self.pieces.as_ref().map(|pieces| {
+                let mut pieces = super::Pieces::clone(pieces);
+                pieces.marks.extend_from_slice(marks);
+                Arc::new(pieces)
+            }),
+            members: (self.members.as_ref())
+                .map(|members| members.iter().map(|m| m.marked(marks)).collect()),
+            ..self.clone()
+        }
+    }
+
+    /// Its pieces, at every depth, as the part's that `through` brought in.
+    fn entered(&self, through: crate::RecipeNodeId) -> Self {
         Self {
             census: None,
             pieces: self.pieces.as_ref().map(|pieces| {
                 Arc::new(super::Pieces {
                     by: pieces.by,
-                    marks: match by_holder {
-                        true => (pieces.marks.iter().copied()).chain([through]).collect(),
-                        false => pieces.marks.clone(),
-                    },
+                    marks: pieces.marks.clone(),
                     pieces: pieces
                         .pieces
                         .iter()
                         .map(|piece| super::Piece {
                             through: Some(through),
-                            carry: piece.carry.entered(through, false),
+                            carry: piece.carry.entered(through),
                             ..piece.clone()
                         })
                         .collect(),
@@ -210,7 +221,7 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
             members: self.members.as_ref().map(|members| {
                 members
                     .iter()
-                    .map(|member| member.entered(through, by_holder))
+                    .map(|member| member.entered(through))
                     .collect()
             }),
             ..self.clone()

@@ -2183,6 +2183,28 @@ fn lower_source_decl<P: crate::program::ProfilePayload>(
 /// edit door reads across the seam), so it stops there and the
 /// evaluation answers ([`crate::NodeErrorKind::NoSuchPiece`]).
 pub(crate) fn pick_fault<P>(doc: &Doc<P>, copy: VarId, of: &[VarId]) -> Option<Option<usize>> {
+    let copied = matches!(
+        doc.operation_of(copy).and_then(|at| doc.node(at)),
+        Some(node) if node.makes_a_copy()
+    );
+    if !copied || of.is_empty() {
+        return Some(None);
+    }
+    // A pick of a pick walks the inner pick's path first, then `of`
+    // ([`Doc::pick_path`]); a step is counted in `of`.
+    let (at, mut path) = doc.pick_path(copy).unwrap_or((copy, Vec::new()));
+    let inner = path.len();
+    path.extend_from_slice(of);
+    let fault = own_steps(doc, at, &path).err()?;
+    Some(Some(fault.saturating_sub(inner)))
+}
+
+/// **How many steps of `path`, from the body `at` on, are `doc`'s own**:
+/// each names a piece of a `⊔` of `doc`, and the first that is not steps
+/// into an instance's part, whose ids it and every later one are in. The
+/// step that names no one operand of the `⊔` reached, where one does not
+/// ([`pick_fault`] says how the walk goes).
+pub(crate) fn own_steps<P>(doc: &Doc<P>, mut at: VarId, path: &[VarId]) -> Result<usize, usize> {
     // What a read denotes once its placements and picks are walked: the
     // body it copies, or a body inside an instance's part.
     enum Reached {
@@ -2203,33 +2225,21 @@ pub(crate) fn pick_fault<P>(doc: &Doc<P>, copy: VarId, of: &[VarId]) -> Option<O
             _ => return Reached::Body(var),
         }
     };
-    let copied = matches!(
-        doc.operation_of(copy).and_then(|at| doc.node(at)),
-        Some(node) if node.makes_a_copy()
-    );
-    if !copied || of.is_empty() {
-        return Some(None);
-    }
-    // A pick of a pick walks the inner pick's path first, then `of`
-    // ([`Doc::pick_path`]); a step is counted in `of`.
-    let (mut at, mut path) = doc.pick_path(copy).unwrap_or((copy, Vec::new()));
-    let inner = path.len();
-    path.extend_from_slice(of);
     for (k, &step) in path.iter().enumerate() {
         let var = match reach(at) {
-            Reached::Part => return None,
+            Reached::Part => return Ok(k),
             Reached::Body(var) => var,
         };
         let members = match doc.operation_of(var).and_then(|at| doc.node(at)) {
             Some(Node::Assemble { members }) => members.seated(),
-            _ => return Some(Some(k.saturating_sub(inner))),
+            _ => return Err(k),
         };
         if members.iter().filter(|(_, read)| read.read == step).count() != 1 {
-            return Some(Some(k.saturating_sub(inner)));
+            return Err(k);
         }
         at = step;
     }
-    None
+    Ok(path.len())
 }
 
 /// Whether the copy `copy` reads, through its placements and picks, is
@@ -7093,8 +7103,8 @@ fn names_node<P: crate::program::ProfilePayload>(
 
 /// Whether `carrier` is an appearance key or a selection whose body
 /// read the delete of `deleted` took: the operation defining it, in
-/// `before`. A copy carries its source's names, so a name read in a
-/// copy goes with the copy whichever node minted it.
+/// `before`. A name is read in a body, and goes with that body whichever
+/// node minted it: a placement's copy keeps its source's names.
 fn body_went<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     carrier: NameCarrier<'_>,

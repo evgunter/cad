@@ -76,8 +76,8 @@ fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
 ///
 /// A crossing's `outer` is a REMAINDER name, so every row spells it on
 /// a block of the document at hand ([`block`], [`spelled_on`]): an
-/// instance's copy carries its part's names verbatim, in the part's id
-/// space, and those are no names of this document.
+/// instance marks each name of its copy, and what is under the mark is in
+/// the part's ids, whose own rows are in the instance's own file.
 fn part_ref(label: &str) -> (DocRef, RecipeNodeId) {
     PartStore::new().insert_part(part_doc(label), Tol::witness())
 }

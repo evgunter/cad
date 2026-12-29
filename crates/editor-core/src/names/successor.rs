@@ -95,9 +95,8 @@ pub fn successors(
 
 /// **Where a rewrite carries a name carried in from a read**: the name
 /// `of`, carried in from `read`, carries instead, or `None` where it
-/// stays. The one question [`recarried_by`]'s walk asks: the takeover
-/// answers it from a successor map ([`recarried`]), a delete's splice
-/// from the names themselves (`continuation`).
+/// stays. The one question [`recarried`]'s walk asks: the takeover
+/// answers it from a successor map, a delete's splice from the names themselves (`continuation`).
 pub(crate) trait Carries {
     /// What `of`, carried in from `read`, carries instead.
     fn carried(&self, read: VarId, of: &StableName) -> Option<StableName>;
@@ -111,30 +110,15 @@ impl<M: core::borrow::Borrow<BTreeMap<StableName, StableName>>> Carries for BTre
     }
 }
 
-/// **`name` with every entity it carries in from one of `moved`'s
-/// reads carried on**: each `From { read, of }` segment, at any depth,
-/// whose `read` is a key of `moved` and whose `of` that read's map
-/// holds, carries the mapped name instead. `None` where nothing it
-/// carries moved.
-pub(crate) fn recarried<M: core::borrow::Borrow<BTreeMap<StableName, StableName>>>(
-    name: &StableName,
-    moved: &BTreeMap<VarId, M>,
-) -> Option<StableName> {
-    recarried_by(name, moved)
-}
-
 /// **`name` with every entity it carries in carried as `carries`
 /// says**: each `From { read, of }` segment, at any depth, `carries`
 /// answers for carries its answer instead. `None` where nothing moved.
-pub(crate) fn recarried_by<C: Carries + ?Sized>(
-    name: &StableName,
-    carries: &C,
-) -> Option<StableName> {
+pub(crate) fn recarried<C: Carries + ?Sized>(name: &StableName, carries: &C) -> Option<StableName> {
     let Ok(now) = name.clone().rewrite_path(&mut Recarry { carries });
     (now != *name).then_some(now)
 }
 
-/// [`recarried_by`]'s walk: a carry is answered from the pair it is, its
+/// [`recarried`]'s walk: a carry is answered from the pair it is, its
 /// read and its name ([`super::SegRewrite::carried`]); every other carried
 /// name is descended, for the carries inside it.
 struct Recarry<'m, C: Carries + ?Sized> {

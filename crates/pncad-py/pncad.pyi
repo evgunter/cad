@@ -7378,7 +7378,10 @@ class Evaluation:
 
         An instance marks each name of its copy, so a pattern asked there
         is put under an `OfPart` segment. One that matches nothing for
-        want of it raises `SelectRefusal` (`reason="unmarked"`).
+        want of it raises `SelectRefusal` (`reason="unmarked"`). Where the
+        body has names of the document's own too (past a cut, at a union,
+        an assembly or a split's half), a pattern without the segment
+        answers for those alone, and leaves the copy's out.
 
         A selection reads one body. One member of a family is read as
         `xs[i]`, each index a count the document holds (a count, or a

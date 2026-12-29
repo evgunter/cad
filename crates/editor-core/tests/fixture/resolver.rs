@@ -225,9 +225,9 @@ impl PartialEq<PartName> for StableName {
 }
 
 /// **A cap face of `instance`'s part product**, as the instance's copy
-/// holds it: the part's own name for the face — a cap of `body`, which its
-/// placement's copy names as `body` does, and the part's product, that one
-/// copy, names verbatim ([`PartStore::insert_part`]).
+/// holds it: under the instance's mark, the part's own name for the face, a
+/// cap of `body`, which the part's product, its placement's one copy, names
+/// as `body` does ([`PartStore::insert_part`]).
 pub fn in_part(instance: RecipeNodeId, body: RecipeNodeId, cap: CapEnd) -> PartName {
     PartName {
         at: instance,
@@ -246,8 +246,8 @@ pub fn in_world(body: RecipeNodeId, cap: CapEnd) -> StableName {
 }
 
 /// **A part's own entity `seg` of kind `kind`, as an instance of it
-/// carries it**: the body's own name, verbatim through its placement's
-/// copy and the instance's.
+/// carries it**: the body's own name, which its placement's copy keeps,
+/// under the instance's mark.
 pub fn in_part_of(
     kind: editor_core::EntityKind,
     instance: RecipeNodeId,

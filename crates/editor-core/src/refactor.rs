@@ -147,9 +147,12 @@
 //! its copy stands where the body did, the carried copy's otherwise.
 //! Appearance records ride these rewrites — they stay with the document
 //! that referenced the entity, so the split remainder keeps its
-//! presentation and the round trip restores it. A reference that
-//! DERIVES from both sides of the cut can re-anchor to neither and
-//! refuses typed, as does a top-level BODY name crossing the cut (a
+//! presentation and the round trip restores it. A name that derives
+//! from both sides of the cut stays the remainder's, each name of the
+//! cut inside it re-anchored where it stands. One that a kept
+//! operation keyed by its own read of the cut can not be: that read is
+//! written afresh, so the name refuses typed, as does a top-level BODY
+//! name crossing the cut (a
 //! product's name table deliberately carries no body rows, so the
 //! wrapped body name could never resolve), and a name of material the
 //! part's world does not hold once.
@@ -872,8 +875,8 @@ fn remap_with_selects(
             }
         }
     }
-    // A selection's name, remapped. A name's `Member` indices are declared variables the carry has
-    // mapped, read beside the outputs.
+    // A selection's name, remapped. A name's `Member` indices are declared
+    // variables the carry has mapped, read beside the outputs.
     let reads_and_indices = vars.with_indices(out_map);
     let carried_name = |n: &StableName| -> Result<StableName, RemapMiss> {
         remap_name(
@@ -1295,8 +1298,9 @@ pub enum SplitError {
         /// which node reaches out.
         missing: SpokenNode,
     },
-    /// A remainder-side name derives from BOTH sides of the cut, so it
-    /// can re-anchor to neither document alone.
+    /// A remainder-side name is keyed by a kept operation's read of the
+    /// cut, which the split writes afresh, or holds a name of the cut that
+    /// the part cannot spell: it cannot be re-anchored.
     NameStraddlesCut {
         /// The straddling name.
         name: SpokenName,
@@ -1304,9 +1308,8 @@ pub enum SplitError {
         /// refusal came from a rewrite. For a nested name that is a
         /// node inside one of `name`'s path segments, not `name`'s
         /// own minting node, so the name alone does not say which
-        /// node failed. `None` when the refusal came instead from the
-        /// straddle classification, which weighs the whole derivation
-        /// set at once and singles out no one node.
+        /// node failed. `None` where the name is keyed by a read that
+        /// is written afresh.
         missing: Option<SpokenNode>,
     },
     /// A name the split carries spells a piece of a profile step that
@@ -1672,17 +1675,21 @@ impl crate::Say for SplitError {
                 )
             ),
             Self::NameStraddlesCut { name, missing } => {
-                say!(
-                    f,
-                    "split: ",
-                    Said(&name, by),
-                    " derives from both sides of the cut and can re-anchor to \
-                     neither document"
-                )?;
-                // The rewrite stopped at ONE node, which for a nested
-                // name is not the name's own mint.
-                if let Some(id) = missing {
-                    say!(f, ", and the rewrite stopped at ", by.mention(id))?;
+                say!(f, "split: ", Said(&name, by))?;
+                match missing {
+                    // The rewrite stopped at ONE node, which for a nested
+                    // name is not the name's own mint.
+                    Some(id) => say!(
+                        f,
+                        " is of both sides of the cut, and the part has no name for what is of ",
+                        by.mention(id),
+                        " in it"
+                    )?,
+                    None => f.write_str(
+                        " is of both sides of the cut: it says through which read a kept \
+                         operation took a body of the cut in, and the split writes that read \
+                         afresh",
+                    )?,
                 }
                 write!(
                     f,
@@ -3186,6 +3193,30 @@ fn node_var_reads(doc: &ProfileDoc, node: &Node<ProfileProgram>) -> BTreeSet<Var
     through
 }
 
+/// **A pick's `path` from the body `at` of `source`, where that is carried**:
+/// each step through a `⊔` of `source` by what `reads` carried its operand's
+/// read as, and each past an instance as it is, since it is in the ids of
+/// that instance's part, which the carry leaves alone. An id alone does not
+/// say which: a part and its host can have minted one.
+///
+/// # Errors
+///
+/// The place of the first step that names no carried read.
+fn carried_path(
+    source: &ProfileDoc,
+    at: VarId,
+    path: &[VarId],
+    reads: &ReadMap,
+) -> Result<Vec<VarId>, usize> {
+    let own = crate::edit::own_steps(source, at, path)?;
+    (path.iter().enumerate())
+        .map(|(k, step)| match k < own {
+            true => reads.get(step).copied().ok_or(k),
+            false => Ok(*step),
+        })
+        .collect()
+}
+
 /// **The variables a carry re-points** (VR4, VR6): each variable of
 /// the source document the target already holds, by source id.
 ///
@@ -4226,9 +4257,6 @@ pub fn split(
         if kept_key {
             return Err(SplitError::NameStraddlesCut {
                 name: doc.spoken_name(name),
-                // The classification weighs the whole derivation set:
-                // it is the SPLIT of that set across the cut that
-                // refuses, so no one node is the culprit.
                 missing: None,
             });
         }
@@ -4484,22 +4512,28 @@ pub fn split(
         };
     // The pick path, in the part's product, of the piece a crossing
     // whole read reads: empty for the product whole.
-    let part_path = |key: &SourceKey| -> Vec<VarId> {
+    let part_path = |key: &SourceKey| -> Result<Vec<VarId>, SplitError> {
         let SourceKey::Piece { placement, within } = key else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
-        let within = within.iter().map(|var| match doc.node(*placement) {
-            // A cut `Place`'s source is carried; an instance's path is
-            // its part's, which crosses whole.
-            Some(Node::Place { .. }) => read_map.get(var).copied().unwrap_or(*var),
-            _ => *var,
-        });
-        match assembled {
+        let Some(copy) = doc.output(*placement, 0) else {
+            unreachable!("a placement defines its copy")
+        };
+        // The instance's reader would walk no path into its part, so what
+        // cannot be carried is refused here.
+        let within = carried_path(doc, copy, within, &read_map).map_err(|at| {
+            part_refused(EditError::PickPath {
+                node: doc.spoken(*placement),
+                slot: crate::SlotId::Operand(crate::OperandSlot::Source),
+                at: Some(at),
+            })
+        })?;
+        Ok(match assembled {
             Some(_) => core::iter::once(part_copy(*placement))
                 .chain(within)
                 .collect(),
-            None => within.collect(),
-        }
+            None => within,
+        })
     };
 
     // ---- The interface record (ASM-R2b D-4; A4's seam) ----
@@ -4618,12 +4652,12 @@ pub fn split(
     // A whole read of the cut, as the instance's copy carries it: the copy
     // whole, or a pick of it by the piece's path in the part.
     let heir_read = |key: &SourceKey| {
-        let path = part_path(key);
-        if path.is_empty() {
+        let path = part_path(key)?;
+        Ok::<_, SplitError>(if path.is_empty() {
             crate::Operand::Var(copies)
         } else {
             crate::Operand::pick(crate::Operand::Var(copies), path)
-        }
+        })
     };
     // The instance marks its part's product names.
     let mark = crate::names::PlacedPart { instance };
@@ -4655,7 +4689,7 @@ pub fn split(
                 let Some(key) = heirs.get(&ReadAt::Operand(node, slot)) else {
                     unreachable!("a crossing whole read has its heir")
                 };
-                reread(doc, var, heir_read(key))
+                reread(doc, var, heir_read(key)?)
             }
         };
         let write = repointed(remainder.doc(), node, slot, value);
@@ -4679,7 +4713,7 @@ pub fn split(
         rem_apply(
             &mut remainder,
             DocEdit::SetProduct {
-                product: Some(reread(doc, var, heir_read(key))),
+                product: Some(reread(doc, var, heir_read(key)?)),
             },
         )?;
     }
@@ -4695,7 +4729,7 @@ pub fn split(
             &mut remainder,
             DocEdit::DefineVar {
                 var: var.into(),
-                def: VarDecl::Source(doc.written_body(body, heir_read(key))),
+                def: VarDecl::Source(doc.written_body(body, heir_read(key)?)),
                 fresh: Vec::new(),
             },
         )?;
@@ -5328,11 +5362,11 @@ pub fn inline(
     let to_host = |of: &StableName| -> Result<StableName, InlineError> {
         spliced_name(of).map_err(|missing| InlineError::stranded(&part, of, missing))
     };
-    // A pick's path lands on the spliced variables.
+    // A pick's path lands on the spliced variables. A step that this finds no
+    // variable for stays as it is, and the pick's own door, which walks the
+    // whole path in the host, refuses it.
     let host_path = |of: &[VarId]| -> Vec<VarId> {
-        of.iter()
-            .map(|var| read_map.get(var).copied().unwrap_or(*var))
-            .collect()
+        carried_path(&part, product, of, &read_map).unwrap_or_else(|_| of.to_vec())
     };
     // A name of the host's, each name of this instance's copy in it as the
     // splice spells it.

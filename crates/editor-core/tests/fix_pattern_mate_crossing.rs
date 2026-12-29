@@ -474,12 +474,11 @@ fn an_underqualified_member_side_is_refused_at_the_door() {
 /// INVARIANT: an operand that is a live `InstantiatePart` under a
 /// name its copy does not carry is refused where the mate evaluates.
 ///
-/// A copy carries its part's names as they are (D′3), so a name names
-/// no instance: the member walk is structural and reads no part, and
-/// it admits the side read at the stranger as the stranger's member.
-/// Whether the stranger's copy carries the name is the evaluation's to
-/// say, and it refuses the side (`work/refs/a-part-name-in-the-host-
-/// is-spelled-in-the-parts-ids.md`).
+/// The member walk is structural and reads no part: it goes by where the
+/// side is read, and admits one read at the stranger as the stranger's
+/// member. Whether the stranger's copy has the name, which here has the
+/// mark of another copy, is the evaluation's to say, and it refuses the
+/// side.
 ///
 /// *Breaks if* a side read at an instance whose copy carries no such
 /// name evaluates.
@@ -487,9 +486,7 @@ fn an_underqualified_member_side_is_refused_at_the_door() {
 fn a_stranded_operand_over_an_instance_head_is_refused_where_it_evaluates() {
     let doc = ProfileDoc::empty(DocumentId::derive("fix-xs-stranded"), Tol::witness());
     // A live instance that consumes nothing: it neither places nor
-    // projects `leg`, so no walk from it reaches `leg`. Its part is a
-    // wider block, so its ids are not the leg part's: a copy carries
-    // its part's names, and two parts of one recipe name alike.
+    // projects `leg`, so no walk from it reaches `leg`.
     let mut store = PartStore::new();
     let wider = {
         let doc = ProfileDoc::empty(DocumentId::derive("fix-xs-st-other"), Tol::witness());

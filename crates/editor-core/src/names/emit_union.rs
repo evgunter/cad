@@ -178,7 +178,6 @@ pub(crate) fn cut_piece_view(
 ) -> Result<NameTable, NamingError> {
     table.seal_order();
     let name_of = |name: &NameRef| KeyMinted { cut, piece }.name(name);
-    // The cut put a placed part's mark on already.
     let mut view = NameTable::made_from(table, name_of, |e| Fate::Here(*e));
     for (name, row) in table.rows() {
         super::defer::narrow_into(&mut view, name_of(name), row.pairs().collect())?;
@@ -282,7 +281,6 @@ pub(crate) fn name_lone_member(
         Some(member) => NameRef::new(keyed(union, member, name.clone(), name.kind)),
         None => name.clone(),
     };
-    // As in [`member_view`], or marked before it came here.
     let mut out = NameTable::made_from(table, wrap, |e| Fate::Here(*e));
     out.insert(
         StableName {

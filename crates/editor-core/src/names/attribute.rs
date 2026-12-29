@@ -106,7 +106,8 @@ pub enum CarriedAs<'a> {
     Member(&'a super::role::MemberAt),
     /// Shortened where a blend band's trimline cut it.
     Cut,
-    /// Copied by the node that marks it.
+    /// A part's, on the copy of the instance that marks it: the name
+    /// under the mark is in the part's ids.
     OfPart,
 }
 

@@ -112,7 +112,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
-use pncad::select::{CapEnd, EntityKind, NamePat, NameTable, RoleSeg, SegPat, SegTag, Selector};
+use pncad::select::{CapEnd, EntityKind, NamePat, NameTable, PlacedPart, RoleSeg, SegPat, SegTag, Selector};
 use pncad::topo::Body;
 use pncad::topo::EulerCounts;
 use pncad::topo::readback::euler_counts;
@@ -236,11 +236,7 @@ fn head(instance: RecipeNodeId, local: &StableName) -> SitedFace {
 /// `name`, a part's, as `instance`'s copy names it: under the instance's
 /// mark.
 fn marked(instance: RecipeNodeId, name: &StableName) -> StableName {
-    StableName {
-        kind: name.kind,
-        node: instance,
-        path: vec![RoleSeg::OfPart(name.clone().into())],
-    }
+    PlacedPart { instance }.marked(name.clone())
 }
 
 /// `name`, as the part spells it, where an instance marked it.
