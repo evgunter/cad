@@ -4744,7 +4744,11 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// The face is asked whole, and then each ring alone. A ring of
     /// rulings has no rim, so alone a cylinder's says nothing of its width;
     /// and a cone's outline with a slit in it refuses before its rings are
-    /// read. A refusal of any other kind is left to the readers of the face.
+    /// read.
+    ///
+    /// **It is this one property of the glued face that holds a run back**,
+    /// and no failure of the face or the body at large: a refusal of any
+    /// other kind is left to the readers of the face.
     fn has_a_hole_of_no_width(&self, face: FaceKey, band: Band) -> bool {
         use geom_brep::props::{LoopEdge, PropsError};
         let view = self.proven_face(face);
