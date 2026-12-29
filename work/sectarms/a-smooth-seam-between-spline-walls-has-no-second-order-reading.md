@@ -148,3 +148,25 @@ rest of the edge is a corner. The rim is a row of both walls.
   (`crates/sweep/tests/straight_lofts_stacked_on_a_shared_rim.rs`) holds.
   What is left is all of this row: the second-order reading, and the shared
   row stated for a seam that reads smooth.
+
+## 2026-12-29: the stacked lofts build; what is left
+
+`describe_edges`' `Smooth` arm describes a seam that is a side of both spline
+walls' charts as the row they share, and asks it no second order. The stacked
+pair of 2026-12-24 builds with that: every op, both orders, at 1e-6, 1e-9 and
+1.37e-12, the upper loft turned over too, and the union is cut again across
+its seam (`crates/sweep/tests/straight_lofts_stacked_on_a_shared_rim.rs`).
+
+This row keeps the seams that are no such row:
+
+- **A seam inside one wall's chart**, or along no side of it. It refuses at
+  the must-carry rule as before, and
+  `a_smooth_edge_inside_one_walls_chart_refuses`
+  (`crates/topo/src/boolean/shared_row_smooth_rows.rs`) holds that.
+- **A cylinder under a loft that leans off its rim** (2026-12-25, above): one
+  wall is no spline, and the seam is smooth at one point alone. An ordinary
+  body reaches it, so the row stays P0.
+- **A block that touches a loft's smooth seam at a point**: a side read at a
+  corner, which no description reaches.
+
+Not run again here: the last two.

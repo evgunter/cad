@@ -5,9 +5,9 @@
 
 use geom_core::{Point2, RigidMotion, Tol};
 use profile::test_support::bulge_loop;
-use sweep::test_support::{brick, finished, stacked_at};
+use sweep::test_support::{brick, finished, prism, stacked_at};
 use topo::test_support::{pinned_volume, volume_at};
-use topo::{AtRestBody, BooleanError, BooleanResult};
+use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult};
 
 type Op = fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, BooleanError>;
 
@@ -185,110 +185,52 @@ fn square_lofts_whose_rims_are_apart_refuse() {
     }
 }
 
+/// The same with the upper loft turned over, so that the walls' charts run
+/// along the rim against each other.
 #[test]
-fn probe_sweep() {
-    let e = tol().eps();
-    let mut ds = vec![0.0];
-    for k in [1e-2, 0.1, 0.3, 0.5, 1.0, 3.0, 10.0, 30.0, 1e2, 1e3, 1e4] {
-        ds.push(k * e);
-    }
-    ds.extend([1e-5, 1e-4, 1e-3, 1e-2]);
-    for d in ds {
-        for d in [d, -d] {
-            let [(low, l), (high, h)] = run_on(d);
-            let show = |got: Result<BooleanResult<f64>, BooleanError>, want: f64| match got {
-                Ok(BooleanResult::Body(b)) => {
-                    let v = pinned_volume("probe", &b.body, tol());
-                    format!(
-                        "BUILT {} faces off {:e} pad {:e}",
-                        b.body.faces().count(),
-                        v.volume - want,
-                        v.volume_pad
-                    )
-                }
-                other => format!("{other:?}").chars().take(230).collect(),
-            };
-            println!(
-                "P spline d {d:e} lh {}",
-                show(topo::union(&low, &high, tol()), l + h)
-            );
-            println!(
-                "P spline d {d:e} hl {}",
-                show(topo::union(&high, &low, tol()), l + h)
-            );
-            let slab = |y0: f64, w0: f64, y1: f64, w1: f64| {
-                let at = |x, y| (Point2::new(x, y), 0.0);
-                let sec = vec![at(-w0, y0), at(w0, y0), at(w1, y1), at(-w1, y1)];
-                finished(
-                    "slab",
-                    sweep::test_support::prism::<f64>(sec, 1.0, tol()),
-                    tol(),
-                )
-            };
-            let (pl, ph) = (
-                slab(-0.5, 1.4, 0.0, 1.0),
-                slab(0.0, 1.0, 0.5, 0.6 + 2.0 * d),
-            );
-            println!(
-                "P plane d {d:e} lh {}",
-                show(topo::union(&pl, &ph, tol()), 1.2 + 0.8 + d)
-            );
-            println!(
-                "P plane d {d:e} hl {}",
-                show(topo::union(&ph, &pl, tol()), 1.2 + 0.8 + d)
-            );
-        }
-    }
-}
-
-#[test]
-fn probe_rejoin() {
-    let [(low, l), (high, h)] = run_on(0.0);
-    let Ok(BooleanResult::Body(whole)) = topo::union(&low, &high, tol()) else {
-        panic!()
-    };
-    println!(
-        "P whole v {} e {} f {}",
-        whole.body.vertices().count(),
-        whole.body.edges().count(),
-        whole.body.faces().count()
-    );
-    let cut = finished(
-        "cut",
-        brick::<f64>((-3.0, 3.0), (-3.0, 0.1), (-1.0, 3.0), tol()),
-        tol(),
-    );
-    let part = |op: Op| match op(&whole.body, &cut, tol()) {
-        Ok(BooleanResult::Body(b)) => b.body,
-        o => panic!("{o:?}"),
-    };
-    let (a, b) = (part(topo::subtract), part(topo::intersect));
-    for (a, b) in [(&a, &b), (&b, &a)] {
-        match topo::union(a, b, tol()) {
-            Ok(BooleanResult::Body(x)) => println!(
-                "P rejoin v {} e {} f {} off {:e}",
-                x.body.vertices().count(),
-                x.body.edges().count(),
-                x.body.faces().count(),
-                pinned_volume("r", &x.body, tol()).volume - l - h
-            ),
-            o => println!("P rejoin {o:?}"),
-        }
-    }
-}
-
-#[test]
-fn probe_over() {
+fn a_loft_turned_over_unites_smoothly_with_the_one_below() {
     let low = loft([1.0, 1.2, 1.0], [0.0, 0.5, 1.0]);
     let up = loft([1.0, 0.8, 1.0], [-2.0, -1.5, -1.0]).into_body();
-    let high = finished(
-        "over",
-        topo::transform_rigid(&up, &RigidMotion::half_turn_x()).unwrap(),
-        tol(),
-    );
+    let over = topo::transform_rigid(&up, &RigidMotion::half_turn_x()).unwrap();
+    let high = finished("the loft turned over", over, tol());
     stacked(
         "smooth, turned over",
         (&low, barrel_volume(0.2)),
         (&high, barrel_volume(-0.2)),
     );
+}
+
+/// The prism one unit deep over the trapezoid of these half-widths at these
+/// heights.
+fn trapezoid([w0, w1]: [f64; 2], [y0, y1]: [f64; 2]) -> AtRestBody<f64> {
+    let corners = [(-w0, y0), (w0, y0), (w1, y1), (-w1, y1)];
+    let section = corners.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+    finished("the prism", prism::<f64>(section, 1.0, tol()), tol())
+}
+
+/// **A rim whose angle is in the band refuses, and says it is the seam's
+/// wedge**, to either side of smooth. The slopes there differ by 1.2 ε. Flat
+/// walls that meet at the same angle do not come to that question: the merge
+/// takes each pair as one plane, and the union has six faces.
+#[test]
+fn a_rim_in_the_band_refuses_between_spline_walls_and_merges_between_planes() {
+    for d in [0.3 * tol().eps(), -0.3 * tol().eps()] {
+        let [(low, _), (high, _)] = run_on(d);
+        let flat = [
+            trapezoid([1.4, 1.0], [-0.5, 0.0]),
+            trapezoid([1.0, 0.6 + 2.0 * d], [0.0, 0.5]),
+        ];
+        for (order, i, j) in [("low, high", 0, 1), ("high, low", 1, 0)] {
+            let what = format!("{d:e} off, {order}");
+            let lofts = [&low, &high];
+            let got = topo::union(lofts[i], lofts[j], tol());
+            assert!(
+                matches!(&got, Err(BooleanError::Escalated(asked))
+                    if matches!(asked.decision(), BooleanDecision::SeamWedge)),
+                "{what}: {got:?}"
+            );
+            let merged = topo::union(&flat[i], &flat[j], tol());
+            holds(&format!("{what}, planes"), merged, 6, 2.0 + d);
+        }
+    }
 }
