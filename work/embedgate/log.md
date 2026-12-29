@@ -3594,3 +3594,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 10:03Z **PR 12177**: all five line-contact rows pass at the three ε, their small lengths counted in tolerances where ε is over 1e-9; read, merging on its hosted run. GREEN's row closes with it.
 
 2026-12-29 10:07Z **The spline edge's reflex corner** (two-walls lane, prototype on 12100 + 12121): 14 of 14 drawn bodies embed at 1e-9 and 1e-6, 8 at 1.37e-12, against 8 on main; not trusted before its planted oracle. The census's 19 tests don't need it (main embeds their bricks and slabs; 16 of 322 bodies refuse on both, `Departure`). Asked it to try the slab walls of `the_output_stage_merge_keeps_every_slab_wall`, which the spline-cusp lane traced to the same shape.
+
+2026-12-29 10:09Z **PR 10475 is held**: on it with 12100, six face pairs on each slab body of `the_output_stage_merge_keeps_every_slab_wall` are refused at the walk's forty cuts; main embeds all six bodies at the three ε. The lane asks the same bodies on 12100 alone to say whether 10475 loses them.
