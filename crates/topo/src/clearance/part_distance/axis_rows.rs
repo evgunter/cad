@@ -267,7 +267,10 @@ fn a_curve_tangent_to_a_cones_axis_at_its_apex_is_read_by_its_pieces() {
 /// forms' floor), one about
 /// the axis of the cone and the lemon and one in a tilted plane off the
 /// others. In both poses the named reading is past the band and every other
-/// floor reads no distance. Red where the reading leaves the surface
+/// floor reads no distance; but off a cylinder and a ring torus at rest, along
+/// the stretch, where the piece's own box reads as much: it stands square to
+/// the axis, and is as tight as the piece is short
+/// ([`super::about_its_middle`]). Red where the reading leaves the surface
 /// unread.
 #[test]
 fn each_half_plane_reading_clears_what_no_other_floor_does() {
@@ -312,13 +315,13 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
                 "along",
                 "cylinder",
                 &cylinder,
-                beside([-0.6, 0.0, 0.6], V::unit_x(), 0.6, (0.1, 1.0)),
+                beside([-0.6, 0.0, 0.6], V::unit_x(), 0.6, (0.15, 1.05)),
             ),
             (
                 "along",
                 "ring torus",
                 &ring,
-                beside([-1.1, 0.0, -0.7], V::new(1.0, 1.0, 0.0), 0.8, (3.0, 4.4)),
+                beside([-1.1, 0.0, -0.7], V::new(1.0, 1.0, 0.0), 0.8, (3.0, 4.2)),
             ),
             ("forms", "cone", &cone, coaxial(0.5, 2.0)),
             (
@@ -332,7 +335,7 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
                 "forms",
                 "cylinder",
                 &cylinder,
-                beside([1.0, 0.0, 0.7], tilted, 0.8, (-0.1, 1.6)),
+                beside([1.0, 0.0, 0.7], tilted, 0.8, (-0.05, 2.0)),
             ),
             (
                 "forms",
@@ -345,11 +348,17 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
             let curve = curve.fixture_at(geom_core::lift::Certified);
             let surface = on_frame(surface, motion).fixture_at(geom_core::lift::Certified);
             let floors = floors(&curve, t, &surface);
+            let boxed = reading == "along"
+                && matches!(what, "cylinder" | "ring torus")
+                && *pose == "at rest";
+            let named = floors.iter().find(|(name, _)| *name == reading).unwrap().1;
             let right = floors.iter().all(|&(name, floor)| {
                 if name == reading {
                     past_the_band(floor, band())
+                } else if boxed && name == "box" {
+                    floor >= named
                 } else {
-                    floor <= 0.0
+                    boxed || floor <= 0.0
                 }
             });
             if !right {

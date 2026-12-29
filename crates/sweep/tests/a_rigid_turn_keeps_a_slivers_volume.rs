@@ -323,3 +323,60 @@ fn a_sliver_built_at_interval_runs_its_width() {
         );
     }
 }
+
+/// **The drum's flat ends stand apart from its wall beside the cut**, at every
+/// pose, on both sides of it, in a hundred splits. The cut's ellipse is `1/sin ψ`
+/// long, and at `L = 0` its tip is on the lower rim: there it leaves the end by
+/// `t²/(2ψ)`, so it is followed off its vertex before it is asked its distance
+/// (`topo::clearance`'s heads). Red at `ψ` of `1e-5` and `3e-6`, `Floor` at the
+/// head of the ellipse, where a piece of it is read by its form's box alone.
+#[test]
+fn a_drums_ends_are_apart_from_its_wall_beside_a_cut_a_hair_off_it() {
+    let tol = Tol::witness();
+    let drum = cylinder::<f64>(tol);
+    let mut seen = Exposure::new("ends beside a cut");
+    for (psi, phi, l, ..) in POSES {
+        let (c, s) = (phi.cos(), phi.sin());
+        let normal = Vec3::new(c * psi.cos(), s * psi.cos(), psi.sin());
+        let origin = Point3::new(c - s * l, s + c * l, 0.0);
+        let plane = topo::test_support::split_plane(origin, normal, tol);
+        let Ok(parts) = split(&drum, &plane, tol) else {
+            seen.note("split refused");
+            continue;
+        };
+        for (side, part) in [("sliver", &parts.above), ("rest", &parts.below)] {
+            let Some(body) = part.body() else { continue };
+            let body = topo::finish(topo::Built::of((**body).clone()), tol).unwrap();
+            let of = |f: fn(&geom::Surface<f64>) -> bool| {
+                let faces = body.faces().map(|(k, _)| k);
+                faces
+                    .filter(|&k| f(body.face_surface(k).unwrap()))
+                    .collect::<Vec<_>>()
+            };
+            let ends =
+                of(|s| matches!(s, geom::Surface::Plane { frame } if frame.axis().z.abs() == 1.0));
+            let walls = of(|s| matches!(s, geom::Surface::Cylinder { .. }));
+            for &end in &ends {
+                for &wall in &walls {
+                    let report = topo::clearance::embedded(
+                        &body.geometric(),
+                        vec![end, wall],
+                        geom_core::Band::linear(tol).unwrap(),
+                        topo::clearance::Budgets {
+                            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                            max_cell_pairs: 65_536,
+                        },
+                    );
+                    assert!(
+                        matches!(report.verdict, topo::clearance::Embedding::Embedded)
+                            && report.receipt.splits < 100,
+                        "ψ {psi:e}, φ {phi}, L {l}, the {side}: {report:?}"
+                    );
+                    seen.note("read");
+                }
+            }
+        }
+    }
+    seen.report();
+    seen.require("read", 1, "some pose is cut at this ε");
+}
