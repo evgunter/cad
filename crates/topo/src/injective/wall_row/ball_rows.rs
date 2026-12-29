@@ -7,6 +7,8 @@
 //! back in the ball from about `y = δ`. Both faces keep `y` above `E`. The wall's
 //! image of `E` is a chart line, and stands off `E` by under a fiftieth of ε.
 //!
+//! Each pair is asked as written and turned off the axes.
+//!
 //! **Every length is in ε**: a unit is `10⁵ ε` metres, so the pair is one pair
 //! at every ε.
 
@@ -14,7 +16,7 @@ use geom_core::spline::{KnotVector, Knots};
 use geom_core::{Affine3, Interval, Mat3, Point2, Point3, Vec3};
 
 use super::super::margin_rows::{band, key};
-use super::super::quadric::rows::{Height, wall, with};
+use super::super::quadric::rows::{Height, poses, wall, with};
 use super::super::{
     Axis, Boundary, ChartCurve, FaceKey, FacePoses, Iso, Local, Near, Outcome, Piece, Poses,
     Presented, Psi, Rim, Surface, Use, at, certify_pair, chart_ball, implicit_of, present,
@@ -25,6 +27,9 @@ use super::departs;
 /// ε in units.
 const EPS: f64 = 1e-5;
 
+/// How far off the vertex a next edge is stored from.
+const OFF: [f64; 5] = [0.0, 1e-11, 0.3 * EPS, 0.6 * EPS, 0.95 * EPS];
+
 /// How long `E` is, in units: the wall's image stands off it by its cube's sixth.
 const LONG: f64 = 0.01;
 
@@ -34,13 +39,24 @@ const MID: f64 = 0.5;
 /// The cells' part along `E`, off both its ends.
 const ALONG: (f64, f64) = (0.004, 0.006);
 
+/// The ball's centre.
+const UNDER: [f64; 3] = [0.0, 0.0, -1.0];
+
 /// A unit, in metres.
 fn unit() -> f64 {
     band().zero() / EPS
 }
 
-fn point(x: f64, y: f64, z: f64) -> Point3<Interval> {
-    Point3::new(at(x * unit()), at(y * unit()), at(z * unit()))
+/// The point at `(x, y, z)`, `pose` applied.
+fn point(pose: &Affine3<f64>, [x, y, z]: [f64; 3]) -> Point3<Interval> {
+    let u = unit();
+    pose.transform_point(Point3::new(x * u, y * u, z * u))
+        .map(at)
+}
+
+/// `v` turned with `pose`.
+fn turned(pose: &Affine3<f64>, v: Vec3<f64>) -> Vec3<Interval> {
+    pose.transform_vec(v).map(at)
 }
 
 /// **The wall in a chart turned about `E`'s start**, which lies at `(MID, MID)`:
@@ -50,12 +66,18 @@ fn point(x: f64, y: f64, z: f64) -> Point3<Interval> {
 struct Wall {
     delta: f64,
     lean: f64,
+    /// The pose of the whole pair.
+    pose: Affine3<f64>,
 }
 
 impl Wall {
     /// Square to its chart.
-    fn square(delta: f64) -> Self {
-        Self { delta, lean: 0.0 }
+    fn square(delta: f64, pose: Affine3<f64>) -> Self {
+        Self {
+            delta,
+            lean: 0.0,
+            pose,
+        }
     }
 
     /// The chart point at `(x, y)`.
@@ -69,7 +91,7 @@ impl Wall {
     }
 
     fn at(&self, (x, y): (f64, f64)) -> Point3<Interval> {
-        point(x, y, self.height((x, y)))
+        point(&self.pose, [x, y, self.height((x, y))])
     }
 
     fn surface(&self) -> Surface<Interval> {
@@ -87,16 +109,20 @@ impl Wall {
         let h = with(h, (0, 1), lb - MID * (2.0 * bb + ab));
         let h = with(with(with(h, (2, 0), aa), (1, 1), ab), (0, 2), bb);
         let u = unit();
-        let turned =
-            Mat3::from_cols_array([[c * u, n * u, 0.0], [-n * u, c * u, 0.0], [0.0, 0.0, u]]);
-        let moved = turned * Vec3::new(-MID, -MID, 0.0);
-        wall(&h, &Affine3::from_parts(turned, moved))
+        let turn = [[c * u, n * u, 0.0], [-n * u, c * u, 0.0], [0.0, 0.0, u]];
+        let turn = Mat3::from_cols_array(turn);
+        let moved = turn * Vec3::new(-MID, -MID, 0.0);
+        wall(&h, &(self.pose * Affine3::from_parts(turn, moved)))
     }
 }
 
-fn the_ball() -> Surface<Interval> {
+fn the_ball(pose: &Affine3<f64>) -> Surface<Interval> {
     Surface::Sphere {
-        frame: geom::Frame::new(point(0.0, 0.0, -1.0), Vec3::unit_y(), Vec3::unit_z()),
+        frame: geom::Frame::new(
+            point(pose, UNDER),
+            turned(pose, Vec3::unit_y()),
+            turned(pose, Vec3::unit_z()),
+        ),
         radius: geom::Radius::fixture(at(unit()), geom_core::Tol::witness()),
     }
 }
@@ -114,10 +140,10 @@ fn rim(n: u64, ends: [u64; 2], (curve, to): (geom::Curve3<Interval>, f64), used:
 }
 
 /// `E`, edge 1 from vertex 1 to vertex 2.
-fn equator(used: Use) -> Rim {
-    let (y, z) = (Vec3::unit_y(), Vec3::unit_z());
+fn equator(pose: &Affine3<f64>, used: Use) -> Rim {
+    let [y, z] = [Vec3::unit_y(), Vec3::unit_z()].map(|v| turned(pose, v));
     let size = geom_core::Size::fixture(at(unit()));
-    let circle = geom::Curve3::circle(point(0.0, 0.0, -1.0), y, size, z);
+    let circle = geom::Curve3::circle(point(pose, UNDER), y, size, z);
     rim(1, [1, 2], (circle, LONG), used)
 }
 
@@ -174,7 +200,10 @@ fn own_edge(wall: &Wall, n: u64, ends: [u64; 2], [p, q]: [(f64, f64); 2]) -> Rim
 
 /// `E` on the wall, and then `more` of its edges.
 fn on_the_wall(wall: &Wall, more: Vec<Rim>) -> Boundary {
-    let e = equator(chord(wall, [(0.0, 0.0), (LONG, 0.0)], LONG, true));
+    let e = equator(
+        &wall.pose,
+        chord(wall, [(0.0, 0.0), (LONG, 0.0)], LONG, true),
+    );
     let edges = core::iter::once(e).chain(more).collect();
     boundary(geom_brep::FaceSense::ALONG, edges, (0.0, 1.0))
 }
@@ -200,12 +229,12 @@ fn iso(held: Axis, plus: bool) -> Use {
 
 /// `E` on the ball, and with `corner` the meridian up from `E`'s start, edge 3 to
 /// vertex 3: the ball's face is then the quarter between the two.
-fn on_the_ball(corner: bool) -> Boundary {
-    let mut edges = vec![equator(iso(Axis::V, false))];
+fn on_the_ball(pose: &Affine3<f64>, corner: bool) -> Boundary {
+    let mut edges = vec![equator(pose, iso(Axis::V, false))];
     if corner {
-        let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
+        let [x, z] = [-Vec3::unit_x(), Vec3::unit_z()].map(|v| turned(pose, v));
         let size = geom_core::Size::fixture(at(unit()));
-        let up = geom::Curve3::circle(point(0.0, 0.0, -1.0), -x, size, z);
+        let up = geom::Curve3::circle(point(pose, UNDER), x, size, z);
         edges.push(rim(3, [1, 3], (up, LONG), iso(Axis::U, true)));
     }
     boundary(geom_brep::FaceSense::AGAINST, edges, (-1.0, 1.0))
@@ -244,8 +273,8 @@ fn asked(
     vertices: &[u64],
 ) -> (Option<bool>, [bool; 2]) {
     let corner = !vertices.is_empty();
-    let (surface, ball) = (wall.surface(), the_ball());
-    let (b, c) = (on_the_wall(wall, more), on_the_ball(corner));
+    let (surface, ball) = (wall.surface(), the_ball(&wall.pose));
+    let (b, c) = (on_the_wall(wall, more), on_the_ball(&wall.pose, corner));
     let near = Near {
         edges: vec![(0, 0)],
         vertices: vertices.iter().map(|v| key(*v)).collect(),
@@ -272,10 +301,10 @@ fn asked(
 
 /// Both cells `reach` ε across from `E`, off its ends, the wall turning back at
 /// `delta` ε.
-fn off_the_ends(delta: f64, reach: f64) -> (Option<bool>, [bool; 2]) {
+fn off_the_ends(pose: Affine3<f64>, delta: f64, reach: f64) -> (Option<bool>, [bool; 2]) {
     let h = reach * EPS;
     let along = (MID + ALONG.0, MID + ALONG.1);
-    let wall = Wall::square(delta);
+    let wall = Wall::square(delta, pose);
     asked(
         (&wall, Vec::new()),
         (along, (MID, MID + h)),
@@ -298,22 +327,24 @@ fn above(wall: &Wall, (x, y): (f64, f64)) -> f64 {
 fn a_ball_the_wall_crosses_beside_their_edge_is_not_certified() {
     for delta in [3.0, 10.0, 100.0, 1000.0] {
         let x = f64::midpoint(ALONG.0, ALONG.1);
-        let over = |y: f64| above(&Wall::square(delta), (x, y * delta * EPS));
+        let over = |y: f64| above(&Wall::square(delta, poses()[0]), (x, y * delta * EPS));
         assert!(
             over(0.5) > 0.1 * delta && -over(2.0) > 0.9 * delta,
             "turning back at {delta} ε, the wall is {:.1} ε into the ball",
             -over(2.0)
         );
-        assert_eq!(
-            off_the_ends(delta, 2.0 * delta),
-            (Some(false), [false; 2]),
-            "crossed {delta} ε off the edge"
-        );
-        assert_eq!(
-            off_the_ends(delta, 0.25 * delta),
-            (Some(true), [true; 2]),
-            "short of the crossing, {delta} ε off the edge"
-        );
+        for pose in poses() {
+            assert_eq!(
+                off_the_ends(pose, delta, 2.0 * delta),
+                (Some(false), [false; 2]),
+                "crossed {delta} ε off the edge, {pose:?}"
+            );
+            assert_eq!(
+                off_the_ends(pose, delta, 0.25 * delta),
+                (Some(true), [true; 2]),
+                "short of the crossing, {delta} ε off the edge, {pose:?}"
+            );
+        }
     }
 }
 
@@ -324,14 +355,16 @@ fn a_ball_the_wall_crosses_beside_their_edge_is_not_certified() {
 /// vertex, and from a rounding and up to 0.95 ε off it, eight ways round: from
 /// outside the cell it may meet the cell nowhere.
 ///
-/// Red if the fold-back takes the cell's far part for off the face: the wall is
-/// then read leaving the ball along the little that is left.
+/// Red if the fold-back does not ask that the next edge is off the cell's near
+/// side: the wall is then read leaving the ball along the little that is left. Of
+/// the 40 as written, 12 are not presented with that asked or not.
 #[test]
 fn a_ball_the_wall_crosses_past_a_next_edge_off_the_vertex_is_not_certified() {
     let h = 36.0 * EPS;
     let wall = Wall {
         delta: 20.0,
         lean: -77.0_f64.to_radians(),
+        pose: poses()[0],
     };
     // Both faces run over this point, clear of their edges and of the cells'
     // sides, and the wall is in the ball there.
@@ -346,7 +379,11 @@ fn a_ball_the_wall_crosses_past_a_next_edge_off_the_vertex_is_not_certified() {
     let on = |t: f64| (-c * t, n * t);
     let (near, far) = (on(60.0 * EPS), on(0.1));
     let mut wrong = Vec::new();
-    for off in [0.0, 1e-11, 0.3 * EPS, 0.6 * EPS, 0.95 * EPS] {
+    for (pose, off) in poses()
+        .into_iter()
+        .flat_map(|pose| OFF.map(|off| (pose, off)))
+    {
+        let wall = Wall { pose, ..wall };
         for turn in 0..8 {
             let (n, c) = (f64::from(turn) * core::f64::consts::FRAC_PI_4).sin_cos();
             let more = vec![
@@ -355,9 +392,9 @@ fn a_ball_the_wall_crosses_past_a_next_edge_off_the_vertex_is_not_certified() {
             ];
             let got = asked((&wall, more), cell, ((-h, h), (-h, h)), &[1]);
             if got.0 == Some(true) || got.1 != [false; 2] {
-                wrong.push((off / EPS, turn, got));
+                wrong.push((pose, off / EPS, turn, got));
             }
         }
     }
-    assert!(wrong.is_empty(), "{} of 40: {wrong:?}", wrong.len());
+    assert!(wrong.is_empty(), "{} of 80: {wrong:?}", wrong.len());
 }
