@@ -26,6 +26,7 @@ for x in csv.DictReader(open(P+'gate-a644385f3ea.tsv'),delimiter='\t',quoting=cs
 for f in ('slow-set-m5-1of2.tsv','by-name-139efb1dead.tsv'):
     for x in csv.DictReader((l for l in open(P+f) if l[0]!='#'),delimiter='\t',quoting=csv.QUOTE_NONE):
         v=x['verdict']; L[x['test']]=('passes' if v=='pass' else 'no verdict at the cap' if v=='no-verdict' else 'refused: '+x['refusal'] if x['refusal'] else 'red, not by the question',x['head'])
+for x in csv.DictReader((l for l in open(P+'told-by-lanes.tsv') if l[0]!='#'),delimiter='\t',quoting=csv.QUOTE_NONE): L[x['test']]=(x['reading'],x['head'])
 def head(run):
     if 'on PR 9827' in run: return '85793e605a with PR 9827'
     if 'be8ea023f5' in run: return 'be8ea023f5'

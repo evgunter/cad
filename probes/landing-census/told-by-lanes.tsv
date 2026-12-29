@@ -1,0 +1,14 @@
+# Readings other lanes made on a gate head newer than this census has run itself, default eps; heads.py takes them last.
+test	reading	head
+sweep::all a_blend_names_a_line_contact_as_its_site::bridged_tubes_build_alike_at_a_tenth_of_a_millimetre	passes	04990b3bc3b, told by the tie lane
+sweep::all a_blend_names_a_line_contact_as_its_site::bridged_tubes_lose_their_self_contact	passes	04990b3bc3b, told by the tie lane
+sweep::all a_line_contact_band_is_minted_whatever_its_seams::both_feet_of_a_crescent_past_seams_build	passes	04990b3bc3b, told by the tie lane
+sweep::all a_line_contact_carves_alike_whatever_its_seams::a_rod_in_a_corner_keeps_its_wall_contact	passes	04990b3bc3b, told by the tie lane
+sweep::all a_line_contact_carves_alike_whatever_its_seams::the_bridged_tubes_cap_ring_reads_at_every_scale	passes	04990b3bc3b, told by the tie lane
+sweep::all a_line_contact_carves_alike_whatever_its_seams::the_bridged_tubes_cap_ring_reads_in_every_shape	passes	04990b3bc3b, told by the tie lane
+sweep::all a_line_contact_carves_alike_whatever_its_seams::three_mutual_touches_each_consume_their_own_records	passes	04990b3bc3b, told by the tie lane
+sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::a_rod_in_a_channel_builds_its_contacts_in_every_order	passes	04990b3bc3b, told by the tie lane
+sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::two_rods_in_one_bore_build_their_bore_contacts_in_either_order	passes	04990b3bc3b, told by the tie lane
+sweep::all face_face_touch::a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes	refused: SelfContactUnread/FaceFaceEndUnrecorded	04990b3bc3b, told by the tie lane
+sweep::all face_face_touch::a_cut_reads_the_records_its_tools_solids_hold	refused: SelfContactUnread/FaceFaceEndUnrecorded	04990b3bc3b, told by the tie lane
+sweep::all face_face_touch::a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it	refused: SelfContactUnread/FaceFaceEndUnrecorded	04990b3bc3b, told by the tie lane
