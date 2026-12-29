@@ -67,9 +67,17 @@ fn pair(body: &Body<f64>, at: f64) -> [(SurfaceKey, Surface<f64>); 2] {
     ]
 }
 
-/// The edges between the wall and the flat at `x = at`, each with its
-/// curve and the station of its middle, nearest the apex first.
-fn on_the_pair(body: &Body<f64>, at: f64) -> Vec<(EdgeKey, Curve3<f64>, (f64, f64), f64)> {
+/// An edge, its curve over its span, and the station of its middle.
+struct PairEdge {
+    key: EdgeKey,
+    carrier: Curve3<f64>,
+    span: (f64, f64),
+    y: f64,
+}
+
+/// The edges between the wall and the flat at `x = at`, nearest the apex
+/// first.
+fn on_the_pair(body: &Body<f64>, at: f64) -> Vec<PairEdge> {
     let [(wall, _), (flat, _)] = pair(body, at);
     let mut edges: Vec<_> = body
         .edges()
@@ -78,18 +86,23 @@ fn on_the_pair(body: &Body<f64>, at: f64) -> Vec<(EdgeKey, Curve3<f64>, (f64, f6
             let worn = topo::edge_faces(body, e).map(|f| body.get_face(f).unwrap().surface);
             worn == [wall, flat] || worn == [flat, wall]
         })
-        .map(|e| {
+        .map(|key| {
             let curve = body
-                .get_curve_geom(body.get_edge(e).unwrap().curve)
+                .get_curve_geom(body.get_edge(key).unwrap().curve)
                 .and_then(topo::CurveGeom::certified)
                 .expect("a certified edge");
             let (t0, t1) = curve.params();
             let carrier = curve.carrier().clone();
             let y = carrier.mid_point(t0, t1).y;
-            (e, carrier, (t0, t1), y)
+            PairEdge {
+                key,
+                carrier,
+                span: (t0, t1),
+                y,
+            }
         })
         .collect();
-    edges.sort_by(|a, b| a.3.total_cmp(&b.3));
+    edges.sort_by(|a, b| a.y.total_cmp(&b.y));
     edges
 }
 
@@ -138,8 +151,9 @@ fn two_edges_at_different_reaches_of_the_apex_take_one_section() {
             .unwrap_or_else(|e| panic!("gap {gap:e}: the charts move, got {e:?}"));
 
         let [(_, wall), (_, flat)] = pair(&body, gap);
-        let alone = |edge: &(EdgeKey, Curve3<f64>, (f64, f64), f64)| {
-            let reach = geom_brep::Reach::of_span(&edge.1, edge.2).expect("the edge has a cover");
+        let alone = |edge: &PairEdge| {
+            let reach =
+                geom_brep::Reach::of_span(&edge.carrier, edge.span).expect("the edge has a cover");
             geom_brep::plane_cone_section(&flat, &wall, &reach, band).expect("the pose reads")
         };
         assert!(
@@ -155,11 +169,13 @@ fn two_edges_at_different_reaches_of_the_apex_take_one_section() {
 
         let moved = on_the_pair(&body, gap);
         assert_eq!(moved.len(), 4, "gap {gap:e}: the pair keeps its edges");
-        for (edge, carrier, _, y) in &moved {
+        for edge in &moved {
             assert!(
-                matches!(carrier, Curve3::Nurbs(_)),
-                "gap {gap:e}: {edge:?} at y = {y} is an arc of the pair's hyperbola, got \
-                 {carrier:?}"
+                matches!(edge.carrier, Curve3::Nurbs(_)),
+                "gap {gap:e}: {:?} at y = {} is an arc of the pair's hyperbola, got {:?}",
+                edge.key,
+                edge.y,
+                edge.carrier
             );
         }
         topo::finish(topo::Built::of(body), tol)
