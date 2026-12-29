@@ -1018,3 +1018,5 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - 2026-12-29 — **From EMBEDGATE:** the stale pins of ten slow sweep rows at 1.37e-12 are out (PR 12144), and `main-red-the-rounded-pockets-fillet-leaves-its-face-trims-undecided-at-interval` is filed, P2. The ring-winding row covers the fat rings' wide bar too, at both ε. (EMBEDGATE)
 
 - 2026-12-29 — **From EMBEDGATE:** `main-red-line-contact-seam-and-bridged-tube-rows-fail-at-the-1e-6-and-1e-12-rows` is closed (PR 12177): all five rows stated in metres a length that their claim counts in tolerances. No answer was wrong. (EMBEDGATE)
+- 2026-12-29 — From BORDERS: the pins of the filleted dies' names (`every_corpus_documents_name_tables_are_golden`, the words' digest) were red since PR 10424 and are mended by PR 12217. (BORDERS orchestrator)
+- 2026-12-29: read the 12-29 nightly (182 failing, 56 new, and the Python suite's teapot outside its certified enclosure); filed main-red-fifty-six-new-nightly-rows-and-the-teapot-at-ea04d42367 (P1).

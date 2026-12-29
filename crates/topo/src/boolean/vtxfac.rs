@@ -1656,7 +1656,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 (orbit_body, pierced_body),
                 piercing,
                 cells,
-                p,
+                (p, dir.dir),
                 band,
             )?;
             (dir, branch)
@@ -2300,7 +2300,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         &dyn Fn(
             (crate::entity::FaceKey, crate::entity::FaceKey),
             (super::Locus, super::Locus),
-            Point3<T>,
+            (Point3<T>, Vec3<T::Value>),
         ) -> Result<SectionPick, BooleanError>,
         (&super::reduce::LineSides, &super::Mints),
     ),
@@ -2560,7 +2560,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 (
                     cells(faces),
                     Leaned::upright(dir),
-                    trace(faces, (la, lb), point)?,
+                    trace(faces, (la, lb), (point, dir))?,
                 )
             }
             NodeGerm::CapLine => {
@@ -3681,7 +3681,7 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
     // and each read is needed: a ladder no read answers, where a refusal
     // of the whole query (`BooleanError::refusal`'s `Aborts`) stops it
     // and every other refusal is kept until every later read is taken.
-    let mut reads: Vec<HeldRead<T>> = Vec::new();
+    let mut reads: Vec<HeldAt<T>> = Vec::new();
     let mut kept = Evidence::default();
     for (nth, plan) in plans.iter().copied().enumerate() {
         let held = held_reads(
@@ -3693,15 +3693,15 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
             band,
         )?;
         let climbed = climb_evidence(Answering::First, held, |read| {
-            let read = match read {
+            let (read, on) = match read {
                 Ok(read) => read,
                 Err(e) => return Rung::refused(e, BooleanError::refusal, core::convert::identity),
             };
             // Two pierces of one face at one point would mint two ring
             // vertices there. No row reaches the pose, so no answer here
             // is checked: it refuses, before anything is written.
-            let earlier = reads.iter().filter(|r| r.face == read.face);
-            let rung = match climb_evidence(Answering::First, earlier, |earlier| {
+            let earlier = reads.iter().filter(|(r, _)| r.face == read.face);
+            let rung = match climb_evidence(Answering::First, earlier, |(earlier, _)| {
                 Rung::of_asked(super::one_vertex_at(
                     super::BooleanOpsRead::OneVertex,
                     earlier.point,
@@ -3724,7 +3724,7 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
                 }
                 Err(kept) => kept.into_rung().map_kept(BooleanError::from),
             };
-            reads.push(read);
+            reads.push((read, on));
             rung
         });
         match climbed {
@@ -3737,7 +3737,16 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
     }
     reads
         .into_iter()
-        .map(|read| mint_held(piercing_body, read, tol))
+        .map(|(read, on)| {
+            let face = read.face;
+            let (strut, plan) = mint_held(piercing_body, read, tol)?;
+            Ok(HeldPierce {
+                face,
+                strut,
+                plan,
+                on,
+            })
+        })
         .collect()
 }
 
@@ -3751,16 +3760,20 @@ struct HeldRead<T: geom_core::Real> {
     /// The pierced face's outward normal at the point, on the value
     /// channel.
     normal: Vec3<T::Value>,
-    /// The run's start germ, the line `n × n_pierced` ([`Leaned`]).
+    /// The run's start germ, the line `n × n_pierced` ([`Leaned`]); its
+    /// end germ is that line reversed.
     dir: Leaned<T::Value>,
     arm: geom_core::Lever<T::Value>,
     cells: (
         (crate::entity::FaceKey, crate::entity::FaceKey),
         (super::Locus, super::Locus),
     ),
-    branch: SectionPick,
-    on: geom_core::MarginDiag,
+    /// The arcs the start germ and the end germ ride.
+    branches: [SectionPick; 2],
 }
+
+/// A [`HeldRead`] and the reading that put the point in its face.
+type HeldAt<T> = (HeldRead<T>, geom_core::MarginDiag);
 
 /// [`held_reads`]' search.
 const HELD_PIERCES: SearchSite = SearchSite::new(
@@ -3770,7 +3783,8 @@ const HELD_PIERCES: SearchSite = SearchSite::new(
 
 /// [`faces_holding_pierce`]'s reading of `plan`'s point against every
 /// face of `piercing_body`, writing nothing: each face that holds the
-/// point, or that refuses. The outer error is the plan's own.
+/// point, with the reading that put it there, or that refuses. The outer
+/// error is the plan's own.
 fn held_reads<T: Decide + crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     piercing_body: &Body<T>,
@@ -3778,7 +3792,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
     box_holds: &dyn Fn(crate::entity::FaceKey, geom_core::Point3<T>) -> bool,
     (nth, plan): (usize, &RingPlan<T>),
     band: Band,
-) -> Result<Vec<Result<HeldRead<T>, BooleanError>>, BooleanError> {
+) -> Result<Vec<Result<HeldAt<T>, BooleanError>>, BooleanError> {
     let (p, piercing, pierced) = (plan.point, plan.piercing, plan.contact.face);
     // The pierce's own neighbourhood meters each reading: the shortest
     // arm its runs were ordered at, on the value channel, where the
@@ -3809,7 +3823,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         .into_iter()
         .map(|he| piercing_body.face_of_linked(he))
         .collect();
-    let read_face = |face| -> Result<Option<HeldRead<T>>, BooleanError> {
+    let read_face = |face| -> Result<Option<HeldAt<T>>, BooleanError> {
         // The face's outward normal at the point, its bend there (`None`
         // on a plane), and the reading that puts the point on it.
         let (held_normal, held_lever, on) = match face_plane(piercing_body, face) {
@@ -4011,7 +4025,15 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 (super::Locus::InFace(pierced), super::Locus::InFace(face)),
             ),
         };
-        Ok(Some(HeldRead {
+        let branch = germ_branch(
+            sections,
+            (piercing_body, pierced_body),
+            piercing,
+            cells,
+            (p, int),
+            band,
+        )?;
+        let read = HeldRead {
             face,
             piercing,
             pierced,
@@ -4020,16 +4042,9 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
             dir: Leaned::of_line(int),
             arm,
             cells,
-            branch: germ_branch(
-                sections,
-                (piercing_body, pierced_body),
-                piercing,
-                cells,
-                p,
-                band,
-            )?,
-            on,
-        }))
+            branches: [branch; 2],
+        };
+        Ok(Some((read, on)))
     };
     mark_search(HELD_PIERCES);
     Ok(faces
@@ -4050,13 +4065,81 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         .collect())
 }
 
+/// **Mints a joint of two faces' section** ([`geom_brep::SectionJoint`])
+/// that lies inside both, where their outward normals are `normals`: a
+/// ring vertex in each, as a node's is
+/// ([`mint_node`]), with one run, its germs leaving the joint along the
+/// section's two arc ends there, `ends`. The faces cross at the joint, so
+/// the section leaves it along the cross of their outward normals and
+/// against it, and B's face lies in A's material on one side: the run is
+/// B's face's half there, from the germ along `n_a × n_b` round to its
+/// opposite.
+///
+/// # Errors
+///
+/// An escalation where the section's direction is not decided along the
+/// normals' cross; a desync where it is decided across.
+pub(super) fn mint_joint<T: Decide + crate::props::AtRestPolicy>(
+    (a, b): (&mut Body<T>, &mut Body<T>),
+    (fa, fb): (crate::entity::FaceKey, crate::entity::FaceKey),
+    (point, ends): (Point3<T>, &geom_brep::JoinedEnds<T>),
+    [n_a, normal]: [Vec3<T::Value>; 2],
+    arm: geom_core::Lever<T>,
+    band: Band,
+    tol: Tol,
+) -> Result<NodeOut<T>, BooleanError> {
+    let line = n_a.cross(normal);
+    let arm = arm.projected();
+    let along = Margin::levered(
+        line.dot(ends.dir.map(geom_core::Real::without_tangent)),
+        arm,
+    );
+    let [first, second] = ends.ends.map(|(k, _)| SectionPick::Component(k));
+    let branches = match decide(VertexGlueRead::GermLine, along, band)? {
+        Sign::Positive => [first, second],
+        Sign::Negative => [second, first],
+        Sign::Zero => {
+            return Err(BooleanError::ClassificationInvariant {
+                what: "a section leaves a joint across its two faces' line",
+            });
+        }
+    };
+    let (strut, plan) = mint_held(
+        a,
+        HeldRead {
+            face: fa,
+            piercing: Operand::A,
+            pierced: fb,
+            point,
+            normal,
+            dir: Leaned::of_line(line),
+            arm,
+            cells: (
+                (fa, fb),
+                (super::Locus::InFace(fa), super::Locus::InFace(fb)),
+            ),
+            branches,
+        },
+        tol,
+    )?;
+    let ring = mint_ring(b, &[&plan], band, tol)?;
+    let mut edges = vec![strut];
+    edges.extend(ring.edges);
+    Ok(NodeOut {
+        edges,
+        pairs: ring.pairs,
+        ring: Some(ring.ring),
+        classes: Vec::new(),
+    })
+}
+
 /// Mints [`HeldRead`]'s ring vertex in its face and its run's strut,
 /// and returns them with the pierce's half of its ring.
 fn mint_held<T: Decide + crate::props::AtRestPolicy>(
     piercing_body: &mut Body<T>,
     read: HeldRead<T>,
     tol: Tol,
-) -> Result<HeldPierce<T>, BooleanError> {
+) -> Result<(BoolNullEdgeRecord<T>, RingPlan<T>), BooleanError> {
     let HeldRead {
         face,
         piercing,
@@ -4066,11 +4149,10 @@ fn mint_held<T: Decide + crate::props::AtRestPolicy>(
         dir: line,
         arm,
         cells,
-        branch,
-        on,
+        branches: [start, end],
     } = read;
     let (w, ring_loop) = ring_vertex_in(piercing_body, face, point, tol)?;
-    let germs: (Germ<T>, Germ<T>) = ((cells, line, branch), (cells, line.reversed(), branch));
+    let germs: (Germ<T>, Germ<T>) = ((cells, line, start), (cells, line.reversed(), end));
     // One run, its strut the ring vertex's lone one, `he_plus` facing
     // its start.
     let lone = [crate::star::RingStrut {
@@ -4101,27 +4183,23 @@ fn mint_held<T: Decide + crate::props::AtRestPolicy>(
         dangling: true,
         germs: [half_germ(start_he, germs.0), half_germ(end_he, germs.1)],
     };
-    Ok(HeldPierce {
-        face,
-        strut: rec,
-        on,
-        plan: RingPlan {
-            contact: VfContact {
-                vertex: w,
-                face: pierced,
-            },
-            piercing,
-            point,
-            normal,
-            strut_side: NewVertexSide::Below,
-            runs: vec![PlannedRun {
-                edge: created.edge,
-                germs,
-                order: [(line, arm), (line.reversed(), arm)],
-                bends: [None, None],
-            }],
+    let plan = RingPlan {
+        contact: VfContact {
+            vertex: w,
+            face: pierced,
         },
-    })
+        piercing,
+        point,
+        normal,
+        strut_side: NewVertexSide::Below,
+        runs: vec![PlannedRun {
+            edge: created.edge,
+            germs,
+            order: [(line, arm), (line.reversed(), arm)],
+            bends: [None, None],
+        }],
+    };
+    Ok((rec, plan))
 }
 
 /// Whether every carrier of `kind` has one sheet at each of its points, so
@@ -4548,7 +4626,8 @@ type Germ<T> = (
 );
 
 /// A pierce germ's branch ([`super::join::germ_branch`]), read at the
-/// pierce point `p`, with the piercing and pierced bodies in that order.
+/// pierce point and the direction the germ leaves it in, `at`, with the
+/// piercing and pierced bodies in that order.
 fn germ_branch<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (piercing_body, pierced_body): (&Body<T>, &Body<T>),
@@ -4557,14 +4636,14 @@ fn germ_branch<T: crate::props::AtRestPolicy>(
         (crate::entity::FaceKey, crate::entity::FaceKey),
         (super::Locus, super::Locus),
     ),
-    p: geom_core::Point3<T>,
+    at: (geom_core::Point3<T>, Vec3<T::Value>),
     band: Band,
 ) -> Result<SectionPick, BooleanError> {
     let (a, b) = match piercing {
         Operand::A => (piercing_body, pierced_body),
         Operand::B => (pierced_body, piercing_body),
     };
-    super::join::germ_branch(sections, (a, faces.0), (b, faces.1), loci, p, band)
+    super::join::germ_branch(sections, (a, faces.0), (b, faces.1), loci, at, band)
 }
 
 /// A germ as the join reads it: its unit direction alone. Its lean

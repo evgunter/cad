@@ -583,7 +583,8 @@ which is what actually moves the number.
 | ssi/pair.rs (`PairLane::side_ends`) | BoundaryRead::RowEnd | the band's zero less how far a shared row's end stands from its side's end along the chart, at the chart's sup speed | m | OK |
 | ssi/refine.rs (`halve`) | ssi_refine_halving | half a sample gap's chord, the step a halving would leave; where it falls in the band before a polyline has the fit's samples (`fit_minimum`), the sized `ShortBranchUncertified` | m | OK |
 | ssi/ends.rs (`neither`) | ssi_short_branch | the distance between a branch's known ends over `SHORT_BRANCH_STEPS`, the step it would be marched at, where the march refused for want of step | m | OK |
-| ssi/march.rs (`march`; `SlabExit`, the ℝ³ lane, for the open end) | ssi_step_progress / branch_open_end / closure_return | state × (m/state); scaled domain margins | m | OK |
+| ssi/march.rs (`meeting`) | MarchRead::ClosureReturn | the distance in space from the seed to where the trace crosses its plane, less what the two states' residuals over `sin θ` leave them apart | m | OK |
+| ssi/march.rs (`march`; `SlabExit`, the ℝ³ lane, for the open end) | ssi_step_progress / branch_open_end / MarchRead::ClosureSample | state × (m/state); scaled domain margins | m | OK |
 | ssi/march.rs (`march`) | ssi_closure_tangent | cos(unit tangents) × whole-branch arc length | m | FLAG F9 |
 | locus.rs (M9-2 PR-2) | pc_axis_plane_parallel / cc_axes_parallel (the witness lane's reads of intersect.rs's rows) | sin(axis, plane / axis, axis) × the declared pair's consumed extent read from the foot of its centre on the cylinder's axis, where the gap row is read (`ExtentBall::lever_from`); for the cylinder pair, the lesser of the two feet's levers (`ExtentBall::lever_between`, through `cylinder_axes_parallel`) | m | FIXED (TANG; was a 1 m `T::one()` arm, which bridged a tilt standing more than Kε off across a face longer than a metre; the lane's own `tangent_locus_axis_parallel` row retired into the section's) |
 | locus.rs (M9-2 PR-2) | pc_parallel_gap / cc_parallel_gap / tangent_locus_internal_gap (each with its `_floor`) / tangent_locus_side | r − axis-to-plane distance at the foot; r1 + r2 − axis-to-axis distance; \|r1 − r2\| − axis-to-axis distance — each summed with its tilt row's sin×lever (`decide_across`); axis offset / radius difference — all metre data of the carriers | m | OK (the plane×cylinder and external-cylinder gaps are the section classifiers' rows; the internal gap and side rows are the lane's own) |
@@ -918,6 +919,7 @@ which is what actually moves the number.
 | profile seg.rs (`end_clear_of_circle`) | profile::Gate::CircleEndClear | `‖q − c‖ − r` at a segment's end, moved toward zero by its rounding, the end's own carrier's included; a pair's screen, as above | m | OK |
 | profile seg.rs (`span_excludes`) | profile::Gate::CircleExtremePastArc | `‖a − apex‖ − ‖q − apex‖`, the chordal defect of the point of an arc's circle nearest or farthest from another carrier, with its rounding added, the arc's own over `cos(Δθ/4)`; a pair's screen, as above | m | OK |
 | geom-brep props/curved.rs (`pole_side`) | SphereFaceRead::PoleSide | the reader door's question (`geom_core::k_stats::asked`): where a pole stands to a spherical loop, Positive on its right, Negative on its left, Zero on it, read off the loop's arcs and their winding together; no margin, the readings' own rows are the attempt's | — | OK |
+| geom-brep props/curved.rs (`sphere_region_material_sign`) and chart_singularity.rs (`Sides::holds`) | SphereFaceRead::PoleHeld / ChartSingularityRead::InFace | the reader door's questions (`geom_core::ladder::climb_any`, `climb_every`), Positive yes and Negative no: whether some arc of a seam region's members holds a pole, and whether a singular point is on the face's side of every loop; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/insert.rs (`blocked`), boolean/slit.rs (`pieces_hold`), boolean/ops/interior_cuts.rs (`read_loop_tube`), boolean/face_reading.rs (`first_held`), boolean/reduce.rs (`wall_crossing`) and boolean/sectors.rs (`ends_apart`) | InsertRead::CutHeld / SlitRead::EdgeInFace / InteriorCutRead::LoopCrosses / FaceReadingRead::WindowHeld / SectorPairRead::EndsApart | the reader door's questions (`geom_core::ladder::climb_any`, `geom_core::k_stats::asked`): whether some run at a shared corner holds another pair's cut, some piece of an edge is in a face, a loop crosses a meridian, a face may hold some crossing of an edge with its surface, and some end of two edges that share a run is apart; no margin, the readings' own rows are the attempt's | — | OK |
 | census.rs (`line_holds_another_edge`, `wedges_overlap`, `shared_edge_run`, `planar_interiors_meet`, `arc_interiors_meet`, `face_interiors_meet`, `shared_interior_witness`, `rest_place`, `probe_vertices`) | CensusRead::LineHeld / CensusRead::WedgesOverlap / CensusRead::RunShared / CensusRead::PlanarShared / CensusRead::PiecesShared / CensusRead::FacesShared / CensusRead::PlaceMeets / CensusRead::PlaceRests / CensusRead::VertexInside / CensusRead::VertexOutside | the reader door's questions (`geom_core::ladder::climb_any`, `geom_core::k_stats::ask`, `asked_bare`, `read_in_turn_with`), Positive yes and Negative no: whether another line edge overlaps one along its line, two edges' wedges overlap, two boundaries share a run, two flat faces share interior, two faces do by their boundaries' pieces, two faces do by a place found or else by those pieces, a search finds a place two faces' interiors meet at, or rest on each other over an area at, a no of either search being no certificate, and a vertex of one solid is inside another, or else outside it; no margin, the readings' own rows are the attempt's | — | OK |
 | stands.rs (`insides_at`), splitting/finish.rs (`shell_side`), chord_join.rs (`ring_side`) and boolean/fate.rs (`rehome`) | StandsRead::OnShell / StandsRead::InsideShell / SplitFinishRead::ShellSide / ChordJoinRead::RingSide / FateRead::RingSide | the reader door's questions (`geom_core::k_stats::ask`, `asked_bare`): whether a shell's witness lies on any other shell, and where it lies on none, whether it is inside each, Positive yes and Negative no; which side of the splitting plane a shell that no section touches lies on, Positive above, Negative below and Zero in it; and which side of a run, or of a cut, a ring that it does not cross lies on, Positive inside, Negative outside and Zero on it or unplaced; no margin, the readings' own rows are the attempt's | — | OK |
@@ -1414,8 +1416,8 @@ Flagged, NOT fixed here (dispositions):
 - **F17** (added by M10-5, the clearance engine; the support compare
   by CLEAR's DIRSUPPORT unit) `topo/src/clearance.rs`
   `clearance_margin`, `self_intersection_gap`,
-  `clearance_support_gap`, `clearance_depth_gap` and
-  `clearance_radial_gap`: the compares the
+  `clearance_support_gap`, `clearance_depth_gap`,
+  `clearance_radial_gap` and `clearance_near_gap`: the compares the
   E7 inner subdivision makes on a pair decided by DISTANCE. SELFX added the injectivity
   question's local certificates beside them, each its own row in the
   `injective.rs` block above; this entry is about the distance test,
@@ -1506,6 +1508,14 @@ Flagged, NOT fixed here (dispositions):
   as `L` does. It is read as `L` is: only where it clears the
   bound. Its own name, so the cells'
   radial margins and their support margins are two populations.
+  A sixth compare, `clearance_near_gap` (`near_points::show_no_gap`), is
+  asked of a cell pair at the depth budget that the five directions leave
+  open, before a better one is searched for. Its comparand is `D − c`: `D`
+  the distance between a point of each cell's hull, at its high end, in
+  METRES, so **the site is not flagged**. `D` bounds from ABOVE every gap a
+  direction can show, so it is read the other way round: where it does not
+  clear the bound the pair is not searched, and nothing is discharged. Its
+  own name, since a bound from above is no support margin.
 
 - **F18** (added by M10-8's fix pass, found by scoping the recorder's
   name) `editor-core/src/expr.rs` `refuse_non_finite`: the ruled
@@ -3874,8 +3884,7 @@ Notes (verified honest, kept for the design conversation):
 - **F84** (added with `k_stats::Sealed`) a reading that is not taken, another
   taken in its place: a magnitude whose identity is proved
   (`geom-brep/src/contact.rs` `bound_or_identity`), a contact that the turn
-  bound reads instead (`contact_over`), a shorter road that does not answer
-  (`curve_pair/pose.rs` `first_road`), the one-curve reading of a pair of
+  bound reads instead (`contact_over`), the one-curve reading of a pair of
   conics that is parted or not in one plane (`conic_conic`), a refusal of two
   carriers whose spans are then read apart (`curve_pair/plane.rs`
   `closed_or_parted`), a gap that refutes nothing (`locus.rs`
@@ -3884,10 +3893,13 @@ Notes (verified honest, kept for the design conversation):
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
   record, or, where `bound_or_identity` runs inside a question (`contact.rs`
-  `touch`), by the question's. The one left was undecided, or does not bear on it. That rests on
-  another being taken, in each of these: every caller of `first_road` goes
-  on to a longer reading, whatever is read after a contact not taken is
-  recorded by itself, and the road that a place chooses reads its own: a
+  `touch`), by the question's. The one left was undecided, or does not bear on it. *Not yet*: of two
+  spans shown apart it bears on whether they are said to be one curve (`conic_conic`,
+  `closed_or_parted`), where a box drops it undecided and a member can say that they are
+  (`work/attempts/a-box-says-that-two-spans-apart-are-not-one-curve-where-a-member-says-they-are.md`).
+  For the rest it rests on
+  another being taken, in each of these: whatever is read after a contact not
+  taken is recorded by itself, and the road that a place chooses reads its own: a
   shared run's witness reads its two places again, two spans that share none
   are walked, and a part of one is read by whether it leaves its cut
   (`leaves`) or by where it comes back to it (`returns`).
@@ -3911,8 +3923,10 @@ Notes (verified honest, kept for the design conversation):
 - **F86** (added with `k_stats::Sealed`) how a contact's cover is cut, and what
   its pieces read, `geom-brep/src/contact.rs`: a piece's reading and its
   ends' (`classify`, `end_read`), whether halving it could settle it
-  (`unread_throughout`), which factor touches (`factor_touch`), and one
-  decision of all the pieces that does not decide (`take_all`).
+  (`unread_throughout`), which factor touches (`factor_touch`), one
+  decision of all the pieces that does not decide (`take_all`), and which way
+  the faces leave a piece, or one point of it that may show a turn
+  (`decide_side`).
 
   **Kind: search.** The pieces that are kept are decided again in the
   caller's frame, in their own order (`record`), and one left undecided is
@@ -4192,3 +4206,17 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::Sealed::dropped_under("F100")`**; the search's K
   samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
+
+- **F105** (added by SHELL's words for a flat wall with no place to end)
+  `topo/src/shell.rs` `ends_square`, under `ShellRead::SquareEndInside`:
+  whether a wall ended square to itself would end inside an opened body, on
+  how deep below the opened face that end lies, a length in metres. The
+  shell is refused before it is asked, and it says in that refusal whether
+  another end has a place; what it cannot decide offers none. So nothing that
+  a leaf certifies rests on it, and logged, it would leave an escalation
+  beside a refusal that is decided, as F75's would.
+
+  **Kind: search.** It words a refusal that is made either way.
+
+  **Carried as `k_stats::check_unlogged(.., "F105")`**, one a station. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.

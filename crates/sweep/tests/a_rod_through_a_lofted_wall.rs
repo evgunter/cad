@@ -145,6 +145,36 @@ impl Host {
         }
     }
 
+    /// The barrel with its walls across `x` drawn out along `y` and leaning
+    /// `lean` a unit of height that way: the chart of each is as oblique.
+    fn leaning(lean: f64, t: Tol) -> Self {
+        let wide = 1.0 + 0.5 * lean;
+        let half = |z: f64| 1.0 + 1.2 * z * (1.0 - z);
+        let sections: Vec<sweep::Section> = [0.0, 0.5, 1.0]
+            .map(|z| {
+                let h = half(z);
+                let corners = [(-h, -wide), (h, -wide), (h, wide), (-h, wide)]
+                    .map(|(x, y)| Point2::new(x, y + lean * z));
+                vec![<profile::ProfileLoop<f64> as profile::RawLoop<f64>>::polygon(corners)]
+            })
+            .into();
+        let lofted = sweep::loft_body::<f64>(
+            &sections,
+            &stacked_at(&[0.0, 0.5, 1.0]),
+            &sweep::LoftMatch::InOrder,
+            2,
+            t,
+        )
+        .expect("the leaning loft builds");
+        Self {
+            body: finished("the leaning loft", lofted.body.into_body(), t),
+            volume: 4.8 * wide,
+            holds: Box::new(move |[x, y, z]| {
+                (0.0..=1.0).contains(&z) && x.abs() <= half(z) && (y - lean * z).abs() <= wide
+            }),
+        }
+    }
+
     /// How far along `path` from its start, which the solid holds, it
     /// leaves the solid, no further than `end`.
     fn leaves(&self, path: impl Fn(f64) -> P3, end: f64) -> f64 {
@@ -718,6 +748,40 @@ fn a_rod_through_a_rational_wall_builds() {
     let host = Host::round(t);
     let rod = Rod::through(MID, 0.2, 0.7, 0.0).partner(&host, t);
     every_operation_builds("lofted cylinder, rod", &host, &rod, t);
+}
+
+/// **A rod through a wall whose chart is oblique**, as a loft that leans
+/// along its own walls has, drills it: each loop on it is once round.
+///
+/// Red against: a trace that reads its return to its start by a distance
+/// taken through the chart's scales, which goes round several times, so
+/// that its edges' ring winds wrong and the boolean refuses.
+///
+/// Leaning 8, at the coarsest ε, the section's tube may instead hold zero
+/// over one of the long steps
+/// (`work/sectarms/a-loop-on-an-oblique-chart-refuses-its-tube-at-a-coarse-eps.md`).
+#[test]
+fn a_rod_through_a_leaning_loft_builds() {
+    let t = Tol::witness();
+    for (lean, y, z) in [(2.0, 0.0, 0.0), (4.0, 0.2, -0.13), (8.0, 0.03, 0.07)] {
+        let host = Host::leaning(lean, t);
+        let rod = Rod::through([0.0, 0.5 * lean + y, 0.5 + z], 0.2, 0.0, 0.0).partner(&host, t);
+        if lean == 8.0 && t.eps() >= 1e-6 {
+            let ran = run(BooleanOp::Subtract, (&host.body, &rod.body), t);
+            if let Err(BooleanError::Escalated(asked)) = &ran
+                && asked.decided() == Some(geom_brep::SectionLimbRead::TubeTransversalityStraddle)
+            {
+                continue;
+            }
+        }
+        builds(
+            &format!("a loft leaning {lean}, a rod"),
+            BooleanOp::Subtract,
+            (&host.body, &rod.body),
+            host.volume - rod.shared,
+            t,
+        );
+    }
 }
 
 /// **Two rods through one wall**: the second meets a wall that already has

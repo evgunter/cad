@@ -857,7 +857,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
     // A shell of the empty value reads its faces, which ∅ has none of:
     // `EmptyOperand`.
     let shell_of = |doc: &Doc<ProfileProgram>, input: pncad::document::Operand| {
-        common::inserted(doc, Node::shell(input, common::len(0.001), Vec::new()), tol)
+        common::inserted(doc, Node::shell(input, common::len(0.001), None), tol)
     };
     let (doc, moved) = shell_of(&doc, apart.into());
 

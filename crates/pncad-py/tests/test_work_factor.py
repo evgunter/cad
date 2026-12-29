@@ -71,7 +71,7 @@ def lofted(half, turn):
 def shelled(half, turn, thickness):
     """That loft, shelled."""
     doc, loft = lofted(half, turn)
-    return doc, doc.insert(Node.shell(loft, Formula.length_in(thickness, m), []))
+    return doc, doc.insert(Node.shell(loft, Formula.length_in(thickness, m), None))
 
 
 def bowed():
@@ -96,7 +96,7 @@ def bowed():
     )
     cutter = against(doc, loft, cutter, Frame.translation((0 * m, 0 * m, 0.15 * m)))
     solid = doc.insert(Node.intersect([loft, cutter]))
-    shells = [doc.insert(Node.shell(at, Formula.length_in(0.025, m), [])) for at in (solid, block)]
+    shells = [doc.insert(Node.shell(at, Formula.length_in(0.025, m), None)) for at in (solid, block)]
     return doc, *shells
 
 
@@ -146,7 +146,7 @@ class TestWorkFactor(unittest.TestCase):
         shell = doc.each(
             1,
             lambda k: doc.insert(
-                Node.shell(loft, doc.parse_formula("scalar(k + 1) * 0.025 m"), [])
+                Node.shell(loft, doc.parse_formula("scalar(k + 1) * 0.025 m"), None)
             ),
         )
         met = ask(doc, shell, most=2)
@@ -163,7 +163,7 @@ class TestWorkFactor(unittest.TestCase):
         box = doc.insert(
             Node.extrude(doc.insert(Node.profile(square(0.5))), Formula.length_in(1.0, m))
         )
-        shell = doc.insert(Node.shell(box, Formula.length_in(2.0, m), []))
+        shell = doc.insert(Node.shell(box, Formula.length_in(2.0, m), None))
         (refused,) = ask(doc, shell, most=64)
         self.assertIsNone(refused.capped)
 

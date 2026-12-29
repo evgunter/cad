@@ -4282,7 +4282,7 @@ mod tests {
             .expect("the door reads every pair")
             .pairs
             .iter()
-            .any(|p| (p.a, p.b) == (fa, fb) && p.class() == GlueClass::Tangent),
+            .any(|p| (p.a, p.b) == (fa, fb) && p.class() == Some(GlueClass::Tangent)),
             "the glue door glues the planar flanks under no Tangent"
         );
         for (arm, label) in arms {
