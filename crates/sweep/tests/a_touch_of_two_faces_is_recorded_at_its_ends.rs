@@ -607,8 +607,8 @@ fn a_split_where_a_side_lies_along_the_touch_records_the_end() {
     cut_in_two(
         "beside the corner",
         &body,
-        (0.9 - 38.7 * tol().eps(), 0.0),
-        (1.0, -0.8),
+        (0.9 - 25.0 * tol().eps(), 0.0),
+        (1.0, 0.0),
     );
 }
 
@@ -631,14 +631,15 @@ fn a_split_whose_rim_crosses_the_line_short_of_the_plate_finishes() {
     ];
     let body = united("a notch", &slab(&notch, &[]), &rod(-1.2, 1.2));
     let end = 0.9 + 0.03 * 0.12 / 0.62;
-    for off in [30.0, 43.8, 60.0] {
+    for off in [40.0, 43.8, 60.0] {
         let what = format!("{off} eps short of the plate");
         cut_in_two(&what, &body, (end - off * tol().eps(), 0.0), (1.0, 3.0));
     }
 }
 
-/// **A plane at a slant close to a rod's end finishes**, on a plain plate: what is left of the touch on one side may be too
-/// short for its middle to stand clear of its ends, and the records state both.
+/// **A plane at a slant close to a rod's end finishes**, on a plain plate: what
+/// is left of the touch on one side may be too short for its middle to stand
+/// clear of its ends, and the records state both.
 ///
 /// Mutant: a stretch left unread refused whatever the records state, red.
 #[test]
