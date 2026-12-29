@@ -1959,6 +1959,10 @@ pub(super) struct PairRecord {
     /// Where that ray is at no one vertex of an operand whose face passes the
     /// point at two ([`super::pinch`]): a crossing that survives so refuses.
     pub unplaced: Option<super::pinch::Unplaced>,
+    /// Whether A's bound read `On`, and B's, leaves along a ray that the other
+    /// sector does not hold: its code is not one of that ray, and names none
+    /// (`recl::spoken`).
+    pub silent: [bool; 2],
 }
 
 impl PairRecord {
@@ -1979,6 +1983,7 @@ impl PairRecord {
             coincident: Some(by),
             ray: None,
             unplaced: None,
+            silent: [false; 2],
         }
     }
 
@@ -4683,6 +4688,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 coincident: None,
                 ray,
                 unplaced,
+                silent: [false; 2],
             });
         }
     }

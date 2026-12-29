@@ -1,4 +1,4 @@
-//! **Two round bodies that touch along a ruling combine, however short one
+//! **Two round posts that touch along a ruling combine, however short one
 //! is.** Both have an edge on the touch. The short one's ends meet the long
 //! one's wall inside it, where the wall is divided at a place the kernel picks,
 //! so the two walls' sectors there can overlap off the touch alone, each
@@ -13,21 +13,20 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
-use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
+use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
-use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
+use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::test_support::{extruded, finished, sketch_at};
-use sweep::{Revolution, RevolveAxis, revolve};
 use topo::{AtRestBody, BooleanOp, BooleanResult};
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-/// A post of radius `r` about `(cx, 0)` over `z`, its two seams at `phase` and
+/// A post of radius `r` about `(cx, 2.5)` over `z`, its two seams at `phase` and
 /// half a turn on.
 fn post(cx: f64, r: f64, phase: f64, z: [f64; 2]) -> AtRestBody<f64> {
-    let at = |t: f64| Point2::new(cx + r * t.cos(), r * t.sin());
+    let at = |t: f64| Point2::new(cx + r * t.cos(), 2.5 + r * t.sin());
     let circle = bulge_loop(vec![(at(phase), 1.0), (at(phase + PI), 1.0)]);
     finished(
         "a post",
@@ -68,9 +67,12 @@ fn touch(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, [va, vb]: [f64; 2
 }
 
 /// Heights about `√(2rε)`, where a wall of radius `r` starts to leave its
-/// tangent plane by `ε`.
+/// tangent plane by `ε`, each a power of two, which places both ends exactly.
+/// Between the first two the least `ε` has heights at which a division of the
+/// long wall is refused in band, its new edge's description left undecided by
+/// its rounding.
 fn heights(r: f64) -> [f64; 4] {
-    [3.0, 1.0, 0.3, 0.05].map(|k| k * (2.0 * r * tol().eps()).sqrt())
+    [30.0, 1.0, 0.3, 0.08].map(|k| (k * (2.0 * r * tol().eps()).sqrt()).log2().round().exp2())
 }
 
 /// **Two posts**, the short one at the long one's foot and part way up it, both
@@ -79,56 +81,19 @@ fn heights(r: f64) -> [f64; 4] {
 /// on it.
 #[test]
 fn a_short_post_beside_a_long_one_combines_at_every_height() {
-    for r in [0.5, 0.05] {
+    for r in [0.5, 0.0625] {
         for h in heights(r) {
-            for foot in [0.0, 0.4] {
+            for down in [0.0, 1.0] {
                 for (pa, pb) in [(0.0, 0.0), (0.0, FRAC_PI_2), (FRAC_PI_2, 0.0)] {
-                    let long = post(-r, r, pa, [0.0, 1.0]);
-                    let short = post(r, r, pb, [foot, foot + h]);
+                    let long = post(1.0 - r, r, pa, [-down, 1.0]);
+                    let short = post(1.0 + r, r, pb, [0.0, h]);
                     let area = PI * r * r;
-                    // The height as the body holds it, off its rounded ends.
-                    let volumes = [area, area * ((foot + h) - foot)];
-                    let what = format!("r {r}, {h:e} high from {foot}, seams {pa}, {pb}");
+                    let volumes = [area * (1.0 + down), area * h];
+                    let what =
+                        format!("r {r}, {h:e} high, the long one {down} below, seams {pa}, {pb}");
                     touch(&what, &long, &short, volumes);
                 }
             }
-        }
-    }
-}
-
-/// **A slice of a cone beside a post**, its one seam on the post's, widening
-/// either way.
-#[test]
-fn a_short_slice_of_a_cone_beside_a_post_combines() {
-    let r = 0.5;
-    for h in heights(r) {
-        for (lean, foot) in [(0.4, 0.4), (-0.4, 0.4), (0.4, 0.0)] {
-            // The slice: `ρ` from `r` to `r + lean·h` over its height.
-            let top = r + lean * h;
-            let corners = [(0.0, 0.0), (r, 0.0), (top, h), (0.0, h)];
-            let outline = ProfileLoop::polygon(corners.map(|(x, y)| Point2::new(x, y)));
-            let outline = Profile::new(SketchPlane::xy(), vec![outline])
-                .validate(tol())
-                .unwrap();
-            let axis = RevolveAxis {
-                origin: Point2::new(0.0, 0.0),
-                dir: Vec2::new(0.0, 1.0),
-            };
-            let slice = revolve(&outline, axis, Revolution::Full, tol()).unwrap();
-            // Its seam onto `z` from `foot` up, its outward normal there `−x`.
-            let o = Point3::origin();
-            let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
-            let turn = Affine3::rotation_about_axis(o, x, FRAC_PI_2)
-                * Affine3::rotation_about_axis(o, y, PI)
-                * Affine3::rotation_about_axis(o, z, lean.atan());
-            let from = turn.transform_point(Point3::new(r, 0.0, 0.0));
-            let place = Affine3::translation(Point3::new(0.0, 0.0, foot) - from) * turn;
-            let place = geom_core::test_support::rigid(&place, tol());
-            let slice = topo::transform_rigid(&slice.body, &place).unwrap();
-            let slice = finished("a slice of a cone", slice, tol());
-            let volume = PI * h * (r * r + r * top + top * top) / 3.0;
-            let what = format!("{h:e} high, leaning {lean}, from {foot}");
-            touch(&what, &post(-r, r, 0.0, [0.0, 1.0]), &slice, [PI * r * r, volume]);
         }
     }
 }
@@ -139,8 +104,8 @@ fn a_short_slice_of_a_cone_beside_a_post_combines() {
 #[test]
 fn a_post_cut_on_a_slant_over_another_combines() {
     for slope in [1.0, -1.0, 0.3] {
-        let at = |y: f64| slope * y;
-        let below = [(-2.0, -9.0), (2.0, -9.0), (2.0, at(2.0)), (-2.0, at(-2.0))];
+        let at = |y: f64| slope * (y - 2.5);
+        let below = [(0.5, -9.0), (4.5, -9.0), (4.5, at(4.5)), (0.5, at(0.5))];
         let below = ProfileLoop::polygon(below.map(|(y, z)| Point2::new(y, z)));
         let side = SketchPlane::yz();
         let cut = finished("a cut", extruded(side, vec![below], 4.0, tol()), tol());

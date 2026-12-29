@@ -352,19 +352,21 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
             };
             // A pair that speaks for no ray keeps its first reading, all On,
             // which names none.
-            let Some([ca, cb]) = spoken([ca, cb], opposed, holds)? else {
+            let Some(silent) = spoken([ca, cb], opposed, holds)? else {
                 records[i].intersect = false;
                 continue;
             };
             let rec = &mut records[i];
             rec.sa = ca;
             rec.sb = cb;
+            rec.silent = silent;
             cancel_uniform(rec);
             // The first-order reading of a tangent or junction pair is all
             // On; its own reading is the first that decides anything, and
             // the germ loci are read from it.
             first_read[i].sa = ca;
             first_read[i].sb = cb;
+            first_read[i].silent = silent;
             continue;
         }
         // The pair is one carrier only as the glue door recorded it; C8:
@@ -478,64 +480,65 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
     Ok(())
 }
 
-/// **What a touching pair's codes say of the rays they read `On`**.
+/// **Whether a touching pair's `On`s are of rays that it speaks for**: for A's
+/// and for B's, whether it is silent of its ray. `None` where it speaks for no
+/// ray and meets nothing.
 ///
 /// An `On` is a statement about one ray: the bound that carries it leaves
-/// along the touch, on the other *face's surface*. The face is a sector of
-/// that surface, and the pair is read where the two sectors overlap, so the
-/// pair speaks for the ray only where the other sector holds it too, as a
+/// along the other *face's surface*, as far out as it is read. The face is a
+/// sector of that surface, and the pair is read where the two sectors overlap,
+/// so it speaks for the ray only where the other sector holds it too, as a
 /// bound or inside. A wall cut anywhere but along the touch can overlap the
-/// other's off it alone, each reaching the touch's line by its opposite ray,
-/// and an edge along either ray does not lie on the other face.
+/// other's off the touch alone, each reaching its line by the opposite ray,
+/// and an edge along either ray does not lie on the other face. Beside a ray
+/// that both hold, an `On` can be that of a cut whose bend is under the band.
 ///
 /// `holds(X, which)` is whether operand `X`'s sector holds the bound `which`
 /// of the other's; `opposed` whether the two faces' normals are opposite ways,
-/// where both sides read of the gap between them are one code. Returned are
-/// the codes with each `On` a ray that both hold. One beside such a ray, on
-/// another line of the touch, reads as its sector does between the two lines:
-/// the other bound's opposite. `None` where no ray is, and the overlap is on
-/// one side: it meets nothing. Where the two off codes part, the faces cross
-/// inside the overlap, along no bound, and the codes are left as read.
+/// where both sides read of the gap between them are one code. The overlap of
+/// two sectors, neither holding the other's `On`, runs between their other
+/// bounds. Where the two codes there are of one side, the pair meets nothing.
+/// Where they part, the faces cross between them, along no bound, and the
+/// codes are left as read.
 fn spoken(
     codes: [(SideCode, SideCode); 2],
     opposed: bool,
     holds: impl Fn(Operand, Which) -> Result<bool, BooleanError>,
-) -> Result<Option<[(SideCode, SideCode); 2]>, BooleanError> {
+) -> Result<Option<[bool; 2]>, BooleanError> {
     if codes.into_iter().any(super::sectors::one_side) {
-        return Ok(Some(codes)); // it meets nothing, whatever its `On` is of
+        return Ok(Some([false; 2])); // it meets nothing, whatever its `On` is of
     }
-    let [mut held, mut unheld] = [false; 2];
-    let mut said = codes;
-    for (own, said) in [Operand::A, Operand::B].into_iter().zip(&mut said) {
-        let read = *said;
-        for (which, code, off) in [(Which::Start, read.0, read.1), (Which::End, read.1, read.0)] {
-            if code != SideCode::On {
-                continue;
-            }
-            if holds(own.other(), which)? {
-                held = true;
-                continue;
-            }
-            unheld = true;
-            match which {
-                Which::Start => said.0 = off.opposite(),
-                Which::End => said.1 = off.opposite(),
-            }
+    let (mut held, mut silent) = (false, [false; 2]);
+    for (own, (codes, silent)) in [Operand::A, Operand::B]
+        .into_iter()
+        .zip(codes.into_iter().zip(&mut silent))
+    {
+        if let Some(at_start) = on_bound(codes) {
+            let which = if at_start { Which::Start } else { Which::End };
+            *silent = !holds(own.other(), which)?;
+            held |= !*silent;
         }
     }
-    if held || !unheld {
-        return Ok(Some(said));
+    if held || silent == [false; 2] {
+        return Ok(Some(silent));
     }
-    let off = |codes| match codes {
-        (SideCode::On, SideCode::On) => None,
-        (SideCode::On, off) | (off, SideCode::On) => Some(off),
-        _ => None,
+    let off = |codes: (SideCode, SideCode)| {
+        on_bound(codes).map(|at_start| if at_start { codes.1 } else { codes.0 })
     };
-    let one = |(a, b)| (a == b) == opposed;
-    let parts = off(codes[0])
+    let one_side = off(codes[0])
         .zip(off(codes[1]))
-        .is_none_or(|sides| !one(sides));
-    Ok(parts.then_some(codes))
+        .is_some_and(|(a, b)| (a == b) == opposed);
+    Ok((!one_side).then_some([false; 2]))
+}
+
+/// The bound that names a ray for `side`'s solid in `r`, whether its start: its
+/// `On` one ([`on_bound`]), where the pair speaks for its ray ([`spoken`]).
+fn named(r: &PairRecord, side: Operand) -> Option<bool> {
+    let codes = match side {
+        Operand::A => r.sa,
+        Operand::B => r.sb,
+    };
+    on_bound(codes).filter(|_| !r.silent[side.index()])
 }
 
 /// Which bound of the record's own-side codes is On (post-15.10 a
@@ -587,7 +590,7 @@ fn find_ref_sector(
 ) -> Option<usize> {
     records.iter().find_map(|r| {
         let (own_i, other_i) = if a_side { (r.a, r.b) } else { (r.b, r.a) };
-        let at_start = on_bound(if a_side { r.sa } else { r.sb })?;
+        let at_start = named(r, if a_side { Operand::A } else { Operand::B })?;
         (flankers(own_i, at_start, n_own).0 == f_s).then_some(other_i)
     })
 }
@@ -833,8 +836,8 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
     let mut mentions: Vec<Mention<T>> = Vec::new();
     for r in records.iter().filter(|r| r.intersect) {
         for a_side in [true, false] {
-            let codes = if a_side { r.sa } else { r.sb };
-            let Some(at_start) = on_bound(codes) else {
+            let side = if a_side { Operand::A } else { Operand::B };
+            let Some(at_start) = named(r, side) else {
                 continue;
             };
             let (secs, idx, n) = if a_side {
@@ -1197,11 +1200,11 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                 continue;
             }
             let mut hit = false;
-            if let Some(at_start) = on_bound(rec.sa) {
+            if let Some(at_start) = named(rec, Operand::A) {
                 let (f_s, _) = flankers(rec.a, at_start, n_a);
                 hit |= in_event(true, f_s);
             }
-            if let Some(at_start) = on_bound(rec.sb) {
+            if let Some(at_start) = named(rec, Operand::B) {
                 let (f_s, _) = flankers(rec.b, at_start, n_b);
                 hit |= in_event(false, f_s);
             }
@@ -2289,6 +2292,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         coincident: None,
         ray: None,
         unplaced: None,
+        silent: [false; 2],
     };
     Ok((EdgeEdge::Germ(germ), flank_read))
 }
@@ -2521,6 +2525,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
         coincident: None,
         ray: None,
         unplaced: None,
+        silent: [false; 2],
     })))
 }
 
@@ -4112,6 +4117,7 @@ mod tests {
             coincident: None,
             ray: None,
             unplaced: None,
+            silent: [false; 2],
         }
     }
 
@@ -4752,6 +4758,9 @@ mod tests {
     #[test]
     fn a_touching_pair_speaks_for_the_rays_both_its_sectors_hold() {
         use crate::entity::{FaceKey, HalfEdgeKey};
+        fn turned<T>([a, b]: [T; 2], swap: bool) -> [T; 2] {
+            if swap { [b, a] } else { [a, b] }
+        }
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let sector = |bounds: [f64; 2]| {
             let [start, end] = bounds.map(|deg| {
@@ -4780,35 +4789,42 @@ mod tests {
                 ([-45.0, 90.0], (Out, On)),
                 ([0.0, -90.0], (In, On)),
                 true,
-                Some([(Out, On), (In, On)]),
+                Some([false, false]),
             ),
             (
                 "one ray",
                 ([-90.0, 45.0], (On, Out)),
                 ([0.0, -90.0], (Out, On)),
                 true,
-                Some([(On, Out), (Out, On)]),
+                Some([false, false]),
             ),
             (
                 "a ray inside the other's sector",
                 ([-45.0, 90.0], (Out, On)),
                 ([120.0, 0.0], (In, Out)),
                 true,
-                Some([(Out, On), (In, Out)]),
+                Some([false, false]),
             ),
             (
                 "the opposite ray inside the other's sector",
                 ([-60.0, 90.0], (Out, On)),
                 ([0.0, -120.0], (In, Out)),
                 true,
-                Some([(Out, On), (In, Out)]),
+                Some([false, false]),
             ),
             (
-                "two lines, one of the two `On`s inside the other's sector",
-                ([-30.0, 90.0], (On, On)),
-                ([40.0, -90.0], (Out, On)),
+                "a ray inside the other's sector, whose cut is on by its short reach",
+                ([135.0, 270.0], (Out, On)),
+                ([315.0, 180.0], (On, Out)),
                 true,
-                Some([(On, On), (Out, In)]),
+                Some([false, true]),
+            ),
+            (
+                "two `On`s name no ray, and one inside the other's sector does",
+                ([-30.0, 90.0], (On, On)),
+                ([40.0, -20.0], (Out, On)),
+                true,
+                Some([false, false]),
             ),
         ] {
             let (sa, sb) = (sector(a.0), sector(b.0));
@@ -4819,15 +4835,18 @@ mod tests {
                     }
                     _ => super::super::sectors::holds_bound(&sb, &sa, which, band),
                 };
-                let turned = |[a, b]: [_; 2]| if swap { [b, a] } else { [a, b] };
-                let got = spoken(turned([a.1, b.1]), opposed, holds).unwrap();
-                assert_eq!(got.map(turned), want, "{what}, swapped {swap}");
+                let got = spoken(turned([a.1, b.1], swap), opposed, holds).unwrap();
+                assert_eq!(
+                    got.map(|got| turned(got, swap)),
+                    want,
+                    "{what}, swapped {swap}"
+                );
             }
         }
         // A pair on one side meets nothing, and no ray is asked of it.
         let codes = [(Out, On), (Out, Out)];
         let got = spoken(codes, true, |_, _| panic!("asked")).unwrap();
-        assert_eq!(got, Some(codes));
+        assert_eq!(got, Some([false; 2]));
     }
 
     /// **The common line, the other solid's edge, is read at this solid's
