@@ -118,10 +118,12 @@ fn read_both<T: Decide>(
         touching: crate::ReachBounds::exact(arm),
     };
     let clock = std::time::Instant::now();
-    let new = change::changes_over(walls, &edge, (a, b), arms, band())?;
+    let new = change::changes_over(walls, &edge, (a, b), arms, band())?
+        .and_then(|each| each.into_iter().collect::<Result<Vec<_>, _>>());
     let took = clock.elapsed().as_secs_f64();
     let clock = std::time::Instant::now();
-    let base = change_base::changes_over(walls, &edge, (a, b), arms, band())?;
+    let base = change_base::changes_over(walls, &edge, (a, b), arms, band())?
+        .and_then(|each| each.into_iter().collect::<Result<Vec<_>, _>>());
     let took = [took, clock.elapsed().as_secs_f64()];
     if took[0] > 5.0 {
         println!(
@@ -529,6 +531,9 @@ fn probe_slabs() {
     let mut rng = test_utils::fuzz::start("review_slabs");
     let mut all: [Tally; 2] = Default::default();
     let mut shown = [0; 3];
+    // Pairs with a change that main found and the head does not; of those that
+    // part past a band there; that lose one alone; a thousandth from an end.
+    let mut dropped = [0; 4];
     let mut newly = [0; 2];
     let e = band().zero();
     for case in 0..test_utils::fuzz::scaled(300) {
@@ -579,12 +584,38 @@ fn probe_slabs() {
                 },
             );
         }
+        if let (Ok(new), Ok(old)) = (&new, &old) {
+            if new.len() < old.len() && v.is_some_and(|v| v.0 < 1.01) {
+                dropped[0] += 1;
+                dropped[1] += usize::from(w.is_some_and(|w| w.0 > 1.01));
+                dropped[2] += usize::from(new.len() % 2 != old.len() % 2);
+                let inside = |r: &&(f64, bool)| r.0 > 1e-3 && r.0 < 1.0 - 1e-3;
+                dropped[3] += usize::from(
+                    old.iter().filter(inside).count() > new.iter().filter(inside).count()
+                        && w.is_some_and(|w| w.0 > 1.01),
+                );
+            }
+            for (at, _) in new {
+                let near = roots
+                    .iter()
+                    .map(|r| (r - at).abs())
+                    .fold(f64::MAX, f64::min);
+                if near > 1.01 * e && part(*at).abs() > 1.01 * e {
+                    println!(
+                        "OFF case {case}: {at} by {:.2e} bands, parts {:.2e} bands, width {:.2e} m, roots {roots:?}",
+                        near / e,
+                        part(*at).abs() / e,
+                        width(&pair, &charts, *at)
+                    );
+                }
+            }
+        }
         if w.is_some_and(|w| w.0 > 1.01) {
             tell(2, "WRONG");
         }
     }
     println!(
-        "new {:?}\nold {:?}\nnewly refused where main was right/wrong {newly:?}",
+        "new {:?}\nold {:?}\nnewly refused where main was right/wrong {newly:?}, dropped {dropped:?}",
         all[0], all[1]
     );
 }
@@ -839,6 +870,7 @@ fn read_len(
     };
     let span = (0.0, len);
     let new = change::changes_over(walls, &edge, span, arms, band())?
+        .and_then(|each| each.into_iter().collect::<Result<Vec<_>, _>>())
         .map_err(|e| format!("{:?}", e.predicate))
         .map(|cs| {
             cs.iter()
@@ -853,6 +885,7 @@ fn read_len(
                 .collect()
         });
     let old = change_base::changes_over(walls, &edge, span, arms, band())?
+        .and_then(|each| each.into_iter().collect::<Result<Vec<_>, _>>())
         .map_err(|e| format!("{:?}", e.predicate))
         .map(|cs| {
             cs.iter()
@@ -867,4 +900,196 @@ fn read_len(
                 .collect()
         });
     Some([new, old])
+}
+
+/// Reads `[plus, minus]`, stepping off the polyline or spline `row`.
+fn read_row<T: Decide>(
+    (p, knots): (usize, &[f64]),
+    row: &[[f64; 3]],
+    steps: [&[[f64; 3]]; 2],
+) -> [Result<usize, String>; 2] {
+    let last = knots.len() - 1;
+    let on = |ks: &[f64], p: usize| {
+        let end = ks.len() - 1;
+        let run = |(i, &k): (usize, &f64)| {
+            let n = if i == 0 || i == end { p + 1 } else { 1 };
+            (c::<T>(k), NonZeroUsize::new(n).unwrap())
+        };
+        geom_core::spline::Knots::new(ks.iter().enumerate().map(run).collect(), p).unwrap()
+    };
+    let point = |[x, y, z]: [f64; 3]| Point3::new(c::<T>(x), c(y), c(z));
+    let wall = |step: &[[f64; 3]]| {
+        let control = row
+            .iter()
+            .zip(step)
+            .flat_map(|(&a, b)| [point(a), point([a[0] + b[0], a[1] + b[1], a[2] + b[2]])]);
+        let weights = vec![T::one(); 2 * row.len()];
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(on(knots, p), on(&[0.0, 1.0], 1), control.collect(), weights)
+                .unwrap(),
+        ))
+    };
+    let faces = steps.map(wall);
+    let edge = Curve3::Nurbs(std::sync::Arc::new(
+        geom::NurbsCurve3::new(
+            on(knots, p),
+            row.iter().copied().map(point).collect(),
+            vec![T::one(); row.len()],
+        )
+        .unwrap(),
+    ));
+    let span = (c::<T>(knots[0]), c::<T>(knots[last]));
+    let held = faces.each_ref().map(|wall| {
+        let image = crate::Pcurve::iso_row(T::zero(), span, span);
+        crate::PcurveCache::certify(image, span.0, span.1, &edge, wall, band()).unwrap()
+    });
+    let walls = [
+        (&faces[0], Some(HeldImage::of(&held[0]))),
+        (&faces[1], Some(HeldImage::of(&held[1]))),
+    ];
+    let arm = geom_core::test_support::fixture_lever(T::one());
+    let arms = ContactArms {
+        crossing: LazyArm::known(arm),
+        touching: crate::ReachBounds::exact(arm),
+    };
+    let count = |n: Result<usize, Indeterminate>| n.map_err(|e| format!("{:?}", e.predicate));
+    [
+        count(
+            change::changes_over(walls, &edge, span, arms, band())
+                .unwrap()
+                .and_then(|each| {
+                    each.into_iter()
+                        .collect::<Result<Vec<_>, _>>()
+                        .map(|v| v.len())
+                }),
+        ),
+        count(
+            change_base::changes_over(walls, &edge, span, arms, band())
+                .unwrap()
+                .and_then(|each| {
+                    each.into_iter()
+                        .collect::<Result<Vec<_>, _>>()
+                        .map(|v| v.len())
+                }),
+        ),
+    ]
+}
+
+/// **A turn just before an edge's corner, taken back at the corner.** The
+/// edge is a line that bends in the plane of its walls' normals, so its sine
+/// jumps there: from 1 it falls through zero `short` of the edge before the
+/// bend, to `-deep`, and past the bend it is on its first side again.
+#[test]
+fn probe_a_turn_taken_back_at_a_bend() {
+    let mut passed = 0;
+    for (deep, bend) in [
+        (1e-2, 0.5),
+        (4e-4, 0.5),
+        (4e-4, 1e-2),
+        (1e-5, 0.5),
+        (1e-6, 0.5),
+    ] {
+        let (sin, cos) = f64::sin_cos(bend);
+        let row = [[0.0; 3], [0.5, 0.0, 0.0], [0.5 + 0.5 * cos, 0.5 * sin, 0.0]];
+        let up = [[0.0, 0.0, 1.0]; 3];
+        let side = [[1.0, -1.0, 0.0], [1.0, deep, 0.0], [1.0, -1.0, 0.0]];
+        let short = 0.5 * deep / (1.0 + deep);
+        let at = read_row::<f64>((1, &[0.0, 0.5, 1.0]), &row, [&up, &side]);
+        let boxed = read_row::<Interval>((1, &[0.0, 0.5, 1.0]), &row, [&up, &side]);
+        println!(
+            "{deep:e} deep over {short:e}, bend {bend}: head {:?} base {:?}, box {:?}",
+            at[0], at[1], boxed[0]
+        );
+        passed += usize::from(matches!(at[0], Ok(0)));
+    }
+    println!("{passed} passed over in silence");
+}
+
+/// Boxes of walls of any degree against members drawn from them: a member
+/// that changes its side more often than the box says.
+#[test]
+fn probe_random_boxes() {
+    let mut rng = test_utils::fuzz::start("review_boxes");
+    let e = band().zero();
+    let (mut told, mut refused, mut wrong, mut differ, mut old_wrong) = ([0; 4], 0, 0, 0, 0);
+    let mut most = 0.0_f64;
+    let mut needless = 0;
+    for case in 0..test_utils::fuzz::scaled(200) {
+        CASE.store(case, core::sync::atomic::Ordering::Relaxed);
+        let n = 1 + rng.below(4);
+        let site = [rng.range(0.1, 0.9), 0.5, rng.range(0.0, 0.02)][rng.below(3)];
+        let gap = rng.log_uniform(1e-4, 0.3);
+        let mut g: Poly = vec![rng.range(0.5, 1.5)];
+        for k in 0..n {
+            let r = site + gap * k as f64;
+            g = mul(&g, &vec![-r, 1.0 - r]);
+        }
+        let ell: Poly = vec![rng.range(0.3, 2.0), rng.range(0.3, 2.0)];
+        let y: Poly = vec![
+            -rng.range(0.3, 2.0),
+            -rng.range(0.3, 2.0),
+            -rng.range(0.3, 2.0),
+        ];
+        let knots = [vec![], vec![rng.range(0.2, 0.8)]][rng.below(2)].clone();
+        let pair = [
+            wall_of(&mut rng, [&ell, &vec![0.0]], &knots, false),
+            wall_of(&mut rng, [&y, &g], &[], false),
+        ];
+        let peak = gap.powi(n as i32);
+        let by = [peak, 1.0][rng.below(2)] * rng.log_uniform(1e-4, 1.0) * 0.3;
+        let boxed = [pair[0].chart::<Interval>(), widened(&pair[1], by)];
+        let clock = std::time::Instant::now();
+        let Some([new, old]) = read_both::<Interval>(boxed, &pair, 1.0) else {
+            continue;
+        };
+        most = most.max(clock.elapsed().as_secs_f64());
+        // How often members change their side past ten bands, as they do.
+        let mut counts = Vec::new();
+        for _ in 0..24 {
+            let mut member = pair[1].clone();
+            for s in &mut member.step {
+                s[2] += by * [-1.0, 1.0, rng.range(-1.0, 1.0)][rng.below(3)];
+            }
+            let one = [pair[0].clone(), member];
+            let charts = one.each_ref().map(W::chart::<f64>);
+            let (mut last, mut count) = (None, 0);
+            let mut from: Vec<f64> = (0..=300).map(|k| f64::from(k) / 300.0).collect();
+            from.extend(
+                (0..=200).map(|k| site + gap * (f64::from(k) / 200.0 * (n as f64 + 1.0) - 1.0)),
+            );
+            from.retain(|x| (0.0..=1.0).contains(x));
+            from.sort_by(f64::total_cmp);
+            for x in from {
+                let m = lean(&one, &charts, x) / e;
+                if m.abs() > 10.1 {
+                    count += usize::from(last.is_some_and(|l| l != (m > 0.0)));
+                    last = Some(m > 0.0);
+                }
+            }
+            counts.push(count);
+        }
+        let (lo, hi) = (*counts.iter().min().unwrap(), *counts.iter().max().unwrap());
+        differ += usize::from(lo != hi);
+        old_wrong += usize::from(old.as_ref().is_ok_and(|o| lo != hi || o.len() != hi));
+        match &new {
+            Ok(read) => {
+                told[read.len().min(3)] += 1;
+                if lo != hi || read.len() != hi {
+                    wrong += 1;
+                    if wrong < 8 {
+                        println!(
+                            "case {case}: box {read:?}, members {lo}..{hi}; roots {n} from {site} by {gap}, box {by:e}"
+                        );
+                    }
+                }
+            }
+            Err(_) => {
+                refused += 1;
+                needless += usize::from(lo == hi);
+            }
+        }
+    }
+    println!(
+        "told {told:?}, refused {refused} ({needless} whose members all agree), members differ in {differ}; told wrongly {wrong}, by the base {old_wrong}; longest {most:.2} s"
+    );
 }

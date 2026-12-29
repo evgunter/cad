@@ -1221,7 +1221,7 @@ fn review_a_loft_over_a_wide_box_of_a_dip() {
             .map(|slabs| slabs[0].own().unwrap().turns().count())
             .collect())
     }
-    for w in [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2] {
+    for w in [0.0, 1e-12, 1e-11, 1e-10, 1e-9, 1e-8, 1e-7, 1e-3] {
         let clock = std::time::Instant::now();
         let boxed = turns::<Interval>(Interval::from_bounds(0.16 - w, 0.16 + w));
         println!(
