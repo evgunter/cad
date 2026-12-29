@@ -2616,6 +2616,10 @@ failure-output = "immediate-final"
 # A cube with every edge filleted, built and walked at two radii and both
 # scalars (this box, opt 1, beside other tests):
 #    4.6 s   sweep::all self_intersection_proves_injectivity::a_cube_with_millimetre_fillets_is_embedded_cheaply_at_both_scalars
+# Two bushings, and two zones of a ball, united in both orders and two poses
+# at both scalars, the bushings over a box too (this box, opt 1, alone):
+#    2.3 s   sweep::all self_intersection_proves_injectivity::two_bushings_spun_on_one_axis_are_embedded_in_either_order
+#    1.3 s   sweep::all self_intersection_proves_injectivity::two_sphere_zones_spun_on_one_axis_are_embedded_in_either_order
 # A cylinder split at Interval (0.57 s alone, locally):
 #    0.57 s  sweep::all a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width
 # A drum cut a hair off its wall at eight poses, the ends asked against the
@@ -6625,6 +6629,8 @@ not (
   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_focal_section_envelope_dominates_its_residual_on_both_instances)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_gap_over_a_metre_is_read_in_metres)) |
+  (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::two_bushings_spun_on_one_axis_are_embedded_in_either_order)) |
+  (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::two_sphere_zones_spun_on_one_axis_are_embedded_in_either_order)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_cube_with_millimetre_fillets_is_embedded_cheaply_at_both_scalars)) |
   (binary_id(sweep::all) & test(=a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width)) |
   (binary_id(sweep::all) & test(=a_rigid_turn_keeps_a_slivers_volume::a_drums_ends_are_apart_from_its_wall_beside_a_cut_a_hair_off_it)) |

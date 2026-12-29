@@ -552,7 +552,7 @@ and mostly in some member orders only. It happens
   (`work/borders/a-wall-along-a-curved-rim-is-missed-from-the-other-operands-side.md`);
 - where tops a fraction of ε apart stand under a leaning wall, since the
   finished body itself then differs by member order
-  (`work/borders/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md`).
+  (`work/partorder/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md`).
 
 **A conventional vertex.** A closed edge needs a vertex somewhere, and
 where is the kernel's convention (`crates/topo/README.md`, maximal

@@ -2,11 +2,12 @@
 id: a-divided-face-or-edge-leaves-its-name-on-one-piece
 kind: issue
 title: A selected face or edge that is divided can stay on one piece in silence, since a name does not say that what it cites is shared
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: H
 refs: [a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part, a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece, borders-and-keeps-spell-a-lone-piece-bare, a-union-seam-cut-to-one-piece-keeps-its-bare-name, two-pieces-one-curved-face-divides-tie-though-a-members-own-wall-tells-them-apart]
+branch: borders/part-in-pieces
 ---
 
 

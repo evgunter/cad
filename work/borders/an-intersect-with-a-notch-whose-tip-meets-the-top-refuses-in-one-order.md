@@ -2,10 +2,11 @@
 id: an-intersect-with-a-notch-whose-tip-meets-the-top-refuses-in-one-order
 kind: issue
 title: An intersect of a block and a block with a V notch from below, whose tip meets the first one's top, refuses its names in one of its two orders
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: borders/tori-are-regions-again
 ---
 
 
