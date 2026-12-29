@@ -23,12 +23,12 @@
 //!   carrier. The unit-coordinate angle alone is not a foot: its point
 //!   lies up to `(1 + a/b)·d` from a point `d` off the ellipse. Over the
 //!   whole carrier, a clamped spline's foot is held to its domain, and a
-//!   periodic cubic's is free to leave its turn, since the loop runs on.
+//!   periodic spline's is free to leave its turn, since the loop runs on.
 //!
 //! Over an interval, a line's and a circle's foot is the whole carrier's
 //! nearest point, which the interval's own reading of its ends places
 //! (the interval's nearest point is it, or an end); every other kind's
-//! seed is read on the branch about the interval's middle and clamped
+//! seed is read on the turn about the interval's middle and clamped
 //! into it, and the search is held to it. A held end the residual does
 //! not point into is that end, held at `T`. No sample is read: a foot is
 //! a place to read, and a poor one costs an escalation, never a verdict
@@ -138,11 +138,12 @@
 //! escalates.
 
 use crate::curves::one_foot::FootRead;
+use geom_core::SizedPass;
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered,
-    decide_reported, one_sided, prove_one_sided, read_in_turn_with, steer, straddle,
+    decide_reported, one_sided, prove_one_sided, read_in_turn_with, search_step, steer, straddle,
 };
 use geom_core::solved::{Reach, decide_lengthened};
 use geom_core::spline::SpanLocate as _;
@@ -255,9 +256,9 @@ impl<T: Copy> Sought<T> {
 ///
 /// *Not yet* of a member whose own search starts elsewhere than the box's and
 /// leads to another branch within the zero of this one
-/// (`work/boxfinish/a-search-over-a-box-starts-at-one-place-and-a-members-can-lead-to-another-branch.md`).
+/// (`work/leafrecord/a-search-over-a-box-starts-at-one-place-and-a-members-can-lead-to-another-branch.md`).
 /// *Not yet* said beside a search that did not settle over the box
-/// (`work/boxfinish/a-search-left-open-over-a-box-costs-a-foot-that-every-member-has.md`).
+/// (`work/leafrecord/a-search-left-open-over-a-box-costs-a-foot-that-every-member-has.md`).
 ///
 /// The bounds are asked only whether one gap is decided under another
 /// ([`under`]). Over expressions the `min` of two, or a reach taken off, may
@@ -325,6 +326,9 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// can lie on different branches of a spline. The point's parameter is
     /// [`OnCarrier::On`]'s or [`Self::nearest`]'s. A closed carrier's is not
     /// reduced to any branch.
+    ///
+    /// `clippy.toml` lists it, so a production read says at the read what
+    /// it seeds; a test reads it freely.
     pub fn seed(&self) -> T {
         self.t
     }
@@ -599,6 +603,7 @@ impl<'c, T: Decide> Foot<'c, T> {
             Ok(Decided {
                 sign: Sign::Zero,
                 margin,
+                ..
             }) => Ok(Answered::with(
                 At::On { restarted: false },
                 (self.t, margin, FootReach(self.reach())),
@@ -687,6 +692,7 @@ impl Unread {
             Self::Reading(Ok(Decided {
                 sign: Sign::Zero,
                 margin,
+                ..
             })) => nearest()
                 .map(|t| Answered::with(At::On { restarted: false }, (t, margin, FootReach(None))))
                 .ok_or(self),
@@ -1081,10 +1087,23 @@ impl<T: Decide> Curve3<T> {
         self.closed_form().is_some()
     }
 
+    /// **Whether a boxed point's foot ([`Self::foot`]) holds every member's
+    /// own**, so that what is read past it is read at each member: on a line,
+    /// whose foot is an expression of the point. A circle's is one but where
+    /// the box holds a point of the circle's axis, and there the foot is a
+    /// place chosen for all of them ([`Nearest::Every`]). Any other kind's is
+    /// searched from the box's middle and admitted as one number.
+    pub fn foot_holds_its_members(&self) -> bool {
+        match self.closed_form() {
+            Some(ClosedForm::Line(_)) => true,
+            Some(ClosedForm::Circle(_)) | None => false,
+        }
+    }
+
     /// **The kinds whose foot is their nearest point, found in closed
-    /// form** (a line, a circle): the one list [`Self::foot_is_nearest`]
-    /// and [`Self::distance_within`] read, matched exhaustively so a new
-    /// kind decides here.
+    /// form** (a line, a circle): the one list [`Self::foot_is_nearest`],
+    /// [`Self::foot_holds_its_members`] and [`Self::distance_within`] read,
+    /// matched exhaustively so a new kind decides here.
     fn closed_form(&self) -> Option<ClosedForm<'_, T>> {
         match self {
             Self::Line(line) => Some(ClosedForm::Line(line)),
@@ -1148,7 +1167,7 @@ impl<T: Decide> Curve3<T> {
     /// settled from `near` clamped into the interval, the search held to
     /// it. The foot is no farther from `q` than the interval's own ends:
     /// an end nearer than the settled foot is settled from in turn.
-    /// A periodic cubic's ([`Curve3::Periodic`]) is held to the interval
+    /// A periodic spline's ([`Curve3::Periodic`]) is held to the interval
     /// like any other spline's
     /// (`rows::a_periodic_cubics_foot_over_a_span_is_held_to_it`); its
     /// whole-carrier foot ([`Self::foot`]) is free, held to nothing, since
@@ -1166,22 +1185,19 @@ impl<T: Decide> Curve3<T> {
 
     /// [`Self::foot`] and [`Self::foot_within`]'s one search, `hold` the
     /// interval the foot is held to, `None` for the whole carrier: a
-    /// clamped spline's whole carrier is its domain, and a periodic cubic's
+    /// clamped spline's whole carrier is its domain, and a periodic spline's
     /// runs on past its turn, held to nothing. A nearest kind's foot is
     /// held to nothing either: clamped, a circle's would name an end where
     /// a box of the point's angle lies astride the arc's gap, which only
     /// the place reads, by the copy a turn away. Over an interval the seed
-    /// is read on the branch about its middle ([`Self::branch_near`]) and
+    /// is read on the turn about its middle ([`Self::turn_near`]) and
     /// clamped into it.
     fn foot_held(&self, q: Point3<T>, hold: Option<(T, T)>, near: T, band: Band) -> Foot<'_, T>
     where
         T: StoresFoot,
     {
-        let into = |t: T, (lo, hi): (T, T)| {
-            self.branch_near(t, crate::mid_param(lo, hi))
-                .max(lo)
-                .min(hi)
-        };
+        let into =
+            |t: T, (lo, hi): (T, T)| self.turn_near(t, crate::mid_param(lo, hi)).max(lo).min(hi);
         if let Some(net) = self.whole_net() {
             let hold = hold.or_else(|| {
                 self.as_periodic()
@@ -1666,9 +1682,9 @@ impl<T: Decide> Curve3<T> {
         let one_way = prove_one_sided(
             CarrierRead::OneWay,
             Margin::sign_of(speed * T::from_f64(0.25) - moves),
-            "a stretch not proved one way takes no foot",
+            "a proof: a stretch not proved one way takes no foot, and the kept piece's reading refuses",
         );
-        one_way.shows_positive()
+        one_way.prunes(SizedPass::Positive).is_some()
     }
 
     /// **Whether `q` lies on the carrier**, read at its foot seeded at
@@ -1774,7 +1790,7 @@ impl<T: Decide> Curve3<T> {
     /// [`select_le_zero`]: geom_core::Real::select_le_zero
     #[expect(
         clippy::disallowed_methods,
-        reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+        reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
     )]
     pub fn distance_within(&self, q: Point3<T>, (t0, t1): (T, T)) -> Option<T> {
         let (lo, hi) = (t0.min(t1), t0.max(t1));
@@ -1961,9 +1977,9 @@ impl<T: Decide> Curve3<T> {
         let moves = prove_one_sided(
             CarrierRead::Speed,
             Margin::of(hi.get()),
-            "the walk needs a bound shown positive, and refuses on this reading where it has none",
+            "a proof: the walk needs a bound shown positive, and refuses on this reading without one",
         );
-        if !moves.shows_positive() {
+        if moves.prunes(SizedPass::Positive).is_none() {
             // A bound that an enclosure leaves undecided is no limit at
             // every member, which the refusal alone would say.
             let _ = moves.rests();
@@ -1973,33 +1989,45 @@ impl<T: Decide> Curve3<T> {
             Clear::Point => (CarrierRead::PieceClear, None),
             Clear::Ball(radius) => (CarrierRead::PieceClearBy, Some(radius)),
         };
+        // The reaches that some members stop at and the box does not.
+        let mut parted = Wanting::default();
         let near = self
             .point_walk(q, (t0, t1), hi, |p| {
                 let floor = p.gap - p.reach;
-                let clear = one_sided(
-                    row,
-                    Margin::of(radius.map_or(floor, |radius| floor - radius)),
-                    band,
-                    "a piece not shown clear is halved, or is where the walk stops",
-                );
-                if clear.shows_positive() {
-                    return PieceStep::Settled;
-                }
-                let reach = one_sided(
-                    CarrierRead::Piece,
-                    Margin::of(p.reach),
-                    band,
-                    "a piece whose reach is not shown within the band is halved",
-                );
-                if matches!(reach.shows(), Some(Sign::Negative | Sign::Zero)) {
-                    return PieceStep::Stop((p, clear));
-                }
                 let mut want = Wanting::default();
-                want.note(&clear);
-                want.note(&reach);
-                PieceStep::HalveWanting(want)
+                let read = || {
+                    let clear = one_sided(
+                        row,
+                        Margin::of(radius.map_or(floor, |radius| floor - radius)),
+                        band,
+                        "a proof: a member's piece past the band has both its halves past it, \
+                         and a walk that stops at one not shown so rests on it",
+                    );
+                    if clear.prunes(SizedPass::Positive).is_some() {
+                        return Some(PieceStep::Settled);
+                    }
+                    let reach = one_sided(
+                        CarrierRead::Piece,
+                        Margin::of(p.reach),
+                        band,
+                        "a piece whose reach is not shown within the band is halved",
+                    );
+                    want.note(&clear);
+                    want.note(&reach);
+                    // The walk stops on a reach within the band, and one that is not
+                    // shown so is halved, which may clear it: a box that straddles
+                    // holds members that stop where it goes on.
+                    reach
+                        .answers_among(SizedPass::NonPositive, &mut parted)
+                        .map(|_| PieceStep::Stop((p, clear)))
+                };
+                // Neither clear nor short enough to stop at, the piece is
+                // halved, and neither reading decided anything.
+                let step = search_step(row, || search_step(CarrierRead::Piece, read));
+                step.unwrap_or(PieceStep::HalveWanting(want))
             })
             .map_err(|_| CarrierRefusal::from(PieceWalkRefusal::Exhausted))?;
+        let _ = parted.rests();
         Ok(match near {
             Some((piece, clear)) => (Clearance::Near(clear.rests()), Some(kept(piece))),
             None => {
@@ -2080,7 +2108,7 @@ pub fn held_in<T: Decide>(x: T, (lo, hi): (T, T)) -> T {
 /// height `h` over its plane and distance `ρ` from its axis.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn circle_clearance<T: Decide>(c: &crate::Circle<T>, q: Point3<T>) -> T {
     let (h, rho) = c.frame().axis_line().height_and_distance(q);
@@ -2140,3 +2168,7 @@ fn one_member<T: Decide>() -> bool {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod members_rows;

@@ -53,8 +53,8 @@ fn run<P: core::fmt::Debug>(
 fn a_gap_past_eps_records_what_every_member_records() {
     fn read<T: Decide>(p: T, gaps: &Vec<Off>) -> Option<bool> {
         let tol = Tol::witness();
-        let gaps: Vec<T> = gaps.iter().map(|&o| off(p, o).abs()).collect();
-        let past = gaps_apart(&gaps, tol, members::band(tol)).ok()?;
+        let gaps = gaps.iter().map(|&o| (off(p, o).abs(), None));
+        let past = gaps_apart(gaps, tol, members::band(tol)).ok()?;
         Some(past.is_some())
     }
     let eps = Tol::witness().eps();

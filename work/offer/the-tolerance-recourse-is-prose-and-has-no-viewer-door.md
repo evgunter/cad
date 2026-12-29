@@ -16,3 +16,15 @@ Two parts:
 - **Viewer:** a tolerance door, which may need the session to rebuild at a new ε.
 
 Until both land, the act has no control and no plain-words statement, because it is not typed. (OFFER orchestrator)
+
+## Read 2026-12-26 (nothing run)
+
+Has the act still "no plain-words statement"? Not everywhere: `recourse.rs` has
+`Unoffered::Tolerance`, whose words are "this viewer cannot change the
+tolerance: a session's tolerance is fixed when the document is opened". It is
+answered for four typed causes: a turn's lever refusal, a part's
+`ResolveFault::EpsilonSeam`, a mate's refusal (beside the placement edit) and
+`K::ToleranceConflict`. It carries no value.
+The viewer part is as described: `DocSession` holds `tol: Tol`, set in
+`DocSession::new`, and `session.rs` names `DocEdit::SetTolerance` only where it
+classes edits. A door would replace that `Unoffered` arm.

@@ -202,7 +202,7 @@ mod rows {
                 kind @ 0..=4 => carrier(&mut r, kind).map(|(c, _)| c),
                 5 => Some(Curve3::Line(Line {
                     origin: Point3::origin() + v(&mut r, 50.0),
-                    dir: UnitVec3::squared(v(&mut r, 1.0)),
+                    dir: UnitVec3::along(v(&mut r, 1.0)),
                 })),
                 _ => {
                     let axis = v(&mut r, 1.0);
@@ -261,7 +261,7 @@ mod rows {
     fn a_run_is_some_stations_own_distance() {
         let line = Curve3::Line(Line {
             origin: Point3::new(999.0, 0.0, 0.0),
-            dir: UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0)),
+            dir: UnitVec3::along(Vec3::new(0.0, 0.0, 1.0)),
         });
         let locus = Locus::of(&line);
         for i in 1..=500 {

@@ -28,3 +28,10 @@ form in general.
 So what the exact solid is to be stored as comes first, and is a design
 question. `work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md`
 is another matter: there the ellipse is in the section and not the path.
+
+A nearly round leg sweeps. Where a circle's arc stands in for the ellipse
+arc to within ε, `PlanarChain::legs_in_form` gives that arc, by the choice
+that validation makes for a closed loop (`round_leg::circle_for`), and the
+sweep turns along it. So a slider that takes a factor through 1 builds at the
+circle and refuses `PathSweepRefusal::EllipseLeg` on both sides of it, until
+this row is built.

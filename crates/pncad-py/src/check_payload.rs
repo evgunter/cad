@@ -207,7 +207,7 @@ pub struct AtRestPayload {
     pub reason: String,
     /// The validator finding's word on `no_lane`, `malformed` and
     /// `inside_arrival`, and the gather refusal's on `not_gathered`;
-    /// `None` on `cap_reached`, whose word is the cap's, and on
+    /// `None` on `added_undecided`, on `cap_reached`, whose word is the cap's, and on
     /// `carried`, which holds no refusal of its own (a carried row's own
     /// evidence crosses whole).
     pub inner_variant: Option<&'static str>,
@@ -221,7 +221,9 @@ pub fn at_rest_payload(evidence: &AtRestEvidence) -> AtRestPayload {
         | AtRestEvidence::Malformed(error)
         | AtRestEvidence::InsideArrival(error) => Some(validation_error_tag(error)),
         AtRestEvidence::NotGathered(refusal) => Some(product_error_tag(refusal.error())),
-        AtRestEvidence::CapReached { .. } | AtRestEvidence::Carried(_) => None,
+        AtRestEvidence::AddedUndecided { .. }
+        | AtRestEvidence::CapReached { .. }
+        | AtRestEvidence::Carried(_) => None,
     };
     AtRestPayload {
         variant: at_rest_evidence_tag(evidence),

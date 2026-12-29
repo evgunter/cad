@@ -303,6 +303,20 @@ fn a_ball_round_the_donuts_axis_passes_the_germ_mint() {
 /// the volume read line by line ([`crate::common::donut_lines`]).
 #[test]
 fn two_donuts_in_general_pose_pass_the_germ_mint() {
+    // Pinned red since ONEROUND's PR 9588: placement 1 reads its bodies seamed
+    // at the default and least ε
+    // (`work/oneround/three-sweep-rows-refuse-a-body-past-a-shared-corner-since-pr-9588.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[geom_core::tolerance::DEFAULT_EPS, test_utils::least_eps()],
+        "two donuts in general pose pass the germ mint",
+        &["placement 1: ", "body Some(Seamed)"],
+        two_donuts_in_general_pose_pass_the_germ_mint_row,
+    );
+}
+
+/// The row [`two_donuts_in_general_pose_pass_the_germ_mint`] runs, under its pin.
+fn two_donuts_in_general_pose_pass_the_germ_mint_row() {
     row(
         donut,
         &[1, 2, 3],
