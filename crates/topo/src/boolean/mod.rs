@@ -4208,6 +4208,10 @@ pub enum PairRefusalSite {
     /// raised here: it refuses as its section does
     /// ([`BooleanError::GermSectionUnbuilt`]).
     InteriorLoopGuard,
+    /// The glue door: the two faces lie on one spline surface that is not
+    /// shown to pass through no point twice, so that they touch and do not
+    /// cross is not shown either (`one_sheet`).
+    OneSheetUnshown,
 }
 
 /// Which lane raised [`BooleanError::EdgeCarrierUnsupported`]. Each
@@ -5885,7 +5889,8 @@ pub enum BooleanError {
     CurvedPairUnsupported {
         /// The op whose pipeline refused, at the interior-loop guard
         /// ([`PairRefusalSite::InteriorLoopGuard`]); `None` at the
-        /// operand gate's sites, which ask the same of every op.
+        /// operand gate's sites and the glue door's, which ask the same of
+        /// every op.
         op: Option<BooleanOp>,
         /// Which site refused.
         site: PairRefusalSite,
@@ -7733,6 +7738,16 @@ impl BooleanError {
                 other_kind.word(),
                 op.map_or(String::new(), |op| format!(" {}", op_noun(op))),
                 kind.word(),
+            ),
+            Self::CurvedPairUnsupported {
+                site: PairRefusalSite::OneSheetUnshown,
+                ..
+            } => write!(
+                f,
+                "a face of each solid lies on one spline surface, and that surface may cross \
+                 or touch itself, so the Boolean cannot tell whether the two faces cross \
+                 there and refuses rather than guess. Recourse: build the parts so that the \
+                 shared wall does not come back on itself, or in stretches that do not"
             ),
             Self::CurvedPairUnsupported {
                 site: PairRefusalSite::ScrewStand(meets),
@@ -14317,6 +14332,15 @@ mod tests {
                 kind: geom::SurfaceKind::Approx,
                 other_face: face,
                 other_kind: geom::SurfaceKind::Cylinder,
+            },
+            BooleanError::CurvedPairUnsupported {
+                op: None,
+                site: PairRefusalSite::OneSheetUnshown,
+                operand: Operand::A,
+                face,
+                kind: geom::SurfaceKind::Nurbs,
+                other_face: face,
+                other_kind: geom::SurfaceKind::Nurbs,
             },
             BooleanError::CurvedPairUnsupported {
                 op: Some(BooleanOp::Union),

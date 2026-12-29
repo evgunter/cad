@@ -28,7 +28,9 @@
 //! **A spline carrier may cross itself**, and there a loop of one face can
 //! run through the inside of the other and meet no edge of it, so the
 //! boundaries part no two spline faces ([`may_cross_itself`]). *Not yet*: two
-//! of them that no direction parts are left undecided.
+//! of them that no direction parts are left undecided. The Boolean's glue door
+//! asks a proof that the carrier keeps to one sheet
+//! ([`crate::one_sheet::keeps_to_one_sheet`]), and this does not.
 //!
 //! **Two faces on two carriers that touch along a curve** are asked by
 //! another reading ([`stand_along`]), since the argument by the boundaries

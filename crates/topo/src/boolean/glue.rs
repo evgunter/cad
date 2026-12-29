@@ -228,7 +228,9 @@ impl GlueCensus {
 ///
 /// # Errors
 ///
-/// The tangent witness lane's own refusal of a pair ([`distinct`]).
+/// The tangent witness lane's own refusal of a pair ([`distinct`]), and that
+/// of a spline surface not shown to keep to one sheet
+/// ([`keep_to_one_sheet`]).
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
 // amendment's funnel shape
 pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
@@ -373,6 +375,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
             _ => false,
         };
+        keep_to_one_sheet((a, b), &decls.pairs)?;
         if !decls.pairs.iter().any(&guarded) {
             return Ok(Cow::Borrowed(decls));
         }
@@ -499,12 +502,57 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
         found[slot] = verdict.map(|read| GluedPair::one_carrier(fa, fb, read, kept));
     }
     let found: Vec<GluedPair<T>> = found.into_iter().flatten().collect();
+    keep_to_one_sheet((a, b), &found)?;
     if found.is_empty() {
         return Ok(Cow::Borrowed(decls));
     }
     let mut out = decls.clone();
     out.pairs.extend(found);
     Ok(Cow::Owned(out))
+}
+
+/// **Two faces are glued on one spline surface only where the surface is
+/// shown to pass through no point twice** ([`crate::one_sheet`]).
+///
+/// What a glue on one carrier says, that the two faces touch and never cross
+/// and that an edge of either lies along the other's surface, it says of one
+/// sheet. Two far parts of a spline that comes back on itself may pass through
+/// each other, and every later step takes the glue's word: the one-sided
+/// cover, the edges that ride a face, and the two passes that leave a glued
+/// pair's section out. So it is asked here, once for each pair, of the pairs
+/// the door decides and of those a fold step was given, whose faces may have
+/// grown since.
+///
+/// Two faces shown apart share no point, and are not asked.
+///
+/// # Errors
+///
+/// [`BooleanError::CurvedPairUnsupported`]
+/// ([`super::PairRefusalSite::OneSheetUnshown`]) for the first pair whose
+/// surface is not shown so.
+fn keep_to_one_sheet<T: crate::props::AtRestPolicy>(
+    (a, b): (&Body<T>, &Body<T>),
+    pairs: &[GluedPair<T>],
+) -> Result<(), BooleanError> {
+    for pair in pairs {
+        if pair.one_carrier_glue().is_none() {
+            continue;
+        }
+        let surface = a.proven_face(pair.a).expect_described();
+        if surface.spline_chart().is_none() || crate::one_sheet::keeps_to_one_sheet(surface) {
+            continue;
+        }
+        return Err(BooleanError::CurvedPairUnsupported {
+            op: None,
+            site: super::PairRefusalSite::OneSheetUnshown,
+            operand: Operand::A,
+            face: pair.a,
+            kind: surface.kind(),
+            other_face: pair.b,
+            other_kind: b.proven_face(pair.b).expect_described().kind(),
+        });
+    }
+    Ok(())
 }
 
 /// **What the glue door glues of `fa` and `fb` on distinct carriers**

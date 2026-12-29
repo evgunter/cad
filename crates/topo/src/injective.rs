@@ -33463,8 +33463,38 @@ fn cusp(
 /// coordinates the argument is made in (the cell taken to the unit
 /// square).
 pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> bool {
-    let (du, dv) = (u.1 - u.0, v.1 - v.0);
-    let centre = surface.point_jet(geom::mid_param(u.0, u.1), geom::mid_param(v.0, v.1));
+    monotone_joined(surface, &[u], &[v])
+}
+
+/// **[`monotone`] over a rectangle laid across the seams of a chart that
+/// closes**: its ranges along `u` and along `v`, each of one piece or of two,
+/// the second going on from the closed axis's end where the axis starts again.
+///
+/// One frame and one pair of spans serve every piece, so where the surface is
+/// one curve at a seam, the pieces laid side by side are one continuous map
+/// of the convex rectangle, smooth on each. Its increment between two places,
+/// dotted with the step between them, is the integral of the symmetric part
+/// along the step, which is positive on every piece, so it is one-to-one as a
+/// map of one piece is. That the seam is one curve is the caller's to show.
+pub(crate) fn monotone_joined(
+    surface: &Surface<Interval>,
+    us: &[(f64, f64)],
+    vs: &[(f64, f64)],
+) -> bool {
+    let span = |pieces: &[(f64, f64)]| pieces.iter().map(|p| p.1 - p.0).sum::<f64>();
+    let (du, dv) = (span(us), span(vs));
+    // The frame is read in the middle of the widest piece on each axis. Any
+    // frame is sound: a poor one only leaves the sign unread.
+    let middle = |pieces: &[(f64, f64)]| {
+        let widest = pieces
+            .iter()
+            .max_by(|p, q| (p.1 - p.0).total_cmp(&(q.1 - q.0)))?;
+        Some(geom::mid_param(widest.0, widest.1))
+    };
+    let (Some(mu), Some(mv)) = (middle(us), middle(vs)) else {
+        return false;
+    };
+    let centre = surface.point_jet(mu, mv);
     let (a, b) = (vmid(centre.du) * du, vmid(centre.dv) * dv);
     // G = JᵀJ and its square root R; L = R⁻¹Jᵀ has orthonormal rows and
     // L·J = R.
@@ -33483,13 +33513,16 @@ pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)
     let (i11, i12, i22) = (r22 / rdet, -r12 / rdet, r11 / rdet);
     let l1 = lift(a * i11 + b * i12);
     let l2 = lift(a * i12 + b * i22);
-    let rect = Presented::bare(surface, u, v);
-    let (j1, j2) = (rect.dotted_first(l1, u, v), rect.dotted_first(l2, u, v));
-    let (m11, m12, m21, m22) = (j1.x * at(du), j1.y * at(dv), j2.x * at(du), j2.y * at(dv));
-    let half = at(0.5);
-    let p12 = (m12 + m21) * half;
-    let least = (m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt();
-    enclosure_sign_as(least, InjectiveRead::Monotone) == Some(Sign::Positive)
+    let positive = |u: (f64, f64), v: (f64, f64)| {
+        let rect = Presented::bare(surface, u, v);
+        let (j1, j2) = (rect.dotted_first(l1, u, v), rect.dotted_first(l2, u, v));
+        let (m11, m12, m21, m22) = (j1.x * at(du), j1.y * at(dv), j2.x * at(du), j2.y * at(dv));
+        let half = at(0.5);
+        let p12 = (m12 + m21) * half;
+        let least = (m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt();
+        enclosure_sign_as(least, InjectiveRead::Monotone) == Some(Sign::Positive)
+    };
+    us.iter().all(|&u| vs.iter().all(|&v| positive(u, v)))
 }
 
 /// **One face's sign against a separator**, as the carrier arm reads a

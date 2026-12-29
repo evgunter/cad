@@ -16,6 +16,7 @@
 use geom_core::{Band, Point3, Tol};
 use step_import::{StepImport, import_step};
 use sweep::test_support::{brick, finished};
+use topo::boolean::PairRefusalSite;
 use topo::{AtRestBody, BooleanError, BooleanResult, SolidContainment};
 
 use crate::common;
@@ -58,8 +59,9 @@ fn parts() -> [Solid; 2] {
 /// The lens between the two sheets, in cubic metres, to six figures.
 const LENS: f64 = 1.428_999e-3;
 
-/// **A union, a common part or a difference across the crossing is right or
-/// refuses.** The lens belongs to the union and not to the common part.
+/// **A union, a common part or a difference across the crossing is right, or
+/// refuses saying that the wall may cross itself.** The lens belongs to the
+/// union and not to the common part.
 #[test]
 fn two_opposed_parts_of_a_wall_that_crosses_itself_are_right_or_refuse() {
     let [near, holed] = parts();
@@ -83,7 +85,11 @@ fn two_opposed_parts_of_a_wall_that_crosses_itself_are_right_or_refuse() {
             let got = match op(a, b, tol()) {
                 Ok(BooleanResult::Body(b)) => volume(&b.body),
                 Ok(BooleanResult::Empty) => 0.0,
-                Err(_) => continue,
+                Err(BooleanError::CurvedPairUnsupported {
+                    site: PairRefusalSite::OneSheetUnshown,
+                    ..
+                }) => continue,
+                Err(e) => panic!("{name}, {order}: {e:?}"),
             };
             assert!(
                 (got - want).abs() < 1e-4 * LENS.max(want),

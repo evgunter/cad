@@ -2,10 +2,10 @@
 id: a-rest-pair-on-a-carrier-that-crosses-itself-is-taken-for-a-touch
 kind: issue
 title: A Rest pair on a spline carrier that crosses itself is taken for a touch
-status: dispatched
+status: closed
 priority: P0
 opened: 2026-12-26
-branch: splice/rest-pair-crossing
+closed: 2026-12-29
 cost: M
 ---
 
@@ -55,3 +55,31 @@ On main (`15acb48ae`), at 1e-6, 1e-9 and 1.37e-12, the glue reads the pair a
 `Rest` of margin 0. In both orders the union is the block without the lens. At
 1e-9 the common part is the whole leg, and the leg less the block is empty. Each
 body passes tier 3.
+
+## Mended (2026-12-29)
+
+Two faces are glued on one spline surface only where the surface is shown to
+pass through no point twice (`crates/topo/src/one_sheet.rs`), once for each pair,
+at the glue door (`glue::keep_to_one_sheet`), and the operation refuses
+otherwise (`PairRefusalSite::OneSheetUnshown`). Every later reader takes the
+glue's word, so none of them asks. The pose refuses, in both orders, at the three
+ε.
+
+**Reading the crossing was weighed and would have answered no more.** A closed
+crossing inside two spline faces has no cut-in, and two parts of one net have no
+section reading, so it would have refused too, farther on.
+
+**What it asks of the surface** is the whole net, whatever part of it the two
+faces hold. So two parts of a net that crosses itself elsewhere refuse as well.
+A net that closes on itself is shown across its seam where its two sides are the
+same values. One that closes to a rounding is not, nor is one with a side that is
+a point.
+
+**The other readers of the premise:**
+
+- *The census at rest* reads one carrier by a door of its own. It refuses the
+  poses with no contact on record. What a record would hide is
+  `work/censusread/a-recorded-rest-on-a-spline-wall-is-excused-whole-though-the-wall-may-cross-itself.md`.
+- *The splitter* reads no pair on one carrier.
+- *The analytic kinds* are stored so that none crosses itself
+  (`census::one_carrier::may_cross_itself`), a spindle torus included.

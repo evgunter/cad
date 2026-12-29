@@ -309,6 +309,11 @@ four.
 that touch. A pair shown apart is no contact, however near its surfaces.
 *Not yet*: a pair that no reading answers is glued
 (`work/boxfinish/two-tangent-faces-that-no-direction-parts-are-glued-though-the-touch-lies-on-neither.md`).
+Two faces on one spline surface are glued only where the surface is shown
+to pass through no point twice (`one_sheet.rs`), and the operation refuses
+otherwise (`PairRefusalSite::OneSheetUnshown`). A spline may come back
+through itself, and two far parts of it then cross like any two walls.
+Every other kind of surface is stored so that it cannot.
 
 **A pair is decided once, where it is glued**, on both faces and every
 face that would move with them (`[topo.one-record.boolean]`). Its class
