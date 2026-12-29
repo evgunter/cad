@@ -52,3 +52,22 @@ reaches it. The volumes and both refusals are pinned in
 `crates/sweep/tests/a_spline_edge_lying_in_a_face.rs`
 (`a_block_less_a_loft_that_reaches_its_face`), which asks for a closed mesh
 once these mesh.
+
+## Two pockets and a corner cut off (BORDERS, 2026-12-29)
+
+Straight edges on planes reach it too. The block [0, 4] × [0, 4] × [0, 3], less two
+pockets on the square with corners (2, 0), (4, 2), (2, 4), (0, 2), from z = 1 to 3
+and from 0.5 to 1, less a box over one corner of the plan that ends above the
+pocket's foot. As three tools of one `Subtract`, three of the six orders refuse to
+mesh (`Triangulation`) and three mesh. Main at `1e0d0553fc` and PR 12237 have the
+same three, whether the scene is turned or not. The volume is the same in all six
+by the review of that PR, which found the scene.
+
+There the box's corner stands on the inside of one of the two edges that touch
+along the wall's line, as a vertex–edge record. So of the two chains one has a
+vertex where the other has none. That this is the cause is likely and not traced.
+
+PR 12237 makes such edges longer, so a few bodies that met it as several short
+edges change sides. In the review's random groups five meshed on main and refuse
+with it, and two the other way. One of the five: the box [2, 5] × [-1, 2] × [0.7, 2],
+cut last, all turned by 1.1 rad about (1, 2, -0.5).
