@@ -41,6 +41,20 @@ fail-fast = false
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
 #    10 s  sweep::all a_ball_on_a_round_lofts_axis_is_inside_it::a_ball_on_a_round_lofts_axis_is_inside_it (a dev build on a busy machine)
+# A loft that ends at a point (a cloud box, dev, four rows beside each other):
+#   12.2 s  sweep::all a_loft_ends_at_a_point::a_loft_goes_through_its_outlines_to_the_point
+#   12.2 s  sweep::all a_loft_ends_at_a_point::a_loft_to_a_point_at_every_scalar
+#   10.5 s  sweep::all a_loft_ends_at_a_point::a_loft_ends_at_a_point_both_ways
+#   9.2 s  sweep::all a_loft_ends_at_a_point::an_outline_and_a_point_is_the_cone_over_it
+#   5.2 s  sweep::all a_loft_ends_at_a_point::a_circle_lofts_to_a_point_off_its_axis
+#   3.6 s  sweep::all a_loft_ends_at_a_point::arcs_of_one_angle_a_rounding_apart_go_on_to_the_point
+#   2.6 s  sweep::all a_loft_ends_at_a_point::walls_that_come_to_a_corner_go_on_to_the_point_as_one_edge
+#   2.5 s  sweep::all a_loft_ends_at_a_point::a_loft_to_a_point_that_is_not_built_refuses
+#   0.5 s  sweep::all a_loft_ends_at_a_point::a_tilted_outline_lofts_to_a_point
+#   0.5 s  sweep::all a_loft_ends_at_a_point::an_outline_and_a_point_is_one_loft_under_every_match
+#   0.5 s  sweep::all a_loft_ends_at_a_point::a_lofts_parameters_count_its_points
+#   0.35 s  sweep::all a_loft_ends_at_a_point::a_point_that_is_not_past_its_outline_refuses
+#   10 s  step-import::all a_loft_to_a_point_comes_back::a_loft_to_a_point_comes_back
 # A leaned extrusion cut by planes beside its upright twin (this box, dev, three
 # runs beside each other):
 #   0.6 to 43 s  sweep::all a_plane_splits_a_leaned_wall (six rows)
@@ -6560,6 +6574,8 @@ failure-output = "immediate-final"
 #    3.7 s  sweep::all a_held_locus_compares_every_number::a_loop_whose_openings_moved_reads_no_held_locus
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=a_loft_ends_at_a_point::a_loft_goes_through_its_outlines_to_the_point) | test(=a_loft_ends_at_a_point::a_loft_to_a_point_at_every_scalar) | test(=a_loft_ends_at_a_point::a_loft_ends_at_a_point_both_ways) | test(=a_loft_ends_at_a_point::an_outline_and_a_point_is_the_cone_over_it) | test(=a_loft_ends_at_a_point::a_circle_lofts_to_a_point_off_its_axis) | test(=a_loft_ends_at_a_point::arcs_of_one_angle_a_rounding_apart_go_on_to_the_point) | test(=a_loft_ends_at_a_point::walls_that_come_to_a_corner_go_on_to_the_point_as_one_edge) | test(=a_loft_ends_at_a_point::a_loft_to_a_point_that_is_not_built_refuses) | test(=a_loft_ends_at_a_point::a_tilted_outline_lofts_to_a_point) | test(=a_loft_ends_at_a_point::an_outline_and_a_point_is_one_loft_under_every_match) | test(=a_loft_ends_at_a_point::a_lofts_parameters_count_its_points) | test(=a_loft_ends_at_a_point::a_point_that_is_not_past_its_outline_refuses))) |
+  (binary_id(step-import::all) & (test(=a_loft_to_a_point_comes_back::a_loft_to_a_point_comes_back))) |
   (binary_id(geom-brep) & (test(=curve_face::spline_face::apart_rows::no_state_is_nearer_than_the_reading_says) | test(=curve_face::spline_face::apart_rows::an_edge_beside_a_walls_foot_is_clear_of_it) | test(=curve_face::spline_face::apart_rows::a_short_span_off_a_walls_corner_keeps_its_end) | test(=curve_face::spline_face::apart_rows::an_edge_in_the_band_of_a_walls_foot_refuses) | test(=ssi::apart::rows::walls_that_meet_again_past_a_standing_corner_are_not_cleared) | test(=ssi::apart::rows::a_corner_two_walls_share_is_all_they_share))) |
   (binary_id(sweep::all) & (test(=encl_curved_loft_shell::a_curved_fitted_cap_moved_in_is_embedded_beside_a_side))) |
   (binary_id(sweep::all) & (test(=a_cut_that_goes_on_past_another_leaves_whole_edges::posts_that_touch_along_a_line_have_whole_edges) | test(=a_cut_that_goes_on_past_another_leaves_whole_edges::ridges_that_cross_at_a_point_have_whole_edges) | test(=a_cut_that_goes_on_past_another_leaves_whole_edges::a_pocket_along_the_walls_cut_in_parts_is_one_pocket) | test(=a_cut_that_goes_on_past_another_leaves_whole_edges::a_vertex_beside_a_corner_that_stays_is_not_joined))) |

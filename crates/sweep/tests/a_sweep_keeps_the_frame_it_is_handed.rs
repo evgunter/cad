@@ -239,6 +239,7 @@ fn a_lofts_caps_over_a_section_box_are_its_end_frames() {
         )
         .expect("the boxed prism lofts");
         for (name, face, z) in [("bottom", lofted.bottom, 0.0), ("top", lofted.top, 1.0)] {
+            let face = face.cap().expect("a capped end");
             let (origin, normal, u_ref) = plane(&lofted.body, face);
             assert_exact_unit(&format!("loft {name} cap normal"), normal);
             assert_exact_unit(&format!("loft {name} cap u_ref"), u_ref);
@@ -767,16 +768,16 @@ fn a_lofts_top_cap_turns_with_a_boxed_placement() {
         .iter()
         .map(|&t| {
             let l = tilted_loft(t);
-            let (_, n, u) = plane(&l.body, l.top);
+            let (_, n, u) = plane(&l.body, l.top.cap().unwrap());
             [n, u]
         })
         .collect();
     in_session(|| {
         let l = tilted_loft(boxed(0x9b1, lo, hi));
-        let (_, n, u) = plane(&l.body, l.bottom);
+        let (_, n, u) = plane(&l.body, l.bottom.cap().unwrap());
         assert_exact_unit("boxed loft bottom cap normal", n);
         assert_exact_unit("boxed loft bottom cap u_ref", u);
-        let (_, n, u) = plane(&l.body, l.top);
+        let (_, n, u) = plane(&l.body, l.top.cap().unwrap());
         let ns: Vec<Vec3<f64>> = members.iter().map(|m| m[0]).collect();
         let us: Vec<Vec3<f64>> = members.iter().map(|m| m[1]).collect();
         assert_encloses("boxed loft top cap normal", n, &ns, (0.01, 0.5));

@@ -37,3 +37,27 @@ A table by body, on main with PR 12116: verdict, splits, and the pair and arm th
 refuse. The bodies are built by the probe on the branch
 `analysis/design-fork/loft-to-a-point` (`B-probe.patch` or `C-probe.patch`). Then
 the mend, if one is needed.
+
+## Measured on the built loft (LOFTMATCH, 2026-12-29)
+
+`sweep::loft_body` with a point for its end (PR 12269), on main with PR 12116,
+`f64`, the default ε, v-degree 1, `topo::clearance::embedded` on the finished
+body. Each has the right volume and meshes watertight.
+
+| Outline | Point, 2 to 3 up | Verdict | Time |
+|---|---|---|---|
+| square, side 2 | over its middle | `Embedded` | 0.3 s |
+| square, side 2 | (4, 1) aside | `Embedded` | 4.3 s |
+| circle, radius 1, two arcs | on its axis | `Embedded` | 1.0 s |
+| circle, radius 1, two arcs | (2.5, 0.5) off it | `Embedded` | 2.2 s |
+| concave L | over it | `Embedded` | 3.8 s |
+| square with a corner in the middle of a straight side | over its middle | `Embedded` | 1.1 s |
+| square with two opposite sides drawn as half circles | over its middle | `Embedded` | 1.7 s |
+| square with its four sides bowed in as arcs | over it | `Embedded` | 11 s |
+| square with its four sides bowed in as arcs | off it | `Embedded` | 13 s |
+| square, side 2 | 100 aside, 1 up | refused, `BandGap` (`SelfGap`) | 7 s |
+
+So what the finding reports of the scratch builds is gone but for the last row, a
+body with walls within a degree of its outline's plane. Not tried: v-degree 2,
+a point at both ends, two outlines and then a
+point, another ε, a triangle.

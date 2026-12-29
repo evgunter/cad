@@ -88,8 +88,12 @@ use core::num::NonZeroUsize;
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use crate::strut::{LoftMatch, MatchError, RimPiece, Struts, cut_sections, resolve};
-use crate::swept::{EllipseUnbuilt, SweptKind, SweptSeg, sketch_segment, swept_segments};
+use crate::loft::{LoftPlaces, LoftRead};
+use crate::strut::{
+    LoftEnds, LoftMatch, LoftSlab, MatchError, MatchSite, RimPiece, Stops, Struts, cut_sections,
+    resolve,
+};
+use crate::swept::{CapEnd, EllipseUnbuilt, SweptKind, SweptSeg, sketch_segment, swept_segments};
 use geom::NurbsCurve3;
 use geom::NurbsSurface;
 use geom::curves::fit::{
@@ -100,8 +104,8 @@ use geom_core::Tol;
 use geom_core::spline::{Built, KnotAlgebraError, Knots, SpanLocate, SplineError};
 use geom_core::{
     Arc2, Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, KERNEL_LIMIT_RECOURSE,
-    Lever, MOVE_RECOURSE, MarginDiag, Point2, Point3, RANGE_ENDING, Real, RigidMotion, Share, Sign,
-    TurnError, Turns, UnitVec3, UnitVec3Error, Vec3, ordinal,
+    Lever, MOVE_RECOURSE, Margin, MarginDiag, Point2, Point3, RANGE_ENDING, Real, RigidMotion,
+    Share, Sign, TurnError, Turns, UnitVec3, UnitVec3Error, Vec3, ordinal,
 };
 use profile::{
     CanonicalStructure, ConstructedLoop, ConstructedProfile, Profile, ProfileError, ProfileLoop,
@@ -315,7 +319,7 @@ impl core::error::Error for ProfileRefusal {}
 #[derive(Clone, Debug, PartialEq)]
 pub enum SkinError {
     /// Fewer sections than a skin needs (≥ 2 always; ≥ `degree + 1`
-    /// for the requested v-degree).
+    /// for the requested v-degree). A loft that ends at a point needs one.
     TooFewSections {
         /// Sections supplied.
         have: usize,
@@ -334,8 +338,31 @@ pub enum SkinError {
         loop_index: usize,
         /// The wall: from strut `wall` to the next.
         wall: usize,
-        /// The slab — the pair [`crate::loft::SlabPair`] names.
-        slab: usize,
+        /// The slab.
+        slab: LoftSlab,
+    },
+    /// An outline of a loft that ends at a point has a hole. The loft meant
+    /// is known, its two walls touching at the point, and is not built: a
+    /// body holds such a touch as two vertices that share a point, and no
+    /// loft lays one.
+    HoleBesidePoint {
+        /// The end that is a point, the start's where both are.
+        end: CapEnd,
+    },
+    /// A loft of v-degree 2 or more ends at a point, and its sections'
+    /// curves for one wall are not written in one row of weights, or it is
+    /// in the band whether they are ([`LoftRead::OneRow`]). The wall meant
+    /// is known, a point being one point at every `u`
+    /// (`crates/sweep/README.md`, "What a loft's wall is"). It is not built,
+    /// since the skin interpolates weighted control points, and a point has
+    /// no weights of its own.
+    PointDegree {
+        /// The end that is a point.
+        end: CapEnd,
+        /// The wall, of the outline's one loop.
+        wall: usize,
+        /// The reading; `None` where it is decided.
+        source: Option<Indeterminate>,
     },
     /// Section `section` gives a wall one corner, under a skin of
     /// v-degree 2 or more. The wall meant is known: a corner is one point
@@ -404,7 +431,7 @@ pub enum SkinError {
     BadDegree {
         /// The requested degree.
         degree: usize,
-        /// The sections available.
+        /// The sections available, and a loft's points.
         sections: usize,
     },
     /// The path's tangent at a station has no direction: its length
@@ -572,7 +599,7 @@ impl core::fmt::Display for SkinError {
             Self::TooFewSections { have, need } => write!(
                 f,
                 "{have} sections were given and at least {need} are needed. Recourse: supply \
-                 more sections"
+                 more sections, or end a loft of one at a point"
             ),
             Self::Match(e) => write!(f, "{e}"),
             Self::StrutsShareASlab {
@@ -581,13 +608,47 @@ impl core::fmt::Display for SkinError {
                 slab,
             } => write!(
                 f,
-                "both struts of wall {} of loop {} between {} join the same two points, so it has no width there. \
-                 Recourse: give the two struts different points on one of those sections, or \
+                "both struts of wall {} of loop {} between {slab} join the same two points, so it has no width there. \
+                 Recourse: give the two struts different points on {}, or \
                  write one strut in place of both",
                 geom_core::ordinal(*wall),
                 geom_core::ordinal(*loop_index),
-                crate::loft::SlabPair(*slab)
+                match slab {
+                    LoftSlab::Sections(_) => "one of those sections",
+                    LoftSlab::Point { .. } => "that section",
+                }
             ),
+            Self::HoleBesidePoint { end } => write!(
+                f,
+                "a section of the loft has a hole, whose walls would touch the outer ones at {}, \
+                 which is not built. Recourse: loft the outline without its \
+                 hole, and cut that with a loft of the hole to a point of its own",
+                MatchSite::Point { end: *end }
+            ),
+            Self::PointDegree { end, wall, source } => {
+                const WHY: &str = "the loft's sections give wall";
+                let wall = geom_core::ordinal(*wall);
+                let end = MatchSite::Point { end: *end };
+                match source {
+                    None => write!(
+                        f,
+                        "{WHY} {wall} arcs of different angles, or an arc and a straight side, \
+                         and at v-degree 2 or more a wall that goes on from them to {end} is not \
+                         built. Recourse: loft at v-degree 1"
+                    ),
+                    Some(source) => write!(
+                        f,
+                        "{}",
+                        source.undecided(
+                            format_args!(
+                                "whether {WHY} {wall} arcs of one angle, which a wall of \
+                                 v-degree 2 or more that goes on to {end} needs,"
+                            ),
+                            source.lever_ending("loft at v-degree 1"),
+                        )
+                    ),
+                }
+            }
             Self::CornerRimDegree {
                 loop_index,
                 wall,
@@ -648,7 +709,7 @@ impl core::fmt::Display for SkinError {
             Self::BadDegree { degree, sections } => write!(
                 f,
                 "degree {degree} is not usable for {sections} sections (it must be at least 1 \
-                 and below the section count)"
+                 and below the section count, a point that a loft ends at counted as one)"
             ),
             Self::PathTangentVanishes { station } => write!(
                 f,
@@ -1450,6 +1511,18 @@ fn skin_with<T: SpanLocate>(
     // wrote as one point is a collapsed side of the net exactly (DESIGN
     // `[extensibility]`).
     let nv = solved.len();
+    // So is a first or last section that is one stored point (the point a
+    // loft ends at): the net's end row is that section, by its clamped knots.
+    let end_point = |iv: usize| {
+        let section = match iv {
+            0 => &sections[0],
+            iv if iv + 1 == nv => &sections[k - 1],
+            _ => return None,
+        };
+        geom_brep::chart_singularity::one_stored_row(section.control())
+            .then(|| section.control()[0])
+    };
+    let end_points: Vec<Option<Point3<T>>> = (0..nv).map(end_point).collect();
     let mut control = Vec::with_capacity(n * nv);
     let mut weights = Vec::with_capacity(n * nv);
     let mut at = 0;
@@ -1481,10 +1554,10 @@ fn skin_with<T: SpanLocate>(
                 let (x, y, z, w) = (row[at], row[at + 1], row[at + 2], row[at + 3]);
                 (Point3::new(x / w, y / w, z / w), w)
             };
-            let (point, weight) = if one_point {
-                (first, weight)
-            } else {
-                (point, weight)
+            let point = match end_points[iv] {
+                Some(end) => end,
+                None if one_point => first,
+                None => point,
             };
             control.push(point);
             weights.push(weight);
@@ -1523,7 +1596,9 @@ pub struct LoftGeometry<T: Real = f64> {
     pub walls: Vec<Vec<Arc<NurbsSurface<T>>>>,
     /// The v-parameter each section sits at (`params[0] = 0`,
     /// `params[k - 1] = 1`), shared by every wall — the sections are
-    /// planar cross-sections of the whole loft at these values.
+    /// planar cross-sections of the whole loft at these values. A point
+    /// that the loft ends at has the first or the last of them, here and in
+    /// [`Self::sections`].
     pub section_params: Vec<T>,
     /// The compatible section curves per (loop, wall), kept because
     /// the cap and rim geometry is exactly section 0's and section
@@ -1682,7 +1757,7 @@ impl<T: geom::StoresFoot> SectionLoop<T> for ConstructedLoop<T> {
 /// loops (outer counterclockwise first, holes clockwise, canonical
 /// start vertex) are what the skin consumes, so the walls and the
 /// body assembly's caps read the same traversal by construction.
-fn validate_sections<T: Decide, L: SectionLoop<T>>(
+pub(crate) fn validate_sections<T: Decide, L: SectionLoop<T>>(
     sections: &[Section<L>],
     places: &[SketchPlane<T>],
     tol: Tol,
@@ -1790,23 +1865,26 @@ pub(crate) fn validate_guided<T: Decide, L: SectionLoop<T>>(
 /// `params` that are not one per section, clamped `0 → 1` and strictly
 /// ascending, and every refusal [`make_compatible`] and [`skin_on`]
 /// carry.
-pub fn loft_geometry<L: SectionLoop>(
+pub fn loft_geometry<'a, L: SectionLoop>(
     sections: &[Section<L>],
-    places: &[SketchPlane<f64>],
+    places: impl Into<LoftPlaces<'a, f64>>,
     matching: &LoftMatch<f64>,
     v_degree: usize,
     params: &[f64],
     tol: Tol,
 ) -> Result<LoftGeometry, SkinError> {
-    let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
-    check_parameters(params, sections.len())?;
+    let LoftPlaces { planes, ends } = places.into();
+    let (validated, _) = validate_loft(sections, planes, &ends, v_degree, tol)?;
+    check_parameters(params, ends.stops(sections.len()).len())?;
     let sides = section_sides(&validated)?;
-    let struts = resolve(&sides, places, matching, v_degree, tol)?;
-    let curves = loft_curves(&cut_sections(&sides, &struts), places)?;
+    let struts = resolve(&sides, planes, &ends, matching, v_degree, tol)?;
+    let curves = loft_curves(&cut_sections(&sides, &struts), planes, &ends)?;
+    let strips = compatible_strips(&curves)?;
+    one_row_beside_points(&strips, &ends, v_degree, tol)?;
     skin_strips(
         validated,
         struts,
-        grid_rows(&compatible_strips(&curves)?)?,
+        grid_rows(&strips)?,
         v_degree,
         params,
         None,
@@ -1825,10 +1903,11 @@ pub fn loft_geometry<L: SectionLoop>(
 pub(crate) fn validate_loft<L: SectionLoop>(
     sections: &[Section<L>],
     places: &[SketchPlane<f64>],
+    ends: &LoftEnds<f64>,
     v_degree: usize,
     tol: Tol,
 ) -> Result<(Vec<ValidatedProfile<f64>>, Vec<CanonicalStructure>), SkinError> {
-    check_counts(sections.len(), places.len(), v_degree)?;
+    check_counts(ends.stops(sections.len()), places.len(), v_degree)?;
     let (validated, structures): (Vec<_>, Vec<_>) = validate_sections(sections, places, tol)?
         .into_iter()
         .unzip();
@@ -1836,15 +1915,20 @@ pub(crate) fn validate_loft<L: SectionLoop>(
 }
 
 /// The counts a loft needs before any section is read: at least two
-/// sections, one placement each, and a v-degree in `1..k`.
+/// sections, or one where it ends at a point, one placement each, and a
+/// v-degree in `1..k` for `k` sections and points.
 ///
 /// # Errors
 ///
 /// [`SkinError::TooFewSections`], [`SkinError::PlacementCount`] and
 /// [`SkinError::BadDegree`].
-pub(crate) fn check_counts(k: usize, places: usize, v_degree: usize) -> Result<(), SkinError> {
-    if k < 2 {
-        return Err(SkinError::TooFewSections { have: k, need: 2 });
+pub(crate) fn check_counts(stops: Stops, places: usize, v_degree: usize) -> Result<(), SkinError> {
+    let k = stops.sections();
+    if k == 0 || stops.len() < 2 {
+        return Err(SkinError::TooFewSections {
+            have: k,
+            need: if stops.points() == 0 { 2 } else { 1 },
+        });
     }
     if places != k {
         return Err(SkinError::PlacementCount {
@@ -1852,7 +1936,7 @@ pub(crate) fn check_counts(k: usize, places: usize, v_degree: usize) -> Result<(
             placements: places,
         });
     }
-    check_degree(v_degree, k)
+    check_degree(v_degree, stops.len())
 }
 
 /// A loft's placements are finite, refused in the words the profile door
@@ -2051,8 +2135,9 @@ fn placed_curves<T: SpanLocate>(
         .collect()
 }
 
-/// The curves and corners of every section, `[section][loop][wall]`, and
-/// what the sections hold of each other's weights.
+/// The curves and corners of everything the walls pass through
+/// ([`Stops`]), `[stop][loop][wall]`, and what the sections hold of each
+/// other's weights. A point the loft ends at is every wall's corner.
 pub(crate) struct SectionCurves<T: Real> {
     sections: Vec<Vec<Vec<RimCurve<T>>>>,
     /// Kept by [`compatible_strips`], which writes each section's curve on
@@ -2062,12 +2147,14 @@ pub(crate) struct SectionCurves<T: Real> {
 
 /// A loft's section curves: each section's stretches
 /// ([`cut_sections`]) converted in its sketch coordinates and placed on
-/// its own plane, a refusal naming the section.
+/// its own plane, a refusal naming the section, between the points of
+/// `ends`.
 pub(crate) fn loft_curves<T: SpanLocate>(
     stretches: &[Vec<Vec<RimPiece<T>>>],
     places: &[SketchPlane<T>],
+    ends: &LoftEnds<T>,
 ) -> Result<SectionCurves<T>, SkinError> {
-    let sections = stretches
+    let mut sections = stretches
         .iter()
         .zip(places)
         .enumerate()
@@ -2076,7 +2163,17 @@ pub(crate) fn loft_curves<T: SpanLocate>(
                 .map(|c| placed_curves(&c, place))
                 .map_err(|e| section_refusal(i, ProfileRefusal::Segment(e)))
         })
-        .collect::<Result<_, _>>()?;
+        .collect::<Result<Vec<_>, _>>()?;
+    for (end, at) in ends.points() {
+        let point = stretches[0]
+            .iter()
+            .map(|lp| vec![RimCurve::Corner(at); lp.len()])
+            .collect();
+        match end {
+            CapEnd::Start => sections.insert(0, point),
+            CapEnd::End => sections.push(point),
+        }
+    }
     Ok(SectionCurves {
         sections,
         weights: SectionWeights::Each,
@@ -2110,6 +2207,54 @@ pub(crate) fn on_stations<T: Real>(
         .iter()
         .map(|p| validated.clone().on_plane(*p))
         .collect()
+}
+
+/// **Whether each wall's sections are written in one row of weights, where
+/// it goes on from them to a point of `ends` at v-degree 2 or more**
+/// ([`SkinError::PointDegree`]). The skin interpolates weighted control
+/// points, so the wall is `Σ L_k(v)·P_k(u)` where the row is one for all of
+/// them, the point's taken with it. Two rows a rounding apart, as two arcs
+/// of one angle at two sizes can be, move the wall by no more than their
+/// difference, as a part of a weight, over the reach from the point to the
+/// sections: that length is decided against the band.
+///
+/// # Errors
+///
+/// [`SkinError::Band`] and [`SkinError::PointDegree`], naming the first
+/// wall.
+pub(crate) fn one_row_beside_points<T: Decide>(
+    strips: &RimGrid<T>,
+    ends: &LoftEnds<T>,
+    v_degree: usize,
+    tol: Tol,
+) -> Result<(), SkinError> {
+    let Some((end, at)) = ends.points().next().filter(|_| v_degree >= 2) else {
+        return Ok(());
+    };
+    let band = Band::linear(tol).map_err(SkinError::Band)?;
+    for (wall, strip) in strips.iter().flatten().enumerate() {
+        let mut sides = strip.iter().filter_map(RimCurve::side);
+        let Some(first) = sides.next() else {
+            unreachable!("a loft has an outline between its points")
+        };
+        for side in sides {
+            for ((w, own), pole) in (first.held_weights().iter())
+                .zip(side.held_weights())
+                .zip(side.control())
+            {
+                let apart = (*own - *w) / *w * at.distance(*pole);
+                let refused = |source| SkinError::PointDegree { end, wall, source };
+                // question-mark: not-a-search — every weight must read as one, and
+                // the loop ends.
+                let sign = crate::swept::decide(LoftRead::OneRow, Margin::of(apart), band)
+                    .map_err(|source| refused(Some(source.erased())))?;
+                if sign != Sign::Zero {
+                    return Err(refused(None));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// What each section gives each strip, `[loop][wall][section]`.
@@ -2555,18 +2700,21 @@ fn section_slab<T: SpanLocate>(
 /// assert_eq!(params[2], 1.0);
 /// assert_eq!(params[1], 0.33876641703757304);
 /// ```
-pub fn loft_parameters<L: SectionLoop>(
+pub fn loft_parameters<'a, L: SectionLoop>(
     sections: &[Section<L>],
-    places: &[SketchPlane<f64>],
+    places: impl Into<LoftPlaces<'a, f64>>,
     matching: &LoftMatch<f64>,
     v_degree: usize,
     tol: Tol,
 ) -> Result<Vec<f64>, SkinError> {
-    let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
+    let LoftPlaces { planes, ends } = places.into();
+    let (validated, _) = validate_loft(sections, planes, &ends, v_degree, tol)?;
     let sides = section_sides(&validated)?;
-    let struts = resolve(&sides, places, matching, v_degree, tol)?;
-    let curves = loft_curves(&cut_sections(&sides, &struts), places)?;
-    strip_parameters(&grid_rows(&compatible_strips(&curves)?)?)
+    let struts = resolve(&sides, planes, &ends, matching, v_degree, tol)?;
+    let curves = loft_curves(&cut_sections(&sides, &struts), planes, &ends)?;
+    let strips = compatible_strips(&curves)?;
+    one_row_beside_points(&strips, &ends, v_degree, tol)?;
+    strip_parameters(&grid_rows(&strips)?)
 }
 
 // ---------------------------------------------------------------------
@@ -2620,7 +2768,14 @@ pub fn sweep_geometry<L: SectionLoop>(
         .map_err(|e| SkinError::Profile(ProfileRefusal::Invalid(e)))?;
     let stations = on_stations(&validated, &places);
     let sides = station_sides(&validated, places.len())?;
-    let struts = resolve(&sides, &places, &LoftMatch::InOrder, v_degree, tol)?;
+    let struts = resolve(
+        &sides,
+        &places,
+        &LoftEnds::default(),
+        &LoftMatch::InOrder,
+        v_degree,
+        tol,
+    )?;
     let one = cut_sections(&sides[..1], &struts);
     let curves = swept_curves(&one[0], &places)?;
     let compat = grid_rows(&compatible_strips(&curves)?)?;

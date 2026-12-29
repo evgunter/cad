@@ -96,9 +96,14 @@ fn wall_values<
 fn at_f64_loft_profiles_is_loft_body() {
     for b in [0.0, 0.2] {
         let profiles = [validated(1.0, b, 0.0), validated(1.2, b, 1.0)];
-        let via_profiles =
-            loft_profiles::<f64>(&profiles, &sweep::LoftMatch::InOrder, 1, Tol::witness())
-                .expect("the validated sections loft");
+        let via_profiles = loft_profiles::<f64>(
+            &profiles,
+            &sweep::LoftEnds::default(),
+            &sweep::LoftMatch::InOrder,
+            1,
+            Tol::witness(),
+        )
+        .expect("the validated sections loft");
         let via_loops = loft_body::<f64>(
             &[section(1.0, b), section(1.2, b)],
             &[at(0.0), at(1.0)],
@@ -123,10 +128,17 @@ fn at_dual_a_seeded_section_value_rides_into_the_walls() {
         validated(c(1.0), c(0.0), c(0.0)),
         validated(Dual64::variable(1.2), c(0.0), c(1.0)),
     ];
-    let lofted = loft_profiles::<Dual64>(&profiles, &sweep::LoftMatch::InOrder, 1, Tol::witness())
-        .expect("the Dual sections loft");
+    let lofted = loft_profiles::<Dual64>(
+        &profiles,
+        &sweep::LoftEnds::default(),
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the Dual sections loft");
     let nominal = loft_profiles::<f64>(
         &[validated(1.0, 0.0, 0.0), validated(1.2, 0.0, 1.0)],
+        &sweep::LoftEnds::default(),
         &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
@@ -155,6 +167,7 @@ fn at_interval_a_point_polygon_lofts_on_its_value_channel() {
             validated(i(1.0), i(0.0), i(0.0)),
             validated(i(1.2), i(0.0), i(1.0)),
         ],
+        &sweep::LoftEnds::default(),
         &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
@@ -162,6 +175,7 @@ fn at_interval_a_point_polygon_lofts_on_its_value_channel() {
     .expect("the point polygons loft at Interval");
     let nominal = loft_profiles::<f64>(
         &[validated(1.0, 0.0, 0.0), validated(1.2, 0.0, 1.0)],
+        &sweep::LoftEnds::default(),
         &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
@@ -194,6 +208,7 @@ fn at_interval_a_wide_section_encloses_its_family() {
             validated(i(1.0), i(0.0), i(0.0)),
             validated(Interval::from_bounds(lo, hi), i(0.0), i(1.0)),
         ],
+        &sweep::LoftEnds::default(),
         &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
@@ -202,6 +217,7 @@ fn at_interval_a_wide_section_encloses_its_family() {
     for r in [lo, 1.2, hi] {
         let sample = loft_profiles::<f64>(
             &[validated(1.0, 0.0, 0.0), validated(r, 0.0, 1.0)],
+            &sweep::LoftEnds::default(),
             &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
@@ -222,6 +238,7 @@ fn at_interval_a_wide_plane_encloses_its_family() {
             validated(i(1.0), i(0.0), i(0.0)),
             validated(i(1.2), i(0.0), Interval::from_bounds(lo, hi)),
         ],
+        &sweep::LoftEnds::default(),
         &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
@@ -230,6 +247,7 @@ fn at_interval_a_wide_plane_encloses_its_family() {
     for z in [lo, 1.0, hi] {
         let sample = loft_profiles::<f64>(
             &[validated(1.0, 0.0, 0.0), validated(1.2, 0.0, z)],
+            &sweep::LoftEnds::default(),
             &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),

@@ -651,7 +651,7 @@ fn what_no_wall_can_be_built_on_refuses() {
             got,
             Err(LoftError::Skin(SkinError::StrutsShareASlab {
                 wall: 1,
-                slab: 0,
+                slab: sweep::LoftSlab::Sections(0),
                 ..
             }))
         ),

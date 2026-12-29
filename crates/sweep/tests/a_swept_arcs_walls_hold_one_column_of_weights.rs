@@ -92,7 +92,7 @@ fn moved<T: AtRestPolicy + topo::CertifiedPolicy + CertifiedBounds>(
 ) -> Result<(), String> {
     let Lofted { mut body, top, .. } = of;
     let d = T::from_f64(d);
-    topo::replace_face_offset(&mut body, top, d, tol(), WorkAllowance::ONE)
+    topo::replace_face_offset(&mut body, top.cap().unwrap(), d, tol(), WorkAllowance::ONE)
         .map_err(|e| format!("{e:?}"))?;
     let body = topo::test_support::completed(body, tol()).map_err(|e| format!("rows: {e:?}"))?;
     topo::validate_geometric(&body, tol()).map_err(|e| format!("tier 3: {e:?}"))

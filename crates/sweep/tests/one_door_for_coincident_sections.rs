@@ -314,7 +314,7 @@ fn a_hinged_section_refuses_naming_its_hinge() {
                     loop_index: 0,
                     at: PinnedSite::Segment(s),
                     slab: 0,
-                    moving: 1,
+                    moving: sweep::LoftSlab::Sections(1),
                 },
             ) => {
                 assert_eq!(s, segment, "{what}: the hinged segment is named");
@@ -345,7 +345,7 @@ fn a_hinged_section_refuses_naming_its_hinge() {
             loop_index: 0,
             at: PinnedSite::Segment(2),
             slab: 0,
-            moving: 1,
+            moving: sweep::LoftSlab::Sections(1),
         }) => {}
         other => panic!("Interval: expected PinnedCorner naming segment 2, got {other:?}"),
     }

@@ -677,7 +677,8 @@ fn loft_concave_arc_walls_face_out_and_a_flip_is_refused_at_the_sense_gate() {
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
     assert_walls_face_out(&lofted, &twin_oracle(&twin), &MID_CHART, 0.02, 4);
     assert!(
-        sense_of(&lofted.body, lofted.top) && sense_of(&lofted.body, lofted.bottom),
+        sense_of(&lofted.body, lofted.top.cap().unwrap())
+            && sense_of(&lofted.body, lofted.bottom.cap().unwrap()),
         "the caps keep sense = true (the bottom cap's loop is reversed at mint)"
     );
     // The twin's flux is a closed form and holds at every ε.

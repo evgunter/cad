@@ -434,13 +434,14 @@ fn a_random_lofts_turns_are_the_blends() {
                 }
             }
             Err(LoftError::Skin(SkinError::Match(MatchError::WallsFold {
-                sections: [near, far],
+                slab: sweep::LoftSlab::Sections(near),
                 at: WallsMeet::Strut { strut },
                 pinched,
                 opposed,
                 join,
                 ..
             }))) => {
+                let far = near + 1;
                 folds += 1;
                 // Where the loft puts its stations, as it spells them.
                 let stations =
@@ -630,13 +631,14 @@ fn a_match_offered_between_two_of_three_sections_builds() {
         .map(|_| ())
         .expect_err("they fold");
     let LoftError::Skin(SkinError::Match(MatchError::WallsFold {
-        sections: [_, far],
+        slab: sweep::LoftSlab::Sections(near),
         join,
         ..
     })) = refusal
     else {
         panic!("{refusal:?}")
     };
+    let far = near + 1;
     let with = |shifts: [usize; 3]| {
         let strut = |k: usize| Strut {
             loop_index: 0,

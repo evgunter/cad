@@ -10,14 +10,187 @@
 use core::cmp::Ordering;
 use core::fmt;
 
-use geom_core::Point2;
 use geom_core::decision::Escalation;
-use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, Tol};
 use profile::SketchPlane;
 
 use crate::skin::{ProfileRefusal, Sides, SkinError, counted};
-use crate::swept::{SweptKind, SweptSeg, decide};
+use crate::swept::{CapEnd, SweptKind, SweptSeg, decide};
 use crate::wrap::Faced;
+
+/// **What an end of a loft is** (`crates/sweep/README.md`, "How a loft
+/// ends"): its first or last outline, closed by a flat cap, or a point,
+/// which closes the walls by itself.
+#[derive(Clone, Copy, Debug)]
+pub enum LoftEnd<T: Real> {
+    /// The outline there, filled in.
+    Outline,
+    /// This point, past the outline there.
+    Point(Point3<T>),
+}
+
+/// **The two ends of a loft** ([`LoftEnd`]), both outlines by default.
+#[derive(Clone, Copy, Debug)]
+pub struct LoftEnds<T: Real> {
+    /// Before the first outline.
+    pub start: LoftEnd<T>,
+    /// After the last.
+    pub end: LoftEnd<T>,
+}
+
+impl<T: Real> Default for LoftEnds<T> {
+    fn default() -> Self {
+        Self {
+            start: LoftEnd::Outline,
+            end: LoftEnd::Outline,
+        }
+    }
+}
+
+impl<T: Real> LoftEnds<T> {
+    /// The end.
+    #[must_use]
+    pub const fn at(&self, end: CapEnd) -> LoftEnd<T> {
+        match end {
+            CapEnd::Start => self.start,
+            CapEnd::End => self.end,
+        }
+    }
+
+    /// The point the loft ends at there; `None` at an outline.
+    #[must_use]
+    pub const fn point(&self, end: CapEnd) -> Option<Point3<T>> {
+        match self.at(end) {
+            LoftEnd::Outline => None,
+            LoftEnd::Point(at) => Some(at),
+        }
+    }
+
+    /// The points, each with the end it is at.
+    pub(crate) fn points(&self) -> impl Iterator<Item = (CapEnd, Point3<T>)> + '_ {
+        [CapEnd::Start, CapEnd::End]
+            .into_iter()
+            .filter_map(|end| Some((end, self.point(end)?)))
+    }
+
+    /// The stops of a loft of `sections` outlines with these ends.
+    pub(crate) const fn stops(&self, sections: usize) -> Stops {
+        Stops {
+            sections,
+            start: self.point(CapEnd::Start).is_some(),
+            end: self.point(CapEnd::End).is_some(),
+        }
+    }
+}
+
+/// **What a loft's walls pass through, first to last**: the point before
+/// its first outline where it has one, its outlines, and the point after
+/// the last. The v-direction counts these, and a body's slabs lie between
+/// two of them, while the match and every number a caller gives count the
+/// outlines alone.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Stops {
+    sections: usize,
+    start: bool,
+    end: bool,
+}
+
+impl Stops {
+    /// How many there are.
+    pub(crate) const fn len(self) -> usize {
+        self.sections + self.points()
+    }
+
+    /// How many are points.
+    pub(crate) const fn points(self) -> usize {
+        self.start as usize + self.end as usize
+    }
+
+    /// How many are outlines.
+    pub(crate) const fn sections(self) -> usize {
+        self.sections
+    }
+
+    /// Which outline stop `stop` is; `None` for a point.
+    pub(crate) fn section(self, stop: usize) -> Option<usize> {
+        stop.checked_sub(usize::from(self.start))
+            .filter(|&section| section < self.sections)
+    }
+
+    /// The stop that outline `section` is.
+    pub(crate) fn stop(self, section: usize) -> usize {
+        section + usize::from(self.start)
+    }
+
+    /// The stretch from stop `stop` to the next, by what is at its ends.
+    pub(crate) fn slab(self, stop: usize) -> LoftSlab {
+        match (self.section(stop), self.section(stop + 1)) {
+            (Some(section), Some(_)) => LoftSlab::Sections(section),
+            (Some(section), None) => LoftSlab::Point {
+                end: CapEnd::End,
+                section,
+            },
+            (None, Some(section)) => LoftSlab::Point {
+                end: CapEnd::Start,
+                section,
+            },
+            (None, None) => unreachable!("a loft has an outline between its points"),
+        }
+    }
+}
+
+/// **A slab of a loft**, the stretch between two neighbours of its stack,
+/// as a refusal names it.
+///
+/// **Not carried to the façade's curated list, by decision**, which
+/// `scripts/payload-rung-sweep.py` cites: a Python caller reads which slab
+/// off the sentence. One that has to branch on it makes this false.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoftSlab {
+    /// Between this section and the next.
+    Sections(usize),
+    /// Between the point at an end and the section beside it.
+    Point {
+        /// Which end the point is at.
+        end: CapEnd,
+        /// The section.
+        section: usize,
+    },
+}
+
+impl LoftSlab {
+    /// What it lies between, the lower first.
+    #[must_use]
+    pub const fn between(self) -> [MatchSite; 2] {
+        match self {
+            Self::Sections(section) => [
+                MatchSite::Section { section },
+                MatchSite::Section {
+                    section: section + 1,
+                },
+            ],
+            Self::Point { end, section } => {
+                let (point, section) = (MatchSite::Point { end }, MatchSite::Section { section });
+                match end {
+                    CapEnd::Start => [point, section],
+                    CapEnd::End => [section, point],
+                }
+            }
+        }
+    }
+}
+
+impl fmt::Display for LoftSlab {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Sections(section) => write!(f, "{}", crate::loft::SlabPair(section)),
+            Self::Point { .. } => {
+                let [lower, upper] = self.between();
+                write!(f, "{lower} and {upper}")
+            }
+        }
+    }
+}
 
 /// **Which point of one section joins which point of the next**, as the
 /// loft's author states it. The sections do not hold it, so every loft
@@ -37,7 +210,8 @@ pub enum LoftMatch<T: Real> {
     /// outlines face the same way. Every section's sides are walked by
     /// the direction they face, all the sections by one set of
     /// directions. It reads no written start and no centre, and needs
-    /// every outline convex. A wall that comes to a corner needs v-degree 1
+    /// every outline convex, but for a loft of one outline to a point,
+    /// which has nothing to join and builds alike under every match. A wall that comes to a corner needs v-degree 1
     /// ([`SkinError::CornerRimDegree`]), and only there are holes held to
     /// keep clear of each other.
     Wrap,
@@ -428,9 +602,8 @@ pub enum MatchError {
     /// match is what joined sides that run apart, and through a cap the
     /// cause is how the section is tilted.
     WallsFold {
-        /// The two sections, one after the other, that the walls run
-        /// between.
-        sections: [usize; 2],
+        /// What the walls run between there.
+        slab: LoftSlab,
         /// The loop, in canonical order.
         loop_index: usize,
         /// Which edge.
@@ -563,6 +736,11 @@ pub enum WallsMeet {
 /// one, as every number in the refusal does ([`geom_core::ordinal`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MatchSite {
+    /// The point the loft ends at, which is no part of a section.
+    Point {
+        /// The end.
+        end: CapEnd,
+    },
     /// A whole section.
     Section {
         /// The section.
@@ -601,6 +779,10 @@ impl fmt::Display for MatchSite {
         let on =
             |section, loop_index| format!("section {}'s loop {}", nth(section), nth(loop_index));
         match *self {
+            Self::Point { end } => f.write_str(match end {
+                CapEnd::Start => "the loft's start point",
+                CapEnd::End => "the loft's end point",
+            }),
             Self::Section { section } => {
                 write!(f, "section {}", nth(section))
             }
@@ -873,17 +1055,20 @@ impl MatchError {
                 )
             }
             Self::WallsFold {
-                sections: [near, far],
+                slab,
                 loop_index,
                 at,
                 pinched,
                 opposed,
                 join,
             } => {
+                let [lower, upper] = slab.between();
+                let (LoftSlab::Sections(near) | LoftSlab::Point { section: near, .. }) = slab;
+                let far = near + 1;
                 out.write_str("between ")?;
-                name(out, MatchSite::Section { section: near })?;
+                name(out, lower)?;
                 out.write_str(" and ")?;
-                name(out, MatchSite::Section { section: far })?;
+                name(out, upper)?;
                 match at {
                     _ if pinched => out.write_str(" a wall of the loft pinches to nothing")?,
                     WallsMeet::Cap { section, .. } => {
@@ -1077,14 +1262,16 @@ impl core::error::Error for MatchError {}
 /// # Errors
 ///
 /// [`SkinError::Section`] for a section with no loops,
-/// [`SkinError::Match`] where the match does not decide the walls, and
+/// [`SkinError::HoleBesidePoint`] for an outline with a hole in a loft that
+/// ends at a point, [`SkinError::Match`] where the match does not decide the walls, and
 /// what no skin of `v_degree` is built with: [`SkinError::StrutsShareASlab`]
 /// for two listed struts that are one across a slab and end part way along
-/// a side of it, and
+/// a side of it, a slab beside a point of `ends` among them, and
 /// [`SkinError::CornerRimDegree`] for a corner at v-degree 2 or more.
 pub(crate) fn resolve<T: Decide>(
     sections: &[Sides<T>],
     places: &[SketchPlane<T>],
+    ends: &LoftEnds<T>,
     matching: &LoftMatch<T>,
     v_degree: usize,
     tol: Tol,
@@ -1097,6 +1284,12 @@ pub(crate) fn resolve<T: Decide>(
     }
     let band = Band::linear(tol).map_err(SkinError::Band)?;
     let struts = decided(sections, places, matching, v_degree, band).map_err(SkinError::Match)?;
+    if let Some((end, _)) = ends.points().next()
+        && struts.loops() > 1
+    {
+        return Err(SkinError::HoleBesidePoint { end });
+    }
+    let stops = ends.stops(sections.len());
     for loop_index in 0..struts.loops() {
         for wall in 0..struts.walls(loop_index) {
             let corner = |i: usize| struts.round(loop_index, i).is_corner(wall);
@@ -1106,14 +1299,23 @@ pub(crate) fn resolve<T: Decide>(
                     StrutEnd::Within { .. }
                 )
             };
+            // Every strut that reaches a point ends there, so two that share
+            // a point of the section beside it are one on the way.
+            let at = |stop: usize| stops.section(stop);
+            let shared = |stop: usize| at(stop).is_none_or(corner);
+            let named = |stop: usize| at(stop).is_some_and(within);
             if struts.listed(loop_index, wall).is_some()
-                && let Some(slab) = (0..sections.len() - 1)
-                    .find(|&s| corner(s) && corner(s + 1) && (within(s) || within(s + 1)))
+                && let Some(s) = (0..stops.len() - 1).find(|&s| {
+                    (at(s).is_some() || at(s + 1).is_some())
+                        && shared(s)
+                        && shared(s + 1)
+                        && (named(s) || named(s + 1))
+                })
             {
                 return Err(SkinError::StrutsShareASlab {
                     loop_index,
                     wall,
-                    slab,
+                    slab: stops.slab(s),
                 });
             }
             if v_degree >= 2
@@ -1148,7 +1350,11 @@ fn decided<T: Decide>(
     }
     let of_loop = |l: usize| sections.iter().map(move |s| &s[l]);
     match matching {
-        LoftMatch::InOrder => (0..loops)
+        // One outline has no pair to match, so its struts are its vertices'.
+        LoftMatch::Wrap if sections.len() > 1 => {
+            crate::wrap::struts(sections, places, v_degree, band)
+        }
+        LoftMatch::InOrder | LoftMatch::Wrap => (0..loops)
             .map(|l| {
                 let counts: Vec<usize> = of_loop(l).map(|lp| lp.len()).collect();
                 if let Some(section) = counts.iter().position(|&n| n != counts[0]) {
@@ -1170,7 +1376,6 @@ fn decided<T: Decide>(
             })
             .collect::<Result<_, _>>()
             .map(Struts::new),
-        LoftMatch::Wrap => crate::wrap::struts(sections, places, v_degree, band),
         LoftMatch::Struts(struts) => {
             for (strut, s) in struts.iter().enumerate() {
                 if s.loop_index >= loops {

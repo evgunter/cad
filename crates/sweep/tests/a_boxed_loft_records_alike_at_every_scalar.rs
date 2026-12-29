@@ -42,6 +42,7 @@ fn record<T: Decide + topo::AtRestPolicy>(what: &str, w: T, h: T, shear: f64) ->
     let bracket = Bracket::open();
     let lofted = sweep::test_support::loft_profiles_construction(
         &sections,
+        &sweep::LoftEnds::default(),
         &sweep::LoftMatch::InOrder,
         1,
         tol,

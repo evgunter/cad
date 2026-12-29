@@ -114,8 +114,17 @@ no section of the loft, no profile and no operation of its own.
   have a meaning, its two walls touching at the one point, and refuses as
   not built.
 
-*Not yet:* an end that is a point
-(`work/loftmatch/a-loft-cannot-end-at-a-point.md`).
+*Not yet:*
+
+- an end that is a point in the document, Python and the viewer
+  (`work/loftmatch/a-loft-cannot-end-at-a-point.md`);
+- an outline with a hole beside a point (`HoleBesidePoint`,
+  `work/loftmatch/a-loft-of-an-outline-with-a-hole-to-a-point-is-not-built.md`);
+- v-degree 2 or more where the outlines' arcs for one wall differ in angle
+  (`PointDegree`): the kernel interpolates weighted control points, and a
+  point has no weights of its own, so it takes the outlines' where they
+  hold one row
+  (`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`).
 
 ### A loft's correspondence is written on the loft
 

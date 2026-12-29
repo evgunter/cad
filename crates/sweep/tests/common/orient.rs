@@ -215,6 +215,7 @@ pub fn assert_walls_face_out(
 pub fn assert_caps_face_out(lofted: &Lofted<f64>, oracle: &Oracle<'_>, delta: f64) {
     assert_probe_step(delta);
     for (what, face, t) in [("bottom", lofted.bottom, 0.0), ("top", lofted.top, 1.0)] {
+        let face = face.cap().expect("a capped end");
         let f = lofted.body.get_face(face).expect("cap face resolves");
         let Ok(Surface::Plane { frame, .. }) = lofted.body.face_surface(face) else {
             panic!("{what} cap carries a plane");

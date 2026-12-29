@@ -140,8 +140,8 @@ fn both_loft_caps_read_off_the_result_s_own_handles() {
     )
     .expect("it lofts");
 
-    let bottom = face_pose(&loft.body, loft.bottom).expect("a planar cap");
-    let top = face_pose(&loft.body, loft.top).expect("a planar cap");
+    let bottom = face_pose(&loft.body, loft.bottom.cap().unwrap()).expect("a planar cap");
+    let top = face_pose(&loft.body, loft.top.cap().unwrap()).expect("a planar cap");
     assert_eq!(bottom.origin.z, 0.0);
     assert_eq!(top.origin.z, 2.5);
     // And the v-parameters those sections landed at, from the same

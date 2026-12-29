@@ -243,7 +243,13 @@ fn a_loft_and_a_sweep_along_a_curve_refuse() {
     let lofted = sweep::loft_body(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol);
     read("loft_body", lofted.map(|_| ()));
     let profiles = [validated(oval(0.0)), validated(oval(0.0))];
-    let lofted = sweep::loft_profiles(&profiles, &sweep::LoftMatch::InOrder, 1, tol);
+    let lofted = sweep::loft_profiles(
+        &profiles,
+        &sweep::LoftEnds::default(),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    );
     read("loft_profiles", lofted.map(|_| ()));
 
     let path = sweep::segment_curve(SketchSegment::Line(
