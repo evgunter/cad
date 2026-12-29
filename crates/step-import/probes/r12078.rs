@@ -27,7 +27,7 @@ impl Conv {
         c.y = (c.y.0 - 2.0 * t.abs(), c.y.1 + 2.0 * t.abs());
         c
     }
-    fn with(&self, o: &Conv) -> Conv { let mut c = self.clone(); c.planes.extend(o.planes.clone()); c }
+    fn with(&self, o: &Conv) -> Conv { let mut c = self.clone(); c.planes.extend(o.planes.clone()); if c.cones.is_empty() { c.cones = o.cones.clone(); c.any = o.any; } c }
     fn vol(&self) -> f64 {
         // y range cut by the horizontal planes
         let (mut lo, mut hi) = self.y;
@@ -336,6 +336,16 @@ fn bodies() -> Vec<(String, R<AtRestBody<f64>>, Shape)> {
         let mut p = Conv { cones: vec![(-0.3, 1.0)], any: false, planes: wedge(deg.to_radians()), y: (0.0, 1.0) }; p.planes.push((UP, 0.7));
         out.push((format!("voidwedge{deg}"), sub(bk, v), Shape { on: bc, pit: Some(p) }));
     }
+    // a cone with a quarter bitten out of it past its axis, so that the bite's corner is re-entrant
+    for (cn, a, b, h) in CONES { if cn == "nearly" { continue }
+        let k = if cn == "needle" { 0.2 } else { 1.0 };
+        for (nm, x, z) in [("bitepast", -0.1, -0.15), ("biteshort", 0.1, 0.15)] {
+            let (pts, c) = cone(a, b, h);
+            let box_ = sweep::test_support::brick::<f64>((x * k, 3.0), (-1.0, 2.0), (z * k, 3.0), tol());
+            let body = rev(&pts, Revolution::Full).and_then(|s| match topo::subtract(&s, &fin(box_), tol()) { Ok(topo::BooleanResult::Body(x)) => Ok(x.body.clone()), Ok(_) => Err("subtract: no body".into()), Err(e) => Err(short(format!("subtract: {e}"))) });
+            out.push((format!("{cn}/{nm}"), body, Shape { on: c, pit: Some(Conv { cones: vec![], any: false, planes: vec![([-1.0, 0.0, 0.0], -x * k), ([0.0, 0.0, -1.0], -z * k)], y: (0.0, h) }) }));
+        }
+    }
     for (nm, x1) in [("csk", 1.2), ("cskflat", 0.5), ("cskflatdeep", 0.35)] { // countersunk hole of radius .3, mouth .7
         let (bk, bc) = block((-1.2, x1));
         let pit = rev(&[(0.0, -0.2), (0.3, -0.2), (0.3, 0.6), (0.8, 1.1), (0.0, 1.1)], Revolution::Full);
@@ -405,6 +415,7 @@ fn main() {
         Some("cross") => fam_cross(w(1) == "step"),
         Some("one") => one(&w(1), n(2, 0.0), n(3, 0.0), n(4, 1.0), n(5, 0.0), n(6, 0.0), w(7) == "past"),
         Some("turns") => fam_turns(),
+        Some("gate") => topo::shell::gate_probe::a_cut_holds_every_stretch_of_the_line_that_the_face_covers(),
         _ => println!("r12078: move N SEED [step] | bodies FILTER native|step DOORS T,T | cross [step] | turns"),
     }
     eprintln!("{:.1} s", t0.elapsed().as_secs_f64());

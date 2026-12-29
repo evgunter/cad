@@ -1,10 +1,16 @@
 //! Review probe of PR 12078: the cut of a face with a spline side, read
 //! against a dense walk of the side. A cut that leaves out a stretch of the
 //! line that the face covers is a crossing the gate can miss.
-use super::super::{ArcPiece, BoundaryEdge, EdgeArc, MovedWall};
+use super::{ArcPiece, BoundaryEdge, EdgeArc, MovedWall};
 use crate::entity::{EdgeKey, FaceKey, SolidKey, VertexKey};
 use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
-use test_utils::fuzz::Rng;
+struct Rng(u64);
+impl Rng {
+    fn from_seed(s: u64) -> Self { Rng(s.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1) }
+    fn next(&mut self) -> u64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; self.0.wrapping_mul(0x2545_f491_4f6c_dd1d) }
+    fn below(&mut self, n: usize) -> usize { ((self.next() >> 11) % n as u64) as usize }
+    fn range(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * ((self.next() >> 11) as f64 / (1u64 << 53) as f64) }
+}
 
 fn net(rng: &mut Rng, kind: usize) -> Option<geom::NurbsCurve3<f64>> {
     let (degree, n, spread, w) = match kind {
@@ -31,8 +37,7 @@ fn net(rng: &mut Rng, kind: usize) -> Option<geom::NurbsCurve3<f64>> {
     geom::NurbsCurve3::new(kv, control, weights).ok()
 }
 
-#[test]
-fn a_cut_holds_every_stretch_of_the_line_that_the_face_covers() {
+pub fn a_cut_holds_every_stretch_of_the_line_that_the_face_covers() {
     let mut rng = Rng::from_seed(0x12078 + std::env::var("R12078_SEED").ok().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0));
     let band = Band::linear(Tol::witness()).unwrap();
     let eps = Tol::witness().eps();

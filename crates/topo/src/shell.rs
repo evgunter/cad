@@ -6516,8 +6516,6 @@ mod tests {
     mod footprint_fuzz;
     #[allow(clippy::panic)]
     mod speed_fuzz;
-    #[allow(clippy::all, clippy::pedantic, clippy::restriction)]
-    mod gate_probe;
 
     /// **The closing postcondition goes red in each of its three
     /// directions** (`record_rooted`). Its inputs are the operand, the
@@ -7909,3 +7907,7 @@ mod a_band_corner_names_its_face {
         );
     }
 }
+
+/// Review probe of PR 12078.
+#[allow(missing_docs)]
+pub mod gate_probe;
