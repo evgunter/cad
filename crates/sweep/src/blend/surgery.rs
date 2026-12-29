@@ -5333,8 +5333,8 @@ type Flank = ((HalfEdgeKey, VertexKey), (HalfEdgeKey, VertexKey));
 /// vertices — here, and in the two open bands under `open/` through
 /// [`chord_site`]: the corner arc (`0, 2`, keyed on the half-edge ENDING at
 /// the corner), a closed run's arc on either support (`1, 2`, keyed on the
-/// arc's own half, [`super::cycle`] and the mixed rim's host), and the ruled band's cap arc (`0, 2`) and trimlines
-/// (`1, 2`).
+/// arc's own half, [`super::cycle`] and the mixed rim's host), and the
+/// ruled band's cap arc (`0, 2`) and trimlines (`1, 2`).
 ///
 /// **What is NOT shared is what a foot IS**, and that is deliberately
 /// the caller's: the ladder's mate side asks for a meridian split
