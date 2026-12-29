@@ -1161,10 +1161,22 @@ fn meetings_of<T: geom::StoresFoot>(
     let (a, b) = joined((span(body, ra), ra.ends), (span(body, rb), rb.ends), band);
     let refusal = match meet_unlogged(&a, &b, asked, band) {
         Ok(met) => {
+            if met.undecided.is_some() && std::env::var("R2_TRACE").is_ok() {
+                eprintln!("R2 end beside run {:?} {:?}", ra.edge, rb.edge);
+            }
             let left = met.undecided.map(|_| Unlisted::EndBesideRun);
+            // Review probe: a reading that gives up after it placed some.
+            if super::seat_between::planted("giveup") && !met.points.is_empty() {
+                let fault = MeetFault::Unsupported { pose: "planted" };
+                let found = all(&met.points, &met.beside, met.shared);
+                return Some((found, Some(Unlisted::Refused(fault))));
+            }
             return Some((all(&met.points, &met.beside, met.shared), left));
         }
         Err(refusal) => {
+            if std::env::var("R2_TRACE").is_ok() {
+                eprintln!("R2 meet refused {:?} {:?}: {:?}", ra.edge, rb.edge, refusal.fault);
+            }
             let found = all(&refusal.found, &refusal.beside, refusal.shared);
             if !found.is_empty() {
                 return Some((found, Some(Unlisted::Refused(refusal.fault))));
