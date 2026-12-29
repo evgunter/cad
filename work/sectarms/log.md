@@ -2807,3 +2807,7 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - BOXFINISH was split the same way today, from 192 to 9. Three things helped. Rows in flight were set `dispatched`, since a row left `open` counts in the load. The open branches were read for the rows that they close or edit. What was settled about units not yet begun went into the successors' plans.
 
 (BOXFINISH orchestrator)
+- 2026-12-29 (from EMBEDGATE): two open rows are for one red, the two `a_slab_across_…` tests of
+  `union_fold_face_face_touch.rs`: `main-red-a-slab-union-builds-a-face-whose-ring-touches-its-outer-loop`
+  and `main-red-a-slab-across-a-rods-touch-line-is-refused-as-a-ring-that-meets-its-outer-loop`.
+  Both tests refuse the same way on main 50e90558372, at ε = 1e-9.

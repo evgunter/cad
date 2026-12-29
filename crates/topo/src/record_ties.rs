@@ -4846,6 +4846,125 @@ fn a_slit_beside_a_straight_rim_is_not_embedded() {
     }
 }
 
+/// **An edge along a wall's ruling from a vertex tied to the wall's own is
+/// read as a slit, and sunk past ε it is never certified.** A part standing
+/// off the unit drum's wall with its corner on the vertex of the drum's bottom
+/// rim, the two vertices on two point keys that a record ties, and its edge up
+/// the ruling from there to a point inside the wall, `lean` outward of it.
+///
+/// What the gate certifies is asked as it asks it: every record confirms and
+/// reads, the sides rest, and the question embeds.
+///
+/// - On the ruling, holding every record: one slit, certified. Holding the
+///   vertices' record alone, the edge's lying on the wall is a meeting no
+///   tie states, and crosses.
+/// - Sunk or raised by ε/2: the slit reads, and the question alone embeds the
+///   solid. **The sides are what holds it**: at the edge's ends they refuse,
+///   undecided.
+/// - By 1.5 ε and past it: the edge's records do not confirm.
+/// - Holding the vertices' record alone, near the band the sides at them
+///   refuse, undecided; clear of it the raised edge touches the wall at the
+///   vertex only and is certified, and the sunk one crosses there.
+#[test]
+fn an_edge_up_a_ruling_from_a_tied_vertex_is_a_slit_and_its_sunk_twin_is_refused() {
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Edge, Face, Vertex};
+    use crate::ValidationError as E;
+    let eps = tol().eps();
+    let read = |lean: f64, every_record: bool| {
+        let part = (
+            [1.0, 0.0, 0.0],
+            [lean, 0.0, 0.3],
+            [0.3, -0.1, 0.1],
+            [0.3, 0.1, 0.1],
+        );
+        let (body, corners, _) = drum_and_parts(&[part]);
+        let (wall, foot) = (drum_wall(&body), corners[0]);
+        let other = |at: [f64; 3]| {
+            let at = Point3::from_array(at);
+            let mut all = body.vertex_points();
+            let (v, _) = all
+                .find(|&(v, p)| v != foot && p.equals_exactly(at))
+                .expect("a vertex there");
+            v
+        };
+        let (rim, far) = (other([1.0, 0.0, 0.0]), other([1.0 + lean, 0.0, 0.3]));
+        let edge = edge_between(&body, foot, far);
+        let mut pairs = vec![(Vertex(rim), Vertex(foot))];
+        if every_record {
+            pairs.extend([(Edge(edge), Face(wall)), (Vertex(far), Face(wall))]);
+        }
+        let records = decided(&pairs);
+        let confirm = crate::census::confirm_only(&body, &records, band(), None);
+        let got = crate::census::self_ties(&body, &records, false, band());
+        let amiss = confirm.refused.len() + confirm.no_lane.len() + got.unread.len();
+        (body, amiss, got)
+    };
+    let undecided = |sides: &[E]| {
+        let in_band = |f: &E| matches!(f, E::BoundaryCrossesItselfUndecided { .. });
+        !sides.is_empty() && sides.iter().all(in_band)
+    };
+    let (body, amiss, got) = read(0.0, true);
+    assert!(
+        amiss == 0 && got.sides.is_empty() && got.ties.slits.len() == 1,
+        "on the ruling: {amiss} amiss, {got:?}"
+    );
+    let verdict = verdict_tied(&body, got.ties);
+    assert!(
+        matches!(verdict, Embedding::Embedded),
+        "on the ruling: {verdict:?}"
+    );
+    let (body, amiss, got) = read(0.0, false);
+    assert!(
+        amiss == 0 && got.sides.is_empty(),
+        "no record of it: {got:?}"
+    );
+    let verdict = verdict_tied(&body, got.ties);
+    assert!(
+        matches!(verdict, Embedding::Crosses(_)),
+        "on the ruling, no record of it: {verdict:?}"
+    );
+    for lean in [0.5 * eps, -0.5 * eps] {
+        let (body, amiss, got) = read(lean, true);
+        assert!(
+            amiss == 0 && got.ties.slits.len() == 1 && undecided(&got.sides),
+            "{lean:e} out: {amiss} amiss, {got:?}"
+        );
+        let verdict = verdict_tied(&body, got.ties);
+        assert!(
+            matches!(verdict, Embedding::Embedded),
+            "{lean:e} out, the question alone: {verdict:?}"
+        );
+    }
+    for lean in [1.5 * eps, -1.5 * eps, -1e-2] {
+        let (_, amiss, got) = read(lean, true);
+        assert!(
+            amiss > 0 && got.ties.slits.is_empty(),
+            "{lean:e} out: {amiss} amiss, {got:?}"
+        );
+    }
+    let (_, _, got) = read(-1.5 * eps, false);
+    assert!(
+        undecided(&got.sides),
+        "1.5 eps in, the vertices tied: {got:?}"
+    );
+    let (body, amiss, got) = read(1e-2, false);
+    assert!(
+        amiss == 0 && got.sides.is_empty(),
+        "raised, the vertices tied: {got:?}"
+    );
+    let verdict = verdict_tied(&body, got.ties);
+    assert!(
+        matches!(verdict, Embedding::Embedded),
+        "raised, the vertices tied: {verdict:?}"
+    );
+    let (_, _, got) = read(-1e-2, false);
+    assert!(
+        matches!(got.sides[..], [E::BoundaryCrossesItself { .. }]),
+        "sunk, the vertices tied: {got:?}"
+    );
+}
+
 /// **The sides along a ruling are read at the gate, and the question is not
 /// asked to find them** ([`crate::census::self_ties`]'s sides, which the gate
 /// reads first): the part of [`along_a_ruling`] with

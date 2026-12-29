@@ -102,19 +102,61 @@ fn stand_from(low: f64, r: f64, theta: f64, gap: f64, half: f64, deep: f64) -> S
 
 /// The ties `body` reads of the records `pairs`.
 fn read(body: &Body<f64>, pairs: &[(crate::Cell, crate::Cell)]) -> SelfTies<f64> {
+    self_ties(body, &recorded(body, pairs), false, band())
+}
+
+/// A record of each of `pairs`, each decided.
+// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+fn recorded(body: &Body<f64>, pairs: &[(crate::Cell, crate::Cell)]) -> crate::ContactRecords {
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Contact;
     use crate::coincidence::{Backing, Cited, Cites};
-    use crate::{Contact, ContactRecords};
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    let records: ContactRecords = pairs
+    pairs
         .iter()
         .map(|&(x, y)| {
             // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             let record = Contact::new(body, x, y).unwrap();
             Cited::new(record, Cites::one(Backing::Decided(0)))
         })
-        .collect();
-    self_ties(body, &records, false, band())
+        .collect()
+}
+
+/// What keeps the gate from certifying `body`, one solid, on the records
+/// `pairs`, asked in the gate's order: a record the confirm refuses, a record
+/// that is no tie, the sides at a tie, the embedding question. `None` where it
+/// certifies.
+fn kept_from_rest(body: &Body<f64>, pairs: &[(crate::Cell, crate::Cell)]) -> Option<String> {
+    let records = recorded(body, pairs);
+    let confirm = confirm_only(body, &records, band(), None);
+    if !confirm.refused.is_empty() || !confirm.no_lane.is_empty() {
+        return Some(format!("confirm: {:?}", confirm.refused));
+    }
+    let read = self_ties(body, &records, false, band());
+    if !read.sides.is_empty() {
+        return Some(format!("sides: {:?}", read.sides));
+    }
+    if !read.unread.is_empty() {
+        return Some(format!("no tie: {:?}", read.unread));
+    }
+    let mut facts = crate::Geometric::fixture(body).facts().clone();
+    facts.keep_record_ties(read.ties);
+    let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
+    let faces = body.faces.keys().collect();
+    let (every, budgets) = (
+        crate::clearance::Asked::Every,
+        crate::clearance::GATE_BUDGETS,
+    );
+    match crate::clearance::embedded_at_rest(&of, faces, every, band(), budgets).verdict {
+        crate::clearance::Embedding::Embedded => None,
+        answer => Some(format!("question: {answer:?}")),
+    }
+}
+
+/// Whether the gate's answer `got` ([`kept_from_rest`]) is a refusal by its
+/// step `by`.
+fn told(got: &Option<String>, by: &str) -> bool {
+    got.as_ref()
+        .is_some_and(|why| why.starts_with(&format!("{by}:")))
 }
 
 /// `body` turned 1.1 rad about an axis off every other, and how.
@@ -443,5 +485,119 @@ fn an_arc_that_bends_off_and_never_clears_keeps_no_side() {
                 "{short:e} under: {why:?}"
             ),
         }
+    }
+}
+
+/// **What a rim's touch is never certified by**, each beside the body that is
+/// certified, on the same records: the wall's and the face's touch line, and
+/// each arc's touch of the face.
+///
+/// - The block 1.5 ε into the post, or as far off it: in the band, the
+///   confirm's to refuse.
+/// - The post standing in the block's own material: the confirm's again.
+/// - The bottom arc's record naming another of the post's edges. It is stale;
+///   where it names the top arc over again, the touch line has no lower end,
+///   and the sides at its upper one are left undecided.
+/// - With the bottom arc cut in two away from the touch, the record naming the
+///   piece of it that does not hold the touch: stale. Naming the piece that
+///   does, the body is certified.
+#[test]
+fn a_rims_touch_sunk_turned_or_named_by_another_edge_is_not_certified() {
+    let eps = Tol::witness().eps();
+    let records = |s: &Stand, bottom: EdgeKey| {
+        let line = (crate::Cell::Face(s.wall), crate::Cell::Face(s.near));
+        [line, on(bottom, s.near), on(s.arcs[1], s.near)]
+    };
+    let s = stand(R, THETA, 0.0, 0.5, 1.0);
+    let got = kept_from_rest(&s.body, &records(&s, s.arcs[0]));
+    assert_eq!(got, None, "touching, every record held");
+    for gap in [-1.5 * eps, 1.5 * eps] {
+        let s = stand(R, THETA, gap, 0.5, 1.0);
+        let got = kept_from_rest(&s.body, &records(&s, s.arcs[0]));
+        assert!(told(&got, "confirm"), "{gap:e} off: {got:?}");
+    }
+    let inside = stand(R, THETA, 0.0, 2.0, -3.0);
+    let got = kept_from_rest(&inside.body, &records(&inside, inside.arcs[0]));
+    assert!(told(&got, "confirm"), "the post in the block: {got:?}");
+    let post = |e: &EdgeKey| {
+        let [a, b] = [s.body.edges[*e].he_plus, s.body.edges[*e].he_minus]
+            .map(|he| s.body.face_of_half_edge(he).unwrap());
+        ![a, b].iter().any(|f| *f == s.near || s.rest.contains(f))
+    };
+    let others: Vec<EdgeKey> = (s.body.edges.keys().filter(post))
+        .filter(|&e| e != s.arcs[0])
+        .collect();
+    assert_eq!(others.len(), 5, "the post's other edges");
+    for e in others {
+        let got = kept_from_rest(&s.body, &records(&s, e));
+        let by = if e == s.arcs[1] { "sides" } else { "confirm" };
+        assert!(told(&got, by), "{e:?} for the bottom arc: {got:?}");
+    }
+    let mut cut = stand(R, THETA, 0.0, 0.5, 1.0);
+    let (t0, t1) = cut.body.stored_curve(cut.arcs[0]).unwrap().params();
+    let made = (cut.body)
+        .split_edge(cut.arcs[0], geom::mid_param(t0, t1), Tol::witness())
+        .unwrap();
+    let touch = Point3::origin() + Vec3::new(THETA.cos(), THETA.sin(), 0.0) * R;
+    let holds = |e: EdgeKey| {
+        let curve = cut.body.stored_curve(e).unwrap();
+        let (t0, t1) = curve.params();
+        let mid = geom::mid_param(t0, t1);
+        let t = curve.carrier().param_near(touch, mid).unwrap();
+        t0 < t && t < t1
+    };
+    let pieces = [cut.arcs[0], made.new_edge];
+    assert_eq!(pieces.map(holds).iter().filter(|h| **h).count(), 1);
+    for e in pieces {
+        let got = kept_from_rest(&cut.body, &records(&cut, e));
+        let right = if holds(e) {
+            got.is_none()
+        } else {
+            told(&got, "confirm")
+        };
+        assert!(right, "the arc's piece {e:?}: {got:?}");
+    }
+}
+
+/// **Two touches a hair apart are never certified**: a second post on the
+/// first one's axis, `up` above its top, so that the top arc of one and the
+/// bottom arc of the other touch the block's face that far apart, 1.1 ε and
+/// 3 ε. Every record is held, and each reads: the question finds the caps too
+/// near. A tenth of a metre up, the body is certified.
+#[test]
+fn two_rims_touching_a_face_a_few_eps_apart_are_not_certified() {
+    let tol = Tol::witness();
+    let near = [1.1, 3.0].map(|k| (k * tol.eps(), false));
+    for (up, certified) in near.into_iter().chain([(0.1, true)]) {
+        let mut s = stand(R, THETA, 0.0, 0.5, 1.0);
+        let second = crate::tier3_tests::half_disc(R, 0.3, (0.0, 0.0, 1.0 + up), false, tol);
+        let edges: BTreeSet<EdgeKey> = s.body.edges.keys().collect();
+        let faces: BTreeSet<FaceKey> = s.body.faces.keys().collect();
+        let keep = s.body.solids.keys().next().unwrap();
+        let gone = crate::instance::graft_disjoint(&mut s.body, &second).unwrap();
+        for sh in s.body.solids.remove(gone).unwrap().shells {
+            s.body.shells[sh].solid = keep;
+            s.body.solids[keep].shells.push(sh);
+        }
+        s.body.solid_provenance.remove(gone);
+        let is_wall =
+            |&f: &FaceKey| matches!(s.body.face_surface(f), Ok(geom::Surface::Cylinder { .. }));
+        let wall = (s.body.faces.keys().filter(|f| !faces.contains(f)))
+            .find(is_wall)
+            .unwrap();
+        let arcs: Vec<EdgeKey> = (s.body.edges.keys())
+            .filter(|e| !edges.contains(e) && on_circle(&s.body, *e))
+            .collect();
+        assert_eq!(arcs.len(), 2, "the second post's arcs");
+        let line = |w| (crate::Cell::Face(w), crate::Cell::Face(s.near));
+        let mut pairs = vec![line(s.wall), line(wall)];
+        pairs.extend(s.arcs.iter().chain(&arcs).map(|&e| on(e, s.near)));
+        let got = kept_from_rest(&s.body, &pairs);
+        let right = if certified {
+            got.is_none()
+        } else {
+            told(&got, "question")
+        };
+        assert!(right, "{up:e} apart: {got:?}");
     }
 }
