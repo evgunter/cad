@@ -42,11 +42,11 @@
 //! Postcondition (checked loudly): no surviving record carries an On
 //! code.
 
-use geom_core::{Band, Decide, Sign, Vec3};
+use geom_core::{Band, Decide, Sign, Vec3, structure_ascends};
 
 use super::refusal_routes::{AskedReading, Flanks, RAY_COLLINEAR};
 use super::sectors::{
-    BoolSector, BoundSupport, FaceShape, Flank, PairRecord, crossing_flank, pair_codes,
+    BoolSector, BoundSupport, FaceShape, Flank, PairRecord, Which, crossing_flank, pair_codes,
     parallel_same_as,
 };
 use super::tables::{eq15_3_lump, surviving_copy};
@@ -341,6 +341,21 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 }
                 cancel_uniform(rec);
             }
+            // A junction's bounds are `On` or outside, however its faces turn.
+            let opposed = class == Some(GlueClass::Junction) || {
+                let (na, nb) = (sa.plane(Operand::A)?, sb.plane(Operand::B)?);
+                structure_ascends(na.vec().dot(nb.vec()), T::zero())
+            };
+            let holds = |held_by: Operand, which| match held_by {
+                Operand::A => super::sectors::holds_bound(sa, sb, which, band),
+                Operand::B => super::sectors::holds_bound(sb, sa, which, band),
+            };
+            // A pair that speaks for no ray keeps its first reading, all On,
+            // which names none.
+            let Some([ca, cb]) = spoken([ca, cb], opposed, holds)? else {
+                records[i].intersect = false;
+                continue;
+            };
             let rec = &mut records[i];
             rec.sa = ca;
             rec.sb = cb;
@@ -461,6 +476,66 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         rec.intersect = false;
     }
     Ok(())
+}
+
+/// **What a touching pair's codes say of the rays they read `On`**.
+///
+/// An `On` is a statement about one ray: the bound that carries it leaves
+/// along the touch, on the other *face's surface*. The face is a sector of
+/// that surface, and the pair is read where the two sectors overlap, so the
+/// pair speaks for the ray only where the other sector holds it too, as a
+/// bound or inside. A wall cut anywhere but along the touch can overlap the
+/// other's off it alone, each reaching the touch's line by its opposite ray,
+/// and an edge along either ray does not lie on the other face.
+///
+/// `holds(X, which)` is whether operand `X`'s sector holds the bound `which`
+/// of the other's; `opposed` whether the two faces' normals are opposite ways,
+/// where both sides read of the gap between them are one code. Returned are
+/// the codes with each `On` a ray that both hold. One beside such a ray, on
+/// another line of the touch, reads as its sector does between the two lines:
+/// the other bound's opposite. `None` where no ray is, and the overlap is on
+/// one side: it meets nothing. Where the two off codes part, the faces cross
+/// inside the overlap, along no bound, and the codes are left as read.
+fn spoken(
+    codes: [(SideCode, SideCode); 2],
+    opposed: bool,
+    holds: impl Fn(Operand, Which) -> Result<bool, BooleanError>,
+) -> Result<Option<[(SideCode, SideCode); 2]>, BooleanError> {
+    if codes.into_iter().any(super::sectors::one_side) {
+        return Ok(Some(codes)); // it meets nothing, whatever its `On` is of
+    }
+    let [mut held, mut unheld] = [false; 2];
+    let mut said = codes;
+    for (own, said) in [Operand::A, Operand::B].into_iter().zip(&mut said) {
+        let read = *said;
+        for (which, code, off) in [(Which::Start, read.0, read.1), (Which::End, read.1, read.0)] {
+            if code != SideCode::On {
+                continue;
+            }
+            if holds(own.other(), which)? {
+                held = true;
+                continue;
+            }
+            unheld = true;
+            match which {
+                Which::Start => said.0 = off.opposite(),
+                Which::End => said.1 = off.opposite(),
+            }
+        }
+    }
+    if held || !unheld {
+        return Ok(Some(said));
+    }
+    let off = |codes| match codes {
+        (SideCode::On, SideCode::On) => None,
+        (SideCode::On, off) | (off, SideCode::On) => Some(off),
+        _ => None,
+    };
+    let one = |(a, b)| (a == b) == opposed;
+    let parts = off(codes[0])
+        .zip(off(codes[1]))
+        .is_none_or(|sides| !one(sides));
+    Ok(parts.then_some(codes))
 }
 
 /// Which bound of the record's own-side codes is On (post-15.10 a
@@ -4668,6 +4743,91 @@ mod tests {
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
         }
+    }
+
+    /// **A touching pair speaks for a ray of the touch only where both its
+    /// sectors hold it** ([`spoken`]), read on sectors in the plane `x = 0`, B's
+    /// normal opposite A's or along it, their bounds at these degrees and the
+    /// touch along the `On`s.
+    #[test]
+    fn a_touching_pair_speaks_for_the_rays_both_its_sectors_hold() {
+        use crate::entity::{FaceKey, HalfEdgeKey};
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let sector = |bounds: [f64; 2]| {
+            let [start, end] = bounds.map(|deg| {
+                let (sin, cos) = deg.to_radians().sin_cos();
+                chord(geom_core::Point3::origin(), Vec3::new(0.0, cos, sin))
+            });
+            plane_sector((HalfEdgeKey::default(), FaceKey::default()), start, end)
+        };
+        for (what, a, b, opposed, want) in [
+            (
+                "opposite rays, the overlap off both",
+                ([-45.0, 90.0], (Out, On)),
+                ([0.0, -90.0], (Out, On)),
+                true,
+                None,
+            ),
+            (
+                "opposite rays, one face within the other's solid",
+                ([-45.0, 90.0], (Out, On)),
+                ([-90.0, 0.0], (On, In)),
+                false,
+                None,
+            ),
+            (
+                "opposite rays, the faces crossing between them",
+                ([-45.0, 90.0], (Out, On)),
+                ([0.0, -90.0], (In, On)),
+                true,
+                Some([(Out, On), (In, On)]),
+            ),
+            (
+                "one ray",
+                ([-90.0, 45.0], (On, Out)),
+                ([0.0, -90.0], (Out, On)),
+                true,
+                Some([(On, Out), (Out, On)]),
+            ),
+            (
+                "a ray inside the other's sector",
+                ([-45.0, 90.0], (Out, On)),
+                ([120.0, 0.0], (In, Out)),
+                true,
+                Some([(Out, On), (In, Out)]),
+            ),
+            (
+                "the opposite ray inside the other's sector",
+                ([-60.0, 90.0], (Out, On)),
+                ([0.0, -120.0], (In, Out)),
+                true,
+                Some([(Out, On), (In, Out)]),
+            ),
+            (
+                "two lines, one of the two `On`s inside the other's sector",
+                ([-30.0, 90.0], (On, On)),
+                ([40.0, -90.0], (Out, On)),
+                true,
+                Some([(On, On), (Out, In)]),
+            ),
+        ] {
+            let (sa, sb) = (sector(a.0), sector(b.0));
+            for swap in [false, true] {
+                let holds = |by: Operand, which| match (by, swap) {
+                    (Operand::A, false) | (Operand::B, true) => {
+                        super::super::sectors::holds_bound(&sa, &sb, which, band)
+                    }
+                    _ => super::super::sectors::holds_bound(&sb, &sa, which, band),
+                };
+                let turned = |[a, b]: [_; 2]| if swap { [b, a] } else { [a, b] };
+                let got = spoken(turned([a.1, b.1]), opposed, holds).unwrap();
+                assert_eq!(got.map(turned), want, "{what}, swapped {swap}");
+            }
+        }
+        // A pair on one side meets nothing, and no ray is asked of it.
+        let codes = [(Out, On), (Out, Out)];
+        let got = spoken(codes, true, |_, _| panic!("asked")).unwrap();
+        assert_eq!(got, Some(codes));
     }
 
     /// **The common line, the other solid's edge, is read at this solid's

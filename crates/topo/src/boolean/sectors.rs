@@ -2105,6 +2105,22 @@ pub(super) fn within_curve<T: geom_brep::ScalarLanes>(
     Ok(within_curve_signs(s, bound, band)?.is_some())
 }
 
+/// Whether `s` holds the ray that the bound `which` of `other` leaves
+/// along, as a bound or inside ([`within_curve`]).
+pub(super) fn holds_bound<T: geom_brep::ScalarLanes>(
+    s: &BoolSector<T>,
+    other: &BoolSector<T>,
+    which: Which,
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let [start, end] = bound_curves(other);
+    let bound = match which {
+        Which::Start => (other.start, other.start_reach, start),
+        Which::End => (other.end, other.end_reach, end),
+    };
+    within_curve(s, bound, band)
+}
+
 /// What read a direction's side of one bound ([`within_curve_signs`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ReadBy {

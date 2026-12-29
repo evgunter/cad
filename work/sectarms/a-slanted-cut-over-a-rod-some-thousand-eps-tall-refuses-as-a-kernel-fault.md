@@ -1,0 +1,53 @@
+---
+id: a-slanted-cut-over-a-rod-some-thousand-eps-tall-refuses-as-a-kernel-fault
+kind: issue
+title: A post cut on a slant, touching a rod some thousand ε tall along a ruling, refuses as a kernel fault
+status: open
+opened: 2026-12-29
+priority: P1
+cost: M
+---
+
+## What
+
+Two round posts of radius 0.5 m touch along a ruling. The long one's foot is
+cut by a plane `z = -m·(y − y₀)` through the ruling at `z = 0`, and the other
+is a rod 3e-5 m or 3e-6 m tall about that height. Several ops refuse with
+`ClassificationInvariant`, which names a kernel's fault, on valid bodies.
+
+Measured at ε 1e-9 over 960 operations (slopes 0, 0.3, 1, −1, 2; the short rod
+under, over or about `z = 0`, or 1 m tall; each post's seams on the ruling or a
+quarter turn off; every op, both orders). All 54 have a slope that is not zero:
+
+| short rod, over `z` | refusal | operations |
+|---|---|---|
+| −3e-6 to 0 | "surviving record with an On code after srecledges" | 33 |
+| −3e-6 to 0 | "odd number of surviving crossing records at a vertex pair" | 16 |
+| −1e-5 to 2e-5 | "odd number of surviving crossing records at a vertex pair" | 5 |
+
+The slope 0.3 with both seams on the ruling refuses every op of the rod from
+−3e-6. With the rod 1 m tall everything builds.
+
+**Older than PR 10478.** With `star::place` turned off none of the 54 builds:
+the same bodies refuse as the first kind or as `BisectorSide`.
+
+## What is traced
+
+Slope 0.3, both seams on the ruling, the rod over −3e-6 to 0, `A ∪ B` to `A ∩ B`,
+at the vertex on the slanted edge about 1e-5 from the ruling. The slanted edge is
+split there, so one of its pieces is 1.04e-5 long. Over that length a wall
+of radius 0.5 leaves its tangent plane by 1e-10, under ε. So in the touching pair
+of the two walls (A2 with B3) both bounds of both sectors read `On`, the ruling's
+direction and the slanted edge's too:
+
+- the pair is left all `On`, and `on_bound` names no ray for it;
+- an edge-sector event cancels only the records that name its ray, so this one
+  goes through to the postcondition of `recl_edges`
+  (`crates/topo/src/boolean/recl.rs`), which is the refusal.
+
+The odd counts are not traced.
+
+## What would close it
+
+Each of the 54 builds against its volumes, or refuses in band by a name that says
+what is undecided.
