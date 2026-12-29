@@ -767,8 +767,9 @@ fn a_touch_is_the_gates_and_a_crossing_is_tier_3s() {
 /// figure of eight with straight edges, whose two passes run one stretch
 /// opposite ways and change sides over it. At either end alone the face or
 /// the void lies apart, as where two passes touch, so the two ends are one
-/// reading. One pass bends at the stretch's ends, or both do. Two passes that
-/// keep their sides, a face with a waist of no width, touch.
+/// reading. One pass bends at the stretch's ends, or both do, and one may take
+/// the stretch in two edges, whose ends in its middle are no end of it. Two
+/// passes that keep their sides, a face with a waist of no width, touch.
 #[test]
 fn a_loop_that_changes_sides_over_a_shared_run_crosses() {
     let bent = [
@@ -795,6 +796,13 @@ fn a_loop_that_changes_sides_over_a_shared_run_crosses() {
     ];
     let mut waist = bent;
     (waist[0], waist[7]) = (bent[7], bent[0]);
+    // The second pass with a vertex in the stretch's middle.
+    let halved = |outline: &[(f64, f64)]| {
+        let mut halved = outline.to_vec();
+        halved.insert(6, (1.5, 0.0));
+        halved
+    };
+    let (bent_halved, waist_halved) = (halved(&bent), halved(&waist));
     let read = |outline: &[(f64, f64)]| {
         let p = prism::<f64>(outline, 1.0, tol());
         let mut found = crate::validate_geometric(&p.body, tol())
@@ -810,7 +818,13 @@ fn a_loop_that_changes_sides_over_a_shared_run_crosses() {
         found
     };
     assert_eq!(read(&waist), vec![], "the waist");
-    let mut other = [("bent", &bent[..]), ("straight", &straight)]
+    assert_eq!(read(&waist_halved), vec![], "the waist, one side halved");
+    let figures = [
+        ("bent", &bent[..]),
+        ("straight", &straight),
+        ("halved", &bent_halved),
+    ];
+    let mut other = figures
         .map(|(label, outline)| (label, read(outline)))
         .to_vec();
     other.retain(|(_, found)| {
@@ -1332,6 +1346,69 @@ fn the_census_finds_each_touch() {
             assert!(found.contains(&touch), "{label}: {touch:?} among {found:?}");
         }
     }
+}
+
+/// **So it does where the stretch is a spline**: the figure of eight of
+/// [`a_loop_that_changes_sides_over_a_shared_run_crosses`] and its waist, the
+/// stretch bowed, one spline edge for each pass.
+#[test]
+fn a_loop_that_changes_sides_over_a_shared_spline_crosses() {
+    let there = [(1.0, 0.0), (1.3, 0.2), (1.7, 0.2), (2.0, 0.0)];
+    let mut back = there;
+    back.reverse();
+    let read = |first: f64| {
+        let outline = [
+            (0.0, first),
+            (1.0, 0.0),
+            (2.0, 0.0),
+            (4.0, -2.0),
+            (4.0, 2.0),
+            (2.0, 0.0),
+            (1.0, 0.0),
+            (0.0, -first),
+        ];
+        splined_sheet::<f64>(&outline, &[(1, there), (5, back)])
+    };
+    assert_eq!(arm(&read(-1.0).0).0, vec![], "the waist");
+    let (body, v, e) = read(1.0);
+    let ends = [v[1], v[2], v[5], v[6]].map(Cell::Vertex);
+    let among = [&ends[..], &[e[1], e[5]].map(Cell::Edge)].concat();
+    crosses("bent", &body, &among);
+}
+
+/// **A corner's cusp between two splines that turn far is read on the whole
+/// edges**: two of one turn that leave a corner along one ray and part by the
+/// eighth power of the way. Each is cut into parts where it has turned, there
+/// still in the band of the other, and a part past the cut shares no end with
+/// it. The same two crossed on the way are not passed.
+#[test]
+fn a_cusp_beside_a_cut_on_a_plane() {
+    let e = Band::linear(tol()).unwrap().escalate();
+    let size = 1e5 * e;
+    let at = |k: usize| {
+        let turn = 0.3 * k as f64;
+        (size * turn.sin(), size * (1.0 - turn.cos()))
+    };
+    let first: Vec<_> = (0..=8).map(at).collect();
+    // The last pole, and the one before it, moved out along the last's radius.
+    let (sin, cos) = 2.4_f64.sin_cos();
+    let sheet = |last: f64, before: f64| {
+        let mut second = first.clone();
+        for (k, by) in [(8, last), (7, before)] {
+            second[k].0 += by * e * sin;
+            second[k].1 -= by * e * cos;
+        }
+        let (mut body, _, edges) = sheet_at::<f64>(&[at(0), at(8), second[8]], &[]);
+        draw(&mut body, edges[0], bezier(&first));
+        second.reverse();
+        draw(&mut body, edges[2], bezier(&second));
+        body
+    };
+    for last in [12.0, 20.0, 40.0] {
+        touches(&format!("{last}"), &sheet(last, 0.0), &[]);
+    }
+    let (words, _) = arm(&sheet(12.0, -40.0));
+    assert_eq!(words.len(), 2, "one refusal per face: {words:?}");
 }
 
 /// A cubic of the `z = 0` plane over `[0, 1]`, by its poles.

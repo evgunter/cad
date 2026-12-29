@@ -430,7 +430,8 @@ fn a_rim_that_touches_itself_is_no_crossing() {
 /// **A rim that crosses itself along a stretch it runs twice refuses**: a
 /// figure of eight whose two passes run one arc opposite ways and change sides
 /// over it, though at either end alone they read as touching. One pass turns at
-/// the arc's ends, or both do. Two that keep their sides touch.
+/// the arc's ends, or both do, and one may take the arc in two edges. Two that
+/// keep their sides touch.
 #[test]
 fn a_rim_that_changes_sides_over_a_shared_run_refuses() {
     let straight = [
@@ -463,6 +464,8 @@ fn a_rim_that_changes_sides_over_a_shared_run_refuses() {
         ]
     };
     let (waist, bent) = (round([0.2, 0.8]), round([0.8, 0.2]));
+    let mut halved = bent.to_vec();
+    halved.insert(8, (0.5, 0.5));
     let mut other = Vec::new();
     for wall in round_walls::<f64>() {
         let read = |rim: &[(f64, f64)]| {
@@ -471,7 +474,12 @@ fn a_rim_that_changes_sides_over_a_shared_run_refuses() {
             found_on(&body, wall.face)
         };
         assert_eq!(read(&waist), vec![], "{}: the waist", wall.name);
-        for (how, rim) in [("bent", &bent[..]), ("straight", &straight)] {
+        let figures = [
+            ("bent", &bent[..]),
+            ("straight", &straight),
+            ("halved", &halved),
+        ];
+        for (how, rim) in figures {
             let found = read(rim);
             let crosses = |e: &_| matches!(e, ValidationError::LoopCrossesItself { .. });
             if !found.iter().any(crosses) {
