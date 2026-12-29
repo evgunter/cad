@@ -209,4 +209,7 @@ fn held(psi: &Psi, row: &WallRow<'_>, rim: &Rim, band: Band) -> Option<bool> {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod ball_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows;

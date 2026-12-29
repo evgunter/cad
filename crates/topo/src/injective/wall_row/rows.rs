@@ -501,7 +501,7 @@ fn the_plane_or_the_image_alone_is_conceded_one_eps() {
 #[test]
 fn the_plane_and_the_images_own_error_are_conceded_one_eps_together() {
     for (up, along) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0)] {
-        for (share, want) in [(0.45, ABOVE), (0.55, UNREAD)] {
+        for (share, want) in [(0.45, ABOVE), (0.55, UNREAD), (0.6, UNREAD)] {
             let read = off_by(up * share, along * share);
             assert_eq!(read, want, "{share} ε each, {up}, {along}");
         }
@@ -555,7 +555,7 @@ fn a_sphere_the_image_leaves_is_read_only_within_eps() {
 fn a_curved_carrier_and_the_images_own_error_are_conceded_one_eps_together() {
     let zero = band().zero();
     for kind in Kind::ALL {
-        for (share, want) in [(0.45, ABOVE), (0.55, UNREAD)] {
+        for (share, want) in [(0.45, ABOVE), (0.55, UNREAD), (0.6, UNREAD)] {
             let asked = Asked {
                 lift: share * zero,
                 moved: share * zero,
@@ -645,6 +645,7 @@ fn only_a_carrier_along_the_edge_itself_is_read() {
         piece: (0.0, 1.0),
         root: Point3::new(at(0.5), at(0.5), at(0.0)),
         run: None,
+        straight: true,
     };
     assert_eq!(asks(&graph, &|_| ()), NEITHER, "the edge's graph");
 }
