@@ -404,9 +404,7 @@ struct Corner<T> {
 
 /// The lines of cuts that were taken off, with what laying them again needs
 /// (module docs).
-pub(crate) struct TakenOff<'b, T: geom_core::Real> {
-    /// The body before the move.
-    before: &'b Body<T>,
+pub(crate) struct TakenOff<T: geom_core::Real> {
     lines: Vec<CutLine<T>>,
     /// The corners each line had, in its order.
     corners: Vec<Vec<Corner<T>>>,
@@ -485,10 +483,10 @@ struct Stretch {
     pieces: Vec<usize>,
 }
 
-impl<'b, T: Decide + crate::props::AtRestPolicy> TakenOff<'b, T> {
+impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
     /// Takes `lines`, read off `before`, off `body`, a clone of it.
     pub(crate) fn of(
-        before: &'b Body<T>,
+        before: &Body<T>,
         body: &mut Body<T>,
         lines: Vec<CutLine<T>>,
         band: Band,
@@ -562,7 +560,6 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> TakenOff<'b, T> {
             .collect();
         let places = places(before, body, &freed, &trace, band);
         Ok(Self {
-            before,
             places,
             lines,
             corners,
@@ -632,7 +629,7 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> TakenOff<'b, T> {
             done?;
         }
         trace.faces = self
-            .parts_are(body, &walls, &laid, band)
+            .parts_are(body, &walls, &laid)
             .map_err(|error| self.as_it_was(&walls, error, &trace))?;
         trace.walls = self.stands.clone();
         trace.passed = self.passed(body, &trace, &whole, band)?;
@@ -1025,13 +1022,12 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> TakenOff<'b, T> {
 
     /// **Which old faces each part of the walls is of**: every one that lay on
     /// its side of a cut that is laid on its boundary. A part that no cut
-    /// bounds is a part of one old face ([`Self::placed`]).
+    /// bounds is told by [`Self::alone`].
     fn parts_are(
         &self,
         body: &Body<T>,
         walls: &Walls,
         laid: &[Laid],
-        band: Band,
     ) -> Result<BTreeMap<FaceKey, BTreeSet<FaceKey>>, ReplaceFaceError<T>> {
         let mut are: BTreeMap<FaceKey, BTreeSet<FaceKey>> = BTreeMap::new();
         for l in laid {
@@ -1051,7 +1047,7 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> TakenOff<'b, T> {
         for (&whole, parts) in &walls.0 {
             for &part in parts {
                 if let Entry::Vacant(entry) = are.entry(part) {
-                    entry.insert([self.placed(body, (whole, part), band)?].into());
+                    entry.insert([self.alone((whole, part))?].into());
                 }
             }
         }
@@ -1059,48 +1055,16 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> TakenOff<'b, T> {
     }
 
     /// **The old face that `part`, a part of the wall `whole` that no cut
-    /// bounds, is of.** No cut ran across it, or one would be laid there, so
-    /// it is of one: the one that holds the place on the old wall that a point
-    /// of its boundary came from.
-    fn placed(
-        &self,
-        body: &Body<T>,
-        (whole, part): (FaceKey, FaceKey),
-        band: Band,
-    ) -> Result<FaceKey, ReplaceFaceError<T>> {
-        let of_wall = self.stands.iter().filter(|&(_, &into)| into == whole);
-        let old: Vec<FaceKey> = of_wall.map(|(&f, _)| f).collect();
-        if let [only] = old[..] {
-            return Ok(only);
+    /// bounds, is of**: the wall's own, where it had one. The wall is one face
+    /// while its cuts are off, so each of its parts has one laid beside it, but
+    /// where every one of them is used up. What is left is then of one of the
+    /// faces they parted, which no cut tells, and that refuses.
+    fn alone(&self, (whole, part): (FaceKey, FaceKey)) -> Result<FaceKey, ReplaceFaceError<T>> {
+        let mut old = self.stands.iter().filter(|&(_, &into)| into == whole);
+        match (old.next(), old.next()) {
+            (Some((&only, _)), None) => Ok(only),
+            _ => Err(refused(part, CutTrouble::WhichFace)),
         }
-        let unread = || refused(part, CutTrouble::WhichFace);
-        let surface = body.proven_face(part).record().surface;
-        let line = (self.lines.iter())
-            .find(|l| l.chart == surface)
-            .ok_or_else(unread)?;
-        let chart = crate::chart::Chart::of(self.before.proven_face(whole).expect_described())
-            .ok_or_else(unread)?;
-        // A wall moves by one amount away from its axis and one along it.
-        let axis = chart.frame().axis();
-        let out = |p: Point3<T>| (p - chart.frame().origin()).reject_from(axis).normalize();
-        let away = line.delta.dot(out(line.line.origin));
-        let up = line.delta.dot(axis);
-        for he in body.proven_face(part).half_edges() {
-            let Some(curve) = body.proven_edge(edge_of(body, he)).certified() else {
-                continue;
-            };
-            let (t0, t1) = curve.params();
-            let p = curve.carrier().eval(geom::mid_param(t0, t1));
-            let was = p - out(p) * away - axis * up;
-            let holds = |&&f: &&FaceKey| {
-                crate::cover::placement_in_face(self.before, f, was, band)
-                    == Some(crate::contain::FaceContainment::In)
-            };
-            if let Some(&face) = old.iter().find(holds) {
-                return Ok(face);
-            }
-        }
-        Err(unread())
     }
 }
 
