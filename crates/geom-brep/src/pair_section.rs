@@ -8946,7 +8946,7 @@ mod ended_by_rows {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod arc_refused_rows {
     use super::*;
-    use crate::ConicArcError;
+    use crate::{ConicArcError, OpenConic};
     use geom_core::{Point3, Tol, Vec3};
 
     /// **An arc that does not mint refuses the carry with its own cause**:

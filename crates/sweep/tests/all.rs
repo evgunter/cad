@@ -603,6 +603,8 @@ mod band_mixed_corner_odd_plus_one;
 mod band_mixed_corner_reach;
 #[path = "band_mixed_rim_shared_supports.rs"]
 mod band_mixed_rim_shared_supports;
+#[path = "band_round_patch.rs"]
+mod band_round_patch;
 #[path = "band_round_turn.rs"]
 mod band_round_turn;
 #[path = "band_subdivided_side_walls.rs"]
@@ -2087,6 +2089,8 @@ mod shell_measured_common;
 mod shell_part_rounded_prism;
 #[path = "shell_rounded_box.rs"]
 mod shell_rounded_box;
+#[path = "shell_smooth_joints.rs"]
+mod shell_smooth_joints;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]
 mod the_walk_cuts_where_its_cells_read;
 #[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]

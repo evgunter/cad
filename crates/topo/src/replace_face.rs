@@ -1231,6 +1231,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::ApexWindow { .. }
             | Self::NappeStraddles { .. }
             | Self::ApexWindowUnknown { .. }
+            | Self::ApexInsideFace { .. }
             | Self::NeighborPairUnroutable { .. }
             | Self::MovedEdgesUnread { .. }
             | Self::MovedEdgeMeetsItself { .. }
