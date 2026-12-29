@@ -16,7 +16,7 @@ lowers three forms that run from the pen:
 - a straight leg (`line_to`) to a crossing or to a written `x` or `y` (`:388`);
 - an arc about a written centre (`arc_to(Center)`) to a crossing.
 
-Every other verb with a trace target refuses `NotARun` (`:423`): a tangent arc, an arc onto, a fillet's spec, a bulge or via arc. An arc to a written coordinate refuses too.
+Every other verb with a trace target refuses `NotARun` (`:423`): a tangent arc, a fillet's spec, a bulge or via arc. An arc to a written coordinate refuses too.
 
 Each missing form has a closed form against the carriers the door reads, as `topo::boolean::trace::circle_crossings` does for a centre arc. What each one lacks is the arc's circle, written before its far end is known.
 - **A tangent arc** has its centre on the incoming normal, at an unknown radius.

@@ -271,7 +271,7 @@ fn a_decision_at_both_bounds_holds_at_every_length_between() {
         let dirs: Vec<Sector<f64, Dir<f64>>> = (0..k)
             .map(|i| {
                 let j = (i + 1) % k;
-                let ray = |i: usize| Dir::at(UnitVec3::squared(ring[i]), bounds(mid[i]));
+                let ray = |i: usize| Dir::at(UnitVec3::along(ring[i]), bounds(mid[i]));
                 Sector {
                     outward: ring[i].cross(ring[j]).normalize(),
                     apex: p,
@@ -311,7 +311,7 @@ fn a_decision_at_both_bounds_holds_at_every_length_between() {
             let u = q.normalize();
             let lq = 10f64.powf(rng.range(-1.5, 1.5));
             let Ok(by_dirs) =
-                cd.reads_given(Dir::at(UnitVec3::squared(u), bounds(lq)), &[], rd.into())
+                cd.reads_given(Dir::at(UnitVec3::along(u), bounds(lq)), &[], rd.into())
             else {
                 continue;
             };

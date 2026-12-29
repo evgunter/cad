@@ -44,12 +44,14 @@ fn plate(off: f64, half: f64) -> ParamBoxVerdict {
                     [len(2.5), len(-1.0)],
                     [len(corner.0), len(corner.1)],
                     [len(-1.0), len(2.0)],
-                ]),
+                ])
+                .into(),
                 LoopProgram::polygon_expr([
                     [len(0.0), at()],
                     [len(0.3), len(0.0)],
                     [len(0.3), len(0.2)],
-                ]),
+                ])
+                .into(),
             ],
             ids: Vec::new(),
             on: None,

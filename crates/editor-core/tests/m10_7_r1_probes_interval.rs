@@ -224,7 +224,7 @@ fn bracket_with(
         .unwrap()
     } else {
         LoopProgram::Chain(vec![
-            editor_core::ProgramStep::At([
+            editor_core::ProgramStep::Start([
                 Formula::neg(half(2.0)).expect("a shallow negation"),
                 Formula::neg(half(4.0)).expect("a shallow negation"),
             ]),
@@ -244,7 +244,7 @@ fn bracket_with(
         ])
     };
     let plate_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![plate_loop],
+        loops: vec![plate_loop.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -255,10 +255,13 @@ fn bracket_with(
     });
     let hole = |r: &mut Recorder, cx: Formula| {
         let profile = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [cx, len(0.0)],
-                radius: div(w(), 16.0),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [cx, len(0.0)],
+                    radius: div(w(), 16.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));
@@ -271,8 +274,8 @@ fn bracket_with(
     let hole_a = hole(&mut r, Formula::neg(half(4.0)).expect("a shallow negation"));
     let hole_b = hole(&mut r, half(4.0));
     // Each hole joins the plate's space where it is drawn.
-    let hole_a = r.against(plate, hole_a, &editor_core::Frame::IDENTITY);
-    let hole_b = r.against(plate, hole_b, &editor_core::Frame::IDENTITY);
+    let hole_a = r.against(plate, hole_a, &geom_core::RigidMotion::identity());
+    let hole_b = r.against(plate, hole_b, &geom_core::RigidMotion::identity());
     let refs = {
         let ev: editor_core::Evaluation<f64> = evaluate(
             &r.doc,

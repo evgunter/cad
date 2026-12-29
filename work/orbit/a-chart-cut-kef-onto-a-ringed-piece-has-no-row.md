@@ -2,8 +2,9 @@
 id: a-chart-cut-kef-onto-a-ringed-piece-has-no-row
 kind: issue
 title: A chart cut's kef onto a ringed dying piece has no row
-status: open
+status: closed
 opened: 2026-11-24
+closed: 2026-12-26
 priority: P2
 cost: M
 ---
@@ -37,3 +38,11 @@ mesher-outcome rows.
 The tour's die with a pip moved to 0.58 cuts a ringed one-band ball at
 its cut-in mef (not the kef): see
 `a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune`.
+
+## Done (2026-12-26)
+
+A cut-in takes each of the ball's holes to the piece it lies in now, so the piece
+that the `kef` kills may hold one. `sweep`'s
+`a_flat_on_a_ball_leaves_its_holes_alone` is that pose: with the move a no-op the
+`kef` refuses a face that still has rings, on the first hole past the cut. The
+site comment is out.

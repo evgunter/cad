@@ -30,3 +30,11 @@ formed. `Azimuth::near` and `principal_in` read that rule.
 of the length test, so the solver and the azimuth cannot disagree on an
 underflowing direction. It is not measured whether any mate reaches
 such a direction.
+
+- 2026-12-26 — the same arm spells the whole window itself
+  (`window.start().enclosure_hull(window.end()) + (y + x)·0`), where
+  `Azimuth::near(window.centre())` answers it from `geom`'s one body
+  (`Azimuth::undirected`, PR 11465). With the test above replaced, the whole
+  match is that one call, the exact zero aside. Not done in PR 11465: an
+  enclosure whose squares alone underflow would then read its angle, a
+  narrower answer, and the two spellings of the ends round apart. (CURVE)
