@@ -40,7 +40,7 @@ A plane face has the same sum at its edges' ends: `work/restfront/tier-3s-planar
 
 The one is a fixture, a lone vertex 0.05 m off a fitted face asked with the volume check left out (`validate::offset_fit_door_rows::the_f64_door_re_derives_the_approx_face`). The 0.5 ε is a test that places its carriers so. A vertex with no edge is refused on a finished body wherever it stands (`ScaffoldingEmptyLoop`).
 
-*Not counted*: the slow sets, editor-core, and bodies at `Interval` or `Sym`.
+Counted again with the check switched on, for a body that it alone refuses: the fast sets of topo, sweep, step-import and editor-core at 1e-9, 1e-6 and 1.37e-12, at every scalar, and the slow sets of topo, step-import and editor-core at 1e-9. It alone refuses three asks, each of the same kind of fixture: one fitted face with a lone vertex and no edge, asked with other checks left out.
 
 ## Fixed
 
