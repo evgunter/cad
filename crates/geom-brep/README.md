@@ -1738,11 +1738,8 @@ rulings share no direction meet in a bounded section, and it is read whole, so
 no loop of it is cut (`pair_section::whole_section_ball`). Where that does not
 serve, or there is no such bound, the section is read near the edge; the arc is
 held inside the region its section was read over, and read again over a wider
-one where it leaves the first. *Not yet*: where two walls cross within about a
-degree of each other, the whole loop is too long for the march, and an edge
-that needs more of it than was read refuses, and says so, unless a cut that ends
-on the loop can come off
-(`work/shell/a-loop-too-long-to-march-whole-is-read-in-part.md`).
+one where it leaves the first. An edge on a loop that was read only in part, and
+that needs more of it, refuses and says so.
 A corner on that pair alone lands on their moved section, and at its node
 where the walls are tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls

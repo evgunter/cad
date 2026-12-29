@@ -97,5 +97,7 @@ bounded it is read near the edge, and each further ball holds the one before it
 All six bodies shell to their closed volumes, with no cut taken off for a ball.
 `shell_pipe_tee` holds one of each kind: `an_edge_round_a_long_loops_tip_shells`
 (the first reading) and `a_loop_longer_than_a_ball_about_its_edge_shells` (the
-second). A loop that is still cut refuses as `MovedEdgeCause::CutOpen`:
-`work/shell/a-loop-too-long-to-march-whole-is-read-in-part.md`.
+second). A loop that is still read only in part refuses as
+`MovedEdgeCause::CutOpen`. No body is known to reach it: with the march closing
+on its own seed (PR 11720), rods drilled at 0.1° to 5° shell to their closed
+volumes.

@@ -1553,7 +1553,7 @@ impl<T: Real> ReplaceFaceError<T> {
                         "the moved edge left the region its section was read over"
                     }
                     MovedEdgeCause::CutOpen => {
-                        "the two surfaces meet there in a loop too long to be followed whole, \
+                        "the two surfaces meet there in a loop that was not followed whole, \
                          and the part of it that was followed does not run from one end of the \
                          edge to the other"
                     }
@@ -4545,18 +4545,18 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
             .map_err(esc)?
             .map_err(|cause| ReplaceFaceError::MovedEdgeOffRegion { edge, cause }),
     };
+    let over_ball = read_across(walls, &region, (near, read), band)?;
+    let cut_open = over_ball.cut_open();
     let OverBall {
         ball: read_over,
         section,
         of_loops,
-    } = read_across(walls, &region, (near, read), band)?;
+    } = over_ball;
     let runs_past = matches!(&section, Ok(got) if got.over.is_some());
     let cut = || ReplaceFaceError::MovedEdgeOffRegion {
         edge,
         cause: MovedEdgeCause::CutOpen,
     };
-    let cut_open = of_loops
-        && matches!(&section, Ok(got) if got.over.is_some() && got.carrier.period().is_none());
     let (carrier, iso, over, refused) = match section {
         Ok(crate::offset_derive::Sectioned { carrier, iso, over }) => (carrier, iso, over, None),
         // A marched section at a scalar with no march: refused by name.
@@ -6653,6 +6653,17 @@ struct OverBall<T: Real> {
     of_loops: bool,
 }
 
+impl<T: Real> OverBall<T> {
+    /// Whether the carrier is part of a loop that the ball cut open: one that
+    /// was whole would repeat.
+    fn cut_open(&self) -> bool {
+        let runs_on = |got: &crate::offset_derive::Sectioned<T>| {
+            got.over.is_some() && got.carrier.period().is_none()
+        };
+        self.of_loops && self.section.as_ref().is_ok_and(runs_on)
+    }
+}
+
 /// **The section of the moved walls `(a, b)` for one edge, read over the
 /// ball chosen here**: `read` over a ball, and whether it holds the whole
 /// section.
@@ -6661,13 +6672,10 @@ struct OverBall<T: Real> {
 ///   ([`geom_brep::pair_section::reads_region`]) is read once, over none.
 /// - One that a ball is known to hold
 ///   ([`geom_brep::pair_section::whole_section_ball`]) is read over that ball
-///   first. No loop of it is cut there, and every edge of the pair reads the
-///   same.
-///   What it says of the edge's branch there is final.
-/// - Otherwise, or where that section is not followed, as where two walls
-///   cross so nearly along each other that the whole of it is about a hundred
-///   times as long as they are wide, it is read over the ball `near` the
-///   edge. Two walls that rulings run along are cut by that ball, and a cut
+///   first. No loop of it is cut there, every edge of the pair reads the
+///   same, and what it says of the edge's branch is final.
+/// - Otherwise, or where that section is not followed, it is read over the
+///   ball `near` the edge. Two walls that rulings run along are cut by that ball, and a cut
 ///   can land in the band wherever the ball's edge happens to fall; the ball
 ///   is this door's choice, so a wider one is read then, and the first answer
 ///   in the band is kept where every one is.
@@ -8110,13 +8118,34 @@ mod pose_reach_rows {
             Option<&crate::offset_derive::PairSection<f64>>,
         ),
     ) -> Result<crate::offset_derive::Sectioned<f64>, crate::offset_derive::SectionVerdict> {
+        read_for((a, b), (old, over), marches, true).section
+    }
+
+    /// What [`super::read_across`] answers [`continued_from`]: with the whole
+    /// section followed, or refused.
+    fn read_for(
+        (a, b): (&Surface<f64>, &Surface<f64>),
+        (old, over): (&Curve3<f64>, (f64, f64)),
+        marches: (
+            Option<<f64 as crate::AtRestPolicy>::SsiLane>,
+            Option<&crate::offset_derive::PairSection<f64>>,
+        ),
+        followed: bool,
+    ) -> super::OverBall<f64> {
         let covered = span(old, over);
         let near = || {
             Ok(super::moved_region((old, over), (a, b), &covered, band())
                 .expect("the dihedral is decided")
                 .expect("the walls cross at the edge's middle"))
         };
-        let read = |ball: Option<geom_brep::ExtentBall<f64>>, _| {
+        let read = |ball: Option<geom_brep::ExtentBall<f64>>, whole| {
+            if whole && !followed {
+                return Ok(super::OverBall {
+                    ball,
+                    section: Err(crate::offset_derive::SectionVerdict::Tangent),
+                    of_loops: false,
+                });
+            }
             let section = crate::offset_derive::section_of(
                 || Err::<crate::SectionLane<f64>, _>("a closed-form pair asks no spline lane"),
                 marches,
@@ -8136,7 +8165,6 @@ mod pose_reach_rows {
         };
         super::read_across((a, b), &covered, (near, read), band())
             .expect("a region's reading is decided")
-            .section
     }
 
     /// **A marched section's edge follows its own component, whichever
@@ -8404,6 +8432,60 @@ mod pose_reach_rows {
             let (was, is) = (round(c.carrier().curve()), round(&got.carrier));
             assert!(was.0 * is.0 > 0.0, "loop {i}: from {} to {}", was.0, is.0);
             assert!(was.1 * is.1 > 0.0, "loop {i}: round {} and {}", was.1, is.1);
+        }
+    }
+
+    /// **A loop that its ball cut open is known as cut, and an edge that the
+    /// part does not run refuses for that**: a rod across another at 20°, and
+    /// a tenth of one of their loops. Read whole, the loop closes and is not
+    /// cut. Where the whole is not followed, it is read near the edge and is.
+    /// On that part an edge that runs forward stands; one whose ends run back,
+    /// and one with a corner off the part, refuse as
+    /// [`super::MovedEdgeCause::CutOpen`], and not as corners that passed.
+    #[test]
+    fn a_loop_read_near_its_edge_is_known_as_cut() {
+        let slant = 20.0_f64.to_radians();
+        let thin = wall(0.3, Vec3::new(slant.sin(), 0.0, slant.cos()), (0.0, 0.0));
+        let big = wall(1.0, Vec3::unit_z(), (0.0, 0.0));
+        let march = <f64 as crate::AtRestPolicy>::ssi_lane();
+        let components = marched(&big, &thin);
+        assert_eq!(components.len(), 2, "a loop on each side");
+        for c in &components {
+            let turn = c.carrier().period().expect("it closes").length();
+            let at = c.span().0 + 0.25 * turn;
+            let edge = (c.carrier().curve(), (at, at + 0.1 * turn));
+            let read = |followed| read_for((&big, &thin), edge, (march, None), followed);
+            assert!(!read(true).cut_open(), "read whole");
+            let near = read(false);
+            assert!(near.cut_open(), "read near the edge");
+            let part = near.section.expect("the part is followed");
+            let (t0, t1) = part.over.expect("a marched section says where it lies");
+            let seek = |ends, off: bool| {
+                let mut plan = an_arc(
+                    super::EdgeKey::default(),
+                    &part.carrier,
+                    [super::SurfaceKey::default(); 2],
+                    [super::VertexKey::default(); 2],
+                    ends,
+                );
+                super::on_the_part_read(&mut plan, band(), |plan| {
+                    let (vertex, gap) = (plan.end, CM);
+                    let gone = super::ReplaceFaceError::VertexDisagreement { vertex, gap };
+                    if off { Err(gone) } else { Ok(()) }
+                })
+            };
+            let refuses = |got: Result<(), super::ReplaceFaceError<f64>>| {
+                matches!(
+                    got,
+                    Err(super::ReplaceFaceError::MovedEdgeOffRegion {
+                        cause: super::MovedEdgeCause::CutOpen,
+                        ..
+                    })
+                )
+            };
+            assert_eq!(seek((t0, t1), false).err().map(|e| e.to_string()), None);
+            assert!(refuses(seek((t1, t0), false)), "its ends run back");
+            assert!(refuses(seek((t0, t1), true)), "a corner is off the part");
         }
     }
 

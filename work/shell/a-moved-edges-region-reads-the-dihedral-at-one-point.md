@@ -29,8 +29,7 @@ the cost of the second reading.
 **Two ruled walls with a bounded section no longer use this ball**: they are read
 over one that holds the whole section (`geom_brep::pair_section::whole_section_ball`).
 It serves a plane beside a cylinder or a cone, walls that share a ruling's
-direction, and a loop too long to march whole
-(`work/shell/a-loop-too-long-to-march-whole-is-read-in-part.md`).
+direction, and a loop that is not followed whole.
 
 ## Done when
 
