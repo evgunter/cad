@@ -2945,6 +2945,10 @@ fn met(a: Interval, b: Interval) -> Interval {
 /// spiric, each one formula, and a spline, which has knots, is not read here
 /// ([`Stretch::of`]). Where only one of the two certifies, as where a
 /// spiric's formula divides by zero, it is the one kept ([`met`]).
+///
+/// The curve's cover ([`cover_of`]) would bound it a third way, tighter on
+/// pieces of about `1e-2` and longer. It is not asked: over the pairs this was
+/// counted on it moved no verdict and no split.
 fn about_its_middle(
     carrier: &geom::Curve3<Interval>,
     t: (f64, f64),
