@@ -961,7 +961,14 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
         .and_then(|faces| ray_crossings(body, &faces, (ball, dir, start), band, AIMED_ROWS));
     eprintln!(
         "DBG ray from face {face:?} at {at:?}: {:?}",
-        read.as_ref().map(|_| ()).map_err(|_| "fault")
+        read.as_ref().map(|_| ()).map_err(|e| match e {
+            RayFault::Blocked(e) => format!("blocked {e:?}"),
+            RayFault::Fatal(e) => format!("fatal {e:?}"),
+            RayFault::InBand(e) => format!("inband {e:?}"),
+            RayFault::Graze => "graze".to_owned(),
+            RayFault::Unread => "unread".to_owned(),
+            RayFault::Unsettled => "unsettled".to_owned(),
+        })
     );
     let crossings = match read {
         Ok(crossings) => crossings,
