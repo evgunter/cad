@@ -2252,6 +2252,40 @@ fn a_version_takes_the_place_of_the_other_and_of_no_more() {
     let what = "a shell of another box";
     an_add(&doc, (made[0], Some(2)), Some(2.0 * SHELL), what);
 
+    // One that is there already moves nothing, in its group or by itself.
+    let shells = [Made::Shell(0), Made::Shell(1)];
+    let (session, _, made) = a_group_with(Some(whole()), (false, &shells, true));
+    let doc = after_adds(session.committed_doc(), &[(made[0], None)]);
+    an_add(&doc, (made[0], None), None, "a shell that is there");
+    an_add(&doc, (made[1], None), Some(1.0 + 2.0 * SHELL), "the other");
+    let cut = [Made::EachPattern, Made::Cut(2, 0), Made::Shell(1)];
+    let (session, f, made) = a_group_with(None, (false, &cut, false));
+    let adds = [(made[1], None), (f, Some(2))];
+    let doc = after_adds(session.committed_doc(), &adds);
+    an_add(&doc, (made[1], None), None, "a cut that is there");
+    an_add(&doc, (f, Some(0)), Some(3.0), "its tool by itself");
+
+    // One feature over two versions brings its own, whatever takes them all.
+    let both = [Made::EachShell, Made::EachPattern];
+    let (session, _, made) = a_group_with(Some(whole()), (false, &both, false));
+    let doc = session.committed_doc();
+    an_add(
+        doc,
+        (made[0], None),
+        Some(3.0 * SHELL),
+        "shells, not layers",
+    );
+    an_add(doc, (made[1], None), Some(6.0), "layers, not shells");
+    let row = [Made::Shell(0), Made::RowOfLast];
+    let (session, _, made) = a_group_with(Some(vec![one(f, &[0])]), (false, &row, true));
+    let doc = session.committed_doc();
+    an_add(
+        doc,
+        (made[0], None),
+        Some(SHELL),
+        "a shell, not the row of it",
+    );
+
     let layers = [Made::EachPattern, Made::Shell(0)];
     let two_of = vec![one(f, &[0]), one(f, &[2])];
     for (entries, above) in [(whole(), 5.0), (two_of, 3.0), (vec![one(f, &[0])], 1.0)] {

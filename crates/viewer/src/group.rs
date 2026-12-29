@@ -192,14 +192,29 @@ impl Several {
     /// Whether the product, which shows `shows`, has one of the versions that a
     /// list asks of: then that is the one, and the body listed stands beside it.
     pub(crate) fn has_one(&self, shows: &Shows<'_>) -> bool {
+        let doc = shows.doc;
+        // By what it stands on, but not by the body listed.
+        let is_there = |mut on: (VarId, u32)| {
+            loop {
+                if on.0 == self.was {
+                    return false;
+                }
+                if shows.itself(on.0, on.1) {
+                    return true;
+                }
+                match stands_on(doc, on) {
+                    Some(of) => on = of,
+                    None => return false,
+                }
+            }
+        };
         let mut versions = self.listed.iter().flat_map(|listed| &listed.now);
         versions.any(|(var, key)| {
-            let count = crate::lists::member_count(shows.doc, *var).unwrap_or(1);
+            let count = crate::lists::member_count(doc, *var).unwrap_or(1);
             let is_it = |&at: &u32| {
-                key.is_empty()
-                    || member_key(shows.doc, *var, at).is_some_and(|of| said_key(of) == *key)
+                key.is_empty() || member_key(doc, *var, at).is_some_and(|of| said_key(of) == *key)
             };
-            (0..count).filter(is_it).any(|at| shows.stands(*var, at))
+            (0..count).filter(is_it).any(|at| is_there((*var, at)))
         })
     }
 }
@@ -240,6 +255,8 @@ pub struct Group {
     /// The members of the family asked for that a list of it has an entry
     /// of, and does not show.
     pub brings: Option<Brings>,
+    /// What the add says becomes of the members of each family.
+    keeps: Vec<(VarId, Keeps)>,
     /// Where the world holds it.
     pub in_world: InWorld,
 }
@@ -373,10 +390,15 @@ impl Group {
             .or_else(|| outermost(doc, lists).first().copied());
         let in_product = list.is_some_and(|list| copies_in_world(doc, list).iter().any(holds));
         let shows = Shows::by_the_product(doc, standing, &crate::lists::of_the_product(doc));
-        let keeps = match list.filter(|_| in_product) {
+        let there = shows.itself(body, 0) && !crate::lists::is_a_family(doc, body);
+        let mut keeps = match list.filter(|_| in_product) {
             Some(list) => keeps_in_the_product(doc, standing, list, (body, asked)),
             None => keeps_of(body, asked),
         };
+        // One body that is there already moves nothing.
+        for (_, keeps) in keeps.iter_mut().filter(|_| there) {
+            *keeps = Keeps::All;
+        }
         let one_made = beside && keeps.iter().any(|&(family, _)| family != body);
         let mut now = AsNow {
             keeps: if beside { keeps } else { Vec::new() },
@@ -398,11 +420,12 @@ impl Group {
             now.lists_with_the_rest(doc, (body, at));
         }
         // What is asked for joins, where a feature has made something of it too.
-        if one_made && !now.holds(body) {
-            mated.insert(body);
-        }
         let mut lists = now.lists.iter();
         let has_it = lists.find_map(|&list| listed_by_list(doc, list, body));
+        let member = matches!(asked, Asked::Member(_)) && has_it.is_none();
+        if (one_made && !there || member) && !now.holds(body) {
+            mated.insert(body);
+        }
         let brings = has_it.as_ref().and_then(|listed| {
             let members = listed.absent(&shows, asked);
             (!members.is_empty()).then_some(Brings {
@@ -450,6 +473,7 @@ impl Group {
         let joining: Vec<Member> = mated
             .iter()
             .filter(|&&var| !now.holds(var) && !(var == body && has_it.is_some()))
+            .filter(|&&var| !(one_made && there && var == body))
             // Where each member stays as the list has it, nothing joins that
             // was made of the family, or stands on that alone.
             .filter(|&var| stays.as_ref().is_none_or(|stays| stays.contains(var)))
@@ -536,6 +560,7 @@ impl Group {
             rewrites: now.rewrites,
             joining,
             brings,
+            keeps: now.keeps,
             in_world,
         }))
     }
@@ -561,6 +586,7 @@ impl Group {
             rewrites: Vec::new(),
             joining,
             brings: None,
+            keeps: keeps_of(body, asked),
             in_world: InWorld::Nowhere,
         })
     }
@@ -666,6 +692,31 @@ impl Group {
         let has = Shows::by_members(doc, standing, &self.shown).of(read);
         let others = others.of(read);
         has.keys().any(|at| others.contains_key(at))
+    }
+
+    /// **Whether the `⊔` `list` lists each body once, as the latest body it has
+    /// become**, in the lists it lists too, once this group is written in it for
+    /// an add of `body`. What the add keeps beside what a feature made of it
+    /// stays; and so does `body`, listed by itself in a new `⊔`.
+    pub(crate) fn is_listed_once(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
+        (list, body): (RecipeNodeId, VarId),
+    ) -> bool {
+        let alone = self.list.is_none() && self.joining.len() == 1;
+        let mut now = AsNow {
+            keeps: if alone && self.keeps.is_empty() {
+                vec![(body, Keeps::All)]
+            } else {
+                self.keeps.clone()
+            },
+            ..AsNow::default()
+        };
+        // A list with nothing to replace asks nothing of the click.
+        now.read(doc, standing, list, VarId::WORLD) == Ok(true)
+            && now.rewrites.is_empty()
+            && now.replaced.is_empty()
     }
 
     /// Whether its `⊔` holds every body of it, as it is now.
@@ -1779,35 +1830,6 @@ impl AsNow {
     }
 }
 
-/// **Whether the `⊔` `list` lists each body once, as the latest body it
-/// has become**, in the lists it lists too. A member asked for by itself
-/// (`asked`, of the family `body`) stands beside what a feature made of it.
-pub fn lists_each_body_once(
-    doc: &Doc<ProfileProgram>,
-    standing: &RunStanding,
-    list: RecipeNodeId,
-    (body, asked): (VarId, Asked),
-) -> bool {
-    let mut copies = copies_in_world(doc, list).into_iter();
-    let product = crate::world::product_reads(doc);
-    let in_product = copies.any(|copy| {
-        let mut product = product.iter();
-        product.any(|&held| crate::world::same_body(doc, held, copy))
-    });
-    let mut now = AsNow {
-        keeps: if in_product {
-            keeps_in_the_product(doc, standing, list, (body, asked))
-        } else {
-            keeps_of(body, asked)
-        },
-        ..AsNow::default()
-    };
-    // A list with nothing to replace asks nothing of the click.
-    now.read(doc, standing, list, VarId::WORLD) == Ok(true)
-        && now.rewrites.is_empty()
-        && now.replaced.is_empty()
-}
-
 /// [`AsNow::keeps`] of an add of `asked` of the body `body`.
 fn keeps_of(body: VarId, asked: Asked) -> Vec<(VarId, Keeps)> {
     match asked {
@@ -1832,6 +1854,9 @@ fn keeps_in_the_product(
         Asked::Member(at) => of(Some(at)),
         // One body is of the members that it was made of.
         Asked::Whole if !crate::lists::is_a_family(doc, body) => of(None),
+        Asked::AsListed if !crate::lists::is_a_family(doc, body) => {
+            of(None).map(|(family, _)| (family, Keeps::All))
+        }
         // One that is there already moves nothing.
         Asked::Shown(at) => of(Some(at)).map(|(family, _)| (family, Keeps::All)),
         Asked::Whole | Asked::AsItIs | Asked::AsListed => None,
@@ -2592,10 +2617,10 @@ fn listed_as(
             continue;
         }
         let mut takers = takers(doc, standing, at);
-        takers.retain(|(taker, _)| !out.contains(taker));
         if !takers.iter().any(|(_, only)| only.is_none()) {
             drawn.insert(at);
         }
+        takers.retain(|(taker, _)| !out.contains(taker));
         // Each version, by what it has become.
         let versions: Vec<(Option<BTreeSet<MemberAt>>, BTreeSet<VarId>)> = takers
             .into_iter()

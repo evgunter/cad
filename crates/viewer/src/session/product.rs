@@ -540,7 +540,16 @@ fn added_as_one(doc: &Doc<ProfileProgram>, group: &Group) -> String {
     added.retain(|var| !held || !swapped.iter().any(|(_, now)| now.contains(var)));
     let swapped: Vec<String> = swapped
         .into_iter()
-        .map(|(goes, now)| format!("{goes} with {}", group::said(doc, &now, &shown)))
+        .map(|(goes, now)| {
+            let new = now.iter().filter_map(|&body| group::drawn_as(doc, body));
+            let new = new
+                .into_iter()
+                .any(|body| comes.iter().any(|&(var, _)| var == body));
+            format!(
+                "{goes} with {}",
+                group::said(doc, &now, if new { &comes } else { &shown })
+            )
+        })
         .collect();
     let swapped = swapped.join(" and ");
     let changed = group.placements_changed(doc);
@@ -800,9 +809,7 @@ impl Bench {
             Door::Place(body) => {
                 super::placed_in_world(run, BodyRead::plain(Operand::Var(body))).map_err(refused)?
             }
-            Door::Group(group) => {
-                self.write_group(run, (&group, read, asked), press, (moved, seed))?
-            }
+            Door::Group(group) => self.write_group(run, (&group, read), press, (moved, seed))?,
             Door::Member { .. } => unreachable!("a member is an entry, and no body of its own"),
         };
         // One entry of the copy, where the first replaced stood.
@@ -869,7 +876,7 @@ impl Bench {
     fn write_group(
         &self,
         run: &mut Recording<'_, ProfileProgram>,
-        (group, read, asked): (&Group, VarId, Asked),
+        (group, read): (&Group, VarId),
         press: Press<'_>,
         (moved, seed): (&mut Moved, &mut Option<pncad::document::Answered>),
     ) -> Result<VarId, Refusal> {
@@ -916,13 +923,7 @@ impl Bench {
         // The list as written holds each body once, as the latest it has
         // become, or the press is none.
         let body = group::drawn_as(run.doc(), read).unwrap_or(read);
-        // A family on its own is asked for as it is, beside what features
-        // made of it.
-        let asked = match (group.list, &group.joining[..], asked) {
-            (None, [_], Asked::Whole) => Asked::AsItIs,
-            _ => asked,
-        };
-        if !group::lists_each_body_once(run.doc(), &self.standing, list, (body, asked)) {
+        if !group.is_listed_once(run.doc(), &self.standing, (list, body)) {
             return Err(Refusal::NotBroughtIn { body: read });
         }
         let place = match &group.in_world {
