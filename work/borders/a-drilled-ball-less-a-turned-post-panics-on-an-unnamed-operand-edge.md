@@ -57,11 +57,14 @@ A row on a half is read back to the rim that the cut split
 (`crates/topo/src/boolean/ops.rs`, `name_the_inputs_edges`), and so are the rows
 of the other two lists that name an operand's edges.
 
-Every turn from 5° to 75° builds in both orders, cut, joined and met, and so do the
-unions that begin with the ball. Rows:
+At 5, 30, 45 and 60° it builds in both orders, cut, joined and met, and so do the
+unions of three that panicked. Rows:
 `a_post_across_a_balls_rims_is_classed_on_the_rims` (`crates/sweep/tests`) and
 `a_post_across_a_balls_rims_names_in_every_order` (`crates/editor-core/tests`).
 
 What still refuses, as before: the union that takes the rod and the post first
 ("a closed curve that crosses no edge"), and at 0°, where the post is as wide as the
-hole and touches it, the post less the drilled ball and the two met.
+hole and touches it, the post less the drilled ball and the two met. There the post's sides
+touch the rims, which is
+`work/oneround/a-valid-solid-with-an-exactly-tangent-junction-on-a-sphere-is-neither-built-nor-imported.md`
+or near it.

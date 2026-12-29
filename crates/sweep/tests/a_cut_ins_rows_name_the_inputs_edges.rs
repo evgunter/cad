@@ -30,7 +30,7 @@ fn turned(outline: &[(f64, f64, f64)]) -> Solid {
 }
 
 fn run(what: &str, op: BooleanOp, a: &Solid, b: &Solid) -> BooleanBody<f64> {
-    match topo::boolean(op, a, b, tol()) {
+    match topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol()) {
         Ok(BooleanResult::Body(made)) => made,
         other => panic!("{what}: {:?}, not a body", other.map(drop)),
     }

@@ -71,20 +71,23 @@ fn made(op: &str, of: &[RecipeNodeId]) -> AuthoredNode {
     }
 }
 
-/// The points on the ball's two rims where `node` has a vertex, each of which
-/// has one name of its own: the crossing of one edge, and that edge's node one of
-/// `of`.
+/// How many of `node`'s vertices on the ball's two rims are crossings of a rim,
+/// which is a seam that the node `of` made. No vertex there shares its name with another.
 fn crossings_on_the_rims(
     what: &str,
     ev: &Evaluation<f64>,
     node: RecipeNodeId,
-    of: &[RecipeNodeId],
+    of: RecipeNodeId,
 ) -> usize {
     let body = crate::corpus::body_of(ev, node);
     let rim = (BALL * BALL - BORE * BORE).sqrt();
     let mut at_rims = 0;
     for (name, entry) in table(ev, node).iter() {
-        for e in entry.entities() {
+        let entities = match entry {
+            Entry::Unique(e) => std::slice::from_ref(e),
+            Entry::Tied(es) => es,
+        };
+        for e in entities {
             let EntityKey::Vertex(v) = e.key else {
                 continue;
             };
@@ -93,11 +96,17 @@ fn crossings_on_the_rims(
                 continue;
             }
             assert!(matches!(entry, Entry::Unique(_)), "{what}: {name} is tied");
+            // The seams of the ball and of the rod end on the rims too.
             let [RoleSeg::Crossing { edge, .. }] = name.path.as_slice() else {
-                panic!("{what}: {name} is no crossing of one edge");
+                continue;
             };
-            let from = editor_core::test_support::derivation_nodes(edge.name());
-            assert!(of.iter().any(|n| from.contains(n)), "{what}: {name}");
+            let edge = match edge.name().path.as_slice() {
+                [RoleSeg::From { of, .. }] => of.name(),
+                _ => edge.name(),
+            };
+            if edge.node != of || !matches!(edge.path.as_slice(), [RoleSeg::Seam { .. }]) {
+                continue;
+            }
             at_rims += 1;
         }
     }
@@ -123,11 +132,7 @@ fn a_post_across_a_balls_rims_names_in_every_order() {
                     );
                     // Eight: each of the post's four long edges parts the two
                     // sides that meet there, and each side crosses a rim twice.
-                    assert_eq!(
-                        crossings_on_the_rims(&what, &ev, node, &[ball]),
-                        8,
-                        "{what}"
-                    );
+                    assert_eq!(crossings_on_the_rims(&what, &ev, node, ball), 8, "{what}");
                     placed(&ev, node)
                 };
                 let [one, other]: [BTreeMap<_, _>; 2] = [read(one), read(other)];
