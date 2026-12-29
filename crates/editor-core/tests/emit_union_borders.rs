@@ -1504,8 +1504,11 @@ fn a_tools_face_under_several_bars_is_named_in_every_order() {
 /// plate under both, touching each along an upright line, so the plate's top
 /// is two regions, each beside the wall and two sides of the post. Where the
 /// plate is fused last, the boolean divides its top after its join, and the
-/// edge along the wall with it (`topo`'s `boolean/cut_apart.rs`). The block
-/// holds the whole tool, and then stops short of the plate's end.
+/// edge along the wall with it (`topo`'s `boolean/cut_apart.rs`). The wall and
+/// the post are sunk into the plate: pieces that rest on each other and touch
+/// elsewhere too are not fused
+/// (`work/seal/a-cut-by-a-tool-whose-pieces-also-meet-at-a-line-refuses.md`).
+/// The block holds the whole tool, and then stops short of the plate's end.
 ///
 /// *Breaks if* what a step of the fusing lost is not read on the pieces of an
 /// edge that the step divided: the pieces then do not cite the wall.
@@ -1513,9 +1516,9 @@ fn a_tools_face_under_several_bars_is_named_in_every_order() {
 fn a_tools_face_that_the_fusing_cuts_apart_at_a_point_is_two_in_every_order() {
     let post = vec![(1.0, 5.0), (2.0, 4.0), (3.0, 5.0), (2.0, 6.0)];
     let parts = [
-        ("wall", b((0.0, 4.0), (0.0, 4.0), (0.0, 3.0))),
+        ("wall", b((0.0, 4.0), (0.0, 4.0), (-0.5, 3.5))),
         ("plate", b((0.0, 4.0), (0.0, 6.0), (-1.0, 1.0))),
-        ("post", Mem::Prism(vec![post], 0.0, 3.0)),
+        ("post", Mem::Prism(vec![post], -0.5, 3.5)),
     ];
     let beside: &[&str] = &["wall:y=4.00", "post:slant", "post:slant"];
     let short: &[&str] = &["wall:y=4.00", "post:slant", "post:slant", "block:x=3.50"];

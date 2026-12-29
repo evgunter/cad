@@ -477,16 +477,18 @@ fn recorded<T: Scalar>(moved: Moved, by: T) -> Vec<(Option<BooleanErrorKind>, Re
 /// it; and an edge of the other solid turns about the point, so that where it
 /// stands on the face's arcs is read of the box. A record that a pair of
 /// vertices does not keep leaves its readings on the log, at a box and at each
-/// member alike. `a ∪ b` can stay open where the edge turns, over whether the
-/// far ends of two edges stand apart. Red where a pair is held to the face's arcs by a reading that
-/// a box makes and a member does not.
+/// member alike. `a ∪ b` and `a ∩ b` stay open where the edge turns, over
+/// whether the far ends of two edges stand apart; no other operation does. Red
+/// where a pair is held to the face's arcs by a reading that a box makes and a
+/// member does not.
 #[test]
 fn a_box_of_poses_records_what_its_members_do() {
     let half = 1e-3;
-    for (moved, close) in [
-        (Moved::Wall(5.0), 6),
-        (Moved::Wall(5.5), 6),
-        (Moved::Turned, 5),
+    let open: &[&str] = &["a ∪ b", "a ∩ b"];
+    for (moved, open) in [
+        (Moved::Wall(5.0), &[][..]),
+        (Moved::Wall(5.5), &[]),
+        (Moved::Turned, open),
     ] {
         let budget = SymBudget {
             max_terms: 4096,
@@ -497,13 +499,21 @@ fn a_box_of_poses_records_what_its_members_do() {
             let range = Interval::from_bounds(-half, half);
             recorded(moved, Sym::param_over(by, range, -half, half))
         });
-        let mut closed = 0;
+        for ((k, _), over) in OPS.iter().zip(&over) {
+            let left: Vec<_> = (over.1.escalations.iter())
+                .map(|e| e.predicate().to_string())
+                .collect();
+            let apart = "geom_brep::EdgePairPose::StandsApart";
+            assert!(
+                left.is_empty() || (open.contains(k) && left.iter().all(|p| p == apart)),
+                "{k}, {moved:?}: open over {left:?}"
+            );
+        }
         for at in [-half, 0.0, half] {
             for ((k, over), member) in OPS.iter().zip(&over).zip(recorded(moved, at)) {
                 if !over.1.escalations.is_empty() {
                     continue;
                 }
-                closed += 1;
                 assert_eq!(over.0, member.0, "{k:?}, {moved:?} at {at}");
                 assert_eq!(
                     over.1.verdicts, member.1.verdicts,
@@ -511,6 +521,5 @@ fn a_box_of_poses_records_what_its_members_do() {
                 );
             }
         }
-        assert!(closed >= 3 * close, "{moved:?}: {closed} close");
     }
 }
