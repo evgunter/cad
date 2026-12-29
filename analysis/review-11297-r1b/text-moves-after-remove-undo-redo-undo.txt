@@ -1,0 +1,33 @@
+window 1400 1000
+open /tmp/r1docs2/seated/seated.pncad
+settle
+click "the copy of Extrude" 1
+settle
+click "edit placement"
+settle
+click "remove" 0
+settle
+hover "Undo"
+settle
+click "Undo"
+settle
+click "Redo"
+settle
+echo ---- after remove undo redo
+dump
+click "0 m" 0
+key A ctrl
+type "gap"
+key Enter
+settle
+echo ---- gap typed in the first pair left, the side
+dump
+picture /tmp/shots/r1.png
+click "Undo"
+settle
+echo ---- undone
+dump
+click "Create variable"
+settle
+dump
+picture /tmp/shots/r2.png
