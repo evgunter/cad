@@ -65,6 +65,8 @@ mod a_ball_and_a_ring_cross_a_leaned_post;
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
 #[path = "a_ball_beside_a_lemon_unites.rs"]
 mod a_ball_beside_a_lemon_unites;
+#[path = "a_ball_cut_by_planes_keeps_and_loses_its_own_holes.rs"]
+mod a_ball_cut_by_planes_keeps_and_loses_its_own_holes;
 #[path = "a_ball_cut_from_a_cone_beside_its_apex.rs"]
 mod a_ball_cut_from_a_cone_beside_its_apex;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
@@ -83,6 +85,8 @@ mod a_blend_names_a_line_contact_as_its_site;
 mod a_blend_reads_the_wedge_through_the_one_fold;
 #[path = "a_block_an_epsilon_off_an_oblique_cut.rs"]
 mod a_block_an_epsilon_off_an_oblique_cut;
+#[path = "a_block_whose_side_holds_part_of_a_lofts_rim.rs"]
+mod a_block_whose_side_holds_part_of_a_lofts_rim;
 #[path = "a_body_beside_its_corner_is_sound_with_the_corner_on_record.rs"]
 mod a_body_beside_its_corner_is_sound_with_the_corner_on_record;
 #[path = "a_body_cut_in_two_unites_again.rs"]

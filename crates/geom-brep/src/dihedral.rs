@@ -259,6 +259,14 @@ geom_core::decisions! {
         /// What is between two faces, one over the other, is thicker than
         /// the band somewhere within the shorter one's run.
         Thickness,
+        /// The two faces part along the edge, whether or not they are read to
+        /// meet at a crease or a tangency.
+        FacesPart,
+        /// Somewhere along an edge whose faces part, one stands over the
+        /// other.
+        StandsOver,
+        /// Which way an edge whose faces part turns, where it is told.
+        TurnsAt,
         /// How deep the two faces pass each other before they part.
         SheetsPass,
     }

@@ -1096,6 +1096,34 @@ face is not grown to, nor is a vertex of one, nor one of two faces that share
 an edge elsewhere
 (`work/embedgate/a-cell-beside-a-shared-vertex-is-grown-to-it-between-two-planes-that-share-no-edge-alone.md`).
 
+**A place that has two names is one place.** A spline chart that closes
+holds its seam at both ends of its knot domain, so a face asked against itself
+there would meet itself at no distance. The question reads such a face in one
+lap of the chart's cover, on the net its volume is read on, and a face on one
+side of the seam over the part of the domain that stops short of the other side.
+A clearance between two faces has no such need, and keeps the whole domain.
+Two places of one face that the wall itself joins within ε, round the seam or
+not, are one place too, and no crossing. Taking them for one proves nothing:
+their cells stay to be certified, or refuse. *Not yet*, and refused, by name or
+at the floor:
+
+- a face that winds the chart with no edge along its seam
+  (`work/embedwalk/a-seamless-face-round-a-closed-spline-wall-is-refused-by-the-embedding-question.md`);
+- one wrapped once round and cut off the seam
+  (`work/embedsmooth/a-face-wrapped-once-round-a-closed-spline-wall-is-refused-at-its-own-cut.md`);
+- one whose loops span more than a lap though no line across it does, as
+  between two slanted cuts;
+- one that touches both ends of its lap at a point or along part of an edge,
+  which is split to the floor first
+  (`work/embedwalk/a-face-that-touches-both-ends-of-its-lap-is-split-to-the-floor-and-refused.md`);
+- one across the seam of a net that does not repeat: weights that are not
+  equal, on knots that round when moved a lap;
+- one beside a seam that is one point;
+- one across a corner its wall turns at the seam, past about a right angle,
+  which is split to the floor first
+  (`work/embedwalk/a-trimmed-spline-face-across-a-sharp-corner-of-its-wall-reads-crosses-at-two-neighbouring-points.md`,
+  `work/embedwalk/a-spline-face-across-a-sharp-corner-of-its-wall-is-split-to-the-floor-before-it-refuses.md`).
+
 **A side is read at the order of contact.** The proof parts two pieces
 by a *separator*: a surface, a plane, or a curve run on past its end.
 Leaving what is shared, a piece moves off the separator at first order

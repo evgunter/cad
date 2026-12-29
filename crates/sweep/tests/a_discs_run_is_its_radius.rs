@@ -81,21 +81,27 @@ fn a_cap_runs_its_radius_however_its_rim_is_cut() {
 }
 
 /// **A face that is not flat runs it too, on either side of the rim**: a
-/// ball cut by a plane, a rim in two arcs whole round both of its faces, the
-/// disc and what is left of the sphere, less than half of it or more. Every
+/// ball flat past a plane, a rim whole round both of its faces, the disc and
+/// what is left of the sphere, less than half of it or more. Every
 /// point either face is read at lies on the rim, so the lesser of the two
 /// reads 0 where one of them is not raised.
 #[test]
 fn a_spheres_cap_and_the_rest_of_it_run_the_rims_radius() {
     let tol = Tol::witness();
-    let (origin, up) = (geom_core::Point3::origin(), Vec3::new(0.0, 0.0, 1.0));
-    let ball = sweep::test_support::ball_poled_z(1.0, Vec3::new(0.0, 0.0, 0.0), tol);
-    let ball = topo::finish(topo::Built::of(ball), tol).expect("a ball");
-    let plane = topo::test_support::split_plane(origin + up * 0.5, up, tol);
-    let cut = topo::split(&ball, &plane, tol).expect("the ball is cut");
-    for half in [cut.above.body(), cut.below.body()] {
-        let half = half.expect("a part of the ball");
-        let rims: Vec<_> = runs(half).into_iter().filter(|(r, _)| *r < 0.9).collect();
+    let half = 0.75_f64.sqrt();
+    let part = |low: f64, high: f64| {
+        let at = |y: f64| if y.abs() < 1.0 { half } else { 0.0 };
+        let turn = high.asin() - low.asin();
+        let mut outline = vec![
+            (Point2::new(at(low), low), (turn / 4.0).tan()),
+            (Point2::new(at(high), high), 0.0),
+        ];
+        let flat = if low.abs() < 1.0 { low } else { high };
+        outline.push((Point2::new(0.0, flat), 0.0));
+        sweep::test_support::revolved_about_y(outline, sweep::Revolution::Full, tol)
+    };
+    for half in [part(0.5, 1.0), part(-1.0, 0.5)] {
+        let rims: Vec<_> = runs(&half).into_iter().filter(|(r, _)| *r < 0.9).collect();
         assert!(!rims.is_empty(), "the cut's rim");
         for (r, (lo, hi)) in rims {
             assert!(
@@ -184,4 +190,44 @@ fn a_bends_caps_run_the_tubes_radius() {
         let minor = Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi);
         at::<Sym<Interval>>(minor, half, [0.0, 0.0, 1.0]);
     });
+}
+
+/// **A disc cut out of a ring runs from its rim to its middle**, though its
+/// rim is no circle: a slot sawn beside a ring's axis has two flat faces, each
+/// bounded by a spiric oval round the tube. Red (a run of 0) where only a
+/// circle or an ellipse raises a face.
+#[test]
+fn a_disc_sawn_out_of_a_ring_runs_to_its_middle() {
+    let tol = Tol::witness();
+    let end = |y| (Point2::new(2.0, y), 1.0);
+    let whole = sweep::test_support::revolved_about_y(
+        vec![end(-0.5), end(0.5)],
+        sweep::Revolution::Full,
+        tol,
+    );
+    let blade = [(1.0, -2.0), (3.0, -2.0), (3.0, 2.0), (1.0, 2.0)];
+    let blade = extruded(
+        SketchPlane::xy_at(geom_core::Point3::new(0.0, 0.0, -0.05)),
+        vec![bulge_loop(
+            blade.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec(),
+        )],
+        0.1,
+        tol,
+    );
+    let [whole, blade] = [whole, blade].map(|b| topo::finish(topo::Built::of(b), tol).unwrap());
+    let sawn = topo::subtract(&whole, &blade, tol).expect("a ring is sawn");
+    let sawn = &sawn.body().expect("a body").body;
+    let band = Band::linear(tol).expect("a band");
+    let mut rims = 0;
+    for (edge, _) in sawn.edges() {
+        let carrier = sawn.edge(edge).unwrap().certified().unwrap().carrier();
+        if !matches!(carrier, Curve3::Spiric { .. }) {
+            continue;
+        }
+        rims += 1;
+        let reach = topo::edge_wedge_reach(sawn, edge, band).expect("a reach");
+        let run = ReadRun::run(&reach).length();
+        assert!((run - 0.5).abs() < 0.01, "{edge:?}: {run:e}");
+    }
+    assert!(rims >= 2, "a rim at either face: {rims}");
 }

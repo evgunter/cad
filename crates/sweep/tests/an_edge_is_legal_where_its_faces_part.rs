@@ -12,6 +12,7 @@ use sweep::{ExtrudeError, ExtrudeSide, Extrusion, extrude};
 use topo::{AtRestBody, EdgeClass, FinishedBody as _};
 
 /// The outline `(x, y, bulge)` extruded to a unit.
+#[track_caller]
 fn swept(outline: &[(f64, f64, f64)]) -> Result<AtRestBody<f64>, ExtrudeError> {
     let chain = outline
         .iter()
@@ -20,7 +21,7 @@ fn swept(outline: &[(f64, f64, f64)]) -> Result<AtRestBody<f64>, ExtrudeError> {
     let tol = Tol::witness();
     let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(chain)])
         .validate(tol)
-        .expect("the outline is a valid profile");
+        .unwrap_or_else(|e| panic!("{outline:?} is a valid profile: {e:?}"));
     extrude(&profile, Extrusion::straight(1.0, ExtrudeSide::Along), tol).map(|built| built.body)
 }
 
@@ -53,16 +54,16 @@ fn beside_a_strip(width: f64, slope: f64) -> AtRestBody<f64> {
     .expect("the walls run on")
 }
 
-/// **A strip inside the band is no crease**: `100ε` wide at `sin θ = 5e-5`
-/// it parts from its neighbour by `ε/200`, where over the unit wall it would
-/// by `5e-5`. The walls run on, so the body stands and the turn is not told.
+/// **A strip inside the band is no crease**: `100ε` wide at `sin θ = 0.05`
+/// it parts from its neighbour by `5ε`, where over the unit wall it would by
+/// `0.05`. The walls run on, so the body stands and the turn is not told.
 /// The strip at a slope its width shows, and one a millimetre wide at
 /// `1e5·ε`, part by `45ε` and `100ε`, and are creases.
 #[test]
 fn a_strip_is_a_crease_by_its_own_width() {
     let eps = Tol::witness().eps();
     let at = |width, slope| class_over(&beside_a_strip(width, slope), (0.0, 0.0));
-    assert_eq!(at(100.0 * eps, 5e-5), EdgeClass::Open);
+    assert_eq!(at(100.0 * eps, 0.05), EdgeClass::Open);
     for (width, slope) in [(100.0 * eps, 0.5), (1e-3, 1e5 * eps)] {
         assert!(
             matches!(at(width, slope), EdgeClass::Crease(_)),
@@ -105,6 +106,7 @@ fn a_round_wall_is_a_crease_by_what_its_bend_leaves() {
 /// The blade between a wall of radius 1 and one of radius ½ inside it, which
 /// leave the origin at `lean` past tangent and are cut off `width` along; or,
 /// `slit`, the block that such a blade is cut out of.
+#[track_caller]
 fn blade(width: f64, lean: f64, slit: bool) -> Result<AtRestBody<f64>, ExtrudeError> {
     let turn = |r: f64| (width / r).asin();
     // Where a wall of radius `r` stands at `width`, and its bulge.
@@ -135,13 +137,14 @@ fn blade(width: f64, lean: f64, slit: bool) -> Result<AtRestBody<f64>, ExtrudeEr
 /// **A blade stands by its thickness, and so does its slit**, tangent at its
 /// edge or a few ε of angle off: at a tenth wide, and so narrow that it is
 /// `50ε` thick at its thickest. The turn is the material's, whether or not a
-/// class is read.
+/// class is read. (Leaned the other way the outline crosses itself beside the
+/// edge, and is no profile.)
 #[test]
 fn a_blade_and_its_slit_stand_where_they_are_thick() {
     let eps = Tol::witness().eps();
     let narrow = (100.0 * eps).sqrt();
     for width in [0.1, narrow] {
-        for lean in [0.0, 30.0 * eps, -30.0 * eps] {
+        for lean in [0.0, 30.0 * eps] {
             for (slit, side) in [(false, Convex), (true, Concave)] {
                 let what = format!("{width} wide, {lean} off, slit {slit}");
                 let body = blade(width, lean, slit).unwrap_or_else(|e| panic!("{what}: {e}"));

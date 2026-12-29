@@ -54,7 +54,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use geom::cover::Cover;
-use geom::{Conic, Curve3, Surface};
+use geom::{Conic, Curve3, Frame, Surface};
 use geom_brep::{ExtentBall, ReachBounds, ReadAbove};
 use geom_core::{Band, Decide, Point3};
 use slotmap::SecondaryMap;
@@ -685,19 +685,18 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     /// other face, which is not raised.
     ///
     /// **When the boundary goes round the whole curve.** The face has one
-    /// loop, and this edge is an arc of a circle or an ellipse. Two things
-    /// put the loop round all of that conic, however many arcs it is cut
-    /// into.
+    /// loop, and this edge is an arc of a circle, an ellipse or a spiric oval
+    /// ([`turned_about`]). Two things put the loop round all of that oval,
+    /// however many arcs it is cut into.
     ///
-    /// It lies on the one conic, in either of two cases:
+    /// It lies on the one oval, in either of two cases:
     ///
     /// - every edge states that conic ([`stated_as_one`]), whatever the
     ///   surfaces are;
-    /// - past every edge lies one and the same other surface, and the two are
-    ///   a plane and a cylinder, a cone or a sphere, whose meet is one conic.
-    ///   Arcs that each derive their circle, as a bulge's do, round apart and
-    ///   do not state one. A plane and a torus may meet in two circles that
-    ///   cross, whose arcs bound a lens, so they are read by the first case.
+    /// - past every edge lies one and the same other surface, and the two
+    ///   meet in ovals that do not touch each other ([`meet_apart`]), so a
+    ///   loop keeps to one. Arcs that each derive their circle, as a bulge's
+    ///   do, round apart and do not state one.
     ///
     /// And it is walked one way round ([`turns_ahead`]): a closed walk along a
     /// closed curve that never turns back goes round it, once at least. A
@@ -706,15 +705,14 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     ///
     /// An edge on a line or a spline is not raised.
     ///
-    /// **How far it then runs.** The conic links the line through its centre
+    /// **How far it then runs.** The oval links the line through its centre
     /// square to its plane once, so the loop links it as often as it goes
     /// round, and every surface the loop bounds meets that line, flat or not
-    /// and on either side. No point of the line is nearer the conic than its
-    /// centre is ([`geom_brep::oval_run`]).
+    /// and on either side. No point of the line is nearer the oval than
+    /// [`geom_brep::oval_run`].
     fn spanned_run(&self, face: FaceKey) -> Option<geom_core::Lever<T>> {
         let body = self.reader.points.body;
-        let own_conic = self.carrier.conic()?;
-        let kind = |key| body.get_surface(key).ok().map(|s| s.kind());
+        let own_axis = turned_about(self.carrier)?;
         let own = body.get_face(face)?.surface;
         let mut loops = 0;
         let mut way = None;
@@ -728,13 +726,16 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
                 let BoundaryMember::Edge { he, edge, .. } = member else {
                     return None;
                 };
-                let conic = edge.certified()?.carrier().conic()?;
+                let carrier = edge.certified()?.carrier();
                 let along = body.get_edge(edge.key())?.he_plus == he;
-                let ahead = turns_ahead(own_conic, conic)? == along;
+                let ahead = turns_ahead(own_axis, turned_about(carrier)?)? == along;
                 if *way.get_or_insert(ahead) != ahead {
                     return None;
                 }
-                stated_one &= stated_as_one(own_conic, conic);
+                stated_one &= match (self.carrier.conic(), carrier.conic()) {
+                    (Some(own), Some(conic)) => stated_as_one(own, conic),
+                    _ => false,
+                };
                 let [a, b] = edge_faces(body, edge.key());
                 let other = body.get_face(if a == face { b } else { a })?.surface;
                 across_one &= *across.get_or_insert(other) == other;
@@ -747,13 +748,9 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
         if !across_one || across == own {
             return None;
         }
-        use geom::SurfaceKind as K;
-        let quadric = |k| matches!(k, K::Cylinder | K::Cone | K::Sphere);
-        let one_conic = match (kind(own)?, kind(across)?) {
-            (K::Plane, k) | (k, K::Plane) => quadric(k),
-            _ => false,
-        };
-        one_conic.then(|| geom_brep::oval_run(self.carrier))?
+        let surface = |key| body.get_surface(key).ok();
+        meet_apart(self.carrier, [surface(own)?, surface(across)?])
+            .then(|| geom_brep::oval_run(self.carrier))?
     }
 
     /// Each face's run from the edge's carrier
@@ -814,12 +811,66 @@ impl<T: Decide> geom_brep::ReadRun<T> for EdgeReach<'_, '_, '_, T> {
     }
 }
 
-/// **Whether `conic` runs the way `own` does**, for two arcs of one conic:
-/// their axes are one unit vector or its opposite, so the sign of their
-/// product tells which with no length to compare. `None` where an enclosure
-/// of it holds zero, and says neither.
-fn turns_ahead<T: Decide>(own: &dyn Conic<T>, conic: &dyn Conic<T>) -> Option<bool> {
-    let turn = own.axis().dot(conic.axis());
+/// **Whether the two surfaces, which meet along the oval `carrier`, meet in
+/// ovals that do not touch each other**, one of the two a plane.
+///
+/// - A quadric's section is one conic.
+/// - **A spiric** is one of two ovals apart, by its own convention
+///   ([`Curve3::Spiric`]).
+/// - **A ring torus is met in circles** in three ways: through its axis, in
+///   two sections of the tube, apart by the hole; square to its axis, in two
+///   circles about it, or one; and leaned to touch the tube twice, in two
+///   circles that cross. Only the last are centred on its axis and leaned
+///   from it, at the sine `minor / major`: a section of the tube is centred
+///   `major` off the axis, and a circle about the axis is not leaned. So half
+///   of either length tells them, and `false` where an enclosure holds it.
+/// - **A spindle** is met in circles that cross through its axis, and in ones
+///   that do not square to it.
+fn meet_apart<T: Decide>(carrier: &Curve3<T>, surfaces: [&Surface<T>; 2]) -> bool {
+    let ([Surface::Plane { .. }, past] | [past, Surface::Plane { .. }]) = surfaces else {
+        return false;
+    };
+    let two = T::integer(2);
+    let lean = |conic: &dyn Conic<T>, frame: &Frame<T>| conic.axis().cross(frame.axis()).norm();
+    match (past, carrier.conic()) {
+        (
+            Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Cone(_)
+            | Surface::Sphere { .. }
+            | Surface::Spheroid { .. },
+            Some(_),
+        ) => true,
+        (Surface::Torus { .. }, None) => matches!(carrier, Curve3::Spiric { .. }),
+        (Surface::Torus { frame, ring }, Some(own)) => {
+            let (major, minor) = (ring.major_radius(), ring.minor_radius());
+            let out = own.frame().origin() - frame.origin();
+            let off = out.cross(frame.axis()).norm();
+            (off - major / two).structure_positive()
+                || (minor / two - lean(own, frame) * major).structure_positive()
+        }
+        (Surface::Spindle { frame, .. }, Some(own)) => {
+            (T::one() / two - lean(own, frame)).structure_positive()
+        }
+        _ => false,
+    }
+}
+
+/// The unit vector that a closed oval's parameter turns about, a conic's axis
+/// or the normal of a spiric's plane; `None` for any other carrier.
+fn turned_about<T: Decide>(carrier: &Curve3<T>) -> Option<geom_core::Vec3<T>> {
+    match carrier {
+        Curve3::Spiric { frame, .. } => Some(frame.u_ref()),
+        _ => carrier.conic().map(|conic| conic.axis()),
+    }
+}
+
+/// **Whether an arc turned about `axis` runs the way one about `own` does**,
+/// for two arcs in one plane: their axes are one unit vector or its opposite,
+/// so the sign of their product tells which with no length to compare. `None`
+/// where an enclosure of it holds zero, and says neither.
+fn turns_ahead<T: Decide>(own: geom_core::Vec3<T>, axis: geom_core::Vec3<T>) -> Option<bool> {
+    let turn = own.dot(axis);
     if turn.structure_positive() {
         return Some(true);
     }
