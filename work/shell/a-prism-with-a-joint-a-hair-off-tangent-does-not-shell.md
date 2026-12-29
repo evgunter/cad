@@ -2,8 +2,9 @@
 id: a-prism-with-a-joint-a-hair-off-tangent-does-not-shell
 kind: issue
 title: A prism whose line runs into its arc a hair off tangent does not shell
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
 branch: shell/axial-corner-pairs
@@ -71,15 +72,28 @@ Left:
 
 - **The tie outside the band of a touch.** `Branch` still compares the two
   azimuths by their distance from the old corner. On a joint δ off tangent
-  that is about 2δ²r(r − t)/t, and the carry stops at a gap rδ²/2 of ε, so a
-  wall thicker than some 0.3 r has joints that fall to neither. The sketches
-  above hold none; the review's own prisms gave two at 1e-9 and 2 mm.
+  that is about 2δ²r(r − t)/t, and the comparison is undecided out
+  to 10 ε while the carry ends where the gap rδ²/2 leaves the band, so a wall
+  thicker than some 0.8 r has joints that fall to neither. The sketches above
+  hold none; the review's own prisms gave two at 1e-9 and 2 mm.
 - **The words.** An arc that the wall uses up is told that the plane "does
   not cut this corner's circle transversally".
 
-## What closes it
+## What closed it
 
-By reading; not tried, and written before PR 12076. The profile solve beside this one already meets the
+**`shell/axial-corner-pairs`: the corner keeps the sense its two curves cross
+in** (`offset_axial::meet`), at the azimuth and in the profile alike. No
+offset moves a centre or turns a line, so the two crossings stay mirror
+images in one fixed line, and at the one the curves cross the one way round,
+at the other the other. Nothing is compared by its distance from the old
+corner. `shell_smooth_joints::a_plate_whose_line_runs_into_its_arc_a_hair_off_tangent_shells`
+has the tie outside the band, and an arc that the wall uses up is refused
+because its corners have passed, or because the surfaces have parted.
+
+The reading that stood here before was near it: on which side of the pair's
+foot the old corner stands is that sense, for a line and a circle.
+
+As it stood: the profile solve beside this one already meets the
 same tie: it asks on which side of the pair's foot the old corner stands
 (`OffsetAxialRead::BranchSide`), which is of first order in δ. The azimuth
 needs the same question, and where the separation itself is zero the foot is

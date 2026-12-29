@@ -28,7 +28,7 @@ same axis, and the wall's plane `x = 2` is tangent to the radius-0.5
 circle, so it either grazes the offset circle or misses it. The gate
 measures the two roots' separation `2ρ·sin Δ`, finds it at or below
 the band, and refuses. A corner that both its walls' moves carry is
-answered before that gate (`carried_corner`), and here one wall stands
+answered before that gate, and here one wall stands
 still. It is not settled here what the corner should
 become: the open wall's boundary on the offset cylinder, or a
 recognised "the opening runs into a tangent blend" class.

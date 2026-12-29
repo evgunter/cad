@@ -200,8 +200,9 @@
 //!
 //! **The followed crossing has door-built rows** ([`meet`]): turned bodies
 //! whose arcs run into lines and arcs smoothly and at an angle
-//! (`shell_smooth_joints`), the tangent dome of `shell_curved_mouth` and the tangent bullet of `sf2b_axial`; and at the
-//! azimuth, prisms with a line drawn into an arc tangent, or a hair off it
+//! (`shell_smooth_joints`), the tangent dome of `shell_curved_mouth` and the
+//! tangent bullet of `sf2b_axial`; and at the azimuth, prisms with a line
+//! drawn into an arc tangent, or a hair off it
 //! (`a_joint_typed_a_hair_off_tangent_builds`).
 //!
 //! **The carried arms themselves have door-built rows**: a full tube's
@@ -1830,7 +1831,7 @@ fn classify<T: Decide>(
 /// conditioning is levered by: each edge's reach from the corner, where
 /// the corner's transversality is read ([`crate::cover::edge_reach_bounds`]).
 /// That reading acts on every sign (a definite transversality serves the
-/// branch root, a Zero the carried corner), and the cap pair's sine
+/// crossing, a Zero the carried corner), and the cap pair's sine
 /// refuses typed on its Zero, a claim of its own; so each reach is held
 /// from both sides, exact on a line and a circle arc, and read at both
 /// bounds where they differ. A closed one-seam arc reaches its diameter from its
@@ -1850,7 +1851,7 @@ fn corner_arms<T: Decide>(
                 what: "it has no curve to move",
             });
         }
-        // cover-reader: two-sided — each edge's reach from the corner levers its transversality, which serves the branch root on a definite sign and the carried corner on Zero: the bounds are decided at both where they differ (decide_levered) and act only where they agree, and on a line or circle edge the bound is the cover's own and exact, so a looser cover there lengthens the arm and reads a definite sign sooner
+        // cover-reader: two-sided — each edge's reach from the corner levers its transversality, which serves the crossing on a definite sign and the carried corner on Zero: the bounds are decided at both where they differ (decide_levered) and act only where they agree, and on a line or circle edge the bound is the cover's own and exact, so a looser cover there lengthens the arm and reads a definite sign sooner
         let Some(reach) = crate::cover::edge_reach_bounds(body, edge, corner) else {
             unreachable!("{key:?}: a certified curve is no null scaffolding")
         };
@@ -2530,11 +2531,9 @@ impl<T: Real> Through<T> {
 /// **Two curves crossing at a point**, followed as they move.
 ///
 /// Two curves cross at up to two points, mirror images in the line through
-/// their centres, which no offset moves. They cross at one of them the one
-/// way round and at the other the other. So a corner that is followed keeps
-/// the SENSE its curves cross in, the sign of [`Self::sine`], however near
-/// the other point is and however far the move takes both. That is the
-/// whole choice between the two.
+/// their centres, which no offset moves. The sign of
+/// [`Self::sine`] tells the two apart, and following a corner keeps it
+/// (module docs).
 #[derive(Clone, Copy)]
 struct Crossing<T: Real> {
     at: (T, T),

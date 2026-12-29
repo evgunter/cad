@@ -52,6 +52,20 @@ Three opened bodies that build at f64 and cross themselves, tier 3 `Ok`
 - a cone of radius 30 mm under a flat opened top, its apex at 8 of 11 mm,
   at `t` = 2.9 to 4 mm. `Interval` refuses it at 2.9 and 3.
 
+**A closed cavity does too, now that its corners are solved** (2026-12-29,
+`shell/axial-corner-pairs`). A turned outline whose corners join two arcs
+refused at those corners, and shells since. Of some 750 bodies built from
+random outlines about 1 m across with a wall of 0.12 m, three cross
+themselves at f64, two walls that share no corner passing through each
+other; main builds one of the three. One, at `t` = 0.12, sealed: from (0, 0)
+a line to (0.7622670637585798, 0), an arc of radius 0.8208585486617439
+turning by -1.219687424613743 to (1.4229693504648984, 0.669022734849853), of
+0.8867931997786155 by -1.2505823512838248 to (2.3036672674723584,
+1.2186630116721813), of 0.8691673004430244 by 0.4553714042984096 to
+(2.367880582587864, 1.6057561900143773), and of 4.253711125578421 by
+-0.5903626073294127 back to the axis at (0, 0.8857682972985685). Its second
+arc's wall and its roof's cross at (2.1617, 1.3373).
+
 **What it waits on.** Asked at f64 on PR 6885's branch (local
 `--profile ci` and hosted CI agree), the gate refused 32 valid bodies
 that run at f64 only. They are the engine limits of the at-rest gate
