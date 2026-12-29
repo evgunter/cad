@@ -3940,7 +3940,9 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
         }
         let fusion = super::zip::fuse_by_joint(body, joint, w, joint_desync, tol)?;
         // A joint across one loop parts the face, the line's two sides in its
-        // two pieces: its rings are homed below, once every end is joined.
+        // two pieces: its rings are homed below, once every end is joined. One
+        // is met where a slab's side is cut by what stands on the slab's own
+        // touch (`a_cut_by_what_stands_on_a_slabs_own_touch_builds`).
         fused.push(fusion.homing(|piece| {
             divided = Some(piece);
             Ok::<_, BooleanError>(())
