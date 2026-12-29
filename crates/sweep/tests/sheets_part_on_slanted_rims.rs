@@ -249,9 +249,11 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
 /// each other out to about `√(4·K·ε)`, where they are apart. Beside what
 /// two faces share distance does not decide, so a pair of cells there is
 /// the certificate's. `A ∖ B` and `A ∩ B` are `Embedded`, and so is `A ∪ B`
-/// at seven of the nine tilts. Every other such body is refused at that
-/// vertex: `A ∪ B` as `Uncertified`, `Departure`, and `B ∖ A` as a
-/// `TangentContact` read against the side tier 3 kept.
+/// at seven of the nine tilts. Every other such body is refused at
+/// that vertex, `Uncertified`, `Departure`. In `B ∖ A` it is a cap of `B` less `A`
+/// against the wall its rim is tangent to: tier 3 keeps the rim's side, which may
+/// certify the pair and does not, and refuses nothing (`topo::injective`'s
+/// `into_corner_apart`).
 ///
 /// `A ∪ B` is valid at every tilt, apart from the question: `A`'s wall ends
 /// on the lower of the two cuts, so it lies nowhere over `B`'s, and `B`'s
@@ -272,16 +274,16 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
 /// tilt.
 #[test]
 fn no_body_at_the_crossing_rims_is_told_it_crosses() {
-    // Pinned red at ε 1e-6: `A ∪ B` at tilts (−0.3, 0.6) is refused in cells
-    // beside the shared vertex that do not hold it
+    // Pinned red at ε 1e-6: `B ∖ A` at tilts (0, 0.3) spends the pair
+    // budget beside the shared vertex rather than refusing there
     // (`work/embedchart/two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[1e-6],
         "the crossing rims at ε 1e-6",
         &[
-            "tilts (-0.3, 0.6) A∪B: Refused(Uncertified {",
-            "a: FaceKey(5v1), b: FaceKey(8v7)",
+            "tilts (0, 0.3) B−A: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }",
+            "a: FaceKey(4v1), b: FaceKey(6v7)",
         ],
         no_body_at_the_crossing_rims_is_told_it_crosses_as_written,
     );
@@ -290,7 +292,7 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses() {
 fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
     use topo::clearance::{
         Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
-        TangentReading, embedded,
+        embedded,
     };
     let band = geom_core::Band::linear(tol()).unwrap();
     for (t_a, t_b) in [
@@ -353,18 +355,6 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
                         ..
                     })
                 );
-                // A cap of `B` less `A`, against the wall its rim is tangent to:
-                // the edge into the wall's corner is read against the side tier
-                // 3 kept (`topo::injective`'s `into_corner_apart`, PR 11495),
-                // which named this refusal `Departure` before it.
-                let against_the_kept_side = matches!(
-                    verdict,
-                    Embedding::Refused(EngineRefusal::TangentContact {
-                        shared: SharedCell::Vertex(_),
-                        failed: TangentReading::AgainstTheParting,
-                        ..
-                    })
-                );
                 match name {
                     "A−B" | "A∩B" => assert!(
                         matches!(verdict, Embedding::Embedded),
@@ -376,8 +366,7 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
                         matches!(verdict, Embedding::Embedded),
                         "{what}: {verdict:?}"
                     ),
-                    "A∪B" => assert!(at_the_vertex, "{what}: {verdict:?}"),
-                    _ => assert!(against_the_kept_side, "{what}: {verdict:?}"),
+                    _ => assert!(at_the_vertex, "{what}: {verdict:?}"),
                 }
             }
         }
