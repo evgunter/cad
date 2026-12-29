@@ -9,11 +9,12 @@
 //! interval, the surface pair and the band, and nothing else.
 //! Its placement part (the ends on their vertices, the witness at
 //! mid-parameter, the contact over the edge's own reach, the
-//! description) reads the topology around the edge; the contact, of it the
-//! faces' reach alone, is held with that ([`crate::contact_certificate`]). A door that restates,
-//! copies, rebases, grafts, splits or cuts an edge changes the second and
-//! keeps the first, so the locus part is held apart, as a fact about its
-//! support (`[topology.tiers]`), and read by whatever it covers.
+//! description) reads the topology around the edge; the contact reads of it
+//! the faces' reach alone, and is held with that
+//! ([`crate::contact_certificate`]). A door that restates, copies, rebases,
+//! grafts, splits or cuts an edge changes the second and keeps the first,
+//! so the locus part is held apart, as a fact about its support
+//! (`[topology.tiers]`), and read by whatever it covers.
 //!
 //! **It holds for any piece of the span it was proved over** (O5): limb 2
 //! at every point of it, and limb 3 because the boxes that cover the piece
@@ -1183,9 +1184,8 @@ pub enum Certified {
 }
 
 /// **How often each certificate was read and derived on this thread**,
-/// at [`read_or_derive`] and at the contact's own
-/// ([`crate::contact_certificate`]), in a test build: the witness a row reads to
-/// tell that the doors read what they keep (`(reads, derivations)` per
+/// at [`read_or_derive`], in a test build: the witness a row reads to tell
+/// that the doors read what they keep (`(reads, derivations)` per
 /// [`Certified`]).
 #[cfg(any(test, feature = "read-pins-testing"))]
 pub mod counts {
@@ -1196,7 +1196,7 @@ pub mod counts {
         static COUNTS: Cell<[(u64, u64); 3]> = const { Cell::new([(0, 0); 3]) };
     }
 
-    pub(crate) fn tally(kind: Certified, read: bool) {
+    pub(super) fn tally(kind: Certified, read: bool) {
         COUNTS.with(|c| {
             let mut all = c.get();
             let slot = &mut all[kind as usize];
@@ -1207,28 +1207,6 @@ pub mod counts {
             }
             c.set(all);
         });
-    }
-
-    std::thread_local! {
-        static EVERY_CONTACT: Cell<bool> = const { Cell::new(false) };
-    }
-
-    /// `op`, every contact read again where an edge holds it: the reference
-    /// that a held one's log is compared with.
-    pub fn reading_every_contact<R>(op: impl FnOnce() -> R) -> R {
-        struct Restore(bool);
-        impl Drop for Restore {
-            fn drop(&mut self) {
-                EVERY_CONTACT.set(self.0);
-            }
-        }
-        let _restore = Restore(EVERY_CONTACT.replace(true));
-        op()
-    }
-
-    /// Whether [`reading_every_contact`] runs.
-    pub(crate) fn every_contact() -> bool {
-        EVERY_CONTACT.get()
     }
 
     /// This thread's `(reads, derivations)` of `kind` so far.

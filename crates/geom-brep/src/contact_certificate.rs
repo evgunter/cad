@@ -26,17 +26,16 @@
 //! **A read leaves what the reading left**: its decisions are replayed in
 //! the reading's place, and in every test build the asker's own support is
 //! read again beside it and must give the same answer and the same
-//! decisions ([`k_stats::replay_or_derive`]).
+//! decisions ([`locus_certificate::read_or_derive`]).
 
 use std::sync::Arc;
 
 use geom::{Curve3, Surface};
-use geom_core::k_stats::{self, Got, Replayable};
+use geom_core::k_stats::{self, Replayable};
 use geom_core::{Band, Decide, Indeterminate, Real};
 
 use crate::contact::{Contact, Crossed};
-#[cfg(any(test, feature = "read-pins-testing"))]
-use crate::locus_certificate::Certified;
+use crate::locus_certificate::{self, Certified, Held};
 use crate::reach::{CoverWatch, HeldReach, ReachBounds};
 
 /// **All that the contact of two analytic surfaces along an edge is read
@@ -128,21 +127,6 @@ impl<T: Real> ContactCertificate<T> {
     }
 }
 
-/// Whether two surfaces state every number alike, a frame's second axis as
-/// it is stored too, which [`Surface::shares_content_by`] leaves to the
-/// other two.
-fn same_surface<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
-    a.shares_content_by(b, T::same_value)
-        && match (a.frame(), b.frame()) {
-            (None, None) => true,
-            (Some(a), Some(b)) => {
-                let [v, w] = [a, b].map(|frame| frame.motion().v().get());
-                v.x.same_value(w.x) && v.y.same_value(w.y) && v.z.same_value(w.z)
-            }
-            _ => false,
-        }
-}
-
 impl<T: Decide> ContactCertificate<T> {
     /// **Whether this reading is `asked`'s own**: every number of the two
     /// supports alike, the surfaces in one order, at one band. Each support
@@ -170,66 +154,66 @@ impl<T: Decide> ContactCertificate<T> {
             && t1.same_value(*asked_t1)
             && reach.is(asked_reach)
             && carrier.same_numbers_by(asked_carrier, T::same_value)
-            && same_surface(plus, asked_plus)
-            && same_surface(minus, asked_minus)
+            && plus.same_numbers_by(asked_plus, T::same_value)
+            && minus.same_numbers_by(asked_minus, T::same_value)
     }
 
     /// **The contact over `asked`**, off the first of `kept` that covers it,
-    /// or read; and the certificate of it for the edge to hold, where the
-    /// reading is one (module docs).
+    /// or read ([`locus_certificate::read_or_derive`]); and the certificate of
+    /// it for the edge to hold, where the reading is one (module docs).
     pub(crate) fn read_or_derive(
         kept: &[&Self],
         asked: ContactSupport<'_, '_, T>,
     ) -> (ContactRead<T>, Option<Self>) {
-        #[cfg(any(test, feature = "read-pins-testing"))]
-        let kept = if crate::locus_certificate::counts::every_contact() {
-            &[]
-        } else {
-            kept
-        };
-        let held = kept
-            .iter()
-            .find(|held| held.covers(&asked) && held.0.recorded.stands_here());
-        let derive = || {
-            let watch = CoverWatch::of(asked.reach);
-            let read = crate::edge_wedge::analytic_contact(ContactSupport {
+        let certified = locus_certificate::read_or_derive(
+            Certified::Contact,
+            kept.iter()
+                .filter(|held| held.covers(&asked))
+                .map(|&held| Held::own(held.clone(), &held.0.recorded)),
+            || Self::read(asked),
+            |held| match Self::read(asked) {
+                Ok(again) if again.0.met == held.0.met => None,
+                again => Some(format!("{:?} held, {again:?}", held.0.met)),
+            },
+        );
+        match certified {
+            Ok(held) => (Some(Ok(held.0.met.contact())), Some(held)),
+            Err(read) => (read, None),
+        }
+    }
+
+    /// `asked` read, and the certificate of it.
+    ///
+    /// # Errors
+    ///
+    /// What was read, where that is no proof over the support.
+    fn read(asked: ContactSupport<'_, '_, T>) -> Result<Self, ContactRead<T>> {
+        let watch = CoverWatch::of(asked.reach);
+        let (read, recorded) = k_stats::run_replayable(|| {
+            crate::edge_wedge::analytic_contact(ContactSupport {
                 reach: watch.bounds(),
                 ..asked
-            });
-            (read, watch.read())
-        };
-        let answer = held.map(|held| {
-            let read = Some(Ok(held.0.met.contact()));
-            ((read, false), &held.0.recorded)
+            })
         });
-        let got = k_stats::replay_or_derive(answer, derive);
-        #[cfg(any(test, feature = "read-pins-testing"))]
-        crate::locus_certificate::counts::tally(Certified::Contact, matches!(got, Got::Held(_)));
-        match got {
-            Got::Held((read, _)) => (read, held.map(|&held| held.clone())),
-            Got::Derived((read, cover_read), recorded) => {
-                let proved = Met::of(&read).filter(|_| !cover_read);
-                let certificate = proved.map(|met| {
-                    let ContactSupport {
-                        faces,
-                        carrier,
-                        span,
-                        reach,
-                        band,
-                    } = asked;
-                    Self(Arc::new(Reading {
-                        faces: [faces[0].clone(), faces[1].clone()],
-                        carrier: carrier.clone(),
-                        span,
-                        reach: HeldReach::of(reach),
-                        band,
-                        met,
-                        recorded,
-                    }))
-                });
-                (read, certificate)
-            }
-        }
+        let Some(met) = Met::of(&read).filter(|_| !watch.read()) else {
+            return Err(read);
+        };
+        let ContactSupport {
+            faces,
+            carrier,
+            span,
+            reach,
+            band,
+        } = asked;
+        Ok(Self(Arc::new(Reading {
+            faces: faces.map(Surface::clone),
+            carrier: carrier.clone(),
+            span,
+            reach: HeldReach::of(reach),
+            band,
+            met,
+            recorded,
+        })))
     }
 }
 
@@ -294,6 +278,21 @@ mod support_rows {
         }
     }
 
+    /// The support of `rim` between `plane` and `wall` over a radian of it.
+    fn rim_of<'a>(
+        plane: &'a Surface<f64>,
+        wall: &'a Surface<f64>,
+        rim: &'a Curve3<f64>,
+    ) -> ContactSupport<'a, 'static, f64> {
+        ContactSupport {
+            faces: [plane, wall],
+            carrier: rim,
+            span: (0.0, 1.0),
+            reach: ReachBounds::below_only(lever(0.5)),
+            band: band(),
+        }
+    }
+
     /// Reads `support`, offered `kept`: whether the answer came off it, and
     /// the certificate handed back.
     fn read(
@@ -314,13 +313,7 @@ mod support_rows {
     #[test]
     fn a_held_contact_covers_its_own_support_alone() {
         let (plane, wall, circle) = (floor(0.0, Vec3::unit_x()), pipe(1.0), rim(1.0));
-        let own = ContactSupport {
-            faces: [&plane, &wall],
-            carrier: &circle,
-            span: (0.0, 1.0),
-            reach: ReachBounds::below_only(lever(0.5)),
-            band: band(),
-        };
+        let own = rim_of(&plane, &wall, &circle);
         let (read_off, held) = read(&[], own);
         let held = held.unwrap();
         assert!(!read_off);
@@ -425,8 +418,8 @@ mod support_rows {
     }
 
     /// **A frame's second axis is a number of the support**, in a surface and
-    /// in a carrier: the surfaces' and carriers' own comparisons leave it to
-    /// the other two axes, which state it to a rounding.
+    /// in a carrier, though their content comparisons leave it to the other
+    /// two axes.
     #[test]
     fn a_second_axis_alone_tells_two_supports_apart() {
         let frames = differing_in_the_second_axis();
@@ -438,14 +431,7 @@ mod support_rows {
         let [rim, other_rim] =
             frames.map(|at| Curve3::Circle(geom::Circle::new(at, Size::fixture(1.0))));
         assert!(wall.shares_content_by(&other_wall, f64::same_value));
-        assert!(rim.same_content_by(&other_rim, f64::same_value));
-        let own = ContactSupport {
-            faces: [&plane, &wall],
-            carrier: &rim,
-            span: (0.0, 1.0),
-            reach: ReachBounds::below_only(lever(0.5)),
-            band: band(),
-        };
+        let own = rim_of(&plane, &wall, &rim);
         let held = read(&[], own).1.unwrap();
         assert!(read(&[&held], own).0, "its own support");
         let walled = ContactSupport {
@@ -458,6 +444,92 @@ mod support_rows {
             ..own
         };
         assert!(!read(&[&held], carried).0, "the carrier's second axis");
+    }
+
+    /// A closed cubic loop of eight points about the origin, on dyadic
+    /// numbers.
+    fn dyadic_loop() -> geom::PeriodicNurbs3<f64> {
+        let at = |i: u32| {
+            let a = f64::from(i) * core::f64::consts::FRAC_PI_4;
+            let [x, y] = [a.cos(), a.sin()].map(|x| (x * 64.0).round() / 64.0 + 0.0);
+            Point3::new(x, y, f64::from(i % 3) / 8.0)
+        };
+        let knots = (0..8).map(|i| f64::from(i) + 0.25 * f64::from(i % 2));
+        geom::PeriodicNurbs3::new(3, knots.collect(), (0..8).map(at).collect(), 8.0).unwrap()
+    }
+
+    /// **Every kind of carrier is itself and not the one a rounding away**
+    /// ([`Curve3::same_numbers_by`], which a release build reads a held
+    /// contact on): each beside its least change, and where the content
+    /// comparison sees none, that change is what it leaves out.
+    #[test]
+    fn a_carrier_is_told_from_its_least_change() {
+        let next = 1.0 + f64::EPSILON;
+        let frames = differing_in_the_second_axis();
+        let ring = geom::RingTorus::fixture(3.0, 1.0, Tol::witness());
+        let line = |y: f64| {
+            let through = Point3::new(0.0, y, 0.0);
+            Curve3::line(through, geom::stated_direction(Vec3::unit_x()))
+        };
+        let net = |y: f64| {
+            let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1);
+            let points = vec![Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, y, 0.0)];
+            let net = geom::NurbsCurve3::new(knots.unwrap(), points, vec![1.0, 1.0]);
+            Curve3::Nurbs(Arc::new(net.unwrap()))
+        };
+        // Out and back by a move that the cyclic data returns from to the
+        // bit, and the openings, whose points are its combinations, do not.
+        let by = Vec3::new(1024.0, 1024.0, 1024.0);
+        let there = dyadic_loop();
+        let back = there.map_points(|p| p + by).map_points(|p| p - by);
+        let [there, back] = [there, back].map(|turn| Curve3::Periodic(Arc::new(turn)));
+        assert!(
+            (0..64)
+                .map(|k| f64::from(k) / 8.0)
+                .any(|t| format!("{:?}", there.eval(t)) != format!("{:?}", back.eval(t))),
+            "the premise: the two are evaluated apart"
+        );
+        let circle = |at| Curve3::Circle(geom::Circle::new(at, Size::fixture(1.0)));
+        let ellipse = |at| {
+            let semi = [2.0, 1.0].map(Size::fixture);
+            Curve3::Ellipse(geom::Ellipse::new(at, semi[0], semi[1]))
+        };
+        let spiric = |frame| Curve3::Spiric {
+            frame,
+            ring,
+            offset: 0.5,
+        };
+        for (what, [a, b], content) in [
+            ("a line's point", [line(1.0), line(next)], false),
+            ("a spline's point", [net(1.0), net(next)], false),
+            ("a circle's second axis", frames.map(circle), true),
+            ("an ellipse's second axis", frames.map(ellipse), true),
+            ("a spiric's second axis", frames.map(spiric), true),
+            ("a loop's openings", [there, back], true),
+        ] {
+            assert!(a.same_numbers_by(&a, f64::same_value), "{what}: itself");
+            assert!(!a.same_numbers_by(&b, f64::same_value), "{what}");
+            assert_eq!(a.same_content_by(&b, f64::same_value), content, "{what}");
+        }
+    }
+
+    /// **A kept contact whose record does not stand in the asker's scope is
+    /// passed over, and the next that does is read**: a reading taken in a
+    /// check is not a choice's.
+    #[test]
+    fn a_record_that_does_not_stand_here_is_passed_over() {
+        let (plane, wall, circle) = (floor(0.0, Vec3::unit_x()), pipe(1.0), rim(1.0));
+        let own = rim_of(&plane, &wall, &circle);
+        let checked = k_stats::checking(|| read(&[], own)).1.unwrap();
+        let chosen = read(&[], own).1.unwrap();
+        assert!(!read(&[&checked], own).0, "a check's record in a choice");
+        let (read_off, handed) = read(&[&checked, &chosen], own);
+        assert!(read_off, "the next that stands is read");
+        assert!(Arc::ptr_eq(&handed.unwrap().0, &chosen.0));
+        assert!(
+            k_stats::checking(|| read(&[&chosen], own).0),
+            "a choice's record in a check"
+        );
     }
 
     /// **What is not a proof over the support is not held**: a contact that

@@ -3,11 +3,14 @@
 //! with what that was read from, and the next certification of the edge
 //! reads it there.
 //!
-//! - A finish logs what it logs where every contact is read again, over the
-//!   certification corpus and over cuts, at `f64` and at `Interval`.
+//! - A finish of the certification corpus and a cut read held contacts, at
+//!   `f64`, at `Interval` and at a dual. Every one that is read is read again
+//!   beside it in a test build, and must give one answer and one record
+//!   (`locus_certificate::read_or_derive`).
 //! - A cut far from an edge reads its contact off it: how many contacts a
 //!   cut reads afresh does not grow with the holes the plate has.
-//! - An edge that moved holds nothing that is read there.
+//! - An edge that moved holds nothing that is read there, and holds its own
+//!   again once a cut has read it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 test_utils::gated_to![
@@ -29,7 +32,6 @@ test_utils::gated_to![
 
 use geom_brep::Certified;
 use geom_brep::locus_certificate::counts;
-use geom_core::k_stats::Bracket;
 use geom_core::{CertifiedEnclosure, Dual64, Interval, Point2, RigidMotion, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{at_rest, ball_poled_z_at, brick, extruded, sketch_at};
@@ -112,75 +114,52 @@ fn contacts<R>(op: impl FnOnce() -> R) -> ((u64, u64), R) {
     ((now.0 - then.0, now.1 - then.1), out)
 }
 
-/// `op`'s answer and log, as text, with the contacts edges hold and with
-/// every contact read again.
-fn both_ways(what: &str, op: impl Fn() -> String) -> u64 {
-    let logged = || {
-        let scope = Bracket::open();
-        let found = op();
-        (found, format!("{:?}", scope.finish()))
-    };
-    let ((read, _), held) = contacts(logged);
-    let ((none, _), derived) = contacts(|| counts::reading_every_contact(logged));
-    assert_eq!(none, 0, "{what}: the reference reads a held contact");
-    assert!(held == derived, "{what}: the two logs differ");
-    read
-}
-
-/// [`both_ways`] over the finish of every body of the certification corpus.
-fn finishes<T>()
+/// A finish of each body of the certification corpus, and that it reads held
+/// contacts.
+fn finishes_read_held_contacts<T>()
 where
     T: AtRestPolicy + geom_core::Bounds + CertifiedEnclosure,
 {
     let mut read = 0;
-    for (what, body) in cert_corpus::corpus::<T>() {
-        read += both_ways(&what, || {
-            let found = topo::finish(topo::Built::of(body.clone()), tol());
-            format!("{:?}", found.map(drop))
-        });
+    for (_, body) in cert_corpus::corpus::<T>() {
+        let ((held, _), _) = contacts(|| topo::finish(topo::Built::of(body), tol()));
+        read += held;
     }
-    assert!(read > 0, "the premise: a finish reads a held contact");
+    assert!(read > 0, "a finish reads a held contact");
 }
 
-/// [`both_ways`] over a first cut of each plate and a second beside it, and
-/// how many contacts they read off an edge.
-fn cuts<T>(cuts: &[(Tool, u32)]) -> u64
+/// A cut of a plate of one hole by each of `kinds`, a first and then one
+/// more, and that each reads held contacts.
+fn cuts_read_held_contacts<T>(kinds: [Tool; 2])
 where
     T: AtRestPolicy + geom_core::Bounds,
     T::Finished: core::ops::Deref<Target = Body<T>>,
 {
-    let mut read = 0;
-    for &(kind, n) in cuts {
-        let (plate, first) = (plate::<T>(n), tool::<T>(Tool::Hole, n));
-        let once = cut::<T>(&plate, &first);
-        for (what, on, at) in [("first", &plate, n), ("next", &once, n + 1)] {
-            let tool = tool::<T>(kind, at);
-            read += both_ways(&format!("{kind:?} {n} {what}"), || {
-                format!("{:?}", cut::<T>(on, &tool).edges().count())
-            });
-        }
+    let plate = plate::<T>(1);
+    for kind in kinds {
+        let (first, once) = contacts(|| cut::<T>(&plate, &tool::<T>(Tool::Hole, 1)));
+        let (next, _) = contacts(|| cut::<T>(&once, &tool::<T>(kind, 2)));
+        assert!(first.0 > 0 && next.0 > 0, "{kind:?}: {first:?} {next:?}");
     }
-    read
 }
 
-/// The logs at `f64`.
+/// The corpus at `f64`, whose cuts are the rows on counts below.
 #[test]
-fn a_held_contact_logs_what_reading_it_again_does() {
-    finishes::<f64>();
-    assert!(cuts::<f64>(&[(Tool::Hole, 3), (Tool::Ball, 2), (Tool::Corner, 2)]) > 0);
+fn a_finish_reads_held_contacts() {
+    finishes_read_held_contacts::<f64>();
 }
 
-/// The logs at `Interval`.
+/// The corpus and the cuts at `Interval`.
 #[test]
-fn a_held_contact_logs_what_reading_it_again_does_at_interval() {
-    finishes::<Interval>();
-    assert!(cuts::<Interval>(&[(Tool::Hole, 1), (Tool::Corner, 1)]) > 0);
+fn a_finish_and_a_cut_read_held_contacts_at_interval() {
+    finishes_read_held_contacts::<Interval>();
+    cuts_read_held_contacts::<Interval>([Tool::Hole, Tool::Corner]);
 }
 
-/// The logs at a dual, whose finish runs at its base values.
+/// The cuts at a dual, whose finish runs at its base values.
 #[test]
-fn a_held_contact_logs_what_reading_it_again_does_at_a_dual() {
-    assert!(cuts::<Dual64>(&[(Tool::Hole, 1), (Tool::Corner, 1)]) > 0);
+fn a_cut_reads_held_contacts_at_a_dual() {
+    cuts_read_held_contacts::<Dual64>([Tool::Hole, Tool::Corner]);
 }
 
 /// The contacts `kind` reads off an edge and afresh, cut out of a plate of
@@ -220,17 +199,25 @@ fn a_rim_whose_faces_reach_moved_reads_its_contact_again() {
     assert!(many.0 > few.0, "{few:?} {many:?}");
 }
 
-/// **A moved plate's edges read theirs again**, and once a cut has, its
-/// result's hold them: the support is the edge's own numbers, which a move
-/// changes and a certificate carried over the move does not.
+/// **A moved plate's edges read theirs again, and the result of the cut that
+/// did holds them**: the next cut of it reads afresh as many at twelve holes
+/// as at three, but for the seams ([`a_cut_reads_no_standing_rims_contact_again`]).
+/// The support is the edge's own numbers, which a move changes and a
+/// certificate carried over the move does not. *Breaks if* an edge whose
+/// contact was read afresh keeps the certificate it came with.
 #[test]
-fn a_moved_edge_reads_its_contact_again() {
-    let shift = Vec3::new(0.25, 0.5, 0.75);
-    let motion = RigidMotion::translation(shift).unwrap();
-    let (still, bit) = (plate::<f64>(3), tool::<f64>(Tool::Hole, 3));
-    let moved = [&still, &bit].map(|body| body.moved(&motion, tol()).unwrap());
-    let (at_rest, once) = contacts(|| cut::<f64>(&still, &bit));
-    let (after, moved_once) = contacts(|| cut::<f64>(&moved[0], &moved[1]));
-    assert!(after.1 > at_rest.1, "{after:?} against {at_rest:?}");
-    assert_eq!(once.edges().count(), moved_once.edges().count());
+fn a_moved_plates_result_holds_its_contacts() {
+    let motion = RigidMotion::translation(Vec3::new(0.25, 0.5, 0.75)).unwrap();
+    let [few, many] = [3, 12].map(|n| {
+        let bodies = [
+            plate::<f64>(n),
+            tool::<f64>(Tool::Hole, n),
+            tool::<f64>(Tool::Hole, n + 1),
+        ];
+        let [still, bit, next] = bodies.map(|body| body.moved(&motion, tol()).unwrap());
+        let (first, once) = contacts(|| cut::<f64>(&still, &bit));
+        (first, contacts(|| cut::<f64>(&once, &next)).0)
+    });
+    assert!(many.0.1 > few.0.1 + 2 * 9, "the first: {few:?} {many:?}");
+    assert_eq!(many.1.1, few.1.1 + 2 * 9, "the next: {few:?} {many:?}");
 }

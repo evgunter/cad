@@ -324,22 +324,20 @@ impl<T: Real> Curve3<T> {
         }
     }
 
-    /// **[`Self::same_content_by`] with the second axis that a frame
-    /// stores beside**: every number the carrier stores. The content leaves
-    /// that axis to the other two, which state it to the frame's rounding,
-    /// and a reading of the stored one can differ by it.
+    /// **Whether `other` stores this carrier's numbers, each read by
+    /// `same`**: every number that a reading of it can come from. That is
+    /// [`Self::same_content_by`] with what the content leaves out as stated
+    /// by the rest: a frame's second axis ([`Frame::same_numbers_by`]) and a
+    /// loop's openings ([`PeriodicNurbs3::same_numbers_by`]).
     #[must_use]
     pub fn same_numbers_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         match (self, other) {
             (Self::Circle(c), Self::Circle(k)) => Conic::same_numbers_by(c, k, &same),
             (Self::Ellipse(e), Self::Ellipse(k)) => Conic::same_numbers_by(e, k, &same),
             (Self::Spiric { frame: f, .. }, Self::Spiric { frame: g, .. }) => {
-                let [v, w] = [f, g].map(|frame| frame.motion().v().get());
-                self.same_content_by(other, &same)
-                    && same(v.x, w.x)
-                    && same(v.y, w.y)
-                    && same(v.z, w.z)
+                self.same_content_by(other, &same) && f.same_numbers_by(g, same)
             }
+            (Self::Periodic(n), Self::Periodic(m)) => n.same_numbers_by(m, same),
             _ => self.same_content_by(other, same),
         }
     }

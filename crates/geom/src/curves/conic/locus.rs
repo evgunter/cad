@@ -114,9 +114,7 @@ impl<T: Real> Statement<T> {
     /// [`Self::same_content_by`] with the stored `v` beside: every number
     /// the conic stores.
     pub(super) fn same_numbers_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
-        let v = |s: &Self| s.at.motion().linear().c1;
-        let (p, q) = (v(self), v(other));
-        self.same_content_by(other, &same) && same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z)
+        self.same_content_by(other, &same) && self.at.same_numbers_by(&other.at, same)
     }
 
     /// [`Self::same_numbers_by`], each value one plain constant, so every

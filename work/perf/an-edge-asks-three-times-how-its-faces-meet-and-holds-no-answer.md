@@ -43,7 +43,10 @@ cover is not held.
    waste, that is the first fix, since it serves a first build too.
 2. Check 2 and the description, about 26% by estimate. Their log stays.
 3. Check 4, about 13% more, in a PR of its own: it asks with the faces in
-   another order, which can move signs on its log.
+   another order, which can move signs on its log. If it reads
+   `Crossed::closes`, it needs a row with a crease that closes at an end: no
+   reader of a held contact takes that field today, so a held one that lost
+   it would pass every row.
 
 **It waits for neither PR 10868 nor PR 10099.** The face enters all three
 passes as a few lengths, before and after both. PR 10099 adds one, the
@@ -64,8 +67,8 @@ second half of
 `a-bernstein-product-allocates-ten-vectors-and-recomputes-its-binomials`: a
 third of a reading was the heap, and the rest is mostly arithmetic.
 
-Millions of instructions, one thread, release, on main `f9607d0ac83`, which
-has that fix, and with the change:
+Millions of instructions, one thread, release, counted 2026-12-29 on main
+`f9607d0ac83`, which has that fix, and with the change:
 
 | operation | before | after | change |
 |---|---:|---:|---:|
@@ -80,7 +83,8 @@ has that fix, and with the change:
 | the finish, 9 holes, at `Interval` | 541.2 | 488.2 | -9.8% |
 
 It holds about 400 bytes for each edge at `f64`, 5.7% of a 199-hole plate
-(8.92 MB against 8.44 MB, 1,212 edges after a cut). Copies of an edge share
+(8.92 MB against 8.44 MB, 1,212 edges after a cut; read 2026-12-26). One
+reading is 488 bytes at `f64` and 1,224 at `Interval`. Copies of an edge share
 it: an operand and its result, alive together, hold 10 KB more of it than the
 result alone.
 
