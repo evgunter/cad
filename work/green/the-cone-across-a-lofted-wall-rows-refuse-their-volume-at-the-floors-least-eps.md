@@ -13,9 +13,9 @@ cost: M
 Three rows of `crates/sweep/tests/a_cone_across_a_lofted_wall_is_joined_on_its_section_value.rs`
 pass at ε 1e-12 and fail at 1.37e-12, the least ε the admission floor
 (PR 9580) makes the least row (`.config/least-eps`):
-`a_cone_on_its_mirror_nappe_across_a_flat_wall_builds_every_operation`,
-`a_cone_on_its_mirror_nappe_across_a_ruled_wall_builds_every_operation`
-and `a_cone_on_its_opening_nappe_across_a_flat_wall_builds_every_operation`.
+`a_cone_standing_on_its_base_across_a_flat_wall_builds_every_operation`,
+`a_cone_standing_on_its_base_across_a_ruled_wall_builds_every_operation`
+and `a_cone_standing_on_its_tip_across_a_flat_wall_builds_every_operation`.
 Each panics at the row's build check (l. 151, "prism ∪ cone: builds")
 with `ResultInvalid { NotFinished { VolumeUncomputable { .. source:
 QuadratureUnsupported { what: "a General trim image of more knot spans
