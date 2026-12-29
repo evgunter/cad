@@ -1109,3 +1109,12 @@ machine: worktree `rf-collapsed-side`, brief in the scratchpad.
   an `[ev]` PR. The body has to say it in plain words.
 - Also taken: refusals for thin walls that speak of an angle, two rules with no row, five
   rows that were weakened, stale text, one home for a bound written three times.
+
+## 2026-12-29 23:55Z — PR 11603: round 3 approves, with small fixes
+
+The reviewer planted 633 crossings beside cusps, on five surfaces: none passes. Nothing
+of PR 11567 is lost. Taken: a search limit four times higher keeps most of the narrow
+slots that main finishes at the finest ε; a bisection makes a long thread's check cheaper;
+a row for the plane; two more shapes of shared run. **It waits only for SECTARMS' cure,**
+which PR 12231's pushed head does not hold yet. SECTARMS is asked to push it before its
+review, or to hand it over.
