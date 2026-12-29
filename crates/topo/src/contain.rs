@@ -14,11 +14,11 @@
 //! chord, a circle or ellipse arc is crossed on its conic, and a spiric
 //! or spline arc piece by piece on its own carrier.
 
-use geom::cover::to_spheroid;
-use geom_brep::recourse::{LeverOnly, Reading, RefusedArm};
 use std::cell::OnceCell;
 use std::rc::Rc;
 
+use geom::cover::to_spheroid;
+use geom_brep::recourse::{LeverOnly, Reading, RefusedArm};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
 
@@ -1384,9 +1384,9 @@ pub(crate) fn curved_face_placement<T: geom_brep::ScalarLanes>(
 /// **Nothing kept can be stale.** Each value is a function of the body, the
 /// face and the band: the body is borrowed for as long as the reader lives, so
 /// no operation changes it under one; the reader is of one face, and a band is
-/// told by its numbers. Nothing else is read: no tie or fact of another face,
-/// and the door reads on the value channel ([`crate::read_as::AsValue`]), whose
-/// scalars have no session. A spline edge's balls hang on the edge's own copy
+/// told by its numbers. Nothing else is read: no tie, no fact of another face,
+/// and no symbolic session, since the engine is asked only at scalars that
+/// certify. A spline edge's balls hang on the edge's own copy
 /// of its curve here, so no other curve's are served for them. A build decides
 /// once what each point's would have decided again, and no record misses it: the
 /// engine reads in [`geom_core::k_stats::unlogged`]'s scope. The question's

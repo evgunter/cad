@@ -11,7 +11,7 @@ test_utils::gated_to![
 ];
 
 use geom::Surface;
-use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
+use geom_core::{Affine3, Band, Interval, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{brick, finished, revolved_about_y_at};
 use topo::test_support::kept_door_against_its_own;
@@ -36,56 +36,60 @@ fn turned<T: geom_core::Decide + topo::AtRestPolicy<Finished = AtRestBody<T>>>(
     )
 }
 
-/// Points of `body`'s curved face `face` and near it: its chart's grid over a
-/// turn, and every vertex and edge of the body, each on the carrier and half a
-/// band, two and a tenth of the body off along `y`.
+/// Points of `body`'s curved face `face` and near it: six of its chart, and on
+/// each edge of the body its start and a point of its middle, there and half a
+/// band, two and twenty off along `y`.
 fn asked<T: geom_core::Decide>(body: &Body<T>, face: topo::FaceKey) -> Vec<Point3<T>> {
     let f = T::from_f64;
     let surface = body.face_surface(face).unwrap();
-    let mut points: Vec<_> = (0..9)
-        .flat_map(|i| (0..7).map(move |j| (0.31 + 0.7 * f64::from(i), 0.45 * (f64::from(j) - 3.0))))
+    let mut points: Vec<_> = [(0.31, 0.45), (1.71, -0.2), (3.11, 0.1)]
+        .into_iter()
+        .flat_map(|(u, v)| [(u, v), (u + 2.6, -2.0 * v)])
         .map(|(u, v)| surface.eval(f(u), f(v)))
         .collect();
+    let eps = Tol::witness().eps();
     for (key, _) in body.edges() {
         let Some(curve) = body.edge(key).unwrap().certified() else {
             continue;
         };
         let (t0, t1) = curve.params();
         let at = |share: f64| curve.carrier().eval(t0 + (t1 - t0) * f(share));
-        for on in [0.0, 0.37, 0.5].map(at) {
-            let eps = Tol::witness().eps();
-            points.extend(
-                [0.0, 0.5 * eps, 2.0 * eps, 20.0 * eps, 0.02]
-                    .map(|off| on + Vec3::new(f(0.0), f(off), f(0.0))),
-            );
-        }
+        let up = |on: Point3<T>, off: f64| on + Vec3::new(f(0.0), f(off * eps), f(0.0));
+        points.extend([0.0, 2.0].map(|off| up(at(0.0), off)));
+        points.extend([0.0, 0.5, 2.0, 20.0].map(|off| up(at(0.37), off)));
     }
     points
 }
 
-/// The door that keeps, against doors that do not, on every curved face of
-/// `body`: how many faces have a net that is cut.
-fn read_once<T: geom_brep::ScalarLanes + topo::AtRestPolicy>(what: &str, body: &Body<T>) -> usize {
+/// **The door that keeps, against doors that do not, on every curved face of
+/// `body`.** The answers are one, refusals too. Where the face has a net to
+/// cut, the kept door cuts it for a fifth of what the others do at most, and
+/// for a second asking not at all. The kinds of answer met, for the caller to
+/// see that its points tell them.
+fn read_once<T: geom_brep::ScalarLanes + topo::AtRestPolicy>(
+    what: &str,
+    body: &Body<T>,
+    cuts: bool,
+) -> [bool; 5] {
     let band = Band::linear(Tol::witness()).unwrap();
-    let mut cut = 0;
+    let mut met = [false; 5];
     for (face, _) in body.faces() {
         if matches!(body.face_surface(face), Ok(Surface::Plane { .. })) {
             continue;
         }
         let points = asked(body, face);
         let ([alone, first, second], said) = kept_door_against_its_own(body, face, &points, band);
-        let of = |want: &str| said.iter().filter(|at| at.contains(want)).count();
-        println!(
-            "{what} {face:?}: {alone} {first} {second}, In {} Out {} OnEdge {} OnVertex {} Err {}",
-            of("In"),
-            of("Out"),
-            of("OnEdge"),
-            of("OnVertex"),
-            of("Err")
+        let bound = "its own doors cut";
+        assert_eq!(alone > 0, cuts, "{what} {face:?}: {bound} {alone}");
+        assert!(
+            5 * first <= alone && second == 0,
+            "{what} {face:?}: {bound} {alone}, the kept one {first} and then {second}"
         );
-        cut += usize::from(alone > 0);
+        for (met, kind) in (met.iter_mut()).zip(["(In)", "(Out)", "OnEdge", "OnVertex", "Err"]) {
+            *met |= said.iter().any(|at| at.contains(kind));
+        }
     }
-    cut
+    met
 }
 
 const BALL: [[f64; 3]; 2] = [[0.0, -0.3, 1.0], [0.0, 0.3, 0.0]];
@@ -99,41 +103,26 @@ fn rod(r: f64) -> [[f64; 3]; 4] {
     ]
 }
 
-/// A ball less a rod off its axis: the wall and the ball meet along a spline.
-fn drilled<
-    T: geom_core::Decide
-        + topo::AtRestPolicy<Finished = AtRestBody<T>>
-        + geom_brep::ScalarLanes
-        + geom_core::Bounds,
->() -> AtRestBody<T> {
-    let (ball, rod) = (
-        turned::<T>(&BALL, [0.0; 3]),
-        turned::<T>(&rod(0.1), [0.15, 0.0, 0.02]),
-    );
-    let less = topo::subtract(&ball, &rod, Tol::witness()).expect("the rod drills the ball");
-    match less {
-        topo::BooleanResult::Body(b) => b.body,
-        other => panic!("a body, got {other:?}"),
-    }
-}
-
+/// A ball less a rod off its axis, which meet along a spline.
 #[test]
 fn a_drilled_balls_faces_are_read_once() {
-    assert!(read_once("f64", &drilled::<f64>()) > 0);
-    assert!(read_once("interval", &drilled::<geom_core::Interval>()) > 0);
+    let (ball, rod) = (
+        turned::<f64>(&BALL, [0.0; 3]),
+        turned::<f64>(&rod(0.1), [0.15, 0.0, 0.02]),
+    );
+    let less = topo::subtract(&ball, &rod, Tol::witness()).expect("the rod drills the ball");
+    let met = read_once("drilled", &less.body().expect("a body").body, true);
+    assert_eq!(met, [true; 5], "in, out, on an edge, on a vertex, refused");
 }
 
-/// The other kinds of a curved face: a ring torus cut along its axis (spirics)
-/// and a cone cut aslant (an ellipse).
+/// The other kinds of a curved face: a ring torus cut along its axis (spirics),
+/// a cone cut aslant (an ellipse), and at `Interval` a ball cut flat (a circle).
 #[test]
-fn a_cut_ring_and_a_cut_cone_place_as_they_do_alone() {
+fn a_cut_rings_and_a_cut_cones_faces_place_as_they_do_alone() {
     let tol = Tol::witness();
     let ring = turned::<f64>(&[[1.0, -0.3, 1.0], [1.0, 0.3, 1.0]], [0.0; 3]);
-    let block = finished(
-        "block",
-        brick::<f64>((0.9, 3.0), (-2.0, 2.0), (-2.0, 2.0), tol),
-        tol,
-    );
+    let block = brick::<f64>((0.9, 3.0), (-2.0, 2.0), (-2.0, 2.0), tol);
+    let block = finished("block", block, tol);
     let cone = [
         [0.0, 0.0, 0.0],
         [0.5, 0.0, 0.0],
@@ -143,14 +132,20 @@ fn a_cut_ring_and_a_cut_cone_place_as_they_do_alone() {
     let cone = turned::<f64>(&cone, [0.0; 3]);
     let lean = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), 0.4);
     let lean = Affine3::from_parts(lean.linear, Vec3::new(0.0, 0.5, 0.0));
+    let lean = geom_core::test_support::rigid(&lean, tol);
     let half = brick::<f64>((-3.0, 3.0), (0.0, 4.0), (-3.0, 3.0), tol);
-    let half = topo::transform_rigid(
-        &finished("half", half, tol),
-        &geom_core::test_support::rigid(&lean, tol),
-    );
-    let half = finished("leaned", half.unwrap(), tol);
-    for (what, a, b) in [("ring", &ring, &block), ("cone", &cone, &half)] {
+    let half = topo::transform_rigid(&finished("half", half, tol), &lean).unwrap();
+    let half = finished("leaned", half, tol);
+    for (what, a, b, cuts) in [("ring", &ring, &block, true), ("cone", &cone, &half, false)] {
         let cut = topo::subtract(a, b, tol).expect("the cut builds");
-        read_once(what, &cut.body().expect("a body").body);
+        let met = read_once(what, &cut.body().expect("a body").body, cuts);
+        assert_eq!(
+            met, [true; 5],
+            "{what}: in, out, on an edge, on a vertex, refused"
+        );
     }
+    let ball = turned::<Interval>(&BALL, [0.0; 3]);
+    let block = brick::<Interval>((0.1, 3.0), (-2.0, 2.0), (-2.0, 2.0), tol);
+    let cut = topo::subtract(&ball, &finished("block", block, tol), tol).expect("builds");
+    read_once("boxed", &cut.body().expect("a body").body, false);
 }

@@ -372,6 +372,8 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
 }
 
 /// [`station_region`] through `reader`.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting through Interval::from_certified
 fn station_point<T: geom_brep::ScalarLanes + CertifiedBounds>(
     reader: &FaceReader<'_, T>,
     uv: (f64, f64),
