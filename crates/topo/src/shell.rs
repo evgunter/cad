@@ -5734,6 +5734,9 @@ fn moved_walls_cross<T: Decide>(
     band: Band,
 ) -> Result<(), ShellError<T>> {
     let walls = moved_walls(cavity, partition);
+    if crate::r12078_mut() == "no_gate" {
+        return Ok(());
+    }
     for (i, a) in walls.iter().enumerate() {
         for b in &walls[i + 1..] {
             if a.solid != b.solid || boxes_apart(a, b, band) {
@@ -5973,7 +5976,27 @@ impl<T: Decide> ArcPiece<T> {
         let (t0, t1) = self.window;
         let mid = geom::mid_param(t0, t1);
         let half = |window: (T, T)| Self {
-            speed: geom::carrier_speed::speed_sup_between(&self.carrier, window.0, window.1),
+            speed: match crate::r12078_mut() {
+                // the whole edge's, as before
+                "speed_whole" => self.speed,
+                // read again only where a knot stands inside the parent
+                "speed_lazy" if !matches!(&self.carrier, geom::Curve3::Nurbs(n)
+                    if n.knots_f64_interim().interior_knots().any(|(k, _)| {
+                        let k = T::from_f64(k);
+                        let (a, b) = (t0.min(t1), t0.max(t1));
+                        matches!((geom_core::structure_ascends(a, k), geom_core::structure_ascends(k, b)), (true, true))
+                    })) => self.speed,
+                // half the true bound
+                "speed_half" => geom_core::SupSpeed::new(
+                    geom::carrier_speed::speed_sup_between(&self.carrier, window.0, window.1).get()
+                        * T::from_f64(0.5),
+                ),
+                // the slowest, not the fastest
+                "speed_inf" => geom_core::SupSpeed::new(
+                    geom::carrier_speed::speed_inf_between(&self.carrier, window.0, window.1).get(),
+                ),
+                _ => geom::carrier_speed::speed_sup_between(&self.carrier, window.0, window.1),
+            },
             window,
             ..self.clone()
         };
@@ -6142,10 +6165,12 @@ impl<T: Decide> MovedWall<T> {
                         // their radius, and what is left of that beyond the
                         // joint's widening, twice the escalation width
                         // ([`walls_cross`]), must be decided negative.
-                        let wide = !matches!(
-                            decide(ShellRead::WallBallRadius, Margin::of(rho), band),
-                            Ok(Sign::Zero)
-                        );
+                        let read = decide(ShellRead::WallBallRadius, Margin::of(rho), band);
+                        let wide = if crate::r12078_mut() == "wide_positive" {
+                            matches!(read, Ok(Sign::Positive))
+                        } else {
+                            !matches!(read, Ok(Sign::Zero))
+                        };
                         if wide && splits < ARC_SPLIT_BUDGET {
                             let (left, mid, right) = piece.split();
                             splits += 1;
@@ -6153,7 +6178,9 @@ impl<T: Decide> MovedWall<T> {
                             work.push_back((right, (None, mid), b));
                             continue;
                         }
-                        out.push((along - half, along + half));
+                        if crate::r12078_mut() != "no_balls" {
+                            out.push((along - half, along + half));
+                        }
                     }
                     if side_of(a)? != side_of(b)? {
                         let (sp, sq) = ((a.1 - line.origin).dot(m), (b.1 - line.origin).dot(m));
@@ -6489,6 +6516,8 @@ mod tests {
     mod footprint_fuzz;
     #[allow(clippy::panic)]
     mod speed_fuzz;
+    #[allow(clippy::all, clippy::pedantic, clippy::restriction)]
+    mod gate_probe;
 
     /// **The closing postcondition goes red in each of its three
     /// directions** (`record_rooted`). Its inputs are the operand, the

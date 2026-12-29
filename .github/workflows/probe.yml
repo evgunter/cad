@@ -174,7 +174,11 @@ jobs:
           if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
           echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
           rc=0
-          cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
+          for M in none $(cat .r12078-mutants); do
+            echo "=== MUTANT $M"
+            R12078_MUT="$M" cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} --success-output final 2>&1 \
+              | grep -E "GATE|MISS|^ +(FAIL|SIGABRT|TIMEOUT)|Summary|panicked|READING" | sort -u | head -60 || rc=$?
+          done
           scripts/nextest-failures.py "eps $EPS" "$rc"
           exit $rc
       - name: failing tests (name, panic, seed)

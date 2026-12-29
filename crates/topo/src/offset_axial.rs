@@ -1916,6 +1916,15 @@ fn at_its_apex<T: Decide>(
         // cosine is one or minus one.
         Ok(Sign::Zero) => {
             let up = cone.axis().dot(frame.axis.dir.get());
+            if crate::r12078_mut() == "apex_none" {
+                return Ok(None);
+            }
+            if crate::r12078_mut() == "apex_other" {
+                return Ok(Some(-nappe.turn(up.select_le_zero(-T::one(), T::one()))));
+            }
+            if crate::r12078_mut() == "apex_no_axis" {
+                return Ok(Some(nappe.turn(T::one())));
+            }
             Ok(Some(nappe.turn(up.select_le_zero(-T::one(), T::one()))))
         }
         Ok(_) => Ok(None),
@@ -2064,7 +2073,10 @@ fn solve_corner<T: Decide>(
                  determined",
             ));
         };
-        if let &[cap0, cap1] = &meridians[..] {
+        if let (&[cap0, cap1], true) = (
+            &meridians[..],
+            crate::r12078_mut() != "caps_circle" || matches!(only, Profile::Circle { .. }),
+        ) {
             // The meridian-pair arm. `OnAxis` says the moved caps meet ON
             // the axis, so the corner is its pole — the one it already
             // was, or the one a move putting both caps back through the

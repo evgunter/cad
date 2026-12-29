@@ -14,6 +14,7 @@ fn tol() -> Tol { Tol::witness() }
 fn band() -> Band { Band::linear(tol()).unwrap() }
 fn short(s: String) -> String { s.replace('\n', " ").chars().take(230).collect() }
 
+const GL: [(f64, f64); 4] = [(0.1834346424956498, 0.3626837833783620), (0.5255324099163290, 0.3137066458778873), (0.7966664774136267, 0.2223810344533745), (0.9602898564975363, 0.1012285362903763)];
 /// Points of radius under every `(a, b)`'s `a + b y` (over any, for `any`),
 /// and before every plane `n·p <= d`.
 #[derive(Clone, Debug)]
@@ -32,27 +33,37 @@ impl Conv {
         let (mut lo, mut hi) = self.y;
         for (n, d) in &self.planes { if n[0] == 0.0 && n[2] == 0.0 { if n[1] > 0.0 { hi = hi.min(d / n[1]) } else { lo = lo.max(d / n[1]) } } }
         if hi <= lo { return 0.0; }
-        let (ny, nx) = (3000, 800);
+        let ny = 4000;
         let mut sum = 0.0;
         for i in 0..ny {
             let y = lo + (hi - lo) * (i as f64 + 0.5) / ny as f64;
             let it = self.cones.iter().map(|c| c.0 + c.1 * y);
             let r = if self.cones.is_empty() { 50.0 } else if self.any { it.fold(f64::MIN, f64::max) } else { it.fold(f64::MAX, f64::min) };
             if r <= 0.0 { continue; }
-            // x range from planes with no z
-            let (mut x0, mut x1) = (-r, r);
-            for (n, d) in &self.planes { if n[2] == 0.0 && n[0] != 0.0 { let x = (d - n[1] * y) / n[0]; if n[0] > 0.0 { x1 = x1.min(x) } else { x0 = x0.max(x) } } }
-            if x1 <= x0 { continue; }
-            let (a0, a1) = ((x0 / r).asin(), (x1 / r).asin());
-            let mut s = 0.0;
-            for j in 0..nx {
-                let a = a0 + (a1 - a0) * (j as f64 + 0.5) / nx as f64;
-                let (x, w) = (r * a.sin(), r * a.cos());
-                let (mut z0, mut z1) = (-w, w);
-                for (n, d) in &self.planes { if n[2] != 0.0 { let z = (d - n[0] * x - n[1] * y) / n[2]; if n[2] > 0.0 { z1 = z1.min(z) } else { z0 = z0.max(z) } } }
-                if z1 > z0 { s += (z1 - z0) * w; }
+            // The slice's kinks: where a plane's chord meets the disc or another chord.
+            let ls: Vec<([f64; 2], f64)> = self.planes.iter().filter(|(n, _)| n[0] != 0.0 || n[2] != 0.0).map(|(n, d)| ([n[0], n[2]], d - n[1] * y)).collect();
+            let mut at = vec![-r, r];
+            for (k, (n, d)) in ls.iter().enumerate() {
+                let l2 = n[0] * n[0] + n[1] * n[1];
+                let disc = r * r * l2 - d * d;
+                if disc > 0.0 { let q = disc.sqrt(); at.push((n[0] * d - n[1] * q) / l2); at.push((n[0] * d + n[1] * q) / l2); }
+                for (m, e) in &ls[k + 1..] { let det = n[0] * m[1] - n[1] * m[0]; if det.abs() > 1e-12 { at.push((d * m[1] - e * n[1]) / det); } }
             }
-            sum += s * (a1 - a0) / nx as f64;
+            let mut at: Vec<f64> = at.into_iter().filter(|x| x.abs() <= r).map(|x| (x / r).asin()).collect();
+            at.sort_by(f64::total_cmp);
+            let mut s = 0.0;
+            for p in at.windows(2) {
+                let (a0, a1) = (p[0], p[1]);
+                if a1 - a0 < 1e-14 { continue; }
+                for (g, wt) in GL { for g in [-g, g] {
+                    let a = 0.5 * (a0 + a1) + 0.5 * (a1 - a0) * g;
+                    let (x, w) = (r * a.sin(), r * a.cos());
+                    let (mut z0, mut z1) = (-w, w);
+                    for (n, d) in &ls { if n[1] != 0.0 { let z = (d - n[0] * x) / n[1]; if n[1] > 0.0 { z1 = z1.min(z) } else { z0 = z0.max(z) } } else if n[0] * x > *d { z1 = f64::MIN; } }
+                    if z1 > z0 { s += wt * (z1 - z0) * w * 0.5 * (a1 - a0); }
+                } }
+            }
+            sum += s;
         }
         sum * (hi - lo) / ny as f64
     }
@@ -104,7 +115,7 @@ fn check(b: AtRestBody<f64>, want: f64) -> String {
     if let Err(e) = topo::validate_geometric(&b, tol()) { return short(format!("INVALID {e:?}")); }
     let m = match b.measure(topo::test_support::pinned_resolution::<f64>(tol())) { Ok(m) => m.enclosure, Err(e) => return short(format!("UNMEASURED {e:?}")) };
     let gap = (m.volume - want).abs();
-    let ok = gap <= m.volume_pad + 3e-6 * want.abs().max(0.01) + 20.0 * tol().eps();
+    let ok = gap <= m.volume_pad + 1e-6 * want.abs().max(0.01) + 20.0 * tol().eps();
     format!("{} vol {:.8} want {:.8} gap {:.1e} pad {:.1e}", if ok { "OK" } else { "WRONG" }, m.volume, want, gap, m.volume_pad)
 }
 fn moves(body: &Body<f64>, out: f64) -> Vec<topo::ChartMove<f64>> {
@@ -175,6 +186,36 @@ const CONES: [(&str, f64, f64, f64); 7] = [
     ("narrow", 1.0, -0.5, 1.0), ("widen", 0.5, 0.5, 1.0), ("nearly", 1.0, -0.98, 1.0),
 ];
 
+fn describe(tag: &str, b: &Body<f64>) {
+    println!("  {tag}: census {:?} valid {:?}", census(b), topo::validate_geometric(b, tol()).is_ok());
+    for (k, e) in b.edges() {
+        let Some(c) = b.get_curve_geom(e.curve).and_then(topo::CurveGeom::certified) else { println!("   {k:?} scaffold"); continue };
+        let (t0, t1) = c.params();
+        let f = |p: Point3<f64>| format!("({:.4},{:.4},{:.4})", p.x, p.y, p.z);
+        let kind = match c.carrier() { geom::Curve3::Line(_) => "line", geom::Curve3::Circle(_) => "circle", geom::Curve3::Ellipse(_) => "ellipse", geom::Curve3::Nurbs(_) => "nurbs", _ => "other" };
+        println!("   {k:?} {kind} {} -> {} -> {}", f(c.carrier().eval(t0)), f(c.carrier().mid_point(t0, t1)), f(c.carrier().eval(t1)));
+    }
+}
+/// A plane's cut of a cone moved, told in full.
+fn one(name: &str, phi: f64, psi: f64, sg: f64, d0: f64, d1: f64, past: bool) {
+    let (_, a, b, h) = CONES.into_iter().find(|c| c.0 == name).unwrap();
+    let nn = norm([phi.sin() * psi.cos(), sg * phi.cos(), phi.sin() * psi.sin()]);
+    let (pts, base) = cone(a, b, h);
+    let side = |d: f64| if past { (nn.map(|x| -x), -d) } else { (nn, d) };
+    let vol = |d: f64| { let mut c = base.clone(); c.planes.push(side(d)); c.vol() };
+    let solid = rev(&pts, Revolution::Full).unwrap();
+    let half = cut(&solid, (nn, d0), past).unwrap();
+    println!("{name} phi {phi} psi {psi} up {sg} {d0} -> {d1} past {past}");
+    println!("  start: {}", check(half.clone(), vol(d0)));
+    describe("start", &half);
+    match cut(&solid, (nn, d1), past) { Ok(t) => { println!("  target, cut there: {}", check(t.clone(), vol(d1))); describe("target", &t) } Err(e) => println!("  target: {e}") }
+    let mut w = Body::clone(&half);
+    let (f, s) = faces_on(&w, (nn, d0))[0];
+    match topo::replace_face_offset(&mut w, f, s * (d1 - d0), tol(), WorkAllowance::ONE) {
+        Ok(_) => { describe("moved", &w); println!("  moved: {}", guard(|| Ok(check(fin(w.clone()), vol(d1))))); }
+        Err(e) => println!("  moved: REFUSE {}", e.render(B)),
+    }
+}
 /// One cut face moved far, at any tilt.
 fn fam_move(n: usize, seed: u64, through_step: bool) {
     let mut g = Rng(seed);
@@ -194,7 +235,7 @@ fn fam_move(n: usize, seed: u64, through_step: bool) {
         let d1 = if g.u() < 0.3 { d0 + rm * g.r(-0.05, 0.05) } else { pick(&mut g) };
         let past = g.u() < 0.5;
         let (pts, base) = cone(a, b, h);
-        let what = format!("move#{i} {name} phi-par {:+.2e} phi {phi:.4} psi {psi:.3} up {sg} d {d0:.4}->{d1:.4} past {past}", phi - par);
+        let what = format!("move#{i} {name} phi-par {:+.2e} phi {phi:.12} psi {psi:.6} up {sg} d {d0:.9}->{d1:.9} past {past}", phi - par);
         let solid = match rev(&pts, Revolution::Full) { Ok(s) => s, Err(e) => { println!("{what} | BUILD {e}"); continue } };
         let half = match catch_unwind(AssertUnwindSafe(|| cut(&solid, (nn, d0), past))) { Ok(Ok(h)) => h, Ok(Err(e)) => { println!("{what} | BUILD {e}"); continue }, Err(_) => { println!("{what} | BUILD panic"); continue } };
         let side = if past { (nn.map(|x| -x), -d1) } else { (nn, d1) };
@@ -262,6 +303,12 @@ fn bodies() -> Vec<(String, R<AtRestBody<f64>>, Shape)> {
         for k in 0..n { let a = 0.1 + TAU * k as f64 / n as f64; let p = ([a.cos(), 0.0, a.sin()], 1.0); body = body.and_then(|x| catch_unwind(AssertUnwindSafe(|| cut(&x, p, false))).unwrap_or(Err("panic".into()))); c.planes.push(p); }
         out.push((nm.into(), body, Shape::of(c)));
     }
+    for turn in [0.0, 1e-3, 5.0, 15.0, 29.9f64] { // the PR's own nut, its hexagon turned against the cone's seam
+        let mut c = Conv { cones: vec![(1.95, -1.0), (1.35, 0.0)], any: false, planes: vec![(DN, 0.0), (UP, 1.0)], y: (0.0, 1.0) };
+        let mut body = rev(&[(0.0, 0.0), (1.35, 0.0), (1.35, 0.6), (0.95, 1.0), (0.0, 1.0)], Revolution::Full);
+        for k in 0..6 { let a = PI / 6.0 + turn.to_radians() + TAU * k as f64 / 6.0; let p = ([a.cos(), 0.0, a.sin()], 1.0); body = body.and_then(|x| catch_unwind(AssertUnwindSafe(|| cut(&x, p, false))).unwrap_or(Err("panic".into()))); c.planes.push(p); }
+        out.push((format!("hexnut-turned{turn}"), body, Shape::of(c)));
+    }
     { // a pencil: a hexagonal prism under a whole cone, the flats off centre
         let pts = [(0.0, 0.0), (1.5, 0.0), (1.5, 0.5), (0.0, 2.0)];
         let mut c = Conv { cones: vec![(2.0, -1.0), (1.5, 0.0)], any: false, planes: vec![(DN, 0.0)], y: (0.0, 2.0) };
@@ -323,7 +370,7 @@ fn fam_cross(via: bool) {
         // top radius after t: 1 - (1 - t)/2 - t*sqrt(1.25); the cut: .5 + g - t
         let star = g / (1.0 + 0.5 - 1.25f64.sqrt());
         let (pts, mut c) = cone(1.0, -0.5, 1.0);
-        let k = ([1.0, 0.0, 0.0], 0.5 + g); c.planes.push(k);
+        let k = ([-1.0, 0.0, 0.0], 0.5 + g); c.planes.push(k);
         let b = match rev(&pts, Revolution::Full).and_then(|b| cut(&b, k, false)).and_then(|b| if via { step(&b) } else { Ok(b) }) { Ok(b) => b, Err(e) => { println!("cross {g} | BUILD {e}"); continue } };
         for d in [-1e-2, -1e-3, -1e-4, -1e-5, -1e-6, -1e-7, -3e-8, -1e-8, -1e-9, 0.0, 1e-9, 1e-8, 3e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2] {
             let t = star + d; if t <= 0.0 { continue }
@@ -356,6 +403,7 @@ fn main() {
         Some("move") => fam_move(n(1, 100.0) as usize, n(2, 1.0) as u64, w(3) == "step"),
         Some("bodies") => fam_bodies(&w(1), w(2) == "step", &w(4).split(',').filter_map(|x| x.parse().ok()).collect::<Vec<_>>(), &w(3)),
         Some("cross") => fam_cross(w(1) == "step"),
+        Some("one") => one(&w(1), n(2, 0.0), n(3, 0.0), n(4, 1.0), n(5, 0.0), n(6, 0.0), w(7) == "past"),
         Some("turns") => fam_turns(),
         _ => println!("r12078: move N SEED [step] | bodies FILTER native|step DOORS T,T | cross [step] | turns"),
     }

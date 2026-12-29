@@ -2337,3 +2337,9 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// Review probe of PR 12078: which mutant this process runs.
+pub(crate) fn r12078_mut() -> &'static str {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("R12078_MUT").unwrap_or_default())
+}
