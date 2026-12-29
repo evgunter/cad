@@ -1785,8 +1785,8 @@ pub enum RoleSeg {
     /// `Rim(mouth)` is what a selector says for "the mouth's rim".
     ///
     /// **The rule for a rim's faces**, written here alone. A name says which
-    /// outline the face stands at: the one whose walls end in it
-    /// (`topo::RimPlace` reads it).
+    /// outline the face stands at, read from the far side of its walls: the
+    /// one whose walls end in it (`topo::RimPlace`).
     ///
     /// - The face at the outer boundary, where that is one face, is the
     ///   `Rim`, whole or cut short by a wall that rises beside it.
