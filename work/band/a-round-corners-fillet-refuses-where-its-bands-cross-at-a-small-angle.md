@@ -104,6 +104,12 @@ and 0.9 refuses 18 and 8, so which is best turns on the sample.
 chamfer builds all, a tolerance of 1e-9 builds all, and half the size builds
 5. So the refusal offers the first two, and no smaller size.
 
+**A way round it, where the upright may be rounded too**: with all three
+edges of the corner asked for, the bands meet a patch and not each other, no
+seam is read, and the fillet builds from 1e-3 rad off tangent at ε 1e-9
+(`band_round_patch::a_nearly_tangent_corner_takes_a_patch`). The refusal does
+not offer it: at a corner whose upright rounds the other way it refuses.
+
 **The cure is in the certificate.** Beside a node it would have to take a
 box's pad from the angle that the node's own reading finds between its two
 arcs, where it takes a fixed share of the distance today; or read a torus's

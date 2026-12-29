@@ -2981,9 +2981,8 @@ fn name_boolean_vertices<T: Decide>(
     let carried = |side: topo::Operand, e: &NameRef| -> NameRef {
         edge_line(&OpSide::on(side, ()).cite(node, a, b, e))
     };
-    // The zips' and the partings' fusions (`vertex_merges`): kept key →
-    // dead partners (a fused vertex may owe
-    // its operand identity to a DEAD partner's key — e.g. a B corner
+    // The zips' and the partings' fusions and copies (a fused vertex may
+    // owe its operand identity to a DEAD partner's key — e.g. a B corner
     // vertex fused into an A-side crossing key on a shared plane).
     let fused = Fused::of(naming);
     // An operand vertex's upstream name, if that operand's table names
@@ -3032,50 +3031,32 @@ fn name_boolean_vertices<T: Decide>(
     for (v, _) in body.vertices() {
         // A vertex that is one of an operand's own vertices is that
         // vertex (N2), read at every operand key the boolean leaves at
-        // the point: the kept key, then its fusion partners nearest
-        // first (`fused_partners`; A's where both operands fused here,
-        // as `zip_seam` keeps the outer cycle's vertex), each a copy per
-        // cone read as the vertex it copies (`Fused::origin`), then the rest
-        // A's first (`operand_vertex_keys`), then the vertex the
+        // the point: those it stands for, the kept key first
+        // (`StandsFor::own`; A's where both operands fused here,
+        // as `zip_seam` keeps the outer cycle's vertex), then the rest
+        // A's first (`keys_at`), then the vertex the
         // reduction's contact rows pair one of them with
         // (`contact_identity`).
         let keys = operand_vertex_keys(naming, inv_vertices, &fused, v)?;
-        // The first of `among` that its operand names, and with it every other
-        // of that operand's. The other operand's corner there is not said.
-        let corners_among =
-            |among: &[OpSide<VertexKey>]| -> Result<Vec<(OpSide<VertexKey>, Upstream)>, NamingError> {
-                let mut found: Vec<(OpSide<VertexKey>, Upstream)> = Vec::new();
-                for &side in among {
-                    let first = found.first().map(|(first, _)| first.operand());
-                    if first.is_some_and(|o| o != side.operand())
-                        || found.iter().any(|(held, _)| *held == side)
-                    {
-                        continue;
-                    }
-                    if let Some(u) = named_in_at(v, side)? {
-                        found.push((side, u));
-                    }
-                }
-                Ok(found)
-            };
-        let kept = core::iter::once(&v).chain(fused.partners.get(&v).into_iter().flatten());
-        let own: Vec<_> = kept
-            .map(|&k| operand_key(naming, inv_vertices, fused.origin(k)).0)
-            .collect();
-        let mut held = corners_among(&own)?;
-        if held.is_empty() {
-            let joined: Vec<_> = keys.iter().map(|&(o, k)| OpSide::on(o, k)).collect();
-            held = corners_among(&joined)?;
-        }
-        if held.is_empty() {
-            let named_in = |side| named_in_at(v, side);
-            held.extend(contact_identity(
-                v,
-                &keys,
-                &naming.reduction_contacts,
-                named_in,
-            )?);
-        }
+        // What the vertex is of its own comes first, and what it shares with
+        // the vertex it copies only where that names nothing: at a corner of
+        // both operands each copy is the corner it leads to itself, since
+        // which operand names it is not settled (`work/borders/` row
+        // `which-operand-names-a-vertex-vertex-pinch-vertex-follows-the-cone-split`).
+        let StandsFor { own, shared } = fused.stands_for(v);
+        let own_keys = keys_at(naming, inv_vertices, &fused, &own)?;
+        let [own, shared] = [own, shared].map(|stand| {
+            stand
+                .into_iter()
+                .map(|k| operand_key(naming, inv_vertices, k).0)
+                .collect::<Vec<_>>()
+        });
+        let held = corners_held(
+            v,
+            [(&own, &own_keys), (&shared, &keys)],
+            &naming.reduction_contacts,
+            |side| named_in_at(v, side),
+        )?;
         if !held.is_empty() {
             let sides: BTreeSet<_> = held.iter().map(|&(side, _)| side).collect();
             let mut said: Vec<_> = held
@@ -3693,107 +3674,139 @@ pub(super) fn sense_along_line(
     }
 }
 
-/// What a boolean fused, read once per boolean: each result vertex's
-/// fusion partners ([`fused_partners`]) and every pair of operand keys
-/// a null edge (`BooleanNaming::null_copies`) leaves at one point, both
-/// ways round, and the vertex each of the zip's splits per cone
-/// (`BooleanNaming::cone_splits`) copied. Both kinds of copy leave
-/// several result vertices at one operand point: a null copy is read
-/// through `one_point`, a copy per cone through [`Fused::origin`].
+/// What a boolean fused, read once per boolean: which result vertices are
+/// one operand vertex ([`Fused::stands_for`]), and every pair of operand
+/// keys a null edge (`BooleanNaming::null_copies`) leaves at one point,
+/// both ways round. A null copy and a copy per cone
+/// (`BooleanNaming::cone_splits`) both leave several result vertices at one
+/// operand point: the first is read through `one_point`, the second through
+/// [`Fused::stands_for`].
 struct Fused {
-    partners: BTreeMap<VertexKey, Vec<VertexKey>>,
+    /// Each vertex another fused into (`vertex_merges`) → each that did,
+    /// with its row, in the order they died.
+    into: BTreeMap<VertexKey, Vec<(usize, VertexKey)>>,
     one_point: Vec<((topo::Operand, VertexKey), (topo::Operand, VertexKey))>,
+    /// The copies per cone (`BooleanNaming::cone_splits`).
     cones: topo::ConeCopies,
+    /// Each copy per cone → the vertex it copies, and how many fusions came
+    /// before it.
+    copied: BTreeMap<VertexKey, (VertexKey, usize)>,
 }
 
 impl Fused {
     fn of(naming: &topo::BooleanNaming) -> Self {
-        let mut fused = Self::from_rows(naming.vertex_merges.rows(), &naming.null_copies);
-        fused.cones = naming.cone_splits.clone();
-        fused
-    }
-
-    /// The result vertex `k` is a copy of: the vertex a split per cone
-    /// copied it from, through every split, or `k` itself. A split's
-    /// copy is minted on the result, so it is the operand vertex it
-    /// copies, not a key of either operand. Total: the splits were
-    /// checked as each was made, so they cannot cycle.
-    fn origin(&self, k: VertexKey) -> VertexKey {
-        self.cones.root(k)
+        Self::from_rows(
+            naming.vertex_merges.rows(),
+            naming.cone_splits.clone(),
+            &naming.null_copies,
+        )
     }
 
     /// From the zips' and the partings' fusions `(dead, kept)`
-    /// (`vertex_merges`) and the null copies, each
-    /// in the order made, with no copy per cone ([`Fused::of`] adds
-    /// those).
+    /// (`vertex_merges`), the copies per cone and the null copies, each
+    /// in the order made.
     fn from_rows(
         merges: &[(VertexKey, VertexKey)],
+        cones: topo::ConeCopies,
         null_copies: &[(topo::Operand, VertexKey, VertexKey)],
     ) -> Self {
-        let one_point = null_copies
-            .iter()
-            .copied()
-            .flat_map(|(side, x, y)| [((side, x), (side, y)), ((side, y), (side, x))])
-            .collect();
-        Self {
-            partners: fused_partners(merges),
-            one_point,
-            cones: topo::ConeCopies::new(topo::LineageRows::ConeCopies),
+        let mut into: BTreeMap<VertexKey, Vec<(usize, VertexKey)>> = BTreeMap::new();
+        for (row, &(dead, kept)) in merges.iter().enumerate() {
+            into.entry(kept).or_default().push((row, dead));
         }
+        Self {
+            into,
+            one_point: null_copies
+                .iter()
+                .copied()
+                .flat_map(|(side, x, y)| [((side, x), (side, y)), ((side, y), (side, x))])
+                .collect(),
+            copied: cones.copies().map(|(c, from, n)| (c, (from, n))).collect(),
+            cones,
+        }
+    }
+
+    /// **The vertices of the operands that result vertex `v` is**, by the
+    /// keys the result had them under. A copy is minted on the result, so it
+    /// is no key of either operand, and stands here as the vertex it copies,
+    /// through every split.
+    fn stands_for(&self, v: VertexKey) -> StandsFor {
+        let mut own = Vec::new();
+        let mut shared = Vec::new();
+        let mut todo = std::collections::VecDeque::from([(v, usize::MAX)]);
+        let mut first = true;
+        // Total: a copy is new to the splits as it is made, so the walk
+        // from a copy to the vertex it copies ends, and a fusion's dead
+        // vertex fuses into no other.
+        while let Some((at, before)) = todo.pop_front() {
+            let mut hop = vec![at];
+            while !hop.is_empty() {
+                for &k in &hop {
+                    let root = self.cones.root(k);
+                    if first {
+                        own.push(root);
+                    } else if !own.contains(&root) && !shared.contains(&root) {
+                        shared.push(root);
+                    }
+                    if let Some(&copied) = self.copied.get(&k) {
+                        todo.push_back(copied);
+                    }
+                }
+                hop = hop
+                    .iter()
+                    .flat_map(|k| self.into.get(k).into_iter().flatten())
+                    .filter(|&&(row, _)| row < before)
+                    .map(|&(_, dead)| dead)
+                    .collect();
+            }
+            first = false;
+        }
+        StandsFor { own, shared }
     }
 }
 
-/// Each vertex the fusions `merges` (`(dead, kept)`, in the order
-/// made) leave alive → every dead vertex fused into it through any
-/// number of them, nearest first: the keys fused straight into it, then
-/// those fused into one of them, each hop in the order they died. A
-/// vertex's operand identity is the first of them its operand names, so
-/// a key one fusion from the survivor wins over a key it absorbed
-/// earlier, as when no chain formed. A partner may be a copy the zip
-/// made per cone, which the caller reads as the vertex it copies
-/// ([`Fused::origin`]).
-fn fused_partners(merges: &[(VertexKey, VertexKey)]) -> BTreeMap<VertexKey, Vec<VertexKey>> {
-    let mut into: BTreeMap<VertexKey, Vec<VertexKey>> = BTreeMap::new();
-    for &(dead, kept) in merges {
-        into.entry(kept).or_default().push(dead);
-    }
-    let dead: BTreeSet<VertexKey> = merges.iter().map(|&(d, _)| d).collect();
-    into.keys()
-        .filter(|k| !dead.contains(k))
-        .map(|&survivor| {
-            let mut order = Vec::new();
-            let mut hop = vec![survivor];
-            while !hop.is_empty() {
-                hop = hop
-                    .iter()
-                    .flat_map(|k| into.get(k).into_iter().flatten().copied())
-                    .collect();
-                order.extend(&hop);
-            }
-            (survivor, order)
-        })
-        .collect()
+/// The vertices of the operands that one result vertex is
+/// ([`Fused::stands_for`]).
+struct StandsFor {
+    /// The vertex itself and every vertex fused into it, nearest first:
+    /// those fused straight into it, then those fused into one of them, each
+    /// hop in the order they died. So a key one fusion from the survivor
+    /// comes before a key it absorbed earlier, as when no chain formed.
+    own: Vec<VertexKey>,
+    /// What else each of `own` that is a copy per cone is: all that the
+    /// vertex it copies was when it was copied, in the same order. A fusion
+    /// made before the copy is of both, and one made after it is of the
+    /// other cone alone.
+    shared: Vec<VertexKey>,
 }
 
 /// **Every operand vertex result vertex `v` is**, `(operand, key)` in
-/// that operand's clone keys: its own key read through the layout
-/// ([`operand_key`]), each key fused into it, each read through the
-/// copy per cone it may be ([`Fused::origin`]), and, transitively, every
-/// key a null edge (`BooleanNaming::null_copies`) joins to any of
-/// those: it leaves two keys of one point.
+/// that operand's clone keys: each it stands for ([`Fused::stands_for`]),
+/// as [`keys_at`] reads them.
 fn operand_vertex_keys(
     naming: &topo::BooleanNaming,
     inv_vertices: &BTreeMap<VertexKey, VertexKey>,
     fused: &Fused,
     v: VertexKey,
 ) -> Result<BTreeSet<(topo::Operand, VertexKey)>, NamingError> {
+    let StandsFor { mut own, shared } = fused.stands_for(v);
+    own.extend(shared);
+    keys_at(naming, inv_vertices, fused, &own)
+}
+
+/// The operand keys at the point of the vertices `stand`
+/// ([`Fused::stands_for`]): each read through the layout ([`operand_key`]),
+/// and, transitively, every key a null edge (`BooleanNaming::null_copies`)
+/// joins to any of those: it leaves two keys of one point.
+fn keys_at(
+    naming: &topo::BooleanNaming,
+    inv_vertices: &BTreeMap<VertexKey, VertexKey>,
+    fused: &Fused,
+    stand: &[VertexKey],
+) -> Result<BTreeSet<(topo::Operand, VertexKey)>, NamingError> {
     let mut keys = BTreeSet::new();
-    for &k in core::iter::once(&v).chain(fused.partners.get(&v).into_iter().flatten()) {
-        keys.insert(
-            operand_key(naming, inv_vertices, fused.origin(k))
-                .0
-                .of_operand(),
-        );
+    for &k in stand {
+        keys.insert(operand_key(naming, inv_vertices, k).0.of_operand());
     }
     loop {
         let new: Vec<_> = fused
@@ -4154,27 +4167,70 @@ mod side_tests {
 mod fused_tests {
     #![allow(clippy::unwrap_used)]
 
-    use super::{BTreeMap, Fused, VertexKey, fused_partners, operand_vertex_keys};
+    use super::{BTreeMap, Fused, StandsFor, VertexKey, operand_vertex_keys};
+    use topo::ConeCopies;
     use topo::Operand::B;
 
     fn vk(i: u64) -> VertexKey {
         VertexKey::from(slotmap::KeyData::from_ffi((1 << 32) | i))
     }
 
-    /// **A survivor's partners are every key fused into it, nearest
-    /// first** (`fused_partners`): `b` died into `a1` before `a1` died
+    /// The copies per cone of `rows`, each with how many fusions came
+    /// before it.
+    fn copies<const N: usize>(rows: [(VertexKey, VertexKey, usize); N]) -> ConeCopies {
+        ConeCopies::from_copies(rows).unwrap()
+    }
+
+    /// **A survivor stands for every key fused into it, nearest
+    /// first**: `b` died into `a1` before `a1` died
     /// into `a2`, so `b` reaches `a2` only through a chain, and comes
     /// after both keys `a2` absorbed directly, which keep the order
     /// they died in.
     #[test]
     fn a_chain_of_fusions_reaches_the_survivor_nearest_first() {
         let (b, c, a1, a2) = (vk(1), vk(2), vk(3), vk(4));
-        let partners = fused_partners(&[(b, a1), (c, a2), (a1, a2)]);
+        let fused = Fused::from_rows(&[(b, a1), (c, a2), (a1, a2)], copies([]), &[]);
         assert_eq!(
-            partners,
-            BTreeMap::from([(a2, vec![c, a1, b])]),
-            "the survivor's partners, nearest first"
+            fused.stands_for(a2).own,
+            [a2, c, a1, b],
+            "itself, then what fused into it, nearest first"
         );
+    }
+
+    /// **A copy a parting made is what the vertex it copies was then**: `b`
+    /// had fused into `a` when the copy was made, so both cones hold it,
+    /// and `late` fused into `a` afterwards, on `a`'s cone alone. A copy of
+    /// that copy is what the first was.
+    #[test]
+    fn a_partings_copy_is_what_its_vertex_was_when_it_was_made() {
+        let (a, b, late, copy, again) = (vk(1), vk(2), vk(3), vk(4), vk(5));
+        let fused = Fused::from_rows(
+            &[(b, a), (late, a)],
+            copies([(copy, a, 1), (again, copy, 2)]),
+            &[],
+        );
+        let read = |v| {
+            let StandsFor { own, shared } = fused.stands_for(v);
+            (own, shared)
+        };
+        assert_eq!(read(a), (vec![a, b, late], vec![]), "the vertex copied");
+        assert_eq!(read(copy), (vec![a], vec![b]), "the copy");
+        assert_eq!(read(again), (vec![a], vec![b]), "a copy of the copy");
+    }
+
+    /// **A copy the zip made is the vertex it copies and what fused into
+    /// the copy itself**: the zip splits before it fuses, so `x`, which
+    /// fused into the other cone's vertex, is none of this one's.
+    #[test]
+    fn a_zips_copy_holds_none_of_the_other_cones_fusions() {
+        let (a, x, y, copy) = (vk(1), vk(2), vk(3), vk(4));
+        let fused = Fused::from_rows(&[(x, a), (y, copy)], copies([(copy, a, 0)]), &[]);
+        let read = |v| {
+            let StandsFor { own, shared } = fused.stands_for(v);
+            (own, shared)
+        };
+        assert_eq!(read(a), (vec![a, x], vec![]), "the vertex copied");
+        assert_eq!(read(copy), (vec![a, y], vec![]), "the copy");
     }
 
     /// The operand keys of result vertex `r`, the graft of B's `kb`,
@@ -4202,7 +4258,7 @@ mod fused_tests {
     #[test]
     fn a_chain_of_null_copies_is_the_vertex() {
         let (r, kb, kc, w) = (vk(10), vk(1), vk(2), vk(3));
-        let fused = Fused::from_rows(&[], &[(B, kb, kc), (B, kc, w)]);
+        let fused = Fused::from_rows(&[], copies([]), &[(B, kb, kc), (B, kc, w)]);
         let mut want = vec![kb, kc, w];
         want.sort_unstable();
         assert_eq!(b_keys_of(&fused, r, kb), want, "the copies");
@@ -4239,6 +4295,65 @@ fn sense_of(
         });
     }
     first.sense.clone().ok_or(bug(UNSIDED))
+}
+
+/// The operand vertices that a result vertex stands for, and the operand keys
+/// there.
+type CornersRead<'a> = (
+    &'a [OpSide<VertexKey>],
+    &'a BTreeSet<(topo::Operand, VertexKey)>,
+);
+
+/// **The corners of one operand that result vertex `vertex` is**, each with
+/// its upstream name: none where no operand names it. Each of `read` is the
+/// operand vertices that it stands for and the operand keys there, those of
+/// its own and then those it shares with the vertex it copies
+/// ([`StandsFor`]); the second is read only where the first names nothing.
+///
+/// Of each, the vertices it stands for come first, then the keys, then the
+/// vertex that a contact row pairs one of them with ([`contact_identity`]).
+/// The first corner that an operand names says which operand, and every other
+/// of that operand's is held with it. The other operand's corner there is
+/// not said.
+///
+/// # Errors
+///
+/// What `named_in` and [`contact_identity`] refuse.
+fn corners_held(
+    vertex: VertexKey,
+    read: [CornersRead<'_>; 2],
+    contacts: &topo::ReductionContacts,
+    named_in: impl Fn(OpSide<VertexKey>) -> Result<Option<Upstream>, NamingError>,
+) -> Result<Vec<(OpSide<VertexKey>, Upstream)>, NamingError> {
+    let corners_among = |among: &[OpSide<VertexKey>]| {
+        let mut found: Vec<(OpSide<VertexKey>, Upstream)> = Vec::new();
+        for &side in among {
+            let first = found.first().map(|(first, _)| first.operand());
+            if first.is_some_and(|o| o != side.operand())
+                || found.iter().any(|(held, _)| *held == side)
+            {
+                continue;
+            }
+            if let Some(u) = named_in(side)? {
+                found.push((side, u));
+            }
+        }
+        Ok::<_, NamingError>(found)
+    };
+    for (stand, keys) in read {
+        let mut held = corners_among(stand)?;
+        if held.is_empty() {
+            let joined: Vec<_> = keys.iter().map(|&(o, k)| OpSide::on(o, k)).collect();
+            held = corners_among(&joined)?;
+        }
+        if held.is_empty() {
+            held.extend(contact_identity(vertex, keys, contacts, &named_in)?);
+        }
+        if !held.is_empty() {
+            return Ok(held);
+        }
+    }
+    Ok(Vec::new())
 }
 
 /// **The operand vertex the reduction's contact rows pair result
@@ -6118,6 +6233,37 @@ mod tests {
             .expect("two rows naming one partner decide it");
         assert_eq!(got.name, upstream(3, false).name);
         assert!(got.tied, "tie-descended if any row's partner is");
+    }
+
+    /// **A vertex parted from another is its own corners, and the set that
+    /// the other holds only where it has none.** `b2` fused into `b1` after
+    /// the copy was made: the copy is `b1` alone, its original the set of
+    /// both, and a copy with no corner of its own is that set too.
+    ///
+    /// Red where what a copy shares is read first, or beside its own.
+    #[test]
+    fn a_copy_is_its_own_corner_before_the_set_it_shares() {
+        let [b1, b2, a1] =
+            [1, 2, 3].map(|i| VertexKey::from(slotmap::KeyData::from_ffi((1 << 32) | i)));
+        let contacts = topo::ReductionContacts::default();
+        let none = BTreeSet::new();
+        // A's `a1` has no name.
+        let named_in = |side: OpSide<VertexKey>| {
+            Ok(match side {
+                OpSide::B(k) if k == b1 => Some(upstream(3, false)),
+                OpSide::B(k) if k == b2 => Some(upstream(4, false)),
+                _ => None,
+            })
+        };
+        let read = |own: &[OpSide<VertexKey>], shared: &[OpSide<VertexKey>]| {
+            let read = [(own, &none), (shared, &none)];
+            let held = corners_held(a1, read, &contacts, named_in).unwrap();
+            held.into_iter().map(|(side, _)| side).collect::<Vec<_>>()
+        };
+        let set = [OpSide::B(b2), OpSide::B(b1)];
+        assert_eq!(read(&[OpSide::B(b1)], &set), [OpSide::B(b1)], "the copy");
+        assert_eq!(read(&set, &[]), set, "its original");
+        assert_eq!(read(&[OpSide::A(a1)], &set), set, "no corner of its own");
     }
 
     #[test]
