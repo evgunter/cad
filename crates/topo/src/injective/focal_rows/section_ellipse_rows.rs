@@ -96,9 +96,14 @@ fn cut_held(
     }
 }
 
+/// The least circle a drawn cone is held at: a radius is no radius to a fixture
+/// within ten ε, and this is a hundred at 1e-6, the coarsest ε the rows run at.
+const LEAST_HELD: f64 = 1e-4;
+
 /// [`cut`] in a random frame, of eccentricity to `0.98`, from a thousandth to
 /// a thousand in size, half of them held at a circle a tenth to ten times as
-/// far from the apex as the plane.
+/// far from the apex as the plane, and of [`LEAST_HELD`] in radius at the least.
+/// Every draw builds: none is thrown away.
 fn random_cut(rng: &mut Rng) -> Cut {
     let mut unit = || {
         Vec3::new(
@@ -120,7 +125,9 @@ fn random_cut(rng: &mut Rng) -> Cut {
     );
     let sense = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
     let held = if rng.unit() < 0.5 {
-        size * alpha.tan() * rng.log_uniform(0.1, 10.0)
+        // The plane's own circle, whose least is half of `LEAST_HELD`.
+        let level = size * alpha.tan();
+        rng.log_uniform((0.1 * level).max(LEAST_HELD), 10.0 * level)
     } else {
         0.0
     };
