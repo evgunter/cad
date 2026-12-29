@@ -95,21 +95,5 @@ The poses above cut the flat before the notch, which gives it one.
 
 ## The other readers
 
-Each has a row of its own, and none is this one's to build:
-
-- here: C5's choice of a formula in the band,
-  `a-plane-near-a-cones-apex-refuses-where-only-the-formula-is-open`;
-- inside the Boolean: `a-boolean-reads-a-plane-pairs-section-once-for-each-chord`,
-  `the-plane-wall-chord-reads-a-held-plane-cone-pair-at-its-own-reach`,
-  `the-sectors-read-a-plane-cone-pair-at-their-own-window`,
-  `the-guard-reads-plane-cone-on-its-own-classifier`,
-  `the-certificate-reads-a-held-plane-cone-pair-on-its-own-classifier`,
-  `the-cone-pairs-decide-their-apex-where-no-face-holds-it`;
-- in a split:
-  `a-split-reads-a-walls-section-over-one-face-for-an-apex-germ-and-a-sections-angle`;
-- at import: `import-chooses-a-pairs-section-once-for-each-printed-edge`;
-- the two tables of kinds, `route` and `pair_section`'s `arm`:
-  `the-c5-kind-dispatch-is-spelled-twice`.
-
-`[one-way.region]`'s *Not yet* in `docs/DESIGN.md` links here for this list. It
-goes when the rows above that choose a held pair again are closed.
+Each has a row of its own, and `a-pair-is-held-by-surface-record-and-a-split-gives-one-plane-a-record-for-each-piece`
+lists them. `[one-way.region]`'s *Not yet* in `docs/DESIGN.md` links there.
