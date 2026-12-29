@@ -2,8 +2,9 @@
 id: a-loft-whose-inner-sections-side-turns-between-its-slabs-is-refused-at-the-turn
 kind: issue
 title: A loft whose inner section's side turns between the slab below and the slab above is refused Departure at the turn
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P1
 cost: M
 refs: [the-at-rest-gate-certifies-embedding]
@@ -45,3 +46,9 @@ A graph over two pieces of one stored spline parts a seam that turns
 (`injective::one_spline`). Letting it take two pieces of one line, by the same
 comparison, changes nothing here: 703 and 2,327 splits still, as this cause would
 have it.
+
+## Closed 2026-12-29, as a repeat
+
+`a-both-shared-straight-chain-one-line-only-to-a-rounding-falls-to-the-two-line-cross-product`
+had the cause and the fix since 2026-12-15. A print bears it out: the two pieces store
+one direction, and each lift of it is a bracket. PR 12160 does it there.
