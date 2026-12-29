@@ -48293,7 +48293,8 @@ mod presentation_rows {
         // hole's own rim `past` of it past the vertex, toward the disc, and the
         // hole turned to dip `depth` of it from there. It is
         // turned by an angle a tie admits over a rim's whole length, and bends
-        // off the cylinder by as little as makes that depth of it.
+        // off the cylinder by as little as makes that depth of it: by several ε,
+        // since a rim slid by ε of it bends off it by as much more.
         let eps = band().zero();
         let half = 0.005_f64;
         let both = |off: f64, past: f64, depth: f64| {
@@ -48302,7 +48303,7 @@ mod presentation_rows {
             let (turn, less) = if depth == 0.0 {
                 (0.0, 0.2)
             } else {
-                let turn = band().escalate() / 16.0;
+                let turn = band().escalate() / 5.0;
                 (turn, turn.powi(2) / (2.0 * depth * eps))
             };
             // One closed edge: turned, two arcs' images are one curve only to
@@ -56988,7 +56989,19 @@ mod presentation_rows {
         let read_as = |lower: Option<_>, turn: f64, of: Wall, facts: &[KeptAlong], moved| {
             let moved: (f64, f64, f64) = moved;
             let (sin, cos) = turn.to_radians().sin_cos();
-            let flat = halves(true, 11, lower);
+            let mut flat = halves(true, 11, lower);
+            // A rim as short as the wall's rulings: tier 3 levers an edge's angle
+            // off a face at its own length, and past the band there it is no tangency.
+            if moved.0 < 1.0 {
+                for (k, r) in flat.edges.iter_mut().enumerate() {
+                    let (carrier, span) = r.over().expect("an arc");
+                    let end = iv0(certified_hi(span.1).min(moved.0));
+                    let (short, at_end) = ((carrier.clone(), (span.0, end)), carrier.eval(end));
+                    r.arc = Some(run_edge(short));
+                    r.ends[1] = vertex(2 + k as u64);
+                    flat.vertices.insert(r.ends[1], at_end);
+                }
+            }
             let flat = (
                 Surface::Plane {
                     frame: geom::Frame::new(origin(), v3([0.0, 0.0, 1.0]), v3([cos, sin, 0.0])),
