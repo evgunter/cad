@@ -89,6 +89,11 @@ fn pin(degrees: f64, radius: f64) -> Solid {
 
 /// The volume of `a op b`, a sound body.
 fn volume(what: &str, op: BooleanOp, a: &Solid, b: &Solid) -> f64 {
+    measured(what, op, a, b).volume
+}
+
+/// [`volume`] with the bound it was measured to.
+fn measured(what: &str, op: BooleanOp, a: &Solid, b: &Solid) -> topo::MassProperties<f64> {
     let made = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol());
     let out = match made {
         Ok(BooleanResult::Body(out)) => out,
@@ -99,7 +104,7 @@ fn volume(what: &str, op: BooleanOp, a: &Solid, b: &Solid) -> f64 {
     assert!(found.is_ok(), "{what}: {found:?}");
     let found = topo::validate_pseudomanifold(&out.body, out.contacts(), tol());
     assert!(found.is_ok(), "{what}: {found:?}");
-    topo::test_support::pinned_volume(what, &out.body, tol()).volume
+    topo::test_support::pinned_volume(what, &out.body, tol())
 }
 
 /// `wall` less `tool` has one volume with the seam in either opening and
@@ -547,6 +552,96 @@ fn a_wedge_with_a_far_face_leaves_a_balls_hole_alone() {
             }
         }
     }
+}
+
+/// A round bore along azimuth `degrees` at height `y`, over the distances `r`
+/// from the axis, `ends` its radius at each.
+fn bore(degrees: f64, y: f64, r: [f64; 2], ends: [f64; 2]) -> Solid {
+    let (s, c) = degrees.to_radians().sin_cos();
+    let along = Vec3::new(c, 0.0, -s);
+    let length = r[1] - r[0];
+    let round = turned(&[(0.0, 0.0), (ends[0], 0.0), (ends[1], length), (0.0, length)]);
+    let up = Vec3::new(0.0, 1.0, 0.0);
+    let foot = Point3::origin() + along * r[0] + up * y;
+    // The revolve's axis, `y`, goes along the bore.
+    let stands = sketch_from_axes(foot, up.cross(along), along, tol());
+    let motion = topo::Isometry::Proper(stands.frame());
+    topo::FinishedBody::moved_by(&round, &motion, tol()).expect("a bore moves")
+}
+
+/// The ball less round `holes` (azimuth, height, distances from the axis and
+/// radii at those), against a flat 60 degrees round from its seam: each of
+/// `ops` has the volume that the operands' own and the common part's give, each
+/// within the bounds it was measured to. Returns the common part's.
+fn flat_past_round_holes(
+    what: &str,
+    holes: &[(f64, f64, [f64; 2], [f64; 2])],
+    ops: &[BooleanOp],
+) -> f64 {
+    let from = 60.0;
+    let drilled = holes.iter().fold(ball(), |b, &(at, y, r, ends)| {
+        less(what, &b, &bore(from + at, y, r, ends))
+    });
+    let flat = sector([from - 30.0, from + 30.0], [-0.5, 0.5], [1.1, 2.0]);
+    let own = |solid| topo::test_support::pinned_volume(what, solid, tol());
+    let (a, t) = (own(&drilled), own(&flat));
+    let common = measured(what, BooleanOp::Intersect, &drilled, &flat);
+    for &op in ops {
+        let got = measured(what, op, &drilled, &flat);
+        let (want, pads) = match op {
+            BooleanOp::Subtract => (a.volume - common.volume, a.volume_pad),
+            BooleanOp::Union => (
+                a.volume + t.volume - common.volume,
+                a.volume_pad + t.volume_pad,
+            ),
+            BooleanOp::Intersect => (common.volume, 0.0),
+        };
+        let within = 1e-9 + got.volume_pad + pads + common.volume_pad;
+        assert!(
+            (got.volume - want).abs() <= within && within < 1e-2,
+            "{what}, {op:?}: {} for {want}, within {within}",
+            got.volume
+        );
+    }
+    common.volume
+}
+
+/// The volume of the ball's cap that [`flat_past_round_holes`]' flat takes,
+/// `πh²(3 − h)/3`.
+fn cap() -> f64 {
+    let h = 1.0 - 1.1 * 30.0_f64.to_radians().cos();
+    std::f64::consts::PI * h * h * (3.0 - h) / 3.0
+}
+
+/// **A flat milled on a ball leaves its round holes alone**: a bore whose axis
+/// misses the ball's centre meets the ball in no circle, and where such an edge
+/// meets the meridian the ball is cut along is not read, but only that it stands
+/// clear of it. One hole stands inside the flat's circle and one past the cut.
+/// *Breaks if* an edge that is no circle refuses the cut wherever it stands, or
+/// if a hole is left on the wrong piece.
+#[test]
+fn a_flat_on_a_ball_leaves_its_round_holes_alone() {
+    let round = |at, y| (at, y, [0.4, 1.6], [0.06, 0.06]);
+    let ops = [BooleanOp::Subtract, BooleanOp::Union];
+    let holes = [round(8.0, 0.1), round(100.0, 0.2)];
+    let common = flat_past_round_holes("one inside the flat, one past", &holes, &ops);
+    assert!(common < cap() - 1e-4, "the hole is in the cap: {common}");
+}
+
+/// **A bore through the ball**, whose two rims stand on either side of the cut.
+#[test]
+fn a_flat_on_a_ball_bored_through_leaves_both_rims() {
+    let holes = [(70.0, 0.2, [-1.6, 1.6], [0.06, 0.06])];
+    let common = flat_past_round_holes("a bore through", &holes, &[BooleanOp::Subtract]);
+    assert!((common - cap()).abs() < 1e-6, "the cap is whole: {common}");
+}
+
+/// **A tapered bore**, a cone's edge on the ball.
+#[test]
+fn a_flat_on_a_ball_with_a_tapered_hole_leaves_it() {
+    let holes = [(-100.0, 0.2, [0.4, 1.6], [0.04, 0.09])];
+    let common = flat_past_round_holes("a tapered bore", &holes, &[BooleanOp::Subtract]);
+    assert!((common - cap()).abs() < 1e-6, "the cap is whole: {common}");
 }
 
 /// Every face of `a op b` leads back to a face that `a` or `b` holds, on a

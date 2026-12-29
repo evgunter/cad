@@ -9249,8 +9249,10 @@ fn meridian_plane<T: Real>(
 /// above `s₂`, so nothing of the boundary lies between and the arc is
 /// inside the face. A hit at an arc's end is that vertex; one inside an
 /// arc splits it there. A hit between `s₁` and `s₂` (a hole inside the
-/// circle), no hit on a side, a carrier the door cannot read, or ends on
-/// different loops of the face refuses typed.
+/// circle), no hit on a side, or ends on different loops of the face refuses
+/// typed. So does an arc of a carrier the door cannot read, any but a circle,
+/// unless the region it can occupy is clear of the half-meridian
+/// ([`interior_cuts::clear_of_meridian`]): then it is no hit.
 ///
 /// A marched loop names no crossings ([`CutSection::Loop`]): its tube
 /// is read instead. Every piece lies in the half-plane, a piece lies
@@ -9606,7 +9608,18 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 let (t0, t1) = curve.params();
                 let carrier = curve.carrier();
                 let &geom::Curve3::Circle(conic_k) = carrier else {
-                    return Err(refuse("a boundary edge of the sphere face is not a circle"));
+                    // Where the edge meets the meridian is read for a circle
+                    // alone. One clear of it is no hit, whatever its carrier.
+                    let clear = crate::cover::edge_cover_linked(body, ed).is_ok_and(|cover| {
+                        interior_cuts::clear_of_meridian(&cover, (cut.center, h, k), band)
+                    });
+                    if clear {
+                        continue;
+                    }
+                    return Err(refuse(
+                        "a boundary edge of the sphere face, no circle, may meet the cut's \
+                         meridian",
+                    ));
                 };
                 let cr = conic_k.radius();
                 let uncertified = || {
