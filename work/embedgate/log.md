@@ -3647,3 +3647,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 11:10Z **PR 12164 loses a solid**: a loft over a range of sizes (`Sym<Interval>`, two slow sweep tests), its corner 6v1 against the spline wall 3v1 read only as 0 to 2 mm (0 to 20 mm). Not shown to be off. 1,711 of 2,844 run. The body's question says so now; it doesn't merge while the solid is refused unless Ev says it may. The body's claim that more is accepted in one place is out too.
 
 2026-12-29 11:12Z **PR 10175, early look on 12123 + 12100**: its 38 solids read as before (28 gained), 0 of 2,760 crossing poses certified, 556 of 556 rows; it merges main once 12100 is in.
+
+2026-12-29 11:15Z **PR 12179, slow embedding rows on its frozen head at 1e-9**: topo 68 of 68, sweep 260 of 265, the five red on main b7906b032e too with the same messages; the two far-corner rows pass. **The two brick tests** (10475 with 12100 against main 8f40a367d4a): no pair main embeds is refused, one more is embedded.
