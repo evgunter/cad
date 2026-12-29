@@ -304,9 +304,11 @@ fn only_a_box_across_the_bands_edge_sets_the_ray_aside() {
 /// **The same with one of the edge's walls a cylinder**, the wall from
 /// `V` an arc, so the edge is read off its carrier: wherever in the band the
 /// edge lies, the box certifies whole, in the leaves it takes with the edge
-/// 20 ε off, past the band. That is one leaf, or 8 at ε 1e-6, where a reading
-/// that the edge has no part in splits it. Red at ±5 ε where the carrier's
-/// escalation stays beside an edge met on the gap at its foot.
+/// 20 ε off, past the band. At the default ε that is one leaf; at 1e-6 a reading
+/// that the edge has no part in splits it
+/// (`work/attempts/a-driven-cut-splits-in-eight-at-1e-6-where-one-leaf-certified.md`).
+/// Red at ±5 ε where the carrier's escalation stays beside an edge met on the
+/// gap at its foot.
 #[test]
 fn a_cut_whose_side_is_read_past_a_cylinders_edge_in_band_certifies_whole() {
     let eps = Tol::witness().eps();
@@ -325,6 +327,9 @@ fn a_cut_whose_side_is_read_past_a_cylinders_edge_in_band_certifies_whole() {
             "the edge {k} ε off the ray"
         );
         assert_ne!(leaves, 0, "the edge {k} ε off the ray");
+        if eps == geom_core::tolerance::DEFAULT_EPS {
+            assert_eq!(leaves, 1, "the edge {k} ε off the ray");
+        }
         members_agree(&v, |by| cut_prism(k * eps, spread(by, 0.0)));
     }
 }
