@@ -688,8 +688,12 @@ fn runs_cover<T: geom::StoresFoot>(
     // Whether `run` leaves its end `end` along `own`, whose parameter there
     // is `t`; else it stops there.
     let leaves = |run: &Span<'_, T>, end: SpanEnd, t: T| -> Result<bool, AttemptEnd> {
-        let fitted =
-            |s: &Span<'_, T>| matches!(s.carrier(), Curve3::Nurbs(_) | Curve3::Periodic(_));
+        let fitted = |s: &Span<'_, T>| {
+            matches!(
+                s.carrier().kind(),
+                geom::CurveKind::Nurbs | geom::CurveKind::Periodic
+            )
+        };
         if !PROBE_BASE.load(core::sync::atomic::Ordering::Relaxed)
             && (fitted(&own.0) || fitted(run))
         {
@@ -835,9 +839,12 @@ fn runs_ahead<T: geom::StoresFoot>(
         }
         let there = has(q)?.ok_or(AttemptEnd::Unread)?;
         let way = order(there, t)?;
+        if mu(5) {
+            return Ok(way);
+        }
         let between = has(m)?.ok_or(AttemptEnd::Unread)?;
         let inside = order(between, t)? == way && order(there, between)? == way;
-        (inside || mu(5)).then_some(way).ok_or(AttemptEnd::Unread)
+        inside.then_some(way).ok_or(AttemptEnd::Unread)
     };
     let Ok(read) = read_in_turn(
         LoopTurnRead::Along,
@@ -1485,8 +1492,9 @@ mod cover_rows {
     /// **On a closed curve that starts at a vertex, a run may leave the vertex
     /// backward**, along the far end, and does not cover the start. Both halves
     /// cover a flat ellipse, whichever way each is held; on a spline that is
-    /// left undecided. Red where the order of two places says the way round, and
-    /// where the lengths of the two parts are asked whether they are one.
+    /// left undecided, and one whole turn along another is read. Red where the
+    /// order of two places says the way round, and where the lengths of the two
+    /// parts are asked whether they are one.
     #[test]
     fn a_run_that_leaves_a_closed_edges_vertex_backward_does_not_start_it() {
         use core::f64::consts::TAU;
@@ -1500,13 +1508,15 @@ mod cover_rows {
         let drop = geom::NurbsCurve3::new(knots, points, vec![1.0; 4]).unwrap();
         let drop = Curve3::Nurbs(std::sync::Arc::new(drop));
         for (carrier, turn, exact) in [(ellipse, TAU, true), (drop, 1.0, false)] {
-            let half = turn / 2.0;
+            let (half, whole) = (turn / 2.0, ((0.0, turn), false));
+            assert!(covers(&carrier, whole.0, &[whole]), "a whole turn");
             for stop in [0.55 * turn, turn] {
                 let on = |runs: &[((f64, f64), bool)]| covers(&carrier, (0.0, stop), runs);
                 for back in [false, true] {
                     let (first, second) = (((0.0, half), back), ((half, turn), !back));
+                    let across = ((0.3 * turn, 0.7 * turn), back);
                     assert!(!on(&[second]), "the second half alone, to {stop}");
-                    assert!(!on(&[first]), "the first half alone, to {stop}");
+                    assert!(!on(&[second, across]), "none at the start, to {stop}");
                     assert_eq!(on(&[first, second]), exact, "both, to {stop}");
                 }
             }

@@ -581,11 +581,9 @@ fn a_slit_on_a_spline_is_refused_at_its_tips_too<T: Scalar>() {
 /// out, and two back that meet over its middle, on splines of one basis
 /// along one line. One of the three runs back over 0.8 ε where the two meet,
 /// so its slope there is against its way. Red where the way a run leaves its
-/// end is read off the two slopes: the long edge's place there is carried by
-/// neither of the two, and the slit's turn is refused as undecided.
-///
-/// At `Interval` a slit on a spline is refused at its tips whether it is bent
-/// back or not ([`a_slit_on_a_spline_is_refused_at_its_tips_too`]).
+/// end is read off the two slopes: the slit's turn is refused as undecided.
+/// At `Interval` either slit is refused at its tips
+/// ([`a_slit_on_a_spline_is_refused_at_its_tips_too`]).
 fn a_slit_on_a_spline_bent_back_is_the_gates<T: Scalar>() {
     use geom_core::spline::KnotVector;
     let h = 0.4 * tol().eps();
