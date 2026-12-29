@@ -28,5 +28,10 @@ wide from the turn's own sine and cosine or from what is multiplied by them. The
 document built the same way at another turn was not tried apart: one of its solids
 is drawn on a frame turned by 2.3 − 2π in both.
 
+**At the least ε the plain document has it too** (1.37e-12, the rod's step scaled
+with the square root of ε): `StandsApart` is open three times in
+`[-1.3e-8, 2.0e-8]`, the same over ±1e-9 and ±1e-6, so the box's width is not
+what makes it. The stepped rod's row asks less there for this reason.
+
 **To see it**: in `swept`, spin the frame whatever `from` is, and run
 `a_bell_on_a_stepped_rod_certifies_in_one_leaf`.
