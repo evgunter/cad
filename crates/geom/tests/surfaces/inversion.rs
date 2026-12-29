@@ -306,55 +306,77 @@ fn a_wall_of_many_cells_is_answered_by_what_survives() {
     );
 }
 
-/// **A foot on a halving's line costs far fewer runs than halving every
-/// cell beside it down to the floor.** The trough `z = x² / 40` with a
-/// chart sheared twenty to one, `x = u + 20v`, `y = v`: along the shear a
-/// cell's hull and its partials say little, so a neighbour of the foot's
-/// cell is discarded only once it is minute. The point is the wall's at
-/// `(1/8, 5/16)`, on the lines the chart's halvings cut along, and Newton
-/// reaches it a rounding past the edge of the cells it bounds. Its foot is
-/// answered once, in some ninety Newton runs.
+/// **A foot on the line two cells share, or just past it, is answered in
+/// few Newton runs**, whether a halving drew the line or a knot. A
+/// biquadratic wall whose chart is sheared twenty to one, so that the cells
+/// beside the foot's are not told from it by their hulls, and points on it
+/// at `u = 1/8`, where every third halving draws a line, and at
+/// `v = 5/16`, on a line of every fourth halving, or `1e-10` above it. The
+/// second wall is the same surface with a knot in v at 5/16.
 ///
-/// Red against: a proved cell whose Newton lands just past its edge cut
-/// again with nothing carried to its cuts (every neighbour is cut down to
-/// the floor: 630 runs).
+/// Red against: a proved cell whose Newton lands past its edge cut again
+/// with nothing read of what the foot reached says of it (every neighbour
+/// is cut down to the floor: 630 runs on the line, some 700 beside the
+/// knot), and only a foot on the cell's own side of a knot line weighed
+/// (694 beside the knot).
 #[test]
-fn a_foot_on_a_cuts_line_is_answered_in_few_newton_runs() {
+fn a_foot_beside_a_line_two_cells_share_is_answered_in_few_newton_runs() {
     use geom_core::spline::KnotVector;
     let shear = 20.0;
-    let knots = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-    // The Bernstein coefficients of `u`, `v` and `(u + shear·v)²`.
-    let control = [0.0, 1.0, 2.0]
-        .into_iter()
-        .flat_map(|i| {
-            [0.0, 1.0, 2.0].map(|j| {
-                let (u, v) = (0.5 * i, 0.5 * j);
-                let squares = f64::from(i > 1.0) + shear * shear * f64::from(j > 1.0);
-                let square = squares + 2.0 * shear * u * v;
-                Point3::new(u + shear * v, v, square / (2.0 * shear))
+    let (u, line) = (0.125, 0.3125);
+    let plain = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+    let knotted = vec![0.0, 0.0, 0.0, line, 1.0, 1.0, 1.0];
+    for along_v in [plain.clone(), knotted] {
+        // Each control point is the surface's blossom at two knots of each
+        // direction: of `u + shear·v`, `v` and `(u + shear·v)²`.
+        let pairs = |knots: &[f64]| -> Vec<(f64, f64)> {
+            (1..knots.len() - 2)
+                .map(|i| (knots[i], knots[i + 1]))
+                .collect()
+        };
+        let control: Vec<_> = pairs(&plain)
+            .into_iter()
+            .flat_map(|(a, b)| {
+                pairs(&along_v).into_iter().map(move |(c, d)| {
+                    let (u, v) = (0.5 * (a + b), 0.5 * (c + d));
+                    let square = a * b + shear * shear * c * d + 2.0 * shear * u * v;
+                    Point3::new(u + shear * v, v, square / (2.0 * shear))
+                })
             })
-        })
-        .collect();
-    let wall = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 9]).unwrap();
-    let (u, v) = (0.125, 0.3125);
-    let runs = core::cell::Cell::new(0_u32);
-    let got = wall
-        .invert_within(wall.eval(u, v), 1e-8, |run| {
-            runs.set(runs.get() + 1);
-            foot(run)
-        })
+            .collect();
+        let weights = vec![1.0; control.len()];
+        let wall = geom::NurbsSurface::new(
+            KnotVector::clamped(plain.clone(), 2).unwrap(),
+            KnotVector::clamped(along_v.clone(), 2).unwrap(),
+            control,
+            weights,
+        )
         .unwrap();
-    let [own] = got.feet.as_slice() else {
-        panic!("one foot: {got:?}");
-    };
-    assert!(
-        got.unsettled.is_empty()
-            && own.distance <= BAND
-            && (own.u - u).abs() <= 1e-9
-            && (own.v - v).abs() <= 1e-9,
-        "the point's own chart point: {got:?}"
-    );
-    assert!(runs.get() <= 200, "{} Newton runs", runs.get());
+        for v in [line, line + 1e-10] {
+            let runs = core::cell::Cell::new(0_u32);
+            let got = wall
+                .invert_within(wall.eval(u, v), 1e-8, |run| {
+                    runs.set(runs.get() + 1);
+                    foot(run)
+                })
+                .unwrap();
+            let [own] = got.feet.as_slice() else {
+                panic!("one foot: {got:?}");
+            };
+            assert!(
+                got.unsettled.is_empty()
+                    && own.distance <= BAND
+                    && (own.u - u).abs() <= 1e-9
+                    && (own.v - v).abs() <= 1e-9,
+                "the point's own chart point: {got:?}"
+            );
+            assert!(
+                runs.get() <= 200,
+                "{} Newton runs at v = {v} over {along_v:?}",
+                runs.get()
+            );
+        }
+    }
 }
 
 /// **A foot reached on a crease says nothing of the piece on its other
