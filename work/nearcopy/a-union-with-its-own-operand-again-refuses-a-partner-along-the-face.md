@@ -51,9 +51,9 @@ operands refuse so (`corners`, 1,500 documents), and 691 of 40,944 of plates wit
 | build, or are empty, with no volume wrong | 650 |
 | refuse `PartnerAlongFace` still, by `partner_side`'s own arms | 618 |
 | refuse as a broken invariant (`ClassificationInvariant`) | 54 |
-| refuse `LineWedges`, `ResultInvalid` or `SharedVertexCrossings` | 46 |
+| refuse `CoincidentWedges`, `ResultInvalid` or `SharedVertexCrossings` | 46 |
 
-`corners/171`, this row's pose, stops at `LineWedges` in one of its six operations. So the guard does hold something back.
+`corners/171`, this row's pose, stops at `CoincidentWedges` in one of its six operations. So the guard does hold something back.
 
 **It waits.** The pair that the guard asks of comes from `sectors::pair_search`, which is to be read on a point's true
 arcs (step 2 of `probe/briefs/design/what-a-point-holds-decision.md` on `boxfinish/briefs`). What the guard is

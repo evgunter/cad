@@ -90,6 +90,7 @@
 //! [`rest::by_round`] refuse it).
 
 use geom_core::UnitVec3;
+use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
 use geom_core::ladder::{Aborts, Answering, Climb, Refusal, Rung, Undecided, climb};
 
 use crate::validate::EdgeTangentUnread;
@@ -1499,6 +1500,13 @@ pub enum Material {
     Boundary,
 }
 
+/// The references that a reading of a cone went past where the box lost them
+/// ([`Unsettled::lost_over_a_box`], [`Cone::reads_with`]).
+pub(crate) const REFERENCES_PASSED: SearchSite = SearchSite::new(
+    "link_references_passed",
+    "the references that a cone's reading went past, lost to the width of a box",
+);
+
 /// **Why one reading of a cone read nothing.**
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Unsettled<T> {
@@ -1521,6 +1529,13 @@ pub(crate) enum Unsettled<T> {
     /// miss the sector ([`Cone::crossing`]). In band (row 1(b)): each
     /// arm is a band decision ([`Unsettled::refusal`]).
     Unplaced,
+    /// The place on a parity arc where it comes to a sector's plane has no
+    /// extent ([`Picture::between`]'s and [`Picture::meet`]'s `None`),
+    /// though each end's side of it is decided: the chord's place is taken
+    /// over all the readings stand for, and spreads with them. In band (row
+    /// 1(b)): it is placed at one member of a box where it is not over the
+    /// box.
+    Spread,
     /// `q`'s side of the sector's plane was given, and the cone's own
     /// reading decided another ([`Cone::reads_given`]). An abort: two
     /// readings of one fact disagree (row 4).
@@ -1534,7 +1549,7 @@ impl<T> Unsettled<T> {
         match self {
             Self::InBand(why) => Some(why.predicate),
             Self::Zero(name, _) => Some(name.erased()),
-            Self::Slack | Self::Unplaced | Self::Contradicted => None,
+            Self::Slack | Self::Unplaced | Self::Spread | Self::Contradicted => None,
         }
     }
 
@@ -1557,8 +1572,27 @@ impl<T> Unsettled<T> {
     pub(crate) const fn refusal(&self) -> Result<Refusal, Aborts> {
         match self {
             Self::InBand(diag) => Ok(Refusal::Margin(*diag)),
-            Self::Zero(..) | Self::Slack | Self::Unplaced => Ok(Refusal::InBand),
+            Self::Zero(..) | Self::Slack | Self::Unplaced | Self::Spread => Ok(Refusal::InBand),
             Self::Contradicted => Err(Aborts),
+        }
+    }
+
+    /// **Whether a member of a box may read what the box did not, with no
+    /// escalation to say so.** Exhaustive with no catch-all arm, so an added
+    /// variant states it here before it compiles.
+    pub(crate) const fn lost_over_a_box(&self) -> bool {
+        match self {
+            // The place is taken over the box, and a member's has an extent.
+            Self::Spread => true,
+            // On the record already where a member may decide it.
+            Self::InBand(_) => false,
+            // Decided, and so for every member. A slack is a distance
+            // between two points, and the box's holds each member's: one that
+            // a member could decide past straddles the band's edge, and
+            // escalates. By reading alone, [`Sector::runs_along`] may give a
+            // box a length shorter than a member's, which reaches a slack
+            // only where the points stand `K - 1` of the band's zero apart.
+            Self::Zero(..) | Self::Slack | Self::Unplaced | Self::Contradicted => false,
         }
     }
 }
@@ -1649,13 +1683,16 @@ impl<T: Decide> Unread<T> {
     /// **The escalation the refusal carries**: the in-band reading's, or
     /// the nonzero gate's rejection of a decided zero, minted here (and
     /// so logged only for a reading that refuses as a whole). `None` for
-    /// a slack, an unplaced crossing, or no reference: no gate's margin
-    /// refused those.
+    /// a slack, a crossing unplaced or with no extent, or no reference: no
+    /// gate's margin refused those.
     pub(crate) fn escalation_as(&self, band: Band) -> Option<Indeterminate> {
         match *self.why()? {
             Unsettled::InBand(why) => Some(why),
             Unsettled::Zero(name, d) => metric::zero_refused(name, d, band),
-            Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
+            Unsettled::Slack
+            | Unsettled::Unplaced
+            | Unsettled::Spread
+            | Unsettled::Contradicted => None,
         }
     }
 }
@@ -3096,9 +3133,10 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // (`work/honeone/a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie.md`
         // shows it failing), so the ladder climbs under
         // [`Answering::First`]: a reference refused ahead of the answer
-        // stays live on the record. Every reference is read at
-        // `q`'s distance first; only where none answers there is each read
-        // again out at its wedge's reach ([`ArcReach::Out`]). A reference
+        // stays live on the record, by its escalation or, where the box lost
+        // it ([`Unsettled::lost_over_a_box`]), by name. Every reference is
+        // read at `q`'s distance first; only where none answers there is each
+        // read again out at its wedge's reach ([`ArcReach::Out`]). A reference
         // refused at `q`'s distance is kept by its standing
         // ([`Unread::refusal`]) and ranked ([`Evidence`]); one refused out
         // at its reach passes, so a refusal names a reading at `q`'s
@@ -3145,12 +3183,18 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // decide, or a reference refused out at its reach.
         let mut in_band =
             (0..against.len()).any(|t| !own[t] || matches!(against[t], Against::Off(_)));
-        let climbed = climb(Answering::First, references, |(arc, t, base, w)| {
-            let mut refused = |why: Unread<T>| match arc {
-                ArcReach::Near => Rung::refused(why, Unread::refusal, Err),
-                ArcReach::Out => {
-                    in_band = true;
-                    Rung::Passes
+        let references = references.enumerate();
+        let climbed = climb(Answering::First, references, |(n, (arc, t, base, w))| {
+            let mut refused = |why: Unread<T>| {
+                if why.why().is_some_and(Unsettled::lost_over_a_box) {
+                    read_candidate(REFERENCES_PASSED, [n, t], || (CandidateRead::Unread, ()));
+                }
+                match arc {
+                    ArcReach::Near => Rung::refused(why, Unread::refusal, Err),
+                    ArcReach::Out => {
+                        in_band = true;
+                        Rung::Passes
+                    }
                 }
             };
             if let Err(why) = q.clears(p, w, arc, rd) {
@@ -3228,7 +3272,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             let rd = end.against_plane(p, s, rd);
             rd.band.zero_width().at::<T>() + rd.slack()
         };
-        let at = |t: T| q.between(w, t).ok_or(Unsettled::Unplaced);
+        let at = |t: T| q.between(w, t).ok_or(Unsettled::Spread);
         let missed = |hit: bool| if hit { Ok(0) } else { Err(Unsettled::Unplaced) };
         match (sq, at_w) {
             (None, Sign::Zero) => Err(Unsettled::Unplaced),
@@ -3237,6 +3281,9 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 let zero = reach.unwrap_or_else(|| zero(q));
                 missed(s.misses(p, (q, at(zero / (zero + ow))?), rd))
             }
+            // No arc misses a whole plane, so no member is placed either,
+            // whether or not the box gives the place an extent.
+            (Some(_), Sign::Zero) if s.whole() => Err(Unsettled::Unplaced),
             (Some(sq), Sign::Zero) => {
                 let zero = zero(w);
                 let z = if sq == Sign::Positive { zero } else { -zero };
@@ -3244,9 +3291,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             }
             (Some(at_q), at_w) if at_q == at_w => Ok(0),
             (Some(at_q), _) => {
-                let x = q
-                    .meet(w, (oq, at_q), (ow, at_w))
-                    .ok_or(Unsettled::Unplaced)?;
+                let x = q.meet(w, (oq, at_q), (ow, at_w)).ok_or(Unsettled::Spread)?;
                 match s.place(p, x, rd)? {
                     Place::Inside if at_q == Sign::Negative => Ok(1),
                     Place::Inside => Ok(-1),
@@ -9153,6 +9198,7 @@ mod standing_rows {
     fn a_band_reading_is_in_band_and_a_contradiction_aborts() {
         assert_eq!(Unsettled::<f64>::Unplaced.refusal(), Ok(Refusal::InBand));
         assert_eq!(Unsettled::<f64>::Slack.refusal(), Ok(Refusal::InBand));
+        assert_eq!(Unsettled::<f64>::Spread.refusal(), Ok(Refusal::InBand));
         assert_eq!(Unsettled::<f64>::Contradicted.refusal(), Err(Aborts));
         let arc = Unread::<f64>::Arc {
             sector: Some(1),
@@ -9261,6 +9307,8 @@ mod turn_unread_rows {
 mod apart_rows;
 #[cfg(test)]
 mod dir_rows;
+#[cfg(test)]
+mod passed_reference_rows;
 #[cfg(test)]
 mod tied_sheet_rows;
 
