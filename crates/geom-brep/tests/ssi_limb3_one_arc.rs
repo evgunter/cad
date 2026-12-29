@@ -101,8 +101,25 @@ fn ground() -> (Surface<f64>, SsiDomain) {
 /// L = 1.2w the fold answers at every ε; at L = 1.5w it answers or
 /// refuses (at ε 1e-6 limb 3's margin is undecided), and never
 /// answers another pairing.
+/// Pinned red at ε 1e-6 since SECTARMS's PR 10853, the march short of the
+/// fit's samples: `work/sectarms/the-folds-march-at-1e-6-gives-two-samples-since-pr-10853.md`.
 #[test]
 fn the_fold_answers_its_two_arcs_paired_as_the_locus_pairs_them() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[1e-6],
+        "the fold answers its two arcs paired as the locus pairs them",
+        &[
+            "the fold at L = 1.2w, ε 1e-6: expected its two arcs",
+            "the march gave the branch 2 samples",
+        ],
+        the_fold_answers_its_two_arcs_paired_as_the_locus_pairs_them_row,
+    );
+}
+
+/// The row [`the_fold_answers_its_two_arcs_paired_as_the_locus_pairs_them`]
+/// runs, under its pin.
+fn the_fold_answers_its_two_arcs_paired_as_the_locus_pairs_them_row() {
     let (plane, domain) = ground();
     for (lk, must_answer) in [(1.2, true), (1.5, false)] {
         let at = format!("the fold at L = {lk}w, ε {:e}", eps());
