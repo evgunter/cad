@@ -73,7 +73,7 @@ use crate::k_stats::{
     splice_superseded, unshown_in,
 };
 use crate::predicate::{Decided, Indeterminate, SettledSign};
-use crate::{Band, Decide, Margin, MarginDiag, Sign};
+use crate::{Band, Decide, Margin, MarginDiag, Sign, one_member};
 
 /// What one rung of a ladder read ([`climb`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -601,6 +601,31 @@ pub enum Answering {
     ///   answers past it: the site refuses at its first kept rung, which
     ///   is the plain `?`, not a climb.
     First,
+    /// **[`Self::First`], but that the answer does not rest on a rung ahead of
+    /// it that no member of the box could answer by** ([`Self::first_over`]).
+    /// Every member is left undecided there on the same readings, so each goes
+    /// on to the same later rungs, whatever that one would have answered. Its
+    /// run is spliced superseded, and every other one live.
+    ///
+    /// The rung's whole run says so, by [`climb_agreeing`]'s rule, and not the
+    /// reading that its refusal names: beside one in band throughout, another
+    /// that only straddles the band may be decided at a member, which then
+    /// answers there. A rung that passed over something it left open is judged
+    /// alike.
+    FirstOver {
+        /// Whether the rungs are read at a point, a box of one member.
+        one_member: bool,
+    },
+}
+
+impl Answering {
+    /// [`Self::FirstOver`], for rungs read at the scalar `T`.
+    #[must_use]
+    pub fn first_over<T: Decide>() -> Self {
+        Self::FirstOver {
+            one_member: one_member::<T>(),
+        }
+    }
 }
 
 /// What a ladder read ([`climb`]).
@@ -647,7 +672,7 @@ impl<A, E> Climb<A, E> {
 /// spliced whole where no later rung answers (the escalation is what the
 /// outcome rests on); where one does, spliced superseded under
 /// [`Answering::Any`] and whole under [`Answering::First`], or after a
-/// [`Rung::Aborts`].
+/// [`Rung::Aborts`]; under [`Answering::FirstOver`] each by its own.
 #[cfg_attr(any_first_mutant, track_caller)]
 pub fn climb<I, A, E>(
     answering: Answering,
@@ -688,8 +713,8 @@ fn climb_from<I, A, E>(
     let mut held = Held::default();
     let mut rungs = rungs.into_iter();
     let mut at = 0;
-    while let Some((got, log)) = next_rung(&mut rungs, &mut read) {
-        let Some((answer, aborts)) = held.take(got, log) else {
+    while let Some(taken) = held.read_next(&mut rungs, &mut read) {
+        let Some((answer, aborts)) = taken else {
             // The first-refusal mutant (`scripts/any-first-mutant.sh`): an
             // `Any` ladder refuses at its first kept rung, so a pin that
             // stays green under it does not reach the answer past one.
@@ -700,7 +725,12 @@ fn climb_from<I, A, E>(
             at += 1;
             continue;
         };
-        held.splice_all(!aborts && answering == Answering::Any);
+        match answering {
+            _ if aborts => held.splice_all(false),
+            Answering::Any => held.splice_all(true),
+            Answering::First => held.splice_all(false),
+            Answering::FirstOver { one_member } => held.splice_where(|run| run.goes(one_member)),
+        };
         return Ok((at, answer));
     }
     Err(held.splice_all(false))
@@ -897,8 +927,14 @@ struct Run {
 /// What a held rung left of the question.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Left {
-    /// Nothing: it answered or passed.
+    /// Nothing: it answered, or passed on decided readings.
     Decided,
+    /// It passed over readings that it left undecided; `shown` where its record
+    /// shows all of them.
+    PassedOver {
+        /// Whether the record shows them all.
+        shown: bool,
+    },
     /// It was kept in band ([`Rung::InBand`]), and its record shows all that
     /// it left undecided.
     InBand,
@@ -911,18 +947,33 @@ impl Run {
     /// Whether an agreeing ladder may answer past this rung
     /// ([`climb_agreeing`]). At a point it may, whatever the rung was kept on:
     /// no other member could decide it otherwise.
-    fn passed(&self, at_a_point: bool) -> bool {
-        let log = self.log.recorded();
+    fn passed(&self, one_member: bool) -> bool {
         match self.left {
-            Left::Decided => true,
-            Left::InBand | Left::Limit if at_a_point => true,
-            Left::InBand => {
-                let open = log.left_open();
-                (open.escalated.is_some() && !open.on_no_margin())
-                    && (log.escalations.iter()).all(|left| left.source.terminal_sliver)
-            }
+            Left::Decided | Left::PassedOver { .. } => true,
+            Left::InBand | Left::Limit if one_member => true,
+            Left::InBand => self.open_throughout(),
             Left::Limit => false,
         }
+    }
+
+    /// Whether the answer of a later rung leaves nothing of this one, where
+    /// which rung answers chooses the answer ([`Answering::FirstOver`]).
+    fn goes(&self, one_member: bool) -> bool {
+        match self.left {
+            Left::Decided => false,
+            Left::PassedOver { .. } | Left::InBand | Left::Limit if one_member => true,
+            Left::PassedOver { shown: true } | Left::InBand => self.open_throughout(),
+            Left::PassedOver { shown: false } | Left::Limit => false,
+        }
+    }
+
+    /// Whether every reading that the rung left undecided is so at every member
+    /// of the box: each a terminal sliver, and none open on no margin.
+    fn open_throughout(&self) -> bool {
+        let log = self.log.recorded();
+        let open = log.left_open();
+        (open.escalated.is_some() && !open.on_no_margin())
+            && (log.escalations.iter()).all(|left| left.source.terminal_sliver)
     }
 }
 
@@ -937,15 +988,43 @@ impl<E> Default for Held<E> {
 }
 
 impl<E> Held<E> {
+    /// Reads the next rung and [takes](Self::take) it, `None` past the last. A
+    /// rung that left something its record does not show is kept as a limit.
+    fn read_next<I, A>(
+        &mut self,
+        rungs: &mut impl Iterator<Item = I>,
+        read: &mut impl FnMut(I) -> Rung<A, E>,
+    ) -> Option<Option<(A, bool)>> {
+        let at = self.next;
+        let (got, unshown) = unshown_in(|| next_rung(rungs, read));
+        let (got, log) = got?;
+        let taken = self.take(got, log);
+        if let Some(run) = self.runs.last_mut()
+            && unshown
+            && run.at == at
+        {
+            run.left = match run.left {
+                Left::InBand => Left::Limit,
+                Left::PassedOver { .. } => Left::PassedOver { shown: false },
+                left => left,
+            };
+        }
+        Some(taken)
+    }
+
     /// Takes one rung's reading and its run: a passing or kept rung is
-    /// held (a pass ahead of every kept one spliced at once), an answer
-    /// or an abort is held live and handed back, with whether it aborts.
+    /// held (a pass on decided readings ahead of every kept one spliced at
+    /// once), an answer or an abort is held live and handed back, with whether
+    /// it aborts.
     fn take<A>(&mut self, got: Rung<A, E>, log: Detached) -> Option<(A, bool)> {
         let at = self.next;
         self.next += 1;
         let (left, answer) = match got {
             Rung::Answers(answer) => (Left::Decided, Some((answer, false))),
             Rung::Aborts(answer) => (Left::Decided, Some((answer, true))),
+            Rung::Passes if log.recorded().left_open().any() => {
+                (Left::PassedOver { shown: true }, None)
+            }
             Rung::Passes if self.runs.is_empty() => {
                 splice(log);
                 return None;
@@ -976,14 +1055,23 @@ impl<E> Held<E> {
     /// `supersede` (the answer does not rest on it), and hands back what
     /// was kept.
     fn splice_all(self, supersede: bool) -> Evidence<E> {
-        if !supersede && self.kept.unsettled.is_some() {
+        self.splice_where(|run| {
+            supersede && !matches!(run.left, Left::Decided | Left::PassedOver { .. })
+        })
+    }
+
+    /// Splices every held run in rung order, each superseded where it `goes`,
+    /// and hands back what was kept.
+    fn splice_where(self, goes: impl Fn(&Run) -> bool) -> Evidence<E> {
+        let stays = |run: &Run| run.left == Left::Limit && !goes(run);
+        if self.kept.unsettled.is_some() && self.runs.iter().any(stays) {
             note_unsettled();
         }
-        for Run { log, left, .. } in self.runs {
-            if left != Left::Decided && supersede {
-                splice_superseded(log);
+        for run in self.runs {
+            if goes(&run) {
+                splice_superseded(run.log);
             } else {
-                splice(log);
+                splice(run.log);
             }
         }
         self.kept
@@ -993,7 +1081,7 @@ impl<E> Held<E> {
     /// `answered` where some rung answered: the evidence it is undecided on,
     /// or `None` where it answers past every kept rung.
     fn agreed<T: Decide>(self, answered: bool) -> Option<Evidence<E>> {
-        let at_a_point = matches!(T::WITNESS, crate::real::Witness::Inexact);
+        let at_a_point = one_member::<T>();
         // Misses a rung that only straddles over a box, the one that a point
         // `T` would wrongly answer past: `climb_agreeing` says why.
         debug_assert!(
@@ -1001,6 +1089,7 @@ impl<E> Held<E> {
                 || (self
                     .runs
                     .iter()
+                    .filter(|run| !matches!(run.left, Left::PassedOver { .. }))
                     .flat_map(|run| &run.log.recorded().escalations))
                 .all(|left| !(left.source.terminal_sliver && left.source.margin.over_a_box())),
             "a point ladder's rung left a reading in band throughout a box (climb_agreeing says \
@@ -1015,7 +1104,7 @@ impl<E> Held<E> {
             note_unsettled();
         }
         for mut run in self.runs {
-            if run.left == Left::Decided {
+            if matches!(run.left, Left::Decided | Left::PassedOver { .. }) {
                 splice(run.log);
                 continue;
             }
@@ -1121,17 +1210,10 @@ pub fn climb_agreeing<T: Decide, I, A, E>(
     let mut held = Held::default();
     let mut first: Option<(usize, A)> = None;
     let mut rungs = rungs.into_iter();
-    while let (Some((got, log)), unshown) = unshown_in(|| next_rung(&mut rungs, &mut read)) {
-        let at = held.next;
-        let taken = held.take(got, log);
-        // A rung kept in band that left something its record does not show.
-        if let Some(run) = held.runs.last_mut()
-            && unshown
-            && run.at == at
-            && run.left == Left::InBand
-        {
-            run.left = Left::Limit;
-        }
+    let mut next = 0;
+    while let Some(taken) = held.read_next(&mut rungs, &mut read) {
+        let at = next;
+        next += 1;
         let Some((answer, aborts)) = taken else {
             // The first-refusal mutant (`climb_evidence`'s).
             #[cfg(any_first_mutant)]
