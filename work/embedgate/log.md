@@ -3610,3 +3610,6 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 10:21Z **PR 12164: the first of its two reviews is in, APPROVE-WITH-FIXES**: no wrong solid accepted, no valid one lost (55 sweep tests and 17 turned bodies at the three ε; the worst corner stands 0.27 ε off). Four minor points, one a false line in the body; the list waits for the second. **PR 12159's first review has started**; its second at the next free place.
 
 2026-12-29 10:22Z **PR 12182** (tests only, own read): the section ellipse's random cones are held at 1e-4 or more, so the rows no longer go red at 1e-6 about once in 120 runs. Merging on its hosted run.
+
+2026-12-29 10:27Z **The solids that read `Crosses`: no P0.** On main 40d88241647, 240 solids of seven tests: 239 stop at a touch on record; one truly crosses (half a donut, a rod's hole out through the tube) and the Boolean refuses it before any caller has it. The question stops at the first meeting, so the 239 are asked pair by pair on merge 6 next.
+**step-import on merge 6:** 784 of 865 pass, 77 fail, 4 time out, 12 corpus files refused; about 29 tests fail for elliptic cylinder faces, which PR 12066 reads.
