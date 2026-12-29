@@ -306,9 +306,10 @@ pub(crate) enum EdgeAtRest {
 /// edge already (check 4 reads every edge's once): its [`edge_wedge`],
 /// or, where the class is undecided
 /// ([`geom_brep::WedgeVerdict::is_undecided`]) and the faces part along
-/// the whole edge, [`EdgeAtRest::Open`]. Two analytic faces' class that the
-/// stations read and the whole edge does not is as undecided; beside a spline
-/// face it is unread, and [`geom_brep::WedgeRung::Span`]'s. A cusp or a slit is
+/// the whole edge, [`EdgeAtRest::Open`]. Of two analytic faces that is asked
+/// too where the stations read the class and the whole edge does not; an edge
+/// that is not read to part there stays unread, as beside a spline face
+/// ([`geom_brep::WedgeRung::Span`]). A cusp or a slit is
 /// asked besides whether what is between its faces is thick
 /// ([`geom_brep::WedgeWalk::end_is_thick`]): that they are tangent says nothing
 /// of it. A class or sign that changes along the edge is decided on both sides
@@ -329,23 +330,19 @@ pub(crate) fn edge_at_rest<T: crate::props::AtRestPolicy>(
 ) -> Option<EdgeAtRest> {
     use geom_core::k_stats::{Role, sealed};
     let read = walk_of(body, edge, band, is_arc_rim)?;
-    // Between two analytic faces the margin is of the whole edge, so one that
-    // the stations read past the band and the edge does not is in the band
-    // between them.
+    // Between two analytic faces, a class that the stations read and the whole
+    // edge does not.
     let analytic = [read.sides.plus, read.sides.minus].iter().all(|side| {
         body.get_surface(side.surface)
             .is_ok_and(|surface| surface.spline_chart().is_none())
     });
-    let between_stations = |verdict: &geom_brep::WedgeVerdict| match verdict {
-        geom_brep::WedgeVerdict::InBand(stop)
-            if analytic && stop.rung() == geom_brep::WedgeRung::Span =>
-        {
-            Some(*stop)
-        }
-        _ => None,
+    let between_stations = |verdict: &geom_brep::WedgeVerdict| {
+        analytic
+            && matches!(verdict, geom_brep::WedgeVerdict::InBand(stop)
+                if stop.rung() == geom_brep::WedgeRung::Span)
     };
     let verdict = sealed(|| verdict_of(body, &read, reach, band, Role::Choice));
-    let open = if verdict.look().is_undecided() || between_stations(verdict.look()).is_some() {
+    let open = if verdict.look().is_undecided() || between_stations(verdict.look()) {
         sealed(|| {
             read.walk
                 .parts(reach, band)
@@ -364,17 +361,7 @@ pub(crate) fn edge_at_rest<T: crate::props::AtRestPolicy>(
                 Err(thin) => geom_brep::WedgeVerdict::InBand(thin),
             })
         }
-        (None, verdict) => EdgeAtRest::Read(match between_stations(&verdict) {
-            Some(stop) => {
-                let dihedral =
-                    geom_brep::WedgeEscalation::at(geom_brep::WedgeRung::Wedge, stop.diag());
-                geom_brep::WedgeVerdict::InBand(
-                    stop.station()
-                        .map_or(dihedral, |station| dihedral.at_station(station)),
-                )
-            }
-            None => verdict,
-        }),
+        (None, verdict) => EdgeAtRest::Read(verdict),
     })
 }
 

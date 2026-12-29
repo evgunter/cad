@@ -261,7 +261,9 @@ pub(crate) fn sharpest_bend_along<T: geom_core::Decide>(
                 carrier,
                 span,
             )?;
-            if !lo.structure_positive() {
+            // The least is the root of a square's lower bound, so a rounding of
+            // the greatest's square is a half of its digits here.
+            if !(lo - hi / T::integer(1_u32 << 24)).structure_positive() {
                 return Some(T::one() / minor);
             }
             let about = |rho: T| (rho - major).abs() / rho;
