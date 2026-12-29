@@ -355,12 +355,16 @@ at fault (`CuspEdgesMissing`, `MaterialOnBothSides`).
   and `κ_rel` clear of zero. Two samples whose normals agree at one and
   oppose at the other have a crossing between them.
 - *`Junction`*: both faces end on one circle, the material fills half a
-  turn all round it, the two leave it on opposite sides, and each
-  operand's own edges there are convex. It needs no `κ_rel`, because
-  beside the rim the two faces do not meet: each runs on where the other
-  stops. So a straight tube may leave a bend smoothly although `κ_rel`
-  is zero at two points of the rim. Short of all four it is read as a
-  tangency.
+  turn all round it, the two leave it on opposite sides, and, where they
+  share a length of it, each operand's own edges there are convex. It
+  needs no `κ_rel`, because beside the rim the two faces do not meet: each
+  runs on where the other stops. So a straight tube may leave a bend
+  smoothly although `κ_rel` is zero at two points of the rim. Two faces
+  that share only points of the circle, as where a cut crosses a pipe's
+  joint, are not side by side anywhere along it, so no edge's convexity
+  bears on them. Two that share nothing of a circle whose surfaces run on
+  smoothly are not in contact there. A rim where any of this is not shown
+  is read as a tangency.
 
 **A continuation is not a contact**, so no record states one. Two flush
 walls at rest are a *flush pair*, which the assembly's check reports
@@ -378,8 +382,8 @@ is the operation's fault.
 **A seam is a joint of the result where two surfaces meet smoothly.**
 Its material fills half a turn. It belongs to the result and not to the
 operands, since one tangent pair can leave a seam under a union, a knife
-edge under a cut, and nothing at all. Where the four facts above hold,
-the pair is a `Junction`. The seam keeps the rim's own description:
+edge under a cut, and nothing at all. Where what a `Junction` needs holds, the
+pair is one. The seam keeps the rim's own description:
 `TangentIntersection` where `κ_rel` is clear of zero along it, and
 otherwise the pair of surfaces.
 
@@ -513,9 +517,11 @@ the result. So:
   (`boolean/material.rs`). An edge that the union made has no such cell,
   so the naming is told what each is: a piece of an edge of the tool, or a
   seam between two of its solids, with the tool's faces on either side
-  (`BooleanNaming::operand_edge`). Where the union merged several faces of
-  the tool into one, a region of the cut under it is read against each, and
-  holds those that it meets (`Through::read_regions`). A reading in band is
+  (`BooleanNaming::operand_edge`). What the union took of the tool's faces
+  is told beside what the cut did (`LostRegions::fused`), since either can
+  divide a face of the tool. Where the union merged several faces of the tool
+  into one, a region of the cut under it is read against each, and holds
+  those that it meets (`Through::read_regions`). A reading in band is
   refused, and never answered with all of them. *Not yet*: a point that the
   union made, and an edge that it joined of an edge of the tool and a seam,
   are not told, and a cut that keeps one refuses its names
@@ -769,6 +775,40 @@ promises. Here is how each is checked.
   at the farther face's run and by the angle alone
   (`work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`,
   `work/restfront/check-4s-fold-reads-a-crease-where-a-face-curves-back-inside-the-band.md`).
+- **A corner turns only where the faces lie flat**, at a vertex or inside
+  an edge ([topology.conventions]). Each piece of an edge that is cut at a
+  fold is by itself a sound crease up to its end, so the vertex is asked,
+  however it came to be there: cut by hand, by a Boolean, or read from a
+  file. A fold or a pinch refuses, and names the vertex and both edges
+  (`TurnFolds`); one that is not told refuses as undecided
+  (`TurnUndecidedAtRest`).
+  - *The vertex* is one that two edges between the same two faces share
+    with nothing else, the corner turned one way on the one and the other
+    way on the other. It is asked where checks 1 to 6 found nothing. A face
+    has one normal there, since no face chart holds a crease (check 1,
+    `CreasedSurface`), so a corner that turns there closes there. At a
+    cone's or a spindle's apex, or where a side of a spline chart is one
+    point, a face has no normal: a corner may turn there with nothing
+    folded, and the check says nothing. *Not yet* where a third edge ends at
+    the vertex too: a fold that is cut there passes
+    (`work/loftmatch/a-fold-cut-where-a-third-edge-ends-passes-tier-3.md`).
+  - *An edge that check 4 could not class* along its whole length may hold
+    the fold itself, in a stretch by its end that the class was not read
+    through. It is asked for each turn inside it, and one that is decided a
+    fold or a pinch refuses (`EdgeTurnFolds`), whatever another turn of the
+    edge leaves undecided. *Not yet*: where none is decided the edge is left
+    with no class, and nothing says that it is undecided
+    (`work/loftmatch/an-edge-with-no-class-whose-turn-is-not-decided-passes-tier-3.md`).
+    Beside a vertex an edge with no class has the turn that it is decided to
+    have just past ε from there.
+  - *An edge whose faces are read to run on* (`EdgeClass::Open`) holds no
+    fold, and is not asked.
+  - Today's means: the reading that the loft takes before it cuts
+    (`geom_brep::WedgeWalk::changes`, `turn_beside`, `stands_at`), between
+    two rows or a row and a plane, and at a vertex between two analytic
+    faces too. *Not yet*: a spline face beside a curved analytic one, and a
+    spline face with no certified image of the edge
+    (`work/loftmatch/a-turned-vertex-beside-a-spline-face-with-no-row-is-not-read.md`).
 - **A wedge of zero or of a whole turn is legal** where curvature parts
   the two sheets: a cusp, and the slit that it is seen from inside. It
   is legal only if `κ_rel` is clear of zero. It is stored as the row of

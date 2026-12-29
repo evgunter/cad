@@ -2,10 +2,13 @@
 id: a-bands-edge-on-a-cone-or-a-torus-has-no-certificate
 kind: issue
 title: The edge where a fitted band meets a cone or a torus is not certified from the band's description
-status: open
+status: closed
 priority: P1
 cost: M
 opened: 2026-12-28
+closed: 2026-12-28
+pr: 12083
+branch: canal/band-edge-kinds
 refs: [a-blend-against-a-cone-or-a-torus-is-not-fitted, a-mugs-handle-cannot-be-filleted-where-it-meets-the-cup]
 ---
 
@@ -29,3 +32,20 @@ does not keep it.
 
 `crates/geom-brep/tests/a_bands_contact_is_read_from_its_description.rs`
 holds today's refusal.
+
+## Closed
+
+`DescribedContact` serves both kinds. No certificate keeps anything more than it
+did.
+
+- **Inside a cone** the least radius is bounded over the whole edge, from the
+  edge's own carrier and the cone's axis (`curvature_arm::arms_along`).
+- **Outside a ring** the text above takes the bound `R − r`, which holds
+  everywhere. That refuses a ball larger than the hole wherever it stands. So the
+  ring's bend is bounded along the edge as well, from the edge's least distance
+  from the axis, and `R − r` is only its floor.
+- **A chamfer's edge** was read as a crossing on the description's word, on every
+  kind of support. It is now proved to turn one way over the whole edge, or
+  undecided. Two rows hold what is left:
+  `a-chamfers-edge-that-turns-from-ridge-to-valley-stands-in-silence` and
+  `a-chamfers-edge-that-turns-one-way-is-not-always-proved`.
