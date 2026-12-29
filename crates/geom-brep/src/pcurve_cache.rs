@@ -1181,6 +1181,15 @@ impl<T: Real> FocalImage<T> {
     fn second(&self, t: T) -> T {
         self.second.at(t)
     }
+
+    /// **The section's eccentricity `e` and the ratio `√(1 − e²)` of its short
+    /// semi-axis to its long one**, read off `β` with no cancellation however
+    /// near `|β|` is to one ([`kepler`]).
+    #[must_use]
+    pub fn eccentricity_and_axes(&self) -> (T, T) {
+        let (eccentricity, ratio, _) = kepler(self.beta);
+        (eccentricity, ratio)
+    }
 }
 
 /// Which chart a [`Pcurve::Spiric`] image lives on, and its chart-space

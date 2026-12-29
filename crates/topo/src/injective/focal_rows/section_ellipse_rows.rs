@@ -472,6 +472,110 @@ fn nothing_is_read_past_a_cones_apex() {
     );
 }
 
+/// **`ψ` along a curve, asked of [`Trig::psi`] itself, holds `ψ` at every
+/// parameter, under each separator**: random curves of the form at random stand
+/// from a plane (as a linear separator, a plane carrier and an anchored one), a
+/// cylinder, a sphere, a cone and a ring torus, over spans from a point to a whole
+/// turn. `ψ` is formed apart, in `f64`, from the point's place about the carrier's
+/// axis. Nearly every curve stands far off the carrier's zero set, where the
+/// first enclosure holds `ψ` by its symmetry alone. Red if that enclosure is of
+/// a multiple of `ψ`, or of its size without its sign.
+#[test]
+fn a_curves_own_reading_holds_the_value_under_every_separator() {
+    let mut rng = start("trig_psi_arms");
+    let (mut read, mut negative) = ([0_u32; 7], [0_u32; 7]);
+    for case in 0..scaled(60) {
+        let mut v = |k: f64| Vec3::new(rng.range(-k, k), rng.range(-k, k), rng.range(-k, k));
+        let (c, a, b) = (Point3::origin() + v(1.0), v(0.6), v(0.6));
+        let axis = (v(1.0) + Vec3::new(0.0, 0.0, 1.5)).normalize();
+        let o = Point3::origin() + v(1.0);
+        // Under the curve, for a nappe to hold it.
+        let apex = o - axis * 4.0;
+        let (r, big) = (rng.range(0.1, 0.8), rng.range(1.0, 2.0));
+        let (sin, cos) = rng.range(0.2, 1.2).sin_cos();
+        let curve = Trig {
+            c: lift_point(c),
+            a: lift(a),
+            b: lift(b),
+        };
+        let (at, along) = (lift_point(o), geom_core::UnitVec3::along(lift(axis)));
+        let separators = [
+            Psi::Linear {
+                n: lift(axis),
+                q: at,
+            },
+            Psi::Carrier(Implicit::Plane {
+                o: at,
+                n: lift(axis),
+            }),
+            Psi::Anchored(anchored::Anchored::at(vertex(1), at, lift(axis))),
+            Psi::Carrier(Implicit::Cylinder {
+                o: at,
+                axis: along,
+                r: iv0(r),
+            }),
+            Psi::Carrier(Implicit::Sphere { c: at, r: iv0(r) }),
+            Psi::Carrier(Implicit::Cone {
+                apex: lift_point(apex),
+                axis: along,
+                cos: iv0(cos),
+                sin: iv0(sin),
+                nappe: iv0(1.0),
+            }),
+            Psi::Carrier(Implicit::Torus {
+                c: at,
+                axis: along,
+                major: iv0(big),
+                minor: iv0(r),
+            }),
+        ];
+        let truth = |k: usize, t: f64| {
+            let p = c + a * t.cos() + b * t.sin();
+            let from = |q: Point3<f64>| {
+                let h = (p - q).dot(axis);
+                (h, (p - q - axis * h).norm())
+            };
+            let (h, rho) = from(o);
+            match k {
+                0..=2 => h,
+                3 => rho - r,
+                4 => rho.hypot(h) - r,
+                5 => {
+                    let (h, rho) = from(apex);
+                    rho * cos - h * sin
+                }
+                _ => (rho - big).hypot(h) - r,
+            }
+        };
+        let from = rng.range(-7.0, 7.0);
+        for width in [0.0, 1e-6, 0.1, TURN] {
+            let t = Interval::from_bounds(from, from + width);
+            for (k, psi) in separators.iter().enumerate() {
+                let Some(value) = curve.psi(psi, t) else {
+                    continue;
+                };
+                assert!(value.is_certified(), "separator {k}: {value:?}");
+                read[k] += 1;
+                for i in 0..=8 {
+                    let s = from + width * f64::from(i) / 8.0;
+                    let own = truth(k, s);
+                    negative[k] += u32::from(own < -0.05);
+                    assert!(
+                        value.lo() - 1e-13 <= own && own <= value.hi() + 1e-13,
+                        "case {case}, separator {k} at {s} of {t:?}: ψ {own}, read {value:?} ({})",
+                        replay()
+                    );
+                }
+            }
+        }
+    }
+    assert!(read.iter().all(|&n| n > 0), "read under each: {read:?}");
+    assert!(
+        negative.iter().all(|&n| n > 0),
+        "either side of each: {negative:?}"
+    );
+}
+
 /// **A value whose rounding passes ε at the size of the figure is read to a
 /// point's rounding in a small cell** ([`Trig::psi`]): the cutting plane's
 /// ellipse a hundred in size, under the cone, the polynomial

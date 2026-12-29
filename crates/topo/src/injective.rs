@@ -14338,8 +14338,9 @@ fn off_axis(w: Vec3<Interval>, axis: Vec3<Interval>) -> Vec3<Interval> {
 }
 
 /// **`|ψ| ≤ |Q| / d` for `Q = ψ·D`, `D ≥ d > 0`**: the symmetric bound a
-/// curve's `ψ` against a quadric or a torus is read by ([`Trig::psi`],
-/// [`CapImage::psi`]); `None` where `d` is not decided positive or the
+/// curve's `ψ` against a quadric or a torus is read by
+/// ([`Trig::psi_formed`], [`CapImage::psi`]). **It holds `ψ` itself**, whichever
+/// its sign, and no multiple of it: how far `D` is over `d` only widens it. `None` where `d` is not decided positive or the
 /// quotient is not certified.
 fn over(q: Interval, d: Interval) -> Option<Interval> {
     let m = q.abs() / d;
@@ -14411,6 +14412,23 @@ impl Trig {
     /// width along a curve on the zero set. Where the first reads nothing
     /// so does this, and where the second does not certify (`t`'s box meets
     /// an axis, where a rate has no bound) the first stands alone.
+    ///
+    /// **Why they may be met**: each holds `ψ` itself at every parameter of `t`.
+    /// The first is `ψ`'s own form where the separator is linear, and
+    /// otherwise [`over`]'s interval, which is symmetric about zero and no less
+    /// than `|ψ|`. A scaled `ψ` would not do.
+    ///
+    /// **It is held to the same `ε`, and more reaches it.** `over`'s interval is
+    /// wider than `|ψ|` by the factor over its lower bound, twofold beside a
+    /// cylinder, a sphere or a cone and more beside a torus, so by itself it
+    /// refused a curve from about `ε/2` off, or sooner. The second does not carry that factor, so a side is conceded up
+    /// to the whole `ε` that the rule allows (`crates/topo/README.md`), under
+    /// every separator and for every curve of this form.
+    ///
+    /// The value at a middle and a rate over the whole is [`centred`]'s form on
+    /// a rectangle and `wall_row`'s along a wall's row too, each over what it
+    /// reads. A wall's and a cap's image ([`WallImage`], [`CapImage`]) are read by
+    /// their first enclosure alone: the second has not been tried on them.
     fn psi(&self, psi: &Psi, t: Interval) -> Option<Interval> {
         let formed = self.psi_formed(psi, t)?;
         let middle = at(geom::mid_param(certified_lo(t), certified_hi(t)));
@@ -14420,8 +14438,10 @@ impl Trig {
         Some(meet(formed, about))
     }
 
-    /// [`Self::psi`]'s first enclosure, `ψ` or a multiple of it formed as a
-    /// polynomial in `cos t` and `sin t` before `t` is read.
+    /// [`Self::psi`]'s first enclosure: `ψ`, where it is linear, formed as a
+    /// polynomial in `cos t` and `sin t` before `t` is read, and otherwise the
+    /// symmetric interval that holds it ([`over`]), of the polynomial `Q = ψ·D`
+    /// so formed.
     fn psi_formed(&self, psi: &Psi, t: Interval) -> Option<Interval> {
         let zero = at(0.0);
         let linear = |n: Vec3<Interval>, q: Point3<Interval>| {
@@ -14587,7 +14607,8 @@ enum Form {
     /// is a [`Form::Cap`], and a `Row` only where [`CapImage::of`]
     /// refuses it (read in a frame, or on a horn or spindle carrier); a
     /// focal image on a cone is a [`Form::Focal`], and a `Row` only where
-    /// [`FocalTrig::of`] refuses it (read in a frame).
+    /// [`FocalTrig::of`] refuses it (read in a frame, or a slant with a linear
+    /// term).
     Row(ChartCurve),
 }
 
@@ -14596,13 +14617,13 @@ impl Form {
     /// `surface`**: a harmonic row whose image is a [`Trig`]
     /// ([`Trig::of`]: on a plane or a cylinder); a wall image on its
     /// torus ([`WallImage::of`]); a spiric's cap on its cutting plane
-    /// ([`CapImage::of`]); the rows [`ChartCurve::enclosed_on`] names, by
+    /// ([`CapImage::of`]); a section ellipse's focal image on its cone
+    /// ([`FocalTrig::of`]); the rows [`ChartCurve::enclosed_on`] names, by
     /// their enclosures alone ([`Form::Row`]). The arms are asked in that
-    /// order and the first that reads wins: a cap is also a row
-    /// [`ChartCurve::enclosed_on`] names, so the cap is asked first, and
-    /// a cap row it refuses (read in a frame, on a horn carrier) is read
-    /// as a [`Form::Row`]. So is a focal image on a cone
-    /// ([`FocalTrig::of`]).
+    /// order and the first that reads wins: a cap and a focal image are also
+    /// rows [`ChartCurve::enclosed_on`] names, so each is asked first, and
+    /// one its form refuses (a cap read in a frame or on a horn carrier, a focal
+    /// image read in a frame or with a linear slant) is read as a [`Form::Row`].
     /// [`present_curved`]'s argument is made for any chart curve it reads
     /// by enclosures of its image and rate, so a wall image is read by it
     /// wherever it is asked: as one run at a corner [`present_wall`] does
@@ -14719,7 +14740,7 @@ impl Curved {
                 })
     }
 
-    /// `ψ` along the side, bounded ([`Trig::psi`], [`WallImage::psi`]);
+    /// `ψ` along the side, bounded, by its form ([`Form::psi`]);
     /// `None` for a row read by its enclosures alone.
     fn psi(&self, psi: &Psi) -> Option<Interval> {
         self.form.psi(psi, iv(self.t))
@@ -17000,6 +17021,11 @@ impl CapImage {
 /// section, or that `v` keep a sign: a row that is none has an `off` as
 /// large as it misses by.
 ///
+/// **A row's own miss may be spent twice.** `trig` is of the stored row, so a miss
+/// of `a` or `b` moves its axial part, and `off` holds the whole of the same miss
+/// on the radial one. So a row off its section by 0.6 ε may read past ε under an
+/// exact plane, and refuse. That errs to refusing.
+///
 /// The edge's carrier is a third curve, a rounding from both. No fact of it
 /// is read here, as none is for a [`Trig`]: `ψ` is the face's own.
 #[derive(Clone, Copy, Debug)]
@@ -17024,7 +17050,6 @@ impl FocalTrig {
         if !exactly(linear, 0.0) {
             return None;
         }
-        let one = at(1.0);
         // The slant about the vertex: cos t = cos t0·cos E − sin t0·sin E,
         // sin t = sin t0·cos E + cos t0·sin E.
         let (s0, c0) = f.t0.sin_cos();
@@ -17032,9 +17057,7 @@ impl FocalTrig {
         // At the vertex the slant is `c + a`: its constant is read off the
         // row there, and not off the point the row was stated about.
         let c = f.second.at(f.t0) - a;
-        let square = f.beta.powi(2);
-        let e = f.beta * at(2.0) / (one + square);
-        let short = (one - square) / (one + square);
+        let (e, short) = f.eccentricity_and_axes();
         let (sin, cos) = cone.slope().sin_cos();
         let (frame, axis) = (cone.held_frame(), cone.axis());
         // The radius about the vertex, `R + A·cos E + B·sin E`.
@@ -79988,7 +80011,8 @@ mod focal_rows {
     /// **A focal image is presented as a curve on a cone, and on no other
     /// chart** ([`Form::of`]): on a torus (a Villarceau circle) it has no
     /// form and its edge is no curve a corner reads; on a cone it is read
-    /// by its enclosures alone ([`Form::Row`]), and at the ruling's corner
+    /// along its ellipse ([`Form::Focal`]), or by its enclosures alone where its
+    /// slant is no section's ([`Form::Row`]), and at the ruling's corner
     /// with the ARC shared the cell is presented by the arc, the face on
     /// its lower side in `v` (`YLo`), where with the ruling shared it is
     /// presented by the line. Red if the focal form opens on a torus, or

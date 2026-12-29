@@ -822,6 +822,52 @@ fn two_cones_united_at_one_apex_are_embedded_across_their_section_ellipse() {
     }
 }
 
+/// **A cut that stands off its cone is conceded to `ε` square to the cone, and no
+/// further**: the tip of a 20° cone cut 0.3 off square, and the disc that cuts it
+/// off moved toward the apex, its edge and the wall left as they stand. The disc
+/// meets the cone at a slant, so a move of 1.5 `ε` stands it 0.91 `ε` at most from the
+/// wall along their edge, and one of 2.5 `ε` 1.51 `ε`. The first is embedded, by
+/// the rule that a distance is conceded within `ε` (`crates/topo/README.md`), and
+/// the second is not. Red if the value along the ellipse is read wider than it is,
+/// or past `ε` is conceded.
+#[test]
+fn a_cut_off_its_cone_is_conceded_to_epsilon_square_to_the_cone() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let normal = Vec3::new(0.3_f64.sin(), 0.3_f64.cos(), 0.0);
+    let plane = topo::test_support::split_plane(Point3::new(0.0, 0.5, 0.0), normal, tol());
+    let whole = finished("the cone", one_wrap_edge(cone(20.0), true).0, tol());
+    let split = topo::splitting::split(&whole, &plane, tol()).expect("the cut splits");
+    let tip = split.above.body().expect("the tip");
+    let (key, frame) = tip
+        .faces()
+        .find_map(|(k, f)| match tip.face_surface(k) {
+            Ok(&geom::Surface::Plane { frame }) => Some((f.surface, frame)),
+            _ => None,
+        })
+        .expect("the disc");
+    for (off, conceded) in [(0.0, true), (1.5, true), (2.5, false)] {
+        let frame = frame.with_origin(frame.origin() + normal * (off * tol().eps()));
+        let moved = tip
+            .with_surface_moved_for_tests(key, geom::Surface::Plane { frame })
+            .unwrap();
+        let report = embedded(
+            &topo::Geometric::fixture(&moved),
+            moved.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol()).unwrap(),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1_024,
+            },
+        );
+        assert_eq!(
+            report.verdict == Embedding::Embedded,
+            conceded,
+            "moved {off} ε: {:?}",
+            report.verdict
+        );
+    }
+}
+
 /// **A flat face moved into the wall it ends on is never read embedded**, by a
 /// large or a small move square to itself: 1.5, 5 and 100 `ε` as built, and 1.5
 /// `ε` and a millimetre turned askew. Its edges and the wall are left as they
