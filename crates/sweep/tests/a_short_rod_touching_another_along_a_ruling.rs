@@ -146,20 +146,25 @@ fn stub() -> f64 {
     (0.1 * tol().eps().sqrt()).log2().round().exp2()
 }
 
-/// A block with a round bore of radius 0.6 about `(0.9, 2.5)`, one wall of it at
-/// `x = 1.5`, its seams at `phase`, and its volume over a plane through the
-/// bore's axis at `z = 0`.
-fn bored(phase: f64) -> (AtRestBody<f64>, f64) {
+/// A block over `z` with a round bore of radius 0.6 about `(0.9, 2.5)`, one wall
+/// of it at `x = 1.5`, its seams at `phase`, and its volume.
+fn bored(phase: f64, z: [f64; 2]) -> (AtRestBody<f64>, f64) {
     let at = |t: f64| Point2::new(0.9 + 0.6 * t.cos(), 2.5 + 0.6 * t.sin());
     let bore = bulge_loop(vec![(at(phase), 1.0), (at(phase + PI), 1.0)]);
     let outer = [(0.0, 1.0), (3.0, 1.0), (3.0, 4.0), (0.0, 4.0)];
     let outer = RawLoop::polygon(outer.map(|(x, y)| Point2::new(x, y)));
-    let block = extruded(sketch_at(-3.0), vec![outer, bore], 6.0, tol());
-    (finished("a block", block, tol()), 3.0 * (9.0 - PI * 0.36))
+    let height = z[1] - z[0];
+    let block = extruded(sketch_at(z[0]), vec![outer, bore], height, tol());
+    (
+        finished("a block", block, tol()),
+        height * (9.0 - PI * 0.36),
+    )
 }
 
 /// **A post cut on a slant beside a stub that ends where the slant crosses the
-/// touch**, and a bore so cut about the same stub, where the touch is concave.
+/// touch**, a bore so cut about the same stub, and such a post inside a ring as
+/// thin as the stub: the wall that is read lies outside the other's carrier in
+/// the first two, and inside it in the third.
 /// The slanted edge is cut where the stub's wall ends, and over the piece
 /// neither wall leaves the other's tangent plane by `ε`: the side is the one
 /// that the glue recorded. With the piece lumped on its senses there is an odd
@@ -169,6 +174,7 @@ fn bored(phase: f64) -> (AtRestBody<f64>, f64) {
 fn a_slant_beside_a_stub_combines() {
     slant_beside_a_stub(-1.0, [0.0, 0.0]);
     slant_in_a_bore_about_a_stub(1.0, FRAC_PI_2);
+    slant_inside_a_thin_ring(1.0, [FRAC_PI_2, FRAC_PI_2]);
 }
 
 /// [`a_slant_beside_a_stub_combines`] at more slopes and seams.
@@ -181,6 +187,7 @@ fn a_slant_beside_a_stub_combines_at_every_slope() {
         for pa in [0.0, FRAC_PI_2] {
             slant_beside_a_stub(slope, [pa, FRAC_PI_2]);
             slant_in_a_bore_about_a_stub(slope, pa);
+            slant_inside_a_thin_ring(slope, [pa, FRAC_PI_2]);
         }
     }
 }
@@ -197,11 +204,22 @@ fn slant_beside_a_stub(slope: f64, [pa, pb]: [f64; 2]) {
 /// The bore's seams are at `pa`.
 fn slant_in_a_bore_about_a_stub(slope: f64, pa: f64) {
     let h = stub();
-    let (block, volume) = bored(pa);
+    let (block, volume) = bored(pa, [-3.0, 3.0]);
     let bore = over_a_slant(&block, slope);
     let inside = post(1.0, 0.5, FRAC_PI_2, [-h, 0.0]);
     let what = format!("slope {slope}, a bore with seams {pa} about a stub of {h:e}");
-    touch(&what, &bore, &inside, [volume, PI * 0.25 * h]);
+    // The plane passes the block's middle at `z = 0`, so half of it is left.
+    touch(&what, &bore, &inside, [volume / 2.0, PI * 0.25 * h]);
+}
+
+/// A post cut on a slant inside a ring as thin as the stub, the seams of the
+/// ring's bore at `pb`.
+fn slant_inside_a_thin_ring(slope: f64, [pa, pb]: [f64; 2]) {
+    let h = stub();
+    let long = over_a_slant(&post(1.0, 0.5, pa, [-3.0, 3.0]), slope);
+    let (ring, volume) = bored(pb, [-h, 0.0]);
+    let what = format!("slope {slope}, seams {pa}, {pb}, in a ring {h:e} thin");
+    touch(&what, &long, &ring, [PI * 0.25 * 3.0, volume]);
 }
 
 /// **A stub about the height where the slant crosses the touch** ends beside

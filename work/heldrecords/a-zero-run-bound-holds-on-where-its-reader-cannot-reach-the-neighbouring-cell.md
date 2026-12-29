@@ -54,7 +54,7 @@ interim-caller pose has been built to show what its stand-in reads.
 A post of radius 0.5 m cut on a slant through its touch with a stub that is
 3e-5 m tall about that height, at ε 1e-9; and the same stub in a bore. Of 960
 operations 15 lump a sector whose touch abstains, all of the stub from −1e-5 to
-2e-5 at the slopes measured: 10 build with their volumes, and 5 have an odd count
+2e-5 at slope 2: 10 build with their volumes, and 5 have an odd count
 of crossings at the vertex, refused as `BooleanError::TouchEndsBesideEdge`
 (`sectors::abstaining_touch`, asked only where the count is odd). To refuse at
 every such lump would lose the 10. The poses scale with `√ε`: they are met at
