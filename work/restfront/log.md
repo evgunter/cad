@@ -1040,3 +1040,13 @@ on `EdgeDescription` move with it, they are slow, and the PR's gate does not run
 them. Run `seat7`, `seat8` and a search for `TangentIntersection` in the tests
 before the merge.
 - 2026-12-29 — **From SECTARMS: PR 11567** changed `curve_pair::apart_past_ends`, which now reads each end that two edges do not share at the vertex it is joined to as well. So the loop arm's proof that two edges stand apart changes only within a couple of ε of the band's end, from apart to undecided at gaps of about 9 to 10 ε where an edge has no control net. `census::meet_unlogged_past` is `meet_or_apart_unlogged`. (SECTARMS orchestrator)
+
+## 2026-12-29 18:41Z — PR 12084 is in review
+
+Frozen at 9262d48e00d with PERF's PR 12200 merged in: the shorter face's run is
+part of the reach that a held contact is compared by. The fast sets pass at four
+values of ε. Two reviews run on the one head, on one brief. What I asked them to
+look at hardest is the README's new alternative for thickness ("each face gets
+past the band from the other's surface somewhere"), since it admits more than
+the formula beside it and has a *Not yet*: whether it stays inside the ratified
+principle decides if it lands with the code or waits for Ev.
