@@ -141,3 +141,10 @@ and `describe_minted_edges` asks the must-carry rule, which reads no spline.
 
 A second-order reading at that point does not settle this seam by itself: the
 rest of the edge is a corner. The rim is a row of both walls.
+
+- 2026-12-26 — still open on main at f6317dfb8d. The two stacked lofts of
+  2026-12-24 refuse at the seam's lever arm, which
+  `square_lofts_a_rounding_off_smooth_are_not_refused_at_the_rims_vertices`
+  (`crates/sweep/tests/straight_lofts_stacked_on_a_shared_rim.rs`) holds.
+  What is left is all of this row: the second-order reading, and the shared
+  row stated for a seam that reads smooth.
