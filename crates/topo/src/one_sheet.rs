@@ -227,7 +227,9 @@ fn closes(net: &geom::NurbsSurface<Interval>) -> [bool; 2] {
     let (points, weights) = (net.control(), net.certified_weights());
     let one = |x: Interval, y: Interval| {
         let point = |x: Interval| (certified_lo(x) == certified_hi(x)).then(|| certified_lo(x));
-        point(x).is_some_and(|value| point(y).is_some_and(|z| z == value || mutant("closetol") && (z - value).abs() < 1e-9))
+        point(x).is_some_and(|value| {
+            point(y).is_some_and(|z| z == value || mutant("closetol") && (z - value).abs() < 1e-9)
+        })
     };
     let same = |i: usize, j: usize| {
         let (Some(p), Some(q)) = (points.get(i), points.get(j)) else {

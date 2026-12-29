@@ -549,7 +549,13 @@ fn keep_to_one_sheet<T: crate::props::AtRestPolicy>(
         let at = std::time::Instant::now();
         let shown = crate::one_sheet::keeps_to_one_sheet(surface);
         if std::env::var_os("REVIEW_LOG").is_some() {
-            eprintln!("GATE {:?} {:?} {:?} shown={shown} {:?}", pair.a, pair.b, pair.class(), at.elapsed());
+            eprintln!(
+                "GATE {:?} {:?} {:?} shown={shown} {:?}",
+                pair.a,
+                pair.b,
+                pair.class(),
+                at.elapsed()
+            );
         }
         if shown || std::env::var_os("REVIEW_NO_GATE").is_some() {
             continue;
