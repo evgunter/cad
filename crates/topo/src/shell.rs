@@ -355,13 +355,13 @@
 
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{OneSided, SizedPass, Wanting, decide, gate_measured, one_sided};
+use geom_core::k_stats::{OneSided, Wanting, decide, gate_measured, one_sided};
 use geom_core::ladder::{
     Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb, climb_any,
 };
 use geom_core::{
     Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, NOT_YET_ENDING, Real,
-    Sign, Tol, WorkAllowance, WorkNeed,
+    Sign, SizedPass, Tol, WorkAllowance, WorkNeed,
 };
 use slotmap::SecondaryMap;
 
