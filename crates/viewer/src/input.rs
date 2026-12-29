@@ -1122,7 +1122,8 @@ impl Motion {
         match (self, fingers) {
             (Self::One { from, begun }, &[(_, at), ..]) => {
                 let [dx, dy] = [at[0] - from[0], at[1] - from[1]];
-                if !begun && libm::hypot(dx, dy) <= least.drag {
+                let still = if begun { 0.0 } else { least.drag };
+                if libm::hypot(dx, dy) <= still {
                     return (self, Vec::new());
                 }
                 // The whole way from where the finger came down, so
@@ -1146,6 +1147,9 @@ impl Motion {
                 &[(_, a), (_, b), ..],
             ) => {
                 let now = Pair([a, b]);
+                if now == last {
+                    return (self, Vec::new());
+                }
                 let twist = now.twist_since(last);
                 let turned = turned + twist;
                 let begun = begun.next(start, now, turned, least);

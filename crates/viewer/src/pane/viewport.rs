@@ -2667,15 +2667,19 @@ fn pointer_events(
     pixels_per_point: f64,
 ) -> (Option<[f64; 2]>, Vec<ViewportEvent>) {
     let rect = response.rect;
-    let cursor_px = response.hover_pos().map(|pos| {
+    let in_px = |pos: egui::Pos2| {
         [
             f64::from(pos.x - rect.min.x) * pixels_per_point,
             f64::from(pos.y - rect.min.y) * pixels_per_point,
         ]
-    });
+    };
+    let cursor_px = response.hover_pos().map(in_px);
+    // A lifted finger takes the pointer with it in the frame of the
+    // click, which is still somewhere.
+    let click_px = response.interact_pointer_pos().map(in_px);
     let (shift, alt) = response.ctx.input(|i| viewer_modifiers(i.modifiers));
     let fingers = finger_events(response, pixels_per_point);
-    let mut events = button_events(response, shift, alt, pixels_per_point, cursor_px);
+    let mut events = button_events(response, shift, alt, pixels_per_point, click_px);
     events.retain(|event| match event {
         ViewportEvent::Drag {
             button: PointerButton::Primary,
@@ -2723,7 +2727,7 @@ pub(crate) fn configure_input(ctx: &egui::Context) {
 ///
 /// **Which click selects is [`input::InputMap::bindings`]' to
 /// decide**, so a click of any button of the vocabulary is produced
-/// and `pick` reads the table. A click carries the cursor position, so one
+/// and `pick` reads the table. A click carries where it was, so one
 /// with no position is not an event.
 ///
 /// Drags come before clicks: [`input::fold_events`] applies the camera
@@ -2734,7 +2738,7 @@ fn button_events(
     shift: bool,
     alt: bool,
     pixels_per_point: f64,
-    cursor_px: Option<[f64; 2]>,
+    click_px: Option<[f64; 2]>,
 ) -> Vec<ViewportEvent> {
     let mut drags = Vec::new();
     let mut clicks = Vec::new();
@@ -2754,7 +2758,7 @@ fn button_events(
                 ],
             });
         }
-        if let Some(pos_px) = cursor_px
+        if let Some(pos_px) = click_px
             && response.clicked_by(egui_button)
         {
             clicks.push(ViewportEvent::Click { button, pos_px });
