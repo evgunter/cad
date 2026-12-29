@@ -459,6 +459,7 @@ mod tests {
     ///
     /// Mutants: either reading alone.
     #[test]
+    #[allow(clippy::unwrap_used)]
     fn an_arc_beside_a_spheroid_is_read_off_it_over_its_whole_span() {
         use crate::{Circle, Curve3, Ellipse, Frame, SpheroidRadii, Surface};
         let size = |r: f64| Size::fixture(Interval::from_f64(r));

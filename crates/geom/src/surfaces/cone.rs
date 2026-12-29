@@ -573,11 +573,14 @@ mod tests {
         [circle, apex].map(|s| *s.cone().unwrap())
     }
 
-    /// Points about the held circle and about the apex, at each azimuth of
-    /// `us`: a slant from the apex and a height off the ruling's line there,
-    /// with the meridian's ruling direction and outward normal. A negative
-    /// slant is a point behind the apex.
-    fn about_the_ruling(k: f64) -> Vec<(Point3<f64>, Point3<f64>, Vec3<f64>, Vec3<f64>, f64)> {
+    /// A point, then its meridian's apex, ruling direction and outward
+    /// normal, and the held circle's slant from the apex.
+    type BesideRuling = (Point3<f64>, Point3<f64>, Vec3<f64>, Vec3<f64>, f64);
+
+    /// Points about the held circle and about the apex, on four meridians: a
+    /// slant from the apex and a height off the ruling's line there. A
+    /// negative slant is a point behind the apex.
+    fn about_the_ruling(k: f64) -> Vec<BesideRuling> {
         let (_, apex) = held_twice::<f64>(k);
         let at = apex.frame().unwrap();
         let (sin, cos) = ConeSlope::fixture(k).sin_cos();
