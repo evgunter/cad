@@ -645,15 +645,6 @@ impl AnalyzedParam {
 pub(crate) struct AnalyzedBox(a::AnalyzedBox);
 
 impl AnalyzedBox {
-    /// The axis named `name`, if the box holds one.
-    fn axis(&self, name: &super::doc::VarName) -> Option<pncad::document::VarId> {
-        self.0
-            .params()
-            .keys()
-            .copied()
-            .find(|&id| self.0.spoken(id).name() == Some(&name.0))
-    }
-
     /// The name of axis `id`, when its variable has one.
     fn name_of(&self, id: pncad::document::VarId) -> Option<super::doc::VarName> {
         self.0.spoken(id).name().cloned().map(super::doc::VarName)
@@ -686,7 +677,7 @@ impl AnalyzedBox {
     /// continuous parameter.
     fn get(&self, name: &super::doc::VarName) -> Option<AnalyzedParam> {
         self.0
-            .get(self.axis(name)?)
+            .get(self.0.var_named(name.0.as_str())?)
             .map(|inner| AnalyzedParam { inner: *inner })
     }
 
@@ -701,7 +692,7 @@ impl AnalyzedBox {
     /// support escapes the interval: how much of it escapes is
     /// precisely what a band does not say.
     fn tail_mass(&self, py: Python<'_>, name: &super::doc::VarName) -> PyResult<Option<f64>> {
-        let Some(axis) = self.axis(name) else {
+        let Some(axis) = self.0.var_named(name.0.as_str()) else {
             return Ok(None);
         };
         match self.0.axis_tail_mass(axis) {
@@ -731,7 +722,7 @@ impl AnalyzedBox {
     ) -> PyResult<Option<f64>> {
         let (lo, hi) = (offset(lo)?, offset(hi)?);
         let dim = agreed(py, "AnalyzedBox.box_mass", &[lo, hi])?;
-        let Some(id) = self.axis(name) else {
+        let Some(id) = self.0.var_named(name.0.as_str()) else {
             return Ok(None);
         };
         if let Some(axis) = self.0.get(id)

@@ -2345,7 +2345,8 @@ pub(crate) fn asked_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<pncad
                     editor_core::MeasureReads::Pair { refs, .. } => {
                         refs.into_iter().copied().collect()
                     }
-                    editor_core::MeasureReads::Solids { of } => vec![*of],
+                    editor_core::MeasureReads::Solids { of }
+                    | editor_core::MeasureReads::Diameter { of } => vec![*of],
                 })
                 .collect()
         }
@@ -3032,6 +3033,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::Skin { .. }
         | NodeErrorKind::Loft(_)
         | NodeErrorKind::PathSweep(_)
+        | NodeErrorKind::ScrewSweep(_)
         | NodeErrorKind::ToleranceConflict { .. }
         | NodeErrorKind::ParamBox { .. }
         | NodeErrorKind::Seed { .. }

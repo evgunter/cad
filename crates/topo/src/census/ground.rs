@@ -38,6 +38,21 @@ type Said<T> = Result<Option<Heading<T>>, TouchUnread>;
 const UNDECIDED: TouchUnread = TouchUnread::Curved(CurvedUnread::EdgeDirection);
 
 /// What a face is near the point, as the direction reads it.
+///
+/// **A stretched quadric's** (a spheroid's, an elliptic cylinder's) normal off
+/// the surface is no foot's: its level sets are not its parallels. Let `m` be its
+/// shortest semi-axis and `M` its longest, `G = (|x/semi-axes|² − 1)/2`, `g` its
+/// gradient, and `δ` the point's distance from it, under `R = m²/M`, its least
+/// radius of curvature. `G`'s Hessian is at most `1/m²` and `|g| ≥ 1/M` on the
+/// surface, so:
+///
+/// - within `ball` of the point `g`'s direction turns by at most
+///   `1/(R − ball)` per metre, the turning that is read;
+/// - the residual `G/|g|` is `δ` to first order and at least half of it;
+/// - the normal read, the residual's gradient, stands off `g`'s direction by
+///   `δ/R` to first order. The distance read is twice the residual, so the edge
+///   is taken to stand twice as far off as it does, and what is charged for the
+///   normal's turning on the way to it holds this too.
 struct Sheet<'a, T: Real> {
     on: On<'a, T>,
     /// Its unit normal, either way: an implicit surface's at the point's
@@ -322,7 +337,7 @@ fn row_way<T: Decide>(
     let (way, _) = (jet.du * rate.x + jet.dv * rate.y)
         .checked_direction()
         .ok()?;
-    Some(UnitVec3::held(way))
+    Some(UnitVec3::along(way))
 }
 
 /// **The one direction of an edge that is a row of both its faces' nets**:
@@ -348,7 +363,9 @@ fn one_row<T: Decide>(rows: Rows<T>, extent: Lever<T>, band: Band) -> Option<Hea
 /// spline and its two faces can say it. `Ok(None)` where the carrier's own
 /// tangent stands: a line's or a conic's is the edge's, and a spline's is
 /// taken beside faces of a kind that cannot say ([`kind_is_silent`]), with no
-/// error. The one place where that is decided.
+/// error (*not yet* bounded:
+/// `work/censusread/three-kinds-of-edge-keep-a-splines-fitted-slope-with-no-error.md`).
+/// The one place where that is decided.
 ///
 /// # Errors
 ///
@@ -445,14 +462,10 @@ fn kind_is_silent<T: Decide>(
         return Ok(true);
     }
     for surface in faces {
-        let axis = match surface {
-            geom::Surface::Cone { frame, .. } => geom::Line {
-                origin: frame.origin(),
-                dir: frame.axis_unit(),
-            },
-            _ => continue,
+        let geom::Surface::Cone(cone) = surface else {
+            continue;
         };
-        match cone_point(axis, p, band) {
+        match cone_point(cone, p, band) {
             Ok(ConePoint::OffAxis) => {}
             Ok(ConePoint::Apex) => return Ok(true),
             Ok(ConePoint::NearAxis) | Err(_) => return Err(UNDECIDED),
@@ -484,7 +497,7 @@ fn along_faces<T: Decide>(
     // Whether the two tangent planes cross, decided before anything divides by
     // the sine they cross at: how far apart the normals stand over the edge's
     // extent, taken either way, which is that sine where it is small.
-    let normals = sheets.each_ref().map(|s| UnitVec3::squared(s.normal));
+    let normals = sheets.each_ref().map(|s| UnitVec3::along(s.normal));
     let stands = |w: UnitVec3<T>| {
         metric::settle_at_arm(
             (LinkRead::Plane, LinkRead::PlaneStraddle),
@@ -504,7 +517,7 @@ fn along_faces<T: Decide>(
         (Ok(_), Ok(_)) => {}
         (Err(_), _) | (_, Err(_)) => return Err(UNDECIDED),
     }
-    let line = UnitVec3::squared(cross);
+    let line = UnitVec3::along(cross);
     let near = |q: Point3<T>, t: T| {
         (sheets[0].off(q, t) + sheets[1].off(q, t)) * T::from_f64(8.0).sqrt() / sin
     };
@@ -672,8 +685,8 @@ fn along_tangency<T: Decide>(
     let m = gap.m;
     let bulge = gap.along(m.orthonormal_basis().0).lesser_bulge();
     let (first, second) = (
-        UnitVec3::squared(m),
-        UnitVec3::squared(sheets[1].normal.turned_toward(m)),
+        UnitVec3::along(m),
+        UnitVec3::along(sheets[1].normal.turned_toward(m)),
     );
     let crosses = metric::settle_charged_at_arm(
         (LinkRead::SecondOrder, LinkRead::SecondOrderStraddle),
@@ -697,7 +710,7 @@ fn along_tangency<T: Decide>(
     let across = form.zero_by().ok_or(UNDECIDED)?;
     let slope = form.slope();
     Ok(Heading {
-        dir: UnitVec3::squared(by + m.cross(by) * across),
+        dir: UnitVec3::along(by + m.cross(by) * across),
         error: Some(DirError::Within {
             area: here * two / slope,
             length: tilt * two / slope,
@@ -745,7 +758,7 @@ fn arm_by<T: Decide>(
         // them, and no row can tell one from it.
         let third = (x + y) * stretch.powi(3) * half;
         let past = here + strays + tilt * stretch * two + third;
-        let unit = UnitVec3::squared(on).get();
+        let unit = UnitVec3::along(on).get();
         if structure_ascends(past * two, bulge * run.powi(2) * half)
             && structure_ascends(gap.along(unit).along.abs() * two, bulge)
             && structure_ascends(stretch, run * two)

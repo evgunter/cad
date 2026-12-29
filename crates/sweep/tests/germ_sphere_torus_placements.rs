@@ -528,15 +528,15 @@ fn a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded() {
     // read up to a line moves by under a flat 1e-11, whatever the run's ε,
     // and at 1e-6 one torus face's u starts 7.7e-10 before the seam and is
     // read from 0. Since BORDERS' PR 10527 it stops on the same face's
-    // other bound instead, read 2.8e-10 off, again past the flat slack
+    // other bound instead, read 1.8e-10 off, again past the flat slack
     // (`work/embedgate/the-spline-past-the-seam-rows-flat-slack-is-red-at-1e-6.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[1e-6],
         "a spline ending past the seam",
         &[
-            "FaceKey(2v3): [(-1.5327708190452132, 0.29227184707957043), (-1.570796328",
-            "read [(-1.5327708190452132, 0.29227184707957043), (-1.570796328",
+            "FaceKey(2v3): [(-1.5327708190452132, 0.29227184707957043), (-1.570796327",
+            "read [(-1.5327708190452132, 0.29227184707957043), (-1.570796326",
         ],
         a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded_row,
     );

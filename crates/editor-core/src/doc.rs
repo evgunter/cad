@@ -2935,7 +2935,8 @@ impl<P> Doc<P> {
     /// member read's indices each the formula it was written as
     /// ([`Self::written`]), so a selection authored afresh over another
     /// read of its body reads the same member.
-    pub(crate) fn written_body(
+    #[must_use]
+    pub fn written_body(
         &self,
         body: &crate::BodyRead<VarId>,
         read: crate::Operand,
@@ -2958,6 +2959,12 @@ impl<P> Doc<P> {
         if self.var_names.contains_key(&var) {
             return crate::Operand::Var(var);
         }
+        self.defining_operand(var)
+    }
+
+    /// [`Self::written_operand`] of what `var` is defined as, whether or not
+    /// it has a name: the names within it stand.
+    pub fn defining_operand(&self, var: VarId) -> crate::Operand {
         match self.vars.get(&var).map(Var::def) {
             Some(VarDef::Select(select)) => crate::Operand::select(
                 self.written_body(&select.body, crate::Operand::Var(select.body.read)),
@@ -4216,10 +4223,8 @@ impl<P> Doc<P> {
     /// line it defines. `None` for a node that reads no line, or a line
     /// the document does not hold.
     pub fn axis_line(&self, node: &Node<P>) -> Option<(VarId, &crate::pose2::Pose2Def)> {
-        let Node::Revolve { axis, .. } = node else {
-            return None;
-        };
-        Some((*axis, self.vars.get(axis)?.def().pose2()?))
+        let (_, axis) = node.turned()?;
+        Some((axis, self.vars.get(&axis)?.def().pose2()?))
     }
 
     /// **The variable a node's slot reads** (VARIABLES-DESIGN VR4): an
@@ -5207,7 +5212,9 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             // space; of a free one, in the space it defines.
             Node::Extrude { profile, .. }
             | Node::Revolve { profile, .. }
-            | Node::Sweep { profile, .. }
+            | Node::Sweep {
+                section: profile, ..
+            }
             | Node::Loft { first: profile, .. } => {
                 let profile = *profile;
                 self.var(profile).or_else(|| self.own(id))

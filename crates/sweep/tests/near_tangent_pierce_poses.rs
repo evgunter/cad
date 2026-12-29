@@ -34,7 +34,7 @@
 //!   angle outside the sector at its arm, so neither ray read within.
 //!   The ray is the transition's own, and [`GERM_WITNESSES`] build.
 //! - **A section edge read in band of a face it bounds**
-//!   (`boolean/ops.rs` `describe_edges`): the cube's near face lies
+//!   (`topo`'s `describe_edges`): the cube's near face lies
 //!   `d` rad off the prism's vertical edge, so at `|d| = ε` the edge's
 //!   far vertex lies on the zero band's edge. Certification reads the
 //!   section chord's carrier, its ends included: a run whose chord starts
@@ -535,7 +535,7 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
 /// edge's end measured in the ambiguity band or straddling its edge.
 fn measured_in_band(refusal: &str) -> bool {
     refusal.contains("Escalated(AskedReading { decision: EdgeOnFaces")
-        && refusal.contains("predicate: Some(\"geom_brep::WithinBandRead::LineEnd\")")
+        && refusal.contains("predicate: \"geom_brep::WithinBandRead::LineEnd\"")
 }
 
 /// **The band-edge runs escalate on the measured value**

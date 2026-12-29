@@ -884,7 +884,7 @@ impl<T: Decide> Worst<T> {
 /// whole region ([`PlaneGap::at`]). The class reading reads a moved
 /// face's own plane against the kept one by them ([`worst_cell`]), and
 /// the face-pair door two planes' gap over the faces it decides
-/// ([`crate::boolean::carrier_pair_decided`]).
+/// ([`crate::carrier_pair::carrier_pair_decided`]).
 ///
 /// # Errors
 ///
@@ -1280,15 +1280,23 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// The re-chart door's
     /// ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing)).
     /// The token's reading held every cell it moves within ε of the kept
-    /// record, read with the gate's own instruments ([`mint`]), so a
-    /// boundary that does not certify on the kept chart is a kernel
-    /// defect, which the caller types as one: the two disagreeing, or a
-    /// reading of the gate's the class does not take. Those are, of the
-    /// edge certificate on the kept chart:
+    /// record, read with the gate's own instruments ([`mint`]), so where a
+    /// boundary does not certify on the kept chart by one of those
+    /// readings, the two disagree: a kernel defect, which the caller types
+    /// as one. A refusal of a reading that the class does not take is the
+    /// kernel's limit ([`EulerOpError::past_the_class_reading`]). Those
+    /// are, of the edge certificate on the kept chart:
     ///
     /// - a collapsed edge's chart arm (`geom_brep::EnvelopeRead::MapResidual`,
     ///   `|C(t) − S(P(t))|` on the chart the act derives), whose image's
-    ///   rounding the class's residual does not hold;
+    ///   rounding the class's residual does not hold. It is a limit in
+    ///   band, and a defect past it, which no rounding reaches;
+    /// - a chart image the gate has no lane to derive
+    ///   (`geom_brep::CertifyError::NoGeneralLane`: none written for the
+    ///   pair, or none that images this pose, as a circle through a
+    ///   sphere's pole), or whose derivation reads in band
+    ///   (`geom_brep::CertCheck::GeneralLane`): the class's residual asks
+    ///   for no image;
     /// - an edge left between two faces of one spline record: no image is
     ///   derived on a spline chart, so it is certified by the image it had
     ///   on the record it leaves, where that lies on the kept one, or
@@ -1297,11 +1305,10 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// - a carried edge's new pair, read again whole: its transversality
     ///   at the interior samples, a tangent edge's touch and orientation,
     ///   the uniqueness tube, and a spline carrier's composite;
-    /// - its reading against the edge's other face, which the edge passed
-    ///   before the act.
+    /// - its reading against the edge's other face. The edge passed it
+    ///   before the act, so a miss there is still typed a defect.
     ///
-    /// `[topo.one-record.act]` states this list; the other refusals that
-    /// call it a kernel defect point here.
+    /// The refusals that carry this one point here for the list.
     pub(crate) fn one_record(
         &mut self,
         site: crate::policy_lane::KernelSite,
@@ -1650,6 +1657,34 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
             }
         }
         mint(self, &class, band)
+    }
+}
+
+impl EulerOpError {
+    /// **Whether the act's gate refused by a reading that the class reading
+    /// does not take** ([`Body::one_record`] lists them), so the two do not
+    /// disagree and the refusal is the kernel's limit: how the edge's two
+    /// surfaces meet ([`geom_brep::CertifyError::of_the_pair`]), a chart
+    /// image that rounding tips into the band, a chart image the gate has no
+    /// lane to derive (whatever its [`geom_brep::LaneGap`]) or reads in
+    /// band, and an edge that outlives a merge. Any other refusal of the act
+    /// is a defect.
+    pub(crate) fn past_the_class_reading(&self) -> bool {
+        match self {
+            Self::OutlivesMerge { .. } => true,
+            Self::DescriptionUncertified { error, .. } => {
+                error.of_the_pair()
+                    || matches!(error, geom_brep::CertifyError::NoGeneralLane { .. })
+                    || matches!(
+                        error.decision(),
+                        Some((
+                            geom_brep::CertCheck::ChartResidual | geom_brep::CertCheck::GeneralLane,
+                            geom_brep::recourse::RefusedArm::Undecided(_)
+                        ))
+                    )
+            }
+            _ => false,
+        }
     }
 }
 

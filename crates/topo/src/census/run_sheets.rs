@@ -7,8 +7,8 @@
 //! overlapping only where a sheet of the one meets a sheet of the other.
 //! So wedges read disjoint at a point of the run are disjoint all along it
 //! where no such pair meets, and that is proved here on enclosures: each
-//! edge is cut into pieces, and over a piece its position and its faces'
-//! normals are enclosed ([`Edge::over`]). The band has no part in
+//! edge is cut into pieces, and over a piece its position, the direction it runs in and
+//! its faces' normals are enclosed ([`Edge::over`]). The band has no part in
 //! the proof: sheets shown apart are apart, and which side a wedge is on,
 //! where the band does decide, is the points' reading.
 //!
@@ -29,14 +29,18 @@
 //! own slack and one for each image, inside the reach that pieces are
 //! paired within.
 //!
-//! **What parts two sheets** is their faces' normals alone, `m` and `n`. Both
-//! hold the run's own direction `τ`, so the two are one sheet only where `m`
-//! and `n` are parallel, and there the sheets `m × τ` and `n × τ` lie one way
-//! as `m·n` has a sign ([`Piece::sheets_apart`]). Neither asks which way an
-//! edge's carrier runs at a point: a spline's slope is certified nowhere
-//! (`crates/topo/src/link/README.md`, "A spline edge's direction"). Whether
-//! the two edges run one way along the run is one fact of the whole run, and
-//! the caller's.
+//! **What parts two sheets** is their faces' normals, `m` and `n`, and the
+//! direction `τ` that the run has. The two lie in one half-plane about `τ` only
+//! where the turn `(m × n)·τ` is zero and `m·n` has the sign that lies them one
+//! way ([`Piece::sheets_apart`]). So where the turn is never zero but on
+//! sheets that face apart, the order of the wedges about `τ` is the one that
+//! the points read. `τ` is one edge's all along the run ([`Edge::about`]):
+//! the two edges' differ by what the band lets two edges of one run differ
+//! by, and the order about either is the run's. A fitted spline's slope is
+//! certified nowhere (`crates/topo/src/link/README.md`, "A spline edge's
+//! direction"), so such an edge's is its two faces', `m₁ × m₂`
+//! ([`Edge::along`]). Whether the two edges run one way along the run is one
+//! fact of the whole run, and the caller's.
 //!
 //! **Which sheets are compared.** Those of which one at least is a spline
 //! face's. Two sheets of analytic faces are read at the points alone, as
@@ -159,7 +163,16 @@ pub(super) fn apart_at(
     run: Run,
 ) -> Result<bool, TouchUnread> {
     let (ea, eb) = (Edge::of(body, a)?, Edge::of(body, b)?);
-    Ok(ea.over(ta).sheets_apart(&eb.over(tb), run))
+    let about = Edge::about(&ea, &eb);
+    Ok(ea.over(ta).sheets_apart(&eb.over(tb), (run, about)))
+}
+
+/// Whose direction the turns along a run are read about, the one edge's or
+/// the other's: one all along it ([`Edge::about`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum About {
+    First,
+    Second,
 }
 
 /// [`keep_apart`]'s half.
@@ -193,6 +206,7 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
         let of = |edge| move |why| WedgeRefusal::Unread(edge, why);
         let ea = Edge::of(body, a).map_err(of(a))?;
         let eb = Edge::of(body, b).map_err(of(b))?;
+        let about = Edge::about(&ea, &eb);
         let halves = |edge: &Edge, (lo, hi): (f64, f64)| {
             let mid = geom::mid_param(lo, hi);
             [(lo, mid), (mid, hi)].map(|t| (t, edge.over(t)))
@@ -212,7 +226,7 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
                     CurvedUnread::SheetsNotShownApart,
                 )));
             }
-            if pa.sheets_apart(&pb, run) {
+            if pa.sheets_apart(&pb, (run, about)) {
                 continue;
             }
             for ha in halves(&ea, ta) {
@@ -329,15 +343,50 @@ impl Edge {
             along: side.along,
             turns: side.turns(),
         });
-        Piece { at, sheets }
+        let along = self.along(t, &sheets);
+        Piece { at, along, sheets }
+    }
+
+    /// **The direction the edge runs in over `t`**, of any length and either
+    /// sign: its carrier's, or, where that is a fitted spline, the one that
+    /// both its faces' normals are square to. Where its two faces are one
+    /// smooth sheet that is not certified, and shows nothing apart.
+    fn along(&self, t: Interval, sheets: &[Sheeted; 2]) -> Vec3<Interval> {
+        match self.carrier {
+            Curve3::Nurbs(_) => sheets[0].normal.cross(sheets[1].normal),
+            _ => self.carrier.deriv(t),
+        }
+    }
+
+    /// Which of `a` and `b` says the run's direction the better: one whose
+    /// carrier is no fitted spline, and of two that are, the one whose faces
+    /// meet the more squarely at its middle. Any answer is sound, and the
+    /// proof is made with one.
+    fn about(a: &Self, b: &Self) -> About {
+        let says = |edge: &Self| {
+            if !matches!(edge.carrier, Curve3::Nurbs(_)) {
+                return f64::INFINITY;
+            }
+            let mid = geom::mid_param(edge.params.0, edge.params.1);
+            let [m, n] = edge.over((mid, mid)).sheets.map(|s| s.normal);
+            let sine = m.cross(n).norm_squared() / (m.norm_squared() * n.norm_squared());
+            sine.ends().map_or(0.0, |e| e.lo())
+        };
+        if says(b) > says(a) {
+            About::Second
+        } else {
+            About::First
+        }
     }
 }
 
-/// A piece of an edge: a box about its points, and each of its two faces'
-/// sheets over it.
+/// A piece of an edge: a box about its points, one about the direction it
+/// runs in ([`Edge::along`]), of any length and either sign, and each of its
+/// two faces' sheets over it.
 #[derive(Clone, Copy)]
 struct Piece {
     at: Point3<Interval>,
+    along: Vec3<Interval>,
     sheets: [Sheeted; 2],
 }
 
@@ -373,21 +422,28 @@ impl Piece {
     }
 
     /// Whether every sheet of this piece keeps apart from every sheet of
-    /// the other, over the pairs with a spline's in them: their normals'
-    /// cross product holds no zero, or the sheets face away from each other,
-    /// as where one solid's face runs on smoothly into the other's across the
-    /// edge.
-    fn sheets_apart(&self, other: &Self, run: Run) -> bool {
+    /// the other, over the pairs with a spline's in them: the turn from the
+    /// one normal to the other has a sign about the run's direction, or the
+    /// sheets face away from each other, as where one solid's face runs on
+    /// smoothly into the other's across the edge.
+    ///
+    /// The turn about a direction is the normals' cross product's component
+    /// along it. The product's components across the run say nothing: they are
+    /// zero only where the two edges run exactly parallel, and where they do
+    /// not they keep a sign past the place that the sheets cross.
+    fn sheets_apart(&self, other: &Self, (run, about): (Run, About)) -> bool {
+        let axis = match about {
+            About::First => self.along,
+            About::Second => other.along,
+        };
         self.sheets.iter().all(|a| {
             other.sheets.iter().all(|b| {
-                let across = a.normal.cross(b.normal);
+                let turn = a.normal.cross(b.normal).dot(axis);
                 let facing = a.normal.dot(b.normal);
                 // Whether the two halves walk the run one way.
                 let together = (a.along == b.along) == (run == Run::Together);
                 !(a.turns || b.turns)
-                    || [across.x, across.y, across.z]
-                        .into_iter()
-                        .any(clear_of_zero)
+                    || clear_of_zero(turn)
                     || facing.ends().is_some_and(
                         |e| {
                             if together { e.hi() < 0.0 } else { e.lo() > 0.0 }

@@ -984,7 +984,7 @@ const VACUOUS_OPERAND_ORDER: &[Vacuous] = &[
 /// The bridging prism folded last, after the plate and both wedges,
 /// refuses the union's fold step.
 const BRIDGE_FOLDED_LAST: &str =
-    "work/borders/a-union-folding-a-bridging-prism-last-refuses-its-fold-step.md";
+    "work/partorder/a-union-folding-a-bridging-prism-last-refuses-its-fold-step.md";
 
 // ------------------------------------------------------------------ //
 // Merged chords
@@ -2001,8 +2001,10 @@ fn add_hole(
     };
     ids.push(vec![None; steps.len()]);
     let loops = vec![
-        LoopProgram::polygon(outline.to_vec()).expect("finite corners"),
-        hole,
+        LoopProgram::polygon(outline.to_vec())
+            .expect("finite corners")
+            .into(),
+        hole.into(),
     ];
     crate::fixture::step(
         doc,

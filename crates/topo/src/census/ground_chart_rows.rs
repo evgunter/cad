@@ -389,7 +389,7 @@ fn a_row_across_a_crease_says_nothing_on_it() {
 fn two_rows_are_one_edge_only_where_they_part_by_no_length() {
     let eps = tol().eps();
     let metre = geom_core::test_support::fixture_lever(1.0);
-    let way = |by: f64| Some(UnitVec3::squared(V::new(1.0, by, 0.0)));
+    let way = |by: f64| Some(UnitVec3::along(V::new(1.0, by, 0.0)));
     let got = one_row([way(0.0), way(0.5 * eps)], metre, band()).expect("one edge");
     let Some(DirError::Across { turn, lean }) = got.error else {
         panic!("{got:?}")

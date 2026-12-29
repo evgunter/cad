@@ -2,12 +2,11 @@
 id: point-to-carrier-distance-is-spelled-seven-times
 kind: issue
 title: A point's distance to a carrier is spelled seven times over different kind subsets, and the on-carrier decision reads it exact in one door and linearized in another
-status: parked
+status: open
 opened: 2026-10-14
 priority: P1
 cost: H
 design: true
-blocked_on: [10985]
 ---
 
 Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.
@@ -87,7 +86,7 @@ When the reading lands, check bit-identity per site: the torus copies (`solid_co
 
 ## The same readers over a box on a radius (2026-11-15, `boxfinish/radial-readers`)
 
-Evidence from another side. Where a spelling above reads a measured norm less a stored radius (`‖w‖ − R`) on a point built on the surface, it is `√(r²) − r` over a box on a radius `r` stored with no `abs`: not the zero form. `pcurve_cache::chart_distance`'s cylinder and sphere arms and `props/curved.rs`'s `cylinder_boundary` line arm and `IsoChart::distance` now read through the rationalized gap (`geom_core::radius_gap`); the other spellings do not. The sites and the measurement are on `work/boxfinish/a-measured-norm-less-a-stored-radius-is-read-raw-by-identity-readers-outside-the-pcurve-cache`, and the torus's on `work/boxfinish/a-torus-reader-takes-the-distance-from-the-axis-less-the-major-radius-inside-its-root`. The one reading this row owes is where a sign-free form would be written once.
+Evidence from another side. Where a spelling above reads a measured norm less a stored radius (`‖w‖ − R`) on a point built on the surface, it is `√(r²) − r` over a box on a radius `r` stored with no `abs`: not the zero form. `pcurve_cache::chart_distance`'s cylinder and sphere arms and `props/curved.rs`'s `cylinder_boundary` line arm and `IsoChart::distance` now read through the rationalized gap (`geom_core::radius_gap`); the other spellings do not. The sites and the measurement are on `work/boxwidth/a-measured-norm-less-a-stored-radius-is-read-raw-by-identity-readers-outside-the-pcurve-cache`, and the torus's on `work/boxwidth/a-torus-reader-takes-the-distance-from-the-axis-less-the-major-radius-inside-its-root`. The one reading this row owes is where a sign-free form would be written once.
 
 ## Band and names (2026-12-24, tracker clean-up)
 
@@ -108,3 +107,7 @@ The full report, with every site, is `point-to-carrier.md` on branch `analysis/h
 **Cut out as rows of their own:** `a-points-distance-from-a-circle-is-spelled-by-hand-at-four-readers`, `param-near-is-read-as-a-foot-where-the-point-may-stand-off-the-conic`, `pieced-arc-contact-reads-on-the-curve-beside-curve3-on-carrier`.
 
 **What is left here** is the surface reading and its consumers. It opens with a design question: what a point's distance to a surface carrier is for a spindle, a cone's nappe, a spline, and a kind whose residual only bounds the distance, and which readers take it. SELECT's `sites-decide-the-linearized-implicit-residual-against-the-band-as-a-distance` is about the same deciders.
+
+## 2026-12-28: what a cone's distance is
+
+Settled by PR 10985: the distance to the half-cone, apex included. PR 10706 is merged. The design question left is the spindle, the spline, and a kind whose residual only bounds the distance, and which readers take the exact form.

@@ -193,10 +193,7 @@ fn the_crossing_is_placed_only_on_the_levers_definite_arm() {
         let r = [pair.e.p0, pair.e.p1].map(|p| geom::plane_offset(f.origin, f.normal, p));
         let mut undecided: Vec<Indeterminate> = Vec::new();
         let t = pierce_span(&pair.e, f, r, band, &mut undecided).flatten();
-        let rows: Vec<_> = undecided
-            .iter()
-            .filter_map(|cause| cause.predicate)
-            .collect();
+        let rows: Vec<_> = undecided.iter().map(|cause| cause.predicate).collect();
         (t, rows)
     };
     let place = |h: f64| through((h, -h));

@@ -25,7 +25,7 @@ These four are not pinned, because no cheap fixture reaches a kept rung ahead of
 - **`shell::wraps_its_period`** (same file). **Fixture:** a face with two boundary cycles on a periodic chart, the first read in band by `turn_of` (as above, with a vertex within the band of the axis) and the second winding once.
 
 **QML T5 adds two** (`onecopy/refusal-standing`, after PR 6722). The reach probe saw neither answer past a kept reading in-suite.
-- **`stands::insides_at`** (`crates/topo/src/stands.rs`, `witness_insides`' reading). **Fixture:** a body of three shells. One witness of the first lies in band of the second (a `point_in_solid_faces` refusal the walk reads in band) and on the third's surface: the witness reads `On` past the kept shell. A first-refusal loop returned the in-band reading. A second witness, at a limit on one shell and in band of another in that order, would pin the ranking change (a limit before an in-band reading, where the old loop returned the first).
+- **`stands::insides_at`**: pinned since 2026-12-26 by `a_witness_on_a_shell_answers_past_one_in_band` (`crates/topo/src/insides_question_rows.rs`). The ranking change (a limit before an in-band reading, where the old loop returned the first) has no pin: a second witness, at a limit on one shell and in band of another in that order, would be one.
 - **`boolean::insert::held_cut`** and **`boolean::insert::blocked`**: pinned since 2026-12-25 by `a_held_cut_answers_past_a_run_read_in_band` (`crates/topo/src/boolean/held_cut_question_rows.rs`), over quarter corners built by hand. `face_crossings`' windows (`first_held`) are pinned by `a_window_the_face_holds_answers_past_one_in_band`.
 
 **QML T6 adds one** (`onecopy/refusal-standing`). The reach probe saw it answer past no kept reading in-suite.
@@ -79,7 +79,7 @@ The 17 beyond the seven above (`measured_ends` and `loop_circle` are gone), each
 
 ## Pinned in batch 1 (`onecopy/refusal-standing`, after PR 6774)
 
-Seven sites, each checked under `scripts/any-first-mutant.sh` (green plain, red mutated). Since PR 6783's review the script runs every pin with the mutant restricted to its own registered sites (the plan `AFM_PLAN`, compiled in; the caller read through `#[track_caller]`), so a test red only for another site it passes through fails as a pin.
+Seven sites, each checked under `scripts/any-first-mutant.sh` (green plain, red mutated). Since PR 6783's review the script runs every pin with the mutant restricted to its own registered sites (the plan, read from the file `AFM_PLAN_FILE` names; the caller read through `#[track_caller]`), so a test red only for another site it passes through fails as a pin.
 - `chord_join::ring_side`: `sibling_escalation_rows::a_planar_ring_vertex_escalating_hands_re_homing_to_the_next`, red under its own site's mutant.
 - `splitting::finish::shell_side`: `whole_body_side_rows::an_in_band_edge_refuses_typed_only_where_no_edge_decides`, red under its own site's mutant.
 - `slit::holding`'s ladder is `pieces_hold` (its pieces' readings, lazily), pinned by `piece_rung_rows::an_unread_piece_refuses_ahead_of_an_earlier_in_band_one`, which now calls it.

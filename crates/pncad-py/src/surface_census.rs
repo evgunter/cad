@@ -388,21 +388,10 @@ enum Spelling {
 fn verb_spelling(verb: Verb) -> Spelling {
     use Spelling::Bound;
     match verb {
-        Verb::At => Bound(&["Open.at", "PathOpen.at", "PathAngle.at"]),
-        Verb::Angle => Bound(&[
-            "Open.angle",
-            "PathOpen.angle",
-            "PathPoint.angle",
-            "PathArcOnto.angle",
-            "PathArcOntoStart.angle",
-        ]),
-        Verb::Toward => Bound(&[
-            "Open.toward",
-            "PathOpen.toward",
-            "PathPoint.toward",
-            "PathArcOnto.toward",
-            "PathArcOntoStart.toward",
-        ]),
+        Verb::Start => Bound(&["start"]),
+        Verb::At => Bound(&["PathOpen.at", "PathAngle.at"]),
+        Verb::Angle => Bound(&["PathOpen.angle", "PathPoint.angle"]),
+        Verb::Toward => Bound(&["PathOpen.toward", "PathPoint.toward"]),
         Verb::Tangent => Bound(&["PathDirectedPoint.tangent"]),
         Verb::Cusp => Bound(&["PathDirectedPoint.cusp"]),
         Verb::Turn => Bound(&["PathDirectedPoint.turn"]),
@@ -412,6 +401,9 @@ fn verb_spelling(verb: Verb) -> Spelling {
             "PathDirectedPoint.line_to",
             "PathDirected.line_to",
         ]),
+        // A chain in the document's vocabulary writes it; the typed path's
+        // `line_to` takes a point or the start alone.
+        Verb::LineToCoordinate => Bound(&["Chain.line_to", "TraceTarget.at_x", "TraceTarget.at_y"]),
         Verb::ArcTo => Bound(&[
             "PathPoint.arc_to",
             "PathDirectedPoint.arc_to",
@@ -422,7 +414,11 @@ fn verb_spelling(verb: Verb) -> Spelling {
             "PathDirectedPoint.ellipse_to",
             "PathDirected.ellipse_to",
         ]),
-        Verb::ArcOnto => Bound(&["PathPoint.arc_onto", "PathDirectedPoint.arc_onto"]),
+        Verb::ArcOnto => Bound(&[
+            "PathPoint.arc_onto",
+            "PathDirectedPoint.arc_onto",
+            "PathDirected.arc_onto",
+        ]),
         Verb::Fillet => Bound(&["PathDirected.fillet"]),
         Verb::FilletArc => Bound(&["PathDirected.fillet_arc"]),
         Verb::ArcFillet => Bound(&[
@@ -444,7 +440,7 @@ fn verb_spelling(verb: Verb) -> Spelling {
         Verb::FarEndTo => Bound(&["PathAngle.to"]),
         Verb::CloseTo => Bound(&["PathOpen.to"]),
         // The complete-loop forms are free functions, not lattice
-        // methods, on both surfaces.
+        // methods, on both surfaces, as `start` is.
         Verb::Circle => Bound(&["circle"]),
         Verb::CircleSplit => Bound(&["circle_split"]),
         Verb::Ellipse => Bound(&["ellipse"]),
@@ -522,8 +518,6 @@ fn state_step_spelling(state: TipState) -> Spelling {
         TipState::RadiusArrivalDir => Bound(&["PathRadiusArrivalDir.step"]),
         TipState::ViaArrival => Bound(&["PathViaArrival.step"]),
         TipState::ViaArrivalStart => Bound(&["PathViaArrivalStart.step"]),
-        TipState::ArcOnto => Bound(&["PathArcOnto.step"]),
-        TipState::ArcOntoStart => Bound(&["PathArcOntoStart.step"]),
         TipState::Closed => Bound(&["ClosedLoop.step"]),
     }
 }

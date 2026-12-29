@@ -397,7 +397,7 @@ fn the_circular_half_frustum_promotes_whole_instead_of_splitting() {
     let cones: Vec<f64> = b
         .faces()
         .filter_map(|(fk, _)| match b.face_surface(fk) {
-            Ok(geom::Surface::Cone { slope, .. }) => Some(slope.get()),
+            Ok(geom::Surface::Cone(cone)) => Some(cone.slope().get()),
             _ => None,
         })
         .collect();

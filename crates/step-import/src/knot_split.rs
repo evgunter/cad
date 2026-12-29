@@ -54,6 +54,7 @@ use crate::interpret::FileBand;
 use crate::normalize::surgery::{
     self, At, CutLine, Place, Split, boundary_census, split_edge, use_start,
 };
+use crate::origin::{KnotDirection, KnotLine, MadeAt, MadeEdge, up_is_below};
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
 
 /// Runs both splits over the shell: edges first, so a face's knot line
@@ -84,6 +85,11 @@ fn least_face_using(solid: &SolidSpec, edge: u64) -> Option<u64> {
         .min()
 }
 
+/// The place of `knot` among the distinct knots of `knots`, from 0.
+fn distinct_place(knots: &Knots<f64>, knot: f64) -> usize {
+    knots.breakpoints().take_while(|&k| k < knot).count()
+}
+
 /// Splits every B-spline edge carrier at each of its crease knots.
 ///
 /// A B-spline edge spans its carrier's whole knot domain
@@ -111,7 +117,13 @@ fn split_edges(
             id,
             what: "internal: an EDGE_CURVE the shell holds bounds no face",
         })?;
-        let at: Vec<(f64, Place)> = knots.iter().map(|&k| (k, Place::Joint)).collect();
+        let at: Vec<(f64, Place, MadeAt)> = knots
+            .iter()
+            .map(|&k| {
+                let knot = distinct_place(carrier.knot_values(), k);
+                (k, Place::Joint, MadeAt::CurveKnot { knot })
+            })
+            .collect();
         let Split { pieces, .. } =
             split_edge(solid, id, &at, mint).ok_or(StepImportError::Topology {
                 id,
@@ -257,6 +269,32 @@ impl Children {
             }
         };
         Some([part((lo, at)), part((at, hi))])
+    }
+
+    /// The iso line of `parent`'s knot `knot` (along `v` where `along_v`)
+    /// as a line of the face `face`, its knot counted in the source record.
+    fn line(
+        &self,
+        solid: &SolidSpec,
+        face: u64,
+        parent: u64,
+        knot: f64,
+        along_v: bool,
+    ) -> Option<KnotLine> {
+        let source = self.span(solid, parent)?.source;
+        let Surface::Nurbs(ref source) = solid.surfaces[&source].surface else {
+            return None;
+        };
+        let (direction, knots) = if along_v {
+            (KnotDirection::V, source.knot_values_v())
+        } else {
+            (KnotDirection::U, source.knot_values_u())
+        };
+        Some(KnotLine {
+            face,
+            direction,
+            knot: distinct_place(knots, knot),
+        })
     }
 
     /// The record of span `span`, whose net is `net`: minted the first
@@ -901,7 +939,12 @@ fn split_face_once(
         .iter()
         .zip(&corners(&hi, false))
         .all(|(&l, &h)| near(l, h));
-    let up_is_low = sense != along_v;
+    let up_is_low = up_is_below(sense, along_v);
+    let cut = children
+        .line(solid, face_id, parent, knot, along_v)
+        .ok_or(refuse(
+            "the crease knot is not a knot of the chart's source record",
+        ))?;
     let w_domain = iso.knot_values().domain();
     // The line as the curve-pair reader reads it: an iso that reads as
     // the straight MAP (`recognize_curve::straight_map`, INV-C5) is read
@@ -1094,9 +1137,12 @@ fn split_face_once(
                 touches.push(w);
                 continue;
             }
-            let Some(Split { vertices, pieces }) =
-                split_edge(solid, rest, &[(t, Place::At(q))], mint)
-            else {
+            let Some(Split { vertices, pieces }) = split_edge(
+                solid,
+                rest,
+                &[(t, Place::At(q), MadeAt::KnotLine(cut))],
+                mint,
+            ) else {
                 return Err(refuse(
                     "a boundary edge refused its split where the knot's iso line crosses it",
                 ));
@@ -1234,6 +1280,13 @@ fn split_face_once(
                 t1: w_hi,
                 reversed: false,
                 curve: None,
+            },
+        );
+        solid.made.edge(
+            e,
+            MadeEdge::KnotLine {
+                line: cut,
+                ends: [v_lo, v_hi],
             },
         );
         runs.push(CutLine {
@@ -1402,7 +1455,7 @@ mod tests {
             )]),
             vertices: BTreeMap::from([(30, p)]),
             surfaces: crate::entities::records_of([(40, Surface::Nurbs(Arc::new(s)))]),
-            band_seams: BTreeSet::new(),
+            made: crate::origin::Made::default(),
         }
     }
 
@@ -2395,7 +2448,7 @@ mod tests {
     /// `kept` row asserts a line crossed by more than ε_in is never left
     /// out.
     mod crossings_between_samples {
-        use std::collections::{BTreeMap, BTreeSet};
+        use std::collections::BTreeMap;
         use std::sync::Arc;
 
         use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
@@ -2459,7 +2512,7 @@ mod tests {
                 edges: map,
                 vertices,
                 surfaces: crate::entities::records_of([(40, Surface::Nurbs(Arc::new(s)))]),
-                band_seams: BTreeSet::new(),
+                made: crate::origin::Made::default(),
             }
         }
 

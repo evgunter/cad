@@ -47,7 +47,7 @@ fn scene(label: &str) -> (DocSession, Tools, RecipeNodeId, RecipeNodeId) {
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_at(BLOCK_AT, BLOCK[0], BLOCK[1])],
+            loops: vec![common::rectangle_at(BLOCK_AT, BLOCK[0], BLOCK[1]).into()],
         },
     );
     let block = common::session_insert(
@@ -135,7 +135,8 @@ fn at(session: &DocSession, copy: RecipeNodeId) -> [f64; 3] {
     pncad::document::SolvedPoses::of(doc, ev)
         .relative(copy)
         .expect("the copy has a pose")
-        .translation
+        .origin()
+        .to_array()
 }
 
 fn near(got: f64, want: f64, what: &str) {

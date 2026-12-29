@@ -20,9 +20,9 @@ use std::sync::Arc;
 use crate::fixture;
 use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
-    Bodies, BodyRead, DocEdit, DocumentId, EditError, EntityKind, EvalOptions, Evaluation, Frame,
-    NameRef, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, Sense, SplitHalf, StableName,
-    ValuePayload, VarId, apply,
+    Bodies, BodyRead, DocEdit, DocumentId, EditError, EntityKind, EvalOptions, Evaluation, NameRef,
+    Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, Sense, SplitHalf, StableName, ValuePayload,
+    VarId, apply,
 };
 use fixture::{len, on_frame, run, square};
 use geom_core::Tol;
@@ -1008,9 +1008,10 @@ fn an_edge_through_a_fused_seam_is_an_edge_crossing_of_both() {
     let (doc, plate) = block(doc("dprime3-tilt"), [0.0; 2], 1.0, 0.2);
     let (doc, body) = block(doc, [0.15, 0.15], 0.15, 0.5);
     let down = 0.2 - 0.15 * FRAC_1_SQRT_2;
-    let tilt = Frame::rotate_then_translate([1.0, 0.0, 0.0], -FRAC_PI_4, [0.05, down, down], band);
-    let spin = Frame::rotate_then_translate([0.0, 0.0, 1.0], -FRAC_PI_6, [0.0; 3], band);
-    let at = tilt.unwrap().compose(&spin.unwrap());
+    let tilt =
+        editor_core::rotate_then_translate([1.0, 0.0, 0.0], -FRAC_PI_4, [0.05, down, down], band);
+    let spin = editor_core::rotate_then_translate([0.0, 0.0, 1.0], -FRAC_PI_6, [0.0; 3], band);
+    let at = tilt.unwrap().compose(spin.unwrap()).unwrap();
     let (doc, from) = fixture::against(doc, plate, body, &at);
     let fused = Fused::cut(doc, plate, &[([0.0, 0.0, 0.2], 0.2, 0.5)], from);
     let names = fused.names("tilted");
@@ -1049,9 +1050,9 @@ fn a_bolt_over_its_plates_edge_refuses_only_where_the_block_holds_the_crossing()
 /// **A bar over the edges of what it lies on.** Its long bottom edges cross
 /// a support's rim more than once, so uniting the parts splits each of them
 /// again and again: a piece is split off a piece. A block that holds the
-/// bar's end alone is named. One that holds the bar's whole length keeps a
-/// support's top in two pieces, and refuses
-/// (`work/borders/a-cut-by-two-parts-of-one-width-refuses-as-a-kernel-bug.md`).
+/// bar's end alone is named. One that holds the bar's whole length holds the
+/// points where its rims cross a support's too, and refuses by name, saying how
+/// to go round it.
 ///
 /// *Breaks if* a piece of a piece is given two parents, which panics: the
 /// record of its split says the piece before it, and the tool's edge it is
@@ -1072,12 +1073,74 @@ fn a_bar_over_its_supports_edges_is_a_piece_of_a_piece() {
         Fused::of_boxes("dprime3-bar", parts, clear).names(label);
         let wide = [[-3.0, 3.5], [-0.4, 0.4], [0.1, 0.3]];
         for why in Fused::of_boxes("dprime3-bar-wide", parts, wide).refusals() {
-            assert!(
-                why.contains("a piece of a face held as several borders no recorded discard"),
-                "{label}: {why}"
-            );
+            assert!(why.ends_with(PARTS_MEET), "{label}: {why}");
         }
     }
+}
+
+/// **An edge that uniting two parts split, and uniting a third split again,
+/// is on record as split from one edge.** A bar lies on two feet and a block is
+/// cut by the three, whose bottom rims cross the feet's top ones inside it: the
+/// cut refuses by that point's name.
+///
+/// *Breaks if* the record gives such an edge a second parent.
+#[test]
+fn a_bar_on_two_feet_refuses_for_the_point_alone() {
+    let parts = [
+        [[-1.5, -1.0], [-1.0, 1.0], [-0.1, 0.1]],
+        [[1.0, 1.5], [-1.0, 1.0], [-0.1, 0.1]],
+        [[-2.0, 2.0], [-0.2, 0.2], [0.1, 0.3]],
+    ];
+    let from = [[-3.0, 3.0], [-0.5, 0.5], [0.05, 0.4]];
+    for why in Fused::of_boxes("dprime3-feet", &parts, from).refusals() {
+        assert!(why.ends_with(PARTS_MEET), "{why}");
+    }
+}
+
+/// **The same where a cut takes a slab out of the assembly first**: a post on
+/// a plate, a slab cut out through both, and a block cut by what is left. It is
+/// named, and the same in both orders of the parts.
+#[test]
+fn a_cut_by_an_assembly_that_was_cut_first_is_named() {
+    let (mut doc, frame) = block(doc("dprime3-slotted"), [0.0; 2], 1.0, 1.0);
+    let mut laid = Vec::new();
+    for [x, y, z] in [
+        [[-0.4, 0.4], [-0.4, 0.4], [0.0, 0.4]],
+        [[-1.0, 1.0], [-1.0, 1.0], [-0.1, 0.1]],
+        [[-0.2, 0.2], [-0.2, 0.2], [0.1, 0.5]],
+        [[-1.0, 1.0], [-0.05, 0.05], [-1.0, 1.0]],
+    ] {
+        let part;
+        (doc, part) = laid_out(doc, frame, oblong(x, y), z);
+        laid.push(part);
+    }
+    let [from, plate, post, slab] = laid[..] else {
+        unreachable!("four are laid out")
+    };
+    let subtract = |doc, from: RecipeNodeId, tool: RecipeNodeId| {
+        let (from, tool) = (from.into(), tool.into());
+        put(doc, Node::Subtract { from, tool })
+    };
+    let parts = vec![plate, post];
+    let (doc, seat) = assembled(doc, &parts);
+    let members = spelled(&parts);
+    let (doc, union) = put(doc, Node::Union { members });
+    let (doc, slotted) = subtract(doc, seat, slab);
+    let (doc, whole) = subtract(doc, union, slab);
+    let (doc, cut) = subtract(doc, from, slotted);
+    let (doc, by_union) = subtract(doc, from, whole);
+    let fused = Fused {
+        doc,
+        parts,
+        seat,
+        cut,
+        by_union,
+    };
+    let names = fused.names("a slotted assembly");
+    assert!(
+        names.keys().any(|n| n.kind == EntityKind::Edge),
+        "{names:#?}"
+    );
 }
 
 /// **A part flush with its plate's edge.** The part's foot runs along the
@@ -1116,7 +1179,11 @@ fn an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order() {
         (oblong([0.0, 0.5], [0.2, 1.0]), [0.0, 1.0]),
         (ell, [1.0, 2.0]),
     ];
-    for (label, z) in [("below", [0.4, 0.6]), ("above", [1.3, 1.6])] {
+    // Below, the cut holds the joined edge, and above only a point of it.
+    for (label, z, held) in [
+        ("below", [0.4, 0.6], "runs"),
+        ("above", [1.3, 1.6], "stands"),
+    ] {
         let from = (oblong([0.3, 0.8], [0.1, 0.6]), z);
         let cut = Fused::of_prisms("dprime3-ell", parts.clone(), from);
         let mut tables = Vec::new();
@@ -1138,10 +1205,10 @@ fn an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order() {
             };
             let why = refused.kind.to_string();
             assert!(
-                why.ends_with(
-                    "where parts of the cutting tool meet. Recourse: unite the tool's parts \
-                     first, and cut with the union"
-                ),
+                why.ends_with(&format!(
+                    "{held} where parts of the cutting tool meet. Recourse: unite the tool's \
+                     parts first, and cut with the union"
+                )),
                 "{label} {i}{j}{k}: {why}"
             );
         }
@@ -1704,7 +1771,7 @@ fn a_kept_verdict_is_reused_only_with_its_cone() {
     let inside = fixture::pin(
         base,
         again,
-        &editor_core::Frame::translation([5.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([5.0, 0.0, 0.0]),
         &EvalOptions::default(),
     );
     let moved = evaluate(&inside, Some(&first));

@@ -599,8 +599,8 @@ fn a_glued_rest_pair_records_the_margin_the_door_decided() {
 /// ruling `x = 1, y = 0` from outside and from inside: each with the
 /// faces overlapping along the ruling, and stacked so they meet on it at
 /// one point (the rounded stack's corner). Two parallel walls tilted off
-/// z, one inside the other, whose extents along the ruling are disjoint
-/// while their boxes still meet, glue it too.
+/// z, one inside the other, whose extents along the ruling are 0.05 apart
+/// while their boxes still meet, stand apart: the pair is glued to nothing.
 #[test]
 fn a_tangency_along_a_line_glues_with_both_cover_directions() {
     use crate::Operand;
@@ -702,12 +702,9 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
         )),
         "the tilted walls' boxes meet"
     );
-    cases.push((
-        "tilted cylinders, disjoint along the ruling".into(),
-        a,
-        wall,
-        b,
-    ));
+    let none = Glue::none();
+    let apart = glue::decided_glue(&indexed(&a), &indexed(&b), &none, band()).unwrap();
+    assert!(apart.pairs.is_empty(), "walls apart: {:?}", apart.pairs);
     for (what, a, wall, b) in &cases {
         let none = Glue::none();
         let decls = glue::decided_glue(&indexed(a), &indexed(b), &none, band())
@@ -800,7 +797,7 @@ fn a_glued_verdict_is_read_over_every_face_its_glue_moves() {
             face,
             b,
             pair.b,
-            (super::Operand::B, &census.moved),
+            (geom_brep::PairSide::Second, &census.moved),
             band(),
         )
         .unwrap()
@@ -969,7 +966,7 @@ fn the_result_lowering_takes_no_verdict_read_over_fewer_faces_than_it_moves() {
         .map(|(_, f)| f.surface)
         .find(|&k| k != wall_record)
         .unwrap();
-    let mut graft = super::combine::GraftMap::default();
+    let mut graft = crate::graft::GraftMap::default();
     graft
         .surfaces
         .insert(brick.get_face(face).unwrap().surface, elsewhere);
@@ -1138,4 +1135,88 @@ fn a_parted_pair_holds_its_carrier_and_decides_no_coincidence() {
             pair.b
         ));
     }
+}
+
+/// **An edge that leaves a glued wall's carrier at the next wall's vertex is
+/// unread against the glued one, and its name says so.** A wedge lies on the
+/// unit cylinder along a ruling. The slanted edge of its flat side ends on that
+/// ruling past the wall, at a vertex of a second wall there, and runs back over
+/// the first. The end is off the first wall. The edge beside it is in the band
+/// of the carrier for a stretch, and no reading says that the stretch is off the
+/// wall too. Red where the pair goes as clear, which leaves nothing.
+#[test]
+fn an_edge_off_a_glued_wall_at_anothers_vertex_is_unread() {
+    use super::Operand;
+    use super::reduce::{ContactAcc, SweepKnobs, SweepStrategy, sweep_direction};
+    use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
+    use geom_core::k_stats::{Bracket, CandidateRead, Mark};
+    // The cylinder's axis is `y`, and its highest ruling is `x = 0`, `z = 1`.
+    let round = CylFrame {
+        axis: Vec3::unit_y(),
+        u_ref: Vec3::unit_z(),
+        ..CylFrame::canonical(1.0)
+    };
+    let mut walls = crate::Body::<f64>::new();
+    let wall = cyl_wall_sheet(&mut walls, round, (-0.5, 0.5), (0.0, 1.0), tol());
+    let next = cyl_wall_sheet(&mut walls, round, (0.0, 0.5), (1.5, 2.5), tol());
+    for face in [wall, next] {
+        set_sheet_sense(&mut walls, face, geom_brep::FaceSense::ALONG, tol());
+    }
+    let (on_wall, past_it, off) = ((0.0, 0.2), (0.0, 1.5), (-1.0, 0.2));
+    let mut wedge = prism_z::<f64>(&[on_wall, past_it, off], 1.0, 2.0, tol()).body;
+    let none = Glue::none();
+    let decls = glue::decided_glue(&indexed(&wedge), &indexed(&walls), &none, band())
+        .unwrap()
+        .into_owned();
+    let glued = decls
+        .pairs
+        .iter()
+        .any(|p| p.b == wall && p.class() == GlueClass::Tangent);
+    assert!(
+        glued,
+        "the wedge touches the wall along the ruling: {:?}",
+        decls.pairs
+    );
+    let verified = verify_glued_contacts(&wedge, &walls, &decls, band()).unwrap();
+    let declared =
+        GluedPairs::build(&decls, verified, &wedge, &walls, Default::default(), band()).unwrap();
+    let slanted = wedge.edges().position(|(key, _)| {
+        let (u, v) = crate::query::edge_ends(&wedge, key);
+        let [u, v] = [u, v].map(|v| wedge.resolve_vertex_point(v, crate::live::Proven));
+        let is = |p: Point3<f64>, (x, y): (f64, f64)| (p - Point3::new(x, y, 1.0)).norm() < 1e-12;
+        (is(u, past_it) && is(v, off)) || (is(v, past_it) && is(u, off))
+    });
+    let place = [
+        slanted.unwrap(),
+        walls.faces().position(|(key, _)| key == wall).unwrap(),
+    ];
+    let tips = crate::sector_shape::SlitTips::of(&wedge);
+    let bracket = Bracket::open();
+    sweep_direction(
+        (&mut wedge, &tips),
+        &mut walls,
+        Operand::A,
+        &declared,
+        &mut ContactAcc::default(),
+        band(),
+        SweepStrategy::Realized,
+        &SweepKnobs::default(),
+        None,
+        &mut Vec::new(),
+        &crate::separating::OperandAxes::new(),
+        tol(),
+    )
+    .unwrap();
+    let record = bracket.finish();
+    let named: Vec<_> = record.marks.iter().filter_map(Mark::candidate).collect();
+    let here = place.map(|k| u32::try_from(k).unwrap());
+    let read = named
+        .iter()
+        .find(|(_, pair)| *pair == here)
+        .map(|(read, _)| *read);
+    assert_eq!(
+        read,
+        Some(CandidateRead::Unread),
+        "{here:?} among {named:?}"
+    );
 }

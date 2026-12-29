@@ -700,3 +700,95 @@ fn every_cut_into_a_partial_turn_sphere_face_refuses_at_the_gate() {
         }
     }
 }
+
+/// **Two flat faces on a line that ends at an arc of each are embedded**:
+/// the ball cut at both ends, turned through a radian, at the far scale, cut
+/// again by a plane that leaves a side cap and the lower end a shared edge
+/// 2.2 cm long, from the cut to the ball's two rim arcs. Every pair of flat
+/// faces of each half, asked alone. Red where the corner at the arcs is read
+/// in one piece: each face's zero then runs on along its own arc, which no
+/// plane holds.
+///
+/// At the least ε two pairs of the first half, both with its side cap, are not
+/// told, and no other refusal is passed: one for want of a separator, and one
+/// where the reading of an edge's rest stops at the grid. The second is the pair
+/// on the short edge, whose corner is not cut there: topo's
+/// `the_refused_pair_of_the_azimuth_split_is_certified` holds why. Why the first
+/// is refused is not traced.
+#[test]
+fn flat_faces_on_a_line_that_ends_at_two_arcs_are_embedded() {
+    use topo::clearance::{
+        Budgets, CellFloor, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal,
+        embedded,
+    };
+    let tol = Tol::witness();
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let ball = revolved(&fixtures()[2], FAR)
+        .unwrap_or_else(|e| panic!("the ball builds: {e:?}"))
+        .body
+        .into_body();
+    let ball = topo::finish(topo::Built::of(ball), tol).expect("the ball finishes");
+    // Through (0, −116.506…, 0) and (189.093…, −175, z).
+    let (sin, cos) = 0.3_f64.sin_cos();
+    let cut = SplitPlane {
+        origin: Point3::new(0.0, -116.506_382_497, 0.0),
+        normal: UnitVec3::new(
+            Vec3::new(sin, cos, 0.0),
+            topo::PoseQueryRead::UnitNorm,
+            band(),
+        )
+        .unwrap(),
+    };
+    let halves = split(&ball, &cut, tol).expect("the cut clears the ball's face");
+    let mut short = 0;
+    let (mut unread, mut parted, mut stopped) = (Vec::new(), 0, 0);
+    for part in [&halves.above, &halves.below] {
+        let SplitPart::Body(half) = part else {
+            panic!("the cut has two sides")
+        };
+        let at = |v| half.vertex_points().find(|&(k, _)| k == v).unwrap().1;
+        short += half
+            .edges()
+            .filter_map(|(e, _)| half.edge_vertices(e))
+            .filter(|&(a, b)| a != b && (at(a) - at(b)).norm() < 0.1)
+            .count();
+        let flat: Vec<_> = half
+            .faces()
+            .filter(|(_, face)| {
+                matches!(
+                    half.get_surface(face.surface),
+                    Ok(geom::Surface::Plane { .. })
+                )
+            })
+            .map(|(f, _)| f)
+            .collect();
+        for (i, &f) in flat.iter().enumerate() {
+            for &g in &flat[i + 1..] {
+                let got = embedded(&half.geometric(), vec![f, g], band(), budgets).verdict;
+                match got {
+                    Embedding::Embedded => continue,
+                    Embedding::Refused(EngineRefusal::Uncertified {
+                        arm: CertificateArm::Departure,
+                        ..
+                    }) => parted += 1,
+                    Embedding::Refused(EngineRefusal::Floor {
+                        at: CellFloor::Run { .. },
+                        ..
+                    }) => stopped += 1,
+                    _ => {}
+                }
+                unread.push(format!("{f:?} and {g:?}: {got:?}"));
+            }
+        }
+    }
+    let told = if tol.eps() < 1e-11 {
+        (2, 1, 1)
+    } else {
+        (0, 0, 0)
+    };
+    assert_eq!((unread.len(), parted, stopped), told, "{unread:#?}");
+    assert!(short > 0, "the short shared edge is there");
+}

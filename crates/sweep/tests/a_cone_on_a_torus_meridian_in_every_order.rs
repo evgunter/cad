@@ -223,13 +223,13 @@ fn a_coaxial_cone_against_the_torus_ends_as_pinned() {
     }
     // Measured at the default ε, 1e-6 and 1e-12 alike. The one refusal
     // is `work/sectcone/a-torus-less-a-coaxial-cone-refuses-edge-in-face`:
-    // the cone's base rim, the torus's outer equator, is a closed edge
-    // joined twice at one vertex whose ring the face's loop passes once,
-    // which the parting does not divide the face along.
+    // the cone's base rim, the torus's outer equator, divides the torus's
+    // face, and the pieces of the result on its two sides touch along that
+    // rim alone, which the census does not read of curved faces.
     let pinned: Vec<String> = [
         "torus first ∪: builds",
         "torus first ∩: builds",
-        "torus first ∖: EdgeInFace Shared",
+        "torus first ∖: EdgeInFace PartsTouch",
         "cone first ∪: builds",
         "cone first ∩: builds",
         "cone first ∖: builds",

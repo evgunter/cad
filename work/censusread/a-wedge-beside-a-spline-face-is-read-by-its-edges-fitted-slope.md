@@ -52,7 +52,8 @@ same tangent.
 
 An edge along which its two faces are tangent, one between two faces of one
 surface, and one at a cone's apex take their own tangent too. No line of two
-planes says their direction, whatever is known of the faces.
+planes says their direction, whatever is known of the faces:
+[three-kinds-of-edge-keep-a-splines-fitted-slope-with-no-error](three-kinds-of-edge-keep-a-splines-fitted-slope-with-no-error.md).
 
 ## What it can get wrong
 
@@ -68,6 +69,9 @@ It cannot be refused instead: every loft that touches itself, or the block it is
 cut from, at a corner is read so, and is sound
 (`crates/sweep/tests/a_corner_of_a_loft_only_touches_its_own_solid.rs`).
 
+PR 11499 reads a spline face's normal too, and is to land together with PR 11070
+([the-spline-direction-and-the-sheets-proof-land-together](the-spline-direction-and-the-sheets-proof-land-together.md)).
+
 ## Done when
 
 - A row reads all six right, or leaves them undecided.
@@ -80,8 +84,10 @@ cut from, at a corner is read so, and is sound
 
 The direction beside a spline face is `n₁ × n₂` too, the spline's normal read at
 the edge's image, with the error from the measured distance off the chart and
-the certified arm of its net (`ValueLanes::chart_arm`). `run_sheets` parts the
-sheets by the faces' normals alone.
+the certified arm of its net, short of any crease
+(`ValueLanes::chart_arm_short_of_creases`). An edge that is a row of both its
+faces' nets runs as the rows do. `run_sheets` parts the sheets by their faces'
+normals, about the direction that the edge's two faces share.
 
 - *At a corner*, wrong before at ε = 1e-6, 1e-9 and 1.37e-12: a pocket on a
   spline floor that sags out through its block passes, and one that arches
