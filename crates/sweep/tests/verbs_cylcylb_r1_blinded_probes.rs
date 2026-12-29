@@ -22,8 +22,7 @@ use topo::Body;
 /// `bracket.py`'s `rounded_plate`, verbatim from the unit's fixture.
 fn rounded_plate(w: f64, h: f64, r: f64, thick: f64) -> Body<f64> {
     let tol = Tol::witness();
-    let outline = profile::Open
-        .at(Point2::new(w / 2.0, 0.0))
+    let outline = profile::start(Point2::new(w / 2.0, 0.0))
         .toward(1.0, 0.0, tol)
         .unwrap()
         .fillet(r, tol)

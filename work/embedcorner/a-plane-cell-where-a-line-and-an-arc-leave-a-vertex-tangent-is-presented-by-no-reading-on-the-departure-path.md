@@ -2,12 +2,14 @@
 id: a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path
 kind: issue
 title: A plane face's cell where a line and an arc leave a vertex tangent is presented by no reading on the departure path (a horn across its shared line or at its tip alone, or a straight corner at a vertex shared alone), so the pair splits Departure to the depth floor
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
-design: true
 refs: [a-horn-on-a-curved-faces-chart-is-read-by-no-corner, a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth, an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator, the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it, the-inflection-ruling-box-refuses-budget-on-26-asks-untraced]
+branch: embedcorner/line-arc-tangent
+closed: 2026-12-28
+pr: 11495
 ---
 
 ## Finding
@@ -165,3 +167,31 @@ all three of the distances this row was sequenced after are on main. What is
 left is the 20 `Uncertified Departure` above, `6v1` against five faces it meets
 at a vertex alone. The rests are asked after a pair is parted, so they do not
 answer these; the counts have not been read again since 2026-12-20.
+
+## Dispatched (2026-12-26, EMBEDCORNER orchestrator)
+
+The design flag is off: the question this row held was split by the 2026-12-12 fork, and what it left for
+forms 2 and 3 was decided by Ev on `[ev]` PR 9070 (the edge leaving a vertex tangent into another face's corner
+is the body's tangency, kept by tier 3 as a fact holding the side only). Everything that decision was sequenced
+after is on main. Lane `embedcorner/line-arc-tangent` re-measures the three box tests on today's main first,
+then builds the fact's producer
+(`a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair`, second bullet) against what is left.
+
+## Measured and built (2026-12-26, lane `line-arc-tangent`)
+
+**On main** (`2c82a2e543b`, EMBEDWALK's instrument, hosted runs 51923193800 at ε 1e-9 and 51923195664 at the least ε, f64): the inflection ruling reads 414 `Embedded`, 20 `TangentContact` at shared edges (filed in `work/embed/`), and 20 `Uncertified Departure` at a vertex: `6v1` against `4v3` and `9v3` at `24v1`, and against `10v5`, `12v3` and `14v5` at `25v1`, 4 asks each. Each spends the walk's 40 levels, about 13 s at 1e-9.
+
+**Their shape** (a trace on the same branch logs each vertex and every half-edge leaving it): form 3. `6v1` is the concave fillet cylinder. Its corner at the vertex is straight, between two ruling edges along `±z`. The box's plane face meets it at the vertex alone. One of that face's edges runs along the wall `y = 1` and leaves the vertex tangent into `6v1`'s corner, bending into `6v1`'s material.
+
+**With the lane's change** (tier 3 keeps that edge, the face and the side it bends to; the departure reads the fact at a vertex shared alone): runs 51926498920 (ε 1e-9) and 51926500836 (least ε), on `embedcorner/line-arc-tangent-measure2` and `…-measure2-least`. The inflection ruling reads 434 `Embedded` and the same 20 `TangentContact`. All 20 `Departure` asks now read `Embedded`. `at_rest` and `turned` are unchanged at 346 and 6. The inflection test takes 27 s, where it took 335 s.
+
+## Closed (2026-12-28)
+
+PR 11495 merged as `2ff978d5abe`. On main at 2c82a2e the three fillet junction box tests read no `Crosses`, so the
+fillet row's close condition already held. The PR adds tier 3's `IntoCorner` fact (Ev's ruling on PR 9070) and the
+departure's `into_corner` reader: the inflection ruling's 20 `Departure` asks read `Embedded` (27 s, from 335 s).
+A side whose edge has a face on the corner face's own carrier keeps no fact (fitted NURBS edges read a false bend
+there). Left open: the Zero-bend reading is Ev's question
+(`a-zero-bend-into-a-corner-that-leaves-the-face-at-third-order-keeps-no-fact`); `bend_off` takes a fitted edge's
+second derivative as exact, written in the PR body; the pinned 12 pairs against the census door's 20 asks are not
+reconciled.

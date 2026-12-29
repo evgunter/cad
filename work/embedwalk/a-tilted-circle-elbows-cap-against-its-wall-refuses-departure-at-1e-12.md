@@ -18,7 +18,7 @@ From the design fork on
 question, routed").
 
 **The body.** `sweep`'s
-`pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`:
+`pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds`:
 the unit circle lofted to itself turned about an axis through
 `(1 + d, 0, 0)`, tilted out of the plane. At ε `1e-12`, the 12 tilted
 elbows that build (tilt 0.3, 0.6 and 1, the turns tier 3 does not refuse

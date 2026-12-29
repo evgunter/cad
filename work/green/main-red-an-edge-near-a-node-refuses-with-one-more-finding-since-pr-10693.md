@@ -2,10 +2,13 @@
 id: main-red-an-edge-near-a-node-refuses-with-one-more-finding-since-pr-10693
 kind: issue
 title: Main red: an edge near a node refuses with a turn left undecided beside its narrow lune, since PR 10693
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
+branch: oneround/a-tied-pairs-turn
+closed: 2026-12-26
+pr: 11635
 ---
 
 `sweep::all bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes`
@@ -28,3 +31,16 @@ guard, writes no such finding.
 **Done when** the row passes on main: `narrow` admits a turn left undecided by
 exactly a tied pair of the same result, or check 6 leaves that turn to the tie
 that already refuses it, whichever its owner finds right.
+
+## Closed (2026-12-26)
+
+By the first of the two: the rows' `narrow` admits a turn left undecided by
+exactly a tied pair of the same result, as it admits that pair's
+`LoopSelfMeetingUndecided`. Check 6 is left as it is: `topo` pins that both
+findings stand where two edges stand together
+(`planar_turn_rows`, `a_slit_on_a_spline_is_refused_at_its_tips_too`).
+
+A second row was red by it, at ε 1e-6 alone:
+`bisector_nodes::a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it`,
+at `A's cap δ = 1e-4, direct (A, B), ∪`, on main `dca04290bb` and on `4933959796`. It shares the
+predicate, and is cured with it.

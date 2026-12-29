@@ -2,10 +2,11 @@
 id: main-red-the-binding-census-does-not-list-mass
 kind: issue
 title: main red: the binding census finds pncad's Mass and two MassProperties members neither bound nor listed
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: E
+closed: 2026-12-26
 ---
 
 
@@ -27,3 +28,10 @@ so every PR that touches Python or the kernel inherits the red.
 
 **Done when** each of the three is bound, or listed in the census with its
 reason. Which is PYDOOR's call.
+
+## Closed
+
+2026-12-26: all three are listed in the census as shapes, each with its
+reason (`crates/pncad-py/tests/test_binding_census.py`, `"Mass"`,
+`"MassProperties::closed"`, `"MassProperties::quadrature"`). Python reads
+the two sums together, as `volume` and `surface_area` with their pads.

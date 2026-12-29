@@ -240,7 +240,7 @@ fn slits_the_bore_near_tangency(what: &str, b: &AtRestBody<f64>, want: f64) {
 /// **The Boolean builds the slit form**: the keel lies in the bore's face,
 /// its material parts there, and it is two edges of the bore's outer loop,
 /// whose record cites the reading of the ruling on the bore
-/// ([`topo::DecisionSite::LineOnCurvedFace`]).
+/// ([`topo::DecisionSite::LineOnFace`]).
 ///
 /// Red where the parting refuses every curved face.
 #[test]
@@ -281,7 +281,7 @@ fn a_keel_on_the_bores_ruling_builds_its_slit_form() {
         };
         let row = pair.cites.iter().find_map(|c| match c {
             topo::Backing::Decided(k) => Some(b.coincidences[k as usize])
-                .filter(|row| row.site == topo::DecisionSite::LineOnCurvedFace),
+                .filter(|row| row.site == topo::DecisionSite::LineOnFace),
             topo::Backing::Carried { .. } => None,
         });
         assert!(
@@ -359,16 +359,13 @@ fn bored_less(
 /// Whether a trench refused as a wall tangent to the bore along the keel, or as
 /// one not told from it.
 fn refuses_tangent(got: &Result<(), BooleanError>) -> bool {
-    matches!(
-        got,
-        Err(BooleanError::EdgeInFace {
-            gap: topo::EdgeInFaceGap::Tangent,
-            ..
-        } | BooleanError::Escalated {
-            decision: topo::BooleanDecision::Coincidence(..),
-            ..
-        })
-    )
+    match got {
+        Err(BooleanError::EdgeInFace { gap, .. }) => *gap == topo::EdgeInFaceGap::Tangent,
+        Err(BooleanError::Escalated(asked)) => {
+            matches!(asked.decision(), topo::BooleanDecision::Coincidence(..))
+        }
+        _ => false,
+    }
 }
 
 /// **A keel with a curved wall builds too**: the closing wall, from

@@ -285,7 +285,7 @@ fn a_rim_between_the_crossing_and_the_edges_end_is_met() {
                             BooleanError::CurvedPierceUnsupported { .. }
                                 | BooleanError::CurvedPierceEscalated { .. }
                                 | BooleanError::CurvedSectorSideUnsupported { .. }
-                                | BooleanError::Escalated { .. }
+                                | BooleanError::Escalated(..)
                         ),
                         "{at:?}: {why:?}"
                     ),
@@ -390,7 +390,7 @@ fn a_block_cut_from_a_wall_along_an_edge_that_lies_in_it_slits_the_wall() {
 /// slit's parted end is one point at two vertices of the wall's outline, which
 /// the mesher reads at two chart places an ulp apart where the two sides' images
 /// round apart, and it then refuses the loop as touching itself
-/// (`work/tesslie/a-slits-parted-end-read-at-two-chart-places-refuses-as-a-self-touching-loop.md`).
+/// (`work/tesslane/a-slits-parted-end-read-at-two-chart-places-refuses-as-a-self-touching-loop.md`).
 /// So no pose may refuse any other way, and some pose meshes.
 #[test]
 fn a_wall_slit_along_a_block_edge_meshes() {

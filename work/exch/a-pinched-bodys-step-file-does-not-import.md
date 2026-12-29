@@ -34,3 +34,18 @@ round the whole circle, for an edge that starts and ends at one parameter.
 
 When the file comes back as a body with the two vertices, and of the same volume.
 Whether another program reads the file was not tried.
+
+## Read 2026-12-26 (nothing run)
+
+Which of the two readings under "Why" the code allows. On a circle or an ellipse
+`geometry::endpoint_params` puts the end angle in `(t0, t0 + τ]` by `Period::above`.
+An end angle equal to the start's is a tie and reads as the **whole turn**; one an
+ulp past it reads as itself, an interval of about nothing. On a line an end at or
+before the start refuses in other words ("a LINE edge whose end projects at or
+before its start"). `build::params` calls it on the **built** vertices.
+So the recorded refusal (runs forward by about 0 m) fits a rim whose two built
+vertices are one point but differ by a rounding, the end just past the start. It
+does not fit two bitwise-equal ends on a conic. Likely, not traced to `#110`.
+Next step: see whether `#110` is the rim's `EDGE_CURVE`, and print its two built
+vertices' angles. If so, the turn hangs on a rounding sign and must be read
+from the printed edge (two distinct vertices, one place), not from the angles.

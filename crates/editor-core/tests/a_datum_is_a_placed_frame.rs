@@ -64,7 +64,7 @@ fn frame(doc: &ProfileDoc, datum: RecipeNodeId) -> ([f64; 3], [f64; 3]) {
     match ev.usable(datum).map(|v| &v.payload) {
         Ok(editor_core::ValuePayload::Datum(m)) => (
             m.frame().origin().to_array(),
-            m.frame().w().get().to_array(),
+            m.frame().linear().c2.to_array(),
         ),
         other => panic!("the datum did not evaluate: {other:?}"),
     }

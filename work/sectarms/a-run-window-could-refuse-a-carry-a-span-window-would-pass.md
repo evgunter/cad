@@ -21,7 +21,7 @@ per span (`ChartLayout::Spans`) when a refusal the layout can change
 answers on runs (`chart_ladder`, `certify.rs:3355`). The certificate
 records the layout, and every reader of the tube reads it, including
 the spline x implicit carry (`Enclosure::first`,
-`crates/geom-brep/src/pair_section/spline_implicit/cells.rs:357`).
+`crates/geom-brep/src/pair_section/cells.rs:357`).
 
 The carry has no such fallback. Two arcs of a section are held apart on
 their cells (`cells::apart`, `cells.rs:840`, called from `listed` at
@@ -62,7 +62,7 @@ pads under about half the gap.
 So no tube the probe proves in this family needs the fallback. The
 cells row
 `two_arcs_a_rung_and_a_tenth_apart_are_carried_each_point_on_its_own`
-(`crates/geom-brep/src/pair_section/spline_implicit/cells/rows.rs:737`)
+(`crates/geom-brep/src/pair_section/cells/rows.rs:737`)
 now carries the lines at pads of 0.4 of a rung, over spans an eighth
 of a rung long so its chain still lays runs, and asserts that the probe
 proves them (`chart_proves`, `certify.rs:3560`). It passes at three ε.

@@ -786,12 +786,12 @@ mod tests {
             let to = |at: u32| {
                 crate::ProgramTarget::Point([f64::from(at), 0.0].map(crate::test_support::len))
             };
-            let mut chain = vec![crate::ProgramStep::At(
+            let mut chain = vec![crate::ProgramStep::Start(
                 [0.0, 0.0].map(crate::test_support::len),
             )];
             chain.extend((1..steps).map(|at| crate::ProgramStep::LineTo(to(at))));
             let profile = crate::Node::Profile(crate::ProfileProgram {
-                loops: vec![crate::LoopProgram::Chain(chain)],
+                loops: vec![crate::LoopProgram::Chain(chain).into()],
                 ids: Vec::new(),
                 on: None,
             });

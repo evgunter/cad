@@ -317,14 +317,14 @@ pub struct WedgeReach<'a, T: Decide> {
     points: FacePoints<'a, T>,
     band: Band,
     /// Whether a face's cover reads its lift ([`crate::cover::face_cover`])
-    /// or not ([`crate::cover::face_cover_unlifted`]).
+    /// or not ([`crate::cover::face_cover_built`]).
     lifts: bool,
     /// Whether the faces are known not to be on their own surface or
     /// boundary yet: then nothing bounds a reach from above.
     unfinished: bool,
     /// Each face's cover asked for so far: held by the faces asked, since
     /// most edges ask for none.
-    covers: RefCell<BTreeMap<FaceKey, Option<Rc<Cover<T>>>>>,
+    covers: RefCell<BTreeMap<FaceKey, KeptBound<Rc<Cover<T>>>>>,
     stations: RefCell<SecondaryMap<FaceKey, Rc<Stations<T>>>>,
 }
 
@@ -379,7 +379,7 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
     }
 
     /// [`Self::new`] for the turns a lift decides: each face's cover read
-    /// without its lift ([`crate::cover::face_cover_unlifted`]), since
+    /// without its lift ([`crate::cover::face_cover_built`]), since
     /// a face's cover can ask that lift.
     #[must_use]
     pub(crate) fn unlifted(body: &'a Body<T>, band: Band) -> Self {
@@ -530,43 +530,63 @@ impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
     /// input a body can carry, which tier 3's check 2 refuses, typed.
     /// There nothing bounds the reach from above
     /// ([`crate::cover::holds_points`]). `None` where the face has no cover.
+    /// A vertex left undecided stands on the record of every reading that
+    /// asks for the cover ([`KeptBound`]).
     fn cover(&self, face: FaceKey) -> Option<Rc<Cover<T>>> {
-        if let Some(cover) = self.covers.borrow().get(&face) {
-            return cover.clone();
+        if let Some(kept) = self.covers.borrow().get(&face) {
+            return kept.read();
         }
+        let kept = KeptBound::of(|| self.cover_read(face));
+        let cover = kept.first();
+        self.covers.borrow_mut().insert(face, kept);
+        cover
+    }
+
+    /// [`Self::cover`], read.
+    fn cover_read(&self, face: FaceKey) -> Option<Rc<Cover<T>>> {
         let body = self.points.body;
-        let covered = if self.lifts {
+        // A cone's cover decides whether its face may hold the apex, and a run
+        // that does not decide it keeps the apex, for a longer bound. That may go
+        // unsaid here and not for every reader of a cover: nobody takes a definite
+        // sign at this bound (`ReachBounds::above`). A Zero at the longer is one at
+        // the shorter, and a sign there turns a Zero into a straddle. What the
+        // build left open stays.
+        let built = built_apart(|| {
             // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
-            crate::cover::face_cover(body, face, self.band)
-        } else {
-            // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
-            crate::cover::face_cover_unlifted(body, face, self.band)
-        };
+            crate::cover::face_cover_built(body, face, self.band, self.lifts)
+        });
         let surface = body.proven_face(face).surface().ok();
         let points = self.points.points(face);
-        let cover = covered
+        built
             .ok()
-            .and_then(|cover| held(face, surface, cover, &points, self.band))
-            .map(Rc::new);
-        self.covers.borrow_mut().insert(face, cover.clone());
-        cover
+            .and_then(|built| held(face, surface, built, &points, self.band))
+            .map(Rc::new)
     }
 }
 
-/// **`cover` where it holds `points`**, the stored vertices of `face`
+/// `build`, a cover for a reach's bound from above: what it decided leaves the
+/// record, unless it left something open, and then all of it stays.
+fn built_apart<R>(build: impl FnOnce() -> R) -> R {
+    use geom_core::k_stats::{rests_undecided, step};
+    let why = "a definite sign is taken at the bound from below, and a looser cover turns a Zero \
+               into a straddle";
+    step(why, || rests_undecided(build), |(_, open)| !open).0
+}
+
+/// **`built`'s cover where it holds `points`**, the stored vertices of `face`
 /// on `surface` ([`WedgeReach`]'s cover read): `None` where it does not,
 /// and a panic where the cover is a plane face's, which holds them by
 /// its construction, to the rounding the hold is charged.
 fn held<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     surface: Option<&Surface<T>>,
-    cover: Cover<T>,
+    built: crate::cover::Built<'_, T>,
     points: &[Point3<T>],
     band: Band,
 ) -> Option<Cover<T>> {
     // cover-reader: refuses — a face's cover read as its reach's bound from above (geom_brep::ReachBounds) is kept only where it holds the face's stored vertices, which the reach's bound from below is read off: a plane face's cover holds them by construction and a miss panics; a surface's cover that misses one bounds nothing from above, and the door then refuses a Zero; a looser cover keeps a bound the true face reads farther than, a farther bound from above, which turns a Zero into a straddle the door refuses, never a different granted sign
-    if crate::cover::holds_points(&cover, points, band) {
-        return Some(cover);
+    if crate::cover::holds_points(&built, points, band) {
+        return Some(built.cover);
     }
     assert!(
         !matches!(surface, Some(Surface::Plane { .. })),
@@ -576,6 +596,47 @@ fn held<T: geom_brep::ScalarLanes>(
         EntityId::Face(face)
     );
     None
+}
+
+/// **A bound kept for the readings that ask for it again**, with what its
+/// reading left undecided ([`crate::cover::holds_points`]). Each of them rests
+/// on that, and the first one's record may be set aside, so each records it.
+#[derive(Clone)]
+pub(crate) struct KeptBound<B> {
+    bound: Option<B>,
+    undecided: Option<geom_core::k_stats::Undecided>,
+}
+
+impl<B: Clone> KeptBound<B> {
+    /// `read`, which records as it would by itself.
+    fn of(read: impl FnOnce() -> Option<B>) -> Self {
+        let (bound, undecided) = geom_core::k_stats::undecided_in(read);
+        Self { bound, undecided }
+    }
+
+    /// `read` before anything rests on it: it leaves nothing where it is
+    /// read, and what it left undecided stands where the bound is
+    /// ([`Self::read`]).
+    pub(crate) fn apart(read: impl FnOnce() -> Option<B>) -> Self {
+        geom_core::k_stats::step(
+            "a bound is read ahead of its use, and records what it left undecided where it is used",
+            || Self::of(read),
+            |_| true,
+        )
+    }
+
+    /// The bound for the reading that made it.
+    fn first(&self) -> Option<B> {
+        self.bound.clone()
+    }
+
+    /// The bound for a later reading, what it rests on recorded there too.
+    pub(crate) fn read(&self) -> Option<B> {
+        if let Some(undecided) = &self.undecided {
+            undecided.stand();
+        }
+        self.bound.clone()
+    }
 }
 
 /// The reader an [`EdgeReach`] reads its faces through: a caller's
@@ -604,7 +665,7 @@ pub struct EdgeReach<'w, 'a, 'c, T: Decide> {
     carrier: &'c Curve3<T>,
     interval: (T, T),
     below: geom_core::Lever<T>,
-    above: OnceCell<Option<geom_core::Lever<T>>>,
+    above: OnceCell<KeptBound<geom_core::Lever<T>>>,
 }
 
 impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
@@ -659,10 +720,11 @@ impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
         }
     }
 
-    /// The bound from above, read now under the reader's band
-    /// ([`ReachBounds::above`]).
+    /// The bound from above, read now, for a reach that is kept to be decided
+    /// through [`geom_brep::ReachBounds`] later (`pcurves`' `TurnReach`): no sign
+    /// is taken at it here.
     pub(crate) fn above_now(&self) -> Option<geom_core::Lever<T>> {
-        self.bounds().above(self.reader.band)
+        (!self.unbounded()).then(|| self.above()).flatten()
     }
 }
 
@@ -676,7 +738,10 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {
     /// not hold its stored vertices, reads none: nothing bounds the reach
     /// from above.
     fn above(&self) -> Option<geom_core::Lever<T>> {
-        *self.above.get_or_init(|| {
+        if let Some(kept) = self.above.get() {
+            return kept.read();
+        }
+        let read = || {
             let (carrier, (t0, t1)) = (self.carrier, self.interval);
             let at: Point3<T> = carrier.mid_point(t0, t1);
             let far = |cover: &Cover<T>| ExtentBall::of_cover_from(Some(cover), at).lever();
@@ -691,7 +756,8 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {
                 above = above.max(far(&*self.reader.cover(face)?));
             }
             Some(above)
-        })
+        };
+        self.above.get_or_init(|| KeptBound::of(read)).first()
     }
 }
 
@@ -759,6 +825,7 @@ mod wedge_reach_rows {
     use geom_core::{Band, Point3, Tol, Vec3};
 
     use crate::body::Body;
+    use crate::cover::holds_asked::{self, Asked};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -805,7 +872,7 @@ mod wedge_reach_rows {
             };
             read += 1;
             assert!(
-                reach.bounds().above(band()).is_none(),
+                reach.bounds().above_for_tests(band()).is_none(),
                 "{edge:?}: a pending face's edge reads a bound from above"
             );
         }
@@ -876,7 +943,7 @@ mod wedge_reach_rows {
         let edge = described_edge(&mut body, face, cyl);
         let reach = super::edge_wedge_reach(&body, edge, band()).unwrap();
         assert!(
-            reach.bounds().above(band()).is_some(),
+            reach.bounds().above_for_tests(band()).is_some(),
             "the wall's cover holds its vertices"
         );
         let slot = body.faces[crate::edge_faces(&body, edge)[1]].surface;
@@ -893,7 +960,7 @@ mod wedge_reach_rows {
         }
         let reach = super::edge_wedge_reach(&body, edge, band()).unwrap();
         assert!(
-            reach.bounds().above(band()).is_none(),
+            reach.bounds().above_for_tests(band()).is_none(),
             "a wall its vertices are off bounds nothing from above"
         );
         let (mut cap, face) = crate::test_support_fixtures::sphere_cap(-0.5, tol);
@@ -906,6 +973,172 @@ mod wedge_reach_rows {
             read.cover(face).is_none(),
             "a sphere its vertices are off holds none of them"
         );
+    }
+
+    /// A wall sheet at a box scalar, its radius restated `1` to twenty zeros
+    /// more under its unchanged vertices: at some members they stand off it.
+    fn wall_its_vertices_may_stand_off() -> (Body<geom_core::Interval>, crate::entity::FaceKey) {
+        use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed};
+        let tol = Tol::witness();
+        let mut body = Body::<geom_core::Interval>::new();
+        let frame = CylFrame::canonical(1.0);
+        let window = ((0.0, 1.5), (0.0, 1.0));
+        let (face, cyl) =
+            cyl_wall_sheet_keyed(&mut body, frame, CylKey::Bare, window.0, window.1, tol);
+        let Some(geom::Surface::Cylinder { radius, .. }) = body.surface_mut(cyl) else {
+            panic!("the sheet's wall")
+        };
+        let grown = geom_core::Interval::from_bounds(1.0, 1.0 + 20.0 * band().zero());
+        *radius = geom::Radius::fixture(grown, tol);
+        (body, face)
+    }
+
+    /// **A vertex that may stand off its wall leaves its question on every
+    /// reading that rests on the wall's cover**, the first and those that find
+    /// the cover kept: an edge's reach read twice, a second edge of the wall
+    /// through the same reader, and two operands' farther reach
+    /// ([`super::Farther`]), as a touch of two sheets is levered. So no leaf
+    /// certifies on a bound that some member does not have. The final check
+    /// refuses such a wall by itself, on its edges' certificates. Red where a
+    /// kept cover is handed on in silence.
+    #[test]
+    fn a_vertex_that_may_stand_off_its_wall_stands_on_each_reading() {
+        let (body, face) = wall_its_vertices_may_stand_off();
+        let holds = crate::cover::CoverRead::HoldsPoint.erased();
+        let left = |read: &dyn Fn() -> bool| {
+            let (bounded, log) = geom_core::k_stats::detached(read);
+            let open = log.recorded().escalations.iter();
+            (bounded, open.filter(|e| e.predicate() == holds).count())
+        };
+        let edges: Vec<_> = (body.proven_face(face).half_edges().into_iter())
+            .map(|he| body.half_edges[he].edge)
+            .filter(|&e| body.proven_edge(e).certified().is_some())
+            .collect();
+        let curve = |e| body.proven_edge(e).certified().unwrap();
+        let reader = super::WedgeReach::new(&body, band());
+        let [first, second] = [edges[0], edges[1]]
+            .map(|e| reader.reach([face; 2], curve(e).carrier(), curve(e).params()));
+        let read = |reach: &super::EdgeReach<'_, '_, '_, _>| reach.above_now().is_some();
+        let once = left(&|| read(&first));
+        assert!(once.0 && once.1 > 0, "the first reading: {once:?}");
+        assert_eq!(left(&|| read(&first)), once, "the reach kept");
+        assert_eq!(left(&|| read(&second)), once, "the cover kept");
+        let operand = |e| {
+            crate::wedge_reach(
+                &body,
+                [face; 2],
+                curve(e).carrier(),
+                curve(e).params(),
+                band(),
+            )
+        };
+        let (x, y) = (operand(edges[0]), operand(edges[1]));
+        let farther = super::Farther(&x, &y);
+        let farther = || farther.bounds().above_for_tests(band()).is_some();
+        assert_eq!(left(&farther), (true, 2 * once.1), "two operands' reach");
+        let refused = crate::validate_geometric(&body, Tol::witness());
+        assert!(refused.is_err(), "the final check takes the wall");
+    }
+
+    /// **A cover's build that decides everything leaves nothing, and one that
+    /// answers past an open question leaves it all** ([`super::built_apart`]).
+    /// The open question is planted: no build is known that answers past one.
+    #[test]
+    fn a_covers_build_leaves_its_record_where_it_left_something_open() {
+        use crate::cover::CoverRead::HoldsPoint;
+        use geom_core::{
+            Margin,
+            k_stats::{Recorded, decide, detached},
+        };
+        let gap = f64::midpoint(band().zero(), band().escalate());
+        let left = |last: f64| {
+            let build = || {
+                decide(HoldsPoint, Margin::of(1.0), band()).unwrap();
+                decide(HoldsPoint, Margin::of(last), band()).is_ok()
+            };
+            let (_, log) = detached(|| super::built_apart(build));
+            log.recorded().clone()
+        };
+        assert_eq!(left(1.0), Recorded::default());
+        let open = left(gap);
+        assert_eq!((open.verdicts.len(), open.escalations.len()), (1, 1));
+    }
+
+    /// **A run that reads a cone's cover records as one that does not**: a
+    /// fold's arm about as long as the points' reach is open over a box, which
+    /// goes on to read the cover, and the nearer at a member, which does not.
+    /// Red where what a cone's cover decides about its apex is on the record.
+    #[test]
+    fn a_cones_cover_leaves_nothing_on_the_reach_it_bounds() {
+        use crate::test_support_fixtures::cone_cap_in;
+        use geom_core::{Interval, Lever, k_stats::detached};
+        fn read<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+            less: T,
+        ) -> (geom_core::Sign, geom_core::k_stats::Recorded) {
+            let (body, face) = cone_cap_in::<T>(0.5, 1.0, Tol::witness());
+            let edge = (body.proven_face(face).half_edges().into_iter())
+                .map(|he| body.half_edges[he].edge)
+                .find(|&e| body.proven_edge(e).certified().is_some())
+                .unwrap();
+            let reader = super::WedgeReach::new(&body, band());
+            let reach = reader.edge(edge).unwrap();
+            let arm = Lever::curvature_radius(reach.below().length() - less);
+            let (sign, log) = detached(|| {
+                let on = geom_brep::Levered::first(T::from_f64(0.0));
+                let bounds = reach.bounds().folded(arm);
+                geom_brep::decide_at_reach(geom_brep::DIHEDRAL_WEDGE_ROWS, on, bounds, band())
+            });
+            (sign.unwrap().sign, log.recorded().clone())
+        }
+        let boxed = read(Interval::from_bounds(-1e-3, 1e-3));
+        assert_eq!(boxed.0, geom_core::Sign::Zero);
+        assert_eq!(boxed.1.escalations, []);
+        for less in [-1e-4_f64, 1e-4, 1e-3] {
+            assert_eq!(read(less), boxed, "{less}");
+        }
+    }
+
+    /// **A cone's cover that keeps the apex turns a Zero into a straddle and
+    /// never into another sign**: a slender band far from its apex, read as a
+    /// member whose lift leaves the apex out, and as a box that leaves the lift
+    /// open keeps it (by the reader that asks no lift, whose cover is that one).
+    /// Where the member reads Zero the other is Zero or open, and a definite sign
+    /// is both's. Red where a sign is read at the bound from above alone.
+    #[test]
+    fn a_cones_cover_that_keeps_the_apex_never_answers_otherwise() {
+        use crate::test_support_fixtures::seamless_cone_band_on;
+        use geom_core::Sign;
+        let tol = Tol::witness();
+        let (body, face) = seamless_cone_band_on((0.0, 0.01), 100.0, 101.0, tol);
+        let edge = (body.proven_face(face).half_edges().into_iter())
+            .map(|he| body.half_edges[he].edge)
+            .find(|&e| body.proven_edge(e).certified().is_some())
+            .unwrap();
+        let [member, open] = [
+            super::WedgeReach::new(&body, band()),
+            super::WedgeReach::unlifted(&body, band()),
+        ];
+        let length = |r: &super::WedgeReach<'_, f64>| {
+            let reach = r.edge(edge).unwrap();
+            reach.above_now().unwrap().length()
+        };
+        let (short, long) = (length(&member), length(&open));
+        assert!(short < 5.0 && long > 50.0, "{short} and {long}");
+        let mut straddled = 0;
+        for tilt in [0.0, 0.005, 0.02, 0.1, 0.19, 30.0, -0.1, -30.0] {
+            let read = |r: &super::WedgeReach<'_, f64>| {
+                let on = geom_brep::Levered::first(tilt * band().zero());
+                let reach = r.edge(edge).unwrap();
+                let rows = geom_brep::DIHEDRAL_WEDGE_ROWS;
+                geom_brep::decide_at_reach(rows, on, reach.bounds(), band()).map(|d| d.sign)
+            };
+            match (read(&member).unwrap(), read(&open)) {
+                (Sign::Zero, Ok(sign)) => assert_eq!(sign, Sign::Zero, "{tilt}"),
+                (Sign::Zero, Err(_)) => straddled += 1,
+                (sign, other) => assert_eq!(other.unwrap(), sign, "{tilt}"),
+            }
+        }
+        assert!(straddled > 0, "the longer bound leaves one of them open");
     }
 
     /// **The farther of two reaches is the farther at both bounds**: two
@@ -1007,7 +1240,7 @@ mod wedge_reach_rows {
         let reach = super::edge_wedge_reach(&body, ruling, band()).unwrap();
         let (below, above) = (
             reach.below().length(),
-            reach.bounds().above(band()).unwrap().length(),
+            reach.bounds().above_for_tests(band()).unwrap().length(),
         );
         assert!(
             theta * below < band().zero() && theta * above > band().escalate(),
@@ -1016,7 +1249,7 @@ mod wedge_reach_rows {
         match crate::edge_wedge(&body, ruling, band()) {
             Some(geom_brep::WedgeVerdict::InBand(refusal)) => assert_eq!(
                 refusal.diag().predicate,
-                Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle.erased()),
+                geom_brep::DIHEDRAL_WEDGE_ROWS.straddle.erased(),
                 "refused on the wedge's straddle row"
             ),
             other => panic!("a straddle of the band, got {other:?}"),
@@ -1051,37 +1284,25 @@ mod wedge_reach_rows {
                     (z, z + 1.1),
                     tol,
                 );
-                let (bounded, log) = geom_core::k_stats::detached(|| {
+                let (bounded, asked) = holds_asked::during(|| {
                     body.edges()
                         .filter(|&(e, _)| {
                             crate::edge_wedge_reach(&body, e, band)
                                 .unwrap()
                                 .bounds()
-                                .above(band)
+                                .above_for_tests(band)
                                 .is_some()
                         })
                         .count()
                 });
-                let held = |sign| {
-                    log.recorded()
-                        .verdicts
-                        .iter()
-                        .filter(|v| {
-                            v.predicate == crate::cover::CoverRead::HoldsPoint.erased()
-                                && v.sign == sign
-                        })
-                        .count()
-                };
                 let at = format!("ε {eps:e}, offset {s:e} (row {exp})");
                 assert_eq!(bounded, 12, "{at}: every edge is bounded above");
+                let every = Asked {
+                    held: 96,
+                    ..Asked::default()
+                };
                 assert_eq!(
-                    held(geom_core::Sign::Positive),
-                    0,
-                    "{at}: no vertex stands definitely off its cover"
-                );
-                assert_eq!(
-                    held(geom_core::Sign::Zero),
-                    96,
+                    asked, every,
                     "{at}: every vertex of the two faces of every edge reads held, decided"
                 );
             }
@@ -1105,7 +1326,16 @@ mod wedge_reach_rows {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
         let wrong = Cover::points(vec![Point3::new(1.0, 0.0, 0.0)]).unwrap();
-        let _ = super::held(face, Some(&plane), wrong, &[Point3::origin()], band());
+        let _ = super::held(
+            face,
+            Some(&plane),
+            crate::cover::Built {
+                cover: wrong,
+                on: None,
+            },
+            &[Point3::origin()],
+            band(),
+        );
     }
 
     /// **A cover that holds a curved face's vertices is the bound from
@@ -1122,11 +1352,14 @@ mod wedge_reach_rows {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, Tol::witness()),
         };
-        let cover = sphere.cover().unwrap();
+        let whole = || crate::cover::Built {
+            cover: sphere.cover().unwrap(),
+            on: Some(&sphere),
+        };
         let on = [Point3::new(1.0, 0.0, 0.0)];
         let off = [Point3::new(3.0, 0.0, 0.0)];
-        assert!(super::held(face, Some(&sphere), cover.clone(), &on, band()).is_some());
-        assert!(super::held(face, Some(&sphere), cover, &off, band()).is_none());
+        assert!(super::held(face, Some(&sphere), whole(), &on, band()).is_some());
+        assert!(super::held(face, Some(&sphere), whole(), &off, band()).is_none());
     }
 
     /// **The doors whose faces are not on their own surface or boundary
@@ -1154,8 +1387,8 @@ mod wedge_reach_rows {
                 "WedgeReach::new(",
             ),
             (
-                "boolean/combine.rs",
-                include_str!("boolean/combine.rs"),
+                "graft.rs",
+                include_str!("graft.rs"),
                 "fn graft_solids_impl<",
                 "wedge_reach_unfinished(",
                 "crate::wedge_reach(",
@@ -1205,25 +1438,17 @@ mod wedge_reach_rows {
         let rows = geom_brep::DIHEDRAL_WEDGE_ROWS;
         let read = |reader: super::WedgeReach<'_, f64>| {
             let reach = reader.reach(faces, curve.carrier(), curve.params());
-            geom_core::k_stats::detached(|| {
-                geom_brep::decide_at_reach(rows, small, reach.bounds(), band())
-            })
+            holds_asked::during(|| geom_brep::decide_at_reach(rows, small, reach.bounds(), band()))
         };
-        let covers_read = |log: &geom_core::k_stats::Detached| {
-            log.recorded()
-                .verdicts
-                .iter()
-                .filter(|v| v.predicate == crate::cover::CoverRead::HoldsPoint.erased())
-                .count()
-        };
-        let (finished, log) = read(super::WedgeReach::new(&body, band()));
+        let (finished, asked) = read(super::WedgeReach::new(&body, band()));
         assert_eq!(finished.map(|d| d.sign), Ok(geom_core::Sign::Zero));
-        assert!(
-            covers_read(&log) > 0,
-            "the finished reader reads the covers"
-        );
-        let (unfinished, log) = read(super::WedgeReach::unfinished(&body, band()));
+        assert!(asked.held > 0, "the finished reader reads the covers");
+        let (unfinished, asked) = read(super::WedgeReach::unfinished(&body, band()));
         assert_eq!(unfinished.unwrap_err().decision(), rows.name);
-        assert_eq!(covers_read(&log), 0, "the unfinished reader reads no cover");
+        assert_eq!(
+            asked,
+            Asked::default(),
+            "the unfinished reader reads no cover"
+        );
     }
 }

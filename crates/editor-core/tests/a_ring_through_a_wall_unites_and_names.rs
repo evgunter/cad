@@ -74,7 +74,7 @@ fn prism(
     let (doc, section) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![section],
+            loops: vec![section.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -492,7 +492,7 @@ fn placed_collars(
             let (d, section) = insert(
                 doc.clone(),
                 Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::polygon(outline).unwrap()],
+                    loops: vec![LoopProgram::polygon(outline).unwrap().into()],
                     ids: Vec::new(),
                     on: None,
                 }),
@@ -582,7 +582,7 @@ fn stacks_faces(table: &NameTable, stack: &[RecipeNodeId]) -> (Vec<StableName>, 
 fn split_at(
     doc: ProfileDoc,
     target: RecipeNodeId,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let moves = editor_core::test_support::moves_at(at);
     let placed = editor_core::Placed::of(&doc, Vec::new(), moves);
@@ -781,7 +781,7 @@ fn an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order() {
             let (d, section) = insert(
                 doc.clone(),
                 Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::polygon(outline).unwrap()],
+                    loops: vec![LoopProgram::polygon(outline).unwrap().into()],
                     ids: Vec::new(),
                     on: None,
                 }),

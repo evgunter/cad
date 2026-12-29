@@ -2,11 +2,10 @@
 id: the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it
 kind: issue
 title: The box along a fillet's line-arc junction, its pair beside the shared edge parted, refuses Uncertified Departure at the edge on every ask that refused Budget
-status: parked
+status: open
 opened: 2026-12-10
 priority: P1
 cost: M
-blocked_on: [a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path]
 ---
 
 
@@ -81,3 +80,12 @@ The fired trigger `an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-pl
 On main `0d6a635923`, with EMBEDWALK's gate-log instrument cherry-picked on (MEASUREMENT ONLY, local, default ε), `a_box_along_the_junction_at_rest` and `a_box_along_the_junction_turned` read **352/352 `Embedded`** each: no `Departure` and no `Budget`.
 
 The remaining blocker is the inflection ruling's forms 2 and 3, all Plane/Cylinder at `6v1`. It is this row's to say whether that blocker still bears on it, or whether it closes on the two box tests.
+
+## Trigger fired (2026-12-28, EMBEDCORNER orchestrator)
+
+`a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path`
+closed with PR 11495 (`2ff978d5abe`): tier 3 keeps an `IntoCorner` fact and the departure reads it. On that
+branch the inflection ruling's 20 `Departure` asks read `Embedded`. The junction boxes' own refusals were not
+re-measured against this row's asks, so it is opened for EMBEDWALK to re-measure; the PR files
+`work/embed/the-fillet-junction-boxes-refuse-tangent-contact-not-one-sign-at-shared-edges-on-main.md` (P2) for
+what the boxes still refuse.

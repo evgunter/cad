@@ -76,7 +76,7 @@ fn coned_tube() -> Body<f64> {
 
 fn cone_faces(body: &Body<f64>) -> Vec<FaceKey> {
     body.faces()
-        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cone { .. })))
+        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cone(_))))
         .map(|(k, _)| k)
         .collect()
 }
@@ -177,10 +177,11 @@ fn r2p5_the_rebaselined_row_asks_the_question_the_old_one_meant() {
     let tol = Tol::witness();
     let body = coned_tube();
     let face = cone_faces(&body)[0];
-    let Surface::Cone { frame, slope, .. } = cone_of(&body, face) else {
+    let Surface::Cone(cone) = cone_of(&body, face) else {
         panic!("the tube's outer wall is a cone");
     };
-    let (apex, axis) = (frame.origin(), frame.axis());
+    let slope = cone.slope();
+    let (apex, axis) = (cone.apex(), cone.axis());
     let cos_a = slope.cos();
     let stations: Vec<f64> = corners(&body, face)
         .iter()

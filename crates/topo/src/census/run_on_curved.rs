@@ -24,7 +24,7 @@ use crate::validate::{CensusUnsupportedCause, decide};
 /// leaves the surface while still over the face touches it or crosses it there,
 /// at whatever slope, and has no such stretch: a record of it is stale.
 ///
-/// It is the rule for a plane ([`super::run_in_plane_face`]), and differs in how
+/// It is the rule for a plane ([`super::rests_in_planar_face`]), and differs in how
 /// the two ends say that the edge is on the surface between them. On a plane
 /// they do. A curved surface may leave a straight edge between two points that
 /// are both on it, so the way between is certified too ([`Stored::until`]).
@@ -89,18 +89,14 @@ pub(super) fn run_in_curved_face<T: crate::props::AtRestPolicy>(
                 }
                 (Between::Stays, Between::Stays) => {}
             }
-            // Two places not shown apart hold no piece of an edge between them.
-            // The answer rests on it whichever way it goes.
-            let long = geom_core::k_stats::one_sided(
-                CensusRead::SpanGap,
-                Margin::of(b - a),
-                band,
-                "a stretch not shown to have a length is a point, and the reading stays on record",
-            );
-            let has_length = long.shows_positive();
-            let _ = long.rests();
-            if !has_length {
-                continue;
+            // Two places that are one hold no piece of an edge between them.
+            match decide(CensusRead::SpanGap, Margin::of(b - a), band) {
+                Ok(Sign::Positive) => {}
+                Ok(_) => continue,
+                Err(cause) => {
+                    open.get_or_insert(in_band(errors, cause.erased()));
+                    continue;
+                }
             }
             let held = runs_in_curved_face(body, e, face, (a, b), (band, false), &mut unread);
             if held.is_empty() && !unread.is_empty() {
@@ -161,7 +157,7 @@ pub(super) fn goes_in<T: crate::props::AtRestPolicy>(
                 continue;
             }
             let q = carrier.eval(geom::mid_param(a, b));
-            let Some((_, q, _)) = foot(surface, q) else {
+            let Some(q) = foot(surface, q).map(|near| near.foot) else {
                 return Ok(true);
             };
             let mut unread = errors.again();
@@ -219,7 +215,7 @@ fn beneath<T: crate::props::AtRestPolicy>(
     let p = e.p0 + e.dir.get() * s;
     let normal = crate::face_normal::face_outward_normal_at_foot(body, face, p, band);
     let off = foot(body.proven_face(face).expect_described(), p);
-    let (Ok(Some(out)), Some((dist, _, along))) = (normal, off) else {
+    let (Ok(Some(out)), Some(near)) = (normal, off) else {
         let mut unread = errors.again();
         unread.unread(
             EntityId::Face(face),
@@ -229,7 +225,7 @@ fn beneath<T: crate::props::AtRestPolicy>(
         );
         return Err(unread);
     };
-    let off = dist * along.dot(out.vec());
+    let off = near.least * near.normal.dot(out.vec());
     decide(CensusRead::RunBeneath, Margin::of(off.min(T::zero())), band)
         .map(|side| side == Sign::Negative)
         .map_err(|cause| in_band(errors, cause.erased()))

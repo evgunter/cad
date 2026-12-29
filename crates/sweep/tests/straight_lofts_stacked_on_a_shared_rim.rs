@@ -123,7 +123,7 @@ fn two_square_lofts_stacked_almost_smoothly_unite() {
 /// refused at a meeting there (`CurvedPierceEscalated`): it comes as far as
 /// the seam the two walls share, which reads smooth, and is refused there
 /// for want of a second order between two splines
-/// (`work/splice/a-smooth-seam-between-spline-walls-has-no-second-order-reading.md`).
+/// (`work/sectarms/a-smooth-seam-between-spline-walls-has-no-second-order-reading.md`).
 #[test]
 fn square_lofts_a_rounding_off_smooth_are_not_refused_at_the_rims_vertices() {
     let low = loft([1.0, 1.2, 1.0], [0.0, 0.5, 1.0]);
@@ -138,10 +138,8 @@ fn square_lofts_a_rounding_off_smooth_are_not_refused_at_the_rims_vertices() {
         assert!(
             matches!(
                 got,
-                Err(BooleanError::Escalated {
-                    decision: BooleanDecision::LeverArm(LeverArm::Seam),
-                    ..
-                })
+                Err(BooleanError::Escalated(asked))
+                    if asked.decision() == BooleanDecision::LeverArm(LeverArm::Seam)
             ),
             "at {d:e}, low first {low_first}: {got:?}"
         );

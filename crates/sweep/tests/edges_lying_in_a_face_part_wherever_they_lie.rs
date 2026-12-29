@@ -27,9 +27,8 @@
 //!   divides the curved wall's face along it.
 //! - **An arc resting in a curved face**, a V revolved about `y` whose
 //!   tip arc lies in a bore's wall or a spherical floor: `A ∖ B`'s two
-//!   coincident arcs refuse `CurvedFace` where they are a ring of the
-//!   curved face. Where they slit its outline the bore's wall builds, and
-//!   the spherical floor is refused at the finish.
+//!   coincident arcs are a ring of the curved face, or slit its outline. The
+//!   bore's wall builds, and the spherical floor is refused at the finish.
 //!
 //! Each op of the scenes that build, both orders, builds at its
 //! closed-form volume with tiers 3 and 3′ and its material at sample

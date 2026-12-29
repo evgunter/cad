@@ -408,7 +408,7 @@ fn an_interior_section_gives_a_corner_to_both_slabs() {
 /// **At a dual the loft refuses its finish**, as every loft with a
 /// collapsed side does there: a dual has no identity channel to read the
 /// corner's row by
-/// (`work/dualfinish/a-spline-walls-collapsed-side-is-not-read-at-a-dual.md`).
+/// (`work/splinewall/a-spline-walls-collapsed-side-is-not-read-at-a-dual.md`).
 /// The refusal is pinned so the row goes red when that lands. Once it
 /// does, ask here that the loft builds.
 #[test]

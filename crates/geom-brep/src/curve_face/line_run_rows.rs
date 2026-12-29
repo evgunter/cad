@@ -1,4 +1,4 @@
-//! **A line's run on a plane, a cylinder and a sphere**, read at its ends
+//! **A line's run on a plane, a cylinder, a sphere and a spheroid**, read at its ends
 //! and at its nearest point to the axis or the centre
 //! (`carrier_distance::ConvexLine`), and what the pose and `cross` answer
 //! from it: a line touching a wall at a slope as low as a milliradian off
@@ -52,7 +52,7 @@ fn passing(off: f64, s: f64) -> Curve3<f64> {
     let across = n.cross(u);
     Curve3::line(
         frame().origin() + u * off,
-        UnitVec3::squared(across * s + n * (1.0 - s * s).sqrt()),
+        UnitVec3::along(across * s + n * (1.0 - s * s).sqrt()),
     )
 }
 
@@ -232,7 +232,7 @@ fn a_run_parallel_to_the_axis_reads_its_one_distance() {
     for (off, on) in [(0.9, Some(true)), (5.0, None), (20.0, Some(false))] {
         for x in [1.0 + off * eps, 1.0 - off * eps] {
             let step = Vec3::new(f64::EPSILON, 0.0, 1.0);
-            let lines = [UnitVec3::exact_z(), UnitVec3::squared(step)]
+            let lines = [UnitVec3::exact_z(), UnitVec3::along(step)]
                 .map(|dir| Curve3::line(Point3::new(x, 0.0, 0.0), dir));
             for (c, reach) in lines.iter().flat_map(|c| [(c, 1e-3), (c, 1.0), (c, 100.0)]) {
                 let got = between(&straight, c, (0.0, reach), Root::Held, band());
@@ -250,7 +250,7 @@ fn a_run_parallel_to_the_axis_reads_its_one_distance() {
     let (none, one) = (point(0.0), point(1.0));
     let wide = |by: f64| Interval::from_bounds(-by, by);
     let dir = Vec3::new(wide(0.01), wide(0.1), one);
-    let c = Curve3::line(Point3::new(one, none, none), UnitVec3::squared(dir));
+    let c = Curve3::line(Point3::new(one, none, none), UnitVec3::along(dir));
     let got = between(&lifted, &c, (one, none), Root::Held, band());
     assert!(
         matches!(got, Between::Undecided(Some(_))),
@@ -282,7 +282,7 @@ fn a_line_not_told_from_the_axis_is_read_by_its_falls() {
         (Interval::from_bounds(-2.0 * h, 0.0), (0.0, 1.0)),
         (Interval::from_bounds(0.0, 2.0 * h), (0.0, -1.0)),
     ] {
-        let dir = UnitVec3::squared(Vec3::new(point(0.0), dir, point(1.0)));
+        let dir = UnitVec3::along(Vec3::new(point(0.0), dir, point(1.0)));
         let c = Curve3::line(from, dir);
         let got = between(
             &straight,
@@ -402,6 +402,220 @@ fn a_lines_run_is_read_at_its_root_where_the_reader_does_not_hold_it() {
     }
 }
 
+fn spheroid(a: f64, c: f64) -> Surface<f64> {
+    Surface::Spheroid {
+        frame: frame(),
+        radii: geom::SpheroidRadii::fixture(a, c, Tol::witness()),
+    }
+}
+
+/// The parameter of `c` nearest `from` toward `to` where it stands `h` off
+/// `surface`, the distance climbing between them.
+fn standing((surface, c): (&Surface<f64>, &Curve3<f64>), h: f64, (from, to): (f64, f64)) -> f64 {
+    let Surface::Spheroid { frame, radii } = *surface else {
+        panic!("a spheroid")
+    };
+    let off = |t| geom::cover::beside_spheroid(frame, radii, c.eval(t)).0;
+    let (mut low, mut high) = (from, to);
+    assert!(off(low) < h && off(high) > h, "{h:e} is between");
+    for _ in 0..80 {
+        let mid = 0.5 * (low + high);
+        *(if off(mid) < h { &mut low } else { &mut high }) = mid;
+    }
+    high
+}
+
+/// **A line's run on a spheroid reads its dip as a sphere's does**, from
+/// needles of 1:100 to discs of 100:1, at points from near a pole to the
+/// equator, along the parallel, the meridian and between: across a dip from
+/// one crossing to `0.9ε` past the other it is on, in the gap or off as the
+/// dip's depth is within `ε`, between `ε` and `Kε` or past it, and beside a
+/// dip of any depth it is on. At `Interval` it reads the same or is left open.
+///
+/// Beside a deep dip a root enclosed over a stretch along which the line
+/// rises by twenty `ε` either way joins as the exact one does, where the radii
+/// are not far apart, and a run whose end is enclosed over a tenth of it is
+/// never off.
+///
+/// Mutants: the plane beside the nearest point not read, red at the dips
+/// within `ε`; the nearest point taken at the run's middle, red at the deep
+/// ones; the ends' planes not read, red at the wide root; each in the forward
+/// order alone, red at the dip read from its later end, and in the backward
+/// one alone, at the wide root; the nearest point not held to the run, red at
+/// the wide end.
+#[test]
+fn a_run_on_a_spheroid_reads_the_dip_between_its_ends_and_no_other() {
+    let eps = band().zero();
+    let k = band().escalate() / eps;
+    let exact = |x: f64| Interval::from_bounds(x, x);
+    let open =
+        |read: &RunReading| matches!(read, RunReading::Uncertified(_) | RunReading::EndInGap(_));
+    let (mut boxes, mut left_open) = (0, 0);
+    for (a, c) in [
+        (1.0, 1.5),
+        (1.0, 0.4),
+        (1.0, 30.0),
+        (1.0, 100.0),
+        (0.01, 1.0),
+        (100.0, 1.0),
+        (1.0, 0.01),
+    ] {
+        let surface = spheroid(a, c);
+        for (v, heading) in [0.0, 0.3, 1.3, -1.5]
+            .into_iter()
+            .flat_map(|v| [0.0, 0.7, 1.57].map(|heading| (v, heading)))
+        {
+            let (p, n) = (surface.eval(0.7, v), surface.normal(0.7, v));
+            let east = frame().axis().cross(n).normalize();
+            let way = east * f64::cos(heading) + n.cross(east) * f64::sin(heading);
+            for depth in [0.5, 0.9, 1.2, 0.9 * k, 1.2 * k, 100.0 * k] {
+                let line = Curve3::line(p - n * (depth * eps), UnitVec3::along(way));
+                let label = format!("({a}, {c}), {v}, {heading}, {depth}ε deep");
+                let reach = a.max(c);
+                let at = |h: f64, to| standing((&surface, &line), h, (0.0, to));
+                let across = Run {
+                    root: at(0.0, -reach),
+                    end: at(0.9 * eps, reach),
+                };
+                let lifted = surface.fixture_at(geom_core::lift::Stated(&exact));
+                let carrier = line.fixture_at(geom_core::lift::Stated(&exact));
+                // The reading at `f64`, which the one at `Interval` agrees
+                // with or leaves open.
+                let mut read = |run: Run<f64>| {
+                    let boxed = Run {
+                        root: exact(run.root),
+                        end: exact(run.end),
+                    };
+                    let read = run_reading(&surface, &line, run, band());
+                    let held = run_reading(&lifted, &carrier, boxed, band());
+                    boxes += 1;
+                    left_open += usize::from(open(&held) && !open(&read));
+                    assert!(
+                        open(&held) || held == read,
+                        "{label}: {held:?} at Interval, {read:?}"
+                    );
+                    read
+                };
+                let dip = read(across);
+                let back = Run {
+                    root: at(0.0, reach),
+                    end: at(0.9 * eps, -reach),
+                };
+                assert_eq!(read(back), dip, "{label}: the dip from its later end");
+                if depth < 1.0 {
+                    assert_eq!(dip, RunReading::On, "{label}");
+                } else if depth < k {
+                    let open = matches!(dip, RunReading::Uncertified(Some(_)));
+                    assert!(open, "{label}: {dip:?}");
+                } else {
+                    assert_eq!(dip, RunReading::Off, "{label}");
+                }
+                assert_eq!(
+                    run_on(&surface, &line, across, band()),
+                    depth < 1.0,
+                    "{label}"
+                );
+                for to in [-reach, reach] {
+                    let beside = Run {
+                        root: at(0.0, to),
+                        end: at(0.9 * eps, to),
+                    };
+                    assert_eq!(read(beside), RunReading::On, "{label}, beside the dip");
+                    let wide = (beside.end - beside.root).abs() / 10.0;
+                    let boxed = Run {
+                        root: exact(beside.root),
+                        end: Interval::from_bounds(beside.end - wide, beside.end + wide),
+                    };
+                    let read = run_reading(&lifted, &carrier, boxed, band());
+                    assert_ne!(read, RunReading::Off, "{label}, to a wide end");
+                    if depth > 10.0 * k && reach < 3.0 * a.min(c) {
+                        let half = (at(20.0 * eps, to) - beside.root).abs();
+                        let wide = Run {
+                            root: Interval::from_bounds(beside.root - half, beside.root + half),
+                            end: exact(beside.end),
+                        };
+                        let read = run_reading(&lifted, &carrier, wide, band());
+                        assert_eq!(read, RunReading::On, "{label}, from a wide root");
+                    }
+                }
+            }
+        }
+    }
+    assert!(3 * left_open < boxes, "{left_open} of {boxes} left open");
+}
+
+/// **A chord through the middle of a spheroid leaves its wall**, on the
+/// centre and beside it by less than rounding and by more than `ε`, along the
+/// axis, square to it and aslant, from 1:100 to 100:1, read from either end,
+/// and `cross` counts both its meetings. At `Interval` it is never on. On a
+/// turned frame and on the world's, whose lines have no rounding in them.
+///
+/// Mutant: the plane through the point drawn from deep inside, which is no
+/// tangent plane, and reads such a chord on.
+#[test]
+fn a_chord_through_the_middle_of_a_spheroid_crosses_it_twice() {
+    let exact = |x: f64| Interval::from_bounds(x, x);
+    let upright = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    for (f, (a, c)) in [frame(), upright].into_iter().flat_map(|f| {
+        [
+            (1.0, 1.0),
+            (1.0, 1.5),
+            (1.5, 1.0),
+            (1.0, 100.0),
+            (100.0, 1.0),
+            (0.01, 1.0),
+            (1.0, 0.01),
+        ]
+        .map(|radii| (f, radii))
+    }) {
+        let surface = Surface::Spheroid {
+            frame: f,
+            radii: geom::SpheroidRadii::fixture(a, c, Tol::witness()),
+        };
+        let lifted = surface.fixture_at(geom_core::lift::Stated(&exact));
+        for tilt in [0.0_f64, 0.4, 1.3, core::f64::consts::FRAC_PI_2] {
+            let (up, level) = tilt.sin_cos();
+            let (way, aside) = (
+                f.u_ref() * level + f.axis() * up,
+                f.axis() * level - f.u_ref() * up,
+            );
+            for by in [0.0, 1e-17, 1e-13, 1e-11, 2.5e-11, 1e-9, 1e-7, 1e-5] {
+                let origin = f.origin() + aside * by + f.v_ref() * (0.3 * by);
+                let line = Curve3::line(origin, UnitVec3::along(way));
+                let carrier = line.fixture_at(geom_core::lift::Stated(&exact));
+                let label = format!(
+                    "({a}, {c}) about {:?}, tilted {tilt}, {by:e} off the centre",
+                    f.axis()
+                );
+                // The two parameters on the wall.
+                let (x, y, z) = (-up * by, 0.3 * by, level * by);
+                let steep = (level / a).powi(2) + (up / c).powi(2);
+                let mid = -(x * level / (a * a) + z * up / (c * c)) / steep;
+                let short = 1.0 - (x * x + y * y) / (a * a) - z * z / (c * c);
+                let half = (mid * mid + short / steep).sqrt();
+                let (lo, hi) = (mid - half, mid + half);
+                for (root, end) in [(lo, hi), (hi, lo)] {
+                    let read = run_reading(&surface, &line, Run { root, end }, band());
+                    assert_eq!(read, RunReading::Off, "{label}");
+                    let run = Run {
+                        root: exact(root),
+                        end: exact(end),
+                    };
+                    let boxed = run_reading(&lifted, &carrier, run, band());
+                    assert_ne!(boxed, RunReading::On, "{label}");
+                }
+                for ends in [(1.5 * lo, hi), (lo, 1.5 * hi), (lo, hi)] {
+                    let found = cross(&Span::new(&line, ends), &surface, band());
+                    let found = found.unwrap_or_else(|refused| {
+                        panic!("{label} over {ends:?}: {:?}", refused.windows)
+                    });
+                    assert_eq!(found.meetings.len(), 2, "{label} over {ends:?}");
+                }
+            }
+        }
+    }
+}
+
 /// **`run_on_plane` reads both ends of a line's run**: a line on a plane
 /// at one parameter and `30Kε` off it at the other, told either way. Red
 /// with either end not read.
@@ -410,7 +624,7 @@ fn a_lines_run_on_a_plane_is_off_at_either_end() {
     let eps = band().zero();
     let rise = 30.0 * band().escalate();
     let dir = Vec3::new((1.0f64 - rise * rise).sqrt(), 0.0, rise);
-    let c = Curve3::line(Point3::origin(), UnitVec3::squared(dir));
+    let c = Curve3::line(Point3::origin(), UnitVec3::along(dir));
     let plane = (Point3::origin(), Vec3::unit_z());
     let on = |root: f64, end: f64| run_on_plane(plane, &c, Run { root, end }, band());
     assert!(!on(0.0, 1.0) && !on(1.0, 0.0));
@@ -458,10 +672,10 @@ fn a_span_on_the_surface_from_end_to_end_lies_in_it_on_every_pair() {
     let (o, n, u) = (frame().origin(), frame().axis(), frame().u_ref());
     let v = n.cross(u);
     let half = core::f64::consts::FRAC_1_SQRT_2;
-    let cone = Surface::Cone {
-        frame: frame(),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        frame(),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     let torus = Surface::Torus {
         frame: frame(),
         ring: geom::RingTorus::fixture(2.0, 0.7, Tol::witness()),
@@ -483,7 +697,7 @@ fn a_span_on_the_surface_from_end_to_end_lies_in_it_on_every_pair() {
     for (surface, p, normal, along) in on {
         for slope in [0.5, 1e-1, 1e-2, 1e-3, 1e-4_f64] {
             let dir = along * (1.0 - slope * slope).sqrt() + normal * slope;
-            let line = Curve3::line(p, UnitVec3::squared(dir));
+            let line = Curve3::line(p, UnitVec3::along(dir));
             let aside = dir.cross(normal).normalize();
             let circle = Curve3::circle(
                 p + aside,
@@ -517,4 +731,67 @@ fn a_span_on_the_surface_from_end_to_end_lies_in_it_on_every_pair() {
         }
     }
     assert_eq!(read, 150);
+}
+
+/// **A touch's residual and its bend are the distance's own**: a line that
+/// stands `h` off the tangent plane at a point reads `h` there, and climbs
+/// from it by half its bend times the parameter squared, the wall's
+/// curvature along it. So the reach of the touch is the body's and not its
+/// image's.
+///
+/// Mutants: the residual read as none; the bend halved; the bend the image
+/// sphere's.
+#[test]
+fn a_touch_on_a_spheroid_reads_its_height_and_its_bend() {
+    for (a, c) in [
+        (1.0, 1.5),
+        (1.5, 1.0),
+        (0.1, 1.0),
+        (1.0, 0.1),
+        (0.01, 1.0),
+        (1.0, 0.01),
+    ] {
+        let radii = geom::SpheroidRadii::fixture(a, c, Tol::witness());
+        for up in [0.05_f64, 0.6, 1.4] {
+            for way in [0.0_f64, 0.7, 1.5] {
+                // The point, the normal there and a direction across it, in
+                // the frame's own axes: the parallel's turned to the meridian.
+                let (at, out) = ((a * up.cos(), c * up.sin()), (up.cos() / a, up.sin() / c));
+                let steep = out.0.hypot(out.1);
+                let (level, climb) = way.sin_cos();
+                let along = (-out.1 / steep * climb, level, out.0 / steep * climb);
+                let f = frame();
+                let world = |x: f64, y: f64, z: f64| f.u_ref() * x + f.v_ref() * y + f.axis() * z;
+                let bend =
+                    ((along.0.powi(2) + level * level) / (a * a) + (along.2 / c).powi(2)) / steep;
+                for h in [-0.4, 0.0, 0.4] {
+                    let h = h * band().zero();
+                    let origin = f.origin()
+                        + world(at.0, 0.0, at.1)
+                        + world(out.0, 0.0, out.1) * (h / steep);
+                    let line = geom::Line {
+                        origin,
+                        dir: UnitVec3::along(world(along.0, along.1, along.2)),
+                    };
+                    // How far either is from its reading on the body, over
+                    // the sharpest bend that it has.
+                    let near = 1e-9 + h.abs() / radii.least_curvature_radius();
+                    let label = format!("({a}, {c}) at {up} by {way}, {h:e} off");
+                    let read = super::pose::line_spheroid_read(line, (f, radii), band());
+                    let super::pose::LineQuadric::Graze {
+                        value, bend: got, ..
+                    } = read
+                    else {
+                        panic!("{label}: no touch");
+                    };
+                    assert!(
+                        (got / bend - 1.0).abs() < near,
+                        "{label}: {got}, not {bend}"
+                    );
+                    let slack = 1e-15 + near * h.abs();
+                    assert!((value - h).abs() < slack, "{label}: reads {value:e}");
+                }
+            }
+        }
+    }
 }

@@ -768,10 +768,13 @@ fn a_mirror_across_a_curved_face_refuses_typed_where_it_evaluates() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![LoopProgram::Circle {
-                centre: [common::len(0.02), Formula::zero(Dimension::Length)],
-                radius: common::len(0.005),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [common::len(0.02), Formula::zero(Dimension::Length)],
+                    radius: common::len(0.005),
+                }
+                .into(),
+            ],
         },
     );
     let torus = session_insert(
