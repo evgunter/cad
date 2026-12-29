@@ -66,7 +66,12 @@ which kept a yes and dropped anything else.
   member shown to touch offers no second root and its box offers one, so the box
   can list one more place in `took_in`, or a second meeting left undecided.
   `roots_owed_rows` holds it.
-- **`EndOff`** keeps its undecided reading too: a member past it refuses.
+- **`EndOff`** is left as it was. A member whose end stands past the escalation
+  off its line is refused inside a box that answers. But the box cannot say so:
+  at `Interval` a segment's end and its line's come apart by the box's width, so
+  with the reading kept every segment boxed wider than the band is undecided
+  (`profile`'s `an_ellipse_arcs_pair_leaves_one_answer` goes red). Such an end is
+  one that its holder stored wrongly.
 - **`found_run`, `owed`'s `across`, `rootless`**: nothing found. The first two have
   their argument at the site, and `rootless` rests on its draw.
 - **`beside`'s overlap** was put right before that, by `1737161dc4`.

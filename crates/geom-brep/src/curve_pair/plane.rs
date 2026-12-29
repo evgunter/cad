@@ -91,7 +91,7 @@ use geom_core::{
 
 use super::beside::parted_past_ends;
 use super::on_surface::Charted;
-use super::pose::{Coplanarity, conic_of, one_curve_gap, shown_or_parts, whether_one_left_open};
+use super::pose::{Coplanarity, conic_of, one_curve_gap, shown_first, whether_one_left_open};
 use super::{
     Hit, MeetFault, MeetKind, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method,
     Parting, Span, SpanEnd,
@@ -622,9 +622,13 @@ impl<T: Decide> InPlane<T> {
     ///
     /// [`Unsettled::Meter`] under `MeetRead::EndOff` where one is proved past
     /// the band of its carrier's own end, or the two ends of an endless span
-    /// of each other. A box that is not past it at every member stands, its
-    /// width in every reading of it, and leaves that reading undecided on the
-    /// record where some member is.
+    /// of each other. A box that is not past it at every member stands, and
+    /// its width is in every reading of it.
+    ///
+    /// *Not yet*: a box says nothing of a member that is past it, which is
+    /// refused. Its two points come apart by its own width, at a scalar that does
+    /// not hold the one as the other, so an undecided reading does not tell such
+    /// a member from none.
     fn span(&self, band: Band) -> Result<Span<'_, T>, MeetFault> {
         let whole = Span::new(&self.carrier, self.params);
         let [start, stop] = self.ends;
@@ -632,9 +636,9 @@ impl<T: Decide> InPlane<T> {
         let own = whole.ends().map(|(_, own)| own).zip(self.ends);
         for (p, q) in own.chain(self.endless.then_some((start, stop))) {
             let off = (q - p).norm() - past;
-            let why = "a member past it refuses where the box stands";
+            let why = "a box stands off its own carrier by its width, which says nothing of a member; one past it is refused where the box stands";
             let read = geom_core::k_stats::prove_one_sided(MeetRead::EndOff, Margin::of(off), why);
-            if shown_or_parts(read, SizedPass::Positive) {
+            if shown_first(read, SizedPass::Positive) {
                 return Err(MeetFault::Unsettled(Unsettled::Meter {
                     row: MeetRead::EndOff.erased(),
                 }));
