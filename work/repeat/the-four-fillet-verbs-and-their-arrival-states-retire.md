@@ -7,7 +7,7 @@ opened: 2026-12-26
 priority: P1
 cost: H
 parent: the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to
-blocked_on: [one-fillet-verb-draws-every-piece-at-its-own-step, arc-onto-names-its-arrival-direction-in-its-target, the-entry-is-one-value-start-p, which-crossing-a-fillet-rounds-where-its-sides-meet-twice]
+blocked_on: [one-fillet-verb-draws-every-piece-at-its-own-step, which-crossing-a-fillet-rounds-where-its-sides-meet-twice]
 ---
 
 A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`, stacked on `one-fillet-verb-draws-every-piece-at-its-own-step` and landing with it.
@@ -16,8 +16,15 @@ A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`, sta
   `arc_fillet`, `arc_fillet_arc`, `FarEndTo`, `CloseTo`, every
   `RadiusArrival*`, `ViaArrival*` and open-fillet state, the arrival
   rows of `.at`, `.angle` and `.toward`, and the refusals
-  `ArcLegOnOpenFillet`, `ArcLegOnBoundArrival`,
-  `FarEndAnchorWithoutFillet` and `SeamRetrimsArcFirstSide`.
+  `ArcLegOnOpenFillet`, `ArcLegOnBoundArrival` and
+  `SeamRetrimsArcFirstSide`.
+- **Deleted with them: `Open`**, and its two rows
+  `Open.arc_fillet(Center { c, winding, p }, r)` and
+  `Open.arc_fillet_arc(…)`, whose spec's `p` is the entry point. They are
+  called at about 90 places in 42 files, most of them profile tests, and
+  also the tour's rocker, `docs/GUIDE.md` and the Python tests. Each is
+  rewritten to what PATHS §2 *Fillet* means by an arc `from` at a plain
+  point. Where a derived centre moves a bit, the PR says so.
 - With them go what only they wrote: `Walk::pending`, `resolve`, `land`,
   `bound_arrival`, `Scheduled::trails`, `Core::pending`,
   `Core::bound_run_out`, `Settles::Retrim`, `Due::Retrim`,

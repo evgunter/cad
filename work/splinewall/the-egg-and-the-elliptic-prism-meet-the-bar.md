@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P1
 cost: M
 parent: an-ovoid-cannot-be-authored
-blocked_on: [the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits, a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it, an-extrusion-along-a-tilted-direction-refuses, a-plane-through-a-spline-walls-pole-refuses-to-split, a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest, a-piece-of-a-pinned-wall-clear-of-its-collapsed-side-refuses-the-singularity-unread, a-spline-walls-collapsed-side-is-not-read-at-a-dual, a-closed-collapsed-side-has-no-turn-or-side-reading, every-driven-boolean-on-a-closed-spline-wall-refuses]
+blocked_on: [the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits, a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it, an-extrusion-along-a-tilted-direction-refuses, a-plane-through-a-spline-walls-pole-refuses-to-split, a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest, a-piece-of-a-pinned-wall-clear-of-its-collapsed-side-refuses-the-singularity-unread, a-spline-walls-collapsed-side-is-not-read-at-a-dual, a-closed-collapsed-side-has-no-turn-or-side-reading, a-section-ring-that-crosses-a-closed-walls-seam-is-read-as-open, a-spline-wall-with-a-pole-at-each-end-panics-the-mesher-on-a-partial-turn]
 ---
 
 
@@ -29,9 +29,11 @@ own rows:
 
 - the doors: the revolve's wall, the spline segment for the egg's meridian,
   and LATHE's elliptic cylinder for the prism;
-- the egg at rest in one closed wall (CHARTTAIL's
-  `a-closed-collapsed-side-has-no-turn-or-side-reading`), and a level cut of such a wall
-  (SECTARMS's `every-driven-boolean-on-a-closed-spline-wall-refuses`);
+- the egg at rest in one closed wall
+  (`a-closed-collapsed-side-has-no-turn-or-side-reading`), and a level cut of such a wall
+  (`a-section-ring-that-crosses-a-closed-walls-seam-is-read-as-open`);
+- the mesh of a partial egg (TESSLANE's
+  `a-spline-wall-with-a-pole-at-each-end-panics-the-mesher-on-a-partial-turn`);
 - the egg cut by a plane: through its poles
   (`a-plane-through-a-spline-walls-pole-refuses-to-split`), and clear of them
   (RESTFRONT's two rows on a collapsed side);

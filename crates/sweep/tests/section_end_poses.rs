@@ -343,7 +343,7 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_l
                         diag,
                     )) if wall_first.as_ref() == Some(&format!("{:?}", diag.margin))
                         && diag.predicate
-                            == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
+                            == geom_brep::SectionPoseRead::PlaneCylinderParallel.erased()
                 ) {
                     continue;
                 }

@@ -508,11 +508,10 @@ fn torus_barrel() -> RevolvedBody<f64> {
     )
 }
 
-/// **A torus support refuses through its own gate**, and the roster it
-/// names now advertises sphere–sphere: growing the table must not have
-/// widened it past what the table holds.
+/// **A torus-walled rim fillets**, its wall and the flat it meets being
+/// about one axis.
 #[test]
-fn a_torus_walled_rim_refuses_spine_unsupported_naming_the_grown_roster() {
+fn a_torus_walled_rim_fillets() {
     let source = torus_barrel();
     // The fixture really has a torus wall.
     assert!(
@@ -542,22 +541,14 @@ fn a_torus_walled_rim_refuses_spine_unsupported_naming_the_grown_roster() {
         );
     }
     let arcs = source.rim(0, 2);
-    match fillet_edges(
+    let out = fillet_edges(
         &sweep::test_support::at_rest(&source.body, tol()),
         &arcs,
         0.03,
         tol(),
     )
-    .map_err(|r| r.error)
-    {
-        Err(BlendError::SpineUnsupported { supports, .. }) => {
-            assert!(
-                supports.contains("sphere–sphere"),
-                "the roster advertises the ninth arm: {supports}"
-            );
-        }
-        other => panic!("a torus pair refuses SpineUnsupported, got {other:?}"),
-    }
+    .expect("a torus meeting a flat about one axis fillets");
+    topo::validate_geometric(&out.body, tol()).expect("tier-3 valid");
 }
 
 // ------------------------------------------------------------------

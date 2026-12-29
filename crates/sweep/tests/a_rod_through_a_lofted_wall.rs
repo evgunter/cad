@@ -10,6 +10,7 @@
 //! kernel.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common::membership;
 use core::f64::consts::{PI, TAU};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{
@@ -338,16 +339,18 @@ fn donut(host: &Host, about: P3, inward: f64, t: Tol) -> Partner {
     }
 }
 
-/// The part of the ball of radius `r` about `c` inside the barrel's wall
-/// `x = 1.3 − 1.2(z − ½)²`, clear of its other faces: its slice at a height
-/// is a disc cut by a line, integrated by the midpoint rule.
-fn ball_inside_the_barrel(c: P3, r: f64) -> f64 {
+/// The part of the ball of radius `r` about `c` inside the wall
+/// `x = b − 4(b − 1)(z − ½)²` of the barrel of half-widths 1, `b`, 1, clear
+/// of its other faces: its slice at a height is a disc cut by a line,
+/// integrated by the midpoint rule.
+fn ball_inside_the_barrel(b: f64, c: P3, r: f64) -> f64 {
     let n = 200_000;
     (0..n)
         .map(|k| {
             let theta = PI * ((f64::from(k) + 0.5) / f64::from(n) - 0.5);
             let rho = r * theta.cos();
-            let d = 1.3 - 1.2 * (c[2] + r * theta.sin() - 0.5).powi(2) - c[0];
+            let height = c[2] + r * theta.sin() - 0.5;
+            let d = b - 4.0 * (b - 1.0) * height * height - c[0];
             let area = if d >= rho {
                 PI * rho * rho
             } else if d <= -rho {
@@ -366,23 +369,28 @@ fn ball(c: P3, r: f64, pole: P3, t: Tol) -> Partner {
     Partner {
         body: finished("the ball", ball_poled(r, vec3(c), vec3(pole), t), t),
         volume: 4.0 / 3.0 * PI * r.powi(3),
-        shared: ball_inside_the_barrel(c, r),
+        shared: ball_inside_the_barrel(1.3, c, r),
     }
 }
 
-/// An upright rod of radius 0.2 outside the barrel's wall but for `depth`
+/// An upright rod of radius `r` outside the barrel's wall but for `depth`
 /// at the wall's bulge, which it meets in a thin loop; its seam faces the
 /// wall. What it shares: over `x` from its near side, a slot of the rod's
 /// chord by the bulge's height there.
-fn grazing(depth: f64, t: Tol) -> Partner {
-    let r = 0.2;
+fn grazing(r: f64, depth: f64, t: Tol) -> Partner {
+    grazing_from(-1.0, r, depth, t)
+}
+
+/// [`grazing`], the rod's foot at the height `foot`, where its cylinder's
+/// origin is stored.
+fn grazing_from(foot: f64, r: f64, depth: f64, t: Tol) -> Partner {
     let axis = 1.3 + r - depth;
     let rod = Rod {
-        from: [axis, 0.03, -1.0],
+        from: [axis, 0.03, foot],
         along: [0.0, 0.0, 1.0],
         across: [1.0, 0.0, 0.0],
         r,
-        length: 3.0,
+        length: 2.0 - foot,
     };
     // `x = axis − r + depth·sin²θ`: both roots are smooth in `θ`.
     let n = 20_000;
@@ -772,6 +780,37 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
     );
 }
 
+/// What an operation answers on a rod a few ε into the barrel's bulge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ThinGraze {
+    /// It builds, at its volume.
+    Builds,
+    /// The result's volume is under what its quadrature reads, and nothing
+    /// else is found.
+    SignUnresolved,
+    /// The rod's seam crosses the wall under the crossing search's floor.
+    CrossingUnsettled,
+    /// Where the rod's seam crosses the wall is read in band.
+    Escalated,
+}
+
+impl ThinGraze {
+    /// Whether the operation answered this. `Builds` is `builds_at`'s to
+    /// hold, with the volume.
+    fn is<B>(self, got: &Result<B, BooleanError>) -> bool {
+        match (self, got) {
+            (Self::Builds, Ok(_))
+            | (Self::CrossingUnsettled, Err(BooleanError::SplineCrossingUnsettled { .. }))
+            | (Self::Escalated, Err(BooleanError::Escalated(_))) => true,
+            (Self::SignUnresolved, Err(BooleanError::ResultInvalid { findings })) => matches!(
+                findings.as_slice(),
+                [topo::ValidationError::VolumeSignUnresolved { .. }]
+            ),
+            _ => false,
+        }
+    }
+}
+
 /// **A thin loop**: a rod that grazes the barrel's bulge to a depth of
 /// 0.01 builds in every operation. ∩ and ∖ lose the rod's seam between the
 /// loop's two arcs, so each keeps a corner that the join reads and drops.
@@ -779,21 +818,21 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
 /// its volume is asked at a width of 1e-4 of the depth: about 4e-4 of the
 /// volume, which is a quarter of the depth by the lens's area.
 ///
-/// At 30 ε deep each builds, or refuses at the section, whose search cannot
-/// part so small a loop from a touch, or, where 30 ε is under the crossing
-/// search's own floor (at 1e-12), at the rod's seam crossing the wall. The
-/// lens is asked there at ε, the finest width there is, and the budget runs
-/// out short of it
-/// (`work/quad/a-spline-walls-half-width-grows-with-its-distance-from-the-shells-reference.md`),
+/// At 30 ε deep the row states what each operation answers at each ε
+/// ([`ThinGraze`]). At 1e-6 all build. The lens is asked there at ε, the
+/// finest width there is, and the budget runs out short of it
+/// (`work/quad/a-thin-lens-of-a-lofted-wall-misses-its-resolution.md`),
 /// so its bracket is held only to exclude an empty body. That bar is a pin,
-/// and no evidence for the lens's volume, and it is read at 1e-6 alone: at
-/// 1e-9 and 1e-12 a graze so shallow refuses.
+/// and no evidence for the lens's volume. At 1e-9 the union and the
+/// difference build, and the lens, of 8e-16 m³, is too thin for the finish to
+/// decide its volume's sign (the same row). At the least ε, 30 ε is under the crossing
+/// search's own floor, and each refuses at the rod's seam crossing the wall.
 #[test]
 fn a_rod_grazing_the_bulge_builds() {
     let t = Tol::witness();
     let host = BARREL.host(t);
     for (depth, thin) in [(1e-2, (1e-6, 4e-4)), (30.0 * t.eps(), (t.eps(), 1.0))] {
-        let rod = grazing(depth, t);
+        let rod = grazing(0.2, depth, t);
         let thick = (VOLUME_WIDTH, 2e-3);
         let operands = (&host.body, &rod.body);
         for (op, want, asked) in [
@@ -806,16 +845,26 @@ fn a_rod_grazing_the_bulge_builds() {
             (BooleanOp::Subtract, host.volume - rod.shared, thick),
         ] {
             if depth < 1e-2 {
-                let refused = match run(op, operands, t) {
-                    // The section's whole reading, which accounts for every
-                    // cell or refuses.
-                    Err(BooleanError::GermSectionUnbuilt { why, .. }) => {
-                        format!("{why:?}").starts_with("Refused(Unaccounted")
+                let answers = match test_utils::eps_row(t.eps()).as_str() {
+                    "1e-6" => ThinGraze::Builds,
+                    "1e-9" if op == BooleanOp::Intersect => ThinGraze::SignUnresolved,
+                    "1e-9" => ThinGraze::Builds,
+                    "least" => ThinGraze::CrossingUnsettled,
+                    _ => {
+                        test_utils::vacuity::clause_not_asked(
+                            "a_rod_grazing_the_bulge_builds",
+                            "what a graze 30 ε deep answers",
+                            "its answers are stated at 1e-6, 1e-9 and the least ε",
+                        );
+                        continue;
                     }
-                    Err(BooleanError::SplineCrossingUnsettled { .. }) => true,
-                    _ => false,
                 };
-                if refused {
+                if answers != ThinGraze::Builds {
+                    let got = run(op, operands, t).map(|_| "it builds");
+                    assert!(
+                        answers.is(&got),
+                        "a rod {depth} deep, {op:?}: {answers:?} is stated, got {got:?}"
+                    );
                     continue;
                 }
             }
@@ -823,4 +872,443 @@ fn a_rod_grazing_the_bulge_builds() {
             builds_at(asked, &what, op, operands, want, t);
         }
     }
+}
+
+/// The volume the ball of radius `r` shares with the unit cylinder about
+/// `y` on whose wall its centre is: over its slices square to `y`, two
+/// circles' common area.
+fn ball_inside_the_post(r: f64) -> f64 {
+    let n = 200_000;
+    (0..n)
+        .map(|k| {
+            let theta = PI * ((f64::from(k) + 0.5) / f64::from(n) - 0.5);
+            let q = r * theta.cos();
+            let area = q * q * (q / 2.0).acos() + (1.0 - q * q / 2.0).acos()
+                - 0.5 * q * (4.0 - q * q).sqrt();
+            area * q
+        })
+        .sum::<f64>()
+        * PI
+        / f64::from(n)
+}
+
+/// A host and a ball about a point of its wall: the two bodies, their
+/// volumes and what they share, and the host's region near the ball.
+struct OnTheWall<'a> {
+    host: &'a AtRestBody<f64>,
+    host_volume: f64,
+    region: &'a dyn Fn(Point3<f64>) -> f64,
+    centre: P3,
+    r: f64,
+    shared: f64,
+}
+
+impl OnTheWall<'_> {
+    /// Each operation in both orders, with `ball` the ball as the pose turns
+    /// it: `refused` says whether an outcome that is no body is one the pose
+    /// may have. A body holds its volume and its points round the ball, and
+    /// meshes on its boundary there. Answers how many of the six built.
+    fn every_order(
+        &self,
+        what: &str,
+        ball: Body<f64>,
+        refused: impl Fn(&BooleanError) -> bool,
+        t: Tol,
+    ) -> usize {
+        let (c, r) = (self.centre, self.r);
+        let ball = finished("the ball", ball, t);
+        let volume = 4.0 / 3.0 * PI * r.powi(3);
+        let [x, y, z] = c;
+        let within = membership::ball(Point3::new(x, y, z), r);
+        let reach = 1.3 * r;
+        let lattice = (
+            Point3::new(x - reach, y - reach, z - reach),
+            Point3::new(x + reach, y + reach, z + reach),
+        );
+        let mut built = 0;
+        for host_first in [true, false] {
+            let operands = if host_first {
+                (self.host, &ball)
+            } else {
+                (&ball, self.host)
+            };
+            for op in [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract] {
+                let what = format!("{what}, host first {host_first}, {op:?}");
+                if let Err(e) = run(op, operands, t) {
+                    assert!(refused(&e), "{what}: {e:?}");
+                    continue;
+                }
+                let first = if host_first { self.host_volume } else { volume };
+                let want = match op {
+                    BooleanOp::Union => self.host_volume + volume - self.shared,
+                    BooleanOp::Intersect => self.shared,
+                    BooleanOp::Subtract => first - self.shared,
+                };
+                let body = builds(&what, op, operands, want, t);
+                let region = |p| {
+                    let (h, b) = ((self.region)(p), within(p));
+                    match op {
+                        BooleanOp::Union => h.max(b),
+                        BooleanOp::Intersect => h.min(b),
+                        BooleanOp::Subtract if host_first => h.min(-b),
+                        BooleanOp::Subtract => b.min(-h),
+                    }
+                };
+                let left = membership::holds_the_points(&what, &body, &region, lattice, 6);
+                assert!(left.is_empty(), "{what}: unplaced: {:?}", left[0]);
+                let mesh = mesh::tessellate(&body, DELTA, t)
+                    .unwrap_or_else(|e| panic!("{what}: meshes: {e:?}"));
+                let (off, at) = furthest_off(&mesh, &region, (c, r));
+                assert!(
+                    off <= 2.0 * DELTA,
+                    "{what}: the mesh is {off:e} off at {at:?}"
+                );
+                built += 1;
+            }
+        }
+        built
+    }
+}
+
+/// How far `mesh` stands off the boundary of `region` at most, and where,
+/// over points of its triangles in the box about the ball `(c, r)` closer
+/// together than an eighth of `r`. A mesh's volume is held to [`DELTA`]
+/// times its area, more than the whole ball in the larger bodies here;
+/// this sees a ball left out.
+///
+/// `region` reads up to √2 of a distance (a barrel's, along `x` where its
+/// wall leans by 1), so a mesh within [`DELTA`] reads under twice that.
+fn furthest_off(
+    mesh: &mesh::Mesh,
+    region: &impl Fn(Point3<f64>) -> f64,
+    (c, r): (P3, f64),
+) -> (f64, Point3<f64>) {
+    let near = |p: Point3<f64>| {
+        let off = p - Point3::new(c[0], c[1], c[2]);
+        off.x.abs().max(off.y.abs()).max(off.z.abs()) <= 1.3 * r
+    };
+    let mut worst: Option<(f64, Point3<f64>)> = None;
+    for corners in mesh.patches.iter().flat_map(|p| &p.triangles) {
+        let [a, b, c] = corners.map(|i| mesh.positions[i as usize]);
+        let (u, v) = (b - a, c - a);
+        let longest = u.norm().max(v.norm()).max((v - u).norm());
+        let n = (longest / (r / 8.0)).ceil().max(1.0);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let cells = n as u32;
+        for i in 0..=cells {
+            for j in 0..=cells - i {
+                let p = a + u * (f64::from(i) / n) + v * (f64::from(j) / n);
+                let off = region(p).abs();
+                if near(p) && worst.is_none_or(|(w, _)| w < off) {
+                    worst = Some((off, p));
+                }
+            }
+        }
+    }
+    worst.expect("a mesh has points by the ball")
+}
+
+fn never(_: &BooleanError) -> bool {
+    false
+}
+
+/// A round post of radius 1 about `y`, from `-1` to `1`.
+fn the_post() -> Rod {
+    Rod {
+        from: [0.0, -1.0, 0.0],
+        along: [0.0, 1.0, 0.0],
+        across: [-0.6, 0.0, 0.8],
+        r: 1.0,
+        length: 2.0,
+    }
+}
+
+/// How far `p` is into [`the_post`].
+fn in_the_post(p: Point3<f64>) -> f64 {
+    (1.0 - p.x.hypot(p.z)).min(1.0 - p.y.abs())
+}
+
+/// The post's rows: [`the_post`], and a ball of radius `r` about a
+/// point of its wall with its pole `tilt` off the ruling there, toward the
+/// wall's normal. Answers as [`OnTheWall::every_order`].
+fn ball_on_a_post(r: f64, tilt: f64, refused: impl Fn(&BooleanError) -> bool) -> usize {
+    let t = Tol::witness();
+    let post = the_post();
+    let pose = OnTheWall {
+        host: &post.body(t),
+        host_volume: post.volume(),
+        region: &in_the_post,
+        centre: [1.0, 0.0, 0.0],
+        r,
+        shared: ball_inside_the_post(r),
+    };
+    let what = format!("post, ball {r}, pole {tilt:e} off the ruling");
+    let pole = [tilt.sin(), tilt.cos(), 0.0];
+    let ball = ball_poled(r, vec3(pose.centre), vec3(pole), t);
+    pose.every_order(&what, ball, refused, t)
+}
+
+/// **A pole a hair off `y` is that far off it**, at `10⁻¹²` as at any tilt,
+/// and a pole of any length turns the ball by its direction. The rows below
+/// tilt a ball by a few ε.
+#[test]
+fn a_poled_ball_is_turned_by_the_tilt_it_is_given() {
+    let t = Tol::witness();
+    for (tilt, length) in [(1e-12, 1.0), (1e-9, 1.0), (1e-9, 3.0), (0.3, 0.5)] {
+        let (s, c) = f64::sin_cos(tilt);
+        let pole = vec3([length * s, length * c, 0.0]);
+        let ball = ball_poled(1.0, vec3([0.0; 3]), pole, t);
+        let top = (ball.vertex_points())
+            .map(|(_, p)| p)
+            .max_by(|a, b| a.y.total_cmp(&b.y))
+            .unwrap();
+        assert!(
+            (top.x - s).abs() < 1e-3 * s,
+            "{tilt:e}: the pole is at {top:?}"
+        );
+    }
+}
+
+/// **A ball about a point of a round post's wall, its poles on the ruling
+/// there**, so that each arc of the section ends on a pole of the ball's
+/// chart, builds in every operation and order, as the ball turned away does.
+///
+/// Red where an arc that ends on the pole has no image on the sphere's chart
+/// (geom-brep's `pcurve_cache::projected`, "An end on the pole").
+#[test]
+fn a_ball_with_its_poles_on_a_posts_wall_builds() {
+    for r in [0.2, 0.3] {
+        assert_eq!(ball_on_a_post(r, 0.0, never), 6);
+    }
+}
+
+/// **And with the poles off the wall by less than half of ε**, where the arc
+/// ends on the pole all the same.
+#[test]
+fn a_ball_with_its_poles_within_eps_of_a_posts_wall_builds() {
+    let eps = Tol::witness().eps();
+    for tilt in [0.5, -0.5, 2.0] {
+        assert_eq!(ball_on_a_post(0.2, tilt * eps, never), 6, "{tilt} eps");
+    }
+}
+
+/// **And with the arc past the pole**, `2·10⁻⁴` from it.
+#[test]
+fn a_ball_with_its_poles_beside_a_posts_wall_builds() {
+    assert_eq!(ball_on_a_post(0.2, 1e-3, never), 6);
+}
+
+/// **Between the two the pose is undecided, in every operation and order.**
+/// The ball has a vertex at its pole, `0.2` of the tilt off the wall. Within
+/// ε of the wall it is on it, and the arc that ends there runs up to ε from
+/// the pole itself: the certificate charges its image `0.4` of the tilt
+/// for that, so past a tilt of 2.5 ε it is in the band's gap. From 5 ε to 50 ε the vertex is, between ε and
+/// 10 ε off the wall.
+#[test]
+fn a_ball_with_its_poles_in_the_gap_off_a_posts_wall_is_undecided() {
+    let eps = Tol::witness().eps();
+    let image = |e: &BooleanError| {
+        let said = format!("{e:?}");
+        matches!(e, BooleanError::ResultInvalid { .. })
+            && said.contains("finding: Certify")
+            && said.contains("error: Escalated")
+    };
+    let vertex = |e: &BooleanError| {
+        matches!(e, BooleanError::Escalated { .. })
+            && format!("{e:?}").contains("Coincidence(VertexOnCurvedFace")
+    };
+    for tilt in [3.0, 4.0] {
+        assert_eq!(ball_on_a_post(0.2, tilt * eps, image), 0, "{tilt} eps");
+    }
+    // On the vertex gap's own edge, where rounding may leave either.
+    let either = |e: &BooleanError| image(e) || vertex(e);
+    assert_eq!(ball_on_a_post(0.2, 5.0 * eps, either), 0, "5 eps");
+    for tilt in [6.0, 20.0, 49.0] {
+        assert_eq!(ball_on_a_post(0.2, tilt * eps, vertex), 0, "{tilt} eps");
+    }
+}
+
+/// Each operation in both orders of a barrel that bulges to `bulge` and a
+/// ball of radius `r` about a point of its bulge, `y` off the barrel's plane
+/// of symmetry, the poles along the wall's own edge. Answers as
+/// [`OnTheWall::every_order`].
+fn ball_on_a_barrel(bulge: f64, r: f64, y: f64, refused: impl Fn(&BooleanError) -> bool) -> usize {
+    let t = Tol::witness();
+    let host = Loft([(1.0, 0.0), (bulge, 0.0), (1.0, 0.0)]).host(t);
+    let half = |z: f64| 1.0 + 4.0 * (bulge - 1.0) * z * (1.0 - z);
+    let centre = [bulge, y, 0.5];
+    let pose = OnTheWall {
+        host: &host.body,
+        host_volume: host.volume,
+        region: &|p| {
+            (half(p.z) - p.x.abs().max(p.y.abs()))
+                .min(p.z)
+                .min(1.0 - p.z)
+        },
+        centre,
+        r,
+        shared: ball_inside_the_barrel(bulge, centre, r),
+    };
+    let what = format!("barrel to {bulge}, ball {r} at y = {y}");
+    let ball = ball_poled(r, vec3(centre), vec3([0.0, 1.0, 0.0]), t);
+    pose.every_order(&what, ball, refused, t)
+}
+
+/// **And on a spline wall**, a barrel's at its bulge.
+///
+/// The ball's meridian touches the wall, and the side it leaves on is zero,
+/// read off a chart point that a march settled. The wall leans by `8(b − 1)`
+/// of that point's error, on the ball's diameter as the arm: at most `0.8` of
+/// the error on the first barrel, and `4.8` on the second.
+///
+/// The second is red where the point is good to ε only: its side then reads
+/// some 3 ε, in the band's gap.
+#[test]
+fn a_ball_with_its_poles_on_a_barrels_wall_builds() {
+    for (bulge, r, y) in [(1.25, 0.2, 0.0), (1.25, 0.2, -0.3), (2.0, 0.3, 0.0)] {
+        assert_eq!(
+            ball_on_a_barrel(bulge, r, y, never),
+            6,
+            "to {bulge}, ball {r} at y = {y}"
+        );
+    }
+}
+
+/// **The mesh check sees a ball that is missing**: the post's own mesh does
+/// not stand on the boundary of the post joined with a ball at its wall.
+#[test]
+fn a_mesh_with_the_ball_left_out_is_off_the_boundary() {
+    let t = Tol::witness();
+    let post = the_post();
+    let mesh = mesh::tessellate(&post.body(t), DELTA, t).unwrap();
+    let within = membership::ball(Point3::new(1.0, 0.0, 0.0), 0.2);
+    let near = ([1.0, 0.0, 0.0], 0.2);
+    let joined = |p: Point3<f64>| in_the_post(p).max(within(p));
+    let cut = |p: Point3<f64>| in_the_post(p).min(-within(p));
+    assert!(furthest_off(&mesh, &in_the_post, near).0 <= 2.0 * DELTA);
+    assert!(furthest_off(&mesh, &joined, near).0 > 5.0 * DELTA);
+    assert!(furthest_off(&mesh, &cut, near).0 > 5.0 * DELTA);
+}
+
+/// A ball of radius `¼` about `centre`, at the flat wall `y = 1` of a prism,
+/// stored as a spline, its poles along `pole`. Answers as [`OnTheWall::every_order`].
+fn ball_by_a_flat_wall(centre: P3, pole: P3, refused: impl Fn(&BooleanError) -> bool) -> usize {
+    let t = Tol::witness();
+    let r = 0.25;
+    let past = r - (1.0 - centre[1]);
+    let pose = OnTheWall {
+        host: &finished("the prism", sweep::test_support::loft_prism(t), t),
+        host_volume: 9.0,
+        region: &|p| 1.0 - p.y,
+        centre,
+        r,
+        shared: 4.0 / 3.0 * PI * r.powi(3) - PI * past * past * (3.0 * r - past) / 3.0,
+    };
+    let ball = ball_poled(r, vec3(centre), vec3(pole), t);
+    pose.every_order("flat wall", ball, refused, t)
+}
+
+/// **And on a flat wall stored as a spline.**
+#[test]
+fn a_ball_with_its_poles_on_a_flat_spline_wall_builds() {
+    assert_eq!(
+        ball_by_a_flat_wall([0.0, 1.0, 1.0], [1.0, 0.0, 0.0], never),
+        6
+    );
+}
+
+/// **And with one pole on the wall and the other inside it.** What is kept of
+/// the ball in three of the six reaches the inner pole along the ball's seam,
+/// so its one loop passes both poles.
+#[test]
+fn a_ball_with_one_pole_on_a_flat_spline_wall_builds() {
+    assert_eq!(
+        ball_by_a_flat_wall([-0.15, 0.8, 1.0], [0.6, 0.8, 0.0], never),
+        6
+    );
+}
+
+/// **A rod far thinner than the wall it grazes**: 1000 ε into the bulge, of a
+/// radius of 0.01 and 0.02, where the bulge bends to a radius of 0.42. The
+/// march's settles start beside a touch of unlike curvatures and zigzag across
+/// the flatter direction for many corrections before they land. Red with the
+/// settle ended at a correction that finds no new lowest
+/// (`SSI_MARCH_MUTANT=settle-ends-at-a-rise`), at 1e-9.
+///
+/// The row states what each operation answers at each ε ([`ThinGraze`]). All
+/// build at 1e-6 and 1e-9. What the two share is asked at 1e-9 only that its
+/// bracket excludes an empty body: the bracket is over half the volume wide,
+/// though its middle is the lens's own
+/// (`work/quad/a-thin-lens-of-a-lofted-wall-misses-its-resolution.md`).
+/// At the least ε each refuses in band, by where the rod's seam crosses the
+/// wall.
+#[test]
+fn a_thin_rod_grazing_the_bulge_builds() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let row = test_utils::eps_row(t.eps());
+    let share = if row == "1e-9" { 1.0 } else { 1e-2 };
+    for r in [0.01, 0.02] {
+        let rod = grazing(r, 1e3 * t.eps(), t);
+        let what = format!("barrel, a rod of radius {r}, 1000 ε deep");
+        let operands = (&host.body, &rod.body);
+        let thick = (VOLUME_WIDTH, 2e-3);
+        for (op, want, asked) in [
+            (
+                BooleanOp::Union,
+                host.volume + rod.volume - rod.shared,
+                thick,
+            ),
+            (BooleanOp::Intersect, rod.shared, (1e-6, share)),
+            (BooleanOp::Subtract, host.volume - rod.shared, thick),
+        ] {
+            if row != "least" {
+                builds_at(asked, &what, op, operands, want, t);
+                continue;
+            }
+            let got = run(op, operands, t).map(|_| "it builds");
+            assert!(
+                ThinGraze::Escalated.is(&got),
+                "{what}, {op:?}: it escalates at the least ε, got {got:?}"
+            );
+        }
+    }
+}
+
+/// **Where a rod's record is anchored on its axis is no width of its lens**
+/// (`[geom-brep.face-anchored]`): of a rod whose foot, its cylinder's origin,
+/// is a kilometre below the wall it grazes, the lens's cap reads a flux no
+/// wider than its area's own width at the rod's size. Red with the origin's
+/// distance along the axis kept in the lever of the cap's chart term
+/// (`topo::props`' `ChartArea`).
+#[test]
+fn a_rod_rooted_a_kilometre_down_reads_its_cap_at_the_cap() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let r = 0.2;
+    let rod = grazing_from(-1e3, r, 1e-2, t);
+    let built = run(BooleanOp::Intersect, (&host.body, &rod.body), t)
+        .unwrap_or_else(|e| panic!("the lens builds: {e:?}"));
+    let body = &built.body().expect("never empty here").body;
+    let caps: Vec<_> = body
+        .faces()
+        .filter(|&(_, face)| {
+            matches!(
+                body.get_surface(face.surface),
+                Ok(geom::Surface::Cylinder { .. })
+            )
+        })
+        .map(|(key, _)| topo::test_support::face_reading(body, key, t, 1e-3).expect("it reads"))
+        .collect();
+    let [cap] = caps.as_slice() else {
+        panic!("one cap of the rod: {caps:?}");
+    };
+    assert!(
+        cap.flux_pad <= 10.0 * r * cap.area_pad,
+        "a flux of {} ± {} beside an area of {} ± {}",
+        cap.flux,
+        cap.flux_pad,
+        cap.area,
+        cap.area_pad
+    );
 }

@@ -25,17 +25,21 @@ use geom_core::{Lever, Point3, Real, poison};
 /// The local curvature lever arm of `s` at `p` (`implicit`'s module
 /// docs): the chart's own length scale, `f64::MAX` for a plane (the practical
 /// `min` identity — see those docs for why not `+∞`), poison for
-/// [`Surface::Nurbs`] and for a spheroid, whose is not read yet.
+/// [`Surface::Nurbs`].
 ///
-/// Per kind: sphere/cylinder — the radius; cone — the radial distance
-/// ρ of `p` from the axis; torus — the tube radius `r`. It is the scale
-/// the implicit forms are normalized by (`|∇F| − 1` is the elevation
-/// over it for all four), which is how its readers use it: to meter a
+/// Per kind: sphere/cylinder — the radius; elliptic cylinder — the rate
+/// of its chart's `u` at `p`, a radius of no curvature (`section_rate`);
+/// cone — the radial distance ρ of `p` from the axis; torus — the tube
+/// radius `r`; spheroid — the lesser principal radius at `p`
+/// ([`spheroid_radius`]). On all but the spheroid it is the scale the
+/// implicit forms are normalized by (`|∇F| − 1` is the elevation over it;
+/// on a spheroid it is not, and a reader of its elevation reads the
+/// residual), which is how its readers use it: to meter a
 /// dimensionless residual or a relative curvature as a length at the
 /// chart's own scale (`face_normal`'s on-chart certificate, the
-/// dihedral fold, the contact and SSI jet checks). Each value is a
-/// principal radius of curvature at `p` (the torus's along its
-/// meridian), so it is minted as a curvature arm
+/// dihedral fold, the contact and SSI jet checks). Each value but an
+/// elliptic cylinder's is a principal radius of curvature at `p` (the
+/// torus's along its meridian), so it is minted as a curvature arm
 /// ([`Lever::curvature_radius`]).
 ///
 /// **It is NOT a bound on the curvature on a fat torus.** On a ring
@@ -47,6 +51,31 @@ use geom_core::{Lever, Point3, Real, poison};
 /// curvature tightens a sagitta charge.
 pub fn curvature_lever_arm<T: Real>(s: &Surface<T>, p: Point3<T>) -> Lever<T> {
     Lever::curvature_radius(principal_radius(s, p))
+}
+
+/// **The tighter bend of two surfaces at `p`**, as an arm: the lesser of
+/// their least radii of curvature ([`crate::min_radius_of_curvature`]).
+#[must_use]
+pub(crate) fn tighter_bend<T: Real>(a: &Surface<T>, b: &Surface<T>, p: Point3<T>) -> Lever<T> {
+    let bend = |s| crate::min_radius_of_curvature(s, p);
+    Lever::curvature_radius(bend(a).min(bend(b)))
+}
+
+/// **An elliptic section's chart arm where no point of it is at hand**: its
+/// lesser semi-axis, which the chart moves no slower than anywhere.
+#[must_use]
+pub(crate) fn section_arm<T: Real>(section: geom::SectionAxes<T>) -> Lever<T> {
+    Lever::curvature_radius(section.least())
+}
+
+/// **The lever a turn of a cylinder's rulings is read at**: the least its chart
+/// moves, a round one's radius and an elliptic one's [`section_arm`].
+#[must_use]
+pub(crate) fn cylinder_arm<T: Real>(wall: &Surface<T>) -> Lever<T> {
+    match wall {
+        Surface::EllipticCylinder { section, .. } => section_arm(*section),
+        _ => uniform_curvature_arm(wall),
+    }
 }
 
 /// **A spline chart's curvature arm at a jet of it**, within `extent`:
@@ -63,14 +92,69 @@ pub(crate) fn chart_jet_arm<T: Real>(jet: &geom::SurfaceJet<T>, extent: Lever<T>
 }
 
 /// **The principal radius [`curvature_lever_arm`] levers at, as a
-/// length**: a cone's parallel radius at `p` ([`parallel_radius`]), any
-/// other surface's uniform radius ([`uniform_radius`]).
+/// length**: a cone's parallel radius at `p` ([`parallel_radius`]), a
+/// spheroid's lesser principal radius on the parallel through `p`
+/// ([`spheroid_radius`]), any other surface's uniform radius
+/// ([`uniform_radius`]).
 #[must_use]
 pub(crate) fn principal_radius<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
     match s {
-        Surface::Cone { .. } => parallel_radius(s, p),
+        Surface::Cone(_) => parallel_radius(s, p),
+        Surface::Spheroid { radii, .. } => spheroid_radius(*radii, parallel_radius(s, p)),
+        Surface::EllipticCylinder { frame, section } => section_rate(frame, *section, p),
         _ => uniform_radius(s),
     }
+}
+
+/// **A spheroid's lesser principal radius on its parallel of radius
+/// `rho`**: `√q·min(q, a²)/(a·c)` with `q = a² + (c² − a²)·ρ²/a²`, the
+/// square of a meridian's rate in the latitude there. Its two principal
+/// radii are `q^{3/2}/(a·c)` along the meridian and `a·√q/c` across it.
+/// Monotone in `ρ`: from `a²/c` at a pole to `min(a, c²/a)` at the equator.
+fn spheroid_radius<T: Real>(radii: geom::SpheroidRadii<T>, rho: T) -> T {
+    let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+    let (a2, c2) = (a.powi(2), c.powi(2));
+    let q = a2 + (c2 - a2) * (rho / a).powi(2);
+    q.sqrt() * q.min(a2) / (a * c)
+}
+
+/// **A spheroid's curvature arm that no point of it is under**: its
+/// lesser principal radius where that is least, at a pole of a long one
+/// and at the equator of a flat one.
+#[must_use]
+pub(crate) fn least_spheroid_arm<T: Real>(radii: geom::SpheroidRadii<T>) -> Lever<T> {
+    Lever::curvature_radius(radii.least_curvature_radius())
+}
+
+/// **The arm of a turn about the axis at a sphere's or a spheroid's
+/// equator**, its parallel of greatest radius.
+///
+/// # Panics
+///
+/// On any other kind.
+#[must_use]
+pub(crate) fn equatorial_arm<T: Real>(s: &Surface<T>) -> Lever<T> {
+    match s {
+        Surface::Spheroid { radii, .. } => Lever::curvature_radius(radii.equatorial_radius()),
+        Surface::Sphere { .. } => uniform_curvature_arm(s),
+        _ => unreachable!("equatorial_arm: only a sphere and a spheroid close over their poles"),
+    }
+}
+
+/// **An elliptic cylinder's length scale at `p`**: the length of the
+/// section's semi-diameter conjugate to the one through `p`,
+/// `√(a²·sin² u + b²·cos² u)` at `p`'s chart `u`, which is the rate of
+/// the chart's `u` there. It lies between the two semi-axes.
+///
+/// A turn is metered at how far the wall reaches while it lasts. The
+/// section's radius of curvature is a circle's radius too, and it is
+/// neither: at the sharp end of a `1 : b` section it is `b²`, far shorter
+/// than the wall, so a turn that swings the whole wall clear would read as
+/// none, and at the flat side `1/b`, longer than the wall is wide.
+fn section_rate<T: Real>(frame: &geom::Frame<T>, section: geom::SectionAxes<T>, p: Point3<T>) -> T {
+    let (a, b) = (section.semi_u(), section.semi_v());
+    let (x, y) = section.unit_of(frame, p - frame.origin());
+    ((a * y).powi(2) + (b * x).powi(2)).sqrt() / (x.powi(2) + y.powi(2)).sqrt()
 }
 
 /// **A cone's curvature arm along a ruling between two of its points**:
@@ -100,10 +184,13 @@ pub(crate) fn parallel_arms<T: geom_core::Decide>(
 /// `carrier` over `span`. A uniform arm where the face's is the same at
 /// every point ([`uniform_curvature_arm`]); a cone's parallel radius, the
 /// carrier's distance from its axis
-/// ([`crate::contact::parallel_radii_along`]), on any carrier.
-/// `None` for a spline face, whose arm is [`chart_arm_over`]'s, for a
-/// spheroid, whose curvature is not read yet, or for a cone along a carrier
-/// that is none of a line, a conic or a spline.
+/// ([`crate::contact::parallel_radii_along`]), on any carrier; a
+/// spheroid's radius ([`spheroid_radius`]) at the two ends of that
+/// distance, in which it is monotone; an elliptic cylinder's two
+/// semi-axes, which its arm lies between everywhere.
+/// `None` for a spline face, whose arm is [`chart_arm_over`]'s, or for a
+/// cone or a spheroid along a carrier that is none of a line, a conic or a
+/// spline.
 #[must_use]
 pub(crate) fn arms_along<T: geom_core::Decide>(
     s: &Surface<T>,
@@ -111,10 +198,26 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
     span: (T, T),
 ) -> Option<(Lever<T>, Lever<T>)> {
     match *s {
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
-        Surface::Cone { frame, .. } => {
+        Surface::Nurbs(_) | Surface::Approx(_) => None,
+        Surface::Spheroid { frame, radii } => {
             let (lo, hi) = crate::contact::parallel_radii_along(
                 (frame.origin(), frame.axis()),
+                carrier,
+                span,
+            )?;
+            let (a, b) = (spheroid_radius(radii, lo), spheroid_radius(radii, hi));
+            Some((
+                Lever::curvature_radius(a.min(b)),
+                Lever::curvature_radius(a.max(b)),
+            ))
+        }
+        Surface::EllipticCylinder { section, .. } => Some((
+            Lever::curvature_radius(section.least()),
+            Lever::curvature_radius(section.greatest()),
+        )),
+        Surface::Cone(cone) => {
+            let (lo, hi) = crate::contact::parallel_radii_along(
+                (cone.held_point(), cone.axis()),
                 carrier,
                 span,
             )?;
@@ -197,11 +300,20 @@ pub fn within_carrier_bend<T: SpanLocate>(arm: Lever<T>, carrier: &Curve3<T>, t:
 /// ([`curvature_lever_arm`] with no point to read at): a sphere's or a
 /// cylinder's radius, a torus's or a spindle's tube radius, `f64::MAX`
 /// for a plane. Poison for a cone, whose arm is its parallel's radius
-/// through the point read, for a spheroid, whose curvature varies along
-/// its meridian and is not read yet, and for a spline.
+/// through the point read, for an elliptic cylinder, whose arm varies
+/// round its section, for a spheroid, whose curvature varies along
+/// its meridian, and for a spline.
 #[must_use]
 pub fn uniform_curvature_arm<T: Real>(s: &Surface<T>) -> Lever<T> {
     Lever::curvature_radius(uniform_radius(s))
+}
+
+/// **The arm of the sphere that a spheroid is a stretch of**, of its
+/// equatorial radius: what a reading taken on that sphere levers at. It is
+/// no arm of the spheroid, whose curvature is not uniform
+/// ([`uniform_curvature_arm`] has none for it).
+pub(crate) fn stretched_sphere_arm<T: Real>(radii: geom::SpheroidRadii<T>) -> Lever<T> {
+    Lever::curvature_radius(radii.equatorial_radius())
 }
 
 /// **The radius [`uniform_curvature_arm`] levers at, as a length.**
@@ -216,7 +328,8 @@ fn uniform_radius<T: Real>(s: &Surface<T>) -> T {
         }
         // A spline has no implicit form, and its stand-in no closed arm
         // to lend.
-        Surface::Cone { .. }
+        Surface::Cone(_)
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => poison(),
@@ -279,6 +392,60 @@ mod tests {
     use geom_core::scalar_map::Included as _;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Lever, Point3, Real, Vec3};
+
+    /// **A spheroid's arms over a run hold its arm at every point of it**:
+    /// along the chords of a flat and of a long one, which its arm rises
+    /// along on one and falls on the other.
+    ///
+    /// Mutants: both arms the greater end's, or both the lesser's.
+    #[test]
+    fn a_spheroids_arms_over_a_run_hold_each_of_its_points() {
+        let tol = geom_core::Tol::witness();
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (1.0, 10.0), (10.0, 1.0)] {
+            let surface = geom::Surface::Spheroid {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radii: geom::SpheroidRadii::fixture(a, c, tol),
+            };
+            let edge = Curve3::line(
+                Point3::new(0.2 * a, 0.0, 0.0),
+                geom::stated_direction(Vec3::unit_x()),
+            );
+            let span = (0.0, 0.7 * a);
+            let (lo, hi) = super::arms_along(&surface, &edge, span).unwrap();
+            for i in 0..=20 {
+                let at = edge.eval(span.1 * f64::from(i) / 20.0);
+                let arm = super::curvature_lever_arm(&surface, at).length();
+                assert!(
+                    lo.length() <= arm * (1.0 + 1e-12) && arm <= hi.length() * (1.0 + 1e-12),
+                    "({a}, {c}) at {i}: {arm} out of {}..{}",
+                    lo.length(),
+                    hi.length()
+                );
+            }
+        }
+    }
+
+    /// **A spheroid's least arm is its arm where that is least**: no point's
+    /// is under it, and some point's is it.
+    ///
+    /// Mutant: the arm at the other of the pole and the equator.
+    #[test]
+    fn a_spheroids_least_arm_is_the_least_of_its_points() {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (0.01, 1.0), (1.0, 0.01)] {
+            let radii = geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness());
+            let surface = geom::Surface::Spheroid { frame, radii };
+            let least = (0..=20)
+                .map(|i| surface.eval(0.3, core::f64::consts::FRAC_PI_2 * f64::from(i) / 20.0))
+                .map(|p| super::curvature_lever_arm(&surface, p).length())
+                .fold(f64::INFINITY, f64::min);
+            let arm = super::least_spheroid_arm(radii).length();
+            assert!(
+                (arm / least - 1.0).abs() < 1e-12,
+                "({a}, {c}): {arm}, {least}"
+            );
+        }
+    }
 
     const FINEST: crate::CellResolution = crate::CellResolution::Sixteenths;
 
@@ -870,6 +1037,42 @@ mod tests {
         for lo in [0.0, -1.0] {
             let got = cells.arm_outward([hull((0.0, 0.0)); 3], 0.0, hull((lo, 1.0)));
             assert_eq!(got, Err(crate::ChartArmRefusal::Unbounded), "from {lo}");
+        }
+    }
+
+    /// **An elliptic wall's arm at a point is its chart's rate there**, and
+    /// over a stretch the two semi-axes hold it from either side, each
+    /// attained: at the flat side the longer and at the sharp end the
+    /// shorter.
+    ///
+    /// Mutants: the point's distance from the axis for the rate; either
+    /// bound the other semi-axis.
+    #[test]
+    fn an_elliptic_walls_arm_is_its_charts_rate_between_the_semi_axes() {
+        for (a, b) in [(10.0, 1.0), (0.3, 3.0)] {
+            let wall = super::Surface::EllipticCylinder {
+                frame: geom::Frame::new(
+                    Point3::new(0.3, -0.2, 0.1),
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                ),
+                section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+            };
+            let ruling = Curve3::line(wall.eval(0.4, 0.0), geom_core::UnitVec3::exact_z());
+            let (lo, hi) = super::arms_along(&wall, &ruling, (0.0, 1.0)).expect("two arms");
+            let arms: Vec<f64> = (0..64)
+                .map(|i| {
+                    let u = f64::from(i) * core::f64::consts::TAU / 64.0;
+                    let arm = super::curvature_lever_arm(&wall, wall.eval(u, 0.7)).length();
+                    let rate = wall.deriv_u(u, 0.7).norm();
+                    assert!((arm - rate).abs() < 1e-12 * rate, "{arm} against {rate}");
+                    arm
+                })
+                .collect();
+            let least = arms.iter().copied().fold(f64::INFINITY, f64::min);
+            let most = arms.iter().copied().fold(0.0, f64::max);
+            assert!((lo.length() - least).abs() < 1e-12, "{lo:?}, {least}");
+            assert!((hi.length() - most).abs() < 1e-12, "{hi:?}, {most}");
         }
     }
 }
