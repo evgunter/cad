@@ -19,9 +19,10 @@ apart". A web 0.8 thick refuses too. Found by the review of #11313.
 ## Why
 
 The section's two holes each have an arc of the one ellipse that the plane cuts the bore
-in. The split asked check 9 of them, which read them apart, and then a reader of its own
-(`edges_clear`), which took two arcs of one curve for a contact, by `Meetings::shared`.
-That says that they are one curve, and not that they meet. The second reader is gone.
+in. The split asks check 9 of them, which read them apart, and then a reader of its own,
+`edges_clear` (`crates/topo/src/splitting/section_loops.rs`). That took two arcs of one
+curve for a contact, by `Meetings::shared`, which says that they are one curve and not
+that they meet. It asks `Meetings::meets` now.
 
 A level plane cuts circles, which another reader decides, and rightly.
 

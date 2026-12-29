@@ -13179,23 +13179,6 @@ fn spans_meet<T: geom::StoresFoot>(
     }
 }
 
-/// Whether check 9 reads two edges in the plane with `normal` apart
-/// ([`spans_meet`]), each drawn as its carrier and where on it, of no body.
-#[cfg(test)]
-pub(crate) fn spans_apart(
-    drawn: [&(geom::Curve3<f64>, (f64, f64)); 2],
-    normal: geom_core::Vec3<f64>,
-    band: Band,
-) -> bool {
-    let [a, b] = drawn.map(|(carrier, params)| RingEdge {
-        edge: EdgeKey::default(),
-        segment: None,
-        span: geom_brep::curve_pair::Span::new(carrier, *params),
-        ends: [VertexKey::default(); 2],
-    });
-    matches!(spans_meet(&a, &b, normal, band), RingOuterVerdict::Disjoint)
-}
-
 /// [`spans_meet`]'s answer, given the two spans' meetings `met`.
 fn met_contact<T: geom::StoresFoot>(
     r: &RingEdge<'_, T>,

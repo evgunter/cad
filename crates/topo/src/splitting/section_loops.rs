@@ -13,6 +13,7 @@
 //! `n_SP·m < 0` ⇒ **m = −n_SP**; symmetrically the below body's
 //! section face carries **m = +n_SP** ([`section_normal`]).
 
+use geom_brep::curve_pair::Span;
 use geom_core::{Decide, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use crate::PlaneSide;
@@ -20,7 +21,7 @@ use crate::body::Body;
 use crate::chord_join::ring_representative;
 use crate::containment::{LoopContainment, point_in_loop};
 use crate::entity::{EntityId, LoopBoundary, LoopKey};
-use crate::live::NoCycle;
+use crate::live::{CycleLoop, EdgeMember, NoCycle};
 use crate::unresolved::Unresolved;
 use crate::validate::{RingOuterVerdict, ring_outer_contact_about_as};
 
@@ -353,6 +354,9 @@ impl<K> UnplacedHole<K> {
 ///   ([`ring_outer_contact_about_as`]), which on loops in one plane reads
 ///   every shared point — at a vertex of either loop, along an arc, or
 ///   where two edges cross.
+/// - **A pair with an edge that is no line or circle**, once more
+///   (`work/restfront/the-split-reads-two-section-loops-ellipse-pairs-twice.md`): the curve-pair meeting
+///   reader over the two edges' spans ([`edges_clear`]).
 /// - **An edge with no certified curve**: nothing decides it, so
 ///   `false`.
 ///
@@ -371,20 +375,87 @@ pub(super) fn outlines_disjoint<T: geom::StoresFoot>(
     ) {
         return Ok(false);
     }
-    // A lone-vertex loop bounds nothing a contact reading could clear, and
-    // null scaffolding has no curve that it read.
-    for l in [a, b] {
-        let cycle = match body.cycle_loop(l) {
-            Ok(cycle) => cycle,
-            Err(NoCycle::Lone(_)) => return Ok(false),
-            Err(NoCycle::Stale) => return Err(Torn(Unresolved::Record(EntityId::Loop(l)))),
-            Err(NoCycle::Torn) => return Err(Torn(Unresolved::Walk(EntityId::Loop(l)))),
-        };
-        if cycle.edges().iter().any(|e| e.edge.certified().is_none()) {
-            return Ok(false);
+    // A lone-vertex loop bounds nothing a contact reading could clear.
+    let cycle = |l: LoopKey| match body.cycle_loop(l) {
+        Ok(lp) => Ok(Some(lp)),
+        Err(NoCycle::Lone(_)) => Ok(None),
+        Err(NoCycle::Stale) => Err(Torn(Unresolved::Record(EntityId::Loop(l)))),
+        Err(NoCycle::Torn) => Err(Torn(Unresolved::Walk(EntityId::Loop(l)))),
+    };
+    let (Some(a), Some(b)) = (cycle(a)?, cycle(b)?) else {
+        return Ok(false);
+    };
+    let (ea, eb) = (loop_edges(a), loop_edges(b));
+    for x in &ea {
+        for y in &eb {
+            let separated = match (x, y) {
+                (OutlineEdge::Undecided, _) | (_, OutlineEdge::Undecided) => return Ok(false),
+                (OutlineEdge::Read(x), OutlineEdge::Read(y)) if !x.checked || !y.checked => {
+                    edges_clear(x, y, band)
+                }
+                // Lines and circles: check 9 decided them above.
+                _ => true,
+            };
+            if !separated {
+                return Ok(false);
+            }
         }
     }
     Ok(true)
+}
+
+/// One outline edge, as [`outlines_disjoint`] reads it: its carrier and
+/// parameter window, or null scaffolding, which nothing decides.
+enum OutlineEdge<T: Real> {
+    Read(Edge<T>),
+    Undecided,
+}
+
+/// An edge with a carrier: the carrier, its parameter window, and whether
+/// check 9's contact reading decides a pair of its kind (a line or a
+/// circle), read once where the edge is.
+struct Edge<T: Real> {
+    carrier: geom::Curve3<T>,
+    params: (T, T),
+    checked: bool,
+}
+
+/// A cycle's edges in walk order, as [`outlines_disjoint`] reads them:
+/// null scaffolding reads [`OutlineEdge::Undecided`]. The walk is the [`CycleLoop`]'s proven
+/// one; an edge's curve is a link ([`crate::live::OPERATORS_KEEP_LINKS`]).
+fn loop_edges<T: Decide>(lp: CycleLoop<'_, T>) -> Vec<OutlineEdge<T>> {
+    lp.edges()
+        .iter()
+        .map(|&EdgeMember { edge, .. }| {
+            let Some(curve) = edge.certified() else {
+                return OutlineEdge::Undecided;
+            };
+            let checked = matches!(
+                curve.carrier(),
+                geom::Curve3::Line(_) | geom::Curve3::Circle(_)
+            );
+            OutlineEdge::Read(Edge {
+                carrier: curve.carrier().clone(),
+                params: curve.params(),
+                checked,
+            })
+        })
+        .collect()
+}
+
+/// **Two edges of loops in one plane are decided apart**: the curve-pair meeting reader
+/// ([`geom_brep::curve_pair::meet`]) over the two spans reads no point of both
+/// ([`geom_brep::curve_pair::Meetings::meets`]) and leaves no end undecided. Two
+/// arcs of one ellipse can be apart.
+fn edges_clear<T: geom::StoresFoot>(x: &Edge<T>, y: &Edge<T>, band: geom_core::Band) -> bool {
+    matches!(
+        geom_brep::curve_pair::meet(
+            &Span::new(&x.carrier, x.params),
+            &Span::new(&y.carrier, y.params),
+            band
+        ),
+        Ok(met) if !met.meets() && met.undecided.is_none()
+    )
 }
 
 #[cfg(test)]
@@ -537,15 +608,12 @@ mod torn_hop_rows {
 #[cfg(test)]
 #[allow(clippy::panic, clippy::unwrap_used)]
 mod edge_pair_rows {
-    //! [`crate::validate::spans_apart`]: two edges, one of them elliptic, decided
+    //! [`super::edges_clear`]: two edges, one of them elliptic, decided
     //! apart or not.
-    use crate::validate::spans_apart;
+    use super::{Edge, edges_clear};
     use core::f64::consts::PI;
     use geom::{Curve3, Ellipse, Frame, Line};
     use geom_core::{Band, Point3, Vec3};
-
-    /// An edge as it is drawn: its carrier, and where on it.
-    type Drawn = (Curve3<f64>, (f64, f64));
 
     fn band() -> Band {
         Band::linear(geom_core::Tol::witness()).unwrap()
@@ -553,25 +621,30 @@ mod edge_pair_rows {
 
     /// The arc of the ellipse of semi-axes `a` along x and `b` along y
     /// over `params`.
-    fn arc(a: f64, b: f64, params: (f64, f64)) -> Drawn {
-        (
-            Curve3::Ellipse(Ellipse::new(
+    fn arc(a: f64, b: f64, params: (f64, f64)) -> Edge<f64> {
+        Edge {
+            carrier: Curve3::Ellipse(Ellipse::new(
                 Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 geom_core::Size::fixture(a),
                 geom_core::Size::fixture(b),
             )),
             params,
-        )
+            checked: false,
+        }
     }
 
     /// The segment from `p` to `q` ([`Line::chord`]).
-    fn segment(p: Point3<f64>, q: Point3<f64>) -> Drawn {
+    fn segment(p: Point3<f64>, q: Point3<f64>) -> Edge<f64> {
         let (line, length) = Line::chord(p, q);
-        (Curve3::Line(line), (0.0, length))
+        Edge {
+            carrier: Curve3::Line(line),
+            params: (0.0, length),
+            checked: true,
+        }
     }
 
-    fn clear(x: &Drawn, y: &Drawn) -> bool {
-        spans_apart([x, y], Vec3::unit_z(), band())
+    fn clear(x: &Edge<f64>, y: &Edge<f64>) -> bool {
+        edges_clear(x, y, band())
     }
 
     /// **An ellipse arc against a segment**: decided apart where they are
@@ -654,7 +727,7 @@ mod far_clear_rows {
     use geom_core::test_support::stored_belly;
     use geom_core::{Band, Point3, StoredHarmonic, Vec3};
 
-    use crate::validate::spans_apart;
+    use super::{Edge, edges_clear};
 
     /// `(wrong, placed, clears)` over 2000 segments in the plane of an
     /// ellipse held at its centre, semi-axes `far` and `far/3`, both in the
@@ -662,7 +735,7 @@ mod far_clear_rows {
     /// ten metres along the tangent at a point at any angle round the turn,
     /// that point in the box and inside the segment's run, set off it by a
     /// gap within twice the band's escalation.
-    /// - **The judge.** A clear ([`spans_apart`]: check 9 finds
+    /// - **The judge.** A clear ([`edges_clear`]: the meeting reader finds
     ///   no meeting and no run) is judged exactly on the stored data,
     ///   across the plane through the segment's start along the reader's
     ///   in-plane normal `m`. It is wrong unless the belly is definitely
@@ -692,21 +765,26 @@ mod far_clear_rows {
             let outward = (u * (b * theta.cos()) + v * (a * theta.sin())).normalize();
             let along = axis.cross(outward);
             let frame = geom::Frame::new(centre, axis, u);
-            let ellipse = (
-                Curve3::Ellipse(geom::Ellipse::new(
+            let ellipse = Edge {
+                carrier: Curve3::Ellipse(geom::Ellipse::new(
                     frame,
                     geom_core::Size::fixture(a),
                     geom_core::Size::fixture(b),
                 )),
-                (0.0, core::f64::consts::TAU),
-            );
+                params: (0.0, core::f64::consts::TAU),
+                checked: false,
+            };
             let gap = rng.range(-2.0, 2.0) * band.escalate();
             let by = crest + outward * gap;
             let p = by - along * rng.range(2.0, 8.0);
             let q = p + along * 10.0;
             let (line, length) = Line::chord(p, q);
-            let segment = (Curve3::Line(line), (0.0, length));
-            if !spans_apart([&segment, &ellipse], axis, band) {
+            let segment = Edge {
+                carrier: Curve3::Line(line),
+                params: (0.0, length),
+                checked: true,
+            };
+            if !edges_clear(&segment, &ellipse, band) {
                 continue;
             }
             clears += 1;
@@ -733,7 +811,7 @@ mod far_clear_rows {
     }
 
     /// **A segment clears a far-centred conic only where it is clear, past
-    /// the touch's placement** ([`spans_apart`]): no clear where the exact
+    /// the touch's placement** ([`edges_clear`]): no clear where the exact
     /// belly is not definitely negative, but for a touch the carrier walk
     /// drops ([`far_segment_clears`]'s `placed`).
     #[test]
