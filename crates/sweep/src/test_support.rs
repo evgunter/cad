@@ -1969,6 +1969,9 @@ pub mod slanted_hole;
 /// A rod's end where the inset slides a seam past a corner, for the shell's
 /// rows here and on a body read back from STEP.
 pub mod slid_seam;
+/// An outline of lines and arcs turned about an axis, and what a shell of it
+/// should be, for the shell's rows here and on a body read back from STEP.
+pub mod turned_outline;
 
 /// **Pappus pieces for a meridian-plane fill or cut**: `(area, ∫x dA)`
 /// of the elementary regions a fillet's cross-section decomposes into,

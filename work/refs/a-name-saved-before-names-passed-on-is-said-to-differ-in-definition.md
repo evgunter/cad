@@ -27,3 +27,8 @@ offered.
 continues a body, under the read of that body, says that it is spelled as an
 older version spelled it, and offers `of`, its own wrappers taken off
 alike. Demonstrated with no prior evaluation, as on a load.
+
+**A part's name saved before an instance marked it** has its own cause since
+PR 11250 (`ResolveError::unmarked`), which says that the name does not say
+which copy it is on, and offers the marked name. It finds a name of the
+instance's own table. A name in an old wrapper, as above, is not found by it.

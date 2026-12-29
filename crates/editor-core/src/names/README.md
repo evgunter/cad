@@ -135,7 +135,18 @@ tells apart only what that variable holds.
   itself, not the first operation that reads it.
   - A placement, a mirror and an instance mark every name of the copy with
     the id of their own node. So the mark holds when the source is
-    re-pointed. Within an instance's mark the ids are the part's.
+    re-pointed. The current means is one segment, `OfPart(of)`
+    (`names::PlacedPart`), which the instance writes on each name of its
+    part's product as it comes in, a piece's of an assembled product too.
+    The segment says that what stands under it is a part's, so whose a name
+    is can be read off the name alone, with the instance deleted too.
+    Within an instance's mark the ids are the part's, and nothing reads them
+    as this document's: a part and its host can mint one id. A part that
+    holds a part has the inner mark under the outer one. A name that leaves
+    a mark out is asked of the body's table (`names::left_out`): where the
+    marks are all that it lacks, the refusal says so and offers the name that
+    has them, if one does. It is taken for this document's own where the
+    document minted every id that this would read as the part's.
   - A family's names carry `Member { at, of }`, keyed by the ids of its
     index variables, where the family is read whole or an operation carries
     an entity on from a member (REFERENCES DM3).
@@ -165,19 +176,14 @@ tells apart only what that variable holds.
     A cut of a `⊔` keys what it mints by the piece's read, since one wall of
     one tool can stand on several pieces. The work is
     `work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`.
-  - An instance's own table holds its part's names bare, and a placement
-    and a mirror mark nothing. The first cut, blend or shell of an
-    instance's copy writes the instance's mark, `Copy(of)`
-    (`names::PlacedPart`), so an operation put in after the part renames
-    nothing above that one. A selection read at the instance itself breaks,
-    and an edit that moves a selection between the two spellings respells it.
-    A piece picked out of a copy holds the mark of every instance between
-    that copy and the piece, so a name past it says which piece of which copy.
-    A family of either holds the part's names in `Member` without the copy's
-    mark, so a family re-pointed to another copy of the part carries a
-    selection over in silence.
-    A split of the copy names what it divides by the part's bare name
-    (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
+  - Over a copy of a part that is an assembly, what a cut makes is keyed by
+    the part's read of the piece, and so is every name of an intersect, with
+    no mark over it. So a selection past an intersect goes over to the other
+    copy without a word when the intersect is re-pointed
+    (`work/refs/a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read.md`).
+  - A placement and a mirror mark nothing: their copies hold the source's
+    names as it spells them
+    (`work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`).
   - A member read alone answers without `Member`, so an operation put
     between it and its reader renames what the reader selected
     (`work/refs/a-selection-on-a-member-read-alone-breaks-when-a-cut-goes-in-before-its-reader.md`).
@@ -597,6 +603,20 @@ fragment's identity changes only at a recorded flip.
 - **Where nothing covariant discriminates, the table records a tie.**
   Naming one succeeds, and referencing it is `Ambiguous`. Ties propagate
   downstream, and a filter takes a tied name whole or not at all.
+- **A name that fits several places is a tie, however many of them the body
+  still has.** It is asked of the things that the name cites, as they were
+  made, so neither a later cut nor the order of the steps has a part in it.
+  - What is left of a trimmed face or a shortened edge is part of what was
+    picked, and keeps its name (N1). One corner is no part of another.
+  - It ends where the reference itself says which place it means. Today that
+    is a read of one half of a split: the half holds the place, and sliding
+    the plane never puts the other place there instead.
+  - *Not yet:* a tie is asked of the finished body, so a corner whose twin
+    was cut away resolves, and its selection can move to the twin in silence
+    (`work/borders/a-selected-corner-jumps-to-its-twin-when-a-cut-changes-sides.md`).
+  - Saying which place is meant should be a short step, above all where one
+    place is left. *Not yet:* outside a split it takes a change of the part
+    (`work/borders/a-corner-whose-twin-was-cut-away-has-no-short-way-to-be-selected.md`).
 - **A tie is repaired in the recipe**, by a feature that tells the
   candidates apart or a `Rebind` to a name that already does. There is
   no choice of candidate, because a candidate's number is storage order
@@ -638,9 +658,9 @@ GUI never sees an arena key.
 
 **A tie's candidates keep their identity.** The node that mints a tie
 numbers its candidates, and a row that narrows to one, as in the split
-half holding it, keeps that number. So an edit that moves the
-discriminator to another candidate moves the names with their roles. The
-number is not part of the name, and reaches no digest.
+half holding it, keeps that number. An operation that leaves one candidate
+leaves it tied, and a reference to it says that the others were removed (N2).
+The number is not part of the name, and reaches no digest.
 
 **The table also keeps what is left of an edge that was shortened.** An
 operation that continues a body knows what it made of each edge
