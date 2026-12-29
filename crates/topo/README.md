@@ -1401,6 +1401,10 @@ and the sweeps ask for that one by one (`census::seat_between` has the
 argument). A wall that goes past the plane is not cleared, and neither is
 one that leaves it level, as a round tangent to the seat's face does: an
 edge can touch the inside of such a round, and no sweep asks for that.
+*Not yet*: a gap in the sliver band between an edge of one and the inside
+of a round wall of the other, whose rim is farther from that edge than
+the band, is not reported, as [topology.census] asks
+(`work/atrest/a-gap-in-the-band-beside-a-round-wall-over-a-seat-is-not-said.md`).
 
 **Pairs that cannot be read.** Two planes in the band of each other are
 one finding, `CensusUndecidable`, and not one for each of their edges

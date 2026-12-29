@@ -65,6 +65,14 @@
 //! whole of `P`. Two walls on one side of it, whether they touch or overlap.
 //! Two walls of which one bounds no face of a seat between the two solids. And
 //! whatever [`stands_on`] does not read of either wall.
+//!
+//! *Not yet*, a gap that is in the band and no touch. What is shown is that no
+//! touch and no overlap hides. An edge of one wall may pass between `z` and
+//! `Kz` off the inside of a curved one, with their rims farther than `Kz` from
+//! each other: the pair is cleared, no sweep over two edges speaks, and the
+//! sweep of an edge against a face reads flat faces alone. No least slope
+//! cures that
+//! (`work/atrest/a-gap-in-the-band-beside-a-round-wall-over-a-seat-is-not-said.md`).
 
 use std::collections::BTreeSet;
 
