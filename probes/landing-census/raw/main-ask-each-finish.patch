@@ -1,9 +1,19 @@
-# MEASUREMENT ONLY: main asks its own embedding question of every solid it finishes, to $CAD_ASK_LOG: the test, scalar, faces and START when it begins; then seconds, candidates, splits, whether the body holds no records, the kinds, the verdict.
+# MEASUREMENT ONLY: main asks its own embedding question of every solid it finishes, to $CAD_ASK_LOG: the test, scalar, faces and START when it begins (after a boolean has put the touches it made on record); then seconds, candidates, splits, whether the body holds no records, the kinds, the verdict.
 diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
-index 80c463faa14..e21c9e98de9 100644
+index 80c463faa14..8e63c649c5e 100644
 --- a/crates/topo/src/validate.rs
 +++ b/crates/topo/src/validate.rs
-@@ -14289,14 +14289,44 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+@@ -14237,6 +14237,9 @@ pub struct AtRestBody<T: crate::props::AtRestPolicy> {
+     boxes: crate::face_boxes::HeldBoxes<T>,
+ }
+ 
++// MEASUREMENT ONLY: set while a door that adds records runs the plain finish.
++thread_local! { static ASK_LATER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
++
+ // bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+ // or a pass those doors share
+ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::CertifiedBounds>
+@@ -14289,14 +14292,45 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
              return Err(read.refused);
          }
          let bar = Bar::of_gate(records.is_empty(), &read);
@@ -23,6 +33,7 @@ index 80c463faa14..e21c9e98de9 100644
 +
 +    // MEASUREMENT ONLY: main's own embedding question of each solid.
 +    fn census_ask(&self, tol: Tol) {
++        if ASK_LATER.with(std::cell::Cell::get) { return }
 +        let Some(path) = std::env::var_os("CAD_ASK_LOG") else { return };
 +        use std::io::Write as _;
 +        let Ok(band) = linear_band(tol) else { return };
@@ -50,3 +61,32 @@ index 80c463faa14..e21c9e98de9 100644
      }
  
      /// **[`Self::validate`], then the cells the door made read against the
+@@ -14320,7 +14354,11 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+         made: &crate::Made,
+         tol: Tol,
+     ) -> Result<crate::FinishedMade<T>, Vec<ValidationError>> {
+-        let mut finished = Self::validate(built, tol)?;
++        // MEASUREMENT ONLY: asked once the touches the door made are on record.
++        ASK_LATER.with(|later| later.set(true));
++        let finished = Self::validate(built, tol);
++        ASK_LATER.with(|later| later.set(false));
++        let mut finished = finished?;
+         // What the operand held of an overlap the census passes over as the
+         // operand's; what the door added is the door's to say, whether or not
+         // there is a cell to read.
+@@ -14332,6 +14370,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+             } => (overlaps.clone(), undecided.clone()),
+         };
+         let Some(cells) = &made.cells else {
++            finished.census_ask(tol);
+             return Ok(crate::FinishedMade {
+                 body: finished,
+                 read: crate::MadeRead {
+@@ -14381,6 +14420,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+             }
+         }
+         finished.records.extend(minted.rows().iter().cloned());
++        finished.census_ask(tol);
+         Ok(crate::FinishedMade {
+             body: finished,
+             read: crate::MadeRead {
