@@ -74,7 +74,7 @@ fn side_beside_the_foot(lean: f64) -> TouchSides {
     });
     let side = faces.find(|f| ![edge.f_plus, edge.f_minus].contains(&f.key));
     let p = Point3::new(0.0, 0.0, 10.0);
-    edge_in_face_sides(&body, &geo, edge, side.unwrap().key, p, band)
+    edge_in_face_sides(&body, edge, side.unwrap().key, p, band)
 }
 
 /// **Two tall blocks whose narrow sides lean within the zero band as far as
@@ -144,6 +144,82 @@ fn a_narrow_side_beside_a_wide_one_is_weighed_where_both_run() {
             for lean in [1.5, 3.0, 9.0, 11.0, 100.0, 1e4] {
                 let sides = sides_of_widths(widths, lean * zero, swapped);
                 assert!(sides.is_some(), "{widths:?} {lean} zeros, {swapped}");
+            }
+        }
+    }
+}
+
+/// What tier 3′ finds of the sides up the seam of two blocks whose sides are
+/// each two strips of one plane that meet there, 0.02 wide and `long`, the
+/// second's side turned about the seam so that its long strip is `over` into the
+/// first at its end. `down` runs each block's edges the other way.
+fn strips_side_by_side(long: f64, over: f64, down: [bool; 2]) -> Option<ValidationError> {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let slope = over / long;
+    let first = [
+        (-0.5, -0.02),
+        (0.0, -0.02),
+        (0.0, 0.0),
+        (0.0, long),
+        (-0.5, long),
+    ];
+    let second = [
+        (0.02 * slope, -0.02),
+        (0.5, -0.02),
+        (0.5, long),
+        (-over, long),
+        (0.0, 0.0),
+    ];
+    let mut body = Body::<f64>::new();
+    for (section, down) in [(first, down[0]), (second, down[1])] {
+        let turned = |x: f64, y: f64, z: f64| {
+            if down {
+                Point3::new(x, -y, 20.0 - z)
+            } else {
+                Point3::new(x, y, z)
+            }
+        };
+        let section = section.map(|(x, y)| (x, if down { -y } else { y }));
+        let mut section = section.to_vec();
+        if down {
+            section.reverse();
+        }
+        let mut block = Body::<f64>::new();
+        prism_ops(
+            &mut block,
+            &section,
+            (0.0, 20.0),
+            turned,
+            FaceGeometry::Certified,
+            Tol::witness(),
+        );
+        describe_as_intersections(&mut block, Tol::witness());
+        crate::instance::graft_disjoint(&mut body, &block).unwrap();
+    }
+    let geo = snapshot(&body);
+    let edges = up_the_foot(&geo);
+    let [a, b] = edges[..] else {
+        panic!("two edges: {}", edges.len())
+    };
+    ee_overlap_sides(&body, (a, b), (0.0, a.len), band)
+}
+
+/// **Two sides split into strips of one plane at the seam are weighed on both
+/// strips**: an overlap past the band at the end of the long ones never rests,
+/// whichever way the seam's edges run, though over the short ones the same turn
+/// is within it. Red where a direction is weighed against one strip of the two.
+#[test]
+fn an_overlap_past_a_long_strip_beside_a_short_one_never_rests() {
+    let zero = Band::linear(Tol::witness()).unwrap().zero();
+    for down in [[false, false], [true, false], [false, true], [true, true]] {
+        for long in [2.0, 0.5] {
+            for over in [12.0, 40.0, 90.0, 1e4] {
+                let sides = strips_side_by_side(long, over * zero, down);
+                assert!(sides.is_some(), "{over} zeros over {long}, {down:?}");
+            }
+            for over in [0.0, 0.9] {
+                let sides = strips_side_by_side(long, over * zero, down);
+                assert_eq!(sides, None, "{over} zeros over {long}, {down:?}");
             }
         }
     }

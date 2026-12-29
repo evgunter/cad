@@ -11,11 +11,15 @@ fn band() -> Band {
 
 /// Two plates with outlines `first` and `second` in `(y, z)`, 0.5 thick, on
 /// the two sides of `x = 0`; the second leans into the first by `lean` zeros
-/// of the band per unit of `y`.
-fn plates(first: &[(f64, f64)], second: &[(f64, f64)], lean: f64) -> Body<f64> {
+/// of the band per unit of `y`, and is made ahead of it where `swapped`.
+fn plates(first: &[(f64, f64)], second: &[(f64, f64)], lean: f64, swapped: bool) -> Body<f64> {
     let slope = lean * band().zero();
     let mut body = Body::<f64>::new();
-    for (outline, xs, slope) in [(first, (-0.5, 0.0), 0.0), (second, (0.0, 0.5), slope)] {
+    let mut sides = [(first, (-0.5, 0.0), 0.0), (second, (0.0, 0.5), slope)];
+    if swapped {
+        sides.reverse();
+    }
+    for (outline, xs, slope) in sides {
         let mut plate = Body::<f64>::new();
         prism_ops(
             &mut plate,
@@ -80,7 +84,7 @@ fn edge_in_side_says(body: &Body<f64>) -> Says {
     });
     let side = faces.find(|f| ![edge.f_plus, edge.f_minus].contains(&f.key));
     let p = edge.p0 + edge.dir.get() * (edge.len / 2.0);
-    match edge_in_face_sides(body, &geo, edge, side.unwrap().key, p, band()) {
+    match edge_in_face_sides(body, edge, side.unwrap().key, p, band()) {
         TouchSides::Rest(_) => Says::Rest,
         TouchSides::Crossing => Says::Crossing,
         TouchSides::Unread(TouchUnread::InBand) => Says::InBand,
@@ -89,29 +93,51 @@ fn edge_in_side_says(body: &Body<f64>) -> Says {
 }
 
 /// **Two plates side by side are read by how deep one leans into the other
-/// over the run they share**, on a seam 40 times that run and on one a
-/// hundredth of it, by pass 5 and by pass 4. Red where the angle is weighed
-/// over the seam: the tall seam's rests read as crossings, and the short
-/// seam's crossings as rests.
+/// over the run they share**, the narrower one's, on a tall seam and on a
+/// short one, by pass 5 on an edge of both and by pass 4 inside a side. A gap
+/// between them is a rest however wide, in the band's reach too. Red where the
+/// angle is weighed over the seam, or over the wider plate's run, or where an
+/// undecided gap refuses.
 #[test]
-fn a_lean_is_weighed_over_the_faces_run_on_a_tall_seam_and_a_short_one() {
-    for (height, run) in [(20.0, 0.5), (1.0, 1e-3), (0.02, 2.0)] {
+fn a_lean_is_weighed_over_the_narrower_faces_run() {
+    for (height, runs) in [
+        (20.0, [0.5, 0.5]),
+        (20.0, [0.5, 5.0]),
+        (20.0, [5.0, 0.5]),
+        (1.0, [1e-3, 1e-3]),
+        (1.0, [1.5, 1.0]),
+        (1.0, [1.0, 1.5]),
+        (0.02, [2.0, 2.0]),
+        (0.02, [0.02, 2.0]),
+        (0.02, [2.0, 0.02]),
+    ] {
+        let [first, second] = runs;
+        let run = f64::min(first, second);
         for (deep, says) in [
+            (-1e3, Says::Rest),
+            (-11.0, Says::Rest),
+            (-9.6, Says::Rest),
+            (-5.0, Says::Rest),
+            (-1.2, Says::Rest),
             (-0.9, Says::Rest),
             (0.0, Says::Rest),
             (0.1, Says::Rest),
+            (0.24, Says::Rest),
             (0.9, Says::Rest),
             (1.5, Says::InBand),
             (9.0, Says::InBand),
             (11.0, Says::Crossing),
             (1e3, Says::Crossing),
         ] {
-            let pose = format!("{height} tall, {run} wide, {deep} zeros deep");
-            let second = upright(0.0, run, height);
-            let edges = plates(&second, &second, deep / run);
-            assert_eq!(edges_say(&edges), says, "{pose}, on an edge");
-            let inside = plates(&upright(run, run, height), &second, deep / run);
-            assert_eq!(edge_in_side_says(&inside), says, "{pose}, in a side");
+            for swapped in [false, true] {
+                let pose = format!("{height} tall, {runs:?} wide, {deep} deep, {swapped}");
+                let leaning = upright(0.0, second, height);
+                let edges = plates(&upright(0.0, first, height), &leaning, deep / run, swapped);
+                assert_eq!(edges_say(&edges), says, "{pose}, on an edge");
+                let side = upright(run, first, height);
+                let inside = plates(&side, &leaning, deep / run, swapped);
+                assert_eq!(edge_in_side_says(&inside), says, "{pose}, in a side");
+            }
         }
     }
 }
@@ -148,7 +174,11 @@ fn ell(arm_at_the_foot: bool) -> Vec<(f64, f64)> {
 fn two_l_plates_with_their_arms_together_cross_at_the_arms_ends() {
     let foot = ell(true);
     for (deep, says) in [(0.9, Says::Rest), (12.0, Says::Crossing)] {
-        assert_eq!(edges_say(&plates(&foot, &foot, deep)), says, "{deep} zeros");
+        assert_eq!(
+            edges_say(&plates(&foot, &foot, deep, false)),
+            says,
+            "{deep} zeros"
+        );
     }
 }
 
@@ -159,6 +189,6 @@ fn two_l_plates_with_their_arms_together_cross_at_the_arms_ends() {
 /// (`work/honeone/a-line-wedge-weighs-a-face-beyond-the-part-beside-the-span.md`).
 #[test]
 fn two_l_plates_with_their_arms_apart_are_read_at_the_arms_run() {
-    let body = plates(&ell(true), &ell(false), 12.0);
+    let body = plates(&ell(true), &ell(false), 12.0, false);
     assert_eq!(edges_say(&body), Says::Crossing);
 }

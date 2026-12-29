@@ -36,7 +36,8 @@ fn side_by_side(height: f64, before: f64, lean: f64, swapped: bool) -> AtRestBod
 }
 
 /// Red where the gate reads the sides at the seam by their directions over the
-/// blocks' height: at 20 tall, 0.9 ε is then 36.
+/// blocks' height: at 20 tall, 0.9 ε is then 36; and where a gap in band
+/// refuses: a side 12 ε clear at its end is 9.6 clear where the plane cuts it.
 #[test]
 fn two_leaning_blocks_are_split_as_flush_ones() {
     let tol = Tol::witness();
@@ -48,6 +49,8 @@ fn two_leaning_blocks_are_split_as_flush_ones() {
         (20.0, 0.0, -0.9, false),
         (20.0, 1.0, 0.3, false),
         (60.0, 1.0, -0.3, true),
+        (20.0, 0.0, -12.0, false),
+        (20.0, 1.0, -12.0, true),
     ] {
         let pose = format!("{height} tall, {before} before, {lean} ε, {swapped}");
         let both = side_by_side(height, before, lean * tol.eps(), swapped);

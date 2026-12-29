@@ -1360,7 +1360,10 @@ escalates. A yes or no would lose the difference.
   Two directions part by the angle between them times how far both run, so
   a flat face beside a straight edge is weighed as far as it runs from the
   edge, however long the edge is (`census::sheet_reach`): two tall blocks
-  whose narrow sides lean within ε as far as they run rest.
+  whose narrow sides lean within ε as far as they run rest. Whether one goes
+  into the other is a claim ([verdicts.bound]): a gap between them that is in
+  band is a rest, since neither touching nor clear is an overlap, and a lean
+  into the other that is in band is undecided.
   *Not yet*: a face is weighed at its farthest point from the edge's line,
   also where that is beside another part of the line than the two share, so
   an L-shaped face can be read as crossing where it is in band

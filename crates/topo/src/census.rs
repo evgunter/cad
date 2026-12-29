@@ -487,6 +487,8 @@ geom_core::decisions! {
         WallOver,
         /// Which side of a wall an edge is on.
         WallSide,
+        /// That side read at its run's two bounds disagrees.
+        WallSideStraddle,
         /// A wall of an edge in a face parts from that face before it
         /// bends back.
         WallParts,
@@ -4497,37 +4499,52 @@ struct Wedge<T: Real> {
     next_run: geom_brep::LeverBounds<T>,
 }
 
-/// The unit direction `d` as a side of a line's wedge levered at `run`.
-/// Every such side leaves the line, so none is placed off another.
-fn line_side<T: Real>(d: Vec3<T>, run: geom_brep::LeverBounds<T>) -> crate::validate::WedgeSide<T> {
-    let run = geom_brep::EdgeReach::of_sheet(Point3::origin(), run);
-    crate::validate::WedgeSide::along_side(
-        UnitVec3::along(d),
-        geom_brep::SideLength::from(run).unplaced(),
-    )
+/// A unit direction off a line, square to it, and how far what lies that way
+/// runs: a face's sheet, or a direction that is no sheet's.
+#[derive(Clone, Copy)]
+struct WedgeRay<T: Real> {
+    dir: Vec3<T>,
+    run: geom_brep::LeverBounds<T>,
+}
+
+impl<T: Real> WedgeRay<T> {
+    /// The sine of the turn from this ray to `other` about `axis`, and the
+    /// run that the two share, over which that turn parts them.
+    fn turn_to(self, other: Self, axis: Vec3<T>) -> (T, geom_brep::LeverBounds<T>) {
+        (axis.dot(self.dir.cross(other.dir)), self.run.min(other.run))
+    }
 }
 
 impl<T: Real> Wedge<T> {
-    /// The plus half's sheet, as far as it runs.
-    fn own_side(&self) -> crate::validate::WedgeSide<T> {
-        line_side(self.own, self.own_run)
+    /// The plus half's sheet.
+    fn own_ray(&self) -> WedgeRay<T> {
+        WedgeRay {
+            dir: self.own,
+            run: self.own_run,
+        }
     }
 
-    /// The minus half's sheet, as far as it runs.
-    fn next_side(&self) -> crate::validate::WedgeSide<T> {
-        line_side(self.next, self.next_run)
+    /// The minus half's sheet.
+    fn next_ray(&self) -> WedgeRay<T> {
+        WedgeRay {
+            dir: self.next,
+            run: self.next_run,
+        }
     }
 
     /// A direction that is no sheet's, read as far as the wedge's shorter
     /// sheet runs.
-    fn bare(&self, d: Vec3<T>) -> crate::validate::WedgeSide<T> {
-        line_side(d, self.own_run.min(self.next_run))
+    fn bare(&self, dir: Vec3<T>) -> WedgeRay<T> {
+        WedgeRay {
+            dir,
+            run: self.own_run.min(self.next_run),
+        }
     }
 
     /// The directions another wedge is asked about: the two sheets and the
     /// interior one.
-    fn probes(&self) -> [crate::validate::WedgeSide<T>; 3] {
-        [self.own_side(), self.next_side(), self.bare(self.inside)]
+    fn probes(&self) -> [WedgeRay<T>; 3] {
+        [self.own_ray(), self.next_ray(), self.bare(self.inside)]
     }
 }
 
@@ -4877,14 +4894,50 @@ fn sheet_reach<T: Decide>(
 
 /// Whether `v` lies strictly inside `w`'s material
 /// ([`line_wedges`]): the wedge CCW about the edge from its minus
-/// half's sheet to its plus half's. Each sign between two directions is
-/// read as far as both run, so it is a length by which the two part.
+/// half's sheet to its plus half's.
+///
+/// Every sign between two directions is weighed over the shorter of their two
+/// runs: past it one of the two has ended, and there is nothing there to part
+/// or to overlap.
+///
+/// **Which side of a bound `v` is on is asked as a claim**
+/// ([`geom_brep::extent::decide_bound_at_lever`], DESIGN `[verdicts.bound]`):
+/// that `v` stands no more than ε past the bound, into the wedge. On the bound
+/// and clear of it both answer that `v` is not inside, so a direction that
+/// leaves the wedge by a gap in band is not undecided.
 fn strictly_inside<T: Decide>(
     w: &Wedge<T>,
-    v: crate::validate::WedgeSide<T>,
+    v: WedgeRay<T>,
     band: Band,
 ) -> Result<bool, WedgeRefusal> {
-    crate::validate::wedge_holds_named(&LINE_WEDGE, w.axis, w.next_side(), w.own_side(), v, band)
+    let (next, own) = (w.next_ray(), w.own_ray());
+    let straddle = LINE_WEDGE.straddle();
+    let past = |name: LineWedgeRead, (turn, run): (T, geom_brep::LeverBounds<T>)| {
+        geom_brep::extent::decide_bound_at_lever(
+            (name, straddle),
+            run,
+            |arm| Margin::levered(-turn, arm),
+            band,
+        )
+        .map(|kept| kept == k_stats::Kept::Fails)
+    };
+    let sign = |name: LineWedgeRead, x: T, run: geom_brep::LeverBounds<T>| {
+        geom_brep::decide_at_lever((name, straddle), run, |arm| Margin::levered(x, arm), band)
+            .map(|read| read.sign)
+    };
+    let after = past(LINE_WEDGE.after_leaving(), next.turn_to(v, w.axis));
+    let before = past(LINE_WEDGE.before_arriving(), v.turn_to(own, w.axis));
+    let (turn, run) = next.turn_to(own, w.axis);
+    sign(LINE_WEDGE.turn(), turn, run)
+        .and_then(|turned| {
+            crate::validate::inside_by_turn(turned, (after, before), |after, _| {
+                match sign(LINE_WEDGE.straight(), next.dir.dot(own.dir), run)? {
+                    // Its two sheets are one line, so the first says it.
+                    Sign::Negative => after,
+                    Sign::Zero | Sign::Positive => Ok(false),
+                }
+            })
+        })
         .map_err(WedgeRefusal::Inside)
 }
 
@@ -6918,7 +6971,7 @@ fn edge_in_face_finding<T: crate::props::AtRestPolicy>(
     } else if has_a_curved_face(geo, e) {
         touch_reading(body, geo, e.key, face, p, band).into()
     } else {
-        edge_in_face_sides(body, geo, e, face, p, band)
+        edge_in_face_sides(body, e, face, p, band)
     };
     match read {
         TouchSides::Rest(_) => None,
@@ -6977,11 +7030,10 @@ fn floor_and_wedge<T: Decide>(
 /// plane is a crossing, as a face sheet or `−n` strictly inside the
 /// edge's wedge is.
 ///
-/// A sheet on the plane, a wall tangent to the face, leaves its side to
-/// the touch analysis ([`touch_reading`]).
+/// The edge's faces are planar, both callers' condition: a sheet on the plane
+/// is then the whole of its wall there, and the edge's material lies in front.
 fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    geo: &Geo<T>,
     e: &EdgeGeo<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -6992,26 +7044,32 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
         Err(why) => return TouchSides::Unread(why),
     };
     let across = |way: Vec3<T>| crate::wedge_reach::sheet_run(body, face, p, way);
-    // A wall is behind the face by its slope times the part of its run that
-    // the face runs beside. From below: a Zero is a wall read as tangent,
-    // which the touch analysis reads again, and a definite sign is what is
-    // acted on.
-    let behind = |sheet: Vec3<T>, run: geom_brep::LeverBounds<T>| {
-        let (slope, wall) = (sheet.dot(floor), run.below());
-        let over = across(sheet).map_or(wall, |face| {
-            geom_brep::extent::wall_run_over_face(wall, face.below(), slope)
+    // Whether a wall goes behind the face, by its slope times the part of its
+    // run that the face runs beside: asked as a claim, as `strictly_inside`
+    // asks its sides, since a wall along the face and one clear of it both
+    // leave the edge's material in front.
+    let behind = |sheet: WedgeRay<T>| {
+        let slope = sheet.dir.dot(floor);
+        let over = across(sheet.dir).map_or(sheet.run, |face| {
+            geom_brep::extent::wall_run_over_face(sheet.run, face, slope)
         });
-        decide(CensusRead::WallSide, Margin::levered(slope, over), band)
+        geom_brep::extent::decide_bound_at_lever(
+            (CensusRead::WallSide, CensusRead::WallSideStraddle),
+            over,
+            |arm| Margin::levered(slope, arm),
+            band,
+        )
+        .map(|kept| kept == k_stats::Kept::Fails)
     };
-    let sides = [behind(w.own, w.own_run), behind(w.next, w.next_run)];
-    if sides.contains(&Ok(Sign::Negative)) {
+    let sides = [behind(w.own_ray()), behind(w.next_ray())];
+    if sides.contains(&Ok(true)) {
         return TouchSides::Crossing;
     }
+    let mut in_band = sides.iter().any(Result::is_err);
     let ray = floor.cross(e.dir.get()).normalize();
-    let mut in_band = false;
-    let floors = [ray, -ray].map(|way| match across(way) {
-        Some(run) => line_side(way, run),
-        None => w.bare(way),
+    let floors = [ray, -ray].map(|dir| match across(dir) {
+        Some(run) => WedgeRay { dir, run },
+        None => w.bare(dir),
     });
     for v in floors.into_iter().chain([w.bare(-floor)]) {
         match strictly_inside(&w, v, band) {
@@ -7020,14 +7078,11 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
             Err(_) => in_band = true,
         }
     }
-    if sides.iter().all(|s| *s == Ok(Sign::Positive)) {
-        return if in_band {
-            TouchSides::Unread(TouchUnread::InBand)
-        } else {
-            TouchSides::Rest(rest_read::RestRead::wedges_apart())
-        };
+    if in_band {
+        TouchSides::Unread(TouchUnread::InBand)
+    } else {
+        TouchSides::Rest(rest_read::RestRead::wedges_apart())
     }
-    touch_reading(body, geo, e.key, face, p, band).into()
 }
 
 /// How one wall of an edge leaves a curved face the edge lies in
@@ -8619,8 +8674,7 @@ mod edge_in_face_agreement {
                         let cells = site.cells_in_face(&body, &geo, band).unwrap();
                         let e = geo.line_edge(e).unwrap();
                         cells.iter().any(|c| {
-                            edge_in_face_sides(&body, &geo, e, f, c.mid, band)
-                                == TouchSides::Crossing
+                            edge_in_face_sides(&body, e, f, c.mid, band) == TouchSides::Crossing
                         })
                     }
                     _ => continue,
@@ -15283,12 +15337,7 @@ impl TouchSite {
                 Some(TouchSides::of_points(
                     cells
                         .iter()
-                        .map(|c| {
-                            (
-                                edge_in_face_sides(body, geo, edge, f, c.mid, band),
-                                Some(c.mid),
-                            )
-                        })
+                        .map(|c| (edge_in_face_sides(body, edge, f, c.mid, band), Some(c.mid)))
                         .collect(),
                 ))
             }
