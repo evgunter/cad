@@ -2,10 +2,11 @@
 id: a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only
 kind: issue
 title: A cut whose tool holds an L flush on two bars is named in three orders of the parts and refuses in the other three
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P0
 cost: M
+branch: borders/a-fused-tools-steps-are-named
 ---
 
 ## What a user meets

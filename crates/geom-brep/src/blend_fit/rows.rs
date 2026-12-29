@@ -258,7 +258,7 @@ fn read(d: &BlendDescription<f64>, fit: &NurbsSurface<f64>) -> Report {
     measure(&Band::of(d).unwrap(), fit).expect("the fit has a band's shape")
 }
 
-fn certifies(
+pub(super) fn certifies(
     d: &BlendDescription<f64>,
     fit: &NurbsSurface<f64>,
     tolerance: f64,
@@ -471,7 +471,7 @@ fn a_fillet_wrong_only_between_its_edges_does_not_certify() {
 
 /// The closed fit of a chamfer through the feet `at` gives at `n` angles
 /// in even steps round.
-fn closed_chamfer(n: u32, at: impl Fn(f64) -> [Point3<f64>; 2]) -> NurbsSurface<f64> {
+pub(super) fn closed_chamfer(n: u32, at: impl Fn(f64) -> [Point3<f64>; 2]) -> NurbsSurface<f64> {
     let params: Vec<f64> = (0..=n).map(|k| f64::from(k) / f64::from(n)).collect();
     let rows: Vec<Vec<f64>> = params[..params.len() - 1]
         .iter()
@@ -769,18 +769,18 @@ fn a_description_of_no_band_refuses_typed() {
         ),
         "{e:?}"
     );
-    let mut cone = d.clone();
-    cone.supports[1].surface = Surface::Torus {
+    let mut stretched = d.clone();
+    stretched.supports[1].surface = Surface::Spheroid {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Z, X),
-        ring: geom::RingTorus::fixture(0.010, 0.001, Tol::witness()),
+        radii: geom::SpheroidRadii::fixture(0.010, 0.012, Tol::witness()),
     };
-    let e = refused(&cone);
+    let e = refused(&stretched);
     assert!(
         matches!(
             e,
             BlendFitError::Description(BlendDescriptionError::Support {
                 support: 1,
-                kind: geom::SurfaceKind::Torus
+                kind: geom::SurfaceKind::Spheroid
             })
         ),
         "{e:?}"
@@ -788,7 +788,7 @@ fn a_description_of_no_band_refuses_typed() {
     let (_, d, stretch) = witnesses()[3].clone();
     let e = fit_to(
         &BlendDescription {
-            length: 0.0043,
+            length: 0.0061,
             ..d
         },
         &stretch,
@@ -796,10 +796,7 @@ fn a_description_of_no_band_refuses_typed() {
     )
     .unwrap_err();
     assert!(
-        matches!(
-            e,
-            BlendFitError::Description(BlendDescriptionError::NoRoom { support: 1, .. })
-        ),
+        matches!(e, BlendFitError::FeetNotShown { support: 1, .. }),
         "{e:?}"
     );
 }
@@ -1153,26 +1150,24 @@ fn a_part_of_a_few_tolerances_has_its_blend() {
     }
 }
 
-/// **A band that folds where it cannot be read is refused by that place,
-/// and at once**: a chamfer long beside the bend of a shallow crossing.
-/// *Breaks if* a round that cannot be read is refined there until some
-/// limit, which says neither where nor why.
+/// **A band that cannot be read at a place is refused by that place, and
+/// at once**: a fillet where a hole is as wide as its shaft but for a tenth
+/// of a nanometre, so that the ball's path all but meets itself on either
+/// side, where the two supports are tangent. *Breaks if* a round that
+/// cannot be read is refined there until some limit, which says neither
+/// where nor why.
 #[test]
-fn a_band_that_folds_is_refused_where_it_folds() {
-    use NormalSide::Against;
-    let small = 0.003_372;
-    let (d, s) = crossing_at(
-        9.05,
-        BlendForm::Chamfer,
-        (0.010, small),
-        [Against, Against],
-        0.1275 * small,
-    );
-    let band = Band::of(&d).unwrap();
-    let guide = Guide::follow(&band, &s, 1e-6).unwrap();
-    assert!(reach_to_the_bends_centre(&band, &guide) > 1.0);
+fn a_band_whose_edge_meets_itself_is_refused_there() {
+    use NormalSide::{Against, Along};
+    let r = 0.001;
+    let hole = 0.010 - 2.0 * r - 1e-10;
+    let (d, s) = crossing(BlendForm::Ball, (0.010, hole), [Against, Along], r);
     let e = fit_to(&d, &s, 1e-6).unwrap_err();
-    assert!(matches!(e, BlendFitError::Unreadable { .. }), "{e:?}");
+    let BlendFitError::Unreadable { at: [x, y, z] } = e else {
+        panic!("{e:?}")
+    };
+    let off = x.hypot(z).max((y.abs() - (0.010 - r)).abs());
+    assert!(off < 1e-5, "{x} {y} {z}");
 }
 
 /// **No ordinary crossing is refused**: a sweep of cylinders of ratio 0.1
@@ -1237,7 +1232,7 @@ fn no_ordinary_crossing_is_refused() {
                 fitted += 1;
                 certifies(&d, &fit, 1e-6).unwrap();
             }
-            Err(BlendFitError::Unreadable { .. })
+            Err(BlendFitError::Unreadable { .. } | BlendFitError::Folds { .. })
                 if reach_to_the_bends_centre(&band, &guide) >= 1.0 => {}
             Err(e) => refused.push(format!("fit {case}: {e:?}")),
         }

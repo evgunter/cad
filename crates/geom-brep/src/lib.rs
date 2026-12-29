@@ -80,6 +80,7 @@ pub mod described_contact;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
+mod distance_form;
 mod door_margin;
 pub mod edge_crossing;
 pub mod edge_nurbs;
@@ -402,7 +403,7 @@ pub use pcurve_cache::{
     chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of,
     harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal,
     read_edge_incidence, read_edge_incidence_held, read_incidence, read_point_incidence,
-    read_point_incidence_held, reads_singular_ends, ruling_miss, span_piece, spline_net_closes,
+    read_point_incidence_held, reads_singular_ends, ruling_miss, spline_net_closes,
     spline_net_opens, stretch_ends,
 };
 pub use pcurve_cache::{
