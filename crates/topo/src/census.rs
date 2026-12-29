@@ -10501,7 +10501,7 @@ fn curved_overlap_sides<T: geom_brep::ScalarLanes>(
 /// asked here: it is made on the enclosures of a spline face's image, and an
 /// image fitted to a cut has none, so every body with two such edges would
 /// refuse.
-pub(crate) fn curved_wedges<T: geom::StoresFoot>(
+pub(crate) fn curved_wedges<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     pairs: &[CurvedOverlap<T>],
     band: Band,
@@ -10513,7 +10513,7 @@ pub(crate) fn curved_wedges<T: geom::StoresFoot>(
 /// [`curved_wedges`] over borrowed meetings: one ladder over every point of
 /// every pair's run ([`side_points`]). `heard` is told which side was read,
 /// and its edge's direction there, in the order of the points.
-fn curved_wedges_of<T: geom::StoresFoot>(
+fn curved_wedges_of<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     pairs: &[([EdgeKey; 2], &curved::Interior<T>)],
     band: Band,
