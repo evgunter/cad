@@ -525,3 +525,39 @@ fn a_next_edge_that_comes_round_is_not_folded_back() {
         assert!(!shown, "{what}: presented");
     }
 }
+
+/// **A corner whose next edge is long is not certified over a crossing in its
+/// cell**, the vertex on the cell's side or within it, whichever reading of the
+/// corner is asked: its run, the curve up to the vertex or the fold-back.
+///
+/// A watch, and no pin of one reading: 3,282 such pairs were asked at three ε
+/// on 2026-12-29, and none was certified. These are 96 of the kind.
+#[test]
+fn a_crossing_beside_a_long_next_edge_is_not_certified() {
+    let mut met = 0;
+    for lean in [-15.0_f64, -45.0] {
+        for h in [1e3 * EPS, 30.0 * EPS] {
+            for (past, below) in [(0.0, 0.0), (0.1, 0.0), (0.1, -0.3)] {
+                for across in [0.1, 0.6] {
+                    for turn in [60.0_f64, 100.0, 120.0, 160.0] {
+                        let pose = Pose {
+                            lean: lean.to_radians(),
+                            delta: across * h,
+                            turn: turn.to_radians(),
+                            short: 0.2,
+                            foot: -0.5,
+                            cell: ((0.5 - h, 0.5 + past * h), (0.5 + below * h, 0.5 + 0.5 * h)),
+                            reach: 2.0 * h,
+                        };
+                        if pose.crossing() < 3.0 {
+                            continue;
+                        }
+                        met += 1;
+                        assert_eq!(pose.asked(), ([false; 2], 2), "{pose:?}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(met >= 60, "{met} poses cross");
+}
