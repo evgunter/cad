@@ -977,3 +977,6 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - The two P1 rows of a ray along a ruling are one fault, and it reads whole points on the wrong side at the least ε (108 of 996 beside a cut cone). Cured on `attempts/rays-beside-a-ruling`.
 - `ShellWitnessRead::Side` ends drives of tapered bodies halved through their axis on no margin (12 of 12). No certificate is shown lost by it, so P2 and no cure now.
 - 21:42Z: **PRs 12205 and 11018 merged**, each by hand past one red of main's (`left_out_of_the_record_refuse`; F105 in the flagged census).
+- 23:48Z: **PR 12309 merged**: a root of a wall's or a cone's carrier is not asked of the face's trim past twice the ball that holds the face. Two P1 rows closed, wrong sides of whole points among them. Its review found the second road, a point far from a cone. Two slow reds, main's own.
+- PR 12218's second review: NOT-MERGEABLE. A side read between two lengths calls itself in band throughout when only the shorter was read, so a reference goes that a member answers by. The cure is at the flag (`both_sides`), in work.
+- PR 12220 is frozen at a2e317bab5e and its two reviews run. PRs 12301, 12244 and 12305 are in review; 12327 (edge-pair-apart) waits for 12218 and 12220.
