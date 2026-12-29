@@ -15,7 +15,8 @@
 //! An analytic row is read clear of its chart's singular points first
 //! (`row_clear_of_singularities`): a cone's normal flips across its apex,
 //! and a torus with `r ≥ R` has no smooth normal on its axis. A sphere's
-//! poles are no exception: its normal is `(p − c)/R` there too.
+//! poles are no exception: its normal is `(p − c)/R` there too, and a
+//! spheroid's the axis.
 
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Lever, Margin, Sign};
@@ -142,7 +143,8 @@ pub fn analytic_row_images<T: Decide>(
 /// and a generator's `v` at both ends is decided nonzero and of one sign
 /// (it is linear in `t`). A torus holds a ring ([`geom::RingTorus`],
 /// `R > r > 0` decided where it was minted), whose chart has no singular
-/// point, as planes, cylinders, round or elliptic, and spheres have none on their normals.
+/// point, as planes, cylinders, round or elliptic, spheres and spheroids have
+/// none on their normals.
 ///
 /// # Errors
 ///
@@ -318,5 +320,164 @@ mod tests {
             row_clear_of_singularities(SurfaceKey::default(), &torus, &image, (0.2, 1.1), band());
         assert!(row.is_ok(), "{row:?}");
         assert_eq!(watch.finish(), [], "the ring half decided again");
+    }
+
+    /// The radii of a flat spheroid and of a long one: neither is a
+    /// sphere's.
+    const RADII: [(f64, f64); 2] = [(1.0, 0.3), (1.0, 3.0)];
+
+    fn high<T: Decide>(z: f64) -> geom_core::Point3<T> {
+        geom_core::Point3::new(T::zero(), T::zero(), T::from_f64(z))
+    }
+
+    fn turned<T: Decide>(at: f64, axis: Vec3<f64>, u_ref: Vec3<f64>) -> geom::Frame<T> {
+        let of = |v: Vec3<f64>| Vec3::new(T::from_f64(v.x), T::from_f64(v.y), T::from_f64(v.z));
+        geom::Frame::new(high(at), of(axis), of(u_ref))
+    }
+
+    fn upright<T: Decide>(at: f64) -> geom::Frame<T> {
+        turned(at, Vec3::unit_z(), Vec3::unit_x())
+    }
+
+    fn radius<T: Decide>(r: f64) -> geom::Radius<T> {
+        geom::Radius::fixture(T::from_f64(r), geom_core::Tol::witness())
+    }
+
+    fn spheroid<T: Decide>((a, c): (f64, f64)) -> Surface<T> {
+        Surface::Spheroid {
+            frame: upright(0.0),
+            radii: geom::SpheroidRadii::fixture_at(a, c, geom_core::Tol::witness()),
+        }
+    }
+
+    /// The contact along `carrier` over `(0.2, 2.9)`, read of the spheroid
+    /// `walls[0]` first and second, once its image there holds `held` and is
+    /// the carrier at every point asked, and both images certify.
+    fn spheroids_contact<T: Decide>(
+        what: &str,
+        walls: [&Surface<T>; 2],
+        carrier: &Curve3<T>,
+        held: HarmonicRow,
+    ) -> RowContact {
+        let span = (T::from_f64(0.2), T::from_f64(2.9));
+        let images = analytic_row_images(walls, carrier, span, band())
+            .unwrap_or_else(|| panic!("{what}: a row of both walls"));
+        let row = harmonic_row(walls[0], &images[0], span, band());
+        assert_eq!(row, Ok(Some(held)), "{what}");
+        for (wall, image) in walls.iter().zip(&images) {
+            for t in [0.2, 0.77, 1.31, 2.05, 2.9].map(T::from_f64) {
+                let at = image.eval(t);
+                let off = wall.eval(at.x, at.y).distance(carrier.eval(t));
+                let off = off.ends().unwrap().hi();
+                assert!(off < 1e-13, "{what}: {off}");
+            }
+        }
+        let certified = [0, 1].map(|k| {
+            let image = images[k].clone();
+            PcurveCache::certify(image, span.0, span.1, carrier, walls[k], band())
+                .unwrap_or_else(|e| panic!("{what}: {e:?}"))
+        });
+        let key = SurfaceKey::default();
+        let extent = geom_core::test_support::fixture_lever(T::one());
+        let [first, second] = [[0, 1], [1, 0]].map(|order| {
+            let walls = order.map(|k| (key, walls[k], &certified[k]));
+            analytic_row_contact(walls, carrier, extent, band())
+                .unwrap_or_else(|e| panic!("{what}: {e:?}"))
+        });
+        assert_eq!(first, second, "{what}: in either order");
+        first
+    }
+
+    /// **A spheroid's parallel is a row, met by its own normal**: at each
+    /// latitude it touches the cone, or at the equator the cylinder, along
+    /// its meridian's tangent and the sphere about the foot of its normal on
+    /// the axis, and crosses the plane of the parallel and the sphere about
+    /// its own centre.
+    ///
+    /// Mutant: the normal read as a sphere's, which takes each touch but the
+    /// equator's for a crossing.
+    #[test]
+    fn a_spheroids_parallel_is_a_row_met_by_its_own_normal() {
+        fn each<T: Decide>() {
+            for (a, c) in RADII {
+                let wall = spheroid::<T>((a, c));
+                for v in [-0.9_f64, 0.0, 0.4, 1.2] {
+                    let (sin, cos) = v.sin_cos();
+                    let (rho, z) = (a * cos, c * sin);
+                    let carrier = Curve3::circle(
+                        high(z),
+                        Vec3::unit_z(),
+                        geom_core::Size::fixture(T::from_f64(rho)),
+                        Vec3::unit_x(),
+                    );
+                    let along = if v == 0.0 {
+                        Surface::Cylinder {
+                            frame: upright(0.0),
+                            radius: radius(rho),
+                        }
+                    } else {
+                        let half = (a * sin.abs() / (c * cos)).atan();
+                        Surface::Cone(geom::Cone::at_apex(
+                            upright(c / sin),
+                            geom::ConeSlope::fixture_half_angle(T::from_f64(half)),
+                        ))
+                    };
+                    let foot = z - rho * (a * sin) / (c * cos);
+                    let sphere = |at: f64| Surface::Sphere {
+                        frame: upright(at),
+                        radius: radius(rho.hypot(z - at)),
+                    };
+                    let level = Surface::Plane { frame: upright(z) };
+                    let mut cases = vec![
+                        ("the wall along its tangent", along, RowContact::Touching),
+                        ("the sphere inside", sphere(foot), RowContact::Touching),
+                        ("its plane", level, RowContact::Crossing),
+                    ];
+                    if v != 0.0 {
+                        let about = sphere(0.0);
+                        cases.push(("the sphere about it", about, RowContact::Crossing));
+                    }
+                    for (name, other, want) in &cases {
+                        let what = format!("({a}, {c}) at {v}, {name}");
+                        let walls = [&wall, other];
+                        let got = spheroids_contact(&what, walls, &carrier, HarmonicRow::AlongU);
+                        assert_eq!(got, *want, "{what}");
+                    }
+                }
+            }
+        }
+        each::<f64>();
+        each::<geom_core::Interval>();
+    }
+
+    /// **A spheroid's meridian is a row, met by its own normal**: it touches
+    /// the elliptic cylinder about it along the ellipse, from pole to near
+    /// pole.
+    #[test]
+    fn a_spheroids_meridian_is_a_row_met_by_its_own_normal() {
+        fn each<T: Decide>() {
+            for (a, c) in RADII {
+                let wall = spheroid::<T>((a, c));
+                let size = |r: f64| geom_core::Size::fixture(T::from_f64(r));
+                for u in [0.0_f64, 0.7, 4.0] {
+                    let out = Vec3::new(u.cos(), u.sin(), 0.0);
+                    // `t` from the pole: over the span the ellipse stays on
+                    // one side of the axis.
+                    let across = Vec3::unit_z().cross(out);
+                    let frame = turned::<T>(0.0, across, Vec3::unit_z());
+                    let carrier = Curve3::Ellipse(geom::Ellipse::new(frame, size(c), size(a)));
+                    let about = Surface::EllipticCylinder {
+                        frame,
+                        section: geom::SectionAxes::fixture_at(c, a, geom_core::Tol::witness()),
+                    };
+                    let what = format!("({a}, {c}) at {u}");
+                    let walls = [&wall, &about];
+                    let got = spheroids_contact(&what, walls, &carrier, HarmonicRow::AlongV);
+                    assert_eq!(got, RowContact::Touching, "{what}");
+                }
+            }
+        }
+        each::<f64>();
+        each::<geom_core::Interval>();
     }
 }

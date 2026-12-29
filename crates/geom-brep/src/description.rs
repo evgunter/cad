@@ -637,8 +637,8 @@ pub(crate) fn harmonic_row<T: geom_core::Decide>(
 pub(crate) enum WallRow {
     /// An iso row along a domain side of a spline chart.
     Spline,
-    /// A closed-form image on a plane's, cylinder's, cone's, sphere's or
-    /// torus's chart, its row read against the band ([`harmonic_row`]).
+    /// A closed-form image on an analytic wall's chart, its row read against
+    /// the band ([`harmonic_row`]).
     Analytic,
 }
 
@@ -653,9 +653,13 @@ pub(crate) enum NotARow {
 
 /// **The shared row's admission rule, per wall, by structure**: on a
 /// spline chart, an iso row along a domain side ([`on_domain_side`]); on a
-/// plane's, cylinder's (round or elliptic), cone's, sphere's or torus's
-/// chart, a closed-form image, whose row the band then reads ([`harmonic_row`]). Read by the
-/// certificate, the drafts' readers and the constructor alike.
+/// plane's, cylinder's (round or elliptic), cone's, sphere's, spheroid's or
+/// torus's chart, a closed-form image, whose row the band then reads
+/// ([`harmonic_row`]). Read by the certificate, the drafts' readers and the
+/// constructor alike. A spheroid's latitude is the angle its meridian ellipse
+/// turns by, so a parallel and a meridian are rows there as on a sphere. A
+/// spindle sheet's chart has no closed-form image
+/// (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`).
 pub(crate) fn wall_row<T: Real>(
     wall: &geom::Surface<T>,
     image: &Pcurve<T>,
@@ -671,6 +675,7 @@ pub(crate) fn wall_row<T: Real>(
                 | Surface::EllipticCylinder { .. }
                 | Surface::Cone(_)
                 | Surface::Sphere { .. }
+                | Surface::Spheroid { .. }
                 | Surface::Torus { .. },
                 Pcurve::Harmonic { .. },
             ) => Ok(WallRow::Analytic),
