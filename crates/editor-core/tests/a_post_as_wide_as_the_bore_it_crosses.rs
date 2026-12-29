@@ -13,8 +13,9 @@ use crate::a_notch_that_touches_a_top_names_in_every_order::placed;
 use crate::a_post_across_a_balls_rims_names_in_every_order::{made, prism};
 use crate::blocks::{census_of, failure, run};
 use crate::corpus::body_of;
+use crate::emit_shared_rim_several::permutations;
 use crate::fixture::{axes_at, insert, len};
-use editor_core::{Evaluation, LoopProgram, ProfileDoc, RecipeNodeId};
+use editor_core::{Bodies, Evaluation, LoopProgram, Node, ProfileDoc, RecipeNodeId};
 use geom_core::Tol;
 
 const BORE: f64 = 0.5;
@@ -119,5 +120,51 @@ fn it_cuts_and_joins_wherever_the_seams_stand() {
             holds(&format!("{label}, joined"), &ev, node, left + 4.0 - common);
         }
         assert_eq!(placed(&ev, joined), placed(&ev, other), "{label}: joined");
+    }
+}
+
+/// The rod itself and a post as wide, not bored first: two tools of one cut,
+/// and joined with the block that they stand in, in every order. The post
+/// divides the rod's wall and the rod the post's sides where the two are fused.
+#[test]
+fn a_rod_and_a_post_as_wide_are_tools_in_either_order() {
+    let doc = ProfileDoc::empty_derived("a rod and a post as wide", Tol::witness());
+    let (doc, whole) = block(doc, (-0.7, 2.0), (-2.0, 2.0), (-1.0, -0.1));
+    let (doc, pin) = rod(doc, 0.0, -1.0, 2.0);
+    let (mut doc, post) = block(doc, (-0.1, 0.1), (-0.5, 0.5), (-2.0, 2.0));
+    // What the rod and the post share, of each unit of height.
+    let shared = 2.0 * (0.1 * f64::sqrt(0.24) + 0.25 * f64::asin(0.2));
+    let disc = PI * BORE * BORE;
+    let taken = 0.9 * (disc + 0.2 - shared);
+    let left = 2.7 * 4.0 * 0.9 - taken;
+    let both = 2.0 * disc + 0.8 - 2.0 * shared;
+
+    let mut cuts = Vec::new();
+    for tools in [[pin, post], [post, pin]] {
+        let (next, node) = insert(
+            doc,
+            Node::Subtract {
+                from: whole.into(),
+                tool: Bodies::spelled(tools.map(Into::into).to_vec()),
+            },
+        );
+        doc = next;
+        cuts.push((format!("cut by {tools:?}"), node, left));
+    }
+    let mut joins = Vec::new();
+    let members = [whole, pin, post];
+    for order in permutations(&[0, 1, 2]) {
+        let order: Vec<_> = order.into_iter().map(|i| members[i]).collect();
+        let (next, node) = insert(doc, made("joined", &order));
+        doc = next;
+        joins.push((format!("joined as {order:?}"), node, left + both));
+    }
+    let ev = run(&doc);
+    for alike in [cuts, joins] {
+        let first = alike[0].1;
+        for (label, node, want) in &alike {
+            holds(label, &ev, *node, *want);
+            assert_eq!(placed(&ev, first), placed(&ev, *node), "{label}");
+        }
     }
 }
