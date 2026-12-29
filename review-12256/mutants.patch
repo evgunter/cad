@@ -1,0 +1,58 @@
+diff --git a/root/.local/share/cad-work/review-12256-scratch/mut/head.rs b/root/.local/share/cad-work/review-12256-scratch/mut/env.rs
+index 200804595ed..063488f022f 100644
+--- a/root/.local/share/cad-work/review-12256-scratch/mut/head.rs
++++ b/root/.local/share/cad-work/review-12256-scratch/mut/env.rs
+@@ -5108,10 +5108,14 @@ fn wall_clearance<T: Decide>(
+                         band,
+                     )
+                     .map_err(Escalation::erased),
++                    1 if mutant("otherway") => Ok(Sign::Negative),
+                     1 => lies_outside(a, b, band),
++                    _ if mutant("oneway") => Ok(Sign::Negative),
+                     _ => lies_outside(b, a, band),
+                 };
+                 match read {
++                    Ok(Sign::Positive) if mutant("wideair") => Rung::Answers(true),
++                    Ok(Sign::Zero) if rung > 0 && mutant("coincident") => Rung::Answers(true),
+                     Ok(Sign::Positive) => Rung::Answers(rung > 0),
+                     Ok(_) => Rung::Passes,
+                     Err(source) => Rung::kept(source),
+@@ -5120,7 +5124,8 @@ fn wall_clearance<T: Decide>(
+             match clear {
+                 Climb::Answered { answer: air, .. } => {
+                     if air {
+-                        across_air.insert(a.solid);
++                        if mutant("allair") { across_air.extend(planes.iter().map(|p| p.solid)); }
++                        if !mutant("emptyair") { across_air.insert(a.solid); }
+                     }
+                     continue;
+                 }
+@@ -5514,6 +5519,12 @@ fn cover_box_in<T: Decide>(cover: &geom::cover::Cover<T>, frame: &InPlane<T>) ->
+ /// box is the operand's, and a moved face runs past it at a concave edge.
+ /// Between parallel planes that takes nothing from the distance. A pair
+ /// that is tilted is read again where it has moved ([`moved_walls_cross`]).
++#[allow(clippy::all, clippy::disallowed_methods)]
++fn mutant(name: &str) -> bool {
++    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("P12256_MUT").unwrap_or_default()) == name
++}
++
+ fn lies_outside<T: Decide>(
+     b: &PlanarFace<T>,
+     a: &PlanarFace<T>,
+@@ -5522,7 +5533,14 @@ fn lies_outside<T: Decide>(
+     let [first, rest @ ..] = b
+         .corners()
+         .map(|p| geom::plane_offset(a.origin, a.normal, p));
+-    let nearest = rest.into_iter().fold(first, |least, h| least.min(h));
++    let mut nearest = rest.into_iter().fold(first, |least, h| least.min(h));
++    if mutant("sign") { nearest = rest.into_iter().fold(T::zero() - first, |least, h| least.min(T::zero() - h)); }
++    if mutant("farthest") { nearest = rest.into_iter().fold(first, |least, h| least.max(h)); }
++    if mutant("corner0") { nearest = rest[0].min(rest[1]).min(rest[2]); }
++    if mutant("corner1") { nearest = first.min(rest[1]).min(rest[2]); }
++    if mutant("corner2") { nearest = first.min(rest[0]).min(rest[2]); }
++    if mutant("corner3") { nearest = first.min(rest[0]).min(rest[1]); }
++    if mutant("origin") { nearest = geom::plane_offset(a.origin, a.normal, b.origin); }
+     decide(ShellRead::WallOutside, Margin::of(nearest), band).map_err(Escalation::erased)
+ }
+ 
