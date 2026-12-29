@@ -6993,22 +6993,15 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
     };
     let across = |way: Vec3<T>| crate::wedge_reach::sheet_run(body, face, p, way);
     // A wall is behind the face by its slope times the part of its run that
-    // the face runs beside. `beside` is that part of a wall along the face,
-    // and the wall's whole run of a steep one, which is behind the face
-    // however little of it stands over it. From below: a Zero is a wall
-    // read as tangent, which the touch analysis reads again, and a definite
-    // sign is what is acted on.
+    // the face runs beside. From below: a Zero is a wall read as tangent,
+    // which the touch analysis reads again, and a definite sign is what is
+    // acted on.
     let behind = |sheet: Vec3<T>, run: geom_brep::LeverBounds<T>| {
-        let slope = sheet.dot(floor);
-        let run = run.below().length();
-        let beside = across(sheet).map_or(run, |face| {
-            run.min(face.below().length() + run * slope.abs())
+        let (slope, wall) = (sheet.dot(floor), run.below());
+        let over = across(sheet).map_or(wall, |face| {
+            geom_brep::extent::wall_run_over_face(wall, face.below(), slope)
         });
-        decide(
-            CensusRead::WallSide,
-            Margin::levered(slope, geom_core::Lever::of_consumed_extent(beside)),
-            band,
-        )
+        decide(CensusRead::WallSide, Margin::levered(slope, over), band)
     };
     let sides = [behind(w.own, w.own_run), behind(w.next, w.next_run)];
     if sides.contains(&Ok(Sign::Negative)) {

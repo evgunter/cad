@@ -171,43 +171,35 @@ pub(crate) fn sheet_run<T: Decide>(
     at: Point3<T>,
     sheet: geom_core::Vec3<T>,
 ) -> Option<geom_brep::LeverBounds<T>> {
-    let along = |q: Point3<T>| (q - at).dot(sheet);
-    let (mut below, mut above) = (T::zero(), T::zero());
-    let mut lines = true;
+    let points = |points: &[Point3<T>]| {
+        geom_brep::extent::points_run_from(points.iter().copied(), at, sheet)
+    };
+    let mut run = geom_brep::LeverBounds::Exact(points(&[]));
     for (_, members, _) in body.proven_face(face).boundary_by_loop() {
         for member in members {
             let edge = match member {
                 BoundaryMember::Isolated { point, .. } => {
-                    below = below.max(along(point));
-                    above = above.max(along(point));
+                    run = run.max(geom_brep::LeverBounds::Exact(points(&[point])));
                     continue;
                 }
                 BoundaryMember::Edge { edge, .. } => edge,
             };
             let curve = edge.certified()?;
             let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
-            let ends = along(carrier.eval(t0)).max(along(carrier.eval(t1)));
-            below = below.max(ends);
-            if carrier.as_line().is_some() {
-                above = above.max(ends);
-                continue;
-            }
-            lines = false;
-            below = below.max(along(carrier.mid_point(t0, t1)));
-            // cover-reader: from above — a planar face's bounding curve reaches no farther along a sheet than its cover: a looser cover lengthens the run from above alone, and a sign the two bounds do not share is refused
-            let cover = crate::cover::edge_cover_linked(body, edge).ok()?;
-            above = above.max(cover.support_from(at, sheet));
+            let ends = [carrier.eval(t0), carrier.eval(t1)];
+            run = run.max(if carrier.as_line().is_some() {
+                geom_brep::LeverBounds::Exact(points(&ends))
+            } else {
+                // cover-reader: from above — a planar face's bounding curve reaches no farther along a sheet than its cover: a looser cover lengthens the run from above alone, and a sign the two bounds do not share is refused
+                let cover = crate::cover::edge_cover_linked(body, edge).ok()?;
+                geom_brep::LeverBounds::Between {
+                    below: points(&[ends[0], ends[1], carrier.mid_point(t0, t1)]),
+                    above: geom_brep::extent::cover_run_from(&cover, at, sheet),
+                }
+            });
         }
     }
-    let run = geom_core::Lever::of_consumed_extent;
-    Some(if lines {
-        geom_brep::LeverBounds::Exact(run(below))
-    } else {
-        geom_brep::LeverBounds::Between {
-            below: run(below),
-            above: run(above),
-        }
-    })
+    Some(run)
 }
 
 /// [`wedge_reach`] of a live `edge`, over its two faces and its stored
