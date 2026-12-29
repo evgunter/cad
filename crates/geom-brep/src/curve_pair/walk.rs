@@ -17,6 +17,10 @@
 //! with the refusal its budget would give ([`runs_on`]); a run whose two
 //! parameters do not keep step spends the budget.
 //!
+//! **One spiric, before that.** Two spirics whose data agree within the band
+//! are one closed curve, and are read as two arcs of one conic are
+//! ([`super::one_spiric`]), with no piece walked.
+//!
 //! **Ends first, then candidates.** Each span's ends are read against the
 //! other span at each of their feet there. Then each span's middle, and the
 //! points halfway from one span's ends to the feet of the other's that lie
@@ -250,6 +254,8 @@ geom_core::decisions! {
         RunLength,
         /// Two splines are one over an interval.
         OneSpline,
+        /// Two spirics are one curve.
+        OneSpiric,
         /// A basis function's support meets the interval.
         SplineSupport,
         /// Two spans share an interval.
@@ -2619,13 +2625,22 @@ pub(super) fn meet<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
+    let one = super::one_spiric::one_curve(a.carrier(), b.carrier(), band);
+    if let Some(sense) = one.sense {
+        return super::one_spiric::meet(a, b, sense, band);
+    }
     if let Some(met) = one_spline_run(a, b, band)? {
         return Ok(met);
     }
     if let Some(met) = one_spline_run_back(a, b, band)? {
         return Ok(met);
     }
-    walked(a, b, band)
+    let met = walked(a, b, band);
+    if met.is_err() {
+        // The walk refuses for want of what the reading above left open.
+        let _ = one.wanting.rests();
+    }
+    met
 }
 
 /// **[`one_spline_run`] of `a` and `b` run back** ([`Span::run_back`]): two

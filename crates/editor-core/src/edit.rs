@@ -2027,10 +2027,9 @@ fn mint_selection<P: crate::program::ProfilePayload>(
             fault => shape(fault),
         });
     }
-    let read = doc.read_in(body.read);
     for name in names {
-        check_written_name(doc, doc, read, name, |name| {
-            EditError::DeclareNamesMissingNode { name }
+        check_written_name(doc, doc, name, |name| EditError::DeclareNamesMissingNode {
+            name,
         })?;
     }
     mint_anonymous(
@@ -2213,26 +2212,6 @@ fn lower_source_decl<P: crate::program::ProfilePayload>(
 /// edit door reads across the seam), so it stops there and the
 /// evaluation answers ([`crate::NodeErrorKind::NoSuchPiece`]).
 pub(crate) fn pick_fault<P>(doc: &Doc<P>, copy: VarId, of: &[VarId]) -> Option<Option<usize>> {
-    // What a read denotes once its placements and picks are walked: the
-    // body it copies, or a body inside an instance's part.
-    enum Reached {
-        Body(VarId),
-        Part,
-    }
-    let reach = |mut var: VarId| loop {
-        if let Some(pick) = doc.pick(var) {
-            match pick.of.last() {
-                Some(&piece) if !inside_part(doc, pick.placement) => var = piece,
-                _ => return Reached::Part,
-            }
-            continue;
-        }
-        match doc.operation_of(var).and_then(|at| doc.node(at)) {
-            Some(Node::Place { source, .. }) => var = doc.through_sources(source.read).read,
-            Some(Node::InstantiatePart { .. }) => return Reached::Part,
-            _ => return Reached::Body(var),
-        }
-    };
     let copied = matches!(
         doc.operation_of(copy).and_then(|at| doc.node(at)),
         Some(node) if node.makes_a_copy()
@@ -2242,40 +2221,56 @@ pub(crate) fn pick_fault<P>(doc: &Doc<P>, copy: VarId, of: &[VarId]) -> Option<O
     }
     // A pick of a pick walks the inner pick's path first, then `of`
     // ([`Doc::pick_path`]); a step is counted in `of`.
-    let (mut at, mut path) = doc.pick_path(copy).unwrap_or((copy, Vec::new()));
+    let (at, mut path) = doc.pick_path(copy).unwrap_or((copy, Vec::new()));
     let inner = path.len();
     path.extend_from_slice(of);
+    let fault = own_steps(doc, at, &path).err()?;
+    Some(Some(fault.saturating_sub(inner)))
+}
+
+/// **How many steps of `path`, from the body `at` on, are `doc`'s own**:
+/// each names a piece of a `⊔` of `doc`, and the first that is not steps
+/// into an instance's part, whose ids it and every later one are in. The
+/// step that names no one operand of the `⊔` reached, where one does not
+/// ([`pick_fault`] says how the walk goes).
+pub(crate) fn own_steps<P>(doc: &Doc<P>, mut at: VarId, path: &[VarId]) -> Result<usize, usize> {
+    // What a read denotes once its placements and picks are walked: the
+    // body it copies, or a body inside an instance's part. A pick's path can
+    // enter a part at any of its steps, so its last says which by all of them.
+    enum Copied {
+        Body(VarId),
+        Part,
+    }
+    let reach = |mut var: VarId| loop {
+        if let Some(pick) = doc.pick(var) {
+            let own = own_steps(doc, pick.placement, &pick.of);
+            match pick.of.last() {
+                Some(&piece) if own.is_err() || own == Ok(pick.of.len()) => var = piece,
+                _ => return Copied::Part,
+            }
+            continue;
+        }
+        match doc.operation_of(var).and_then(|at| doc.node(at)) {
+            Some(Node::Place { source, .. }) => var = doc.through_sources(source.read).read,
+            Some(Node::InstantiatePart { .. }) => return Copied::Part,
+            _ => return Copied::Body(var),
+        }
+    };
     for (k, &step) in path.iter().enumerate() {
         let var = match reach(at) {
-            Reached::Part => return None,
-            Reached::Body(var) => var,
+            Copied::Part => return Ok(k),
+            Copied::Body(var) => var,
         };
         let members = match doc.operation_of(var).and_then(|at| doc.node(at)) {
             Some(Node::Assemble { members }) => members.seated(),
-            _ => return Some(Some(k.saturating_sub(inner))),
+            _ => return Err(k),
         };
         if members.iter().filter(|(_, read)| read.read == step).count() != 1 {
-            return Some(Some(k.saturating_sub(inner)));
+            return Err(k);
         }
         at = step;
     }
-    None
-}
-
-/// Whether the copy `copy` reads, through its placements and picks, is
-/// inside an instance's part.
-fn inside_part<P>(doc: &Doc<P>, mut copy: VarId) -> bool {
-    loop {
-        if let Some(pick) = doc.pick(copy) {
-            copy = pick.placement;
-            continue;
-        }
-        match doc.operation_of(copy).and_then(|at| doc.node(at)) {
-            Some(Node::Place { source, .. }) => copy = doc.through_sources(source.read).read,
-            Some(Node::InstantiatePart { .. }) => return true,
-            _ => return false,
-        }
-    }
+    Ok(path.len())
 }
 
 /// **The entity kind a selection of `names` at a seat of `expected`
@@ -6789,10 +6784,6 @@ pub enum Took {
     /// A read was re-pointed, and the node that minted the name is no
     /// longer upstream of the node that carries it.
     Reach,
-    /// As [`Self::Reach`], and the read is now of an instance's copy. The
-    /// copy holds the name if its part minted the same id, which no
-    /// document says of another.
-    IntoPart,
     /// The operation defining the body read an appearance key reads
     /// its name in was deleted (NAMES N1: the key is the read's).
     Body,
@@ -6829,7 +6820,7 @@ impl Took {
                         "kept the pieces it names but continued one into the other at the \
                          corner it names",
                     ),
-                    Took::Reach | Took::IntoPart => say!(
+                    Took::Reach => say!(
                         f,
                         "re-pointed a read past ",
                         by.mention(self.1.minter()),
@@ -6842,23 +6833,6 @@ impl Took {
             }
         }
         Said(self, name)
-    }
-
-    /// What a strand row adds once it has said what the edit took: where
-    /// the name can still be found.
-    fn unless(self) -> &'static str {
-        match self {
-            Self::IntoPart => {
-                ", unless the part whose copy is read there now has something by the same name"
-            }
-            Self::Node
-            | Self::Step
-            | Self::Piece
-            | Self::Run
-            | Self::Corner
-            | Self::Reach
-            | Self::Body => "",
-        }
     }
 }
 
@@ -6879,8 +6853,7 @@ impl crate::Say for Maintenance {
                     Said(&took.said(name), by),
                     ", so the name resolves to nothing \
                  until it is rebound"
-                ),
-                took.unless()
+                )
             ),
             Self::StrandedAxis { node, of, piece } => say!(
                 f,
@@ -6942,8 +6915,7 @@ impl crate::Say for Maintenance {
                     sentence!("; this edit ", Said(&took.said(name), by), ", so "),
                     by.mention(reader),
                     " refuses until the name \
-                     is rebound",
-                    took.unless()
+                     is rebound"
                 ),
                 _ => say!(
                     f,
@@ -6956,8 +6928,7 @@ impl crate::Say for Maintenance {
                     ),
                     by.var(var),
                     " refuses until \
-                     the name is rebound",
-                    took.unless()
+                     the name is rebound"
                 ),
             },
             // The same sentence with the store where the carrying
@@ -6977,8 +6948,7 @@ impl crate::Say for Maintenance {
                     Said(&took.said(name), by),
                     ", so the name resolves to nothing until it is rebound, re-attached in a \
                  live body or cleared"
-                ),
-                took.unless()
+                )
             ),
             Self::StrandedSpace { node, a, b } => say!(
                 f,
@@ -7162,10 +7132,8 @@ fn stranded_references<P: crate::program::ProfilePayload>(
 }
 
 /// Whether `carrier`'s name was minted by the node `node` of `doc`: not
-/// where it is a part's, whose copy may spell it at the same id
-/// ([`crate::doc::ReadIn`]), nor where the body it is read in is gone:
-/// the delete that took the body reported it, and nothing says since
-/// whether that body was a part's copy.
+/// where the body it is read in is gone, since the delete that took the
+/// body reported it.
 fn names_node<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     carrier: NameCarrier<'_>,
@@ -7174,13 +7142,13 @@ fn names_node<P: crate::program::ProfilePayload>(
     let name = carrier.name();
     let bodiless = matches!(carrier, NameCarrier::Store { body, .. }
         if doc.read_operation(body).is_none());
-    name.node == node && !bodiless && !doc.read_of(carrier).parts(name)
+    name.node == node && !bodiless
 }
 
 /// Whether `carrier` is an appearance key or a selection whose body
 /// read the delete of `deleted` took: the operation defining it, in
-/// `before`. A copy carries its source's names, so a name read in a
-/// copy goes with the copy whichever node minted it.
+/// `before`. A name is read in a body, and goes with that body whichever
+/// node minted it: a placement's copy keeps its source's names.
 fn body_went<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     carrier: NameCarrier<'_>,
@@ -7310,7 +7278,7 @@ struct Reshaped {
 
 impl Reshaped {
     /// **What the reshaping took from `name`**, judged whole: each
-    /// referent it spells on kept steps ([`crate::doc::ReadIn::spells`])
+    /// referent it spells on kept steps ([`Doc::spells`])
     /// that the old partition holds and the new one does not. A piece
     /// the new structure stops drawing, which another piece took by
     /// construction (N1, "Undrawn pieces vanish rather than alias") or
@@ -7348,7 +7316,7 @@ impl Reshaped {
 
 /// **The partitions a `SetProgram` from `old` to `new` compares**
 /// ([`Reshaped`]), `None` where no name in `doc` spells a piece of a
-/// step it keeps ([`crate::doc::ReadIn::spells`]), so nothing kept can be
+/// step it keeps ([`Doc::spells`]), so nothing kept can be
 /// taken.
 fn reshaped<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
@@ -7366,12 +7334,9 @@ fn reshaped<P: crate::program::ProfilePayload>(
         .filter(|s| !dropped.contains(s))
         .copied()
         .collect();
-    let named = doc.name_carriers().any(|carrier| {
-        !doc.read_of(carrier)
-            .spells(carrier.name())
-            .steps()
-            .is_disjoint(&kept)
-    });
+    let named = doc
+        .name_carriers()
+        .any(|carrier| !doc.spells(carrier.name()).steps().is_disjoint(&kept));
     if !named {
         return Ok(None);
     }
@@ -7388,7 +7353,7 @@ fn reshaped<P: crate::program::ProfilePayload>(
 
 /// **The names a `SetProgram` stranded**: every carried name that
 /// spells a piece of a step the reshaping dropped
-/// ([`crate::doc::ReadIn::spells`]), or denotes a piece, a run or a
+/// ([`Doc::spells`]), or denotes a piece, a run or a
 /// corner of kept steps it took ([`Reshaped::took`]) —
 /// [`Maintenance::Strand`] on its carrying node,
 /// [`Maintenance::StrandedAppearance`] on a store key, in that order.
@@ -7414,7 +7379,7 @@ fn stranded_steps<P: crate::program::ProfilePayload>(
         if matches!(carrier, NameCarrier::Select { var, .. } if goes.contains(&var)) {
             continue;
         }
-        let spelled = before.read_of(carrier).spells(carrier.name());
+        let spelled = before.spells(carrier.name());
         let took = if !spelled.steps().is_disjoint(dropped) {
             Took::Step
         } else if let Some(took) = reshaped.and_then(|r| r.took(&spelled)) {
@@ -7685,12 +7650,12 @@ fn redrawn<P: crate::program::ProfilePayload>(
     else {
         return false;
     };
-    let draws = |doc: &Doc<P>| drawn(doc, &doc.read_of(carrier).spells(carrier.name()));
+    let draws = |doc: &Doc<P>| drawn(doc, &doc.spells(carrier.name()));
     matches!(took, Took::Piece | Took::Run | Took::Corner) && (draws(end) || !draws(start))
 }
 
 /// **Whether `doc`'s structure draws everything a name denotes of a
-/// profile of its** ([`crate::doc::ReadIn::spells`]): each referent's steps are
+/// profile of its** ([`Doc::spells`]): each referent's steps are
 /// held by a profile of `doc` whose partition holds it
 /// ([`crate::program::ProfilePayload::partition`]). No value is read, so a value
 /// that leaves a piece undrawn neither keeps a strand nor takes one
@@ -7994,25 +7959,19 @@ pub struct Recorded<P: crate::program::ProfilePayload> {
 /// document this door accepts is one the load door reads back. `doc`
 /// is the document being written, `before` the one the door was handed.
 ///
-/// `read` is where the name is read, in the document being written. A
-/// copy carries its part's names verbatim, so each LEVEL of the name that
-/// is a part's there ([`crate::doc::ReadIn`]) is the part's, and its
-/// steps are the part's to answer for: the walk stops at it. The
-/// levels around it are this document's, and are held to its log (an
-/// operation of the host over an instance's copy carries the part's
-/// name inside its own, `From { read, of: <the part's name> }`). The
-/// rule follows each embedded name and not only the outer one (issue
-/// `a-takeovers-rebind-cannot-reach-part-spelled-names`).
+/// What stands under an instance's mark is its part's, whose steps are the
+/// part's to answer for ([`Doc::spells`]). Every level around it is this
+/// document's, and is held to its log.
 fn check_name_steps<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
-    read: crate::doc::ReadIn<'_, P>,
+    doc: &Doc<P>,
     name: &StableName,
 ) -> Result<(), EditError> {
-    match read
+    match doc
         .spells(name)
         .steps()
         .into_iter()
-        .find(|&step| !read.mint().has_step(step))
+        .find(|&step| !doc.mint.has_step(step))
     {
         None => Ok(()),
         Some(step) => Err(EditError::NameStepNeverMinted {
@@ -8533,38 +8492,31 @@ fn check_left_out<P: crate::program::ProfilePayload>(
 }
 
 /// **An appearance key's name, checked as this document's**: its node
-/// live and its steps minted — unless it is a part's where it is read
-/// ([`crate::doc::ReadIn`]).
+/// live and its steps minted.
 fn check_appearance_name<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &Doc<P>,
-    body: VarId,
     name: &StableName,
 ) -> Result<(), EditError> {
-    check_written_name(doc, new, new.read_in(body), name, |name| {
+    check_written_name(doc, new, name, |name| {
         EditError::AppearanceNamesMissingNode { name }
     })
 }
 
-/// **A name an edit writes, read at `read` in `new`**: one an instance's
-/// copy brings in there is its part's to answer for; any other is headed
-/// at a live node (`missing`) and spells only steps this document minted
+/// **A name an edit writes into `new`**: it is headed at a live node
+/// (`missing`) and spells only steps this document minted
 /// ([`check_name_steps`]). Spoken from `doc`, the document the door was
 /// handed.
 fn check_written_name<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &Doc<P>,
-    read: crate::doc::ReadIn<'_, P>,
     name: &StableName,
     missing: impl FnOnce(SpokenName) -> EditError,
 ) -> Result<(), EditError> {
-    if read.brings_in(name) {
-        return Ok(());
-    }
     if !new.nodes.contains_key(&name.node) {
         return Err(missing(doc.spoken_name(name)));
     }
-    check_name_steps(doc, read, name)
+    check_name_steps(doc, new, name)
 }
 
 /// Spec D3 carve-out (ruled): a payload's name refs must point at LIVE
@@ -8583,10 +8535,9 @@ fn check_payload_refs<P: crate::program::ProfilePayload>(
     new: &Doc<P>,
     node: &Node<P>,
 ) -> Result<(), EditError> {
-    let read = new.read_nowhere();
     for name in node.payload_names() {
-        check_written_name(doc, new, read, name, |name| {
-            EditError::DeclareNamesMissingNode { name }
+        check_written_name(doc, new, name, |name| EditError::DeclareNamesMissingNode {
+            name,
         })?;
     }
     for at in node.payload_read_sites() {
@@ -9015,41 +8966,17 @@ fn write_reads<P: crate::program::ProfilePayload>(
 /// there could. Payload rows in document order, within a node in
 /// [`Node::payload_names`]' order; then selection rows; then the
 /// appearance keys read in such a body, in key order.
-/// **What a re-point took of `name`**, read `before` it where `was` is
-/// reached and `after` it where `now` is ([`crate::doc::ReadIn`]): what
-/// its head or a name it carries is of was reached and is not. A carried
-/// name is judged where it is read, and what a part's name carries is the
-/// part's. `None` where the re-point took nothing.
+/// **Whether a re-point took `name` out of reach**: a node that it or a
+/// name it carries was minted at was reached before the edit (`was`) and is
+/// not after it (`now`). A name an instance marked is reached where the
+/// instance is.
 fn taken_out_of_reach<P: crate::program::ProfilePayload>(
-    (before, was): (
-        crate::doc::ReadIn<'_, P>,
-        &std::collections::BTreeSet<RecipeNodeId>,
-    ),
-    (after, now): (
-        crate::doc::ReadIn<'_, P>,
-        &std::collections::BTreeSet<RecipeNodeId>,
-    ),
+    before: &Doc<P>,
+    was: &std::collections::BTreeSet<RecipeNodeId>,
+    now: &std::collections::BTreeSet<RecipeNodeId>,
     name: &StableName,
-) -> Option<Took> {
-    let judge =
-        |before: crate::doc::ReadIn<'_, P>, after: crate::doc::ReadIn<'_, P>, name: &StableName| {
-            if !before.reached(name, was) {
-                None
-            } else if !after.reached(name, now) {
-                Some(Took::Reach)
-            } else {
-                (!before.parts(name) && after.parts(name)).then_some(Took::IntoPart)
-            }
-        };
-    let took = core::cell::Cell::new(judge(before, after, name));
-    if !before.parts(name) {
-        name.spelled_outside(&|level| {
-            let (before, after) = (before.within(level), after.within(level));
-            took.set(took.get().or_else(|| judge(before, after, level.name)));
-            before.parts(level.name)
-        });
-    }
-    took.get()
+) -> bool {
+    (before.spells(name).nodes.iter()).any(|node| was.contains(node) && !now.contains(node))
 }
 
 fn stranded_by_repoint<P: crate::program::ProfilePayload>(
@@ -9076,19 +9003,11 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
         }
         let was = crate::doc::strict_ancestors(before, carrier);
         for name in names {
-            let held = NameCarrier::Payload {
-                node: carrier,
-                name,
-            };
-            if let Some(took) = taken_out_of_reach(
-                (before.read_of(held), &was),
-                (new.read_of(held), &after),
-                name,
-            ) {
+            if taken_out_of_reach(before, &was, &after, name) {
                 rows.push(Maintenance::Strand {
                     node: before.spoken(carrier),
                     name: before.spoken_name(name),
-                    took,
+                    took: Took::Reach,
                 });
             }
         }
@@ -9148,27 +9067,18 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
         let Some((old, was)) = old.and_then(|old| Some((old, reach(before, old)?))) else {
             continue;
         };
-        let authored = before.selection(var).is_none();
         let held_there = |name: &StableName| {
             before
                 .selection(old)
                 .is_none_or(|select| select.names.contains(name))
         };
         for name in select.names.iter().filter(|name| held_there(name)) {
-            let held = |var| NameCarrier::Select { var, name };
-            if let Some(took) = taken_out_of_reach(
-                (before.read_of(held(old)), &was),
-                (new.read_of(held(var)), &after),
-                name,
-            )
-            // One written for the copy is the part's, as it says.
-            .filter(|&took| !(authored && took == Took::IntoPart))
-            {
+            if taken_out_of_reach(before, &was, &after, name) {
                 rows.push(Maintenance::StrandedSelection {
                     var: new.spoken_var(var),
                     readers: selection_readers(before, new, var),
                     name: before.spoken_name(name),
-                    took,
+                    took: Took::Reach,
                 });
             }
         }
@@ -9184,18 +9094,13 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
         ) else {
             continue;
         };
-        let held = NameCarrier::of_key(key);
         if (at == id || crate::doc::strict_ancestors(new, at).contains(&id))
-            && let Some(took) = taken_out_of_reach(
-                (before.read_of(held), &was),
-                (new.read_of(held), &after),
-                &key.name,
-            )
+            && taken_out_of_reach(before, &was, &after, &key.name)
         {
             rows.push(Maintenance::StrandedAppearance {
                 body: new.spoken_var(key.at),
                 name: before.spoken_name(&key.name),
-                took,
+                took: Took::Reach,
             });
         }
     }
@@ -11648,27 +11553,21 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     to: to.kind,
                 });
             }
-            // An unsited rebind reaches every payload site and key, so it
-            // lets no part's name through.
-            let read = body.map(|body| new.read_in(body));
             // The target must denote a LIVE node (node existence now;
             // name-level resolution at evaluation — the Declare
             // carve-out's split, spec D3).
-            if !read.is_some_and(|read| read.brings_in(to)) {
-                if !new.nodes.contains_key(&to.node) {
-                    return Err(EditError::RebindTargetMissingNode {
-                        name: doc.spoken_name(to),
-                    });
-                }
-                // One of another instance's copy inside the name is still
-                // that part's.
-                check_name_steps(doc, read.unwrap_or_else(|| new.read_nowhere()), to)?;
+            if !new.nodes.contains_key(&to.node) {
+                return Err(EditError::RebindTargetMissingNode {
+                    name: doc.spoken_name(to),
+                });
             }
+            check_name_steps(doc, new, to)?;
             // The source must have ONCE existed (ids are monotone and
             // never reused): dead-but-once-lived is exactly the
-            // NodeGone repair. Never minted, it is a part's, there or
-            // gone, which a sited repair reaches.
-            if !new.has_minted(from.node) && read.is_none() {
+            // NodeGone repair. One never minted is of a document saved
+            // before an instance marked its copy's names, and a sited
+            // repair reaches it.
+            if !new.has_minted(from.node) && body.is_none() {
                 return Err(EditError::RebindUnknownName {
                     name: doc.spoken_name(from),
                 });
@@ -11694,14 +11593,11 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 // survives would be an auto-pick —
                 // `move_appearance_record` is the one home for that rule.
                 // Each key keeps the body read it is read in (N1): only
-                // the name moves. A key that reads a part's name there
-                // holds another name, spelled alike.
+                // the name moves.
                 let keys: Vec<crate::appearance::AppearanceKey> = new
                     .appearance
                     .keys()
-                    .filter(|key| {
-                        key.name == *from && !new.read_of(NameCarrier::of_key(key)).parts(from)
-                    })
+                    .filter(|key| key.name == *from)
                     .cloned()
                     .collect();
                 for key in keys {
@@ -11755,7 +11651,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             // Node existence NOW, name-level resolution at evaluation
             // (the ruled Declare carve-out, applied to the second
             // name-referencing edit).
-            check_appearance_name(doc, new, *body, name)?;
+            check_appearance_name(doc, new, name)?;
             check_appearance_body(doc, new, *body, name)?;
             new.appearance
                 .entry(crate::appearance::AppearanceKey::new(*body, name.clone()))
@@ -11862,7 +11758,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     name: doc.spoken_name(name),
                 });
             }
-            check_appearance_name(doc, new, *body, name)?;
+            check_appearance_name(doc, new, name)?;
             check_appearance_body(doc, new, *body, name)?;
             // D7's producer convention, by the one predicate
             // `MetaValue::require_versioned`, which the save/load

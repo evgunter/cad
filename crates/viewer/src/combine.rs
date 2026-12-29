@@ -4772,7 +4772,7 @@ mod look_away_tests {
     use crate::test_support::{inserted, inserted_and_evaluated, len_mm, tube_section};
     use pncad::document::{AuthoredNode, LoopProgram, Node, ProfileProgram};
     use pncad::prelude::{EntityKind, StableName};
-    use pncad::select::{NamePat, Selector, select};
+    use pncad::select::{NamePat, Selector};
 
     /// The pairs of faces of `section` extruded that look away from each
     /// other, each pair once.
@@ -4787,7 +4787,7 @@ mod look_away_tests {
         };
         let (doc, eval, body) = inserted_and_evaluated(&doc, extrude, tol);
         let read = doc.read_of_body(body, 0).expect("one body");
-        let faces = select(
+        let faces = editor_core::test_support::selected(
             &eval,
             body,
             &Selector::of(NamePat::of_kind(EntityKind::Face)),
