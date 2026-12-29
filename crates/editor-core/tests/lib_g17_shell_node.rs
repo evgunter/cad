@@ -1031,8 +1031,37 @@ fn rim_names(
                 found[2] += 1;
                 edges
             }
-            [RoleSeg::RimCrossing { .. }] => {
+            [RoleSeg::RimCrossing { edge, hollow, .. }] => {
                 found[3] += 1;
+                let EntityKey::Vertex(vertex) = at.key else {
+                    panic!("{what}: {name:?} is a vertex")
+                };
+                let of_hollow = |name: &StableName| match &name.path[..] {
+                    [RoleSeg::Inner(of)] => Some(whole(of.name().clone())),
+                    _ => None,
+                };
+                let here: Vec<StableName> = body
+                    .edges()
+                    .filter(|&(edge, _)| {
+                        let ends = body.edge_vertices(edge);
+                        ends.is_some_and(|(from, to)| from == vertex || to == vertex)
+                    })
+                    .map(|(edge, _)| {
+                        let key = editor_core::names::EntityRef {
+                            body: 0,
+                            key: EntityKey::Edge(edge),
+                        };
+                        whole(table.name_of(&key).expect("a named edge").clone())
+                    })
+                    .collect();
+                let own = whole(edge.name().clone());
+                assert!(here.contains(&own), "{what}: {own:?} ends at {name:?}");
+                let twin = whole(hollow.name().clone());
+                assert!(
+                    here.iter()
+                        .any(|name| of_hollow(name).as_ref() == Some(&twin)),
+                    "{what}: the twin of {twin:?} ends at {name:?}"
+                );
                 continue;
             }
             _ => continue,
@@ -1067,7 +1096,7 @@ fn rim_names(
     found
 }
 
-/// A block 6 by 4 by 3, bored through where `bore` is, with a pocket down to
+/// A block 6 by 4 by 3, bored through at each of `bores`, with a pocket down to
 /// `z = 1` over `y`, opened at the pocket's floor at 0.125.
 struct Pocket {
     doc: ProfileDoc,
@@ -1081,7 +1110,7 @@ fn rect(x: (f64, f64), y: (f64, f64)) -> [(f64, f64); 4] {
     [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]
 }
 
-fn pocket(y: (f64, f64), bore: Option<[(f64, f64); 4]>) -> Pocket {
+fn pocket(y: (f64, f64), bores: &[[(f64, f64); 4]]) -> Pocket {
     use editor_core::{LoopProgram, ProfileProgram};
     let mut r = corpus::Recorder::new();
     let prism = |r: &mut corpus::Recorder, outlines: Vec<[(f64, f64); 4]>, high| {
@@ -1100,7 +1129,7 @@ fn pocket(y: (f64, f64), bore: Option<[(f64, f64); 4]>) -> Pocket {
         });
         (profile, solid)
     };
-    let outlines = core::iter::once(rect((0.0, 6.0), (0.0, 4.0))).chain(bore);
+    let outlines = core::iter::once(rect((0.0, 6.0), (0.0, 4.0))).chain(bores.iter().copied());
     let (_, block) = prism(&mut r, outlines.collect(), 3.0);
     let (drawn, tool) = prism(&mut r, vec![rect((2.0, 4.0), y)], 3.0);
     let up = geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, 1.0)).unwrap();
@@ -1207,7 +1236,7 @@ fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
     ] {
         let Pocket {
             doc, floor, shell, ..
-        } = pocket((from, 3.0), None);
+        } = pocket((from, 3.0), &[]);
         let ev = eval::<f64>(&doc);
         let bad = failures(&ev);
         assert!(bad.is_empty(), "{what}:\n{}", bad.join("\n"));
@@ -1226,7 +1255,7 @@ fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
 #[test]
 fn a_rims_name_stays_at_its_outline_as_a_pocket_moves() {
     use editor_core::resolve::{Resolution, ResolveError, RunCtx, resolve_with_prior};
-    let made = pocket((-1.0, 3.0), Some(rect((2.9, 3.2), (1.05, 1.4))));
+    let made = pocket((-1.0, 3.0), &[rect((2.9, 3.2), (1.05, 1.4))]);
     let rim = RoleSeg::Rim(made.floor.clone().into());
     let bore = RoleSeg::HoleRim {
         of: made.floor.clone().into(),
@@ -1287,12 +1316,30 @@ fn a_rims_name_stays_at_its_outline_as_a_pocket_moves() {
     }
 }
 
+/// A face with several holes has no `HoleRim`: the rim round each is a
+/// `RimStrip`, so filling one hole does not hand its name to the other.
+#[test]
+fn the_rims_round_two_holes_are_named_for_their_edges() {
+    let bores = [2.4, 3.2].map(|x| rect((x, x + 0.3), (1.5, 1.8)));
+    let Pocket {
+        doc, floor, shell, ..
+    } = pocket((1.0, 3.0), &bores);
+    let ev = eval::<f64>(&doc);
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    let table = ev.table_at(shell).expect("evaluated");
+    let found = rim_names("two bores", &body_of(&ev, shell), table, &floor);
+    assert_eq!(found, [0, 2, 1, 0]);
+    let of_hole = |(name, _): &(&StableName, _)| matches!(name.path[..], [RoleSeg::HoleRim { .. }]);
+    assert_eq!(table.iter().filter(of_hole).count(), 0);
+}
+
 /// **A rim's name goes where its outline does**: a pocket broken out through
 /// one side of the block and then through the other has the floor's rim at
 /// the side that it is open to.
 #[test]
 fn a_rims_name_follows_the_side_a_pocket_is_open_to() {
-    let made = pocket((-1.0, 3.0), None);
+    let made = pocket((-1.0, 3.0), &[]);
     let rim = fixture::fname(made.shell, RoleSeg::Rim(made.floor.clone().into()));
     for (y, at) in [((-1.0, 3.0), 0.0625), ((1.0, 5.0), 3.9375)] {
         let found = made.rims("open to a side", &made.redrawn(y));
