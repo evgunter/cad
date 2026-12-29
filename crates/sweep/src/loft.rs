@@ -19,7 +19,10 @@
 //! classes below are a net's. An edge between two planes (a seam, a rim
 //! between slabs or a cap rim) keeps its line and rests as its wedge
 //! demands, as extrude's do (`swept::rest_by_wedge`), and one in the band
-//! refuses ([`LoftError::SliverSeam`], [`LoftError::SliverRim`]). A seam
+//! refuses ([`LoftError::SliverSeam`], [`LoftError::SliverRim`]). That
+//! reading of a wedge is interim: two plane walls here are the two plane
+//! walls of an extrusion, so they share its door and are replaced with it,
+//! and a second reading would part them. A seam
 //! or interior rim between a plane and a net is the net's column or row
 //! ([`OneWall::BesidePlane`]). A loft with a plane wall ends with the
 //! merge ([`fn@closing_merge`]). The classes:
