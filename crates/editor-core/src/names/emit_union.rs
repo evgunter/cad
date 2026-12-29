@@ -456,7 +456,7 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     let t = collapse_table(node, folded)?;
     let parents = Parents::of(node, body, members, fold.holdings())?;
     let flush = Flush::of(node, body, members, &parents, bnd)?;
-    let by_parents = name_by_parents(node, &t, body, &parents, fold, &flush)?;
+    let by_parents = name_by_parents(node, &t, &parents, &flush)?;
     let (member_edges, member_lines) = group_member_edges(by_parents.held, &flush)?;
     let t = by_parents.table;
     let lines = EdgeLines {
@@ -495,6 +495,16 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
         );
     }
     pieces.mint(&mut t, &mut tie)?;
+    tie.flush(&mut t)?;
+    // The faces come last, as the pair boolean's do.
+    name_held_faces(
+        &mut t,
+        &mut tie,
+        body,
+        &by_parents.faces,
+        &fold.obstacles,
+        bnd,
+    )?;
     tie.flush(&mut t)?;
     // No record follows a member's edge through the fold.
     for m in members {
@@ -2714,8 +2724,11 @@ impl Parents {
 
 /// What [`name_by_parents`] hands on.
 struct ByParents {
-    /// Every face, and every row but an edge or a vertex.
+    /// Every row but a face, an edge or a vertex.
     table: NameTable,
+    /// Every face by its parent, to be named once the edges are
+    /// ([`name_held_faces`]).
+    faces: BTreeMap<topo::FaceKey, HeldFace<MemberFace>>,
     /// The edges that are pieces of member edges, for
     /// [`group_member_edges`].
     held: Vec<HeldEdge>,
@@ -2741,9 +2754,10 @@ fn parent_name(union: RecipeNodeId, from: &BTreeSet<MemberEntity>) -> StableName
 /// finished body** (N2, N3).
 ///
 /// - **Faces.** Each is named for exactly the member faces whose area it
-///   holds, its parent ([`Parents`]), with one `Fragment(Borders)` over
+///   holds, its parent ([`Parents`]), and returned apart for
+///   [`name_held_faces`], which adds one `Fragment(Borders)` over
 ///   its divider walls where another face holds area of one of them
-///   ([`name_held_faces`], over every fold step's discards). Faces one
+///   (over every fold step's discards). Faces one
 ///   name does not tell apart are N2's tie.
 /// - **Edges.** A finished edge is a piece of member edges where it lies
 ///   within or along them ([`Flush`]), returned apart for
@@ -2763,13 +2777,10 @@ fn parent_name(union: RecipeNodeId, from: &BTreeSet<MemberEntity>) -> StableName
 fn name_by_parents<T: geom_brep::ScalarLanes>(
     union: RecipeNodeId,
     t: &NameTable,
-    body: &topo::Body<T>,
     parents: &Parents,
-    fold: &Fold<'_, T>,
     flush: &Flush<'_, T>,
 ) -> Result<ByParents, NamingError> {
     let mut out = NameTable::new();
-    let mut tie = TieRows::default();
     let mut rec = GroupRecord::new();
     let mut held: Vec<HeldEdge> = Vec::new();
 
@@ -2884,7 +2895,7 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
         });
     }
 
-    // ---- Faces: each named for exactly the member faces it holds. ----
+    // ---- Faces: each by exactly the member faces it holds. ----
     let mut held_faces = BTreeMap::new();
     for parent in &parents.all {
         rec.record(
@@ -2907,15 +2918,6 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
             );
         }
     }
-    name_held_faces(
-        &mut out,
-        &mut tie,
-        body,
-        &held_faces,
-        &fold.obstacles,
-        flush.bnd,
-    )?;
-
     // ---- Every other row: a vertex, named over the finished body
     // ([`cite_member_edges`]), or the body. ----
     let seam_heads = respelled
@@ -2930,9 +2932,9 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
             _ => put_entry(&mut out, name.clone(), entry)?,
         }
     }
-    tie.flush(&mut out)?;
     Ok(ByParents {
         table: out,
+        faces: held_faces,
         held,
         vertices,
         seam_heads,
