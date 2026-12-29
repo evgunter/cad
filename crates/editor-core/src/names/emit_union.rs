@@ -5068,6 +5068,7 @@ mod tests {
             edges: BTreeMap::new(),
             spans: BTreeMap::new(),
             face_names: BTreeMap::new(),
+            pinches: BTreeMap::new(),
             bnd: geom_core::Band::new(1e-9, 1e-6).unwrap(),
         };
         let held = |v| {
