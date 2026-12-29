@@ -1,0 +1,12 @@
+You reviewed evgunter/cad PR 12195. The author has answered: frozen head 409680b85b94843d6a5e5ea5e2b2bf3bf7af25bd (`git fetch origin refs/pull/12195/head`), merge base with `main` 19e14d680332359cfe3899b88f161db45b601c65 (main was merged in between). Your unit is what changed since the head you reviewed, f31533025539b930596d8315091e78e2ed565c84, main's own changes left out: `T=$(git merge-tree --write-tree f3153302553 19e14d68033 | head -1); git diff $T 409680b85b9`. Same rules as before: build lock, other agents share the machine, stop processes only by pid, read-only on GitHub, scratch named `r12195-*`, don't read the commit log, no model named, no `Co-Authored-By`.
+
+The author went further than your one-line repair. The offset is now formed as `(co - c + (lo - l)*t)/l`, and `seam_params` refuses only rows **decided** more than two bands apart at either end of the second arc, or a different number of turns apart at the two. The width of a bracketed row goes into the parameters through the hull, and the doc rests the soundness on the hull alone.
+
+Check:
+1. **Your finding 1**: the losses you showed, at the reader and through `departure`, in both orders, at your widths and three eps. Any left against the merge base's rule?
+2. **The new argument**: the side lies on the two arcs, each point of it is on one of them, and the parameters hold what that arc's own row reads there. Is it true for each reader of the parameters (`Along::params`: columns, graphs, a shared run), and not for the range alone? A cell whose range goes on past the second arc's far end; slopes that differ; a phase bracket so wide that `past_turns` could round to a wrong whole turn, or take one for two rows truly half a turn apart.
+3. **Rows that truly disagree by more than two bands inside a bracket**: a crossing pair of your own, off the axes, at bracket widths from 1 eps to 0.3 rad. Is any certified? The row `a_crossing_pair_whose_rows_may_agree_and_do_not_is_not_certified`: is its cell read, and by the arm it means?
+4. **Your finding 2**: hull removed, and its sign turned: which rows go red now, at which eps?
+5. Findings 3 to 5, one by one: answered, or not. The new tracker row and the doc of `seam_params` against the code.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. The report is under 800 words, headed "Review report, PR 12195 (fix)": the verdict on the same ladder, what became of each earlier finding, new findings as before, the three ratings again, and what you did not check.
