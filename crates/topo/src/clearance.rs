@@ -821,6 +821,7 @@ pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
 /// body-level injectivity question examines before it refuses
 /// [`CellBudget::Pairs`]. One fixed budget for every finished body, so a
 /// verdict does not depend on who asked (PR 6102's rule).
+// work-bound: cap — refuses as `EngineRefusal::Budget`, at `CellBudget::Pairs`
 pub const GATE_MAX_CELL_PAIRS: usize = 65_536;
 
 /// **A question's work bound, in the funnel's decisions**: how many
@@ -840,6 +841,7 @@ pub const GATE_MAX_CELL_PAIRS: usize = 65_536;
 /// after the point walk levers each piece at its own speed), so the bound
 /// stands about 17× over them
 /// (`work/embedgate/the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver.md`).
+// work-bound: cap — refuses as `EngineRefusal::Budget`, at `CellBudget::Decisions`
 pub const DEFAULT_MAX_DECISIONS: u64 = 1 << 26;
 
 /// The at-rest gate's dials: [`DEFAULT_MAX_CELL_DEPTH`] and

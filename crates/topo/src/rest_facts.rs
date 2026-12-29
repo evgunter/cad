@@ -702,6 +702,7 @@ impl TiePoint {
 /// meeting's ([`TiePoint::key`]) and a cut rim's pieces'
 /// (`clearance::piece_key`).
 pub(crate) fn minted_past_the_arena(capacity: usize, offset: u64) -> Option<slotmap::KeyData> {
+    // work-bound: unspendable — no loop: the slot the minted names start at
     const FIRST: u64 = 1 << 31;
     let idx = FIRST.checked_add(offset)?;
     let held = u64::try_from(capacity).ok()?;
