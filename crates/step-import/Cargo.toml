@@ -92,3 +92,9 @@ slotmap = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Review probe of PR 12078: a program, run by hand.
+[[test]]
+name = "r12078"
+path = "probes/r12078.rs"
+harness = false
