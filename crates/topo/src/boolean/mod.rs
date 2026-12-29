@@ -4126,6 +4126,25 @@ pub(in crate::boolean) fn vertex_at<T: Decide>(
     Ok(None)
 }
 
+/// **The vertex pairs that a crossing survived at, as they were read**: each
+/// pair's sectors, A's first, and what the glue door decided.
+#[derive(Debug)]
+pub(in crate::boolean) struct CrossedPairs<T: crate::props::AtRestPolicy> {
+    declared: GluedPairs<T>,
+    pairs: Vec<[Vec<sectors::BoolSector<T>>; 2]>,
+}
+
+impl<T: crate::props::AtRestPolicy> CrossedPairs<T> {
+    /// **The two faces of each touch that does not decide a bound at a crossed
+    /// vertex pair**, A's first ([`sectors::abstaining_touches`]).
+    pub(in crate::boolean) fn abstaining(&self, band: Band) -> impl Iterator<Item = [FaceKey; 2]> {
+        let touch = |fa, fb| self.declared.touch(Operand::A, fa, Operand::B, fb);
+        self.pairs
+            .iter()
+            .flat_map(move |[a, b]| sectors::abstaining_touches(a, b, touch, band))
+    }
+}
+
 /// The result of [`boolean_reduce`]: both operands' annotated clones
 /// plus every record the PR 5 joining step consumes.
 #[derive(Debug)]
@@ -4178,6 +4197,9 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// one: the pairs the section certificates answer without their
     /// section, the touch being all of where they meet.
     pub(in crate::boolean) point_touches: Vec<(FaceKey, FaceKey)>,
+    /// The crossed vertex pairs as they were read, which the join asks
+    /// where ends are left loose ([`CrossedPairs::abstaining`]).
+    pub(in crate::boolean) crossed: CrossedPairs<T>,
     /// Every cross-operand face pair the declaration door verified ONE
     /// carrier on the operands at rest (rung 2), sorted and
     /// deduplicated. Some of them may be shown apart, so a pair here
@@ -5495,6 +5517,20 @@ pub enum BooleanError {
     ///
     /// A limit: an arm that acts on the tangency not built (row 2).
     TangencyUnsupported,
+    /// **A touch that ends beside an edge, where nothing else read says which
+    /// side the edge is on.** Two faces glued `Tangent` do not both run
+    /// off their touch on the side that an edge at a vertex of it leaves to,
+    /// so the touch says nothing of that edge: the side is the neighbouring
+    /// face's to give. The reader there held the edge on the face instead
+    /// (`sectors::SideRead::Abstains`), and the crossings contradict each
+    /// other: an odd count at a vertex, or ends that the join pairs with none.
+    ///
+    /// A limit: the neighbouring face's reading not built (row 2,
+    /// `work/heldrecords/a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell.md`).
+    TouchEndsBesideEdge {
+        /// The two touching faces, A's first.
+        faces: [FaceKey; 2],
+    },
     /// **A shared rim whose carrier pair has no tangent-locus arm.**
     ///
     /// The rim routing reads the two faces' outward normals opposed
@@ -6849,6 +6885,8 @@ pub enum BooleanErrorKind {
     PoisonedCarrierDatum,
     /// [`BooleanError::TangencyUnsupported`].
     TangencyUnsupported,
+    /// [`BooleanError::TouchEndsBesideEdge`].
+    TouchEndsBesideEdge,
     /// [`BooleanError::RimCuspArmUnbuilt`].
     RimCuspArmUnbuilt,
     /// [`BooleanError::RimOverlapArmUnbuilt`].
@@ -7185,6 +7223,7 @@ impl BooleanError {
             Self::Escalated(_) => BooleanErrorKind::Escalated,
             Self::PoisonedCarrierDatum { .. } => BooleanErrorKind::PoisonedCarrierDatum,
             Self::TangencyUnsupported => BooleanErrorKind::TangencyUnsupported,
+            Self::TouchEndsBesideEdge { .. } => BooleanErrorKind::TouchEndsBesideEdge,
             Self::RimCuspArmUnbuilt { .. } => BooleanErrorKind::RimCuspArmUnbuilt,
             Self::RimOverlapArmUnbuilt { .. } => BooleanErrorKind::RimOverlapArmUnbuilt,
             Self::HeldPierceUnbuilt { .. } => BooleanErrorKind::HeldPierceUnbuilt,
@@ -7386,6 +7425,7 @@ impl BooleanError {
             | Self::NonFiniteSectorChord { .. }
             | Self::UnderflowedSectorChord { .. }
             | Self::TangencyUnsupported
+            | Self::TouchEndsBesideEdge { .. }
             | Self::RimCuspArmUnbuilt { .. }
             | Self::RimOverlapArmUnbuilt { .. }
             | Self::HeldPierceUnbuilt { .. }
@@ -8192,6 +8232,14 @@ impl BooleanError {
                  on (the closed-form witness lane — plane×cylinder along a ruling, parallel \
                  cylinders — or a rim circle the two faces share, as a smooth seam) — the pair \
                  is refused at the door rather than ignored inside"
+            ),
+            Self::TouchEndsBesideEdge { .. } => write!(
+                f,
+                "two faces touch along a curve and do not both run on beside an edge that \
+                 leaves it, so the touch does not say which side of the other part the edge \
+                 is on, and the Boolean cannot yet read that from the next face. Recourse: \
+                 make the parts touch over a longer stretch, by lengthening the one whose \
+                 face ends there"
             ),
             Self::RimCuspArmUnbuilt { pair, .. } => write!(
                 f,
@@ -9419,7 +9467,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     }
     let (sections, rows) = glue::section_door(a_indexed, b_indexed, decls, T::ssi_lane(), band);
     verified.coincidences.extend(rows);
-    let declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
+    let mut declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
     reduce::gate_operand_pairs(a_operand, b_operand, &declared, band, reduce::wants_an_arm)?;
     let mut coincident: Vec<SettledPair> = declared.settled(a_operand, b_operand).collect();
     coincident.sort_by_key(|p| (p.a, p.b));
@@ -10178,6 +10226,18 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
                 })
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let sections = std::mem::take(&mut declared.sections);
+    let tangent_loci = declared.verified.loci.clone();
+    let tangent_partings = declared.verified.partings.clone();
+    let crossed = CrossedPairs {
+        declared,
+        pairs: classified
+            .into_iter()
+            .zip(crossing)
+            .filter(|(_, crosses)| *crosses)
+            .map(|((_, a, b, ..), _)| [a, b])
+            .collect(),
+    };
     Ok(BooleanReduction {
         op,
         slit_tips: tips,
@@ -10204,6 +10264,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         rest_contacts,
         junction_contacts,
         point_touches,
+        crossed,
         coincident,
         riding,
         mints,
@@ -10212,15 +10273,15 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         unread_partners,
         coincidences,
         glued,
-        tangent_loci: declared.verified.loci.clone(),
-        tangent_partings: declared.verified.partings.clone(),
+        tangent_loci,
+        tangent_partings,
         parted: decls
             .pairs
             .iter()
             .filter_map(GluedPair::shown_apart)
             .collect(),
         pending,
-        sections: declared.sections,
+        sections,
     })
 }
 
@@ -14786,6 +14847,7 @@ mod tests {
                 BooleanErrorKind::Escalated => "Escalated",
                 BooleanErrorKind::PoisonedCarrierDatum => "PoisonedCarrierDatum",
                 BooleanErrorKind::TangencyUnsupported => "TangencyUnsupported",
+                BooleanErrorKind::TouchEndsBesideEdge => "TouchEndsBesideEdge",
                 BooleanErrorKind::RimCuspArmUnbuilt => "RimCuspArmUnbuilt",
                 BooleanErrorKind::RimOverlapArmUnbuilt => "RimOverlapArmUnbuilt",
                 BooleanErrorKind::HeldPierceUnbuilt => "HeldPierceUnbuilt",

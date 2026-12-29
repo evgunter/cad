@@ -2096,6 +2096,24 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         .map(|r| r.a.iter().filter(|(_, u)| !u).count())
         .sum();
     if leftovers != 0 {
+        // A bound held `On` for an abstaining touch can mark a crossing on
+        // either of the touch's faces, whose end elsewhere on that face then
+        // has no partner, at whichever record it lies. An end on neither face
+        // of such a touch is left loose by something else, which keeps its
+        // own name.
+        let touches: Vec<_> = red.crossed.abstaining(band).collect();
+        let named: Option<Vec<_>> = open
+            .iter()
+            .flat_map(|r| r.a.iter().filter(|(_, used)| !used))
+            .map(|(germ, _)| {
+                touches
+                    .iter()
+                    .find(|[a, b]| germ.a_face == *a || germ.b_face == *b)
+            })
+            .collect();
+        if let Some(&&faces) = named.as_ref().and_then(|named| named.first()) {
+            return Err(BooleanError::TouchEndsBesideEdge { faces });
+        }
         return Err(BooleanError::from(JoinError::UnpairedLooseEnds {
             count: leftovers,
         }));
