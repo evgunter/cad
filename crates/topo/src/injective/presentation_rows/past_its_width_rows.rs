@@ -43,10 +43,19 @@ const CELL: ChartRect = ((0.4, 0.5), (0.3, 0.4));
 /// `b`'s face on the cylinder in [`CELL`], the edges `local` in reach and edge 0
 /// shared, presented toward `toward`.
 fn presented(b: &Boundary, local: &[usize], toward: Option<usize>) -> (Read, bool) {
+    presented_from(b, (local, &[]), toward)
+}
+
+/// [`presented`], with `vertices` in reach too.
+fn presented_from(
+    b: &Boundary,
+    (local, vertices): (&[usize], &[VertexKey]),
+    toward: Option<usize>,
+) -> (Read, bool) {
     let s = cylinder();
     let local = Local {
         edges: local.to_vec(),
-        vertices: Vec::new(),
+        vertices: vertices.to_vec(),
     };
     let piece = Piece {
         toward,
@@ -145,8 +154,17 @@ fn ball(c: f64, off: f64) -> (Surface<Interval>, Boundary, f64) {
 
 /// The wall and the ball `(c, off)`, each over its heights `z` above the circle,
 /// asked in either order: whether both certify, and whether either does.
-fn parted((c, off): (f64, f64), [on_wall, on_ball]: [(f64, f64); 2]) -> (bool, bool) {
-    let (s, w) = (cylinder(), wall());
+fn parted(ball: (f64, f64), heights: [(f64, f64); 2]) -> (bool, bool) {
+    parted_from((&wall(), &[0], &[]), ball, heights)
+}
+
+/// [`parted`], the wall `w` with `edges` and `vertices` of it in reach.
+fn parted_from(
+    (w, edges, vertices): (&Boundary, &[usize], &[VertexKey]),
+    (c, off): (f64, f64),
+    [on_wall, on_ball]: [(f64, f64); 2],
+) -> (bool, bool) {
+    let s = cylinder();
     let (q, b, at) = ball(c, off);
     let r = (c * c + (1.0 + off) * (1.0 + off)).sqrt();
     // The latitude at `z` above the ball's own level, by the rate along it, so
@@ -158,11 +176,15 @@ fn parted((c, off): (f64, f64), [on_wall, on_ball]: [(f64, f64); 2]) -> (bool, b
             ((z - c) / r).asin()
         }
     };
-    let local = Local {
+    let held = Local {
+        edges: edges.to_vec(),
+        vertices: vertices.to_vec(),
+    };
+    let alone = Local {
         edges: vec![0],
         vertices: Vec::new(),
     };
-    let piece = |n, surface, boundary, v| Piece {
+    let piece = |n, surface, boundary, local, v| Piece {
         toward: None,
         face: face(n),
         surface,
@@ -170,11 +192,11 @@ fn parted((c, off): (f64, f64), [on_wall, on_ball]: [(f64, f64); 2]) -> (bool, b
         boundary,
         u: CELL.0,
         v,
-        local: &local,
+        local,
         ball: Ball::holding(origin(), origin()),
     };
-    let x = piece(1, &s, &w, on_wall);
-    let y = piece(2, &q, &b, (lat(on_ball.0), lat(on_ball.1)));
+    let x = piece(1, &s, w, &held, on_wall);
+    let y = piece(2, &q, &b, &alone, (lat(on_ball.0), lat(on_ball.1)));
     let near = Near {
         edges: vec![(0, 0)],
         vertices: Vec::new(),
@@ -253,4 +275,84 @@ fn one_cell_past_its_width_is_read_toward_the_circle_on_either_face() {
     for (heights, what) in [([off, tall], "wall"), ([tall, off], "ball")] {
         assert!(parted((0.175, 0.0), heights).0, "the {what}'s cell off it");
     }
+}
+
+/// The wall above its whole circle, closed at vertex 1 at `u = 0`, and two walls
+/// leaving that vertex, `v = m·|sin u|` over `|u| < 1.5`.
+fn closed_at_a_vertex(m: f64) -> Boundary {
+    let mut b = wall();
+    b.edges.truncate(1);
+    let rim = &mut b.edges[0];
+    rim.ends = [vertex(1); 2];
+    rim.uses[0].image = Some([0.0, TURN].map(|u| Point2::new(iv0(u), iv0(0.0))));
+    if let Some(iso) = &mut rim.uses[0].iso {
+        iso.full = true;
+    }
+    b.vertices.insert(vertex(1), on_cyl(0.0, 0.0));
+    let long = (1.0 + m * m).sqrt();
+    for (n, m, span, ends) in [
+        (40, m, (0.0, 1.5), [vertex(1), vertex(2)]),
+        (41, -m, (-1.5, 0.0), [vertex(3), vertex(1)]),
+    ] {
+        let size = |x| geom_core::Size::fixture(iv0(x));
+        let ellipse = Curve3::ellipse(
+            origin(),
+            Vec3::new(iv0(0.0), iv0(-m / long), iv0(1.0 / long)),
+            size(1.0),
+            size(long),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        )
+        .unwrap();
+        b.edges.push(Rim {
+            key: edge(n),
+            arc: Some(RunEdge::new(ellipse, (iv0(span.0), iv0(span.1)))),
+            ends,
+            uses: vec![Use {
+                plus: false,
+                image: Some([span.0, span.1].map(|u| Point2::new(iv0(u), iv0(m * u.sin())))),
+                iso: None,
+                curve: Some(ChartCurve::harmonic_for_tests(Harmonic {
+                    p0: [iv0(0.0); 2],
+                    pa: [iv0(0.0); 2],
+                    pb: [iv0(0.0), iv0(m)],
+                    pl: [iv0(1.0), iv0(0.0)],
+                })),
+            }],
+            ..Rim::bare()
+        });
+    }
+    b
+}
+
+/// **A circle closed at its own vertex, two walls leaving it there, is read so
+/// too** ([`present_closed_line`]), from a cell past its width whose span holds
+/// neither the vertex nor a wall: the walls are asked over the strip between the
+/// cell and the circle as well as the cell, and one that meets neither has no
+/// point in the part the reading leaves out. The faces are then told apart, and
+/// not where they stand past each other at the circle, or cross in the cell. A
+/// wall that comes in from its vertex beside the cell, through the strip or
+/// through the cell itself, leaves the cell unread.
+///
+/// *Breaks if* a wall that meets neither refuses the cell, or one that meets
+/// either does not.
+#[test]
+fn a_cell_past_its_width_is_read_toward_a_circle_closed_at_a_vertex_beside_it() {
+    let edges = [0, 1, 2];
+    let read = |m| presented_from(&closed_at_a_vertex(m), (&edges, &[vertex(1)]), Some(0));
+    let e = band().zero();
+    let thin = (0.6 * e, 0.9 * e);
+    let clear = closed_at_a_vertex(3.0);
+    assert_eq!(read(3.0), (Read::Of(CELL.0, (0.0, CELL.1.1)), true));
+    for (m, what) in [(0.4, "strip"), (0.8, "cell")] {
+        assert_eq!(read(m), (Read::Local, false), "a wall through the {what}");
+    }
+    let parted = |ball, z| parted_from((&clear, &edges, &[vertex(1)]), ball, [z; 2]);
+    assert!(parted((1.0, 0.0), thin).0, "parted at the circle");
+    for off in [-1.2, -3.0] {
+        assert!(
+            !parted((1.0, off * e), thin).1,
+            "{off} ε past at the circle"
+        );
+    }
+    assert!(!parted((0.175, 0.0), CELL.1).1, "crossed in the cell");
 }
