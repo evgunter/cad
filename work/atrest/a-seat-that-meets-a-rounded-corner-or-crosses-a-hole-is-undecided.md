@@ -62,9 +62,10 @@ discs are.
 
 **The reading** (`crates/topo/src/census/seat_between.rs`): the seat's plane
 lies between the two walls. Each is shown to keep to its side of it and to
-reach it only along its own edges and vertices, so what they share is a touch
-of those, which the sweeps ask for and the seat holds. A rim that crosses an
-edge needs no record of its own.
+climb from it steeply, so what they share has an edge or a vertex of each
+beside it, which the sweeps ask for and the seat holds. A rim that crosses an
+edge needs no record of its own. A wall that leaves the plane level, as a round
+tangent to the seat's face does, is not read, and stays as loud as it was.
 
 What is left has rows of its own:
 `two-rims-that-touch-away-from-a-seat-are-found-and-cannot-be-recorded`,
