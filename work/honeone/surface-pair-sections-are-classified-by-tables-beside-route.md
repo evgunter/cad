@@ -2,10 +2,11 @@
 id: surface-pair-sections-are-classified-by-tables-beside-route
 kind: issue
 title: An offset chooses what two surfaces meet in once for each edge, so two edges on one pair can take different curves
-status: open
+status: dispatched
 opened: 2026-10-14
 priority: P1
 cost: H
+branch: honeone/offset-pair-section-once
 ---
 
 `[one-way.region]` (`docs/DESIGN.md`): which curve stands for a section is
@@ -36,22 +37,26 @@ and in all three the nearer edges and the farther ones choose apart, at
   ellipse's plane. The offset returns `Ok`, and the body finishes. The red test
   is on the branch `honeone/offset-two-choices-red`
   (`crates/sweep/tests/an_offset_chooses_a_pairs_section_once.rs`), not merged.
-- **A plane nearly parallel to a cone's side: one edge refuses what the other
-  carries.** The short edges take a parabola, and the long ones an ellipse, or a
-  hyperbola where the plane leans the other way (`PlaneConeType`). The cone has
-  `α = 45°`, its apex at the origin and its axis `+y`, over `y ∈ [s/4, 30·s]`.
-  The plane is `n·x = −s/10`, `n = (cos ψ, −sin ψ, 0)`, `ψ = α ± ε/2s`; the notch
-  is `y ∈ [0.6·s, 0.8·s]` down to `x = −0.05·s`; the flat moves inward by
-  `0.02·s`. `s` is 1 at ε = 1e-6, 0.001 at 1e-9 and 1e-5 at 1.37e-12.
-- **A plane within ε of a frustum's missing tip: the same.** The near edges take
-  the hyperbola and the far ones two rulings (`PlaneConeApexPair`). The cone has
+- **A plane nearly parallel to a cone's side.** The short edges take a parabola,
+  and the long ones an ellipse, or a hyperbola where the plane leans the other
+  way (`PlaneConeType`). The cone has `α = 45°`, its apex at the origin and its
+  axis `+y`, over `y ∈ [s/4, 30·s]`. The plane is `n·x = −s/10`,
+  `n = (cos ψ, −sin ψ, 0)`, `ψ = α ± ε/2s`; the notch is `y ∈ [0.6·s, 0.8·s]`
+  down to `x = −0.05·s`; the flat moves inward by `0.02·s`. `s` is 1 at
+  ε = 1e-6, 0.001 at 1e-9 and 1e-5 at 1.37e-12.
+- **A plane within ε of a frustum's missing tip.** The near edges take the
+  hyperbola and the far ones two rulings (`PlaneConeApexPair`). The cone has
   `α = 60°`, over `y ∈ [0.0125, 4]`; the plane is `n·x = −0.005` with
   `ψ = α − asin D`, `D = 0.005`; the notch is `y ∈ [0.025, 3]` down to
   `x = −0.05`; the flat moves out until it stands `0.06·ε` short of the apex.
 
-In the second and third the offset refuses today, naming the open conic of the
-nearer edges (`SectionVerdict::OpenConic`), so no body holds the two. PR 12078
-carries that conic, and then nothing here stops it.
+The offset carries an open conic since PR 12078, and mints its arc again between
+the moved corners. The second pose then builds and finishes where the plane
+leans one way, with a conic's arc on all four edges, and whether they are arcs
+of one conic was not read. Where it leans the other way it refuses the far edges
+(`MovedEdgeCause::OffItsReading`). The third refuses its near edges in
+`pair_over_its_span`, which reads two rulings over the new edge where
+`derive_edge` read the hyperbola.
 
 Each curve is within ε of the section over its own edge. The two are not parts
 of one curve, so whatever takes them for that (a merge, a later cut, a box
@@ -65,7 +70,9 @@ form's choice in it too, and let each edge take its component from there.
 - `arm_serves` and `neighbour_section` read the pair's pose over a reach of
   their own before the section is asked for. They read the held one.
 - `replace_face::pair_over_its_span` reads a plane and a cone again over the new
-  edge. As a check that refuses it may stay. It may not choose.
+  edge, and mints an open conic's arc between its ends from that reading. As a
+  check that refuses it may stay, and the arc may be a trim of the held curve. It
+  may not choose.
 - A marched section that gives an edge nothing over the pair's ball is marched
   again over the edge's own. That is a second choice of the same kind. Either it
   goes, or the reason that it cannot part from the first is written there.
@@ -76,10 +83,6 @@ form's choice in it too, and let each edge take its component from there.
   that built will refuse in the band. Count them, as PR 11757 did.
 
 Files: `offset_derive.rs` and `replace_face.rs` in `crates/topo/src`.
-
-**It waits on SHELL's draft PR 12078**, which moves the open conics into the
-same slot, renames its march, and rewrites `pair_over_its_span` to mint the
-conic's arc between the edge's ends.
 
 **One plane can be two surface records**, and a slot held by record then chooses
 twice: `a-pair-is-held-by-surface-record-and-a-split-gives-one-plane-a-record-for-each-piece`.

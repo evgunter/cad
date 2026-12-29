@@ -50,9 +50,8 @@ carries the true quadratic whichever sign the tilt has.
   `crates/geom-brep/src/pair_section/plane_cone.rs`. Every reader of
   `PlaneConeSection` meets the new answer, so the first check is that each
   carries an open conic.
-- Waits on nothing in the Boolean and the split, which carry the arc. The
-  offset doors refuse an open conic until SHELL's draft PR 12078 lands, so
-  until then they refuse these poses as they do now, in other words.
+- Waits on nothing: the Boolean, the split and the offset doors all carry the
+  arc.
 - CURVE's `a-plane-a-hair-steeper-than-a-cones-generator-escalates-its-section`
   is beside it: there the type is decided, an ellipse, and it is the ellipse
   with no digits that refuses. Its cure is the same arc. Whoever takes one
