@@ -100,7 +100,8 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
 
     /// **Which way the corner turns beside an end of the edge**, past what
     /// lies within the band of that end: for an edge whose whole length has
-    /// no one class. `None` where nothing decides it, or no reader follows the
+    /// no one class. `None` where nothing decides it, where a stretch between
+    /// the end and what does may hide a turn, or where no reader follows the
     /// crease along the edge ([`Self::changes`]).
     pub fn turn_beside(
         &self,
