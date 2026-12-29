@@ -763,70 +763,117 @@ fn a_hole_narrowed_at_a_joint_leaves_the_seams_whole() {
     }
 }
 
-/// **A wall whose inset has other faces shells, and says which.** Four arcs
-/// with two of their corners in the way of a hole that goes through: the hole
-/// widened parts the face between them in two. Six, with two corners on a
-/// branch that the inset takes off it: the faces between them at its two ends
-/// are one.
-#[test]
-fn a_wall_whose_inset_has_other_faces_shells() {
-    let hole = Cross {
-        through: true,
-        ..crossing(true, 0.0, 0.0)
-    };
-    let branch = Cross {
-        r: 0.0053,
-        ..crossing(false, 0.0, 0.0)
-    };
-    // The faces that are several in one, the parts, and the faces used up.
-    for (label, arcs, seam, cross, other) in [
-        ("two faces parted", 4, 45.0, hole, [0, 4, 0]),
-        ("two faces joined", 6, 30.0, branch, [1, 0, 0]),
-    ] {
-        let run = Run {
-            half: REACH,
+/// The run's inset walls have other faces than the run's, the count of which
+/// [`SaidOrigins::other_faces`] gives: those that are several in one, the
+/// parts, and those used up.
+///
+/// [`SaidOrigins::other_faces`]: topo::test_support::SaidOrigins::other_faces
+type OtherFaces = (&'static str, usize, f64, &'static [Cross], [usize; 3]);
+
+/// Four arcs with two of their corners in the way of a hole that goes
+/// through: the hole widened parts the face between them in two, on each side.
+/// Six, with two corners on a branch that the inset takes off it: the faces
+/// between them at its two ends are one. The same with a narrower hole along
+/// that strip: one part of the farther face is one with the nearer.
+///
+/// Two through holes of 6 mm, 10 mm apart along the run, overlap, and their
+/// loops cross `√(36 − 25) = 3.32` mm off the run's middle. A seam of the run
+/// at 30°, 5 mm off it, leaves a small face between the holes on each side. On
+/// the inset walls the loops cross `√(49 − 25) = 4.90` off, past the seam at
+/// 4.5, and both small faces are gone.
+const OTHER_FACES: [OtherFaces; 4] = {
+    const fn cross(hole: bool, r: f64, z: f64) -> Cross {
+        Cross {
+            r,
+            through: hole,
+            ..crossing(hole, z, 0.0)
+        }
+    }
+    [
+        ("parted", 4, 45.0, &[cross(true, 0.006, 0.0)], [0, 4, 0]),
+        ("joined", 6, 30.0, &[cross(false, 0.0053, 0.0)], [1, 0, 0]),
+        (
+            "joined and parted",
+            6,
+            30.0,
+            &[cross(false, 0.0053, -0.012), cross(true, 0.004, 0.012)],
+            [0, 4, 0],
+        ),
+        (
+            "used up",
+            2,
+            30.0,
+            &[cross(true, 0.006, -0.005), cross(true, 0.006, 0.005)],
+            [0, 0, 2],
+        ),
+    ]
+};
+
+/// Shells each of [`OTHER_FACES`] by 1 mm, its run's ends open or not, and
+/// holds the map to the counts.
+fn shells_to_other_faces(open: bool) {
+    let (t, tol) = (0.001, Tol::witness());
+    for (label, arcs, seam, crosses, other) in OTHER_FACES {
+        let label = format!("{label}, open: {open}");
+        let run = |half| Run {
+            half,
             arcs,
             seam,
-            crosses: &[cross],
+            crosses,
         };
-        let (body, out) = run_shells(&run, label, 0.001);
+        let build = |run: &Run, inset| {
+            run.inset(inset, tol)
+                .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"))
+        };
+        // Holes that overlap are not in the drawing's formula, so their
+        // volume is read off the body drawn inset.
+        let volume = |run: &Run, inset| {
+            if other[2] == 0 {
+                return run.volume(inset);
+            }
+            let fine = topo::test_support::pinned_resolution(tol);
+            let read = topo::mass_properties(&build(run, inset), tol, fine);
+            read.expect("it measures").enclosure.volume
+        };
+        let body = build(&run(REACH), 0.0);
+        let ends: Vec<FaceKey> = if open {
+            let on_an_end = |f: &FaceKey| {
+                let plane = body.face_surface(*f).expect("it is live");
+                matches!(plane, geom::Surface::Plane { frame, .. } if frame.axis().z.abs() > 0.5)
+            };
+            flat_ends(&body).into_iter().filter(on_an_end).collect()
+        } else {
+            Vec::new()
+        };
+        assert_eq!(ends.len(), if open { 2 } else { 0 }, "{label}");
+        // An open end is no wall, so the cavity runs out to it.
+        let cavity = run(if open { REACH + t } else { REACH });
+        let want = volume(&run(REACH), 0.0) - volume(&cavity, t);
+        let rel = 1e-9 + 6e-3 * tol.eps() / want;
+        let out = shells_as_said(&label, &body, (t, 5.0), &ends, (want, rel));
         let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
         assert_eq!(said.other_faces(&body), other, "{label}: {:?}", said.faces);
+        let of_several = |o: &topo::FaceOrigin| o.faces().len() > 1;
+        assert_eq!(
+            said.faces.values().filter(|o| of_several(o)).count(),
+            usize::from(label.starts_with("joined")),
+            "{label}: {:?}",
+            said.faces
+        );
     }
 }
 
-/// **A face that the inset uses up has no twin, and is said to have none.**
-/// Two through holes of 6 mm stand 10 mm apart along the run, so they overlap
-/// and their loops cross `√(36 − 25) = 3.32` mm off the run's middle. A seam of
-/// the run at 30°, 5 mm off it, leaves a small face between the holes on each
-/// side. On the inset walls the loops cross `√(49 − 25) = 4.90` off, past the
-/// seam at 4.5, and both small faces are gone.
+/// **A wall whose inset has other faces shells, and says which**: which are
+/// parted, which are one, and which are used up.
 #[test]
-fn a_wall_face_that_the_inset_uses_up_has_no_twin() {
-    let tol = Tol::witness();
-    let hole = |z| Cross {
-        through: true,
-        ..crossing(true, z, 0.0)
-    };
-    let run = Run {
-        half: REACH,
-        arcs: 2,
-        seam: 30.0,
-        crosses: &[hole(-0.005), hole(0.005)],
-    };
-    // The holes overlap, so the drawing's volume is read off it, drawn inset.
-    let read = |inset| {
-        let drawn = run.inset(inset, tol).expect("it builds");
-        let read = topo::mass_properties(&drawn, tol, topo::test_support::pinned_resolution(tol));
-        read.expect("it measures").enclosure.volume
-    };
-    let t = 0.001;
-    let body = run.inset(0.0, tol).expect("it builds");
-    let want = read(0.0) - read(t);
-    let rel = 1e-9 + 6e-3 * tol.eps() / want;
-    let out = shells_as_said("two faces used up", &body, (t, 5.0), &[], (want, rel));
-    let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
-    assert_eq!(said.other_faces(&body), [0, 0, 2], "{:?}", said.faces);
+fn a_wall_whose_inset_has_other_faces_shells() {
+    shells_to_other_faces(false);
+}
+
+/// **It shells with its ends open too.**
+#[test]
+fn an_open_run_whose_inset_has_other_faces_shells() {
+    shells_to_other_faces(true);
 }
 
 /// **A cut comes off only where what it meets on its wall changes.** The
