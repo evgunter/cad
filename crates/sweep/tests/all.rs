@@ -2155,10 +2155,10 @@ mod review_pair_walk_names;
 
 #[path = "a_loft_whose_wall_folds_over_its_cap_is_refused.rs"]
 mod a_loft_whose_wall_folds_over_its_cap_is_refused;
-#[path = "a_ray_beside_a_ruling_crosses_no_face_far_off_it.rs"]
-mod a_ray_beside_a_ruling_crosses_no_face_far_off_it;
 #[path = "a_plane_a_loft_only_touches.rs"]
 mod a_plane_a_loft_only_touches;
+#[path = "a_ray_beside_a_ruling_crosses_no_face_far_off_it.rs"]
+mod a_ray_beside_a_ruling_crosses_no_face_far_off_it;
 #[path = "a_round_result_meets_its_own_operand_again.rs"]
 mod a_round_result_meets_its_own_operand_again;
 #[path = "an_elbow_unites_with_what_is_cut_from_it.rs"]

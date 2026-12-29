@@ -1,13 +1,25 @@
-//! **A ray all but along a wall's ruling meets the wall again far off the
-//! body**, about the radius over the sine away, and no face is there. Rounding
-//! over that distance is past the band at the least ε alone, so that is where
-//! each row here is red with the face's trim asked of that root.
+//! **A ray meets a wall or a cone far off the face that is on it, and that is
+//! no crossing of the face.** It meets a wall there where it is all but along one
+//! of its rulings, about the radius over the sine away, and a cone wherever the
+//! ray starts that far off. The face's trim read such a place by a path back to
+//! the face, whose rounding over the distance is past the band.
+//!
+//! The first three rows and `a_point_far_from_a_cone_is_outside_it` are red at
+//! the least ε with the trim asked of every root, and the last two where a root on
+//! the face is left out.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, TAU};
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
-use sweep::test_support::{brick, finished, revolved_about_y_at};
+use sweep::test_support::{brick, finished, prism, revolved_about_y_at};
 use topo::{Body, SolidContainment};
+
+/// A rod of radius `r` from `z = 0` to `height`.
+fn rod(r: f64, height: f64, tol: Tol) -> Body<f64> {
+    let round = [(r, 1.0), (-r, 1.0)];
+    let round = round.map(|(x, bulge)| (Point2::new(x, 0.0), bulge));
+    prism(round.to_vec(), height, tol)
+}
 
 fn moved(b: &Body<f64>, m: Affine3<f64>, tol: Tol) -> Body<f64> {
     topo::transform_rigid(b, &geom_core::test_support::rigid(&m, tol)).unwrap()
@@ -170,4 +182,68 @@ fn a_point_beside_a_cone_is_not_inside_by_a_crossing_far_off_it() {
     }
     assert!(inside.is_empty(), "{} of them: {}", inside.len(), inside[0]);
     assert!(out > 900, "{out} read outside");
+}
+
+/// **A point a million metres from a cone is outside it**: the third review's.
+/// The first ray that it is read by meets the cone 833 km on, still far off
+/// the face, and was told that it leaves the face there.
+#[test]
+fn a_point_far_from_a_cone_is_outside_it() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let profile = [(0.0, 0.0), (1.0, 0.0), (0.3, 1.0), (0.0, 1.0)];
+    let profile = profile.map(|(r, y)| (Point2::new(r, y), 0.0)).to_vec();
+    let cone = revolved_about_y_at(profile, sweep::Revolution::Full, tol);
+    let turn = geom_core::Mat3::from_cols(
+        Vec3::new(0.30475378709462986, 0.8017891542700357, 0.5140615540442819),
+        Vec3::new(0.3055775473551959, 0.428890180472153, -0.8501032735185458),
+        Vec3::new(-0.902079537404471, 0.4161578609007709, -0.11430285651124637),
+    );
+    let cone = moved(&cone, Affine3::from_parts(turn, Vec3::zero()), tol);
+    let q = Point3::new(-654549.758911348, -93659.4488605035, 1001061.5458154685);
+    let got = topo::point_in_solid(&cone, q, band, tol);
+    assert!(matches!(got, Ok(SolidContainment::Out)), "{got:?}");
+}
+
+/// **A ray from far off crosses a thin disc through both sides of its rim.** In
+/// the disc's middle plane its far side is the farthest point of what holds the wall, to
+/// the last place of a number of the ray's length, so a wall's root is not left
+/// out for standing at the edge of that.
+#[test]
+fn a_ray_from_far_off_leaves_a_thin_disc_that_it_enters() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    // Thick by many ε, and thin beside its radius.
+    let thick = (1e4 * tol.eps()).max(1e-5);
+    let disc = rod(1.0, thick, tol);
+    for k in 0..100_u32 {
+        let (sin, cos) = (TAU * (f64::from(k) * 0.618_033_988_75).fract()).sin_cos();
+        let d = Vec3::new(cos, sin, 0.0);
+        let q = Point3::new(0.0, 0.0, 0.5 * thick) - d * 1e6;
+        let ray = geom::Ray::new(q, geom::stated_direction(d));
+        let (face, _) = disc.faces().next().unwrap();
+        let hits = topo::test_support::ray_counts(&disc, face, &ray, band, (0, false)).unwrap();
+        // A ray through a seam meets it as an edge, once for both walls.
+        let net: i32 = hits.iter().map(|h| h.2).sum();
+        assert!(hits.len() >= 2 && net == 0, "ray {k}: {hits:?}");
+    }
+}
+
+/// **A point inside a rod is inside it**, though the first ray that it is read by
+/// leaves through the wall at the corner that is farthest from the wall's middle.
+#[test]
+fn a_point_inside_a_rod_is_inside_by_the_walls_far_corner() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let short = 100.0 * tol.eps();
+    for (r, height) in [(0.5, 1.0), (0.5, 0.01), (0.01, 1.0), (3.0, 0.2)] {
+        let rod = rod(r, height, tol);
+        for z in [short, 0.5 * height, height - short] {
+            for x in [-0.9, -0.3, 0.6] {
+                let q = Point3::new(x * r, 0.01 * r, z);
+                let got = topo::point_in_solid(&rod, q, band, tol);
+                assert!(matches!(got, Ok(SolidContainment::In)), "{q:?}: {got:?}");
+            }
+        }
+    }
 }
