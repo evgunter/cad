@@ -156,7 +156,7 @@ fn two_l_plates_with_their_arms_together_cross_at_the_arms_ends() {
 /// the other runs too.** With the arms at the seam's two ends the plates lie
 /// on each other over 0.02 alone, 0.24 zeros deep there, and are read as
 /// crossing at the arms' run
-/// (`work/honeone/a-line-wedges-lever-is-the-whole-faces-run-not-the-part-beside-the-span.md`).
+/// (`work/honeone/a-line-wedge-weighs-a-face-beyond-the-part-beside-the-span.md`).
 #[test]
 fn two_l_plates_with_their_arms_apart_are_read_at_the_arms_run() {
     let body = plates(&ell(true), &ell(false), 12.0);

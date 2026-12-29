@@ -7860,19 +7860,14 @@ fn parted_by_a_wall<T: geom_brep::ScalarLanes>(
 /// **Whether the wedge reading answers alone for a line touch** of
 /// `edges` (one edge in `face`, or two coincident edges), read at `at`:
 /// every wall of every edge is planar, and no edge is longer than any
-/// sheet the reading levers at it runs from the line. The reading
-/// levers every sheet, the walls' and, for an edge in a face, the face's
-/// on either side, at an edge's length; where a sheet runs shorter, a
-/// sign read there can stand past the sheet's own end, where it may
-/// already have met the other material, and the reading could decide a
-/// touch the geometry leaves in band. There the touch analysis answers,
-/// at its own scale: it reads each sheet at points of its own face, so it
-/// needs no sheet to be long or short beside the edge. So it answers too
+/// sheet the reading reads at it runs from the line. Elsewhere the touch
+/// analysis answers, at points of the faces themselves, so it needs no sheet
+/// to be long or short beside the edge. So it answers too
 /// where a sheet runs as far as the edge within the band, and where a wedge
 /// reads in band: the comparison says only which of the two readings is
-/// asked, and either's verdict stands for the sheets that it reads. How two
-/// planes part near tangency over the sheets' own runs is open
-/// (`work/lever/unsourced-levers-await-a-source.md`).
+/// asked, and either's verdict stands for the sheets that it reads, each
+/// weighed over the sheets' own runs. Whether the comparison is still needed
+/// is `work/honeone/arm-two-chooses-between-two-line-readings-by-a-sheets-run.md`.
 /// A ruled wall is read by its tangent, levered at the edge's length,
 /// which says nothing of where its arc bends back: the touch analysis
 /// reads it by its chord against a planar face, and two coincident edges
@@ -32053,8 +32048,8 @@ mod curved_edge_edge {
     /// tangent, levered at its extent.** The half-disc cap's arc, the
     /// unit circle over `[0, π]` from `(1, 0, 0)`, read at `π/2`: its
     /// plus half runs along `−x` there, on the face its `he_plus` bounds,
-    /// and its arm is its extent from below, the half-circle's
-    /// diameter `2` to within the extent's own bound. Red if the tangent
+    /// and each of its sheets is levered at the edge's reach from its start,
+    /// the half-circle's diameter `2` from below. Red if the tangent
     /// is reversed (each wedge then reads the other's side, so a right
     /// side overlaps and a wrong one passes), or the arm is not the
     /// edge's.
@@ -32074,11 +32069,16 @@ mod curved_edge_edge {
             body.face_of_half_edge(plus),
             "the plus half's face"
         );
-        assert!(
-            at.arm > 1.5 && at.arm <= 2.0,
-            "the arm is the arc's extent: {}",
-            at.arm
-        );
+        let top = Point3::new(0.0, 1.0, 0.0);
+        let band = Band::linear(Tol::witness()).unwrap();
+        let wedge = super::wedge(&body, &at, top, band).expect("the arc's wedge reads");
+        for run in [wedge.own_run, wedge.next_run] {
+            let below = run.below().length();
+            assert!(
+                below > 1.5 && below <= 2.0 + 1e-12,
+                "the arm is the arc's extent: {below}"
+            );
+        }
     }
 
     /// A unit cube whose top bulges beside its edge at `y = 0` on the
