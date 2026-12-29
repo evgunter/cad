@@ -15062,7 +15062,10 @@ impl TouchSite {
     /// **The touch analysis's reading of the site's unit**
     /// ([`rest::meet`] over [`Self::links`], and [`touch_reading`] at the
     /// middle of every cell of an edge in a face), as
-    /// [`Self::verdict_at`] takes it where the wedge reading does not.
+    /// [`Self::verdict_at`] takes it where the wedge reading does not. What
+    /// the links leave of two crossed edges, a wall there may answer
+    /// ([`parted_by_a_wall`]). An edge touching a face is read by its walls
+    /// first ([`touch_walls::walls_over`]).
     fn touch_verdict_at<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
@@ -15116,15 +15119,25 @@ impl TouchSite {
             }
             _ => TouchSides::Unread(TouchUnread::Corrupt),
         };
-        let attempts = [SidesBy::Links, SidesBy::Faces];
-        let read = k_stats::read_in_turn_with(question, attempts, |by, _| match by {
-            SidesBy::Links => match links().into() {
-                // Where the links have no reading of a touching edge (it or a
-                // face is curved, a piece is unanalysed), and nothing says that
-                // the body is at fault, the faces there are read.
+        // A touching edge is asked of its walls first: they read how it stands
+        // over its whole length, which links no longer than a thin wall do not.
+        let touching = matches!(self, Self::EdgeAtFace(..));
+        let attempts = if touching {
+            [SidesBy::Faces, SidesBy::Links]
+        } else {
+            [SidesBy::Links, SidesBy::Faces]
+        };
+        let read = k_stats::read_in_turn_with(question, attempts, |by, _| {
+            let read = match by {
+                SidesBy::Links => links().into(),
+                SidesBy::Faces => by_faces(),
+            };
+            match read {
+                // Either may have no reading of a touching edge (it or a face
+                // is curved, a piece is unanalysed), and where nothing says
+                // that the body is at fault the other is asked.
                 TouchSides::Unread(why)
-                    if matches!(self, Self::EdgeAtFace(..))
-                        && (why.curved_unread() || why.refusal().is_ok()) =>
+                    if touching && (why.curved_unread() || why.refusal().is_ok()) =>
                 {
                     Ok(Err(Ended {
                         ending: AttemptEnd::Unsettled,
@@ -15132,8 +15145,7 @@ impl TouchSite {
                     }))
                 }
                 read => answered(read),
-            },
-            SidesBy::Faces => answered(by_faces()),
+            }
         });
         let sides = match read {
             Ok(Ok(Answered {
@@ -15141,10 +15153,10 @@ impl TouchSite {
             })) => TouchSides::Rest(rest),
             Ok(Ok(Answered { value: None, .. })) => TouchSides::Crossing,
             Ok(Err(open)) => {
-                // reader_door: refusal — neither reading answered: the first cause that is no curved one is the touch's
+                // reader_door: refusal — neither reading answered: one that ran and did not decide is the touch's, and the curved reading's abort only where both are that
                 let causes = open.into_attempts().into_iter().map(|(_, why)| why);
-                let first = causes.filter(|why| !why.curved_unread()).next();
-                TouchSides::Unread(first.unwrap_or(TouchUnread::InBand))
+                let why = causes.reduce(|a, b| if a.curved_unread() { b } else { a });
+                TouchSides::Unread(why.unwrap_or(TouchUnread::InBand))
             }
             Err(why) => TouchSides::Unread(why),
         };

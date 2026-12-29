@@ -252,8 +252,8 @@ two solids share. At a vertex, or where two edges cross, it confirms the
 point, and where the solids lie is asked of the whole pieces (*Two solids
 are each outside the other*, below). Where an edge of one touches a face of
 the other inside both, the gate reads the sides as the census does
-(`census::inside_edges::read_edge_face_sides`), by the two links and then by
-the edge's walls (`src/link/README.md`, *An edge touching a face*). It refuses
+(`census::inside_edges::read_edge_face_sides`), by the edge's walls and
+then by the two links (`src/link/README.md`, *An edge touching a face*). It refuses
 an overlap, and a side left in band. A side that no reading reaches is held on
 its citation. *Not yet*: the solid's other faces at the point are left out, so
 an edge that touches its own solid's wall from inside, where another solid

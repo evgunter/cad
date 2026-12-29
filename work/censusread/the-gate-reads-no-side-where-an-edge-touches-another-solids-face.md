@@ -42,10 +42,12 @@ in `crates/topo/README.md`, C2.
 ## Closed
 
 The gate reads each such record as the census does
-(`census::inside_edges::read_edge_face_sides`). Links alone read only a straight
-edge between flat walls on a sphere or a cylinder, so what they leave is read by
-the edge's walls to second order (`census::touch_walls`; proof in
-`crates/topo/src/link/README.md`, *An edge touching a face*).
+(`census::inside_edges::read_edge_face_sides`). The two links read only a
+straight edge between flat walls on a sphere or a cylinder, and called one
+between thin walls a rest where it ran deep into a bore's wall along its
+length. So the edge's walls are read first, to second order
+(`census::touch_walls`; proof in `crates/topo/src/link/README.md`, *An edge
+touching a face*), at the census as at the gate.
 
 The row was right about the gap and wrong that no operation writes such a
 record: a union does, wherever a touch it finds is an edge's inside and a face's

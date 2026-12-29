@@ -488,9 +488,11 @@ though one arc behind `F` is enough
 ## An edge touching a face (`census::touch_walls`)
 
 Where an edge of one solid is tangent to a face of another inside both, the
-two links are read first (`rest::meet`). They have a reading for a straight
-edge between planar walls against a sphere or a cylinder. What they leave in
-band or have no reading for is read by the edge's two walls.
+edge's two walls are read first, and what they leave open by the two links
+(`rest::meet`), which have a reading for a straight edge between planar walls
+against a sphere or a cylinder. The walls go first because a link is read no
+farther out than the least of its faces reaches, and an edge between thin walls
+can run deep into the other solid along its length.
 
 `n` is the face's outward normal at `p`, `t` the edge's direction, and `W` the
 directions of material about the edge. Behind the face, near `p`, lies its

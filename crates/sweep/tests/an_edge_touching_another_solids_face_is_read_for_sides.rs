@@ -66,14 +66,19 @@ fn seated<T: Doors>(
 /// A prism with one edge along `z` through the origin, about which its
 /// material holds the angles `from..to`, in degrees from `+x`.
 fn wedge<T: Doors>(from: f64, to: f64) -> AtRestBody<T> {
+    wedge_out_to(6.0, from, to)
+}
+
+/// [`wedge`] with walls `out` long.
+fn wedge_out_to<T: Doors>(out: f64, from: f64, to: f64) -> AtRestBody<T> {
     let n = ((to - from) / 50.0).ceil().max(1.0);
     let mut outline = vec![Point2::new(T::zero(), T::zero())];
     let mut k = 0.0;
     while k <= n {
         let a = (from + (to - from) * k / n).to_radians();
         outline.push(Point2::new(
-            T::from_f64(6.0 * a.cos()),
-            T::from_f64(6.0 * a.sin()),
+            T::from_f64(out * a.cos()),
+            T::from_f64(out * a.sin()),
         ));
         k += 1.0;
     }
@@ -285,6 +290,10 @@ fn a_straight_edge_on_round_faces() {
     }
     // The bore's wall bends towards the edge, which runs through its material.
     stand("bore", &wedge(-30.0, 40.0), &bore(), 0.7, Overlaps);
+    // Between walls so thin that the bore's bend across them is nothing, it
+    // runs as deep.
+    let thin = wedge_out_to(200.0 * tol().eps(), -60.0, 30.0);
+    stand("bore, thin", &thin, &bore(), 0.7, Overlaps);
 }
 
 /// Curved edges: a disc's rim on a plane and on a ball, one whose wall lies

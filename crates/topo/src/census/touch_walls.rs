@@ -1,6 +1,6 @@
 //! **An edge touching a face at a point inside both, read by its walls**
-//! ([`walls_over`]): the second reading of [`TouchSite::EdgeAtFace`], for the
-//! touches that the two links leave open. The argument for each verdict is in
+//! ([`walls_over`]): the first reading of [`TouchSite::EdgeAtFace`], before the
+//! two links there. The argument for each verdict is in
 //! `crates/topo/src/link/README.md`, *An edge touching a face*.
 //!
 //! [`TouchSite::EdgeAtFace`]: super::TouchSite::EdgeAtFace
