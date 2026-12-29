@@ -4049,14 +4049,14 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     let undescribed = |_| invariant("a carried chord's surface is not described");
     let mine = body.get_surface(own).map_err(undescribed)?;
     let theirs = ctx.partner.described().map_err(undescribed)?;
-    // The line of a screw's wall's chart that the component is, and whether
+    // The line of the spline wall's chart that the component is, and whether
     // the wall is the divided face's.
     let line = (component.chart_line())
         .map(|(fixed, at)| {
-            let on_own = mine.screw().is_some();
-            if !on_own && theirs.screw().is_none() {
+            let on_own = mine.spline_chart().is_some();
+            if !on_own && theirs.spline_chart().is_none() {
                 return Err(invariant(
-                    "a section known as a line of a chart is on no screw's wall",
+                    "a section known as a line of a chart is on no spline wall",
                 ));
             }
             // from_f64: owed(a-screw-walls-certified-bounds-enter-as-t) — where the line

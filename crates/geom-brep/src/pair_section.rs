@@ -4891,8 +4891,8 @@ impl<T: Real> CarriedComponent<T> {
         self.certificate.as_ref()
     }
 
-    /// **The line of a screw's wall's chart that the component is**, where it
-    /// was known as one ([`crate::screw_stand`]): the parameter
+    /// **The line of a spline wall's chart that the component is**, where it was
+    /// known as one ([`crate::screw_stand`], and a plane through a pole): the parameter
     /// that it holds, and where. Its carrier runs along it at the chart's
     /// own parameter.
     #[must_use]

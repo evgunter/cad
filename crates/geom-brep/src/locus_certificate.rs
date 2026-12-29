@@ -77,7 +77,7 @@ use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::interval::{Interval, certified_hi};
 use geom_core::k_stats::{self, Replayable};
 use geom_core::predicate::Band;
-use geom_core::{CertifiedBounds, Certifies, Lever, Real, Witness};
+use geom_core::{CertifiedBounds, Certifies, Lever, Real, Vec3, Witness};
 
 use crate::CarrierOff;
 use crate::certify::{NurbsLane, reading_of};
@@ -219,9 +219,16 @@ enum LineOn {
         net: Arc<ScrewNet>,
         about: AboutAxis,
     },
-    /// The plane that a line from a pole lies in, and below the sine that the
-    /// wall crosses it at beside the line.
-    ThroughPole(geom::Frame<f64>, f64),
+    /// The plane that a line from a pole lies in.
+    ThroughPole {
+        plane: geom::Frame<f64>,
+        /// Below the sine that the wall crosses it at beside the line.
+        across: f64,
+        /// The line's one image, the chart's own line. An edge that reads the
+        /// certificate asks its crossing angle at the image's feet: near the
+        /// pole a foot search tells no two lines apart.
+        images: ChartImages,
+    },
 }
 
 impl LineRead {
@@ -233,7 +240,7 @@ impl LineRead {
         match &self.on {
             LineOn::Plane(plane) => row_limbs(line, (wall, plane), extent, band),
             LineOn::Cylinder { net, about } => column_limbs(line, (wall, net, about), extent, band),
-            LineOn::ThroughPole(plane, across) => {
+            LineOn::ThroughPole { plane, across, .. } => {
                 pole_line_limbs(line, wall, (plane, *across), extent, band)
             }
         }
@@ -339,8 +346,12 @@ impl<T: Real> LocusCertificate<T> {
     /// spline side.
     fn images(&self) -> Option<&ChartImages> {
         match &self.0.by {
-            Prover::Door { .. } | Prover::March { .. } | Prover::Line { .. } => None,
+            Prover::Door { .. } | Prover::March { .. } => None,
             Prover::Charts { images, .. } => Some(images),
+            Prover::Line { read, .. } => match &read.on {
+                LineOn::ThroughPole { images, .. } => Some(images),
+                LineOn::Plane(_) | LineOn::Cylinder { .. } => None,
+            },
         }
     }
 
@@ -408,6 +419,19 @@ fn one_plane_back<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
     back.shares_content_by(b, T::same_value)
 }
 
+/// Whether `b` is the plane `a` by its origin and its normal, either way
+/// round, whatever its axes in the plane.
+fn one_normal_plane<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
+    let (Surface::Plane { frame: a }, Surface::Plane { frame: b }) = (a, b) else {
+        return false;
+    };
+    let same = |p: [T; 3], q: [T; 3]| p.into_iter().zip(q).all(|(x, y)| x.same_value(y));
+    let of = |v: Vec3<T>| [v.x, v.y, v.z];
+    let (o, p) = (a.origin(), b.origin());
+    same([o.x, o.y, o.z], [p.x, p.y, p.z])
+        && (same(of(a.axis()), of(b.axis())) || same(of(-a.axis()), of(b.axis())))
+}
+
 /// How far the origin of the plane `read` stands over the plane `stated`,
 /// certified, where the two stored frames are one but for their origins;
 /// `None` where they are not, or a side is no plane.
@@ -441,8 +465,11 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
     /// magnitude, the images and the tube are the wall's own, and each
     /// recorded decision is of one of those.
     ///
-    /// A known line's proof is asked for the plane as it was read, and not for
-    /// it run back: it holds no image, so no edge on a spline wall reads it.
+    /// A line from a pole on the plane is proved off the plane's origin and
+    /// normal alone, so a plane of the same two covers it, whatever its axes: a
+    /// cut's face charts the plane along its own first edge. Any other known
+    /// line's proof is asked for the plane as it was read: it holds no image,
+    /// so no edge on a spline wall reads it.
     ///
     /// A march's certificate against a cone answers no: its limb 2 reads
     /// the double cone, and the edge door's the one nappe its face lies on.
@@ -455,13 +482,32 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
         band: Band,
     ) -> bool {
         let [h1, h2] = &self.0.pair;
-        let charts = matches!(self.0.by, Prover::Charts { .. });
-        let same =
-            |a: &Surface<T>, b: &Surface<T>| one_surface(a, b) || charts && one_plane_back(a, b);
+        let same = |a: &Surface<T>, b: &Surface<T>| {
+            one_surface(a, b)
+                || match &self.0.by {
+                    Prover::Charts { .. } => one_plane_back(a, b),
+                    Prover::Line { .. } => self.images().is_some() && one_normal_plane(a, b),
+                    Prover::Door { .. } | Prover::March { .. } => false,
+                }
+        };
         self.0.band == band
             && !self.reads_both_nappes()
             && self.covers_curve(carrier, params)
             && (same(h1, s1) && same(h2, s2) || same(h1, s2) && same(h2, s1))
+    }
+
+    /// **Whether this proves `params` of `carrier` on `chart`**, through images
+    /// an edge's crossing angle can be read at: what an edge stated as a line
+    /// of `chart` keeps, since it names the one surface.
+    pub(crate) fn holds_on(
+        &self,
+        chart: &Surface<T>,
+        carrier: &Curve3<T>,
+        params: (T, T),
+    ) -> bool {
+        self.images().is_some()
+            && self.0.pair.iter().any(|held| one_surface(held, chart))
+            && self.covers_curve(carrier, params)
     }
 
     /// **Whether `params` of `carrier` is a piece of what was proved**:
@@ -1023,7 +1069,14 @@ impl LocusCertificate<f64> {
         band: Band,
     ) -> Result<(Self, f64), SsiError> {
         let partner = Surface::Plane { frame: *plane };
-        let on = LineOn::ThroughPole(*plane, across);
+        let image = line.image().map_err(|_| SsiError::UnsupportedCertificate {
+            what: "a line of the wall's chart has no image over its own knots",
+        })?;
+        let on = LineOn::ThroughPole {
+            plane: *plane,
+            across,
+            images: vec![image],
+        };
         Self::of_line(line, (wall, partner), on, extent, band)
     }
 

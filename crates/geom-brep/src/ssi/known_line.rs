@@ -36,14 +36,14 @@
 //! ([`crate::screw_stand::ScrewColumn::across`]).
 
 use geom::surfaces::screw_fit::ScrewNet;
-use geom::{Frame, NurbsCurve3, NurbsSurface};
+use geom::{Frame, NurbsCurve2, NurbsCurve3, NurbsSurface};
 use geom_core::interval::{add_up, certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::decide;
 use geom_core::lift::InclusionTarget;
 use geom_core::scalar_map::Included;
-use geom_core::spline::Knots;
+use geom_core::spline::{KnotVector, Knots, SplineError};
 use geom_core::spline::basis::basis_funs_in;
-use geom_core::{Band, Interval, Lever, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Interval, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
 
 use super::certify::{SsiCertificate, SsiLimb, SsiTube};
 use super::{ChartAxis, ChartEnd, SsiError};
@@ -87,10 +87,11 @@ impl KnownLine {
                 .map_err(|source| SsiError::ChartRow { source })?,
             (Some(_), ChartAxis::U) => crate::nurbs_iso::boundary_iso_u(wall, high)
                 .map_err(|source| SsiError::ChartRow { source })?,
-            (None, ChartAxis::V) => {
-                collapse_at(&wall.transposed(), at).ok_or_else(Self::unbuilt)?
+            (None, ChartAxis::V) => crate::nurbs_iso::interior_row_u(&wall.transposed(), at)
+                .map_err(|_| Self::unbuilt())?,
+            (None, ChartAxis::U) => {
+                crate::nurbs_iso::interior_row_u(wall, at).map_err(|_| Self::unbuilt())?
             }
-            (None, ChartAxis::U) => collapse_at(wall, at).ok_or_else(Self::unbuilt)?,
         };
         Ok(Self {
             line,
@@ -116,6 +117,17 @@ impl KnownLine {
         (self.fixed, self.at)
     }
 
+    /// Its image on the chart, at the line's own parameter.
+    pub(crate) fn image(&self) -> Result<NurbsCurve2<f64>, SplineError> {
+        let (lo, hi) = self.line.domain();
+        let ends = [lo, hi].map(|t| match self.fixed {
+            ChartAxis::U => Point2::new(self.at, t),
+            ChartAxis::V => Point2::new(t, self.at),
+        });
+        let knots = KnotVector::bezier(1, (lo, hi))?;
+        NurbsCurve2::new(knots, ends.to_vec(), vec![1.0; 2])
+    }
+
     /// The end of the chart that it is, where it is one.
     pub(crate) fn end(&self) -> Option<ChartEnd> {
         self.end
@@ -124,38 +136,6 @@ impl KnownLine {
 
 fn held(p: Point3<f64>) -> Point3<Interval> {
     p.map(Interval::point)
-}
-
-/// **The line `u = at` inside `wall`'s chart**, whatever its weights: each of
-/// its weights the net's own there, `Σ Nᵢ(at)·wᵢⱼ`, and each control point the
-/// weighted mean `Σ Nᵢ(at)·wᵢⱼ·Pᵢⱼ` over it. A row that is one stored point
-/// keeps it, so the line ends at a collapsed side's own point.
-///
-/// [`crate::nurbs_iso::interior_iso_u`] gives a carrier with stored weights,
-/// and only where the net's weights factor.
-fn collapse_at(wall: &NurbsSurface<f64>, at: f64) -> Option<NurbsCurve3<f64>> {
-    if let Ok(line) = crate::nurbs_iso::interior_iso_u(wall, at) {
-        return Some(line);
-    }
-    let (_, nv) = wall.control_counts();
-    let (first, _) = wall.knot_values_u().locate(at)?;
-    let basis = basis_funs_in(wall.knot_values_u().span(first.span().index())?, at);
-    let base = first.span().first_control();
-    let (mut control, mut weights) = (Vec::new(), Vec::new());
-    for j in 0..nv {
-        let pole = |r: usize| (base + r) * nv + j;
-        let row: Vec<_> = (0..basis.len()).map(|r| wall.control()[pole(r)]).collect();
-        let terms: Vec<f64> = (basis.iter().enumerate())
-            .map(|(r, n)| *n * wall.held_weights()[pole(r)])
-            .collect();
-        let weight: f64 = terms.iter().sum();
-        let mean = (terms.iter().zip(&row)).fold(Vec3::zero(), |sum, (&t, &p)| {
-            sum + (p - row[0]) * (t / weight)
-        });
-        control.push(row[0] + mean);
-        weights.push(weight);
-    }
-    NurbsCurve3::new(wall.knot_values_v().clone(), control, weights).ok()
 }
 
 /// The most that `line` is off the wall's own line there.

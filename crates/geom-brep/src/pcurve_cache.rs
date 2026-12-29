@@ -12967,22 +12967,14 @@ fn collapsed_column<T: Decide>(
             });
         }
     }
-    crate::nurbs_iso::interior_iso_u(payload, u_start).map_err(|error| match error {
-        crate::nurbs_iso::IsoRowError::WeightsNotSeparable { .. } => {
-            PcurveCertifyError::IsoUnsupported {
-                what: "an interior column of a chart whose weight net \
-                       varies in both directions — the collapsed row's \
-                       weights are computed, not structure, so no \
-                       carrier shares its rational space; the composite \
-                       route is banked",
-            }
-        }
+    crate::nurbs_iso::interior_row_u(payload, u_start).map_err(|error| match error {
         crate::nurbs_iso::IsoRowError::Structure { source } => {
             PcurveCertifyError::ChartRow { source }
         }
         crate::nurbs_iso::IsoRowError::Interior { .. }
-        | crate::nurbs_iso::IsoRowError::Escalated { .. } => {
-            unreachable!("interior_iso_u decides nothing and refuses no parameter")
+        | crate::nurbs_iso::IsoRowError::Escalated { .. }
+        | crate::nurbs_iso::IsoRowError::WeightsNotSeparable { .. } => {
+            unreachable!("interior_row_u decides nothing and refuses no parameter or weights")
         }
     })
 }
@@ -13141,9 +13133,12 @@ fn seam_envelope<T: Decide>(
     // row's with the net's weights constant along `u`) or both
     // constant (`constant_weight`: each is its own polynomial).
     // Weights that are not numbers are not shown to be shared, since
-    // equal enclosures may hold two values: what the two rows differ by
-    // is charged below, and nothing is refused for it here.
-    let numbers = b.point_weights().zip(c.point_weights());
+    // equal enclosures may hold two values, and a collapsed row's that vary
+    // along both parameters are computed, a rounding off the ones they stand
+    // for: what the two rows differ by is charged below, and nothing is
+    // refused for it here.
+    let along = payload.weights_constant();
+    let numbers = (b.point_weights().zip(c.point_weights())).filter(|_| along.u || along.v);
     let shared_weights = match numbers {
         Some((b, c)) if backward => b.iter().rev().eq(c),
         Some((b, c)) => b == c,

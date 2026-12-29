@@ -291,6 +291,56 @@ pub fn interior_iso_u<T: SpanLocate>(
     })
 }
 
+/// **The interior iso-curve `u = u*`, whatever the net's weights**:
+/// [`interior_iso_u`]'s row where that gives one, and where the weights vary
+/// along both parameters the same collapse with its weights
+/// `W_j = Σᵢ Nᵢ(u*)·wᵢⱼ` computed.
+///
+/// Such a row is exact in ℝ as the other is, and its weights are a rounding off
+/// the ones it stands for. So a reader that compares another curve with it in
+/// its rational space charges what their weights differ by. A row of the net
+/// that is one stored point stays that point, so the curve ends at a collapsed
+/// side's own.
+///
+/// # Errors
+///
+/// [`IsoRowError::Structure`], as [`interior_iso_u`]'s.
+pub(crate) fn interior_row_u<T: SpanLocate>(
+    s: &NurbsSurface<T>,
+    u: T,
+) -> Result<NurbsCurve3<T>, IsoRowError<T>> {
+    match interior_iso_u(s, u) {
+        Err(IsoRowError::WeightsNotSeparable { .. }) => {}
+        row => return row,
+    }
+    let (_, nv) = s.control_counts();
+    let Some((first, last)) = s.knot_values_u().locate(u) else {
+        unreachable!("a poison parameter's row is given for any weights")
+    };
+    let w = s.held_weights();
+    let spans = first.span().index()..=last.span().index();
+    let rows = collapse(s, u, spans, |at| w[at], |sums, j| {
+        let [x, y, z, on] = sums[j];
+        [x / on, y / on, z / on, on]
+    });
+    let (control, weights) = (rows.iter().enumerate())
+        .map(|(j, &[x, y, z, on])| {
+            let row: Vec<Point3<T>> = s.control().iter().skip(j).step_by(nv).copied().collect();
+            let at = if crate::chart_singularity::one_stored_row(&row) {
+                row[0]
+            } else {
+                Point3::new(x, y, z)
+            };
+            (at, on)
+        })
+        .unzip();
+    NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(|e| {
+        IsoRowError::Structure {
+            source: Built::new(e),
+        }
+    })
+}
+
 /// Why [`iso_boundary_row`] or [`interior_iso_u`] could not hand back
 /// a row.
 #[derive(Clone, Debug)]

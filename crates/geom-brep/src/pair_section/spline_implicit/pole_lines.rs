@@ -185,15 +185,15 @@ impl Wall<'_> {
         // question-mark: not-a-search — the first cut that every cell reads at is the answer, and
         // a cell off the plane by an angle in the band is so at every cut.
         for cuts in CUTS {
-            let add: Vec<f64> = (runs.windows(2))
-                .flat_map(|run| {
-                    let clear = (run[1] - run[0]) / (2.0 * cuts as f64);
-                    let tried = &tried;
-                    split_points(run[0], run[1], cuts)
-                        .filter(move |x| tried.iter().all(|line| (line.at - x).abs() >= clear))
-                })
-                .collect();
-            let Some(net) = self.refined(&add) else {
+            let mut at: Vec<f64> = Vec::new();
+            for run in runs.windows(2) {
+                let clear = (run[1] - run[0]) / (2.0 * cuts as f64);
+                let free = |x: &f64| tried.iter().all(|line| (line.at - x).abs() >= clear);
+                at.extend(split_points(run[0], run[1], cuts).filter(free));
+                at.push(run[1]);
+            }
+            at.pop();
+            let Some(net) = self.refined(&at) else {
                 return Ok(None);
             };
             let Some((lines, off)) = self.cells(&net, &tried) else {
@@ -264,10 +264,16 @@ impl Wall<'_> {
         Some(lines)
     }
 
-    /// The net with `add` inserted in `u`, row by row in certification
-    /// arithmetic.
-    fn refined(&self, add: &[f64]) -> Option<Refined> {
-        let ring = RingRefinement::new(self.net.knots_u_f64_interim(), add).ok()?;
+    /// The net cut in `u` at each of `at`, so that no cell between two of them
+    /// shares a control point with another but at the cut: row by row, in
+    /// certification arithmetic.
+    fn refined(&self, at: &[f64]) -> Option<Refined> {
+        let knots = self.net.knots_u_f64_interim();
+        let held = |x: f64| (knots.knot_runs()).find(|&(k, _)| k == x).map_or(0, |(_, m)| m);
+        let add: Vec<f64> = (at.iter())
+            .flat_map(|&x| core::iter::repeat_n(x, knots.degree().saturating_sub(held(x))))
+            .collect();
+        let ring = RingRefinement::new(knots, &add).ok()?;
         let (nu, nv) = self.net.control_counts();
         let row = |j: usize| {
             let at = |i: usize| i * nv + j;
