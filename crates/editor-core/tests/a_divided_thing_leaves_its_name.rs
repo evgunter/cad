@@ -279,7 +279,8 @@ fn a_seam_along_a_partly_merged_wall() {
 
 /// A bar has a step at height 1 for x in 4..5, and one box trims the rest of its top
 /// to that height, so the trimmed top and the step's are one face. A slot from below
-/// comes through it. The edge along the front lies partly along the step's own.
+/// comes through that top, below the bar's own, so that nothing upstream is in two.
+/// The edge along the front lies partly along the step's own.
 #[test]
 fn an_edge_along_a_top_trimmed_flush_with_a_step() {
     let doc = named("an edge along a top trimmed flush with a step");
@@ -299,7 +300,7 @@ fn an_edge_along_a_top_trimmed_flush_with_a_step() {
     leaves(
         "an edge along a top trimmed flush with a step",
         of_one(doc, end, slot),
-        [0.0, 0.5, 0.0],
+        [0.0, 0.35, 0.0],
         along_x((0.0, 5.0), 1.0, 2.0),
         [along_x((0.0, 1.5), 1.0, 2.0), along_x((2.5, 5.0), 1.0, 2.0)],
     );
