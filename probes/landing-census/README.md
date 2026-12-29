@@ -186,3 +186,5 @@ files that ask the embedding question, slow set included, at ε 1e-9 (8) and
 1.37e-12 (21), on PR 12051's head `2a4ce41365e`: where each stops and its text. The
 last column is the same test on main `0ae19f465d`, the main that head was merged
 with. All are red there with the same text, so none is PR 12051's.
+
+`slow-tests-without-a-verdict-on-merge-6.tsv` counts, by file, the slow tests of topo and sweep that merge 6 holds and the census never read at any head: its lists were made on merge 5 and not made again. `.txt` beside it names them, less the thread lane's 52. A further 2,084 slow tests have a verdict at an earlier head only. The fast sets are the merge lane's and are not in either count.

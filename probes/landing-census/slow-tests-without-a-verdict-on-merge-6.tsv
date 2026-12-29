@@ -1,0 +1,413 @@
+# Slow tests of topo and sweep on merge 6 (a0016677372) that the census has no verdict for at any head: the binaries' own list, less every name in the census's logs and tables. By file.
+binary	file (or module)	tests	why
+sweep::all	a_body_releases_along_a_pull	26	written after merge 5, whose list the census still used
+sweep::all	draft_plane_walls	24	written after merge 5, whose list the census still used
+sweep::all	shell_pipe_tee	24	written after merge 5, whose list the census still used
+sweep::all	a_box_and_a_leaned_wall_combine_as_their_twins	21	written after merge 5, whose list the census still used
+topo	spline_trim::side::side_rows	21	written after merge 5, whose list the census still used
+topo::all	a_boolean_of_overlapping_solids	21	written after merge 5, whose list the census still used
+sweep::all	a_wall_drilled_through_its_seam	20	written after merge 5, whose list the census still used
+sweep::all	a_plane_splits_a_loft	19	written after merge 5, whose list the census still used
+sweep::all	blend_partial_revolve_rims	19	written after merge 5, whose list the census still used
+sweep::all	screw_walls_turned_and_bored	19	left out by order: the thread lane reads it
+sweep::all	sections_swept_along_a_screw	19	left out by order: the thread lane reads it
+sweep::all	walls_that_share_a_side	19	written after merge 5, whose list the census still used
+sweep::all	band_round_turn	18	written after merge 5, whose list the census still used
+sweep::all	a_rod_through_a_lofted_wall	17	written after merge 5, whose list the census still used
+sweep::all	a_body_on_a_rods_cap_glues_as_its_rim_reads	15	written after merge 5, whose list the census still used
+sweep::all	an_op_never_joins_two_pieces_that_rest_on_each_other	14	written after merge 5, whose list the census still used
+sweep::all	screw_walls_cut_square	14	left out by order: the thread lane reads it
+sweep::all	a_body_cut_in_two_unites_again	13	written after merge 5, whose list the census still used
+sweep::all	an_edges_record_follows_a_parted_face	12	written after merge 5, whose list the census still used
+sweep::all	an_offset_corner_travels_along_its_held_edge	12	written after merge 5, whose list the census still used
+topo	merge_faces::spline_rows	12	written after merge 5, whose list the census still used
+topo	spline_trim::loops::rows	12	written after merge 5, whose list the census still used
+sweep::all	a_barrel_standing_on_a_slanted_plane	11	written after merge 5, whose list the census still used
+sweep::all	a_divider_stands_clear_of_its_partner	11	written after merge 5, whose list the census still used
+sweep::all	a_loft_wall_runs_from_a_side_to_a_corner	11	written after merge 5, whose list the census still used
+sweep::all	a_lofts_wall_clipped_or_cut_twice_has_a_volume	11	written after merge 5, whose list the census still used
+sweep::all	a_plane_through_a_lofts_edges_halves_it	11	written after merge 5, whose list the census still used
+sweep::all	a_seam_that_turns_is_two_edges	11	written after merge 5, whose list the census still used
+sweep::all	a_wrapped_loft_is_the_hull_of_its_sections	11	written after merge 5, whose list the census still used
+sweep::all	an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid	11	written after merge 5, whose list the census still used
+topo	census::ladder_question_rows	11	written after merge 5, whose list the census still used
+sweep::all	a_brick_through_what_a_cut_took_from_a_loft	10	written after merge 5, whose list the census still used
+sweep::all	a_section_a_few_eps_wide_is_cut	10	written after merge 5, whose list the census still used
+sweep::all	a_touch_on_record_clears_no_more_of_its_wall	10	written after merge 5, whose list the census still used
+sweep::all	an_op_settles_how_the_pieces_it_joins_meet	10	written after merge 5, whose list the census still used
+sweep::all	band_face_closes	10	written after merge 5, whose list the census still used
+sweep::all	a_body_beside_its_corner_is_sound_with_the_corner_on_record	9	written after merge 5, whose list the census still used
+sweep::all	the_two_faces_asked_first	9	written after merge 5, whose list the census still used
+sweep::all	a_ball_and_a_ring_cross_a_leaned_post	8	written after merge 5, whose list the census still used
+sweep::all	a_lofts_turns_against_its_slices	8	written after merge 5, whose list the census still used
+sweep::all	a_round_wall_clear_of_a_leaned_one_combines	8	written after merge 5, whose list the census still used
+sweep::all	a_spheroid_is_cut_by_a_plane_face	8	written after merge 5, whose list the census still used
+sweep::all	a_torus_is_claimed_once	8	written after merge 5, whose list the census still used
+sweep::all	a_touch_beside_its_face_record_is_confirmed_on_the_line	8	written after merge 5, whose list the census still used
+sweep::all	a_wall_against_itself_at_its_collapsed_side	8	written after merge 5, whose list the census still used
+sweep::all	an_arc_extrudes_along_any_lean	8	written after merge 5, whose list the census still used
+sweep::all	band_turn_bits	8	written after merge 5, whose list the census still used
+sweep::all	cone_join_lane	8	written after merge 5, whose list the census still used
+sweep::all	rays_near_the_bands_edges_read_what_their_members_read	8	written after merge 5, whose list the census still used
+topo	census::elliptic_gap_fuzz	8	written after merge 5, whose list the census still used
+sweep::all	a_corner_walls_slices_stay_simple	7	written after merge 5, whose list the census still used
+sweep::all	band_rims_sharing_a_face	7	written after merge 5, whose list the census still used
+topo	census::curved_edge_edge	7	written after merge 5, whose list the census still used
+sweep::all	a_coaxial_kiss_along_a_circle	6	written after merge 5, whose list the census still used
+sweep::all	a_described_edge_leaves_no_stale_row	6	written after merge 5, whose list the census still used
+sweep::all	a_lofts_match_decides_its_walls	6	written after merge 5, whose list the census still used
+sweep::all	a_plane_splits_a_leaned_wall	6	written after merge 5, whose list the census still used
+sweep::all	a_point_on_a_lofts_axis_is_inside_it	6	written after merge 5, whose list the census still used
+sweep::all	a_spiric_cut_far_off_and_turned_reads_as_at_home	6	written after merge 5, whose list the census still used
+sweep::all	a_wall_over_wide_weights_is_read	6	written after merge 5, whose list the census still used
+sweep::all	an_opened_face_is_no_wall	6	written after merge 5, whose list the census still used
+sweep::all	bodies_flush_at_the_size_of_the_box	6	written after merge 5, whose list the census still used
+sweep::all	cone_operand_rows	6	written after merge 5, whose list the census still used
+sweep::all	germ_plane_torus_frame	6	written after merge 5, whose list the census still used
+sweep::all	self_intersection_proves_injectivity	6	written after merge 5, whose list the census still used
+sweep::all	what_a_band_adds_is_read_whole	6	written after merge 5, whose list the census still used
+topo	boolean::parted_merge_rows	6	written after merge 5, whose list the census still used
+topo	replace_face::pose_reach_rows	6	written after merge 5, whose list the census still used
+topo	tied_vertex::across_rows	6	written after merge 5, whose list the census still used
+topo	validate::loops_meet_arc_rows	6	written after merge 5, whose list the census still used
+topo::all	a_result_meets_its_own_operand_again	6	written after merge 5, whose list the census still used
+sweep::all	a_body_with_a_ringed_spline_face_is_usable	5	written after merge 5, whose list the census still used
+sweep::all	a_cut_body_answers_its_own_tool_again	5	written after merge 5, whose list the census still used
+sweep::all	a_points_side_reads_what_is_near	5	written after merge 5, whose list the census still used
+sweep::all	a_recorded_line_in_a_face_is_confirmed_with_its_sides	5	written after merge 5, whose list the census still used
+sweep::all	a_round_result_meets_its_own_operand_again	5	written after merge 5, whose list the census still used
+sweep::all	a_spline_seam_on_a_round_wall_is_cut	5	written after merge 5, whose list the census still used
+sweep::all	a_split_reads_which_piece_of_a_ring_holds_the_outer_loop	5	written after merge 5, whose list the census still used
+sweep::all	a_wrap_is_held_to_a_minkowski_oracle	5	written after merge 5, whose list the census still used
+sweep::all	reach_cone_split	5	written after merge 5, whose list the census still used
+sweep::all	seam_region_cover_census	5	written after merge 5, whose list the census still used
+sweep::all	straight_lofts_stacked_on_a_shared_rim	5	written after merge 5, whose list the census still used
+sweep::all	two_loft_walls_on_one_net_read_as_one	5	written after merge 5, whose list the census still used
+sweep::all	two_walls_leaned_one_way_combine	5	written after merge 5, whose list the census still used
+topo	boolean::shared_run_rows	5	written after merge 5, whose list the census still used
+topo	census::stand_clear_rows	5	written after merge 5, whose list the census still used
+topo	census::tests	5	written after merge 5, whose list the census still used
+topo	ladder_site_rows	5	written after merge 5, whose list the census still used
+topo	loop_winding::turn_rows	5	written after merge 5, whose list the census still used
+topo	record_ties	5	written after merge 5, whose list the census still used
+topo::all	a_spline_walls_volume_holds_at_every_degree	5	written after merge 5, whose list the census still used
+sweep::all	a_boolean_of_overlapping_drums	4	written after merge 5, whose list the census still used
+sweep::all	a_cap_with_poles_on_its_loop_is_held	4	written after merge 5, whose list the census still used
+sweep::all	a_closed_spline_wall_cut_across_its_seam	4	written after merge 5, whose list the census still used
+sweep::all	a_corner_past_a_grooves_middle_keeps_its_side	4	written after merge 5, whose list the census still used
+sweep::all	a_cut_loft_unites_again	4	written after merge 5, whose list the census still used
+sweep::all	a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones	4	written after merge 5, whose list the census still used
+sweep::all	a_ring_joined_along_its_face_goes_with_its_partner	4	written after merge 5, whose list the census still used
+sweep::all	a_round_edge_clear_of_a_leaned_wall_combines	4	written after merge 5, whose list the census still used
+sweep::all	a_ruled_edge_in_another_solids_face	4	written after merge 5, whose list the census still used
+sweep::all	a_sliver_between_shared_edges_is_embedded	4	written after merge 5, whose list the census still used
+sweep::all	a_spline_on_a_leaned_wall_bounds_its_faces	4	written after merge 5, whose list the census still used
+sweep::all	an_operations_searches_start_at_the_boxes	4	written after merge 5, whose list the census still used
+sweep::all	band_mixed_corner_reach	4	written after merge 5, whose list the census still used
+sweep::all	germ_tilted_rod	4	written after merge 5, whose list the census still used
+sweep::all	one_region_on_a_spline_sheet	4	written after merge 5, whose list the census still used
+sweep::all	the_two_implicit_faces_asked_first	4	written after merge 5, whose list the census still used
+topo	boolean::sectors::one_run_rows	4	written after merge 5, whose list the census still used
+topo	boolean::tool_region_rows	4	written after merge 5, whose list the census still used
+topo	census::face_pair::face_parted_rows	4	written after merge 5, whose list the census still used
+topo	census::segment_fuzz	4	written after merge 5, whose list the census still used
+topo	clearance::part_distance::path_rows	4	written after merge 5, whose list the census still used
+topo	loop_winding::wall_rows	4	written after merge 5, whose list the census still used
+topo	near_run_bodies::at_f64::rows::no_lever	4	written after merge 5, whose list the census still used
+topo	near_run_bodies::at_interval::rows::no_lever	4	written after merge 5, whose list the census still used
+topo	solid_contain::near_parallel_rows	4	written after merge 5, whose list the census still used
+topo	solid_contain::waiting_rows::on_demand_against_first	4	written after merge 5, whose list the census still used
+topo	star::run::tests	4	written after merge 5, whose list the census still used
+topo::all	a_rest_is_one_record_however_many_segments	4	written after merge 5, whose list the census still used
+topo::all	glue_where_faces_meet	4	written after merge 5, whose list the census still used
+sweep::all	a_block_edge_ending_at_a_cones_wall_beside_its_rim	3	written after merge 5, whose list the census still used
+sweep::all	a_bored_prism_meets_a_round_body_in_every_order	3	written after merge 5, whose list the census still used
+sweep::all	a_chord_on_a_spline_wall_reads_its_sections_proof	3	written after merge 5, whose list the census still used
+sweep::all	a_closed_rider_lying_in_a_face	3	written after merge 5, whose list the census still used
+sweep::all	a_cone_apex_meets_a_vertex	3	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	a_cut_beside_a_lofts_seam_splits	3	written after merge 5, whose list the census still used
+sweep::all	a_join_builds_one_body_in_every_order	3	written after merge 5, whose list the census still used
+sweep::all	a_loop_round_its_wall_bounds_no_chart_region	3	written after merge 5, whose list the census still used
+sweep::all	a_lump_cut_by_a_slab_is_one_body_however_it_is_written	3	written after merge 5, whose list the census still used
+sweep::all	a_rim_notch_in_a_lofted_wall_holds_its_volume	3	written after merge 5, whose list the census still used
+sweep::all	a_round_ellipse_sweeps_as_a_circle	3	written after merge 5, whose list the census still used
+sweep::all	a_sphere_or_spindle_cover_holds_its_face	3	written after merge 5, whose list the census still used
+sweep::all	a_wrapped_loft_over_random_outlines	3	written after merge 5, whose list the census still used
+sweep::all	an_edge_join_over_a_box_joins_by_what_its_witness_joins_by	3	written after merge 5, whose list the census still used
+sweep::all	blend_band_reach_rows	3	written after merge 5, whose list the census still used
+sweep::all	edges_that_run_together_keep_their_sheets_apart	3	written after merge 5, whose list the census still used
+sweep::all	faces_have_a_least_draft	3	written after merge 5, whose list the census still used
+sweep::all	pinned_corners_at_the_loft_door	3	written after merge 5, whose list the census still used
+sweep::all	shell_part_rounded_prism	3	written after merge 5, whose list the census still used
+topo	boolean::fate::ring_side_question_rows	3	written after merge 5, whose list the census still used
+topo	boolean::overlap::ladder_question_rows	3	written after merge 5, whose list the census still used
+topo	boolean::reduce::planar_lane_rows	3	written after merge 5, whose list the census still used
+topo	boolean::shell_witness::complex_side_rows	3	written after merge 5, whose list the census still used
+topo	boolean::spline_known::known_row_rows	3	written after merge 5, whose list the census still used
+topo	census::face_pair::face_error_rows	3	written after merge 5, whose list the census still used
+topo	census::solids_apart_rows	3	written after merge 5, whose list the census still used
+topo	clearance::part_distance::spline_rows	3	on merge 5 but not at the tip: in the half of merge 5 that was not run
+topo	injective::presentation_rows::visit_rows	3	written after merge 5, whose list the census still used
+topo	near_run_bodies::at_f64::rows	3	on merge 5 but not at the tip: in the half of merge 5 that was not run
+topo	ruled_region::ruled_region_rows	3	written after merge 5, whose list the census still used
+topo	spline_region::rows	3	written after merge 5, whose list the census still used
+topo	spline_trim::side::revolved::revolved_rows	3	written after merge 5, whose list the census still used
+topo	torus_region::off_leg_rows	3	written after merge 5, whose list the census still used
+topo::all	a_band_cut_at_its_hole_alone	3	written after merge 5, whose list the census still used
+topo::all	a_face_across_its_walls_seam_at_rest	3	written after merge 5, whose list the census still used
+sweep::all	a_ball_and_rod_boolean_reads_what_its_doors_keep	2	written after merge 5, whose list the census still used
+sweep::all	a_boolean_where_a_face_touches_itself	2	written after merge 5, whose list the census still used
+sweep::all	a_boxed_loft_records_alike_at_every_scalar	2	written after merge 5, whose list the census still used
+sweep::all	a_cap_is_parted_from_a_wall_its_rim_is_tangent_to	2	written after merge 5, whose list the census still used
+sweep::all	a_cone_apex_meets_a_vertex	2	written after merge 5, whose list the census still used
+sweep::all	a_covered_curve_touching_twice	2	written after merge 5, whose list the census still used
+sweep::all	a_cut_spheroids_body_is_measured	2	written after merge 5, whose list the census still used
+sweep::all	a_leaning_arcs_wall_across_the_choice_of_form	2	written after merge 5, whose list the census still used
+sweep::all	a_lofts_wall_that_comes_back_on_itself	2	written after merge 5, whose list the census still used
+sweep::all	a_rest_with_an_arc_is_one_record	2	written after merge 5, whose list the census still used
+sweep::all	a_round_drill_crosses_a_leaned_post	2	written after merge 5, whose list the census still used
+sweep::all	a_spheroids_body_measures_its_closed_form	2	written after merge 5, whose list the census still used
+sweep::all	a_split_corner_off_a_merged_faces_plane	2	written after merge 5, whose list the census still used
+sweep::all	a_tangent_joint_on_near_concentric_carriers	2	written after merge 5, whose list the census still used
+sweep::all	an_edges_image_on_a_spline_wall_is_made_once	2	written after merge 5, whose list the census still used
+sweep::all	blend_band_reach	2	fast when the lists were made, slow since
+sweep::all	crossing_equal_rods	2	written after merge 5, whose list the census still used
+sweep::all	degree1_loft_slabs	2	written after merge 5, whose list the census still used
+sweep::all	draft_fuzz	2	written after merge 5, whose list the census still used
+sweep::all	germs_along_a_spline_edge	2	written after merge 5, whose list the census still used
+sweep::all	one_region_rows	2	fast when the lists were made, slow since
+sweep::all	point_touch_records	2	written after merge 5, whose list the census still used
+sweep::all	review_band_rays	2	written after merge 5, whose list the census still used
+sweep::all	review_reach_on_values	2	written after merge 5, whose list the census still used
+sweep::all	self_intersection_proves_injectivity	2	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	shell_drafted_cup	2	written after merge 5, whose list the census still used
+sweep::all	shell_flat_parts	2	written after merge 5, whose list the census still used
+sweep::all	shell_rounded_box	2	written after merge 5, whose list the census still used
+sweep::all	small_turned_parts_are_embedded	2	written after merge 5, whose list the census still used
+sweep::all	split_section_rings	2	written after merge 5, whose list the census still used
+sweep::all	the_cone_poses_read_elsewhere_build_through_their_door	2	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	two_round_rods_that_cross	2	written after merge 5, whose list the census still used
+sweep::all	verbs_offd	2	written after merge 5, whose list the census still used
+topo	boolean::carrier_touch::off_face_question_rows	2	written after merge 5, whose list the census still used
+topo	boolean::face_reading::window_question_rows	2	written after merge 5, whose list the census still used
+topo	boolean::insert::starts_rows	2	written after merge 5, whose list the census still used
+topo	boolean::sectors::sector_overlap_rows	2	written after merge 5, whose list the census still used
+topo	boolean::solid_pairs::solid_pairs_rows	2	written after merge 5, whose list the census still used
+topo	census::arc_interiors	2	written after merge 5, whose list the census still used
+topo	census::curved_attempt_rows	2	written after merge 5, whose list the census still used
+topo	census::depth_gap::tests	2	written after merge 5, whose list the census still used
+topo	census::own_pairs_rows	2	written after merge 5, whose list the census still used
+topo	census::segment_fuzz	2	fast when the lists were made, slow since
+topo	chart_region::lane_rows	2	fast when the lists were made, slow since
+topo	clearance::part_distance::feet_rows	2	written after merge 5, whose list the census still used
+topo	clearance::part_distance::rows	2	written after merge 5, whose list the census still used
+topo	injective::focal_rows	2	on merge 5 but not at the tip: in the half of merge 5 that was not run
+topo	injective::presentation_rows::spline_quadrant_rows	2	written after merge 5, whose list the census still used
+topo	lens_cut_short::at_interval::rows	2	written after merge 5, whose list the census still used
+topo	loop_crossing_rows	2	on merge 5 but not at the tip: in the half of merge 5 that was not run
+topo	near_run_bodies::at_f64::rows	2	written after merge 5, whose list the census still used
+topo	near_run_bodies::at_interval::rows	2	written after merge 5, whose list the census still used
+topo	planar_turn_rows	2	written after merge 5, whose list the census still used
+topo	release::tests	2	written after merge 5, whose list the census still used
+topo	rim_wedge::cut_fuzz	2	written after merge 5, whose list the census still used
+topo	shell::side_turn_rows	2	written after merge 5, whose list the census still used
+topo	solid_contain::curved_edges::straddle_rows	2	written after merge 5, whose list the census still used
+topo	solid_contain::near_rows	2	written after merge 5, whose list the census still used
+topo	solid_contain::review_rows	2	written after merge 5, whose list the census still used
+topo	tongue_rows::at_f64::rows	2	written after merge 5, whose list the census still used
+topo	tongue_rows::at_interval::rows	2	written after merge 5, whose list the census still used
+topo	validate::open_ladder_rows	2	written after merge 5, whose list the census still used
+topo::all	a_fused_tip_rests_on_a_face_its_seam_leaves_alone	2	on merge 5 but not at the tip: in the half of merge 5 that was not run
+topo::all	a_links_least_covers_a_root_its_box_gives_no_place	2	written after merge 5, whose list the census still used
+topo::all	a_wall_torn_at_its_seam_by_its_weights	2	written after merge 5, whose list the census still used
+topo::all	the_offset_door_reads_a_far_spline_pair_about_its_own_point	2	written after merge 5, whose list the census still used
+sweep	blend::build::tests	1	written after merge 5, whose list the census still used
+sweep	revolve::spheroid_rows	1	written after merge 5, whose list the census still used
+sweep	strut::tests	1	written after merge 5, whose list the census still used
+sweep::all	a_ball_on_a_round_lofts_axis_is_inside_it	1	written after merge 5, whose list the census still used
+sweep::all	a_blend_names_a_line_contact_as_its_site	1	written after merge 5, whose list the census still used
+sweep::all	a_block_an_epsilon_off_an_oblique_cut	1	written after merge 5, whose list the census still used
+sweep::all	a_booleans_searches_name_what_stands	1	written after merge 5, whose list the census still used
+sweep::all	a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn	1	written after merge 5, whose list the census still used
+sweep::all	a_claim_on_a_volume_states_its_tolerance	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	a_contact_is_placed_by_every_point_it_holds	1	written after merge 5, whose list the census still used
+sweep::all	a_corner_between_ellipse_arcs_is_held	1	written after merge 5, whose list the census still used
+sweep::all	a_corner_where_an_arc_ends_past_the_turn_is_on_no_record	1	written after merge 5, whose list the census still used
+sweep::all	a_cross_drilled_rod_is_embedded	1	written after merge 5, whose list the census still used
+sweep::all	a_crossings_path_cut_in_is_made_only_where_its_closing_is_total	1	fast when the lists were made, slow since
+sweep::all	a_curved_pinned_wall_cut_at_its_rim_holds_its_volume	1	written after merge 5, whose list the census still used
+sweep::all	a_donut_and_a_prism_unite_in_either_order	1	written after merge 5, whose list the census still used
+sweep::all	a_face_entered_for_its_side_measures_as_the_body_alone	1	written after merge 5, whose list the census still used
+sweep::all	a_fitted_trim_a_rounding_off_its_wall_keeps_its_area	1	written after merge 5, whose list the census still used
+sweep::all	a_flat_on_a_round_rimmed_disc_moves	1	written after merge 5, whose list the census still used
+sweep::all	a_flat_ring_stands_from_its_axis_by_its_bores_radius	1	written after merge 5, whose list the census still used
+sweep::all	a_half_ball_on_a_turned_rod	1	written after merge 5, whose list the census still used
+sweep::all	a_held_section_at_sym_is_the_one_derived_again	1	written after merge 5, whose list the census still used
+sweep::all	a_loft_computes_its_walls_in_t	1	written after merge 5, whose list the census still used
+sweep::all	a_long_edge_over_two_bars_end_to_end_is_classed_as_over_flush_ones	1	written after merge 5, whose list the census still used
+sweep::all	a_loop_a_few_eps_thin_is_extruded_and_cut	1	written after merge 5, whose list the census still used
+sweep::all	a_mirrored_body_is_its_image	1	fast when the lists were made, slow since
+sweep::all	a_moved_gather_moves_what_its_arrivals_kept	1	written after merge 5, whose list the census still used
+sweep::all	a_pierce_held_in_a_curved_face	1	written after merge 5, whose list the census still used
+sweep::all	a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume	1	written after merge 5, whose list the census still used
+sweep::all	a_plane_across_a_spline_wall_is_read_along_their_edge	1	written after merge 5, whose list the census still used
+sweep::all	a_prism_touching_a_block_records_over_a_box_as_its_members_do	1	written after merge 5, whose list the census still used
+sweep::all	a_quarter_turned_loft_builds	1	written after merge 5, whose list the census still used
+sweep::all	a_ray_past_an_arc_leaves_no_belly_open	1	written after merge 5, whose list the census still used
+sweep::all	a_rim_arc_on_a_cylinder_beside_a_spline_wall	1	written after merge 5, whose list the census still used
+sweep::all	a_rod_crossing_a_cones_side_at_a_tangency	1	written after merge 5, whose list the census still used
+sweep::all	a_side_no_lane_reads_is_read_at_a_point	1	written after merge 5, whose list the census still used
+sweep::all	a_slit_tip_on_a_curved_face_reads_its_full_turn	1	written after merge 5, whose list the census still used
+sweep::all	a_sliver_is_halved_across_before_its_length	1	written after merge 5, whose list the census still used
+sweep::all	a_spheroid_face_is_read_at_rest_as_its_spheres	1	written after merge 5, whose list the census still used
+sweep::all	a_sweep_keeps_the_frame_it_is_handed	1	written after merge 5, whose list the census still used
+sweep::all	a_swept_cusp_is_legal_at_rest	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	a_thin_plate_off_a_lofted_wall_settles_its_questions	1	written after merge 5, whose list the census still used
+sweep::all	a_thin_plug_in_a_pipes_wall_is_read	1	written after merge 5, whose list the census still used
+sweep::all	a_thin_slabs_end_face_is_read_whole	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	a_touch_is_read_alike_where_a_height_is_boxed	1	written after merge 5, whose list the census still used
+sweep::all	a_touching_pair_is_asked_no_gap_over_a_box	1	fast when the lists were made, slow since
+sweep::all	a_tube_over_a_box_leaves_no_reading_undecided	1	written after merge 5, whose list the census still used
+sweep::all	a_vertex_beside_a_lofted_wall_joins	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	a_vertex_beside_a_lofted_wall_joins	1	written after merge 5, whose list the census still used
+sweep::all	a_vertex_piercing_a_lens_wall	1	written after merge 5, whose list the census still used
+sweep::all	a_wall_against_itself_at_its_collapsed_side	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	a_wall_beside_a_pinched_cap	1	written after merge 5, whose list the census still used
+sweep::all	band_apart_partners_on_a_steep_ellipse	1	written after merge 5, whose list the census still used
+sweep::all	band_closed_mixed_chain_shapes	1	written after merge 5, whose list the census still used
+sweep::all	band_mixed_corner	1	fast when the lists were made, slow since
+sweep::all	band_mixed_vertex	1	written after merge 5, whose list the census still used
+sweep::all	band_open_mixed_chain_shapes	1	written after merge 5, whose list the census still used
+sweep::all	bisector_nodes	1	fast when the lists were made, slow since
+sweep::all	bisector_nodes	1	written after merge 5, whose list the census still used
+sweep::all	blend_dual_tangent	1	fast when the lists were made, slow since
+sweep::all	blend_tworims	1	fast when the lists were made, slow since
+sweep::all	contact_edge_must_carry	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	curved_mergedoor	1	fast when the lists were made, slow since
+sweep::all	curved_notch_pinch	1	written after merge 5, whose list the census still used
+sweep::all	face_face_touch	1	fast at the tip, slow on merge 5: in the half of merge 5 that was not run
+sweep::all	germ_sphere_torus_placements	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	join_pierce_runs_sweep	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	long_edges_drawn_over_two_tied_solids	1	written after merge 5, whose list the census still used
+sweep::all	mate7a_torus_rest	1	fast when the lists were made, slow since
+sweep::all	operand_gate_pose	1	written after merge 5, whose list the census still used
+sweep::all	pair_doors_read_apart	1	written after merge 5, whose list the census still used
+sweep::all	pi_seam_and_kiss_through_the_boolean	1	fast at the tip, slow on merge 5: in the half of merge 5 that was not run
+sweep::all	pinned_corners_at_the_loft_door	1	fast when the lists were made, slow since
+sweep::all	reach_split_gate_per_face	1	fast when the lists were made, slow since
+sweep::all	rest_zip_admission	1	written after merge 5, whose list the census still used
+sweep::all	review_copy_out_differential	1	fast when the lists were made, slow since
+sweep::all	review_fillet_e2_probes	1	written after merge 5, whose list the census still used
+sweep::all	review_verbs_rim_lever_probes	1	fast when the lists were made, slow since
+sweep::all	review_volume_tolerance	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	rim_star_nodes	1	written after merge 5, whose list the census still used
+sweep::all	s49_census_jurisdiction	1	written after merge 5, whose list the census still used
+sweep::all	saddle_wall_offset_fit	1	written after merge 5, whose list the census still used
+sweep::all	session_box_reach	1	written after merge 5, whose list the census still used
+sweep::all	shell8_r2_probes	1	fast when the lists were made, slow since
+sweep::all	shell_cavity_embedded	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	shell_curved_mouth	1	fast when the lists were made, slow since
+sweep::all	shell_general_door	1	written after merge 5, whose list the census still used
+sweep::all	snowman	1	written after merge 5, whose list the census still used
+sweep::all	spiric_rim	1	written after merge 5, whose list the census still used
+sweep::all	split_edge_fitted_rows	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	the_walk_cuts_where_its_cells_read	1	written after merge 5, whose list the census still used
+sweep::all	torus_touch_off_faces	1	written after merge 5, whose list the census still used
+sweep::all	two_faces_on_carriers_that_touch_glue_only_where_they_meet	1	written after merge 5, whose list the census still used
+sweep::all	two_like_rods_record_over_a_box_as_their_members_do	1	written after merge 5, whose list the census still used
+sweep::all	two_rings_on_one_rim	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+sweep::all	verbs_arms1_r1_probes	1	written after merge 5, whose list the census still used
+sweep::all	verbs_arms2_bud	1	written after merge 5, whose list the census still used
+sweep::all	verbs_germarms	1	written after merge 5, whose list the census still used
+sweep::all	verbs_rim_closed_lever	1	fast when the lists were made, slow since
+sweep::all	verbs_rim_r1_probes	1	fast when the lists were made, slow since
+sweep::all	verbs_shell	1	written after merge 5, whose list the census still used
+sweep::all	walls_of_one_solid_that_cross	1	written after merge 5, whose list the census still used
+sweep::all	what_a_tilted_cut_leaves_of_a_drum_finishes	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+topo	admission_family_rows	1	written after merge 5, whose list the census still used
+topo	boolean::face_pair_gate_rows	1	written after merge 5, whose list the census still used
+topo	boolean::holdings_rows	1	written after merge 5, whose list the census still used
+topo	boolean::insert::held_cut_question_rows	1	written after merge 5, whose list the census still used
+topo	boolean::insert::overlapping_pieces_rows	1	written after merge 5, whose list the census still used
+topo	boolean::join::join_ends_rows	1	written after merge 5, whose list the census still used
+topo	boolean::near_parallel_block_rows	1	written after merge 5, whose list the census still used
+topo	boolean::overlap_touch_rows	1	written after merge 5, whose list the census still used
+topo	boolean::pinch::rows	1	written after merge 5, whose list the census still used
+topo	boolean::recl::tests	1	written after merge 5, whose list the census still used
+topo	boolean::reduce::crossing_review_a	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+topo	boolean::reduce::inside_touch_rows	1	written after merge 5, whose list the census still used
+topo	boolean::reduce::piece_held_rows	1	written after merge 5, whose list the census still used
+topo	boolean::reduce::planar_lane_carrier_rows	1	written after merge 5, whose list the census still used
+topo	boolean::reduce::spline_face_rows	1	written after merge 5, whose list the census still used
+topo	boolean::section_cert::section_cert_rows	1	fast when the lists were made, slow since
+topo	boolean::section_cert::section_cert_rows	1	written after merge 5, whose list the census still used
+topo	boolean::shell_witness::beside_edges_rows	1	written after merge 5, whose list the census still used
+topo	boolean::slit::edge_in_face_question_rows	1	written after merge 5, whose list the census still used
+topo	boolean::trace::past_meeting_rows	1	written after merge 5, whose list the census still used
+topo	boolean::vtxfac::vtxfac_tied_solids_rows	1	written after merge 5, whose list the census still used
+topo	carrier_pair::verdict::rows	1	fast when the lists were made, slow since
+topo	cell_region::stood_off_rows	1	written after merge 5, whose list the census still used
+topo	census::arc_interiors::arc_end_rows	1	written after merge 5, whose list the census still used
+topo	census::curved::tests	1	fast when the lists were made, slow since
+topo	census::depth_gap_fuzz	1	fast when the lists were made, slow since
+topo	census::depth_gap_fuzz	1	written after merge 5, whose list the census still used
+topo	census::edge_in_face_agreement	1	fast when the lists were made, slow since
+topo	census::one_carrier::rows	1	written after merge 5, whose list the census still used
+topo	census::pierce_fuzz	1	written after merge 5, whose list the census still used
+topo	census::pierce_fuzz::rows	1	fast when the lists were made, slow since
+topo	census::point::line_rows	1	written after merge 5, whose list the census still used
+topo	census::readers_in_turn_review_rows	1	written after merge 5, whose list the census still used
+topo	census::shallow_runs	1	written after merge 5, whose list the census still used
+topo	census::standing_rows	1	written after merge 5, whose list the census still used
+topo	census::two_edges_fuzz	1	written after merge 5, whose list the census still used
+topo	census::undecided_pair_rows	1	written after merge 5, whose list the census still used
+topo	chart_region::inf_arms	1	written after merge 5, whose list the census still used
+topo	chord_join::cone_ring_rows	1	fast when the lists were made, slow since
+topo	chord_join::wall_ring_rows	1	written after merge 5, whose list the census still used
+topo	clearance::extent_rows	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+topo	clearance::lens_pencil_rows	1	written after merge 5, whose list the census still used
+topo	edge_join::spline_face	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+topo	edge_join::spline_face	1	written after merge 5, whose list the census still used
+topo	finish::tests	1	written after merge 5, whose list the census still used
+topo	graft::recertify_door_tests	1	fast when the lists were made, slow since
+topo	injective::lens_reading_rows::two_arc_horn_rows	1	written after merge 5, whose list the census still used
+topo	injective::presentation_rows	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+topo	injective::presentation_rows::presented_face_rows	1	written after merge 5, whose list the census still used
+topo	injective::presentation_rows::stuck_at_a_vertex_rows	1	on merge 5 but not at the tip: in the half of merge 5 that was not run
+topo	injective::quadric::rows	1	written after merge 5, whose list the census still used
+topo	lens_cut_short::at_f64::rows	1	written after merge 5, whose list the census still used
+topo	link::cone_oracle	1	written after merge 5, whose list the census still used
+topo	link::lens_rows	1	written after merge 5, whose list the census still used
+topo	loop_crossing_rows	1	written after merge 5, whose list the census still used
+topo	one_region::tests	1	written after merge 5, whose list the census still used
+topo	pcurves::joint_past_a_seam_rows	1	written after merge 5, whose list the census still used
+topo	pcurves::measured_line_rows	1	written after merge 5, whose list the census still used
+topo	props::shell_reference_rows	1	written after merge 5, whose list the census still used
+topo	rest_rows::at_f64::rows	1	written after merge 5, whose list the census still used
+topo	rest_rows::at_interval::rows	1	written after merge 5, whose list the census still used
+topo	ring_path::spline_wall_rows	1	written after merge 5, whose list the census still used
+topo	ruled_region::ruled_region_rows	1	fast when the lists were made, slow since
+topo	seqgen::tests	1	fast when the lists were made, slow since
+topo	solid_contain::boxed_query_rows	1	written after merge 5, whose list the census still used
+topo	solid_contain::per_solid_entry_tests	1	written after merge 5, whose list the census still used
+topo	sphere_region::tests	1	written after merge 5, whose list the census still used
+topo	spline_stops::rows	1	written after merge 5, whose list the census still used
+topo	splitting::still_edge_rows	1	written after merge 5, whose list the census still used
+topo	stands::insides_question_rows	1	written after merge 5, whose list the census still used
+topo	star::place::tests	1	written after merge 5, whose list the census still used
+topo	transform::chain_rows	1	written after merge 5, whose list the census still used
+topo	validate::loops_meet_rows	1	written after merge 5, whose list the census still used
+topo	validate::offset_fit_door_rows	1	written after merge 5, whose list the census still used
+topo	validate::ring_member_rows	1	written after merge 5, whose list the census still used
+topo	validate::shell_member_rows	1	written after merge 5, whose list the census still used
+topo::all	a_corner_reads_only_its_own_sectors	1	written after merge 5, whose list the census still used
+topo::all	a_decided_overlap_decides_its_pair	1	written after merge 5, whose list the census still used
+topo::all	a_gap_in_band_is_not_shown_apart	1	written after merge 5, whose list the census still used
+topo::all	a_solid_whose_faces_meet_themselves_is_cut_and_stood_on	1	written after merge 5, whose list the census still used
+topo::all	a_split_past_a_cut_certifies_over_the_height_of_its_plane	1	written after merge 5, whose list the census still used
+topo::all	a_vertex_through_a_declared_seat	1	written after merge 5, whose list the census still used
+topo::all	coincident_line_wedges	1	written after merge 5, whose list the census still used
+topo::all	every_suite_file_is_aggregated	1	written after merge 5, whose list the census still used
+topo::all	m5_pr8_bvh_diff	1	fast when the lists were made, slow since
+topo::all	on_verdict	1	written after merge 5, whose list the census still used
+topo::all	review_pair_walk	1	written after merge 5, whose list the census still used
