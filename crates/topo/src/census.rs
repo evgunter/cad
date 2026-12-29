@@ -6734,8 +6734,8 @@ fn edge_in_curved_face_sides<T: crate::props::AtRestPolicy>(
 ///   again beside the line ([`wall_comes_back`]) is behind it.
 ///
 /// So clear says the two are apart where they leave the line, and not
-/// decided to meet again on that cylinder. A second meeting on a cone, one
-/// in band, and the wall running into the solid through a face on another
+/// decided to meet again on that cylinder. A second meeting on a cone, a sphere
+/// or a torus, one in band, and the wall running into the solid through a face on another
 /// carrier are not read here: they are the search between two solids'
 /// faces
 /// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
@@ -6953,14 +6953,13 @@ struct SecondMeeting<T: Real> {
 /// elliptic cylinder, whatever their two sections meet in beside `p`
 /// ([`curved::meet_unlogged`]), of which there may be three. None on a
 /// cone's wall, whose further meetings with a cylinder are not parallel to
-/// the line, nor on a cone's face, which is not read here
-/// ([`wall_beside`]).
+/// the line, nor on a cone's face, a sphere's or a torus's, which are not read
+/// here ([`wall_beside`]).
 ///
 /// # Errors
 ///
-/// Why the meetings are not read: a kind with no ruling where the edge's
-/// face was to hold one, a spline, or two sections whose meetings do not
-/// decide.
+/// Why the meetings are not read: a planar face, a spline, or two sections
+/// whose meetings do not decide.
 fn second_meetings<T: crate::props::AtRestPolicy>(
     (wall, sheet): (&geom::Surface<T>, Vec3<T>),
     (face, floor): (&geom::Surface<T>, Vec3<T>),
@@ -6996,16 +6995,9 @@ fn second_meetings<T: crate::props::AtRestPolicy>(
         | (S::Cylinder { .. }, S::EllipticCylinder { .. }) => {
             sections_meet_again((wall, sheet), face, (dir, p), few, band)
         }
-        (S::Cone { .. }, _) | (S::Cylinder { .. } | S::EllipticCylinder { .. }, S::Cone { .. }) => {
-            Ok(Vec::new())
-        }
-        (S::Nurbs(_) | S::Approx(_), _)
-        | (S::Cylinder { .. } | S::EllipticCylinder { .. }, S::Nurbs(_) | S::Approx(_)) => {
-            Err(TouchUnread::Curved(CurvedUnread::Unreadable))
-        }
-        // No such face or wall holds the edge, a line.
+        // Each of these but the cone holds a line only as far as the band goes.
         (
-            S::Plane { .. }
+            S::Cone { .. }
             | S::Sphere { .. }
             | S::Spheroid { .. }
             | S::Torus { .. }
@@ -7014,8 +7006,18 @@ fn second_meetings<T: crate::props::AtRestPolicy>(
         )
         | (
             S::Cylinder { .. } | S::EllipticCylinder { .. },
-            S::Sphere { .. } | S::Spheroid { .. } | S::Torus { .. } | S::Spindle { .. },
-        ) => Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
+            S::Cone { .. }
+            | S::Sphere { .. }
+            | S::Spheroid { .. }
+            | S::Torus { .. }
+            | S::Spindle { .. },
+        ) => Ok(Vec::new()),
+        (S::Nurbs(_) | S::Approx(_), _)
+        | (S::Cylinder { .. } | S::EllipticCylinder { .. }, S::Nurbs(_) | S::Approx(_)) => {
+            Err(TouchUnread::Curved(CurvedUnread::Unreadable))
+        }
+        // A planar face's edge is read by its own wedge reading.
+        (S::Plane { .. }, _) => Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
     }
 }
 
