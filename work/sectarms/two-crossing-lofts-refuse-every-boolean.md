@@ -65,6 +65,14 @@ in a scratch build that is not on any branch.
    1e-9 on the carry rows' bulged wall against a flat sheet that leans by
    5e-4, for another cause, which is
    [a row of its own](an-arcs-end-at-a-shallow-crossing-stops-short-of-where-the-end-check-looks.md).
+   **Two barrels, and two round lofts, turned off the axes meet it at 1e-9**
+   (2026-12-29, 51 to 56 s in release): half-widths, or radii, 1, 1.3 and 1 at
+   heights 0, 0.5 and 1, the second turned 0.7 rad about the first's axis at
+   `(0.9, 0.6, 0.2)`, and both then turned 0.7 rad about `(0.3, −0.5, 0.81)`.
+   As drawn, both pairs build. Seven other pairs, turned alike, build
+   under every operation: the square rod, the cylinders, the cubic rod, the rod
+   through a corner, the thin rod, the cylinder across the other's seams, and
+   the cone and rod.
 
 ### Behind stop 4
 
