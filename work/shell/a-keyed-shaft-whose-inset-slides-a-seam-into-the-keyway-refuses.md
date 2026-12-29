@@ -2,10 +2,11 @@
 id: a-keyed-shaft-whose-inset-slides-a-seam-into-the-keyway-refuses
 kind: issue
 title: a keyed or slotted shaft does not shell where the inset slides its seam past the keyway's side
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: shell/keyed-shaft
 ---
 
 Found by `shell/seam-slides`. A shaft of radius 10 mm with a keyway of half width
