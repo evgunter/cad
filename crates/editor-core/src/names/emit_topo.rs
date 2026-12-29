@@ -3176,12 +3176,14 @@ fn name_boolean_vertices<T: Decide>(
         // keeps nothing of it but this point. Two equal rods that cross square
         // touch at two points, each on one of a rod's own edges, and every seam
         // between their walls runs through both ([`Incidence::surfaces_at`]).
+        let mut untouched = None;
         if a_edges.is_empty()
             && b_edges.is_empty()
             && fused_lines.is_empty()
             && seam_lines.len() >= 2
             && inc.surfaces_at(body, v).len() == 2
         {
+            untouched = Some(from_tie);
             for r in at_v.iter().map(|s| s.edge) {
                 let (op, k) = r.of(a, b);
                 let up = upstream_name(op.table, op.node, ent(0, EntityKey::Edge(k)))?;
@@ -3285,6 +3287,18 @@ fn name_boolean_vertices<T: Decide>(
         } else {
             one_across(topo::Operand::B)?
         };
+        // A lone line that touches is a line of the point where it meets one
+        // face of the other operand there. That operand's one face can be in
+        // two of the result's that go by different names, and then the line
+        // meets no one face, and the seams name the vertex.
+        if let Some(tied) = untouched
+            && (a_across.is_none() && b_across.is_none())
+            && flush_lines(&a_edges, a, bnd)?.len() + flush_lines(&b_edges, b, bnd)?.len() == 1
+        {
+            a_edges.clear();
+            b_edges.clear();
+            from_tie = tied;
+        }
         // The vertex's head: an edge meeting a face is a crossing with
         // the edge's sense, two edges meeting a crossing with both
         // senses, and a point on one seam line a seam of its two faces.

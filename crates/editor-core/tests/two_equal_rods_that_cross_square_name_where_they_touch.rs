@@ -270,6 +270,106 @@ fn a_rod_that_was_cut_or_united_names_where_it_touches() {
     }
 }
 
+/// The box from `lo` to `hi`.
+fn slab(doc: ProfileDoc, lo: [f64; 3], hi: [f64; 3]) -> (ProfileDoc, RecipeNodeId) {
+    let [w, d, h] = std::array::from_fn(|i| hi[i] - lo[i]);
+    let section = LoopProgram::polygon([(0.0, 0.0), (w, 0.0), (w, d), (0.0, d)]).unwrap();
+    prism(
+        doc,
+        section,
+        h,
+        &axes_at(lo, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    )
+}
+
+/// **A block that keeps one of the two points, or both**: each point left has a
+/// name or the two tie, in all six orders of the three. Where the block cuts
+/// through a rod's wall, the pieces of it above and below a point can be of
+/// different halves. An edge of the other rod that touches there then meets no
+/// one face, and the seams name the point.
+#[test]
+fn a_block_beside_the_points_names_them_in_every_order() {
+    let one_side = ([0.0, -5.0, -5.0], [5.0; 3]);
+    let both = ([-5.0, -0.3, -5.0], [5.0; 3]);
+    for (turns, kept, want) in [
+        ((0.0, 0.0), one_side, vec![1]),
+        ((0.0, 45.0), one_side, vec![1]),
+        ((45.0, 0.0), one_side, vec![1]),
+        ((45.0, 45.0), one_side, vec![1]),
+        ((0.0, 0.0), both, vec![1, 1]),
+        ((0.0, 45.0), both, vec![1, 1]),
+        ((45.0, 0.0), both, vec![1, 1]),
+        ((45.0, 45.0), both, vec![2]),
+    ] {
+        let s = rods(turns);
+        let (doc, block) = slab(s.doc.clone(), kept.0, kept.1);
+        let label = format!("{turns:?}, from {:?}", kept.0);
+        let table = alike(&label, &doc, &[s.along_z, s.along_y, block]);
+        assert_eq!(at_the_touches(&table), want, "{label}");
+    }
+}
+
+/// The same three as two intersects, whichever two meet first and in either
+/// order of the second.
+#[test]
+fn a_block_that_keeps_one_side_names_the_point_as_two_steps() {
+    for turns in [(0.0, 0.0), (0.0, 45.0), (45.0, 0.0), (45.0, 45.0)] {
+        let s = rods(turns);
+        let (doc, block) = slab(s.doc.clone(), [0.0, -5.0, -5.0], [5.0; 3]);
+        let [z, y] = [s.along_z, s.along_y];
+        for [a, b, last] in [
+            [z, y, block],
+            [y, z, block],
+            [z, block, y],
+            [block, z, y],
+            [y, block, z],
+            [block, y, z],
+        ] {
+            let (doc, first) = intersected(doc.clone(), [a, b]);
+            let label = format!("{turns:?}: {a} and {b}, then {last}");
+            let table = alike(&label, &doc, &[first, last]);
+            assert_eq!(at_the_touches(&table), [1], "{label}");
+        }
+    }
+}
+
+/// **A block moved off one of the points and back** leaves the other's name as
+/// it was: the edge that touches there names it whether or not its twin is in
+/// the result.
+#[test]
+fn a_point_keeps_its_name_while_a_block_comes_and_goes_at_the_other() {
+    let s = rods((0.0, 0.0));
+    let (doc, block) = slab(s.doc.clone(), [-5.0; 3], [5.0; 3]);
+    let members = [s.along_z, s.along_y, block].map(Into::into).to_vec();
+    let (doc, met) = insert(
+        doc,
+        Node::Intersect {
+            members: Bodies::spelled(members),
+        },
+    );
+    let stood_from = |doc: &ProfileDoc, x: f64| {
+        let at = axes_at([x, -5.0, -5.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        fixture::pin(doc.clone(), block, &at, &EvalOptions::default())
+    };
+    let right = |doc: &ProfileDoc, points: usize| {
+        let held = vertices(&run(doc), met);
+        let at = |x: f64| -> Vec<StableName> {
+            let there = held.iter().filter(|(_, xs)| xs[..] == [x]);
+            there.map(|(name, _)| name.clone()).collect()
+        };
+        assert_eq!(at(-R).len() + at(R).len(), points);
+        let [name] = &at(R)[..] else {
+            panic!("one name of the right point: {held:?}")
+        };
+        name.clone()
+    };
+    let before = right(&doc, 2);
+    let off = stood_from(&doc, 0.0);
+    assert_eq!(right(&off, 1), before, "the left point gone");
+    let back = stood_from(&off, -5.0);
+    assert_eq!(right(&back, 2), before, "and back");
+}
+
 /// Each name of a vertex → the x of every vertex it holds.
 fn vertices(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeMap<StableName, Vec<f64>> {
     let body = body_of(ev, node);
