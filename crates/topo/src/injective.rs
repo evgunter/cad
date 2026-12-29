@@ -328,8 +328,9 @@
 //! (`a_lift_within_eps_may_leave_a_common_run_far_along_a_shallow_angle`).
 //! A corner cut in two ([`present_cut_corner`]) is conceded this at each
 //! piece's own corner, under that piece pair's separator, the lesser sine
-//! being that of the leaned axis or the cut ray; a piece read off the other
-//! face's carrier instead concedes less ([`one_epsilon`]). The one exception is the
+//! being that of the leaned axis or the cut ray. A piece read off the other
+//! face's carrier concedes its place and its depth in one ε
+//! ([`one_epsilon`]). The one exception is the
 //! sliver past a plane face's unspelled rim, below, which lies deeper
 //! near the vertex. The vertex must still be listed, or held to the band:
 //! that is what puts the corner's zero on a cell the pair shares, so that
@@ -472,8 +473,8 @@
 //!   or the edge's side off the face (never a cone's,
 //!   [`OnCarrier::outside`]), which the reading is held to
 //!   ([`held_to_facts`]); over the rest of the cell the bend's one sign
-//!   keeps the side rising. Of a corner cut in two, how far the piece's own
-//!   corner stands off that surface counts with it ([`one_epsilon`]);
+//!   keeps the side rising. How far the face's own point at the vertex stands
+//!   past that surface counts with the depth ([`one_epsilon`]);
 //! - **under the cylinder a circular rim sweeps** ([`rim_cylinder_read`]),
 //!   that depth and how far the rim itself lies off the cylinder, the two
 //!   added;
@@ -753,12 +754,16 @@ geom_core::decisions! {
         /// derivative along the side over its gradient's norm, turned to the side
         /// the face leaves to, read for its sign alone.
         TangentBend,
-        /// How deep a tangent side may stand past the other face.
+        /// How far a tangent side may stand past the other face.
         ///
-        /// What that reading concedes ([`bends_to`]): DESIGN's
-        /// depth, the square of the separator's first derivative along the side at
-        /// the vertex over twice its least second derivative, in metres, decided
-        /// within ε ([`crate::order_two::bends_past`]).
+        /// What that reading concedes, in metres, decided within ε at each step
+        /// of one sum: DESIGN's depth, the square of the separator's first
+        /// derivative along the side at the vertex over twice its least second
+        /// derivative ([`crate::order_two::bends_past`]); that with how far past
+        /// the surface the face starts ([`past_from`]); and, against the cylinder
+        /// of the other's rim, with that rim's distance off it as well
+        /// ([`rim_cylinder_read`]). The last taken is the one that holds the
+        /// concession: each one before it is no greater.
         TangentDepth,
         /// An edge leaves a vertex tangent to the other face.
         ///
@@ -4952,8 +4957,9 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 /// first along the parting, and cross it where the bend has made that up, at
 /// `√(2·gap/Δκ)` along the ray. How deep the two cross is at most the
 /// distance, which tier 3′ decided within ε: it is the shared point's own
-/// error, held beside the first-order terms step 3 concedes and not summed
-/// with them (`crates/topo/README.md`, "The embedding question").
+/// error, held beside the first-order terms steps 3 and 4 concede and not summed
+/// with them, which are within `ε/(4K)` (`crates/topo/README.md`, "The embedding
+/// question", of two vertices read as one).
 ///
 /// Asking every pair is asking the hull of each side's arms' bend
 /// enclosures, and each arm's holds the bend at the vertex's place: so no
@@ -26294,8 +26300,10 @@ fn held_from_apex(
 struct Tangent {
     side: Sign,
     sine: Interval,
-    /// How far past the surface it may stand, at most ([`bent`]).
-    depth: Interval,
+    /// How far past the surface it may stand, at most: its own place at the vertex,
+    /// where that is on the wrong side, and its dip from there, one ε together
+    /// ([`one_epsilon`]).
+    past: Interval,
     /// The way the tangent side runs from the vertex, where the face's part
     /// lies on that way alone; `None` where it runs on through the vertex. It
     /// is the image's derivative along that side enclosed over the whole piece
@@ -26330,10 +26338,11 @@ struct Tangent {
 /// `ψ`'s derivative is decided one sign over the whole rectangle, so
 /// `ψ(a, b) ≥ ψ(a, 0)` toward that sign, strictly for `b > 0`. Along it
 /// Taylor's theorem from the vertex, where `ψ` is zero to the band, puts
-/// `ψ(a, 0)` no lower than minus the depth, and above zero once the bend has
-/// overtaken the first derivative. So off the vertex the face's part stands
-/// nowhere further than the depth past the surface, a crossing DESIGN
-/// `[topology.tiers]` concedes however long it is. Both axes tangent is
+/// `ψ(a, 0)` no lower than minus [`Tangent::past`], the part's own place at the
+/// vertex with its dip from there, and above zero once the bend has overtaken
+/// both. So off the vertex the face's part stands nowhere further past the
+/// surface than that, a crossing DESIGN `[topology.tiers]` concedes however long
+/// it is. Both axes tangent is
 /// two faces tangent along a sector, which no order here reads.
 ///
 /// **A corner's reading names the way its tangent side runs**
@@ -26348,11 +26357,11 @@ fn tangent_at(
     match &p.zero {
         Zero::Curve(s, c) if c.past == Some(v) => leaves_across(psi, p, *s)
             .and_then(|(side, sine)| {
-                let depth = curve_bends_to(psi, p, (*s, c), q, side, band)?;
+                let past = curve_bends_to(psi, p, (*s, c), q, side, band)?;
                 Some(Tangent {
                     side,
                     sine,
-                    depth,
+                    past,
                     toward: None,
                 })
             })
@@ -26364,10 +26373,11 @@ fn tangent_at(
                 .into_iter()
                 .filter_map(|(along, away)| {
                     let (side, sine) = leaves_across(psi, p, along)?;
+                    let dip = bends_to(psi, p, along, away, side, band)?;
                     Some(Tangent {
                         side,
                         sine,
-                        depth: bends_to(psi, p, along, away, side, band)?,
+                        past: past_from(psi, p.corner(along, away), side, dip, band)?,
                         toward: Some(p.leaving(away)),
                     })
                 })
@@ -26643,7 +26653,8 @@ fn bends_to(
 /// edge was built, so it is first moved by the whole turns that bring its
 /// end at the vertex to the read arc's.
 ///
-/// The greater of the two arcs' depths; `None` where `q` is off `ψ` by more
+/// The greater of the two arcs' depths, each with its own place at the vertex
+/// ([`past_from`]); `None` where `q` is off `ψ` by more
 /// than the band, on a form with no
 /// image in space of the harmonic kind, where an arc does not pass `q` at
 /// the band ([`Trig::place`]), or where no piece of the next arc meets the
@@ -26687,11 +26698,13 @@ fn curve_bends_to(
             }
             None => psi.second(image.point(t), v, a),
         };
-        let rate = psi.rate(image.point(at(place)), v0) / norm;
-        bent(rate, second? / norm, side, band).or_else(|| {
+        let own = image.point(at(place));
+        let rate = psi.rate(own, v0) / norm;
+        let dip = bent(rate, second? / norm, side, band).or_else(|| {
             let (rate, second, metres) = image.about_axis(psi, place, t)?;
             bent_by(rate, second, metres, side, band)
-        })
+        })?;
+        past_from(psi, own, side, dip, band)
     };
     let place = placed(&c.form, c.t)?;
     let depth = bends(&c.form, place, c.t)?;
@@ -26889,37 +26902,42 @@ enum Part {
     /// leaves the vertex this way ([`halves_part`]): the bend and the sine are the
     /// whole piece's, and the facts asked are that edge's ([`Tangent::toward`]).
     Half(Vec3<Interval>),
-    /// One of the two quadrants a corner is cut into ([`cut_corner`]), whose place
-    /// and depth are one ε ([`one_epsilon`]).
-    Cut,
 }
 
-/// **Whether how far a piece starts off a surface and how deep it dips past it are
-/// one ε together.** The one home of what each reading of a tangency concedes in
-/// place and in depth ([`tangent_at`]):
+/// **Whether how far a piece starts past a surface and how deep it dips from there
+/// are one ε together.** The one home of what a reading of a tangency concedes in
+/// place and in depth:
 ///
-/// - **a piece of a corner cut in two** ([`Part::Cut`]): its own corner's distance
-///   off the other face's carrier, with the depth, which is had from that corner.
-///   The corner is where its edge starts, or the place [`cut_corner`] moves it back
-///   to so that the two pieces hold the strip between the edges' ends, so the cut's
-///   error is in it;
+/// - **a face tangent to the other's own carrier** ([`tangent_at`], [`past_from`]):
+///   its own point at the vertex, where that is on the wrong side, with the dip. It
+///   is had from that point: a corner's, or the rim's own place there. Of a corner
+///   cut in two it is where the piece's edge starts, or where [`cut_corner`] moves
+///   it back to so that the two pieces hold the strip between the edges' ends. It
+///   says nothing of where the other piece's edge starts, which is that piece's to
+///   be parted by, within ε of its own
+///   (`work/embedgate/each-face-of-a-pair-concedes-the-shared-cells-error-for-itself.md`);
 /// - **a face against the cylinder of the other's rim** ([`rim_cylinder_read`]):
-///   the rim's distance off that cylinder, with the depth;
-/// - **a corner not cut, and a rim run on through the vertex** hold the two within
-///   ε each: the vertex's error is the shared point's and stands apart. So a corner
-///   a hair under a straight angle is allowed more than one at it
-///   (`work/embedgate/a-whole-corner-and-a-run-on-rim-hold-place-and-depth-within-epsilon-each.md`).
-fn one_epsilon(off: Interval, depth: Interval, band: Band) -> bool {
-    zero_at(InjectiveRead::TangentDepth, off.abs() + depth, band)
+///   the rim's distance off that cylinder as well.
+fn one_epsilon(place: Interval, dip: Interval, band: Band) -> bool {
+    zero_at(InjectiveRead::TangentDepth, place + dip, band)
 }
 
-/// How far the corner that `p`'s zero is stands off `psi`; `None` where its zero
-/// is no point.
-fn corner_off(psi: &Psi, p: &Presented<'_>) -> Option<Interval> {
-    let Zero::Point(s, t, _) = p.zero else {
-        return None;
-    };
-    Some(psi.value(p.corner(s, t))? / psi.gradient_norm())
+/// **How far a part that starts at `own` and dips by `dip` from there may stand past
+/// `psi`**, off its side `side`: `None` where that is more than ε ([`one_epsilon`]). A
+/// part that starts on its own side is owed nothing for its place, and that pays for
+/// no dip. The place is an enclosure, so one not known to be on its own side is
+/// counted by its far end.
+fn past_from(
+    psi: &Psi,
+    own: Point3<Interval>,
+    side: Sign,
+    dip: Interval,
+    band: Band,
+) -> Option<Interval> {
+    let off = psi.value(own)? / psi.gradient_norm();
+    let wrong = if side == Sign::Negative { off } else { -off };
+    let place = wrong.max(at(0.0));
+    one_epsilon(place, dip, band).then_some(place + dip)
 }
 
 /// **The side of `sep`'s face that the piece `p` of `of` stands on, read at
@@ -26942,14 +26960,12 @@ fn tangent_side<'a>(
         .map(|t| Tangent {
             toward: match part {
                 Part::Half(way) => Some(way),
-                Part::Whole | Part::Cut => t.toward,
+                Part::Whole => t.toward,
             },
             ..t
         })
         .find(|t| {
-            (!matches!(part, Part::Cut)
-                || corner_off(&sep.psi, p).is_some_and(|off| one_epsilon(off, t.depth, band)))
-                && parts([t.sine], &sep.psi, Some(extent), band)
+            parts([t.sine], &sep.psi, Some(extent), band)
                 && held_to_facts(of, sep, n, t, (extent, band))
         })
         .map(|t| t.side)
@@ -27022,11 +27038,9 @@ fn tangent_side<'a>(
 /// (`the_angle_a_kept_tie_admits_is_read_as_depth`).
 ///
 /// **The vertex may be two**, up to ε apart. `of`'s edge then starts up to
-/// that far on the wrong side of the surface, and rises across it. The depth of that
-/// is at most the distance, which is the shared point's own error and is held
-/// within ε beside the depth above, not summed with it but in a cut corner's piece
-/// ([`one_epsilon`]; DESIGN `[topology.tiers]`; `crates/topo/README.md`, "The
-/// embedding question").
+/// that far on the wrong side of the surface, and rises across it. That distance is
+/// in the one ε with the depth above ([`one_epsilon`]; DESIGN `[topology.tiers]`;
+/// `crates/topo/README.md`, "The embedding question").
 ///
 /// **An edge along a part of the surface the face does not fill is asked
 /// too**, with a fact or without, of the piece on its way: there the two
@@ -27269,12 +27283,9 @@ pub(crate) fn beyond_a_rim(
 /// The rim may be off anywhere along its run and the depth is greatest a
 /// little way from the vertex, so the two may fall at one point: they are
 /// added, and the sum is decided within ε, one ε for the pair (DESIGN
-/// `[topology.tiers]`). The shared vertex's own distance off the cylinder is
-/// that point's error, and is held within ε apart from it
-/// (`crates/topo/README.md`, "A side is read at the order of contact"). *Not
-/// yet*: it is held for each rim. One rim 0.99 ε off the vertex to one side and
-/// the other 0.99 ε off it to the other cross 1.98 ε deep there
-/// (main's tracker, `each-face-of-a-pair-concedes-the-shared-cells-error-for-itself`).
+/// `[topology.tiers]`). The other face's own place at the vertex, where it is past
+/// the cylinder, is in its depth ([`one_epsilon`]). So one rim off the vertex to one
+/// side and the other off it to the other are one ε together.
 ///
 /// **Two rims of nearly one bend** are read as any two are: the bend is taken
 /// in closed form ([`Trig::about_axis`]), so no cell has to be as small as the
@@ -27299,7 +27310,7 @@ fn rim_cylinder_read(
             };
             tangent_at(&psi, other, n, band).into_iter().any(|t| {
                 t.side == flip(side)
-                    && one_epsilon(off, t.depth, band)
+                    && one_epsilon(off.abs(), t.past, band)
                     && parts([sine, t.sine], &psi, Some(extent), band)
                     && held_on(of, (sep, &psi, None), n, &t, (extent, band))
             })
@@ -29413,7 +29424,7 @@ fn first_order(
     // 3 holds a fact of is read off the carrier, the other by a plane.
     if two
         && let Some(at) = node.zip(extent)
-        && part_or_stand_aside((x, &qxs), (y, &qys), at, band, parted, [Part::Whole; 2])
+        && part_or_stand_aside((x, &qxs), (y, &qys), at, band, parted)
     {
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
@@ -29934,7 +29945,6 @@ fn part_or_stand_aside(
     at: ((VertexKey, Point3<Interval>), Lever<Interval>),
     band: Band,
     parted: impl Fn(&Presented<'_>, &Presented<'_>) -> bool,
-    parts: [Part; 2],
 ) -> bool {
     use std::cell::OnceCell;
     let place =
@@ -29951,7 +29961,7 @@ fn part_or_stand_aside(
             carriers[k]
                 .get_or_init(|| OnCarrier::of(sep, band))
                 .as_ref()
-                .is_some_and(|on| tangent_side(of, on, q, parts[k], at, band).is_some())
+                .is_some_and(|on| tangent_side(of, on, q, Part::Whole, at, band).is_some())
         })
     };
     let known = |k: usize, i: usize| aside[k][i].get() == Some(&true);
@@ -30048,11 +30058,7 @@ fn cut_apart(
         |qx: &Presented<'_>, qy: &Presented<'_>| pieces_parted(x, y, near, qx, qy, extent, band);
     let (qxs, qys) = (qx.pieces(), qy.pieces());
     let apart = match shared_node(x, y, near).zip(extent) {
-        Some(at) => {
-            let part = |cut: bool| if cut { Part::Cut } else { Part::Whole };
-            let parts = [part(cx.is_ok()), part(cy.is_ok())];
-            part_or_stand_aside((x, &qxs), (y, &qys), at, band, parted, parts)
-        }
+        Some(at) => part_or_stand_aside((x, &qxs), (y, &qys), at, band, parted),
         None => every_piece_pair(&qxs, &qys, parted),
     };
     if apart { Cut::Parted } else { Cut::Unread }
@@ -45002,7 +45008,7 @@ mod presentation_rows {
         Tangent {
             side,
             sine: iv0(1.0),
-            depth: iv0(0.0),
+            past: iv0(0.0),
             toward,
         }
     }
@@ -45457,6 +45463,8 @@ mod presentation_rows {
         closed: bool,
         key: u64,
         turn: f64,
+        /// How far its rim is moved along `x` off the vertex, which stays.
+        slide: f64,
     }
 
     impl Round {
@@ -45467,10 +45475,11 @@ mod presentation_rows {
                 closed,
                 key,
                 turn,
+                slide,
             } = self;
             let (r, way) = (1.0 / bend.abs(), bend.signum());
             let (sin, cos) = turn.sin_cos();
-            let centre = pt3(cos / bend, sin / bend, 0.0);
+            let centre = pt3(cos / bend + slide, sin / bend, 0.0);
             let u = Vec3::new(iv0(-way * cos), iv0(-way * sin), iv0(0.0));
             let rim = |key: u64, axis: Vec3<Interval>, span: f64, ends: [u64; 2], plus: bool| Rim {
                 stated: None,
@@ -45499,7 +45508,10 @@ mod presentation_rows {
                         rim(key, ez(), half, [1, far], disc),
                         rim(key + 1, -ez(), half, [1, far], !disc),
                     ],
-                    Some((vertex(far), pt3(2.0 * cos / bend, 2.0 * sin / bend, 0.0))),
+                    Some((
+                        vertex(far),
+                        pt3(2.0 * cos / bend + slide, 2.0 * sin / bend, 0.0),
+                    )),
                 )
             };
             let boundary = Boundary {
@@ -45602,6 +45614,7 @@ mod presentation_rows {
                 closed,
                 key,
                 turn: 0.0,
+                slide: 0.0,
             };
             (round(a, 10), round(b, 20))
         };
@@ -45688,11 +45701,13 @@ mod presentation_rows {
     ///   of use by a third edge there.
     ///
     /// The rim off the cylinder and the hole past it are conceded one ε
-    /// together: three fifths of the zero each is too much, and either alone,
-    /// or three tenths each, is not. Red if a side tier 3 kept off a plane is
+    /// together, how far the hole's own rim starts past it among them: three fifths
+    /// of the zero each of any two is too much, and one alone, or three tenths of
+    /// each, is not. A hole that starts clear of it is owed nothing for that, and
+    /// the clearance pays for neither of the others. Red if a side tier 3 kept off a plane is
     /// read off the cylinder, the ties not asked for, the sines not levered,
-    /// the bend read off the cell's box alone, or the rim's place not read or
-    /// conceded an ε of its own.
+    /// the bend read off the cell's box alone, or either rim's place not
+    /// read or conceded an ε of its own.
     #[test]
     fn a_rims_cylinder_parts_two_pieces_held_to_their_ties_within_one_eps() {
         let round = |bend, disc, key| Round {
@@ -45701,6 +45716,7 @@ mod presentation_rows {
             closed: false,
             key,
             turn: 0.0,
+            slide: 0.0,
         };
         let lever = |metres: f64| geom_core::test_support::fixture_lever(iv0(metres));
         // The first face's cylinder is read off the edges of `rims`.
@@ -45770,13 +45786,14 @@ mod presentation_rows {
             ));
             third
         };
-        // The rim off its cylinder by `off` of the zero at the cell's end, and
-        // the hole turned to a depth of `depth` of it past the cylinder, off
-        // which it bends by the difference of the two curvatures. The pair is
+        // The rim off its cylinder by `off` of the zero at the cell's end, the
+        // hole's own rim `past` of it past the vertex, toward the disc, and the
+        // hole turned to dip `depth` of it from there, bending off the cylinder by
+        // the difference of the two curvatures. The pair is
         // so short that a side so turned is still along the ray.
         let eps = band().zero();
         let half = 0.005_f64;
-        let both = |off: f64, depth: f64| {
+        let both = |off: f64, past: f64, depth: f64| {
             let grown = off * eps / half.powi(2);
             let rims = round(1.0 / (1.0 + grown), true, 10).face().1;
             // One closed edge: turned, two arcs' images are one curve only to
@@ -45784,6 +45801,7 @@ mod presentation_rows {
             let turned = Round {
                 turn: (2.0 * 0.2 * depth * eps).sqrt(),
                 closed: true,
+                slide: past * eps,
                 ..hole
             };
             read(
@@ -45795,17 +45813,29 @@ mod presentation_rows {
                 true,
             )
         };
-        for (off, depth, parted) in [
-            (0.0, 0.0, true),
-            (0.6, 0.0, true),
-            (0.0, 0.6, true),
-            (0.3, 0.3, true),
-            (0.6, 0.6, false),
-            (1.2, 0.0, false),
-            (0.0, 1.2, false),
+        for (off, past, depth, parted) in [
+            (0.0, 0.0, 0.0, true),
+            (0.6, 0.0, 0.0, true),
+            (0.0, 0.0, 0.6, true),
+            (0.3, 0.0, 0.3, true),
+            (0.6, 0.0, 0.6, false),
+            (1.2, 0.0, 0.0, false),
+            (0.0, 0.0, 1.2, false),
+            (0.0, 0.9, 0.0, true),
+            (0.3, 0.3, 0.3, true),
+            (0.6, 0.6, 0.0, false),
+            (0.0, 0.6, 0.6, false),
+            (0.4, 0.4, 0.4, false),
+            // Clear of the cylinder by its place, which pays for nothing.
+            (0.0, -0.9, 0.6, true),
+            (0.6, -0.9, 0.6, false),
+            (0.0, -0.9, 1.2, false),
         ] {
-            let got = both(off, depth);
-            assert_eq!(got, parted, "{off} of the zero off it, {depth} past it");
+            let got = both(off, past, depth);
+            assert_eq!(
+                got, parted,
+                "{off} of the zero off it, {past} past it, {depth} deep"
+            );
         }
     }
 
@@ -45827,6 +45857,7 @@ mod presentation_rows {
             closed: true,
             key,
             turn: 0.0,
+            slide: 0.0,
         };
         let read = |a: (f64, bool), b: (f64, bool), round_by: f64, tied: bool| {
             let (a, b) = (round(a, 10), round(b, 20));
@@ -45895,6 +45926,7 @@ mod presentation_rows {
             closed: true,
             key,
             turn: 0.0,
+            slide: 0.0,
         };
         let (disc, hole) = (round(1.0, true, 10), round(0.98, false, 20));
         let ties: Vec<Tie> = disc
@@ -45956,6 +45988,7 @@ mod presentation_rows {
             closed: false,
             key,
             turn: 0.0,
+            slide: 0.0,
         };
         let (a, b) = (round(1.0, true, 10), round(0.8, false, 20));
         let ties = a.ties(b);
@@ -54139,7 +54172,9 @@ mod presentation_rows {
     ///
     /// Moved into the face at the vertex, or turned so that it runs a little into
     /// it before it bends away, the wall is certified while the two together are
-    /// within ε.
+    /// within ε; moved off the face it is owed nothing for that, and pays for no
+    /// depth. The same holds of the unit disc in the face's place, its rim running on
+    /// through the vertex.
     ///
     /// Red if a cut half is not asked of the carrier, is taken as off it with no
     /// fact, or is held to the other edge's; and if a half's two errors are each
@@ -54214,9 +54249,10 @@ mod presentation_rows {
             face: face(off),
             outward,
         };
-        let read_moved = |turn: f64, of: Wall, facts: &[KeptAlong], moved: (f64, f64, f64)| {
+        let read_as = |lower: Option<_>, turn: f64, of: Wall, facts: &[KeptAlong], moved| {
+            let moved: (f64, f64, f64) = moved;
             let (sin, cos) = turn.to_radians().sin_cos();
-            let flat = halves(true, 11, Some((down.clone(), moved.0)));
+            let flat = halves(true, 11, lower);
             let flat = (
                 Surface::Plane {
                     frame: geom::Frame::new(origin(), v3([0.0, 0.0, 1.0]), v3([cos, sin, 0.0])),
@@ -54236,8 +54272,9 @@ mod presentation_rows {
             ]
             .map(|o| matches!(o, Outcome::Certified { .. }))
         };
-        let read =
-            |turn: f64, of: Wall, facts: &[KeptAlong]| read_moved(turn, of, facts, (1.0, 0.0, 0.0));
+        let read = |turn: f64, of: Wall, facts: &[KeptAlong]| {
+            read_as(Some((down.clone(), 1.0)), turn, of, facts, (1.0, 0.0, 0.0))
+        };
         let (line, arc) = (fact(11, End::Start, 2, true), fact(10, End::Start, 2, true));
         let turned = fact(11, End::Start, 2, false);
         // Each wall over the line's side, `y < 0`, or the arc's; off the face, or
@@ -54273,11 +54310,25 @@ mod presentation_rows {
                 (0.6, 0.0, true),
                 (0.0, 0.6, true),
                 (0.3, 0.6, true),
+                (-0.6, 0.6, true),
+                (-0.6, 1.2, false),
                 (0.6, 0.6, false),
             ] {
-                let tilt = (2.0 * depth * zero / 0.2_f64).sqrt();
-                let got = read_moved(turn, lines, &[line], (small, off * zero, tilt));
-                assert_eq!(got, [one; 2], "{turn}°: off {off} ε, {depth} ε deep");
+                // The corner cut in two; and the unit disc, whose rim runs on,
+                // read in the half over the arc with a fact or, with both, whole.
+                for (what, rim, facts) in [
+                    ("a line and an arc", 0.0, vec![line]),
+                    ("half a rim", 1.0, vec![line]),
+                    ("a whole rim", 1.0, vec![line, arc]),
+                ] {
+                    let lower = (rim == 0.0).then(|| (down.clone(), small));
+                    let tilt = (2.0 * depth * zero * (1.0 / 0.2 + rim)).sqrt();
+                    let got = read_as(lower, turn, lines, &facts, (small, off * zero, tilt));
+                    assert_eq!(
+                        got, [one; 2],
+                        "{turn}°, {what}: off {off} ε, {depth} ε deep"
+                    );
+                }
             }
         }
     }
@@ -88233,7 +88284,10 @@ mod tied_rows {
     /// **The tangent reading concedes its depth within ε, and no more**: a
     /// side leaving at the rate `g` against its bend `2` stands `g²/4` past
     /// the surface at most, conceded at `0.8` of the band's zero and not at
-    /// `1.25` of it, whether the rate is against the bend or with it. Red if the depth is not decided, or is halved or doubled.
+    /// `1.25` of it, whether the rate is against the bend or with it. Red if
+    /// the depth is not decided, or is halved or doubled, or if the corner's own
+    /// place past the surface is held apart from it or, on its own side, taken off
+    /// it.
     #[test]
     fn a_tangent_side_concedes_its_depth_within_the_band() {
         let zero = band().zero();
@@ -88244,6 +88298,71 @@ mod tied_rows {
                     let got = off_the_floor([g, 1.0, 0.0], 0.5, high, 1.0, true);
                     assert_eq!(got.is_some(), read, "high {high}, depth {depth:e}: {got:?}");
                 }
+            }
+        }
+        // The corner's own place past the surface is one ε with the depth, and
+        // on its own side of the surface it is owed nothing, and pays for no depth.
+        for (past, depth, read) in [
+            (0.95, 0.0, true),
+            (0.3, 0.6, true),
+            (-0.6, 0.6, true),
+            (-0.6, 1.2, false),
+            (0.6, 0.6, false),
+            (0.95, 0.95, false),
+        ] {
+            let g = -2.0 * (depth * zero).sqrt();
+            let s = graph_face([g, 1.0, 0.0], 0.5, false);
+            let p = piece(
+                &s,
+                (0.0, 1.0),
+                (0.0, 1.0),
+                Zero::Point(Side::XLo, Side::YLo, key(1)),
+            );
+            let psi = Psi::Carrier(Implicit::Plane {
+                o: p3(0.0, 0.0, past * zero),
+                n: v3(0.0, 0.0, 1.0),
+            });
+            let got = tangent_at(&psi, &p, (key(1), p3(0.0, 0.0, 0.0)), band());
+            assert_eq!(!got.is_empty(), read, "{past} past, {depth} deep: {got:?}");
+            // What is handed on is the sum, for a caller that adds to it.
+            for t in got {
+                let sum = past.max(0.0) + depth;
+                let read = certified_hi(t.past) / zero;
+                assert!(
+                    (read - sum).abs() < 0.01,
+                    "{past} past, {depth} deep: {read}"
+                );
+            }
+        }
+    }
+
+    /// **A place not known to be clear counts by its far end** ([`past_from`]): over
+    /// a family that starts from `0.9` or `1.2` of the zero past the surface to a
+    /// little clear of it, the far end is what is conceded, with the dip. Red if the
+    /// enclosure's near end is taken.
+    #[test]
+    fn a_wide_place_counts_by_its_far_end() {
+        let zero = band().zero();
+        for side in [Sign::Positive, Sign::Negative] {
+            for (far, dip, read) in [
+                (0.9, 0.0, true),
+                (0.9, 0.6, false),
+                (1.2, 0.0, false),
+                (0.3, 0.6, true),
+            ] {
+                let ends = (-far * zero, 0.2 * zero);
+                let z = if side == Sign::Positive {
+                    Interval::from_bounds(ends.0, ends.1)
+                } else {
+                    Interval::from_bounds(-ends.1, -ends.0)
+                };
+                let own = Point3::new(iv0(0.0), iv0(0.0), z);
+                let got = past_from(&floor(), own, side, iv0(dip * zero), band());
+                assert_eq!(
+                    got.is_some(),
+                    read,
+                    "{side:?}, {far} at most, {dip} deep: {got:?}"
+                );
             }
         }
     }
