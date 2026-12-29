@@ -3413,7 +3413,13 @@ pub enum NodeErrorKind {
     /// and every number — at `f64` the fold is the identity, and at a
     /// bracket scalar each number is the infimum the kernel's own gates
     /// meter. The node never passes its input body through.
-    Shell(Box<topo::ShellError<f64>>),
+    Shell {
+        /// The op's refusal.
+        error: Box<topo::ShellError<f64>>,
+        /// The faces its sentence names ([`topo::ShellError::site`]), in
+        /// the operand's names. Boxed, as the other sites are.
+        site: Box<Site>,
+    },
     /// **This evaluation scalar cannot form the shell door's call.**
     /// The door validates what it built with a certified claim, so it
     /// is formed only at a scalar with certification rights; a dual
@@ -3641,15 +3647,16 @@ impl NodeErrorKind {
     }
 
     /// **Where this refusal stands**, in its operands' names
-    /// ([`SiteEntry`]): a boolean's, a blend's and a draft's own site, read
-    /// through a refusal that quotes one ([`Self::raised`]). Empty for every
+    /// ([`SiteEntry`]): a boolean's, a blend's, a shell's and a draft's own
+    /// site, read through a refusal that quotes one ([`Self::raised`]). Empty for every
     /// other arm, and for a refusal that cites no entity.
     #[must_use]
     pub fn site(&self) -> &[SiteEntry] {
         match self.raised() {
-            Self::Blend { site, .. } | Self::Boolean { site, .. } | Self::Draft { site, .. } => {
-                &site.entries
-            }
+            Self::Blend { site, .. }
+            | Self::Boolean { site, .. }
+            | Self::Shell { site, .. }
+            | Self::Draft { site, .. } => &site.entries,
             _ => &[],
         }
     }
@@ -4348,12 +4355,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 "): ",
                 Said(refusal.as_ref(), by)
             ),
-            Self::Shell(e) => write!(
-                f,
-                "the shell op refused: {}",
-                // reads-at: build — a node's refusal is read at the build that ran it
-                e.render(geom_brep::recourse::Reading::Build)
-            ),
+            Self::Shell { error, site } => crate::verbs::shell::say_refusal(f, by, error, site),
             Self::ShellLaneUnsupported { scalar } => write!(
                 f,
                 "the shell door has no lane at the {scalar} scalar: hollowing validates what it \
@@ -4460,7 +4462,7 @@ impl NodeErrorKind {
             }),
             // The operation that an allowance reaches
             // (`verbs::VerbOut::need`).
-            Self::Shell(refusal) => Holds::Own(refusal.capped()),
+            Self::Shell { error, .. } => Holds::Own(error.capped()),
             Self::NotFinished { findings } | Self::UnfinishedLeaf { findings, .. } => {
                 Holds::Own(findings.capped())
             }
@@ -9773,6 +9775,13 @@ mod tag {
         slide {
             STATED = 1,
         }
+        /// The mode of a shell's opening ([`topo::OpeningMode`]), written
+        /// only by an opened one.
+        opening_mode {
+            FLAT = 1,
+            SQUARE = 2,
+            MITRED = 3,
+        }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
         /// each index and value; a family's is `FAMILY`, then each
@@ -10515,6 +10524,9 @@ where
                 crate::verbs::blend::CHAMFER_SLOTS,
             );
         }
+        // A closed shell feeds no name, and an opened one its names, at
+        // least one, and then its mode.
+        //
         // The open list feeds IN ORDER, because the order is meaning:
         // the first designated face of a chart carries the rim, so two
         // shells naming the same faces in different orders mint
@@ -10530,9 +10542,17 @@ where
                 &mut h,
                 node,
                 defs,
-                selected(selections, *open),
+                open.opening()
+                    .map_or(&[], |opening| selected(selections, opening.faces)),
                 crate::verbs::shell::SHELL_SLOTS,
             );
+            if let Some(opening) = open.opening() {
+                h.write_tag(match opening.mode {
+                    topo::OpeningMode::Flat => tag::opening_mode::FLAT,
+                    topo::OpeningMode::Square => tag::opening_mode::SQUARE,
+                    topo::OpeningMode::Mitred => tag::opening_mode::MITRED,
+                });
+            }
         }
         // The walls, as the shell's open faces; the plane and the pull
         // are pose reads, fed as a split's tool is.
@@ -11742,6 +11762,9 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::Inner => 42,
         S::Rim => 43,
         S::HoleRim => 44,
+        S::RimStrip => 75,
+        S::RimCrossing => 76,
+        S::WallEnd => 77,
         S::Member => 57,
         // 40 was a part's entity qualifier's and 51 a placed copy's,
         // retired with them: a copy's names are its source's; 26 was a
@@ -12063,7 +12086,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         | RoleSeg::BandSection { vertex } => {
             h.name(vertex);
         }
-        RoleSeg::BandFace(names) => {
+        RoleSeg::BandFace(names) | RoleSeg::RimStrip(names) | RoleSeg::WallEnd(names) => {
             h.write_u64(names.len() as u64);
             for n in names {
                 h.name(n);
@@ -12089,7 +12112,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
                 feed_sense(h, sense);
             }
         }
-        // The shell's three roles. Each wraps one source name; the hole
+        // The shell's roles. Two wrap one source name; the hole
         // rim carries its pairing index beside it, the way `Instance`
         // carries `i`.
         RoleSeg::Inner(n) => h.name(n),
@@ -12097,6 +12120,15 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         RoleSeg::HoleRim { of, hole } => {
             h.write_u64(u64::from(*hole));
             h.name(of);
+        }
+        RoleSeg::RimCrossing {
+            edge,
+            hollow,
+            enters,
+        } => {
+            h.name(edge);
+            h.name(hollow);
+            h.write_u64(u64::from(*enters));
         }
     }
 }
@@ -12549,14 +12581,16 @@ mod tag_vocabulary_tests {
             seen.push((*seg, tag));
         }
         assert_eq!(seen.len(), SegTag::ALL.len());
-        // The newest words, pinned: the carried-in read key and the
-        // shell's three roles, read off the source the numbers were
-        // committed in.
+        // The carried-in read key and the shell's roles, pinned, read off
+        // the source the numbers were committed in.
         for (seg, want) in [
             (SegTag::From, 52),
             (SegTag::Inner, 42),
             (SegTag::Rim, 43),
             (SegTag::HoleRim, 44),
+            (SegTag::RimStrip, 75),
+            (SegTag::RimCrossing, 76),
+            (SegTag::WallEnd, 77),
         ] {
             assert_eq!(seg_content_tag(seg), want, "{seg:?}'s committed number");
         }

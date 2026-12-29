@@ -33,7 +33,7 @@ fn a_rebind_onto_a_designated_face_shrinks_keeping_the_earlier() {
         Node::shell(
             blank,
             fixture::len(cup::T),
-            vec![top.clone(), bottom.clone()],
+            crate::fixture::flat(vec![top.clone(), bottom.clone()]),
         ),
     );
     // Rebind the SECOND (bottom) onto the FIRST (top).
@@ -51,7 +51,7 @@ fn a_rebind_onto_a_designated_face_shrinks_keeping_the_earlier() {
         panic!("shell gone")
     };
     assert_eq!(
-        fixture::selected(&out.doc, *open),
+        fixture::selected(&out.doc, open.opening().expect("an opened shell").faces),
         vec![top.clone()],
         "shrank to the earlier position"
     );
@@ -72,7 +72,7 @@ fn a_rebind_onto_a_designated_face_shrinks_keeping_the_earlier() {
     };
     // Both entries become `bottom`; first occurrence kept => position 0.
     assert_eq!(
-        fixture::selected(&out2.doc, *open),
+        fixture::selected(&out2.doc, open.opening().expect("still opened").faces),
         vec![bottom.clone()],
         "collapsed at position 0"
     );
@@ -122,7 +122,7 @@ fn a_thick_wall_bump_builds_below_half_the_side_and_refuses_at_it() {
             (_, Some(e)) => {
                 assert!(t >= cup::L / 2.0, "t={t} must build, got {}", e.kind);
                 match &e.kind {
-                    editor_core::NodeErrorKind::Shell(inner) => match **inner {
+                    editor_core::NodeErrorKind::Shell { error: inner, .. } => match **inner {
                         topo::ShellError::WallClearance { gap, needed, .. } => {
                             assert_eq!(gap, cup::L);
                             assert_eq!(needed, 2.0 * t);
@@ -147,7 +147,7 @@ fn designating_a_side_wall_opens_the_cup_on_its_side() {
         Node::shell(
             blank,
             fixture::len(cup::T),
-            vec![fixture::fname(blank, fixture::wall(&d.doc, blank, 0))],
+            crate::fixture::flat(vec![fixture::fname(blank, fixture::wall(&d.doc, blank, 0))]),
         ),
     );
     let ev = eval::<f64>(&doc);

@@ -398,6 +398,7 @@ fn the_changes_of_two_walls_are_where_their_sine_changes_sign() {
         };
         let span = (0.0, len);
         let read = changes_over(walls, &edge, span, arms, band()).expect("a row of both walls");
+        let read = read.and_then(|each| each.into_iter().collect::<Result<Vec<_>, _>>());
         let Ok(changes) = read else {
             refused += 1;
             continue;
