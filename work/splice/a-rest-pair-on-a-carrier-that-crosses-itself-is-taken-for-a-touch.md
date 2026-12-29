@@ -3,7 +3,7 @@ id: a-rest-pair-on-a-carrier-that-crosses-itself-is-taken-for-a-touch
 kind: issue
 title: A Rest pair on a spline carrier that crosses itself is taken for a touch
 status: dispatched
-priority: P1
+priority: P0
 opened: 2026-12-26
 branch: splice/rest-pair-crossing
 cost: M
@@ -26,8 +26,7 @@ Two readers rest on it:
 It is so for a pair the glue door found to meet and for one it left
 undecided, which is glued as if it met (`census::one_carrier::stand`).
 
-**Found by reading. No pair of solids shows a wrong body yet**; the row is
-P0 the day one does.
+**A pair of solids shows wrong bodies** (*The pose*, below, 2026-12-29).
 
 **The pose to try.** Two solids whose walls are opposed parts of one net,
 crossing in a closed curve inside both faces, with nothing else of the two
@@ -42,3 +41,17 @@ not left out, so the pose has to be one whose walls are opposed.
 and would refuse: a spline `Rest` pair is left out only where its faces are
 shown apart, or the crossings of such a pair are read as any other spline
 pair's.
+
+## The pose (2026-12-29)
+
+`two_opposed_parts_of_a_wall_that_crosses_itself_are_right_or_refuse`
+(`crates/step-import/tests/a_wall_that_crosses_itself_is_no_touch.rs`). The bar
+has its inner wall arched, so that its legs lean 13 mm into each other over one
+closed patch. One operand is a leg. The other is a block less the other leg, so
+that the two walls are opposed parts of one net. The leg lies in the block but
+for a lens of 1.429e-3 m³ that comes out through the patch.
+
+On main (`15acb48ae`), at 1e-6, 1e-9 and 1.37e-12, the glue reads the pair a
+`Rest` of margin 0. In both orders the union is the block without the lens. At
+1e-9 the common part is the whole leg, and the leg less the block is empty. Each
+body passes tier 3.
