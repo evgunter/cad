@@ -3717,3 +3717,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 12:48Z **What PR 12100 costs corners past a straight angle** (with 10475, 1e-9): 714 of 718 pairs keep their certificate; the four lost are cells 1.8 to 4 ε wide, and whether a walk ever asks them is being read. 10475: 934 of 934 rows at three ε on the trial.
 
 2026-12-29 12:49Z **PR 12167: both reviews in, joint list sent.** Approve with fixes twice, no MAJOR: about 1,200 crossing cases, none certified; all 52 unions build with the right volume. Fixes: rows that can't go red as they say, an id no row holds, a valid touch just off the quarter point that spends the budget in 1,059 s (to be filed).
+
+2026-12-29 12:55Z **PR 12195's review is in, not mergeable as it is**: nothing crossing certified, but an arc's end known to a range is charged as if the two rows disagreed, so a pair that main certifies is refused, by the order of the arcs. One line's mend (the parameter used once), and the hull that carries the soundness is held by no test. List sent; the reviewer rereads both.
