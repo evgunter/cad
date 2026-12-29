@@ -25,7 +25,7 @@ const DRUM_RADIUS: f64 = 0.5;
 const TILT: f64 = 0.3;
 
 /// The drum's lower part: its rim is the cut face's two `Ellipse` arcs.
-fn drum_lower() -> Body<f64> {
+pub(crate) fn drum_lower() -> Body<f64> {
     let tol = Tol::witness();
     let r = DRUM_RADIUS;
     let cylinder = sweep::test_support::prism(
@@ -95,7 +95,7 @@ pub(crate) fn donut(big: f64, small: f64, c: Vec3<f64>, axis: Vec3<f64>) -> Body
 /// point (the rim bends into the drum and the core circle away from it),
 /// and from the wall and the cut plane, which the corner keeps farther
 /// than the rim, more. Negative `gap` crosses the rim.
-fn corner_torus(big: f64, small: f64, phi: f64, gap: f64) -> Body<f64> {
+pub(crate) fn corner_torus(big: f64, small: f64, phi: f64, gap: f64) -> Body<f64> {
     let (st, ct) = TILT.sin_cos();
     let (sp, cp) = phi.sin_cos();
     let x = DRUM_RADIUS * cp;

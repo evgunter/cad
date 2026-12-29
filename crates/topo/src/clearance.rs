@@ -10811,7 +10811,7 @@ pub struct EmbeddingReport {
 /// edges; `band` is the question's own, the one every departure is held
 /// against.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance verdict door,
-// asking Side::windows_once, and Sweep::run through ClearanceLane::certified; reads no bracket of T
+// asking embedded_in; reads no bracket of T
 pub fn embedded<
     T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
 >(
@@ -10820,13 +10820,55 @@ pub fn embedded<
     band: Band,
     budgets: Budgets,
 ) -> EmbeddingReport {
+    embedded_in(of, faces, band, budgets, |windows| windows)
+}
+
+/// **[`embedded`] with each face's edges listed in another order**: `listed`
+/// is given a face and how many edges bound it, and gives their places in the
+/// order to list them. The order is the edges' keys', which any edit upstream
+/// moves, so an answer that turns on it is a fault.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance verdict door,
+// asking embedded_in; reads no bracket of T
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub fn embedded_listed<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    of: &crate::Geometric<'_, T>,
+    faces: Vec<FaceKey>,
+    band: Band,
+    budgets: Budgets,
+    listed: impl Fn(FaceKey, usize) -> Vec<usize>,
+) -> EmbeddingReport {
+    embedded_in(of, faces, band, budgets, |mut windows| {
+        for w in &mut windows.of {
+            let order = listed(w.face, w.boundary.edges.len());
+            w.boundary = std::mem::take(&mut w.boundary).relisted(&order);
+        }
+        windows
+    })
+}
+
+/// [`embedded`] of the windows `as_read` makes of the faces'.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance verdict door,
+// asking Side::windows_once, and Sweep::run through ClearanceLane::certified; reads no bracket of T
+fn embedded_in<
+    'b,
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    of: &crate::Geometric<'b, T>,
+    faces: Vec<FaceKey>,
+    band: Band,
+    budgets: Budgets,
+    as_read: impl FnOnce(Windows<'b, T>) -> Windows<'b, T>,
+) -> EmbeddingReport {
     let lane = ClearanceLane::<T>::certified();
     let side = Side {
         body: of.body(),
         faces,
     };
     let windows = match side.windows_once(Which::First, band) {
-        Ok(windows) => lane.reading(windows, of),
+        Ok(windows) => lane.reading(as_read(windows), of),
         Err(refusal) => {
             return EmbeddingReport {
                 verdict: Embedding::Refused(refusal),

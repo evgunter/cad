@@ -1918,6 +1918,8 @@ mod a_notched_plate_over_a_wide_family_is_embedded;
 mod a_revolved_wall_arc_join_reads_its_reach;
 #[path = "a_seam_inside_a_face_is_no_boundary_of_it.rs"]
 mod a_seam_inside_a_face_is_no_boundary_of_it;
+#[path = "a_side_along_two_arcs_reads_from_either.rs"]
+mod a_side_along_two_arcs_reads_from_either;
 #[path = "a_slab_over_a_box_is_embedded.rs"]
 mod a_slab_over_a_box_is_embedded;
 #[path = "an_aimed_ray_from_far_reads_a_split_side_right.rs"]

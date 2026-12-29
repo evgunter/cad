@@ -2,8 +2,9 @@
 id: a-drum-joined-with-a-ring-at-its-corner-lost-the-pair-that-shares-one-vertex-alone
 kind: issue
 title: Two faces of a drum joined with a ring at its corner were Embedded, and refuse at a vertex since the join takes its pairs in another order
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-29
 priority: P1
 ---
 
@@ -43,21 +44,38 @@ PR 11156 changes no reader. It changes which pairs a boolean's join takes and in
 what order (`crates/topo/src/boolean/join.rs`). The union is the same after it: the
 same 16 edges between the same vertices, compared to 1e-4 m on `0baf723a35c` and
 on a head with main `b50d407f4b0`. What differs is the keys of its faces and
-edges, and so the order they are listed in. So a valid body's answer hangs on
-that order, or on digits below 1e-4 m.
+edges, and so the order they are listed in. Printed in full on both mains, the
+end points, carriers and surfaces are equal to the last digit.
 
 PR 9588 did not lose it. It was refused before that merge and after it, in 1,670
 splits and then 3,305.
 
-## Not known yet
+## Which reader
 
-- Which of the two it hangs on: the order of the keys, or the last digits. To
-  tell them apart, print the coordinates in full on both, and if they agree, list
-  the body's faces and edges in the other order. If it is the order, the reader
-  that takes it is the fault, and any edit upstream can move a verdict.
+`injective::seam_params`, which gives a side along two arcs of one circle its
+parameters. Each of the two faces is read so at the refused vertex, by the two
+arcs of the ring's tube that the pair shares there. It read the side by the row
+of the arc listed first, and only where the other's row held a whole number of
+turns off it **exactly**, asked at the other arc's two ends.
+
+The two rows differ by `4.6e-17`, a rounding. Asked at parameters 4.84 and 6.28
+the interval is `±8.9e-16` wide and holds it. Asked at 0 it has no width, and
+does not. So with one arc first the side had parameters, and with the other it
+had none, no graph was built, and no cell of any size read the vertex: the 40
+halvings it spent were not a budget too small.
+
+**Where a loop is entered did the same**, by the same reader: it moves a row by
+a lap, which is rounded afresh. Of the ring's 8 starts one certified.
+
+The parameters now hold what both rows read, which must agree to within the two
+bands that tier 3 leaves them. Of 8 orders of the edges 4 were `Embedded` and
+all 8 are, and of the 8 starts all 8.
 
 PRs 11495 and 11539 do not change the answer: main `b50d407f4b0`, which has both,
 refuses the pair in 3,269 splits.
 
-**Closes when** the pair is `Embedded` again with a row that holds it, or when
-the row says which rule refuses it and why that rule should.
+Held by `crates/sweep/tests/a_side_along_two_arcs_reads_from_either.rs`: one
+verdict under either order of each face's edges and from every start of its
+loops, at `f64`. At `Interval` the ring does not build (`NoLane`, no march
+carries the slanted cut across it), so the reader's own rows hold it there
+(`crates/topo/src/injective/presentation_rows/seam_rows.rs`).

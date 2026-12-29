@@ -244,7 +244,7 @@ fn two_arcs_that_close_the_circle_are_read_over_the_cells_columns_alone() {
             (&s, &x, (3.0, v), (0.1, 0.1)),
             (&s, &y, (3.0, v), (0.1, 0.1))
         ));
-        let (a, b) = seam_params(&x.edges[0], &x.edges[1], (2.9, 3.1)).expect("read");
+        let (a, b) = seam_params(&x.edges[0], &x.edges[1], (2.9, 3.1), band()).expect("read");
         assert!(2.9 - 1e-12 < a && b < 3.1 + 1e-12, "the columns': {a}, {b}");
         assert!(
             !parted((&s, &x, (PI, v), (PI, PI)), (&s, &y, (PI, v), (PI, PI))),
@@ -257,10 +257,11 @@ fn two_arcs_that_close_the_circle_are_read_over_the_cells_columns_alone() {
 /// read** ([`seam_params`]). The pair as posed is read, its row moved by
 /// whole turns too, off either edge. Not read: a row that agrees at the
 /// shared vertex alone, winding twice so that its far end is a turn on, or
-/// run back; one off by a rounding a chart point would not show, `1e-9`; an
-/// edge the face holds twice; the circle restated with another seam, or known
-/// to a bracket; an edge that is no conic. Red if only the shared end is compared, if the turns are rounded to and
-/// not held, or if a second use or another statement is let through.
+/// run back; one farther off than two rows of one circle can be, three bands;
+/// an edge the face holds twice; the circle restated with another seam, or
+/// known to a bracket; an edge that is no conic. Red if only the shared end is
+/// compared, if the rows may be any distance apart, or if a second use or
+/// another statement is let through.
 #[test]
 fn a_second_edge_whose_row_agrees_at_the_vertex_alone_gives_a_side_no_parameters() {
     let (v, range) = (FRAC_PI_2, (0.65, 0.75));
@@ -274,23 +275,32 @@ fn a_second_edge_whose_row_agrees_at_the_vertex_alone_gives_a_side_no_parameters
         )));
         o
     };
-    let read = |o: &Rim| seam_params(&e, o, range);
+    let read = |o: &Rim| seam_params(&e, o, range, band());
     let (a, b) = read(&with(0.0, 1.0)).expect("one map");
     assert!(a <= 0.65 && 0.75 <= b && b - a < 0.1 + 1e-12, "{a}, {b}");
-    assert_eq!(seam_params(&with(0.0, 1.0), &e, range), Some((a, b)));
+    let near = |(p, q): (f64, f64)| (p - a).abs() < 1e-12 && (q - b).abs() < 1e-12;
+    assert!(seam_params(&with(0.0, 1.0), &e, range, band()).is_some_and(near));
     for k in [-1.0, 1.0] {
         assert!(read(&with(k * TURN, 1.0)).is_some(), "{k} turns on");
     }
     // A row whose phase stands turns off the span is read on the span's lap.
     let off = with(3.0 * TURN, 1.0);
-    let (p, q) = seam_params(&off, &e, range).expect("one map");
-    assert!((p - a).abs() < 1e-12 && (q - b).abs() < 1e-12, "{p}, {q}");
+    let (p, q) = seam_params(&off, &e, range, band()).expect("one map");
+    assert!(near((p, q)), "{p}, {q}");
     // Winding `n` times: `phase + n·t` is `t` at `0.7`.
     let winding = |n: f64| with(0.7 * (1.0 - n), n);
     assert_eq!(read(&winding(2.0)), None, "half a turn off at the far end");
     assert_eq!(read(&winding(3.0)), None, "a whole turn off at the far end");
     assert_eq!(read(&winding(-1.0)), None, "run back, a turn off");
-    assert_eq!(read(&with(1e-9, 1.0)), None, "beside the map");
+    // The circle's radius is 2, so a radian is two metres on it. Two rows of
+    // one circle are within two bands: just short of it, at every ε (a
+    // hundredth short of 1e-9 radians at ε 1e-9), and three bands off.
+    let eps = band().zero();
+    assert!(
+        read(&with(0.99 * eps, 1.0)).is_some(),
+        "two rows of one circle"
+    );
+    assert_eq!(read(&with(1.5 * eps, 1.0)), None, "beside the map");
     let mut twice = with(0.0, 1.0);
     let back = twice.uses[0].clone();
     twice.uses.push(back);
@@ -319,17 +329,117 @@ fn a_second_edge_whose_row_agrees_at_the_vertex_alone_gives_a_side_no_parameters
         rim
     };
     assert_eq!(
-        seam_params(&wide(&e), &wide(&with(0.0, 1.0)), range),
+        seam_params(&wide(&e), &wide(&with(0.0, 1.0)), range, band()),
         None,
         "a circle within a bracket"
     );
-    // An enclosure that could hold two whole turns, or holds none.
-    assert_eq!(whole_turns(iv((-0.1, 0.1))), Some(0.0));
-    assert_eq!(whole_turns(iv((-0.1, TURN + 0.1))), None, "two");
-    assert_eq!(whole_turns(iv((0.1, 0.2))), None, "none");
+    // The turns nearest, and what is past them; none for an enclosure that
+    // could be nearest two.
+    let (k, past) = past_turns(iv((TURN + 0.1, TURN + 0.2))).expect("one turn");
+    assert!(k == 1.0 && past.lo() < 0.1 + 1e-12 && past.hi() > 0.2 - 1e-12);
+    assert!(past_turns(iv((-0.1, TURN + 0.1))).is_none(), "two");
     let mut line = with(0.0, 1.0);
     line.recut(|carrier, _| *carrier = Curve3::line(origin(), geom_core::UnitVec3::exact_z()));
     assert_eq!(read(&line), None, "no conic");
+}
+
+/// **A side along two arcs of one circle has its parameters whichever arc
+/// is read first** ([`seam_params`]): on a circle of radius 0.3, arcs over
+/// `[0, 4.7]` and `[4.8, 2π]` meeting at its start, whose rows are parted
+/// by nothing, by a rounding either way, and by a lap and a rounding, or are
+/// known to a bracket, as a body's are at `Interval`. In
+/// both orders the parameters hold what each row reads over the side, up
+/// to whole turns, and are no wider than the side by more than what parts
+/// the rows. Where the rows are farther apart than two bands on the
+/// circle, or the second runs back, there are none in either order.
+///
+/// Red where the two rows must agree exactly: the arc whose end is at 0
+/// has no rounding there to hold the other's.
+#[test]
+fn a_side_along_two_arcs_has_parameters_whichever_is_read_first() {
+    const RADIUS: f64 = 0.3;
+    // An arc over `span` whose row moves along `u` as `phase + rate·t`, the
+    // phase known to `wide`.
+    let arc =
+        |key: u64, ends: [u64; 2], (a, b): (f64, f64), phase: f64, wide: f64, rate: f64| Rim {
+            key: edge(key),
+            arc: Some(RunEdge::new(
+                Curve3::circle(origin(), ez(), geom_core::Size::fixture(iv0(RADIUS)), ex()),
+                (iv0(a), iv0(b)),
+            )),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus: true,
+                image: Some([p2((phase + rate * a, 1.0)), p2((phase + rate * b, 1.0))]),
+                iso: Some(Iso {
+                    held: Axis::V,
+                    at: iv0(1.0),
+                    full: false,
+                }),
+                curve: Some(ChartCurve::harmonic_for_tests(Harmonic {
+                    p0: [iv((phase - wide, phase + wide)), iv0(1.0)],
+                    pa: [iv0(0.0); 2],
+                    pb: [iv0(0.0); 2],
+                    pl: [iv0(rate), iv0(0.0)],
+                })),
+            }],
+            ..Rim::bare()
+        };
+    let start = |phase, wide, rate| arc(17, [2, 3], (0.0, 4.7), phase, wide, rate);
+    let end = |phase, wide| arc(13, [1, 2], (4.8, TURN), phase, wide, 1.0);
+    // The side, across the circle's start.
+    let range = (-0.01, 0.02);
+    let holds = |(lo, hi): (f64, f64), read: f64| {
+        (-2..=2).any(|k| {
+            let read = read + f64::from(k) * TURN;
+            lo <= read + 1e-14 && read - 1e-14 <= hi
+        })
+    };
+    let rounding = 4.625929269271486e-17;
+    for (what, p, q, wide) in [
+        ("one row", 0.0, 0.0, 0.0),
+        ("a rounding", -rounding, 0.0, 0.0),
+        ("a rounding the other way", rounding, 0.0, 0.0),
+        (
+            "a lap and its rounding",
+            TURN + 4.0 * f64::EPSILON,
+            0.0,
+            0.0,
+        ),
+        ("a lap back", 0.0, TURN, 0.0),
+        ("a bracket", rounding, 0.0, 1e-13),
+    ] {
+        let (a, b) = (start(p, wide, 1.0), end(q, wide));
+        for (order, e, o) in [("the first arc", &a, &b), ("the second", &b, &a)] {
+            let got = seam_params(e, o, range, band());
+            let (lo, hi) = got.unwrap_or_else(|| panic!("{what}, by {order}: none"));
+            for phase in [p, q] {
+                for at in [range.0, range.1] {
+                    assert!(
+                        holds((lo, hi), at - phase),
+                        "{what}, by {order}: ({lo}, {hi}) holds what phase {phase} reads at {at}"
+                    );
+                }
+            }
+            assert!(
+                hi - lo < range.1 - range.0 + 1e-13 + 10.0 * wide,
+                "{what}, by {order}: ({lo}, {hi}) is the side"
+            );
+        }
+    }
+    let apart = 2.0 * band().zero() / RADIUS;
+    for (what, p, rate, read) in [
+        ("within two bands", 0.99 * apart, 1.0, true),
+        ("past two bands", 1.01 * apart, 1.0, false),
+        ("past them the other way", -1.01 * apart, 1.0, false),
+        ("run back", 0.0, -1.0, false),
+    ] {
+        let (a, b) = (start(p, 0.0, rate), end(0.0, 0.0));
+        for (order, e, o) in [("the first arc", &a, &b), ("the second", &b, &a)] {
+            let got = seam_params(e, o, range, band());
+            assert_eq!(got.is_some(), read, "{what}, by {order}: {got:?}");
+        }
+    }
 }
 
 /// **A side read on past the second edge's far end has no parameters**
