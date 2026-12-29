@@ -3288,3 +3288,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 00:59Z **PR 10438's last question is answered:** the 175 turned band poses get the same verdicts and the same splits (807,418) as on main; the "6 lost" was a mangled file. It takes PR 12028 in (a real conflict, resolved), and pushes when topo's fast set at 1e-9 is through.
 
 2026-12-29 01:06Z **Tier 3 and a vertex off a curved face, first numbers:** over the fast sets of topo, sweep and step-import no body that an operation or an import makes is newly refused at `f64`, at any ε; real vertices stand at most 0.5 ε off; it adds 0.9 % to a finish, and 14 ms a vertex on a spline screw at 1.37e-12. Open: a disc turned by an uncertain angle at `Interval`. Asked: read the surface at the stored chart place first. The question goes to Ev after that count.
+
+2026-12-29 01:08Z **PR 10475's hosted kernel:** every test passes, red for main's slow ball test alone (1.160 s); compiling with today's main, then merged by hand; said on the PR.
