@@ -375,8 +375,8 @@ use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
 use crate::{ContactKind, ContactRecords};
 
 use crate::link::{
-    ChordReach, CrossingReach, CurvedUnread, FaceSector, Faces, Germ, Hold, Link, Planar,
-    RestReach, TouchUnread, TouchVerdict, rest,
+    ChordReach, CrossingReach, CurvedUnread, FaceSector, Faces, Germ, Hold, Link, Materials,
+    Planar, RestReach, TouchUnread, TouchVerdict, rest,
 };
 #[cfg(test)]
 use crate::link::{PieceAt, Sector, face_piece};
@@ -504,6 +504,13 @@ geom_core::decisions! {
         PastASeat,
         /// Whether a face beside one that two solids rest on lies behind it.
         BehindASeat,
+        /// How deep the faces at a crossing of two solids' edges reach past
+        /// one of their planes.
+        PastAWall,
+        /// Whether the plane of one of those faces parts the two solids.
+        PartedByAWall,
+        /// Whether two materials keep apart where two edges cross.
+        CrossedMaterials,
         /// A vertex a record names is on the face.
         ConfirmVertexFace,
         /// An edge a record names is on the face.
@@ -14580,7 +14587,17 @@ mod rest_read {
         pub(super) fn wedges_apart() -> Self {
             Self(())
         }
+
+        /// The rest of two solids that the plane of a face at the touch
+        /// parts ([`super::parted_by_a_wall`]).
+        pub(super) fn parted_by_a_wall() -> Self {
+            Self(())
+        }
     }
+
+    /// A certificate says what the answer beside it says
+    /// ([`crate::link::Materials::Apart`]).
+    impl geom_core::k_stats::Value for RestRead {}
 }
 
 impl From<&TouchVerdict> for TouchSides {
@@ -14904,15 +14921,52 @@ impl TouchSite {
             };
         }
         let at = core::cell::Cell::new(None);
-        let verdict = Faces::in_turn(|faces| match self.links(body, geo, ties, faces, band) {
-            Ok((Ok(a), Ok(b))) => {
-                at.set(a.point().or(b.point()));
-                rest::meet(&a, &b, band)
+        let links = || {
+            Faces::in_turn(|faces| match self.links(body, geo, ties, faces, band) {
+                Ok((Ok(a), Ok(b))) => {
+                    at.set(a.point().or(b.point()));
+                    rest::meet(&a, &b, band)
+                }
+                Ok((Err(why), _) | (_, Err(why))) => why.into(),
+                Err(verdict) => verdict,
+            })
+        };
+        let Self::EdgeCross(a, b) = self else {
+            return (links().into(), at.get());
+        };
+        let read = k_stats::read_in_turn_with(
+            CensusRead::CrossedMaterials,
+            [CrossingBy::Links, CrossingBy::AWall],
+            |by, _| {
+                let read = match by {
+                    CrossingBy::Links => links().into(),
+                    CrossingBy::AWall => parted_by_a_wall(body, geo, (a, b), band),
+                };
+                match read {
+                    TouchSides::Rest(rest) => Ok(Ok(Answered::with(Materials::Apart, rest))),
+                    TouchSides::Crossing => Ok(Ok(Answered::bare(Materials::Cross))),
+                    TouchSides::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand)) => {
+                        Ok(Err(Ended {
+                            ending: AttemptEnd::Unsettled,
+                            report: why,
+                        }))
+                    }
+                    TouchSides::Unread(why) => Err(why),
+                }
+            },
+        );
+        let sides = match read {
+            Ok(Ok(Answered {
+                value: Some(rest), ..
+            })) => TouchSides::Rest(rest),
+            Ok(Ok(Answered { value: None, .. })) => TouchSides::Crossing,
+            Ok(Err(open)) => {
+                let first = open.into_attempts().into_iter().next();
+                TouchSides::Unread(first.map_or(TouchUnread::InBand, |(_, why)| why))
             }
-            Ok((Err(why), _) | (_, Err(why))) => why.into(),
-            Err(verdict) => verdict,
-        });
-        (verdict.into(), at.get())
+            Err(why) => TouchSides::Unread(why),
+        };
+        (sides, at.get())
     }
 
     /// **Two solids meeting along a line, read by the wedge reading**
@@ -15063,6 +15117,106 @@ impl TouchSite {
                 return Err(TouchVerdict::Unread(TouchUnread::Corrupt));
             }
         })
+    }
+}
+
+/// What a crossing of two solids' edges is read by, in turn
+/// ([`TouchSite::touch_verdict_at`]).
+#[derive(Clone, Copy, Debug)]
+enum CrossingBy {
+    /// The two links there.
+    Links,
+    /// The plane of a face there that parts the two ([`parted_by_a_wall`]).
+    AWall,
+}
+
+/// **Whether the plane of a face at a crossing of two edges parts the two
+/// solids there**: a rest where one of the four faces is a wall whose plane
+/// has its own solid behind it and the other solid in front, to within the
+/// zero band, and unread otherwise. It names no crossing.
+///
+/// Of a wall `f` with outward normal `n`, one length is read: from the lowest
+/// corner of the other edge's two faces to the highest of `f` and the face
+/// beside it, along `n`. A polygon lies in the hull of its corners, so where
+/// that length is zero (or less) no face at the touch reaches further than
+/// that past the plane, on either side of it. In front of that slab there is no
+/// boundary of `f`'s solid at the touch, so `n` out of its wedge says that
+/// all of it is empty of that solid; and behind it the same of the other
+/// solid, with `-n` out of its wedge. So the materials share no more than
+/// the slab, which is the zero band's.
+///
+/// The length is over the whole of each face, and never over a stretch that
+/// a ray is cut to: a wall that leans past the band by its far corner is not
+/// zero, however near the touch the two still look flush. It is what decides
+/// an edge that ends some tens of `ε` from the touch, whose direction carried
+/// a metre on would pass through the other solid ([`Faces::in_turn`]).
+fn parted_by_a_wall<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    band: Band,
+) -> TouchSides {
+    let unread = TouchSides::Unread(TouchUnread::InBand);
+    let (Some(ea), Some(eb)) = (geo.line_edge(a), geo.line_edge(b)) else {
+        return unread;
+    };
+    let p = ee_cross_point(ea, eb);
+    let walls = [
+        (ea.f_plus, ea, eb),
+        (ea.f_minus, ea, eb),
+        (eb.f_plus, eb, ea),
+        (eb.f_minus, eb, ea),
+    ];
+    let polygons = |e: &EdgeGeo<T>| {
+        let face = |f| planar_face(geo, f).filter(|f| f.polygon && f.walked.is_ok());
+        Some([face(e.f_plus)?, face(e.f_minus)?])
+    };
+    let ended = |ending: AttemptEnd| Ended { ending, report: () };
+    let read = k_stats::read_in_turn(CensusRead::PartedByAWall, walls, |(wall, own, other)| {
+        let none = || Ok::<_, core::convert::Infallible>(Err(ended(AttemptEnd::Unread)));
+        let (Some(mine), Some(theirs), Some(n)) = (
+            polygons(own),
+            polygons(other),
+            crate::face_normal::face_outward_normal(body, wall),
+        ) else {
+            return none();
+        };
+        let n = n.vec();
+        let heights = |faces: [&FaceGeo<T>; 2]| {
+            faces
+                .into_iter()
+                .flat_map(|f| &f.boundary)
+                .map(|v| geo.vmap.get(v).map(|&q| geom::plane_offset(p, n, q)))
+                .collect::<Option<Vec<T>>>()
+        };
+        let (Some(mine), Some(theirs)) = (heights(mine), heights(theirs)) else {
+            return none();
+        };
+        let (Some(high), Some(low)) = (
+            mine.into_iter().reduce(T::max),
+            theirs.into_iter().reduce(T::min),
+        ) else {
+            return none();
+        };
+        match decide(CensusRead::PastAWall, Margin::of(high - low), band) {
+            Ok(Sign::Zero | Sign::Negative) => {}
+            Ok(Sign::Positive) => return none(),
+            Err(why) => return Ok(Err(ended(why.into()))),
+        }
+        for (e, away) in [(own, n), (other, -n)] {
+            let held = wedge(body, &EdgeAt::line(e), p, band)
+                .and_then(|w| strictly_inside(&w, away, band));
+            match held {
+                Ok(false) => {}
+                Ok(true) | Err(_) => return none(),
+            }
+        }
+        Ok(Ok(Sign::Positive))
+    });
+    match read {
+        Ok(Ok(_)) => TouchSides::Rest(rest_read::RestRead::parted_by_a_wall()),
+        Ok(Err(_)) => unread,
+        Err(never) => match never {},
     }
 }
 

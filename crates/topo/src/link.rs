@@ -93,6 +93,7 @@ use geom_core::UnitVec3;
 use geom_core::ladder::{Aborts, Answering, Climb, Refusal, Rung, Undecided, climb};
 
 use crate::validate::EdgeTangentUnread;
+use geom_core::k_stats::{self, Answered, AttemptEnd, Ended};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::body::Body;
@@ -955,6 +956,9 @@ geom_core::decisions! {
         NappeStraddle,
         /// Two coplanar sectors face one way.
         Normal,
+        /// Whether two materials keep apart at a touch, over the parts of
+        /// their faces that are read in turn ([`Faces::in_turn`]).
+        Materials,
     }
 }
 
@@ -968,6 +972,37 @@ impl<T> From<metric::Refusal> for Unsettled<T> {
         }
     }
 }
+
+/// **What a decided reading of a touch says of its two materials**, as the
+/// record states it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Materials {
+    /// Their interiors are disjoint near the touch: a rest, which carries
+    /// its certificate.
+    Apart,
+    /// Their interiors meet there.
+    Cross,
+}
+
+impl k_stats::Answer for Materials {
+    fn says(self) -> k_stats::Says {
+        let sign = match self {
+            Self::Apart => Sign::Positive,
+            Self::Cross => Sign::Negative,
+        };
+        k_stats::Says {
+            sign,
+            beside: [None, None],
+        }
+    }
+
+    fn carries(self) -> bool {
+        self == Self::Apart
+    }
+}
+
+/// A certificate says what [`Materials::Apart`] beside it says.
+impl k_stats::Value for rest::Rest {}
 
 /// What the local analysis of one touch between two solids decided.
 #[derive(Debug, PartialEq)]
@@ -1715,15 +1750,35 @@ impl Faces {
     ///   what reads as zero far out is nearer to zero near by. The converse
     ///   does not hold: a rest read on rays drawn in would take planes that
     ///   part past the band farther along the faces for one plane.
+    ///
+    /// The two are one question of the reader door: the record holds the
+    /// verdict that decides it, and nothing of a reading that it went past.
+    /// A cause that is no band's stops the turn, since the sectors would
+    /// meet it too.
     pub(crate) fn in_turn(read: impl Fn(Self) -> TouchVerdict) -> TouchVerdict {
-        match read(Self::Pieces) {
-            TouchVerdict::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand)) => {
-                match read(Self::Sectors) {
-                    TouchVerdict::Unread(_) => why.into(),
-                    decided => decided,
+        let turn = [Self::Pieces, Self::Sectors];
+        let read =
+            k_stats::read_in_turn_with(LinkRead::Materials, turn, |faces, _| match read(faces) {
+                TouchVerdict::Rest(rest) => Ok(Ok(Answered::with(Materials::Apart, rest))),
+                TouchVerdict::Crossing => Ok(Ok(Answered::bare(Materials::Cross))),
+                TouchVerdict::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand)) => {
+                    Ok(Err(Ended {
+                        ending: AttemptEnd::Unsettled,
+                        report: why,
+                    }))
                 }
+                TouchVerdict::Unread(why) => Err(why),
+            });
+        match read {
+            Ok(Ok(Answered {
+                value: Some(rest), ..
+            })) => TouchVerdict::Rest(rest),
+            Ok(Ok(Answered { value: None, .. })) => TouchVerdict::Crossing,
+            Ok(Err(open)) => {
+                let first = open.into_attempts().into_iter().next();
+                first.map_or(TouchUnread::InBand, |(_, why)| why).into()
             }
-            verdict => verdict,
+            Err(why) => why.into(),
         }
     }
 }
