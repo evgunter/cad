@@ -8,6 +8,7 @@ priority: P0
 cost: H
 closed: 2026-12-29
 branch: embedgate/fold-back-off-the-near-side
+pr: 12100
 ---
 
 
