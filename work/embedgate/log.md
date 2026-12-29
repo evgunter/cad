@@ -3613,3 +3613,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 
 2026-12-29 10:27Z **The solids that read `Crosses`: no P0.** On main 40d88241647, 240 solids of seven tests: 239 stop at a touch on record; one truly crosses (half a donut, a rod's hole out through the tube) and the Boolean refuses it before any caller has it. The question stops at the first meeting, so the 239 are asked pair by pair on merge 6 next.
 **step-import on merge 6:** 784 of 865 pass, 77 fail, 4 time out, 12 corpus files refused; about 29 tests fail for elliptic cylinder faces, which PR 12066 reads.
+
+2026-12-29 10:27Z **PR 12066 (elliptic cylinders)**: frozen head expected 17-21Z. The 33 leaned bars refused at 1.37e-12 embed (96 of 96); the cure is four lines in geom-brep's `within_band.rs`, ruled local. Step-import's bodies are asked before it freezes.
