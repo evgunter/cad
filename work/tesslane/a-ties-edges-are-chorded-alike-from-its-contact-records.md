@@ -4,7 +4,7 @@ kind: issue
 title: the two edges of a tie are chorded independently, so a face holding both reads its sides from where two chains fall
 status: open
 opened: 2026-12-10
-priority: P2
+priority: P1
 cost: H
 refs: [8836, tessellate-takes-the-finished-body]
 ---
@@ -30,3 +30,25 @@ Ev on PR 8836: "i think this is good!" `[mesh.ties]` is in `crates/mesh/README.m
 PR 9046 reads a tie from where its two chains fall, as an interim, because `tessellate` takes `&Body`, which holds no records. `tessellate::tie_chains_apart` reads `Eps::dominates` on the body's chord-point gaps after the census refuses, to choose between a typed refusal, `TessellateError::TieChainsApart` (pncad-py tag `tie_chains_apart`), and a panic. `[mesh.ties]` rules out reading the tie from where the chains fall. Once this row chords a tie's edges alike from its contact records, a tie's chains are one by construction, so the variant, its tag and the ε read retire with it.
 
 - 2026-12-26 — moved from TESSLIE to TESSLANE by `git mv` when the kernel/mesh tracks merged (`docs/doc-ledger/chord-and-tesslie-merge-into-tesslane.md`), id and body unchanged.
+
+## Reachable on straight edges (SECTARMS, 2026-12-26)
+
+A block less a loft that reaches the block's face from inside along an edge
+now builds, and its tie is a slit between the two spline walls' edges, whose
+chains differ. The block `x` −3 to 1.4, `y` ±3, `z` −1 to 3, less the
+degree-1 frustum of half-widths 1 and 1.4 at `z` 0 and 1: the body holds its
+closed-form volume and passes the finish, and `mesh::tessellate` refuses it
+with `TrimLoopOrientation` on the block's face. Less the degree-2 loft of
+half-widths 1, 1.1 and 1.4 at `z` 0, 1 and 2 (the block to `z = 4`), it
+refuses with `Triangulation`. Both at a chord tolerance of 0.01. Less the
+belly of half-widths 1, 1.4 and 1 it meshes, and that is an accident of its
+pose: turned by 0.7 rad with its block it refuses `Triangulation`, and so do
+uneven bellies (half-widths 0.9 and 1.3, and of four stations). Whether the
+planar lane should read such a ring's orientation at all is this row's too:
+the ring encloses nothing, and what it reads there is the two chains' rounding.
+
+P1 from here: `[mesh.ties]` marks this *Not yet*, and an everyday cut now
+reaches it. The volumes and both refusals are pinned in
+`crates/sweep/tests/a_spline_edge_lying_in_a_face.rs`
+(`a_block_less_a_loft_that_reaches_its_face`), which asks for a closed mesh
+once these mesh.

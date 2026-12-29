@@ -312,6 +312,17 @@ accounting of the whole domain shows that none was missed.
   divided until each cell is shown to be empty, or to lie in the tube of
   a branch already found. A cell that is neither at the smallest size
   refuses.
+- **Two splines are shown apart in their own frames**, along each wall's
+  normal and tangent near the cell as well as along the world's axes, so
+  that whether they are turns less on how the pair is placed
+  (`src/ssi/own_frames.rs`). *Not yet*: a pair that is clear along a
+  world's axis and along no direction of either chart can refuse once it
+  is turned
+  (`work/sectarms/two-flat-strips-clear-along-no-chart-direction-refuse-once-turned.md`).
+  An arc's certificate is read along the world's axes, so a turned pair
+  can take several times the cells, and one that crosses at a low angle
+  can refuse
+  (`work/sectarms/a-low-angle-pairs-arc-certifies-as-drawn-and-escalates-once-turned.md`).
 - **Near a tangency** the angle between the surfaces is too small to
   measure over the room there is, and the search refuses toward C7. The
   room at a point is the smaller of the operation's size and the
@@ -1648,11 +1659,19 @@ not the topology.
 
 *Not yet*: the choice, and every end but the flat one
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
-`work/shell/a-shell-has-no-mitred-rim.md`). Every opening is flat. An
-opening of several faces that share an edge refuses. At first the square end
-will refuse along an edge that is neither straight nor a circle, beside a
-round whose radius is no more than `t`, and where two curved walls that lean
-differently meet at the rim.
+`work/shell/a-shell-has-no-mitred-rim.md`). Every opening is flat, and a
+wall that rises from the opened face's edge ends in that face's surface too,
+facing down into the cavity. An opening of several faces that share an edge
+refuses
+(`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
+and so do one on a curved surface where a hole's outline runs into an outer
+boundary
+(`work/shell/an-opening-on-a-curved-face-refuses-where-its-rims-outlines-cross.md`),
+and a wall that goes all the way round between two flanges, or beside one
+(`work/shell/a-flanged-tube-does-not-open-at-its-narrow-wall.md`).
+At first the square end will refuse along an edge that is neither straight
+nor a circle, beside a round whose radius is no more than `t`, and where two
+curved walls that lean differently meet at the rim.
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, a moved face two of whose edges meet away from a corner
@@ -1662,7 +1681,10 @@ inside out, a moved face two of whose edges meet away from a corner
 two parallel planar walls closer than `2t`, or a wall no
 further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
-and a cavity that crosses itself (`CavityCrosses`).
+and a cavity that crosses itself (`CavityCrosses`). And beside an opened face,
+walls that leave none of the opening (`OpeningFilled`), and two walls of which
+one's outside just touches the other's inside, since something there is exactly
+`t` away (`OpeningTouched`).
 
 - *Not yet*: the last is asked only in the interval lanes. At `f64`
   **two curved walls closer than `2t` make a body that crosses itself
