@@ -13,7 +13,7 @@ asks for beyond them:
 | a drafted cylinder (DR1) | [a cylinder wall drafts into a cone](../work/newverbs/a-cylinder-wall-drafts-into-a-cone.md) |
 | any other curved wall (DR1) | [a cone or spline wall](../work/newverbs/a-cone-or-spline-wall-cannot-be-drafted.md) |
 | a plane wall that meets a curved face (DR1) | [a wall beside a curved face](../work/newverbs/a-wall-beside-a-curved-face-cannot-be-drafted.md) |
-| a recorded touch, or a corner on a point two vertices share, on a face the draft changes (DR2) | [a draft that moves a recorded touch](../work/newverbs/a-draft-that-moves-a-recorded-touch-refuses.md) |
+| a recorded touch between two cells of one solid, or a corner on a point two vertices of it share, on a face the draft changes (DR2) | [a draft that moves a recorded touch](../work/newverbs/a-draft-that-moves-a-recorded-touch-refuses.md) |
 | an imported body in a document (DR2): `topo::draft_faces` drafts one, and no document operation of any kind holds one | [a document cannot hold an imported body](../work/export/a-document-cannot-hold-an-imported-body.md) |
 | a corner of four faces or more that the draft would split, where the topology does change (DR2) | [a draft that splits a corner](../work/newverbs/a-draft-that-would-split-a-corner-of-four-faces-refuses.md) |
 | a wall that passes its neighbour's plane under a neutral plane that their edge is not level with, though the body would be sound (DR2) | [a draft that turns a convex edge concave](../work/newverbs/a-draft-that-turns-a-convex-edge-concave-refuses.md) |
@@ -47,6 +47,15 @@ is not a public mutator, so no uncertified intermediate escapes. (A
 recipe can already spell a drafted extrude as a loft, but that cannot
 draft an imported body or a boolean's result, which is what the verb is
 for.)
+
+A body of several solids is drafted solid by solid, since
+`draft(p ⊔ q)` is `draft(p) ⊔ q` ([operations.operators]). So the
+questions here are asked between the cells of one solid, and a wall that
+leans into another solid refuses nothing: the draft builds, and the
+overlap that it adds is an interference finding
+(`crates/topo/src/draft/added.rs`). *Not yet*: the pivot line is asked of
+the walls that share a surface, in whichever solids they are
+([a wall's draft asks another solid's wall](../work/bypiece/whether-a-wall-drafts-depends-on-another-solids-wall-on-its-surface.md)).
 
 What can go wrong is a margined predicate over the inputs, as for a
 fillet (DESIGN `[verdicts]`): that the pivot line crosses the wall, that
