@@ -155,7 +155,15 @@ pub(super) fn bends_along(jets: &[Jet; 2]) -> ([Interval; 2], Interval, Interval
 /// length where it points between them, and the larger of the two where it
 /// does not.
 pub(super) fn bend_toward_the_arc(jets: &[Jet; 2]) -> Interval {
-    let ([ha, hb], d, sin) = bends_along(jets);
+    most_over_the_arc(bends_along(jets))
+}
+
+/// The most over the arc of a vector square to the path that has `ha` and
+/// `hb` toward the two contacts, beside the cosine and the sine between
+/// those.
+pub(super) fn most_over_the_arc(
+    ([ha, hb], d, sin): ([Interval; 2], Interval, Interval),
+) -> Interval {
     let ends = larger(ha, hb);
     let (from_a, from_b) = (ha - d * hb, hb - d * ha);
     if greatest(from_a) < 0.0 || greatest(from_b) < 0.0 {

@@ -57,7 +57,7 @@ use geom_core::interval::certification::Certification;
 use geom_core::interval::middle_of;
 use geom_core::{Bounds, CertifiedBounds, Interval};
 
-use super::read::bend_toward_the_arc;
+use super::read::{bends_along, most_over_the_arc};
 use super::region::Part;
 use super::support::{Jet, one_enclosure, square};
 use super::tube::{Cell, Pair, jets};
@@ -172,13 +172,27 @@ pub(super) fn of_itself(
     Ok(())
 }
 
-/// **That the band folds at no size of the layer**: the path's bend toward
-/// the arc is short of one over the size. The error is a centre beside
+/// The most over the arc of the path's bend toward it, times the size: the
+/// band folds where that is one. No contact's share is more than its
+/// support has at the size.
+fn turned(pair: &Pair, jets: &[Jet; 2], size: Interval) -> Interval {
+    let (bends, cos, sin) = bends_along(jets);
+    let share = |i: usize| {
+        let read = size * bends[i];
+        match pair[i].bends_away_at_most(size) {
+            Some(most) => read.clamped_to(f64::MIN, most),
+            None => read,
+        }
+    };
+    most_over_the_arc(([share(0), share(1)], cos, sin))
+}
+
+/// **That the band folds at no size of the layer** ([`turned`]). The error is a centre beside
 /// which that is not shown.
 fn room(pair: &Pair, bits: &[Bit], size: Interval, work: &mut Work) -> Result<(), V3> {
     let mut left: Vec<(Bit, Interval)> = bits.iter().map(|b| (*b, size)).collect();
     while let Some((bit, size)) = left.pop() {
-        if least(Interval::one() - size * bend_toward_the_arc(&bit.jets)) > 0.0 {
+        if least(Interval::one() - turned(pair, &bit.jets, size)) > 0.0 {
             continue;
         }
         if !work.spend() {
@@ -479,6 +493,82 @@ mod rows {
                 assert_eq!(never([&rod, &rod], sides), sides[0] == sides[1]);
             }
         }
+    }
+
+    /// **No support bends away from the ball by more than its kind allows**,
+    /// at a ball beside each: a sphere, a wall and a ring from outside do by
+    /// just that, along the tightest way round, and the ring from inside by
+    /// it beside its hole.
+    #[test]
+    fn no_support_bends_away_by_more_than_its_kind_allows() {
+        let at = || frame([0.0; 3], Z, X);
+        let ball = Surface::Sphere {
+            frame: at(),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let ring = Surface::Torus {
+            frame: at(),
+            ring: geom::RingTorus::fixture(3.0, 1.0, Tol::witness()),
+        };
+        let plane = Surface::Plane { frame: at() };
+        let rod = round([0.0; 3], Z, X, 1.0);
+        let cone = Surface::Cone(geom::Cone::at_apex(at(), geom::ConeSlope::fixture(0.5)));
+        let r = 0.5;
+        let ways: Vec<V3> = (0..64)
+            .map(|i| {
+                let (a, z) = (f64::from(i % 16) * 0.4, f64::from(i / 16) * 0.3);
+                let w = (1.0 - z * z).sqrt();
+                lift(Vec3::new(w * a.cos(), w * a.sin(), z))
+            })
+            .collect();
+        for (s, side, near, exact) in [
+            (&plane, Outer, [0.3, 0.2, r], true),
+            (&ball, Outer, [1.0 + r, 0.0, 0.0], true),
+            (&ball, Inner, [1.0 - r, 0.0, 0.0], false),
+            (&rod, Outer, [1.0 + r, 0.0, 0.3], true),
+            (&rod, Inner, [1.0 - r, 0.0, 0.3], true),
+            (&cone, Inner, [0.0, 0.0, 2.0], false),
+            (&ring, Outer, [4.0 + r, 0.0, 0.0], true),
+            (&ring, Outer, [2.0 - r, 0.0, 0.0], true),
+            (&ring, Inner, [4.0 - r, 0.0, 0.0], false),
+            (&ring, Inner, [2.0 + r, 0.0, 0.0], true),
+        ] {
+            let x = lift(Vec3::new(near[0], near[1], near[2]));
+            let it = Support::of(s, side, x).unwrap();
+            // The ball that rests on it there.
+            let size = it.value(x);
+            let most = it.bends_away_at_most(size).unwrap();
+            assert!(most < 1.0);
+            let jet = it.jet(x + lift(Vec3::new(1e-9, 0.0, 0.0)));
+            let seen = ways
+                .iter()
+                .map(|&t| greatest(size * jet.bend_along(t)))
+                .fold(f64::MIN, f64::max);
+            assert!(seen <= most + 1e-6, "{s:?} {side:?}: {seen} past {most}");
+            assert!(
+                !exact || seen > 0.95 * most - 1e-6,
+                "{s:?} {side:?}: {seen}"
+            );
+        }
+        let it = Support::of(&cone, Outer, lift(Vec3::new(2.0, 0.0, 0.0))).unwrap();
+        assert!(it.bends_away_at_most(Interval::one()).is_none());
+    }
+
+    /// **A band about a rim far smaller than its ball is shown not to
+    /// fold**, though it has little room: a hole of radius 0.1 into a plate,
+    /// and a ball of 3 within it, over sizes that differ by more than the
+    /// hole's.
+    #[test]
+    fn a_large_balls_band_about_a_small_hole_does_not_fold() {
+        let plate = Surface::Plane {
+            frame: frame([0.0; 3], Z, X),
+        };
+        let hole = round([0.0; 3], Z, X, 0.1);
+        let c = Vec3::new(3.1, 0.0, -3.0);
+        let pair = [(&plate, Inner), (&hole, Outer)]
+            .map(|(s, side)| Support::of(s, side, lift(c)).unwrap());
+        let swept = [part(&pair, c, 0.2, (3.0, 0.2))];
+        assert!(of_itself(&pair, &swept, true, &mut Work(FEW)).is_ok());
     }
 
     /// **A band that folds on the way is not passed over**, though it does

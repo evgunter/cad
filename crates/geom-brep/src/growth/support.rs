@@ -6,7 +6,7 @@ use geom::Surface;
 use geom_core::interval::certification::Certification;
 use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Vec3};
 
-use super::V3;
+use super::{V3, greatest};
 use crate::distance_form::{DistanceForm, DistanceJet};
 use crate::{Nappe, SurfaceSide};
 
@@ -147,6 +147,37 @@ impl Support {
             DistanceForm::Torus { minor, .. } => inside.then_some(minor),
             DistanceForm::Plane { .. } | DistanceForm::Cone { .. } => None,
         }
+    }
+
+    /// **The most that a ball of radius `size` resting on the support may
+    /// have of `size` times the second derivative of `φ`, along a unit
+    /// vector**: nothing where the support bends away from it nowhere, and
+    /// `1 − R/(R + size)` where it bends away with a radius of `R` at the
+    /// least. Read so, it is under one however small `R` is, which a box
+    /// about the centre shows only where it is smaller than `R`. `None` for
+    /// a cone from outside, whose radius runs out at its apex.
+    pub(super) fn bends_away_at_most(&self, size: Interval) -> Option<f64> {
+        let inside = self.sign.ends().is_some_and(|s| s.hi() < 0.0);
+        let tightest = match (self.form, inside) {
+            (DistanceForm::Cone { .. }, false) => return None,
+            (DistanceForm::Plane { .. }, _)
+            | (
+                DistanceForm::Sphere { .. }
+                | DistanceForm::Cylinder { .. }
+                | DistanceForm::Cone { .. },
+                true,
+            ) => return Some(0.0),
+            (
+                DistanceForm::Sphere { radius, .. } | DistanceForm::Cylinder { radius, .. },
+                false,
+            ) => radius,
+            (DistanceForm::Torus { minor, .. }, false) => minor,
+            // Round the hole, on the wall's inner side.
+            (DistanceForm::Torus { major, minor, .. }, true) => major - minor,
+        };
+        Some(greatest(
+            Interval::one() - Interval::one() / (Interval::one() + size / tightest),
+        ))
     }
 
     /// Whether a ball whose centre lies anywhere in `x` has its contact on
