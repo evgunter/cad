@@ -603,7 +603,8 @@ is `boolean_by_solid`:
   for a cut's target and for each side of a meet, every one it joins for a
   union, and for a cut's tool those that left it a wall. The faces tell,
   and of a solid that no face tells of, one that lies inside another, a
-  point of it does. Where neither decides it says which it may be;
+  point of it does. Where neither decides it says which it may be, of those
+  whose boxes are not apart from its own;
 - a contact recorded between two solids of an operand that two runs read is
   carried onto what the runs left of it, by the one carry of records, and
   cites the operand's record ([coincidence.booleans]). One that lands

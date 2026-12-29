@@ -27,6 +27,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
+use bvh::Aabb;
 use geom_core::{Band, Bounds, Decide, Tol};
 
 use super::lineage::{every_cell, stated};
@@ -77,8 +78,9 @@ pub struct SolidRuns<T: AtRestPolicy> {
 pub struct SolidFrom {
     /// Those it comes from.
     pub solids: BTreeSet<SolidKey>,
-    /// Those it may come from: no face tells, and no point that was asked was
-    /// decided. Of a cut or a meet it is one of these.
+    /// Those it may come from: no face tells, no point that was asked was
+    /// decided, and their boxes are not apart. Of a cut or a meet it is one of
+    /// these.
     pub undecided: BTreeSet<SolidKey>,
 }
 
@@ -148,8 +150,8 @@ struct Side<'b, T: AtRestPolicy> {
     loose: Vec<[usize; 2]>,
 }
 
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the solids' certified boxes pick
-// which pairs a run is made of, and a pair they cannot part is run; no bracket decides
+// bounds: driver — the driver amendment: the solids' certified boxes pick which pairs a run is made
+// of, and a pair they cannot part is run; no bracket decides
 impl<'b, T: Decide + Bounds + AtRestPolicy> Side<'b, T> {
     fn of(
         operand: Operand,
@@ -258,8 +260,7 @@ struct Kept<T: AtRestPolicy> {
     at: [Vec<usize>; 2],
 }
 
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: pair runs through the boolean door
-// (boolean_op_given); reads no bracket of its own
+// bounds: driver — as `Side`'s: reads no bracket of its own
 impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
     /// `op` of the solids at `at` of each operand.
     fn run(&self, op: BooleanOp, at: [&[usize]; 2]) -> Result<BooleanResult<T>, BooleanError> {
@@ -517,15 +518,33 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
             from.push((solid, told));
         }
         let band = Band::linear(self.tol)?;
+        // The solids of the result with their boxes, and whether one can hold
+        // a part of the operand's `k`.
+        let boxes = || {
+            let boxes = super::solid_pairs::solid_boxes(result, self.tol)?;
+            let solids = result.solids().map(|(solid, _)| solid);
+            Ok::<BTreeMap<SolidKey, Aabb>, BooleanError>(solids.zip(boxes).collect())
+        };
+        let near = |of: &Aabb, k: SolidKey| {
+            let place = side.pairs.solids.iter().position(|&solid| solid == k);
+            let hull = place.and_then(|place| side.pairs.hull(place));
+            hull.is_none_or(|hull| hull.overlaps(of))
+        };
         match op {
             BooleanOp::Subtract if operand == Operand::B => {}
             // Each is a part of one solid that the run read, and one no face
             // tells of lies inside it.
             BooleanOp::Subtract | BooleanOp::Intersect => {
-                for (solid, from) in from.iter_mut().filter(|(_, from)| from.solids.is_empty()) {
-                    match holder((result, *solid), (side.body(), read), (band, self.tol)) {
-                        Some(k) => from.solids.extend([k]),
-                        None => from.undecided.extend(read),
+                if from.iter().any(|(_, from)| from.solids.is_empty()) {
+                    let boxes = boxes()?;
+                    for (solid, from) in from.iter_mut().filter(|(_, from)| from.solids.is_empty())
+                    {
+                        let read = read.iter().copied().filter(|&k| near(&boxes[solid], k));
+                        let read: Vec<SolidKey> = read.collect();
+                        match holder((result, *solid), (side.body(), &read), (band, self.tol)) {
+                            Some(k) => from.solids.extend([k]),
+                            None => from.undecided.extend(read),
+                        }
                     }
                 }
             }
@@ -537,14 +556,24 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
                     .flat_map(|(_, from)| &from.solids)
                     .copied()
                     .collect();
-                let left: Vec<SolidKey> = from.iter().map(|(solid, _)| *solid).collect();
-                for &k in read.iter().filter(|k| !told.contains(k)) {
+                let untold: Vec<SolidKey> = (read.iter().copied())
+                    .filter(|k| !told.contains(k))
+                    .collect();
+                let boxes = if untold.is_empty() {
+                    BTreeMap::new()
+                } else {
+                    boxes()?
+                };
+                for k in untold {
+                    let left = boxes.iter().filter(|(_, of)| near(of, k));
+                    let left: Vec<SolidKey> = left.map(|(&solid, _)| solid).collect();
                     match holder((side.body(), k), (result, &left), (band, self.tol)) {
                         Some(within) => (from.iter_mut())
                             .filter(|(solid, _)| *solid == within)
                             .for_each(|(_, from)| from.solids.extend([k])),
                         None => from
                             .iter_mut()
+                            .filter(|(solid, _)| left.contains(solid))
                             .for_each(|(_, from)| from.undecided.extend([k])),
                     }
                 }
@@ -606,8 +635,7 @@ fn holder<T: Decide + AtRestPolicy>(
 }
 
 /// `op` of the solids at `at` of two operands.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: pair runs through the boolean door
-// (boolean_op_given); reads no bracket of its own
+// bounds: driver — as `Side`'s: reads no bracket of its own
 fn run_of<T: Decide + Bounds + AtRestPolicy>(
     op: BooleanOp,
     sides: [&Side<'_, T>; 2],
@@ -639,8 +667,7 @@ struct Groups<T: AtRestPolicy> {
     unions: BTreeMap<[usize; 2], BooleanResult<T>>,
 }
 
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: pair runs through the boolean door
-// (boolean_op_given); reads no bracket of its own
+// bounds: driver — as `Side`'s: reads no bracket of its own
 impl<T: Decide + Bounds + AtRestPolicy> Groups<T> {
     /// # Errors
     ///
@@ -746,8 +773,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Groups<T> {
 /// they are handed in. [`BooleanError::SolidsOverlap`]: a `∪` that would fuse
 /// two solids of one operand that overlap. [`BooleanError::ResultInvalid`]:
 /// the assembly's findings that refuse; an overlap is none of them.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: pair runs through the boolean door
-// (boolean_op_given); reads no bracket of its own
+// bounds: driver — as `Side`'s: reads no bracket of its own
 pub fn boolean_by_solid<F: crate::FinishedBody>(
     op: BooleanOp,
     a: &F,
