@@ -1501,7 +1501,7 @@ fn a_rim_is_named_for_the_arcs_a_seam_slid_between() {
             })
         };
         let rod = solid(
-            round(0.010, 2, if groove { 40.1 } else { 35.45 }),
+            round(0.010, 2, if groove { 40.1 } else { 37.5 }),
             None,
             0.060,
         );
@@ -1515,11 +1515,11 @@ fn a_rim_is_named_for_the_arcs_a_seam_slid_between() {
         let (crossing, post) = if groove {
             let post = block((-0.003, 0.003), (0.0075, 0.014));
             (
-                solid(round(0.006, 2, 0.0), Some((rod, across(0.030))), 0.060),
+                solid(round(0.0061, 2, 0.0), Some((rod, across(0.030))), 0.060),
                 Some(solid(post, Some((rod, up(0.050))), 0.020)),
             )
         } else {
-            let bar = round(0.006, 2, 0.0);
+            let bar = round(0.0063, 2, 0.0);
             (solid(bar, Some((rod, across(0.020))), 0.040), None)
         };
         let cut = |from: RecipeNodeId, tool: RecipeNodeId| Node::Subtract {

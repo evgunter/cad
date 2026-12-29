@@ -16,18 +16,22 @@ use super::{finished, prism_at};
 /// What crosses the end, round about `x` at the height of the end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Across {
-    /// A groove of 6 mm radius, with a post standing up through the middle of
-    /// the arc. The seam at 40.1° stands on the arc of the end
-    /// (`10·sin 40.1° = 6.44 > 6`), and on the inset walls in the groove
-    /// (`9·sin 40.1° = 5.80 < 7`): the two arcs it parted are one.
+    /// A groove of 6.1 mm radius, with a post standing up through the middle
+    /// of the arc. The seam at 40.1° stands on the arc of the end
+    /// (`10·sin 40.1° = 6.44 > 6.1`), and on the inset walls in the groove
+    /// (`9·sin 40.1° = 5.80 < 7.1`): the two arcs it parted are one.
     Groove,
-    /// A bar of 6 mm radius, 40 mm long. The seam at 35.45° ends under it
-    /// (`10·sin 35.45° = 5.80 < 6`), and on the inset walls on the arc
-    /// (`9·sin 35.45° = 5.22 > 5`): the one arc is two.
+    /// A bar of 6.3 mm radius, 40 mm long. The seam at 37.5° ends under it
+    /// (`10·sin 37.5° = 6.09 < 6.3`), and on the inset walls on the arc
+    /// (`9·sin 37.5° = 5.48 > 5.3`): the one arc is two.
     Bar,
 }
 
 /// The rod with `across` its end and every wall but that end inset by `t`.
+///
+/// Where the cut of the two rounds stops marching depends on their radii. At
+/// these it stops clear of the band of 1e-6, as well as of the smaller ones
+/// (`work/ssi/ssi-r3-a-state-landing-in-band-outside-the-slab-escalates-the-open-end.md`).
 ///
 /// # Panics
 ///
@@ -55,18 +59,18 @@ pub fn slid_seam(across: Across, t: f64, tol: Tol) -> AtRestBody<f64> {
     };
     let seam = match across {
         Across::Groove => 40.1,
-        Across::Bar => 35.45,
+        Across::Bar => 37.5,
     };
     let rod = rod_of_arcs(BIG - t, (t - REACH, REACH), 2, seam, tol);
     let low = block(0.020, (-0.020, 0.0), (0.027 - t, 0.050));
     let rod = one(topo::subtract(&finished("the rod", rod, tol), &low, tol));
     match across {
         Across::Groove => {
-            let grooved = one(topo::subtract(&rod, &round(0.006 + t, REACH), tol));
+            let grooved = one(topo::subtract(&rod, &round(0.0061 + t, REACH), tol));
             let post = block(0.003 - t, (0.0075 + t, 0.014 - t), (0.020 + t, 0.040 - t));
             one(topo::union(&grooved, &post, tol))
         }
-        Across::Bar => one(topo::union(&rod, &round(0.006 - t, 0.020 - t), tol)),
+        Across::Bar => one(topo::union(&rod, &round(0.0063 - t, 0.020 - t), tol)),
     }
 }
 
