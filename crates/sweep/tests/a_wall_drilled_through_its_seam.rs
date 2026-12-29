@@ -702,18 +702,77 @@ fn a_bracket_round_a_wedges_far_face_closes_to_one_face() {
     }
 }
 
-/// **A hole that touches the meridian a ball would be cut along refuses**: its
-/// edge stands on the line through the circle's middle, so the cut would run
-/// along it. Every op refuses and names the reading.
+/// **A flat across the mouth of a ball's hole builds**: the meridian through the
+/// middle of the flat's circle runs into the hole, or along its edge, so the
+/// ball is cut along another beside it. Turned so that the seam runs through the
+/// circle, no such cut is made, and each op has the volume it has there. The
+/// holes differ in which meridian is the first to clear them, one wide enough to
+/// leave a single degree or two beside it, and one is met by a small flat, whose
+/// circle only the turns of its own width reach. Each face of a result leads
+/// back to an operand's. *Breaks if* the ball is cut along one meridian or not at
+/// all.
 #[test]
-fn a_hole_touching_the_cut_of_a_ball_refuses() {
-    let hole = sector([60.0, 68.0], [0.5, 0.6], [0.5, 1.6]);
-    let drilled = less("a ball", &ball(), &hole);
+fn a_flat_across_the_mouth_of_a_balls_hole_builds() {
+    let wide = (30.0, 1.1);
+    let small = (4.0, 1.001);
+    for (what, [a, b], y, (half, near)) in [
+        ("across the middle", [-5.0, 5.0], [-0.1, 0.1], wide),
+        ("above it", [-5.0, 5.0], [0.12, 0.2], wide),
+        ("off the flat", [-5.0, 5.0], [0.5, 0.6], wide),
+        ("with an edge on the middle", [0.0, 8.0], [0.5, 0.6], wide),
+        (
+            "nearly as wide as the flat",
+            [-13.0, 13.0],
+            [-0.1, 0.1],
+            wide,
+        ),
+        ("before a small flat", [-0.5, 0.5], [-0.01, 0.01], small),
+    ] {
+        let ops = |from: f64| {
+            let hole = sector([from + a, from + b], y, [0.5, 1.6]);
+            let drilled = less("a ball", &ball(), &hole);
+            let flat = sector([from - half, from + half], [-0.5, 0.5], [near, 2.0]);
+            [
+                (BooleanOp::Subtract, &drilled, &flat),
+                (BooleanOp::Subtract, &flat, &drilled),
+                (BooleanOp::Intersect, &drilled, &flat),
+                (BooleanOp::Union, &drilled, &flat),
+            ]
+            .map(|(op, x, y)| {
+                let what = format!("{what}, {op:?}, turned {from}");
+                faces_lead_to_operands(&what, op, x, y);
+                volume(&what, op, x, y)
+            })
+        };
+        let through_the_seam = ops(0.3);
+        for (got, seam) in ops(60.0).into_iter().zip(through_the_seam) {
+            assert!((got - seam).abs() < 1e-6, "{what}: {got} against {seam}");
+        }
+    }
+}
+
+/// **A round hole across the mouth**, whose edge is no circle.
+#[test]
+fn a_flat_across_the_mouth_of_a_balls_round_hole_builds() {
+    let holes = [(0.0, 0.1, [0.4, 1.6], [0.06, 0.06])];
+    let common = flat_past_round_holes("across the mouth", &holes, &[BooleanOp::Subtract]);
+    assert!(common < cap() - 1e-4, "the hole is in the cap: {common}");
+}
+
+/// **A flat between two slots of a ball refuses**: each is as wide as the
+/// flat's circle or wider, one above it and one below, so every meridian of the
+/// circle runs from one to the other
+/// (`work/borders/a-flat-between-two-slots-of-a-ball-refuses.md`). Every op
+/// refuses and names the reading.
+#[test]
+fn a_flat_between_two_slots_of_a_ball_refuses() {
+    let slots = [[0.4, 0.45], [-0.45, -0.4]].map(|y| sector([35.0, 85.0], y, [0.5, 1.6]));
+    let slotted = slots.iter().fold(ball(), |b, s| less("a ball", &b, s));
     let flat = sector([30.0, 90.0], [-0.5, 0.5], [1.1, 2.0]);
     for op in [BooleanOp::Subtract, BooleanOp::Intersect, BooleanOp::Union] {
-        let made = topo::boolean_op_with(op, &drilled, &flat, topo::SweepStrategy::Realized, tol());
+        let made = topo::boolean_op_with(op, &slotted, &flat, topo::SweepStrategy::Realized, tol());
         let Err(refused) = made else {
-            panic!("{op:?}: the hole's edge lies on the cut");
+            panic!("{op:?}: every meridian joins the two slots");
         };
         assert!(
             matches!(

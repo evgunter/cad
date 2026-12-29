@@ -24,7 +24,7 @@
 //!   plane `z = 0` that holds that circle's own meridian;
 //! - a cap box and a far box under the equator: the far box's plane
 //!   `z = 0` holds both poles, its section far from the cut;
-//! - a cap box and nine thin boxes, one in each plane of the meridian
+//! - a cap box and fifteen thin boxes, one in each plane of the meridian
 //!   ladder or a hair off it;
 //! - a cap box and a rod (a cylinder) crossing the face, or a dome (a
 //!   trimmed ball) read by its radical plane;
@@ -139,13 +139,18 @@ fn turned(x: (f64, f64), y: (f64, f64), z: (f64, f64), phi: f64) -> AtRestBody<f
     )
 }
 
-/// The cap box with a thin box in each of the meridian ladder's nine
+/// The cap box with a thin box in each of the meridian ladder's fifteen
 /// planes, a hair `delta` (radians) off it: each is the plane `x = 0`
 /// turned by `atan(t) + delta` about the axis, beside the cap circle.
-/// The ladder is `interior_cuts::meridian_turns`' `t`.
+/// The ladder is `interior_cuts::meridian_turns`' `t`: nine fixed, and the
+/// quarters of the circle's half-width, `0.8` at `0.6` from the axis.
 fn cap_and_turned_boxes(delta: f64) -> AtRestBody<f64> {
-    [0.0, 0.125, -0.125, 0.25, -0.25, 0.375, -0.375, 0.5, -0.5]
+    let half = 0.8 / 0.6;
+    let fixed = [0.0, 0.125, -0.125, 0.25, -0.25, 0.375, -0.375, 0.5, -0.5];
+    let wide = [0.25, -0.25, 0.5, -0.5, 0.75, -0.75].map(|share| share * half);
+    fixed
         .into_iter()
+        .chain(wide)
         .fold(cap_box(), |other, t: f64| {
             joined(
                 &other,
@@ -628,7 +633,7 @@ fn a_loop_and_a_circle_cut_in_on_one_face_refuse_at_the_guard() {
 
 /// **A box in every turn of the meridian ladder: on the planes the
 /// guard's refusal stands, a hair off them in band the op escalates, and
-/// clear of them it builds.** R1's nine thin boxes, each in a plane of
+/// clear of them it builds.** Fifteen thin boxes, each in a plane of
 /// the ladder turned by `delta`, beside the cap box's circle `z = 0.6`,
 /// whose own meridian is the ladder's first plane:
 /// - `delta = 0`: every turn is decidedly blocked, and the op goes on
@@ -645,7 +650,7 @@ fn a_loop_and_a_circle_cut_in_on_one_face_refuse_at_the_guard() {
 fn a_box_in_every_turn_blocks_escalates_or_builds_as_its_offset_reads() {
     let eps = tol().eps();
     for (delta, want) in [(0.0, "guard"), (10.0 * eps, "escalated")] {
-        let name = format!("nine turned boxes, δ {delta:e}");
+        let name = format!("fifteen turned boxes, δ {delta:e}");
         for (op, [ab, ba]) in both_orders(&name, &cap_and_turned_boxes(delta)) {
             let got = match (&ab, &ba) {
                 (Got::Guard, Got::Guard) => "guard",
@@ -655,7 +660,7 @@ fn a_box_in_every_turn_blocks_escalates_or_builds_as_its_offset_reads() {
             assert_eq!(got, want, "{name}, {op:?}: {ab:?} {ba:?}");
         }
     }
-    let name = format!("nine turned boxes, δ {:e}", 100.0 * eps);
+    let name = format!("fifteen turned boxes, δ {:e}", 100.0 * eps);
     let other = cap_and_turned_boxes(100.0 * eps);
     let mut runs = Vec::new();
     for (op, [ab, ba]) in both_orders(&name, &other) {

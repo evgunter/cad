@@ -106,7 +106,7 @@ other edges where the cut lies in the seam's own plane.
 - The die row builds, and its pin is off.
 - Rows: `sweep`'s `a_flat_on_a_ball_leaves_its_holes_alone` and
   `a_wedge_with_a_far_face_leaves_a_balls_hole_alone`, both red with the homing
-  a no-op; `a_hole_touching_the_cut_of_a_ball_refuses`; and `topo`'s
+  a no-op; and `topo`'s
   `a_ring_on_the_line_of_a_cut_refuses`, for a ring that no reading places.
 - No other cut wants it: of the `mef`s that divide a face with rings, the
   joiner's and `boolean::fate`'s home their rings already, and the cut-ins are

@@ -2,8 +2,9 @@
 id: a-flat-across-the-mouth-of-a-balls-hole-refuses
 kind: issue
 title: A flat milled across the mouth of a ball's hole refuses, unless the ball's seam runs through the flat
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
 branch: borders/ring-through-a-wall
@@ -48,3 +49,16 @@ meridian meets, would still want another answer.
 
 The table builds, and a hole that every meridian of the circle meets builds or
 refuses in the words of its own cause.
+
+## Done (2026-12-29)
+
+Where the circle's own meridian does not take the cut, others are tried, in one
+fixed order: nine turns about the axis, and six at quarters of the circle's own
+half-width, so that a small circle has some (`interior_cuts::meridian_turns`,
+`apply_cut_ins`). The first that takes it is the cut, and the closing deletes it
+again. The table builds, and so does a round hole there, and one whose edge lies
+on the middle. Row: `sweep`'s `a_flat_across_the_mouth_of_a_balls_hole_builds`.
+
+A hole that every meridian of the circle meets does not reach this when it leaves
+the circle, since its edges then cross the circle. Two slots, one above the
+circle and one below, still refuse: `a-flat-between-two-slots-of-a-ball-refuses`.

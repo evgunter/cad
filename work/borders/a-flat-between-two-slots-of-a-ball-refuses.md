@@ -38,8 +38,9 @@ loops joins them and divides nothing (`mekr`), so the circle is crossed at one c
 and the face stays one piece, which neither the re-entry nor the closing is known
 to take.
 
-Turning the meridian helps only where it passes beside a slot, and here both are
-wider than the circle.
+The cut has to join two holes. It takes another meridian where one passes beside
+a slot, and here both are wider than the circle. The refusal is held by `sweep`'s
+`a_flat_between_two_slots_of_a_ball_refuses`.
 
 ## Done when
 
