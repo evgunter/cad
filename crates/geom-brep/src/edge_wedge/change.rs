@@ -48,6 +48,10 @@ pub struct Change<T> {
     pub beside: Option<EdgeEnd>,
 }
 
+/// The changes along one edge (`C`), each with its own answer, or why none
+/// of them is read ([`WedgeWalk::each_change`]).
+pub type EachChange<C, E> = Result<Vec<Result<C, E>>, E>;
+
 /// An end of an edge, the way its carrier runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeEnd {
@@ -206,15 +210,11 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     ///
     /// The cover's own escalation, where nothing is read of any change; and
     /// each change's, as [`Self::changes`].
-    #[allow(
-        clippy::type_complexity,
-        reason = "the edge's answer, and in it each change's"
-    )]
     pub fn each_change(
         &self,
         reach: crate::ReachBounds<'_, T>,
         band: Band,
-    ) -> Option<Result<Vec<Result<Change<T>, WedgeEscalation>>, WedgeEscalation>> {
+    ) -> Option<EachChange<Change<T>, WedgeEscalation>> {
         let on = self.on_values();
         let (carrier, span) = (&on.carrier, on.span);
         let extent = reach.below().projected();

@@ -166,7 +166,7 @@ pub(crate) fn changes_over<T: Decide>(
     span: (T, T),
     arms: ContactArms<T>,
     band: Band,
-) -> Option<Result<Vec<Result<ChangeThere<T>, Indeterminate>>, Indeterminate>> {
+) -> Option<crate::EachChange<ChangeThere<T>, Indeterminate>> {
     if super::conic_reaches([faces[0].0, faces[1].0], carrier) {
         return None;
     }

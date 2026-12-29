@@ -27,7 +27,7 @@
 
 mod change;
 
-pub use change::{Change, ChangeKind, EdgeEnd};
+pub use change::{Change, ChangeKind, EachChange, EdgeEnd};
 
 use crate::contact::ContactRead;
 use crate::dihedral::WedgeRead;
@@ -2928,9 +2928,8 @@ mod tests {
             }
             let got = got.into_inner();
             assert_eq!(got[0].is_ok(), got[1].is_ok(), "{step:?}: {got:?}");
-            got[0].and_then(|kind| {
+            got[0].inspect(|&kind| {
                 assert_eq!(got[1], Ok(kind), "{step:?}: the same at the start");
-                Ok(kind)
             })
         };
         for (step, kind) in [
