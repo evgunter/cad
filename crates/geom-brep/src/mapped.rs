@@ -405,9 +405,8 @@ pub enum MappedSource<T: Real> {
         /// The placement of the sketch plane in 3-space: an isometry,
         /// proper or improper (a mirrored body's is improper).
         place: Affine3<T>,
-        /// The revolution axis; its direction is normalized internally by
-        /// the rotation (`Affine3::rotate_point_about_axis`'s documented
-        /// posture).
+        /// The revolution axis, turned about as it is stored
+        /// ([`Affine3::rotate_point_about_unit_axis`]).
         axis: geom::Line<T>,
         /// The **full** signed revolve angle of the whole sweep
         /// (radians, right-hand rule about `axis.dir`): its normalized
@@ -600,7 +599,7 @@ impl<T: Real> MappedSource<T> {
                 angle,
             } => {
                 let p = place_point(place, point);
-                Affine3::rotate_point_about_axis(axis.origin, axis.dir.get(), u * angle, p)
+                Affine3::rotate_point_about_unit_axis(axis.origin, axis.dir, u * angle, p)
             }
         }
     }

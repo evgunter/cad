@@ -47,6 +47,13 @@ the whole edge on the pierced face. With that row the pierce's refusal
 (`boolean/vtxfac.rs`, which states the gap in a comment) can be lifted
 or argued, and the planner given the same answer.
 
+## The pierce's pose is reached (2026-12-25)
+
+A ball combined with a half of itself reaches the pierce's refusal, with a
+closed-form volume as an oracle that does not read the tip
+(`a-ball-with-its-own-half-refuses-at-the-rims-one-vertex`). The planner's
+side is still not reached.
+
 ## Read 2026-12-26 (nothing run)
 
 Both policies are still in the code. The planner (`boolean/insert.rs`, the
@@ -59,3 +66,19 @@ reaches the pose. It also says that the pierce mints by the orbit's tip alone
 (`site.tip()`), so lifting its refusal would answer from the tip, and the
 planner answers from the sector walk: one policy needs a choice between those
 two sources, not only the removal of one branch.
+
+## The pierce's half is taken (2026-12-29)
+
+The pierce mints the strut there by the orbit's tip
+(`crate::star::Site::tip`), and `insert::strut_at_closed_edge`, which only it
+asked, is gone. The row that reaches it is
+`a_body_cut_in_two_unites_again::a_ball_holds_each_half_of_itself` (sweep),
+against the caps' closed volumes. The facing itself is held by no row: with the
+strut turned at that pose, the ball's operations answer the same, since both
+germs run along the one closed edge and the join reads the chord's sense off
+the loop (`chord_join::closed_chord_runs_forward`).
+
+What is left is the planner's: at the same pose it still walks the germs
+(`strut_faces_first` answers `None`, and `walk_faces_first` orders them), it is
+still not reached by any row, and the wrap-tip facing doubted above has none
+either.

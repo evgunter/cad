@@ -18,7 +18,7 @@ DUAL-DESIGN DL1 (`docs/DUAL-DESIGN.md`) says "a `Dual<T>` is the tangent bundle 
 
 From `w = (0.3, −0.4, 0.86)` and `u = (0.9, 0.2, 0.1)`, all 9 entries differ, at tangent 0 and at tangent 1; the dual's entries are a few ulps wider. On boxes of half-width 1e-7 and 0.05, 0 of 9 differ, since there both builds square through `square_frame`.
 
-`RigidMotion::squared_about_stated` and `UnitVec3::held` (`crates/geom-core/src/linalg/unit_vec.rs`) read the same way.
+`RigidMotion::squared_about_stated` reads the same way.
 
 ## Why it is not built yet
 

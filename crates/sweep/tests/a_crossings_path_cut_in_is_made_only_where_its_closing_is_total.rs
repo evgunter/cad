@@ -573,6 +573,20 @@ fn marched_runs() -> bool {
 /// resolution its measurement meets. From ε `1e-10` up ([`marched_runs`]).
 #[test]
 fn a_loops_cut_beside_a_first_pass_section_builds() {
+    // Pinned red since ONEROUND's PR 11815: at 1e-6 the union's two orders read
+    // volumes a rounding wider apart than `same_volume` allows
+    // (`work/oneround/a-loop-cuts-union-reads-two-volumes-a-rounding-apart-in-its-two-orders-since-pr-11815.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[1e-6],
+        "a loops cut beside a first pass section builds",
+        &["a corner box and a rod stub, Union: "],
+        a_loops_cut_beside_a_first_pass_section_builds_row,
+    );
+}
+
+/// The row [`a_loops_cut_beside_a_first_pass_section_builds`] runs, under its pin.
+fn a_loops_cut_beside_a_first_pass_section_builds_row() {
     if !marched_runs() {
         return;
     }

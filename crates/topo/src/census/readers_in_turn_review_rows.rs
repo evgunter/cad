@@ -31,7 +31,7 @@ fn run_shared_with(from: f64, to: f64) -> (Option<(f64, f64)>, Said) {
     let band = Band::new(1e-9, 1e-8).expect("a band");
     let bracket = Bracket::open();
     let mut errors = Vec::new();
-    let read = collinear_overlap(&span(0.0, 4.0), &span(from, to), band, &mut errors);
+    let read = parallel_overlap(&span(0.0, 4.0), &span(from, to), band, &mut errors);
     let log = bracket.finish();
     assert!(
         errors.is_empty() && log.escalations.is_empty(),
@@ -231,7 +231,7 @@ fn a_rest_verdict_in_band_leaves_the_pair_undecided() {
         let rests = CensusRead::RestsOverArea.erased();
         let said: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
         let left: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
-        assert!(left.iter().all(|&name| name == Some(rests)), "{left:?}");
+        assert!(left.iter().all(|&name| name == rests), "{left:?}");
         (said, left.len())
     };
     let rests = CensusRead::RestsOverArea.erased();

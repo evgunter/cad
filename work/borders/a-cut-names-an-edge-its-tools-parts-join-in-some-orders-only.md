@@ -2,10 +2,11 @@
 id: a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only
 kind: issue
 title: A cut whose tool holds an L flush on two bars is named in three orders of the parts and refuses in the other three
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P0
 cost: M
+branch: borders/a-fused-tools-steps-are-named
 ---
 
 ## What a user meets
@@ -68,3 +69,13 @@ The record a cure needs exists: each step's `BooleanNaming::edge_joins` has both
 `kept` and `gone`, and `join_covers` lists every edge a kept one holds. Of the
 joins themselves, `Through::of` reads `kept` alone, into `many_edges`. Next step:
 whether both stretches' tool edges and seams can be read off `join_covers` there.
+
+## The body itself can follow the order (from BOXFINISH, 2026-12-27)
+
+A slab over x in [-1, 5], y in [-0.5, 1], 6 m long along z, less four tools of one
+subtract, all with a corner at (2, 1): (1.6, 0.6), (2.4, 0.6) over z in [3, 7];
+(2.5, 1), (2.5, 1.5), (2, 1.5) over [3, 5]; (1.5, 1), (1.5, 0.5) over [3, 5]; and
+(1.5, 1.5), (1.5, 1) over [5, 6]. In this order the result has 67 names and with the
+four listed the other way round 69, on main `ee16296662a`. Not traced, and which of
+the two holds an edge too many or too few was not looked at. One of 327 drawn cuts
+and unions of such pieces.

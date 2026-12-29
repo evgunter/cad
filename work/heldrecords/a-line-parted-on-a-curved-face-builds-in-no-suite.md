@@ -1,7 +1,7 @@
 ---
 id: a-line-parted-on-a-curved-face-builds-in-no-suite
 kind: issue
-title: No suite builds a body whose line parting on a curved face survives, so the LineOnCurvedFace row on a ruling is reached but never pinned on a result
+title: No suite builds a body whose line parting on a curved face survives, so the LineOnFace row on a ruling is reached but never pinned on a result
 status: open
 opened: 2026-12-07
 priority: P2
@@ -17,7 +17,7 @@ delta read.
 The Boolean's parting (`crates/topo/src/boolean/slit.rs` `part_riders`,
 `edge_on_face`) records a line's two coincident edges on a curved floor
 (a ruling of a cylinder or a cone) citing a
-`DecisionSite::LineOnCurvedFace` row of the parting's own reading. (A
+`DecisionSite::LineOnFace` row of the parting's own reading. (A
 line on a plane cites its deciding records instead, `line_backing`.)
 The suites reach the curved arm, but every body that reaches it then
 refuses:
@@ -29,7 +29,7 @@ refuses:
   pieces touching along them (`PartsTouch`), since any void touching a
   disc's boundary at two points cuts the disc.
 
-So no built result carries a `LineOnCurvedFace` row on a ruling.
+So no built result carries a `LineOnFace` row on a ruling.
 
 ## The pose tried
 
@@ -52,14 +52,14 @@ What it does:
 
 Find a curved-floor parting that builds (a face with no seam the
 ruling can lean on, or a cone, or the finish's mergeable-faces reading
-of a wall divided by a parting), and pin there the `LineOnCurvedFace` row on a
+of a wall divided by a parting), and pin there the `LineOnFace` row on a
 ruling: the record cites it, and its edge and face are live.
 
 ## Citations (at `ef2df52531`)
 
 - `crates/topo/src/boolean/slit.rs:464` `part_riders`, `:3019`
   `edge_on_face`; `crates/topo/src/coincidence.rs:255`
-  `LineOnCurvedFace`.
+  `LineOnFace`.
 - Reaching rows: `crates/sweep/tests/a_keel_on_a_bores_ruling.rs:206`
   `a_keel_on_the_bores_ruling_refuses_its_one_edge_form_typed`;
   `crates/sweep/tests/verbs_ga_r2_probes.rs:197`

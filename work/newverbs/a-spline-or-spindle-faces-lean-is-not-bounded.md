@@ -4,7 +4,7 @@ kind: issue
 title: FaceLean refuses a spline or a spindle face, whose normal nothing bounds over the face
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -21,6 +21,7 @@ for them.
 
 A bound on the sine of the normal against a direction over the face, for
 each of the two families, with its displacement read to second order as
-the other kinds' is. DR6's moldability checker needs the same bound
-(`a-body-is-certified-to-release-along-a-pull-direction.md`), so the two
-want one home.
+the other kinds' is. DR6's two claims need the same bound
+(`a-body-is-certified-to-release-along-a-pull-direction.md`): without it
+no body with such a face is shown to release, and no such face to have a
+draft. `docs/DRAFT-DESIGN.md` discloses it.

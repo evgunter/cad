@@ -107,3 +107,7 @@ Both rims need a second piece of work behind `PartsTouch`: the
 sphere face the parting divides. That gap is
 `work/parting/the-boolean-parting-refuses-its-rarer-configurations.md`'s
 `Recorded`, and these poses are now witnesses on that row.
+
+**2026-12-27**: a record that names a face the parting divides is read on its
+pieces (PR 11874), and `Recorded` is retired, so that second piece of work is done.
+Where the two rims stop now was not run.

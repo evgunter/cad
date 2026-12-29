@@ -2,10 +2,11 @@
 id: an-edge-a-cut-joins-from-two-of-its-tools-parts-is-named-for-one-of-them
 kind: issue
 title: A cut by two parts whose sides run flush names the edge that both lie on for one part, picked by the order of the parts
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: borders/a-fused-tools-edges-are-told
 ---
 
 ## What a user meets

@@ -2,7 +2,7 @@
 started from.
 
 Read through `lib.sh`'s `gate_ratchet`, so every gate that uses it follows a
-moved file, credits a split one and reads a cited rise the same way. A gate
+moved file, and credits a split one the same way. A gate
 runs its counter on the working tree and on each compared commit's
 (`gate_base_tree`) and hands the outputs here; there is no table to edit, so
 a change that clears a site does nothing but clear it.
@@ -10,8 +10,7 @@ a change that clears a site does nothing but clear it.
     census_ratchet.py [--by-name] NOW [ROLE COUNTS RENAMES]...
 
 NOW and each COUNTS hold the counter's `COUNT KIND N PATH` lines (any other
-line is ignored); NOW may also hold `ALLOW KIND N PATH ROW` lines, the sites a
-cited `work/` row admits above the rest (engine-leaves' readers). RENAMES
+line is ignored). RENAMES
 holds `OLD NEW` pairs, git's rename detection between that commit and the
 tree. ROLE says what the commit is:
 
@@ -22,7 +21,6 @@ tree. ROLE says what the commit is:
 Prints, per (kind, group) whose count rose:
 
     RAISED kind path: before -> now
-    CITED kind path: before -> now (rows)   a rise within what ALLOW admits
 
 THE RULE. `before` is what the change may hold: the base's count and what main
 brought, and a count above it is a rise. Main brought what it holds above the
@@ -72,20 +70,16 @@ ORIGIN = re.compile(r'//.*\bcensus-origin:\s*(\S+)')
 
 
 def read(path):
-    """A counter's output: `{(kind, path): n}` and `{(kind, path): (n, rows)}`.
+    """A counter's output: `{(kind, path): n}`.
     A COUNT's path is the rest of its line as it stands, spaces and all."""
-    counts, allow = {}, {}
+    counts = {}
     with open(path, encoding='utf-8') as fh:
         for line in fh:
             word, *parts = line.rstrip('\n').split(' ', 3)
             if word == 'COUNT' and len(parts) == 3:
                 key = (parts[0], parts[2])
                 counts[key] = counts.get(key, 0) + int(parts[1])
-            elif word == 'ALLOW' and len(parts) == 3:
-                name, *rows = parts[2].split()
-                n, had = allow.get((parts[0], name), (0, set()))
-                allow[parts[0], name] = (n + int(parts[1]), had | set(rows))
-    return counts, allow
+    return counts
 
 
 def moves(path):
@@ -109,12 +103,12 @@ def origins(paths):
 
 
 def ratchet(args):
-    """The RAISED and CITED lines."""
+    """The RAISED lines."""
     by_name = args[0] == '--by-name'
     if by_name:
         args = args[1:]
-    now, allow = read(args[0])
-    compared = [(args[i], read(args[i + 1])[0], moves(args[i + 2])) for i in range(1, len(args), 3)]
+    now = read(args[0])
+    compared = [(args[i], read(args[i + 1]), moves(args[i + 2])) for i in range(1, len(args), 3)]
 
     # Each name's group, as a chain that ends at the group's own name: the
     # origin's in the base, which is compared first.
@@ -146,26 +140,19 @@ def ratchet(args):
     for role, was, went in compared:
         counts[role].append(grouped(was, went))
     [base], main, fork = counts.values()
-    admits = {}
-    for (kind, path), (n, rows) in allow.items():
-        m, had = admits.get((kind, group(path)), (0, set()))
-        admits[kind, group(path)] = (m + n, had | rows)
 
     out = []
     for key in sorted(held, key=lambda k: (k[1], k[0])):
         before = base.get(key, 0)
         if main and fork:
             before += max(0, max(c.get(key, 0) for c in main) - max(c.get(key, 0) for c in fork))
-        if held[key] <= before:
-            continue
-        extra, rows = admits.get(key, (0, set()))
-        line = f'{key[0]} {key[1]}: {before} -> {held[key]}'
-        out.append(f'CITED {line} ({"; ".join(sorted(rows))})' if held[key] <= before + extra else f'RAISED {line}')
+        if held[key] > before:
+            out.append(f'RAISED {key[0]} {key[1]}: {before} -> {held[key]}')
     return out
 
 
 # (what, the tree's counts, the compared commits, the lines). A path's count is
-# `path=n`, a split file's `path=n<origin`, a cited row's `!path=n`. A commit is
+# `path=n`, a split file's `path=n<origin`. A commit is
 # (role, counts) or (role, counts, renames).
 _ROWS = [
     ('a rise from the base', 'f=2', [('base', 'f=1')], ['RAISED k f: 1 -> 2']),
@@ -260,13 +247,6 @@ _ROWS = [
         [('base', 'new=5 half=5'), ('main', 'old=12', 'old new'), ('fork', 'old=10', 'old new')],
         ['RAISED k old: 12 -> 13'],
     ),
-    ('a cited rise', 'f=14 !f=2', [('base', 'f=11'), ('main', 'f=12'), ('fork', 'f=11')], ['CITED k f: 12 -> 14 (row)']),
-    (
-        'one more than cited',
-        'f=15 !f=2',
-        [('base', 'f=11'), ('main', 'f=12'), ('fork', 'f=11')],
-        ['RAISED k f: 12 -> 15'],
-    ),
 ]
 
 # `--by-name`: (what, the tree's lines, the base's, its renames, the lines).
@@ -291,9 +271,9 @@ def _selftest():
     def lines(counts):
         out = []
         for word in counts.split():
-            path, _, n = word.lstrip('!').partition('=')
+            path, _, n = word.partition('=')
             n = n.partition('<')[0]
-            out.append(f'ALLOW k {n} {path} row\n' if word[0] == '!' else f'COUNT k {n} {path}\n')
+            out.append(f'COUNT k {n} {path}\n')
         return ''.join(out)
 
     home = os.getcwd()

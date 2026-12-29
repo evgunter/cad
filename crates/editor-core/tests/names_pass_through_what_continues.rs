@@ -82,10 +82,13 @@ impl Run {
     /// A round tool at `(x, y)` through the plate, standing in its space.
     fn tool(&mut self, x: f64, y: f64, r: f64) -> RecipeNodeId {
         let profile = self.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(x), len(y)],
-                radius: len(r),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(x), len(y)],
+                    radius: len(r),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));
@@ -142,7 +145,7 @@ impl Run {
         self.apply(&DocEdit::SetParam {
             node: cut,
             slot: SlotId::Operand(OperandSlot::From),
-            value: SlotValue::Read(Operand::Node(from)),
+            value: SlotValue::from(Operand::Node(from)),
             fresh: Vec::new(),
         });
     }
@@ -1581,13 +1584,16 @@ fn a_seam_that_a_shell_divides_is_the_piece_that_a_cut_leaves() {
     let ring = |run: &mut Run, (r0, r1): (f64, f64), (y0, y1): (f64, f64)| {
         let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([x, y])));
         let profile = run.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(fixture::len2([r0, y0])),
-                to(r1, y0),
-                to(r1, y1),
-                to(r0, y1),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::Start(fixture::len2([r0, y0])),
+                    to(r1, y0),
+                    to(r1, y1),
+                    to(r0, y1),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));
@@ -1879,7 +1885,7 @@ fn a_picked_piece_says_which_copy_it_is_of() {
         run.apply(&DocEdit::SetParam {
             node: cut,
             slot: SlotId::Operand(OperandSlot::From),
-            value: SlotValue::Read(to),
+            value: SlotValue::from(to),
             fresh: Vec::new(),
         });
         let ev = fixture::run(&run.doc, &opts);

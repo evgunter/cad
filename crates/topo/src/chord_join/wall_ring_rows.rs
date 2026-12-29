@@ -36,7 +36,11 @@ pub(super) fn plain_readings(
     let mut said = Vec::new();
     for island in islands.iter().flatten() {
         for &p in &points {
-            match island.carrier.paths((p, island.q), band()) {
+            match island
+                .wall
+                .carrier
+                .paths((island.wall.point(p), island.q), band())
+            {
                 Ok(paths) => said.extend(paths.into_iter().map(|path| island.read(path, band()))),
                 Err(refusal) => said.push(Err(refusal)),
             }
@@ -49,7 +53,7 @@ pub(super) fn plain_readings(
 ///
 /// # Panics
 ///
-/// Where the answer would turn on which edge, ring vertex or path is asked
+/// Where the answer would turn on which edge, point of the ring or path is asked
 /// first: each one that decides, asked alone, has to give it.
 pub(super) fn wall_side(
     body: &Body<f64>,
@@ -61,11 +65,16 @@ pub(super) fn wall_side(
         .iter()
         .flatten()
     {
-        for p in loop_points(body, ring)? {
+        for p in loop_points(body, ring)?
+            .into_iter()
+            .chain(ring_middles(body, ring)?)
+        {
             let guides = IslandReading::of_each_edge(body, newf, band())?;
             let guides = guides.iter().flatten().map(|guide| guide.q);
-            let detours = guides.flat_map(|q| island.carrier.detours((p, island.q), q, band()));
-            let paths = core::iter::once(island.carrier.paths((p, island.q), band()));
+            let p = island.wall.point(p);
+            let detours =
+                guides.flat_map(|q| island.wall.carrier.detours((p, island.q), q, band()));
+            let paths = core::iter::once(island.wall.carrier.paths((p, island.q), band()));
             for path in paths.chain(detours).flatten().flatten() {
                 let Ok(Some(sign)) = island.read(path, band()) else {
                     continue;
@@ -152,6 +161,44 @@ fn a_vertex_at_a_run_vertexs_azimuth_reads_its_side() {
     }
 }
 
+/// **A ring with every vertex on the run is read by the middle of its own
+/// edge**, inside the island or outside it, as where a tool's corners stand
+/// inside the run's edges. So is one whose vertices are left in band. One
+/// that runs along the run says nothing by either.
+///
+/// Red where the middles are not asked, or where one on the run is read.
+#[test]
+fn a_ring_with_every_vertex_on_the_run_is_read_by_its_edges_middle() {
+    let (mut body, face, run) = split_rim_island((0.2, 1.4));
+    let cyl = body.get_face(face).unwrap().surface;
+    let near = 1.5 * band().zero();
+    // Round the back of the cylinder: what is read is the run and not the
+    // wall that holds the ring.
+    let round = 0.5 + core::f64::consts::TAU;
+    for (from, to, want) in [
+        ((0.6, 0.3), (0.6, 0.7), RingSide::In),
+        ((0.6, 0.3 - near), (0.6, 0.7 + near), RingSide::In),
+        ((1.0, 0.5), (0.5, 0.5), RingSide::In),
+        ((1.0, 0.5), (round, 0.5), RingSide::Out),
+        ((1.0, 0.4), (1.0, 0.6), RingSide::Unsaid),
+        ((0.6, 0.3), (0.9, 0.3), RingSide::Unsaid),
+    ] {
+        let ring = ring_at(&mut body, face, at(from.0, from.1), &[]);
+        let edge = if from.0 == to.0 {
+            EdgeCurveSpec::line_between(at(from.0, from.1), at(to.0, to.1))
+        } else {
+            rim_arc(&mut body, cyl, from.1, (from.0, to.0))
+        };
+        body.mev(MevSite::Lone { r#loop: ring }, at(to.0, to.1), edge, tol())
+            .unwrap();
+        assert_eq!(
+            wall_side(&body, (face, run), ring).unwrap(),
+            want,
+            "the ring from {from:?} to {to:?}"
+        );
+    }
+}
+
 /// **A ring vertex on the run says nothing; one on a run ruling's line
 /// beyond the run reads outside.** On the island's ruling at 1, on its
 /// closing ruling at 0.5, at the run's corner `(1, 0.3)` and at the run
@@ -161,10 +208,10 @@ fn a_vertex_at_a_run_vertexs_azimuth_reads_its_side() {
 fn a_ring_vertex_on_the_run_says_nothing() {
     let (mut body, face, run) = split_rim_island((0.2, 1.4));
     for (u, v, want) in [
-        (1.0, 0.5, RingSide::Undecided),
-        (0.5, 0.5, RingSide::Undecided),
-        (1.0, 0.3, RingSide::Undecided),
-        (0.75, 0.7, RingSide::Undecided),
+        (1.0, 0.5, RingSide::Unsaid),
+        (0.5, 0.5, RingSide::Unsaid),
+        (1.0, 0.3, RingSide::Unsaid),
+        (0.75, 0.7, RingSide::Unsaid),
         (1.0, 0.2, RingSide::Out),
         (1.0, 0.8, RingSide::Out),
         (0.5, 0.2, RingSide::Out),
@@ -407,7 +454,7 @@ fn a_run_along_the_seam_twice_reads_through_it() {
     let hair = 0.5 * band().zero();
     for du in [-hair, 0.0, hair] {
         for (v, want) in [
-            (0.5, RingSide::Undecided),
+            (0.5, RingSide::Unsaid),
             (-0.5, RingSide::Out),
             (1.5, RingSide::Out),
         ] {
@@ -488,7 +535,7 @@ fn random_wall_patches_re_home_as_membership_says() {
                         "({u}, {v}) in patch ({u0}, {w}, {v0}..{v1}): {s:?}"
                     ));
                 }
-                Ok(RingSide::Undecided | RingSide::OnRun) if margin > 1e-3 => {
+                Ok(RingSide::Unsaid) if margin > 1e-3 => {
                     fails.push(format!(
                         "({u}, {v}) in patch ({u0}, {w}, {v0}..{v1}) undecided"
                     ));
@@ -664,7 +711,7 @@ fn spline_island_rehome(
         )
         .unwrap();
     let remainder = body.get_half_edge(after).unwrap().parent_loop;
-    ChordJoiner::new(band()).rehome_rings(&mut body, face, made.face, remainder, tol())?;
+    ChordJoiner::new(band()).rehome_rings(&mut body, (face, remainder), made.face, &[], tol())?;
     Ok(rings
         .into_iter()
         .map(|ring| body.get_loop(ring).unwrap().face == made.face)
@@ -730,9 +777,9 @@ fn a_piece_that_runs_back_along_itself_holds_no_ring() {
     let (body, face, sliver, [clear, on]) = sliver_beside([at(0.8, 0.5), at(0.0, 0.5)]);
     let side = |oldf, ring| wall_side(&body, (oldf, sliver), ring).unwrap();
     assert_eq!(side(face, clear), RingSide::Out);
-    assert_eq!(side(face, on), RingSide::Undecided);
+    assert_eq!(side(face, on), RingSide::Unsaid);
     assert_eq!(side(sliver, clear), RingSide::Tied);
-    assert_eq!(side(sliver, on), RingSide::Undecided);
+    assert_eq!(side(sliver, on), RingSide::Unsaid);
 }
 
 /// **A tied ring stays tied where a division shows no area, and refuses when
@@ -1151,6 +1198,49 @@ fn a_carried_circle_chord_runs_back_where_it_leaves_back() {
         let (got, described) = closed_form_chord(comp, partner.clone(), ends, dir);
         let chord = got.unwrap_or_else(|e| panic!("{what}: {e:?}"));
         runs_between(&chord, described, ends, what);
+        let (t0, t1) = (chord.spec.param_start, chord.spec.param_end);
+        assert!(
+            (t0 - want.0).abs() < 1e-12 && (t1 - want.1).abs() < 1e-12,
+            "{what}: over [{t0}, {t1}], not {want:?}"
+        );
+    }
+}
+
+/// **A site off the carrier by more than the band is still at the seat
+/// where its foot is the seat.** The unit circle at height 0.5, seated at
+/// angle 3, a site above the seat by more than the band, and the component
+/// padded by twice that. The chord from angle 4 forward to that site ends at the
+/// span's far end `3 + τ`, and the one leaving it forward to angle 4 starts
+/// at 3. Red against a seat read by the site's point: the first then ends
+/// at 3, runs back, and refuses as a section invariant.
+#[test]
+fn a_site_off_the_carrier_is_at_the_seat_its_foot_is() {
+    use core::f64::consts::TAU;
+    let circle = geom::Curve3::circle(
+        Point3::new(0.0, 0.0, 0.5),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let partner = geom::Surface::Sphere {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.25_f64.sqrt(), geom_core::Tol::witness()),
+    };
+    let off = f64::max(5.0e-6, 2.0 * band().escalate());
+    let (seat, far) = (at(3.0, 0.5 + off), at(4.0, 0.5));
+    let tangent = |u: f64| Vec3::new(-u.sin(), u.cos(), 0.0);
+    for (what, ends, dir, want) in [
+        ("to the seat", (far, seat), tangent(4.0), (4.0, 3.0 + TAU)),
+        ("from the seat", (seat, far), tangent(3.0), (3.0, 4.0)),
+    ] {
+        let mut comp = closed_form(
+            circle.clone(),
+            (3.0, 3.0 + TAU),
+            geom_brep::ComponentShape::Loop,
+        );
+        comp.pad = 2.0 * off;
+        let (got, _) = closed_form_chord(comp, partner.clone(), ends, dir);
+        let chord = got.unwrap_or_else(|e| panic!("{what}: {e:?}"));
         let (t0, t1) = (chord.spec.param_start, chord.spec.param_end);
         assert!(
             (t0 - want.0).abs() < 1e-12 && (t1 - want.1).abs() < 1e-12,

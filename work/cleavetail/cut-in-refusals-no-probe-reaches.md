@@ -83,3 +83,15 @@ Whether any input reaches it (a probe, as
 siblings). If one does, read the placement or refuse in a typed voice
 that names it; if none can, say why and make it the invariant it
 claims to be.
+
+## 2026-12-28: a pose that reaches the hole inside the circle
+
+The unit ball poled on `z`, less two balls of radius 0.2 about
+`(−0.48, ±0.8, 0.36)`, then cut across `y` three times: the part above −0.5,
+of that the part below 0.5, of that the part above −0.2. The last meet
+refuses `FallbackExtentUnsupported`, "the sphere face's boundary meets the
+cut's meridian inside the section", at ε 1e-6, 1e-9 and 1.37e-12. The rim at
+−0.5 is the hole inside the circle: the two circles run about one axis, and
+the meridian through the middle of the second crosses the first. The solid is
+plain (a slice of the ball between two planes), so the refusal is a
+buildable body's. Poled on `x` and on `y` it builds.

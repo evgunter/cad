@@ -14,7 +14,8 @@
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, PcurveCache};
 use geom_core::{Band, Decide, Point3, Real, Tol, Vec3};
 
-use crate::boolean::{BooleanError, EdgeJoin};
+use crate::BooleanError;
+use crate::EdgeJoin;
 use crate::{
     AtRestPolicy, Body, CurveKey, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, JointElement,
     LoopKey, ShellKey, SolidKey, SurfaceKey, VertexKey,
@@ -113,11 +114,12 @@ pub trait Construct<T: geom_core::Real> {
     /// the curve it was certified with. So the gate asks whether that
     /// curve still describes the edge `w` gives it, against the
     /// endpoints of the re-based edge, and **refuses**
-    /// [`EulerOpError::RebasedCarrier`] naming the edge where THIS
-    /// MOVE is what makes the answer no — body untouched, like every
-    /// other precondition. A carrier that already missed its own
-    /// endpoint before the call is carried rather than refused: it
-    /// names a defect this operation did not create. Re-describing a
+    /// [`EulerOpError::RebasedCarrier`] naming the edge where `w` is not
+    /// shown to lie on it — body untouched, like every other
+    /// precondition. An edge that misses an endpoint by the same reading
+    /// it had before the call, or fails only a check that reads no
+    /// endpoint (two faces not shown to cross along it), is carried rather
+    /// than refused: it names nothing this operation made. Re-describing a
     /// run is [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s decision, with the caller's own
     /// spec; the gate's own docs carry the argument for why an
     /// operator re-certifies exactly rather than re-fitting. A **null
@@ -342,8 +344,8 @@ pub trait Construct<T: geom_core::Real> {
     /// description ([`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve), or a
     /// [`Body::kev_describing`](crate::construction::Construct::kev_describing) that lists it), or the band kill of the
     /// edge ([`Body::kev_describing`](crate::construction::Construct::kev_describing), [`Body::kef_minting`](crate::construction::Construct::kef_minting),
-    /// [`Body::kemr_minting`](crate::construction::Construct::kemr_minting)); on a spline chart each leaves the face as
-    /// found. The keys-only kills take no band to mint it with, and
+    /// [`Body::kemr_minting`](crate::construction::Construct::kemr_minting)); on a spline chart each leaves the face
+    /// its gaps. The keys-only kills take no band to mint it with, and
     /// refuse [`crate::pcurves::SiteRowRefusal::KeysOnly`] where the
     /// loop they release would miss a row.
     ///
@@ -903,8 +905,8 @@ pub trait Construct<T: geom_core::Real> {
     ///   `set_edge_curve` runs for a null edge's first description, over
     ///   the face as the kill leaves it — the killed halves gone, and
     ///   every listed member's halves under the curve this door
-    ///   installs. A face on a spline chart is left as found, its rows
-    ///   tier 3's to report.
+    ///   installs. Where that re-mints nothing, those halves' rows go
+    ///   (`pcurves/staleness_posture.rs`, `Completes`).
     /// - **An unlisted member** keeps its carrier and passes the
     ///   re-basing gate [`Body::mev`](crate::construction::Construct::mev)'s fan site passes, under this
     ///   band: its stored description re-certified against the merged
@@ -1775,9 +1777,9 @@ pub trait Construct<T: geom_core::Real> {
     /// `gone → kept`, and `conventional → kept` where it is set.
     ///
     /// Atomic: the joins run on a clone, which is adopted only once every
-    /// join is made and, where the body carried pcurve rows, they are
-    /// re-derived whole, so no row is left keyed by a killed half-edge.
-    /// On any refusal the body is as found. The clone is under one
+    /// join is made. No row is left keyed by a killed half-edge, and the
+    /// kept edges' rows are [`Body::kev_describing`](crate::construction::Construct::kev_describing)'s, on faces this door
+    /// then completes. On any refusal the body is as found. The clone is under one
     /// surgery scope ([`crate::surgery`]) for every kill, so the door
     /// derives tier 1 once, before it adopts.
     ///
@@ -1804,10 +1806,7 @@ pub trait Construct<T: geom_core::Real> {
     /// a refusal past the first kill leaves `self` part-joined, for the
     /// caller to discard with its staging — and no reading outside
     /// `within` is taken, so a vertex the call does not hold can neither
-    /// be joined nor refuse it. The rows the kills moved are re-derived
-    /// over the joined edges' faces alone: the killed edges' rows are
-    /// dropped, and the rows of each face a kept edge bounds are dropped
-    /// and completed again (`crate::pcurves`' completion).
+    /// be joined nor refuse it. The rows are [`Body::join_edges`](crate::construction::Construct::join_edges)'.
     ///
     /// The kills run under one surgery scope ([`crate::surgery`]), so a
     /// run of joins derives tier 1 once, at its close; a run that joins
@@ -1965,10 +1964,14 @@ pub trait Construct<T: geom_core::Real> {
     /// a face no null edge is left on every row it missed — or the face
     /// rowless where the closed-form lane cannot mint it. A loop another
     /// null edge still runs through is left as found, for that edge to
-    /// release. A face it finds half-minted is left as found, and so is a
-    /// certified edge's face on a spline chart; a row kept there is the
-    /// tier-3 pcurve pass's, which re-derives each stored row's agreement
-    /// from the edge's current carrier.
+    /// release. A face it finds half-minted is not re-minted, and neither
+    /// is a certified edge's face on a spline chart.
+    ///
+    /// Where nothing is re-minted the edge's own rows go, and no other
+    /// (`pcurves/staleness_posture.rs`, `Completes`). The curve taken is
+    /// a new one whatever its numbers: to describe an edge anew on the
+    /// curve it has, and keep its rows, call
+    /// [`Body::restate_stored_edge`](crate::construction::Construct::restate_stored_edge).
     ///
     /// # Errors
     ///
