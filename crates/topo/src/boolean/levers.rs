@@ -249,7 +249,7 @@ pub fn no_event_section_report(
 /// **The interior-loop guard's reading of two carriers, with no
 /// faces**: the section certificate's classification through the
 /// march door, over the reach `ball`, which two cylinders
-/// read as the operation's region, then its per-pair
+/// are levered across as a ball, then its per-pair
 /// rule with no event, no face describing one sheet and no witness
 /// placed, spelled by `Debug` as [`section_report`]'s outcomes are.
 /// A component the rule clears without a face clears here; any other

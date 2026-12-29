@@ -2,10 +2,11 @@
 id: a-bore-and-its-full-turn-mate-do-not-unite-since-10991
 kind: issue
 title: A bore and its full-turn mate no longer unite: an arc is left Unplaced since a tie is read no farther than both sheets run (PR 10991)
-status: open
+status: closed
 opened: 2026-12-26
 priority: P0
 cost: M
+closed: 2026-12-28
 ---
 
 
@@ -46,3 +47,27 @@ Each stops at the collar ∪ the shaft, flush, turned 0.7 about x through
 (1/4, -1/2, 1/8), with `LineMaterialUnread { why: Unplaced }`. So it is any
 azimuth, and a one-face bore as well as a split one. Whether they turned with
 PR 10991 was not bisected.
+
+## Traced and mended (2026-12-28)
+
+There were two causes, and neither is the rule that a reference is read no
+farther than both sheets run.
+
+**The seven bore rows: a run was measured wrongly.** The edge left unread runs
+along the end cap's divider, and the reference that used to answer is the wall's
+own, drawn beside its divider. That divider is the axial ray from the rim, along
+which the wall runs 1. `star::run::face_run` gave it 8.5e-17. It ends a run at the
+first edge the ray meets, seen square to the tangent plane, and the rim's arc on
+the far side of the cylinder is seen through the ray's start. Whether rounding
+put that arc ahead of the start or behind it turned with the pose. A run now ends
+on the side of the face that the vertex sees, at the face's outline if no edge of
+that side ends it.
+
+**The corner 12 ε wide: a reference was missing.** The cap there is 12 ε deep.
+Its four references, the centroid and the bisector of each of its two wedges,
+stand 6 to 8 ε off the wall over their runs, which is in band. The ray between
+the two wedges stands the whole 12 ε off it, and is as much a direction of the
+sheet. It is now a reference too, after the others and over its own run.
+
+What is left is an edge met by its cover
+(`a-spline-edge-on-a-faces-far-side-shortens-its-run`).
