@@ -3576,3 +3576,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 09:31Z **PR 12123 is merged** (7cb36224c6b): main embeds the five solids that 10438 lost. Next on it: 10686 and the ring mend.
 **PR 12086's second review: APPROVE-WITH-FIXES**, no MAJOR in either; the two are coded blind and one list goes to the lane: what a joint at a pole and a joint two turns away concede, one untested case, a second list of concessions that still grants what the PR removed. **PR 12164's second review started** in its place, here.
 **PR 10175 conflicts with today's main** in `injective.rs`; its lane resolves it and stops if a verdict turns on it.
+
+2026-12-29 09:31Z **PR 10438's slow rows in sweep are settled**: 2,347 rows, no solid lost beyond the five; every red is main's. The crowns' row and the rows added since still run. **PR 12098's slow rows**: 225 of sweep's 230 pass, no wrong verdict, the five reds stop before the question; topo's 176 of 223 so far, none red. The cones' run along two arcs is built (H, draft to come).
