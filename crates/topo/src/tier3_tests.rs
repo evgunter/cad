@@ -5123,7 +5123,10 @@ fn a_curved_faces_corner_past_the_band_is_refused_though_its_edges_pass() {
             panic!("only the corners: {refused:?}");
         };
         assert!(
-            matches!(body.face_surface(*face), Ok(Surface::Cylinder { .. })),
+            matches!(
+                body.face(*face).unwrap().surface(),
+                Ok(Surface::Cylinder { .. })
+            ),
             "on the wall: {finding:?}"
         );
         corners.push(*vertex);
@@ -5163,6 +5166,8 @@ fn a_corner_is_read_by_its_distance_on_every_kind_of_surface() {
         frame,
         radius: radius(1.0),
     };
+    let face = slotmap::SlotMap::<crate::FaceKey, ()>::with_key().insert(());
+    let vertex = slotmap::SlotMap::<crate::VertexKey, ()>::with_key().insert(());
     let v = |x, y, z| Vec3::new(x, y, z);
     for (what, surface, at, off) in [
         ("a cylinder", &cylinder, v(0.6, 0.8, 0.3), v(0.6, 0.8, 0.0)),
@@ -5184,7 +5189,6 @@ fn a_corner_is_read_by_its_distance_on_every_kind_of_surface() {
     ] {
         let read = |share: f64| {
             let mut facts = crate::Tier3Facts::default();
-            let (face, vertex) = (crate::FaceKey::default(), crate::VertexKey::default());
             let point = Point3::origin() + at + off * (share * band.zero());
             let found = crate::validate::vertex_on_surface(
                 &mut facts,

@@ -1491,8 +1491,8 @@ pub(crate) fn approx_faced_body<T: geom_core::Decide>() -> (Body<T>, FaceKey) {
     // Its one vertex on the fit: tier 3 reads a corner off its face (check 3).
     let on = {
         let fit = body
-            .face_surface(face)
-            .ok()
+            .face(face)
+            .and_then(|f| f.surface().ok())
             .and_then(geom::Surface::spline_chart)
             .expect("the seed face is fitted");
         fit.eval(
