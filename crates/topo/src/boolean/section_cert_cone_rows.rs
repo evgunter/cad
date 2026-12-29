@@ -16,8 +16,8 @@
 
 use super::search_kit::band;
 use super::section_cert_rows::{
-    IN, OUT, Shape, Step, at, classify, cone_at, cone_sheet, cylinder, on_both, p, plane, shape,
-    sphere, tangent, unit_cone, v, witness,
+    IN, OUT, Shape, Step, at, classify, cone_at, cone_sheet, cylinder, off_carrier, on_both, p,
+    plane, shape, sphere, tangent, unit_cone, v, witness,
 };
 use super::*;
 use crate::boolean::ops;
@@ -207,7 +207,7 @@ fn the_apex_offset_does_not_bound_the_ellipse() {
     let far_gen = v(-s, 0.0, c);
     let far = p(0.0, 0.0, 0.0) + far_gen * (-m / far_gen.dot(n));
     for surf in [&cone, &pl] {
-        let r = geom_brep::implicit_residual(surf, far);
+        let r = off_carrier(surf, far);
         assert!(r.abs() < b.zero(), "the far vertex {far:?} is {r} off");
     }
     assert!(

@@ -20,11 +20,13 @@
 //!
 //! Readers cite this statement rather than restating it.
 //!
-//! The decided residual ([`crate::implicit::implicit_residual`]) is read as
+//! The decided residual ([`crate::implicit::search_residual`]) is read as
 //! "off the variety", so the certificate holds only for a carrier whose
 //! residual vanishes on its whole real variety ([`Variety::of`]): a
-//! plane, a cylinder, round or elliptic, a sphere, a cone (whose residual reads both nappes,
-//! `|h|`) and a ring torus (`R > r`, its ring as the torus holds it). A
+//! plane, a cylinder, round or elliptic, a sphere, a cone (whose surface is half of
+//! the double cone that the quadratic vanishes on, and whose residual here is
+//! the double cone's: a piece on one half that runs on through the apex onto
+//! the other is on it whole) and a ring torus (`R > r`, its ring as the torus holds it). A
 //! spindle's residual
 //! vanishes on one of its torus's two sheets while the quartic vanishes on
 //! both: a piece on the read sheet over an open set and running on into
@@ -134,7 +136,7 @@ impl<'s, T: Decide> Variety<'s, T> {
         let residuals = points.iter().map(|&q| {
             (
                 site,
-                Margin::of(crate::implicit::implicit_residual(self.carrier, q)),
+                Margin::of(crate::implicit::search_residual(self.carrier, q)),
             )
         });
         read_identity(residuals, band)
@@ -202,6 +204,24 @@ mod rows {
         };
         assert!(Variety::of(&sheet).is_none(), "{sheet:?}");
         assert!(Variety::quadric(&torus(2.0, 1.0)).is_none());
+    }
+
+    /// **A ruling through a cone's apex is on its variety whole**: the
+    /// quadratic vanishes on both halves of the double cone. Red where the
+    /// distance to the half is read, which stands a point behind the apex off
+    /// while the ruling lies on the cone over a stretch.
+    #[test]
+    fn a_ruling_through_a_cones_apex_is_no_piece_off_it() {
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
+        let on = [1.0, 0.3, -0.4, -1.0].map(|s| Point3::new(s, 0.0, s));
+        let site = geom_core::test_support::StandIn::Reading;
+        assert_eq!(
+            Variety::of(&cone).unwrap().read_piece(&on, site, band()),
+            Ok(Piece::Sampled)
+        );
     }
 
     /// **One point off reads the piece off, whatever the others read; all

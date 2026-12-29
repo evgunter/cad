@@ -7282,17 +7282,17 @@ mod spline_off_carrier_review_rows {
         assert!(!spline_off_carrier(&s, &cylinder, b));
     }
 
-    /// A sheet on the other half of the double cone is off the cone, and one
-    /// through the apex onto it, whose points on the cone read zero, stays
-    /// unread.
+    /// A sheet on the other half of the double cone, and one through the
+    /// apex onto it: the variety that a piece is read off is both halves', so
+    /// both stay unread, the second being on the cone over an open part of it.
     #[test]
-    fn a_sheet_on_a_cones_other_half_is_off_it() {
+    fn a_sheet_on_a_cones_other_half_stays_unread() {
         let cone = Surface::Cone(geom::Cone::at_apex(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         ));
         let mirror = revolved(&[(1.0, -1.0, 1.0), (2.0, -2.0, 1.0)]);
-        assert!(spline_off_carrier(&mirror, &cone, band()));
+        assert!(!spline_off_carrier(&mirror, &cone, band()));
         let through = revolved(&[(1.0, 1.0, 1.0), (-1.0, -1.0, 1.0)]);
         assert!(!spline_off_carrier(&through, &cone, band()));
         // And a sheet off it does read off: the rows can go red.
@@ -7812,9 +7812,11 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // Ends definitely off on opposite sides with an even count, or on one
     // side with an odd one, contradict the count. No row reaches this: it
     // only refuses more, and no fixture gives a certified count the ends
-    // disagree with.
+    // disagree with. A cone's count is of the double cone's crossings, and an
+    // end's side is of the cone's own half, so the two are not of one form.
     if let Some(count) = counted
         && !on_carrier
+        && surface.cone().is_none()
         && (sides[0] != sides[1]) != (count % 2 == 1)
     {
         return Err(frontier());
