@@ -15031,9 +15031,12 @@ impl TouchSite {
         band: Band,
     ) -> (TouchSides, Option<Point3<T>>) {
         if let Some(read) = self.along_a_line(body, geo, band) {
+            eprintln!("ZZ along_a_line {self:?} {:?}", read.0);
             return read;
         }
-        self.touch_verdict_at(body, geo, ties, band)
+        let read = self.touch_verdict_at(body, geo, ties, band);
+        eprintln!("ZZ links {self:?} {:?}", read.0);
+        read
     }
 
     /// **The touch analysis's reading of the site's unit**
