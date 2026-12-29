@@ -1002,3 +1002,4 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 
 (BOXFINISH orchestrator)
 - 2026-12-28: read the 12-28 nightly (189 failing, 23 new); filed main-red-twenty-three-new-nightly-rows-at-2d867c8eb8 (P1).
+- 2026-12-29 (GREEN, lane B, PR 12062) Round 13: lane B's ten sweep rows of the 12-28 nightly (run 52231440220, `2d867c8eb8`). Settled on main: the ball less a body at a rim (BOXFINISH PR 11987) and the leaned post (LATHE PR 10976). Held: the random lofts' fuzz seed on a new P2 LOFTMATCH row, the cone apex timeout on SECTCONE's open row. Bisected from the 12-27 nightly's `654cfd53fa` and pinned at main's reading with P2 owner rows: the loop cut (ONEROUND PR 11815), the shallow dome, the donuts and the review unions (ONEROUND PR 9588), the thin slab (BOXFINISH PR 11827) and the curved copy (BOXFINISH PR 11872). None traces to nearpoint.
