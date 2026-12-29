@@ -3026,7 +3026,9 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             // A sector whose plane leaves `q`'s side undecided gave no
             // reference here, and may give a member one.
             let withheld = self.sectors.iter().enumerate().filter(|&(t, s)| {
-                (sides[t].is_none() || !own[t]) && self.settle_side(s, q, rd).is_err()
+                let why = "read above, where what it left undecided stands";
+                (sides[t].is_none() || !own[t])
+                    && k_stats::step(why, || self.settle_side(s, q, rd), |_| true).is_err()
             });
             let withheld = withheld.flat_map(|(t, s)| {
                 let inside = s.wedges.iter().flat_map(move |&(a, b)| {
