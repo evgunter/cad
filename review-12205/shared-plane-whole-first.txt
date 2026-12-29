@@ -1,0 +1,61 @@
+
+running 1 test
+review_a_probe_comes_to_a_shared_plane: REVIEW_SEED=12205
+disc true share 0.02: Tally {
+    boxes: 100,
+    named: 0,
+    main: 99,
+    here: 99,
+    named_at_witness: 0,
+    lost: 0,
+    leaves: [],
+    parted: [
+        0,
+        0,
+    ],
+    wrong: [
+        0,
+        0,
+    ],
+    by_slack: 0,
+    says: [],
+}
+test shared_plane has been running for over 60 seconds
+disc true share 0.3: Tally {
+    boxes: 100,
+    named: 22,
+    main: 33,
+    here: 33,
+    named_at_witness: 0,
+    lost: 0,
+    leaves: [],
+    parted: [
+        0,
+        0,
+    ],
+    wrong: [
+        0,
+        0,
+    ],
+    by_slack: 0,
+    says: [],
+}
+disc true share 0.6: Tally {
+    boxes: 100,
+    named: 40,
+    main: 13,
+    here: 13,
+    named_at_witness: 0,
+    lost: 0,
+    leaves: [],
+    parted: [
+        0,
+        0,
+    ],
+    wrong: [
+        0,
+        0,
+    ],
+    by_slack: 0,
+    says: [],
+}

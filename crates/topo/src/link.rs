@@ -714,6 +714,9 @@ pub(crate) mod metric {
                 } else {
                     (away, moved)
                 };
+                if super::tells() {
+                    eprintln!("SLACK {} {:?}", name.predicate(), got.sign);
+                }
                 Err(Refusal::Slack {
                     decided: got,
                     lower,
@@ -1458,6 +1461,46 @@ pub enum Material {
     /// direction: along a bound of a sector (an edge the sectors meet
     /// at), or inside two sectors at once (a slit or a doubled face).
     Boundary,
+}
+
+thread_local! {
+    pub(crate) static NOTES: std::cell::RefCell<std::collections::BTreeSet<&'static str>> =
+        const { std::cell::RefCell::new(std::collections::BTreeSet::new()) };
+}
+fn env_on(name: &'static str, of: &'static std::sync::OnceLock<bool>) -> bool {
+    *of.get_or_init(|| std::env::var_os(name).is_some())
+}
+/// The rule of main: no name.
+fn as_main() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    env_on("REVIEW_MAIN", &ON)
+}
+/// The rule naming a spread alone.
+fn spread_alone() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    env_on("REVIEW_SPREAD", &ON)
+}
+/// A crossing of a whole plane that no member places is told before its place.
+fn whole_first() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    env_on("REVIEW_WHOLE", &ON)
+}
+/// A fault: a reference that the band decided is named too.
+fn names_unplaced() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    env_on("REVIEW_UNPLACED", &ON)
+}
+fn tells() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    env_on("REVIEW_SLACK", &ON)
+}
+fn note<T: Real>(on: bool, what: &'static str, _: Point3<T>, _: usize) {
+    if on {
+        if tells() {
+            eprintln!("LOST {what}");
+        }
+        NOTES.with(|n| n.borrow_mut().insert(what));
+    }
 }
 
 /// The references that a reading of a cone went past on no margin
@@ -2363,6 +2406,7 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
         // ([`Unsettled::refusal`]) and ranked ([`Evidence`]), refusing
         // only where no wedge holds `x`, ahead of the bound.
         let mut bound = false;
+        let mut lost = false;
         // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
         let climbed = climb(
             Answering::Any,
@@ -2396,10 +2440,16 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
                         Rung::Passes
                     }
                     Ok(Place::Outside) => Rung::Passes,
-                    Err(why) => Rung::refused(why, Unsettled::refusal, Err),
+                    Err(why) => {
+                        lost |= matches!(why, Unsettled::Slack);
+                        Rung::refused(why, Unsettled::refusal, Err)
+                    }
                 }
             },
         );
+        if let Climb::Undecided(why) = &climbed {
+            note(lost && !matches!(why, Unsettled::Slack), "3:place-outranked", p, 0);
+        }
         match climbed {
             Climb::Answered { answer, .. } => answer,
             Climb::Undecided(why) => Err(why),
@@ -2422,7 +2472,11 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
         let beyond = |r: R, sign: Sign| {
             [x0, x1]
                 .iter()
-                .all(|&x| r.turn(p, m, x, rd).ok() == Some(sign))
+                .all(|&x| {
+                    let got = r.turn(p, m, x, rd);
+                    note(matches!(got, Err(Unsettled::Slack)), "2:misses", p, 0);
+                    got.ok() == Some(sign)
+                })
         };
         self.wedges
             .iter()
@@ -2672,11 +2726,14 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             ),
             Ok(sign) => Ok(Against::Side(sign)),
             Err(why) => match s.place(p, q, rd) {
-                Ok(Place::Outside) => Ok(Against::Off(Some(q.off_reach(
+                Ok(Place::Outside) => Ok(
+                    {
+                        note(matches!(why, Unsettled::Slack), "1:off-by-slack", p, k);
+                        Against::Off(Some(q.off_reach(
                     p,
                     s.outward,
                     q.against_plane(p, s, rd).slack(),
-                )))),
+                )))}),
                 _ => Err(Unread::Side { sector: k, why }),
             },
         }
@@ -2804,7 +2861,10 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                     (None, read, _) => (read, !unreferenced.contains(&k)),
                     (Some(&(_, side)), Ok(sign), _) if sign == side => (Ok(side), true),
                     (Some(&(_, side)), read, true) => {
-                        let place = s.place(p, q, rd).ok();
+                        let place = s.place(p, q, rd);
+                        note(matches!(place, Err(Unsettled::Slack)), "4:given-place", p, k);
+                        note(matches!(read, Err(Unsettled::Slack)), "4b:given-side", p, k);
+                        let place = place.ok();
                         let behind = match side {
                             Sign::Negative => Some(true),
                             Sign::Positive => Some(false),
@@ -2925,7 +2985,13 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         let references = references.enumerate();
         let climbed = climb(Answering::First, references, |(n, (arc, t, base, w))| {
             let mut refused = |why: Unread<T>| {
-                if matches!(why.why(), Some(Unsettled::Slack | Unsettled::Spread)) {
+                note(matches!(why.why(), Some(Unsettled::Slack)), "0:named-slack", p, t);
+                note(matches!(why.why(), Some(Unsettled::Spread)), "0:named-spread", p, t);
+                if !as_main()
+                    && (matches!(why.why(), Some(Unsettled::Spread))
+                        || names_unplaced() && matches!(why.why(), Some(Unsettled::Unplaced))
+                        || !spread_alone() && matches!(why.why(), Some(Unsettled::Slack)))
+                {
                     read_candidate(REFERENCES_PASSED, [n, t], || (CandidateRead::Unread, ()));
                 }
                 match arc {
@@ -3013,6 +3079,9 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         };
         let at = |t: T| q.between(w, t).ok_or(Unsettled::Spread);
         let missed = |hit: bool| if hit { Ok(0) } else { Err(Unsettled::Unplaced) };
+        if whole_first() && s.whole() && (sq.is_none() || at_w == Sign::Zero) {
+            return Err(Unsettled::Unplaced);
+        }
         match (sq, at_w) {
             (None, Sign::Zero) => Err(Unsettled::Unplaced),
             (None, sw) => {
@@ -8993,6 +9062,8 @@ mod apart_rows;
 mod dir_rows;
 #[cfg(test)]
 mod passed_reference_rows;
+#[allow(missing_docs, unreachable_pub)]
+pub mod review_lost_rows;
 #[cfg(test)]
 mod tied_sheet_rows;
 
