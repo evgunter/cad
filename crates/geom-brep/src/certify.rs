@@ -5329,6 +5329,7 @@ impl<T: Decide> EdgeCurveSpec<T> {
                         }
                         _ => Ok(image.clone()),
                     },
+                    |row| row,
                     || refused(pair.keys()[0]),
                 )?;
             }
@@ -8085,7 +8086,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         across,
     } = &resolved
     {
-        let image = row.foot().image::<T>();
+        let image = row.image::<T>();
         let cache =
             crate::pcurve_cache::PcurveCache::certify(image, t0, t1, &spec.carrier, fitted, band)
                 .map_err(|e| Judged::of_image(row.band(), e).refused)?;

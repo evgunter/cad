@@ -39,7 +39,9 @@
 //!   face goes past it, so whoever lets an open run through has to read
 //!   what is past it first.
 //! - **Other bands of the request are read against each other**, region
-//!   against region, which reads their strips as well.
+//!   against region, which reads their strips as well. One read in closed
+//!   form is carved before, so here it is a face, and its trim an edge of the
+//!   support ([`fitted`](super::super::fitted)).
 //!
 //! **Each reading is clear, or refuses as a bound; none is too close to
 //! call.** What crosses the band at a point is cut down to boxes as small as
@@ -55,10 +57,8 @@
 //!
 //! *Not yet*: an open run, and a chain that changes its supports, whose
 //! bands each meet the next one's supports, refuse as a bound; a chamfer's
-//! band has no region to read (`Growth::region`) and refuses; a band read in
-//! closed form is not read against a grown one of the same request
-//! (`work/canal/a-grown-band-is-not-read-against-one-with-a-closed-form.md`);
-//! and nothing reads whether one band runs into a far part of itself
+//! band has no region to read (`Growth::region`) and refuses; and nothing
+//! reads whether one band runs into a far part of itself
 //! (`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
 
 use geom::Surface;
@@ -670,6 +670,7 @@ where
 /// [`grown_reach`]'s of a face.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
+#[cfg(any(test, feature = "test-support"))]
 pub fn region_reach<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     region: &Region,
