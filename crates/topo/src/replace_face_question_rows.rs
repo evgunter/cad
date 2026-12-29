@@ -51,7 +51,7 @@ fn run<P: core::fmt::Debug>(
 
 #[test]
 fn a_gap_past_eps_records_what_every_member_records() {
-    fn read<T: Decide>(p: T, gaps: &Vec<Off>) -> Option<bool> {
+    fn read<T: Decide>(p: T, gaps: &[Off]) -> Option<bool> {
         let tol = Tol::witness();
         let gaps = gaps.iter().map(|&o| (off(p, o).abs(), None));
         let past = gaps_apart(gaps, tol, members::band(tol)).ok()?;
@@ -120,8 +120,8 @@ fn an_edges_one_image_records_what_every_member_records() {
             let other = draw.pick(&[at, at, -1.0]);
             [beside(draw, at), beside(draw, other)]
         },
-        |p, moves| carried(p, moves),
-        |p, moves| carried(p, moves),
+        carried,
+        carried,
     );
     tally.holds_beside("carried_alike", 500);
 }

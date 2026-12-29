@@ -142,8 +142,8 @@ fn a_groups_wrap_records_what_every_member_records() {
             let cycles = groups[draw.pick(&[0usize, 1, 2, 3, 4, 5])].clone();
             (at, cycles, draw.pick(&[true, false]))
         },
-        |p, pose| wraps(p, pose),
-        |p, pose| wraps(p, pose),
+        wraps,
+        wraps,
     );
     tally.holds_beside("cycles_wrap", 100);
 }
@@ -236,8 +236,8 @@ fn two_moved_walls_crossing_records_what_every_member_records() {
             let last = draw.pick(&[last, before]);
             [first, last]
         },
-        |p, teeth| crossing(p, teeth),
-        |p, teeth| crossing(p, teeth),
+        crossing,
+        crossing,
     );
     tally.holds_beside("walls_cross", 300);
 }

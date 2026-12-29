@@ -4226,8 +4226,10 @@ mod tests {
         };
         let mid = (band.zero() + band.escalate()) / 2.0;
         let arms = [
-            (mid, "an in-band arm"),
-            (0.5 * band.zero(), "a zero-band arm"),
+            // In band the escalation is the question's that read the wedge
+            // (`Sector::place`); a decided zero's is minted outside it.
+            (mid, "an in-band arm", LinkRead::InSector),
+            (0.5 * band.zero(), "a zero-band arm", LinkRead::Wedge),
         ];
 
         // Planar flanks: two unit prisms side by side on the plane x = 1.
@@ -4264,7 +4266,7 @@ mod tests {
             .any(|p| (p.a, p.b) == (fa, fb) && p.class() == GlueClass::Tangent),
             "the glue door glues the planar flanks under no Tangent"
         );
-        for (arm, label) in arms {
+        for (arm, label, asked) in arms {
             for (class, read) in [
                 (None, DeclarationRead::Moot),
                 (
@@ -4291,9 +4293,9 @@ mod tests {
                     "{label}: the margin the funnel read rides the payload"
                 );
                 assert!(
-                    log.escalations
-                        .iter()
-                        .any(|e| e.source.predicate == LinkRead::Wedge.erased()),
+                    log.escalations.iter().any(|e| {
+                        e.source.predicate == asked.erased() && e.source.margin == diag.margin
+                    }),
                     "{label}: the refusal is on the frame's escalation log"
                 );
                 let text = err.render(geom_brep::recourse::Reading::Build);
@@ -4343,7 +4345,7 @@ mod tests {
             glued.pairs.is_empty(),
             "no pair is glued over faces with no cover: {glued:?}"
         );
-        for (arm, label) in arms {
+        for (arm, label, _) in arms {
             let err = run((&ca, fca), (&cb, fcb), arm, None).expect_err("the tie refuses");
             let Some((decision, _)) = err.escalated() else {
                 panic!("{label}: an escalation: {err:?}");

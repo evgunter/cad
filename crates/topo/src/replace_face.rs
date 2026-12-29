@@ -5033,8 +5033,7 @@ fn gaps_apart<T: Decide>(
         ReplaceFaceRead::GapPast,
         gaps.into_iter().enumerate(),
         |(at, (gap, along))| {
-            let within = within_eps_along(gap, along, tol, band)?;
-            Ok((!within).then_some((at, gap)))
+            within_eps_along(gap, along, tol, band).map(|within| (!within).then_some((at, gap)))
         },
         |&kept| Ok(Refusal::Margin(kept)),
     )
