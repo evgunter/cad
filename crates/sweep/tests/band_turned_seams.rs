@@ -16,7 +16,7 @@ use geom_core::{Affine3, Point3, Vec3};
 use sweep::test_support::at_rest;
 use topo::{AtRestBody, validate_geometric};
 
-use super::band_feet_and_mouths::{block, stands};
+use super::band_feet_and_mouths::block;
 use super::band_round_turn::{Outline, Verb, at_height, edges_where, prism, tol, volume};
 
 /// `body` turned by `deg` about `axis` is valid, and holds what it held.
@@ -71,7 +71,16 @@ fn a_filleted_foot_with_small_turns_turns() {
         (0.017_709, 0.751_335, 1.663_862),
         (0.159_567, -0.491_373, 0.0),
     ];
-    let (body, rim) = stands((&o, true), &block(0.0), false);
+    let slab =
+        |o: &Outline, from: f64, h: f64| at_rest(&prism::<f64>(o, at_height(from), h), tol());
+    let made = topo::boolean::union(&slab(&block(0.0), -3.0, 3.0), &slab(&o, -1.0, 4.0), tol());
+    let body = at_rest(&made.unwrap().body().expect("a body").body, tol());
+    let on = |p: Point3<f64>| {
+        o.iter()
+            .any(|&(x, y, _)| (p - Point3::new(x, y, 0.0)).norm() < 1e-9)
+    };
+    let rim = edges_where(&body, on);
+    assert_eq!(rim.len(), o.len(), "FIXTURE: the foot");
     let out = Verb::Fillet
         .apply::<f64>(&body, &rim, 0.086_220_080_278_134_67)
         .unwrap();
