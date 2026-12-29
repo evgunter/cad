@@ -525,20 +525,6 @@ pub mod test_support {
         crate::spline_trim::chart_side(body, face, band).map_err(|e| format!("{e:?}"))
     }
 
-    /// **`body` with every loop entered `by` half-edges further on**: the
-    /// same body, whose walks and lifts start at another half-edge.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn enter_loops_further_on<T: Real>(body: &mut Body<T>, by: usize) {
-        let keys: Vec<_> = body.loops.keys().collect();
-        for key in keys {
-            let Some(cycle) = body.loop_halves(key).filter(|c| !c.is_empty()) else {
-                continue;
-            };
-            let first = cycle[by % cycle.len()];
-            body.loops[key].boundary = crate::LoopBoundary::Cycle { first };
-        }
-    }
-
     /// **The band the point door is handed for the centre of a cell clear
     /// of `face`'s whole trim** ([`crate::cell_region::placement_band`]),
     /// where the verdict's is `band`. `None` for a face with no surface.

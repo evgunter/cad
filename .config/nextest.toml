@@ -3618,7 +3618,7 @@ failure-output = "immediate-final"
 #    0.79 s  topo injective::presentation_rows::a_cell_across_the_line_from_an_obtuse_corner_is_parted
 #    0.65 s  topo injective::presentation_rows::an_obtuse_corner_on_a_parallel_is_parted_from_a_partner_running_straight_on
 #    0.42 s  topo injective::presentation_rows::a_second_reading_never_certifies_a_partner_crossing_just_past_the_vertex
-# Two faces sharing a circle in two arcs, asked twelve ways (this box, dev, beside two more of it):
+# Two faces sharing a circle in two arcs, asked eleven ways (this box, dev, beside two more of it):
 #    234 s  sweep::all a_side_along_two_arcs_reads_from_either::a_rings_two_faces_have_one_verdict_however_they_are_listed
 # A corner read in columns along its next edge, and a shared row zero by tier 3's fact
 # (this box, dev, one at a time, beside a build):

@@ -67,9 +67,15 @@ halvings it spent were not a budget too small.
 **Where a loop is entered did the same**, by the same reader: it moves a row by
 a lap, which is rounded afresh. Of the ring's 8 starts one certified.
 
-The parameters now hold what both rows read, which must agree to within the two
-bands that tier 3 leaves them. Of 8 orders of the edges 4 were `Embedded` and
-all 8 are, and of the 8 starts all 8.
+The parameters now hold what each row reads on its own arc, and are refused only
+where the rows are decided farther apart than the two bands that tier 3 leaves
+them.
+
+**Two experiments.** While tracing it, eight orders of the edges were tried, the
+keys' own, its reverse and six shuffles, each the same for both faces: 4 were
+`Embedded`, and with the mend all 8 are. The row below asks four, each face's
+order as it is or reversed, one face's apart from the other's: 1 of them was, and
+all 4 are. It asks the 7 other starts too, of which 1 was.
 
 PRs 11495 and 11539 do not change the answer: main `b50d407f4b0`, which has both,
 refuses the pair in 3,269 splits.

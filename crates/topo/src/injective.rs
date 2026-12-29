@@ -1563,11 +1563,17 @@ impl Boundary {
         }
         assert_eq!(order.len(), place.len(), "every edge is listed");
         self.edges = order.iter().map(|&was| self.edges[was].clone()).collect();
-        if let Some(walk) = &mut self.walk {
-            let steps = walk.outer.iter_mut().chain(walk.rings.iter_mut().flatten());
-            for (i, _) in steps {
-                *i = place[*i];
-            }
+        self.walk = self.walk.map(|walk| walk.renamed(&place));
+        self
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl Walk {
+    /// This walk with the row at each index `i` named `place[i]`.
+    fn renamed(mut self, place: &[usize]) -> Self {
+        for (i, _) in self.outer.iter_mut().chain(self.rings.iter_mut().flatten()) {
+            *i = place[*i];
         }
         self
     }
@@ -7145,23 +7151,22 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
 /// They are read near `e`'s span; `o`'s are the same a whole number of
 /// turns on ([`Params::nearest`]).
 ///
-/// **That `o`'s row moves along the circle as `e`'s does is decided, not
-/// taken from their vertex.** `o`'s row, read through `e`'s, gives `o` its
-/// own parameters at BOTH its ends, moved by one whole number of turns, the
-/// same at both, to within the band: a row is certified within ε of its
-/// edge's carrier (tier 3's check 8), so two that are one circle's read a
-/// point of it within twice that of each other. Both maps are affine, so what
-/// they differ by is linear in the parameter and lies, over the whole edge,
-/// between what it is at the two ends. A row that agrees at the shared vertex
-/// alone (run back, or winding twice, so that its far end is on another turn)
-/// reads `None`.
+/// **Either edge may be `e`, and the parameters hold what each row reads on its
+/// own arc.** The side lies on the two arcs, so that is every point of it. Both
+/// maps are affine, so what `e`'s reads past `o`'s is linear along `o`, and lies
+/// between what it is at `o`'s two ends: `e`'s parameters, hulled with those less
+/// that, hold `o`'s. (Past `o`'s far end they need not, but where the two slopes
+/// are one, as an `Angle` channel's are, being whole numbers.) So what parts the
+/// rows goes into the parameters' width and into no reader's ε, whatever it is:
+/// a wider side can only withhold a certificate.
 ///
-/// **Either edge may be `e`.** The parameters hold what both rows read: what
-/// `e`'s gives, hulled with what `o`'s does, which is that less what the two
-/// differ by. So the spread between the rows goes into the parameters' width
-/// and into no reader's ε, and a rounding that parts them (a row moved by a
-/// lap is rounded afresh) refuses no side in either order. A wider side can
-/// only withhold a certificate.
+/// **Rows decided apart are not one circle's.** Each is certified within ε of
+/// its edge's carrier (tier 3's check 8), so two that are one circle's read a
+/// point of it within twice that of each other, up to one whole number of turns.
+/// Where they are decided farther apart at either of `o`'s ends, or stand a
+/// different number of turns apart at the two, the side has no parameters: a row
+/// run back, one that winds twice, one of another circle. Rows known to brackets
+/// that may agree are taken to, as the width they add is held.
 ///
 /// **The moving coordinate alone is compared.** The two rows' held values
 /// are not: that two edges on one side are one line of the chart, held
@@ -7198,15 +7203,15 @@ fn seam_params(e: &Rim, o: &Rim, range: (f64, f64), band: Band) -> Option<(f64, 
         Some((h.p0[k], h.pl[k]))
     };
     let ((c, l), (co, lo)) = (row(e)?, row(o)?);
-    // What `e`'s row reads past what `o`'s does, at `o`'s parameter `t`.
-    let past = |t: Interval| past_turns(((co + lo * t) - c) / l - t);
+    // What `e`'s row reads past what `o`'s does, at `o`'s parameter `t`, read
+    // once: an end known to a bracket parts rows of one slope by nothing.
+    let past = |t: Interval| past_turns((co - c + (lo - l) * t) / l);
     let ((j, first), (k, last)) = (past(so.0)?, past(so.1)?);
-    // Linear in the parameter, so over the whole edge between its ends' two.
-    let off = hull(first, last);
-    let one_map = j == k && certified_hi(off.abs() * circle.radius()) <= 2.0 * band.zero();
-    if !one_map {
+    let may_agree = |off: Interval| certified_lo(off.abs() * circle.radius()) <= 2.0 * band.zero();
+    if !(j == k && may_agree(first) && may_agree(last)) {
         return None;
     }
+    let off = hull(first, last);
     let t = (iv(range) - c) / l;
     let t = hull(t, t - off);
     t.ends()

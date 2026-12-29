@@ -430,6 +430,7 @@ fn a_side_along_two_arcs_has_parameters_whichever_is_read_first() {
     let apart = 2.0 * band().zero() / RADIUS;
     for (what, p, rate, read) in [
         ("within two bands", 0.99 * apart, 1.0, true),
+        ("within them the other way", -0.99 * apart, 1.0, true),
         ("past two bands", 1.01 * apart, 1.0, false),
         ("past them the other way", -1.01 * apart, 1.0, false),
         ("run back", 0.0, -1.0, false),
@@ -438,7 +439,87 @@ fn a_side_along_two_arcs_has_parameters_whichever_is_read_first() {
         for (order, e, o) in [("the first arc", &a, &b), ("the second", &b, &a)] {
             let got = seam_params(e, o, range, band());
             assert_eq!(got.is_some(), read, "{what}, by {order}: {got:?}");
+            // Each row's reading is held, though they part by all but two bands.
+            for (phase, at) in [p, 0.0]
+                .into_iter()
+                .flat_map(|p| [(p, range.0), (p, range.1)])
+            {
+                assert!(
+                    got.is_none_or(|t| holds(t, at - phase)),
+                    "{what}, by {order}: {got:?} holds what phase {phase:e} reads at {at}"
+                );
+            }
         }
+    }
+}
+
+/// The arcs `[0.2, 0.7]` and `[0.7, 1.5]` of the parallel `v`, the far end of
+/// the one numbered `wide` known to `by` either way, for the face above it or
+/// below.
+fn with_a_far_end_known_to(by: f64, wide: usize, v: f64, above: bool) -> Boundary {
+    let mut b = along_both([((0.2, 0.7), [2, 1]), ((0.7, 1.5), [1, 3])], v, above);
+    let far = [0.2, 1.5][wide];
+    let far = iv((far - by, far + by));
+    let rim = &mut b.edges[wide];
+    rim.recut(|_, span| *(if wide == 0 { &mut span.0 } else { &mut span.1 }) = far);
+    if let Some(ends) = &mut rim.uses[0].image {
+        ends[1 - usize::from(wide == 0)].x = far;
+    }
+    b
+}
+
+/// **An arc's far end known to a bracket is no disagreement of the two rows**
+/// ([`seam_params`]): on two arcs of one row, either's far end known to nothing
+/// or to as much as a fifth of a radian, the side has its columns' parameters by
+/// either arc, and the two faces along them are parted at the vertex. So where
+/// the rows' phases are known to one bracket: they may agree. Where the rows are
+/// apart by just over two bands the side has none, however wide the end.
+///
+/// Red where the end's bracket is charged to the rows, which refuses a body
+/// built over a box that is certified member by member.
+#[test]
+fn an_arcs_far_end_known_to_a_bracket_parts_no_rows() {
+    let (s, v, range) = (ring(2.0), FRAC_PI_2, (0.65, 0.75));
+    // On this parallel a radian is two metres.
+    let eps = band().zero();
+    for by in [0.0, eps, 1e-6, 1e-3, 0.2] {
+        for wide in [0, 1] {
+            let [x, y] = [true, false].map(|above| with_a_far_end_known_to(by, wide, v, above));
+            let mut apart = x.clone();
+            apart.edges[1].uses[0].curve = Some(ChartCurve::harmonic_for_tests(harmonic(
+                [1.01 * eps, v],
+                1.0,
+                (0.0, 0.0, 0.0),
+            )));
+            for (e, o) in [(0, 1), (1, 0)] {
+                let of = |b: &Boundary| seam_params(&b.edges[e], &b.edges[o], range, band());
+                let got = of(&x).unwrap_or_else(|| panic!("{by:e} on {wide}, by {e}: none"));
+                assert!(
+                    got.0 <= range.0 && range.1 <= got.1 && got.1 - got.0 < 0.1 + 1e-12,
+                    "{by:e} on {wide}, by {e}: {got:?}"
+                );
+                assert_eq!(of(&apart), None, "{by:e} on {wide}, by {e}: rows apart");
+            }
+            // The cells reach neither far end.
+            let half = (0.1, 0.1);
+            assert!(
+                parted((&s, &x, (0.7, v), half), (&s, &y, (0.7, v), half)),
+                "{by:e} on {wide}"
+            );
+        }
+    }
+    let mut phased = with_a_far_end_known_to(0.0, 0, v, true);
+    for rim in &mut phased.edges {
+        let mut row = harmonic([0.0, v], 1.0, (0.0, 0.0, 0.0));
+        row.p0[0] = iv((-1e-3, 1e-3));
+        rim.uses[0].curve = Some(ChartCurve::harmonic_for_tests(row));
+    }
+    for (e, o) in [(0, 1), (1, 0)] {
+        let got = seam_params(&phased.edges[e], &phased.edges[o], range, band());
+        assert!(
+            got.is_some_and(|(lo, hi)| lo <= range.0 - 1e-3 && range.1 + 1e-3 <= hi),
+            "phases known to a bracket, by {e}: {got:?}"
+        );
     }
 }
 

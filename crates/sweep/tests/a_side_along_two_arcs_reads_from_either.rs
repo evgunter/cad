@@ -22,7 +22,7 @@ use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded_liste
 use topo::{Body, FaceKey};
 
 /// **The ring's two faces are `Embedded` in every listing of their edges and
-/// from every start of their loops.** The listings are the keys' order and its
+/// from every start of their outer loops.** The listings are the keys' order and its
 /// reverse, one for each face: every two edges of a face in both orders, and
 /// every two of one face against either order of the other's. The starts are
 /// every half-edge of the longer loop.
@@ -75,8 +75,9 @@ fn a_rings_two_faces_have_one_verdict_however_they_are_listed() {
         ask(&format!("reversed {reversed:?}"), &joined, reversed);
     }
     for start in 1..LONGEST {
-        let mut entered = joined.clone();
-        topo::test_support::enter_loops_further_on(&mut entered, start);
+        let entered = halves.iter().fold(joined.clone(), |body, &half| {
+            topo::test_support::read_from_another_edge(body, half, 0, start)
+        });
         ask(&format!("entered {start} on"), &entered, [false; 2]);
     }
     assert!(refused.is_empty(), "{}", refused.join("\n"));
