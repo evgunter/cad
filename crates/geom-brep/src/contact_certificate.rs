@@ -190,8 +190,6 @@ impl<T: Decide> ContactCertificate<T> {
         let held = kept
             .iter()
             .find(|held| held.covers(&asked) && held.0.recorded.stands_here());
-        #[cfg(any(test, feature = "read-pins-testing"))]
-        crate::locus_certificate::counts::tally(Certified::Contact, held.is_some());
         let derive = || {
             let watch = CoverWatch::of(asked.reach);
             let read = crate::edge_wedge::analytic_contact(ContactSupport {
@@ -204,7 +202,10 @@ impl<T: Decide> ContactCertificate<T> {
             let read = Some(Ok(held.0.met.contact()));
             ((read, false), &held.0.recorded)
         });
-        match k_stats::replay_or_derive(answer, derive) {
+        let got = k_stats::replay_or_derive(answer, derive);
+        #[cfg(any(test, feature = "read-pins-testing"))]
+        crate::locus_certificate::counts::tally(Certified::Contact, matches!(got, Got::Held(_)));
+        match got {
             Got::Held((read, _)) => (read, held.map(|&held| held.clone())),
             Got::Derived((read, cover_read), recorded) => {
                 let proved = Met::of(&read).filter(|_| !cover_read);
