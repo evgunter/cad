@@ -266,8 +266,9 @@ pub use edge_nurbs::{
     sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter, unprojected,
 };
 pub use edge_wedge::{
-    Bend, Change, ChangeKind, EdgeEnd, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict,
-    WedgeWalk, edge_wedge_over, edge_wedge_over_as, rim_routing_wedge, touches_throughout,
+    Bend, Change, ChangeKind, EachChange, EdgeEnd, SideImage, WedgeClass, WedgeRefusal,
+    WedgeVerdict, WedgeWalk, edge_wedge_over, edge_wedge_over_as, rim_routing_wedge,
+    touches_throughout,
 };
 pub use elliptic_wall::{
     PlaneEllipticSection, RoundWall, bend_radius_about, oblique_section, plane_elliptic_section,

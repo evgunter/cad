@@ -205,6 +205,8 @@ mod a_flat_on_a_round_rimmed_disc_moves;
 mod a_flat_ring_stands_from_its_axis_by_its_bores_radius;
 #[path = "a_flipped_shallow_dimple.rs"]
 mod a_flipped_shallow_dimple;
+#[path = "a_fold_that_is_cut_is_refused_at_rest.rs"]
+mod a_fold_that_is_cut_is_refused_at_rest;
 #[path = "a_form_names_the_zero_it_was_chosen_on.rs"]
 mod a_form_names_the_zero_it_was_chosen_on;
 #[path = "a_groove_at_a_shafts_root_continues_its_wall.rs"]
