@@ -2,8 +2,11 @@
 id: a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap
 kind: issue
 title: A draft that leans a wall of one piece into another refuses Interfere where the rule says an overlap
-status: open
+status: closed
+branch: bypiece/draft-by-piece
+pr: 11330
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: H
 ---
@@ -54,3 +57,14 @@ Where the refusal comes from, and what the draft lacks (`crates/topo/src/draft.r
   compares no solids either, and its doc rests on the faces being apart, so
   it needs the same restriction. Its change of side is what would show a
   swallowed piece.
+
+## Closed
+
+The draft asks its self-interference within one solid, reads what it made
+once against the others, and says an overlap of the material it adds
+(`crates/topo/src/draft/added.rs`). The rows are
+`crates/sweep/tests/draft_beside.rs` and
+`a_draft_leaning_into_another_piece_builds_with_a_finding_of_its_own`
+(`crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`). What a small
+dip into a curved piece still leaves undecided is
+`work/bypiece/a-draft-that-dips-a-little-into-a-curved-piece-is-said-undecided.md`.
