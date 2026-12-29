@@ -3693,3 +3693,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 12:12Z **PR 12086**: 514 slow embedding rows at 1e-9 and 1.37e-12, no body lost against main a0396423040. It also embeds BOXFINISH's curved union that main refuses in both orders (its known-red pin comes out; a note in that row, closing left to its lane). Push expected 14:00Z to 15:00Z.
 
 2026-12-29 12:13Z **PR 12121 isn't ready**: merged with main its fixes lose two solids over a range of sizes (a loft's finish; a pin through a cube). Where the values don't decide, the ends are to be held by tier 3's recorded distances, all in the one ε; its second reader reads that too. Its other checks hold: 11,054 fast tests at three ε, 423 of 426 slow ones with the same three reds.
+
+2026-12-29 12:13Z **PR 12098's fifth sweep red is main's**: the rounded pocket's fillets escalate on `FaceTrims` on 8e8afd57a5, just before it, too. sweep is settled; topo's last 9 slow rows are left.
