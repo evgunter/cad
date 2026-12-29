@@ -12,3 +12,14 @@ sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::two_rods_in_o
 sweep::all face_face_touch::a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes	refused: SelfContactUnread/FaceFaceEndUnrecorded	04990b3bc3b, told by the tie lane
 sweep::all face_face_touch::a_cut_reads_the_records_its_tools_solids_hold	refused: SelfContactUnread/FaceFaceEndUnrecorded	04990b3bc3b, told by the tie lane
 sweep::all face_face_touch::a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it	refused: SelfContactUnread/FaceFaceEndUnrecorded	04990b3bc3b, told by the tie lane
+sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_plane_face_divides_it	passes	04990b3bc3b, told by the tie lane
+sweep::all a_curved_keel_in_the_plane::the_keels_side_grafted_reversed_refuses_its_wedges_at_the_gate	passes	04990b3bc3b, told by the tie lane
+sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded	passes	04990b3bc3b, told by the tie lane
+sweep::all a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face	passes	04990b3bc3b, told by the tie lane
+sweep::all a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_divides_its_face	passes	04990b3bc3b, told by the tie lane
+sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_in_a_plane_face_divides_it	passes	04990b3bc3b, told by the tie lane
+sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_on_a_sphere_divides_its_face	passes	04990b3bc3b, told by the tie lane
+sweep::all a_curved_keel_in_the_plane::a_curved_keel_closed_at_both_ends_records_its_ring	passes	04990b3bc3b, told by the tie lane
+sweep::all a_curved_keel_in_the_plane::a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur	passes	04990b3bc3b, told by the tie lane
+sweep::all a_curved_keel_in_the_plane::a_curved_keels_lips_are_a_coincidence_the_split_records_and_its_gate_reads	passes	04990b3bc3b, told by the tie lane
+sweep::all a_curved_keel_on_the_floor_builds_its_slit_form::a_curved_keel_on_the_floor_builds_its_slit_form	passes	04990b3bc3b, told by the tie lane
