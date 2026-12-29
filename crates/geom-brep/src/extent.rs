@@ -2534,7 +2534,10 @@ pub use near_run::{NearRun, RunEdge, RunFrom, RunPart};
 /// axis of symmetry the tangent at `0` is square to, so the line is
 /// square to the curve's plane through a point inside it (a conic's
 /// centre; on a spiric oval, between its two crossings of its axis of
-/// symmetry).
+/// symmetry). A circle's is read through its centre, square to the two
+/// directions its points are placed along ([`Conic::plane_basis`]; its stored
+/// axis is square to them to a rounding): the same line, and no wider where
+/// the radius is known to a box, which two points' cross product is.
 ///
 /// **What it is for.** A face that meets this line runs from the curve
 /// at least as far as the line stands from it ([`oval_clearance`]):
@@ -2548,6 +2551,13 @@ pub use near_run::{NearRun, RunEdge, RunFrom, RunPart};
 /// diameter, is past the disc's true run, its radius, and so is no bound
 /// from below.
 pub fn centre_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Line<T>> {
+    if let Some(circle) = carrier.as_circle() {
+        let (u, v) = circle.plane_basis();
+        return Some(Line {
+            origin: circle.center(),
+            dir: geom_core::UnitVec3::chord(u.cross(v)).0,
+        });
+    }
     if !is_centred_oval(carrier) {
         return None;
     }
@@ -2559,8 +2569,7 @@ pub fn centre_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Line<T>> {
 }
 
 /// **The whole circle a circle carrier is**, as a region is measured about
-/// it ([`Core`]), its axis read off its own points ([`centre_line`]) and
-/// not off its stored frame; `None` for any other carrier.
+/// it ([`Core`]), about its [`centre_line`]; `None` for any other carrier.
 pub(crate) fn circle_core<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Core<T>> {
     let radius = carrier.as_circle()?.radius();
     centre_line(carrier).map(|axis| Core { axis, radius })
