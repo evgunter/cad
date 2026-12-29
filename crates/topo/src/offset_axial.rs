@@ -327,9 +327,9 @@
 //!   apart. So the gap says only that the roots are ill placed, and never
 //!   that the corner is the point between them;
 //! - **two circles that meet smoothly along an edge at the corner**, as the
-//!   edge states or its faces' wedge reads: they have one normal there, and a wall's thickness takes
-//!   the corner to one point of both. Two that only come near each other
-//!   have no such point, and refuse.
+//!   edge states or its faces' wedge reads: they have one normal there, and
+//!   a wall's thickness takes the corner to one point of both. Two that only
+//!   come near each other have no such point, and refuse.
 //!
 //! Two surfaces that the moves part (an opened face held beside a moved
 //! wall) are solved as the crossing they are.
