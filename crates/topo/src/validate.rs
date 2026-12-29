@@ -13264,14 +13264,8 @@ fn met_contact<T: geom::StoresFoot>(
     let (met, fault, unplaced) = match met {
         Ok(met) => (met, None, false),
         Err(refusal) => {
-            let met = geom_brep::curve_pair::Meetings {
-                shared: refusal.shared,
-                points: refusal.found,
-                beside: refusal.beside,
-                undecided: Some(refusal.fault),
-                took_in: Box::default(),
-            };
-            (met, Some(refusal.fault), refusal.unplaced)
+            let (fault, unplaced) = (refusal.fault, refusal.unplaced);
+            (refusal.so_far(), Some(fault), unplaced)
         }
     };
     if met.shares_a_run() {
@@ -13280,7 +13274,7 @@ fn met_contact<T: geom::StoresFoot>(
             outer_edge,
         });
     }
-    if let Some(at) = met.points.iter().chain(&met.beside).next() {
+    if let Some(at) = met.every().next() {
         return RingOuterVerdict::Contact(match (r.vertex(at.on_a), o.vertex(at.on_b)) {
             (Some(ring_vertex), Some(outer_vertex)) => RingContact::Vertex {
                 ring_vertex,
@@ -21492,7 +21486,7 @@ mod tests {
     /// and with one, that meeting is.
     #[test]
     fn a_refused_meeting_reading_answers_by_what_it_decided() {
-        use geom_brep::curve_pair::{Hit, MeetFault, MeetRefusal, Meeting, Meetings, SpanEnd};
+        use geom_brep::curve_pair::{Hit, MeetFault, MeetRefusal, Meeting, Sense, SpanEnd};
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let straight = Rim::Straight {
@@ -21503,12 +21497,10 @@ mod tests {
         let (body, _, loops) = ellipse_lamina(straight, Rim::Ellipse { phase: 0.0 }, tol);
         let [o, r] =
             loops.map(|l| RingEdge::of(&body, loop_cycle_of(&body, l).unwrap()[0], band).unwrap());
-        let refused = |fault, found| MeetRefusal {
-            fault,
-            found,
-            unplaced: false,
-            shared: None,
-            beside: Box::default(),
+        let refused = |fault, found| {
+            let mut refusal = MeetRefusal::from(fault);
+            refusal.found = found;
+            refusal
         };
         let unsettled = MeetFault::Unwalked(geom::PieceWalkRefusal::Exhausted);
         assert!(matches!(
@@ -21523,28 +21515,11 @@ mod tests {
             kind: geom_brep::curve_pair::MeetingKind::AtEnd,
         };
         // A meeting beside a shared run is one too.
-        let beside = || Box::from([at]);
-        let run = Some(geom_brep::curve_pair::Sense::Same);
+        let beside = || MeetRefusal::along_a_run_for_tests(unsettled, Sense::Same, vec![at]);
         for (name, met) in [
             ("found", Err(refused(unsettled, vec![at]))),
-            (
-                "beside, refused",
-                Err(MeetRefusal {
-                    shared: run,
-                    beside: beside(),
-                    ..refused(unsettled, Vec::new())
-                }),
-            ),
-            (
-                "beside",
-                Ok(Meetings {
-                    shared: run,
-                    points: Vec::new(),
-                    beside: beside(),
-                    undecided: None,
-                    took_in: Box::default(),
-                }),
-            ),
+            ("beside, refused", Err(beside())),
+            ("beside", Ok(beside().so_far())),
         ] {
             let got = met_contact(&r, &o, met);
             assert!(
@@ -21557,10 +21532,8 @@ mod tests {
             );
         }
         // One whose place is not held is a contact, inside both edges.
-        let unplaced = MeetRefusal {
-            unplaced: true,
-            ..refused(unsettled, Vec::new())
-        };
+        let mut unplaced = refused(unsettled, Vec::new());
+        unplaced.unplaced = true;
         assert!(matches!(
             met_contact(&r, &o, Err(unplaced)),
             RingOuterVerdict::Contact(RingContact::EdgesMeet { ring_edge, outer_edge })

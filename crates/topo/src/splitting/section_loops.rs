@@ -13,7 +13,7 @@
 //! `n_SP·m < 0` ⇒ **m = −n_SP**; symmetrically the below body's
 //! section face carries **m = +n_SP** ([`section_normal`]).
 
-use geom_brep::curve_pair::Span;
+use geom_brep::curve_pair::{AsOne, Span};
 use geom_core::{Decide, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use crate::PlaneSide;
@@ -453,7 +453,7 @@ fn edges_clear<T: geom::StoresFoot>(x: &Edge<T>, y: &Edge<T>, band: geom_core::B
             &Span::new(&y.carrier, y.params),
             band
         ),
-        Ok(met) if met.points.is_empty() && met.shared.is_none()
+        Ok(met) if met.points.is_empty() && matches!(met.as_one(), AsOne::Two)
     )
 }
 

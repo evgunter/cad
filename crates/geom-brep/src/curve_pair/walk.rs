@@ -17,13 +17,13 @@
 //! the band's zero ([`in_step_run`]), read on the nets brought to one basis:
 //! cut, raised, and given each other's knots. In the band, what the walk does
 //! not settle escalates; past it nothing is claimed, since one path can be run
-//! unevenly. So a straight
-//! spline that runs unevenly along a line is not read so, nor two copies of
-//! one periodic spline, a closed spline read from two starts, or a closed
-//! spline with no ends against a span of it with ends. Where a few pieces show
-//! the one on the other all along a run that is not read, the walk stops
-//! before the bisection with the refusal its budget would give ([`runs_on`]);
-//! a run whose two parameters do not keep step spends the budget.
+//! unevenly. So a straight spline that runs unevenly along a line is not read
+//! so, nor two copies of one periodic spline, a closed spline read from two
+//! starts, or a closed spline with no ends against a span of it with ends.
+//! Where a few pieces show the one on the other all along a run that is not
+//! read, the walk stops before the bisection with the refusal its budget would
+//! give ([`runs_on`]); a run whose two parameters do not keep step spends the
+//! budget.
 //!
 //! **Ends first, then candidates.** Each span's ends are read against the
 //! other span at each of their feet there. Then each span's middle, and the
@@ -2741,9 +2741,10 @@ const RUN_PIECES: usize = 64;
 ///
 /// **Such a pair is refused where [`in_step_run`] does not read the run**,
 /// whatever else its spans do: the bisection has nothing to add. The run's two
-/// ends are meetings, farther apart than a ring joins. However many more are found between them, some two next along
-/// `a` have the point halfway between them within the zero band of `b`, and
-/// two meetings that no point parts are one stretch's (`stretches`).
+/// ends are meetings, farther apart than a ring joins. However many more are
+/// found between them, some two next along `a` have the point halfway between
+/// them within the zero band of `b`, and two meetings that no point parts are
+/// one stretch's (`stretches`).
 ///
 /// **What shows it.** `u ∈ [0, 1]` runs both spans' parameters in step from
 /// one end of the run to the other. `D(u)`, the way from the one point to
@@ -2819,8 +2820,8 @@ const STEP_POINTS: usize = 4096;
 ///
 /// # Errors
 ///
-/// The gap in the band, over the first stretch where it is. The walk may still settle
-/// the pair, and it is the refusal only where that does not.
+/// The gap in the band, over the first stretch where it is. The walk may still
+/// settle the pair, and it is the refusal only where that does not.
 fn in_step_run<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     ends: &[(T, T)],
@@ -2861,6 +2862,8 @@ fn in_step_run<T: geom::StoresFoot>(
             let Some(far) = in_step((a, on_a), (b, on_b), sense) else {
                 continue;
             };
+            // Returning at the first stretch in the band, unread the ones
+            // after it, can only cost a refusal: no run is claimed of any.
             // question-mark: which — the answer names the stretch, and one in the band may be the run
             let gap = decide(PairWalkRead::InStep, Margin::of(far), band)
                 .map_err(|gap| MeetFault::Escalated(gap.erased()))?;

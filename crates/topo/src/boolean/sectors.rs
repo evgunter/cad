@@ -2757,7 +2757,7 @@ fn span_of<T: Decide>(edge: &geom_brep::EdgeCurve<T>) -> geom_brep::curve_pair::
 /// curve sharing a run of positive length
 /// ([`geom_brep::curve_pair::Meetings::shares_a_run`]), each end of the
 /// one is at the end of the other that the run brings it to, and they meet
-/// nowhere beside the run ([`geom_brep::curve_pair::Meetings::beside`]).
+/// nowhere beside the run ([`geom_brep::curve_pair::Meetings::as_one`]).
 ///
 /// All three are needed. The run alone may be a part of either edge, whose
 /// ends are then apart. And a curve that crosses itself holds two edges
@@ -2779,7 +2779,7 @@ fn one_run<T: geom::StoresFoot>(
     b: &geom_brep::curve_pair::Span<'_, T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    use geom_brep::curve_pair::{MeetKind, Sense, meet};
+    use geom_brep::curve_pair::{AsOne, MeetKind, Sense, meet};
     let met = match meet(a, b, band) {
         Ok(met) => met,
         Err(refusal) => {
@@ -2792,10 +2792,10 @@ fn one_run<T: geom::StoresFoot>(
             };
         }
     };
-    let Some(sense) = met.shared else {
+    let AsOne::One { sense, beside } = met.as_one() else {
         return Ok(false);
     };
-    if !met.shares_a_run() || !met.beside.is_empty() {
+    if !met.shares_a_run() || !beside.is_empty() {
         return Ok(false);
     }
     let mut across: Vec<_> = b.ends().map(|(_, p)| p).collect();

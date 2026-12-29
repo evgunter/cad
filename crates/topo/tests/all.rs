@@ -110,6 +110,8 @@ mod a_keel_on_the_floor_subtracts_as_a_slit;
 mod a_keel_wrapped_at_both_ends_splits_as_a_ring;
 #[path = "a_rim_moved_down_a_chain_keeps_its_arm.rs"]
 mod a_rim_moved_down_a_chain_keeps_its_arm;
+#[path = "a_rim_that_comes_back_over_its_run.rs"]
+mod a_rim_that_comes_back_over_its_run;
 #[path = "a_run_out_along_two_edges_and_back_along_one_chord_builds.rs"]
 mod a_run_out_along_two_edges_and_back_along_one_chord_builds;
 #[path = "a_run_past_a_slit_of_its_own_operand_takes_the_ties_order.rs"]

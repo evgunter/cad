@@ -206,7 +206,7 @@
 use geom_brep::variety::{Piece, Variety};
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
+use geom_brep::curve_pair::{AsOne, Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
 use geom_core::ladder::{Aborts, Refusal, climb_any};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol};
 
@@ -4308,7 +4308,7 @@ fn crossing_named<T: geom::StoresFoot>(
                 span_of(body, crossed).ok_or_else(|| refused(EdgeInFaceGap::CrossedCurve))?;
             let met = meet(along, &Span::new(&other, other_span), band)
                 .map_err(|r| meet_refused(r.fault, refused(EdgeInFaceGap::CrossedCurve)))?;
-            if met.shared.is_some() {
+            if let AsOne::One { .. } = met.as_one() {
                 return Err(refused(EdgeInFaceGap::Overlap));
             }
             if met.points.is_empty() {

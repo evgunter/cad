@@ -72,8 +72,8 @@ use std::collections::BTreeMap;
 use geom::CurveKind;
 use geom::cover::Cover;
 use geom_brep::curve_pair::{
-    Hit, MeetFault, MeetRefusal, MeetUnread, Meeting, Meetings, PartsUnread, Sense, Span, SpanEnd,
-    walked,
+    AsOne, Hit, MeetFault, MeetRefusal, MeetUnread, Meeting, Meetings, PartsUnread, Sense, Span,
+    SpanEnd, walked,
 };
 use geom_core::k_stats::{CandidateRead, SearchSite, Wanting, read_candidate};
 use geom_core::{Band, Indeterminate, Point3, Vec3};
@@ -390,11 +390,9 @@ pub(crate) fn edge_meets_itself<T: geom::StoresFoot>(
     for (k, b) in reads.iter().enumerate() {
         for a in &reads[..k] {
             let (met, fault) = a.meeting(b, normal, band);
-            let (points, shared) = match met {
-                Ok(met) => (met.points, met.shared),
-                Err(refusal) => (refusal.found, refusal.shared),
-            };
-            if shared.is_some() || points.iter().any(|m| !a.joined_at(b, m)) {
+            let met = met.unwrap_or_else(MeetRefusal::so_far);
+            let one = matches!(met.as_one(), AsOne::One { .. });
+            if one || met.points.iter().any(|m| !a.joined_at(b, m)) {
                 return ItselfRead::Meets;
             }
             if let Some(fault) = fault {
@@ -629,9 +627,10 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             let edges = [a.edge, b.edge];
             self.undecide(edges.map(Cell::Edge), meeting_open(fault, edges));
         }
-        let (points, shared) = match met {
-            Ok(met) => (met.points, met.shared),
-            Err(refusal) => (refusal.found, refusal.shared),
+        let met = met.unwrap_or_else(MeetRefusal::so_far);
+        let shared = match met.as_one() {
+            AsOne::Two => None,
+            AsOne::One { sense, .. } => Some(sense),
         };
         // Two parts of one edge along each other: the edge turns back on
         // itself, and no side of it is read. The reader names no such run
@@ -660,11 +659,14 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             self.touch(CensusContact::EdgeEdgeOverlap { a, b }, on_run);
         }
         let mut found = run.is_some();
-        for m in &points {
-            // A point of the run inside both edges is no meeting of its own.
-            if run.is_some() && matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. })) {
-                continue;
-            }
+        // A point of the run inside both edges is no meeting of its own; one
+        // beside the run is.
+        let on_the_run = |m: &&Meeting<T>| {
+            run.is_some() && matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }))
+        };
+        let beside = met.every().skip(met.points.len());
+        let points = met.points.iter().filter(|m| !on_the_run(m)).chain(beside);
+        for m in points {
             match self.meeting(a, b, m) {
                 At::Corner => {}
                 At::Touch => found = true,
@@ -692,7 +694,7 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
     /// ([`crate::census::line_overlap`]): the run's middle is then a meeting
     /// like any other.
     fn shared_run(&self, a: &Read<'_, T>, b: &Read<'_, T>) -> Option<Option<Point3<T>>> {
-        if a.straight {
+        if a.straight && b.straight {
             // `None` too where a reading escalated, which is on the log.
             Some(crate::census::line_overlap(
                 self.body, a.edge, b.edge, self.band,

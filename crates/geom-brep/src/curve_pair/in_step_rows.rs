@@ -11,7 +11,7 @@ use geom::{Curve3, NurbsCurve3};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::{Band, Interval, Point3, Real, UnitVec3};
 
-use super::{MeetFault, MeetRefusal, Meetings, Sense, Span, meet};
+use super::{Hit, MeetFault, MeetRefusal, Meetings, Sense, Span, SpanEnd, meet};
 use crate::roots::Unsettled;
 
 type Met = Result<Meetings<f64>, MeetRefusal<f64>>;
@@ -200,6 +200,48 @@ fn nets_with_other_weights_are_one_run_only_up_to_a_factor() {
     for (met, _) in every_way(&curve(&light), &curve(&heavy)) {
         let shared = met.map_or_else(|e| e.shared, |met| met.shared);
         assert_eq!(shared, None, "two curves");
+    }
+}
+
+/// **The weights' charge reaches to the farthest pole, wherever the two ends
+/// stand**: two nets on one loop of poles, whose ends are 50 zeros apart and
+/// whose weights differ by a hundredth, share their ends and their middle and
+/// are two curves. Red where the reach is read from the first pole to the last.
+#[test]
+fn a_loop_of_poles_with_other_weights_is_no_run() {
+    let shut = 50.0 * band().zero();
+    let loop_of = [[0.0, 0.0], [0.6, 0.4], [shut - 0.6, -0.4], [shut, 0.0]];
+    let (light, heavy) = (
+        bezier(&loop_of, &[1.0; 4]),
+        bezier(&loop_of, &[1.0, 1.01, 1.01, 1.0]),
+    );
+    assert!((light.eval(0.25) - heavy.eval(0.25)).norm() > 1e-4);
+    for (met, _) in every_way(&curve(&light), &curve(&heavy)) {
+        let shared = met.map_or_else(|e| e.shared, |met| met.shared);
+        assert_eq!(shared, None, "two curves");
+    }
+}
+
+/// **A spline that comes back over the line's end, where their run ended,
+/// meets it there once more beside the run**, at that end of the line, both
+/// ways round. Red where the way the run goes does not say which end of the
+/// line it is.
+#[test]
+fn a_return_to_the_runs_end_is_a_meeting_beside_it() {
+    let line = level(0.0);
+    let path = [[0.5, 0.0], [2.0, 0.0], [2.0, 1.0], [1.0, 1.0], [1.0, -1.0]];
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0], 1).unwrap();
+    let back = NurbsCurve3::new(knots, path.map(at).to_vec(), vec![1.0; 5]).unwrap();
+    for (k, (met, sense)) in every_way(&line, &curve(&back)).into_iter().enumerate() {
+        let met = met.unwrap_or_else(|e| panic!("{k}: {:?}", e.fault));
+        assert_eq!(met.shared, Some(sense), "{k}");
+        assert!(met.undecided.is_none(), "{k}: {met:?}");
+        let [m] = &met.beside[..] else {
+            panic!("{k}: one meeting beside the run: {met:?}")
+        };
+        let on_line = if k % 2 == 0 { m.on_a } else { m.on_b };
+        assert_eq!(on_line, Hit::End(SpanEnd::Stop), "{k}");
+        assert!((m.point - at([1.0, 0.0])).norm() <= band().zero(), "{k}");
     }
 }
 

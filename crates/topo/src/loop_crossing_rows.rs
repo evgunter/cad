@@ -515,6 +515,62 @@ fn a_shared_run() {
     );
 }
 
+/// **An edge that runs along another and comes back over it crosses it
+/// there.** A spline edge leaves `(0.4, 0.3)` along the edge from
+/// `(0.9, 0.3)` to `(0, 0.3)`, which the loop runs the other way, so the run
+/// is a touch; then it turns back over that edge at `x = 0.3`, and again at
+/// `0.1`. No other two parts of the loop cross. Red where the run is taken
+/// for all that the two have in common.
+#[test]
+fn a_run_and_a_crossing_beside_it() {
+    let outline = [
+        (0.4, 0.3),
+        (0.1, 0.9),
+        (1.5, 0.9),
+        (1.5, 0.0),
+        (0.9, 0.0),
+        (0.9, 0.3),
+        (0.0, 0.3),
+        (0.0, 0.0),
+        (0.4, 0.0),
+    ];
+    let path = [
+        outline[0],
+        (1.1, 0.3),
+        (1.1, 0.6),
+        (0.3, 0.6),
+        (0.3, 0.1),
+        (0.1, 0.1),
+        outline[1],
+    ];
+    let knots = vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 6.0];
+    let net = geom::NurbsCurve3::new(
+        geom_core::spline::KnotVector::clamped(knots, 1).unwrap(),
+        path.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
+        vec![1.0; 7],
+    )
+    .unwrap();
+    for net in [net.clone(), net.elevate_degree(2).unwrap()] {
+        let (mut body, _, e) = sheet(&outline, &[]);
+        let he = body.get_edge(e[0]).unwrap().he_plus;
+        let face = body.face_of_half_edge(he).unwrap();
+        let spec = geom_brep::EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::chart(
+                body.get_face(face).unwrap().surface,
+            ),
+            carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(net))),
+            param_start: 0.0,
+            param_end: 6.0,
+        };
+        body.set_edge_curve(e[0], spec, tol()).unwrap();
+        crosses(
+            "beside the run",
+            &body,
+            &[Cell::Edge(e[0]), Cell::Edge(e[5])],
+        );
+    }
+}
+
 /// **A run beside an end left in band is undecided**: two arcs of the unit
 /// circle, the one over `(0, 4)` and the other back from just short of a
 /// turn to `3`, touch along `(3, 4)` and at the circle's start. With the

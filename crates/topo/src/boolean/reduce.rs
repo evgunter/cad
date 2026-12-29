@@ -5728,7 +5728,7 @@ fn column_meetings<T: geom::StoresFoot>(
     event: &mut dyn FnMut(OnChart<T>) -> Result<Option<CurvedEvent<T>>, BooleanError>,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
     use geom_brep::curve_face::BoundaryRefusal;
-    use geom_brep::curve_pair::{Hit, Span, SpanEnd, meet};
+    use geom_brep::curve_pair::{AsOne, Hit, Span, SpanEnd, meet};
     let kind = wall.kind();
     let unread = || BooleanError::CurvedBooleanUnsupported {
         operand: located.0.other(),
@@ -5769,7 +5769,7 @@ fn column_meetings<T: geom::StoresFoot>(
                     return Err(unread());
                 }
             };
-            if met.shared.is_some() {
+            if let AsOne::One { .. } = met.as_one() {
                 return Err(unread());
             }
             for m in met.points {
