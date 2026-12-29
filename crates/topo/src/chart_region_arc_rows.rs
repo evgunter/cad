@@ -1004,3 +1004,176 @@ fn a_disc_that_starts_on_a_side_refuses_as_a_touch() {
         "{said:?}"
     );
 }
+
+// ---------------------------------------------------------------- R2 probes
+
+/// What the door may not say of a pair.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Never {
+    /// The two share an area: `Empty` is wrong.
+    Nothing,
+    /// The two share none: `PositiveArea` is wrong.
+    Area,
+}
+
+fn r2_cases(eps: f64) -> Vec<(String, Drawn, Drawn, [f64; 2], Never)> {
+    use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
+    let conic = |c: [f64; 2], tilt: f64, ra: f64, rb: f64, span: (f64, f64), forward| Arc {
+        c,
+        tilt,
+        ra,
+        rb,
+        span,
+        forward,
+    };
+    let arc = |c: [f64; 2], r: f64, span: (f64, f64), forward| {
+        Edge::Arc(conic(c, 0.0, r, r, span, forward))
+    };
+    let block = |w: f64, h: f64| {
+        vec![
+            Edge::Line([-w, -h]),
+            Edge::Line([w, -h]),
+            Edge::Line([w, h]),
+            Edge::Line([-w, h]),
+        ]
+    };
+    let disc_from = |r: f64, from: f64| vec![arc([0.0, 0.0], r, (from, from + TAU), true)];
+    let disc = |r: f64| disc_from(r, 0.0);
+    let ellipse = |ra: f64, rb: f64, tilt: f64| {
+        vec![Edge::Arc(conic([0.0, 0.0], tilt, ra, rb, (0.0, TAU), true))]
+    };
+    let one = |l: Loop| Drawn(vec![l]);
+    // A slice of the disc of radius r, from the angle a0 to a1.
+    let slice = |r: f64, a0: f64, a1: f64| {
+        let a = conic([0.0, 0.0], 0.0, r, r, (a0, a1), true);
+        one(vec![
+            Edge::Line([0.0, 0.0]),
+            Edge::Arc(a),
+            Edge::Line(a.ends()[1]),
+        ])
+    };
+    // The half disc on the chord from angle a0 to a0 + pi.
+    let half = |r: f64, a0: f64| {
+        let a = conic([0.0, 0.0], 0.0, r, r, (a0, a0 + PI), true);
+        one(vec![Edge::Arc(a), Edge::Line(a.ends()[1])])
+    };
+    let ring = |out: f64, hole: f64| Drawn(vec![disc(out), disc(hole)]);
+    let holed = |hole: f64| Drawn(vec![block(1.0, 1.0), disc(hole)]);
+    let mut v: Vec<(String, Drawn, Drawn, [f64; 2], Never)> = Vec::new();
+    let mut add = |name: &str, a: Drawn, b: Drawn, by: [f64; 2], never: Never| {
+        v.push((name.to_string(), a, b, by, never));
+    };
+    for (k, d) in [(0.0, "0"), (3.0, "3e"), (30.0, "30e"), (300.0, "300e")] {
+        let e = k * eps;
+        // Tangent from outside, and apart by a little: no area.
+        add(&format!("discs tangent outside +{d}"), one(disc(0.4)), one(disc(0.3)), [0.7 + e, 0.0], Never::Area);
+        add(&format!("discs tangent outside, seams elsewhere +{d}"), one(disc_from(0.4, 1.0)), one(disc_from(0.3, 2.5)), [0.7 + e, 0.0], Never::Area);
+        add(&format!("discs tangent outside, askew +{d}"), one(disc(0.4)), one(disc(0.3)), [(0.7 + e) * 0.6, (0.7 + e) * 0.8], Never::Area);
+        // Tangent from inside: the small one is all inside the large.
+        add(&format!("discs tangent inside -{d}"), one(disc(0.4)), one(disc(0.3)), [0.1 - e, 0.0], Never::Nothing);
+        add(&format!("discs tangent inside +{d}"), one(disc(0.4)), one(disc(0.3)), [0.1 + e, 0.0], Never::Nothing);
+        // Equal circles, shifted a little, seams apart.
+        add(&format!("equal discs shifted {d}"), one(disc(0.4)), one(disc_from(0.4, 1.3)), [e, 0.0], Never::Nothing);
+        // A disc in a hole: filling it, tangent inside it, clear inside it.
+        add(&format!("a disc smaller than its hole by {d}"), holed(0.5), one(disc(0.5 - e)), [0.0, 0.0], Never::Area);
+        add(&format!("a disc tangent inside a hole, short by {d}"), holed(0.5), one(disc(0.2)), [0.3 - e, 0.0], Never::Area);
+        add(&format!("a disc tangent inside a hole, seams elsewhere, short by {d}"), holed(0.5), one(disc_from(0.2, 2.0)), [0.0, 0.3 - e], Never::Area);
+        // An ellipse against a side of a block.
+        add(&format!("an ellipse against a side +{d}"), one(block(1.0, 1.0)), one(ellipse(0.5, 0.3, 0.0)), [1.5 + e, 0.2], Never::Area);
+        add(&format!("an ellipse on end against a side +{d}"), one(block(1.0, 1.0)), one(ellipse(0.5, 0.3, FRAC_PI_2)), [1.3 + e, 0.2], Never::Area);
+        // Two half discs on one chord, one each side.
+        add(&format!("half discs back to back +{d}"), half(0.5, 0.0), half(0.5, PI), [0.0, -e], Never::Area);
+        add(&format!("half discs back to back, turned, +{d}"), half(0.5, 0.7), half(0.5, 0.7 + PI), [e * libm::sin(0.7), -e * libm::cos(0.7)], Never::Area);
+        // Slices of one disc that share a radius alone.
+        add(&format!("slices side by side {d}"), slice(0.5, 0.0, FRAC_PI_2 - 2.0 * e), slice(0.5, FRAC_PI_2, PI), [0.0, 0.0], Never::Area);
+        // A ring whose hole another ring's disc fills.
+        add(&format!("a ring filled by a ring {d}"), ring(1.0, 0.5), ring(0.5 - e, 0.2), [0.0, 0.0], Never::Area);
+    }
+    for (k, d) in [(30.0, "30e"), (300.0, "300e"), (3e5, "3e5 e")] {
+        let e = k * eps;
+        add(&format!("discs lapped by {d}"), one(disc(0.4)), one(disc(0.3)), [0.7 - e, 0.0], Never::Nothing);
+        add(&format!("a disc larger than its hole by {d}"), holed(0.5), one(disc(0.5 + e)), [0.0, 0.0], Never::Nothing);
+        add(&format!("a disc through a hole's wall by {d}"), holed(0.5), one(disc(0.2)), [0.3 + e, 0.0], Never::Nothing);
+        add(&format!("an ellipse into a side by {d}"), one(block(1.0, 1.0)), one(ellipse(0.5, 0.3, 0.0)), [1.5 - e, 0.2], Never::Nothing);
+        add(&format!("half discs lapped by {d}"), half(0.5, 0.0), half(0.5, PI), [0.0, e], Never::Nothing);
+        add(&format!("a ring over a ring by {d}"), ring(1.0, 0.5), ring(0.5 + e, 0.2), [0.0, 0.0], Never::Nothing);
+    }
+    // Shapes that share a plain area, through arcs of one circle.
+    add("the same disc, seams apart", one(disc(0.4)), one(disc_from(0.4, 2.0)), [0.0, 0.0], Never::Nothing);
+    add("the same half disc", half(0.5, 0.3), half(0.5, 0.3), [0.0, 0.0], Never::Nothing);
+    add("half discs a quarter apart", half(0.5, 0.0), half(0.5, FRAC_PI_2), [0.0, 0.0], Never::Nothing);
+    add("a half disc and its disc", half(0.5, 0.0), one(disc(0.5)), [0.0, 0.0], Never::Nothing);
+    add("a half disc and its disc, seam on the chord", half(0.5, 0.0), one(disc_from(0.5, PI)), [0.0, 0.0], Never::Nothing);
+    add("slices lapped", slice(0.5, 0.0, FRAC_PI_2), slice(0.5, FRAC_PI_4, 3.0 * FRAC_PI_4), [0.0, 0.0], Never::Nothing);
+    add("a slice and its disc", slice(0.5, 0.2, 1.9), one(disc(0.5)), [0.0, 0.0], Never::Nothing);
+    add("a slice in its ring's hole", slice(0.5, 0.2, 1.9), ring(1.0, 0.5), [0.0, 0.0], Never::Area);
+    add("the same ring", ring(1.0, 0.5), ring(1.0, 0.5), [0.0, 0.0], Never::Nothing);
+    add("a ring and its disc", ring(1.0, 0.5), one(disc(1.0)), [0.0, 0.0], Never::Nothing);
+    add("a ring and a thinner ring", ring(1.0, 0.5), ring(1.0, 0.8), [0.0, 0.0], Never::Nothing);
+    add("ring and the ring in its hole", ring(1.0, 0.5), ring(0.5, 0.2), [0.0, 0.0], Never::Area);
+    add("a disc through the centre of a disc", one(disc(0.4)), one(disc(0.4)), [0.4, 0.0], Never::Nothing);
+    add("ellipses crossed", one(ellipse(0.5, 0.2, 0.0)), one(ellipse(0.5, 0.2, FRAC_PI_2)), [0.0, 0.0], Never::Nothing);
+    add("the same ellipse", one(ellipse(0.5, 0.2, 0.4)), one(ellipse(0.5, 0.2, 0.4)), [0.0, 0.0], Never::Nothing);
+    add("an ellipse and the disc inside it", one(ellipse(0.5, 0.3, 0.0)), one(disc(0.3)), [0.0, 0.0], Never::Nothing);
+    add("an ellipse and the disc about it", one(ellipse(0.5, 0.3, 0.0)), one(disc(0.5)), [0.0, 0.0], Never::Nothing);
+    add("ellipses end to end", one(ellipse(0.5, 0.2, 0.0)), one(ellipse(0.5, 0.2, 0.0)), [1.0, 0.0], Never::Area);
+    add("ellipses side to side", one(ellipse(0.5, 0.2, 0.0)), one(ellipse(0.5, 0.2, 0.0)), [0.0, 0.4], Never::Area);
+    add("a disc in a block's corner, tangent to two sides", one(block(1.0, 1.0)), one(disc(0.3)), [0.7, 0.7], Never::Nothing);
+    add("a disc outside a block's corner, on the corner", one(block(1.0, 1.0)), one(disc(0.3)), [1.0 + 0.3 * core::f64::consts::FRAC_1_SQRT_2, 1.0 + 0.3 * core::f64::consts::FRAC_1_SQRT_2], Never::Area);
+    add("a disc whose seam is the block's corner, outside", one(block(1.0, 1.0)), one(disc_from(0.3, PI + FRAC_PI_4)), [1.0 + 0.3 * core::f64::consts::FRAC_1_SQRT_2, 1.0 + 0.3 * core::f64::consts::FRAC_1_SQRT_2], Never::Area);
+    add("a block inscribed in a disc", one(disc(core::f64::consts::SQRT_2)), one(block(1.0, 1.0)), [0.0, 0.0], Never::Nothing);
+    add("a block in a hole it is inscribed in", Drawn(vec![block(2.0, 2.0), disc(core::f64::consts::SQRT_2)]), one(block(1.0, 1.0)), [0.0, 0.0], Never::Area);
+    v
+}
+
+fn r2_read<T: geom_brep::ScalarLanes + Bounds>(lane: &str) -> usize {
+    let eps = Tol::witness().eps();
+    let mut wrong = 0;
+    for (name, a, b, by, never) in r2_cases(eps) {
+        for (pose, shift, turn) in [("as drawn", [0.0, 0.0], 0.0), ("turned", [0.3, -0.2], 0.83)] {
+            // Turn the pair as one: the second face's offset turns with it.
+            let (s, c) = libm::sincos(turn);
+            let by = [by[0] * c - by[1] * s, by[0] * s + by[1] * c];
+            let (a, b) = (a.moved(shift, turn), b.moved(shift, turn));
+            let back = [T::from_f64(-by[0]), T::from_f64(-by[1])];
+            for witness in [true, false] {
+                let said = [
+                    door::<T>(&a, (&b, by.map(T::from_f64)), witness, band()),
+                    door::<T>(&b, (&a, back), witness, band()),
+                ];
+                for (order, said) in ["", ", the other first"].into_iter().zip(said) {
+                    let bad = match (&said, never) {
+                        (Ok(ChartOverlap::PositiveArea), Never::Area)
+                        | (Ok(ChartOverlap::Empty), Never::Nothing) => true,
+                        _ => false,
+                    };
+                    let short = match &said {
+                        Ok(x) => format!("{x:?}"),
+                        Err(e) => format!("refused: {e:?}").chars().take(60).collect(),
+                    };
+                    println!(
+                        "{} [{lane}] {name}{order} ({pose}, witness {witness}): {short}",
+                        if bad { "WRONG" } else { "ok" }
+                    );
+                    wrong += usize::from(bad);
+                }
+            }
+        }
+    }
+    wrong
+}
+
+#[test]
+fn r2_pairs_drawn_by_hand_are_never_read_wrong() {
+    assert_eq!(r2_read::<f64>("f64"), 0);
+}
+
+#[test]
+fn r2_pairs_drawn_by_hand_are_never_read_wrong_over_an_enclosure() {
+    assert_eq!(r2_read::<Interval>("interval"), 0);
+}
+
+#[test]
+fn r2_pairs_drawn_by_hand_are_never_read_wrong_of_a_symbol() {
+    assert_eq!(r2_read::<geom_core::Sym<f64>>("sym"), 0);
+}

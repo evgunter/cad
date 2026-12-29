@@ -806,6 +806,8 @@ mod parallel_node_map_interval;
 mod parallel_node_map_probe;
 #[path = "part_depth_bound.rs"]
 mod part_depth_bound;
+#[path = "review_12236_r2_probes.rs"]
+mod review_12236_r2_probes;
 #[path = "parts_beside_a_plate_with_an_arc.rs"]
 mod parts_beside_a_plate_with_an_arc;
 #[path = "parts_entered_before_the_map.rs"]
