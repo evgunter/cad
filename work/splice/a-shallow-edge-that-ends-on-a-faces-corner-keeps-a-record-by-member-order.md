@@ -4,7 +4,7 @@ kind: issue
 title: A shallow edge that only ends on a face's corner is recorded as lying in the face, in some member orders
 status: closed
 opened: 2026-12-25
-closed: 2026-12-26
+closed: 2026-12-29
 priority: P0
 cost: M
 branch: splice/a-carried-record-reads-again
@@ -35,7 +35,7 @@ and can be asked before any length is.
 is refused (`CarryRefused`, `Stale` or `Unread`), 48 of 224 that main
 built before PR 10816. So it is mended in PR 11174.
 
-## Closed by PR 11174 (2026-12-26)
+## Closed by PR 11174 (2026-12-29)
 
 An edge rests in a planar face only from cut to cut (the face's boundary, or the
 edge's end), on the plane at both. One that only ends on the face is on the plane
