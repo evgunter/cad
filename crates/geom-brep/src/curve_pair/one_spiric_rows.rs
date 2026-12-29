@@ -15,6 +15,7 @@ use geom_core::{Band, Interval, Point3, Tol, Vec3};
 use test_utils::fuzz;
 
 use super::one_spiric::{one_curve, part};
+use super::walk::PairWalkRead;
 use super::{Hit, Sense, Span, meet};
 
 fn band() -> Band {
@@ -29,13 +30,18 @@ fn oval<T: StoresFoot>(
     lift: f64,
     back: bool,
 ) -> Curve3<T> {
+    moved((major, minor), offset, T::from_f64(lift), back)
+}
+
+/// [`oval`], its `lift` a box.
+fn moved<T: StoresFoot>((major, minor): (f64, f64), offset: f64, lift: T, back: bool) -> Curve3<T> {
     let f = T::from_f64;
     // `−x × y = −z` and `x × −y = −z`, so this is the `+z` oval either way.
     let way = if back { 1.0 } else { -1.0 };
     let along = |x: f64, y: f64| Vec3::new(f(x), f(y), f(0.0));
     Curve3::Spiric {
         frame: Frame::new(
-            Point3::new(f(0.0), f(lift), f(0.0)),
+            Point3::new(f(0.0), lift, f(0.0)),
             along(0.0, -way),
             along(way, 0.0),
         ),
@@ -180,4 +186,64 @@ fn two_spans_of_one_oval_meet_as_two_arcs_do() {
     }
     at::<f64>();
     at::<Interval>();
+}
+
+/// **A pair whose box is not shown to be one curve is the walk's, and it says
+/// what each member's reading says**: two ovals a lift apart that is boxed about
+/// the zero, so that some members are one curve and the box is not. Where the
+/// spans share no run the walk answers, and lists as many meetings as the member
+/// that is one curve and the one that is not. Where they share one it refuses,
+/// and what was left open goes on the record. Drawn, over spans that abut, stand
+/// apart or overlap.
+#[test]
+fn a_pair_not_shown_to_be_one_is_the_walks() {
+    let (b, z) = (band(), band().zero());
+    let mut rng = fuzz::start("a boxed pair of spirics");
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let (mut answered, mut refused) = (0, 0);
+    for case in 0..fuzz::scaled(24) {
+        let offset = rng.range(0.1, 0.8);
+        let s = (0.0, rng.range(0.5, 2.0));
+        let shares = case % 3 == 2;
+        let t0 = match case % 3 {
+            0 => s.1,
+            1 => s.1 + rng.range(0.1, 1.0),
+            _ => s.1 - rng.range(0.1, 0.4),
+        };
+        let t = (t0, t0 + rng.range(0.5, 2.0));
+        let lift = (rng.range(0.1, 0.8) * z, rng.range(1.2, 2.0) * z);
+        let what = format!("{offset} {s:?} {t:?} {lift:?}");
+        let own = oval::<Interval>(RING, offset, 0.0, false);
+        let other = moved(RING, offset, Interval::from_bounds(lift.0, lift.1), false);
+        let log = geom_core::k_stats::Bracket::open();
+        let met = meet(
+            &Span::new(&own, (point(s.0), point(s.1))),
+            &Span::new(&other, (point(t.0), point(t.1))),
+            b,
+        );
+        let left = log.finish().escalations;
+        let open = (left.iter()).any(|e| e.predicate() == PairWalkRead::OneSpiric.erased());
+        match met {
+            Err(_) => {
+                assert!(open, "a refusal says what it went without: {what}");
+                refused += 1;
+            }
+            Ok(met) => {
+                assert!(!shares && !open, "{what}: {met:?}");
+                for lift in [lift.0, lift.1] {
+                    let own = oval::<f64>(RING, offset, 0.0, false);
+                    let other = oval(RING, offset, lift, false);
+                    if let Ok(member) = meet(&Span::new(&own, s), &Span::new(&other, t), b) {
+                        let count = member.points.len();
+                        assert_eq!(count, met.points.len(), "{what} at {lift}");
+                    }
+                }
+                answered += 1;
+            }
+        }
+    }
+    assert!(
+        answered > 0 && refused > 0,
+        "{answered} answered, {refused} refused"
+    );
 }

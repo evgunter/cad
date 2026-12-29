@@ -31,15 +31,19 @@ fn cubic(control: [Point3<Interval>; 4]) -> geom::Curve3<Interval> {
     geom::Curve3::Nurbs(std::sync::Arc::new(net))
 }
 
-/// The corner's edge, out of the origin along `x`, its far end lifted off
-/// `z = 0` by a length in `lift`.
-fn spline(lift: Boxed) -> geom::Curve3<Interval> {
+/// The corner's edge, out of the origin along `x`, its control point `nth`
+/// lifted off `z = 0` by a length in `lift`: the last is its far end.
+fn lifted(nth: usize, lift: Boxed) -> geom::Curve3<Interval> {
     let f = Interval::from_f64;
-    let lift = Interval::from_bounds(lift.0, lift.1);
-    cubic(
-        [[0.0, 0.0], [0.4, 0.0], [0.8, 0.3], [1.0, 0.7]]
-            .map(|[x, y]| Point3::new(f(x), f(y), lift * f(x))),
-    )
+    let mut control = [[0.0, 0.0], [0.4, 0.0], [0.8, 0.3], [1.0, 0.7]]
+        .map(|[x, y]| Point3::new(f(x), f(y), f(0.0)));
+    control[nth].z = Interval::from_bounds(lift.0, lift.1);
+    cubic(control)
+}
+
+/// [`lifted`] at its far end.
+fn spline(lift: Boxed) -> geom::Curve3<Interval> {
+    lifted(3, lift)
 }
 
 fn over(
@@ -131,8 +135,8 @@ fn two_copies_pair_and_do_not_run_in_though_a_direction_leans_in_band() {
 }
 
 /// **Over a box some of whose members show one edge, the question goes on the
-/// record where the box is answered otherwise, and nowhere else.** The copy's
-/// far end is lifted by a box. With its direction turned well into the face a
+/// record where the box is answered otherwise, and nowhere else.** The copy is
+/// lifted by a box, at its far end or between its ends. With its direction turned well into the face a
 /// member that shows one edge has no side, and the box has one: told, the box is
 /// split. Untold are a box with no such member, clear of the zero or in the gap
 /// throughout, and one whose directions tie, which answers as they do. Red where
@@ -150,19 +154,21 @@ fn a_box_is_told_of_members_that_show_one_edge_where_it_answers_otherwise() {
         ("none, apart", (20.0, 30.0), 0.5, 0),
         ("all", (0.0, 0.5), 0.5, 0),
     ] {
-        let own = over(spline((lift.0 * z, lift.1 * z)), (0.0, 1.0));
-        let (dir, reach) = near(1.0, lean);
-        let edge = (dir, reach, Some(&own));
-        let (read, open) = left(|| within_curve_signs(&face, edge, band));
-        let [(side, by), _] = read.unwrap().unwrap();
-        let shown = what == "all";
-        assert_eq!(by == ReadBy::OneEdge, shown, "{what}");
-        let want = if shown || lean == 0.0 {
-            Sign::Zero
-        } else {
-            Sign::Positive
-        };
-        assert_eq!((side, open), (want, told), "{what}");
+        for nth in [2, 3] {
+            let own = over(lifted(nth, (lift.0 * z, lift.1 * z)), (0.0, 1.0));
+            let (dir, reach) = near(1.0, lean);
+            let edge = (dir, reach, Some(&own));
+            let (read, open) = left(|| within_curve_signs(&face, edge, band));
+            let [(side, by), _] = read.unwrap().unwrap();
+            let shown = what == "all";
+            assert_eq!(by == ReadBy::OneEdge, shown, "{what}, {nth}");
+            let want = if shown || lean == 0.0 {
+                Sign::Zero
+            } else {
+                Sign::Positive
+            };
+            assert_eq!((side, open), (want, told), "{what}, {nth}");
+        }
     }
 }
 
@@ -194,26 +200,4 @@ fn a_loop_run_the_other_way_has_its_own_side() {
     assert_eq!(same, (Sign::Zero, ReadBy::OneEdge));
     let back = read(over(round().reversed(), (-1.0, 0.0)), near(0.0, 1.0));
     assert_eq!(back.0, Sign::Positive, "{back:?}");
-}
-
-/// **Two edges with their far ends apart are told so, and their meeting is not
-/// read**: a second spline touches the corner's at the vertex, and its middle is
-/// boxed, so that how the two meet beside it is open over the box. The far ends
-/// say that they are two edges, and nothing is left. Red where the far ends are
-/// not asked.
-#[test]
-fn two_edges_that_end_apart_leave_no_meeting_open() {
-    let band = Band::linear(Tol::witness()).unwrap();
-    let f = Interval::from_f64;
-    let face = corner(0.0, true);
-    let wide = Interval::from_bounds(-1e-2, 1e-2);
-    let other = [[0.0, 0.0], [0.4, 0.0], [0.8, -0.3], [1.0, -0.7]];
-    let mut other = other.map(|[x, y]| Point3::new(f(x), f(y), f(0.0)));
-    other[2].y = wide;
-    let own = over(cubic(other), (0.0, 1.0));
-    let (dir, reach) = near(1.0, 0.5);
-    let edge = (dir, reach, Some(&own));
-    let (read, open) = left(|| within_curve_signs(&face, edge, band));
-    assert_eq!(read.unwrap().unwrap()[0].0, Sign::Positive);
-    assert_eq!(open, 0, "readings left undecided");
 }

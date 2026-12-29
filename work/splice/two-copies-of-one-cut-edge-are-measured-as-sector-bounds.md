@@ -87,9 +87,14 @@ for, being red today, and a change to the fit can bring any of the five back.
 A corner asks whether two bounds are one edge (`sectors::one_edge`) before it
 reads a wall or a direction, wherever it reads two bounds' curves: a bound's side
 of another (`curve_side`), two sectors' bounds pairwise (`bounds_overlap`) and an
-edge along a face's own (`runs_into`). One edge has no side. A reading of it in
-band is no answer, and the directions are read as before, so no pair decided
-before is refused for the asking.
+edge along a face's own (`runs_into`). One edge has no side.
+
+A question left open is no answer, and the directions are read as before. It
+leaves nothing on the record where no member of the box shows one edge, or where
+the directions answer as one edge would. Where some member shows one edge and the
+box answers otherwise, it goes on the record, and the box is split. So a pair that
+main decides at a point is not refused for the asking, and over a box a leaf that
+holds both kinds of member is divided where main certified it on the directions.
 
 The cut at `x = 2.3` unites at 1.37e-12 in both orders
 (`a_torus_cut_in_two_unites_again`), and

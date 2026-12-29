@@ -137,8 +137,17 @@ The union is the torus at 0.2, 0.5, 0.8 and 0.99, and on planes tilted against
 the axis that leave open cuts. `a_torus_cut_in_two_unites_again` holds 0.5 and
 2.3, and a pipe cut through its bend.
 
-**Left, each on its own row:** a plane that leaves a closed fitted loop
-(`a-closed-spline-edge-of-both-solids-is-copied-by-no-joiner`,
-`coincident-spline-copies-on-two-nets-walk-to-the-piece-budget`), and the united
-torus cut again (`spiric-operand-edges-reopen-with-their-first-producer`,
-`a-boolean-or-split-corner-turns-on-a-splines-fitted-slope`).
+The union at 0.5 builds at `Interval` as well: `contact_held` takes one record on
+both sides for one surface, and no longer asks that each of its stored values be
+a point, which a turned torus's are not.
+
+**What the closing does not cover.** "At the three ε, in both orders" is met for
+the union. The united torus **cut again on the same plane refuses** at `x = 0.5`,
+at every ε: an oval that is no edge of the brick's cut meets a plane face
+(`PlanarCrossing`), which `spiric-operand-edges-reopen-with-their-first-producer`
+(REACHHOLD) holds. At 1.37e-12 the united torus less one of its halves refuses at
+the other cuts (`CutOnRay`):
+`a-boolean-or-split-corner-turns-on-a-splines-fitted-slope` (SPLITDOOR). And a
+plane so steep that it leaves a closed fitted loop refuses the union itself:
+`a-closed-spline-edge-of-both-solids-is-copied-by-no-joiner` (SECTARMS),
+`coincident-spline-copies-on-two-nets-walk-to-the-piece-budget` (NEARCOPY).
