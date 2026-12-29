@@ -345,8 +345,9 @@ fn hiding<T: Decide>(
 /// faces over the narrower one's own width. Beside a wall's point the second
 /// is what tells rounding from a turn: the wall is a rounding wide there, so
 /// it leans any way, and parts from the other by nothing. `None` where the
-/// piece has no direction to read a sine between, or the edge may not hold it
-/// ([`Piece::open`]).
+/// piece has no direction to read a sine between. A piece that the edge may
+/// not hold ([`Piece::open`]) is asked as the others are: whichever of a
+/// cut's readings the edge holds, its signs are among those met.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped: a coefficient is asked only for whether its piece is halved"
@@ -358,7 +359,7 @@ fn signs_past<T: Decide>(
     band: Band,
 ) -> Option<Vec<bool>> {
     use geom_core::k_stats::sealed;
-    let norms = norm_bounds(piece).ok().filter(|_| piece.open.is_none())?;
+    let norms = norm_bounds(piece).ok()?;
     let may_pass = |read: Result<Magnitude, Indeterminate>| match read {
         Ok(Magnitude::Zero) => false,
         Ok(Magnitude::Positive) => true,
