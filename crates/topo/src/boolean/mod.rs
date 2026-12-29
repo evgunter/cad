@@ -2592,9 +2592,11 @@ impl<T: Real> GivenDecision<T> {
         (!self.is_parted()).then(|| self.read_as())
     }
 
-    /// The class the crossing layer reads the pair under: the one it glues
-    /// under or, for two faces shown apart, the one their senses would open,
-    /// since an edge of either still lies on the other's carrier.
+    /// The class by the two faces' senses alone, whether or not they meet:
+    /// the one the pair glues under or, for two faces shown apart, the one
+    /// their senses would open. The crossing layer reads it, since an edge of
+    /// either still lies on the other's carrier, and so does whoever compares
+    /// two tellings of one pair.
     pub(in crate::boolean) fn read_as(&self) -> GlueClass {
         match self {
             Self::Rest { .. } => GlueClass::Rest,
@@ -2797,7 +2799,7 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
         self.shown_apart().is_none().then(|| self.read_as())
     }
 
-    /// The class the crossing layer reads the pair under
+    /// The class by the two faces' senses alone, whether or not they meet
     /// ([`GivenDecision::read_as`]).
     pub(in crate::boolean) fn read_as(&self) -> GlueClass {
         match self.origin {
@@ -4129,9 +4131,11 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// sectors held wholly ([`fate`]).
     pub(in crate::boolean) fates: fate::Fates<T>,
     /// The `Rest` declarations `(A face, B face)` the declaration door
-    /// verified one carrier with opposed senses: the REST-contact pairs
-    /// the containment fallback's extent scans exempt, read rather than
-    /// re-verified.
+    /// verified one carrier with opposed senses, but for those it shows
+    /// apart, which touch nowhere: the REST-contact pairs the containment
+    /// fallback's extent scans exempt, read rather than re-verified. A
+    /// pair shown apart is scanned as any other, and its refusal is
+    /// answered by its being apart (`ops::OnDeferred`).
     pub(in crate::boolean) rest_contacts: Vec<(FaceKey, FaceKey)>,
     /// The rim junctions the glue door glued, `(A face, B face)`
     /// (C4's `Junction`): the pairs the no-crossings section pass
@@ -4145,8 +4149,9 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     pub(in crate::boolean) point_touches: Vec<(FaceKey, FaceKey)>,
     /// Every cross-operand face pair the declaration door verified ONE
     /// carrier on the operands at rest (rung 2), sorted and
-    /// deduplicated. The whole-shell `On` verdict reads these
-    /// (`shell_witness::on_verdict`).
+    /// deduplicated. Some of them may be shown apart, so a pair here
+    /// shares a carrier and not always a point. The whole-shell `On`
+    /// verdict reads these (`shell_witness::on_verdict`).
     pub(in crate::boolean) coincident: Vec<SettledPair>,
     /// Each edge that bounds a face settled one carrier with a face of the
     /// other operand ([`riding_edges`]).

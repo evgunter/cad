@@ -3696,8 +3696,8 @@ pub(in crate::boolean) enum Exempt<'r> {
     /// partner meets every other partner as any face does.
     Glued(&'r [(FaceKey, FaceKey)]),
     /// The no-crossings path: a `Rest` declaration the declaration door
-    /// verified one carrier with opposed senses (the reduction's
-    /// `rest_contacts`). Its section lies on the one carrier, where
+    /// verified one carrier with opposed senses and did not show apart
+    /// (the reduction's `rest_contacts`). Its section lies on the one carrier, where
     /// each operand's material stands on its own side, so every point
     /// the two faces share is a touch of the two boundaries and none is
     /// a point of both interiors: the pair hides no overlap from the
