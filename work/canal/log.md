@@ -750,3 +750,9 @@ argument lets a body through that meets itself. The draw follows.
 
 10:17Z. One of PR 12163's two reviews is in; what it says waits here for the other. PR 12083's
 author has the last list since 10:03Z: messages to a cloud session wait for the end of its turn.
+
+11:07Z. Both reviews of PR 12163 are in: approve with fixes twice, no MAJOR, and the arguments
+hold on paper for both. One found that a sound fillet main builds is now refused within
+some 3 % of its fold (a pipe of 10 with a rod of 3, 7.2 off axis, at 13.8 mm), and that ten
+planted faults go unseen; the other, that neighbouring stretches overlap where the
+argument has them meet. The fix pass has the union, ten items, the lost fillets first.
