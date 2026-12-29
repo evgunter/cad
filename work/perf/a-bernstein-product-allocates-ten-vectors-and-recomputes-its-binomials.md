@@ -55,8 +55,8 @@ which holds the numbers above and the profiles' reading.
 
 ## Closed
 
-The product is stated once over borrowed coefficients and allocates its
-answer alone; its binomials are rows of one table built at compile time,
+The product is stated once over borrowed coefficients and allocates an
+accumulator and its answer alone; its binomials are rows of one table built at compile time,
 which `compose` reads too; `Bern::zip` borrows a side already at the degree.
 No bit of any product moves. Instructions per iteration at `f80a820d87`,
 before and after:
@@ -68,8 +68,8 @@ before and after:
 | union (two bricks) | 27,675,400 | 24,456,637 | -11.6% |
 | revolve (washer) | 25,722,404 | 18,320,599 | -28.8% |
 
-What was left of the rise was taken for the reader reading. It was not:
-see below.
+What was left of the rise was taken for the reader reading. Part of it was
+not, measured on a cut: see below.
 
 ## The heap again, 2026-12-26
 

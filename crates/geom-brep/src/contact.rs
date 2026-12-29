@@ -472,19 +472,18 @@ pub(crate) struct Bern<T>(Coefficients<T>);
 
 impl<T: Real> Bern<T> {
     /// The form of the coefficients `row`.
-    #[cfg(test)]
-    fn of(row: Vec<T>) -> Self {
+    fn of(row: impl IntoIterator<Item = T>) -> Self {
         Self(row.into_iter().collect())
     }
 
     /// The constant `c`.
     pub(crate) fn constant(c: T) -> Self {
-        Self([c].into_iter().collect())
+        Self::of([c])
     }
 
     /// The line from `a` at `x = 0` to `b` at `x = 1`.
     pub(crate) fn line(a: T, b: T) -> Self {
-        Self([a, b].into_iter().collect())
+        Self::of([a, b])
     }
 
     fn degree(&self) -> usize {
@@ -520,7 +519,7 @@ impl<T: Real> Bern<T> {
     fn zip(&self, o: &Self, f: impl Fn(T, T) -> T) -> Self {
         let n = self.degree().max(o.degree());
         let (a, b) = (self.elevated(n), o.elevated(n));
-        Self(a.iter().zip(b.iter()).map(|(&x, &y)| f(x, y)).collect())
+        Self::of(a.iter().zip(b.iter()).map(|(&x, &y)| f(x, y)))
     }
 
     pub(crate) fn plus(&self, o: &Self) -> Self {
@@ -532,13 +531,13 @@ impl<T: Real> Bern<T> {
     }
 
     pub(crate) fn scaled(&self, k: T) -> Self {
-        Self(self.0.iter().map(|&c| c * k).collect())
+        Self::of(self.0.iter().map(|&c| c * k))
     }
 
     /// The product, of degree the sum of the two
-    /// ([`geom_core::spline::derivative::row_product`]). `None` past degree
-    /// 56, a limit that no bound needs. What a longer product is for is a
-    /// cover's crossing, whose sine is then not formed. *Not yet* read
+    /// ([`geom_core::spline::derivative::row_product_terms`]). `None` past
+    /// degree 56, a limit that no bound needs. What a longer product is for
+    /// is a cover's crossing, whose sine is then not formed. *Not yet* read
     /// without it: a wall of degree 16 along its row on a plane is left
     /// unread, and a body at rest stands on that edge
     /// (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`).
@@ -546,8 +545,7 @@ impl<T: Real> Bern<T> {
         if self.degree() + o.degree() > geom_core::spline::pieces::BINOMIAL_EXACT_MAX {
             return None;
         }
-        geom_core::spline::derivative::row_product_terms(&self.0, &o.0)
-            .map(|terms| Self(terms.collect()))
+        geom_core::spline::derivative::row_product_terms(&self.0, &o.0).map(Self::of)
     }
 
     /// The derivative in `x`, a degree lower.
@@ -557,7 +555,7 @@ impl<T: Real> Bern<T> {
             return Self::constant(T::zero());
         }
         let k = T::integer(n);
-        Self(self.0.windows(2).map(|w| (w[1] - w[0]) * k).collect())
+        Self::of(self.0.windows(2).map(|w| (w[1] - w[0]) * k))
     }
 
     /// The two halves at `x = 1/2`, each on its own `[0, 1]` (de Casteljau).
@@ -574,16 +572,15 @@ impl<T: Real> Bern<T> {
     /// De Casteljau's split, `between` the point it takes between two.
     fn split_by(&self, between: impl Fn(T, T) -> T) -> (Self, Self) {
         let n = self.0.len();
-        let mut row = self.0.clone();
-        // The first point of the left piece and the last of the right are
-        // the form's own; each level gives each piece one more.
-        let (mut left, mut right) = (row.clone(), row.clone());
+        // Each level leaves one more coefficient of the right half in place,
+        // and its first is the left half's next.
+        let mut right = self.0.clone();
+        let mut left = right.clone();
         for level in 1..n {
             for i in 0..n - level {
-                row[i] = between(row[i], row[i + 1]);
+                right[i] = between(right[i], right[i + 1]);
             }
-            left[level] = row[0];
-            right[n - 1 - level] = row[n - 1 - level];
+            left[level] = right[0];
         }
         (Self(left), Self(right))
     }
@@ -598,20 +595,16 @@ impl<T: Real> Bern<T> {
     /// times `b`, so a stretch of no length is the value there.
     fn over(&self, a: T, b: T) -> Self {
         let n = self.degree();
-        Self(
-            (0..=n)
-                .map(|k| {
-                    let mut row = self.0.clone();
-                    for level in 1..=n {
-                        let x = if level <= n - k { a } else { b };
-                        for i in 0..=n - level {
-                            row[i] = row[i] + (row[i + 1] - row[i]) * x;
-                        }
-                    }
-                    row[0]
-                })
-                .collect(),
-        )
+        Self::of((0..=n).map(|k| {
+            let mut row = self.0.clone();
+            for level in 1..=n {
+                let x = if level <= n - k { a } else { b };
+                for i in 0..=n - level {
+                    row[i] = row[i] + (row[i + 1] - row[i]) * x;
+                }
+            }
+            row[0]
+        }))
     }
 
     /// The least and the greatest coefficient: the polynomial's values
@@ -1723,7 +1716,7 @@ fn end_read_factor<T: Decide>(
         let lower = coefficients[..order]
             .iter()
             .fold(T::zero(), |m, b| m.max(b.abs()));
-        let own = Bern(coefficients[..order].iter().copied().collect());
+        let own = Bern::of(coefficients[..order].iter().copied());
         let conceded = touch(
             norms.magnitude(lower),
             Some(&|free| form_identity(&own, free)),
@@ -1733,14 +1726,10 @@ fn end_read_factor<T: Decide>(
         if conceded != Magnitude::Zero {
             return Ok(false);
         }
-        let quotient = Bern(
-            (0..=n - order)
-                .map(|j| {
-                    coefficients[j + order] * binomial_at::<T>(n, j + order)
-                        / binomial_at::<T>(n - order, j)
-                })
-                .collect(),
-        );
+        let quotient = Bern::of((0..=n - order).map(|j| {
+            coefficients[j + order] * binomial_at::<T>(n, j + order)
+                / binomial_at::<T>(n - order, j)
+        }));
         let (lo, hi) = quotient.hull();
         let x = match sign {
             NonzeroSign::Positive => lo,
@@ -2415,7 +2404,7 @@ fn span_row<T: Decide>(
     let channel = |c: usize| {
         let active: Vec<T> = net[k - p..=k].iter().map(|q| q[c]).collect();
         geom_core::spline::pieces::span_row(&active, values, k - p, (values[k], values[k + 1]))
-            .map(|row| Bern(row.into_iter().collect()))
+            .map(Bern::of)
     };
     Some(([channel(0)?, channel(1)?, channel(2)?], channel(3)?))
 }
@@ -3373,16 +3362,11 @@ impl<T: Real> Bend<T> {
     fn along(self, form: Bern<T>) -> Bern<T> {
         let r = self.0[1] / self.0[0];
         let mut power = T::one();
-        Bern(
-            form.0
-                .iter()
-                .map(|&c| {
-                    let c = c * power;
-                    power = power * r;
-                    c
-                })
-                .collect(),
-        )
+        Bern::of(form.0.iter().map(|&c| {
+            let c = c * power;
+            power = power * r;
+            c
+        }))
     }
 }
 
@@ -6135,7 +6119,7 @@ mod tests {
                 let mut piece = Piece::first(
                     k,
                     ParamMap::Affine(T::one(), c(f64::from(k))),
-                    Bern(form.iter().map(|&x| at(x)).collect()),
+                    Bern::of(form.iter().map(|&x| at(x))),
                     (
                         vec![Bern::line(c(d.norm[0]), c(d.norm[1]))],
                         vec![Bern::constant(T::one())],
@@ -7053,10 +7037,8 @@ mod tests {
             };
             b.0.iter().map(of).fold(0.0, f64::max)
         };
-        let whole = Bern(
-            (0..=10)
-                .map(|i| Interval::from_bounds(f64::from(i) - 0.5, f64::from(i) + 0.5))
-                .collect(),
+        let whole = Bern::of(
+            (0..=10).map(|i| Interval::from_bounds(f64::from(i) - 0.5, f64::from(i) + 0.5)),
         );
         let (left, right) = whole.halves();
         for half in [left, right] {
