@@ -3585,15 +3585,20 @@ Flagged, NOT fixed here (dispositions):
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row, in
   `profile/tests/round_leg.rs`: `a_choice_and_its_replay_log_alike`.
 
-- **F107** (added by SHELL's smooth joints) whether a line and a circle are
-  within the band of tangency at a corner, in `topo/src/offset_axial.rs`
-  `near_tangent`: `OffsetAxialRead::Tangency`, in metres.
+- **F107** (added by SHELL's axial corners) how two moved curves are read
+  at a corner, in `topo/src/offset_axial.rs` `meet`, in metres but for a
+  cosine:
+  `OffsetAxialRead::Tangency` (`near_tangent`), whether the two stand within
+  the band of each other between their two crossings, and
+  `OffsetAxialRead::PairOrder`, which way round a normal points (the
+  cosine), which curve is named first and what part of the move they share.
 
-  **Kind: search.** It steers which reading of the pair is taken first, the
-  old corner carried or the crossing. Each is decided on its own margins
-  (`CornerCarried` and `AzimuthCarried`, or `Corner` and `Azimuth`), and the
-  corner either gives is then read onto every surface that meets there, so
-  it holds whichever way the choice went.
+  **Kind: search.** `PairOrder`'s candidates are one crossing written two
+  ways. `Tangency` steers which reading of the pair is taken first, the
+  corner carried or the crossing. Each is decided on its own margins
+  (`CornerCarried`, or `Corner` and `BranchSide`), and the corner either
+  gives is then read onto every surface that meets there, so it holds
+  whichever way the choice went.
 
   **Carried as `k_stats::steer_at(.., "F107", band)`**, the linear band: the
   roots stop being placed by the gap within the band of a touch, and not

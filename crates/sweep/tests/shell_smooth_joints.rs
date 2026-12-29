@@ -1,15 +1,20 @@
-//! **A turned body whose outline runs smoothly from one piece to the next
-//! shells**, whichever way the rounding of its joints falls: an arc into a
-//! line, level, upright or slanted, and an arc into an arc, bending with it
-//! or against it.
+//! **A turned body whose outline is of lines and arcs shells**, whether its
+//! pieces run smoothly into each other, whichever way the rounding of the
+//! joint falls, or meet at an angle: an arc into a line, level, upright or
+//! slanted, and an arc into an arc, bending with it or against it.
 //!
 //! At such a joint the two moved surfaces are tangent, and a corner solve
 //! that asks how steeply they cross reads the root of a rounding, some 1e-8
 //! at a metre, which falls on either side of the band by chance. So each
 //! row walks many outlines, and one that shells by luck does not carry it.
 //!
+//! Two pieces that meet at an angle cross again elsewhere, near by where the
+//! angle is small, and the cavity's corner is the one crossing and not the
+//! other.
+//!
 //! Every body's volume is checked against Pappus on the outline moved in by
-//! the wall, which reads nothing of the kernel's.
+//! the wall, which reads nothing of the kernel's: each corner is followed
+//! there in small steps, to the crossing nearest the last.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -65,6 +70,57 @@ impl Piece {
         match self {
             Self::Line(a, b) => b[1] - a[1],
             Self::Arc { r, from, turn, .. } => r * turn * (from + s * turn).cos(),
+        }
+    }
+
+    /// The heading at the part `s` of the way.
+    fn heading(self, s: f64) -> f64 {
+        match self {
+            Self::Line(a, b) => (b[1] - a[1]).atan2(b[0] - a[0]),
+            Self::Arc { from, turn, .. } => from + s * turn + FRAC_PI_2 * turn.signum(),
+        }
+    }
+
+    /// Where the lines or circles of the two pieces cross.
+    fn crossings(self, other: Self) -> Vec<P> {
+        let apart = |p: P, q: P| (q[0] - p[0]).hypot(q[1] - p[1]);
+        let either_side = |p: P, h: f64, s: f64| vec![ahead(p, s, h), ahead(p, -s, h)];
+        match (self, other) {
+            (Self::Line(a, _), Self::Line(b, _)) => {
+                let (h, k) = (self.heading(0.0), other.heading(0.0));
+                let across = (b[0] - a[0]) * k.sin() - (b[1] - a[1]) * k.cos();
+                vec![ahead(a, across / (k - h).sin(), h)]
+            }
+            (Self::Line(a, _), Self::Arc { c, r, .. }) => {
+                let h = self.heading(0.0);
+                let foot = ahead(a, (c[0] - a[0]) * h.cos() + (c[1] - a[1]) * h.sin(), h);
+                let d = apart(foot, c);
+                either_side(foot, h, ((r - d) * (r + d)).sqrt())
+            }
+            (Self::Arc { .. }, Self::Line(..)) => other.crossings(self),
+            (Self::Arc { c, r, .. }, Self::Arc { c: e, r: q, .. }) => {
+                let d = apart(c, e);
+                let x = (d * d + r * r - q * q) / (2.0 * d);
+                let h = (e[1] - c[1]).atan2(e[0] - c[0]);
+                either_side(ahead(c, x, h), h + FRAC_PI_2, ((r - x) * (r + x)).sqrt())
+            }
+        }
+    }
+
+    /// This piece run between the corners `a` and `b`, each on it.
+    fn between(self, a: P, b: P) -> Self {
+        match self {
+            Self::Line(..) => Self::Line(a, b),
+            Self::Arc { c, r, turn, .. } => {
+                let angle = |p: P| (p[1] - c[1]).atan2(p[0] - c[0]);
+                let off = angle(b) - angle(a) - turn;
+                Self::Arc {
+                    c,
+                    r,
+                    from: angle(a),
+                    turn: turn + off - TAU * (off / TAU).round(),
+                }
+            }
         }
     }
 
@@ -156,25 +212,35 @@ impl Outline {
     }
 
     /// The outline moved in by the wall, but for the piece `still`: each
-    /// sharp corner at its lines' new crossing.
-    fn moved(&self, still: Option<usize>) -> Self {
-        let mut pieces: Vec<Piece> = (self.pieces.iter().enumerate())
-            .map(|(i, piece)| piece.moved(if Some(i) == still { 0.0 } else { WALL }))
-            .collect();
-        for i in 1..pieces.len() {
-            if let (Piece::Line(a, b), Piece::Line(c, d)) = (pieces[i - 1], pieces[i]) {
-                let cross = |u: P, v: P| u[0] * v[1] - u[1] * v[0];
-                let from = |p: P, q: P| [q[0] - p[0], q[1] - p[1]];
-                let s = cross(from(a, c), from(c, d)) / cross(from(a, b), from(c, d));
-                let x = Piece::Line(a, b).at(s);
-                pieces[i - 1] = Piece::Line(a, x);
-                pieces[i] = Piece::Line(x, d);
+    /// joint at an angle where its pieces cross, and a smooth one left open
+    /// by as much as its pieces part. `None` where two pieces at an angle
+    /// no longer cross.
+    fn moved(&self, still: Option<usize>) -> Option<Self> {
+        const STEPS: u32 = 200;
+        let by = |i: usize| if Some(i) == still { 0.0 } else { WALL };
+        let at = |i: usize, s: f64| self.pieces[i].moved(s * by(i));
+        let mut pieces: Vec<Piece> = (0..self.pieces.len()).map(|i| at(i, 1.0)).collect();
+        let last = pieces.len() - 1;
+        for i in 1..=last {
+            let (before, after) = (self.pieces[i - 1], self.pieces[i]);
+            if (after.heading(0.0) - before.heading(1.0)).sin().abs() < 1e-3 {
+                continue;
             }
+            let mut corner = after.start();
+            for k in 1..=STEPS {
+                let s = f64::from(k) / f64::from(STEPS);
+                let far = |p: &P| (p[0] - corner[0]).hypot(p[1] - corner[1]);
+                corner = (at(i - 1, s).crossings(at(i, s)).into_iter())
+                    .min_by(|p, q| far(p).total_cmp(&far(q)))
+                    .filter(|p| p[0].is_finite() && p[1].is_finite())?;
+            }
+            pieces[i - 1] = pieces[i - 1].between(pieces[i - 1].start(), corner);
+            pieces[i] = pieces[i].between(corner, pieces[i].end());
         }
-        Self {
+        Some(Self {
             pieces,
             ..self.clone()
-        }
+        })
     }
 
     /// `∮ f(ρ) dh`, by Simpson's rule on each piece: the volume turned,
@@ -276,18 +342,32 @@ fn shells(outline: &Outline, turn: Option<f64>, within: f64) {
     };
     let sides = if turn.is_some() { WALL } else { 0.0 };
     let last = outline.pieces.len() - 1;
-    let sharp = |end: usize, beside: usize| {
-        matches!(outline.pieces[beside], Piece::Line(..)).then_some(Some(end))
+    // An end at a hollow corner has no room for its mouth, which is wider
+    // than it, and an end run into smoothly stays shut.
+    let sharp = |end: usize, joint: usize| {
+        let (before, after) = (outline.pieces[joint - 1], outline.pieces[joint]);
+        let flat = matches!(outline.pieces[end], Piece::Line(..));
+        let turn = after.heading(0.0) - before.heading(1.0);
+        (flat && turn.sin() > 1e-3).then_some(Some(end))
     };
-    let ends = [Some(None), sharp(0, 1), sharp(last, last - 1)];
+    let ends = [Some(None), sharp(0, 1), sharp(last, last)];
     for still in ends.into_iter().flatten() {
         let open: Vec<_> = (still.iter())
             .map(|&i| flat_at(&body, outline.pieces[i].start()[1]))
             .collect();
-        let shelled = topo::shell_open(&body, WALL, &open, tol, WorkAllowance::ONE)
-            .unwrap_or_else(|e| panic!("{outline:?}, {still:?} opened: {e:?}"));
+        let shelled = topo::shell_open(&body, WALL, &open, tol, WorkAllowance::ONE);
+        // An opened end stands still, and an arc that leaned on it lets go.
+        let Some(moved) = outline.moved(still) else {
+            assert!(
+                matches!(&shelled, Err(ShellError::Face { error, .. })
+                    if matches!(&**error, ReplaceFaceError::TogetherAxialCorner { .. })),
+                "{outline:?}, {still:?} opened, whose pieces part"
+            );
+            continue;
+        };
+        let shelled = shelled.unwrap_or_else(|e| panic!("{outline:?}, {still:?} opened: {e:?}"));
         let (got, pad) = volume_of(&shelled.body, tol);
-        let want = outline.volume(left(0.0)) - outline.moved(still).volume(left(sides));
+        let want = outline.volume(left(0.0)) - moved.volume(left(sides));
         assert!(
             (got - want).abs() <= pad + within,
             "{outline:?}, {still:?} opened: {got} against {want}"
@@ -398,19 +478,97 @@ fn a_joint_nearly_smooth_shells_on_both_sides_of_the_band() {
     }
 }
 
-/// Two arcs that meet at an angle have no solve
-/// (`work/shell/axial-corner-solves-no-circle-circle-pair.md`), and the
-/// joint is not taken for a smooth one.
+/// Two spherical faces meeting in a rim: the arcs about the axis through
+/// the rim at `[x, y]`, bulging down by `under` radians and up by `over`, a
+/// negative one bulging the other way.
+fn lens([x, y]: P, under: f64, over: f64) -> Outline {
+    let (r, q) = (x / under.sin().abs(), x / over.sin().abs());
+    let below = Piece::Arc {
+        c: [0.0, y + r * under.cos() * under.signum()],
+        r,
+        from: -FRAC_PI_2 * under.signum(),
+        turn: under,
+    };
+    let above = Piece::Arc {
+        c: [0.0, y - q * over.cos() * over.signum()],
+        r: q,
+        from: FRAC_PI_2 * over.signum() - over,
+        turn: over,
+    };
+    Outline {
+        pieces: vec![below, above],
+        heading: 0.0,
+        off: 0.0,
+    }
+}
+
+/// **Two pieces that meet at an angle shell**, an arc into a line or into an
+/// arc, the joint turning either way.
 #[test]
-fn two_arcs_that_meet_at_an_angle_refuse() {
+fn pieces_that_meet_at_an_angle_shell() {
+    for off in [0.2, -0.2, 0.05, -0.05] {
+        let all = [arc_into_line(off), arc_into_arc(off)].concat();
+        for outline in all.iter().step_by(3) {
+            shells(outline, None, 1e-11);
+        }
+    }
+    for off in [0.6, -0.5] {
+        // So wide an angle turns some of them down onto their own floor.
+        let tall = (arc_into_arc(off).into_iter())
+            .filter(|outline| outline.pieces[outline.pieces.len() - 1].start()[1] > 0.3)
+            .collect::<Vec<_>>();
+        assert!(tall.len() > 3, "FIXTURE: {} outlines at {off}", tall.len());
+        for outline in tall.iter().step_by(3) {
+            shells(outline, None, 1e-11);
+        }
+    }
+}
+
+/// **A lens shells**: two spherical faces and the rim they cross in, blunt
+/// and sharp, and a bowl, whose upper face bulges down.
+#[test]
+fn a_lens_shells() {
+    for (under, over) in [(0.5, 0.5), (1.2, 0.4), (0.9, 1.3), (1.3, -0.4), (1.0, -0.2)] {
+        shells(&lens([1.0, 0.0], under, over), None, 1e-11);
+    }
+}
+
+/// A wedge's sides move with its arcs.
+#[test]
+fn a_wedge_whose_arcs_meet_at_an_angle_shells() {
+    for outline in arc_into_arc(0.2).iter().step_by(4) {
+        shells(outline, Some(2.0), 1e-11);
+    }
+}
+
+/// **An arc that the wall uses up refuses**, as a face whose corners pass:
+/// the arc between two others that lean in over it, whose ends the wall
+/// carries past each other.
+#[test]
+fn an_arc_that_the_wall_uses_up_refuses() {
     let tol = Tol::witness();
-    for outline in arc_into_arc(0.2) {
+    for (length, builds) in [(0.09, true), (0.03, false)] {
+        // A short band bulging out by a hair between two sides, each
+        // turned from it by 0.7.
+        let r = 0.5;
+        let outline = Outline::floor(1.0)
+            .corner(FRAC_PI_2 - 0.7 - length / (2.0 * r))
+            .line(0.4)
+            .corner(FRAC_PI_2 - length / (2.0 * r))
+            .arc(r, length / r)
+            .corner(FRAC_PI_2 + 0.7 + length / (2.0 * r))
+            .line(0.4)
+            .top();
         let body = outline.turned(None, tol);
-        let refused = topo::shell_open(&body, WALL, &[], tol, WorkAllowance::ONE).map(|_| ());
-        assert!(
-            matches!(&refused, Err(ShellError::Face { error, .. })
-                if matches!(&**error, ReplaceFaceError::TogetherAxialCorner { .. })),
-            "{outline:?}: {refused:?}"
-        );
+        let shelled = topo::shell_open(&body, WALL, &[], tol, WorkAllowance::ONE);
+        match shelled {
+            Ok(_) => assert!(builds, "a band {length} long is used up"),
+            Err(ShellError::Face { error, .. })
+                if matches!(&*error, ReplaceFaceError::MovedCornersPass { .. }) =>
+            {
+                assert!(!builds, "a band {length} long is left: {error:?}");
+            }
+            Err(other) => panic!("a band {length} long: {other:?}"),
+        }
     }
 }

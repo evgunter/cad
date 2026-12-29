@@ -15,7 +15,7 @@
 use std::collections::BTreeMap;
 
 use geom_brep::{CurveSelector, EdgeDescription};
-use geom_core::{Arc2, Band, Point2, Point3, Tol, Vec2, Vec3};
+use geom_core::{Arc2, Band, Point2, Point3, Tol, Vec2, Vec3, WorkAllowance};
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProfile};
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
@@ -710,4 +710,152 @@ fn a_thin_blade_in_the_band_still_refuses() {
         );
     }
     got(1e4).expect("a blade past the band");
+}
+
+/// The volume that a shell of the wall `t` leaves of the sketch typed to
+/// `quantum`: the prism less the sketch moved in, `deep`. The arc keeps its
+/// centre, so each corner on it goes along its line from the centre's foot.
+/// `None` where the wall uses the arc up: a line leaves the arc's circle, or
+/// the arc's ends pass each other.
+fn hollow(sketch: Sketch, quantum: f64, t: f64, deep: f64) -> Option<f64> {
+    type P = [f64; 2];
+    let Sketch { l, r, s, turn } = sketch;
+    let (sin, cos) = turn.sin_cos();
+    let at = |x: f64, y: f64| -> P {
+        [
+            typed(x * cos - y * sin, quantum),
+            typed(x * sin + y * cos, quantum),
+        ]
+    };
+    let [a, p, q, z] = [
+        at(0.0, 0.0),
+        at(0.0, l),
+        at(r * s.cos() - r, l + r * s.sin()),
+        at(r * s.cos() - r - 0.3, 0.0),
+    ];
+    let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+    let chord = dx.hypot(dy);
+    let off = (r * r - chord * chord / 4.0).sqrt();
+    let c = [
+        f64::midpoint(p[0], q[0]) - dy / chord * off,
+        f64::midpoint(p[1], q[1]) + dx / chord * off,
+    ];
+    // A line's inward normal and its heading.
+    let line = |u: P, v: P| {
+        let n = (v[0] - u[0]).hypot(v[1] - u[1]);
+        let d = [(v[0] - u[0]) / n, (v[1] - u[1]) / n];
+        ([-d[1], d[0]], d)
+    };
+    let area = |[a, p, q, z]: [P; 4], r: f64| {
+        let turned = |u: P, v: P| (u[0] - a[0]) * (v[1] - a[1]) - (u[1] - a[1]) * (v[0] - a[0]);
+        let half = ((q[0] - p[0]).hypot(q[1] - p[1]) / 2.0 / r).asin();
+        f64::midpoint(turned(p, q), turned(q, z)) + r * r * (half - half.sin() * half.cos())
+    };
+    let on_arc = |u: P, v: P, corner: P| {
+        let (n, d) = line(u, v);
+        let from = n[0] * (c[0] - u[0]) + n[1] * (c[1] - u[1]) - t;
+        let side = (corner[0] - c[0]) * d[0] + (corner[1] - c[1]) * d[1];
+        // Where the centre is on the line's inner side both come nearer it
+        // by `t`, and the difference of the squares loses nothing to a touch.
+        let along = if from > 0.0 {
+            side * ((r - t + from) / (r + from + t)).sqrt()
+        } else {
+            side.signum() * ((r - t - from) * (r - t + from)).sqrt()
+        };
+        [
+            c[0] - n[0] * from + d[0] * along,
+            c[1] - n[1] * from + d[1] * along,
+        ]
+    };
+    let of_lines = |u: P, v: P, w: P| {
+        let ((n, _), (m, _)) = (line(u, v), line(v, w));
+        let det = n[0] * m[1] - n[1] * m[0];
+        [
+            v[0] + t * (m[1] - n[1]) / det,
+            v[1] + t * (n[0] - m[0]) / det,
+        ]
+    };
+    let inner = [
+        of_lines(z, a, p),
+        on_arc(a, p, p),
+        on_arc(q, z, q),
+        of_lines(q, z, a),
+    ];
+    let [_, from, to, _] = inner.map(|u| [u[0] - c[0], u[1] - c[1]]);
+    // Off the circle a corner is no number, and no comparison holds.
+    (from[0] * to[1] - from[1] * to[0] > 0.0)
+        .then(|| area([a, p, q, z], r) * DEPTH - area(inner, r - t) * deep)
+}
+
+/// Every sketch shells to a wall of `t`, sealed and opened at its end, to
+/// the volume of [`hollow`]; but for one whose arc the wall uses up, which
+/// says so.
+fn shells(sketches: &[Sketch], quanta: &[f64], t: f64) {
+    let tol = Tol::witness();
+    none_refused(over((sketches, quanta), tol, |sketch, quantum, body| {
+        let end: Vec<_> = (body.faces().map(|(f, _)| f))
+            .filter(|&f| {
+                matches!(body.face_surface(f), Ok(geom::Surface::Plane { frame, .. })
+                if frame.axis().z.abs() > 0.5 && frame.origin().z > DEPTH / 2.0)
+            })
+            .collect();
+        for (open, deep) in [(&[][..], DEPTH - 2.0 * t), (&end[..], DEPTH - t)] {
+            let shelled = topo::shell_open(&body, t, open, tol, WorkAllowance::ONE);
+            let Some(want) = hollow(sketch, quantum, t, deep) else {
+                match shelled {
+                    Err(topo::ShellError::Face { error, .. })
+                        if matches!(
+                            &*error,
+                            topo::ReplaceFaceError::MovedCornersPass { .. }
+                                | topo::ReplaceFaceError::TogetherAxialCorner { .. }
+                        ) =>
+                    {
+                        continue;
+                    }
+                    other => {
+                        let got = other.map(|_| "a body").map_err(|e| format!("{e:?}"));
+                        return Err(format!("an arc used up gives {got:?}"));
+                    }
+                }
+            };
+            let shelled = shelled.map_err(|e| format!("shell: {e:?}"))?.body;
+            let read =
+                topo::mass_properties(&shelled, tol, topo::test_support::pinned_resolution(tol))
+                    .map_err(|e| format!("{e:?}"))?
+                    .enclosure;
+            if (read.volume - want).abs() > read.volume_pad + 1e-12 + 5.0 * tol.eps() {
+                return Err(format!("the volume {} against {want}", read.volume));
+            }
+        }
+        Ok(())
+    }));
+}
+
+/// **A prism with such a joint shells**, whatever the joint's angle: its
+/// cavity's plane and cylinder cross in two lines, near each other as the
+/// angle is small, and the cavity's edge is the one that the joint moved to.
+#[test]
+fn a_typed_tangent_joint_shells() {
+    shells(&few(), &quanta(Tol::witness()), 0.002);
+}
+
+/// The same over the scan's unturned sketches and one turn, and an arc a
+/// few millimetres round.
+#[test]
+fn every_typed_tangent_joint_shells() {
+    let mut some: Vec<_> = (scan().into_iter())
+        .filter(|s| s.turn == 0.0 || s.turn == 0.7)
+        .collect();
+    for (r, s) in [(0.003, 0.9), (0.006, 1.2)] {
+        some.extend([0.0, 0.7].map(|turn| Sketch {
+            l: 0.02,
+            r,
+            s,
+            turn,
+        }));
+    }
+    for t in [0.0005, 0.002, 0.01] {
+        let wide: Vec<_> = some.iter().copied().filter(|s| s.r > t).collect();
+        shells(&wide, &quanta(Tol::witness()), t);
+    }
 }

@@ -89,8 +89,8 @@
 //! the azimuth from it, both closed form, neither of them marching:
 //!
 //! 1. **the profile** — the first well-conditioned PAIR of profile
-//!    constraints, solved as line∩line or line∩circle, with every
-//!    further profile constraint VERIFIED against the answer. A corner
+//!    constraints, each a line or a circle, solved by one rule ([`meet`]),
+//!    with every further profile constraint VERIFIED against the answer. A corner
 //!    with ONE profile circle is answered too, from the fact the wedge
 //!    fixture taught this module: a partial revolve's meridian caps
 //!    stop containing the axis when offset, so the corner they meet is
@@ -110,9 +110,8 @@
 //!    seam's is;
 //! 2. **the azimuth** — carried from the old vertex when no plane
 //!    parallel to the axis meets this corner (the seam's own
-//!    conventional datum) or when the one that does touches the wall
-//!    there (a fillet's trimline), solved as circle∩plane
-//!    when exactly one cuts it, or read off the moved caps' meeting line when a
+//!    conventional datum), solved as circle∩plane by the same rule when
+//!    exactly one does, or read off the moved caps' meeting line when a
 //!    circle-profile corner stands on two.
 //!
 //! **The offsets themselves are [`geom_brep::offset_surface`]'s** — the
@@ -199,16 +198,11 @@
 //! `shell` row is retired; the partial revolve ends with the merge,
 //! which glues cocircular arcs' walls into one.
 //!
-//! **The near-tangent arms have door-built rows**: [`branch`]'s side of
-//! the foot (a dome short of tangent by `1e-12`, whose roots tie:
-//! `shell_curved_mouth`), and [`carried_corner`] (the tangent dome there,
-//! the tangent bullet of `sf2b_axial`, and the turned bodies of
-//! `shell_smooth_joints`, arc into line and arc into arc). The
-//! profile solve's own refusal is reached there by two arcs that meet at
-//! an angle, a pair that has no solve
-//! (`work/shell/axial-corner-solves-no-circle-circle-pair.md`), and by no
-//! pair that is nearly tangent outside the band, parallel, or missing
-//! (`work/shell/axial-corner-nearly-tangent-refusal-has-no-row.md`).
+//! **The followed crossing has door-built rows** ([`meet`]): turned bodies
+//! whose arcs run into lines and arcs smoothly and at an angle
+//! (`shell_smooth_joints`), the tangent dome of `shell_curved_mouth` and the tangent bullet of `sf2b_axial`; and at the
+//! azimuth, prisms with a line drawn into an arc tangent, or a hair off it
+//! (`a_joint_typed_a_hair_off_tangent_builds`).
 //!
 //! **The carried arms themselves have door-built rows**: a full tube's
 //! seam vertex (torus circle), a drum's collinear wall vertex
@@ -306,33 +300,27 @@
 //! # Conditioning
 //!
 //! As in the planar door, a dimensionless quantity's lever is the
-//! geometry being judged and never the request: the profile solve's
-//! `|det|` — a sine between two unit 2-D normals — is levered by the
-//! arms of the corner's own incident edges ([`corner_arms`]), and the azimuth
-//! solve's two roots
-//! are separated by a LENGTH that is metered as one. A corner asked to
-//! move nothing is answered before any meter runs. This is also what
-//! refuses a TANGENT profile: a wall meeting a sphere with no angle
-//! between them has no transversal corner to solve, and the meter says
-//! so in the geometry's own terms rather than by a special case.
+//! geometry being judged and never the request: the sine that two profiles,
+//! or a wall and a plane parallel to the axis, cross at is levered by the
+//! arms of the corner's own incident edges ([`corner_arms`]). A corner asked
+//! to move nothing is answered before any meter runs.
 //!
-//! **A joint at or near tangency is no such refusal.** Its corner is the
-//! old one carried ([`carried_corner`]), wherever the two moves keep the
-//! surfaces meeting there, and what is decided is a length. Two things
-//! send a corner to it:
+//! # Which of two crossings is the corner's
 //!
-//! - **a line and a circle whose gap is not past the band**, a wall and a
-//!   plane parallel to the axis among them. Such a pair may cross all the
-//!   same: at `10⁻⁵` off tangent the gap is `10⁻¹⁰` and the roots `10⁻⁵`
-//!   apart. So the gap says only that the roots are ill placed, and never
-//!   that the corner is the point between them;
-//! - **two circles that meet smoothly along an edge at the corner**, as the
-//!   edge states or its faces' wedge reads: they have one normal there, and
-//!   a wall's thickness takes the corner to one point of both. Two that only
-//!   come near each other have no such point, and refuse.
+//! Two circles, or a line and a circle, cross at two points. **The corner
+//! keeps the sense its curves cross in** ([`Crossing`]): at the one point
+//! they cross the one way round, at the other the other, and no offset
+//! changes which, since it moves neither centre. How near the two points are
+//! to the old corner is no guide to it. Near a touch both stand about the
+//! move's own length away, and differ in that to second order only.
 //!
-//! Two surfaces that the moves part (an opened face held beside a moved
-//! wall) are solved as the crossing they are.
+//! **A touch is the same reading.** Where the two surfaces move alike the
+//! corner follows in closed form, whatever the angle they meet at and at no
+//! angle at all, and there are no two roots to choose from. Where one moves
+//! beyond the other the corner slides along it, by a length that goes to
+//! nothing as the moves come to agree. A touch whose sides are moved
+//! apart (an opened face held beside a moved wall) either parts or opens
+//! into two crossings alike, and refuses.
 
 use geom::SurfaceKind;
 use geom::{Curve3, Surface};
