@@ -30,6 +30,20 @@ use topo::VertexKey;
 fn notched(outline: &[(f64, f64)], y: (f64, f64)) -> (ProfileDoc, Vec<RecipeNodeId>) {
     let doc = ProfileDoc::empty_derived("a notch that touches a top", Tol::witness());
     let (doc, p) = block(doc, (0.0, 8.0), (0.0, 6.0), 2.0);
+    // Standing in the xz plane, extruded toward −y from `y.1`.
+    let at = axes_at([0.0, y.1, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+    let (doc, q) = prism_at(doc, p, outline, y.1 - y.0, &at);
+    (doc, vec![p, q])
+}
+
+/// The prism of `outline` by `length`, placed `at` against `p`.
+fn prism_at(
+    doc: ProfileDoc,
+    p: RecipeNodeId,
+    outline: &[(f64, f64)],
+    length: f64,
+    at: &geom_core::RigidMotion<f64>,
+) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = on_frame(
         doc,
         [0.0; 3],
@@ -41,14 +55,11 @@ fn notched(outline: &[(f64, f64)], y: (f64, f64)) -> (ProfileDoc, Vec<RecipeNode
         doc,
         Node::Extrude {
             profile: profile.into(),
-            distance: len(y.1 - y.0),
+            distance: len(length),
             slide: editor_core::straight(),
         },
     );
-    // Standing in the xz plane, extruded toward −y from `y.1`.
-    let at = axes_at([0.0, y.1, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
-    let (doc, q) = against(doc, p, q, &at);
-    (doc, vec![p, q])
+    against(doc, p, q, at)
 }
 
 /// A block with a notch from below, its feet at `feet` and its tip at
@@ -202,12 +213,41 @@ fn a_tip_that_runs_past_one_rim_names_in_both_orders() {
 }
 
 /// With a third member that cuts across both and leaves the tip whole, in all
-/// six orders. One that cuts the tip gives other names in some of them
-/// (`work/borders/a-third-member-that-cuts-a-notchs-tip-names-it-by-the-order.md`).
+/// six orders.
 #[test]
 fn a_third_member_names_in_every_order() {
     let (doc, mut members) = notched(&outline((2.0, 4.0), 2.0, 9.0), (-1.0, 7.0));
     let (doc, third) = block_on(doc, members[0], (-1.0, 6.0), (-1.0, 8.0), -1.0, 5.0);
     members.push(third);
     alike("three members", &doc, &members);
+}
+
+/// A third member whose side cuts the tip leaves the cut point as two
+/// vertices, with a name each. Where the block comes last, the step before it
+/// made that point as one vertex, and the block's step ties the two.
+#[test]
+fn a_third_member_that_cuts_the_tip_names_in_every_order() {
+    for (label, along, y, cut) in [
+        ("one end", (-1.0, 7.0), (2.0, 8.0), 2.0),
+        ("the other", (-1.0, 7.0), (0.0, 4.0), 4.0),
+        ("flush with the block", (-1.0, 7.0), (0.0, 8.0), 0.0),
+        ("a tip that ends in the top", (1.0, 5.0), (2.0, 8.0), 2.0),
+    ] {
+        let (doc, mut members) = notched(&outline((2.0, 4.0), 2.0, 9.0), along);
+        let (doc, third) = block_on(doc, members[0], (-1.0, 9.0), y, -1.0, 5.0);
+        members.push(third);
+        let table = alike(label, &doc, &members);
+        assert_eq!(held_at(&table, [3.0, cut, 2.0]), [1, 1], "{label}");
+    }
+}
+
+/// Two notched blocks whose tips cross in the block's top.
+#[test]
+fn two_tips_that_cross_name_in_every_order() {
+    let (doc, mut members) = notched(&outline((2.0, 4.0), 2.0, 9.0), (-1.0, 7.0));
+    // Standing in the yz plane, extruded toward +x from −1.
+    let at = axes_at([-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+    let (doc, other) = prism_at(doc, members[0], &outline((2.0, 4.0), 2.0, 7.0), 10.0, &at);
+    members.push(other);
+    alike("two notches", &doc, &members);
 }

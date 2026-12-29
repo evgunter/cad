@@ -2078,18 +2078,7 @@ fn cite_member_edges<T: geom_core::Decide>(
         .iter()
         .map(|(name, entry)| (name.clone(), entry.clone()))
         .chain(vertex_rows);
-    // Vertices that a step tied, since the same seams run through each, are
-    // read one at a time, as they are where no step held two at once.
-    let rows = rows.flat_map(|(name, entry)| {
-        let held = match entry {
-            Entry::Tied(held) if is_junction(&name) => {
-                held.iter().copied().map(Entry::Unique).collect()
-            }
-            whole => vec![whole],
-        };
-        held.into_iter().map(move |entry| (name.clone(), entry))
-    });
-    for (name, entry) in rows {
+    for (name, entry) in rows_by_vertex(rows, flush)? {
         // The vertex a row names, when it names one vertex, and its
         // row's entity.
         let one = match &entry {
@@ -2185,6 +2174,50 @@ fn cite_member_edges<T: geom_core::Decide>(
     })?;
     tie.flush(&mut out)?;
     Ok(out)
+}
+
+/// `rows`, with each tie of vertices that a fold step made as one row a
+/// vertex. What a step tied is what that step could not tell apart, and a
+/// later member can: each vertex is then read on the finished body, as it is
+/// where no step held several at once. Those that still share a name tie
+/// again (N4).
+///
+/// A tie that holds a member's own corner stays whole, but for a seam
+/// junction's: the corner rule does not read it yet
+/// (`work/partorder/a-unions-tied-fold-rows-at-a-member-corner-bypass-the-corner-rule.md`).
+fn rows_by_vertex<T: geom_core::Decide>(
+    rows: impl Iterator<Item = (StableName, Entry)>,
+    flush: &Flush<'_, T>,
+) -> Result<Vec<(StableName, Entry)>, NamingError> {
+    let mut out = Vec::new();
+    for (name, entry) in rows {
+        match entry {
+            Entry::Tied(held)
+                if name.kind == EntityKind::Vertex
+                    && (is_junction(&name) || !any_at_member_corners(flush, &held)?) =>
+            {
+                out.extend(held.iter().map(|&e| (name.clone(), Entry::Unique(e))));
+            }
+            whole => out.push((name, whole)),
+        }
+    }
+    Ok(out)
+}
+
+/// Whether one of `es` is a finished vertex at a member corner
+/// ([`Flush::vertices_at`]).
+fn any_at_member_corners<T: geom_core::Decide>(
+    flush: &Flush<'_, T>,
+    es: &[EntityRef],
+) -> Result<bool, NamingError> {
+    for e in es {
+        if let EntityKey::Vertex(v) = e.key
+            && !flush.vertices_at(v)?.is_empty()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Whether every one of `es` is a finished vertex at a member corner
