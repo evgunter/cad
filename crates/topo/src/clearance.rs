@@ -186,7 +186,7 @@
 //! never what a pair means: a chart admitted wrongly costs depth or
 //! budget, which the sweep refuses typed. The third is
 //! [`support_separation`]'s choice of direction and
-//! [`searched_separation`]'s search for a better one, which pick which
+//! [`corner_gap`]'s and [`searched_separation`]'s for a better one, which pick which
 //! true lower bound is decided and decide nothing themselves. Stated
 //! because a reviewer should meet them here rather than find them.
 
@@ -224,6 +224,9 @@ use crate::live::{BoundaryMember, FaceView, proven};
 use geom_brep::LiftedImage;
 use lift::{Lift, certified_lift};
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod corner_rows;
 mod near_points;
 mod part_distance;
 
@@ -9026,9 +9029,10 @@ fn separated_by_support<T: Real>(
 /// [`separated_by_support`] over the hulls `ha` and `hb` of what is
 /// read of each cell. With `search`, which the walk sets once a pair has
 /// been split as many times in all as the depth budget, a gap the five do
-/// not decide is searched for along a better direction
-/// ([`searched_separation`]); before that the pair is split instead, which
-/// is the cheaper of the two there.
+/// not decide is read along the direction between the two hulls' nearest
+/// corners, where both have corners ([`corner_gap`]), and then searched for
+/// along a better direction ([`searched_separation`]); before that the pair is
+/// split instead, which is the cheaper of the two there.
 fn apart_by_support(
     (x, a, ha): (&Surface<Interval>, Cell, &Hull),
     (y, b, hb): (&Surface<Interval>, Cell, &Hull),
@@ -9039,6 +9043,7 @@ fn apart_by_support(
     let apart = |gap: Interval| ask.cleared_from_below(ClearanceRead::SupportGap, gap, band);
     support_separation((x, a, ha), (y, b, hb)).is_some_and(|five| {
         apart(five.1)
+            || (search && corner_gap((x, ha), (y, hb)).is_some_and(apart))
             || (search
                 && !near_points::show_no_gap((x, ha), (y, hb), apart)
                 && apart(searched_separation(ha, hb, five, apart)))
@@ -9466,6 +9471,33 @@ impl Hull {
             })
     }
 
+    /// The hull's corners, in plain `f64`, where it is one of corners, made of
+    /// `surface`: a net's points, one quadrilateral of each piece of a plane
+    /// face's part, the four corners of a plane's rectangle. A guess at the set,
+    /// which only chooses ([`corner_gap`]). `None` for a curved cover, and for a
+    /// segment and a box, which no pair the walk searches is but a capped cell.
+    fn corners(&self, surface: &Surface<Interval>) -> Option<Vec<Point3<f64>>> {
+        let points: Vec<Point3<Interval>> = match *self {
+            Self::Net(ref points) => points.clone(),
+            Self::Part(ref pieces) => pieces
+                .iter()
+                .filter_map(|q| q.first())
+                .flatten()
+                .copied()
+                .collect(),
+            Self::Chart {
+                over: Some(((u0, u1), (v0, v1))),
+                ..
+            } if matches!(surface, Surface::Plane { .. }) => {
+                [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+                    .map(|(u, v)| surface.eval_at(u, v))
+                    .to_vec()
+            }
+            Self::Chart { .. } | Self::Segment(_) | Self::Box(_) => return None,
+        };
+        Some(points.into_iter().map(|p| p.map(mid_of)).collect())
+    }
+
     /// An enclosure of `⟨P, n⟩` over every point `P` of the cell.
     ///
     /// With every restricted weight certified positive (which
@@ -9589,8 +9621,9 @@ const NEAREST_SHARE: f64 = 1e-12;
 ///   direction is loose: at ε `1e-12` a part's reading takes a third more
 ///   cuts by it. It also asks for every difference of the two;
 /// - [`searched_separation`] turns a direction by steps that end at `6e-5`
-///   rad, which reads a metre short by more than any band. The walk asks it of
-///   hulls that hold no list of points (a cover, a face's part).
+///   rad, which reads a metre short by more than any band. The walk asks it
+///   where a hull holds no list of points (a cover), or this one's direction
+///   does not part the two ([`corner_gap`]).
 fn nearest_apart(a: &[Point3<f64>], b: &[Point3<f64>]) -> Option<Vec3<f64>> {
     let least_along = |points: &[Point3<f64>], n: Vec3<f64>| {
         let at = |p: &Point3<f64>| p.x * n.x + p.y * n.y + p.z * n.z;
@@ -9614,6 +9647,34 @@ fn nearest_apart(a: &[Point3<f64>], b: &[Point3<f64>]) -> Option<Vec3<f64>> {
         (nearest, simplex) = (to, face);
     }
     (nearest.dot(nearest) > 0.0).then_some(nearest)
+}
+
+/// **The gap along the direction between two hulls' nearest corners**
+/// ([`nearest_apart`]), where each hull is one of corners
+/// ([`Hull::corners`]); `None` where either is not, or where the two meet.
+///
+/// **What it is for**: two long thin pieces beside each other all but in one
+/// plane, a gap `g` apart over a length `l`. Only a direction within `g / l` of
+/// one across the gap parts them, and the search's steps end coarser than that
+/// ([`searched_separation`]), so without this the pair is split until its cells
+/// are no longer than the gap allows.
+///
+/// **Nothing of the gap rests on the corners.** They are `f64` middles, taken
+/// as a guess at the two sets, and they choose the direction alone. The gap
+/// along it is [`support_gap`]'s, read off the hulls themselves, which is a
+/// lower bound on their separation along any direction whatever. A corner off
+/// its set can only lose a parting.
+///
+/// **What it does not reach**: the direction is a vector `g` long between two
+/// points, so their rounding `r` turns it by `r / g`, which a length `l` levers
+/// to `l r / g`. Where that is not under `g`, a tenth of a nanometre over a
+/// metre say, the pair is searched and split as before.
+fn corner_gap(
+    (x, ha): (&Surface<Interval>, &Hull),
+    (y, hb): (&Surface<Interval>, &Hull),
+) -> Option<Interval> {
+    let along = nearest_apart(&ha.corners(x)?, &hb.corners(y)?)?;
+    support_gap(ha, hb, along)
 }
 
 /// The point nearest the origin of the corners, edges and triangles of a
