@@ -653,7 +653,7 @@ fn a_site_beside_two_joints_refuses_by_the_nearer() {
             let Some(SiteRefusal::Escalated(at)) = refusal else {
                 panic!("the two are joined: {refusal:?}");
             };
-            let geom_core::Indeterminate { margin, .. } = at.reading();
+            let margin = &at.reading().margin;
             let (lo, hi) = margin.bounds().expect("a distance");
             assert!(
                 (lo - 15.0 * e).abs() < 0.1 * e && (hi - 15.0 * e).abs() < 0.1 * e,
