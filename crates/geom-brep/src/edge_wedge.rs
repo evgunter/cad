@@ -276,8 +276,21 @@ pub struct WedgeWalk<'a, T: Real> {
     /// The contact a blend's band states of the edge
     /// ([`Self::described_by`]); `None` on an edge that is read.
     described: Option<crate::DescribedContact<T>>,
+    /// The edge whose certificate may hold the contact
+    /// ([`Self::held_by`]); `None` where the walk is of no edge.
+    held: Option<HeldBy<T>>,
     first: (u32, Station<T>),
     rest: Vec<(u32, Station<T>)>,
+}
+
+/// **What an edge's certificate has of the contact along it**, and which way
+/// round it was asked ([`WedgeWalk::held_by`]).
+#[derive(Clone, Debug)]
+struct HeldBy<T: Real> {
+    contact: Option<crate::contact_certificate::ContactCertificate<T>>,
+    /// Whether the edge's own order, its surfaces' keys', is the other way
+    /// round from the walk's.
+    turned: bool,
 }
 
 /// **An edge as the way its two faces meet along it is read**: the one
@@ -445,8 +458,29 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             arm_reader: None,
             walked: true,
             described: None,
+            held: None,
             first,
             rest,
+        }
+    }
+
+    /// **The walk of `edge`**, whose faces lie on `surfaces`, plus's first.
+    /// An edge's certificate holds how its surfaces meet, asked in the order
+    /// of their keys ([`crate::SurfacePair`]), and every reader of an edge
+    /// between two analytic faces asks in that order, so one answer serves
+    /// them all. This walk asks so too, and turns what it is handed to its
+    /// own order ([`crate::contact::Contact::turned`]). Nothing else of the
+    /// walk goes by the keys: its stations, its senses and its arms are
+    /// plus's and minus's.
+    #[must_use]
+    pub fn held_by(self, edge: &crate::EdgeCurve<T>, surfaces: [crate::SurfaceKey; 2]) -> Self {
+        let [plus, minus] = surfaces;
+        Self {
+            held: Some(HeldBy {
+                contact: edge.held_contact(),
+                turned: crate::SurfacePair::new(plus, minus).keys() != surfaces,
+            }),
+            ..self
         }
     }
 
@@ -630,6 +664,7 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             arm_reader: None,
             walked: false,
             described: None,
+            held: None,
             first: (0, phase(0)),
             rest: (1..n.get()).map(|i| (i, phase(i))).collect(),
         }
@@ -1266,7 +1301,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Result<Option<Crossed>, ContactRefusal> {
-        let read = self.contact().read(reach, band);
+        let read = self.read_contact(reach, band);
         self.class_of(read, tangency, stations, reach, band)
     }
 
@@ -1311,6 +1346,37 @@ impl<T: Decide> WedgeWalk<'_, T> {
             Some(Ok(Contact::Touching | Contact::Crossing(_))) => {
                 Err(ContactRefusal::Contrary { crossing: tangency })
             }
+        }
+    }
+
+    /// The contact between plus and minus over the walk: of an edge between
+    /// two analytic faces, off its certificate or read as that would hold it
+    /// ([`Self::held_by`]), and of any other read here.
+    fn read_contact(
+        &self,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> crate::contact_certificate::ContactRead<T> {
+        use crate::contact_certificate::{ContactCertificate, ContactSupport};
+        let faces = [self.plus.surface, self.minus.surface];
+        let held = match &self.held {
+            Some(held) if faces.iter().all(|face| face.spline_chart().is_none()) => held,
+            _ => return self.contact().read(reach, band),
+        };
+        let kept: Vec<_> = held.contact.iter().collect();
+        let [plus, minus] = faces;
+        let support = ContactSupport {
+            faces: if held.turned { [minus, plus] } else { faces },
+            carrier: self.carrier,
+            span: self.span,
+            reach,
+            band,
+        };
+        let (read, _) = ContactCertificate::read_or_derive(&kept, support);
+        if held.turned {
+            read.map(|read| read.map(crate::contact::Contact::turned))
+        } else {
+            read
         }
     }
 

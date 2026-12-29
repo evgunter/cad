@@ -334,6 +334,25 @@ pub(crate) enum Contact<T> {
     },
 }
 
+impl<T> Contact<T> {
+    /// **This contact, asked with the two faces the other way round.**
+    ///
+    /// The law: the reading is of `w = n₊ × n₋` along the carrier, and
+    /// exchanging the faces gives `n₋ × n₊ = −w` at every point of it. So a
+    /// crossing's sign is the other one. Whether `w` vanishes, where it
+    /// turns, and at which of the carrier's ends it closes
+    /// ([`CreaseCloses`]) are the carrier's and not a face's, and stay.
+    pub(crate) fn turned(self) -> Self {
+        match self {
+            Self::Crossing(Crossed { sign, closes }) => Self::Crossing(Crossed {
+                sign: sign.flip(),
+                closes,
+            }),
+            stays @ (Self::Touching | Self::Mixed { .. } | Self::Crossings { .. }) => stays,
+        }
+    }
+}
+
 /// **The levers the caller holds over the whole edge**: a crossing's
 /// arm from below, a touch's reach as a station's touch is
 /// ([`crate::decide_at_reach`]). The cover folds each analytic face's own

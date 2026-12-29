@@ -2907,6 +2907,37 @@ impl<T: Real> core::fmt::Debug for Certificate<T> {
     }
 }
 
+/// The contact that `certificate` holds, put in `found`: a certify half
+/// ([`geom_core::CertifyHalf`]), since only a scalar that certifies holds
+/// a certificate to read.
+struct HeldContact<'a, T: Real> {
+    certificate: &'a T::Carries<Certificate<T>>,
+    found: &'a core::cell::Cell<Option<ContactCertificate<T>>>,
+}
+
+impl<T: Real> geom_core::CertifyHalf<T> for HeldContact<'_, T> {
+    type Record = ();
+    type Finding = core::convert::Infallible;
+
+    fn run(self) -> Result<(), core::convert::Infallible>
+    where
+        T: geom_core::Certifies + CertifiedBounds,
+    {
+        let held = T::held::<Certificate<T>>(self.certificate);
+        self.found.set(held.contact.clone());
+        Ok(())
+    }
+}
+
+/// [`HeldContact`], run where the scalar certifies.
+fn read_held_contact<T: Real>(
+    certificate: &T::Carries<Certificate<T>>,
+    found: &core::cell::Cell<Option<ContactCertificate<T>>>,
+) -> Result<(), core::convert::Infallible> {
+    T::certified(HeldContact { certificate, found })?;
+    Ok(())
+}
+
 /// **The proofs a door holds for an edge it certifies**, each read where
 /// its support is the edge's.
 struct Proofs<'a, T: Real> {
@@ -4907,6 +4938,17 @@ impl<T: Real> EdgeCurve<T> {
     /// this locus, and with what sketch source.
     pub fn authority(&self) -> EdgeAuthority<T> {
         self.authority
+    }
+
+    /// How the edge's two surfaces meet along it, as its certificate holds
+    /// it: `None` where it holds none, and at a scalar that holds no
+    /// certificate (a dual).
+    pub(crate) fn held_contact(&self) -> Option<ContactCertificate<T>> {
+        let found = core::cell::Cell::new(None);
+        match read_held_contact(&self.certificate, &found) {
+            Ok(()) => found.into_inner(),
+            Err(never) => match never {},
+        }
     }
 
     /// The cached carrier curve (a certified derived cache, D4 ¶2), **as
