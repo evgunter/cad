@@ -763,13 +763,13 @@ fn a_hole_narrowed_at_a_joint_leaves_the_seams_whole() {
     }
 }
 
-/// **A wall whose inset has other faces refuses, as the move that took no
-/// cut off did.** Four arcs with two of their corners in the way of a hole
-/// that goes through: the hole widened parts the face between them in two.
-/// Six, with two corners on a branch that the inset takes off it: the faces
-/// between them at its two ends are one.
+/// **A wall whose inset has other faces shells, and says which.** Four arcs
+/// with two of their corners in the way of a hole that goes through: the hole
+/// widened parts the face between them in two. Six, with two corners on a
+/// branch that the inset takes off it: the faces between them at its two ends
+/// are one.
 #[test]
-fn a_wall_whose_inset_has_other_faces_refuses_in_words() {
+fn a_wall_whose_inset_has_other_faces_shells() {
     let hole = Cross {
         through: true,
         ..crossing(true, 0.0, 0.0)
@@ -778,30 +778,20 @@ fn a_wall_whose_inset_has_other_faces_refuses_in_words() {
         r: 0.0053,
         ..crossing(false, 0.0, 0.0)
     };
-    for (label, arcs, seam, cross) in [
-        ("a face parted", 4, 45.0, hole),
-        ("two faces joined", 6, 30.0, branch),
+    // The faces that are several in one, the parts, and the faces used up.
+    for (label, arcs, seam, cross, other) in [
+        ("two faces parted", 4, 45.0, hole, [0, 4, 0]),
+        ("two faces joined", 6, 30.0, branch, [1, 0, 0]),
     ] {
-        let tol = Tol::witness();
         let run = Run {
             half: REACH,
             arcs,
             seam,
             crosses: &[cross],
         };
-        let [body, inset] = [0.0, 0.001].map(|t| run.inset(t, tol).unwrap());
-        assert_ne!(body.faces().count(), inset.faces().count(), "{label}");
-        let got = topo::shell(&body, 0.001, tol, geom_core::WorkAllowance::ONE).map(|_| ());
-        let Err(topo::ShellError::Face { error, .. }) = &got else {
-            panic!("{label}: it refuses, got {got:?}")
-        };
-        use topo::ReplaceFaceError as R;
-        assert!(
-            matches!(**error, R::MovedEdgesMeet { .. } | R::CornerSection { .. }),
-            "{label}: {error:?}"
-        );
-        let words = got.unwrap_err().to_string();
-        assert!(words.contains("turn"), "{label}: {words}");
+        let (body, out) = run_shells(&run, label, 0.001);
+        let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+        assert_eq!(said.other_faces(&body), other, "{label}: {:?}", said.faces);
     }
 }
 

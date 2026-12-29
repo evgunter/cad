@@ -397,12 +397,12 @@ fn the_hollow_boxs_record_names_both_walls_and_their_thin_solids() {
         "outer: one row per operand face of both shells, equal columns, arena order"
     );
     assert_eq!(
-        record.inner.iter().map(|&(_, s)| s).collect::<Vec<_>>(),
-        operand_faces,
+        record.inner.iter().map(|(_, s)| s.face()).collect::<Vec<_>>(),
+        operand_faces.iter().map(|&f| Some(f)).collect::<Vec<_>>(),
         "inner: one twin row per operand face, arena order"
     );
     let operand_shells: Vec<ShellKey> = hollow.shells().map(|(k, _)| k).collect();
-    for &(twin, src) in &record.inner {
+    for (&(twin, _), &src) in record.inner.iter().zip(&operand_faces) {
         let twin_shell = body.get_face(twin).expect("the twin resolves").shell;
         assert!(
             !operand_shells.contains(&twin_shell),
@@ -3381,8 +3381,8 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
     let src_edges: Vec<topo::EdgeKey> = source.edges().map(|(k, _)| k).collect();
     let src_vertices: Vec<topo::VertexKey> = source.vertices().map(|(k, _)| k).collect();
     assert_eq!(
-        record.inner.iter().map(|&(_, s)| s).collect::<Vec<_>>(),
-        src_faces,
+        record.inner.iter().map(|(_, s)| s.face()).collect::<Vec<_>>(),
+        src_faces.iter().map(|&f| Some(f)).collect::<Vec<_>>(),
         "{what}: inner's source column is the operand's face arena"
     );
     assert_eq!(
@@ -3409,7 +3409,7 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
             .collect::<Vec<_>>(),
         "{what}: inner_vertices' source column is the operand's vertex arena"
     );
-    for &(twin, src) in &record.inner {
+    for (&(twin, _), &src) in record.inner.iter().zip(&src_faces) {
         assert!(
             source.get_face(twin).is_none(),
             "{what}: a twin face aliases an operand key"
@@ -3496,7 +3496,7 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
     // ---- dead: EXACT, per arena. Every key the record or the operand
     // mentions that no longer resolves, and nothing else.
     let mut mentioned_f = src_faces.clone();
-    mentioned_f.extend(record.inner.iter().map(|&(t, _)| t));
+    mentioned_f.extend(record.inner.iter().map(|row| row.0));
     for rim in &record.rims {
         mentioned_f.extend(rim.holes.iter().map(|h| h.face));
     }
@@ -3979,8 +3979,9 @@ fn the_sealed_boxs_record_names_every_wall_and_its_twin() {
         assert_eq!(role(result), ShellRole::Outer, "a wall is on the boundary");
     }
     assert_eq!(record.inner.len(), 6, "one twin row per source face");
-    for &(twin, src) in &record.inner {
+    for &(twin, ref src) in &record.inner {
         assert_eq!(role(twin), ShellRole::Void, "a twin walls the cavity");
+        let src = src.face().expect("one source face");
         let (o_src, outward) = plane_of(&source, src);
         let (o_twin, _) = plane_of(body, twin);
         let inward = (o_twin - o_src).dot(-outward);

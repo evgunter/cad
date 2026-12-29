@@ -537,7 +537,7 @@ fn twin_of(naming: &ShellNaming, source: FaceKey) -> FaceKey {
     naming
         .inner
         .iter()
-        .find(|(_, s)| *s == source)
+        .find(|(_, s)| *s == topo::FaceOrigin::Face(source))
         .map(|(t, _)| *t)
         .expect("the source face has an inner twin")
 }

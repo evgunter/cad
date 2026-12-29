@@ -391,7 +391,7 @@ use crate::entity::{
 use crate::euler::EulerOpError;
 use crate::face_normal::plane_outward_normal;
 use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, proven};
-use crate::moved_cells::{EdgeOrigin, MovedCells, VertexOrigin};
+use crate::moved_cells::{EdgeOrigin, FaceOrigin, MovedCells, VertexOrigin};
 use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 use crate::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
@@ -1489,11 +1489,13 @@ pub struct ShellNaming {
     /// void faces included, since a void's wall is a wall too —
     /// in face-arena order.
     pub outer: Vec<(FaceKey, FaceKey)>,
-    /// Inner (cavity) twin face (result) ← the source face it was
-    /// offset from. Every source face, face-arena order — a designated
-    /// face's twin is listed too; it dies in the rim surgery and is
-    /// then in `dead`.
-    pub inner: Vec<(FaceKey, FaceKey)>,
+    /// Inner (cavity) twin face (result) ← what it is of the source faces
+    /// ([`FaceOrigin`]), face-arena order: one source face, but on a round
+    /// wall whose cuts the inset carried past what they met. There a source
+    /// face can have no twin, or several, or share one, and
+    /// [`Self::became`] reads the rows from its side. A designated face's
+    /// twin is listed too; it dies in the rim surgery and is then in `dead`.
+    pub inner: Vec<(FaceKey, FaceOrigin)>,
     /// Inner twin edge (result) ← what it is of the source edges
     /// ([`EdgeOrigin`]), edge-arena order: one source edge, but on a round
     /// wall whose cuts the inset carried past what they met.
@@ -1529,16 +1531,27 @@ pub struct ShellNaming {
 }
 
 impl ShellNaming {
-    /// The cavity twin of a source face, in result keys. `None` for a
-    /// key the operand did not hold. A twin that has since died is
+    /// The cavity twin of a source face, in result keys: `None` where no
+    /// one face of the cavity is it, and for a key the operand did not
+    /// hold. A twin that has since died is
     /// still answered — the rows are historical — so a consumer that
     /// needs a LIVE key checks `dead` or the body.
     #[must_use]
     pub fn inner_of(&self, source: FaceKey) -> Option<FaceKey> {
         self.inner
             .iter()
-            .find(|(_, s)| *s == source)
-            .map(|&(twin, _)| twin)
+            .find(|(_, s)| *s == FaceOrigin::Face(source))
+            .map(|row| row.0)
+    }
+
+    /// Every face of the cavity that `source` became, in the rows' order:
+    /// none where the inset used it up, several where it parted it, and one
+    /// that other source faces became too where it joined them.
+    pub fn became(&self, source: FaceKey) -> impl Iterator<Item = FaceKey> + '_ {
+        self.inner
+            .iter()
+            .filter(move |(_, s)| s.faces().contains(&source))
+            .map(|row| row.0)
     }
 
     /// The rim row of the chart a designated face belongs to. `None`
@@ -2162,7 +2175,10 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         shells: cavity
             .shells()
             .map(|(k, shell)| {
-                let opens = shell.faces.iter().any(|f| open_faces.contains(f));
+                let opens = shell.faces.iter().any(|&f| {
+                    let of = cells.face(f);
+                    of.faces().iter().any(|f| open_faces.contains(f))
+                });
                 let sign = if opens { Sign::Zero } else { Sign::Positive };
                 (k, VoidContainment::Carried { sign })
             })
@@ -2210,7 +2226,9 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // result unnameable and is a kernel bug.
     for face in cavity_faces {
         let source = cells.face(face);
-        proven(&body.faces, source, EntityId::Face);
+        for &face in source.faces() {
+            proven(&body.faces, face, EntityId::Face);
+        }
         let twin = inserted
             .face(face)
             .unwrap_or_else(|| ungrafted(EntityId::Face(face)));
@@ -2302,10 +2320,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     rims.sort_by_key(|group| open_faces.iter().position(|f| *f == group[0]));
     for group in rims {
         let designated = group[0];
+        // Two designated faces can be one on the cavity.
+        let mut seen = std::collections::BTreeSet::new();
         let sources: Vec<FaceKey> = group
             .iter()
-            .map(|&f| {
-                let moved = cells.moved_face(f);
+            .flat_map(|&f| cells.became(f))
+            .filter(|&moved| seen.insert(moved))
+            .map(|moved| {
                 inserted
                     .face(moved)
                     .unwrap_or_else(|| ungrafted(EntityId::Face(moved)))
@@ -2712,7 +2733,11 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
         edge_joins: _,
         source: _,
     } = naming;
-    let faces: Vec<(FaceKey, FaceKey)> = outer.iter().chain(inner).copied().collect();
+    let faces: Vec<FaceKey> = outer
+        .iter()
+        .map(|row| row.0)
+        .chain(inner.iter().map(|row| row.0))
+        .collect();
     let mut edges: Vec<(EdgeKey, EdgeOrigin)> = inner_edges.clone();
     let mut vertices: Vec<(VertexKey, VertexOrigin)> = inner_vertices.clone();
     let mut designated: Vec<FaceKey> = Vec::new();
@@ -2754,7 +2779,9 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
     for &(_, s) in thickened {
         check(operand.get_shell(s).is_some(), &s, SOURCE);
     }
-    for s in faces.iter().map(|&(_, s)| s).chain(designated) {
+    let sources = outer.iter().map(|row| row.1);
+    let inner_sources = inner.iter().flat_map(|(_, origin)| origin.faces()).copied();
+    for s in sources.chain(inner_sources).chain(designated) {
         check(operand.get_face(s).is_some(), &s, SOURCE);
     }
     for s in edges.iter().flat_map(|(_, origin)| origin.edges()) {
@@ -2769,7 +2796,7 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
             }
         }
     }
-    let minted_f: BTreeSet<FaceKey> = faces.iter().map(|&(r, _)| r).chain(rim_faces).collect();
+    let minted_f: BTreeSet<FaceKey> = faces.into_iter().chain(rim_faces).collect();
     let minted_e: BTreeSet<EdgeKey> = edges.iter().map(|row| row.0).collect();
     let minted_v: BTreeSet<VertexKey> = vertices.iter().map(|row| row.0).collect();
     for &f in dead_faces {

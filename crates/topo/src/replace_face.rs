@@ -2897,7 +2897,7 @@ fn move_without<T: Decide + crate::props::AtRestPolicy>(
     let ends: std::collections::BTreeSet<crate::VertexKey> = charts
         .iter()
         .flat_map(|chart| chart.faces.iter())
-        .map(|&f| moved.moved_face(f))
+        .flat_map(|&f| moved.became(f))
         .flat_map(|f| staged.proven_face(f).half_edges())
         .chain(
             laid.iter()

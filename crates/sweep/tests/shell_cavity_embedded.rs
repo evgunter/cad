@@ -392,7 +392,7 @@ fn holds(what: &str, operand: Body<Interval>, t: f64) {
         "{what}: the shell's log holds the cavity sweep's cell readings"
     );
 
-    let faces: Vec<FaceKey> = shelled.naming.inner.iter().map(|&(twin, _)| twin).collect();
+    let faces: Vec<FaceKey> = shelled.naming.inner.iter().map(|row| row.0).collect();
     let geometric = topo::geometric(&shelled.body, tol())
         .expect("tier 3's local battery passes the body the question is asked of");
     let windows =

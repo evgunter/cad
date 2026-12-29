@@ -16,6 +16,39 @@ use crate::cell::Cell;
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::geometry::SurfaceKey;
 
+/// What a moved body's face is of the faces before the move. Each list is
+/// sorted and holds no key twice.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FaceOrigin {
+    /// It is this face, and this face is it alone.
+    Face(FaceKey),
+    /// It is several faces in one: what parted them is gone.
+    Whole(Vec<FaceKey>),
+    /// It is a part of this face, or of these run together: at least one of
+    /// them has another part elsewhere.
+    PartOf(Vec<FaceKey>),
+}
+
+impl FaceOrigin {
+    /// The face it is, where it is one.
+    #[must_use]
+    pub fn face(&self) -> Option<FaceKey> {
+        match *self {
+            Self::Face(face) => Some(face),
+            Self::Whole(_) | Self::PartOf(_) => None,
+        }
+    }
+
+    /// Every face it is, or is part of: at least one.
+    #[must_use]
+    pub fn faces(&self) -> &[FaceKey] {
+        match self {
+            Self::Face(face) => core::slice::from_ref(face),
+            Self::Whole(faces) | Self::PartOf(faces) => faces,
+        }
+    }
+}
+
 /// What a moved body's edge is of the edges before the move. Each list is
 /// sorted and holds no key twice.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,7 +95,7 @@ pub enum VertexOrigin {
     Crossing {
         /// The cut.
         edge: EdgeKey,
-        /// The face it meets.
+        /// The face it meets. Where several are one there, one of them.
         face: FaceKey,
         /// Whether the cut starts there, running its own way, or ends.
         starts: bool,
@@ -81,13 +114,16 @@ impl VertexOrigin {
 }
 
 /// **What each cell of a moved body is of the body before it** (module
-/// docs). A cell with no row is the old body's own under the same key.
+/// docs). A cell with no row is the old body's own under the same key. **A key
+/// that both bodies hold says nothing alone**: a part of a wall can be under
+/// the key of a face that it is not of.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MovedCells {
-    faces: BTreeMap<FaceKey, FaceKey>,
+    faces: BTreeMap<FaceKey, FaceOrigin>,
     edges: BTreeMap<EdgeKey, EdgeOrigin>,
     vertices: BTreeMap<VertexKey, VertexOrigin>,
-    /// The old body's cells that the moved one does not hold.
+    /// The old body's cells whose keys the moved one does not hold, and its
+    /// faces that no face of the moved one is of.
     gone: BTreeSet<Cell>,
 }
 
@@ -101,10 +137,13 @@ impl MovedCells {
             && self.gone.is_empty()
     }
 
-    /// The face that `moved` is.
+    /// What `moved` is of the old faces.
     #[must_use]
-    pub fn face(&self, moved: FaceKey) -> FaceKey {
-        self.faces.get(&moved).copied().unwrap_or(moved)
+    pub fn face(&self, moved: FaceKey) -> FaceOrigin {
+        self.faces
+            .get(&moved)
+            .cloned()
+            .unwrap_or(FaceOrigin::Face(moved))
     }
 
     /// What `moved` is of the old edges.
@@ -125,14 +164,17 @@ impl MovedCells {
             .unwrap_or(VertexOrigin::Vertex(moved))
     }
 
-    /// The moved body's face that `old` became. A move parts a wall into the
-    /// faces it had, so there is always one.
+    /// **The moved body's faces that `old` became**, in key order: none where
+    /// the move used it up, and several where it parted it.
     #[must_use]
-    pub fn moved_face(&self, old: FaceKey) -> FaceKey {
-        self.faces
-            .iter()
-            .find(|&(_, &o)| o == old)
-            .map_or(old, |(&moved, _)| moved)
+    pub fn became(&self, old: FaceKey) -> Vec<FaceKey> {
+        let of = |origin: &FaceOrigin| origin.faces().contains(&old);
+        let rows = self.faces.iter().filter(|(_, origin)| of(origin));
+        let told: Vec<FaceKey> = rows.map(|(&moved, _)| moved).collect();
+        if told.is_empty() && !self.gone.contains(&Cell::Face(old)) {
+            return vec![old];
+        }
+        told
     }
 
     /// This map and `other`'s together, two moves of one body that touch
@@ -151,8 +193,22 @@ impl MovedCells {
         use crate::lineage::{Division, Fate, Holders};
         let mut held: BTreeMap<Cell, Cell> = BTreeMap::new();
         let mut parts: BTreeMap<Cell, Division> = BTreeMap::new();
-        for (&moved, &old) in &self.faces {
-            held.insert(Cell::Face(old), Cell::Face(moved));
+        let mut part_of = |old: Cell, piece: Cell| {
+            let part = parts.entry(old).or_insert_with(|| Division {
+                pieces: Vec::new(),
+                minted: Vec::new(),
+                removed: Vec::new(),
+            });
+            part.pieces.push(piece);
+        };
+        for (&moved, origin) in &self.faces {
+            for &old in origin.faces() {
+                if matches!(origin, FaceOrigin::PartOf(_)) {
+                    part_of(Cell::Face(old), Cell::Face(moved));
+                } else {
+                    held.insert(Cell::Face(old), Cell::Face(moved));
+                }
+            }
         }
         for (&moved, origin) in &self.edges {
             match origin {
@@ -164,12 +220,7 @@ impl MovedCells {
                 }
                 EdgeOrigin::PartOf(old) => {
                     for &old in old {
-                        let part = parts.entry(Cell::Edge(old)).or_insert_with(|| Division {
-                            pieces: Vec::new(),
-                            minted: Vec::new(),
-                            removed: Vec::new(),
-                        });
-                        part.pieces.push(Cell::Edge(moved));
+                        part_of(Cell::Edge(old), Cell::Edge(moved));
                     }
                 }
             }
@@ -228,8 +279,11 @@ pub(crate) struct NewCorner {
 /// [`Trace::cells`] reads [`MovedCells`] off it.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Trace {
-    /// Each part of a wall that was laid anew, and the old face it is.
-    pub(crate) faces: BTreeMap<FaceKey, FaceKey>,
+    /// Each part of a wall that was laid anew, and the old faces it is of.
+    pub(crate) faces: BTreeMap<FaceKey, BTreeSet<FaceKey>>,
+    /// Each old face beside a cut that came off, and the face that stood for
+    /// all of its wall meanwhile.
+    pub(crate) walls: BTreeMap<FaceKey, FaceKey>,
     /// Each corner a cut was laid to that is under no old key.
     pub(crate) corners: BTreeMap<VertexKey, NewCorner>,
     /// The old corners, each pair in order, that passed each other along
@@ -304,11 +358,19 @@ impl Trace {
         let mut edges = self.arcs(before, after, &vertices);
         edges.extend(self.cuts());
         edges.retain(|&moved, origin| *origin != EdgeOrigin::Edge(moved));
-        let mut faces = self.faces.clone();
-        faces.retain(|moved, old| moved != old);
+        let faces: BTreeMap<FaceKey, FaceOrigin> = (self.faces.iter())
+            .map(|(&part, of)| (part, self.origin(of)))
+            .filter(|(part, origin)| *origin != FaceOrigin::Face(*part))
+            .collect();
         let gone = |cell: Cell, there: bool| (!there).then_some(cell);
+        // A wall's old face is there where a part is of it, whoever has its
+        // key.
+        let is_there = |k: &FaceKey| match self.walls.contains_key(k) {
+            true => self.faces.values().any(|of| of.contains(k)),
+            false => after.get_face(*k).is_some(),
+        };
         let gone = (before.faces())
-            .filter_map(|(k, _)| gone(Cell::Face(k), after.get_face(k).is_some()))
+            .filter_map(|(k, _)| gone(Cell::Face(k), is_there(&k)))
             .chain(
                 before
                     .edges()
@@ -328,9 +390,39 @@ impl Trace {
         })
     }
 
-    /// The old face that `face` is.
-    fn face(&self, face: FaceKey) -> FaceKey {
-        self.faces.get(&face).copied().unwrap_or(face)
+    /// What a part of a wall that is of the old faces `of` is.
+    ///
+    /// A face that no other part is of is whole there.
+    fn origin(&self, of: &BTreeSet<FaceKey>) -> FaceOrigin {
+        let parts = |f: &FaceKey| self.faces.values().filter(|of| of.contains(f)).count();
+        let whole = of.iter().all(|f| parts(f) == 1);
+        match (of.first(), of.len()) {
+            (Some(&face), 1) if whole => FaceOrigin::Face(face),
+            _ if whole => FaceOrigin::Whole(of.iter().copied().collect()),
+            _ => FaceOrigin::PartOf(of.iter().copied().collect()),
+        }
+    }
+
+    /// The old faces that `face` is of.
+    fn faces(&self, face: FaceKey) -> BTreeSet<FaceKey> {
+        self.faces
+            .get(&face)
+            .cloned()
+            .unwrap_or_else(|| [face].into())
+    }
+
+    /// The first of the old faces that `face` is of.
+    fn a_face(&self, face: FaceKey) -> FaceKey {
+        self.faces
+            .get(&face)
+            .and_then(|of| of.first().copied())
+            .unwrap_or(face)
+    }
+
+    /// The old face that stands for the side of an edge that `old` is on: the
+    /// same one for every face of a wall that the cuts alone part.
+    fn side(&self, old: FaceKey) -> FaceKey {
+        self.walls.get(&old).copied().unwrap_or(old)
     }
 
     /// What each corner is that a cut was laid to.
@@ -356,7 +448,7 @@ impl Trace {
                         let there: BTreeSet<FaceKey> = after
                             .faces_of_vertex_linked(v)
                             .into_iter()
-                            .map(|f| self.face(f))
+                            .flat_map(|f| self.faces(f))
                             .collect();
                         let off_the_wall =
                             |f: &FaceKey| before.get_face(*f).is_some_and(|f| f.surface != chart);
@@ -386,7 +478,7 @@ impl Trace {
             .iter()
             .filter(|&(&edge, cuts)| cuts.contains(&cut) && ends(edge))
             .flat_map(|(&edge, _)| crate::wedge_reach::edge_faces(after, edge))
-            .map(|f| self.face(f))
+            .flat_map(|f| self.faces(f))
             .collect()
     }
 
@@ -446,11 +538,11 @@ impl Trace {
         for (run, new) in along {
             let mut old: Vec<(EdgeKey, Arc)> = run
                 .into_iter()
-                .map(|e| (e, Arc::of(before, before, e, |f| f, Some)))
+                .map(|e| (e, Arc::of(before, before, e, |f| self.side(f), Some)))
                 .collect();
             let mut new: Vec<(EdgeKey, Arc)> = new
                 .into_iter()
-                .map(|e| (e, Arc::of(before, after, e, |f| self.face(f), was)))
+                .map(|e| (e, Arc::of(before, after, e, |f| self.side(self.a_face(f)), was)))
                 .collect();
             let stands = |arc: &Arc| {
                 let ends = arc.ends.map(|mut ends| {
