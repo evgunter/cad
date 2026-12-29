@@ -1687,9 +1687,9 @@ fn half<T: geom_core::Real>(body: &Body<T>, h: HalfEdgeKey) -> &crate::entity::H
 /// [`BooleanError::Escalated`] where the pole's side of a circle is in
 /// band ([`pole_beyond`]), or a vertex's place at a pole is ([`at_a_pole`]);
 /// [`BooleanError::CutOutlineUndecided`] where both parts of the outline are
-/// circles, not one has the pole beyond it, and neither or both have a vertex
-/// at a pole, so which keeps the outline is not decided (a circle through the
-/// chart's poles that no vertex marks);
+/// circles and which keeps the outline is not decided: both have a pole beyond
+/// them, or not one has and neither or both have a vertex at a pole (a circle
+/// through the chart's poles that no vertex marks);
 /// [`BooleanError::JoinDesync`] where the halves lie in two loops, or
 /// where of the outline neither part is circles: a cut runs through the
 /// circles that crossed it to the face's boundary, so a piece left with
@@ -1740,7 +1740,7 @@ fn part_cut<T: Decide + crate::props::AtRestPolicy>(
         ) {
             (false, true) => (plus, minus),
             (true, false) => (minus, plus),
-            _ => match (
+            (false, false) => match (
                 at_a_pole(body, face, after_plus, band)?,
                 at_a_pole(body, face, after_minus, band)?,
             ) {
@@ -1748,6 +1748,7 @@ fn part_cut<T: Decide + crate::props::AtRestPolicy>(
                 (true, false) => (minus, plus),
                 _ => return Err(BooleanError::CutOutlineUndecided { face }),
             },
+            (true, true) => return Err(BooleanError::CutOutlineUndecided { face }),
         },
         _ => {
             return Err(BooleanError::JoinDesync {
@@ -4638,7 +4639,7 @@ struct Resting {
 }
 
 /// An edge's certified carrier and its span.
-fn span_of<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<(geom::Curve3<T>, (T, T))> {
+pub(super) fn span_of<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<(geom::Curve3<T>, (T, T))> {
     let curve = body.edge(e).and_then(crate::live::EdgeView::certified)?;
     Some((curve.carrier().clone(), curve.params()))
 }
@@ -4650,7 +4651,7 @@ fn span_of<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<(geom::Curve3<T>, (T
 ///
 /// `outside` as above; [`BooleanError::Escalated`] where the reading is
 /// in band.
-fn on_span<T: geom::StoresFoot>(
+pub(super) fn on_span<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     point: Point3<T>,
     band: Band,
@@ -4723,7 +4724,7 @@ fn parting_order<T: Decide>(
 /// [`divide`]'s refusal of a meeting of an edge with an edge of a
 /// face's loops: `unread` where the reader's walk or root finder does
 /// not settle it.
-fn meet_refused(fault: MeetFault, unread: BooleanError) -> BooleanError {
+pub(super) fn meet_refused(fault: MeetFault, unread: BooleanError) -> BooleanError {
     match fault.kind() {
         MeetKind::Fault { .. } => BooleanError::ClassificationInvariant {
             what: "the meeting reader contradicted itself on two edges' carriers",
@@ -4740,7 +4741,7 @@ fn run_past_desync() -> BooleanError {
 }
 
 /// A joint the parting made that no longer resolves.
-fn joint_desync(what: &'static str) -> BooleanError {
+pub(super) fn joint_desync(what: &'static str) -> BooleanError {
     BooleanError::JoinDesync { what }
 }
 
@@ -4910,7 +4911,11 @@ fn on_face_loops<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> bool
 
 /// The half-edges of `face`'s loops leaving `v`: one per pass of a loop
 /// through it.
-fn loop_leaving<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> Vec<HalfEdgeKey> {
+pub(super) fn loop_leaving<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    v: VertexKey,
+) -> Vec<HalfEdgeKey> {
     body.proven_face(face)
         .edges()
         .into_iter()
@@ -4939,7 +4944,7 @@ fn loop_leaving<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> Vec<H
 /// ([`BooleanDecision::RiderPass`]) where a sign is in band;
 /// [`BooleanError::JoinDesync`] where a half-edge does not resolve; the
 /// normal's reading otherwise ([`normal_read`]).
-fn pass_into<T: Decide>(
+pub(super) fn pass_into<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     x: VertexKey,
