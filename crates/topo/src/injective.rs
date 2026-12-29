@@ -3366,7 +3366,7 @@ pub(crate) type RectJet = (Vec3<Interval>, Vec3<Interval>, Vec3<Interval>);
 /// spline chart's off its restricted net
 /// ([`geom::NurbsSurface::rect_jet`]), an analytic carrier's by its
 /// closed forms at the two intervals (a cone's speed along `u` is
-/// `|v|·sin α`, so its partials are enclosed at the rectangle's far slant
+/// `|r + v·sin α|`, so its partials are enclosed at the rectangle's far slant
 /// as well as its near one). A spline rectangle with no extent on an
 /// axis, or one the net door does not read, is the whole line, which
 /// bounds nothing. What a reader makes of it is the reader's: the
@@ -10208,7 +10208,7 @@ type SingularEnd = (Side, Interval, Point3<Interval>);
 /// **The singular sides of its chart that the face's vertex `p` is at**
 /// ([`SingularEnd`]): a sphere's `v = π/2` at its north pole, the high
 /// end of the face's `v`, and `-π/2` at its south, the low; a cone's
-/// `v = 0` at its apex, the low end of a face on the positive nappe and
+/// `v` at its apex ([`geom::Cone::apex_v`]), the low end of a face on the positive nappe and
 /// the high end of one on the negative ([`nappe`]); a spindle sheet's
 /// `v*` at the apex along its axis, the high end, and `−v*` at the
 /// other, the low ([`geom_brep::chart_singularity::sheet_apexes`]); a
@@ -16095,7 +16095,7 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 }
 
 /// **Whether a rectangle `x × y` of a chart is off its collapsed rows**:
-/// a cone's apex (`v = 0`), a sphere's poles (`v = ±π/2`), a spindle
+/// a cone's apex ([`geom::Cone::apex_v`]), a sphere's poles (`v = ±π/2`), a spindle
 /// sheet's apexes (`v = ±v*`, [`apex_latitude`]). There every `u` is one
 /// point, so the chart is no longer one-to-one and a chart length along
 /// `u` is no length at all. The line corner ([`present_line_corner`]) and
@@ -16104,7 +16104,7 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// ([`quadrant`]).
 ///
 /// Off them, and under a turn wide in `u`, the chart is one-to-one with
-/// speeds bounded off zero (`|S_v| = 1` and `|S_u| = |v|·sin α` on a
+/// speeds bounded off zero (`|S_v| = 1` and `|S_u| = |r + v·sin α|` on a
 /// cone, `|S_v| = r` and `|S_u| = r·cos v` on a sphere), as
 /// [`present_line_corner`]'s region argument takes it to be; on a sphere
 /// it is the principal sheet, the one a projected row's latitude is read
@@ -16123,7 +16123,7 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// closure holds the apex has it as a vertex, and a rectangle holding a
 /// vertex that is not the corner's is refused by [`only`], which the
 /// line corner asks after this. A face off the apex can still have a
-/// cell through `v = 0`: a cone face's window is widened to the apex
+/// cell through its row: a cone face's window is widened to the apex
 /// wherever its boundary winds (`clearance`'s `window_of`), a frustum's
 /// wall among them, and the line corner's rectangle is the hull of the
 /// cell with its vertex and its line. There this guard is the one that
@@ -22231,7 +22231,7 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 /// ([`rect_jet`]). What the argument asks of the chart is that a face
 /// point of the cell is a chart point of `R` off the face's edges, and, but
 /// on a spline, that two chart points of `R` are two points:
-/// - **on a cone**, so wherever `R` is off the row `v = 0`. [`quadrant`]
+/// - **on a cone**, so wherever `R` is off the apex's row. [`quadrant`]
 ///   decides that of `R`'s own chart footprint, which holds the cell and
 ///   `V` ([`chart_regular`]). Off the row `R` lies on one nappe, whichever
 ///   it is, since it is connected. A face whose closure holds the apex is

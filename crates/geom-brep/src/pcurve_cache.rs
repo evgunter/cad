@@ -10054,16 +10054,21 @@ fn fidelity<T: Decide>(
     let (q0, qa, qb, ql) = stated_form_of(du, dv);
     let stored_windings = [su.winding(), sv.winding()];
     // The cone's two legs below are not orthogonal, so its channels add
-    // (`FidelityLegs::of`): with `v₁` the nearer slant and `θ` the
-    // azimuth gap, the chord `v₁·(g(u₂) − g(u₁))` and the ruling
-    // `(v₂ − v₁)·g(u₂)` meet with cross term `2·v₁·(v₂ − v₁)·sin²α·(1 −
-    // cos θ)`, which is `≥ 0` when the two slants share a nappe (`v₁`
-    // the nearer, so `v₁·(v₂ − v₁) ≥ 0`).
+    // (`FidelityLegs::of`): with `ρ(v) = r + v·sin α` the signed radius,
+    // `ê(u)` the radial and `θ` the azimuth gap, the chord
+    // `ρ₁·(ê(u₂) − ê(u₁))` along the parallel at `v₁` and the ruling
+    // `(v₂ − v₁)·(cos α·axis + sin α·ê(u₂))` meet with cross term
+    // `2·ρ₁·(v₂ − v₁)·sin α·(1 − cos θ)`. `(v₂ − v₁)·sin α = ρ₂ − ρ₁`,
+    // so it is `≥ 0` when the two radii share a nappe's sign and `ρ₁` is
+    // the lesser.
     terms.1 = FidelityLegs::of(surface);
-    // On a cone, `S(u, v) = apex + v·g(u)` with `|g(u₁) − g(u₂)| = sin α·
-    // chord(u₁ − u₂)`, so `|S(u₁, v₁) − S(u₂, v₂)| ≤ |v₁ − v₂| +
-    // min(|v₁|, |v₂|)·sin α·|u₁ − u₂|`: either image's slant levers the
-    // azimuth, and the nearer one's is enough.
+    // On a cone, `S(u, v) = held + v·cos α·axis + ρ(v)·ê(u)`, so one
+    // parallel's points stand `|ρ(v)|·chord(u₁ − u₂)` apart, one ruling's
+    // `|v₁ − v₂|`, and by way of either parallel `|S(u₁, v₁) − S(u₂, v₂)|
+    // ≤ |v₁ − v₂| + min(|ρ(v₁)|, |ρ(v₂)|)·|u₁ − u₂|`: either image's
+    // radius levers the azimuth, and the lesser is enough. An image's
+    // `|ρ|` is at most `r + sup|v|·sin α`, `r ≥ 0`, so the lever at the
+    // lesser of the two boxes' reaches holds the lesser radius.
     let (arm_u, arm_v) = chart_sup_arms_over(surface, || {
         harmonic_span_box(p0, pa, pb, pl, t0, t1)
             .v_reach()
@@ -10524,7 +10529,7 @@ fn focal_section_envelope<T: Real>(
                 )
             };
             // `|r + v·sin α|`'s sup over `|v| ≤ v_sup`.
-            let radial = cone.radius() + cone.slope().sin() * v_sup;
+            let radial = cone.radius_along(v_sup);
             let lever = |a_len: T| radial.max(a_len.abs());
             focal_cone_vertex_envelope((curve, slant), &cone, (d0, d1, t0), beta, span, |a_len| {
                 sense_drift(lever(a_len))
@@ -10700,7 +10705,7 @@ fn focal_cone_vertex_envelope<T: Real>(
             + drift(big_a)
     };
     let own = vertex / short;
-    let mean = cone.radius() + sin_a * (v_v + v.at(t0 + T::pi())) * half;
+    let mean = cone.radius_along((v_v + v.at(t0 + T::pi())) * half);
     bound(own).min(bound(mean))
 }
 
@@ -11130,11 +11135,11 @@ fn run_spiric_checks_as<T: Decide>(
 /// cannot honour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoChartSup {
-    /// A cone's azimuth stretch is `|v·sin α|`, which grows without
+    /// A cone's azimuth stretch is `|r + v·sin α|`, which grows without
     /// bound down the ruling: no surface-level constant dominates it,
     /// so no `u` component exists to mint. The arm is a function of
     /// the caller's own `v` reach, which is what [`chart_sup_arms_at`]
-    /// supplies (`v_sup·sin α`). The `v` channel still has an exact
+    /// supplies (`r + v_sup·sin α`). The `v` channel still has an exact
     /// answer and [`chart_stretch_sup_v`] is the door for it.
     ConeAzimuthGrowsWithV,
 }
@@ -11152,7 +11157,7 @@ pub enum NoChartSup {
 /// no surface-level azimuth arm and this door answers
 /// [`NoChartSup::ConeAzimuthGrowsWithV`] rather than a number. A cone
 /// caller goes through [`chart_sup_arms_at`], which supplies
-/// `v_sup·sin α` from the row's own box, or through
+/// `r + v_sup·sin α` from the row's own box, or through
 /// [`chart_stretch_sup_v`] for the `v` channel alone, which is exact
 /// on every kind.
 ///
@@ -11406,7 +11411,7 @@ pub fn chart_stretch_sup_v<T: SpanLocate>(surface: &Surface<T>) -> SupSpeed<T> {
 
 /// [`chart_stretch_sup`] over a chart window — the door that can answer
 /// the refusal the surface-level one cannot: the cone's azimuth arm
-/// becomes `v_sup·sin α`, with `v_sup` the window's `|v|` reach
+/// becomes `r + v_sup·sin α`, with `v_sup` the window's `|v|` reach
 /// (dominating the local arm everywhere in the window — the safe
 /// direction); every other kind answers as [`chart_stretch_sup`], a
 /// sup over the whole chart and so over any window of it.
@@ -19748,7 +19753,7 @@ mod tests {
 
     /// The cone's azimuth lever DOMINATES the local one everywhere the
     /// row lives. `azimuth_lever` at a single `v` is the parallel
-    /// radius there (`|v|·sin alpha`); the arm the checks take is that
+    /// radius there (`|r + v·sin alpha|`); the arm the checks take is that
     /// lever at the `|v|` supremum of the pcurve's box, so it is an
     /// upper bound at every `v` in it — the direction that cannot
     /// under-state a winding or a headroom. Both signs of `v` (both

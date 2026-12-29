@@ -485,7 +485,7 @@ pub enum ReplaceFaceError<T: Real> {
         v_max: T,
         /// How far the offset moves the window along its slant, `d·cot α`
         /// ([`geom_brep::ConeOffset::slide`]).
-        shift: T,
+        slide: T,
     },
     /// **The nappe predicate** (`OffsetNappeRead::Nappe`, at
     /// [`crate::offset_nappe`]). Either this cone face's own corners do
@@ -1494,12 +1494,12 @@ impl<T: Real> ReplaceFaceError<T> {
                 "the blend at face {band} was made against the face, and an offset does not \
                  move the blend with it. Recourse: offset the face first, then blend"
             ),
-            Self::ApexWindow { shift, .. } => write!(
+            Self::ApexWindow { slide, .. } => write!(
                 f,
-                "an offset that shifts the cone face {shift} along its slant carries part \
+                "an offset that shifts the cone face {slide} along its slant carries part \
                  of it to or past the cone's apex, where it is no longer this face's offset. \
                  Recourse: use a smaller offset",
-                shift = geom_core::prose::computed(shift, geom_core::Dimension::Length)
+                slide = geom_core::prose::computed(slide, geom_core::Dimension::Length)
             ),
             Self::NappeStraddles {
                 station_min,
@@ -2000,8 +2000,8 @@ fn transport_curve<T: Decide>(
                 // action's own APEX and that slide along the axis, a
                 // translation of its placement.
                 Curve3::Circle(circle_k) => {
-                    let v = (circle_k.frame().origin() - apex).dot(axis.get()) / cos_a;
-                    let v_new = v + action.slide();
+                    let up = (circle_k.frame().origin() - cone.held_point()).dot(axis.get());
+                    let v_new = cone.slant_from_apex(up / cos_a) + action.slide();
                     // A magnitude, decided positive as every arm's is:
                     // a parallel moved onto the apex collapses as one
                     // moved onto a cylinder's axis does.
@@ -2991,18 +2991,9 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         // ---- Decide: the apex window (cones only). ----
         let shift = apex_shift(&old_surface, d);
         if let Surface::Cone(cone) = old_surface {
-            let (apex, axis) = (cone.apex(), cone.axis_unit());
             let slide = geom_brep::ConeOffset::new(cone, d).slide();
-            let (v_min, v_max) = group_cone_v_window(
-                body,
-                faces,
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                cone.slope().cos(),
-            )
-            .ok_or(ReplaceFaceError::ApexWindowUnknown { face })?;
+            let (v_min, v_max) = group_cone_v_window(body, faces, &cone)
+                .ok_or(ReplaceFaceError::ApexWindowUnknown { face })?;
             // The nappe decides which end of the window is the one
             // nearest the apex; the window decides whether that end has
             // CLEARED the apex. One predicate, on the near end alone,
@@ -3024,7 +3015,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                         face,
                         v_min,
                         v_max,
-                        shift: slide,
+                        slide,
                     });
                 }
             }
@@ -3041,7 +3032,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                         face,
                         v_min,
                         v_max,
-                        shift: slide,
+                        slide,
                     });
                 }
             }
@@ -3195,7 +3186,6 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
         let Surface::Cone(cone) = chart.new_surface() else {
             continue;
         };
-        let (apex, axis) = (cone.apex(), cone.axis_unit());
         let face = chart.faces[0];
         let own = group_boundary(body, chart.faces);
         let mut window: Option<(T, T)> = None;
@@ -3204,11 +3194,7 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
                 &plan.spec.carrier,
                 plan.spec.param_start,
                 plan.spec.param_end,
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                cone.slope().cos(),
+                cone,
             );
             window = Some(match window {
                 None => (lo, hi),
@@ -3233,7 +3219,7 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
                     face,
                     v_min: v_min - slide,
                     v_max: v_max - slide,
-                    shift: slide,
+                    slide,
                 });
             }
         }
@@ -3448,39 +3434,25 @@ fn apex_shift<T: Real>(old: &Surface<T>, d: T) -> T {
 /// carriers' `v`-ranges.
 ///
 /// Its `v` is the slant from the apex, an affine functional of position
-/// on a cone (`(p − apex)·axis / cos α`), so each carrier's range is closed
-/// form — endpoints for a line, centre ± amplitude for a conic, the
-/// control net's own hull for a spline (the convex-hull property). And
-/// a coordinate's extremes over a compact chart region are attained on
-/// its boundary, so the hull of the boundary's ranges IS the face's
-/// window. Nothing is sampled and nothing is padded.
+/// on a cone ([`geom::Cone::slant_from_apex`] of `(p − held)·axis / cos α`),
+/// so each carrier's range is closed form — endpoints for a line, centre ±
+/// amplitude for a conic, the control net's own hull for a spline (the
+/// convex-hull property). And a coordinate's extremes over a compact chart
+/// region are attained on its boundary, so the hull of the boundary's ranges
+/// IS the face's window. Nothing is sampled and nothing is padded.
 ///
 /// `None` when the face has no boundary carrier to read.
 fn group_cone_v_window<T: Decide>(
     body: &Body<T>,
     group: &[FaceKey],
-    axis: geom::Line<T>,
-    cos_a: T,
+    cone: &geom::Cone<T>,
 ) -> Option<(T, T)> {
-    let geom::Line {
-        origin: apex,
-        dir: axis,
-    } = axis;
     let mut window: Option<(T, T)> = None;
     for edge in group_boundary(body, group) {
         let edge_data = body.proven_edge(edge);
         let curve = edge_data.certified()?;
         let (t0, t1) = curve.params();
-        let (lo, hi) = cone_v_range(
-            curve.carrier(),
-            t0,
-            t1,
-            geom::Line {
-                origin: apex,
-                dir: axis,
-            },
-            cos_a,
-        );
+        let (lo, hi) = cone_v_range(curve.carrier(), t0, t1, cone);
         window = Some(match window {
             None => (lo, hi),
             Some((a, b)) => (a.min(lo), b.max(hi)),
@@ -3491,18 +3463,10 @@ fn group_cone_v_window<T: Decide>(
 
 /// The `v`-range of one carrier on a cone chart (see
 /// [`group_cone_v_window`]).
-fn cone_v_range<T: Decide>(
-    carrier: &Curve3<T>,
-    t0: T,
-    t1: T,
-    axis: geom::Line<T>,
-    cos_a: T,
-) -> (T, T) {
-    let geom::Line {
-        origin: apex,
-        dir: axis,
-    } = axis;
-    let v_of = |p: Point3<T>| (p - apex).dot(axis.get()) / cos_a;
+fn cone_v_range<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T, cone: &geom::Cone<T>) -> (T, T) {
+    let (held, axis, cos_a) = (cone.held_point(), cone.axis(), cone.slope().cos());
+    let slant = |up: T| cone.slant_from_apex(up / cos_a);
+    let v_of = |p: Point3<T>| slant((p - held).dot(axis));
     match carrier {
         // `v` is affine in `t`, so the endpoints are the extremes.
         Curve3::Line(_) => {
@@ -3517,8 +3481,8 @@ fn cone_v_range<T: Decide>(
             let Some(conic) = carrier.conic() else {
                 unreachable!("a circle or an ellipse is a conic")
             };
-            let (lo, hi) = conic.height_along(apex, axis.get()).extremes();
-            (lo / cos_a, hi / cos_a)
+            let (lo, hi) = conic.height_along(held, axis).extremes();
+            (slant(lo), slant(hi))
         }
         // The convex-hull property: the image lies in the hull of the
         // control polygon, and an affine functional's range over a hull
@@ -11672,7 +11636,9 @@ mod cone_v_range_rows {
     fn a_cone_v_window_over_an_arc_held_ellipse_is_the_stored_numbers() {
         let apex = Point3::new(0.25, -0.5, 1.0);
         let axis = UnitVec3::along(Vec3::new(0.2, -0.1, 1.0));
-        let cos_a = 0.8;
+        let frame = geom::Frame::new(apex, axis.get(), axis.get().orthonormal_basis().0);
+        let cone = geom::Cone::at_apex(frame, geom::ConeSlope::fixture(0.75));
+        let cos_a = cone.slope().cos();
         for (i, (a, b, at)) in [
             (3.7e3, 1.1e3, Point3::new(1.0e4, -3.0e3, 2.0e3)),
             (1.9e5, 4.0e4, Point3::new(-2.0e5, 1.0e5, 7.0e4)),
@@ -11694,11 +11660,7 @@ mod cone_v_range_rows {
             let Curve3::Ellipse(e) = carrier else {
                 panic!("an ellipse")
             };
-            let line = geom::Line {
-                origin: apex,
-                dir: axis,
-            };
-            let got = cone_v_range(&carrier, 0.0, 1.0, line, cos_a);
+            let got = cone_v_range(&carrier, 0.0, 1.0, &cone);
             let want = truth(&e, apex, axis.get(), cos_a);
             for (g, (r, c)) in [got.0, got.1].into_iter().zip(want) {
                 let ulps = ((g - r) - c).abs() / (r.abs() * f64::EPSILON);

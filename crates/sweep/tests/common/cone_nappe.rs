@@ -137,18 +137,45 @@ pub fn reanchor_cone(body: &mut Body<f64>, group: &[FaceKey], apex_y: f64) -> Su
         geom::Frame::new(Point3::new(0.0, apex_y, 0.0), axis, u_ref),
         slope,
     ));
-    // Lifts RechartStrandsDescriptions: the re-anchored cone is geometric nonsense on purpose.
+    rehang(body, group, &moved);
+    moved
+}
+
+/// Hold the cone that `group` wears at the circle `up` along its axis from
+/// its apex: the same cone, its `v` measured from there, and every face's
+/// images minted on it again.
+pub fn hold_cone_at(body: &mut Body<f64>, group: &[FaceKey], up: f64) {
+    let Surface::Cone(cone) = surface_of(body, group[0]) else {
+        panic!("hold_cone_at: the group does not wear a cone");
+    };
+    let slope = cone.slope();
+    let frame = cone
+        .apex_frame()
+        .with_origin(cone.apex() + cone.axis() * up);
+    let radius = geom::Radius::fixture(up * slope.get(), Tol::witness());
+    rehang(
+        body,
+        group,
+        &Surface::Cone(geom::Cone::at_circle(frame, radius, slope)),
+    );
+    topo::mint_pcurves(body, Tol::witness()).expect("the held cone's faces take their images");
+}
+
+/// Every face of `group` on `surface`, over one key.
+fn rehang(body: &mut Body<f64>, group: &[FaceKey], surface: &Surface<f64>) {
+    // Lifts RechartStrandsDescriptions: a re-anchored cone is geometric nonsense on purpose,
+    // and a held one is the faces' own.
     let key = body
         .set_face_surface_unvouched_for_tests(
             group[0],
             topo::construction::FaceSurface::New {
-                surface: moved.clone(),
+                surface: surface.clone(),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
-        .expect("the face takes a re-anchored cone");
+        .expect("the face takes the cone");
     for &other in &group[1..] {
-        // Lifts RechartStrandsDescriptions: the re-anchored cone is geometric nonsense on purpose.
+        // Lifts RechartStrandsDescriptions: as the first face's.
         body.set_face_surface_unvouched_for_tests(
             other,
             topo::construction::FaceSurface::Shared {
@@ -158,5 +185,4 @@ pub fn reanchor_cone(body: &mut Body<f64>, group: &[FaceKey], apex_y: f64) -> Su
         )
         .expect("its neighbours share it");
     }
-    moved
 }

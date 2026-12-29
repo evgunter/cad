@@ -355,7 +355,10 @@ pub enum ProjectedChart<T: Real> {
         cos: T,
         /// `v₀`, the apex's `v` ([`geom::Cone::apex_v`]): the chart frame
         /// stands at the apex, and `v` is measured from the circle the
-        /// cone is held at. Read by [`ProjectedChart::v_of_slant`] alone.
+        /// cone is held at. [`ProjectedChart::v_of_slant`] adds it to a
+        /// slant and [`ProjectedChart::reach_from_apex`] takes it off a
+        /// `v`; the envelope reads how far it has moved, and `speed`
+        /// whether it is certified.
         apex_v: T,
         /// The nappe `σ`.
         nappe: Nappe,
