@@ -554,6 +554,13 @@ pub trait Conic<T: Real>: core::fmt::Debug {
         self.statement().same_content_by(&other.statement(), same)
     }
 
+    /// **[`Self::same_content_by`] with the stored frame's `v` beside**:
+    /// every number the conic stores, for a compare that is to tell two
+    /// conics apart wherever a reading of them could differ.
+    fn same_numbers_by(&self, other: &dyn Conic<T>, same: &dyn Fn(T, T) -> bool) -> bool {
+        self.statement().same_numbers_by(&other.statement(), same)
+    }
+
     /// **Whether `other` is this conic restated by exact negation**: this
     /// conic itself, its seam a half turn on, run back, or both, every
     /// number it stores (the stored frame's `v` too) one plain constant

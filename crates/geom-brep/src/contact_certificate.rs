@@ -132,23 +132,15 @@ impl<T: Real> ContactCertificate<T> {
 /// it is stored too, which [`Surface::shares_content_by`] leaves to the
 /// other two.
 fn same_surface<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
-    a.shares_content_by(b, T::same_value) && same_second_axis(a.frame(), b.frame())
-}
-
-/// Whether two carriers state every number alike, as [`same_surface`].
-fn same_carrier<T: Real>(a: &Curve3<T>, b: &Curve3<T>) -> bool {
-    a.same_content_by(b, T::same_value) && same_second_axis(a.frame(), b.frame())
-}
-
-fn same_second_axis<T: Real>(a: Option<geom::Frame<T>>, b: Option<geom::Frame<T>>) -> bool {
-    match (a, b) {
-        (None, None) => true,
-        (Some(a), Some(b)) => {
-            let [v, w] = [a, b].map(|frame| frame.motion().v().get());
-            v.x.same_value(w.x) && v.y.same_value(w.y) && v.z.same_value(w.z)
+    a.shares_content_by(b, T::same_value)
+        && match (a.frame(), b.frame()) {
+            (None, None) => true,
+            (Some(a), Some(b)) => {
+                let [v, w] = [a, b].map(|frame| frame.motion().v().get());
+                v.x.same_value(w.x) && v.y.same_value(w.y) && v.z.same_value(w.z)
+            }
+            _ => false,
         }
-        _ => false,
-    }
 }
 
 impl<T: Decide> ContactCertificate<T> {
@@ -177,7 +169,7 @@ impl<T: Decide> ContactCertificate<T> {
             && t0.same_value(*asked_t0)
             && t1.same_value(*asked_t1)
             && reach.is(asked_reach)
-            && same_carrier(carrier, asked_carrier)
+            && carrier.same_numbers_by(asked_carrier, T::same_value)
             && same_surface(plus, asked_plus)
             && same_surface(minus, asked_minus)
     }
@@ -437,14 +429,34 @@ mod tests {
     #[test]
     fn a_second_axis_alone_tells_two_supports_apart() {
         let frames = differing_in_the_second_axis();
-        let radius = geom::Radius::fixture(1.0, Tol::witness());
+        let (plane, radius) = (
+            floor(0.0, Vec3::unit_x()),
+            geom::Radius::fixture(1.0, Tol::witness()),
+        );
         let [wall, other_wall] = frames.map(|frame| Surface::Cylinder { frame, radius });
-        assert!(wall.shares_content_by(&other_wall, f64::same_value));
-        assert!(same_surface(&wall, &wall) && !same_surface(&wall, &other_wall));
         let [rim, other_rim] =
             frames.map(|at| Curve3::Circle(geom::Circle::new(at, Size::fixture(1.0))));
+        assert!(wall.shares_content_by(&other_wall, f64::same_value));
         assert!(rim.same_content_by(&other_rim, f64::same_value));
-        assert!(same_carrier(&rim, &rim) && !same_carrier(&rim, &other_rim));
+        let own = ContactSupport {
+            faces: [&plane, &wall],
+            carrier: &rim,
+            span: (0.0, 1.0),
+            reach: ReachBounds::below_only(lever(0.5)),
+            band: band(),
+        };
+        let held = read(&[], own).1.unwrap();
+        assert!(read(&[&held], own).0, "its own support");
+        let walled = ContactSupport {
+            faces: [&plane, &other_wall],
+            ..own
+        };
+        assert!(!read(&[&held], walled).0, "the wall's second axis");
+        let carried = ContactSupport {
+            carrier: &other_rim,
+            ..own
+        };
+        assert!(!read(&[&held], carried).0, "the carrier's second axis");
     }
 
     /// **What is not a proof over the support is not held**: a contact that

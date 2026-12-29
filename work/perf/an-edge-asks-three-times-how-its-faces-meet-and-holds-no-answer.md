@@ -2,11 +2,10 @@
 id: an-edge-asks-three-times-how-its-faces-meet-and-holds-no-answer
 kind: issue
 title: an edge is asked three times at every cut how its faces meet, and holds no answer
-status: dispatched
+status: open
 opened: 2026-12-26
 priority: P0
 cost: M
-branch: perf/an-edge-holds-how-its-faces-meet
 refs: [a-chain-of-cuts-re-checks-the-whole-body-at-every-cut, every-cut-describes-every-recorded-skips-edges-again]
 ---
 

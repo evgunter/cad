@@ -323,6 +323,26 @@ impl<T: Real> Curve3<T> {
             ) => false,
         }
     }
+
+    /// **[`Self::same_content_by`] with the second axis that a frame
+    /// stores beside**: every number the carrier stores. The content leaves
+    /// that axis to the other two, which state it to the frame's rounding,
+    /// and a reading of the stored one can differ by it.
+    #[must_use]
+    pub fn same_numbers_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        match (self, other) {
+            (Self::Circle(c), Self::Circle(k)) => Conic::same_numbers_by(c, k, &same),
+            (Self::Ellipse(e), Self::Ellipse(k)) => Conic::same_numbers_by(e, k, &same),
+            (Self::Spiric { frame: f, .. }, Self::Spiric { frame: g, .. }) => {
+                let [v, w] = [f, g].map(|frame| frame.motion().v().get());
+                self.same_content_by(other, &same)
+                    && same(v.x, w.x)
+                    && same(v.y, w.y)
+                    && same(v.z, w.z)
+            }
+            _ => self.same_content_by(other, same),
+        }
+    }
 }
 
 impl<T: Real> Curve3<T> {

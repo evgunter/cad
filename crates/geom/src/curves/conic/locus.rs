@@ -111,17 +111,22 @@ impl<T: Real> Statement<T> {
             && same(self.semi.1.get(), other.semi.1.get())
     }
 
-    /// [`Self::same_content_by`] with the stored `v` beside, each value
-    /// one plain constant: every number the conic stores, so every
+    /// [`Self::same_content_by`] with the stored `v` beside: every number
+    /// the conic stores.
+    pub(super) fn same_numbers_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        let v = |s: &Self| s.at.motion().linear().c1;
+        let (p, q) = (v(self), v(other));
+        self.same_content_by(other, &same) && same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z)
+    }
+
+    /// [`Self::same_numbers_by`], each value one plain constant, so every
     /// reading of the two at any scalar, a lift's included, is one.
     fn same_whole(&self, other: &Self) -> bool
     where
         T: SpanLocate,
     {
         let same = |a: T, b: T| matches!((a.plain_constant(), b.plain_constant()), (Some(x), Some(y)) if x == y);
-        let v = |s: &Self| s.at.motion().linear().c1;
-        let (p, q) = (v(self), v(other));
-        self.same_content_by(other, same) && same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z)
+        self.same_numbers_by(other, same)
     }
 
     /// Whether `other` is one of this statement's exact restatements

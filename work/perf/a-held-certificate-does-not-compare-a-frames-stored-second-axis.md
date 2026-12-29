@@ -30,6 +30,7 @@ is made with `geom_core::test_support::stated`
 
 ## What to do
 
-Compare it, as `contact_certificate`'s `same_surface` and `same_carrier` do,
+Compare it, as `contact_certificate`'s `same_surface` and
+`Curve3::same_numbers_by` do,
 or take the second axis from one source, which is
 `a-frames-second-axis-is-read-off-two-sources`, and then nothing is left out.
