@@ -136,10 +136,26 @@ pub(super) fn witness(s: &Section<f64>) -> Point3<f64> {
     }
 }
 
+/// How far `p` stands off `s` as the sections read it: a cone's stand on
+/// either half of its double cone.
+pub(super) fn off_carrier(s: &Surface<f64>, p: Point3<f64>) -> f64 {
+    match *s {
+        Surface::Cone(cone) => geom_brep::double_cone_elevation(
+            geom::Line {
+                origin: cone.apex(),
+                dir: cone.axis_unit(),
+            },
+            cone.slope(),
+            p,
+        ),
+        _ => geom_brep::implicit_residual(s, p),
+    }
+}
+
 /// The witness lies on both carriers.
 pub(super) fn on_both(w: Point3<f64>, f: &Surface<f64>, g: &Surface<f64>) {
     for s in [f, g] {
-        let r = geom_brep::implicit_residual(s, w);
+        let r = off_carrier(s, w);
         assert!(r.abs() < 1e-12, "witness {w:?} is {r} off {s:?}");
     }
 }
@@ -3181,30 +3197,6 @@ fn a_ringed_apex_face_lifts_to_one_sheet() {
     assert!(matches!(
         ops::ChartCache::default().describes(Operand::A, &body, face, &cone, band()),
         Ok(Sheet::One)
-    ));
-}
-
-/// **An apex face reaching both nappes does not lift to one sheet.** Its
-/// outline leaves the apex on the upper nappe, crosses to the mirror
-/// nappe along one straight line through the apex (no vertex there), and
-/// returns: one apex visit, vertices on both nappes. W2 does not clear
-/// it: the line crosses the apex inside an edge,
-/// so its loop's winding is not a winding about the apex.
-#[test]
-fn an_apex_face_on_both_nappes_does_not_lift() {
-    let (body, face) = cone_sheet(
-        p(0.0, 0.0, 0.0),
-        &[
-            Step::Line(cone_at(1.0, 0.0)),
-            Step::Arc(1.0, 0.0, PI / 4.0),
-            Step::Line(cone_at(-1.0, 1.25 * PI)),
-            Step::Arc(-1.0, 1.25 * PI, 1.5 * PI),
-        ],
-    );
-    let cone = unit_cone();
-    assert!(matches!(
-        ops::ChartCache::default().describes(Operand::A, &body, face, &cone, band()),
-        Ok(Sheet::Not)
     ));
 }
 

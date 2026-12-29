@@ -1020,7 +1020,7 @@ fn the_material_sign_refuses_what_the_flux_lane_refuses() {
         ),
     ] {
         let flux = measure(&loops, true).err();
-        let gate = side(&loops).err();
+        let gate = side(&cone(), &loops).err();
         assert!(
             matches!(
                 flux,

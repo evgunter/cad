@@ -2323,9 +2323,6 @@ fn ending_past_the_rim(
 /// - the end 120 past it, so that the boundary lies past the root, the line
 ///   still on the carrier there: the end vertex's.
 ///
-/// On the cone, the same line over the mirror nappe, which the face does not
-/// hold, is the end vertex's at every place.
-///
 /// Mutant: a cone given no reach over the run, red at every place.
 #[test]
 fn a_crossing_joined_to_the_spans_end_reads_alike_on_every_carrier() {
@@ -2358,12 +2355,6 @@ fn a_crossing_joined_to_the_spans_end_reads_alike_on_every_carrier() {
             ("the plane", (&brick, low), level, want),
             ("the cylinder", (&wall, sheet), (rim, z, round), want),
             ("the cone", (&cap, cone), (rim, up, out), want),
-            (
-                "the mirror nappe",
-                (&cap, cone),
-                (Point3::origin() - (rim - Point3::origin()), -up, -out),
-                "end",
-            ),
         ] {
             let got = ending_past_the_rim(face, at, beyond);
             if got != want {

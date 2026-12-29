@@ -2205,6 +2205,11 @@ mod tests {
                 if !n.x.is_finite() || geom_brep::implicit_residual(&s, p).abs() > 1e-13 {
                     continue;
                 }
+                // A seed nearest a cone's apex has its foot there, where
+                // the face has no normal and no side to sample.
+                if s.cone().is_some_and(|cone| p.distance(cone.apex()) < 1e-6) {
+                    continue;
+                }
                 let r = Vec3::new(rng(&mut st) - 0.5, rng(&mut st) - 0.5, rng(&mut st) - 0.5);
                 let d = (r - n * r.dot(n)).normalize();
                 let datum = FaceDatum::of_face(

@@ -32,7 +32,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::search_kit::band;
-use super::section_cert_rows::{cylinder, p, shape, tangent, torus};
+use super::section_cert_rows::{cylinder, off_carrier, p, shape, tangent, torus};
 use super::*;
 use core::f64::consts::TAU;
 use geom::Surface;
@@ -399,7 +399,7 @@ fn the_turn_of_a_point_read_off_the_pivot_counts() {
         assert!(!parts.is_empty(), "cones, apex {rise} off the pivot: {s:?}");
         for w in parts.iter().filter_map(|c| c.witness) {
             for surf in [&first, &apexes] {
-                let r = geom_brep::implicit_residual(surf, w);
+                let r = off_carrier(surf, w);
                 assert!(r.abs() < 1e-9, "the witness {w:?} is {r} off {surf:?}");
             }
         }

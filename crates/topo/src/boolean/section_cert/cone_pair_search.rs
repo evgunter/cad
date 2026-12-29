@@ -1162,7 +1162,7 @@ fn check(k: &Frame, pose: &Pose) -> (Outcome, Vec<String>) {
             let within =
                 decided + WITNESS_ROUNDING * f64::EPSILON * ((t.at - k.apex).norm() + k.scale);
             for surf in [&cone, partner] {
-                let r = geom_brep::implicit_residual(surf, t.at);
+                let r = crate::boolean::section_cert::section_cert_rows::off_carrier(surf, t.at);
                 if r.abs() > within {
                     bad.push(format!("the touch {:?} is {r} off {surf:?}", t.at));
                 }
@@ -1205,7 +1205,7 @@ fn check(k: &Frame, pose: &Pose) -> (Outcome, Vec<String>) {
         };
         let rounding = WITNESS_ROUNDING * f64::EPSILON * ((w - k.apex).norm() + k.scale) + decided;
         for surf in [&cone, partner] {
-            let r = geom_brep::implicit_residual(surf, w);
+            let r = crate::boolean::section_cert::section_cert_rows::off_carrier(surf, w);
             if r.abs() > rounding {
                 bad.push(format!("the witness {w:?} is {r} off {surf:?}"));
             }

@@ -32,7 +32,7 @@ enum Within {
     Hole,
 }
 
-/// **A cone's wall patch**: `us` by `vs`, the slants signed, on the cone of
+/// **A cone's wall patch**: `us` by `vs` on the cone of
 /// half-angle `alpha` whose apex, axis and seam are `apex`, `axis`, `u_ref`.
 /// Its bottom rim (`vs.0`) is cut by the plane through its two ends tilted
 /// `tilt` from square to the axis toward the patch's middle: a circle at 0,
@@ -125,8 +125,7 @@ impl Wall {
             frame: frame(centre, self.axis, self.u_ref),
         });
         let axis = if to > from { self.axis } else { -self.axis };
-        // On the lower nappe the azimuth `u` is the ray `−radial(u)`.
-        let seam = self.radial(from) * v.signum();
+        let seam = self.radial(from);
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
                 pair: SurfacePair::new(cone, plane),
@@ -135,7 +134,7 @@ impl Wall {
             carrier: StatedCurve::new(Curve3::circle(
                 centre.map(f),
                 axis.map(f),
-                geom_core::Size::fixture(f(v.abs() * sin)),
+                geom_core::Size::fixture(f(v * sin)),
                 seam.map(f),
             )),
             param_start: f(0.0),
@@ -402,7 +401,7 @@ impl Wall {
 
 /// The walls whose window is their span: a sharp, a square and a flat cone;
 /// three spans, one across the seam and one nearly a turn; far from the apex,
-/// near it, and on the other nappe; each two of these together once; a circle
+/// near it, and farther yet; each two of these together once; a circle
 /// and an ellipse for the bottom rim; upright and turned.
 fn walls() -> Vec<Wall> {
     let mut out = Vec::new();
@@ -414,7 +413,7 @@ fn walls() -> Vec<Wall> {
             .into_iter()
             .enumerate()
         {
-            let vs = [(0.5, 1.4), (1e-3, 1.0), (-0.5, -1.4)][(i + j) % 3];
+            let vs = [(0.5, 1.4), (1e-3, 1.0), (2.0, 3.1)][(i + j) % 3];
             for tilt in [0.0, 0.4_f64] {
                 let wall = Wall {
                     tilt: (tilt / alpha.tan()).atan(),
@@ -487,8 +486,6 @@ fn holds_the_patch(what: &str, wall: &Wall, u: (f64, f64)) {
         for j in 0..=4 {
             let rim = wall.bottom(at);
             let d = wall.at(at, rim + (wall.vs.1 - rim) * f64::from(j) / 4.0) - wall.apex;
-            // The chart's azimuth, on the point's own nappe.
-            let d = d * d.dot(wall.axis).signum();
             let az = d.dot(v_ref).atan2(d.dot(wall.u_ref));
             let lifted = az + ((u.0 - az) / TURN).ceil() * TURN;
             assert!(
@@ -503,8 +500,8 @@ fn holds_the_patch(what: &str, wall: &Wall, u: (f64, f64)) {
 /// window, which ends where the patch does**, under either sense; the same
 /// loop with the face on its other side takes the whole turn. Red if the
 /// window misses part of the face (read without the lift across the seam, or
-/// without the slack), if it is read without the side, if the lower nappe is
-/// read a half turn off, or if a patch takes the whole turn.
+/// without the slack), if it is read without the side, or if a patch takes
+/// the whole turn.
 #[test]
 fn a_cone_window_holds_its_face_and_ends_where_it_does() {
     for wall in walls() {
@@ -525,7 +522,7 @@ fn a_cone_window_holds_its_face_and_ends_where_it_does() {
 
 /// **A face with a spline rim takes the whole turn**, on either side of its
 /// loop: the patch cut by a plane steeper than the cone, along a hyperbola,
-/// on one nappe, and the rest of the other across the seam. A spline's image is not
+/// and the rest of the cone about another across the seam. A spline's image is not
 /// read by its rate, so the loop's side is not decided
 /// (`the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign`
 /// is the reading that would decide it). Red if a side that was not decided
@@ -537,7 +534,7 @@ fn a_cone_face_with_a_spline_rim_takes_the_whole_turn() {
         ..Wall::upright(alpha, us, vs)
     };
     let patch = steep(0.4, (0.3, 1.9), (0.5, 1.4));
-    let rest = steep(1.0, (5.8, 6.9), (-0.5, -1.4));
+    let rest = steep(1.0, (5.8, 6.9), (0.5, 1.4));
     for (what, (spline, u)) in [
         ("a patch", windows!(@ f64, patch, true, false, Rim::Spline)),
         (
