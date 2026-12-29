@@ -140,6 +140,7 @@ pub(crate) mod memo;
 #[cfg(any(test, feature = "test-support"))]
 pub mod newell;
 pub mod nurbs_iso;
+pub mod off_by;
 pub mod offset;
 pub mod offset_fit;
 pub mod offset_fit_lane;
@@ -256,11 +257,11 @@ pub use dihedral_side::{SideRead, WedgeChartRead};
 pub use edge_nurbs::NurbsTransversality;
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, BoundStop, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
-    CarrierDomainRefusal, MeasuredLine, NoFartherThan, PlaneNurbsIncidence, PlaneNurbsLimbs,
-    PlaneNurbsRefusal, Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3,
-    analytic_tube_radius, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within,
-    is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs,
-    probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
+    CarrierDomainRefusal, CarrierOff, MeasuredLine, NoFartherThan, PlaneNurbsIncidence,
+    PlaneNurbsLimbs, PlaneNurbsRefusal, Rung3Limb, TouchMargin, analytic_edge_limbs,
+    analytic_rung3, analytic_tube_radius, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs,
+    first_within, is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence,
+    plane_nurbs_limbs, probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
     sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter, unprojected,
 };
 pub use edge_wedge::{
@@ -336,6 +337,7 @@ pub use nurbs_iso::IsoRow;
 pub use nurbs_iso::{
     IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row,
 };
+pub use off_by::{ImageOff, OffBy, SpanBound, image_off};
 pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, no_offset_of, offset_distance,
     offset_surface,
@@ -400,7 +402,7 @@ pub use pcurve_cache::{
     chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, check_channels, conic_off_plane,
     harmonic_form_of, harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans,
     minted_refusal, read_edge_incidence, read_edge_incidence_held, read_incidence,
-    read_point_incidence, read_point_incidence_held, reads_singular_ends, ruling_miss, span_piece,
+    read_point_incidence, read_point_incidence_held, reads_singular_ends, ruling_miss,
     spline_net_closes, spline_net_opens, stretch_ends,
 };
 pub use pcurve_cache::{

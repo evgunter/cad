@@ -2,8 +2,9 @@
 id: a-torus-cut-by-a-plane-refuses-its-own-union
 kind: issue
 title: A torus cut by a plane off its axis refuses the union of its two parts: a corner measures an edge the glue decided
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-29
 priority: P0
 cost: M
 ---
@@ -61,3 +62,17 @@ with it in, all ten unions refuse the same way. The cause is
 copies leave the corner along one direction, and `charged_side`
 (`crates/topo/src/boolean/sectors.rs`) reads it off another spelling of the
 curve than the corner's star did, up to 7e-12 away.
+
+## Closed 2026-12-29: the union builds at the least ε too
+
+Since PR 11224 (merge `2db5e2c2fe7`), which fits a section with only the spans
+it needs, the union builds at 1.37e-12 as well. At its first parent every
+union measured (cuts 1.5, 1.7 and 2, both orders) refused `SectorSide`; at the
+merge every one builds, as it did just before PRs 10868 and 10966.
+`crates/sweep/tests/a_torus_cut_in_two_unites_again.rs` holds the body at every
+ε, at five cuts in both orders: 6 vertices, 12 edges, 6 faces, and `4π²` within
+the reading's pad. Off the tree, each body also passed tier 3 and meshed.
+
+The reading that refused is not changed. A cut at `x = 2.3` still stops at it at
+1.37e-12, and `two-copies-of-one-cut-edge-are-measured-as-sector-bounds` (P0)
+holds that.
