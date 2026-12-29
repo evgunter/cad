@@ -128,12 +128,16 @@ fn a_rod_in_a_bore_builds_alike_over_pairs_of_seams() {
 /// **A seam at a foot**, and a hair off it: within the tolerance of the
 /// foot the rim is not split there, and the contact refuses typed
 /// (`ContactUnbuilt::Foot`); past it the band builds to the closed form.
+/// The hairs are counted in tolerances, and the widest is a milliradian at
+/// every one.
 #[test]
 fn a_seam_at_a_foot_refuses_typed_and_a_hair_off_it_builds() {
     let mut fails = Vec::new();
     let r = 0.05_f64;
     let foot = (r * r + 2.0 * r).sqrt().atan();
-    for d in [0.0, 1e-9, 1e-7, 1e-5, 1e-3, -1e-9, -1e-7, -1e-5, -1e-3] {
+    let eps = tol().eps();
+    let hairs = [eps, 1e2 * eps, 1e4 * eps, 1e-3];
+    for d in [0.0].into_iter().chain(hairs).chain(hairs.map(|d| -d)) {
         let a = slab(vec![circle((0.0, 0.0), 1.0, foot + d)]);
         let b = slab(vec![circle((2.0, 0.0), 1.0, PI / 2.0)]);
         let kiss = union("kiss", &a, &b);
@@ -147,7 +151,7 @@ fn a_seam_at_a_foot_refuses_typed_and_a_hair_off_it_builds() {
             &[Meet::Contact(c)],
             r,
         );
-        let near = d.abs() <= 1e-9;
+        let near = d.abs() <= eps;
         match o {
             Outcome::Built(_, dv) if !near && close(dv, 2.0 * tube_horn(r)) && bad.is_empty() => {}
             Outcome::Refused(v) if near && v == "ContactUnbuilt::Foot" => {}
