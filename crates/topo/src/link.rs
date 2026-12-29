@@ -90,6 +90,7 @@
 //! [`rest::by_round`] refuse it).
 
 use geom_core::UnitVec3;
+use geom_core::k_stats::{self, Answered, CandidateRead, SearchSite};
 use geom_core::ladder::{Aborts, Answering, Climb, Refusal, Rung, Undecided, climb};
 
 use crate::validate::EdgeTangentUnread;
@@ -950,6 +951,13 @@ geom_core::decisions! {
         NappeStraddle,
         /// Two coplanar sectors face one way.
         Normal,
+        /// Which side of a cone's material a direction lies on.
+        ///
+        /// A question of the reader door ([`Cone::side_tied`]): Negative
+        /// inside, Positive outside, Zero on its boundary. It has no margin
+        /// of its own: the sectors' planes and rays and the parity arcs are
+        /// its steps'.
+        Material,
     }
 }
 
@@ -1458,6 +1466,37 @@ pub enum Material {
     /// at), or inside two sectors at once (a slit or a doubled face).
     Boundary,
 }
+
+impl Material {
+    /// The side of the material it is: Negative inside, Positive outside,
+    /// Zero on the boundary.
+    const fn side(self) -> Sign {
+        match self {
+            Self::In => Sign::Negative,
+            Self::Out => Sign::Positive,
+            Self::On(_) | Self::Boundary => Sign::Zero,
+        }
+    }
+}
+
+/// **What a reading makes of the premise that every reference of a cone
+/// reads one class** ([`Cone::reads_with`]).
+#[derive(Clone, Copy, Debug)]
+enum Premise {
+    /// Taken: every step stays on the record, and says which reference
+    /// answered.
+    Taken,
+    /// Asked of each reference gone past, against the one that answered
+    /// ([`Cone::one_class`]).
+    Asked,
+}
+
+/// The references that a cone's reading went past, each read for whether it
+/// would have answered alike ([`Cone::one_class`]).
+pub(crate) const REFERENCES_PASSED: SearchSite = SearchSite::new(
+    "link_references_passed",
+    "the references that a cone's reading went past before one answered",
+);
 
 /// **Why one reading of a cone read nothing.**
 #[derive(Clone, Copy, Debug)]
@@ -2427,7 +2466,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// of the point keeps its own apex, and each of its rays leaves it
     /// ([`Dir::leaving`]), so a decision charges the distance between the
     /// two points it compares ([`metric::ConeReading::ByApexes`]). Such a
-    /// cone closes by construction, so [`Cone::reads_tied`] does not hold
+    /// cone closes by construction, so [`Cone::reads_tied_departed`] does not hold
     /// it to close.
     pub(crate) fn gathered(
         p: Point3<T>,
@@ -2486,18 +2525,10 @@ impl<T: Decide> Cone<T, Dir<T>> {
     ///
     /// A reference's side of another sector is read as far out as both
     /// faces run ([`Cone::end_on_sheets`]).
-    pub(crate) fn reads_tied(
-        &self,
-        q: Dir<T>,
-        given: &[(usize, Sign)],
-        band: Band,
-    ) -> Result<Material, Unread<T>> {
-        self.reads_tied_departed(q, given, (&[], &[]), band)
-    }
-
-    /// [`Cone::reads_tied`], the sides of the sectors `departed` given
-    /// by their bounds' departures ([`Cone::reads_given`]), and the
-    /// sectors `unreferenced` no parity arc's reference sector.
+    ///
+    /// The sides of the sectors `departed` are given by their bounds'
+    /// departures ([`Cone::reads_given`]), and the sectors `unreferenced`
+    /// are no parity arc's reference sector.
     pub(crate) fn reads_tied_departed(
         &self,
         q: Dir<T>,
@@ -2511,7 +2542,59 @@ impl<T: Decide> Cone<T, Dir<T>> {
             Some(false),
             "a gathered cone closes by construction"
         );
-        self.reads_with(q, given, (departed, unreferenced), rd, Self::end_on_sheets)
+        let end = (Self::end_on_sheets, Premise::Taken);
+        self.reads_with(q, given, (departed, unreferenced), rd, end)
+    }
+
+    /// [`Cone::reads_tied_departed`] with no departure and every sector a
+    /// reference.
+    #[cfg(test)]
+    pub(crate) fn reads_tied(
+        &self,
+        q: Dir<T>,
+        given: &[(usize, Sign)],
+        band: Band,
+    ) -> Result<Material, Unread<T>> {
+        self.reads_tied_departed(q, given, (&[], &[]), band)
+    }
+
+    /// **`q`'s side of the cone's material**, as one question of the reader
+    /// door (`LinkRead::Material`): Negative inside, Positive outside, Zero
+    /// on its boundary. [`Cone::reads_tied_departed`]'s reading, for a caller that
+    /// asks no more than the side; the record holds the side, and not which
+    /// reference it was read by.
+    ///
+    /// A box can lose a reference that a member reads by, and answer by a
+    /// later one. So the answer stands alone only where each reference gone
+    /// past is shown to read the same class ([`Cone::one_class`], which
+    /// [`Premise::Asked`] asks); one that is not is left on the record by
+    /// name, and no leaf certifies over it.
+    ///
+    /// Where no reference reads, the question stays open the same way: a
+    /// member may read where its box does not.
+    pub(crate) fn side_tied(
+        &self,
+        q: Dir<T>,
+        given: &[(usize, Sign)],
+        band: Band,
+    ) -> Result<Sign, Unread<T>> {
+        let rd = ConeReading::ByApexes(band);
+        let read = || {
+            debug_assert_ne!(
+                k_stats::step(
+                    "a debug build's check that the cone closes, which no answer rests on",
+                    || self.closes(rd),
+                    |_| true
+                ),
+                Some(false),
+                "a gathered cone closes by construction"
+            );
+            let end = (Self::end_on_sheets, Premise::Asked);
+            self.reads_with(q, given, (&[], &[]), rd, end)
+                .map(|material| Answered::<Sign, ()>::bare(material.side()))
+        };
+        let ending = |why: &Unread<T>| crate::ray_walk::ending_of(why.refusal());
+        k_stats::ask(LinkRead::Material, read, ending).map(|answered| answered.answer)
     }
 }
 
@@ -2746,7 +2829,8 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         given: &[(usize, Sign)],
         rd: R::On,
     ) -> Result<Material, Unread<T>> {
-        self.reads_with(q, given, (&[], &[]), rd, |w, _, _| ArcEnd::at(w))
+        let end = |w, _: &_, _: &_| ArcEnd::at(w);
+        self.reads_with(q, given, (&[], &[]), rd, (end, Premise::Taken))
     }
 
     /// [`Cone::reads_given`], the sides of the sectors `departed` given
@@ -2761,7 +2845,10 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         given: &[(usize, Sign)],
         (departed, unreferenced): (&[usize], &[usize]),
         rd: R::On,
-        end: impl Fn(R, &Sector<T, R>, &Sector<T, R>) -> ArcEnd<R>,
+        (end, premise): (
+            impl Fn(R, &Sector<T, R>, &Sector<T, R>) -> ArcEnd<R>,
+            Premise,
+        ),
     ) -> Result<Material, Unread<T>> {
         let p = self.p;
         // Every sector is read before any answer is taken, so the answer
@@ -2900,7 +2987,11 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // decide, or a reference refused out at its reach.
         let mut in_band =
             (0..against.len()).any(|t| !own[t] || matches!(against[t], Against::Off(_)));
+        // The references asked, each by its sector: the last is the one that
+        // answers, where one does.
+        let mut asked: Vec<(usize, R)> = Vec::new();
         let climbed = climb(Answering::First, references, |(arc, t, base, w)| {
+            asked.push((t, w));
             let mut refused = |why: Unread<T>| match arc {
                 ArcReach::Near => Rung::refused(why, Unread::refusal, Err),
                 ArcReach::Out => {
@@ -2929,12 +3020,94 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             }
             Rung::Answers(Ok(if held { Material::In } else { Material::Out }))
         });
+        if let (Climb::Answered { .. }, Premise::Asked, Some((by, passed))) =
+            (&climbed, premise, asked.split_last())
+        {
+            // A sector whose plane leaves `q`'s side undecided gave no
+            // reference here, and may give a member one.
+            let withheld = self.sectors.iter().enumerate().filter(|&(t, s)| {
+                (sides[t].is_none() || !own[t]) && self.settle_side(s, q, rd).is_err()
+            });
+            let withheld = withheld.flat_map(|(t, s)| {
+                let inside = s.wedges.iter().flat_map(move |&(a, b)| {
+                    let near = a.references(b, p, q, ArcReach::Near);
+                    near.into_iter().flatten().map(move |w| (t, w))
+                });
+                let rays = s.wedges.iter().skip(usize::from(!s.closed));
+                inside.chain(rays.map(move |&(ray, _)| (t, ray.carried(p, q, ArcReach::Near))))
+            });
+            for (n, other) in passed.iter().copied().chain(withheld).enumerate() {
+                k_stats::read_candidate(REFERENCES_PASSED, [n, other.0], || {
+                    let alike = self.one_class(other, *by, rd, &end);
+                    let read = if alike == Some(true) {
+                        CandidateRead::Clear
+                    } else {
+                        CandidateRead::Unread
+                    };
+                    (read, ())
+                });
+            }
+        }
         match climbed {
             Climb::Answered { answer, .. } => answer,
             Climb::Undecided(why) => Err(why),
             Climb::Passed if in_band => Err(Unread::ReferenceInBand),
             Climb::Passed => Err(Unread::NoReference),
         }
+    }
+
+    /// **Whether the reference `w` of sector `i` reads no other class than
+    /// `by` of sector `j`**, of any direction. `None` where a reading of it
+    /// does not decide.
+    ///
+    /// A reference that lies on a second sector reads nothing: any arc to it
+    /// ends on that one, and [`Cone::crossing`] places no such end.
+    ///
+    /// Otherwise each stands on its own sector, with the material just behind
+    /// it. Follow the arc from `by` to `w`. It leaves `by` behind that sector
+    /// where `w` lies behind its plane, comes to `w` from behind where `by`
+    /// lies behind the plane of `w`'s, and between them goes in or out at
+    /// each other sector that it crosses. Two references of one sector stand
+    /// on one plane, and the arc is taken just behind it.
+    ///
+    /// **Then any direction reads one class by both.** The three arcs between
+    /// it and the two references close, and a closed curve crosses the
+    /// cone's sectors an even number of times. Only that the cone closes is
+    /// asked of it, and not that its corners share no material.
+    fn one_class(
+        &self,
+        (i, w): (usize, R),
+        (j, by): (usize, R),
+        rd: R::On,
+        end: impl Fn(R, &Sector<T, R>, &Sector<T, R>) -> ArcEnd<R>,
+    ) -> Option<bool> {
+        let others = (0..self.sectors.len()).filter(|&k| k != i);
+        let stands: Vec<_> = others.map(|k| (k, self.against(k, w, rd))).collect();
+        let on_a_second = |(_, at): &(_, _)| matches!(at, Ok(Against::Inside | Against::Bound));
+        if stands.iter().any(on_a_second) {
+            return Some(true);
+        }
+        w.clears(self.p, by, ArcReach::Near, rd).ok()?;
+        let behind = |at: Against<T>| match at {
+            Against::Side(side) => Some(side == Sign::Negative),
+            _ => None,
+        };
+        let mut alike = i == j;
+        for (k, at) in stands {
+            let at = at.ok()?;
+            if k == j {
+                alike ^= behind(at)? == behind(self.against(i, by, rd).ok()?)?;
+                continue;
+            }
+            let (side, reach) = match at {
+                Against::Side(side) => (Some(side), None),
+                Against::Off(reach) => (None, reach),
+                Against::Inside | Against::Bound => return None,
+            };
+            let end = end(by, &self.sectors[j], &self.sectors[k]);
+            alike ^= (self.crossing(&self.sectors[k], side, w, end, reach, rd)).ok()? != 0;
+        }
+        Some(alike)
     }
 
     /// **The arc from `w` to `q` against sector `s`**, as the winding it
@@ -7796,7 +7969,7 @@ mod tests {
                 &[(0, given)],
                 (&[0], &[]),
                 plain.into(),
-                |w, _, _| ArcEnd::at(w),
+                (|w, _: &_, _: &_| ArcEnd::at(w), Premise::Taken),
             )
             .ok()
         };
@@ -8971,6 +9144,8 @@ mod turn_unread_rows {
 mod apart_rows;
 #[cfg(test)]
 mod dir_rows;
+#[cfg(test)]
+mod one_class_rows;
 #[cfg(test)]
 mod tied_sheet_rows;
 

@@ -1744,7 +1744,7 @@ fn laid_in_faces<'a, T: Decide>(
 ///
 /// Each solid's material about the line is read through one cone of it,
 /// its line cone ([`super::sectors::line_fans`],
-/// [`crate::link::Cone::reads_tied`]): its wedge's flanks, each the
+/// [`crate::link::Cone::reads_tied_departed`]): its wedge's flanks, each the
 /// half-plane its sector spans about the line, and each plane face of
 /// its own holding the line beside the wedge — a face among its vertex's
 /// own sectors (`faces`, [`Folded`]), its plane's two halves; or a face

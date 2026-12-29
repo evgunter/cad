@@ -3523,7 +3523,7 @@ not re-taken for this addendum, so no population count is claimed.
 **Roster change: two names leave, and one leaves a site.** An edge-edge
 site (`recl::resolve_edge_edge`) reads each flanker's bound against the
 other solid's line cone (`boolean::sectors::line_fans`, read by
-`link::Cone::reads_tied`): its faces holding the common line, each the
+`link::Cone::reads_tied_departed`): its faces holding the common line, each the
 half-plane its sector spans about it, a held face its whole plane.
 `bool_flank_offset` (the bound's projection off the line,
 `recl::flank_rep`) and `bool_wedge_reflex` (the wedge's extent,

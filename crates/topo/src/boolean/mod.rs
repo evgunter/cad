@@ -1675,7 +1675,7 @@ pub struct RimChord {
 /// meet the other operand only at the point, through its partner's
 /// neighbourhood, and some edge of the vertex reads in band of the
 /// partner's faces there, as one cone at the vertex's point
-/// (`link::Cone::reads_tied`'s `None`), so the cone classes none of
+/// (`link::Cone::side_tied`'s refusal), so the cone classes none of
 /// them.
 /// A reader that needs a class there reads why from here rather than
 /// finding a row missing.

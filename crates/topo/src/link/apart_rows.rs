@@ -378,7 +378,13 @@ fn past_two_faces<T: Decide>(
     rd: impl Into<ConeReading<T>>,
 ) -> Result<Material, Unread<T>> {
     let q = Dir::row(lift(v(0.6, 0.0, 0.8) * l));
-    cone.reads_with(q, &[], (&[], &[1]), rd.into(), Cone::end_on_sheets)
+    cone.reads_with(
+        q,
+        &[],
+        (&[], &[1]),
+        rd.into(),
+        (Cone::end_on_sheets, super::Premise::Taken),
+    )
 }
 
 /// [`past_two_faces`] by apexes: its answer, and whether the second face
