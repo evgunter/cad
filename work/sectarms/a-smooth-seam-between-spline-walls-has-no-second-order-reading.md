@@ -155,7 +155,9 @@ rest of the edge is a corner. The rim is a row of both walls.
 walls' charts as the row they share, and asks it no second order. The stacked
 pair of 2026-12-24 builds with that: every op, both orders, at 1e-6, 1e-9 and
 1.37e-12, the upper loft turned over too, and the union is cut again across
-its seam, leans, and stands as a void in a block (`crates/sweep/tests/straight_lofts_stacked_on_a_shared_rim.rs`).
+its seam, leans, and stands as a void in a block. The row of 2026-12-26 that
+held the refusal is gone, and `two_square_lofts_stacked_smoothly_unite` holds
+the body in its place (`crates/sweep/tests/straight_lofts_stacked_on_a_shared_rim.rs`).
 
 This row keeps the seams that are no such row:
 

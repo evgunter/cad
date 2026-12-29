@@ -30,6 +30,17 @@ A loft cut in two unites again
 (`crates/sweep/tests/a_cut_loft_unites_again.rs`). What is new here is the
 corner at which the cut crosses the rim: four walls of two lofts, and the two
 cut edges, one in each loft's walls, that run on into one another smoothly.
+The cut's own shape does not matter: a corner brick, a half-space at x = 0
+and a leaning plane give parts that refuse in the same place.
+
+**A creased stack refuses its reunion too, in another place.** With 1, 1.2, 1
+in both lofts, cut across the rim upright or leaning, both orders at 1e-9:
+
+    CurvedPairUnsupported { site: InteriorLoopGuard, kind: Nurbs, other_kind: Nurbs }
+
+So do the smooth stack and the creased one cut level, 0.001 above the
+rim. So the smooth stack cut across may meet that guard as well, once its corner
+is read.
 
 ## Where
 
@@ -40,4 +51,4 @@ which is met at the least ε alone, and here at every ε.
 ## Done when
 
 The two parts unite to the whole's volume, in both orders at the three ε,
-with a row.
+with a row, for the smooth stack and for the creased one.

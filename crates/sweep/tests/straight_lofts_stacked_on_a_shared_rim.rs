@@ -6,7 +6,7 @@
 use geom_core::{Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{brick, finished, prism, stacked_at};
-use topo::test_support::{pinned_volume, volume_at};
+use topo::test_support::pinned_volume;
 use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult};
 
 type Op = fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, BooleanError>;
@@ -152,35 +152,31 @@ fn two_square_lofts_stacked_smoothly_unite() {
 }
 
 /// **An operation after the smooth union reads its seam like any other
-/// edge**: a cut through the rim takes the united body into two parts whose
-/// volumes make it up, by a slab that crosses two of the rim's sides and by
-/// a brick in the middle of one.
+/// edge**: a cut through the rim takes the united body into its two parts,
+/// by a slab that crosses two of the rim's sides and by a brick in the
+/// middle of one. With `h(z)` the half-width, whose integral over the stack
+/// is 2, the slab holds `∫ 2h (h + 0.1) dz`, half the body and 0.4. The brick
+/// holds `∫ 0.3 (h − 0.5) dz` over 0.6 about the rim, where `h` is as far
+/// over 1 below as it is under 1 above: 0.09.
 #[test]
 fn a_smooth_union_is_cut_across_its_seam() {
     let [(low, l), (high, h)] = run_on(0.0);
+    let v = l + h;
     let Ok(BooleanResult::Body(whole)) = topo::union(&low, &high, tol()) else {
         panic!("the smooth pair unites");
     };
-    for (what, x, y, z) in [
-        ("a slab", (-3.0, 3.0), (-3.0, 0.1), (-1.0, 3.0)),
-        ("a brick", (0.5, 3.0), (0.2, 0.5), (0.7, 1.3)),
+    let slab = ((-3.0, 3.0), (-3.0, 0.1), (-1.0, 3.0));
+    let peg = ((0.5, 3.0), (0.2, 0.5), (0.7, 1.3));
+    // The peg leaves a notch of five faces and takes two of the walls along.
+    for (what, (x, y, z), inside, [kept, taken]) in [
+        ("a slab", slab, v / 2.0 + 0.4, [9, 9]),
+        ("a brick", peg, 0.09, [15, 7]),
     ] {
         let cut = finished(what, brick::<f64>(x, y, z, tol()), tol());
-        let parts = [topo::subtract as Op, topo::intersect as Op].map(|op| {
-            match op(&whole.body, &cut, tol()) {
-                Ok(BooleanResult::Body(b)) => volume_at(what, &b.body, tol(), 1e-4),
-                other => panic!("{what}: {other:?}"),
-            }
-        });
-        let [a, b] = &parts;
-        let gap = (a.volume + b.volume - (l + h)).abs();
-        assert!(
-            a.volume > 0.0 && b.volume > 0.0 && gap <= a.volume_pad + b.volume_pad,
-            "{what}: {} and {} against {}",
-            a.volume,
-            b.volume,
-            l + h
-        );
+        let less = topo::subtract(&whole.body, &cut, tol());
+        holds(&format!("less {what}"), less, kept, v - inside);
+        let common = topo::intersect(&whole.body, &cut, tol());
+        holds(&format!("within {what}"), common, taken, inside);
     }
 }
 

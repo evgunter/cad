@@ -8,13 +8,16 @@
 use std::sync::Arc;
 
 use geom::{NurbsSurface, Surface};
-use geom_brep::{CurveSelector, EdgeDescription, FaceSense, Pcurve, PcurveCache, Structural};
+use geom_brep::{
+    CertifyError, CurveSelector, EdgeDescription, FaceSense, Pcurve, PcurveCache, Structural,
+};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Tol, Vec3};
 
 use crate::Body;
 use crate::describe::describe_edges;
 use crate::entity::EdgeKey;
+use crate::euler::EulerOpError;
 use crate::merge_faces::{DescribeRefusal, EdgeDescribeFailure};
 use crate::test_support::{barrel_solid, straight_barrel};
 
@@ -27,17 +30,21 @@ fn band() -> Band {
 /// along `run` times the barrel's tangent there, and its side stands `off`
 /// metres back from that generator, away from the wall. One that runs `past`
 /// the generator goes on beyond it, and has it as its chart's middle line.
+/// One that `turn`s leaves the edge that far up along the barrel's normal at
+/// its start and that far down at its end, and along `run` at its middle.
 #[derive(Clone, Copy)]
 struct Wall {
     run: f64,
     off: f64,
     past: bool,
+    turn: f64,
 }
 
 const ON: Wall = Wall {
     run: 1.0,
     off: 0.0,
     past: false,
+    turn: 0.0,
 };
 const BACK: Wall = Wall { run: -1.0, ..ON };
 
@@ -59,6 +66,7 @@ fn edge_of(walls: [Wall; 2]) -> (Body<f64>, EdgeKey) {
     let (p0, p1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
     let tangent = barrel.eval(0.2 + 1e-4, 0.5) - barrel.eval(0.2 - 1e-4, 0.5);
     let tangent = Vec3::new(tangent.x, tangent.y, 0.0).normalize();
+    let normal = tangent.cross((p1 - p0).normalize());
     let far = barrel.eval(0.7, 0.0) - barrel.eval(0.2, 0.0);
     // A wall's chart turns its normal over with the way it leaves the edge, and
     // a face lies to the left of its half-edge. So the sense that puts a wall
@@ -82,7 +90,11 @@ fn edge_of(walls: [Wall; 2]) -> (Body<f64>, EdgeKey) {
                 KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
                 columns
                     .iter()
-                    .flat_map(|&c| [p0, p0 + (p1 - p0) * 0.5, p1].map(|p| p + c))
+                    .zip([0.0, wall.turn, 0.0])
+                    .flat_map(|(&c, turn)| {
+                        [(0.0, turn), (0.5, 0.0), (1.0, -turn)]
+                            .map(|(s, up)| p0 + (p1 - p0) * s + c + normal * up)
+                    })
                     .collect(),
                 vec![1.0; 9],
             )
@@ -171,6 +183,37 @@ fn a_row_off_a_smooth_edge_refuses_at_its_certificate() {
                 );
             }
         }
+    }
+}
+
+/// **The certificate reads the touch along the whole of the row.** A wall
+/// that runs on from the other at the edge's middle, and leans to one side of
+/// it before and to the other after, reads smooth where the edge is classed.
+/// The two are a corner beside that point, one way and then the other, so the
+/// row they share refuses.
+#[test]
+fn walls_that_turn_through_each_other_along_the_edge_refuse() {
+    let turning = Wall { turn: 1e-2, ..BACK };
+    for walls in [[ON, turning], [turning, ON]] {
+        let (mut body, edge) = edge_of(walls);
+        let got = describe(&mut body, edge);
+        assert!(
+            matches!(
+                &got,
+                Err(DescribeRefusal::Failed {
+                    failure: EdgeDescribeFailure::Intersection,
+                    cause: Some(cause),
+                    ..
+                }) if matches!(
+                    **cause,
+                    EulerOpError::DescriptionUncertified {
+                        error: CertifyError::ContactTurns { .. },
+                        ..
+                    }
+                )
+            ),
+            "{got:?}"
+        );
     }
 }
 
