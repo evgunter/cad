@@ -49,11 +49,22 @@ it the least.
 - **What it cured.** With the feet, clean boxes wholly in band of an edge
   read clear of it where every sampled member met it: 674 of 6,088 on a 10:1
   ellipse, 2,488 of 6,280 on a thin one, 344 of 1,224 on a spline and 344 of
-  950 on a hairpin. Now none does, on eleven carriers.
+  950 on a hairpin. In those draws none does now, on eleven carriers.
 - **The members' places are first order.** They are one step of Newton's
   from the box's one place, the edge's curvature in it. The step leaves out
   how the slope changes over those places, by the square of the box, and
-  nothing bounds that. In the draws no member differs.
+  nothing bounds that.
+- **At a sine of about the root of ε over the edge's radius, two places become
+  one** (the third read of the PR). A box's middle can settle there where its
+  members go elsewhere or nowhere, so `passes` alone read a box met, at an advance,
+  or clear, where a member read another thing. A box is asked now whether each of its
+  members' steps shrinks to nine tenths, over twice as far as their places lie. In
+  223,000 boxes on eleven carriers, two fifths of them within a factor of 6 of that
+  sine, the clean boxes that hold a member which differs fell from 1,957 to 56, 10 of
+  those read clear, and none has an advance that misses a member's by ε, where 535
+  had. **The 56 are not cured**: 4 to 7 of about 10,000 clean boxes on each of the
+  arcs, ellipses and spirics, 13 on an arc of radius 200 ε, 5 of 814 on splines. No
+  whole ray is known to reach one.
 - **Two places that both settle are not told apart where the seed's stretch
   reaches only one.** A ray that passes an edge twice, the nearer time
   beyond the stretch, reads the farther place. No whole ray counted

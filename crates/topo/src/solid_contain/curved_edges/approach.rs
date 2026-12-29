@@ -294,7 +294,8 @@ impl<T: geom::StoresFoot> Search<'_, T> {
     /// The distance is least where the step ends, and there it is a side of a
     /// right triangle: the step's way across the ray is the other, and the
     /// distance now is the long one. The shorter it is the more it moves, so
-    /// over a box the nearest member is asked.
+    /// over a box the nearest member is asked. So is the fastest across the ray,
+    /// where a box turns the ray or moves the edge.
     fn settled(&self, near: T) -> Option<Settled<T>> {
         if self.runs_along(near) {
             return Some(Settled {
