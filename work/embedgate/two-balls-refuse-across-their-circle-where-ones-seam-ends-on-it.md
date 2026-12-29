@@ -76,7 +76,7 @@ ball's seam. There:
 **Why none was kept:** the arc is a circle on a sphere, which
 `within_band::stages` answers by a closed form, handing on `OffBy::Pass` and no
 distance. No sum that holds a `Pass` is within ε. This is
-`work/embedchart/an-edge-read-by-a-closed-form-hands-on-no-distance-so-its-shared-row-keeps-no-fact.md`.
+`work/embedgate/an-edge-read-by-a-closed-form-hands-on-no-distance-so-its-shared-row-keeps-no-fact.md`.
 
 **Tried, in a scratch tree only:** the closed form's answer handing on limb 2's
 bound as well (`limb2_offset_sup`; the sums came to 1.3e-11 m or less). All three

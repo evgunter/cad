@@ -4,7 +4,8 @@ kind: issue
 title: An edge that a closed form reads within the band hands on no bound, so it keeps no fact that it lies on the other face's surface: almost every edge on a cone
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
+cost: M
 ---
 
 ## Finding

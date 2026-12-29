@@ -1181,7 +1181,7 @@ it.
   is added to it, and the sum is within ε. *Not yet*: an edge that tier 3
   passed with no bound on its distance, as almost every edge on a cone,
   keeps no such fact
-  (`work/embedchart/an-edge-read-by-a-closed-form-hands-on-no-distance-so-its-shared-row-keeps-no-fact.md`).
+  (`work/embedgate/an-edge-read-by-a-closed-form-hands-on-no-distance-so-its-shared-row-keeps-no-fact.md`).
 - A face that passes a vertex more than once is read one corner each
   time, off the order of its own loops. The two faces meet in one of
   those corners at a time, so what is conceded is still one corner's.
