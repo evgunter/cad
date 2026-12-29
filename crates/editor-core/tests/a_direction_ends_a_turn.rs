@@ -9,17 +9,17 @@
 
 use crate::fixture::{self, ang, len};
 use crate::flag_and_pivot_mates::{
-    Cells, cell, close, copy_of, cut, cut_by, empty, facing, p, pivot, pivot_at, plane, pose,
-    prism, refused, stands, v, written,
+    Cells, cell, close, copy_of, cut, cut_by, empty, facing, flag_parts, p, pivot, pivot_at, plane,
+    pose, prism, refused, stands, v, values, written,
 };
 use editor_core::mate::{Gap, NoFinerMate, finer_mate, said_apart};
-use editor_core::pose::{PoseDef, PoseRole, RoleRead};
+use editor_core::pose::{PoseDef, PoseRole, PoseValue, RoleRead};
 use editor_core::{
     Coord, EvalOptions, Formula, LeverRefusal, LoopProgram, Mate, MateFault, MateSense, Mating,
     Node, NodeErrorKind, Operand, ProfileDoc, RecipeNodeId, Sensed, TargetAxis, VarKind,
 };
 use geom_core::Tol;
-use geom_core::linalg::{Affine3, Vec3};
+use geom_core::linalg::{Affine3, Point3, Vec3};
 
 const UP: [f64; 3] = [0.0, 0.0, 1.0];
 
@@ -551,4 +551,66 @@ fn a_flag_of_an_axis_has_the_axis_for_its_line() {
         scene: &scene,
     };
     assert!(at.on_the_axis() && at.off().norm() < 1e-9);
+}
+
+/// **What each of the three cuts is**, over a plate whose near side leans
+/// from its own axes. An axis taken with the side is the flag whose line is
+/// the axis, whose plane faces as the side does. A pivot taken with it is the
+/// frame at the pivot's point, the axis its `z` and the side's direction its
+/// `x`. The side's flag, cut by a hole's axis, is the flag's own frame, stood
+/// where its line comes nearest that hole.
+#[test]
+fn a_turn_ended_reads_as_the_axis_and_the_direction_it_was_given() {
+    let arm = Arm { lean: 0.3, ..PLATE };
+    let far = arm.far;
+    let scene = Scene::new("turn_values", LEVER, arm, 0.0);
+    let on = scene.plate.0;
+    let read = Reads {
+        cells: Cells::of(&scene.doc, on),
+        on,
+        arm: &scene.plate.1,
+    };
+    let flush = cut(read.side(), read.top());
+    let made = values(
+        &scene.doc,
+        on,
+        &[
+            (cut_by(read.axis(0.0), facing(read.side())), PoseRole::Line),
+            (cut_by(read.pin(), facing(read.side())), PoseRole::Z),
+            (flush.clone(), PoseRole::Line),
+            (cut(flush, read.axis(1.5)), PoseRole::Z),
+        ],
+    );
+    let [flag, pivot, edge, stood] = <[_; 4]>::try_from(made).expect("four");
+    let (side, up) = (v(read.arm.side()), v(UP));
+
+    let [line, across, normal, foot] = flag_parts(flag);
+    assert!(
+        line.cross(up).norm() < 1e-9 && foot.norm() < 1e-9,
+        "{line:?}"
+    );
+    assert!(close(normal, side), "faces as the side does: {normal:?}");
+    assert!(close(across, normal.cross(line)), "{across:?}");
+
+    let frame = |value| match value {
+        Ok(PoseValue::Frame(at)) => at,
+        other => panic!("a frame, not {other:?}"),
+    };
+    let pivot = frame(pivot);
+    assert!(close(pivot.origin() - Point3::origin(), up));
+    assert!(pivot.w().get().cross(up).norm() < 1e-9);
+    assert!(close(pivot.u().get(), side), "{:?}", pivot.u());
+
+    let stood = frame(stood);
+    let [line, across, normal, _] = flag_parts(edge);
+    let own = [stood.u(), stood.v(), stood.w()].map(|axis| axis.get());
+    assert!(
+        close(own[0], line) && close(own[1], across) && close(own[2], normal),
+        "the flag's own frame: {own:?}"
+    );
+    // On the side's plane and the top's, beside the hole at (1.5, 0).
+    let hole = v([1.5, 0.0, 1.0]);
+    let nearest = hole - side * (hole.dot(side) - far);
+    let at = stood.origin() - Point3::origin();
+    assert!(close(at, nearest), "{at:?} beside {nearest:?}");
 }

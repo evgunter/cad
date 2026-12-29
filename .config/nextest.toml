@@ -4728,6 +4728,7 @@ failure-output = "immediate-final"
 #   2.2 s  editor-core::all a_direction_ends_a_turn::a_direction_along_the_axis_is_refused
 #   2.2 s  editor-core::all a_direction_ends_a_turn::a_flat_that_leans_is_read_for_its_part_across
 #   1.4 s  editor-core::all a_direction_ends_a_turn::senses_that_contradict_carry_no_mate
+#   1.3 s  editor-core::all a_direction_ends_a_turn::a_turn_ended_reads_as_the_axis_and_the_direction_it_was_given
 #   36 s  viewer::all a_turn_by_picks::a_part_on_its_hole_turns_to_a_ledge_by_picks
 #   10 s  viewer::all a_turn_by_picks::the_turns_pair_goes_alone_and_a_later_draft_unplaces_nothing
 #   2.5 s  viewer::all a_turn_by_picks::a_d_shaped_shaft_turns_to_fit_however_it_was_drawn
@@ -6894,6 +6895,7 @@ not (
   (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::a_direction_along_the_axis_is_refused)) |
   (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::a_flat_that_leans_is_read_for_its_part_across)) |
   (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::senses_that_contradict_carry_no_mate)) |
+  (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::a_turn_ended_reads_as_the_axis_and_the_direction_it_was_given)) |
   (binary_id(viewer::all) & test(=a_turn_by_picks::a_part_on_its_hole_turns_to_a_ledge_by_picks)) |
   (binary_id(viewer::all) & test(=a_turn_by_picks::the_turns_pair_goes_alone_and_a_later_draft_unplaces_nothing)) |
   (binary_id(viewer::all) & test(=a_turn_by_picks::a_d_shaped_shaft_turns_to_fit_however_it_was_drawn)) |

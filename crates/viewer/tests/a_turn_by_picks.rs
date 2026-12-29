@@ -29,6 +29,7 @@ test_utils::gated_to![
     "crates/viewer/src/one_mate.rs",
     "crates/editor-core/src/mate/finer.rs",
     "crates/editor-core/src/pose.rs",
+    "crates/viewer/tests/flag_and_pivot.rs",
 ];
 
 const PLATE: usize = 0;
