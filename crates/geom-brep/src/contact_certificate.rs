@@ -20,7 +20,7 @@
 //! **Only a proof is held**: one crossing of one sign over the whole edge,
 //! or a touch along all of it. A contact that turns, or that is left
 //! undecided, is read at each ask. So is one whose reading asked a face's
-//! cover ([`crate::CoverWatch`]): how far a cover reaches is no part of the
+//! cover ([`crate::reach::CoverWatch`]): how far a cover reaches is no part of the
 //! support.
 //!
 //! **A read leaves what the reading left**: its decisions are replayed in
