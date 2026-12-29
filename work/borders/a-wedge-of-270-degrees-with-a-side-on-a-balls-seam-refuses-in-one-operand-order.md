@@ -2,10 +2,11 @@
 id: a-wedge-of-270-degrees-with-a-side-on-a-balls-seam-refuses-in-one-operand-order
 kind: issue
 title: A 270 degree wedge with a side on a ball's seam refuses when the wedge is the first operand, or the ball meets it
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: borders/ring-through-a-wall
 ---
 
 
