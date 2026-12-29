@@ -3721,3 +3721,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 12:55Z **PR 12195's review is in, not mergeable as it is**: nothing crossing certified, but an arc's end known to a range is charged as if the two rows disagreed, so a pair that main certifies is refused, by the order of the arcs. One line's mend (the parameter used once), and the hull that carries the soundness is held by no test. List sent; the reviewer rereads both.
 
 2026-12-29 12:58Z **PR 12099's fix pass is pushed** (6dfdebeaf0b) and goes back to its first reviewer: an edge at a cone's tip leaves along the ruling its two faces share; 220 splits gained at each ε, 16 operations lost (12 coaxial unions and intersections, P1; 4 splits, P2), all named.
+
+2026-12-29 13:08Z **PR 10175's pencils are now tried where they decide**: 16,640 poses, 718 certificates that need a pencil, 1,560 crossing pairs, none certified; with `vertex_pencil`'s side check broken 90 are, with both checks broken 294. The first sweep had never reached `arc_pencil`. Merged with main locally, final checks next.
