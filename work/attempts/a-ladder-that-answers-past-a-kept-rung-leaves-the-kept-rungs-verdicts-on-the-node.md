@@ -371,8 +371,19 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   - **The eight agreeing ladders leave this row** for
     `eight-agreeing-ladders-stand-outside-a-question` (P3), which says what each
     costs: the ladder itself parts no leaf.
-  - **Held by hand and citing this row**: 27, sorted the same way. Only those that can
-    part a leaf stay with this row.
+  - **Held by hand and citing this row: 27, read one by one**, nothing measured. A box may
+    go past an undecided reading and answer another way with nothing open, while its
+    witness decided that reading and has it on its record. The shape allows it at 15:
+    `contact::gathered`, `carrier_distance::superseded`, `curve_pair`'s `read_crossing`,
+    `locus_of`, `outline_apart::read_past`, `foot_read_at`, `period`'s `not_over`,
+    `both_reach_a_touch`, `coaxial_circle_typed`, `pair_verdict`, `wrap_band`,
+    `tangent_table_at`, `tangent_pass`, `cover::constraint` and `release::settled`. They
+    stay until partings with nothing open are counted over the corpus drives, and only a
+    site that shows one moves. The other 12 leave this row, each with its reason said at
+    the site (*Not yet*): `certify`'s four and `verify_distinct` only name or make a
+    refusal; `first_pair` passes a decided Zero alone; `touch_of`, `wall_comes_back` and
+    `matched_area` name or keep what was open; `at_both_ends` supersedes only where both
+    ends are in band; `mesh`'s two splice whole.
   - **Known and left**: `pieced_arc`'s `contact`, `stands::witness_insides`, and
     `curve_pair::pose`'s `run_left_open`, the router's.
   - **Owe nothing**: `edge_wedge`'s `carry` (F95: `covers` logs one verdict a span),
