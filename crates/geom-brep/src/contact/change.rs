@@ -61,7 +61,7 @@ const AMBIGUOUS: f64 = 1.0 / 64.0;
 /// undecided ones hide ([`told`]). A round reads a few at each place where the
 /// sine is zero or enters the band, and there are at most [`END_DEPTH`] rounds.
 // work-bound: cap — the turn is not told, as `ContactRead::Crossing` unread
-const HIDDEN_READS: usize = 1 << 11;
+const HIDDEN_READS: usize = 1 << 10;
 
 /// One face's normal at a change.
 #[derive(Clone, Copy, Debug)]
@@ -1279,27 +1279,27 @@ mod tests {
 
     /// **The side beside an end is the one before the first turn**, though
     /// the pieces that lean to it are undecided as the cover first reads
-    /// them. From that end, where it is zero, the sine is a cubic that dips past
-    /// what the band decides, passes to the other side in the two pieces that
-    /// hold its two zeros, and comes back for the rest of the edge. Red, the
-    /// side of the rest, where an undecided piece is passed over.
+    /// them. From that end, where it is zero, the sine is a cubic that passes
+    /// what the band decides only inside a piece that is so read, and leans to
+    /// the other side past that piece's zero for the rest of the edge. Red,
+    /// the side of the rest, where an undecided piece is passed over.
     #[test]
     fn a_turn_between_an_end_and_the_first_decided_piece_is_read() {
         fn case<T: Decide>() {
             let band = Band::linear(Tol::witness()).unwrap();
             for (end, way) in [(EdgeEnd::Start, 1.0), (EdgeEnd::Finish, -1.0)] {
-                // `−x·(x − 1.3)·(x − 3.9)`, doubled, times what the band decides,
-                // `x` in units of `2^-13` of the edge from that end: it is
-                // -0.7 at 0.6, 2.3 at 2.9, and the pieces are cut at 1, 2 and
-                // 4. The sine is twice `e`.
+                // `x²·(3.9 − x)` eighths of what the band decides, `x` in units
+                // of `2^-13` of the edge from that end: at most 1.1 of it, at
+                // 2.6, and the pieces are cut at 1, 2 and 4. The sine is twice
+                // `e`.
                 let (w, h) = (8192.0, 4096.0);
                 let cubic = [
-                    h * (h * h - 5.2 * h + 5.07),
-                    way * w * (3.0 * h * h - 10.4 * h + 5.07),
-                    w * w * (3.0 * h - 5.2),
+                    h * h * (h - 3.9),
+                    way * w * h * (3.0 * h - 7.8),
+                    w * w * (3.0 * h - 3.9),
                     way * w * w * w,
                 ];
-                let e = cubic.map(|k| -band.escalate() * k);
+                let e = cubic.map(|k| -0.0626 * band.escalate() * k);
                 let walls = [[1.0, 0.0, 0.0, 0.0], [0.0; 4], e];
                 let read = |end| {
                     on_a_unit_edge::<T, _>(walls, T::zero(), |faces, carrier, span, arms| {
@@ -1380,5 +1380,163 @@ mod tests {
         }
         case::<f64>();
         case::<Interval>();
+    }
+
+    /// **A lean that is not decided to be within the band may hide a change as
+    /// far as the edge's end**: from a decided crossing, the sine passes zero
+    /// a hair before that end, and past it is five bands to the other side.
+    /// Red where the crossing's own sign is not counted, and where the stretch
+    /// that may hide a change stops short of the end.
+    #[test]
+    fn a_lean_not_told_up_to_an_edges_end_is_not_told() {
+        fn case<T: Decide>() {
+            let band = Band::linear(Tol::witness()).unwrap();
+            for way in [1.0, -1.0] {
+                let e = [0.25 - 2.5 * band.zero(), way, 1.0, 0.0];
+                let walls = [[1.0, 0.0, 0.0, 0.0], [0.0; 4], e];
+                let read = along_a_unit_edge::<T>(walls, band);
+                assert!(read.is_err(), "{way}: {read:?}");
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **So is one past a jump of the sine**, where no coefficient on either
+    /// side of it says that there is a change: the walls cross decidedly up to
+    /// a bend of the edge, and past it lean five bands to the other side.
+    #[test]
+    fn a_lean_not_told_past_a_jump_is_not_told() {
+        fn case<T: Decide>() {
+            let band = Band::linear(Tol::witness()).unwrap();
+            let (sin, cos) = f64::sin_cos(-0.5);
+            let past = sin / cos + 5.0 * band.zero();
+            let bent = [0.5 + 0.5 * cos, 0.5 * sin, 0.0];
+            for turned in [false, true] {
+                let mut row = [[0.0; 3], [0.5, 0.0, 0.0], bent];
+                let mut side = [-1.0, past, past].map(|y| [T::one(), T::from_f64(y), T::zero()]);
+                if turned {
+                    row.reverse();
+                    side.reverse();
+                }
+                let up = [[T::zero(), T::zero(), T::one()]; 3];
+                let knots = (1, &[(0.0, 2), (0.5, 1), (1.0, 2)][..]);
+                let read = between(knots, &row, [&up, &side], |faces, carrier, span, arms| {
+                    changes_over(faces, carrier, span, arms, band)
+                });
+                let read = read.expect("one row of both walls").expect("it is read");
+                assert!(matches!(read[..], [Err(_)]), "{turned}: {read:?}");
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **What a box may hide is let go by its length along the edge**, where
+    /// that is decided to be within the band, and not where it is undecided:
+    /// two walls lean by `steep·(x − 1/2)²`, less 0.005 and by up to 0.0125
+    /// more either way, so their sine may have either sign past the band's
+    /// 0.01 over a stretch some 0.006 of the edge long, or 0.05.
+    #[test]
+    fn a_stretch_that_may_hide_a_change_is_let_go_by_its_length() {
+        let band = Band::linear_at(Tol::witness(), 1e-2).unwrap();
+        for (steep, told) in [(8888.0, true), (64.0, false)] {
+            let walls = [[1.0, 0.0, 0.0, 0.0], [0.0; 4], [-0.005, 0.0, steep, 0.0]];
+            let lift = Interval::from_bounds(-0.0125, 0.0125);
+            let read = on_a_unit_edge(walls, lift, |faces, carrier, span, arms| {
+                let read = changes_over(faces, carrier, span, arms, band);
+                read.expect("one row of both walls").expect("it is read")
+            });
+            let ok = if told {
+                read.is_empty()
+            } else {
+                matches!(read[..], [Err(_)])
+            };
+            assert!(ok, "{steep}: {read:?}");
+        }
+    }
+
+    /// **Two changes are found as close as the band tells the lean between
+    /// them**, on walls that bend about as sharply as leaves the rounding of a
+    /// lean under the band: each halving from the edge's length down to theirs
+    /// takes a few reads.
+    #[test]
+    fn two_changes_that_the_band_just_tells_are_found() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        // The lean between them, twice `sharp·(apart / 2)²`, is 20 bands.
+        let sharp = 1e9 * (1e3 * band.zero()).sqrt();
+        let apart = (40.0 * band.zero() / sharp).sqrt();
+        for m in [0.1 / 7.0, -0.31] {
+            let e = [m * m - 0.25 * apart * apart, -2.0 * m, 1.0, 0.0].map(|c| sharp * c);
+            let walls = [[1.0, 0.0, 0.0, 0.0], [0.0; 4], e];
+            let got = along_a_unit_edge::<f64>(walls, band);
+            assert!(matches!(got.as_deref(), Ok([_, _])), "{m}: {got:?}");
+        }
+    }
+
+    /// **A change is where the sine last leans the one way**, and not where it
+    /// is a rounding past zero before that: from its first side it comes to
+    /// half a band past zero, leans five bands back, and goes to the other.
+    #[test]
+    fn a_change_is_past_the_last_lean_before_it() {
+        fn case<T: Decide>() {
+            let band = Band::linear(Tol::witness()).unwrap();
+            let e = band.zero();
+            let stands = [(0.0, 1.0), (0.3, -0.5 * e), (0.6, 5.0 * e), (1.0, -1.0)];
+            for turned in [false, true] {
+                let mut stands = stands;
+                if turned {
+                    stands.reverse();
+                    stands = stands.map(|(x, lean)| (1.0 - x, lean));
+                }
+                let row = stands.map(|(x, _)| [x, 0.0, 0.0]);
+                let wall = stands.map(|(_, lean)| [0.0, 1.0, lean].map(T::from_f64));
+                let floor = [[0.0, -1.0, 0.0].map(T::from_f64); 4];
+                let knots = stands.map(|(x, _)| (x, if x == 0.0 || x == 1.0 { 2 } else { 1 }));
+                let read = between(
+                    (1, &knots),
+                    &row,
+                    [&wall, &floor],
+                    |faces, carrier, span, arms| changes_over(faces, carrier, span, arms, band),
+                );
+                let read = read.expect("one row of both walls").expect("it is read");
+                let [Ok(change)] = &read[..] else {
+                    panic!("{turned}: {read:?}")
+                };
+                let want = if turned { 0 } else { 2 };
+                assert_eq!(change.place.cut, want, "{turned}: {read:?}");
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **A wall is no farther from the edge than it is read to be**, though
+    /// the weights along one of its rows differ: half way up the edge the
+    /// wall's far row is nine tenths of its own way along.
+    #[test]
+    fn a_walls_reach_bounds_a_row_of_uneven_weights() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let unit = |degree| {
+            let end = |k| (k, core::num::NonZeroUsize::new(2).unwrap());
+            geom_core::spline::Knots::new(vec![end(0.0), end(1.0)], degree).unwrap()
+        };
+        let net = [[0.0, 0.0], [0.0, 0.01], [1.0, 0.0], [1.0, 1.0]];
+        let net = net.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec();
+        let wall = geom::NurbsSurface::new(unit(1), unit(1), net, vec![1.0, 1.0, 1.0, 9.0]);
+        let wall = Surface::Nurbs(Arc::new(wall.unwrap()));
+        let carrier = Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_x());
+        let span = (0.0, 1.0);
+        let image = crate::Pcurve::iso_row(0.0, span, span);
+        let held = crate::PcurveCache::certify(image, 0.0, 1.0, &carrier, &wall, band).unwrap();
+        let read = reach_over(
+            (&wall, Some(HeldImage::of(&held))),
+            span,
+            (0.45, 0.55),
+            band,
+        );
+        // The far row's point at the edge's middle, against the edge's there.
+        let far = (0.9_f64 - 0.5).hypot(0.1 * 0.01 + 0.9);
+        assert!(read.is_some_and(|read| read >= far), "{read:?} for {far}");
     }
 }

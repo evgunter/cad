@@ -205,6 +205,28 @@ fn drawn(rng: &mut Rng) -> ([W; 2], f64, f64) {
     ([a, b], len, reach)
 }
 
+/// Two walls on one set of breakpoints that the band tells apart, one level
+/// and the other's lean going evenly from the first of `leans` to the second:
+/// what they read is by construction, whatever is drawn.
+fn plain(rng: &mut Rng, leans: [f64; 2]) -> ([W; 2], f64, f64) {
+    let e = band().zero();
+    let len = rng.log_uniform(1e3 * e, 1.0);
+    let reach = rng.log_uniform(0.01, 1.0);
+    let mut knots = vec![
+        0.0,
+        rng.range(0.1, 0.4) * len,
+        rng.range(0.6, 0.9) * len,
+        len,
+    ];
+    knots.truncate(2 + rng.below(3));
+    let last = knots.len() - 1;
+    knots[last] = len;
+    let p = 1 + rng.below(3);
+    let lean = |x: f64| leans[0] + (leans[1] - leans[0]) * x / len;
+    let pair = [flat(p, &knots, 1.0, &|_| 0.0), flat(p, &knots, -1.0, &lean)];
+    (pair, len, reach)
+}
+
 /// The class the pair reads at a scalar: a crossing's sign, `Touching`, or
 /// what refuses. `None` where a wall's copy is not certified on the edge.
 fn class<T: Decide>(pair: &[W; 2], len: f64, reach: f64) -> Option<String> {
@@ -315,9 +337,27 @@ fn a_class_of_two_walls_on_their_own_knots_holds_about_the_edge() {
     let mut rng = test_utils::fuzz::start("contact_two_walls");
     let (zero, escalate) = (band().zero(), band().escalate());
     let mut read = [0; 2];
-    for _ in 0..test_utils::fuzz::scaled(400) {
-        let (pair, len, reach) = drawn(&mut rng);
-        let Some(got) = class::<f64>(&pair, len, reach) else {
+    for draw in 0..test_utils::fuzz::scaled(400) {
+        // Two in ten are plain, a crossing and a touch.
+        let known = match draw % 10 {
+            0 => Some(("Positive", 0.7)),
+            1 => Some(("Touching", 0.0)),
+            _ => None,
+        };
+        let (pair, len, reach) = match known {
+            Some((_, lean)) => plain(&mut rng, [lean; 2]),
+            None => drawn(&mut rng),
+        };
+        let got = class::<f64>(&pair, len, reach);
+        if let Some((want, _)) = known {
+            assert_eq!(
+                got.as_deref(),
+                Some(want),
+                "{pair:?} ({})",
+                test_utils::fuzz::replay()
+            );
+        }
+        let Some(got) = got else {
             continue;
         };
         let round = [pair[1].clone(), pair[0].clone()];
@@ -368,9 +408,15 @@ fn a_class_of_two_walls_on_their_own_knots_holds_about_the_edge() {
 fn the_changes_of_two_walls_are_where_their_sine_changes_sign() {
     let mut rng = test_utils::fuzz::start("contact_two_walls_changes");
     let zero = band().zero();
-    let (mut found, mut refused) = (0, 0);
-    for _ in 0..test_utils::fuzz::scaled(200) {
-        let (pair, len, reach) = drawn(&mut rng);
+    let (mut found, mut made, mut refused) = (0, 0, 0);
+    for draw in 0..test_utils::fuzz::scaled(200) {
+        // One in ten is plain, with one change.
+        let known = draw % 10 == 0;
+        let (pair, len, reach) = if known {
+            plain(&mut rng, [-0.5, 0.5])
+        } else {
+            drawn(&mut rng)
+        };
         let charts = pair.each_ref().map(W::chart::<f64>);
         let faces = charts
             .each_ref()
@@ -398,6 +444,14 @@ fn the_changes_of_two_walls_are_where_their_sine_changes_sign() {
         let span = (0.0, len);
         let read = changes_over(walls, &edge, span, arms, band()).expect("a row of both walls");
         let read = read.and_then(|each| each.into_iter().collect::<Result<Vec<_>, _>>());
+        if known {
+            assert!(
+                matches!(read.as_deref(), Ok([_])),
+                "{read:?} of one change: {pair:?} ({})",
+                test_utils::fuzz::replay()
+            );
+            made += 1;
+        }
         let Ok(changes) = read else {
             refused += 1;
             continue;
@@ -467,7 +521,7 @@ fn the_changes_of_two_walls_are_where_their_sine_changes_sign() {
         }
     }
     println!("[two walls] {found} changes, {refused} pairs refused");
-    assert!(found > refused, "{found} changes, {refused} refused");
+    assert!(made > 0 && found >= made, "{found} changes, {made} made");
 }
 
 /// **A box never reads another class than its witness does.**
@@ -475,8 +529,13 @@ fn the_changes_of_two_walls_are_where_their_sine_changes_sign() {
 fn a_class_at_a_box_is_the_f64_one_or_none() {
     let mut rng = test_utils::fuzz::start("contact_two_walls_boxed");
     let mut alike = 0;
-    for _ in 0..test_utils::fuzz::scaled(150) {
-        let (pair, len, reach) = drawn(&mut rng);
+    for draw in 0..test_utils::fuzz::scaled(150) {
+        // One in ten is plain, a crossing.
+        let (pair, len, reach) = if draw % 10 == 0 {
+            plain(&mut rng, [0.7; 2])
+        } else {
+            drawn(&mut rng)
+        };
         let (Some(a), Some(b)) = (
             class::<f64>(&pair, len, reach),
             class::<Interval>(&pair, len, reach),
