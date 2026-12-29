@@ -77660,6 +77660,7 @@ mod presentation_rows {
     mod cut_corner_rows;
     #[cfg(test)]
     mod cylinder_notch_rows;
+    #[cfg(test)]
     mod held_edge_rows;
     #[cfg(test)]
     mod pointed_wall_rows;
