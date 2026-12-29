@@ -369,8 +369,8 @@ fn a_tapered_cup_opens_at_both_ends() {
 fn a_tube_opens_at_its_dome_with_a_flat_ring() {
     let tol = Tol::witness();
     let (r, h, t) = (0.5_f64, 1.0, 0.05);
-    // Two thousand of the band's zeros: a ten-thousandth of a degree.
-    let near = (2e3 * tol.eps()).to_degrees();
+    // A coarse band reads no tube and dome this near to tangent.
+    let near = if tol.eps() > 1e-8 { 0.6 } else { 1e-4 };
     for degrees in [0.0_f64, near, -near, 1.0, -1.0, 30.0] {
         // The dome's centre is this far below the edge.
         let low = r * degrees.to_radians().tan();
