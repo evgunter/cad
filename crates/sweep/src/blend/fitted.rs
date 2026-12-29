@@ -580,13 +580,11 @@ fn places<T: Decide + Bounds + topo::AtRestPolicy>(
     own[n] = [Some(T::one()); 2];
     for (ix, at) in crossed.iter().enumerate() {
         let named = parts[ix].edge;
-        // question-mark: not-a-search — every crossing's half-planes are needed.
         let planes = planes(body, supports, at, named, band)?;
         for i in 0..2 {
             let (Some(plane), Some(seam)) = (&planes[i], at.seams[i]) else {
                 continue;
             };
-            // question-mark: not-a-search — every crossing has a place on each row its seam meets.
             own[ix][i] = Some(
                 match (ix, crossing(body, &rows[i], plane, (seam, named), band)?) {
                     (0, None) => T::zero(),
