@@ -415,8 +415,6 @@ mod a_round_drill_crosses_a_leaned_post;
 mod a_round_edge_clear_of_a_leaned_wall_combines;
 #[path = "a_round_ellipse_sweeps_as_a_circle.rs"]
 mod a_round_ellipse_sweeps_as_a_circle;
-#[path = "review_rim.rs"]
-mod review_rim;
 #[path = "a_round_trough_over_a_void_keeps_its_crossing.rs"]
 mod a_round_trough_over_a_void_keeps_its_crossing;
 #[path = "a_round_wall_clear_of_a_leaned_one_combines.rs"]
@@ -819,6 +817,8 @@ mod review_band_rays;
 mod review_copy_out_1;
 #[path = "review_r2_vv_probes.rs"]
 mod review_r2_vv_probes;
+#[path = "review_rim.rs"]
+mod review_rim;
 #[path = "review_sixx_r2_probes.rs"]
 mod review_sixx_r2_probes;
 #[path = "review_volume_tolerance.rs"]
