@@ -215,6 +215,21 @@ pub enum Around<T: Real> {
 }
 
 impl<T: Real> Around<T> {
+    /// **How far the one point `p` stands from the site**: what
+    /// [`Cover::range_about`] reads of a region at both its ends, exact, and
+    /// signed off a meridian line as that is. A point known to a box is read
+    /// no wider than its box, where a region's bounds are taken apart and
+    /// each widened by it.
+    #[must_use]
+    pub fn of_point(&self, p: Point3<T>) -> T {
+        match self {
+            Self::Line(line) => line.distance(p),
+            Self::Point(at) => (p - *at).norm(),
+            Self::Circle(core) => core.offset(p),
+            Self::Meridian(line) => line.offset(p),
+        }
+    }
+
     /// **The site read through a rigid motion**: a point, a line's
     /// origin and a core's centre mapped, a line's, a core's and a meridian
     /// line's axis turned ([`RigidMotion::turn`]), a core's radius and a

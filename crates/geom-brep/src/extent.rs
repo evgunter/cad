@@ -2888,11 +2888,7 @@ impl<T: SpanLocate> Locus<T> {
     /// A distance `p` stands from the locus, never past the true one.
     fn distance_below(&self, p: Point3<T>) -> T {
         match self {
-            // One point's range about a line or a circle is its distance;
-            // a station held as a box is read at its nearest.
-            Self::About(around) => {
-                Cover::points(vec![p]).map_or_else(T::zero, |at| at.nearest_about(around))
-            }
+            Self::About(around) => around.of_point(p),
             Self::Ellipse { ellipse, .. } => ellipse.distance_below(p),
             Self::Pieces { pieces, .. } => pieces
                 .nearest_from(&Site::Point(p))
@@ -2908,7 +2904,7 @@ impl<T: SpanLocate> Locus<T> {
     /// nearest of some points of it. `None` where it reads none.
     fn distance_above(&self, p: Point3<T>) -> Option<T> {
         match self {
-            Self::About(around) => Some(Cover::points(vec![p])?.range_about(around).1),
+            Self::About(around) => Some(around.of_point(p)),
             Self::Ellipse { on, .. } | Self::Pieces { on, .. } => {
                 on.get().iter().map(|&q| (p - q).norm()).reduce(T::min)
             }

@@ -163,3 +163,54 @@ pub(crate) fn parts<T: Decide>(
         }
     })
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use geom::{Curve3, Frame};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Size, Vec3};
+
+    /// **A bore known to a wide box is a crease at its rim over all of it**: a
+    /// radius anywhere from `0.09` to `0.41` and a height anywhere from `0.34`
+    /// to `0.66` leave the rim its right angle, a wall that runs its height and
+    /// does not bend along it, and a plate whose corner stands clear.
+    ///
+    /// Red if the wall's bend is read off the direction's length less its part
+    /// along the axis, each a box, or if a corner's distance from the rim is
+    /// read through a region's bounds.
+    #[test]
+    fn a_boxed_bores_rim_is_a_crease_over_its_box() {
+        let boxed = |a, b| Interval::from_bounds(a, b);
+        let at = Interval::from_f64;
+        let (radius, height) = (boxed(0.09, 0.41), boxed(0.34, 0.66));
+        let zero = at(0.0);
+        let axis = Vec3::new(zero, zero, at(-1.0));
+        let along = Vec3::new(at(1.0), zero, zero);
+        let centre = Point3::new(zero, zero, height);
+        let rim = Curve3::circle(centre, axis, Size::fixture(radius), along);
+        let corner = Point3::new(at(1.0), at(1.0), height);
+        let run =
+            crate::BoundaryStations::of_boundary([], [corner]).run_from_edge(&rim, (zero, at(1.0)));
+        let least = 2.0_f64.sqrt() - 0.41;
+        let read = run.length().lo();
+        assert!(read > least - 1e-12 && read <= least + 1e-12, "{read}");
+
+        let wall = Surface::Cylinder {
+            frame: Frame::new(centre, axis, along),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+        };
+        let plate = Surface::Plane {
+            frame: Frame::new(centre, axis, along),
+        };
+        let t = at(0.7);
+        let faces = [&wall, &plate].map(|s| FaceJet::Implicit(s));
+        let (p, tangent) = (rim.eval(t), rim.deriv(t));
+        let bend = bend_across(faces, p, tangent, at(1.0)).unwrap();
+        assert_eq!(bend.hi(), 0.0);
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let depth = Lever::of_consumed_extent(at(0.34));
+        assert!(parts(faces, p, tangent, at(1.0), (depth, band)).is_ok());
+    }
+}
