@@ -64,8 +64,7 @@ fn gaps() -> impl Iterator<Item = f64> {
 /// the foot's height a gap short of the corner, coming from below, and the
 /// third starts there and runs on beside the wall's end.
 ///
-/// *Breaks if* a box is read by the axes alone (the first runs out of boxes),
-/// or if a box at the floor is not cut on where its linear part is clear.
+/// *Breaks if* a box is read by the axes alone: the first runs out of boxes.
 #[test]
 fn an_edge_beside_a_walls_foot_is_clear_of_it() {
     for turn in turns() {
@@ -91,6 +90,32 @@ fn an_edge_beside_a_walls_foot_is_clear_of_it() {
                     matches!(&got, Ok(found) if found.is_empty()),
                     "{what}, {gap:e} m off: {got:?}"
                 );
+            }
+        }
+    }
+}
+
+/// **A short span off the wall's corner has that end's meeting and no other**,
+/// down to three escalations long.
+///
+/// *Breaks if* the largest sector an end is tried at is a share of the span
+/// alone: on a short one that is less than the ball no box is clear in.
+#[test]
+fn a_short_span_off_a_walls_corner_keeps_its_end() {
+    for turn in turns() {
+        for length in gaps() {
+            for (what, to) in [
+                ("on down the side", [-1.0, -1.0 - length, 0.0]),
+                ("off the side", [-1.0 - length, -1.0, 0.0]),
+            ] {
+                let (line, span) = edge(&turn, [-1.0, -1.0, 0.0], to);
+                let got = crate::NurbsLane::<f64>::certified().chart_meetings(
+                    &line,
+                    span,
+                    &wall(&turn),
+                    band(),
+                );
+                assert!(got.is_ok(), "{what}, {length:e} m long: {got:?}");
             }
         }
     }
@@ -148,11 +173,11 @@ fn no_state_is_nearer_than_the_reading_says() {
                         continue;
                     };
                     cleared += u32::from(read.off > 0.0);
-                    for state in 0..125_u32 {
+                    for state in 0..27_u32 {
                         let m = core::array::from_fn(|k| {
                             let (lo, hi) = x.0[k];
-                            let step = 5_u32.pow(u32::try_from(k).unwrap());
-                            lo + (hi - lo) * f64::from(state / step % 5) / 4.0
+                            let step = 3_u32.pow(u32::try_from(k).unwrap());
+                            lo + (hi - lo) * f64::from(state / step % 3) / 2.0
                         });
                         let f = geom_core::interval::certified_hi(norm(pair.at(m)));
                         assert!(

@@ -27,11 +27,9 @@
 //! boxes**: every box inside one is accounted for by its meeting, and
 //! only by it. Any other box is halved along its widest side in metres,
 //! or, where its bend is what keeps it from reading clear, along the side
-//! that bends it most, down to a floor. Below the floor it is cut on where
-//! its linear part is clear of the band, or where it is beside an end of the
-//! span, until it is no longer than the band's zero; the walk's budget
-//! bounds that. Any other box there that no isolating box holds is a pass
-//! within the band, a tangency or a meeting on a crease, and the arm
+//! that bends it most, until its widest is at a floor; a box there that no
+//! isolating box holds is a pass within the band, a tangency or a meeting
+//! on a crease, and the arm
 //! refuses: an in-band reading escalates and never prunes, and the
 //! operator's "no solution here" is no clearance.
 //!
@@ -250,8 +248,7 @@ const SECTOR_REACHES: [f64; 4] = [1.0 / 8.0, 1.0 / 64.0, 1.0 / 512.0, 1.0 / 4096
 
 /// The ball about a point in which the walk can read no box clear of it, in
 /// escalation lengths, with room for the angle the span and the chart cross
-/// at: the least an end's sector is tried at, and how near a crease a
-/// refusal is the crease's.
+/// at: the least an end's sector is tried at.
 const BALL: f64 = 8.0;
 
 /// The growth an isolating box is tried at, largest first, in
@@ -1257,15 +1254,6 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         None
     }
 
-    /// `x` with the [`BALL`] about it, inside `block`.
-    fn with_its_ball(&self, x: Cell, block: Cell, band: Band) -> Cell {
-        Cell(core::array::from_fn(|k| {
-            let ball = BALL * band.escalate() / self.speeds[k];
-            let ((lo, hi), within) = (x.0[k], block.0[k]);
-            ((lo - ball).max(within.0), (hi + ball).min(within.1))
-        }))
-    }
-
     /// The coordinate whose side of `x` is the longest in metres, and
     /// that length.
     fn widest(&self, x: Cell) -> (usize, f64) {
@@ -1459,10 +1447,10 @@ fn isolate_asking<T: CertifiedBounds>(
         }
         None => None,
     };
-    // The shortest side a box is cut to where it may hold a state within the
-    // band, in metres: `tangency_floor`'s form over the shorter of the span
-    // (its length bounded below by its pace) and the chart. That length is
-    // no parting radius, and the floor bounds no decision: a box at it that
+    // The shortest side a box is cut to, in metres: `tangency_floor`'s
+    // form over the shorter of the span (its length bounded below by its
+    // pace) and the chart. That length is no
+    // parting radius, and the floor bounds no decision: a box at it that
     // no meeting holds refuses, so no answer but a refusal rests on it.
     let reach_of = |(lo, hi): (f64, f64), speed: f64| (hi - lo) * speed;
     let rho = reach_of((a, b), pace).min(reach_of(du, speeds[1]) + reach_of(dv, speeds[2]));
@@ -1577,12 +1565,10 @@ fn isolate_asking<T: CertifiedBounds>(
         // one direction its linear part stands off in ([`apart`]).
         let mut gap = norm(f);
         let mut bends = None;
-        let mut in_band = true;
         if gap.ends().is_none_or(|g| g.lo() <= band.escalate())
             && let Some(along) = apart::along(x, &jac, fm, band.escalate())
         {
             bends = along.cut;
-            in_band = !(along.nearest > band.escalate());
             if let Some(g) = gap.ends().filter(|g| along.off > g.lo()) {
                 gap = Interval::from_bounds(along.off, max_bound(g.hi(), along.off));
             }
@@ -1602,9 +1588,6 @@ fn isolate_asking<T: CertifiedBounds>(
         let creased = cut_lines.touch(x, block);
         let (k, length) = pair.widest(x);
         let at_floor = !(length > if creased { band.escalate() } else { floor });
-        // A box no longer than the band's zero is told from no end of the
-        // span and no point of the chart in it: there the walk stops.
-        let least = band.zero().min(floor);
         // Read on `x`, then on `x` grown inside its block, so a meeting
         // beside `x` is isolated before its neighbours are walked to the
         // floor.
@@ -1701,27 +1684,23 @@ fn isolate_asking<T: CertifiedBounds>(
         }) {
             return Step::Settled;
         }
-        // Past an end, and past the band of it, at the floor: no meeting
-        // past an end is reported, so this box holds none of the span's
-        // answers, and its floor is no refusal of the span's.
-        if at_floor && pair.past_an_end(x, (a, b), band, &mut wanting) {
-            return Step::Settled;
-        }
-        // A box that holds a state within the band has a part that holds it
-        // however it is cut, and refuses here. Beside an end of the span that
-        // part may be the end's or lie past it, so there it is cut on.
-        let by_an_end = [a, b].iter().any(|&end| {
-            let ball = BALL * band.escalate() / pace;
-            x.0[0].0 <= end + ball && end - ball <= x.0[0].1
-        });
-        if !at_floor || (length > least && (by_an_end || !in_band)) {
+        if !at_floor {
             // Where the box's bend holds the reading along its way back, on
-            // the side that bends it most.
+            // the side that bends it most, and past the floor where that
+            // side is the short one: a box a gap thin beside the chart is
+            // clear long before all its sides are at the floor. A side no
+            // longer than the band's zero is no different from a point.
             let k = bends
-                .filter(|&k| (x.0[k].1 - x.0[k].0) * pair.speeds[k] > least)
+                .filter(|&k| (x.0[k].1 - x.0[k].0) * pair.speeds[k] > band.zero())
                 .unwrap_or(k);
             let [lo, hi] = x.halves(k);
             return Step::HalveWanting([(lo, block), (hi, block)], wanting);
+        }
+        // Past an end, and past the band of it, at the floor: no meeting
+        // past an end is reported, so this box holds none of the span's
+        // answers, and its floor is no refusal of the span's.
+        if pair.past_an_end(x, (a, b), band, &mut wanting) {
+            return Step::Settled;
         }
         // Within the band at the floor, and no meeting holds it: a pass
         // within the band, a tangency, a meeting on the chart's edge, or
@@ -1734,8 +1713,7 @@ fn isolate_asking<T: CertifiedBounds>(
             let _ = clear.rests();
         }
         let _ = wanting.rests();
-        let near_crease = cut_lines.touch(x.grown(FLOOR_REACHES[1], block), block)
-            || cut_lines.touch(pair.with_its_ball(x, block, band), block);
+        let near_crease = cut_lines.touch(x.grown(FLOOR_REACHES[1], block), block);
         Step::Stop(
             if near_crease {
                 Unsettled::Crease

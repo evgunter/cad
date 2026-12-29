@@ -21,11 +21,6 @@ pub(super) struct Along {
     /// A lower bound on `|F|` over the box, in metres; negative where the
     /// reading holds zero.
     pub(super) off: f64,
-    /// How far off zero its linear part stands over the box, in metres, and
-    /// negative where it comes to zero: to first order the box holds a state
-    /// no further off than that, and so does one part of it however it is
-    /// cut.
-    pub(super) nearest: f64,
     /// The side to cut, where the box's bend, and not its size, is what
     /// holds the reading back.
     pub(super) cut: Option<usize>,
@@ -115,7 +110,6 @@ pub(super) fn along(
     };
     Some(Along {
         off,
-        nearest,
         cut: (nearest > clear || bend > swept.max(clear)).then_some(side),
     })
 }
