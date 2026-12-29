@@ -2,10 +2,11 @@
 id: a-flat-on-a-ball-with-a-round-hole-refuses-unless-the-seam-runs-through-the-flat
 kind: issue
 title: A flat milled on a ball that has a round hole off its centre refuses, unless the ball's seam runs through the flat
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: borders/ring-through-a-wall
 ---
 
 
@@ -51,3 +52,8 @@ circle, so the cut is refused, however far from the meridian the hole stands.
 
 It builds, at least where the hole's edge is certified clear of the meridian,
 with the volumes of the same cut turned onto the seam.
+
+## PR 11525 cures it (SECTARMS, 2026-12-29)
+
+Merged in scratch over PR 12090, it builds every pose of the table above, at the row's pole and ε, with one volume
+for each operation. What it leaves refused at other poles is in `work/splitdoor/log.md`, 2026-12-29.

@@ -41,11 +41,12 @@ What follows from the split, each held by a type:
 
 ## Sketch editing (G2)
 
-*Not yet built* (`work/doors/the-viewer-has-no-sketcher.md`). The
-sketcher is an `editor-core` instance one level down: its own document,
-edits and preview loop, and committing a sketch is one recipe edit.
-Whether the constraints or the solved numbers are authoritative is the
-witness question (W1–W9 in `crates/editor-core/README.md`).
+*Not yet built* (`work/sketching/the-viewer-has-no-sketcher.md`).
+**Sketching is the profile editor**, with drawn numbers and relations
+(DESIGN `[sketches]`), and not a document of its own. It drafts steps and
+relations together, and committing them is one recipe edit. A clicked
+number is sketched, a typed one is not, and what no relation fixes is
+shown as held where it was drawn.
 
 ## What v1 is (G3)
 
@@ -138,8 +139,8 @@ the letter. Ask:
 
 ## The GUI questions
 
-**GQ1 — The solver proposes and the kernel certifies.** Solver output is
-a stored witness that selects a branch (W1–W9,
+**GQ1 — The solver proposes and the kernel certifies.** The drawing that
+a person accepted says which solution is meant (W1–W9,
 `crates/editor-core/README.md`).
 
 **GQ2 — A partial build is shown as far as it got.** Evaluation returns

@@ -7,6 +7,7 @@ opened: 2026-12-26
 closed: 2026-12-26
 priority: P1
 cost: M
+branch: borders/ring-through-a-wall
 ---
 
 
@@ -69,8 +70,22 @@ A hole that the cut's meridian runs through still refuses, by another cause:
 
 Every op of the table builds, with the volumes of the same cut turned clear.
 
+## Read 2026-12-26 (nothing run)
+
+The first four do not stop in one place. "a carried chord would cross its
+component's seat" is raised in `crates/topo/src/chord_join.rs` where a chord's
+travel along its section, from departure to arrival, does not read positive.
+"an island's outer-loop references read different answers" is
+`read_paths_from` in the same file: the winding from two points of a face's outer
+loop to the island disagreed. Its doc names the caller that reads it
+mid-operation, `ring_run_turn` in `boolean/join.rs`. "a shell ... inside another
+piece's material" is `pieces.rs`, over the shells of a body. The pole and
+region words were not traced. So the first two stop while the sections are
+joined, and the shell words come later. One cause upstream of all is still open.
+
 ## Done (2026-12-26)
 
 The four holed scenes, turned to 18 places of the seam each, build in every op the
 table names, and the ball with no hole builds each way round. Row: `sweep`'s
-`a_wedge_with_a_far_face_leaves_a_balls_hole_alone`.
+`a_wedge_with_a_far_face_leaves_a_balls_hole_alone`. The one cause upstream that the reading above leaves open
+is the slot left on the wrong piece of the cut (The causes).

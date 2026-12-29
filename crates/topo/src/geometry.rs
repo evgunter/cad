@@ -41,8 +41,8 @@ pub use geom_brep::{CurveKey, PointKey, SurfaceKey, SurfaceMiss};
 use std::sync::Arc;
 
 use geom::{
-    ApproxSurface, ApproxWindow, NurbsSurface, OffsetCertificate, OffsetClassification, Surface,
-    SurfaceDescription, SurfaceSpec,
+    ApproxSurface, ApproxWindow, FitCertificate, NurbsSurface, OffsetClassification,
+    ScrewCertificate, Surface, SurfaceDescription, SurfaceSpec,
 };
 use geom_core::Real;
 
@@ -51,7 +51,7 @@ use geom_core::Real;
 /// certifies, and at a dual nothing, by type (DUAL-DESIGN DL3).
 ///
 /// ```compile_fail,E0308
-/// fn held(c: geom::OffsetCertificate) -> topo::HeldOffset<geom_core::Dual64> {
+/// fn held(c: geom::FitCertificate) -> topo::HeldOffset<geom_core::Dual64> {
 ///     c
 /// }
 /// ```
@@ -59,11 +59,15 @@ use geom_core::Real;
 /// and the same holds one at a certifying scalar:
 ///
 /// ```
-/// fn held(c: geom::OffsetCertificate) -> topo::HeldOffset<f64> {
+/// fn held(c: geom::FitCertificate) -> topo::HeldOffset<f64> {
 ///     c
 /// }
 /// ```
-pub type HeldOffset<T> = <T as Real>::Carries<OffsetCertificate>;
+pub type HeldOffset<T> = <T as Real>::Carries<FitCertificate>;
+
+/// **A screw wall's certificate as the scalar holds a record**, as
+/// [`HeldOffset`] is an offset's.
+pub type HeldScrew<T> = <T as Real>::Carries<ScrewCertificate>;
 
 /// **A body's surface slot**: the surface a face is a region of, or
 /// pending. A pending slot is the state of a face a construction has
@@ -77,8 +81,8 @@ pub type HeldOffset<T> = <T as Real>::Carries<OffsetCertificate>;
 /// (DESIGN `[surfaces]`, OFFSET-DESIGN O2): the certificate is a fact
 /// the body holds about the face, as an edge's sits on its record. The
 /// slot's cases are private, and three doors put a surface on one:
-/// [`SurfaceSlot::certify`] runs the kernel's offset-fit certifier on a
-/// spec, [`SurfaceSlot::carried`] carries a slot under an isometry, and
+/// [`SurfaceSlot::certify`] and [`SurfaceSlot::certify_screw`] run the
+/// kernel's certifier of an offset's and of a screw's fit on a spec, [`SurfaceSlot::carried`] carries a slot under an isometry, and
 /// [`SurfaceSlot::plain`] takes any other surface and refuses the
 /// approximating kind. So no slot holds an approximating surface
 /// without a certificate the kernel derived or a door carried:
@@ -126,27 +130,40 @@ struct Certified<T: Real> {
     /// `Surface::Approx(image)`, the described surface a reader
     /// borrows; written only by [`Certified::on`].
     surface: Surface<T>,
-    held: HeldOffset<T>,
+    held: Held<T>,
     /// The surface `held` was derived on.
     support: Arc<ApproxSurface<T>>,
-    /// Where `held`'s verdict was decided: the rest of its support.
-    classified: OffsetClassification,
+}
+
+/// The certificate of a slot, one kind for each kind of description,
+/// beside where its verdict was decided: the rest of its support.
+#[derive(Clone, Debug)]
+enum Held<T: Real> {
+    Offset(HeldOffset<T>, OffsetClassification),
+    /// The target, in metres: a screw's certificate meets no band.
+    Screw(HeldScrew<T>, f64),
 }
 
 impl<T: Real> Certified<T> {
+    /// This certificate carried onto `moved`, with the support it was
+    /// derived on; where `moved` is this slot's surface by value, the slot
+    /// keeps the surface it has.
+    fn onto(&self, moved: ApproxSurface<T>) -> Self {
+        let image = if moved.same_values(&self.image, Real::same_value) {
+            Arc::clone(&self.image)
+        } else {
+            Arc::new(moved)
+        };
+        Self::on(image, self.held.clone(), Arc::clone(&self.support))
+    }
+
     /// The slot on `image`, holding `held` with its support.
-    fn on(
-        image: Arc<ApproxSurface<T>>,
-        held: HeldOffset<T>,
-        support: Arc<ApproxSurface<T>>,
-        classified: OffsetClassification,
-    ) -> Self {
+    fn on(image: Arc<ApproxSurface<T>>, held: Held<T>, support: Arc<ApproxSurface<T>>) -> Self {
         Self {
             surface: Surface::Approx(Arc::clone(&image)),
             image,
             held,
             support,
-            classified,
         }
     }
 }
@@ -178,6 +195,18 @@ pub enum ApproxRead<'a, T: Real> {
     Derive(&'a ApproxSurface<T>),
 }
 
+/// **How the finish has a screw wall's certificate** ([`ApproxRead`]):
+/// the wall, and the target that the certificate was decided at where it
+/// was derived on this very wall, `None` where a door moved the wall and
+/// it is derived again.
+#[derive(Debug)]
+pub struct ScrewWallRead<'a, T: Real> {
+    /// The wall.
+    pub wall: &'a ApproxSurface<T>,
+    /// The target of the certificate that is read, in metres.
+    pub at: Option<f64>,
+}
+
 impl<T: Real> Described<T> {
     /// The plain door ([`SurfaceSlot::plain`]).
     pub(crate) fn plain(surface: Surface<T>) -> Result<Self, UncertifiedApprox> {
@@ -185,8 +214,10 @@ impl<T: Real> Described<T> {
             Surface::Approx(_) => Err(UncertifiedApprox),
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_) => Ok(Self(Kind::Plain(surface))),
@@ -205,13 +236,17 @@ impl<T: Real> Described<T> {
         ) -> Result<(HeldOffset<T>, OffsetClassification), E>,
     ) -> Result<Self, E> {
         let (held, classified) = certifier(&spec.description, &spec.fit, spec.window)?;
+        Ok(Self::holding(spec, Held::Offset(held, classified)))
+    }
+
+    /// The slot on the surface of `spec`, holding `held` as derived on it.
+    fn holding(spec: SurfaceSpec<T>, held: Held<T>) -> Self {
         let support = Arc::new(ApproxSurface::new(spec));
-        Ok(Self(Kind::Approx(Certified::on(
+        Self(Kind::Approx(Certified::on(
             Arc::clone(&support),
             held,
             support,
-            classified,
-        ))))
+        )))
     }
 
     /// The described surface.
@@ -224,15 +259,9 @@ impl<T: Real> Described<T> {
     fn carried(&self, iso: &crate::Isometry<T>) -> Result<Self, crate::TransformError> {
         Ok(Self(match &self.0 {
             Kind::Plain(s) => Kind::Plain(crate::transform::map_surface_under(iso, s)?),
-            Kind::Approx(c) => Kind::Approx({
-                let moved = crate::transform::map_approx_under(iso, &c.image);
-                let image = if moved.same_values(&c.image, Real::same_value) {
-                    Arc::clone(&c.image)
-                } else {
-                    Arc::new(moved)
-                };
-                Certified::on(image, c.held.clone(), Arc::clone(&c.support), c.classified)
-            }),
+            Kind::Approx(c) => {
+                Kind::Approx(c.onto(crate::transform::map_approx_under(iso, &c.image)))
+            }
         }))
     }
 }
@@ -307,9 +336,8 @@ impl<T: Real> SurfaceSlot<T> {
         let support = Arc::new(ApproxSurface::new(spec.clone()));
         Self::of(Described(Kind::Approx(Certified::on(
             Arc::new(ApproxSurface::new(spec)),
-            held,
+            Held::Offset(held, classified),
             support,
-            classified,
         ))))
     }
 
@@ -332,6 +360,47 @@ impl<T: Real> SurfaceSlot<T> {
         }
     }
 
+    /// **The surface this slot describes with its blend's supports
+    /// restated by `restate`**, asked of each by its place: `Some` hands
+    /// back a support restated, `None` keeps it. The band's fit and window
+    /// are kept. `None` where the slot holds no blend's band or no support
+    /// changed.
+    pub(crate) fn spec_with_supports(
+        &self,
+        restate: impl Fn(usize, &geom::BlendSupport<T>) -> Option<geom::BlendSupport<T>>,
+    ) -> Option<SurfaceSpec<T>> {
+        let mut spec = self.certified()?.image.spec();
+        let SurfaceDescription::Blend(blend) = &mut spec.description else {
+            return None;
+        };
+        let restated = [0, 1].map(|i| restate(i, &blend.supports[i]));
+        if restated.iter().all(Option::is_none) {
+            return None;
+        }
+        let blend = Arc::make_mut(blend);
+        for (support, restated) in blend.supports.iter_mut().zip(restated) {
+            if let Some(restated) = restated {
+                *support = restated;
+            }
+        }
+        Some(spec)
+    }
+
+    /// **This slot with its blend's supports restated by `restate`**, each
+    /// the same surface under another chart ([`Self::spec_with_supports`]).
+    /// The band is the same band, and its certificate is carried with the
+    /// support it was derived on, so the finish derives it again on the
+    /// restated description.
+    pub(crate) fn with_supports_restated(
+        &self,
+        restate: impl Fn(&geom::BlendSupport<T>) -> Option<geom::BlendSupport<T>>,
+    ) -> Option<Self> {
+        let moved = ApproxSurface::new(self.spec_with_supports(|_, support| restate(support))?);
+        Some(Self::of(Described(Kind::Approx(
+            self.certified()?.onto(moved),
+        ))))
+    }
+
     /// The described surface, or [`SurfaceMiss::Pending`].
     ///
     /// # Errors
@@ -352,15 +421,31 @@ impl<T: Real> SurfaceSlot<T> {
     }
 
     /// The certificate an approximating slot holds, as the scalar holds
-    /// it: what a reader reports. The finish reads it through
+    /// it, `None` for one that is no offset: what a reader reports. The finish reads it through
     /// [`SurfaceSlot::offset`], by its support.
     pub fn certificate(&self) -> Option<&HeldOffset<T>> {
-        self.certified().map(|c| &c.held)
+        self.held_offset().map(|(held, _)| held)
     }
 
-    /// Where an approximating slot's certificate was decided.
+    /// Where an offset slot's certificate was decided.
     pub fn classified(&self) -> Option<OffsetClassification> {
-        self.certified().map(|c| c.classified)
+        self.held_offset().map(|(_, classified)| classified)
+    }
+
+    fn held_offset(&self) -> Option<(&HeldOffset<T>, OffsetClassification)> {
+        match &self.certified()?.held {
+            Held::Offset(held, classified) => Some((held, *classified)),
+            Held::Screw(..) => None,
+        }
+    }
+
+    /// The certificate that a screw wall's slot holds, as the scalar holds
+    /// it. The finish reads it through [`SurfaceSlot::screw`].
+    pub fn screw_certificate(&self) -> Option<&HeldScrew<T>> {
+        match &self.certified()?.held {
+            Held::Screw(held, _) => Some(held),
+            Held::Offset(..) => None,
+        }
     }
 
     /// A plain slot's surface, mutably: a test's restatement in place.
@@ -384,23 +469,69 @@ impl<T: Real> SurfaceSlot<T> {
     /// slot.
     ///
     /// "The surface it was derived on" is the same allocation, which
-    /// at `f64` and `Interval` is the whole of the compare. The offset
-    /// distance is read again by [`Real::same_value`] so that a scalar
+    /// at `f64` and `Interval` is the whole of the compare. The offset's
+    /// distance or the blend's length is read again by [`Real::same_value`] so that a scalar
     /// answering `false` there (`Sym`, `Probe`, whose derivations are
     /// their record) reads nothing and derives every time.
     pub fn offset(&self) -> Option<ApproxRead<'_, T>> {
         let c = self.certified()?;
         let now = &c.image;
         let distance = |a: &ApproxSurface<T>| match a.description() {
-            SurfaceDescription::Offset { d, .. } => *d,
+            SurfaceDescription::Offset { d, .. } => Some(*d),
+            SurfaceDescription::Blend(blend) => Some(blend.length),
+            SurfaceDescription::Screw(_) => None,
         };
-        Some(
-            if Arc::ptr_eq(now, &c.support) && distance(now).same_value(distance(&c.support)) {
-                ApproxRead::Read(c.classified, now)
-            } else {
-                ApproxRead::Derive(now)
-            },
-        )
+        let Held::Offset(_, classified) = c.held else {
+            return None;
+        };
+        let same = match (distance(now), distance(&c.support)) {
+            (Some(a), Some(b)) => a.same_value(b),
+            _ => false,
+        };
+        Some(if Arc::ptr_eq(now, &c.support) && same {
+            ApproxRead::Read(classified, now)
+        } else {
+            ApproxRead::Derive(now)
+        })
+    }
+
+    /// **A screw wall's certificate as the finish has it**: read where the
+    /// wall is the one it was derived on, and derived again wherever it is
+    /// not, as [`SurfaceSlot::offset`] says for an offset. `None` for a
+    /// slot that holds no screw's wall.
+    pub fn screw(&self) -> Option<ScrewWallRead<'_, T>> {
+        let c = self.certified()?;
+        let Held::Screw(_, at) = c.held else {
+            return None;
+        };
+        let motion = |a: &ApproxSurface<T>| a.screw().map(|s| (s.screw.climb, s.rise));
+        let same = match (motion(&c.image), motion(&c.support)) {
+            (Some(a), Some(b)) => a.0.same_value(b.0) && a.1.same_value(b.1),
+            _ => false,
+        };
+        Some(ScrewWallRead {
+            wall: &c.image,
+            at: (Arc::ptr_eq(&c.image, &c.support) && same).then_some(at),
+        })
+    }
+
+    /// **The certifying door of a screw's wall**: the wall that `spec`
+    /// describes, with the certificate that `lane` derives on it at the
+    /// run's ε.
+    ///
+    /// # Errors
+    ///
+    /// The certificate's refusal ([`geom_brep::certify_screw`]).
+    pub fn certify_screw(
+        spec: SurfaceSpec<T>,
+        lane: geom_brep::ScrewLane<T>,
+        tol: geom_core::Tol,
+    ) -> Result<Self, geom_brep::ScrewFitError> {
+        let held = lane.held(&spec.description, &spec.fit, spec.window, tol)?;
+        Ok(Self::of(Described::holding(
+            spec,
+            Held::Screw(held, tol.eps()),
+        )))
     }
 }
 
@@ -421,6 +552,25 @@ impl<T: geom_core::Certifies> SurfaceSlot<T> {
         Self::certify_by(spec, |description, fit, window| {
             lane.remap(description, fit, window, tol)
         })
+    }
+}
+
+impl<T: Real> SurfaceSlot<T> {
+    /// [`Self::certify`] for a pass that runs at every scalar and holds
+    /// `lane` as its scalar does; `None` where the scalar has no fit.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::certify`]'s, inside the `Some`.
+    pub fn certify_where_held(
+        spec: SurfaceSpec<T>,
+        lane: Option<impl geom_brep::OffsetFitLaneOf<T>>,
+        tol: geom_core::Tol,
+    ) -> Option<Result<Self, geom_brep::OffsetFitError>> {
+        let lane = lane?;
+        Some(Self::certify_by(spec, |description, fit, window| {
+            lane.remap(description, fit, window, tol)
+        }))
     }
 }
 

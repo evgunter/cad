@@ -67,15 +67,16 @@ fn frustum_wall(r0: f64, r1: f64, h: f64) -> f64 {
 
 fn cone_faces(body: &Body<f64>) -> Vec<topo::FaceKey> {
     body.faces()
-        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cone { .. })))
+        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cone(_))))
         .map(|(k, _)| k)
         .collect()
 }
 
 fn describe_cones(what: &str, body: &Body<f64>) {
     for (k, f) in body.faces() {
-        if let Ok(Surface::Cone { frame, slope, .. }) = body.face_surface(k) {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        if let Ok(Surface::Cone(cone)) = body.face_surface(k) {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             // Which nappe: the sum of the face's own corner stations.
             println!(
                 "[r2] {what}: {k:?} sense={} apex={:?} axis={:?} alpha={slope:?}",
@@ -196,32 +197,29 @@ fn r2_per_chart_door_on_a_mirror_nappe_cone() {
 /// ([`frustum_wedge_cavity`]). At a 1/12 turn the moved caps' crossing
 /// line, `T/sin 15°` from the axis, leaves the shrunk top disc (radius
 /// `R(h − T) ≈ 0.025`): the cavity is not the operand's shape, and the
-/// door refuses the edge that would run backwards. A wedge of the whole
-/// cone refuses at its apex corner.
+/// door refuses the edge that would run backwards.
 #[test]
 fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
     let tol = Tol::witness();
     let (r0, r1, h) = (4.0 / 64.0, 2.0 / 64.0, 8.0 / 64.0);
-    let wedge = |r1: f64, turn: f64| {
-        let mut meridian = vec![
+    let wedge = |turn: f64| {
+        let meridian = vec![
             (Point2::new(0.0, 0.0), 0.0),
             (Point2::new(r0, 0.0), 0.0),
             (Point2::new(r1, h), 0.0),
+            (Point2::new(0.0, h), 0.0),
         ];
-        if r1 > 0.0 {
-            meridian.push((Point2::new(0.0, h), 0.0));
-        }
         topo::test_support::finished(
             "body",
             revolved(bulge_loop(meridian), Revolution::Partial(turn)),
             tol,
         )
     };
-    for (what, r1, turn) in [
-        ("a quarter turn", r1, PI / 2.0),
-        ("a third of a turn", r1, 2.0 * PI / 3.0),
+    for (what, turn) in [
+        ("a quarter turn", PI / 2.0),
+        ("a third of a turn", 2.0 * PI / 3.0),
     ] {
-        let body = wedge(r1, turn);
+        let body = wedge(turn);
         let topo::Shelled { body: hollow, .. } = topo::shell(
             &finished("the operand", topo::Body::clone(&body.clone()), tol),
             T,
@@ -293,40 +291,134 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
             measured.surface_area
         );
     }
-    let refusal = |r1: f64, turn: f64| {
-        let err = topo::shell(
-            &finished("the operand", topo::Body::clone(&wedge(r1, turn)), tol),
-            T,
-            tol,
-            geom_core::WorkAllowance::ONE,
-        )
+    let err = topo::shell(&wedge(PI / 6.0), T, tol, geom_core::WorkAllowance::ONE)
         .expect_err("the door refuses");
-        let topo::ShellError::Face { error, .. } = err else {
+    let topo::ShellError::Face { error, .. } = err else {
+        panic!(
+            "expected the axial door's refusal, got {err_at}",
+            err_at = err.render(geom_brep::recourse::Reading::Build)
+        );
+    };
+    let got = *error;
+    assert!(
+        matches!(
+            got,
+            topo::ReplaceFaceError::MovedCornersPass {
+                cause: topo::PassCause::UsedUp(_),
+                ..
+            }
+        ),
+        "conical wedge a 1/12 turn: an edge whose corners pass, got {got_at}",
+        got_at = got.render(geom_brep::recourse::Reading::Build)
+    );
+}
+
+/// A wedge of the whole cone, `turn` about its axis, its apex in the
+/// body at the top or at the bottom, its base `r0` wide and `h` from the
+/// apex.
+pub(crate) fn whole_cone_wedge(
+    (r0, h): (f64, f64),
+    turn: f64,
+    up: bool,
+    tol: Tol,
+) -> topo::AtRestBody<f64> {
+    let at = |x: f64, z: f64| (Point2::new(x, if up { z } else { h - z }), 0.0);
+    let mut meridian = vec![at(0.0, 0.0), at(r0, 0.0), at(0.0, h)];
+    if !up {
+        meridian.reverse();
+    }
+    topo::test_support::finished(
+        "body",
+        revolved(bulge_loop(meridian), Revolution::Partial(turn)),
+        tol,
+    )
+}
+
+/// **A wedge of the whole cone hollows, its apex in the body.** The
+/// apex corner stands between the cone and both caps, and moves to where
+/// the moved caps' crossing line, `T/sin(turn/2)` from the axis, meets
+/// the moved cone on the nappe that the wall stands on. The moved apex is
+/// nearer the base than the old one, so that corner's own height does not
+/// say which nappe. Run each way up, so that neither nappe is the one a
+/// default would answer.
+#[test]
+fn a_whole_cones_wedge_hollows_at_its_apex_corner() {
+    let (r0, h) = (4.0 / 64.0, 8.0 / 64.0);
+    for turn in [PI / 2.0, 2.0 * PI / 3.0] {
+        for up in [true, false] {
+            hollows((r0, h), turn, up, T);
+        }
+    }
+}
+
+/// The wedge's shell at `t`, its volume against the closed form.
+fn hollows((r0, h): (f64, f64), turn: f64, up: bool, t: f64) {
+    let tol = Tol::witness();
+    let what = format!(
+        "r {r0}, h {h}, turn {turn}, wall {t}, apex {}",
+        if up { "up" } else { "down" }
+    );
+    let body = whole_cone_wedge((r0, h), turn, up, tol);
+    let topo::Shelled { body: hollow, .. } =
+        topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE).unwrap_or_else(|e| {
+            panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build))
+        });
+    let want =
+        turn / (2.0 * PI) * frustum_volume(r0, 0.0, h) - frustum_wedge_cavity(r0, 0.0, h, turn, t);
+    crate::common::oracles::weighs(&what, &hollow, want);
+}
+
+/// **An arc's pieces are read at the speed of their own stretch.** A
+/// needle's wedge: each hyperbolic arc runs `h` long about a vertex it turns
+/// round within the wall's thickness of the axis, so its speed at the base
+/// is many times its speed at the corner. Read at the whole arc's, the
+/// pieces beside the corner reach past it by more than the crossing gate
+/// allows a shared corner, and the gate calls the caps crossed.
+#[test]
+fn a_needles_wedge_hollows_on_its_arcs_own_speeds() {
+    for up in [true, false] {
+        hollows((0.2, 1.0), PI / 2.0, up, 0.02);
+    }
+}
+
+/// **An arc is halved until its pieces' balls are decided zero.** Three
+/// quarters of a wide cone, whose arcs come down on the corner slantwise: a
+/// ball left as wide as the band's undecided stretch reaches past the corner
+/// by more than the crossing gate allows a shared corner. A wider turn's
+/// arcs come nearer to along the caps' line, and are left undecided at some
+/// walls and tolerances
+/// (`work/shell/an-arc-that-comes-slantwise-to-a-shared-corner-reads-as-undecided.md`).
+#[test]
+fn a_wide_reflex_wedge_hollows_once_its_arcs_are_halved_to_zero() {
+    for up in [true, false] {
+        hollows((1.0, 1.0), 1.5 * PI, up, 0.03);
+    }
+}
+
+/// **A reflex wedge of the whole cone refuses at the crossing gate.** Its
+/// moved caps cross behind the axis, and each hyperbolic arc runs over its
+/// vertex and comes down on the apex corner slantwise. So it stays within
+/// the band of the caps' crossing line for longer than the gate allows a
+/// shared corner, and the gate reads the pair in band
+/// (`work/shell/an-arc-that-comes-slantwise-to-a-shared-corner-reads-as-undecided.md`).
+#[test]
+fn a_reflex_wedge_of_the_whole_cone_is_undecided_at_its_apex_corner() {
+    let tol = Tol::witness();
+    for up in [true, false] {
+        let body = whole_cone_wedge((4.0 / 64.0, 8.0 / 64.0), 1.5 * PI, up, tol);
+        let got = topo::shell(&body, T, tol, geom_core::WorkAllowance::ONE);
+        let Err(topo::ShellError::Escalated { source }) = &got else {
             panic!(
-                "expected the axial door's refusal, got {err_at}",
-                err_at = err.render(geom_brep::recourse::Reading::Build)
+                "apex up {up}: the gate reads the caps in band, got {:?}",
+                got.err()
             );
         };
-        *error
-    };
-    let got = refusal(r1, PI / 6.0);
-    assert!(
-        matches!(got, topo::ReplaceFaceError::TogetherAxialEdge { .. }),
-        "conical wedge a 1/12 turn: an edge with no forward span, got {got_at}",
-        got_at = got.render(geom_brep::recourse::Reading::Build)
-    );
-    // A wedge of the whole cone, its apex in the body: the apex corner,
-    // between the cone and both moved caps, is read as the axis's pole
-    // and kept on the axis, `T/sin 45°` off the caps' crossing line where
-    // it belongs, and the edges meeting it disagree
-    // (`work/shell/a-cone-wedges-apex-corner-beside-two-moved-caps-is-read-as-a-pole.md`).
-    let got = refusal(0.0, PI / 2.0);
-    assert!(
-        matches!(got, topo::ReplaceFaceError::TogetherEdgeDisagreement { gap, .. }
-            if (gap - T / (PI / 4.0).sin()).abs() <= 1e-9),
-        "conical wedge of the whole cone: the apex corner stands T/sin 45° off, got {got_at}",
-        got_at = got.render(geom_brep::recourse::Reading::Build)
-    );
+        assert_eq!(
+            source.predicate,
+            topo::ShellRead::MovedWallsOverlap.erased(),
+            "apex up {up}"
+        );
+    }
 }
 
 /// **The wedge at degenerate turns.** The azimuth solve's two roots are

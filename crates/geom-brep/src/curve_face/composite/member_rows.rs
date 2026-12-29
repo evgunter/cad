@@ -36,7 +36,8 @@ struct Met(&'static str, (f64, f64), f64);
 
 /// The same reading of one root: a member's stands where the box says. A
 /// root that the band joins to an end may stand at the root or at the end,
-/// so there the two agree within the band.
+/// so there the two agree within the band. The places are parameters and the
+/// band is a length, so [`met`] divides it by the span's speed there.
 impl PartialEq for Met {
     fn eq(&self, other: &Self) -> bool {
         let (a, b) = (self.1, other.1);
@@ -60,12 +61,13 @@ fn on<V>(at: &OnSpan<V>) -> &'static str {
 }
 
 /// The meetings of `net` over `span` with `face`; `None` where any stretch
-/// is refused.
+/// is refused. `speed` is the span's at its start and its stop.
 fn met<T: crate::ScalarLanes>(
     net: NurbsCurve3<T>,
     span: (T, T),
     face: &Surface<T>,
     band: Band,
+    speed: [f64; 2],
     outer: impl Fn(T::Value, T::Value) -> (f64, f64),
 ) -> Option<Vec<Met>> {
     let curve = Curve3::Nurbs(std::sync::Arc::new(net));
@@ -81,10 +83,10 @@ fn met<T: crate::ScalarLanes>(
             .map(|m| {
                 let (lo, hi) = ends(&m.place);
                 let on = on(&m.on_span);
-                let apart = if on == "inside" {
-                    1e-12
-                } else {
-                    band.escalate()
+                let apart = match on {
+                    "inside" => 1e-12,
+                    "start" => band.escalate() / speed[0],
+                    _ => band.escalate() / speed[1],
                 };
                 Met(on, outer(lo, hi), apart)
             })
@@ -122,11 +124,18 @@ impl Family {
             Point3::new(q.x, q.y, z)
         });
         let face = surface(self.form).fixture_at(geom_core::lift::Stated(&lift));
+        // The moves are along `z`, so the speed across `z` is every member's
+        // least.
+        let speed = [self.span.0, self.span.1].map(|t| {
+            let v = self.net.deriv(t);
+            v.x.hypot(v.y)
+        });
         met(
             net,
             (lift(self.span.0), lift(self.span.1)),
             &face,
             band,
+            speed,
             outer,
         )
     }
@@ -447,8 +456,38 @@ fn a_walk_that_answers_leaves_no_steering_open() {
     assert!(left.is_empty(), "{}:\n{}", left.len(), left.join("\n"));
 }
 
+/// **Places at an end agree within the band in space, and not in the
+/// parameter**: two crossings `6 ε` apart along a span from its start are
+/// one place at a hundredth of a unit of speed, and at a hundred, places
+/// `500 ε` apart are two. Red with the band taken for a distance in the
+/// parameter.
+#[test]
+fn two_places_at_an_end_are_compared_by_the_spans_speed() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let met = |speed: f64, off: f64| {
+        // Shallow, so the start is on the plane, which the span meets `off`
+        // along it.
+        let start = -0.1 * off;
+        let net = along_x(1, &[start, start + 0.1 * speed], vec![1.0; 2])
+            .map_points(|q| Point3::new(0.995 * speed * q.x, q.y, q.z));
+        let met = at_f64(net, 0, Band::linear(tol).unwrap()).unwrap();
+        assert_eq!((met.len(), met[0].0), (1, "start"));
+        met[0].clone()
+    };
+    let (near, far) = (met(0.01, 0.0), met(0.01, 6.0 * eps));
+    assert_ne!(near.1, far.1, "two places");
+    assert_eq!(near, far);
+    let fast = met(100.0, 0.0);
+    let at = 5.0 * eps;
+    assert_ne!(fast, Met(fast.0, (at, at), fast.2));
+}
+
 fn at_f64(net: NurbsCurve3<f64>, form: usize, band: Band) -> Option<Vec<Met>> {
-    met(net, (0.0, 1.0), &surface(form), band, |lo, hi| (lo, hi))
+    let speed = [0.0, 1.0].map(|t| net.deriv(t).norm());
+    met(net, (0.0, 1.0), &surface(form), band, speed, |lo, hi| {
+        (lo, hi)
+    })
 }
 
 /// **What `clear` puts back is all that a refusal on the pose leaves open**:

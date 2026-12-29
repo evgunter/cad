@@ -14,7 +14,7 @@ blocked_on: [a-profile-on-a-face-holds-that-faces-outline-or-a-hole]
 Filed by PROFILE's cut of the face-loop ruling (PR 7284), for FACELOOP
 (`work/faceloop/plan.md`). Once FACELOOP's U2,
 `a-profile-on-a-face-holds-that-faces-outline-or-a-hole`, lands
-`LoopProgram::Boundary(Outer | Through(edge))`, a Rust caller can write
+a third arm of `LoopEntry` (`Outer`, or `Through(edge)`), a Rust caller can write
 a profile loop that is the outline of the face the profile is drawn on,
 or the hole through a named edge. A Python caller cannot: the loop
 vocabulary in `pncad-py` (`crates/pncad-py/src/py/step.rs` and the

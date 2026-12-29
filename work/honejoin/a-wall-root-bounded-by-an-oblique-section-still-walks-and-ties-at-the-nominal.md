@@ -41,3 +41,23 @@ walk.
 Measured: 22 ties, all in `cut_cylinder`, at ε 1e-9.
 
 Moved from SIDETIES to HONEJOIN on 2026-11-20, by `git mv`, when SIDETIES merged into HONEJOIN: SIDETIES held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+## Read 2026-12-26 (nothing run)
+
+Still so: `loop_turn` (`crates/topo/src/solid_contain.rs`) returns `None` on
+any carrier but a line or a circle, which sends the root to the region walk.
+A third reading, derived by hand here and not built or checked by a run. An
+oblique section is a graph over the azimuth, so the root `p` is above or
+below it, at `p`'s own azimuth, by the sign of `p`'s signed distance to the
+section's plane over `n·axis`. A piece of the section from `a` to `b` can
+then slide along the rulings to a parallel on that same side of `p`, without
+crossing `p`. Its turn about `p` is the sum of three that `loop_turn`
+already reads: the ruling at `a`, the parallel's arc, the ruling back to `b`.
+- It does not ask where `p`'s azimuth lies against the piece's ends. A ruling
+  slid along could meet `p` only at `p`'s own azimuth, where the end is
+  already on the parallel's side of `p`.
+- What it asks is `p` against the section's plane, zero only where `p` is on
+  the section's own carrier. That can happen off the piece, on the ellipse's
+  unused stretch, where the side is then a tie.
+- It needs the section's plane and `n·axis` clear of zero, and the edge's
+  distance off its true section covered as the ruling and parallel are now.

@@ -27,14 +27,17 @@ from 233 names to 281 and the corpus by 15%. K-REPORT's M11 addendum
 is that reading and carries the extraction.
 
 **This is a dated reading, not a standing guarantee.** Nothing re-takes
-it: `k-lint (gate)` re-lints a fresh sweep on every merge but never
-compares it to these files (rule 2), and no row asserts that M7's three
-witnesses are still what K-REPORT says they are. The guard that would
-belong beside `tools/k-lint/tests/threshold_provenance.rs` is filed
-with its values and its one-line extraction in
-`work/meter/k-report-era-witnesses-have-no-guard.md`. Until it lands,
-a reader arriving after 2026-09-08 should re-run the sweep rather than
-trust the paragraph above.
+it. The nightly `k-lint` job lints a fresh sweep but never compares it to
+these files (rule 2). What is guarded is the committed half: M7's files
+still carry the three witnesses that K-REPORT names (rule 1 says which
+test, and what it cannot see). Whether M7 should still be the era takes a
+fresh sweep, read by hand.
+
+**The latest such reading is K-REPORT's INSTR addendum (2026-11-10, at
+`9fe94da35`).** Definite margins now sit below M7's floor, and that
+addendum gives four reasons for not cutting a new floor yet. The kernel
+has also stopped deciding `volume_backstop`, the floor's witness
+(`work/instr/k-lints-definite-floor-is-read-off-a-retired-predicate.md`).
 
 ## The two rules that govern this directory
 
@@ -62,8 +65,8 @@ trust the paragraph above.
    addendum did. `tools/k-lint/src/lib.rs`'s doc restates this rule in
    its own words; when the two disagree, this one is the rule.
 
-   **The three quantities this clause names are re-read on every
-   `k-lint (gate)` run**, value and witness NAME both, by
+   **The three quantities this clause names are re-read wherever
+   `tools/k-lint`'s own tests run**, value and witness NAME both, by
    `tools/k-lint/tests/threshold_provenance.rs`'s
    `the_m7_era_still_carries_the_witnesses_the_report_names`. What that
    buys is one direction only: the committed era still carries what

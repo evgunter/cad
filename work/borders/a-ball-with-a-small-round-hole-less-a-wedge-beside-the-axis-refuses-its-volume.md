@@ -2,10 +2,11 @@
 id: a-ball-with-a-small-round-hole-less-a-wedge-beside-the-axis-refuses-its-volume
 kind: issue
 title: A ball with a round hole, less a narrow wedge beside the axis, refuses: a face's share of the volume is undecided
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: borders/ring-through-a-wall
 ---
 
 
@@ -58,3 +59,15 @@ in circles that miss the axis, and a narrow wedge's meet at a sharper corner.
 ## Done when
 
 The table builds in every op.
+
+## Read 2026-12-26 (nothing run)
+
+What the message narrows it to: "a face's contribution is undecided" is
+written in one place, `validate::classify_mass_props`, for
+`PropsError::Escalated` with `PropsCheck::Inventory`. So a sign read in
+`crates/geom-brep/src/props/curved.rs` landed inside the tolerance band. It is
+not a face kind without a measurement (`NotIsoRectangle` and the like read "the
+kernel cannot yet measure"). That file has some twenty
+`Inventory` reads, and the message drops the read's name. The escalation's
+`cause` goes to `check.end`; a run that prints the raw `MassPropsError::Face`
+is the next step to tell which face and which read.

@@ -67,3 +67,12 @@ The `nn > 0` guard is the one f64 decision left in membership. On a
 near-sliver whose f64 cross product rounds to exactly zero it can leave a
 hole about `u · D` wide, so the fix here takes the guard as well as the
 distance.
+
+## Read 2026-12-26 (nothing run)
+
+Can the tessellator emit slivers? Yes, but how thin is bounded on every lane.
+- `[mesh.winding]` (`crates/mesh/README.md`): a face with a triangle whose cross product is not above `rounding_allowance` at its coordinate scale times its longest side refuses (`crates/mesh/src/validate.rs`, `ROUNDING_ULPS` = 8). So an emitted triangle's least height is above `8 * f64::EPSILON * scale`, about 1.8e-15 of its largest corner norm.
+- Nothing bounds the angle otherwise: the same page says a triangle "may be thin", `triangulate_chart` (`planar.rs`) inserts boundary points only, and `ASPECT_CAP` (`nurbs_cert.rs`) is no promise about triangle shape.
+- For item 4 above: with that floor, the `nn > 0` guard in `crossed` likely never sees a cross product rounded to zero for a triangle as the mesh emitted it, since the product's rounding is a few `u` times two sides, below the allowance. Not checked: corners the pick reads after a placement map, which round again.
+- The distance half stands. At that floor the normal's direction can still be off by a large fraction, so `distance_to` stays wrong for the thinnest triangles admitted. The measurement can use the height over the longest side against this floor.
+- A third reader of the normal, not in the list above: the end of `crossed` reads `n.dot(d)` and `n.dot(a - ray.origin)` to decide whether the crossing is ahead of `from`. A tilted normal can turn that sign when the ray starts near the sliver's plane.

@@ -46,3 +46,12 @@ stored chart exact.
 
 **Done when** the four rows above build with an unread edge refused at
 rest, so far as this is what stops them.
+
+## Read 2026-12-26 (nothing run)
+
+Does `pin_strips` still leave the neighbour alone? Yes. In `crates/sweep/src/skin.rs` it writes control
+point 0 of strip `j`, the last of the strip before, and each sub-arc joint's own column, and no other. What
+it is given says no more than that: its `pinned(l, j, s)` and `joint(l, j, i, s)` are verdicts that one
+point is held between two sections. Nothing tells it that the motion holds a tangent or keeps a plane. So
+the first way out needs a new verdict from the loft door beside those two (`body_walls` passes both in),
+and not only a wider write in `pin_strips`.

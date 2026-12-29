@@ -17,3 +17,17 @@ Found by `crossing-doors-leave-topo-for-geom-brep`'s second sweep pass (2026-11-
 - whole files: `section_cert.rs` (`section-cert-classification-takes-no-body`), `carrier_eq.rs`/`plane_eq.rs` (`carrier-eq-and-plane-eq-take-no-body`), `trace.rs` and `conic_quadric/` (`the-conic-quadric-door-is-still-built-in-topo`), `splitting/{order, pieced_arc, spiric_arc, spline_arc}.rs` (`splitting-arc-readers-take-no-body`).
 
 What the pattern cannot see: a signature that takes an engine-declared type standing for topology (it counts as Body-free here when the type's name is not in the list), a private helper (not counted), and a Body read through a closure argument (`impl FnMut(…) -> …`, as `section_cert::certify`'s `place`). Each hit is checked by `[topo.homes]` rule 1 before it moves; many are one engine's own helpers whose only caller is that engine, where the move buys a smaller engine and nothing else.
+
+## Read 2026-12-26 (nothing run)
+
+The counts above cannot be worked from as they stand. `boxes.rs`,
+`region.rs`, `solid_contain.rs`, `contain.rs`, `pieced_arc.rs`,
+`spiric_arc.rs` and `spline_arc.rs` are now at the topo crate root, not in
+an engine directory, so the sweep's two directories no longer cover them.
+Of the functions named: `departure_arm_lever`, `slab_extent`,
+`cone_frustum_extent`, `ball_extent`, `torus_extent` and
+`ring_window_extent` are declared nowhere under `crates/` by those names.
+`bisector_zero_refusal`, `datum_code`, `side_code` and `pierce_side` are
+still in `boolean/sectors.rs`, and `sweep_pad` is in `boxes.rs`. The next
+step is to rerun the sweep over `boolean/`, `splitting/` and the crate root
+before any of it is moved.

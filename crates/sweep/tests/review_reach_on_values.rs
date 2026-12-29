@@ -174,7 +174,7 @@ fn readings<T: Decide + Bounds + AtRestPolicy>(
             meets: Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(size),
         },
-        Band::linear(tol()).expect("the witness band"),
+        (Band::linear(tol()).expect("the witness band"), tol()),
     );
     let rest = at_rest(&body, tol());
     [

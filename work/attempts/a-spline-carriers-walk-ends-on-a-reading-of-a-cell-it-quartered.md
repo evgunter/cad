@@ -51,3 +51,12 @@ is to cure.
   `attempts/loft-wall-cell` works next (a wall's extent as an enclosure, and a
   cell that stops once it is no more than twice its widest enclosure): the row
   is that lane's. (ATTEMPTS)
+
+## Read 2026-12-26 (nothing run)
+
+Still so in this checkout. `carrier_walk` (`crates/topo/src/spline_region.rs`)
+calls `keep` at four places: the cell's floor distance, the cell's placement in
+the trim, the foot's distance, and the foot's placement. All four come before the
+cell is quartered, and nothing clears `pending` when it is. `leaf` and `open` are
+set at the floor only, so the place where a floor cell's reading would be kept
+alone is the `depth == CELL_DEPTH || ..` branch.

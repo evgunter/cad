@@ -47,3 +47,19 @@ By bound, in the switch (`a-replay-finish-admits-a-body-the-builds-own-finish-re
 **The switch (PR 9610) landed without this.** `validate_geometric_structural` and its three siblings still take `T: Decide + Bounds + AtRestPolicy`, which a dual meets, so the finding above stands and nothing else is scheduled to close it.
 
 At a certifying scalar the same doors now give the certified doors' verdicts on every body that the closed form computes, and refuse typed (`VolumeUncomputable`) on a face that needs the quadrature. Their callers outside `topo`'s tests are an example and nothing in production. So settle first whether they stay at all (`[simple.checks]` retires a door that exists only for checks). If they stay, bar a dual by their bound, and pin the quadrature refusal, which no topo row holds today.
+
+
+## Read 2026-12-26 (nothing run)
+
+Callers at `Dual64` that the list above does not name, all in `editor-core`
+tests: `m10_di_dual_corpus.rs`, `r2_m10_di_probes.rs` and
+`r1_dual_probes.rs` call `validate_geometric_structural` on product bodies.
+The first pins which corpus documents that door refuses at a dual (by
+`VolumeUncomputable` and nothing else). A bound that excludes a dual stops
+these compiling too, and the corpus row is the one that loses a claim.
+
+A fifth public door has the same bound: `contact_marks_structural`
+(`validate.rs`) takes `T: Decide + Bounds + AtRestPolicy`. By a search, its
+only caller is `cert_m3r1_probes.rs`, so the question whether the doors stay
+covers it. Outside tests, the search found no call to any of the four
+validation doors beyond `validate.rs` and the example.

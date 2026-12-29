@@ -257,13 +257,14 @@ impl<T: DoorScalar> Blend<T> {
             band_faces: _,
             naming,
             coincidences,
+            made,
         } = blended;
         Ok(VerbOut {
             body,
             record: naming,
             coincidences,
             need: geom_core::WorkNeed::ONE,
-            made: topo::MadeRead::default(),
+            made,
         })
     }
 }
@@ -604,7 +605,7 @@ impl<T: DoorScalar> Draft<T> {
             // A draft turns planes and glues nothing.
             coincidences: Vec::new(),
             need: geom_core::WorkNeed::ONE,
-            made: topo::MadeRead::default(),
+            made: drafted.made,
         })
     }
 }
