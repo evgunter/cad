@@ -2712,12 +2712,13 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// cut's own edge goes, since the output stage closed every cut and that edge
 /// runs in a face.
 ///
-/// Every other column that is no edge of an operand as given stays as it is. A
-/// vertex in clone keys can be one that no input holds whether or not a cut
-/// ran, since the reduction splits an edge where the other operand crosses it.
-/// A cut's end is such a vertex, on an edge's inside, and is read as one. So
-/// are the cells of [`BooleanNaming::reduction_contacts`], and its rows on edges
-/// are on lines, where a cut splits only the arcs that bound a sphere's face.
+/// Three tables stay in the cut clone's keys, which no reader takes for an
+/// operand's:
+/// - [`BooleanNaming::null_copies`] and [`BooleanNaming::unread_partners`] hold
+///   vertices alone. A cut's end is a vertex on an edge's inside, as the
+///   reduction itself makes one wherever the other operand crosses an edge.
+/// - [`BooleanNaming::reduction_contacts`] can hold a face that a cut made, with
+///   a vertex on it. The naming reads its vertex pairs and nothing else.
 fn name_the_inputs_edges(naming: &mut BooleanNaming, cuts: &CutsPerOperand) {
     let input = |operand: Operand, edge: &mut EdgeKey| {
         let Cell::Edge(of) = cuts[operand.index()].input_cell(Cell::Edge(*edge)) else {
@@ -14408,6 +14409,71 @@ mod join_row_rows {
             [e2, e1].map(|e| crate::RowCell::edge(Operand::A, e)),
             "the twin reads as the input edge it was parted from, gone first"
         );
+    }
+
+    /// **A row on a piece that a cut split off an edge names the edge**, in each
+    /// list that names an operand's edges, and a row on the cut's own edge goes.
+    /// The lists stay sorted, and two rows that a split alone told apart are one.
+    #[test]
+    fn a_row_on_a_split_edge_names_the_edge_it_was_split_from() {
+        use super::ChartCuts;
+        use crate::boolean::{EdgePieceClass, RimChord, SharedRim, SideCode};
+        let tol = Tol::witness();
+        let body = crate::test_support::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let edges: Vec<_> = body.edges().map(|(e, _)| e).collect();
+        let [rim, half, cut, other] = edges[..4] else {
+            unreachable!("a brick has twelve edges")
+        };
+        let (v, _) = body.vertices().next().unwrap();
+        let (f, _) = body.faces().next().unwrap();
+        let cuts = [
+            ChartCuts {
+                divisions: vec![(f, f)],
+                edges: vec![cut],
+                arc_splits: vec![(v, half, rim)],
+                ..ChartCuts::default()
+            },
+            ChartCuts::default(),
+        ];
+        let class = |operand, edge, starts| EdgePieceClass {
+            operand,
+            vertex: v,
+            edge,
+            starts,
+            class: SideCode::Out,
+        };
+        let chord = |operand, edge| RimChord {
+            operand,
+            edge,
+            chord: other,
+        };
+        let (a, b) = (Operand::A, Operand::B);
+        let mut naming = super::BooleanNaming {
+            // B's own `half` is no piece of a cut.
+            edge_classes: vec![
+                class(a, rim, true),
+                class(a, half, false),
+                class(a, cut, true),
+                class(b, half, true),
+            ],
+            shared_rims: vec![
+                SharedRim { a: rim, b: other },
+                SharedRim { a: half, b: other },
+                SharedRim { a: cut, b: other },
+            ],
+            rim_chords: vec![chord(a, half), chord(a, cut), chord(b, half)],
+            ..super::BooleanNaming::default()
+        };
+        super::name_the_inputs_edges(&mut naming, &cuts);
+        let mut classes = vec![
+            class(a, rim, false),
+            class(a, rim, true),
+            class(b, half, true),
+        ];
+        classes.sort_unstable();
+        assert_eq!(naming.edge_classes, classes);
+        assert_eq!(naming.shared_rims, [SharedRim { a: rim, b: other }]);
+        assert_eq!(naming.rim_chords, [chord(a, rim), chord(b, half)]);
     }
 
     /// **The parting's read-back takes each mint to the input cell it
