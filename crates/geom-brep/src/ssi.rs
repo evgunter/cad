@@ -4317,7 +4317,7 @@ pub(crate) fn march_cone_ruled(
     #[cfg(debug_assertions)]
     {
         let covered =
-            crate::pair_section::ruling::coverage_of_either_within(ruled, ball, window, &tubes);
+            crate::pair_section::ruling::coverage_of_either_within(ruled, ball, None, &tubes);
         debug_assert!(
             !matches!(
                 covered,
