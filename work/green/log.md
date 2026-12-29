@@ -1014,3 +1014,4 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - 2026-12-29 — **From EMBEDGATE:** `main-red-a-divided-rings-side-is-decided-at-interval-where-its-row-wants-an-escalation` is filed, P1: a slow row of topo red since PR 12090, by the look a better answer and a stale expectation. (EMBEDGATE)
 
 - 2026-12-29 — **From EMBEDGATE:** `main-red-the-ball-and-rods-certified-curves-are-each-bounded-twice` is traced and closed (PR 12125): a curve's proved speeds were read on a copy of their own, beside the brackets it holds. (EMBEDGATE)
+- 2026-12-29 (ATTEMPTS) The two `editor-core` rows pinned since PR 10991, the skirts and the rod and the half turn's kept plane, pass again at the three ε and are unpinned.

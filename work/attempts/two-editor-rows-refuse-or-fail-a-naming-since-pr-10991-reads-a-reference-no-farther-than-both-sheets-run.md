@@ -42,3 +42,9 @@ reference rather than read nothing. Mend it and unpin both.
     cargo test -p editor-core --test all -- --exact \
       a_ring_through_a_wall_unites_and_names::an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order \
       coincidence_door::a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn
+
+## Closed
+
+Both pass at ε 1e-9, 1e-6 and 1.37e-12 on main `f31636a283`, and are unpinned. They pass at PR 12082's
+merge (`8a08b29009`) as well, at 1e-9. That PR gives a cone one more reference to fall back to, the ray
+between two wedges, and ends a face's run on the side that the vertex sees.
