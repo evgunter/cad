@@ -258,7 +258,7 @@ an overlap, and a side left in band. A side that no reading reaches is held on
 its citation. *Not yet*: the solid's other faces at the point are left out, so
 an edge that touches its own solid's wall from inside, where another solid
 stands on that wall, is read as crossing that solid
-(`work/censusread/a-point-read-from-some-of-its-faces-can-be-called-a-crossing.md`);
+(`work/censusread/an-edge-that-touches-its-own-solids-wall-is-read-as-crossing-what-stands-on-it.md`);
 and a record that only the line two faces touch along confirms is not read
 (`work/censusread/an-edge-face-record-on-a-tangent-line-is-read-for-no-side.md`).
 

@@ -450,7 +450,7 @@ fn a_spline_walls_rim_on_a_plane() {
 /// inside, and a block seated on that wall past the rim. The wall parts the
 /// two, but the reading takes the rim's own two faces alone, which say that the
 /// slab's material runs on
-/// (`work/censusread/a-point-read-from-some-of-its-faces-can-be-called-a-crossing.md`).
+/// (`work/censusread/an-edge-that-touches-its-own-solids-wall-is-read-as-crossing-what-stands-on-it.md`).
 #[test]
 fn a_wall_between_the_edge_and_the_face_is_left_out() {
     let cut = match topo::subtract(&slab(), &disc(0.4, 140.0), tol()).unwrap() {

@@ -56,4 +56,4 @@ found is an overlap.
 
 Left: `an-edge-face-record-on-a-tangent-line-is-read-for-no-side`, and a solid
 with another face at the point
-(`a-point-read-from-some-of-its-faces-can-be-called-a-crossing`).
+(`an-edge-that-touches-its-own-solids-wall-is-read-as-crossing-what-stands-on-it`).
