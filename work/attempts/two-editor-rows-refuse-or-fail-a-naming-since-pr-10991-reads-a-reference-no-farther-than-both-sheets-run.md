@@ -4,6 +4,7 @@ kind: issue
 title: Two editor-core rows refuse or fail a naming since PR 10991 reads a reference's side no farther than both sheets run
 status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P2
 cost: M
 ---
