@@ -230,7 +230,7 @@
 //!
 //! # The opened arm
 //!
-//! `shell_open(body, t, open_faces)` is the sealed construction plus
+//! `shell_open(body, t, opening)` is the sealed construction plus
 //! rim surgery, and it composes rather than inventing:
 //!
 //! 1. the sealed shell as above, each designated CHART staying where it
@@ -376,7 +376,10 @@ use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 use crate::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
 
+mod opening;
 mod outline;
+
+pub use opening::{OpenFaces, Opening, OpeningMode};
 
 geom_core::decisions! {
     /// What a shelling reads of its opened faces.
@@ -436,6 +439,8 @@ geom_core::decisions! {
         MovedWallSide,
         /// Which of two crossings comes first along the line.
         MovedWallOrder,
+        /// A wall ended square to itself ends below the opened face.
+        SquareEndInside,
     }
 }
 
@@ -465,6 +470,13 @@ pub enum ThicknessVerdict {
 /// Typed refusal of the shell verb (closed enum, D4 ¶3).
 #[derive(Clone, Debug)]
 pub enum ShellError<T: Real> {
+    /// The opening asks its walls to end in a mode that is not built
+    /// ([`OpeningMode::is_built`]). Refused before the body or the
+    /// thickness is read.
+    ModeNotBuilt {
+        /// The mode asked for.
+        mode: OpeningMode,
+    },
     /// The committed tolerance admits no ambiguity band, so no
     /// margined predicate in this verb has a verdict to give. The
     /// band is derived at the door from the tolerance witness alone;
@@ -611,6 +623,21 @@ pub enum ShellError<T: Real> {
         /// The face-replacement door's typed refusal, verbatim.
         error: Box<ReplaceFaceError<T>>,
     },
+    /// **A flat wall has no one place to end beside an opened face**
+    /// (`crates/geom-brep/README.md`, O4 *Opened*, *Flat*), and that is what
+    /// the offset door refused on ([`no_flat_end`]).
+    NoFlatEnd {
+        /// The opened face.
+        face: FaceKey,
+        /// The kept face whose wall has no end.
+        wall: FaceKey,
+        /// Which of the two ways it has none.
+        why: NoFlatEnd,
+        /// Whether a square end has a place there.
+        square: bool,
+        /// The face-replacement door's refusal of the cavity.
+        error: Box<ReplaceFaceError<T>>,
+    },
     /// A designated open face does not resolve in the operand.
     OpenFaceStale {
         /// The unresolvable designation.
@@ -744,6 +771,18 @@ pub enum ShellError<T: Real> {
     },
 }
 
+/// **Why a flat wall has no one place to end beside an opened face**
+/// ([`ShellError::NoFlatEnd`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoFlatEnd {
+    /// The two faces run smoothly together, so the moved face touches the
+    /// opened one, or meets it as near on one side as on the other, or not
+    /// at all.
+    Smooth,
+    /// The moved face stops short of the opened one.
+    Short,
+}
+
 impl<T: Real> ShellError<T> {
     /// **The cap this refusal reached**, or `None` where more work is
     /// not what it lacks: a wall's fit, at the cavity or at a rim's lift
@@ -752,8 +791,9 @@ impl<T: Real> ShellError<T> {
     #[must_use]
     pub fn capped(&self) -> Option<geom_core::descent::Capped> {
         match self {
-            Self::Face { error, .. } => error.capped(),
-            Self::Band { .. }
+            Self::Face { error, .. } | Self::NoFlatEnd { error, .. } => error.capped(),
+            Self::ModeNotBuilt { .. }
+            | Self::Band { .. }
             | Self::Thickness { .. }
             | Self::NoSolid
             | Self::Roles { .. }
@@ -781,6 +821,78 @@ impl<T: Real> ShellError<T> {
         }
     }
 
+    /// The faces its sentence names ([`Self::say`]), in the order it does.
+    #[must_use]
+    pub fn site(&self) -> Vec<EntityId> {
+        match self {
+            Self::NoFlatEnd { face, wall, .. } => {
+                vec![EntityId::Face(*wall), EntityId::Face(*face)]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// **The refusal's sentence, each face of [`Self::site`] said by `f`**,
+    /// for a reader that has a name for a face where the kernel has a key
+    /// ([`crate::DraftError::say`]).
+    ///
+    /// # Errors
+    ///
+    /// The writer's.
+    pub fn say(
+        &self,
+        f: &mut impl crate::SayCell,
+        at: Option<geom_brep::recourse::ReadAt>,
+    ) -> core::fmt::Result {
+        let Self::NoFlatEnd {
+            face,
+            wall,
+            why,
+            square,
+            ..
+        } = self
+        else {
+            return write!(f, "{}", core::fmt::from_fn(|f| self.write(f, at)));
+        };
+        let (face, wall) = (EntityId::Face(*face), EntityId::Face(*wall));
+        f.write_str("the wall of ")?;
+        f.cell(wall)?;
+        match why {
+            NoFlatEnd::Smooth => {
+                f.write_str(" has no one place to end flat in ")?;
+                f.cell(face)?;
+                f.write_str(", which is open and runs smoothly into it")?;
+            }
+            NoFlatEnd::Short => {
+                f.write_str(" does not reach ")?;
+                f.cell(face)?;
+                f.write_str(", which is open, so it has no place to end flat there")?;
+            }
+        }
+        let built = OpeningMode::Square.is_built();
+        if *square {
+            write!(
+                f,
+                ". A square end would have one{}",
+                if built { "" } else { ", and is not built yet" }
+            )?;
+        }
+        write!(
+            f,
+            ". Recourse: {}{}",
+            if *square && built {
+                "open it square, or "
+            } else {
+                ""
+            },
+            match why {
+                NoFlatEnd::Smooth =>
+                    "open a face with sharp edges round it, or leave a sharp edge round this one",
+                NoFlatEnd::Short => THINNER_WALL,
+            }
+        )
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
@@ -788,6 +900,15 @@ impl<T: Real> ShellError<T> {
     ) -> core::fmt::Result {
         use geom_brep::recourse::read_at;
         match self {
+            Self::ModeNotBuilt { mode } => {
+                let built = OpeningMode::ALL.map(|mode| mode.is_built().then_some(mode.word()));
+                let built = built.into_iter().flatten().collect::<Vec<_>>().join(" or ");
+                write!(
+                    f,
+                    "a shell whose walls end {mode} beside an open face is not built yet, only \
+                     one whose walls end {built}. Recourse: open it {built}"
+                )
+            }
             Self::Band { error } => write!(f, "{error}"),
             Self::Thickness {
                 thickness,
@@ -884,6 +1005,7 @@ impl<T: Real> ShellError<T> {
                     core::fmt::from_fn(|f| AsShelled(error, at).write(f))
                 )
             }
+            Self::NoFlatEnd { .. } => self.say(&mut crate::draft::ByKey(f), at),
             Self::OpenFaceStale { .. } => {
                 write!(
                     f,
@@ -1543,7 +1665,7 @@ pub struct ShellNaming {
     /// ([`VertexOrigin`]), vertex-arena order, read as `inner_edges` is.
     pub inner_vertices: Vec<(VertexKey, VertexOrigin)>,
     /// One row per designated CHART, in designation order (the order
-    /// `open_faces` first names each chart).
+    /// the opening first names each chart).
     pub rims: Vec<RimNaming>,
     /// Result SOLID ← the operand shell whose thin wall it is, one row
     /// per operand shell in shell-arena order: the operand's own solid
@@ -1887,12 +2009,12 @@ pub fn shell<F: crate::FinishedBody>(
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    shell_open(body, thickness, &[], tol, allowance)
+    shell_open_at(body, thickness, None, tol, allowance)
 }
 
 /// The opened hollow: [`shell`], then the designated faces re-authored
-/// as annular rims (module docs). An empty `open_faces` is exactly
-/// [`shell`].
+/// as annular rims (module docs). `opening` holds at least one face, and the
+/// mode its walls end in ([`Opening`]); only [`OpeningMode::Flat`] is built.
 ///
 /// The result is a CLOSED thin solid in every case — the designated
 /// faces do not become holes, they become rims.
@@ -1907,7 +2029,9 @@ where
 ///
 /// [`ShellError::Band`] when the committed tolerance admits no
 /// ambiguity band — this is the door that derives it, for both verbs.
-/// Then [`ShellError`] — [`shell`]'s, plus the designation gates (a face
+/// Then [`ShellError`] — [`shell`]'s, plus a mode that is not built
+/// ([`ShellError::ModeNotBuilt`], before anything else is read), the
+/// designation gates (a face
 /// must resolve, be named once, leave a nonempty and connected
 /// remainder) and the rim surgery's own refusal.
 /// The certification bound is [`shell`]'s, for [`shell`]'s reason.
@@ -1916,27 +2040,32 @@ where
 pub fn shell_open<F: crate::FinishedBody>(
     body: &F,
     thickness: F::Scalar,
-    open_faces: &[FaceKey],
+    opening: &Opening,
     tol: Tol,
     allowance: WorkAllowance,
 ) -> Result<Shelled<F::Scalar>, ShellError<F::Scalar>>
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    shell_open_at(body, thickness, open_faces, tol, allowance)
+    shell_open_at(body, thickness, Some(opening), tol, allowance)
 }
 
-/// [`shell_open`] at its scalar: the body of the door
-/// ([`crate::ShellDoor`] holds it).
+/// [`shell`], with no `opening`, or [`shell_open`] at its scalar: the body
+/// of both doors ([`crate::ShellDoor`] holds it).
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: the shell door at the certified
 // lanes' bound
 pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     operand: &T::Finished,
     thickness: T,
-    open_faces: &[FaceKey],
+    opening: Option<&Opening>,
     tol: Tol,
     allowance: WorkAllowance,
 ) -> Result<Shelled<T>, ShellError<T>> {
+    let open_faces: &[FaceKey] = match opening {
+        None => &[],
+        Some(Opening { faces, mode }) if mode.is_built() => faces,
+        Some(Opening { mode, .. }) => return Err(ShellError::ModeNotBuilt { mode: *mode }),
+    };
     let body: &Body<T> = operand;
     let mut naming = ShellNaming::default();
     // `shell` reaches this door, so both verbs derive here, once.
@@ -2177,9 +2306,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 false,
             ),
         };
-        let moved = outcome.map_err(|error| ShellError::Face {
-            face: offending_face(&cavity, &error).unwrap_or(fallback),
-            error: Box::new(error),
+        let moved = outcome.map_err(|error| {
+            no_flat_end(body, (open_faces, thickness), error, band).unwrap_or_else(|error| {
+                ShellError::Face {
+                    face: offending_face(&cavity, &error).unwrap_or(fallback),
+                    error: Box::new(error),
+                }
+            })
         })?;
         need = need.and(moved.need);
         cells = cells.and(moved.moved);
@@ -4866,6 +4999,186 @@ fn offset_door<T: geom_brep::ScalarLanes>(
         OffsetDoor::Axial
     } else {
         OffsetDoor::General
+    })
+}
+
+/// **Where the offset door found no one place for the moved faces of a
+/// body to meet** ([`unplaced`]).
+#[derive(Clone, Copy)]
+enum Unplaced {
+    /// At a corner.
+    Corner(VertexKey),
+    /// Along an edge.
+    Edge(EdgeKey),
+    /// Across a face, in which the two flat ones on either side of it come
+    /// to meet.
+    Across { caps: [FaceKey; 2], wall: FaceKey },
+}
+
+/// **Whether `error` says that the moved faces have no one place to meet**,
+/// and where: none, a touch, or several as near as each other. A refusal
+/// of anything else is `None`: a face with no offset, a reading in the
+/// band, a cap, a place found that the door cannot carry an edge to.
+fn unplaced<T: Real>(error: &ReplaceFaceError<T>) -> Option<Unplaced> {
+    use crate::offset_derive::{CornerVerdict as C, SectionVerdict as S};
+    use ReplaceFaceError as E;
+    match error {
+        E::TogetherCorner { vertex, .. }
+        | E::TogetherAxialCorner { vertex, .. }
+        | E::CornerSection {
+            vertex,
+            verdict: C::NoRoot | C::Graze { .. },
+            ..
+        } => Some(Unplaced::Corner(*vertex)),
+        E::EdgeSection {
+            edge,
+            verdict: S::NoBranch | S::Tangent | S::BranchesTied | S::BranchesPart | S::Corner { .. },
+            ..
+        } => Some(Unplaced::Edge(*edge)),
+        E::TogetherAxialMeetingLine { caps, wall, .. } => Some(Unplaced::Across {
+            caps: *caps,
+            wall: *wall,
+        }),
+        _ => None,
+    }
+}
+
+/// **`error`, the refusal of a cavity whose `open` faces stay put, as
+/// [`ShellError::NoFlatEnd`]** where a flat wall's missing end is its
+/// cause, and `error` back where it is not.
+///
+/// It is the cause where three things hold of one edge between an opened
+/// face and a kept one: the door found no one place for the moved faces to
+/// meet there ([`unplaced`]); the kept face has a moved one, so the wall
+/// itself is not at fault; and the two run smoothly together, or the moved
+/// one does not meet the opened one. An edge that is not read is no such
+/// place. A spline wall is not moved here, so one that stops short refuses
+/// in the door's own words.
+fn no_flat_end<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (open, thickness): (&[FaceKey], T),
+    error: ReplaceFaceError<T>,
+    band: Band,
+) -> Result<ShellError<T>, ReplaceFaceError<T>> {
+    let Some(at) = unplaced(&error) else {
+        return Err(error);
+    };
+    let surface = |f| body.proven_face(f).expect_described();
+    let rims = body.edges().filter_map(|(edge, data)| {
+        let (a, b) = crate::readback::edge_sides_of(body, edge, data).faces();
+        let (face, wall) = match (open.contains(&a), open.contains(&b)) {
+            (true, false) => (a, b),
+            (false, true) => (b, a),
+            _ => return None,
+        };
+        let here = match at {
+            Unplaced::Corner(vertex) => {
+                let (start, end) = body.edge_vertices(edge)?;
+                [start, end].contains(&vertex)
+            }
+            Unplaced::Edge(at) => at == edge,
+            Unplaced::Across { caps, wall: across } => {
+                (caps.contains(&face) && across == wall) || (caps.contains(&wall) && across == face)
+            }
+        };
+        let moved = here.then(|| {
+            geom_brep::offset_surface(surface(wall), inward(body, wall, thickness), band).ok()
+        })??;
+        Some((edge, face, wall, moved))
+    });
+    // The kernel's own section of the moved surface and the opened one.
+    let stops_short = |edge: EdgeKey, face: FaceKey, moved: &geom::Surface<T>| {
+        let Some(curve) = body
+            .linked_edge(edge, EntityId::Edge(edge), "edge")
+            .certified()
+        else {
+            return false;
+        };
+        let (old, span) = (curve.carrier(), curve.params());
+        let Ok(region) = geom_brep::Reach::of_span(old, span) else {
+            return false;
+        };
+        let extent = geom_brep::edge_extent_inf(old, span.0, span.1);
+        matches!(
+            crate::offset_derive::section_near(
+                None::<geom_core::NoLane>,
+                (moved, surface(face)),
+                (old, span),
+                &region,
+                extent,
+                band,
+            ),
+            Ok(Err(crate::offset_derive::SectionVerdict::NoBranch))
+        )
+    };
+    // The one that is smooth speaks where two of them end at the corner.
+    let mut found = None;
+    for (edge, face, wall, moved) in rims {
+        let smooth = matches!(
+            crate::edge_wedge(body, edge, band),
+            Some(geom_brep::WedgeVerdict::Seam { .. })
+        );
+        if smooth {
+            found = Some((edge, face, wall, NoFlatEnd::Smooth));
+            break;
+        }
+        if found.is_none() && stops_short(edge, face, &moved) {
+            found = Some((edge, face, wall, NoFlatEnd::Short));
+        }
+    }
+    let Some((edge, face, wall, why)) = found else {
+        return Err(error);
+    };
+    Ok(ShellError::NoFlatEnd {
+        face,
+        wall,
+        why,
+        square: ends_square(body, edge, (face, wall), thickness, band),
+        error: Box::new(error),
+    })
+}
+
+/// **Whether `wall`, ended straight in from the `edge` it shares with the
+/// opened `face`, ends inside the body**: whether the end, `thickness` in
+/// along the wall's own normal, lies below the opened face, as it does
+/// where the two make 90° or more. Below 90° a square end is the flat one
+/// (`crates/geom-brep/README.md`, O4 *Opened*, *Square*). The ends all
+/// round an opened face that curves into the body cross where it has no
+/// surface `thickness` in. Read at the edge's middle and its two ends, and
+/// `false` where one is not read: the shell is refused already, and this
+/// words the refusal.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal: the shell is refused, and this says whether another end has a place"
+)]
+fn ends_square<T: Decide>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    (face, wall): (FaceKey, FaceKey),
+    thickness: T,
+    band: Band,
+) -> bool {
+    let (Some(curve), Some((start, end))) = (
+        body.linked_edge(edge, EntityId::Edge(edge), "edge")
+            .certified(),
+        body.edge_vertices(edge),
+    ) else {
+        return false;
+    };
+    let opened = body.proven_face(face).expect_described();
+    if geom_brep::offset_surface(opened, inward(body, face, thickness), band).is_err() {
+        return false;
+    }
+    let normal = |f, p| {
+        let view = body.proven_face(f);
+        geom_brep::implicit_outward_normal(view.expect_described(), view.sense(), p).vec()
+    };
+    let ends = [start, end].map(|v| body.point_of(v, proven(&body.vertices, v, EntityId::Vertex)));
+    [curve.mid_point(), ends[0], ends[1]].into_iter().all(|p| {
+        let depth = normal(face, p).dot(normal(wall, p)) * thickness;
+        let below =
+            geom_core::k_stats::check_unlogged(ShellRead::SquareEndInside, depth, band, "F105");
+        below == Ok(Sign::Positive)
     })
 }
 
@@ -7599,7 +7912,7 @@ mod tests {
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let stale = FaceKey::default();
         assert!(matches!(
-            shell_open(&finished("the brick", body, tol), 0.1, &[stale], tol, geom_core::WorkAllowance::ONE),
+            shell_open(&finished("the brick", body, tol), 0.1, &Opening::of([stale], OpeningMode::Flat), tol, geom_core::WorkAllowance::ONE),
             Err(ShellError::OpenFaceStale { face }) if face == stale
         ));
     }
@@ -7720,7 +8033,7 @@ mod tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod gate_reads_carried_records {
-    use super::{ShellError, shell, shell_open};
+    use super::{Opening, OpeningMode, ShellError, shell, shell_open};
     use crate::validate::unconfirmed::{kiss_holding_a_false_record, the_false_record_alone};
     use geom_core::Tol;
 
@@ -7756,7 +8069,13 @@ mod gate_reads_carried_records {
             .map(|(a, _)| a)
             .next()
             .expect("the fixture's face-face record");
-        match shell_open(&operand, 0.1, &[open], tol, geom_core::WorkAllowance::ONE) {
+        match shell_open(
+            &operand,
+            0.1,
+            &Opening::of([open], OpeningMode::Flat),
+            tol,
+            geom_core::WorkAllowance::ONE,
+        ) {
             Err(ShellError::Carry { refusal }) => assert!(
                 format!("{refusal:?}").starts_with("Unread { record: 1,"),
                 "{refusal:?}"

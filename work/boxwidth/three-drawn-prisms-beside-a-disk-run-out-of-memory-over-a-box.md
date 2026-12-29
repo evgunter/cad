@@ -18,7 +18,22 @@ to some corners' x. Heights and bases are given as `h @ z`.
 | ∩ | rectangle (3, 3) to (3.5, 3.5), 1 @ 0.5 | triangle (1+t, 1), (1.5, 1), (1.5, 2), 1 @ 0.5 | centre (1, 0), radius 1, 1 @ 0.5 | 0.27 ± 0.3 |
 | first − the others | rectangle (0, 2) to (1, 3), 1 @ 0.5 | rectangle (3+t, 3) to (5+t, 4), 2 @ 0.5 | centre (3, 3), radius 1, 1 @ 0 | 0.45 ± 0.3 |
 
-In the first two a corner slides past the point where the rod's circle touches the line of a prism's side. Where the memory goes was not
-traced. `a-run-between-two-ends-is-halved-over-a-box-until-memory-runs-out` is one known way to spend it.
+In the first two a corner slides past the point where the rod's circle touches the line of a prism's side.
+
+**It is one search, and the exact forms it builds for each piece**, and not the number of leaves. `reduce::curved_face_arm` asks
+`carrier_touch::off_face`, whose `Walk::clusters` halves the edge's span and reads each piece's ball against the face
+(`ball_off_face`, `gap_clears`), until `bisect::PIECE_BUDGET` (4,096) is spent. Of 19 busy stack samples of the third document's one
+leaf 18 stand there, 15 of them in the symbolic forms and their `gcd`.
+
+| document | leaves | peak | calls of `off_face` | of `ball_off_face` |
+|---|---|---|---|---|
+| ∪ | 6 | 4.9 GB | 17 | 8,370 |
+| ∩ | 6 | 6.0 GB | 5 | 12,293 |
+| first − the others | 1 | 3.4 GB | 1 | 4,097 |
+| the same | 6 | 7.9 GB | not counted | not counted |
+
+So a spent walk costs up to 0.8 MB a piece. Given the memory each document ends, in 1.5 to 3.5 minutes, with every leaf refused on the
+leaf budget. `a-run-between-two-ends-is-halved-over-a-box-until-memory-runs-out` is the same fault in other walks. Not checked: that the
+pieces stay open for the box's width and not for their own, as that row found of its walks.
 
 **Done** when the three end within 1 GB, refused or not.

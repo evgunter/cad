@@ -1,11 +1,11 @@
 //! **What a reading of a cone leaves of the references it went past**
-//! ([`Cone::reads_with`]): an escalation, or a name where it left none, so a
-//! box that lost a reference by its width is split, and none certifies over a
-//! member that reads by it.
+//! ([`Cone::reads_with`]): an escalation, or a name where the box lost it with
+//! none, so such a box is split, and none certifies over a member that reads by
+//! the reference. One that every member is refused leaves nothing.
 
 #![allow(clippy::expect_used, clippy::panic)]
 
-use super::{Cone, ConeReading, Dir, Fan, Material, REFERENCES_PASSED};
+use super::{Cone, ConeReading, Dir, Fan, Material, Picture, REFERENCES_PASSED, Unsettled};
 use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::{Band, Decide, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol};
 use test_utils::fuzz::Rng;
@@ -22,14 +22,17 @@ test_utils::gated_to![
 type P = [f64; 3];
 
 /// Corners about the origin, each of its rays in turn, its material on the
-/// left of the turn; one ray moves by `lean` for a unit of the parameter; and
-/// a direction to read, out to its own length.
-#[derive(Clone, Debug)]
+/// left of the turn; one ray moves by `lean` for a unit of the parameter; the
+/// outward normals of faces that hold the origin inside; and a direction to
+/// read, out to its own length, which moves by `slides`.
+#[derive(Clone, Debug, Default)]
 struct Pose {
     corners: Vec<Vec<P>>,
     moved: (usize, usize),
     lean: P,
+    discs: Vec<P>,
     q: P,
+    slides: P,
 }
 
 fn band() -> Band {
@@ -70,8 +73,10 @@ impl Pose {
                     .collect::<Vec<_>>()
             })
             .collect();
-        let cone = Cone::gathered(p, fans, Vec::new()).expect("a cone of faces");
-        (cone, ray(point(self.q)))
+        let discs = self.discs.iter().map(|&m| point::<T>(m) - p);
+        let cone = Cone::gathered(p, fans, discs).expect("a cone of faces");
+        let q = point::<T>(self.q) + (point::<T>(self.slides) - p) * t;
+        (cone, ray(q))
     }
 
     /// The class, and what reading it left: [`Cone::reads_tied`]'s reading,
@@ -222,6 +227,7 @@ fn draw(rng: &mut Rng, family: usize, depth: f64) -> Pose {
         moved,
         lean,
         q,
+        ..Pose::default()
     }
 }
 
@@ -249,6 +255,7 @@ fn aimed(q: P, depth: f64) -> Pose {
         moved: (1, 0),
         lean: [-at[1], at[0], 0.0],
         q,
+        ..Pose::default()
     }
 }
 
@@ -275,6 +282,7 @@ fn uneven(rng: &mut Rng, depth: f64) -> Pose {
         moved: (rng.below(2), rng.below(3)),
         lean: [0; 3].map(|_| rng.range(-1.0, 1.0)),
         q: [0; 3].map(|_| long * rng.range(-1.0, 1.0)),
+        ..Pose::default()
     }
 }
 
@@ -311,19 +319,28 @@ fn tally(rng: &mut Rng, family: usize, depth: f64, boxes: usize) -> Tally {
 /// certifies over a member of another class or of none**, in corners that
 /// share material past the band as in corners that share none. A box that
 /// answers over a member that refuses counts as one of another class. Red where
-/// a reference lost on no margin is gone past without a word.
+/// a reference that the box lost is gone past without a word.
 #[test]
 fn a_box_that_lost_a_reference_is_split_and_none_certifies_over_another_class() {
     let boxes = test_utils::fuzz::scaled(12);
     let mut rng = test_utils::fuzz::start("a_box_that_lost_a_reference_is_split");
     let depths = [-3.0, 0.0, 0.95, 3.0, 30.0, 1e3, 1e6, 1e8];
     let families = [(0, 0.0), (2, 0.0)].into_iter();
+    let (mut read, mut aimed) = (Tally::default(), Tally::default());
     for (family, depth) in
         families.chain([1, 3, 4].into_iter().flat_map(|f| depths.map(|d| (f, d))))
     {
         let sum = tally(&mut rng, family, depth, boxes);
         println!("family {family} depth {depth}: {sum:?}");
+        let of = if family == 3 { &mut aimed } else { &mut read };
+        of.drawn += sum.drawn;
+        of.certified += sum.certified;
+        of.differ += sum.differ;
     }
+    // The aimed boxes lose their first reference, and none is one to certify.
+    assert!(aimed.differ * 3 > aimed.drawn, "{aimed:?}");
+    assert!(read.certified * 3 > read.drawn, "{read:?}");
+    assert!(read.differ * 10 > read.drawn, "{read:?}");
 }
 
 /// **A box that loses its witness's reference says so, and a narrower one
@@ -340,6 +357,7 @@ fn a_reference_lost_by_the_boxs_width_is_named_and_a_narrower_box_certifies() {
         moved: (0, 2),
         lean: [0.0, -0.69, 0.49],
         q: [-0.02, 0.9, -0.77],
+        ..Pose::default()
     };
     let (member, said) = pose.class(0.0_f64);
     let (boxed, leaf) = over(0.3, |t| pose.class(t));
@@ -368,4 +386,99 @@ fn a_reference_that_reads_another_class_at_a_member_is_named() {
     assert!(leaf.escalations.is_empty(), "{:?}", leaf.escalations);
     assert!(passed(&leaf) > 0, "{leaf:?}");
     assert!(!certifies(&leaf, &said));
+}
+
+/// **A reference that every member is refused holds no box open.** A face holds
+/// the origin inside, and the first reference stands on its plane: no arc
+/// misses a whole plane, so none is placed. The box and its witness go past it
+/// and certify in one leaf. Red where such a reference is named, and where the
+/// box says that its width lost it.
+#[test]
+fn a_reference_on_a_whole_plane_holds_no_box_open() {
+    let pose = Pose {
+        corners: vec![
+            vec![
+                [0.2212076207562483, -0.9752267369793344, 0.0],
+                [-0.9899828012876847, 0.14118800641197746, 0.0],
+                [-0.016832590246053103, 0.05051641022247422, -1.0],
+            ],
+            vec![
+                [-0.6852394213328447, 0.7283178807714583, -0.2245682721184986],
+                [0.14207485689913069, 0.017468775290040817, -1.0],
+                [-0.713466539847542, -0.7006893009872319, -0.2245682721184986],
+            ],
+        ],
+        discs: vec![[0.0, 0.0, -1.0]],
+        q: [0.01417750045040152, -0.9977154798835854, 0.2414439169318089],
+        slides: [0.0, 0.0, 1.0],
+        ..Pose::default()
+    };
+    let (witness, said) = pose.class(0.0_f64);
+    let (boxed, leaf) = over(7.243317507954267e-2, |t| pose.class(t));
+    assert_eq!((boxed, witness), (Some(Material::Out), boxed));
+    assert!(certifies(&leaf, &said), "{leaf:?} against {said:?}");
+}
+
+/// A corner of a face whose point stands off the cone's by `at`,
+/// and by `drift` more for a unit of the parameter; and a direction to read,
+/// from the cone's point.
+#[derive(Debug)]
+struct Apart {
+    at: P,
+    drift: P,
+    q: P,
+}
+
+impl Apart {
+    /// Whether the slack between the two points is why the direction reads
+    /// nothing: of its side of a face's plane, and of its side of that face's
+    /// first ray.
+    fn slack<T: Decide>(&self, t: T) -> [bool; 2] {
+        let p = Point3::origin();
+        let ray = |r| super::point_ray(p, point::<T>(r));
+        let fan = Fan {
+            outward: point::<T>([0.0, 0.0, 1.0]) - p,
+            apex: point::<T>(self.at) + (point::<T>(self.drift) - p) * t,
+            rays: vec![ray([1.0, 0.0, 0.0]), ray([0.0, 1.0, 0.0])],
+        };
+        let cone = Cone::gathered(p, [fan], Vec::new()).expect("a cone of one face");
+        let (s, q, rd) = (&cone.sectors[0], ray(self.q), ConeReading::ByApexes(band()));
+        let read = [
+            cone.settle_side(s, q, rd),
+            Picture::turn(s.wedges[0].0, p, s.outward, q, rd),
+        ];
+        read.map(|r| matches!(r, Err(Unsettled::Slack)))
+    }
+}
+
+/// **What the slack takes from a box it takes from every member**, so a
+/// reference lost to it needs no name. The points of two corners stand apart
+/// by a distance that the box moves, and a direction stands off a face, and
+/// off its ray, by about that distance: past the band as it reads, and in it
+/// or not once the slack is off. Red where a slack that a member decides past
+/// is told of the box as one that it does not.
+#[test]
+fn a_boxs_slack_is_every_members() {
+    let mut rng = test_utils::fuzz::start("a_boxs_slack_is_every_members");
+    let (zero, half) = (band().zero(), 1e-3);
+    let mut met = 0;
+    for _ in 0..test_utils::fuzz::scaled(70) {
+        let mut some = |lo, hi| rng.range(lo, hi) * zero;
+        let (slack, moved) = (some(3.0, 40.0), some(0.0, 0.8));
+        let (off, across) = (slack + some(-1.5, 1.5), slack + some(-1.5, 1.5));
+        let pose = Apart {
+            at: [0.0, slack, 0.0],
+            drift: [0.0, moved / half, 0.0],
+            q: [1.0, across, off],
+        };
+        let boxed = over(half, |t| pose.slack(t));
+        met += boxed.iter().filter(|&&slack| slack).count();
+        for by in [-1.0, -0.6, -0.2, 0.0, 0.3, 0.7, 1.0] {
+            let member = pose.slack(half * by);
+            let decided = (0..2).any(|k| boxed[k] && !member[k]);
+            assert!(!decided, "{pose:?} at {by}: {member:?} in {boxed:?}");
+        }
+    }
+    println!("{met} readings of a box lost to its slack");
+    assert!(met >= 30, "{met}");
 }
