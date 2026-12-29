@@ -518,7 +518,9 @@ the result. So:
 - a touch is the tool's own decision, carried on and not decided again
   ([coincidence.booleans]). A planar face record between two solids is
   taken at its word, as a `Rest`. A false one refuses where the union
-  reads the glued faces, and never builds;
+  reads the glued faces, and never builds. No record says how the walls
+  beside a seat lie, which may be flush or tangent across it, so the union
+  of its two solids alone reads that;
 - an overlap is on no record, so it is read (`[topo.one-run]`). Only the
   solids that a seat or an overlap joins are united, and any other stands
   as it is. A record between two solids does not say that they overlap
@@ -535,11 +537,11 @@ the result. So:
 - a record that says less than a planar face record refuses
   `ToolSeatUnread`: one between curved faces, which may be an area or a
   line, or one between lower cells of two solids that do not overlap, where
-  the union is told of nothing but seats: the two have one, or seats alone
-  join their group. Any other two solids of a group are judged by their own
-  union, which has every meeting of theirs in it. A solid that touches itself
-  over an area is `TouchesItself`. `ToolFuseRefused` is a refusal of a union, or a pair
-  that the target reaches and no reading decides;
+  they have a seat or seats alone join their group. Any other two solids of a
+  group are judged by their own union, which has every meeting of theirs in
+  it. A solid that touches itself over an area is `TouchesItself`.
+  `ToolFuseRefused` is a refusal of a union, or a pair that the target
+  reaches and no reading decides;
 - the result is told in the tool's own cells, and not in the union's
   (`boolean/material.rs`). An edge that the union made has no such cell,
   so the naming is told what each is: a piece of an edge of the tool, or a
@@ -1418,6 +1420,20 @@ rests on, they are read as any touch's are. *Not yet*: the sides of a
 touch whose own meeting is read in the band
 (`work/censusread/a-touch-in-band-beside-a-confirmed-pair-is-read-for-no-side.md`).
 A record whose pair is not confirmed answers for nothing.
+
+**Two walls with a seat between them.** Where two solids rest on each
+other, a wall of each may meet the other's along their rims, and no gap
+parts two faces that touch. The two have nothing to say of their own
+where each is shown to keep to its side of the seat's plane and to climb
+from it steeply. What they share is then at an edge or a vertex of each,
+and the sweeps ask for that one by one (`census::seat_between` has the
+argument). A wall that goes past the plane is not cleared, and neither is
+one that leaves it level, as a round tangent to the seat's face does: an
+edge can touch the inside of such a round, and no sweep asks for that.
+*Not yet*: a gap in the sliver band between an edge of one and the inside
+of a round wall of the other, whose rim is farther from that edge than
+the band, is not reported, as [topology.census] asks
+(`work/atrest/a-gap-in-the-band-beside-a-round-wall-over-a-seat-is-not-said.md`).
 
 **Pairs that cannot be read.** Two planes in the band of each other are
 one finding, `CensusUndecidable`, and not one for each of their edges
