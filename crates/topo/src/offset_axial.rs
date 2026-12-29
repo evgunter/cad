@@ -1865,7 +1865,7 @@ fn tangent_pairs<T: crate::props::AtRestPolicy>(
         .filter_map(|he| {
             let key = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
             match body.edge(key)?.certified()?.description() {
-                EdgeDescription::OnPair { pair } => Some(*pair),
+                EdgeDescription::OnPair { pair } => (!mu("noonpair")).then_some(*pair),
                 EdgeDescription::TangentIntersection { pair, .. }
                 | EdgeDescription::Intersection { pair, .. }
                     if crate::edge_wedge::states_or_reads_tangent(body, key, band) =>
@@ -2270,7 +2270,7 @@ fn solve_corner<T: Decide>(
                 let old = (rho_old, T::zero());
                 let at =
                     carried_corner(OffsetAxialRead::AzimuthCarried, (&circle, &line), old, band)?;
-                Ok(at.map(|(x, y)| frame.axis.at(h) + e_old * x + w * y))
+                Ok(at.map(|(x, y)| frame.axis.at(h) + e_old * x + w * (if mu("azimuthside") { -y } else { y })))
             };
             // The two azimuths are `φ₀ ± Δ`, and the points they name are
             // `2ρ·sin Δ` apart — a LENGTH, which dies exactly as the
@@ -2298,6 +2298,7 @@ fn solve_corner<T: Decide>(
                 }
             }
             if near_tangent(amp - rhs.abs(), band)
+                && !mu("noazimuth")
                 && let Ok(Some(p)) = carried()
             {
                 return Ok(p);
@@ -2709,13 +2710,13 @@ fn carried_corner<T: Decide>(
     let Some(image) = a.image_of(old.0, old.1, band)? else {
         return Ok(None);
     };
-    let off = Margin::of(b.residual(image.0, image.1));
+    let off = Margin::of(b.residual(image.0, image.1) * T::from_f64(if mu("loose") { 1e-9 } else if mu("tight") { 1e3 } else { 1.0 }));
     let read = decide_reported(name, off, band).map_err(Escalation::erased)?;
     let Some(zero) = read.at_zero() else {
         return Ok(None);
     };
     let at = match (a, b) {
-        (Profile::Circle { rho_c, h_c, r }, Profile::Line { n, c }) => {
+        (Profile::Circle { rho_c, h_c, r }, Profile::Line { n, c }) if !mu("imageonly") => {
             let from = (old.0 - *rho_c, old.1 - *h_c);
             let r_old = Vec3::new(from.0, from.1, T::zero()).norm();
             let along = n.0 * from.1 - n.1 * from.0;
@@ -2723,8 +2724,10 @@ fn carried_corner<T: Decide>(
             let stand_old = (n.0 * from.0 + n.1 * from.1).abs();
             // `image_of` decided `r_old` positive.
             let s = along * ((*r + stand.abs()) / (r_old + stand_old)).sqrt();
+            let s = if mu("side") { -s } else if mu("foot") { T::zero() } else if mu("noscale") { along } else { s };
             (*rho_c + n.0 * stand - n.1 * s, *h_c + n.1 * stand + n.0 * s)
         }
+        _ if mu("oldcorner") => old,
         _ => image,
     };
     Ok(Some((at.0.resting_on(zero), at.1.resting_on(zero))))
@@ -2797,8 +2800,8 @@ fn solve_pairs<T: Decide>(
         let carry = || carried_corner(OffsetAxialRead::CornerCarried, (a, b), old, band);
         let crosses = transversality(a, b).is_some();
         let near = match line_circle(a, b) {
-            Some((r, d, _)) => near_tangent(r - d.abs(), band),
-            None => !crosses && smooth(i, j),
+            Some((r, d, _)) => near_tangent(r - d.abs(), band) && !mu("nonear"),
+            None => !crosses && (smooth(i, j) || mu("anycircles")) && !mu("nocircles"),
         };
         let first = near.then(carry);
         if let Some(Ok(Some(corner))) = first {
@@ -2811,7 +2814,7 @@ fn solve_pairs<T: Decide>(
             passed if !near && !crosses => return passed,
             unresolved => unresolved,
         };
-        match first.unwrap_or_else(carry) {
+        match first.unwrap_or_else(|| if mu("nolatecarry") { Ok(None) } else { carry() }) {
             Ok(Some(corner)) => {
                 carried.push(corner);
                 Rung::Passes
@@ -2827,12 +2830,18 @@ fn solve_pairs<T: Decide>(
     }
 }
 
+/// Review probe: whether this run is of the mutant `name`.
+#[allow(clippy::disallowed_methods)]
+fn mu(name: &str) -> bool {
+    std::env::var("CAD_REVIEW_MUTANT").is_ok_and(|v| v == name)
+}
+
 /// Whether the gap `r − |d|` between a circle and a line is not past the
 /// band: they touch, miss, or cross at roots the gap does not place. It
 /// steers which of the two readings of the pair is taken first, and each
 /// answers on its own decisions, so it is off the record (ledger row F107).
 fn near_tangent<T: Decide>(gap: T, band: Band) -> bool {
-    steer_at(OffsetAxialRead::Tangency, Margin::of(gap), "F107", band) != Pick::Positive
+    steer_at(OffsetAxialRead::Tangency, Margin::of(gap), "F107", if mu("bandzero") { Band::least() } else { band }) != Pick::Positive
 }
 
 /// The meeting points of two profile curves whose transversality the
