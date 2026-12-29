@@ -2222,7 +2222,11 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 /// `stretch_reading::at_both_ends` and the face reading's touch at a seam).
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
-    traced_in_r3(a, b) && !matches!(arm(a, b), Arm::ConeRuled)
+    traced_in_r3(a, b)
+        && !matches!(
+            arm(a, b),
+            Arm::ConeRuled | Arm::PlaneCylinder | Arm::PlaneElliptic
+        )
 }
 
 impl<T: Decide> CylinderSpherePose<T> {
