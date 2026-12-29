@@ -9,8 +9,7 @@
 
 use geom_core::{Point3, Tol};
 use topo::test_support::{
-    FaceGeometry, barrel_segment, describe_as_intersections, finished, prism_ops,
-    straight_wall,
+    FaceGeometry, barrel_segment, describe_as_intersections, finished, prism_ops, straight_wall,
 };
 use topo::{AtRestBody, Body, BooleanError};
 
