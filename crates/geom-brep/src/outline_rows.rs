@@ -362,28 +362,92 @@ fn the_rule_reads_each_way_two_outlines_with_arcs_stand() {
     }
 }
 
-#[test]
-fn zz_probe() {
+/// What the rule says of `a` and `b`, which either outline first gives.
+fn said(a: &Outline<f64>, b: &Outline<f64>) -> Result<Interiors, Unplaced> {
     let band = Band::linear(Tol::witness()).unwrap();
-    let eps = band.zero();
-    for (r, s) in [(1.0, 1.0), (1.0, 0.2), (0.05, 3.0)] {
-        for k in 0..30 {
-            let d = 1.1 * eps * libm::pow(1.3, f64::from(k));
-            let a = disc([0.0; 2], r, 1.0);
-            let b = disc([r + s - d, 0.0], s, 1.0);
-            let said = interiors((&a, &b), |o, q| middle(o, q, band), |why| why, band);
-            let m = meet(&a.edge(0), &b.edge(0), band);
-            println!("{r} {s} {:.1}: {said:?} / {:?}", d / eps, m.map(|m| m.points.iter().map(|p| p.kind).collect::<Vec<_>>()));
-        }
+    let read = |x, y| interiors((x, y), |o, q| middle(o, q, band), |why| why, band);
+    let (said, back) = (read(a, b), read(b, a));
+    assert_eq!(said.is_ok(), back.is_ok(), "{said:?} and {back:?}");
+    if said.is_ok() {
+        assert_eq!(said, back);
     }
-    for ratio in [1e-2, 1e-4, 1e-6] {
-        for w in [0.0, 1e-9, 1e-6, 1e-3, 1e-2, 0.1, 0.5] {
-            for (x, y) in [(0.0, 0.0), (0.5, 0.0), (0.99, 0.0), (0.7, 0.7 * ratio), (0.5, 0.5)] {
-                let e: OutlineArc<Interval> = arc([0.0; 2], (0.3, 1.0, ratio), (0.0, 3.0), true);
-                let q = Point2::new(Interval::from_bounds(x - w, x + w), Interval::from_bounds(y - w, y + w));
-                let r = on_arc(&e, q, band);
-                if !matches!(r, Ok(_) | Err(Unplaced::Margin(_))) { println!("{ratio} {w} {x} {y}: {r:?}"); }
-            }
+    said
+}
+
+/// **A corner that pokes into a disc by little more than the band meets it**:
+/// its two edges cross the arc, decided, though the middle of every piece the
+/// crossings cut is within the band of the other outline. Red where a crossing
+/// with an arc is left to the pieces.
+#[test]
+fn a_crossing_with_an_arc_answers_though_no_piece_is_deep() {
+    let eps = Tol::witness().eps();
+    for by in [12.0, 15.0, 18.0] {
+        let x = 0.5 - by * eps;
+        let corner = traced(vec![
+            Err([x, 0.0]),
+            Err([x + 0.3, -0.3]),
+            Err([x + 0.3, 0.3]),
+        ]);
+        let disc = disc([0.0; 2], 0.5, 1.0);
+        assert_eq!(said(&disc, &corner), Ok(Interiors::Meet), "{by}");
+    }
+}
+
+/// **Two crossings within the band of each other are told as no touch**: the
+/// tip of an ellipse a hundredth of the band's zero in radius runs over a
+/// block's side by twelve to thirty of it, and its two crossings there are one
+/// place to the band. What they share is wider than the band along the
+/// ellipse, so the pair refuses. Red where a meeting of a kind that is not
+/// decided is read as a touch.
+#[test]
+fn a_meeting_of_no_decided_kind_refuses() {
+    let eps = Tol::witness().eps();
+    let block = traced(vec![
+        Err([-1.0, -1.0]),
+        Err([0.0, -1.0]),
+        Err([0.0, 1.0]),
+        Err([-1.0, 1.0]),
+    ]);
+    let band = Band::linear(Tol::witness()).unwrap();
+    for by in [12.0, 20.0, 30.0] {
+        let round = (0.0, 1.0, libm::sqrt(1e-3 * eps));
+        let needle = arc([1.0 - by * eps, 0.0], round, (0.5, 0.5 + TAU), true);
+        let needle = traced::<f64>(vec![Ok(needle)]);
+        let met = meet(&needle.edge(0), &block.edge(1), band).unwrap();
+        let open = |m: &crate::curve_pair::Meeting<f64>| {
+            matches!(m.kind, crate::curve_pair::MeetingKind::Undecided)
+        };
+        assert!(
+            met.points.len() == 1 && open(&met.points[0]),
+            "the premise at {by}: {met:?}"
+        );
+        assert_eq!(said(&needle, &block), Err(Unplaced::InBand), "{by}");
+    }
+}
+
+/// **A run whose end is in the band's gap refuses**: two arcs of one circle,
+/// where one goes on past the other's end by three to eight of the band's
+/// zero, or stops that much short. Which stretch they share is then not
+/// told. Red where what a meeting leaves open beside a run is dropped.
+#[test]
+fn a_run_that_ends_in_the_bands_gap_refuses() {
+    let eps = Tol::witness().eps();
+    let band = Band::linear(Tol::witness()).unwrap();
+    let sector = |span: (f64, f64), forward: bool| {
+        let walk = round([0.0; 2], 0.5, span, forward);
+        traced::<f64>(vec![
+            Ok(walk.clone()),
+            Err([walk.at(1.0).x, walk.at(1.0).y]),
+        ])
+    };
+    let whole = sector((0.0, PI), true);
+    for forward in [true, false] {
+        for by in [-20.0, -8.0, -3.0, -0.5, 0.0, 0.5, 3.0, 8.0, 20.0] {
+            let end = PI + 2.0 * by * eps;
+            let part = sector((1.0, end), forward);
+            let decided = !(1.0 < f64::abs(by) && f64::abs(by) < 10.0);
+            let met = meet(&whole.edge(0), &part.edge(0), band);
+            assert_eq!(met.is_ok(), decided, "{by}, {forward}: {met:?}");
         }
     }
 }

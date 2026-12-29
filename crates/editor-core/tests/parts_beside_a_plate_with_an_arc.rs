@@ -297,6 +297,24 @@ fn a_hair_of_overlap_is_loud_and_a_gap_is_quiet() {
     }
 }
 
+/// **A post level in a wider hole touches nothing**, the two tops on one plane
+/// and facing one way. The region door has no answer for a face that stands
+/// in the other's hole
+/// (`work/charttail/a-flat-face-standing-in-anothers-hole-is-refused-by-the-region-door.md`),
+/// and the two faces' own edges have. Red where they are asked only of a trim
+/// that the door does not read.
+#[test]
+fn a_post_level_in_a_wider_hole_touches_nothing() {
+    for turn in TURNS {
+        let at = [1.5, 1.2];
+        let doc = ProfileDoc::empty_derived("post-in-a-hole", Tol::witness());
+        let doc = placed(doc, &plate(Arc::Hole(at, 0.4)), turn);
+        let (doc, post) = extruded(doc, vec![circle(at, 0.2)], 1.0);
+        let (doc, _) = fixture::in_world(doc, post, &turned(turn, 0.0));
+        assert_eq!(said(&doc), (Vec::new(), Vec::new()), "turned {turn}");
+    }
+}
+
 /// **What stays loud: a touch that runs to where the arc starts.** The block
 /// stands beside the side that ends at the rounded corner, over the arc's
 /// end, so the arc meets the block's foot there and nothing parts the two

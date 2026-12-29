@@ -4710,7 +4710,8 @@ fn point_in_outline<T: geom_brep::ScalarLanes>(
     let n = poly.len();
 
     // An arc whose reading ran out holds nothing, and is the refusal where
-    // no other edge holds the point.
+    // no other edge holds the point. A circle's and an ellipse's do not run
+    // out (only a spline's walk does), so this keeps the refusal typed.
     let mut unread = None;
     let on = ray_walk::any_segment(ChartRegionRead::OnBoundary, n, |i| match of.arc(i) {
         None => ray_walk::on_segment(poly[i], poly[(i + 1) % n], q, &ROWS.segment_rows(), band),
