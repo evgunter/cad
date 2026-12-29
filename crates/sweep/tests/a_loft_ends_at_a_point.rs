@@ -64,6 +64,13 @@ fn stadium() -> Outline {
     ]
 }
 
+/// Two shallow arcs on one chord: two walls, so that a
+/// point has two edges and both lie between the same two faces, which is
+/// where tier 3 asks whether the faces fold through each other.
+fn lens() -> Outline {
+    vec![(-1.0, 0.0, 0.3), (1.0, 0.0, 0.2)]
+}
+
 fn section(outline: &Outline) -> Vec<ProfileLoop<f64>> {
     vec![bulge_loop(
         outline
@@ -278,13 +285,14 @@ fn integrated(
 /// times height.
 #[test]
 fn an_outline_and_a_point_is_the_cone_over_it() {
-    let cases: [(&str, Outline, (f64, f64)); 6] = [
+    let cases: [(&str, Outline, (f64, f64)); 7] = [
         ("a square, over it", square(1.0), (0.0, 0.0)),
         ("a square, off it", square(1.0), (4.0, 1.0)),
         ("an L, over it", ell(), (0.5, 0.5)),
         ("an L, off it", ell(), (5.0, 5.0)),
         ("a circle, on its axis", circle(1.0, 2), (0.0, 0.0)),
         ("a stadium, off it", stadium(), (2.5, 0.5)),
+        ("a lens, off it", lens(), (1.5, 0.5)),
     ];
     for (what, outline, (x, y)) in cases {
         let h = 3.0;
@@ -353,7 +361,11 @@ fn a_loft_ends_at_a_point_both_ways() {
         start: end((0.2, 0.0, -1.0)),
         end: end((0.0, 0.3, 1.5)),
     };
-    for (what, outline) in [("a square", square(1.0)), ("a circle", circle(1.0, 2))] {
+    for (what, outline) in [
+        ("a square", square(1.0)),
+        ("a circle", circle(1.0, 2)),
+        ("a lens", lens()),
+    ] {
         let l = built(
             what,
             core::slice::from_ref(&outline),
