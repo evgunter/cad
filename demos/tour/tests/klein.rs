@@ -10,7 +10,7 @@ use pncad::geom_core::{Tol, WorkAllowance};
 use pncad::prelude::{Start, start};
 use pncad::profile::End;
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{AtRestBody, ShellError, Shelled, shell_open};
+use pncad::topo::{AtRestBody, ShellError, Shelled, shell, shell_open};
 
 /// `body`'s volume and its half-width.
 fn volume(what: &str, body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
@@ -136,7 +136,10 @@ fn shelled(flare: f64, at: &[f64], tol: Tol) -> Result<Shelled<f64>, ShellError<
         .map(|(face, _)| face)
         .collect();
     assert_eq!(open.len(), at.len(), "one flat face at each of {at:?}");
-    shell_open(&solid, WALL, &open, tol, WorkAllowance::ONE)
+    match pncad::topo::test_support::flat(open) {
+        None => shell(&solid, WALL, tol, WorkAllowance::ONE),
+        Some(opening) => shell_open(&solid, WALL, &opening, tol, WorkAllowance::ONE),
+    }
 }
 
 /// **`shell` hollows the solid bulb to the wall that the scene draws**,

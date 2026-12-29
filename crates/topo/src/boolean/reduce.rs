@@ -10712,7 +10712,7 @@ mod declaration_order_rows {
                 .expect("the door reads every pair")
                 .pairs
                 .iter()
-                .any(|p| (p.a, p.b) == (xw, yw) && p.class() == GlueClass::Tangent),
+                .any(|p| (p.a, p.b) == (xw, yw) && p.class() == Some(GlueClass::Tangent)),
                 _ => contact_door((&x, xw), (&y, yw), class, None, b),
             };
             assert!(

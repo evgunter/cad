@@ -2,10 +2,11 @@
 id: a-slab-across-the-line-union-is-refused-for-a-ring-that-meets-its-outer-loop
 kind: issue
 title: A slab united across a line touch is refused: a ring meets its outer loop on two faces (a slow row, red on main)
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: M
+closed: 2026-12-28
 ---
 
 `crates/editor-core/tests/union_fold_face_face_touch.rs`,
@@ -25,4 +26,10 @@ alike with and without it.
 `a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side` (same file,
 slow set) fails the same way: the order `plate, rod, slab`, at its third member,
 the same finding on two faces. Seen 2026-12-29 on main at b244148f35b, both rows
-at ε 1e-9. Seen on PR 11433's branch on 2026-12-26 too; neither row holds a loft.
+at ε 1e-9.
+
+## Closed 2026-12-28
+
+The same finding as
+`work/sectarms/main-red-a-slab-union-builds-a-face-whose-ring-touches-its-outer-loop.md`,
+closed with it. Both rows build.
