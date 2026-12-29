@@ -3470,3 +3470,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 06:30Z **PR 12098 (a cone's section ellipse read in closed form; main): fix pass read, row filled, undrafted** at efb068eca91. Since 12028 the ellipse is a form with a value, so one ε is held for the pair. Merges on its hosted kernel job; the lane runs the slow embedding and refusal rows beside a round wall. Its findings: the box cornered at a cone's apex is embedded with this PR; the slit tip at an apex is rightly refused (the body touches itself along a ruling); the cone met on its axis at s = 0.6 stops where a split ruling meets two section ellipses, being traced.
 
 2026-12-29 06:31Z **PR 12119's second review is in; PR 12121's second has started** on this machine. Coding and the joint list for 12119 wait for its first review, on the host.
+
+2026-12-29 06:32Z **PR 12116's first review is in** (saved; the coding waits for the second). The host's free place goes to PR 12121 (1).
