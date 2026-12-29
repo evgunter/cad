@@ -3553,7 +3553,7 @@ fn cone_and_cap<'c, T: Real>(
 /// The key a pair of charts' one section is held by, whichever chart an
 /// edge names first.
 fn cone_cap_key<T: Real>(ca: &MovedChart<T>, cb: &MovedChart<T>) -> [SurfaceKey; 2] {
-    SurfacePair::new(ca.old_key, cb.old_key).keys()
+    geom_brep::SurfacePair::new(ca.old_key, cb.old_key).keys()
 }
 
 /// A moved cone wall and a moved cap, with every edge between them.
