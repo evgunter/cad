@@ -728,7 +728,7 @@ pub fn interior_crease_at<T: Decide>(
 ///   face and the other way about the other, each lying to the left as its own
 ///   outward normal sees it, so two that lie on one side of it, the wall folded
 ///   back on itself, have opposite senses.
-/// - *One line*: both images are iso lines ([`Pcurve::IsoLine`]) stated by the
+/// - *One line*: both images are iso lines ([`crate::Pcurve::IsoLine`]) stated by the
 ///   same numbers, read as structure. A curve of space that a chart carries at
 ///   two places has two images, and an image of another form is not compared.
 ///   The seam of a closed chart alone is one line with two numbers, the chart's

@@ -80,6 +80,7 @@ use crate::coincidence::{Cited, Cites, index};
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment, contfp_decided};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::offset_nappe::NappeRefusal;
+use crate::pieced_arc::OnEdgeAt;
 use crate::sector_shape::SlitTips;
 use crate::separating::{Item, PairHolds};
 use crate::spline_region::ChartSide;
@@ -1770,7 +1771,7 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     y,
                     x_is.other(),
                     ey,
-                    (p, on_edge),
+                    (p, on_edge, on.and_then(|on| on.near)),
                     super::Cell::Edge(edge_key),
                     band,
                     tol,
@@ -2349,7 +2350,7 @@ fn split_at_crossing<T: Decide + crate::props::AtRestPolicy>(
                 y,
                 x_is.other(),
                 ey,
-                (p, None),
+                (p, None, on.and_then(|on| on.near)),
                 super::Cell::Edge(edge_key),
                 band,
                 tol,
@@ -2588,9 +2589,9 @@ fn settle_pieces<T: crate::props::AtRestPolicy>(
             what: "a piece of an edge lying in a face vanished",
         })?;
         if plane.is_none() {
-            // No operation is known to reach an `Off` here: the crossing
-            // layer refuses a face whose edge is a chord of its tangent
-            // circle first. `settle_in_face_rows` holds the read.
+            // No operation is known to reach an `Off` or an `EndOnly` here:
+            // the crossing layer refuses a face whose edge is a chord of its
+            // tangent circle first. `settle_in_face_rows` holds the read.
             let curve = certified(edge)?;
             let on = super::slit::carrier_on_surface(
                 y,
@@ -2601,7 +2602,7 @@ fn settle_pieces<T: crate::props::AtRestPolicy>(
             )?;
             match on {
                 super::slit::Placed::On(_) => {}
-                super::slit::Placed::Off => continue,
+                super::slit::Placed::Off | super::slit::Placed::EndOnly => continue,
                 super::slit::Placed::Unread(_) => {
                     unread = true;
                     continue;
@@ -6170,7 +6171,7 @@ fn spline_ends<T: Decide + crate::props::AtRestPolicy>(
                     y,
                     x_is.other(),
                     ey,
-                    (pw, None),
+                    (pw, None, on.and_then(|on| on.near)),
                     super::Cell::Vertex(w),
                     band,
                     tol,
@@ -6342,7 +6343,7 @@ fn along_boundary<T: Decide + crate::props::AtRestPolicy>(
                 y,
                 x_is.other(),
                 ey,
-                (pw, None),
+                (pw, None, margin.near),
                 super::Cell::Vertex(w),
                 band,
                 tol,
@@ -7320,8 +7321,8 @@ fn no_nappe<T: geom_core::Real>(
 #[derive(Debug, Clone, Copy)]
 pub(super) enum StandsOn {
     In(MintedBy),
-    OnEdge(EdgeKey, Option<MarginDiag>),
-    OnVertex(VertexKey, Option<MarginDiag>),
+    OnEdge(EdgeKey, Option<OnEdgeAt>),
+    OnVertex(VertexKey, Option<OnEdgeAt>),
 }
 
 impl StandsOn {
@@ -7334,7 +7335,7 @@ impl StandsOn {
     /// outside the face, which is no event of it.
     fn landed(
         at: FaceContainment,
-        on: Option<MarginDiag>,
+        on: Option<OnEdgeAt>,
         by: MintedBy,
     ) -> Result<Self, BooleanError> {
         Ok(match at {
@@ -7355,7 +7356,7 @@ impl StandsOn {
     ///
     /// [`BooleanError::ClassificationInvariant`] for a meeting placed off
     /// the boundary.
-    fn on_boundary(at: FaceContainment, margin: MarginDiag) -> Result<Self, BooleanError> {
+    fn on_boundary(at: FaceContainment, margin: OnEdgeAt) -> Result<Self, BooleanError> {
         Ok(match at {
             FaceContainment::OnEdge(edge) => Self::OnEdge(edge, Some(margin)),
             FaceContainment::OnVertex(vertex) => Self::OnVertex(vertex, Some(margin)),
@@ -7867,7 +7868,7 @@ pub(super) enum Placed {
     /// On the carrier and definitely outside the face's trim.
     Out,
     /// In the face or on its boundary ([`Landing::At`]).
-    At(FaceContainment, Option<MarginDiag>),
+    At(FaceContainment, Option<OnEdgeAt>),
     /// Whether it stands on the face's nappe falls in the band's gap: the
     /// cone door's own question, which the caller escalates located.
     NappeGap(Escalation<ConeNappeRead>),
@@ -8751,7 +8752,7 @@ fn no_pierce_verdict<T: geom_core::Real>(crossed_elsewhere: bool, at_end: bool) 
 enum Landing {
     /// In the face or on its boundary, `at`, by the margin that decided
     /// a boundary landing.
-    At(FaceContainment, Option<MarginDiag>),
+    At(FaceContainment, Option<OnEdgeAt>),
     /// On the carrier and definitely outside the face's trim.
     Out,
     /// No verdict: the caller keeps its door.
@@ -9145,7 +9146,7 @@ fn vertex_on_curved_face_at<T: Decide + crate::props::AtRestPolicy>(
                 y,
                 x_is.other(),
                 ey,
-                (px, None),
+                (px, None, on.and_then(|on| on.near)),
                 super::Cell::Vertex(vx),
                 band,
                 tol,
@@ -9190,7 +9191,7 @@ fn vertex_on_curved_face_at<T: Decide + crate::props::AtRestPolicy>(
     // caller decides what each licenses.
     let off = matches!(placement, CurvedPlacement::Trim(Some(FaceContainment::Out)));
     if let Some((vy, on)) = super::vertex_at(y, px, band)? {
-        push_vv(contacts, x_is, vx, vy, Some(on));
+        push_vv(contacts, x_is, vx, vy, Some(on.into()));
         return Ok((Placement::FaceFree { off }, Some(vy)));
     }
     // Only an ON-carrier `Out` is a certified absence. An off-carrier
@@ -9295,7 +9296,7 @@ fn push_vv(
     x_is: Operand,
     wx: VertexKey,
     wy: VertexKey,
-    on: Option<MarginDiag>,
+    on: Option<OnEdgeAt>,
 ) {
     let c = match x_is {
         Operand::A => VvContact { a: wx, b: wy },
@@ -9304,7 +9305,7 @@ fn push_vv(
     let row = PendingRow::on(
         (x_is, super::Cell::Vertex(wx)),
         (x_is.other(), super::Cell::Vertex(wy)),
-        on,
+        on.map(|on| on.margin),
     );
     contacts.vv(c, row);
 }
@@ -9383,7 +9384,7 @@ fn vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 y,
                 x_is.other(),
                 ey,
-                (px, None),
+                (px, None, on.and_then(|on| on.near)),
                 super::Cell::Vertex(vx),
                 band,
                 tol,
@@ -9501,9 +9502,13 @@ fn split_logged_pieces<T: Decide + crate::props::AtRestPolicy>(
 /// interiority gate is exactly that question, metered in metres at the
 /// radius.
 ///
-/// A `Nurbs` carrier has no point parameter and keeps the typed refusal
-/// [`BooleanError::PointSplitCarrierUnsupported`], its own variant
-/// because this precondition is NOT the operand gate's.
+/// A `Nurbs` carrier has no parameter of a point in closed form, so the
+/// reading that placed `p` on the edge names it: `near` is the parameter it
+/// placed the point at ([`OnEdgeAt::near`]), and the split is at the foot
+/// found from there, read on the carrier as a circle's is. Nothing looks
+/// for the point along the edge again, and one that no reading names a
+/// parameter for refuses [`BooleanError::PointSplitCarrierUnsupported`],
+/// its own variant because this precondition is NOT the operand gate's.
 ///
 /// `held` is the parameter a meeting reading certified for `p` on this
 /// edge ([`super::carrier_cross::Held`]): the split is made there, on any
@@ -9520,7 +9525,11 @@ fn split_other_at_point<T: Decide + crate::props::AtRestPolicy>(
     y: &mut Body<T>,
     y_is: Operand,
     edge: EdgeKey,
-    (p, held): (Point3<T>, Option<super::carrier_cross::Held<T>>),
+    (p, held, near): (
+        Point3<T>,
+        Option<super::carrier_cross::Held<T>>,
+        Option<f64>,
+    ),
     by: super::Cell,
     band: Band,
     tol: Tol,
@@ -9533,23 +9542,34 @@ fn split_other_at_point<T: Decide + crate::props::AtRestPolicy>(
         what: "an operand edge of a finished body does not resolve",
     })?)?
     .clone();
-    let t = if let circle @ geom::Curve3::Circle(_) = curve.carrier() {
-        let (t0, t1) = curve.params();
-        match circle.on_carrier(p, geom::mid_param(t0, t1), band) {
+    // Where the foot is looked for: at the reading's own parameter where it
+    // named one, and anywhere on a circle, whose foot is in closed form.
+    let seed = match curve.carrier() {
+        geom::Curve3::Circle(_) => {
+            let (t0, t1) = curve.params();
+            Some(geom::mid_param(t0, t1))
+        }
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+        // place: the seed of a search whose answer is checked.
+        _ => near.map(T::from_f64),
+    };
+    let t = if let Some(seed) = seed {
+        match curve.carrier().on_carrier(p, seed, band) {
             Ok(geom::OnCarrier::On { t, .. }) => t.recorded(),
             // The caller placed the event ON this edge; a point
             // definitely off its carrier means two readings disagree,
             // which is a broken invariant, not a frontier.
             Ok(geom::OnCarrier::Off) => {
                 return Err(BooleanError::ClassificationInvariant {
-                    what: "split point definitely off the circle carrier it was placed on",
+                    what: "split point definitely off the carrier it was placed on",
                 });
             }
             Err(refusal) => {
-                return Err(circle_refusal(
-                    AskedReading::of_split_point(refusal),
-                    AskedReading::raise,
-                ));
+                return Err(match AskedReading::of_split_point(refusal) {
+                    Some(asked) => asked.raise(),
+                    // The walk that a spline alone takes could not run.
+                    None => no_split_parameter(y, y_is, edge)?,
+                });
             }
         }
     } else {
@@ -9603,13 +9623,28 @@ fn point_param<T: Decide>(
     let (t0, t1) = curve.params();
     match curve.carrier().param_near(p, geom::mid_param(t0, t1)) {
         Some(t) => Ok(t),
-        None => Err(BooleanError::PointSplitCarrierUnsupported {
-            operand,
-            edge: body
-                .split_root(edge, |_| false)
-                .map_err(BooleanError::SplitLineage)?,
-        }),
+        None => Err(no_split_parameter(body, operand, edge)?),
     }
+}
+
+/// The refusal of a point placed on `edge` whose parameter there no
+/// reading gives.
+///
+/// # Errors
+///
+/// [`BooleanError::SplitLineage`] where the edge's split root does not
+/// resolve while naming it.
+fn no_split_parameter<T: Decide>(
+    body: &Body<T>,
+    operand: Operand,
+    edge: EdgeKey,
+) -> Result<BooleanError, BooleanError> {
+    Ok(BooleanError::PointSplitCarrierUnsupported {
+        operand,
+        edge: body
+            .split_root(edge, |_| false)
+            .map_err(BooleanError::SplitLineage)?,
+    })
 }
 
 /// An edge the sweep has yet to read, from face index `start` on.
@@ -11506,7 +11541,7 @@ mod lying_on_rows {
             &mut y,
             Operand::B,
             bottom,
-            (mid, None),
+            (mid, None, None),
             crate::boolean::Cell::Vertex(vertex_at(&x, mid)),
             band(),
             Tol::witness(),
@@ -12762,7 +12797,7 @@ mod spline_face_rows {
                 y,
                 Operand::B,
                 edge,
-                (p, held),
+                (p, held, None),
                 by,
                 band(),
                 tol,
@@ -12796,6 +12831,105 @@ mod spline_face_rows {
                 (at - 0.5).abs() < 1e-9,
                 "a child ends at the arc's apex: ({s0}, {s1})"
             );
+        }
+    }
+
+    /// **A point the boundary reading places on a spline edge splits it at
+    /// the point's foot** ([`super::OnEdgeAt::near`]), on the curve or half
+    /// the band's zero to either side of it. The edge has a knot at `0.4`,
+    /// the joint of its two first pieces, and is halved towards it from
+    /// both, so there no piece's middle is the point's parameter and one on
+    /// either side holds the point.
+    #[test]
+    fn a_point_placed_on_a_spline_edge_splits_it_at_its_foot() {
+        let tol = Tol::witness();
+        let z = band().zero();
+        let control = [
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(0.6, 1.0, 0.0),
+            Point3::new(1.5, 1.1, 0.0),
+            Point3::new(2.0, 0.0, 0.0),
+        ];
+        let (sheet, face, arc) = super::curved_lane_spline_rows::spline_sheet_on(
+            &[0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0],
+            &control,
+            &[1.0; 4],
+            Vec3::unit_z(),
+        );
+        let carrier = super::certified(sheet.proven_edge(arc))
+            .unwrap()
+            .carrier()
+            .clone();
+        // Beside an end: its vertex to the zero, no answer in the band, and
+        // past it a split, below, that refuses typed where
+        // the piece it leaves there is itself in the band.
+        let place = |t: f64| {
+            let p = carrier.eval(t);
+            crate::contain::contfp_decided(&sheet, face, Vec3::unit_z(), p, band())
+        };
+        let past = |zeros: f64| zeros * z / carrier.ders1(0.0).1.norm();
+        for t in [past(0.5), 1.0 - past(0.5)] {
+            let (placed, on) = place(t).unwrap();
+            assert!(
+                matches!(placed, crate::contain::FaceContainment::OnVertex(_)),
+                "{t}: {placed:?}"
+            );
+            assert_eq!(on.and_then(|on| on.near), None, "{t}");
+        }
+        assert!(matches!(
+            place(past(3.0)),
+            Err(crate::contain::ContainError::Escalated { .. })
+        ));
+        for t in [past(30.0), past(100.0), 0.07, 0.2, 0.4, 0.55, 0.7, 0.93] {
+            let (at, d) = carrier.ders1(t);
+            for off in [0.0, 0.5 * z, -0.5 * z] {
+                let p = at + Vec3::unit_z().cross(d).normalize() * off;
+                let (placed, on) =
+                    crate::contain::contfp_decided(&sheet, face, Vec3::unit_z(), p, band())
+                        .unwrap();
+                assert_eq!(
+                    placed,
+                    crate::contain::FaceContainment::OnEdge(arc),
+                    "{t}, {off:e}"
+                );
+                let near = on.and_then(|on| on.near).expect("the reading names it");
+                assert!((carrier.eval(near) - p).norm() <= z, "{t}, {off:e}: {near}");
+                if t == 0.4 {
+                    assert!(near != t, "no piece's middle is the joint");
+                    let mirrored = carrier.eval(2.0 * t - near);
+                    assert!((mirrored - p).norm() <= z, "held from both sides");
+                }
+                let mut y = sheet.clone();
+                let split = super::split_other_at_point(
+                    &mut y,
+                    Operand::B,
+                    arc,
+                    (p, None, Some(near)),
+                    crate::boolean::Cell::Face(face),
+                    band(),
+                    tol,
+                    &mut ContactAcc::default(),
+                );
+                if t == past(30.0) {
+                    // The piece left before the point is read in the band.
+                    assert!(
+                        matches!(split, Err(BooleanError::CrossingInsertion { .. })),
+                        "{off:e}: {split:?}"
+                    );
+                    continue;
+                }
+                let w = split.unwrap_or_else(|e| panic!("{t}, {off:e}: {e:?}"));
+                let spans = spans_at(&y, w);
+                assert_eq!(spans.len(), 2, "{t}, {off:e}: {spans:?}");
+                for (s0, s1) in spans {
+                    let cut = if (s0 - t).abs() < (s1 - t).abs() {
+                        s0
+                    } else {
+                        s1
+                    };
+                    assert!((cut - t).abs() < 1e-11, "{t}, {off:e}: cut at {cut}");
+                }
+            }
         }
     }
 
@@ -12885,7 +13019,7 @@ mod spline_face_rows {
                         &mut y,
                         Operand::B,
                         chord,
-                        (p, on_edge),
+                        (p, on_edge, None),
                         crate::boolean::Cell::Edge(ek),
                         band(),
                         tol,
@@ -13282,7 +13416,7 @@ mod spline_face_rows {
                     &mut y,
                     Operand::B,
                     ek,
-                    (p, None),
+                    (p, None, None),
                     crate::boolean::Cell::Vertex(corner),
                     band(),
                     tol,

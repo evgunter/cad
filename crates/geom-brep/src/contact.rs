@@ -99,7 +99,7 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 use geom_core::decision::Escalation;
-use geom_core::k_stats::Magnitude;
+use geom_core::k_stats::{AttemptEnd, Magnitude};
 use geom_core::spline::pieces::binomial_at;
 use geom_core::{Band, Decide, Held, Indeterminate, Lever, Margin, NonzeroSign, Real, Sign, Vec3};
 
@@ -2990,64 +2990,150 @@ fn ruling<T: Decide>(cone: &Surface<T>, h: &Homogeneous<T>, apex: Option<End>) -
     }
 }
 
-/// **The cover of two analytic faces along a line, a conic or a spline
-/// carrier** over `(t0, t1)` (module docs): a line's span whole, a
+/// **The carrier cut into pieces** over `(t0, t1)`: a line's span whole, a
 /// conic's in [`CONIC_PIECES`] equal cuts of its angle (a span of at most
-/// a turn), a spline's one piece per knot span ([`nurbs_pieces`]).
-/// `None` where a face has no polynomial gradient, a piece's product is
-/// not formed, or the carrier is none of these; an error where a face's
-/// field ([`field`]) or a cone's side of
-/// its apex ([`along`]) is not decided.
-pub(crate) fn conic_first_cut<T: Decide>(
-    faces: [&Surface<T>; 2],
+/// a turn), a spline's one piece per knot span ([`nurbs_pieces`]). `None`
+/// where the carrier is none of these.
+fn carrier_pieces<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     band: Band,
+) -> Result<Option<Vec<SpanPiece<T>>>, Indeterminate> {
+    match carrier {
+        Curve3::Line(_) => Ok(Some(vec![(
+            line_piece(carrier, (t0, t1)),
+            ParamMap::Affine(t0, t1),
+        )])),
+        Curve3::Nurbs(curve) => nurbs_pieces(curve, (t0, t1), band),
+        _ => Ok(carrier.conic().map(|conic| {
+            let n = T::integer(CONIC_PIECES);
+            let at = |k: u32| t0 + (t1 - t0) * (T::integer(k) / n);
+            (0..CONIC_PIECES)
+                .map(|j| conic_piece(conic, (at(j), at(j + 1))))
+                .collect()
+        })),
+    }
+}
+
+/// **The cover of two analytic faces along a line, a conic or a spline
+/// carrier** over `span` (module docs), one piece for each of
+/// [`carrier_pieces`]. `None` where a face has no polynomial gradient, a
+/// piece's product is not formed, or the carrier has no pieces; an error
+/// where a face's field ([`field`]) or a cone's side of its apex
+/// ([`along`]) is not decided.
+pub(crate) fn conic_first_cut<T: Decide>(
+    [plus, minus]: [&Surface<T>; 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
     let read = || -> Result<Option<Vec<Piece<T>>>, Indeterminate> {
-        let [plus, minus] = faces;
         let faces = [
             (plus, field(plus, carrier, band)?),
             (minus, field(minus, carrier, band)?),
         ];
-        if let Curve3::Line(_) = carrier {
-            let h = line_piece(carrier, (t0, t1));
-            let piece = gradient_piece(0, ParamMap::Affine(t0, t1), faces, (&h, false), band)?;
-            return Ok(piece.map(|p| vec![p]));
-        }
-        if let Curve3::Nurbs(curve) = carrier {
-            let Some(spans) = nurbs_pieces(curve, (t0, t1), band)? else {
-                return Ok(None);
-            };
-            let pieces = spans
-                .into_iter()
-                .enumerate()
-                .map(|(j, (h, map))| {
-                    gradient_piece(
-                        u32::try_from(j).unwrap_or(u32::MAX),
-                        map,
-                        faces,
-                        (&h, true),
-                        band,
-                    )
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            return Ok(pieces.into_iter().collect());
-        }
-        let Some(conic) = carrier.conic() else {
+        let spline = matches!(carrier, Curve3::Nurbs(_));
+        let Some(cuts) = carrier_pieces(carrier, span, band)? else {
             return Ok(None);
         };
-        let n = T::integer(CONIC_PIECES);
-        let pieces = (0..CONIC_PIECES)
-            .map(|j| {
-                let at = |k: u32| t0 + (t1 - t0) * (T::integer(k) / n);
-                let (h, map) = conic_piece(conic, (at(j), at(j + 1)));
-                gradient_piece(j, map, faces, (&h, false), band)
-            })
+        let pieces = cuts
+            .into_iter()
+            .zip(0..)
+            .map(|((h, map), j)| gradient_piece(j, map, faces, (&h, spline), band))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(pieces.into_iter().collect())
     };
     read().transpose()
+}
+
+/// **Whether two analytic faces' outward normals agree along all of
+/// `span`**: `G₊·G₋ > 0`, each face's normal field ([`Field`]) turned
+/// outward by its sense, a Bernstein form over each piece of the carrier
+/// as the sine is, over the fields' own norms. It is an open condition, so
+/// a spline carrier's fit proves it as a line does. `None` where the
+/// identity means does not reach the pair ([`conic_reaches`]). An error says
+/// nothing of the faces: the normals oppose somewhere, or are not read to
+/// agree. A piece and its two halves are two attempts at one question
+/// ([`crate::edge_wedge::runs_on_in_turn`]), so a piece that its halves carry
+/// leaves nothing on the record.
+pub(crate) fn normals_agree<T: Decide>(
+    [plus, minus]: [crate::SideFace<'_, T>; 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    arm: Lever<T>,
+    band: Band,
+) -> Option<Result<(), AttemptEnd>> {
+    if !conic_reaches([plus.surface, minus.surface], carrier) {
+        return None;
+    }
+    let turn = if plus.sense == minus.sense {
+        T::one()
+    } else {
+        -T::one()
+    };
+    let pieces = || -> Result<Vec<[Bern<T>; 3]>, AttemptEnd> {
+        let f1 = field(plus.surface, carrier, band)?;
+        let f2 = field(minus.surface, carrier, band)?;
+        let gradient = |surface, of, h: &_| -> Result<_, AttemptEnd> {
+            Ok(along(surface, of, h, band)?
+                .ok_or(AttemptEnd::Unsettled)?
+                .gradient)
+        };
+        carrier_pieces(carrier, span, band)?
+            .ok_or(AttemptEnd::Unsettled)?
+            .into_iter()
+            .map(|(h, _)| {
+                let g1 = gradient(plus.surface, f1, &h)?;
+                let g2 = gradient(minus.surface, f2, &h)?;
+                let dot = |a, b| bvec_dot(a, b).ok_or(AttemptEnd::Unsettled);
+                Ok([dot(&g1, &g2)?.scaled(turn), dot(&g1, &g1)?, dot(&g2, &g2)?])
+            })
+            .collect()
+    };
+    let mut spent = 0;
+    Some(pieces().and_then(|pieces| {
+        pieces
+            .iter()
+            .try_for_each(|piece| piece_agrees(piece, 0, &mut spent, (arm, band)))
+    }))
+}
+
+/// [`normals_agree`] over one piece, its `[G₊·G₋, G₊·G₊, G₋·G₋]`, whole or
+/// halved at most `DEPTH − depth` times more, `spent` counting the pieces
+/// read.
+fn piece_agrees<T: Decide>(
+    piece: &[Bern<T>; 3],
+    depth: u8,
+    spent: &mut usize,
+    (arm, band): (Lever<T>, Band),
+) -> Result<(), AttemptEnd> {
+    #[derive(Clone, Copy)]
+    enum Read {
+        Whole,
+        Halves,
+    }
+    crate::edge_wedge::runs_on_in_turn([Read::Whole, Read::Halves], |read| match read {
+        Read::Whole => {
+            *spent += 1;
+            let [product, n1, n2] = piece;
+            let least = product.hull().0 / (n1.hull().1 * n2.hull().1).sqrt();
+            let least = Margin::levered(least, arm).hull_bound();
+            Ok(crate::dihedral::decide_positive(
+                crate::WedgeRead::RunsOn,
+                least,
+                band,
+            )?)
+        }
+        Read::Halves => {
+            if depth == DEPTH || *spent >= READS {
+                return Err(AttemptEnd::Unsettled);
+            }
+            let [(a0, a1), (b0, b1), (c0, c1)] = piece.each_ref().map(Bern::halves);
+            [[a0, b0, c0], [a1, b1, c1]]
+                .iter()
+                .try_for_each(|half| piece_agrees(half, depth + 1, spent, (arm, band)))
+        }
+    })
 }
 
 /// **Whether the identity means reaches two analytic faces along

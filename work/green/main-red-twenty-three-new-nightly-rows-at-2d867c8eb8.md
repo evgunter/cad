@@ -36,3 +36,18 @@ The 12-28 nightly (run 52231440220, main at 2d867c8eb8) fails 189 tests, 23 of t
 | `sweep::all self_intersection_proves_injectivity::large_turned_balls_are_read_at_their_own_radius` | least  |
 | `test-utils::all deny_unknown_fields_census::every_deny_unknown_fields_attribute_has_a_named_field_to_deny` | 1E-06 default least  |
 | `test-utils::all hand_written_impl_census::every_hand_written_walk_is_held_to_its_declaration` | 1E-06 default least  |
+
+## Lane C's thirteen (GREEN, lane C, PR 12054, 2026-12-28)
+
+Each read on main `97d835719df` at the ε the nightly failed it at, then dated
+by building the merges on either side.
+
+| test | what became of it |
+|---|---|
+| the two `test-utils` censuses | fixed at their sites: the screw extent's inert `deny_unknown_fields` (NEWVERBS PR 11899), the cone's `Debug` (ONEROUND PR 11785), and the implicit section's `Debug` (SECT PR 11224), red on today's main |
+| the three `a_ball_sunk_in_a_block_…` rows | red where they fail since BOXFINISH PR 11896 added them; pinned at the least ε and 1e-6, `boxfinish/a-ball-sunk-in-a-block-certifies-at-neither-end-of-the-eps-rows-as-its-rows-say` (P2) |
+| `a_gap_of_two_edges_…::an_assertion_on_a_gap_…` | red at 1e-6 since BOXFINISH PR 11942 (its first parent passes); pinned there, `boxfinish/at-1e-6-a-gap-of-two-edges-leaves-a-sliver-wider-than-its-row-allows-beside-the-bound` (P2) |
+| `a_ring_through_a_wall_…::a_block_less_a_ring_cap_and_a_post_…` | killed at 760 s at the least ε; a time-out, held on its owner's `borders/a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order` (P1), not pinned |
+| `a_line_meets_a_screws_wall_…::the_section_reads_…` | a fuzz seed, `0xc98f414877de00c1`, red since NEWVERBS PR 10761 added the row; a deterministic row pinned at 1e-6, where the stream reaches the draw, `newverbs/a-screw-walls-section-meets-nothing-where-the-walk-crosses-a-patch` (P2) |
+| the four `screw_walls_turned_and_bored::twenty_turns_…` quarters | red at 1e-6 since NEWVERBS PR 11577 added them; pinned there, `newverbs/at-1e-6-twenty-turns-leave-a-face-whose-area-the-band-does-not-decide` (P2) |
+| `self_intersection_proves_injectivity::large_turned_balls_are_read_at_their_own_radius` | settled on main by EMBEDGATE PR 12026, which renamed it `large_turned_balls_hold` and states the ball's gap |

@@ -5160,14 +5160,15 @@ pub enum BooleanError {
         /// What the arm could not settle.
         why: geom_brep::roots::Unsettled,
     },
-    /// The both-edges-split point lane needs a carrier with a point
-    /// parameter ([`geom::Curve3::param_near`]) and got a spline, which
-    /// has none. It is the split lane's own precondition, narrower than
+    /// The both-edges-split point lane needs the point's parameter on the
+    /// carrier, in closed form ([`geom::Curve3::param_near`]) or from the
+    /// reading that placed the point there, and got a spline, which has no
+    /// closed form, with no reading's. It is the split lane's own precondition, narrower than
     /// a crossing lane's ([`Self::EdgeCarrierUnsupported`]), which is why
     /// it is its own variant: one doc and one message covering both
     /// could name neither.
     ///
-    /// A limit: a point parameter on a spline not built (row 2).
+    /// A limit: a search for a point's parameter on a spline not built (row 2).
     PointSplitCarrierUnsupported {
         /// The offending operand and edge.
         operand: Operand,
