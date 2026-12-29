@@ -335,7 +335,71 @@ fn shells_as_said(
     let out = shells(label, body, t, open, want, rel);
     let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
     origins_stand(label, (body, &out.body), &said, (t, lean));
+    rims_are_drawn(label, body, &out, t);
     out
+}
+
+/// **Each round edge of a rim against the drawing.** An end's plane stands
+/// square to the walls that it cuts, so it cuts the hollow in circles about
+/// the operand's own there, one wall off them. Each edge that the hollow has
+/// on the rim is on such a circle, and the old edges that it is said to be of
+/// are those that it runs beside.
+fn rims_are_drawn(label: &str, before: &Body<f64>, out: &topo::Shelled<f64>, t: f64) {
+    let along = |body: &Body<f64>, edge, steps: u32| -> Vec<Point3<f64>> {
+        let curve = body.edge(edge).unwrap().certified().unwrap();
+        let (t0, t1) = curve.params();
+        let at = |i| t0 + (t1 - t0) * f64::from(i) / f64::from(steps);
+        (0..=steps).map(|i| curve.carrier().eval(at(i))).collect()
+    };
+    for rim in &out.naming.rims {
+        let arcs: Vec<_> = (before.edges().map(|(edge, _)| edge))
+            .filter(|&edge| {
+                let sides = topo::edge_faces(before, edge);
+                sides.iter().any(|side| rim.sources.contains(side))
+            })
+            .filter_map(|edge| {
+                let curve = before.edge(edge).unwrap().certified().unwrap();
+                let geom::Curve3::Circle { frame, radius } = curve.carrier() else {
+                    return None;
+                };
+                Some((edge, frame.origin(), *radius, along(before, edge, 4096)))
+            })
+            .collect();
+        let mut held = 0;
+        for (edge, origin) in rim.parts.iter().flat_map(|part| &part.hollow_edges) {
+            let drawn = out.body.edge(*edge).unwrap().certified().unwrap();
+            if !matches!(drawn.carrier(), geom::Curve3::Circle { .. }) {
+                continue;
+            }
+            held += 1;
+            // Which old arc runs beside each point: more than one at a corner.
+            let points = along(&out.body, *edge, 64);
+            let beside = points[1..64].iter().map(|p| {
+                let near = arcs.iter().filter(|(_, centre, radius, old)| {
+                    let out = *p - *centre;
+                    let was = *centre + out * (*radius / out.norm());
+                    let step = 8.0 * radius / 4096.0;
+                    ((out.norm() - radius).abs() - t).abs() < 1e-9 + 10.0 * Tol::witness().eps()
+                        && old.iter().any(|at| at.distance(was) < step)
+                });
+                near.map(|arc| arc.0).collect::<Vec<_>>()
+            });
+            let beside: Vec<_> = beside.collect();
+            let said = origin.edges();
+            assert!(
+                beside
+                    .iter()
+                    .all(|at| at.iter().any(|of| said.contains(of))),
+                "{label}: {edge:?} is said to be {origin:?}, and runs beside {beside:?}"
+            );
+            let met = |of: &EdgeKey| beside.iter().any(|at| at[..] == [*of]);
+            assert!(
+                said.iter().all(met),
+                "{label}: {edge:?} is said to be {origin:?}, and runs beside {beside:?}"
+            );
+        }
+        assert_eq!(held > 0, !arcs.is_empty(), "{label}: an edge is held");
+    }
 }
 
 /// Shells `run` by `t`: the body, and the shell.
