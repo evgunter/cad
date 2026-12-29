@@ -1,0 +1,27 @@
+You are a reviewer of evgunter/cad PR 12202 (a Rust B-rep CAD kernel), frozen head 914aa46261da8cf810388aa03fff86e2d385f0f3 (`git fetch origin refs/pull/12202/head`), merge base with `main` 8f7041e281d4efeae9943af9d14ed0f0cab61382. Check out that exact commit. Your unit is the whole diff between the two, and the style lane over it. Don't read the commit log, and ignore any other worktree or process you notice. Other agents share the machine: keep to its build lock and thread limits.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (`git show origin/main:docs/prompts/reviewer-style-lane.md`; the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/12202 --jq .body`); `crates/topo/src/screw_faces.rs` and `crates/geom/src/surfaces/screw_fit/apart.rs` whole, their module docs line by line; `ScrewNet::read`, its slack and `strays` in `screw_fit.rs`; `crates/topo/src/screw_turns.rs` (`Stance`, `nearness`, `sections_meet`); the new call in `clearance.rs`'s sweep and what the walk does with a pair that shares an edge or a vertex.
+
+Background. The embedding question asks whether two faces of a finished solid meet anywhere but where they are glued. For the walls of a thread it cut cells until its budget was spent. The PR answers such a pair whole, from the flat section that the screw sweeps, and near a strut (the helical edge two walls share) from the stored spline nets. "Yes, apart" ends the pair with no cell read, so nothing behind it would catch a mistake.
+
+**It must never answer for two faces that meet off what they share, or for a wall that meets itself. "Undecided" must mean no answer.** What it does not answer is searched as before and must come out as before.
+
+Falsify:
+1. **The proof at the strut** (`apart.rs`'s doc): derive it yourself. Is each constant an upper or lower bound of what it stands for, over every column and row used: `zeta - sigma_s`, `kappa`, `mu`, `E`, `far`, `min|e|`? The slack of BOTH nets, where one net's `errs` serves two walls? A section run backwards from its end? A mean of the derivative over a stretch with a corner in the section?
+2. **One wall**: `one_to_one_within`, and the chord bounds in `itself` that turn a distance into a share of the span: a line nearly along the axis, an arc over half a turn, one that nearly closes, `within` past the span's end.
+3. **What is charged.** `strays`, `Laid::off` (doubled), the band: does "apart" hold for the stored walls, for a frame out of square, an axis at any lean, a pole moved after the fit, large coordinates?
+4. **The climbs.** Is every whole number of climbs asked that the stored walls could meet at, both hands, a climb smaller than the section, heights at an exact multiple? Is the joint's own climb found right, and what if it is found wrong?
+5. **The hand-over**, from 3/4 of the stretch: is any pair of points left to neither reading, with a joint at each end of a curve, or two joints at one climb?
+6. **What the faces share.** `strut_is_shared`: faces a cut has left, a strut split in several edges, a face that holds the column in one part and not in another, a shared vertex alone, an edge that touches the column at a vertex only one holds. And pairs that share something else than a strut: an end rim, a vertex.
+7. **Who else is asked.** The condition in the sweep: a wall that isn't a screw's, two screws alike by chance, a face glued to itself, a side with a motion, bodies held in ranges.
+8. **Your own oracle**, written before you read the PR's rows: random sections (lines, arcs, chains with sharp and nearly straight joints), climbs from under the section's height to many times it, both hands, 1 to 30 turns, a pole or a column moved by 0 to 20 epsilon, at 1e-9, 1e-6 and 1.37e-12: sample or solve for the least distance off the strut, and hold every "apart" against it. Plant pairs that cross by little beside the strut and at the hand-over.
+9. **Bodies**: rod, spring, tap, a cut rod, against the merge base: anything embedded that shouldn't be, anything lost, the splits.
+10. **Rows and mutants**: the breaks listed in the body, and your own; which go red? The one it calls equivalent: is it?
+11. **NaN and infinities**: the author found bounds compared so that a NaN could be dropped. Look for one left, in every `min`, `max`, `fold`, `sort_by` and comparison of the two new files.
+12. **The body's claims**, the table's splits and what it says was not run.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the merge base before you count it.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r12202-*`. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is under 1,300 words, headed "Review report, PR 12202". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
