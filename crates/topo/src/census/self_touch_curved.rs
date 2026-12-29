@@ -360,7 +360,7 @@ fn a_corner_beside_an_edge_on_its_posts_ruling_is_read() {
         let at = geo.vmap[&corner];
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
         let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces");
-        let link = Link::tangent_of(&body, &geo, &holds, at, band()).expect("a link");
+        let link = Link::tangent_of(&body, &geo, &holds, at, (None, band())).expect("a link");
         let mut held = 0;
         for s in link.cone().sectors.iter().filter(|s| !s.closed) {
             let ends = s.wedges.first().zip(s.wedges.last());
@@ -712,7 +712,7 @@ fn a_face_pinched_between_a_line_and_an_arc_is_two_horns() {
     let p = Point3::origin();
     let both = [Held::Edge(line), Held::Edge(arc)];
     for f in faces {
-        let pieces = tangent_sectors(&body, &geo, f, p, &both, band()).unwrap();
+        let pieces = tangent_sectors(&body, &geo, f, p, &both, (None, band())).unwrap();
         let mut ways = Vec::new();
         for piece in &pieces {
             let TangentPiece::Horn(horn) = piece else {
@@ -758,7 +758,7 @@ fn a_face_pinched_between_a_line_and_an_arc_is_two_horns() {
         }
         ways.sort_by(f64::total_cmp);
         assert_eq!(ways, [-1.0, 1.0], "{f:?}: one horn each way");
-        let alone = tangent_sectors(&body, &geo, f, p, &both[..1], band()).unwrap();
+        let alone = tangent_sectors(&body, &geo, f, p, &both[..1], (None, band())).unwrap();
         assert!(
             matches!(&alone[..], [TangentPiece::Sector(_)]),
             "{f:?}: held inside the line alone, a half plane"
@@ -1374,12 +1374,13 @@ fn a_pinched_face_read_off_its_tangent_point_does_not_close() {
     let read = |x: f64| {
         let p = c + Vec3::new(x, 0.0, 0.0);
         for (&f, held) in &holds {
-            let pieces = tangent_sectors(&body, &geo, f, p, held, band());
+            let pieces = tangent_sectors(&body, &geo, f, p, held, (None, band()));
             assert_eq!(pieces.map(|p| p.len()), Ok(2), "{f:?} at {x}: two passes");
         }
-        Link::tangent_of(&body, &geo, &holds, p, band()).map_or_else(TouchVerdict::from, |link| {
-            rest::one_material_tangent(&link, band())
-        })
+        Link::tangent_of(&body, &geo, &holds, p, (None, band()))
+            .map_or_else(TouchVerdict::from, |link| {
+                rest::one_material_tangent(&link, band())
+            })
     };
     let at = read(0.0);
     assert!(matches!(at, TouchVerdict::Rest(_)), "at the pinch: {at:?}");
@@ -1437,7 +1438,7 @@ fn a_face_held_by_more_than_two_passes_refuses() {
     let geo = snapshot(&body);
     let read = |held: &[EdgeKey]| {
         let holds: Vec<Held> = held.iter().map(|&e| Held::Edge(e)).collect();
-        tangent_sectors(&body, &geo, f, Point3::origin(), &holds, band())
+        tangent_sectors(&body, &geo, f, Point3::origin(), &holds, (None, band()))
     };
     let through = [sides[0], sides[2], sides[4]];
     assert_eq!(read(&through[..2]).unwrap().len(), 2, "two passes");
@@ -1819,7 +1820,7 @@ fn a_touch_inside_a_face_with_no_edge_reads_its_tangent_plane() {
     let geo = snapshot(&body);
     let p = Point3::new(1.0, 0.0, 0.0);
     assert!(
-        tangent_sectors(&body, &geo, face, p, &[Held::Inside], band()).is_ok(),
+        tangent_sectors(&body, &geo, face, p, &[Held::Inside], (None, band())).is_ok(),
         "a whole sphere face with no edge reads its tangent plane at {p:?}"
     );
 }
@@ -1836,7 +1837,7 @@ fn a_whole_balls_tangent_plane_is_read_at_both_bounds_of_its_reach() {
     let (body, face) = whole_ball(Point3::new(0.0, 0.0, 1.0));
     let geo = snapshot(&body);
     let p = Point3::new(1.0, 0.0, 0.0);
-    let pieces = tangent_sectors(&body, &geo, face, p, &[Held::Inside], band()).unwrap();
+    let pieces = tangent_sectors(&body, &geo, face, p, &[Held::Inside], (None, band())).unwrap();
     let mut read = 0;
     for piece in &pieces {
         let crate::link::TangentPiece::Sector(s) = piece else {
@@ -1892,7 +1893,8 @@ fn a_whole_torus_tangent_plane_is_read_at_its_far_side_across_the_axis() {
             18.25_f64.sqrt() + 0.5,
         ),
     ] {
-        let pieces = tangent_sectors(&body, &geo, face, p, &[Held::Inside], band()).unwrap();
+        let pieces =
+            tangent_sectors(&body, &geo, face, p, &[Held::Inside], (None, band())).unwrap();
         let mut read = 0;
         for piece in &pieces {
             let crate::link::TangentPiece::Sector(s) = piece else {

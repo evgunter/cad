@@ -61,6 +61,20 @@ pub(crate) fn tighter_bend<T: Real>(a: &Surface<T>, b: &Surface<T>, p: Point3<T>
     Lever::curvature_radius(bend(a).min(bend(b)))
 }
 
+/// **The arm that the tangent plane of `s` at `p` is good to within the band
+/// over, for a point known to the band's zero `z`**: half the least radius of
+/// curvature ([`crate::min_radius_of_curvature`]). A move of `z` along `s`
+/// turns its normal by at most `z` over that radius, so over this arm the plane
+/// moves by `z/2`, and the planes of two sheets by `z` against each other.
+/// `None` where no radius is known (a spline).
+#[must_use]
+pub fn tangent_arm<T: Real>(s: &Surface<T>, p: Point3<T>) -> Option<Lever<T>> {
+    let arm = Lever::curvature_radius(crate::min_radius_of_curvature(s, p) * T::from_f64(0.5));
+    crate::extent::LeverBounds::Exact(arm)
+        .is_finite()
+        .then_some(arm)
+}
+
 /// **An elliptic section's chart arm where no point of it is at hand**: its
 /// lesser semi-axis, which the chart moves no slower than anywhere.
 #[must_use]

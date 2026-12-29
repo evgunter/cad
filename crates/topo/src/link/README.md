@@ -185,6 +185,31 @@ leave. This holds for no other conic (`rest::kept_bound`).
 The solid touches itself over an area, and the link refuses `Degenerate`
 (`rest::slit`).
 
+### Read again near the point
+
+The point of a touch, and each vertex at it, is known to `z`. A move of `z`
+along a face turns its tangent plane by up to `z/R`, `R` its least radius of
+curvature. Read over an edge longer than `R`, that turn is past `z`: a seam
+0.7·`z` off the point where two rods' section crosses itself reads in band,
+though the vertex there is as near as a vertex can be asked to be.
+
+So a cone in band over its edges' reach is read once more with its curved
+edges drawn in to `R/2`, the least over its faces (`census::near_arm`). Two
+planes turned by `z/R` each part by no more than `z` there. This is no looser
+band, since a zero over `R/2` lets nothing pass by itself:
+
+- **A tie goes to the second order**, whose argument (below) holds at any arm
+  that reads it: the bend has to clear `K·z` over the arm it is read at.
+- **A coincidence is kept only by structure.** A ray drawn in lies on another
+  edge's only where the two are one edge. Two lines on one line and two arcs of
+  one circle are not taken, since near the point says nothing of their far ends.
+- **A strict sign over `R/2` is the sign farther out**, where it is greater.
+
+A line edge that bounds the solid keeps its whole length, since a face that
+leans on it leans over all of it. A seam is drawn in: it bounds nothing, and
+one sheet runs on across it. A cone that the second reading leaves undecided
+keeps the refusal of the first.
+
 ## Second order: the cut along a ray (`second_order`)
 
 A tie is along some ray `u`. Cut the faces square to `u` at a distance
