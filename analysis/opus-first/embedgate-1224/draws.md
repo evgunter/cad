@@ -126,3 +126,4 @@ PR 10452 was taken out of the queue unreviewed at 2026-12-24 11:23Z (it waits fo
   7efa0bffe80, base `embedgate/gate` a4e61df7f2b. Protocol 1a8bbd36424.
   Pair on one frozen head, each on the orchestrator's machine or the host
   session as places come free.
+- PR 12164: both reviews in, coded blind (byte 32, A = R1, B = R2): 13 findings, 3 both, 6 R1 only, 4 R2 only, no MAJOR; demonstrated R1 5 of 8, R2 3 of 6; no contradiction, one apparent difference in a measurement.
