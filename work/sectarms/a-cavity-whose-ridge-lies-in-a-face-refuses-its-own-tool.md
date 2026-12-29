@@ -28,8 +28,7 @@ covered back by the prism's. A clear cavity is a shell of its own. Here the
 cavity and the outside are one shell, joined along the ridge's slit, so it is
 not covered.
 
-Measured on 05ca671335e with ε 1e-9; the first two rows of the table at 1e-6 and
-1.37e-12 as well.
+Measured on 05ca671335e at ε 1e-9, 1e-6 and 1.37e-12 alike.
 
 **Done when** the four operations answer, in both orders and at the three ε,
 and an operand whose shell covers another's in part only still cannot pass.
