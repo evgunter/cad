@@ -1,6 +1,6 @@
 //! **The second review of PR 11018**: rays shallower to a curved edge than
 //! `review_curved_sign` draws them, at poses stated from the review's draws.
-//! Every row here is red at c10eb8b77fa.
+//! Every row here is red at c10eb8b77fa but the flat arc's.
 //!
 //! `topo::test_support::ray_at` casts its ray 10° off the `normal` it is
 //! handed, so a row that hands it a direction shallow to an edge casts a ray
@@ -107,7 +107,8 @@ fn a_ray_shallow_to_a_rim_is_read() {
 /// **A ray beside a flat arc is read at the least ε**, the rim of a lens whose
 /// sides turn on a radius of 12.5. There rounding moves the distance by more than
 /// the search's last steps do, so the nearest place can read no nearer than the
-/// one before it. Main reads each. Red where the search steps only to a place that brings the ray nearer.
+/// one before it. Main reads each. Red where the search steps only to a place
+/// that brings the ray nearer.
 #[test]
 fn a_ray_beside_a_flat_arc_is_read_at_the_least_eps() {
     let tol = Tol::witness();
