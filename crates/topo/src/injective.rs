@@ -32040,6 +32040,13 @@ fn corner_keys(p: &Piece<'_>, v: VertexKey) -> Option<[EdgeKey; 2]> {
 /// that holds the whole of the face's part of the cell, off `v`. The side is
 /// held to tier 3's as every pencil's is ([`held_to_the_node`]), and with no
 /// crease near there is no turn to hold it to.
+///
+/// **Where the faces' edges end off `v`**, each within ε of it, is asked for
+/// nowhere, and that rests on the walls being tangent at `v`, which is what
+/// tier 3 kept them tied for. The separator is one wall itself, so an end that
+/// far along the other lies off it by no more than the square of that over the
+/// radius. Two walls that crossed at an angle there would leave it at first
+/// order, and an arm for them has to read the ends.
 fn vertex_pencil(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -60465,6 +60472,8 @@ mod presentation_rows {
         /// How far each face's edges end off the node along its wall, in
         /// metres round it and along its axis: its first edge and its own.
         slips: [[[f64; 2]; 2]; 2],
+        /// The band the pair is asked at.
+        band: Band,
         h: f64,
     }
 
@@ -60489,6 +60498,7 @@ mod presentation_rows {
                 apart: false,
                 besides: None,
                 slips: [[[0.0; 2]; 2]; 2],
+                band: band(),
                 h,
             }
         }
@@ -60599,8 +60609,8 @@ mod presentation_rows {
                 p
             };
             let (x, y) = (piece(&sa, &fa, 1), piece(&sb, &fb, 2));
-            let got = certify_pair(&x, &y, &near, band());
-            let other_way = certify_pair(&y, &x, &near, band());
+            let got = certify_pair(&x, &y, &near, self.band);
+            let other_way = certify_pair(&y, &x, &near, self.band);
             assert_eq!(
                 core::mem::discriminant(&got),
                 core::mem::discriminant(&other_way),
@@ -60863,14 +60873,15 @@ mod presentation_rows {
     /// itself, so what the pair is held to is how far the other's part lies off
     /// that wall.
     ///
-    /// - **Slipped into each other or apart**, both are in one residual. 0.2 of
-    ///   the zero each certifies; 0.45 each, 0.95 each, and 0.95 of one alone
-    ///   do not.
-    /// - **Slipped along the walls**, 0.95 of the zero each and opposite ways,
-    ///   the corners reach past each other by nearly two, and some directions
-    ///   certify. The walls are tangent there, so an end so far off the node
-    ///   stands off the other's wall by the square of it: no hundredth of the
-    ///   band.
+    /// - **Slipped into each other or apart**, both walls are in one residual.
+    ///   0.2 of the zero each certifies; 0.45 each, 0.95 each, and 0.95 of one
+    ///   alone do not.
+    /// - **Slipped along the walls**, 0.95 of the zero each, a quarter turn
+    ///   apart, some certify. The walls are tangent there,
+    ///   so where a slipped corner lies past the other's wall it does by about
+    ///   the square of the slip over the radius: no hundredth of the band.
+    /// - **On walls of ten zeros' radius**, where that square is a tenth of the
+    ///   band, none certifies, slipped or not.
     ///
     /// Red if walls past the band of each other are parted here.
     #[test]
@@ -60898,16 +60909,19 @@ mod presentation_rows {
             let square = sum(&[(1.0, p), (-dot3(p, along), along)]);
             (dot3(square, square).sqrt() - other.r).abs()
         };
-        let mut parted = 0;
-        for n in 0..8 {
+        let slip = |wall: NodeWall, by: f64, n: u32| {
             let d = at_angle(f64::from(n) * core::f64::consts::FRAC_PI_4);
-            let slip = |wall: NodeWall, by: f64| {
-                let (axis, turn) = wall.frame();
-                [by * dot3(d, turn), by * dot3(d, axis)]
-            };
-            let (sa, sb) = (slip(node.a, -0.95 * zero), slip(node.b, 0.95 * zero));
+            let (axis, turn) = wall.frame();
+            [by * dot3(d, turn), by * dot3(d, axis)]
+        };
+        // The one a quarter turn from the other, as where a slipped corner lies
+        // past the other's wall: opposite ways draw the corners off each other.
+        let ways = || (0..8).flat_map(|n| [(n, n + 2), (n, n + 6)]);
+        let mut parted = 0;
+        for (n, m) in ways() {
+            let (sa, sb) = (slip(node.a, 0.95 * zero, n), slip(node.b, 0.95 * zero, m));
             for off in [off(node.a, node.b, sa), off(node.b, node.a, sb)] {
-                assert!(off < 0.01 * zero, "{n}: {off:e} off the other's wall");
+                assert!(off < 0.01 * zero, "{n}, {m}: {off:e} off the other's wall");
             }
             let got = NodeWalls {
                 slips: [[sa; 2], [sb; 2]],
@@ -60917,6 +60931,18 @@ mod presentation_rows {
             parted += usize::from(certifies(&got));
         }
         assert!(parted > 0, "none is parted: the case is not reached");
+        // The same walls to a band a tenth of their radius.
+        let slipped = ways().map(|(n, m)| [slip(node.a, 0.095, n), slip(node.b, 0.095, m)]);
+        for by in slipped.chain([[[0.0; 2]; 2]]) {
+            let got = NodeWalls {
+                slips: by.map(|by| [by; 2]),
+                band: Band::new(0.1, 1.0).unwrap(),
+                h: 0.1,
+                ..node
+            }
+            .ask();
+            assert!(!certifies(&got), "tight, slipped {by:?}: {got:?}");
+        }
     }
 
     /// **Two walls sharing the node alone are parted by the same pencil,
