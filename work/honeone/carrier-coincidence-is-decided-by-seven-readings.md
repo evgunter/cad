@@ -6,8 +6,7 @@ status: parked
 opened: 2026-10-14
 priority: P1
 cost: M
-design: true
-blocked_on: [10986, 7948]
+blocked_on: [7948]
 ---
 
 Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.
@@ -94,3 +93,7 @@ Report: `pair-pose-and-section.md` on `analysis/honeone/re-read-1225`, by readin
 ## 2026-12-25: the replay's `one_cylinder` is one more reading
 
 `one_cylinder` (`crates/editor-core/src/coincide/replay.rs`) takes the ladder's cylinder data (`topo::boolean::cylinder_pair_data`) and decides the tilt, the offset and the radius each alone, under names of its own (`ReplayRead::OneCylinderAxis`, `OneCylinder`, `OneCylinderRadius`). The door decides each datum and then their sum. So where two cylinders' axes and radii are each just inside ε, the replay holds one cylinder and the door may not, which is the difference the pierce had. Where the mates state the axis, the replay reads the radius alone and no extent.
+
+## 2026-12-26: the design question is answered (PR 10986)
+
+Ev approved `[one-way.region]`: whether one surface holds some faces is a claim, read over all of those faces, and may be asked again over another region by the one reading. So the section value's `decide_stance` over the operation's region is no reading of whether two faces are one surface. The replay's `one_cylinder` is to read the ladder's sum. The build waits on PR 7948, whose claims (`AllZero`, `SomeNonzero`) are the ones to use.

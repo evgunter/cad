@@ -57,7 +57,7 @@ Under `BooleanError`: `BooleanDecision`, which a caller reads by `AskedReading::
 
 ## Merged from `clearance-and-tube-decisions-are-rungs-under-revolve-and-tube-errors` (2026-12-24)
 
-`sweep::ClearanceDecision` under `RevolveError::SliverAxisClearance`, and `sweep::TubeDecision` under `TubeError::Escalated`. Carrying them owes the carried-payloads row in `crates/pncad/tests/all.rs` and a decision on the Python tags (`revolve_error_tag`, `tube_error_tag`).
+`sweep::ClearanceDecision` under `RevolveError::SliverAxisClearance`, and `sweep::TubeDecision` under `TubeError::Escalated`. Carrying them owes the carried-payloads row in `crates/pncad/tests/all.rs` and a decision on the Python tags (`revolve_error_tag`, `tube_error_tag`). `sweep::EllipseOffAxis` under `RevolveError::EllipseUnbuilt` (what puts an ellipse arc off its axis) owes the same.
 
 ## Merged from `wedge-check-is-a-rung-under-sliver-dihedral` (2026-12-24)
 
@@ -73,7 +73,7 @@ Under `BooleanError`: `BooleanDecision`, which a caller reads by `AskedReading::
 
 ## `SelfMeetingUnread`, under `LoopSelfMeetingUndecided` (2026-12-24, PR 9830)
 
-`topo::SelfMeetingUnread` under `ValidationError::LoopSelfMeetingUndecided { why }`: `Escalated`, `Unread`, `Tied` or `Unsided`, whose recourses differ. Non-carriage is argued beside the declaration (`crates/topo/src/loop_crossing.rs`), with its falsifier. To carry it, do as for `WedgeCheck`.
+`topo::SelfMeetingUnread` under `ValidationError::LoopSelfMeetingUndecided { why }`: `Escalated`, `Unread`, `NoParts` (with `geom_brep::curve_pair::PartsUnread`), `Tied` or `Unsided`, whose recourses differ. Non-carriage is argued beside the declaration (`crates/topo/src/loop_crossing.rs`), with its falsifier. To carry it, do as for `WedgeCheck`.
 
 ## `LoopTurnWhy`, under `LoopTurnUndecided` (2026-12-24)
 
@@ -82,3 +82,4 @@ Under `BooleanError`: `BooleanDecision`, which a caller reads by `AskedReading::
 ## `SplineSideWhy`, under `SplineSideUnread` (2026-12-25)
 
 `topo::SplineSideWhy` under `ValidationError::SplineSideUnread { why }`: `NotFound`, `NoOneRegion`, `RanOut`, `Unlifted` or `Chain`, of which `NoOneRegion` is a defect. Non-carriage is argued beside the declaration (`crates/topo/src/spline_trim.rs`), with its falsifier. To carry it, do as for `WedgeCheck`.
+`topo::IntoCornerRefused` under `ValidationError::EdgeIntoCornerUnparted { cause }` is another of the same kind, argued beside its declaration (`crates/topo/src/tied_vertex.rs`): `Cross` (a face of an edge into another face's corner passes through that face) or `InBand` (the edge's bend off the face is not decided past the band).

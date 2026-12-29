@@ -488,7 +488,8 @@ fn a_revolves_line_crosses_onto_the_steps_its_profile_took() {
         Node::Profile(editor_core::ProfileProgram {
             loops: vec![
                 editor_core::LoopProgram::polygon([(0.1, 0.2), (0.4, 0.6), (-0.2, 0.9)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,

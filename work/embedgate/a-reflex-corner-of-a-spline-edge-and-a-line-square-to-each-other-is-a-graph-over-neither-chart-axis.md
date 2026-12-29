@@ -49,3 +49,8 @@ will.
 The pairs of two spline walls beside this one, at the cut's other corners, are
 another cause (a side running on past the edge's cut end), traced by the
 JUNCTION C lane.
+
+## Read 2026-12-26 (nothing run)
+
+Is the turned axis of "Next" on main? No. `Axis` (`crates/topo/src/injective.rs`) still has `U` and `V` alone, and `line_onward` still answers `Structural` where the line does not advance along the column.
+What the change meets: `graph_read` takes its columns from `Pieces::column` and the piece's own `(u, v)` rectangle, and widens that rectangle to the vertex. So a third axis needs the cell's extent along the turned pair, and not only the edges read there.

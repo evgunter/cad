@@ -1,7 +1,7 @@
 //! **Which side of a face one bound of a vertex's sector leaves on**:
 //! the one reading of a bound's side, taken by the boolean's sector
 //! passes (`boolean::sectors`) and the split's neighbourhood
-//! ([`crate::splitting::bound_side`]) alike, over one star's bounds.
+//! ([`crate::plane_side::bound_side`]) alike, over one star's bounds.
 //!
 //! A bound is a ray out of a vertex with what stands behind it
 //! ([`BoundSupport`]): a line edge's far vertex, a curved edge's departure
@@ -130,6 +130,9 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
         /// The extent a cone of directions reads it over, from below and
         /// from above, or why it has none (`star::walk::Divider`'s).
         reach: DividerReach<T>,
+        /// How far the face runs along the bisector, from below and from
+        /// above; `None` where that is not known (`star::walk::Divider`'s).
+        run: Option<geom_brep::LeverBounds<T>>,
     },
 }
 
@@ -244,6 +247,7 @@ impl<T: Decide> BoundSupport<T> {
         Self::Bisector {
             arm,
             reach: DividerReach::Over(geom_brep::LeverBounds::Exact(arm)),
+            run: Some(geom_brep::LeverBounds::Exact(arm)),
             bend: face.section(dir, n).map(|a| n * a),
         }
     }
@@ -255,6 +259,7 @@ impl<T: Decide> BoundSupport<T> {
         Self::Bisector {
             arm,
             reach: DividerReach::Over(geom_brep::LeverBounds::Exact(arm)),
+            run: Some(geom_brep::LeverBounds::Exact(arm)),
             bend: Some(Vec3::zero()),
         }
     }
@@ -797,10 +802,14 @@ impl<T: geom_core::Real> ReadFault<T> {
             Self::Bend(escalation) => escalation.erased(),
             Self::Unwitnessed(diag) => diag,
             Self::Departure { escalation, .. } | Self::Parting(escalation) => escalation.diag(),
-            Self::Charge(Classified { margin, band }) => Indeterminate {
+            Self::Charge(Classified {
                 margin,
                 band,
-                predicate: Some(BoundSideRead::SectorSideCurved.erased()),
+                predicate,
+            }) => Indeterminate {
+                margin,
+                band,
+                predicate,
                 terminal_sliver: false,
             },
         }
@@ -1146,6 +1155,7 @@ impl<T: Decide> Tie<T> {
                     decided: Decided {
                         sign: Sign::Zero,
                         margin: escalation.diag().margin,
+                        predicate: geom_brep::EntersRead::EntersArm.erased(),
                     },
                 })
             }
@@ -1222,6 +1232,7 @@ impl<T: Decide> Tie<T> {
         ReadFault::Charge(Classified {
             margin: self.decided.margin,
             band: self.rd.band,
+            predicate: self.predicate,
         })
     }
 
@@ -1391,7 +1402,7 @@ impl<T: Decide> Tie<T> {
             return Err(ReadFault::Unwitnessed(Indeterminate {
                 margin: geom_core::MarginDiag::INVALID,
                 band: rd.band,
-                predicate: Some(BoundSideUnraisedRead::Unwitnessed.erased()),
+                predicate: BoundSideUnraisedRead::Unwitnessed.erased(),
                 terminal_sliver: false,
             }));
         };
@@ -1450,6 +1461,9 @@ pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
     pub who: W,
     /// The base vertex's point.
     pub at: Point3<T>,
+    /// Whether the start bound, then the end bound, is a divider that
+    /// stands clear of every edge and plane read at the point.
+    pub clear: [bool; 2],
 }
 
 /// **A spline face's charge lever at a vertex, read when a charge first
@@ -1473,6 +1487,8 @@ pub(crate) struct ChartLever<T: geom_core::Real, W> {
     chart: SplineChart<T>,
     at: Point3<T>,
     reach: Option<T>,
+    /// The chart's net as its screw's, where it is a screw's wall.
+    screw: Option<std::sync::Arc<geom::surfaces::screw_fit::ScrewNet>>,
     /// The scalar's reader of the arm ([`geom_brep::ValueLanes::chart_arm`]).
     arm_of: ChartArm<T>,
     read: std::sync::OnceLock<Result<f64, geom_brep::ChartArmRefusal>>,
@@ -1481,6 +1497,7 @@ pub(crate) struct ChartLever<T: geom_core::Real, W> {
 /// [`geom_brep::ValueLanes::chart_arm`] at `T`.
 type ChartArm<T> = fn(
     &geom::NurbsSurface<<T as geom_core::Real>::Value>,
+    Option<&geom::surfaces::screw_fit::ScrewNet>,
     Point3<<T as geom_core::Real>::Value>,
     <T as geom_core::Real>::Value,
 ) -> Result<f64, geom_brep::ChartArmRefusal>;
@@ -1524,6 +1541,7 @@ impl<T: geom_brep::ScalarLanes, W> ChartLever<T, W> {
             chart: SplineChart::of(surface)?,
             at,
             reach,
+            screw: surface.approx().and_then(|a| a.screw_net()),
             arm_of: T::chart_arm,
             read: std::sync::OnceLock::new(),
         })
@@ -1542,6 +1560,7 @@ impl<T: geom_core::Real, W> ChartLever<T, W> {
             let v = geom_core::Real::without_tangent;
             (self.arm_of)(
                 &self.chart.chart().value_view(),
+                self.screw.as_deref(),
                 self.at.map(v),
                 self.reach.map_or_else(geom_core::Real::zero, v),
             )
@@ -1832,10 +1851,10 @@ mod tests {
             matches!(descent(x, face), Err(ReadFault::Parting(_))),
             "a poisoned Hessian refuses"
         );
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(o, z, x),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(o, z, x),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         let apex = FaceDatum::of_face(
             OutwardNormal::from_chart(
                 Vec3::new(0.5f64.cos(), 0.0, -0.5f64.sin()),
@@ -2113,10 +2132,10 @@ mod tests {
             ),
             (
                 "cone",
-                geom::Surface::Cone {
-                    frame: geom::Frame::new(o, a, u),
-                    slope: geom::ConeSlope::fixture_half_angle(0.5),
-                },
+                geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, a, u),
+                    geom::ConeSlope::fixture_half_angle(0.5),
+                )),
             ),
             (
                 "sphere",
@@ -2428,10 +2447,10 @@ mod tests {
             rides,
             "great circle"
         );
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(o, z, x),
-            slope: geom::ConeSlope::fixture_half_angle(q),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(o, z, x),
+            geom::ConeSlope::fixture_half_angle(q),
+        ));
         let p = pt(1.0, 0.0, 1.0);
         let n = v(1.0, 0.0, -1.0).normalize();
         assert_eq!(side(&cone, p, n, line(p, y, 0.3)), a, "cone line");

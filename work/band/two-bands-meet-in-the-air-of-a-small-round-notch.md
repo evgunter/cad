@@ -45,3 +45,13 @@ since past where the band's strip leaves the wall there is only air.
   of the size that closes, before PR 11308 and after it alike.
   `(0,0;0) (1.6,0;0.1) (2,0.4;0) (2,2;0) (0,2;0)` builds to 0.369 of 0.615.
   The plane that bounds a mitre is for two straight bands.
+
+## Read 2026-12-26 (nothing run)
+
+`reach::walls_near` takes its distance as the least of three: the far end of
+each of the two edges, and where the carriers cross again
+(`Seam::crosses_again`). At the notch the arc's own far end is the other side
+of its mouth, so the mouth's width caps it whatever the second crossing is.
+One `r` then serves both walls (`Bound::SideNear`), so the long straight side's
+wall is cut as short as the arc's. Its doc argues the distance for the two
+edges together; whether each wall could carry its own is not argued there.

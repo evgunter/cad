@@ -119,9 +119,9 @@ pub struct Members {
 pub struct Extrude<T: Real> {
     /// The depth, a size: the distance between the end planes.
     pub distance: T,
-    /// The far end's offset along the profile's own axes, zero for a
-    /// straight extrude.
-    pub slide: geom_core::Vec2<T>,
+    /// The far end's offset along the profile's own axes; `None` where the
+    /// extrude states none, which runs straight by construction.
+    pub slide: Option<geom_core::Vec2<T>>,
 }
 
 /// **Revolves the operand profile about an axis written in its own

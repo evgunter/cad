@@ -43,3 +43,9 @@ value"? The rule does not settle it.
   may be scientific, and the rule should say so.
 
 PR 7775 deliberately leaves `unparse`'s output unchanged.
+
+## Read 2026-12-26 (nothing run)
+
+- Who else moves if the spelling changes: `fmt_in` (`crates/quantity/src/fmt.rs`) is the shared body of `fmt_length` and `fmt_angle`. Outside `quantity` their non-test callers are `write_quantity` (`crates/editor-core/src/expr.rs`) and the Python quantity types' formatting (`crates/pncad-py/src/py/quantity.rs`). A change in `fmt_in` moves Python's output; one in `write_quantity` does not.
+- The positional spelling exists: `Decimal::positional` (`crates/quantity/src/decimal.rs`), which `props.rs` already uses for a field's number. So the change in `write_quantity` is small for lengths and angles.
+- `unparse` cannot tell a field from any other reader: `Doc::unparse` and the `Display` of a formula (`crates/editor-core/src/formula.rs`) both go through `expr::unparse`. Changing only what a field opens on needs a second spelling beside it.

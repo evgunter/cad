@@ -21,3 +21,12 @@ At 200 blocks, 601 rows, the copy is 0.13 ms a frame and the layout input
 with the layout input, behind one `Arc` in the graph, and copy the boxes alone.
 
 Found by the review of PR 11133.
+
+## Read 2026-12-26 (nothing run)
+
+Still so: `DocSession`'s dressed graph is `self.undressed_graph().wearing(built)`
+(`crates/viewer/src/session.rs`), and `RecipeGraph::layout_input`
+(`crates/viewer/src/graph.rs`) is worked out anew at each call. What it reads
+is `reads`, `at` and the number of `boxes` alone, with one constant `BOX` for
+every size, so it can sit beside the parts no frame changes, as the repair
+above has it.

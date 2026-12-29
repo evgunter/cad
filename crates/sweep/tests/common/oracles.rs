@@ -424,3 +424,13 @@ pub fn ball_volume(r: f64) -> f64 {
 pub fn volume_slack(m: &topo::MassProperties<f64>, want: f64) -> f64 {
     m.volume_pad + m.surface_area * geom_core::Tol::witness().eps() + 1e-12 * want.abs().max(1.0)
 }
+
+/// **The widest half-width a volume read to `len` may have** (m³), where the
+/// reading stopped at `Stop::Met`: `len·A/2`, on the least area the reading
+/// leaves. A resolution is met where the summed flux width over `3A`, the
+/// mean displacement of the boundary, is at most `len`
+/// (`geom_brep::props::quad::mean_boundary_displacement`), and the flux is
+/// three volumes, `6·pad` wide.
+pub fn widest_met_pad(m: &topo::MassProperties<f64>, len: f64) -> f64 {
+    0.5 * len * (m.surface_area - m.area_pad)
+}

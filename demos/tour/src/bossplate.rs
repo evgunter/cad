@@ -23,11 +23,12 @@
 use pncad::sweep::ExtrudeSide;
 use std::collections::HashMap;
 
-use pncad::authoring::{p2, p3, polygon, validated};
+use pncad::authoring::{p2, p3, validated};
 use pncad::profile::{SketchPlane, circle_split};
 use pncad::sweep::{Extrusion, extrude};
 use pncad::topo::{AtRestBody, BooleanBody, BooleanResult, Curve3};
 
+use crate::bool_bodies::slab;
 use crate::booleans::finished;
 
 use crate::scalar::Scalar;
@@ -36,17 +37,7 @@ use pncad::geom_core::Tol;
 
 /// The plate: a 4×4×1 block, z ∈ [0, 1].
 fn plate<S: Scalar>(tol: Tol) -> AtRestBody<S> {
-    let lp =
-        polygon(&[(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)], tol).expect("plate outline");
-    let profile = validated(SketchPlane::xy(), vec![lp], tol).unwrap();
-    let body = extrude(
-        &profile,
-        Extrusion::straight(S::from_f64(1.0), ExtrudeSide::Along),
-        tol,
-    )
-    .unwrap()
-    .body;
-    finished("the plate", body, tol)
+    slab((0.0, 4.0), (0.0, 4.0), (0.0, 1.0), tol)
 }
 
 /// The boss: radius 0.5 about (2, 2), three 120° arcs, sketched at
@@ -60,6 +51,7 @@ fn boss<S: Scalar>(tol: Tol) -> AtRestBody<S> {
     // pins the count. `circle` authors no seam at all (its private
     // lowering is the conventional two-semicircle split), so the split
     // count has to be said out loud; `circle_split` is the door that
+    // says it.
     let rim = circle_split(p2(2.0, 2.0), S::from_f64(0.5), 3, S::from_f64(0.0), tol)
         .expect("the three-arc rim authors");
     let plane = SketchPlane::xy_at(p3(0.0, 0.0, 0.4));
