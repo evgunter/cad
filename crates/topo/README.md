@@ -535,11 +535,13 @@ the result. So:
   divide a face of the tool. Where the union merged several faces of the tool
   into one, a region of the cut under it is read against each, and holds
   those that it meets (`Through::read_regions`). A reading in band is
-  refused, and never answered with all of them. *Not yet*: a point that the
-  union made, and an edge that it joined of an edge of the tool and a seam,
-  are not told, and a cut that keeps one refuses its names
-  (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`,
-  `work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
+  refused, and never answered with all of them. An edge that the union
+  joined can be several of the tool's, or one of them and a seam, whatever
+  key it kept. The naming reads each by where it lies
+  (`crates/editor-core/src/names/README.md`, "Flush edges"). *Not yet*: a
+  point that the union made is not told, and a cut that keeps one refuses
+  its names
+  (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
 
 **A point is asked of a body solid by solid.** `[topo.body-material]` A
 body's material is the union of its solids' materials (`BodyMaterial`).
@@ -1071,7 +1073,14 @@ how a touch is kept.
   where it rested on reading a carrier, unless both edges are pieces of
   one input edge. A pole, an apex or a crossing is never joinable, and
   neither is a vertex where the way the two faces meet changes
-  (DESIGN [topology.conventions]).
+  (DESIGN [topology.conventions]). *Not yet*: one that stands on a point
+  with another vertex, unless a boolean's records tie the two, both are of
+  one shell and all their edges are lines (`edge_join::tied`), or a record
+  names it and it is its shell's only one there (`edge_join::free_vertices`).
+  Joined, their edges would touch where no record says so
+  (`work/borders/a-groove-along-a-slots-wall-leaves-two-more-vertices-when-the-slot-is-cut-first.md`),
+  and two shells' are not paired yet
+  (`work/borders/lumps-that-touch-along-a-line-keep-a-vertex-where-their-edges-run-on.md`).
 - **A closed edge keeps one vertex, its *conventional vertex***,
   wherever it falls. That place is the kernel's choice, so it has no
   identity of its own: it is named for its edge, and a reference or a
