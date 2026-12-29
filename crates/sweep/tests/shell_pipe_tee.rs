@@ -325,7 +325,7 @@ fn origins_stand(
 }
 
 /// [`shells`], each cell of the cavity [`origins_stand`]s.
-fn shells_as_said(
+pub(crate) fn shells_as_said(
     label: &str,
     body: &AtRestBody<f64>,
     (t, lean): (f64, f64),

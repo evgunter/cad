@@ -12,6 +12,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3, WorkAllowance};
 use step_import::{StepImport, import_step};
 use sweep::test_support::crossed_run::{Cross, Run, crossing};
+use sweep::test_support::keyed_shaft::{OUT, Shaft, Slot, keyway};
 use sweep::test_support::{finished, prism_at};
 use topo::{AtRestBody, BooleanResult};
 
@@ -343,4 +344,58 @@ fn read_back_seams_that_pass_on_a_slanted_loop_refuse_by_the_cut() {
             }
         )
     });
+}
+
+/// `shaft`, read back, shells by 1 mm to the drawing's own volume.
+fn a_read_back_shaft_shells(shaft: &Shaft) {
+    let (label, t) = (format!("{shaft:?}"), 0.001);
+    let made = shaft
+        .inset(0.0, Tol::witness())
+        .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"));
+    shells_read_back(&label, &made, (t, shaft.volume(0.0) - shaft.volume(t)));
+}
+
+/// **A keyed shaft, read back**: a keyway between two ends and one out of an
+/// end, each with a seam that the inset slides into it, and one that it
+/// leaves clear.
+#[test]
+fn a_read_back_keyed_shaft_shells() {
+    let out = Slot {
+        span: (0.0, OUT),
+        ..keyway(0.0)
+    };
+    for (slot, seam) in [(keyway(0.0), 20.0), (keyway(0.0), 90.0), (out, 25.0)] {
+        a_read_back_shaft_shells(&Shaft {
+            arcs: 2,
+            seam,
+            slots: &[slot],
+        });
+    }
+}
+
+/// **A flat and six splines, read back**, a seam in the way of each.
+#[test]
+fn a_read_back_shaft_with_a_flat_or_splines_shells() {
+    let along = (-OUT, OUT);
+    let flat = Slot {
+        half: None,
+        floor: 0.007,
+        turn: 0.0,
+        span: along,
+    };
+    let splines: Vec<Slot> = (0..6)
+        .map(|k| Slot {
+            half: Some(0.001),
+            floor: 0.008,
+            turn: 60.0 * f64::from(k),
+            span: along,
+        })
+        .collect();
+    for (slots, seam) in [(&[flat][..], 47.0), (&splines, 9.0)] {
+        a_read_back_shaft_shells(&Shaft {
+            arcs: 2,
+            seam,
+            slots,
+        });
+    }
 }

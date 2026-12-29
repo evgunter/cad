@@ -2825,8 +2825,21 @@ fn carried<T: Decide>(
     let Some(chart) = moved_of(charts, key) else {
         return Some(Vec3::zero());
     };
+    line_carried(&chart.old_surface, (chart.nappe, chart.d), line, at, band)
+}
+
+/// The translation that offsetting `old` by `d`, on `nappe` and as its mint
+/// takes it, gives `line`, a straight line on it through the point `at`:
+/// `None` where it moves none by one.
+pub(crate) fn line_carried<T: Decide>(
+    old: &Surface<T>,
+    (nappe, d): (Nappe, T),
+    line: &geom::Line<T>,
+    at: Point3<T>,
+    band: Band,
+) -> Option<Vec3<T>> {
     let line = Curve3::Line(*line);
-    transport_curve(&chart.old_surface, chart.nappe, chart.d, &line, at, band)
+    transport_curve(old, nappe, d, &line, at, band)
         .ok()
         .flatten()?
         .1
