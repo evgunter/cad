@@ -1,0 +1,52 @@
+# MEASUREMENT ONLY: main asks its own embedding question of every solid it finishes, to $CAD_ASK_LOG: the test, scalar, faces and START when it begins; then seconds, candidates, splits, whether the body holds no records, the kinds, the verdict.
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index 80c463faa14..e21c9e98de9 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -14289,14 +14289,44 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+             return Err(read.refused);
+         }
+         let bar = Bar::of_gate(records.is_empty(), &read);
+-        Ok(Self {
++        let made = Self {
+             body,
+             records,
+             bar,
+             kept: crate::finish::KeptTier3::new(sign, facts),
+             held: None,
+             boxes,
+-        })
++        };
++        made.census_ask(tol);
++        Ok(made)
++    }
++
++    // MEASUREMENT ONLY: main's own embedding question of each solid.
++    fn census_ask(&self, tol: Tol) {
++        let Some(path) = std::env::var_os("CAD_ASK_LOG") else { return };
++        use std::io::Write as _;
++        let Ok(band) = linear_band(tol) else { return };
++        for (solid, _) in self.body.solids() {
++            let Some(faces) = self.body.faces_of_solid(solid) else { continue };
++            let n = faces.len();
++            let test = format!("{} {}", std::env::var("NEXTEST_BINARY_ID").unwrap_or_default(), std::env::var("NEXTEST_TEST_NAME").unwrap_or_default());
++            if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
++                let _ = file.write_all(format!("{test}\t{}\t{n}\tSTART\n", std::any::type_name::<T>()).as_bytes());
++            }
++            let t = std::time::Instant::now();
++            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++                geom_core::k_stats::checking(|| crate::clearance::embedded(&self.geometric(), faces, band, crate::clearance::Budgets {
++                    max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 65_536 }))
++            }));
++            let (candidates, splits) = got.as_ref().map_or((0, 0), |r| (r.receipt.candidates, r.receipt.splits));
++            let text = got.map_or("PANIC".to_owned(), |r| format!("{:?}", r.verdict)).replace(['\n', '\t'], " ");
++            let kinds: Vec<String> = self.body.faces().filter(|(f, _)| text.contains(&format!("{f:?}")))
++                .map(|(f, _)| format!("{f:?}={:?}", self.body.face_surface(f).map(|s| s.kind()).ok())).collect();
++            if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
++                let _ = file.write_all(format!("{test}\t{}\t{n}\t{:.3}\t{candidates}\t{splits}\t{}\t{}\t{}\n", std::any::type_name::<T>(), t.elapsed().as_secs_f64(),
++                    self.records.is_empty(), kinds.join(" "), text.chars().take(400).collect::<String>()).as_bytes());
++            }
++        }
+     }
+ 
+     /// **[`Self::validate`], then the cells the door made read against the

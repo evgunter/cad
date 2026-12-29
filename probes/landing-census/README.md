@@ -159,3 +159,5 @@ Two things break when it meets the gate, both met on a local merge:
 `merge-6-a0016677372.tsv` is the census's tests by name on merge 6 (a0016677372), batch by batch as they are read; its first line says how each column was read.
 
 `merge-6-against-main-9d6cc2903a.tsv` asks batch b's refused tests on main of 29 December, by main's own question; its first line says what that can and cannot tell.
+
+`raw/rerun-on-main.sh COMMIT` asks the 89 tests of `main-same-refusal-names.txt` again, on any main commit: those refused alike on merge 6 and on main 9d6cc2903a (60 red, 27 that pass over a refusal, 2 without a verdict).
