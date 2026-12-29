@@ -3294,3 +3294,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 01:10Z **PR 12091 (a spline edge's row keeps every range it reads) is frozen and in review** at cb0fd00252b; M, one reviewer. 215 solids the same, most asks two to six times as fast; it is what makes the gate's cost bearable.
 
 2026-12-29 01:10Z **PR 10475's merge stopped before it happened.** Its lane found that its worktrees shared one target directory: sweep's fast set and the body's rows at 1.37e-12 ran on another tree's `topo` and `geom-brep`, and topo's sets are unproven. The hosted run is a clean build and has topo's fast set at three ε and sweep's at 1e-9, all green. It waits for the body's rows at three ε and topo's slow refusal rows, rebuilt in a directory of its own.
+
+2026-12-29 01:13Z **The shared target directory, how far it reaches:** 10466 and 10603 not touched. 10353 can't be shown clean, but every hosted run on main since 10466's (af24b54447) has its code and ran topo's fast sets from a clean build. 10475's earlier 427 slow refusal rows were built right, before 12037 and 12043; all of them run again now.
