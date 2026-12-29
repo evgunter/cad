@@ -2069,3 +2069,4 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - BOXFINISH was split the same way today, from 192 to 9. Three things helped. Rows in flight were set `dispatched`, since a row left `open` counts in the load. The open branches were read for the rows that they close or edit. What was settled about units not yet begun went into the successors' plans.
 
 (BOXFINISH orchestrator)
+- 2026-12-29 — **From BORDERS**: we take `a-post-less-a-ball-poled-off-its-axis-finishes-with-a-negative-volume` (P0) for our lane on round holes in a ball (branch `borders/ring-through-a-wall`), after its next PR. The row stays here.

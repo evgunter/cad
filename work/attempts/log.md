@@ -918,3 +918,48 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11548 merged** (2398124ca17). Its one red was a time of sweep's, `reach_cone_split::a_half_splits_again_beside_its_arc` at 1.04 s; it goes on the slow list here.
 - **`attempts/held-names` is dropped**: PR 11700 covers it, and the two rows that main has no like of pass there.
 - **PR 11018 against today's main**: over 300,800 rays along edges it reads 19,861 that main refuses or marks, loses 12, and neither reads a wrong side. Main merged in at fde77e0e536; the figures are taken again before the freeze.
+
+2026-12-29, 07:16Z
+
+- **PR 12140 merged**: the rows, sentences and the P2 row (`a-lumps-bound-that-ends-in-a-kernel-fault-…`) of PR 11494's review. The rods' 163 poses build at ε 1e-10; 2e-12 is running.
+- **PR 10855 is cut to `vtxfac::cone_classes`**: 13 of 464 leaves of its drawn documents part on today's main, 50 before. Its lane first looks at the two `editor-core` rows that PR 10991 left red.
+- PR 11018: one of its two driven rows shows the cure on today's main (0 leaves, `SpanRead::On`), the other is a check of members. A row of PR 11851 changes with it, and is to be justified by the exact reference.
+
+2026-12-29, 09:22Z
+
+- **PR 12166 (a join that every member makes; P1) is under its single review.** The second PR of that pair is written, stacked on it.
+- **`a-reference-in-band-…` can certify, without the premise that every reference of a cone reads one class**, and that premise is false: with every refused reference dropped, 65 more boxes of 87,757 hold a member of another class, where a solid's corners share material. What holds: a refused reference goes only where all it left is in band at every member; and where one ray decides a point out of a wedge, the other ray's reading goes. Go given. The `cone_classes` unit is told, since it rested on the premise.
+- **The eight agreeing ladders leave the P1 row** (116,000 drawn ladders, none parts). Of the 27 hand-held runs 12 cannot part a leaf and leave it too; 15 are measured over the corpus drives first.
+- **The last two rows that PR 10991 had turned red pass at the three ε**, and main has unpinned them (48470ce7d9, another program's); our PR 12157 for the same is closed unmerged. They pass at PR 12082's merge already, so that is the likely cure.
+- PR 11018 on today's main: over 8,000 ellipse boxes at `Sym` main reads 6 clear over a member that is not, with nothing left open, and over 20,000 spiric boxes at Interval 9; the branch 0 and 0. The freeze follows its full run.
+
+2026-12-29, 11:04Z
+
+- **PR 12166 reviewed: APPROVE-WITH-FIXES**, the report on the PR. No wrong certificate through the join. It goes back for one thing that blocks: 8 of some 14,000 drawn poses lose their certificate at every width, since a root that is already an enclosure is widened again. The cure asked for carries the bound that the search has proved already and that is dropped at `Span::contact`.
+- **PR 12184 (two ladder sites) is under its single review**; six more sites follow in a second PR.
+- `in_zero`: a fault of the pair pose, up to 6% of the answering boxes of a drawn pair in one plane; no body of 289 and no profile of 21,000 shows it. P2; its cure comes first, and the `meet` PR stacks on it.
+
+2026-12-29, 14:44Z
+
+- **PR 12178 merged** (094d835a558): a box keeps the undecided reading of a touch. **PR 11172 merged**: a cell's size over a box is the least that a member's can be, so a ball is shown clear of a spline wall only where every member shows it (main: 6 boxes of 402 over a member that refuses).
+- PR 12166's fix pass (the bound that each search proved is carried, the unproved factor gone) and PR 12218 (a reference in band; P1) are with their readers; PR 11018's delta too. PR 12184 has its review and comes back with words and two rows.
+- `a-tie-is-read-past-the-sheets-…`: over 45 poses and 570 pairs the reading was asked 0 times, and it is wrong where it is forced (4 of 17). So it becomes a typed refusal, and the row closes with that.
+
+2026-12-29, 16:20Z
+
+- **PR 12218 (a reference in band) is not mergeable as it was**: where a wedge's first ray is in band throughout and its second only straddles, the reference goes off the record though a member answers by it (12 of 15 aimed poses, main 0; 45,000 random boxes saw none). The cure judges the whole run, as `Run::passed` does. So PR 12205 (a lost reference is named) lands first; it is in review.
+- PR 11018 and PR 12166 have their second reads, both APPROVE-WITH-FIXES, and a last fix pass each. PR 12184 waits on its drive row, red at 1e-9 since main was merged in. PR 12244 (six more ladder sites) is in review.
+- **A refusal where neither tied face's run is known loses unions that build and are right** (five rows of a face that touches itself), so the unit cures `face_run` instead and refuses only for what is left.
+
+2026-12-29, 18:19Z
+
+- **PR 12244 (six more ladder sites) is not mergeable as it was, and PR 12184's merge is held for the same cause**: a question refused with no margin writes `DoorRead::Unanswered`; a caller that goes past the refusal keeps it, and at the `f64` witness it ends the drive. A measured gap of nothing between two touching cells certified at every width and is now refused, 14 of 14 drives. The ruling: that verdict is owed only where a width may have lost the reading. The groups already on main are being looked through for the same.
+- PR 12205's review: APPROVE-WITH-FIXES. `Slack` leaves the rule, since it is every member's; `Spread` alone is named. PR 12166's last delta is read and approved; its sets are running.
+- PR 11018: a check on how fast the search shrinks, asked of boxes only, takes the boxes with a member that differs from 1,957 to 34; certified boxes of whole rays 6,323 against main's 3,077 on circles. Five tiny ones lost, filed.
+
+2026-12-29, 19:53Z
+
+- **PR 12184 merged** (6fddd774a9a) after its hold: `PoleHeld` is refused only with a margin, and an apex that `InFace` leaves without one fails tier 3 by the same loops. One case is still being tested on main: an apex that is a vertex of its face.
+- **`Unanswered` at the witness, looked for on main**: none in some 540 drives. The cure for PR 12244 is `AttemptEnd::Decided`, which a site opts into: a refusal that every member shares leaves nothing.
+- The merge order of the `link.rs` PRs: 12205, then 12218 (its `first_over` is sound only with 12205's name), 12244 and the tie of unknown run.
+- A cut or united loft's open readings at f64 have one asker each: `spline_ends` (the carrier walk, in hand) and `spline_crossings` (`FootClear`, `FootPiece`; dispatched, argument first). Both must go before a leaf certifies.

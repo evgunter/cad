@@ -56,6 +56,7 @@ fn faces(ev: &Evaluation<f64>, node: RecipeNodeId, seg: SegPat) -> Vec<StableNam
         node,
         &Selector::of(NamePat::of_kind(EntityKind::Face).seg(seg)),
     )
+    .expect("a pattern that can match here")
 }
 
 /// The volume and the lateral area of the zone between stations `y0` and
