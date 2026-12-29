@@ -502,6 +502,19 @@ pub fn edge_wedge_description<T: crate::props::AtRestPolicy>(
         demanded.look(),
         Some((_, Err(geom_brep::WedgeRefusal::InBand(_))))
     );
+    if undecided {
+        println!(
+            "TMPD {edge:?} {:?} run {:?} carrier {:?}",
+            demanded.look().as_ref().map(|(_, d)| d.as_ref().err()),
+            sealed(
+                || crate::edge_wedge_reach(body, edge, band).map(|r| r.runs().map(|l| l.length()))
+            )
+            .superseded(),
+            body.edge(edge)
+                .and_then(|e| e.certified())
+                .map(|c| c.carrier().kind()),
+        );
+    }
     let determined = (undecided && edge_faces_part(body, edge, band))
         .then(|| {
             let crosses = |read: &Option<(EdgeRead<'_, T>, geom_brep::WedgeVerdict)>| {
