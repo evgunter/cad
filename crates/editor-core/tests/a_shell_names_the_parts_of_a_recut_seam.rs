@@ -50,6 +50,11 @@ fn cap(rod: RecipeNodeId, end: CapEnd) -> StableName {
     minted(EntityKind::Face, rod, RoleSeg::Cap(end))
 }
 
+/// Both flat ends of the extrusion `rod`.
+fn caps(rod: RecipeNodeId) -> [StableName; 2] {
+    [CapEnd::Start, CapEnd::End].map(|end| cap(rod, end))
+}
+
 /// [`document`]'s rod with a hole at each of the heights `at` over its middle:
 /// the rod, and the last of the cuts.
 fn drilled(
@@ -101,16 +106,15 @@ fn drilled(
     (r, [rod, cut])
 }
 
-/// `body` shelled by `t`, with both flat ends of `rod` open or not: the
-/// document, and the shell. Each open end's rim is that face's `Rim`, one
+/// `body` shelled by `t`, with its two flat `ends` open or not: the document,
+/// and the shell. Each open end's rim is that face's `Rim`, one
 /// thing.
 fn shelled(
     mut r: corpus::Recorder,
-    [rod, body]: [RecipeNodeId; 2],
+    (body, ends): (RecipeNodeId, [StableName; 2]),
     t: f64,
     open: bool,
 ) -> (ProfileDoc, RecipeNodeId, editor_core::Evaluation<f64>) {
-    let ends = [CapEnd::Start, CapEnd::End].map(|end| cap(rod, end));
     let opened = if open { ends.to_vec() } else { Vec::new() };
     let shell = r.insert(Node::shell(Operand::output(body, 0), len(t), opened));
     let ev = eval::<f64>(&r.doc);
@@ -396,7 +400,7 @@ fn a_parted_faces_pieces_are_named_for_the_edges_they_keep() {
 
 fn parted_faces_are_named(open: bool) {
     let (r, [rod, cut]) = drilled((4, 45.0), HOLE, &[0.0]);
-    let (_, shell, ev) = shelled(r, [rod, cut], 0.001, open);
+    let (_, shell, ev) = shelled(r, (cut, caps(rod)), 0.001, open);
     let table = ev.table_at(shell).expect("evaluated");
     let source = ev.table_at(cut).expect("evaluated");
     let mut pieces: std::collections::BTreeMap<StableName, Vec<Vec<StableName>>> =
@@ -485,7 +489,9 @@ fn joined_faces_are_named(open: bool) {
     let tee = r.insert(Node::Union {
         members: Bodies::spelled(vec![run.into(), branch.into()]),
     });
-    let (_, shell, ev) = shelled(r, [run, tee], 0.001, open);
+    let member = r.doc.output(run, 0).expect("the run's body");
+    let ends = caps(run).map(|end| fixture::member_face(tee, member, end));
+    let (_, shell, ev) = shelled(r, (tee, ends), 0.001, open);
     let table = ev.table_at(shell).expect("evaluated");
     let source = ev.table_at(tee).expect("evaluated");
     let mut joined = Vec::new();
@@ -530,8 +536,8 @@ fn a_piece_that_a_thicker_wall_uses_up_goes_and_names_nothing_else() {
 
 fn a_used_up_piece_goes(open: bool) {
     let phase = 0.65_f64.asin().to_degrees();
-    let (r, nodes) = drilled((2, phase), HOLE, &[-0.0045, 0.0045]);
-    let (doc, shell, ev) = shelled(r, nodes, 0.001, open);
+    let (r, [rod, cut]) = drilled((2, phase), HOLE, &[-0.0045, 0.0045]);
+    let (doc, shell, ev) = shelled(r, (cut, caps(rod)), 0.001, open);
     let mut pieces: std::collections::BTreeMap<StableName, Vec<StableName>> = Default::default();
     for (name, entry) in ev.table_at(shell).expect("evaluated").iter() {
         assert!(matches!(entry, Entry::Unique(_)), "{name:?} is one thing");
