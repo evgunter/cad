@@ -463,6 +463,7 @@ fn a_rim_that_changes_sides_over_a_shared_run_refuses() {
         ]
     };
     let (waist, bent) = (round([0.2, 0.8]), round([0.8, 0.2]));
+    let mut other = Vec::new();
     for wall in round_walls::<f64>() {
         let read = |rim: &[(f64, f64)]| {
             let mut body = wall.body.clone();
@@ -473,9 +474,12 @@ fn a_rim_that_changes_sides_over_a_shared_run_refuses() {
         for (how, rim) in [("bent", &bent[..]), ("straight", &straight)] {
             let found = read(rim);
             let crosses = |e: &_| matches!(e, ValidationError::LoopCrossesItself { .. });
-            assert!(found.iter().any(crosses), "{}, {how}: {found:?}", wall.name);
+            if !found.iter().any(crosses) {
+                other.push((wall.name, how, found));
+            }
         }
     }
+    assert_eq!(other, vec![], "each names the crossing");
 }
 
 fn a_window_between_two_conics_that_touch<T: Scalar>() {
