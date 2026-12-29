@@ -77,6 +77,41 @@ it the least.
   edge at a time). No body is known with such an edge between two faces that
   read their own crossings.
 
+## Boxes that main certified and this does not
+
+Of 22,650 poses of whole rays about circles, ellipses and spirics of 17 bodies, each tried as a box of
+the aim ±0.001 to ±2 ε at ε 1e-9, 3,467 certify at some width where main (ab736d73a7e) certified at none, and
+these five go the other way. Every one is of a circle, and its width on main is far under one that a
+drive needs. **No body there has a spline edge**: the one that was tried
+builds at `f64` and not over a box (`GermSectionUnbuilt`, two cylinders).
+
+| edge | sine | main's greatest width | what is left open now at ±0.001 ε |
+|---|---|---|---|
+| a cylinder's rim (radius 0.5, height 1) | 2.3e-2 | ±0.01 ε | the search settles at no one place from three starts: `CarrierRead::Gap` with no margin |
+| an arc's end on a block with a rounded corner | 7.3e-3 | ±0.001 ε | the ray itself, at `f64` too: `SideAtInfinityRead::Vertex` at 6.55 ε, a corner of the block |
+| an edge beside a concave wall | 2.1e-3 | ±0.001 ε | as the cylinder's |
+| a lens 0.01 thick | 1.25e-4 | ±0.001 ε | `SideAtInfinityRead::Order`, 0 to 14.7 ε: which of two crossings is first |
+| a lens to a point | 3.1e-2 | ±0.001 ε | as the cylinder's, open at ±1e-6 ε already |
+
+| edge | from | the ray |
+|---|---|---|
+| cylinder | (0.11980889548785406, 0.4854336433792352, 0.9999999888552079) | (-0.9678102145437548, 0.2509001734615361, 0.01981140029737142) |
+| block | (0.7999999932203381, 0.9999999937621219, 0.9999999979565881) | (-0.9999733771434868, -0.003594367297684591, 0.006350238419091662) |
+| concave wall | (6.332367823331084e-9, 1.0000000085250669, 1.2941015175049003e-8) | (0.7252659035024029, -0.6884675312605589, 0.0013518937955831203) |
+| lens 0.01 thick | (0.3144004573659391, -0.008622582959485323, 1.2142835146844818e-8) | (0.9998892669777718, -0.014880848864199535, -0.00011882649167386607) |
+| lens to a point | (1.000000004297192, 1.5376280726343926e-8, 0.9999999999812235) | (0.620994194521035, 0.7832612568368928, 0.029462075783319008) |
+
+Each box moves its ray's start along one axis: the first and fourth along -z, the second along y, the third
+along (0.69, 0.72, 0), the last along z.
+
+**To cure**: the first, third and fifth. Over a box the search runs from the middle and both ends of the
+seed's stretch, and asks that all three settle at one place, as near as what each leaves open. Here they
+settle further apart than that. With that question left out all three certify again; without the
+question about the members' steps they do not. It cannot just go: without it a box about two places settles
+at one (`a_box_of_seeds_whose_middle_settles_is_still_at_neither_of_two_places`).
+
+## What a proof would take
+
 A proof would take two things: a bound on the edge's curvature over the
 stretch (closed forms have one, a spline its hull), so that no other place
 of the stretch is nearer; and the rest of the span shown past the band, as
