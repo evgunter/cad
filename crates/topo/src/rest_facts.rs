@@ -155,6 +155,19 @@ impl EdgeAlongFace {
         self.face
     }
 
+    /// This fact of `body`'s on its image under a reflection: the side is its
+    /// side's mate ([`Tier3Facts::moved`]).
+    fn reflected<T: geom_core::Real>(
+        &mut self,
+        body: &Body<T>,
+    ) -> Result<(), crate::TransformError> {
+        self.side =
+            crate::validate::mate(body, self.side).ok_or(crate::TransformError::Corrupt {
+                found: "an edge along a face with no mate",
+            })?;
+        Ok(())
+    }
+
     /// The side of the face's carrier the edge bends to at the vertex: the
     /// one the face's outward normal points to, else the one behind it. **It
     /// states two things and no more**: the bend at the vertex, decided; and
@@ -431,6 +444,26 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     /// the census cuts the two faces' sectors along it where it ends
     /// (`link::Link::cut_at_touches`).
     pub(crate) touches: Vec<TouchTie<T>>,
+    /// **Each edge a record ties to a face at one point inside both**: the
+    /// question cuts the edge's rim at the point and punctures the face
+    /// there, and reads the two as one shared vertex, named
+    /// [`TiePoint::Touch`] by its place here.
+    pub(crate) edge_touches: Vec<EdgeTouch<T>>,
+}
+
+/// **An edge a record ties to a face at one point inside both**
+/// ([`RecordTies::edge_touches`]), as tier 3′'s confirm reads the record: the
+/// point, and the edge's parameter there. Tier 3 keeps an edge's side off a
+/// face at a vertex, and here is none, so the tie brings the two it would
+/// keep, one each way along the edge from the point, decided by the same
+/// readings (`crate::edge_in_corner::touch_sides`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EdgeTouch<T: geom_core::Real> {
+    pub(crate) edge: EdgeKey,
+    pub(crate) face: FaceKey,
+    pub(crate) at: geom_core::Point3<T>,
+    pub(crate) t: T,
+    pub(crate) sides: [EdgeAlongFace; 2],
 }
 
 /// **Two faces a record ties along one straight line inside both**
@@ -474,9 +507,13 @@ struct Reach {
 }
 
 impl<T: geom_core::Real> RecordTies<T> {
-    /// Each touch line's point on the image under `map`.
+    /// Each touch line's point, and each edge's touch point, on the image
+    /// under `map`.
     fn place_touches(&mut self, map: &geom_core::Affine3<T>) {
         for touch in &mut self.touches {
+            touch.at = map.transform_point(touch.at);
+        }
+        for touch in &mut self.edge_touches {
             touch.at = map.transform_point(touch.at);
         }
     }
@@ -498,6 +535,7 @@ impl<T: geom_core::Real> RecordTies<T> {
             slits,
             meetings,
             touches,
+            edge_touches,
             // Of vertices a record ties, whose faces `vertices` names, or of
             // vertices on one point key, which no record reaches: a face
             // with such a tie is matched by no carry (`FaceFacts::same_as`).
@@ -578,12 +616,19 @@ impl<T: geom_core::Real> RecordTies<T> {
                 faces: meeting.edges.iter().flat_map(|&e| sides(e)).collect(),
             });
         }
+        for (i, touch) in edge_touches.iter().enumerate() {
+            out.push(Reach {
+                from: Some(TiePoint::Touch(i)),
+                vertices: Vec::new(),
+                faces: sides(touch.edge).chain([touch.face]).collect(),
+            });
+        }
         // A touch line's ends are ties of their own, which reach the faces
         // there.
         for touch in touches {
             let vertex = |end: &TiePoint| match *end {
                 TiePoint::Vertex(v) => Some(v),
-                TiePoint::Meeting(_) => None,
+                TiePoint::Meeting(_) | TiePoint::Touch(_) => None,
             };
             out.push(Reach {
                 from: None,
@@ -641,6 +686,7 @@ impl<T: geom_core::Real> Default for RecordTies<T> {
             slits: Vec::new(),
             meetings: Vec::new(),
             touches: Vec::new(),
+            edge_touches: Vec::new(),
             across: SecondaryMap::new(),
             feet: Vec::new(),
         }
@@ -660,6 +706,8 @@ pub(crate) enum TiePoint {
     Vertex(VertexKey),
     /// The meeting at this place of [`RecordTies::meetings`].
     Meeting(usize),
+    /// The touch at this place of [`RecordTies::edge_touches`].
+    Touch(usize),
 }
 
 impl TiePoint {
@@ -668,13 +716,13 @@ impl TiePoint {
     /// of `body` shares it. `None` where that slot could be one `body`
     /// holds, or the place is too large to name so.
     pub(crate) fn key<T: geom_core::Real>(self, body: &Body<T>) -> Option<VertexKey> {
-        match self {
-            Self::Vertex(v) => Some(v),
-            Self::Meeting(i) => {
-                minted_past_the_arena(body.vertices.capacity(), u64::try_from(i).ok()?)
-                    .map(Into::into)
-            }
-        }
+        // Meetings on the even slots, touches on the odd.
+        let slot = match self {
+            Self::Vertex(v) => return Some(v),
+            Self::Meeting(i) => i.checked_mul(2)?,
+            Self::Touch(i) => i.checked_mul(2)?.checked_add(1)?,
+        };
+        minted_past_the_arena(body.vertices.capacity(), u64::try_from(slot).ok()?).map(Into::into)
     }
 }
 
@@ -944,10 +992,15 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                     // A meeting's four faces (three where one face holds
                     // both edges) run from its point, under its key; a
                     // point the question cannot name it refuses.
-                    Some(point @ TiePoint::Meeting(i)) => {
+                    Some(point @ (TiePoint::Meeting(_) | TiePoint::Touch(_))) => {
+                        let at = match point {
+                            TiePoint::Meeting(i) => ties.meetings[i].at,
+                            TiePoint::Touch(i) => ties.edge_touches[i].at,
+                            TiePoint::Vertex(_) => continue,
+                        };
                         if let Some(key) = point.key(body) {
                             for face in faces {
-                                let run = wedges.run_from_vertex(face, ties.meetings[i].at);
+                                let run = wedges.run_from_vertex(face, at);
                                 self.keep_vertex_run(face, key, run);
                             }
                         }
@@ -1230,6 +1283,11 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         }
         let mut moved = self.clone();
         moved.records.place_touches(map);
+        for touch in &mut moved.records.edge_touches {
+            for fact in &mut touch.sides {
+                fact.reflected(body)?;
+            }
+        }
         for meeting in &mut moved.records.meetings {
             meeting.at = map.transform_point(meeting.at);
             for tie in meeting.ties_mut() {
@@ -1249,11 +1307,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         }
         for (_, facts) in &mut moved.edges_along {
             for fact in facts {
-                fact.side = crate::validate::mate(body, fact.side).ok_or(
-                    crate::TransformError::Corrupt {
-                        found: "an edge along a face with no mate",
-                    },
-                )?;
+                fact.reflected(body)?;
             }
         }
         Ok(moved)
