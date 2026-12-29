@@ -48,10 +48,10 @@ fn classify(f: &Surface<f64>, g: &Surface<f64>) -> Section<f64> {
 /// The cone `(apex, axis, α)` with a seam square to its axis.
 fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = axis.normalize();
-    Surface::Cone {
-        frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// `(bounded parts as (essential on the cone, on the partner), the

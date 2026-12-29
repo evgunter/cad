@@ -20,7 +20,7 @@ use sweep::test_support::{
 };
 use topo::{
     Assembled, AtRestBody, AtRestPolicy, Body, BooleanError, BooleanErrorKind, BooleanOp,
-    BooleanResult, Built, RestUnread, SweepStrategy,
+    BooleanResult, Built, CensusContact, RestUnread, SweepStrategy, ValidationError,
 };
 
 fn tol() -> Tol {
@@ -57,22 +57,6 @@ fn volume(body: &AtRestBody<f64>) -> f64 {
         .unwrap()
         .enclosure
         .volume
-}
-
-/// The kinds of finding the at-rest gate has on a body, each once: none
-/// where it validates.
-fn findings(body: &AtRestBody<f64>) -> Vec<core::mem::Discriminant<topo::ValidationError>> {
-    let mut kinds = Vec::new();
-    for finding in topo::validate_pseudomanifold(body, body.records(), tol())
-        .err()
-        .unwrap_or_default()
-    {
-        let kind = core::mem::discriminant(&finding);
-        if !kinds.contains(&kind) {
-            kinds.push(kind);
-        }
-    }
-    kinds
 }
 
 /// A U over the two bars, meeting each away from the seat.
@@ -609,7 +593,7 @@ fn a_union_that_joins_two_pieces_on_a_curved_seat_refuses() {
             "a ring in its groove",
             [groove(), ring(0.2)],
             hook(0.5, (0.05, 0.15)),
-            JoinedRestUnread,
+            TouchesItself,
         ),
         (
             "a cone in its seat",
@@ -688,12 +672,12 @@ fn a_dual_refuses_the_curved_seat_its_base_refuses() {
     assert_eq!(seated_inside::<Dual64>(), refused);
 }
 
-/// Two pieces that no area joins build: `clear` where they stand apart, and
-/// the result validates. Two that share a line or a point build the right
-/// material too, but the at-rest census records no such contact of a curved
-/// face, so what it says of the operand it says of the result.
+/// Two pieces that no area joins build where they stand apart (`clear`), and
+/// the result validates. Two that share a line or a point of a curved face
+/// refuse, since no record says so
+/// (`an_op_settles_how_the_pieces_it_joins_meet.rs`).
 #[test]
-fn a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds() {
+fn a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds_where_they_are_clear() {
     let short = 1e-6_f64.max(1e3 * tol().eps());
     let ball = |r, z| ball_poled_z(r, Vec3::new(0.0, 0.0, z), tol());
     // The plug's cone carried on above the countersink's rim.
@@ -786,6 +770,19 @@ fn a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds() {
     ];
     for (what, pieces, clamp, clear) in scenes {
         let two = assembled(pieces);
+        if !clear {
+            for (side, a, b) in [
+                (topo::Operand::A, &two, &clamp),
+                (topo::Operand::B, &clamp, &two),
+            ] {
+                let refused = op(BooleanOp::Union, a, b).map(|_| ()).unwrap_err();
+                let BooleanError::JoinedTouchUnsettled { operand, .. } = refused else {
+                    panic!("{what}: {refused}")
+                };
+                assert_eq!(operand, side, "{what}");
+            }
+            continue;
+        }
         let shared = volume(&built(what, op(BooleanOp::Intersect, &two, &clamp)));
         let want = volume(&two) + volume(&clamp) - shared;
         for (a, b) in [(&two, &clamp), (&clamp, &two)] {
@@ -793,12 +790,7 @@ fn a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds() {
             assert_eq!(out.solids().count(), 1, "{what}");
             let v = volume(&out);
             assert!((v - want).abs() < 1e-6, "{what}: {v} for {want}");
-            let (now, before) = (findings(&out), findings(&two));
-            assert_eq!(now.is_empty(), clear, "{what}: {now:?}");
-            assert!(
-                now.iter().all(|kind| before.contains(kind)),
-                "{what}: {now:?}"
-            );
+            topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
         }
     }
 }
@@ -1509,5 +1501,63 @@ fn a_piece_that_reaches_over_a_rim_a_third_touches_by_a_corner_refuses_its_seat(
             faces[0] != faces[1] && faces.iter().all(|f| seat.contains(f)),
             "{what}: {faces:?} of {seat:?}"
         );
+    }
+}
+
+/// **What stands on a face and meets the point where two edges of that face
+/// touch rests on it, and the seat answers for the touch.** Two discs that
+/// touch at the origin are made one solid by a plate, with no vertex where they
+/// touch. A wedge stands over either disc with its corner there, or a coin
+/// whose rim touches both. Whichever arc the point is first placed on, both
+/// bound the top there. Red where the top is read from that arc alone: over the
+/// other disc what stands there then has a finding of its own.
+///
+/// Counted beside the body alone, whose own touch is found again, since an
+/// assembly of bare solids carries no records. The seat has an arc and is
+/// reported as one.
+#[test]
+fn what_stands_on_the_touch_of_a_faces_own_two_edges_is_answered_for_by_its_seat() {
+    // Each disc's two corners are at its least and greatest `y`.
+    let discs = || [-0.5, 0.5].map(|x| prism::<f64>(&[(x, -0.5, 1.0), (x, 0.5, 1.0)], 0.0, 1.0));
+    let plate = || {
+        let corners = [(-0.6, -1.0), (0.6, -1.0), (0.6, -0.4), (-0.6, -0.4)];
+        prism::<f64>(&straight(&corners), 0.0, 1.0)
+    };
+    let union =
+        |a: &AtRestBody<f64>, b: Body<f64>| built("a union", op(BooleanOp::Union, a, &finished(b)));
+    let [left, right] = discs();
+    let plate_second = union(&union(&finished(left), plate()), right);
+    let [left, right] = discs();
+    let plate_last = union(&union(&finished(left), right), plate());
+    let touches = |solids: Body<f64>| {
+        let stood = topo::finish_assembled(Assembled::of_solids(solids), tol()).unwrap();
+        let of_faces = |contact: &CensusContact| {
+            use CensusContact::{ConformalPatch, FaceFaceTangent};
+            matches!(contact, ConformalPatch { .. } | FaceFaceTangent { .. })
+        };
+        let found = stood.findings.iter().filter(|found| {
+            matches!(found, ValidationError::UnrecordedContact { contact, .. } if !of_faces(contact))
+        });
+        found.count()
+    };
+    for (order, body) in [("second", plate_second), ("last", plate_last)] {
+        assert_eq!(body.solids().count(), 1, "the plate {order}");
+        for over in [0.0_f64, 180.0] {
+            let out = |degrees: f64| {
+                let turn = (over + degrees).to_radians();
+                (0.3 * turn.cos(), 0.3 * turn.sin())
+            };
+            let wedge = straight(&[(0.0, 0.0), out(-20.0), out(20.0)]);
+            let (x, _) = out(0.0);
+            let coin = vec![(x, -0.3, 1.0), (x, 0.3, 1.0)];
+            for (what, outline) in [("a wedge", wedge), ("a coin", coin)] {
+                let mut two = body.clone().into_body();
+                let alone = touches(two.clone());
+                let stands = prism::<f64>(&outline, 1.0, 1.0);
+                topo::graft_disjoint_all_keyed(&mut two, &stands).unwrap();
+                let what = format!("{what}, the plate {order}, over {over}");
+                assert_eq!(touches(two), alone, "{what}");
+            }
+        }
     }
 }

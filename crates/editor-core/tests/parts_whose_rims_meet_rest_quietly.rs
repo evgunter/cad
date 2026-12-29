@@ -9,10 +9,10 @@ use crate::corpus;
 use crate::fixture::{self, ang, in_world, insert, len, len2, scl};
 
 use editor_core::{
-    Formula, Frame, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, ProgramArcData,
-    ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
+    Formula, LoopEntry, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, ProgramArcData,
+    ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, rotate_then_translate, test_support::shift,
 };
-use geom_core::Tol;
+use geom_core::{RigidMotion, Tol};
 use topo::Relation;
 
 /// One loop of an outline: corners, each with the bulge of the side that
@@ -41,7 +41,7 @@ fn program(loops: &[Loop]) -> ProfileProgram<Formula> {
         Sides(corners) => {
             let ends = corners.iter().skip(1).map(|&(x, y, _)| Some((x, y)));
             let legs = corners.iter().zip(ends.chain([None]));
-            let start = ProgramStep::At(len2([corners[0].0, corners[0].1]));
+            let start = ProgramStep::Start(len2([corners[0].0, corners[0].1]));
             let legs = legs.map(|(&(.., bulge), to)| {
                 let to = to.map_or(ProgramTarget::Start, |(x, y)| {
                     ProgramTarget::Point(len2([x, y]))
@@ -57,7 +57,7 @@ fn program(loops: &[Loop]) -> ProfileProgram<Formula> {
         }
     };
     ProfileProgram {
-        loops: loops.iter().map(of).collect(),
+        loops: loops.iter().map(of).map(LoopEntry::Drawn).collect(),
         ids: Vec::new(),
         on: None,
     }
@@ -87,11 +87,11 @@ fn plate(doc: ProfileDoc, Part(loops, round): Part, height: f64) -> (ProfileDoc,
 }
 
 /// A skew turn of the world, or none.
-fn world(turned: bool) -> Frame {
+fn world(turned: bool) -> RigidMotion<f64> {
     if !turned {
-        return Frame::IDENTITY;
+        return RigidMotion::identity();
     }
-    Frame::rotate_then_translate([0.6, -0.3, 0.7], 0.8, [0.1, 0.2, 0.3], fixture::band())
+    rotate_then_translate([0.6, -0.3, 0.7], 0.8, [0.1, 0.2, 0.3], fixture::band())
         .expect("an axis with a direction")
 }
 
@@ -116,7 +116,11 @@ fn stood(under: Part, over: Part, at: [f64; 3], turned: bool) -> (Vec<Relation>,
     let (doc, a) = plate(doc, under, 1.0);
     let (doc, b) = plate(doc, over, 0.5);
     let (doc, _) = in_world(doc, a, &world(turned));
-    let (doc, _) = in_world(doc, b, &world(turned).compose(&Frame::translation(at)));
+    let (doc, _) = in_world(
+        doc,
+        b,
+        &world(turned).compose(shift(at)).expect("two motions"),
+    );
     read(&doc)
 }
 
@@ -247,18 +251,19 @@ fn a_post_beside_a_riser_is_quiet_only_clear_of_it() {
         (-3.0, 0.0, 0.0),
     ]);
     // The step's outline stands up: its own `y` is the world's `z`.
-    let upright = Frame {
-        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-        translation: [0.0; 3],
-    };
+    let upright = fixture::axes_at([0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     for (into, quiet) in [(-0.01, true), (0.0, false), (hair(), false), (0.01, false)] {
         for turned in [false, true] {
             let doc = ProfileDoc::empty_derived("a-post-by-a-riser", Tol::witness());
             let (doc, step) = plate(doc, Part(&[STEP], 0.0), 3.0);
             let (doc, post) = plate(doc, Part(&[Circle((-0.5, -1.5), 0.5)], 0.0), 0.5);
-            let (doc, _) = in_world(doc, step, &world(turned).compose(&upright));
-            let at = Frame::translation([into, 0.0, 0.0]);
-            let (doc, _) = in_world(doc, post, &world(turned).compose(&at));
+            let (doc, _) = in_world(
+                doc,
+                step,
+                &world(turned).compose(upright).expect("two motions"),
+            );
+            let at = shift([into, 0.0, 0.0]);
+            let (doc, _) = in_world(doc, post, &world(turned).compose(at).expect("two motions"));
             let read = read(&doc);
             let what = format!("{into} into the riser, turned {turned}");
             if quiet {
@@ -267,6 +272,153 @@ fn a_post_beside_a_riser_is_quiet_only_clear_of_it() {
                 assert_ne!(read.1, Vec::<String>::new(), "{what}");
             }
         }
+    }
+}
+
+/// **A touch of the two rims beside the seat is said, never dropped**, one row
+/// for each way that two rims touch and the sweep that asks for it: a round
+/// rim from outside a straight edge (two edges), a corner against a round rim
+/// (a vertex on an edge), and a corner against a corner (two vertices). Each
+/// part comes back to the other away from where it rests.
+///
+/// *Breaks if* a seat between two walls answers for a touch that is not in the
+/// closure of what its two faces share.
+#[test]
+fn a_touch_beside_the_seat_is_said() {
+    let square = Part(&[SQUARE], 0.0);
+    // A foot on the plate's far corner, and an arm that comes back to the
+    // plate's side at `(4, 1)`.
+    const BUMP: Loop = Sides(&[
+        (4.5, 0.2, 0.0),
+        (6.0, 0.2, 0.0),
+        (6.0, 2.8, 0.0),
+        (3.5, 2.8, 0.0),
+        (3.5, 2.0, 0.0),
+        (4.5, 2.0, 0.0),
+        (4.5, 1.5, 1.0),
+        (4.5, 0.5, 0.0),
+    ]);
+    // The same arm, its tip a corner at `(5, 0)` on the disc's rim, whose
+    // foot stands on the disc about `(4, 1)`.
+    const TIP: Loop = Sides(&[
+        (5.0, 0.0, 0.0),
+        (6.0, -0.5, 0.0),
+        (6.0, 1.5, 0.0),
+        (3.5, 1.5, 0.0),
+        (3.5, 0.5, 0.0),
+        (4.2, 0.5, 0.0),
+        (4.2, 1.0, 0.0),
+        (5.5, 1.0, 0.0),
+    ]);
+    // Its tip a corner at the plate's corner `(4, 0)`, one side of it round.
+    const CORNER: Loop = Sides(&[
+        (4.0, 0.0, 0.0),
+        (4.5, -0.5, 0.3),
+        (6.0, 0.0, 0.0),
+        (6.0, 2.8, 0.0),
+        (3.5, 2.8, 0.0),
+        (3.5, 2.0, 0.0),
+        (4.5, 2.0, 0.0),
+        (4.5, 0.4, 0.0),
+    ]);
+    let disc = Part(&[Circle((4.0, 0.0), 1.0)], 0.0);
+    let scenes = [
+        ("a bump on a side", square, Part(&[BUMP], 0.0)),
+        ("a tip on a rim", disc, Part(&[TIP], 0.0)),
+        ("a corner on a corner", square, Part(&[CORNER], 0.0)),
+    ];
+    for (what, under, over) in scenes {
+        for turned in [false, true] {
+            let (rows, findings) = stood(under, over, [0.0, 0.0, 1.0], turned);
+            // On record beside the seat, or a finding.
+            let said = findings.iter().filter(|f| f.contains("unrecorded contact"));
+            let said = rows.len() + said.count();
+            assert!(said >= 2, "{what}: {rows:?} {findings:?}");
+        }
+    }
+}
+
+/// **A corner on a round rim, and two rims on one circle over part of it, in
+/// the closure of the seat, are the seat's.**
+///
+/// *Breaks if* either is asked for beside the seat that holds it.
+#[test]
+fn touches_that_the_seat_holds_are_quiet() {
+    const WEDGE: Loop = Sides(&[(1.0, 0.0, 0.0), (-0.2, 0.4, 0.0), (-0.2, -0.4, 0.0)]);
+    const HALF: Loop = Sides(&[(0.0, -1.0, 1.0), (0.0, 1.0, 0.0)]);
+    let disc = Part(&[Circle((0.0, 0.0), 1.0)], 0.0);
+    let scenes = [
+        ("a wedge", Part(&[WEDGE], 0.0)),
+        ("a half disc", Part(&[HALF], 0.0)),
+    ];
+    for (what, over) in scenes {
+        is_quiet(what, &stood(disc, over, [0.0, 0.0, 1.0], false));
+    }
+}
+
+/// **A seat is read within the band and no farther**: a post half over the
+/// plate's edge stood off its seat by half the tolerance either way rests
+/// quietly, one in the band's gap is loud either way, and one past it is an
+/// overlap below and clear above.
+#[test]
+fn a_seat_off_by_the_band_is_quiet_within_it_alone() {
+    let eps = Tol::witness().eps();
+    let post = Part(&[Circle((4.0, 1.5), 0.5)], 0.0);
+    for off in [-30.0, -5.0, -0.5, 0.5, 5.0, 30.0] {
+        let at = [0.0, 0.0, 1.0 + off * eps];
+        let read = stood(Part(&[SQUARE], 0.0), post, at, false);
+        let what = format!("off by {off}");
+        match off.abs() {
+            0.5 => is_quiet(&what, &read),
+            30.0 if off > 0.0 => assert_eq!(read, (vec![], vec![]), "{what}"),
+            _ => assert!(!read.1.is_empty(), "{what}: {read:?}"),
+        }
+    }
+}
+
+/// **A post that leans on its seat is quiet within the band alone**, tilted
+/// about the plate's edge, so that half of its foot sinks in and half rises.
+/// The band is read over the whole of the two faces, so the lean counts by how
+/// far the plate's far corner is off the foot's plane.
+#[test]
+fn a_tilted_seat_is_quiet_within_the_band_alone() {
+    let eps = Tol::witness().eps();
+    for (lean, quiet) in [(0.05, true), (0.5, false), (100.0, false)] {
+        let doc = ProfileDoc::empty_derived("a-leaning-post", Tol::witness());
+        let (doc, a) = plate(doc, Part(&[SQUARE], 0.0), 1.0);
+        let (doc, b) = plate(doc, Part(&[Circle((0.0, 0.0), 0.5)], 0.0), 0.5);
+        // The foot's rim is off the plate's top by `lean` at the most.
+        let angle = lean * eps / 0.5;
+        let at = [4.0, 1.5, 1.0];
+        let at = rotate_then_translate([1.0, 1.0, 0.0], angle, at, fixture::band())
+            .expect("an axis with a direction");
+        let (doc, _) = in_world(doc, a, &RigidMotion::identity());
+        let (doc, _) = in_world(doc, b, &at);
+        let read = read(&doc);
+        if quiet {
+            is_quiet("within the band", &read);
+        } else {
+            assert_ne!(read.1, Vec::<String>::new(), "past it: {read:?}");
+        }
+    }
+}
+
+/// **A part inside another's material is an overlap though their faces lie on
+/// one plane**: a post let into a plate from its top, the two tops flush, and
+/// half of it past the plate's side.
+#[test]
+fn a_post_let_in_flush_is_an_overlap() {
+    for x in [2.0, 4.0] {
+        let doc = ProfileDoc::empty_derived("a-post-let-in", Tol::witness());
+        let (doc, a) = plate(doc, Part(&[SQUARE], 0.0), 1.0);
+        let (doc, b) = plate(doc, Part(&[Circle((0.0, 0.0), 0.5)], 0.0), 0.5);
+        let (doc, _) = in_world(doc, a, &RigidMotion::identity());
+        let (doc, _) = in_world(doc, b, &shift([x, 1.5, 0.5]));
+        let (_, findings) = read(&doc);
+        assert!(
+            findings.iter().any(|f| f.contains("overlap")),
+            "{findings:?}"
+        );
     }
 }
 
@@ -303,15 +455,12 @@ fn a_touch_away_from_the_seat_is_found_beside_crossings_that_it_holds() {
     let rod = Operand::output(split, editor_core::SplitHalf::Above.port());
     // The cut level, the foot's centre `0.2` past the hole's: its far end is
     // `0.4` past the rim, and its near one on it.
-    let level = Frame {
-        columns: [
-            [turn.cos(), 0.0, turn.sin()],
-            [0.0, 1.0, 0.0],
-            [-turn.sin(), 0.0, turn.cos()],
-        ],
-        translation: [2.2 + 1.5 * turn.sin(), 1.5, 1.0 - 1.5 * turn.cos()],
-    };
-    let (doc, _) = in_world(doc, holed, &Frame::IDENTITY);
+    let level = fixture::axes_at(
+        [2.2 + 1.5 * turn.sin(), 1.5, 1.0 - 1.5 * turn.cos()],
+        [turn.cos(), 0.0, turn.sin()],
+        [0.0, 1.0, 0.0],
+    );
+    let (doc, _) = in_world(doc, holed, &RigidMotion::identity());
     let (doc, _) = in_world(doc, rod, &level);
     let (_, findings) = read(&doc);
     let touch = findings.iter().any(|f| f.contains("two edges crossing"));

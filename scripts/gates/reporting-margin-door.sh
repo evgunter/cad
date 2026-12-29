@@ -25,8 +25,8 @@
 # what it mints for.
 #
 # THE CURABILITY VERDICT IS HELD HERE TOO, rather than by the type.
-# `Indeterminate::terminal_sliver` tells the subdivision driver that
-# subdividing is futile; its fields are public, so a production literal
+# `Indeterminate::terminal_sliver`, and `OpenSign`'s, tells the
+# subdivision driver that subdividing is futile; the fields are public, so a production literal
 # `terminal_sliver: true` is pinned to no site at all.
 #
 # THE SENTENCE IS A THIRD ROUTE, and it is counted too.
@@ -123,7 +123,7 @@ DEFINITION_HOMES=(
 # number of calls it makes.
 DOOR_ALLOWLIST=(
   'crates/pncad-py/src/escalation.rs 1 the Python escalation payload: the numbers become the exception fields margin, margin_low and margin_high'
-  'crates/geom-brep/src/session_box.rs 1 the reach refusal: the number becomes the length past the reach, and from it the least ε whose reach holds it, printed in the refusal (admitted from eps = …), never what the door decides'
+  'crates/geom-brep/src/session_box.rs 2 the reach refusal: the number becomes the length past the reach, and from it the least ε whose reach holds it, printed in the refusal (admitted from eps = …); and the numbers of what the piece is read by say whether that ε would still read it, so whether the refusal names one. Never what the door decides'
   'crates/geom-brep/src/edge_nurbs.rs 1 a line end undecided at a point scalar: the numbers become the bound and the width that the kernel limit prints, never which refusal it is'
   'crates/step-import/src/interpret.rs 1 the import door ambiguity sentence: the number becomes the distance and the ε_in that would decide it, printed in the refusal, and chooses only which levers the ending names (its text), never what the import does'
 )
@@ -502,7 +502,7 @@ plant_sign_certain_outside() {
 # classifier.
 plant_forged_sliver() {
   mkdir -p "$1/crates/topo/src"
-  printf 'fn f(b: Band) -> Indeterminate { Indeterminate { margin: MarginDiag::INVALID, band: b, predicate: None, terminal_sliver: true } }\n' \
+  printf 'fn f(b: Band, p: Predicate) -> Indeterminate { Indeterminate { margin: MarginDiag::INVALID, band: b, predicate: p, terminal_sliver: true } }\n' \
     > "$1/crates/topo/src/props.rs"
 }
 

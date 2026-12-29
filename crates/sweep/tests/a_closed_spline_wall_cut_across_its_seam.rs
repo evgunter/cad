@@ -9,7 +9,9 @@
 
 use geom_core::{Point2, Tol};
 use mesh::validate::{check_mesh, check_volume};
-use topo::test_support::{barrel_section, barrel_solid, finished, straight_barrel, volume_at};
+use topo::test_support::{
+    barrel, barrel_section, barrel_solid, finished, straight_barrel, volume_at,
+};
 use topo::{Body, BooleanResult};
 
 fn tol() -> Tol {
@@ -20,7 +22,11 @@ fn tol() -> Tol {
 /// `partner`, and its half-width, meshed too: the mesh is closed and its
 /// volume the body's to δ times its area.
 fn left_by(cuts: (f64, f64), partner: Body<f64>) -> (f64, f64) {
-    let wall = barrel_solid(&straight_barrel(), cuts, tol());
+    left_of(barrel_solid(&straight_barrel(), cuts, tol()), partner)
+}
+
+/// [`left_by`]'s volume, of the solid `wall`.
+fn left_of(wall: Body<f64>, partner: Body<f64>) -> (f64, f64) {
     let wall = finished("the wall", wall, tol());
     let partner = finished("the partner", partner, tol());
     let result = topo::subtract(&wall, &partner, tol());
@@ -95,6 +101,73 @@ fn a_half_space_beside_the_seam_leaves_its_closed_form() {
         assert!(
             off <= pad + 1e-14 && pad < 1e-4,
             "{d}: {left} is left to {pad:e}, not {want}"
+        );
+    }
+}
+
+/// **A half space whose plane holds the seam leaves half the solid**, the
+/// half on either side, of a straight wall and of a bulging one, both
+/// symmetric about it.
+///
+/// *Breaks if* a section along the seam is listed as two arcs, one on each
+/// side of the chart (the operation refuses `PadsMeet`), or as a line that
+/// ends on neither rim (it refuses `CurvedPairUnsupported`).
+#[test]
+fn a_half_space_through_the_seam_leaves_half() {
+    for (wall, name) in [
+        (straight_barrel(), "straight"),
+        (barrel(1.0, 0.0), "bulging"),
+    ] {
+        let solid = || barrel_solid(&wall, APART, tol());
+        let whole = volume_at(name, &finished(name, solid(), tol()), tol(), 1e-5);
+        for y in [(0.0, 3.0), (-3.0, 0.0)] {
+            let half = sweep::test_support::brick((-3.0, 3.0), y, (-1.0, 2.0), tol());
+            let (left, pad) = left_of(solid(), half);
+            let pad = pad + 0.5 * whole.volume_pad;
+            assert!(
+                (left - 0.5 * whole.volume).abs() <= pad + 1e-14 && pad < 1e-4,
+                "{name}, less y in {y:?}: {left} is left to {pad:e} of {}",
+                whole.volume
+            );
+        }
+    }
+}
+
+/// **A brick with a face through the seam and two edges ending on it takes
+/// its closed form from the wall**, in either operand order: the wall's
+/// section between `y = 0` and `y = 0.13` ([`strip`]'s half), less what lies
+/// inside `x = 0.5`, 0.3 high.
+///
+/// *Breaks if* a section along the seam is listed as two arcs (the operation
+/// refuses `PadsMeet`), or the seam's normal is not read where the brick's
+/// edges end (it refuses `NormalAtSplineCrease`).
+#[test]
+fn a_brick_cornered_on_the_seam_meets_the_wall_in_its_closed_form() {
+    let wall = finished(
+        "the wall",
+        barrel_solid(&straight_barrel(), APART, tol()),
+        tol(),
+    );
+    let brick = finished(
+        "the brick",
+        sweep::test_support::brick::<f64>((0.5, 1.5), (0.0, 0.13), (0.3, 0.6), tol()),
+        tol(),
+    );
+    let want = 0.3 * (0.5 * strip(0.13) - 0.5 * 0.13);
+    for (order, a, b) in [
+        ("wall first", &wall, &brick),
+        ("brick first", &brick, &wall),
+    ] {
+        let result = topo::intersect(a, b, tol());
+        let Ok(BooleanResult::Body(built)) = result else {
+            panic!("{order}: the two meet in a body: {result:?}");
+        };
+        let read = volume_at(order, &built.body, tol(), 1e-5);
+        assert!(
+            (read.volume - want).abs() <= read.volume_pad + 1e-14 && read.volume_pad < 1e-6,
+            "{order}: {} to {:e}, not {want}",
+            read.volume,
+            read.volume_pad
         );
     }
 }

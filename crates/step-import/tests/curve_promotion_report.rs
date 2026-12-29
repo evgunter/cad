@@ -7,13 +7,10 @@
 //! property of the CARRIER, decided at the sole `NurbsCurve3`
 //! construction site, and the wireframe lane reaches that site with
 //! nothing else in the way — no adoption ladder, no pcurve mint, no
-//! at-rest gate. dm1, the corpus's only file with a certifying
-//! carrier, refuses at the at-rest gate for an unrelated reason
-//! (#390), so it cannot witness the report. This fixture states dm1's
+//! at-rest gate. This fixture states dm1's
 //! carrier VERBATIM in form — degree 2, 7 control points, weights
 //! `1, ½, …`, knots at multiples of √3, the 3×120° construction,
-//! r = 5 mm — as a curve set, so the report has an executable witness
-//! that does not wait on #390.
+//! r = 5 mm — as a curve set.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

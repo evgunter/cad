@@ -2,7 +2,7 @@
 id: fixture
 kind: program
 title: FIXTURE — one body, fixture or helper spelled n times across the suites
-status: active
+status: ready
 opened: 2026-09-20
 group: infra/tests
 prefix: fixture/
