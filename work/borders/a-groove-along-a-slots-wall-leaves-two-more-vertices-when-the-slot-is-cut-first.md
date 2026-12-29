@@ -2,10 +2,11 @@
 id: a-groove-along-a-slots-wall-leaves-two-more-vertices-when-the-slot-is-cut-first
 kind: issue
 title: A groove whose tip runs along a slot's wall leaves an edge in three pieces when the slot is cut first and in one when it is cut last
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: borders/split-crossing-names
 ---
 
 

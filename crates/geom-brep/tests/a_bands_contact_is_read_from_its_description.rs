@@ -267,6 +267,17 @@ impl Beside {
     fn certify_on(
         &self,
         carrier: &Curve3<f64>,
+        span: (f64, f64),
+        reach: geom_brep::ReachBounds<'_, f64>,
+    ) -> Result<EdgeCurve<f64>, CertifyError> {
+        self.certify_row(self.row(), carrier, span, reach)
+    }
+
+    /// `row` certified over `carrier`.
+    fn certify_row(
+        &self,
+        row: BandRow,
+        carrier: &Curve3<f64>,
         (t0, t1): (f64, f64),
         reach: geom_brep::ReachBounds<'_, f64>,
     ) -> Result<EdgeCurve<f64>, CertifyError> {
@@ -274,7 +285,7 @@ impl Beside {
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Intersection {
                     pair: self.pair(),
-                    selector: CurveSelector::Structural(Structural::BandRow(self.row())),
+                    selector: CurveSelector::Structural(Structural::BandRow(row)),
                 },
                 carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: t0,
@@ -439,6 +450,36 @@ fn a_touch_whose_bend_reads_no_number_refuses() {
                 if e.rung() == WedgeRung::Bend && e.diag().margin.is_invalid()),
             "{sense:?}: {read:?}"
         );
+    }
+}
+
+/// **A trim of each direction certifies as the row it states, and as the
+/// other direction's does not**: a band's two trims run opposite ways
+/// along it, each with its support's loop.
+#[test]
+fn a_trim_of_each_direction_certifies_as_its_own_row() {
+    for (foot, support) in FEET {
+        let edge = Beside::of(fillet(), foot, support());
+        let forward = row_of(foot);
+        let back = forward.reversed();
+        for (carrier, span, backward) in
+            [(&forward, (0.5, RUN), false), (&back, (-RUN, -0.5), true)]
+        {
+            for stated in [false, true] {
+                let row = if stated {
+                    edge.row().run_back()
+                } else {
+                    edge.row()
+                };
+                let made = edge.certify_row(row, carrier, span, reach());
+                assert_eq!(
+                    made.is_ok(),
+                    stated == backward,
+                    "{foot:?}, run back {backward}, stated so {stated}: {made:?}"
+                );
+            }
+        }
+        assert_eq!(edge.row().run_back().run_back(), edge.row());
     }
 }
 
