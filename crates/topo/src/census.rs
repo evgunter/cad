@@ -10047,7 +10047,7 @@ fn curved_edge_at<T: Decide>(
     let along = match said {
         Some(along) => along,
         None => match carrier.deriv(t).checked_direction() {
-            Ok((dir, _)) => crate::link::Heading::exact(UnitVec3::held(dir)),
+            Ok((dir, _)) => crate::link::Heading::exact(UnitVec3::along(dir)),
             Err(_) => return Err(unread),
         },
     };
@@ -15597,7 +15597,7 @@ fn half_edge_tangent<T: geom::StoresFoot>(
         .map(|t| ground::edge_direction_inside(body, half.edge, p, t, band))
         .transpose()?
         .flatten();
-    let along = own.unwrap_or_else(|| crate::link::Heading::exact(UnitVec3::held(tangent.dir())));
+    let along = own.unwrap_or_else(|| crate::link::Heading::exact(UnitVec3::along(tangent.dir())));
     let fitted = t.is_some()
         && body
             .edge(half.edge)
