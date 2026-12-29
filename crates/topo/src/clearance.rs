@@ -223,6 +223,7 @@ use crate::live::{BoundaryMember, FaceView, proven};
 use geom_brep::LiftedImage;
 use lift::{Lift, certified_lift};
 
+mod near_points;
 mod part_distance;
 
 /// **A stand-in for the asks that refuses** (test support): while a row
@@ -8951,7 +8952,10 @@ fn apart_by_support(
 ) -> bool {
     let apart = |gap: Interval| ask.cleared_from_below(ClearanceRead::SupportGap, gap, band);
     support_separation((x, a, ha), (y, b, hb)).is_some_and(|five| {
-        apart(five.1) || (search && apart(searched_separation(ha, hb, five, apart)))
+        apart(five.1)
+            || (search
+                && !near_points::show_no_gap((x, ha), (y, hb), apart)
+                && apart(searched_separation(ha, hb, five, apart)))
     })
 }
 
@@ -9252,7 +9256,7 @@ impl Held<'_> {
             }
             Hull::Segment(ref ends) => Held::Points(ends.to_vec()),
             Hull::Box(enc) => Held::Points(vec![enc]),
-            Hull::Chart(ref cover) => Held::Cover(cover),
+            Hull::Chart { ref cover, .. } => Held::Cover(cover),
         }
     }
 }
@@ -9322,8 +9326,13 @@ enum Hull {
     /// A plane face's part of the cell, piece by piece, shared with the
     /// walk's memo; never empty, since only [`Hull::part`] builds one.
     Part(Rc<injective::PlanePart>),
-    /// The carrier's cover over the cell, read in its frame.
-    Chart(Box<Cover<Interval>>),
+    /// The carrier's cover, read in its frame: a surface's over the chart
+    /// rectangle `over`, the cell's or a sphere cell's sliver at a pole; or an
+    /// edge's over a piece of it, with no rectangle.
+    Chart {
+        cover: Box<Cover<Interval>>,
+        over: Option<Rect>,
+    },
     /// The convex hull of two points' enclosures: a straight piece's ends.
     Segment(Box<[Point3<Interval>; 2]>),
     Box(Point3<Interval>),
@@ -9365,7 +9374,10 @@ impl Hull {
         surface
             .cover_over(window(u), window(v))
             .ok()
-            .map(|cover| Self::Chart(Box::new(cover)))
+            .map(|cover| Self::Chart {
+                cover: Box::new(cover),
+                over: Some((u, v)),
+            })
     }
 
     /// An enclosure of `⟨P, n⟩` over every point `P` of the cell.
@@ -9392,7 +9404,7 @@ impl Hull {
                 .reduce(geom_core::SpanLocate::enclosure_hull)
                 .unwrap_or_else(|| unreachable!("a net is never empty: Hull::net builds it")),
             Self::Part(ref pieces) => part_support(pieces, at),
-            Self::Chart(ref cover) => {
+            Self::Chart { ref cover, .. } => {
                 // From the world's origin, as the other arms read the
                 // points of the hull this one is compared with.
                 let (lo, hi) = cover.range_along(Point3::origin(), n);
@@ -14746,7 +14758,7 @@ mod support_rows {
                 let cell = Cell::bare(&s, u, v);
                 let hull = Hull::of(&s, cell);
                 assert!(
-                    matches!(hull, Hull::Chart(_)),
+                    matches!(hull, Hull::Chart { .. }),
                     "{what}: an analytic cell is read by its cover"
                 );
                 let (um, vm) = (0.5 * (u.0 + u.1), 0.5 * (v.0 + v.1));

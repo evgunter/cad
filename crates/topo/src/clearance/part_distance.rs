@@ -273,7 +273,10 @@ impl<'a> Piece<'a> {
             std::rc::Rc::new(PieceHull {
                 hull: cover.map_or_else(
                     || stretch.extent().hull(),
-                    |cover| Hull::Chart(Box::new(cover)),
+                    |cover| Hull::Chart {
+                        cover: Box::new(cover),
+                        over: None,
+                    },
                 ),
                 along: stretch.samples(),
             })
@@ -410,7 +413,7 @@ fn nearest_in(surface: &geom::Surface<Interval>, cell: Cell, p: &Point3<Interval
 /// most `steps` Gauss–Newton steps, each clamped to the chart rectangle
 /// `within`, ending where one no longer moves the place. A place, and
 /// nothing is certified of it.
-fn settle(
+pub(super) fn settle(
     surface: &geom::Surface<Interval>,
     within: ((f64, f64), (f64, f64)),
     from: (f64, f64),
