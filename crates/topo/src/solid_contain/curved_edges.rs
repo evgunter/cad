@@ -255,6 +255,8 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
                 match passes(&span, ray, q + d.get() * t, band) {
                     Passes::Inside(s, gap) => found.push((s, gap)),
                     Passes::End(s) => {
+                        // A face is counted by its turn about the ray only where
+                        // every bound of it is clear, which this one is not.
                         clear = false;
                         meets.mark(faces, s, Mark::Graze);
                     }
@@ -562,7 +564,9 @@ fn past_the_edge<N: geom_core::decision::Names, T: geom::StoresFoot>(
     (past, parted)
 }
 
-/// The place `t` of `span`'s carrier, or the span's end that it lies past.
+/// The place `t` of `span`'s carrier, or the span's end that it lies past. On a
+/// closed carrier `t` is renamed to the span's own turn first, without which it
+/// lies past an end that it does not.
 fn on_the_edge<T: geom::StoresFoot>(span: &crate::census::EdgeSpan<T>, t: T) -> T {
     if span.span().ended() {
         let (from, to) = span.span().params();
@@ -1565,3 +1569,5 @@ mod approach;
 mod approach_rows;
 #[cfg(test)]
 mod review_rows;
+#[cfg(test)]
+mod review_rows_3;

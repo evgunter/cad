@@ -5611,7 +5611,8 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             // a curved face's root is where [`reaches_root_in_band`] says):
             // a ray shallow to the face can pass an edge of it read clear at
             // the crossings, and cross its carrier past that edge, outside
-            // the face.
+            // the face. Both are asked, since a crossing within the band of
+            // the passage can stand up to twice that far from the edge.
             if stands && !every_edge_read(body, f, &meets.whole) {
                 let off = (span.0 - t).max(t - span.1).max(zero);
                 let crossing = match (c, plane) {

@@ -19,6 +19,14 @@
 //! than [`SETTLED`] of ε ([`Search::settled`]). That is asked once, where the
 //! steps end, and of the distance, since that is what the verdict reads. What
 //! is left goes with the place, as the two ends of [`Approach::advance`].
+//!
+//! **Over a box the search settles for its middle**, and what is left is the
+//! middle's. That a member's would settle as well is asked of the steps
+//! ([`Search::closes`]): each has to be the shorter, by a tenth, for every
+//! member and wherever it passes. It fails where the ray stands off the edge by
+//! about the edge's radius times the square of the sine between them. There two
+//! places become one, and a member started beside the middle's goes elsewhere or
+//! nowhere.
 
 use geom_core::{Band, Point3, Vec3};
 
@@ -43,6 +51,9 @@ const PLACES: usize = 32;
 /// How far what is left to go may move the distance of a settled place, as a
 /// share of ε: too little to turn a verdict that reads the distance in ε.
 pub(super) const SETTLED: f64 = 0.05;
+
+/// How much of the way left a step may leave, for the search to go by it.
+const SHRINKS: f64 = 0.9;
 
 /// The place [`Search::settle`] ends at.
 struct Settled<T> {
@@ -94,12 +105,23 @@ pub(super) fn approach<T: geom::StoresFoot>(
     let members = if found.along {
         None
     } else {
-        let own = search.held(near + search.turned(near));
+        let step = search.turned(near);
+        // Twice as far as any member's place lies, so that where they lie is
+        // itself read off steps that shrink there.
+        let about = search.held(near + step * T::from_f64(2.0));
+        let boxed = step.structure_ends().is_some_and(|ends| ends.width() > 0.0);
+        if boxed && !search.closes(about) {
+            return Err(begun);
+        }
+        let own = search.held(near + step);
         if own.structure_ends().is_none() {
             return Err(begun);
         }
         Some((own, search.on(own)))
     };
+    // At the members' own places, and by what is left open of the middle's: at
+    // the one place it would miss most members' on a shallow ray, and without
+    // what is open the crossings beside a flat arc part from it at the least ε.
     let s = ray.param(members.unwrap_or(measured).1);
     let open = Search::<T>::chosen(found.open);
     Ok(Approach {
@@ -200,6 +222,16 @@ impl<T: geom::StoresFoot> Search<'_, T> {
         across.dot(apart) / (across.norm_squared() - carrier.deriv2(t).dot(apart))
     }
 
+    /// **Whether a step from anywhere in `t` leaves at most [`SHRINKS`] of the
+    /// way**, at every member. The tangent's line leaves out how the edge bends
+    /// away from it: a step leaves the edge's second derivative towards the ray,
+    /// over the square of its speed across the ray, of the way it had to go.
+    fn closes(&self, t: T) -> bool {
+        let (carrier, across) = (self.span.carrier(), self.across(t));
+        let apart = self.on(t) - carrier.eval(t);
+        most(carrier.deriv2(t).dot(apart) / across.norm_squared()) <= SHRINKS
+    }
+
     /// Whether the ray runs exactly along the edge's tangent at `t`. Over a
     /// box the speed across it is never exactly nothing.
     fn runs_along(&self, t: T) -> bool {
@@ -216,12 +248,17 @@ impl<T: geom::StoresFoot> Search<'_, T> {
     /// it nearer, or no farther by what moves no verdict and the way left
     /// shrinks; or else the foot's, where that is nearer. `None` where neither
     /// is.
+    ///
+    /// The allowance is for rounding, which can lift the distance at a place
+    /// that is nearer: at the least ε a ray beside a flat arc reads nothing
+    /// without it. The foot is for a bend that throws the tangent's step past
+    /// the place, where it lets a few boxes in a thousand settle.
     fn after(&self, near: T) -> Option<T> {
         let gap = value(self.gap(near));
         let closer = |next: &T| value(self.gap(*next)) < gap;
         let level = |next: &T| {
             value(self.gap(*next)) <= gap + SETTLED * self.band.zero()
-                && self.left(*next) < 0.9 * self.left(near)
+                && self.left(*next) < SHRINKS * self.left(near)
         };
         Self::place(self.held(near + self.step(near)))
             .filter(|next| closer(next) || level(next))
@@ -244,12 +281,15 @@ impl<T: geom::StoresFoot> Search<'_, T> {
     }
 
     /// **Whether the search has settled at `near`** (module docs): whether what
-    /// is left to go moves the distance by [`SETTLED`] of ε at most, at every
-    /// member. A distance under ε is asked as one of ε, since it reads as on the
-    /// edge however far under it lies.
+    /// is left to go from the box's middle moves the distance by [`SETTLED`] of ε
+    /// at most. A distance under ε is asked as one of ε. It reads as on the edge
+    /// however far under it lies, and one under [`SETTLED`] of ε could move by no
+    /// more than itself, so it would settle however long the step (no row holds
+    /// this, and it turns a few boxes in ten thousand).
     ///
-    /// What is left is ten times the step: each step was at most nine tenths of
-    /// the one before, so that is more than all that could follow.
+    /// What is left is ten times the step: with each step at most [`SHRINKS`] of
+    /// the one before, that is all that could follow. A member's own steps are
+    /// asked for that in [`approach`].
     ///
     /// The distance is least where the step ends, and there it is a side of a
     /// right triangle: the step's way across the ray is the other, and the

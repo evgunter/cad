@@ -104,6 +104,57 @@ fn a_ray_shallow_to_a_rim_is_read() {
     assert!(read.iter().all(|r| *r == Ok(0)), "{read:#?}");
 }
 
+/// **A ray beside a flat arc is read at the least ε**, the rim of a lens whose
+/// sides turn on a radius of 12.5. There rounding moves the distance by more than
+/// the search's last steps do, so the nearest place can read no nearer than the
+/// one before it. Main reads each. Red where the search steps only to a place that brings the ray nearer.
+#[test]
+fn a_ray_beside_a_flat_arc_is_read_at_the_least_eps() {
+    let tol = Tol::witness();
+    if tol.eps() != 1.37e-12 {
+        return;
+    }
+    let band = Band::linear(tol).unwrap();
+    let v = |x: f64| (Point2::new(x, 0.0), 0.02);
+    let lens = prism(vec![v(0.0), v(1.0)], 1.0, tol);
+    let rays = [
+        (
+            [
+                0.584536641362205,
+                -0.009714253279525218,
+                -2.6738474839625966e-11,
+            ],
+            [
+                0.9930445071322088,
+                0.009554875957546444,
+                -0.11735123007444073,
+            ],
+        ),
+        (
+            [
+                0.2834437121859952,
+                -0.008124744405983412,
+                -1.122713758723974e-12,
+            ],
+            [0.99984998275869, -0.01732072313769671, 6.728621635688265e-5],
+        ),
+        (
+            [
+                0.6625127686209099,
+                0.008943961801541122,
+                -1.2465572833775302e-11,
+            ],
+            [
+                -0.9941415937287399,
+                0.010326784648929166,
+                -0.10759112016005745,
+            ],
+        ),
+    ];
+    let read = rays.map(|(q, d)| net(&lens, q, d, band));
+    assert!(read.iter().all(|r| *r == Ok(0)), "{read:#?}");
+}
+
 /// The body, the aim, the `normal`, what the box moves the aim along.
 type Pose = (usize, [f64; 3], [f64; 3], [f64; 3]);
 

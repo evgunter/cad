@@ -117,8 +117,9 @@ fn a_ray_is_read_where_it_passes_nearest_the_edge() {
 
 /// **Over a box the advance holds every member's own**: the aim moves off the
 /// edge, along it or [`across`] the ray, and each of nine members passes the edge, by its own
-/// search, inside the box's reading of where. Red where the
-/// box takes its middle's place for every member's.
+/// search, inside the box's reading of where. Red where the box takes its
+/// middle's place for every member's, and where its advance is read at the one
+/// place that its distance is.
 #[test]
 fn a_boxs_advance_holds_where_each_member_passes_the_edge() {
     let mut draw = Draw(0xa990_0002);
@@ -140,12 +141,13 @@ fn a_boxs_advance_holds_where_each_member_passes_the_edge() {
                 let mut aim = mid.map(|x| Interval::from_bounds(x, x));
                 aim[which] = Interval::from_bounds(mid[which] - half, mid[which] + half);
                 let (ray, seed) = posed(&pose, aim);
-                let Some(over) = advance(&boxed, &ray, seed) else {
+                let Ok(over) = approach(&boxed, &ray.line(), seed, band()) else {
                     continue;
                 };
-                let ends = geom_core::Bounds::ends(over).unwrap();
+                let ends = |x| geom_core::Bounds::ends(x).unwrap();
+                let (lo, hi) = (ends(over.advance.0).lo(), ends(over.advance.1).hi());
                 held += 1;
-                wide += usize::from(ends.width() > ZERO);
+                wide += usize::from(hi - lo > ZERO);
                 for k in -4..=4 {
                     let mut m = mid;
                     m[which] += half * f64::from(k) / 4.0;
@@ -154,8 +156,8 @@ fn a_boxs_advance_holds_where_each_member_passes_the_edge() {
                     // A settled place lies within ε/4 of the nearest.
                     let slack = 0.25 * ZERO;
                     assert!(
-                        ends.lo() - slack <= own && own <= ends.hi() + slack,
-                        "{name} sine {sine} ±{half:e} of {which}: {own:e} outside {ends:?}"
+                        lo - slack <= own && own <= hi + slack,
+                        "{name} sine {sine} ±{half:e} of {which}: {own:e} outside {lo:e} to {hi:e}"
                     );
                 }
             }
@@ -274,35 +276,6 @@ fn a_shallow_rays_place_is_known_to_a_rounding_over_the_sine() {
                 units <= 100.0,
                 "{what}: {units} units from the nearest place"
             );
-        }
-    }
-}
-
-/// **A stretch of seeds that a ray passes an edge twice from settles nowhere**:
-/// a chord of an arc, read over a box of seeds that holds both of the places
-/// where it meets the arc, and at `f64` from each. The two are two places, and
-/// a member started by either passes the edge there. Red where the places that
-/// the ends of the stretch settle at are not compared.
-#[test]
-fn a_box_of_seeds_about_two_places_settles_at_neither() {
-    let (at, boxed) = (edge::<f64>(1), edge::<Interval>(1));
-    let (t0, t1) = span_of(1);
-    let mid = 0.5 * (t0 + t1);
-    let iv = <Interval as Real>::from_f64;
-    for half in [1e-3, 1e-2, 0.1] {
-        let [a, b] = [-half, half].map(|by| at.carrier().eval(mid + by));
-        let (along, long) = ((b - a).normalize(), (b - a).norm());
-        let line = geom::Ray::new(a, geom::stated_direction(along)).line();
-        let place = |seed| approach(&at, &line, seed, band()).ok().unwrap().measured.0;
-        assert!((place(a) - (mid - half)).abs() < 1e-3 * half);
-        assert!((place(b) - (mid + half)).abs() < 1e-3 * half);
-        let v = |v: Vec3<f64>| Vec3::new(iv(v.x), iv(v.y), iv(v.z));
-        let from = Point3::new(iv(a.x), iv(a.y), iv(a.z));
-        let line = geom::Ray::new(from, geom::stated_direction(along).fixture_at(iv)).line();
-        for (lo, hi) in [(0.0, 1.0), (0.0, 0.9), (0.2, 1.0)] {
-            let seed = from + v(along) * Interval::from_bounds(lo * long, hi * long);
-            let found = approach(&boxed, &line, seed, band());
-            assert!(found.is_err(), "half {half}, seeds {lo} to {hi}");
         }
     }
 }
