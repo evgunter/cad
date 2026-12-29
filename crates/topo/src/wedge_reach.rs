@@ -682,9 +682,12 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     /// **How far `face` runs from this edge where its one loop winds about a
     /// line clear of the edge** ([`geom_brep::wound_run`]): a disc on its rim,
     /// a sphere's cap or the rest of the sphere, a tilted cut, a lid on a
-    /// closed spline. `None` for a face with another loop or a straight edge,
-    /// which its stations read.
+    /// closed spline. `None` for a face with another loop, and from a straight
+    /// edge, which a loop's stations stand off as far as the loop goes.
     fn wound_run(&self, face: FaceKey) -> Option<geom_core::Lever<T>> {
+        if matches!(self.carrier, Curve3::Line(_)) {
+            return None;
+        }
         let body = self.reader.points.body;
         let mut loops = body.proven_face(face).boundary_by_loop();
         let (_, members, _) = loops.next()?;
@@ -698,9 +701,6 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
                 return None;
             };
             let curve = edge.certified()?;
-            if matches!(curve.carrier(), Curve3::Line(_)) {
-                return None;
-            }
             let (t0, t1) = curve.params();
             let ahead = body.get_edge(edge.key())?.he_plus == *he;
             let span = if ahead { (t0, t1) } else { (t1, t0) };

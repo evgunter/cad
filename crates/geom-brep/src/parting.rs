@@ -147,10 +147,10 @@ pub(crate) fn parts<T: Decide>(
         crate::dihedral::decide_positive(WedgeRead::Parting, margin.lower_bound(), band)
     };
     let lever = station_lever(faces, p, tangent, sin, (run, band));
-    past(Margin::held_levered(Held::read(sin), lever)).or_else(|undecided| {
+    past(Margin::held_levered(Held::read(sin), lever)).map_err(|undecided| {
         // A run that may be none has no parting to quote.
         if !run.length().structure_positive() {
-            return Err(undecided.erased());
+            return undecided.erased();
         }
         // The refusal quotes the parting, whose own tolerance decides it: the
         // arm is another at another band.
@@ -158,8 +158,8 @@ pub(crate) fn parts<T: Decide>(
         let farthest = sin / bend.max(sin / run.length());
         let parting = sin * farthest - bend * farthest.powi(2) / T::integer(2);
         match past(Margin::held(Held::bound_read(parting))) {
-            Err(quoted) => Err(quoted.erased()),
-            Ok(()) => Err(undecided.erased()),
+            Err(quoted) => quoted.erased(),
+            Ok(()) => undecided.erased(),
         }
     })
 }

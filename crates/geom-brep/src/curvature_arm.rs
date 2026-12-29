@@ -292,7 +292,7 @@ fn across_a_tubes_rim<T: Real>(
     minor: T,
     rho: T,
 ) -> T {
-    let (on, n) = conic.plane();
+    let (on, n) = (conic.point_at(T::zero()), conic.axis());
     let lean = n.dot(frame.axis()).abs();
     let out = (on - frame.origin()).dot(n).abs() + lean * minor;
     (T::one() / rho) + (lean.powi(2) + (out / rho).powi(2)) / minor

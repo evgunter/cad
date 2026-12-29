@@ -146,8 +146,8 @@ fn sliver_margin(what: &str, got: Result<(), ExtrudeError>) -> Option<f64> {
     diag.margin.diagnostic_f64_for_error_text().value()
 }
 
-/// **Walls 5ε apart in curvature refuse at a cusp**, which they leave no
-/// thicker than `5ε·(1 − cos 1.6)`, and at `f64` the margin is the bend's at
+/// **Walls 9.3ε apart in curvature refuse at a cusp**, which they leave no
+/// thicker than `9.3ε·(1 − cos 1.6) = 9.57ε`, and at `f64` the margin is the bend's at
 /// the unit arm. `g = 0` is pinned at 1e-6 only, where the profile
 /// validates it (at the finer rows the stored radius rounds `g` into a
 /// chord the pair pass refuses).
@@ -159,7 +159,7 @@ fn a_cusp_whose_walls_part_in_band_refuses_its_sliver() {
         rows.push(0.0);
     }
     for g in rows {
-        let (v, lifted) = validated(&joint_loop(5.0 * eps, g * eps, 0.0, 2.0, -1.6));
+        let (v, lifted) = validated(&joint_loop(9.3 * eps, g * eps, 0.0, 2.0, -1.6));
         let lane = |lane: &str| format!("g = {g}ε at {lane}");
         let margin = sliver_margin(&lane("f64"), extrude(&v, up(), Tol::witness()).map(|_| ()))
             .expect("an f64 margin is a point");
@@ -168,8 +168,8 @@ fn a_cusp_whose_walls_part_in_band_refuses_its_sliver() {
             extrude(&lifted, up(), Tol::witness()).map(|_| ()),
         );
         assert!(
-            (margin / eps - 2.5).abs() < 1e-3,
-            "g = {g}ε: the walls part by d·r²/2 = 2.5ε at the unit arm, got {:e}ε",
+            (margin / eps - 4.65).abs() < 1e-3,
+            "g = {g}ε: the walls part by d·r²/2 = 4.65ε at the unit arm, got {:e}ε",
             margin / eps
         );
     }

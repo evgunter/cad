@@ -6,8 +6,8 @@
 
 use core::f64::consts::{FRAC_PI_2, PI};
 use geom_brep::Convexity::{Concave, Convex};
-use geom_core::{Point2, Point3, Tol};
-use profile::{Profile, SketchPlane, test_support::bulge_loop};
+use geom_core::{Arc2, Point2, Point3, Tol};
+use profile::{Profile, ProfileLoop, RawLoop as _, Segment, SketchPlane, test_support::bulge_loop};
 use sweep::{ExtrudeError, ExtrudeSide, Extrusion, extrude};
 use topo::{AtRestBody, EdgeClass, FinishedBody as _};
 
@@ -18,10 +18,16 @@ fn swept(outline: &[(f64, f64, f64)]) -> Result<AtRestBody<f64>, ExtrudeError> {
         .iter()
         .map(|&(x, y, bulge)| (Point2::new(x, y), bulge))
         .collect();
+    extruded(bulge_loop(chain))
+}
+
+/// `outline` extruded to a unit.
+#[track_caller]
+fn extruded(outline: ProfileLoop<f64>) -> Result<AtRestBody<f64>, ExtrudeError> {
     let tol = Tol::witness();
-    let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(chain)])
+    let profile = Profile::new(SketchPlane::xy(), vec![outline])
         .validate(tol)
-        .unwrap_or_else(|e| panic!("{outline:?} is a valid profile: {e:?}"));
+        .unwrap_or_else(|e| panic!("a valid profile: {e:?}"));
     extrude(&profile, Extrusion::straight(1.0, ExtrudeSide::Along), tol).map(|built| built.body)
 }
 
@@ -106,43 +112,56 @@ fn a_round_wall_is_a_crease_by_what_its_bend_leaves() {
 /// `slit`, the block that such a blade is cut out of.
 #[track_caller]
 fn blade(width: f64, lean: f64, slit: bool) -> Result<AtRestBody<f64>, ExtrudeError> {
-    let turn = |r: f64| (width / r).asin();
-    // Where a wall of radius `r` stands at `width`, and its bulge.
-    let wall = |r: f64| {
-        (
-            2.0 * r * (turn(r) / 2.0).sin().powi(2),
-            (turn(r) / 4.0).tan(),
-        )
+    let p = Point2::new;
+    let o = p(0.0, 0.0);
+    let line = |x, y| (p(x, y), Segment::Line);
+    // The wall of radius `r` at `turn` past tangent: its far end, and the arc
+    // out to it.
+    let wall = |r: f64, turn: f64| {
+        let centre = p(-r * turn.sin(), r * turn.cos());
+        let end = p(
+            width,
+            centre.y - (r * r - (width - centre.x).powi(2)).sqrt(),
+        );
+        let at = |q: Point2<f64>| (q.y - centre.y).atan2(q.x - centre.x);
+        let sweep = at(end) - at(o);
+        let arc = move |sweep| {
+            Segment::Arc(Arc2 {
+                centre,
+                radius: r,
+                sweep,
+            })
+        };
+        (end, arc(sweep), arc(-sweep))
     };
-    let ((low, outer), (high, inner)) = (wall(1.0), wall(0.5));
-    // An arc of bulge `b` leaves its chord at `2·atan b`.
-    let inner = inner + lean / 2.0;
-    if slit {
-        swept(&[
-            (0.0, 0.0, inner),
-            (width, high, 0.0),
-            (width, 1.0, 0.0),
-            (-1.0, 1.0, 0.0),
-            (-1.0, -1.0, 0.0),
-            (width, -1.0, 0.0),
-            (width, low, -outer),
-        ])
+    let (low, out, back) = wall(1.0, 0.0);
+    let (high, inner_out, inner_back) = wall(0.5, lean);
+    extruded(ProfileLoop::new(if slit {
+        vec![
+            (o, inner_out),
+            (high, Segment::Line),
+            line(width, 1.0),
+            line(-1.0, 1.0),
+            line(-1.0, -1.0),
+            line(width, -1.0),
+            (low, back),
+        ]
     } else {
-        swept(&[(0.0, 0.0, outer), (width, low, 0.0), (width, high, -inner)])
-    }
+        vec![(o, out), (low, Segment::Line), (high, inner_back)]
+    }))
 }
 
-/// **A blade stands by its thickness, and so does its slit**, a few ε of
-/// angle off tangent at its edge, in the band or past it: at a tenth wide, and so narrow that it is
-/// `50ε` thick at its thickest. The turn is the material's, whether or not a
-/// class is read. (Leaned the other way the outline crosses itself beside the
-/// edge, and is no profile.)
+/// **A blade stands by its thickness, and so does its slit**, `3ε` or `300ε`
+/// of angle off tangent at its edge, in the band or past it: at a
+/// tenth wide, and so narrow that it is `50ε` thick at its thickest. The turn
+/// is the material's, whether or not a class is read. (Leaned the other way
+/// the outline crosses itself beside the edge, and is no profile.)
 #[test]
 fn a_blade_and_its_slit_stand_where_they_are_thick() {
     let eps = Tol::witness().eps();
     let narrow = (100.0 * eps).sqrt();
     for width in [0.1, narrow] {
-        for lean in [3.0 * eps, 30.0 * eps] {
+        for lean in [3.0 * eps, 300.0 * eps] {
             for (slit, side) in [(false, Convex), (true, Concave)] {
                 let what = format!("{width} wide, {lean} off, slit {slit}");
                 let body = blade(width, lean, slit).unwrap_or_else(|e| panic!("{what}: {e}"));
