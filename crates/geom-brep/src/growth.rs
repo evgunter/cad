@@ -639,7 +639,7 @@ impl Run {
         // A band that folds is no blend, whatever its far parts do, and an
         // open edge's are not read.
         if self.along.to.is_none() && least(fold.least) > self.band.escalate() {
-            apart::of_itself(&self.pair, &swept, self.never)
+            apart::of_itself(&self.pair, &swept, self.never, &mut Work(apart::CUTS))
                 .map_err(|(shown, at)| Self::undecided(shown, at))?;
         }
         let sections = last

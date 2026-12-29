@@ -66,7 +66,7 @@ use crate::SurfaceSide;
 
 /// How many pieces of the growth, and pairs of them, may be cut.
 // work-bound: cap — the growth is told undecided past the sizes that are shown clear
-const CUTS: u32 = 60_000;
+pub(super) const CUTS: u32 = 60_000;
 
 /// Whether a support's distance is convex, and whether it is concave, over
 /// all of space.
@@ -149,8 +149,12 @@ fn halves(x: Interval) -> Option<[Interval; 2]> {
 /// the growth went through, `known` where [`never`] says so of the supports.
 /// The error is a size up to which it is shown, and a centre beside which it
 /// is not past that.
-pub(super) fn of_itself(pair: &Pair, swept: &[Part], known: bool) -> Result<(), (f64, V3)> {
-    let work = &mut Work(CUTS);
+pub(super) fn of_itself(
+    pair: &Pair,
+    swept: &[Part],
+    known: bool,
+    work: &mut Work,
+) -> Result<(), (f64, V3)> {
     for layer in swept.chunk_by(|a, b| a.cell.rho == b.cell.rho) {
         let Some(first) = layer.first() else { continue };
         let size = (Interval::point(first.cell.rho) + first.radii).clamped_to(0.0, f64::MAX);
@@ -297,9 +301,11 @@ fn clear(layer: &[Part], [a, b]: [&Bit; 2], size: Interval) -> bool {
 mod rows {
     use super::*;
     use crate::SurfaceSide::{Inner, Outer};
-    use crate::growth::lift;
+    use crate::growth::region::Along;
     use crate::growth::support::Support;
-    use geom_core::{Point3, Tol, Vec3};
+    use crate::growth::tube::{self, Track};
+    use crate::growth::{GrowthRefusal, Run, lift};
+    use geom_core::{Band, Point3, Tol, Vec3};
 
     fn frame(at: [f64; 3], axis: [f64; 3], u: [f64; 3]) -> geom::Frame<f64> {
         let v = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
@@ -312,6 +318,9 @@ mod rows {
             radius: geom::Radius::fixture(r, Tol::witness()),
         }
     }
+
+    /// Cuts enough for what the rows show to be clear.
+    const FEW: u32 = 60;
 
     const X: [f64; 3] = [1.0, 0.0, 0.0];
     const Z: [f64; 3] = [0.0, 0.0, 1.0];
@@ -402,39 +411,104 @@ mod rows {
                 .enumerate()
                 .map(|(i, part)| Bit::new(&pair, (i, &part.cell), part.stations, size))
                 .collect();
-            far(&pair, (&layer, &bits), size, &mut Work(CUTS))
+            far(&pair, (&layer, &bits), size, &mut Work(FEW))
         };
         assert!(read((0.995, 1.005)).is_err());
         // The two centres part more slowly than the balls grow.
         assert!(read((0.985, 0.99)).is_ok());
         assert!(read((1.01, 1.015)).is_ok());
         // Where the supports' kinds are not taken to settle it.
-        let (shown, _) = of_itself(&pair, &layer, false).unwrap_err();
+        let (shown, _) = of_itself(&pair, &layer, false, &mut Work(FEW)).unwrap_err();
         assert!((shown - 0.98).abs() < 1e-9, "{shown}");
-        assert!(of_itself(&pair, &layer, true).is_ok());
+        assert!(of_itself(&pair, &layer, true, &mut Work(FEW)).is_ok());
+    }
+
+    /// **The kinds settle no pair that the argument leaves**: a cylinder or a
+    /// cone inside with one outside, and a torus with any but a plane or a
+    /// sphere.
+    #[test]
+    fn the_kinds_settle_the_pairs_of_the_argument_alone() {
+        let at = || frame([0.0; 3], Z, X);
+        let plane = Surface::Plane { frame: at() };
+        let ball = Surface::Sphere {
+            frame: at(),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let rod = round([0.0; 3], Z, X, 1.0);
+        let cone = Surface::Cone(geom::Cone::at_apex(at(), geom::ConeSlope::fixture(0.5)));
+        let ring = Surface::Torus {
+            frame: at(),
+            ring: geom::RingTorus::fixture(3.0, 1.0, Tol::witness()),
+        };
+        for s in [&plane, &ball, &rod, &cone, &ring] {
+            for sides in [[Inner, Outer], [Outer, Inner], [Inner; 2], [Outer; 2]] {
+                assert!(never([&plane, s], sides) && never([s, &ball], sides));
+                assert!(!never([&ring, &rod], sides) && !never([&cone, &ring], sides));
+                assert!(!never([&ring, &ring], sides));
+                assert_eq!(never([&rod, &cone], sides), sides[0] == sides[1]);
+                assert_eq!(never([&rod, &rod], sides), sides[0] == sides[1]);
+            }
+        }
     }
 
     /// **A band that folds on the way is not passed over**, though it does
     /// not at the last size: at the thin side of a hole of radius 3 through
-    /// a shaft of 10, where a ball folds it from a little over 3.
+    /// a shaft of 10, where a ball folds it from a little over 3. The growth
+    /// asks, and tells the size it is shown to.
     #[test]
     fn a_band_that_folds_on_the_way_is_not_passed_over() {
         let center = |r: f64| {
             let y = 3.0 + r;
             Vec3::new(((10.0 - r).powi(2) - y * y).sqrt(), y, 0.0)
         };
-        let pair = [(Z, X, 10.0, Inner), (X, Z, 3.0, Outer)].map(|(axis, u, of, side)| {
-            Support::of(&round([0.0; 3], axis, u, of), side, lift(center(3.0))).unwrap()
-        });
-        let read = |sizes: &[f64]| {
-            let swept: Vec<Part> = sizes
+        let pair = || {
+            [(Z, X, 10.0, Inner), (X, Z, 3.0, Outer)].map(|(axis, u, of, side)| {
+                Support::of(&round([0.0; 3], axis, u, of), side, lift(center(3.0))).unwrap()
+            })
+        };
+        let swept = |sizes: &[f64]| -> Vec<Part> {
+            sizes
                 .iter()
-                .map(|&r| part(&pair, center(r), 0.01, (r, 0.001)))
-                .collect();
-            of_itself(&pair, &swept, true).map_err(|(shown, _)| shown)
+                .map(|&r| part(&pair(), center(r), 0.01, (r, 0.001)))
+                .collect()
+        };
+        let read = |sizes: &[f64]| {
+            of_itself(&pair(), &swept(sizes), true, &mut Work(FEW)).map_err(|(shown, _)| shown)
         };
         assert_eq!(read(&[2.7, 2.8, 2.9]), Ok(()));
-        let shown = read(&[2.8, 3.2, 2.9]).unwrap_err();
+        let folded = [2.8, 3.2, 2.9];
+        let shown = read(&folded).unwrap_err();
         assert!((shown - 3.199).abs() < 1e-9, "{shown}");
+
+        let (from, band) = (lift(center(0.0)), Band::linear(Tol::witness()).unwrap());
+        let along = tube::jets(&pair(), from);
+        let turn = middle_of(along[0].m.cross(along[1].m).z).signum();
+        let run = Run {
+            pair: pair(),
+            turn,
+            extent: 20.0,
+            size: Interval::point(1e-3),
+            band,
+            never: true,
+            along: Along {
+                from,
+                toward: lift(Vec3::new(0.0, 0.0, 1.0)),
+                to: None,
+            },
+        };
+        let start = tube::on_the_edge(&run.pair, from, turn, (20.0, band.escalate())).unwrap();
+        let edge = Track { start, end: None };
+        let low = run
+            .layer(&edge, (0.0, 1e-3), &mut Work(100_000))
+            .unwrap()
+            .top;
+        let grown = |swept| run.grown_ball(&low, swept, &mut Work(100_000));
+        assert!(grown(Vec::new()).is_ok());
+        let told = grown(swept(&folded));
+        assert!(
+            matches!(told, Err(GrowthRefusal::Undecided { grown, .. }) if grown == shown),
+            "{:?}",
+            told.err()
+        );
     }
 }
