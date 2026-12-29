@@ -68,6 +68,11 @@ failure-output = "immediate-final"
 #   1 to 60 s  topo census::elliptic_gap_fuzz (all eight)
 #   0.3 to 2.5 s  geom-brep props::quad::rotational::swap_rows::elliptic (the spline's faces and the sharp end)
 #   0.3 to 2.5 s  geom-brep::all an_elliptic_cylinder_wall (the two that sample the section)
+# A wall against a plane it ends on, turned together, and a round loft cut
+# aslant through its knot (this box, dev; the last is 355 s at ε 1.37e-12):
+#   40 s  geom-brep ssi::implicit_chart::tests::a_side_near_a_plane_reads_alike_however_the_pair_is_turned
+#   20 s  sweep::all a_loft_set_a_small_gap_off_another_unites_with_it::a_loft_slid_off_another_unites_with_it_turned_off_the_axes (161 s at ε 1e-6)
+#   80 s  sweep::all a_lofts_wall_clipped_or_cut_twice_has_a_volume::a_round_loft_is_cut_aslant_through_its_knot
 # A section a few eps wide, cut, held at rest and taken through the Booleans
 # (this box, dev, alone):
 #   0.29 to 1.5 s  sweep::all a_section_a_few_eps_wide_is_cut (ten rows)
@@ -5985,6 +5990,8 @@ not (
   (binary_id(geom-brep) & test(=curve_face::composite::rows::the_divisor_is_a_pointwise_factor_of_the_form)) |
   (binary_id(geom-brep) & test(=curve_face::review_rows::a_spline_along_the_rim_refuses)) |
   (binary_id(geom-brep) & test(=ssi::implicit_chart::tests::a_branch_on_shorter_spans_is_banked_with_its_own_tube)) |
+  (binary_id(geom-brep) & test(=ssi::implicit_chart::tests::a_side_near_a_plane_reads_alike_however_the_pair_is_turned)) |
+  (binary_id(sweep::all) & (test(=a_loft_set_a_small_gap_off_another_unites_with_it::a_loft_slid_off_another_unites_with_it_turned_off_the_axes) | test(=a_lofts_wall_clipped_or_cut_twice_has_a_volume::a_round_loft_is_cut_aslant_through_its_knot))) |
   (binary_id(geom-brep) & test(=ssi::ends::tests::an_exit_on_a_wall_a_kilometre_across_is_matched_at_the_least_tolerance)) |
   (binary_id(geom-brep) & (test(=curve_pair::end_run_rows::a_drawn_run_about_an_end_is_answered_as_every_members) | test(=curve_face::run_question_rows::a_drawn_run_on_a_wall_is_answered_as_every_members))) |
   (binary_id(topo) & test(=census::face_pair::face_parted_rows::a_final_offset_beside_a_wide_gap_asks_for_a_smaller_box)) |

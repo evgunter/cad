@@ -1065,6 +1065,121 @@ mod tests {
         }
     }
 
+    /// A flat wall that fans out from its low side: its slope across the
+    /// side is `rise` against `z` everywhere, and its derivative there runs
+    /// `±fan` along the side, as a loft's wall between two of its corners
+    /// does. The side stands `off` over the plane `z = 0`. Wall and plane
+    /// are then turned together by `turn` about an axis askew to the
+    /// world's.
+    fn fanned(off: f64, rise: f64, fan: f64, turn: f64) -> (Surface<f64>, NurbsSurface<f64>) {
+        let axis = Vec3::new(0.3, -0.5, 0.81).normalize();
+        let turned = |v: Vec3<f64>| {
+            let (s, c) = turn.sin_cos();
+            v * c + axis.cross(v) * s + axis * (axis.dot(v) * (1.0 - c))
+        };
+        let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let control = (0..9)
+            .map(|n| {
+                let (i, j) = (n / 3, 0.5 * (n % 3) as f64);
+                let x = (0.5 * i as f64 - 0.5) * (1.0 + 2.0 * fan * j);
+                Point3::origin() + turned(Vec3::new(x, 0.1 * j, off + rise * j))
+            })
+            .collect();
+        let wall = NurbsSurface::new(k.clone(), k, control, vec![1.0; 9]).unwrap();
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                turned(Vec3::unit_z()),
+                turned(Vec3::unit_x()),
+            ),
+        };
+        (plane, wall)
+    }
+
+    /// The turns the rows below ask of [`fanned`]; the first is none.
+    const TURNS: [f64; 3] = [0.0, 2.0, 4.4];
+
+    /// **The slope of a wall across a plane is as wide in every turn of the
+    /// pair**: over a strip as long as the side it is the wall's own, to
+    /// rounding. Red where it is read on the world's axes: turned by 2 rad
+    /// a slope of 1 reads 0.1 to 1.9.
+    #[test]
+    fn a_walls_slope_across_a_plane_does_not_widen_with_the_turn() {
+        use crate::ssi::boundary::Partner as _;
+        use geom_core::interval::{certified_hi, certified_lo};
+        for turn in TURNS {
+            for rise in [1.0, -1.0] {
+                let (plane, wall) = fanned(0.0, rise, 1.0, turn);
+                let form = crate::ssi::residual::ImplicitForm::of(&plane).expect("a plane's form");
+                let boxes = crate::ssi::enclose::NurbsBoxes::new(&wall);
+                let strip = crate::ssi::enclose::UvWindow::new(0.0, 1.0, 0.0, 0.1).unwrap();
+                let read = (&form).partial(&boxes, strip, false);
+                let (lo, hi) = (certified_lo(read), certified_hi(read));
+                assert!(
+                    lo <= rise && rise <= hi && hi - lo < 1e-13,
+                    "turned {turn}, slope {rise}: {lo} to {hi}"
+                );
+            }
+        }
+    }
+
+    /// **A side on a plane or near it is read alike in every turn of the
+    /// pair, and is a contact only within ε.** The side stands on the plane
+    /// or some ε over it, and the wall leaves it away from the plane, or
+    /// through it, where the zeros stand that height over the slope from the
+    /// side. A region up to ε, one coincidence refused where the side is
+    /// within ε and its zeros are not, and else no region. Red where the
+    /// slope is read on the world's axes: turned, the shallow side has no
+    /// strip, and refuses as a graze.
+    #[test]
+    fn a_side_near_a_plane_reads_alike_however_the_pair_is_turned() {
+        use crate::ssi::SsiError;
+        #[derive(Debug, PartialEq)]
+        enum Read {
+            Contact,
+            Coincidence,
+            Nothing,
+        }
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let low = |s: &crate::ssi::ChartSide| (s.fixed, s.end) == (ChartAxis::V, ChartEnd::Low);
+        // How many ε over the plane, the slope, and the answer.
+        let sides = [
+            (0.0, 1.0, Read::Contact),
+            (0.0, -1.0, Read::Contact),
+            (0.5, 1.0, Read::Contact),
+            (0.5, -1.0, Read::Contact),
+            (0.5, 0.1, Read::Contact),
+            (0.5, -0.1, Read::Coincidence),
+            (2.0, 1.0, Read::Nothing),
+            (2.0, -1.0, Read::Nothing),
+            (30.0, 1.0, Read::Nothing),
+            (30.0, -1.0, Read::Nothing),
+        ];
+        for turn in TURNS {
+            for (steps, rise, want) in &sides {
+                let what = format!("turned {turn}, {steps} eps off, rising {rise}");
+                let (plane, wall) = fanned(steps * band.zero(), *rise, 1.0, turn);
+                let section = ImplicitSection::of(&plane, &wall, domain(), band).unwrap();
+                let read = match section.region_rows() {
+                    Err(SsiError::SideCoincidence { side, .. }) if low(&side) => Read::Coincidence,
+                    Ok(rows) => match rows.as_slice() {
+                        [] => Read::Nothing,
+                        [row]
+                            if matches!(&row.region,
+                                SsiBoundaryContact::Side { side, .. } if low(side))
+                                && matches!(&row.row, Some(Ok(_))) =>
+                        {
+                            Read::Contact
+                        }
+                        other => panic!("{what}: {other:?}"),
+                    },
+                    Err(e) => panic!("{what}: {e:?}"),
+                };
+                assert_eq!(&read, want, "{what}");
+            }
+        }
+    }
+
     /// **A shallow wall's rim within ε builds on its far side and
     /// escalates as one coincidence on its near side** (C2's structural
     /// paragraph). The wall's slope across its bottom row is a tenth, the

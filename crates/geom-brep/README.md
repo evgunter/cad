@@ -316,6 +316,11 @@ accounting of the whole domain shows that none was missed.
   measure over the room there is, and the search refuses toward C7. The
   room at a point is the smaller of the operation's size and the
   surfaces' radius of curvature there.
+- **A spline is read against an equation in the equation's own frame**,
+  its axis or a plane's normal one of the axes, so that an answer does
+  not turn on how the pair lies to the world's axes. *Not yet*: against a
+  plane this is so of the spline's slope across it alone
+  (`work/sectarms/a-chart-constant-across-a-plane-loses-its-refusals-name-in-the-planes-frame.md`).
 
 `Section` (two splines) and `ImplicitSection` (a spline and an equation)
 offer two questions. `all()` finds everything. `branch_at(seed)` gives

@@ -1934,9 +1934,10 @@ impl Held {
     }
 }
 
-/// **The frame a wall is written in over a window against a curved
-/// partner, before it is boxed** ([`NurbsBoxes::seated_at`]): the
+/// **The frame a wall is written in over a window against a partner,
+/// before it is boxed** ([`NurbsBoxes::seated_at`]): the
 /// partner's own at the window's [`station`], its axis where it has one
+/// (a plane's normal)
 /// and the direction from its centre or axis to the wall's point there,
 /// with the wall's tangent across a sphere's. Each is a function of the
 /// two surfaces' geometry and of the wall's chart, which a rigid map
