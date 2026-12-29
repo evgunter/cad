@@ -1237,7 +1237,7 @@ mod known_row_rows {
             table.hold_landings(&a, &b, landed);
             let all = pairs.map(|(i, k)| {
                 let mut stands = table.stands((&a, low[i]), (&b, high[k])).to_vec();
-                stands.sort_by(|p, q| p.of.cmp(&q.of));
+                stands.sort_by_key(|p| p.of);
                 stands
             });
             assert!(all.iter().all(|s| *s == all[0]), "{order:?}: {all:?}");
