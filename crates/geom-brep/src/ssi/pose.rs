@@ -388,22 +388,44 @@ impl Anchor {
 /// `surface` with its frame's origin at `origin`, its axes and radii kept;
 /// `None` for a surface of no frame.
 fn with_origin(surface: &Surface<f64>, origin: Point3<f64>) -> Option<Surface<f64>> {
-    let mut placed = surface.clone();
-    match &mut placed {
+    with_frame(surface, |frame| frame.with_origin(origin))
+}
+
+/// **`surface` written in `seat`**, its radii kept; `None` for a surface of
+/// no frame.
+pub(super) fn seated(
+    surface: &Surface<Interval>,
+    seat: &super::enclose::Seat,
+) -> Option<Surface<Interval>> {
+    let turned = |d: Vec3<Interval>| Vec3::from_array(seat.turn(&d.to_array()));
+    with_frame(surface, |frame| {
+        let origin = Point3::from_array(seat.point(frame.origin().to_array()));
+        geom::Frame::new(origin, turned(frame.axis()), turned(frame.u_ref()))
+    })
+}
+
+/// `surface` on the frame that `placed` makes of its own, its radii kept;
+/// `None` for a surface of no frame.
+fn with_frame<T: geom_core::Real>(
+    surface: &Surface<T>,
+    placed: impl FnOnce(&geom::Frame<T>) -> geom::Frame<T>,
+) -> Option<Surface<T>> {
+    let mut out = surface.clone();
+    match &mut out {
         Surface::Plane { frame, .. }
         | Surface::Cylinder { frame, .. }
         | Surface::EllipticCylinder { frame, .. }
         | Surface::Sphere { frame, .. }
         | Surface::Spheroid { frame, .. }
         | Surface::Torus { frame, .. }
-        | Surface::Spindle { frame, .. } => *frame = frame.with_origin(origin),
+        | Surface::Spindle { frame, .. } => *frame = placed(frame),
         Surface::Cone(cone) => {
             let frame = cone.held_frame_mut();
-            *frame = frame.with_origin(origin);
+            *frame = placed(frame);
         }
         Surface::Nurbs(_) | Surface::Approx(_) => return None,
     }
-    Some(placed)
+    Some(out)
 }
 
 /// What `map` makes of a net under `at`, or `None` where `at` has no answer

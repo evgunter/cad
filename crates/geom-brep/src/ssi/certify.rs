@@ -2679,6 +2679,118 @@ fn enclosed_ends<T: CertifiedBounds>(enclosed: &Curve3<Interval>, params: (T, T)
         .map(|end| Box3::point_of(end.on(enclosed)))
 }
 
+/// [`enclosed_ends`] of a net already enclosed, over its whole domain.
+fn enclosed_ends_of(net: &NurbsCurve3<Interval>) -> [Box3; 2] {
+    let (t0, t1) = net.domain();
+    [t0, t1].map(|t| Box3::point_of(net.eval(Interval::from_bounds(t, t))))
+}
+
+/// How many steps of a carrier's domain its frame is looked for over
+/// ([`SeatedPair::of`]), its ends among them.
+// work-bound: unspendable — no loop: a grid's steps; which frame the boxes lie in turns on it, and
+// any orthonormal one is sound
+const SEAT_STEPS: u32 = 16;
+
+/// **An analytic pair and its carrier in a frame of their own**
+/// ([`super::enclose::Seat`]), enclosed: what limb 3 boxes for an edge at
+/// rest, so that how the pair stands in the world does not decide how its
+/// boxes lie about the section.
+///
+/// Where two surfaces cross at a small angle the graph quantity is that
+/// angle's sine, and a box widens it by the surfaces' bend over the box. A
+/// box along the section and across it is narrow against the bend; one askew
+/// is not, so read along the world's axes such a section certified at some
+/// turns of the pair and at others not.
+///
+/// **The frame** is a function of the pair and the carrier: at the place of
+/// the carrier, of [`SEAT_STEPS`]` + 1` evenly over its domain, where the two
+/// gradients are nearest parallel, the first of equals, its axes are the
+/// carrier's tangent and the two gradients' common line, each up to its
+/// sense. That is where the reading has least to spare, and a rigid map
+/// carries the place and both directions with the pair.
+///
+/// **What it does not promise.** Two places nearly as parallel as each other
+/// can change ranks by a rounding from one pose to the next, and the pair is
+/// then read in the one frame or the other. Any frame is sound: the axes are
+/// enclosures of one orthonormal frame, and their rounding is in every box.
+/// But that the answer is one for every turn rests there on both certifying.
+struct SeatedPair {
+    net: NurbsCurve3<Interval>,
+    pair: [Surface<Interval>; 2],
+}
+
+impl SeatedPair {
+    /// The frame's pair; `None` where no place reads a direction (a
+    /// degenerate carrier, a gradient refused at every place), or an operand
+    /// has no frame: the world's axes serve.
+    // bounds: rung3 — M6-2, the SSI rung-3 certificate: the frame is a choice, sound whichever it is
+    fn of<T: Decide + Bounds + CertifiedEnclosure>(
+        net: &NurbsCurve3<T>,
+        (s1, s2): (&Surface<T>, &Surface<T>),
+    ) -> Option<Self> {
+        use geom_core::scalar_map::Reads;
+        let net = net.read_brackets();
+        let pair = [s1, s2].map(Reads::read_brackets);
+        let middle = |[x, y, z]: [Interval; 3]| {
+            let at = |i: Interval| i.middle().unwrap_or(f64::NAN);
+            Vec3::new(at(x), at(y), at(z))
+        };
+        let (from, to) = net.domain();
+        let mut least: Option<(f64, [Vec3<f64>; 3])> = None;
+        for k in 0..=SEAT_STEPS {
+            let t = from + (to - from) * (f64::from(k) / f64::from(SEAT_STEPS));
+            let t = Interval::from_bounds(t, t);
+            let p = net.eval(t);
+            let [g1, g2] = pair.each_ref().map(|s| {
+                let at = Box3::point_of(p);
+                middle(super::enclose::implicit_gradient_enclosure(s, at)).normalize()
+            });
+            let d = net.deriv(t);
+            let along = middle([d.x, d.y, d.z]).normalize();
+            let sine = g1.cross(g2).norm();
+            // A place whose directions do not read has a NaN among them.
+            let reads = (sine + along.norm()).is_finite();
+            if reads && least.is_none_or(|(s, _)| sine < s) {
+                let normal = if g1.dot(g2) < 0.0 { g1 - g2 } else { g1 + g2 };
+                least = Some((sine, [middle([p.x, p.y, p.z]), normal, along]));
+            }
+        }
+        let (_, [at, normal, along]) = least?;
+        let seat = super::enclose::Seat::along(geom_core::Point3::origin() + at, normal, along);
+        let pair = {
+            let [a, b] = pair;
+            [
+                super::pose::seated(&a, &seat)?,
+                super::pose::seated(&b, &seat)?,
+            ]
+        };
+        let net = net.map_points(|p| geom_core::Point3::from_array(seat.point(p.to_array())));
+        Some(Self { net, pair })
+    }
+}
+
+/// **Limb 3 of an analytic pair**: the ladder over [`probe_tube_analytic`],
+/// between the node cubes read once ([`cube_ends`]). `slab` and `ends` are in
+/// the frame `net` and the pair are.
+fn spatial_tube<S: Decide + Bounds + CertifiedEnclosure, T: Decide>(
+    net: &NurbsCurve3<S>,
+    pair: (&Surface<S>, &Surface<S>),
+    (slab, ends): (Option<Box3>, [Box3; 2]),
+    (widest, extent): (f64, T),
+    band: Band,
+) -> Result<(Rung, f64), SsiError> {
+    let base = CoverBase::of(net);
+    let nodes = cube_ends(&base, pair, (band, widest));
+    limb_three((widest, extent), band, |radius| {
+        Ok(probe_tube_analytic(
+            &base,
+            pair,
+            (radius, nodes),
+            (slab, ends, band.zero()),
+        ))
+    })
+}
+
 /// Limb 3's **enclosure probe** for an analytic pair: the graph
 /// criterion in ℝ³ over the carrier's cover at the given radius
 /// ([`CoverBase::at`]), each box padded by it (or less beside a node),
@@ -5155,20 +5267,22 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                         what: BOX_CHAIN_NEEDS_SPLINE,
                     });
                 };
-                let base = CoverBase::of(net);
-                let nodes = cube_ends(
-                    &base,
-                    (s1, s2),
-                    (band, extent.ends().map_or(f64::NAN, Ends::hi)),
-                );
-                limb_three((widest, extent), band, |radius| {
-                    Ok(probe_tube_analytic(
-                        &base,
-                        (s1, s2),
-                        (radius, nodes),
-                        (slab, ends, band.zero()),
-                    ))
-                })?
+                // A search's slab is a box along the world's axes, so its
+                // tube is read along them too; its edge keeps that proof.
+                let seated = match slab {
+                    None => SeatedPair::of(net, (s1, s2)),
+                    Some(_) => None,
+                };
+                match &seated {
+                    Some(SeatedPair {
+                        net,
+                        pair: [s1, s2],
+                    }) => {
+                        let ends = enclosed_ends_of(net);
+                        spatial_tube(net, (s1, s2), (None, ends), (widest, extent), band)?
+                    }
+                    None => spatial_tube(net, (s1, s2), (slab, ends), (widest, extent), band)?,
+                }
             }
             (SsiOperand::Analytic(partner), SsiOperand::Nurbs(n))
             | (SsiOperand::Nurbs(n), SsiOperand::Analytic(partner)) => {
