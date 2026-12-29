@@ -2995,8 +2995,8 @@ fn a_split_below_a_picked_assembly_keeps_the_paint_past_it() {
 /// **Every name past a cut of a placed part has the instance's mark,
 /// whatever the part's product is that holds pieces**: a `⊔`, a `⊔` that the
 /// part cut, and a piece that is an assembly, as its pick reads it and
-/// placed. Each stands here twice, and no name of the one cut is a name of
-/// the other. Red where a product hands on its pieces with fewer marks than
+/// placed. Each stands here twice. What the cut keeps has the name that the
+/// copy gives it, and no name of the one cut is a name of the other. Red where a product hands on its pieces with fewer marks than
 /// its own names have, or a cut leaves out those of what it is of.
 #[test]
 fn a_cut_of_a_placed_part_marks_what_each_piece_holds() {
@@ -3058,6 +3058,20 @@ fn a_cut_of_a_placed_part_marks_what_each_piece_holds() {
             run.cut_of(of, &[hole])
         });
         let ev = fixture::run(&run.doc, &opts);
+        // What a cut keeps of a copy has the name that the copy gives it, with
+        // every mark inside the part too.
+        for (of, cut) in [(a, cuts[0]), (b, cuts[1])] {
+            let held = names_at(&ev, of);
+            let kept = |n: &&StableName| n.node == of && n.path.len() == 1;
+            let kept: Vec<_> = names_at(&ev, cut)
+                .into_iter()
+                .filter(|n| kept(&n))
+                .collect();
+            assert!(kept.len() >= 40, "{what}: {}", kept.len());
+            for name in &kept {
+                assert!(held.contains(name), "{what}: {name}");
+            }
+        }
         let [one, two] =
             cuts.map(|cut| -> BTreeSet<_> { marked_names(&run, &ev, cut).into_iter().collect() });
         assert!(one.len() >= 50, "{what}: {}", one.len());
