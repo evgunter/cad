@@ -1375,18 +1375,18 @@ fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
     }
 }
 
-/// **A row that holds its pieces' readings answers every range as the row
-/// does, bit for bit, and restricts a net once a piece** ([`HeldRow`]):
+/// **A row that holds its readings answers every range as the row does, bit
+/// for bit, and restricts a net once a range** ([`HeldRow`]):
 /// a cubic's and a hyperbola's image on every chart, a general net's, and
 /// a harmonic row's, over a span of seven pieces (its bounds are no
 /// dyadic). Asked twice each: every piece, its middle point, the piece a
 /// ulp short at either end, halves of a piece, two pieces run together,
-/// and the whole span. Red where a neighbour or a near miss is served a
-/// piece's reading, where a middle is served a piece's, and, by the
-/// count, where a piece is restricted again.
+/// and the whole span. Red where a neighbour or a near miss is served
+/// another range's reading, and, by the count, where a range is restricted
+/// again.
 #[test]
 #[allow(clippy::type_complexity)] // a fixture list, each entry named as it is pushed
-fn a_held_row_reads_as_its_row_does_and_takes_each_piece_once() {
+fn a_held_row_reads_as_its_row_does_and_takes_each_range_once() {
     use geom_core::spline::restrictions;
     const PIECES: usize = 7;
     let bits = |w: ChartWindow<Interval>| {
@@ -1415,9 +1415,13 @@ fn a_held_row_reads_as_its_row_does_and_takes_each_piece_once() {
         false,
     ));
     for (what, row, span, net) in rows {
-        let held = HeldRow::new(row.clone(), span, PIECES);
-        let pieces: Vec<(f64, f64)> = (0..PIECES).map(|i| span_piece(span, PIECES, i)).collect();
-        assert_eq!((pieces[0].0, pieces[PIECES - 1].1), span, "{what}: the cut");
+        let held = HeldRow::new(row.clone(), span);
+        #[allow(clippy::cast_precision_loss)] // seven pieces
+        let cut = |i: usize| match i {
+            PIECES => span.1,
+            _ => span.0 + (span.1 - span.0) * (i as f64) / (PIECES as f64),
+        };
+        let pieces: Vec<(f64, f64)> = (0..PIECES).map(|i| (cut(i), cut(i + 1))).collect();
         let mut asked = Vec::new();
         for (i, &(a, b)) in pieces.iter().enumerate() {
             let m = geom::mid_param(a, b);
@@ -1444,19 +1448,66 @@ fn a_held_row_reads_as_its_row_does_and_takes_each_piece_once() {
                 );
             }
         }
-        let fresh = HeldRow::new(row, span, PIECES);
+        let fresh = HeldRow::new(row, span);
         let read = || {
-            for &(a, b) in &pieces {
-                let m = geom::mid_param(a, b);
-                let _ = (fresh.box_over((a, b)), fresh.box_over((m, m)));
-                let _ = fresh.rate_over((a, b));
+            for &t in &asked {
+                let _ = (fresh.box_over(t), fresh.rate_over(t));
             }
         };
         let (first, ()) = restrictions::taken_by(read);
         let (second, ()) = restrictions::taken_by(read);
         assert_eq!(first > 0, net, "{what}: what restricts a net");
-        assert_eq!(second, 0, "{what}: a piece read again restricts nothing");
+        assert_eq!(second, 0, "{what}: a range read again restricts nothing");
     }
+}
+
+/// **A row asked more ranges than it has room for answers each as the row
+/// does, and holds the ones asked last** ([`HeldRow`]): one range more than
+/// the room, each read against the row's own answer; the last then restricts
+/// nothing and the first is taken again. A range from `-0.0` is not the one
+/// from `0.0`: each is taken, and the two read alike. Red where a full table
+/// drops the answer it could not hold, where it never makes room, and where
+/// it grows past its room.
+#[test]
+fn a_held_row_with_no_room_left_reads_afresh() {
+    use super::held_row::ROOM;
+    use geom_core::spline::restrictions;
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let pts = [(0.0, 0.0), (2.0, 0.3)].map(|(u, v)| Point2::new(u, v));
+    let net = geom::NurbsCurve2::new(kv, pts.to_vec(), vec![1.0; 2]).unwrap();
+    let row = Pcurve::General(Arc::new(net.included::<Interval>()));
+    let bits = |w: ChartWindow<Interval>| {
+        [w.u_min, w.u_max, w.v_min, w.v_max].map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+    };
+    let own = |(a, b): (f64, f64)| {
+        bits(row.chart_box(Interval::from_bounds(a, a), Interval::from_bounds(b, b)))
+    };
+    let held = HeldRow::new(row.clone(), (0.0, 1.0));
+    let taken = |t| restrictions::taken_by(|| bits(held.box_over(t)));
+
+    let (positive, negative) = (taken((0.0, 0.5)), taken((-0.0, 0.5)));
+    assert!(
+        positive.0 > 0 && negative.0 > 0,
+        "each zero is its own range"
+    );
+    assert_eq!(positive.1, negative.1, "and reads alike");
+
+    // The two above are held already: the last of these is one past the room.
+    #[allow(clippy::cast_precision_loss)] // a count far below 2^53
+    let range = |i: usize| (0.25, 0.5 + i as f64 / (1 << 20) as f64);
+    let last = ROOM - 2;
+    for i in 0..=last {
+        assert_eq!(taken(range(i)).1, own(range(i)), "range {i}");
+    }
+    let again = taken(range(last));
+    assert_eq!(
+        (again.0, again.1),
+        (0, own(range(last))),
+        "the last is held"
+    );
+    let first = taken(range(0));
+    assert!(first.0 > 0, "the first gave up its room");
+    assert_eq!(first.1, own(range(0)), "and is read to the same bits");
 }
 
 /// **A straight channel's box reads each parameter's own tangent.** The
