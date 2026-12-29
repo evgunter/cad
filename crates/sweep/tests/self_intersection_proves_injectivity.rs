@@ -10307,15 +10307,17 @@ fn every_face_window_holds_its_boundary_in_every_frame() {
 /// cone revolved on the plain and each turned sketch plane
 /// ([`turned_plane`]), apex up and apex down. A full revolve's wall is
 /// one band, one cone face whose boundary runs out to the apex along its
-/// wrap edge and back, so its slant window is `(−√2, 0)` with the apex
-/// up and `(0, √2)` with it down, each end to `1e-12`. Red where the window reaches past the apex into the other
-/// nappe or past the rim, and where it falls short of either.
+/// wrap edge and back, and its cone's axis runs from the apex into it, so
+/// its slant window is `(0, √2)` with the apex up and with it down, each
+/// end to `1e-12`. Red where the window reaches past the apex or the rim,
+/// and where it falls short of either.
 #[test]
 fn a_turned_cones_window_runs_from_its_apex_to_its_rim() {
     let at = |x: f64, y: f64| Point2::new(x, y);
     let rim = core::f64::consts::SQRT_2;
     for k in 0..4 {
-        for (what, verts, want) in [
+        let want = (0.0, rim);
+        for (what, verts) in [
             (
                 "apex up",
                 vec![
@@ -10323,7 +10325,6 @@ fn a_turned_cones_window_runs_from_its_apex_to_its_rim() {
                     (at(1.0, 0.0), 0.0),
                     (at(0.0, 1.0), 0.0),
                 ],
-                (-rim, 0.0),
             ),
             (
                 "apex down",
@@ -10332,7 +10333,6 @@ fn a_turned_cones_window_runs_from_its_apex_to_its_rim() {
                     (at(0.0, 1.7), 0.0),
                     (at(1.0, 2.7), 0.0),
                 ],
-                (0.0, rim),
             ),
         ] {
             let cone = revolved_on(turned_plane(k), verts);

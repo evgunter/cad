@@ -1,5 +1,5 @@
 //! The cone-nappe fixtures and the face reader the SHELL-6 suites
-//! share: two frustums that are each other's mirror about their apex,
+//! share: two frustums that are each other's mirror in height,
 //! the coned tube the per-chart door's rows use, and the corner walk
 //! that reads a face's own stations.
 //!
@@ -62,15 +62,15 @@ pub fn frustum(r0: f64, r1: f64) -> Body<f64> {
     revolved(&[(0.0, 0.0), (r0, 0.0), (r1, H), (0.0, H)])
 }
 
-/// Narrowing upward: the wall stands BELOW its apex, on the mirror
-/// nappe.
-pub fn mirror_frustum() -> Body<f64> {
+/// Narrowing upward: the wall stands below its apex, so its cone's axis
+/// runs down.
+pub fn narrowing_frustum() -> Body<f64> {
     frustum(R_WIDE, R_NARROW)
 }
 
-/// Widening upward: the wall stands ABOVE its apex, on the opening
-/// nappe.
-pub fn opening_frustum() -> Body<f64> {
+/// Widening upward: the wall stands above its apex, so its cone's axis
+/// runs up.
+pub fn widening_frustum() -> Body<f64> {
     frustum(R_NARROW, R_WIDE)
 }
 

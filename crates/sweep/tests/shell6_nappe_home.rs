@@ -1,7 +1,7 @@
 //! **The cone nappe has one home.** `geom_brep::offset_surface` slides a
-//! cone's apex along the OPENING nappe's normal field, so a
-//! mirror-nappe face's material moves `−d` along its own chart normal.
-//! Which nappe a FACE lies on is a fact only the face has, and
+//! cone's apex along the OPENING nappe's normal field, and a revolve's
+//! wall is on that nappe whichever way it narrows, since its cone's axis
+//! runs into it. Which nappe a FACE lies on is read off the face, and
 //! `topo::face_nappe` / `topo::group_nappe` are where the offset lane
 //! decides it: both doors, the per-chart door's apex-window gate and
 //! `geom_brep::ConeOffset::displacement` turn by that one answer.
@@ -25,39 +25,43 @@ use topo::{FaceKey, ReplaceFaceError};
 use crate::common::approx::band;
 use crate::common::charts::{charts, moves_by};
 use crate::common::cone_nappe::{
-    H, R_NARROW, R_WIDE, T, cone_faces, corners, mirror_frustum, opening_frustum, reanchor_cone,
-    revolved, stations, surface_of,
+    H, R_NARROW, R_WIDE, T, cone_faces, corners, narrowing_frustum, reanchor_cone, revolved,
+    stations, surface_of, widening_frustum,
 };
 
 fn cone_of(body: &topo::Body<f64>, face: FaceKey) -> Surface<f64> {
     surface_of(body, face)
 }
 
-/// **The home answers both nappes, from the face's own corners.**
+/// **A revolved wall is on its cone's opening nappe**, whichever way it
+/// narrows: the axis runs down into the one that narrows upward. The home
+/// answers it from the face's own corners.
 #[test]
 fn face_nappe_reads_the_frustums_own_wall() {
-    for (what, body, want) in [
-        ("narrowing upward", mirror_frustum(), Nappe::Mirror),
-        ("widening upward", opening_frustum(), Nappe::Opening),
+    for (what, body, axis) in [
+        ("narrowing upward", narrowing_frustum(), -1.0),
+        ("widening upward", widening_frustum(), 1.0),
     ] {
         let face = cone_faces(&body)[0];
+        let Surface::Cone(cone) = cone_of(&body, face) else {
+            panic!("a frustum's wall is a cone");
+        };
+        assert_eq!(cone.axis().y, axis, "{what}: the axis runs into the wall");
         let st = stations(&body, face);
         let (lo, hi) = (
             st.iter().cloned().fold(f64::INFINITY, f64::min),
             st.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
         );
         let got = topo::face_nappe(&body, face, band()).expect("the wall has a nappe");
-        assert_eq!(got, want, "{what}: stations [{lo}, {hi}]");
-        // The answer is the side BOTH extremes stand on, not a sum's.
-        assert_eq!(
-            (lo < 0.0, hi < 0.0),
-            (want == Nappe::Mirror, want == Nappe::Mirror),
-            "{what}: both extremes must stand on the answered side ([{lo}, {hi}])"
+        assert_eq!(got, Nappe::Opening, "{what}: stations [{lo}, {hi}]");
+        assert!(
+            lo > 0.0,
+            "{what}: both extremes stand above it ([{lo}, {hi}])"
         );
         // And the whole chart agrees, which is what the doors ask for.
         assert_eq!(
             topo::group_nappe(&body, &cone_faces(&body), band()).expect("the chart agrees"),
-            want,
+            Nappe::Opening,
             "{what}: the chart's bands share their wall's nappe"
         );
     }
@@ -68,7 +72,7 @@ fn face_nappe_reads_the_frustums_own_wall() {
 ///
 /// The doors are pinned against ONE expression —
 /// `offset_surface(cone, group_nappe(..).turn(d))` — bit for bit, on
-/// both nappes. The per-chart door is read at half of `ε/sin α`,
+/// both frustums. The per-chart door is read at half of `ε/sin α`,
 /// stated in the RUN's own ε, and the axial one at the wall thickness:
 /// the axial door meters the request itself (`topo::OffsetAxialRead::Request`)
 /// and escalates on a `d` that small.
@@ -78,7 +82,7 @@ fn face_nappe_reads_the_frustums_own_wall() {
 /// would land a visibly different cone. The last assertion of each pass
 /// measures that separation rather than assuming it.
 #[test]
-fn both_doors_mint_the_turned_offset_on_both_nappes() {
+fn both_doors_mint_the_turned_offset_whichever_way_the_wall_narrows() {
     let tol = Tol::witness();
     let alpha = ((R_WIDE - R_NARROW) / H).atan();
     // Half the rim gate's own threshold: the moved rim's gap is then
@@ -86,8 +90,8 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
     // builds — at every eps row rather than at one.
     let small = 0.5 * tol.eps() / alpha.sin();
     for (what, body) in [
-        ("narrowing upward (mirror)", mirror_frustum()),
-        ("widening upward (opening)", opening_frustum()),
+        ("narrowing upward (axis down)", narrowing_frustum()),
+        ("widening upward (axis up)", widening_frustum()),
     ] {
         let faces = cone_faces(&body);
         let old = cone_of(&body, faces[0]);
@@ -179,7 +183,7 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
 /// The rims are each the moved cone's section with its untouched cap
 /// and the corners its roots along the band seams, so the door builds
 /// at a `|d|` under the rim tolerance `ε/sin α` and at one a thousand
-/// times past it alike: both nappes, both signs. Its reach is the apex
+/// times past it alike: both frustums, both signs. Its reach is the apex
 /// window read on the rims as derived — the moved apex against the
 /// window the caps put them at (the row below, and
 /// `offd_r1_probes::a_derived_rim_past_the_moved_apex_refuses_the_apex_window`)
@@ -190,8 +194,8 @@ fn the_per_chart_doors_reach_is_not_the_rim_tolerance() {
     let alpha = ((R_WIDE - R_NARROW) / H).atan();
     let threshold = tol.eps() / alpha.sin();
     for (what, body) in [
-        ("narrowing upward (mirror)", mirror_frustum()),
-        ("widening upward (opening)", opening_frustum()),
+        ("narrowing upward (axis down)", narrowing_frustum()),
+        ("widening upward (axis up)", widening_frustum()),
     ] {
         let faces = cone_faces(&body);
         for mag in [0.5 * threshold, 1e3 * threshold] {
@@ -217,22 +221,19 @@ fn the_per_chart_doors_reach_is_not_the_rim_tolerance() {
 
 /// **The per-chart door's apex-window gate reads the same nappe.** An
 /// inward request larger than the wall's own slant to its apex must
-/// refuse `ApexWindow` on BOTH nappes: the window's near end, shifted
-/// by `d·cot α`, has crossed the apex. Below that distance the gate
-/// passes and the door builds.
+/// refuse `ApexWindow` whichever way the wall narrows: the window's near
+/// end, shifted by `d·cot α`, has crossed the apex. Below that distance
+/// the gate passes and the door builds.
 ///
 /// The threshold is the slant from the apex to the near rim times
-/// `tan α`: `0.0322119…` m for both frustums here. It is the mirror
-/// nappe's row that is load-bearing: with the turn dropped, the shifted
-/// window on that nappe runs AWAY from the apex for every inward `d`
-/// and the gate can never fire.
+/// `tan α`: `0.0322119…` m for both frustums here.
 #[test]
-fn the_apex_window_gate_fires_on_both_nappes_at_the_same_reach() {
+fn the_apex_window_gate_fires_at_the_same_reach_whichever_way_the_wall_narrows() {
     let over = 0.04;
     let under = 0.03;
     for (what, body) in [
-        ("narrowing upward", mirror_frustum()),
-        ("widening upward", opening_frustum()),
+        ("narrowing upward", narrowing_frustum()),
+        ("widening upward", widening_frustum()),
     ] {
         let faces = cone_faces(&body);
         for (d, expect_window) in [(-over, true), (-under, false), (over, false)] {
@@ -291,17 +292,18 @@ fn the_apex_window_gate_fires_on_both_nappes_at_the_same_reach() {
 ///
 /// - apex at the wall's mid-height: the corner stations cancel, so even
 ///   a SUM would refuse;
-/// - apex at a quarter height: the stations are `−H/4, −H/4, +3H/4,
-///   +3H/4`, whose sum is POSITIVE. A sum answers `Opening` for it,
+/// - apex at three quarters of the height, the axis running down: the
+///   stations are `−H/4, −H/4, +3H/4, +3H/4`, whose sum is POSITIVE. A sum
+///   answers `Opening` for it,
 ///   which is the reading this unit replaced: the face's own corners
 ///   stand on both nappes and it has no nappe at all.
 #[test]
 fn a_face_whose_corners_reach_its_apex_refuses_at_both_doors() {
     for (what, apex_y) in [
         ("stations that cancel", H / 2.0),
-        ("stations whose SUM is positive", H / 4.0),
+        ("stations whose SUM is positive", 3.0 * H / 4.0),
     ] {
-        let mut body = mirror_frustum();
+        let mut body = narrowing_frustum();
         let group = cone_faces(&body);
         reanchor_cone(&mut body, &group, apex_y);
         let st = stations(&body, group[0]);
@@ -310,7 +312,7 @@ fn a_face_whose_corners_reach_its_apex_refuses_at_both_doors() {
             st.iter().any(|s| *s < 0.0) && st.iter().any(|s| *s > 0.0),
             "{what}: the fixture's corners must stand on both nappes ({st:?})"
         );
-        if apex_y < H / 2.0 {
+        if apex_y > H / 2.0 {
             assert!(sum > 0.0, "{what}: and its SUM must be positive ({sum})");
         }
 
@@ -427,9 +429,9 @@ fn a_chart_whose_faces_disagree_refuses_at_both_doors() {
 /// the apex, so it cannot re-derive the turn it is checking.
 #[test]
 fn the_displacement_moves_the_face_along_its_own_outward_normal() {
-    for (what, body, want) in [
-        ("narrowing upward", mirror_frustum(), Nappe::Mirror),
-        ("widening upward", opening_frustum(), Nappe::Opening),
+    for (what, body) in [
+        ("narrowing upward", narrowing_frustum()),
+        ("widening upward", widening_frustum()),
     ] {
         let face = cone_faces(&body)[0];
         let Surface::Cone(cone) = cone_of(&body, face) else {
@@ -438,7 +440,6 @@ fn the_displacement_moves_the_face_along_its_own_outward_normal() {
         let slope = cone.slope();
         let (apex, axis) = (cone.apex(), cone.axis());
         let nappe = topo::face_nappe(&body, face, band()).expect("nappe");
-        assert_eq!(nappe, want);
         let (sin_a, cos_a) = slope.sin_cos();
         for d_face in [-T, T] {
             let action = ConeOffset::new(cone, nappe.turn(d_face));

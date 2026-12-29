@@ -93,3 +93,73 @@ pub(crate) fn half<'a>(
 fn folded(cone: Cone<f64>) -> Cone<f64> {
     cone.placed(cone.held_frame().signed_zeros_folded())
 }
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::interpret::Refusal;
+    use geom::{ConeSlope, Curve3, Frame};
+    use geom_core::{Size, Vec3};
+
+    const EPS: f64 = 1e-6;
+
+    /// A circle of the double cone about `z` with its apex at the origin, at
+    /// the signed height `h`, as an edge from vertex 1 to itself.
+    fn ring(cone: Cone<f64>, h: f64) -> (EdgeSpec, BTreeMap<u64, Point3<f64>>) {
+        let radius = h.abs() * cone.slope().get();
+        let edge = EdgeSpec {
+            start: 1,
+            end: 1,
+            carrier: Curve3::circle(
+                Point3::new(0.0, 0.0, h),
+                Vec3::new(0.0, 0.0, 1.0),
+                Size::given(radius).expect("a radius"),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            t0: 0.0,
+            t1: core::f64::consts::TAU,
+            reversed: false,
+            curve: None,
+        };
+        (edge, BTreeMap::from([(1, Point3::new(radius, 0.0, h))]))
+    }
+
+    /// **The half is read in the distance to the other one**, at the file's
+    /// band, on a narrow cone and a wide one: a ring just past the band off
+    /// the other half is on its own, one just short of that names none in
+    /// the band, and one within the band's zero touches both. Red where the
+    /// height, or the slant of a wide cone, is read for the distance.
+    #[test]
+    fn a_ring_is_on_the_half_that_it_reads_off_the_other_of() {
+        let file = FileBand::test(EPS);
+        let past = file.band().escalate();
+        for slope in [0.1, 0.9, 2.0, 40.0] {
+            let slope = ConeSlope::new(slope).expect("a slope");
+            let frame = Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            );
+            let cone = Cone::at_apex(frame, slope);
+            let (sin, cos) = slope.sin_cos();
+            let off = if sin <= cos { 1.0 / cos } else { 2.0 * sin };
+            for side in [1.0, -1.0] {
+                let at = |distance: f64| {
+                    let (edge, vertices) = ring(cone, side * distance / off);
+                    half(cone, core::iter::once(&edge), &vertices, file)
+                };
+                let own = at(1.01 * past).expect("a ring past the band is on its half");
+                assert_eq!(own.axis().z, side, "{slope:?}");
+                match at(0.5 * EPS) {
+                    Err(NoHalf::Unread(Refusal::Touching { .. })) => {}
+                    other => panic!("{slope:?} within the band: {other:?}"),
+                }
+                match at(0.99 * past) {
+                    Err(NoHalf::Unread(Refusal::ApartInBand { .. })) => {}
+                    other => panic!("{slope:?} in the band: {other:?}"),
+                }
+            }
+        }
+    }
+}

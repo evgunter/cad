@@ -82,4 +82,4 @@ cap, tier 3, at the closed-form volume.
 - Step-import's apex cone of two half-faces was not measured here.
 
 Pinned in `sweep`'s
-`shell_curved_mouth::a_cone_tip_shells_through_its_apex_on_either_nappe`.
+`shell_curved_mouth::a_cone_tip_shells_through_its_apex_up_or_down`.

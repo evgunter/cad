@@ -398,11 +398,10 @@ fn vertex_at(body: &Body<f64>, rho: f64, y: f64) -> Option<topo::VertexKey> {
         .map(|(k, _)| k)
 }
 
-/// **A cone tip shells through its apex, on either nappe, sealed and
-/// open.** The tip (`cone_tipped_vessel`, apex up) lies on the mirror
-/// nappe and the funnel (`funnel_vessel`, apex down) on the opening
-/// one; each cone face reaches its apex at a corner, and lies on the
-/// nappe its other corners stand on. Sealed, the cavity's apex is the
+/// **A cone tip shells through its apex, up or down, sealed and open.**
+/// The tip (`cone_tipped_vessel`) has its apex at the top and the funnel
+/// (`funnel_vessel`) at the bottom; each cone face reaches its apex at a
+/// corner, and its cone's axis runs from there into it. Sealed, the cavity's apex is the
 /// moved apex, slid `t / sin α` along the axis into the material.
 /// Opened through the cone, the cavity's counterpart cone is the
 /// designated one, and the cone, one face whose seam ends
@@ -411,7 +410,7 @@ fn vertex_at(body: &Body<f64>, rho: f64, y: f64) -> Option<topo::VertexKey> {
 /// through the flat cap instead, the cavity runs out through it. Each
 /// row is tier-3 valid and its volume is the closed form.
 #[test]
-fn a_cone_tip_shells_through_its_apex_on_either_nappe() {
+fn a_cone_tip_shells_through_its_apex_up_or_down() {
     let tol = Tol::witness();
     let (r, h, k, t): (f64, f64, f64, f64) = (0.5, 0.6, 0.4, 0.05);
     let (a, slope) = (r - t, k / r);
@@ -419,30 +418,16 @@ fn a_cone_tip_shells_through_its_apex_on_either_nappe() {
     let outer = PI * r * r * (h + k / 3.0);
     // `dir` points from the apex into the cone's material along `y`;
     // `cap` is the flat cap's station.
-    for (what, body, nappe, apex, dir, cap) in [
-        (
-            "the tip",
-            cone_tipped_vessel(r, h, k),
-            topo::Nappe::Mirror,
-            h + k,
-            -1.0,
-            0.0,
-        ),
-        (
-            "the funnel",
-            funnel_vessel(r, h, k),
-            topo::Nappe::Opening,
-            0.0,
-            1.0,
-            h + k,
-        ),
+    for (what, body, apex, dir, cap) in [
+        ("the tip", cone_tipped_vessel(r, h, k), h + k, -1.0, 0.0),
+        ("the funnel", funnel_vessel(r, h, k), 0.0, 1.0, h + k),
     ] {
         let cone = faces_on(&body, geom::SurfaceKind::Cone);
         assert_eq!(cone.len(), 1, "{what}: the revolve wears one face");
         for &f in &cone {
             assert_eq!(
                 topo::face_nappe(&body, f, crate::common::approx::band()).expect("a nappe"),
-                nappe,
+                topo::Nappe::Opening,
                 "{what}: a face reaching its apex lies on its other corners' nappe"
             );
         }
