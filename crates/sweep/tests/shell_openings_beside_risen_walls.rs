@@ -315,7 +315,7 @@ const ELL: [(f64, f64); 6] = [
 
 /// An L at either inner side.
 #[test]
-pub(crate) fn an_l_opens_at_its_inner_sides() {
+fn an_l_opens_at_its_inner_sides() {
     let body = bar(&ELL, (0., 20.));
     let low = face(&body, [30., 15., 10.], [0., 1., 0.]);
     let high = face(&body, [15., 30., 10.], [1., 0., 0.]);
@@ -358,7 +358,7 @@ pub(crate) fn an_l_opens_at_its_inner_sides() {
 
 /// The L's leg leaning away from the opened side, and out over it.
 #[test]
-pub(crate) fn an_l_opens_beside_a_wall_that_leans() {
+fn an_l_opens_beside_a_wall_that_leans() {
     for lean in [-0.4, 0.4] {
         let top = 25. + lean * 25.;
         let outline = [
@@ -388,7 +388,7 @@ pub(crate) fn an_l_opens_beside_a_wall_that_leans() {
 /// A half-round standing on a bar, the bar opened beside it: the wall that
 /// rises is round.
 #[test]
-pub(crate) fn a_bar_opens_beside_a_round_wall() {
+fn a_bar_opens_beside_a_round_wall() {
     let outline = [
         (0., 0., 0.),
         (60., 0., 0.),
@@ -414,7 +414,7 @@ pub(crate) fn a_bar_opens_beside_a_round_wall() {
 
 /// A T's undersides, one and both: two faces on one plane, a stem between.
 #[test]
-pub(crate) fn a_t_opens_at_its_undersides() {
+fn a_t_opens_at_its_undersides() {
     let outline = [
         (20., -30.),
         (40., -30.),
@@ -443,7 +443,7 @@ pub(crate) fn a_t_opens_at_its_undersides() {
 
 /// A cross at one side of an arm, and at a side of each of two arms.
 #[test]
-pub(crate) fn a_cross_opens_at_the_sides_of_its_arms() {
+fn a_cross_opens_at_the_sides_of_its_arms() {
     let outline = [
         (20., 0.),
         (40., 0.),
@@ -473,7 +473,7 @@ pub(crate) fn a_cross_opens_at_the_sides_of_its_arms() {
 
 /// A channel's floor, with an inside corner at each end.
 #[test]
-pub(crate) fn a_channel_opens_at_its_floor() {
+fn a_channel_opens_at_its_floor() {
     let outline = [
         (0., 0.),
         (60., 0.),
@@ -498,7 +498,7 @@ pub(crate) fn a_channel_opens_at_its_floor() {
 /// A cube with a corner cut out, opened at the cut's floor: two walls rise
 /// from it, and meet.
 #[test]
-pub(crate) fn a_cut_out_corner_opens_at_its_floor() {
+fn a_cut_out_corner_opens_at_its_floor() {
     let body = less(
         &block((0., 40.), (0., 40.), (0., 40.)),
         &block((20., 50.), (20., 50.), (20., 50.)),
@@ -513,7 +513,7 @@ pub(crate) fn a_cut_out_corner_opens_at_its_floor() {
 
 /// A pocket at its floor, square and round: every wall beside it rises.
 #[test]
-pub(crate) fn a_pocket_opens_at_its_floor() {
+fn a_pocket_opens_at_its_floor() {
     let whole = block((0., 60.), (0., 40.), (0., 30.));
     for (what, cutter, area) in [
         (
@@ -578,7 +578,7 @@ fn round_floored() -> (AtRestBody<f64>, FaceKey) {
 
 /// A pocket whose floor is round: the same as a flat one, on a cylinder.
 #[test]
-pub(crate) fn a_pocket_opens_at_its_round_floor() {
+fn a_pocket_opens_at_its_round_floor() {
     let (body, floor) = round_floored();
     // Under a chord of half-width `w`, down to the floor.
     let deep = |w: f64| w * (400. - w * w).sqrt() + 400. * (w / 20.).asin();
@@ -595,7 +595,7 @@ pub(crate) fn a_pocket_opens_at_its_round_floor() {
 /// A round wall that goes more than half way round, with walls beside it
 /// that all move in: the hollow's outline is inside the wall's.
 #[test]
-pub(crate) fn a_round_wall_past_half_way_round_opens() {
+fn a_round_wall_past_half_way_round_opens() {
     // The part of a disc of radius 20 below a chord at `c`.
     let below = |c: f64| 400. * (PI - (c / 20.).acos()) + c * (400. - c * c).sqrt();
     for turn in [30f64, 60.] {
@@ -619,7 +619,7 @@ pub(crate) fn a_round_wall_past_half_way_round_opens() {
 /// Half a stepped shaft, at its narrow round wall: the step rises from it,
 /// and the two outlines cross on a cylinder.
 #[test]
-pub(crate) fn half_a_stepped_shaft_opens_at_its_narrow_wall() {
+fn half_a_stepped_shaft_opens_at_its_narrow_wall() {
     let outline = [
         (0., 0.),
         (20., 0.),
@@ -649,7 +649,7 @@ fn plate() -> AtRestBody<f64> {
 /// its side: the arm's wall rises from a hole in the opened face, and what
 /// is left hangs together by the arm's other end.
 #[test]
-pub(crate) fn a_plate_opens_round_the_foot_of_an_arm() {
+fn a_plate_opens_round_the_foot_of_an_arm() {
     let arm = [
         ((40., 50.), (5., 30.)),
         ((40., 80.), (20., 30.)),
@@ -678,7 +678,7 @@ pub(crate) fn a_plate_opens_round_the_foot_of_an_arm() {
 /// an island: what is left of the boss would float, and that is what the
 /// refusal says.
 #[test]
-pub(crate) fn a_boss_alone_would_float_and_refuses() {
+fn a_boss_alone_would_float_and_refuses() {
     let boss = with(&plate(), &block((20., 40.), (10., 30.), (5., 25.)));
     let cut = less(
         &block((0., 60.), (0., 40.), (0., 30.)),
@@ -700,7 +700,7 @@ pub(crate) fn a_boss_alone_would_float_and_refuses() {
 /// A counterbore's shoulder: the wide bore's wall rises from it, and the
 /// narrow one's goes down.
 #[test]
-pub(crate) fn a_counterbore_opens_at_its_shoulder() {
+fn a_counterbore_opens_at_its_shoulder() {
     let whole = block((0., 60.), (0., 40.), (0., 30.));
     let bored = less(&whole, &rod((30., 20.), 5., (-5., 35.)));
     let body = less(&bored, &rod((30., 20.), 10., (20., 40.)));
@@ -718,7 +718,7 @@ pub(crate) fn a_counterbore_opens_at_its_shoulder() {
 /// An L-shaped void, opened at an inner side: the wall is round the void, and
 /// its own outline crosses the void's.
 #[test]
-pub(crate) fn an_l_shaped_void_opens_at_its_inner_side() {
+fn an_l_shaped_void_opens_at_its_inner_side() {
     let whole = block((-20., 60.), (-20., 60.), (-20., 40.));
     let body = less(&whole, &bar(&ELL, (0., 20.)));
     let side = face(&body, [30., 15., 10.], [0., 1., 0.]);
@@ -733,7 +733,7 @@ pub(crate) fn an_l_shaped_void_opens_at_its_inner_side() {
 
 /// An L with its outer corner rounded first, then opened at an inner side.
 #[test]
-pub(crate) fn an_l_with_a_rounded_corner_opens_at_its_inner_side() {
+fn an_l_with_a_rounded_corner_opens_at_its_inner_side() {
     let tol = Tol::witness();
     let sharp = bar(&ELL, (0., 20.));
     let at = |v| sharp.vertex_points().find(|(k, _)| *k == v).unwrap().1;
@@ -788,7 +788,7 @@ fn bored_ell(x: f64, turn: f64) -> (AtRestBody<f64>, FaceKey) {
 /// the bore ends partly in the opened side and partly in the rising wall's
 /// end, wherever the bore's seams stand.
 #[test]
-pub(crate) fn an_l_opens_beside_a_bore_near_its_wall() {
+fn an_l_opens_beside_a_bore_near_its_wall() {
     for turn in [0., 45., 90.] {
         let bores: [(f64, f64); 6] = [
             (20.4, 1.),
@@ -822,7 +822,7 @@ pub(crate) fn an_l_opens_beside_a_bore_near_its_wall() {
 /// A boss nearer to the plate's edge than the wall is thick: its wall and the
 /// plate's run into each other, so it does not float.
 #[test]
-pub(crate) fn a_plate_opens_round_a_boss_near_its_edge() {
+fn a_plate_opens_round_a_boss_near_its_edge() {
     let built = |d: f64| {
         let body = with(
             &block((0., 40.), (0., 40.), (0., 10.)),
@@ -853,7 +853,7 @@ pub(crate) fn a_plate_opens_round_a_boss_near_its_edge() {
 /// The arm's foot nearer to the plate's edge than the wall is thick, so the
 /// opened face's hole crosses the hollow's outer boundary.
 #[test]
-pub(crate) fn a_plate_opens_round_an_arms_foot_near_its_edge() {
+fn a_plate_opens_round_an_arms_foot_near_its_edge() {
     let built = |d: f64| {
         let arm = [
             ((40., 50.), (5., 30.)),
@@ -902,7 +902,7 @@ pub(crate) fn a_plate_opens_round_an_arms_foot_near_its_edge() {
 /// hole's own outline runs round the tower's foot, and crosses the outline
 /// of the wall round the hole.
 #[test]
-pub(crate) fn a_plate_opens_beside_a_tower_at_its_hole() {
+fn a_plate_opens_beside_a_tower_at_its_hole() {
     let (wide, deep) = ((0., 60.), (0., 40.));
     let plate = less(
         &block(wide, deep, (0., 10.)),
@@ -929,7 +929,7 @@ pub(crate) fn a_plate_opens_beside_a_tower_at_its_hole() {
 /// A counterbore whose bore is off its centre, so that the bore's wall runs
 /// under the wide one's.
 #[test]
-pub(crate) fn an_uneven_counterbore_opens_at_its_shoulder() {
+fn an_uneven_counterbore_opens_at_its_shoulder() {
     let whole = block((0., 60.), (0., 40.), (0., 30.));
     for off in [5.7, 6.5] {
         let bored = less(&whole, &rod((30. + off, 20.), 3., (-5., 35.)));
@@ -954,7 +954,7 @@ pub(crate) fn an_uneven_counterbore_opens_at_its_shoulder() {
 /// A foot that is longer than the leg by less than its walls are thick: the
 /// end wall fills the opening.
 #[test]
-pub(crate) fn a_foot_no_longer_than_the_wall_is_thick_is_filled() {
+fn a_foot_no_longer_than_the_wall_is_thick_is_filled() {
     let built = |past: f64| {
         let foot = 15. + past;
         let outline = [
@@ -1004,7 +1004,7 @@ pub(crate) fn a_foot_no_longer_than_the_wall_is_thick_is_filled() {
 /// into the step's, three outlines cross on a cylinder, and which way a loop
 /// of their arcs turns there is not read.
 #[test]
-pub(crate) fn half_a_stepped_shaft_opens_beside_a_slot_by_its_step() {
+fn half_a_stepped_shaft_opens_beside_a_slot_by_its_step() {
     let outline = [
         (0., 0.),
         (20., 0.),
@@ -1054,7 +1054,7 @@ pub(crate) fn half_a_stepped_shaft_opens_beside_a_slot_by_its_step() {
 /// An L whose top is stored as a spline, opened at an inner side: one of the
 /// hollow's edges there is on the spline's own carrier.
 #[test]
-pub(crate) fn an_l_under_a_spline_top_opens_at_its_inner_side() {
+fn an_l_under_a_spline_top_opens_at_its_inner_side() {
     let tol = Tol::witness();
     let ell = {
         let (foot, leg) = (2., 2.);

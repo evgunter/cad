@@ -185,7 +185,7 @@ truck-stepio = "0.3.0"
 # which runs each pin `scripts/gates/any-climb-pins.sh` names under it
 # and reds one that stays green.
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(any_first_mutant)'] }
-unsafe_code = "allow"
+unsafe_code = "forbid"
 missing_docs = "warn"
 # A `pub` item that no path from the crate root reaches is invisible to
 # `dead_code`, which exempts anything `pub` on the assumption an external

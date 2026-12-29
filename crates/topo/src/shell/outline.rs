@@ -40,9 +40,6 @@ use crate::loop_side::{self, DivisionSide, VertexPlaced};
 use crate::loop_winding::LoopWinding;
 use crate::validate::{LoopCrossing, NoCrossings};
 
-fn m(n: &str) -> bool {
-    std::env::var("R3_MUT").is_ok_and(|v| v == n)
-}
 const BESIDE_OPEN: &str = "it shares an edge with another open face, so no wall ends there";
 const UNREAD: &str = "whether an outline of the open face meets one of the hollow behind it could \
                       not be read";
@@ -124,7 +121,7 @@ impl Regions {
 
     /// Two outlines meet and do not cross.
     fn touch<T: Real>(&self) -> ShellError<T> {
-        if self.beside_open && !m("beside") {
+        if self.beside_open {
             self.refuse(BESIDE_OPEN)
         } else {
             ShellError::OpeningTouched {
@@ -191,12 +188,6 @@ impl Regions {
         let mut cuts: Vec<Cut<T>> = Vec::new();
         for a in 0..first {
             for b in first..outlines.len() {
-                if m("skip_ring_outer") && outlines[a].ring != outlines[b].ring {
-                    continue;
-                }
-                if m("skip_ring_ring") && outlines[a].ring && outlines[b].ring {
-                    continue;
-                }
                 let found = self.crossings(body, (outlines[a].key, outlines[b].key), band)?;
                 if found.is_empty() {
                     continue;
@@ -209,7 +200,7 @@ impl Regions {
                     }
                 }
                 for cut in &mut cuts {
-                    if !m("cut_group") && of_either.contains(&cut.group) {
+                    if of_either.contains(&cut.group) {
                         cut.group = group;
                     }
                 }
@@ -236,13 +227,12 @@ impl Regions {
             let inside = self.lies_in(body, outline.key, other, band)?;
             // An outline inside the other region has the opening on its own
             // region's side, and the other's difference on its far side.
-            let inside = inside != m("side");
             outline.clear = Some(if inside { over } else { past });
         }
         // Two regions of which neither outer boundary is over the other
         // region, and no outlines cross, have no place in common.
         let apart = |at: usize| outlines[at].clear == Some(outlines[at].of);
-        if !m("no_filled") && cuts.is_empty() && apart(0) && apart(first) {
+        if cuts.is_empty() && apart(0) && apart(first) {
             return Err(ShellError::OpeningFilled {
                 face: self.designated,
             });
@@ -256,14 +246,7 @@ impl Regions {
         (opened, hollow): (LoopKey, LoopKey),
         band: Band,
     ) -> Result<Vec<LoopCrossing<T>>, ShellError<T>> {
-        let read = crate::validate::loop_crossings(body, opened, hollow, band);
-        if (m("unread_empty") && matches!(read, Err(NoCrossings::Unread)))
-            || (m("meet_empty") && matches!(read, Err(NoCrossings::Meet)))
-        {
-            return Ok(Vec::new());
-        }
-        read.map_err(|none| match none {
-            NoCrossings::Meet if m("meet_other") => self.refuse(UNREAD),
+        crate::validate::loop_crossings(body, opened, hollow, band).map_err(|none| match none {
             NoCrossings::Meet => self.touch(),
             NoCrossings::Unread => self.refuse(UNREAD),
             NoCrossings::Undecided(source) => ShellError::Escalated { source },
@@ -298,8 +281,8 @@ impl Regions {
         };
         let turn = runs(at.on_a).cross(runs(at.on_b)).dot(out);
         match sign(ShellRead::OutlineEnters, Margin::of(turn * thickness), band)? {
-            Sign::Positive => Ok(!m("enters")),
-            Sign::Negative => Ok(m("enters")),
+            Sign::Positive => Ok(true),
+            Sign::Negative => Ok(false),
             Sign::Zero => Err(self.touch()),
         }
     }
@@ -364,12 +347,6 @@ impl Regions {
             for &outer in outers {
                 if self.holds(body, (outer, hole), plane, band)?
                     && innermost.map_or(Ok(true), |held| {
-                        if m("outermost") {
-                            return Ok(false);
-                        }
-                        if m("last") {
-                            return Ok(true);
-                        }
                         self.holds(body, (held, outer), plane, band)
                     })?
                 {
@@ -487,7 +464,6 @@ pub(super) fn divide<T: Decide + crate::props::AtRestPolicy>(
                 let past = Margin::metered(t - place(other).1, speed);
                 // question-mark: not-a-search — an order needs each cut apart from those before it.
                 match sign(ShellRead::OutlineCutOrder, past, band)? {
-                    Sign::Positive if m("order") => {}
                     Sign::Positive => {
                         slot = i;
                         break;
@@ -648,8 +624,8 @@ impl<T: Real> Lie<T> {
         };
         let both = clear(RimOutline::Opened).zip(clear(RimOutline::Hollow));
         match (both, bounds.len()) {
-            (Some((a, b)), 2) if (!a.ring && !b.ring) || m("round_any") => RimPlace::Round,
-            (Some((a, b)), 2) if a.ring && b.ring && (single_hole || m("any_hole")) => RimPlace::Hole,
+            (Some((a, b)), 2) if !a.ring && !b.ring => RimPlace::Round,
+            (Some((a, b)), 2) if a.ring && b.ring && single_hole => RimPlace::Hole,
             _ => RimPlace::Between,
         }
     }
@@ -687,7 +663,7 @@ pub(super) fn part<T: Decide + crate::props::AtRestPolicy>(
     let stays = |piece: &Piece| piece.outer == held && piece.of == host_of;
     // A ring of `face`, which lies in `on`, made a face that lies in `of`.
     let promoted = |body: &mut Body<T>, ring, (on, of): (RimOutline, RimOutline)| {
-        let made = if (on == of) != m("sense") {
+        let made = if on == of {
             body.mfkrh_piece(ring)
         } else {
             body.mfkrh(ring, FaceSurface::Inherit)
@@ -790,7 +766,7 @@ fn pieces<T: Decide + crate::props::AtRestPolicy>(
         let clear = lie.outlines.iter().find(|o| o.key == key);
         let clear = clear.and_then(|o| Some((o, o.clear?)));
         let (of, outer) = if let Some((outline, of)) = clear {
-            (of, (of == outline.of) != (outline.ring && !m("clear_ring")))
+            (of, (of == outline.of) != outline.ring)
         } else {
             let mut bounds: Option<(RimOutline, usize)> = None;
             for way in ways {
@@ -806,7 +782,7 @@ fn pieces<T: Decide + crate::props::AtRestPolicy>(
                     if loop_of(body, he) != key {
                         continue;
                     }
-                    if !m("no_mixed") && bounds.is_some_and(|(other, _)| other != of) {
+                    if bounds.is_some_and(|(other, _)| other != of) {
                         return Err(unread());
                     }
                     bounds = Some((of, way.group));
@@ -816,9 +792,9 @@ fn pieces<T: Decide + crate::props::AtRestPolicy>(
             let mut cut = lie.outlines.iter().filter(|o| o.group == group);
             let discs = match (cut.next(), cut.next(), cut.next()) {
                 (Some(a), Some(b), None) => a.ring == b.ring,
-                _ => m("discs_all"),
+                _ => false,
             };
-            let outer = if discs && !m("discs_none") {
+            let outer = if discs {
                 true
             } else {
                 let normal = facing(of).ok_or_else(unread)?.axis();
@@ -857,7 +833,7 @@ fn pieces<T: Decide + crate::props::AtRestPolicy>(
             // Off a plane a hole lies in the loop that stands for it.
             (outers, holes, None) => {
                 let stands = |key| stands_for(body, key, twins);
-                let twin = |hole| outers.iter().find(|&&outer| m("twin_any") || stands(outer) == stands(hole));
+                let twin = |hole| outers.iter().find(|&&outer| stands(outer) == stands(hole));
                 let placed = holes.iter().map(|&hole| Some((*twin(hole)?, hole)));
                 placed.collect::<Option<_>>().ok_or_else(unread)?
             }
@@ -898,7 +874,7 @@ pub(super) fn crossed<T: Real>(
     ways.iter()
         .map(|way| RimCrossing {
             vertex: start(body, way.opened),
-            edge: if m("cross_names") { source(way.hollow).1 } else { source(way.opened).1 },
+            edge: source(way.opened).1,
             hollow: source(way.hollow).1,
             enters: way.enters,
         })

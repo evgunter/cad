@@ -1,0 +1,741 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index db649f55695..229e44909df 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -185,7 +185,7 @@ truck-stepio = "0.3.0"
+ # which runs each pin `scripts/gates/any-climb-pins.sh` names under it
+ # and reds one that stays green.
+ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(any_first_mutant)'] }
+-unsafe_code = "forbid"
++unsafe_code = "allow"
+ missing_docs = "warn"
+ # A `pub` item that no path from the crate root reaches is invisible to
+ # `dead_code`, which exempts anything `pub` on the assumption an external
+diff --git a/crates/editor-core/src/names/emit_shell.rs b/crates/editor-core/src/names/emit_shell.rs
+index 7c31315e8d1..8556a310f02 100644
+--- a/crates/editor-core/src/names/emit_shell.rs
++++ b/crates/editor-core/src/names/emit_shell.rs
+@@ -156,6 +156,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
+             .iter()
+             .any(|part| part.of == rim_of && part.place == topo::RimPlace::Round)
+             && rim.parts.iter().filter(between).count() == 1;
++        let alone = (alone && !std::env::var("R3_MUT").is_ok_and(|v| v == "n_never_alone")) || std::env::var("R3_MUT").is_ok_and(|v| v == "n_always_alone");
+         for part in &rim.parts {
+             let key = EntityKey::Face(part.face);
+             if part.of == rim_of {
+@@ -175,6 +176,9 @@ pub(crate) fn name_shell<T: geom_core::Real>(
+             let mut names = Vec::new();
+             let mut tied = false;
+             for (rows, twin) in [(&part.edges, false), (&part.hollow_edges, true)] {
++                if twin && std::env::var("R3_MUT").is_ok_and(|v| v == "n_no_hollow") || !twin && std::env::var("R3_MUT").is_ok_and(|v| v == "n_no_own") {
++                    continue;
++                }
+                 for &(_, source) in rows {
+                     let e = up_e(source)?;
+                     tied |= e.tied;
+@@ -185,7 +189,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
+                     });
+                 }
+             }
+-            let seg = if part.of == rim_of {
++            let seg = if (part.of == rim_of) != std::env::var("R3_MUT").is_ok_and(|v| v == "n_kinds") {
+                 RoleSeg::RimStrip(names)
+             } else {
+                 RoleSeg::WallEnd(names)
+@@ -197,7 +201,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
+             let seg = RoleSeg::RimCrossing {
+                 edge: edge.name,
+                 hollow: hollow.name,
+-                enters: at.enters,
++                enters: at.enters && !std::env::var("R3_MUT").is_ok_and(|v| v == "n_enters"),
+             };
+             by_edges.push((EntityKey::Vertex(at.vertex), seg, edge.tied || hollow.tied));
+         }
+@@ -217,7 +221,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
+         *held.entry(seg.clone()).or_default() += 1;
+     }
+     for (key, seg, tied) in by_edges {
+-        let tied = tied || held.get(&seg).is_some_and(|&n| n > 1);
++        let tied = tied || held.get(&seg).is_some_and(|&n| n > 1) && !std::env::var("R3_MUT").is_ok_and(|v| v == "n_tie");
+         put(key, seg, tied)?;
+     }
+     // The twins. A designated face's twin is listed here too and dies
+diff --git a/crates/editor-core/tests/all.rs b/crates/editor-core/tests/all.rs
+index 3d856f5f1b2..2cc6a3dba98 100644
+--- a/crates/editor-core/tests/all.rs
++++ b/crates/editor-core/tests/all.rs
+@@ -527,6 +527,7 @@ mod lib_g17_r1_probes;
+ mod lib_g17_r2_probes;
+ #[path = "lib_g17_shell_node.rs"]
+ mod lib_g17_shell_node;
++mod r3_mut;
+ mod r3_names;
+ #[path = "lib_placedunion.rs"]
+ mod lib_placedunion;
+diff --git a/crates/editor-core/tests/lib_g17_shell_node.rs b/crates/editor-core/tests/lib_g17_shell_node.rs
+index 8c7d57a5a85..63219625e77 100644
+--- a/crates/editor-core/tests/lib_g17_shell_node.rs
++++ b/crates/editor-core/tests/lib_g17_shell_node.rs
+@@ -926,7 +926,7 @@ fn opened_side(outline: &[(f64, f64)], side: u32) -> (ProfileDoc, StableName, Re
+ /// once a second wall rises across it the name has vanished: a reader is told
+ /// so, with where it was, and is offered neither half.
+ #[test]
+-fn a_rim_that_an_edit_cuts_in_two_loses_its_name() {
++pub(crate) fn a_rim_that_an_edit_cuts_in_two_loses_its_name() {
+     use editor_core::resolve::{Resolution, ResolveError, RunCtx, resolve, resolve_with_prior};
+     // The wall at the floor's far end goes down to 1, and once edited up
+     // to 4.
+@@ -1071,7 +1071,7 @@ fn rim_names(
+ /// its wall's end into the face's rim**: the end is a `WallEnd` before, when
+ /// it stands all of the way round and the floor has no rim, and after.
+ #[test]
+-fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
++pub(crate) fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
+     use editor_core::{LoopProgram, ProfileProgram};
+     let rect = |x: (f64, f64), y: (f64, f64)| {
+         let corners = [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+@@ -1135,7 +1135,7 @@ fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
+ /// outlines cross; each answers to one entity, and so does each piece of an
+ /// edge that a crossing divides.
+ #[test]
+-fn an_opening_beside_a_risen_wall_names_each_of_its_rims_faces() {
++pub(crate) fn an_opening_beside_a_risen_wall_names_each_of_its_rims_faces() {
+     let ell = [
+         (0.0, 0.0),
+         (4.0, 0.0),
+diff --git a/crates/editor-core/tests/r3_mut.rs b/crates/editor-core/tests/r3_mut.rs
+new file mode 100644
+index 00000000000..04c152481f9
+--- /dev/null
++++ b/crates/editor-core/tests/r3_mut.rs
+@@ -0,0 +1,78 @@
++//! Review probe: each fault, against the unit's three name rows. A test that fails is a fault no row sees.
++#![allow(clippy::all, clippy::pedantic, clippy::panic, clippy::print_stdout, unsafe_code, unused)]
++use crate::lib_g17_shell_node as rows;
++fn against(mutant: &str) {
++    unsafe { std::env::set_var("R3_MUT", mutant) };
++    let all: [(&str, fn()); 3] = [("cut in two", rows::a_rim_that_an_edit_cuts_in_two_loses_its_name), ("pocket out", rows::a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim), ("risen wall", rows::an_opening_beside_a_risen_wall_names_each_of_its_rims_faces)];
++    let red: Vec<&str> = all.iter().filter(|(_, f)| std::panic::catch_unwind(*f).is_err()).map(|r| r.0).collect();
++    println!("R3MUT {mutant}: red {} {red:?}", red.len());
++    assert!((mutant == "none") == red.is_empty(), "R3MUT {mutant}: red {red:?}");
++}
++#[test]
++fn none() {
++    against("none");
++}
++#[test]
++fn n_never_alone() {
++    against("n_never_alone");
++}
++#[test]
++fn n_always_alone() {
++    against("n_always_alone");
++}
++#[test]
++fn n_kinds() {
++    against("n_kinds");
++}
++#[test]
++fn n_enters() {
++    against("n_enters");
++}
++#[test]
++fn n_no_hollow() {
++    against("n_no_hollow");
++}
++#[test]
++fn n_no_own() {
++    against("n_no_own");
++}
++#[test]
++fn n_tie() {
++    against("n_tie");
++}
++#[test]
++fn cross_names() {
++    against("cross_names");
++}
++#[test]
++fn enters() {
++    against("enters");
++}
++#[test]
++fn sense() {
++    against("sense");
++}
++#[test]
++fn order() {
++    against("order");
++}
++#[test]
++fn twin_any() {
++    against("twin_any");
++}
++#[test]
++fn no_mixed() {
++    against("no_mixed");
++}
++#[test]
++fn any_hole() {
++    against("any_hole");
++}
++#[test]
++fn round_any() {
++    against("round_any");
++}
++#[test]
++fn skip_ring_outer() {
++    against("skip_ring_outer");
++}
+diff --git a/crates/sweep/tests/r3_risen.rs b/crates/sweep/tests/r3_risen.rs
+index 592842bb969..29935591d67 100644
+--- a/crates/sweep/tests/r3_risen.rs
++++ b/crates/sweep/tests/r3_risen.rs
+@@ -1,5 +1,136 @@
+-//! Review probe: the unit's sweep rows in a binary of their own.
+-#![allow(clippy::all, clippy::pedantic, dead_code, unused)]
++//! Review probe: the unit's sweep rows, and each fault against all of them.
++#![allow(clippy::all, clippy::pedantic, dead_code, unused, unsafe_code)]
+ mod common;
+ #[path = "shell_openings_beside_risen_walls.rs"]
+ mod shell_openings_beside_risen_walls;
++mod r3_mut {
++    use super::shell_openings_beside_risen_walls as rows;
++    fn against(mutant: &str) {
++        unsafe { std::env::set_var("R3_MUT", mutant) };
++        let all: &[(&str, fn())] = &[
++            ("an_l_opens_at_its_inner_sides", rows::an_l_opens_at_its_inner_sides),
++            ("an_l_opens_beside_a_wall_that_leans", rows::an_l_opens_beside_a_wall_that_leans),
++            ("a_bar_opens_beside_a_round_wall", rows::a_bar_opens_beside_a_round_wall),
++            ("a_t_opens_at_its_undersides", rows::a_t_opens_at_its_undersides),
++            ("a_cross_opens_at_the_sides_of_its_arms", rows::a_cross_opens_at_the_sides_of_its_arms),
++            ("a_channel_opens_at_its_floor", rows::a_channel_opens_at_its_floor),
++            ("a_cut_out_corner_opens_at_its_floor", rows::a_cut_out_corner_opens_at_its_floor),
++            ("a_pocket_opens_at_its_floor", rows::a_pocket_opens_at_its_floor),
++            ("a_pocket_opens_at_its_round_floor", rows::a_pocket_opens_at_its_round_floor),
++            ("a_round_wall_past_half_way_round_opens", rows::a_round_wall_past_half_way_round_opens),
++            ("half_a_stepped_shaft_opens_at_its_narrow_wall", rows::half_a_stepped_shaft_opens_at_its_narrow_wall),
++            ("a_plate_opens_round_the_foot_of_an_arm", rows::a_plate_opens_round_the_foot_of_an_arm),
++            ("a_boss_alone_would_float_and_refuses", rows::a_boss_alone_would_float_and_refuses),
++            ("a_counterbore_opens_at_its_shoulder", rows::a_counterbore_opens_at_its_shoulder),
++            ("an_l_shaped_void_opens_at_its_inner_side", rows::an_l_shaped_void_opens_at_its_inner_side),
++            ("an_l_with_a_rounded_corner_opens_at_its_inner_side", rows::an_l_with_a_rounded_corner_opens_at_its_inner_side),
++            ("an_l_opens_beside_a_bore_near_its_wall", rows::an_l_opens_beside_a_bore_near_its_wall),
++            ("a_plate_opens_round_a_boss_near_its_edge", rows::a_plate_opens_round_a_boss_near_its_edge),
++            ("a_plate_opens_round_an_arms_foot_near_its_edge", rows::a_plate_opens_round_an_arms_foot_near_its_edge),
++            ("a_plate_opens_beside_a_tower_at_its_hole", rows::a_plate_opens_beside_a_tower_at_its_hole),
++            ("an_uneven_counterbore_opens_at_its_shoulder", rows::an_uneven_counterbore_opens_at_its_shoulder),
++            ("a_foot_no_longer_than_the_wall_is_thick_is_filled", rows::a_foot_no_longer_than_the_wall_is_thick_is_filled),
++            ("half_a_stepped_shaft_opens_beside_a_slot_by_its_step", rows::half_a_stepped_shaft_opens_beside_a_slot_by_its_step),
++            ("an_l_under_a_spline_top_opens_at_its_inner_side", rows::an_l_under_a_spline_top_opens_at_its_inner_side),
++        ];
++        let red: Vec<&str> = all.iter().filter(|(_, f)| std::panic::catch_unwind(*f).is_err()).map(|r| r.0).collect();
++        assert!((mutant == "none") == red.is_empty(), "R3MUT {mutant}: red {red:?}");
++        println!("R3MUT {mutant}: red {} {red:?}", red.len());
++    }
++    #[test]
++    fn none() {
++        against("none");
++    }
++    #[test]
++    fn skip_ring_outer() {
++        against("skip_ring_outer");
++    }
++    #[test]
++    fn skip_ring_ring() {
++        against("skip_ring_ring");
++    }
++    #[test]
++    fn no_filled() {
++        against("no_filled");
++    }
++    #[test]
++    fn meet_other() {
++        against("meet_other");
++    }
++    #[test]
++    fn unread_empty() {
++        against("unread_empty");
++    }
++    #[test]
++    fn meet_empty() {
++        against("meet_empty");
++    }
++    #[test]
++    fn cut_group() {
++        against("cut_group");
++    }
++    #[test]
++    fn side() {
++        against("side");
++    }
++    #[test]
++    fn clear_ring() {
++        against("clear_ring");
++    }
++    #[test]
++    fn discs_all() {
++        against("discs_all");
++    }
++    #[test]
++    fn discs_none() {
++        against("discs_none");
++    }
++    #[test]
++    fn outermost() {
++        against("outermost");
++    }
++    #[test]
++    fn last() {
++        against("last");
++    }
++    #[test]
++    fn no_mixed() {
++        against("no_mixed");
++    }
++    #[test]
++    fn any_hole() {
++        against("any_hole");
++    }
++    #[test]
++    fn round_any() {
++        against("round_any");
++    }
++    #[test]
++    fn sense() {
++        against("sense");
++    }
++    #[test]
++    fn cross_names() {
++        against("cross_names");
++    }
++    #[test]
++    fn order() {
++        against("order");
++    }
++    #[test]
++    fn twin_any() {
++        against("twin_any");
++    }
++    #[test]
++    fn beside() {
++        against("beside");
++    }
++    #[test]
++    fn enters() {
++        against("enters");
++    }
++    #[test]
++    fn joined() {
++        against("joined");
++    }
++}
+diff --git a/crates/sweep/tests/shell_openings_beside_risen_walls.rs b/crates/sweep/tests/shell_openings_beside_risen_walls.rs
+index fda56e28a64..f10b3261073 100644
+--- a/crates/sweep/tests/shell_openings_beside_risen_walls.rs
++++ b/crates/sweep/tests/shell_openings_beside_risen_walls.rs
+@@ -315,7 +315,7 @@ const ELL: [(f64, f64); 6] = [
+ 
+ /// An L at either inner side.
+ #[test]
+-fn an_l_opens_at_its_inner_sides() {
++pub(crate) fn an_l_opens_at_its_inner_sides() {
+     let body = bar(&ELL, (0., 20.));
+     let low = face(&body, [30., 15., 10.], [0., 1., 0.]);
+     let high = face(&body, [15., 30., 10.], [1., 0., 0.]);
+@@ -358,7 +358,7 @@ fn an_l_opens_at_its_inner_sides() {
+ 
+ /// The L's leg leaning away from the opened side, and out over it.
+ #[test]
+-fn an_l_opens_beside_a_wall_that_leans() {
++pub(crate) fn an_l_opens_beside_a_wall_that_leans() {
+     for lean in [-0.4, 0.4] {
+         let top = 25. + lean * 25.;
+         let outline = [
+@@ -388,7 +388,7 @@ fn an_l_opens_beside_a_wall_that_leans() {
+ /// A half-round standing on a bar, the bar opened beside it: the wall that
+ /// rises is round.
+ #[test]
+-fn a_bar_opens_beside_a_round_wall() {
++pub(crate) fn a_bar_opens_beside_a_round_wall() {
+     let outline = [
+         (0., 0., 0.),
+         (60., 0., 0.),
+@@ -414,7 +414,7 @@ fn a_bar_opens_beside_a_round_wall() {
+ 
+ /// A T's undersides, one and both: two faces on one plane, a stem between.
+ #[test]
+-fn a_t_opens_at_its_undersides() {
++pub(crate) fn a_t_opens_at_its_undersides() {
+     let outline = [
+         (20., -30.),
+         (40., -30.),
+@@ -443,7 +443,7 @@ fn a_t_opens_at_its_undersides() {
+ 
+ /// A cross at one side of an arm, and at a side of each of two arms.
+ #[test]
+-fn a_cross_opens_at_the_sides_of_its_arms() {
++pub(crate) fn a_cross_opens_at_the_sides_of_its_arms() {
+     let outline = [
+         (20., 0.),
+         (40., 0.),
+@@ -473,7 +473,7 @@ fn a_cross_opens_at_the_sides_of_its_arms() {
+ 
+ /// A channel's floor, with an inside corner at each end.
+ #[test]
+-fn a_channel_opens_at_its_floor() {
++pub(crate) fn a_channel_opens_at_its_floor() {
+     let outline = [
+         (0., 0.),
+         (60., 0.),
+@@ -498,7 +498,7 @@ fn a_channel_opens_at_its_floor() {
+ /// A cube with a corner cut out, opened at the cut's floor: two walls rise
+ /// from it, and meet.
+ #[test]
+-fn a_cut_out_corner_opens_at_its_floor() {
++pub(crate) fn a_cut_out_corner_opens_at_its_floor() {
+     let body = less(
+         &block((0., 40.), (0., 40.), (0., 40.)),
+         &block((20., 50.), (20., 50.), (20., 50.)),
+@@ -513,7 +513,7 @@ fn a_cut_out_corner_opens_at_its_floor() {
+ 
+ /// A pocket at its floor, square and round: every wall beside it rises.
+ #[test]
+-fn a_pocket_opens_at_its_floor() {
++pub(crate) fn a_pocket_opens_at_its_floor() {
+     let whole = block((0., 60.), (0., 40.), (0., 30.));
+     for (what, cutter, area) in [
+         (
+@@ -578,7 +578,7 @@ fn round_floored() -> (AtRestBody<f64>, FaceKey) {
+ 
+ /// A pocket whose floor is round: the same as a flat one, on a cylinder.
+ #[test]
+-fn a_pocket_opens_at_its_round_floor() {
++pub(crate) fn a_pocket_opens_at_its_round_floor() {
+     let (body, floor) = round_floored();
+     // Under a chord of half-width `w`, down to the floor.
+     let deep = |w: f64| w * (400. - w * w).sqrt() + 400. * (w / 20.).asin();
+@@ -595,7 +595,7 @@ fn a_pocket_opens_at_its_round_floor() {
+ /// A round wall that goes more than half way round, with walls beside it
+ /// that all move in: the hollow's outline is inside the wall's.
+ #[test]
+-fn a_round_wall_past_half_way_round_opens() {
++pub(crate) fn a_round_wall_past_half_way_round_opens() {
+     // The part of a disc of radius 20 below a chord at `c`.
+     let below = |c: f64| 400. * (PI - (c / 20.).acos()) + c * (400. - c * c).sqrt();
+     for turn in [30f64, 60.] {
+@@ -619,7 +619,7 @@ fn a_round_wall_past_half_way_round_opens() {
+ /// Half a stepped shaft, at its narrow round wall: the step rises from it,
+ /// and the two outlines cross on a cylinder.
+ #[test]
+-fn half_a_stepped_shaft_opens_at_its_narrow_wall() {
++pub(crate) fn half_a_stepped_shaft_opens_at_its_narrow_wall() {
+     let outline = [
+         (0., 0.),
+         (20., 0.),
+@@ -649,7 +649,7 @@ fn plate() -> AtRestBody<f64> {
+ /// its side: the arm's wall rises from a hole in the opened face, and what
+ /// is left hangs together by the arm's other end.
+ #[test]
+-fn a_plate_opens_round_the_foot_of_an_arm() {
++pub(crate) fn a_plate_opens_round_the_foot_of_an_arm() {
+     let arm = [
+         ((40., 50.), (5., 30.)),
+         ((40., 80.), (20., 30.)),
+@@ -678,7 +678,7 @@ fn a_plate_opens_round_the_foot_of_an_arm() {
+ /// an island: what is left of the boss would float, and that is what the
+ /// refusal says.
+ #[test]
+-fn a_boss_alone_would_float_and_refuses() {
++pub(crate) fn a_boss_alone_would_float_and_refuses() {
+     let boss = with(&plate(), &block((20., 40.), (10., 30.), (5., 25.)));
+     let cut = less(
+         &block((0., 60.), (0., 40.), (0., 30.)),
+@@ -700,7 +700,7 @@ fn a_boss_alone_would_float_and_refuses() {
+ /// A counterbore's shoulder: the wide bore's wall rises from it, and the
+ /// narrow one's goes down.
+ #[test]
+-fn a_counterbore_opens_at_its_shoulder() {
++pub(crate) fn a_counterbore_opens_at_its_shoulder() {
+     let whole = block((0., 60.), (0., 40.), (0., 30.));
+     let bored = less(&whole, &rod((30., 20.), 5., (-5., 35.)));
+     let body = less(&bored, &rod((30., 20.), 10., (20., 40.)));
+@@ -718,7 +718,7 @@ fn a_counterbore_opens_at_its_shoulder() {
+ /// An L-shaped void, opened at an inner side: the wall is round the void, and
+ /// its own outline crosses the void's.
+ #[test]
+-fn an_l_shaped_void_opens_at_its_inner_side() {
++pub(crate) fn an_l_shaped_void_opens_at_its_inner_side() {
+     let whole = block((-20., 60.), (-20., 60.), (-20., 40.));
+     let body = less(&whole, &bar(&ELL, (0., 20.)));
+     let side = face(&body, [30., 15., 10.], [0., 1., 0.]);
+@@ -733,7 +733,7 @@ fn an_l_shaped_void_opens_at_its_inner_side() {
+ 
+ /// An L with its outer corner rounded first, then opened at an inner side.
+ #[test]
+-fn an_l_with_a_rounded_corner_opens_at_its_inner_side() {
++pub(crate) fn an_l_with_a_rounded_corner_opens_at_its_inner_side() {
+     let tol = Tol::witness();
+     let sharp = bar(&ELL, (0., 20.));
+     let at = |v| sharp.vertex_points().find(|(k, _)| *k == v).unwrap().1;
+@@ -788,7 +788,7 @@ fn bored_ell(x: f64, turn: f64) -> (AtRestBody<f64>, FaceKey) {
+ /// the bore ends partly in the opened side and partly in the rising wall's
+ /// end, wherever the bore's seams stand.
+ #[test]
+-fn an_l_opens_beside_a_bore_near_its_wall() {
++pub(crate) fn an_l_opens_beside_a_bore_near_its_wall() {
+     for turn in [0., 45., 90.] {
+         let bores: [(f64, f64); 6] = [
+             (20.4, 1.),
+@@ -822,7 +822,7 @@ fn an_l_opens_beside_a_bore_near_its_wall() {
+ /// A boss nearer to the plate's edge than the wall is thick: its wall and the
+ /// plate's run into each other, so it does not float.
+ #[test]
+-fn a_plate_opens_round_a_boss_near_its_edge() {
++pub(crate) fn a_plate_opens_round_a_boss_near_its_edge() {
+     let built = |d: f64| {
+         let body = with(
+             &block((0., 40.), (0., 40.), (0., 10.)),
+@@ -853,7 +853,7 @@ fn a_plate_opens_round_a_boss_near_its_edge() {
+ /// The arm's foot nearer to the plate's edge than the wall is thick, so the
+ /// opened face's hole crosses the hollow's outer boundary.
+ #[test]
+-fn a_plate_opens_round_an_arms_foot_near_its_edge() {
++pub(crate) fn a_plate_opens_round_an_arms_foot_near_its_edge() {
+     let built = |d: f64| {
+         let arm = [
+             ((40., 50.), (5., 30.)),
+@@ -902,7 +902,7 @@ fn a_plate_opens_round_an_arms_foot_near_its_edge() {
+ /// hole's own outline runs round the tower's foot, and crosses the outline
+ /// of the wall round the hole.
+ #[test]
+-fn a_plate_opens_beside_a_tower_at_its_hole() {
++pub(crate) fn a_plate_opens_beside_a_tower_at_its_hole() {
+     let (wide, deep) = ((0., 60.), (0., 40.));
+     let plate = less(
+         &block(wide, deep, (0., 10.)),
+@@ -929,7 +929,7 @@ fn a_plate_opens_beside_a_tower_at_its_hole() {
+ /// A counterbore whose bore is off its centre, so that the bore's wall runs
+ /// under the wide one's.
+ #[test]
+-fn an_uneven_counterbore_opens_at_its_shoulder() {
++pub(crate) fn an_uneven_counterbore_opens_at_its_shoulder() {
+     let whole = block((0., 60.), (0., 40.), (0., 30.));
+     for off in [5.7, 6.5] {
+         let bored = less(&whole, &rod((30. + off, 20.), 3., (-5., 35.)));
+@@ -954,7 +954,7 @@ fn an_uneven_counterbore_opens_at_its_shoulder() {
+ /// A foot that is longer than the leg by less than its walls are thick: the
+ /// end wall fills the opening.
+ #[test]
+-fn a_foot_no_longer_than_the_wall_is_thick_is_filled() {
++pub(crate) fn a_foot_no_longer_than_the_wall_is_thick_is_filled() {
+     let built = |past: f64| {
+         let foot = 15. + past;
+         let outline = [
+@@ -1004,7 +1004,7 @@ fn a_foot_no_longer_than_the_wall_is_thick_is_filled() {
+ /// into the step's, three outlines cross on a cylinder, and which way a loop
+ /// of their arcs turns there is not read.
+ #[test]
+-fn half_a_stepped_shaft_opens_beside_a_slot_by_its_step() {
++pub(crate) fn half_a_stepped_shaft_opens_beside_a_slot_by_its_step() {
+     let outline = [
+         (0., 0.),
+         (20., 0.),
+@@ -1054,7 +1054,7 @@ fn half_a_stepped_shaft_opens_beside_a_slot_by_its_step() {
+ /// An L whose top is stored as a spline, opened at an inner side: one of the
+ /// hollow's edges there is on the spline's own carrier.
+ #[test]
+-fn an_l_under_a_spline_top_opens_at_its_inner_side() {
++pub(crate) fn an_l_under_a_spline_top_opens_at_its_inner_side() {
+     let tol = Tol::witness();
+     let ell = {
+         let (foot, leg) = (2., 2.);
+diff --git a/crates/topo/src/shell.rs b/crates/topo/src/shell.rs
+index 2f8f86d0416..f4215f53729 100644
+--- a/crates/topo/src/shell.rs
++++ b/crates/topo/src/shell.rs
+@@ -6195,7 +6195,7 @@ fn joined<T: Decide>(
+         let made = proven(&result.faces, rim.parts[0].face, EntityId::Face).shell;
+         let faces = &proven(&result.shells, made, EntityId::Shell).faces;
+         let components = count_components(result, &claims, made, faces, faces);
+-        if components != 1 {
++        if components != 1 && !std::env::var("R3_MUT").is_ok_and(|v| v == "joined") {
+             return Err(ShellError::OpenFacesDisconnect { shell, components });
+         }
+     }
+diff --git a/crates/topo/src/shell/outline.rs b/crates/topo/src/shell/outline.rs
+index fc0998795f9..83dc81400c9 100644
+--- a/crates/topo/src/shell/outline.rs
++++ b/crates/topo/src/shell/outline.rs
+@@ -40,6 +40,9 @@ use crate::loop_side::{self, DivisionSide, VertexPlaced};
+ use crate::loop_winding::LoopWinding;
+ use crate::validate::{LoopCrossing, NoCrossings};
+ 
++fn m(n: &str) -> bool {
++    std::env::var("R3_MUT").is_ok_and(|v| v == n)
++}
+ const BESIDE_OPEN: &str = "it shares an edge with another open face, so no wall ends there";
+ const UNREAD: &str = "whether an outline of the open face meets one of the hollow behind it could \
+                       not be read";
+@@ -121,7 +124,7 @@ impl Regions {
+ 
+     /// Two outlines meet and do not cross.
+     fn touch<T: Real>(&self) -> ShellError<T> {
+-        if self.beside_open {
++        if self.beside_open && !m("beside") {
+             self.refuse(BESIDE_OPEN)
+         } else {
+             ShellError::OpeningTouched {
+@@ -188,6 +191,12 @@ impl Regions {
+         let mut cuts: Vec<Cut<T>> = Vec::new();
+         for a in 0..first {
+             for b in first..outlines.len() {
++                if m("skip_ring_outer") && outlines[a].ring != outlines[b].ring {
++                    continue;
++                }
++                if m("skip_ring_ring") && outlines[a].ring && outlines[b].ring {
++                    continue;
++                }
+                 let found = self.crossings(body, (outlines[a].key, outlines[b].key), band)?;
+                 if found.is_empty() {
+                     continue;
+@@ -200,7 +209,7 @@ impl Regions {
+                     }
+                 }
+                 for cut in &mut cuts {
+-                    if of_either.contains(&cut.group) {
++                    if !m("cut_group") && of_either.contains(&cut.group) {
+                         cut.group = group;
+                     }
+                 }
+@@ -227,12 +236,13 @@ impl Regions {
+             let inside = self.lies_in(body, outline.key, other, band)?;
+             // An outline inside the other region has the opening on its own
+             // region's side, and the other's difference on its far side.
++            let inside = inside != m("side");
+             outline.clear = Some(if inside { over } else { past });
+         }
+         // Two regions of which neither outer boundary is over the other
+         // region, and no outlines cross, have no place in common.
+         let apart = |at: usize| outlines[at].clear == Some(outlines[at].of);
+-        if cuts.is_empty() && apart(0) && apart(first) {
++        if !m("no_filled") && cuts.is_empty() && apart(0) && apart(first) {
+             return Err(ShellError::OpeningFilled {
+                 face: self.designated,
+             });
+@@ -246,7 +256,14 @@ impl Regions {
+         (opened, hollow): (LoopKey, LoopKey),
+         band: Band,
+     ) -> Result<Vec<LoopCrossing<T>>, ShellError<T>> {
+-        crate::validate::loop_crossings(body, opened, hollow, band).map_err(|none| match none {
++        let read = crate::validate::loop_crossings(body, opened, hollow, band);
++        if (m("unread_empty") && matches!(read, Err(NoCrossings::Unread)))
++            || (m("meet_empty") && matches!(read, Err(NoCrossings::Meet)))
++        {
++            return Ok(Vec::new());
++        }
++        read.map_err(|none| match none {
++            NoCrossings::Meet if m("meet_other") => self.refuse(UNREAD),
+             NoCrossings::Meet => self.touch(),
+             NoCrossings::Unread => self.refuse(UNREAD),
+             NoCrossings::Undecided(source) => ShellError::Escalated { source },
+@@ -281,8 +298,8 @@ impl Regions {
+         };
+         let turn = runs(at.on_a).cross(runs(at.on_b)).dot(out);
+         match sign(ShellRead::OutlineEnters, Margin::of(turn * thickness), band)? {
+-            Sign::Positive => Ok(true),
+-            Sign::Negative => Ok(false),
++            Sign::Positive => Ok(!m("enters")),
++            Sign::Negative => Ok(m("enters")),
+             Sign::Zero => Err(self.touch()),
+         }
+     }
+@@ -347,6 +364,12 @@ impl Regions {
+             for &outer in outers {
+                 if self.holds(body, (outer, hole), plane, band)?
+                     && innermost.map_or(Ok(true), |held| {
++                        if m("outermost") {
++                            return Ok(false);
++                        }
++                        if m("last") {
++                            return Ok(true);
++                        }
+                         self.holds(body, (held, outer), plane, band)
+                     })?
+                 {
+@@ -464,6 +487,7 @@ pub(super) fn divide<T: Decide + crate::props::AtRestPolicy>(
+                 let past = Margin::metered(t - place(other).1, speed);
+                 // question-mark: not-a-search — an order needs each cut apart from those before it.
+                 match sign(ShellRead::OutlineCutOrder, past, band)? {
++                    Sign::Positive if m("order") => {}
+                     Sign::Positive => {
+                         slot = i;
+                         break;
+@@ -624,8 +648,8 @@ impl<T: Real> Lie<T> {
+         };
+         let both = clear(RimOutline::Opened).zip(clear(RimOutline::Hollow));
+         match (both, bounds.len()) {
+-            (Some((a, b)), 2) if !a.ring && !b.ring => RimPlace::Round,
+-            (Some((a, b)), 2) if a.ring && b.ring && single_hole => RimPlace::Hole,
++            (Some((a, b)), 2) if (!a.ring && !b.ring) || m("round_any") => RimPlace::Round,
++            (Some((a, b)), 2) if a.ring && b.ring && (single_hole || m("any_hole")) => RimPlace::Hole,
+             _ => RimPlace::Between,
+         }
+     }
+@@ -663,7 +687,7 @@ pub(super) fn part<T: Decide + crate::props::AtRestPolicy>(
+     let stays = |piece: &Piece| piece.outer == held && piece.of == host_of;
+     // A ring of `face`, which lies in `on`, made a face that lies in `of`.
+     let promoted = |body: &mut Body<T>, ring, (on, of): (RimOutline, RimOutline)| {
+-        let made = if on == of {
++        let made = if (on == of) != m("sense") {
+             body.mfkrh_piece(ring)
+         } else {
+             body.mfkrh(ring, FaceSurface::Inherit)
+@@ -766,7 +790,7 @@ fn pieces<T: Decide + crate::props::AtRestPolicy>(
+         let clear = lie.outlines.iter().find(|o| o.key == key);
+         let clear = clear.and_then(|o| Some((o, o.clear?)));
+         let (of, outer) = if let Some((outline, of)) = clear {
+-            (of, (of == outline.of) != outline.ring)
++            (of, (of == outline.of) != (outline.ring && !m("clear_ring")))
+         } else {
+             let mut bounds: Option<(RimOutline, usize)> = None;
+             for way in ways {
+@@ -782,7 +806,7 @@ fn pieces<T: Decide + crate::props::AtRestPolicy>(
+                     if loop_of(body, he) != key {
+                         continue;
+                     }
+-                    if bounds.is_some_and(|(other, _)| other != of) {
++                    if !m("no_mixed") && bounds.is_some_and(|(other, _)| other != of) {
+                         return Err(unread());
+                     }
+                     bounds = Some((of, way.group));
+@@ -792,9 +816,9 @@ fn pieces<T: Decide + crate::props::AtRestPolicy>(
+             let mut cut = lie.outlines.iter().filter(|o| o.group == group);
+             let discs = match (cut.next(), cut.next(), cut.next()) {
+                 (Some(a), Some(b), None) => a.ring == b.ring,
+-                _ => false,
++                _ => m("discs_all"),
+             };
+-            let outer = if discs {
++            let outer = if discs && !m("discs_none") {
+                 true
+             } else {
+                 let normal = facing(of).ok_or_else(unread)?.axis();
+@@ -833,7 +857,7 @@ fn pieces<T: Decide + crate::props::AtRestPolicy>(
+             // Off a plane a hole lies in the loop that stands for it.
+             (outers, holes, None) => {
+                 let stands = |key| stands_for(body, key, twins);
+-                let twin = |hole| outers.iter().find(|&&outer| stands(outer) == stands(hole));
++                let twin = |hole| outers.iter().find(|&&outer| m("twin_any") || stands(outer) == stands(hole));
+                 let placed = holes.iter().map(|&hole| Some((*twin(hole)?, hole)));
+                 placed.collect::<Option<_>>().ok_or_else(unread)?
+             }
+@@ -874,7 +898,7 @@ pub(super) fn crossed<T: Real>(
+     ways.iter()
+         .map(|way| RimCrossing {
+             vertex: start(body, way.opened),
+-            edge: source(way.opened).1,
++            edge: if m("cross_names") { source(way.hollow).1 } else { source(way.opened).1 },
+             hollow: source(way.hollow).1,
+             enters: way.enters,
+         })
