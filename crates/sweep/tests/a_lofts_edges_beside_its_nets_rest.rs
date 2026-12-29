@@ -230,27 +230,14 @@ fn a_large_loft_of_sides_and_arcs_builds() {
 }
 
 /// **A loft cut across is itself again when its halves join**, where a plane
-/// wall and a net beside it meet smoothly (rounded rectangles that taper or
-/// widen) and where they turn through flat along their edge (a corner that
-/// stands out at one section and in at another).
+/// wall and a net beside it turn through flat along their edge: a corner that
+/// stands out at one section and in at another. The two pieces of that edge
+/// rest on their pair, and the join takes them back into one.
 ///
-/// Red where an edge on its pair keeps no place beside a net.
+/// Red where an edge on its pair keeps no place beside a net, and where its
+/// pieces are asked the must-carry rule.
 #[test]
 fn a_lofts_halves_join_again_beside_its_nets() {
-    let rounded = |w: f64, h: f64, r: f64| {
-        let b = core::f64::consts::FRAC_PI_8.tan();
-        let (x, y) = (w - r, h - r);
-        vec![
-            (-x, -h, 0.0),
-            (x, -h, b),
-            (w, -y, 0.0),
-            (w, y, b),
-            (x, h, 0.0),
-            (-x, h, b),
-            (-w, y, 0.0),
-            (-w, -y, b),
-        ]
-    };
     let turning = |s: f64, r: f64| {
         [
             (-1.0, -1.0),
@@ -263,31 +250,7 @@ fn a_lofts_halves_join_again_beside_its_nets() {
         .map(|(x, y)| (x, y, 0.0))
         .to_vec()
     };
-    let tapered = [(1.0, 0.3), (0.9, 0.27), (0.8, 0.24)].map(|(w, r)| rounded(w, w, r));
     let rows = [
-        (
-            tapered.to_vec(),
-            vec![0.0, 1.243_722_126_507_664_3, 2.168_365_375_775_051_6],
-            1,
-            tilted(),
-            100.0,
-        ),
-        (
-            tapered.to_vec(),
-            vec![0.0, 1.396_823_849_313_527_4, 1.807_486_481_972_779],
-            1,
-            tilted(),
-            0.01,
-        ),
-        (
-            [1.323_548_875_737_712_5, 1.379_044_556_413_903]
-                .map(|w| rounded(w, 1.0, 0.3))
-                .to_vec(),
-            vec![0.0, 1.232_218_992_614_245],
-            1,
-            tilted(),
-            1.0,
-        ),
         (
             [
                 -0.459_105_706_761_523_35,

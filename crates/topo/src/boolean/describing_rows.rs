@@ -243,12 +243,18 @@ enum Place {
     Pair,
 }
 
-/// [`beside_a_moved_plane`], the edge first restated at `place`.
-fn beside_a_moved_plane_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
+/// The edge between a net and a plane wall, restated at `place`, and the
+/// plane then moved `off` it: the body, the edge, and the keys of the plane
+/// and the net.
+fn moved_plane_body<T: geom_core::Decide + crate::props::AtRestPolicy>(
     place: Place,
     net: &geom::NurbsSurface<f64>,
     off: T,
-) -> (bool, Result<(), crate::merge_faces::DescribeRefusal>) {
+) -> (
+    crate::Body<T>,
+    crate::entity::EdgeKey,
+    [crate::geometry::SurfaceKey; 2],
+) {
     let net = net.fixture_at(T::from_f64);
     let (mut body, top) = crate::test_support_fixtures::cube_topped_by::<T>(net);
     let on_front = |e| {
@@ -300,6 +306,17 @@ fn beside_a_moved_plane_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
         frame.u_ref(),
     );
     body.surfaces[key] = crate::SurfaceSlot::plain(geom::Surface::Plane { frame: moved }).unwrap();
+    (body, edge, [key, net_key])
+}
+
+/// [`beside_a_moved_plane`], the edge first restated at `place`.
+fn beside_a_moved_plane_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    place: Place,
+    net: &geom::NurbsSurface<f64>,
+    off: T,
+) -> (bool, Result<(), crate::merge_faces::DescribeRefusal>) {
+    let (mut body, edge, [key, net_key]) = moved_plane_body(place, net, off);
+    let pair = geom_brep::SurfacePair::new(key, net_key);
     let described = describe_edges(&mut body, [edge], &[], band(), Tol::witness());
     let curve = body
         .proven_edge(edge)
@@ -427,6 +444,57 @@ fn an_edge_whose_faces_turn_through_flat_keeps_its_place() {
         );
         let (_, described) = beside_a_moved_plane_at::<f64>(place, net, 1e-3);
         assert!(described.is_err(), "{what}, {place:?}, off its plane");
+    }
+}
+
+/// **An edge on the pair of a plane and a net stays there when it is split,
+/// and its pieces when they are joined**: the must-carry rule reads no pair
+/// with a net, so it is not asked. Each piece is proved on both faces by the
+/// door that attaches it, so one whose plane has moved off it refuses.
+///
+/// Red where a piece's pair is asked the must-carry rule.
+#[test]
+fn a_piece_of_an_edge_on_its_pair_stays_on_the_pair() {
+    let tol = Tol::witness();
+    for (what, net) in [
+        ("turning", crate::test_support_fixtures::turning_top(0.3)),
+        ("smooth", crate::test_support_fixtures::overhung_top(0.3)),
+    ] {
+        let split = |off: f64| {
+            let (mut body, edge, keys) = moved_plane_body::<f64>(Place::Pair, &net, off);
+            let (t0, t1) = body.proven_edge(edge).certified().unwrap().params();
+            let split = body.split_edge(edge, geom::mid_param(t0, t1), tol);
+            (body, keys, split)
+        };
+        let (mut body, [plane, net_key], pieces) = split(0.0);
+        let on = geom_brep::SurfacePair::new(plane, net_key);
+        let resting = |body: &crate::Body<f64>| {
+            body.edges()
+                .filter(|&(e, _)| {
+                    matches!(
+                        body.proven_edge(e).certified().map(|c| c.description()),
+                        Some(geom_brep::EdgeDescription::OnPair { pair }) if *pair == on
+                    )
+                })
+                .count()
+        };
+        let pieces = pieces.unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        assert_eq!(resting(&body), 2, "{what}: each piece rests on the pair");
+        let (joined, ..) = crate::edge_join::join_all(
+            &mut body,
+            band(),
+            tol,
+            &|_| true,
+            &std::collections::BTreeSet::from([pieces.vertex]),
+        )
+        .unwrap_or_else(|e| panic!("{what}, joined: {e:?}"));
+        assert_eq!(
+            (joined.len(), resting(&body)),
+            (1, 1),
+            "{what}: one edge again"
+        );
+        let (_, _, off) = split(1e-3);
+        assert!(off.is_err(), "{what}: a piece off its plane");
     }
 }
 
