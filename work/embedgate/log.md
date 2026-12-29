@@ -3340,3 +3340,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 02:14Z **Tier 3's curved vertices, numbers in:** nothing that passes over the fast sets of four crates is lost at any ε; farthest real vertex half an ε off; +0.7% finishing time. Slow sets next, then the PR, and the question to Ev on it. **Spline edge readings:** three savings that keep every bit take the ball outside a wall from 82 to 65 s and the cone from 76 to 55 s, on top of 12091; to be its own PR.
 
 2026-12-29 02:19Z **PR 10438 is in main** as 0a1a4536497. Its slow refusal rows go on: 206 of 511 at last look, three red, all main's.
+
+2026-12-29 02:21Z **Check-in:** no lane stuck. The P0 on `fold_back` is open as draft PR 12100 and still being probed; it goes to the head of every review queue when frozen. Merge 6's PR text is being written. 12067's full checks run to about 02:40Z; 12066 found its distance bound (6e-12 on a 5:1 ellipse) wider than main's least ε and asks the leaned bodies there; the carry lane dropped the own circle for a sum of two distances. Next check-in 03:50Z.
