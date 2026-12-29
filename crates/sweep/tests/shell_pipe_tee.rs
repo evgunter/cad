@@ -414,15 +414,14 @@ fn a_drilled_rod_shells_wherever_its_seam_is() {
 }
 
 /// **A run shells alike wherever nobody placed its cuts**: its outline in
-/// one arc to four, one to three holes and branches along it, each at a turn,
+/// one arc to six, one to three holes and branches along it, each at a turn,
 /// an offset and a radius of its own and in one arc to four, and a thickness.
 /// The volume is the one the drawing has, which no cut is in, and each cell of
 /// the cavity is held to the one it is said to be.
 ///
 /// A draw may refuse for a reason that is known here and no other: a reading
-/// falls in the band, a cut touches a hole or ends too near a corner of it, or
-/// the inset wall has other faces than the wall, which the body drawn inset
-/// says. Where the tolerance is a fine one some draw shells.
+/// falls in the band, or a cut touches a hole or ends too near a corner of it.
+/// Where the tolerance is a fine one some draw shells.
 #[test]
 fn a_shell_does_not_depend_on_where_the_seams_are() {
     let mut rng = test_utils::fuzz::start("shell_pipe_tee_seams");
@@ -445,7 +444,7 @@ fn a_shell_does_not_depend_on_where_the_seams_are() {
             .collect();
         let run = Run {
             half: REACH,
-            arcs: 1 + rng.below(4),
+            arcs: 1 + rng.below(6),
             seam: rng.range(0.0, 360.0),
             crosses: &crosses,
         };
@@ -475,24 +474,12 @@ fn a_shell_does_not_depend_on_where_the_seams_are() {
                 let topo::ShellError::Face { error, .. } = &e else {
                     panic!("{label}: it shells, got {e:?}")
                 };
-                let faces = |body: &AtRestBody<f64>| body.faces().count();
-                let other_faces = || {
-                    let inset = run.inset(t, tol);
-                    inset.is_ok_and(|inset| faces(&inset) != faces(&body))
-                };
                 let why = match &**error {
                     R::Escalated { .. } => "undecided",
                     R::CutNotLaid {
                         why: CutTrouble::Touches | CutTrouble::TooNear,
                         ..
                     } => "a cut touches",
-                    R::MovedCornersPass { .. }
-                    | R::MovedEdgesMeet { .. }
-                    | R::CornerSection { .. }
-                        if other_faces() =>
-                    {
-                        "the inset wall has other faces"
-                    }
                     _ => panic!("{label}: it shells, got {e:?}"),
                 };
                 refused.push(format!("{label}: {why}: {e:?}"));

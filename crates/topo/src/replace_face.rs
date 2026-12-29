@@ -1174,10 +1174,9 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::CornerSection { vertex, .. } | Self::VertexDisagreement { vertex, .. } => {
                 MayTurnOn::Corner(vertex)
             }
-            Self::MovedCornersPass { edge, cause } => match cause {
-                PassCause::Seam | PassCause::Unnamed => MayTurnOn::EndsOf(edge),
-                PassCause::UsedUp(_) => MayTurnOn::NoCut,
-            },
+            // A face of a round wall that is used up between its cuts goes with
+            // them. Where no cut is beside it the move refuses as it did.
+            Self::MovedCornersPass { edge, cause: _ } => MayTurnOn::EndsOf(edge),
             Self::MovedEdgeOffRegion { edge, cause } => match cause {
                 MovedEdgeCause::OffItsReading => MayTurnOn::EndsOf(edge),
                 MovedEdgeCause::TangentDihedral => MayTurnOn::NoCut,

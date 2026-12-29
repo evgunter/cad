@@ -365,9 +365,9 @@ fn along<T: Decide>(
 /// **The cut that a move's refusal is about**, on the `body` it refused:
 /// one that runs into another edge of its face; one that ends at a corner with
 /// no one place on the moved walls; or one that ends at a corner of an edge that
-/// is not found between its corners there, as where they pass each other.
-/// `None` for a refusal that turning a wall would not change, a face with no
-/// width left among them.
+/// is not found between its corners there, as where they pass each other, a face
+/// beside it used up among them. `None` for a refusal that turning a wall would
+/// not change.
 pub(crate) fn refused_on<T: Decide>(
     body: &Body<T>,
     refusal: &ReplaceFaceError<T>,
