@@ -658,5 +658,6 @@ fn a_least_read_twice_at_sym_is_one_expression() {
     }
 }
 
+#[cfg(test)]
 #[path = "least_question_rows.rs"]
 mod least_question_rows;

@@ -6,7 +6,7 @@
 
 use super::*;
 use geom_core::k_stats::Bracket;
-use geom_core::test_support::members::{self, Draw, Off, draws, off};
+use geom_core::test_support::members::{Draw, Off, draws, off};
 
 /// Whether the edge is a trough, a segment's half, and how far across the
 /// edge's face its middle stands.
@@ -37,6 +37,7 @@ fn a_least_through_an_edge_holds_every_members_and_records_as_they_do() {
     let over = std::cell::Cell::new(None);
     let tally = draws(
         ("least", 0x1127_0008, 3_000),
+        geom_core::Tol::witness(),
         |draw| draw.half(geom_core::Tol::witness()),
         pose,
         |p, at| {
@@ -76,5 +77,4 @@ fn a_least_at_contact_leaves_nothing_open() {
             assert_eq!(open::<Interval>(&at), (true, false), "{at:?}");
         }
     }
-    let _ = members::band(geom_core::Tol::witness());
 }

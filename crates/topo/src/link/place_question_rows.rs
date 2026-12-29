@@ -68,7 +68,7 @@ fn pose(draw: &mut Draw) -> Pose {
 fn a_points_place_in_a_sector_records_what_every_member_records() {
     let half = |draw: &mut Draw| draw.half(Tol::witness());
     let site = ("place", 0x1127_0004, 20_000);
-    let tally = draws(site, half, pose, read, read);
+    let tally = draws(site, Tol::witness(), half, pose, read, read);
     tally.holds_beside("place", 2_000);
 }
 
@@ -91,7 +91,9 @@ fn a_box_refused_with_nothing_open_is_refused_at_every_member() {
         nothing.then_some(got)
     };
     let site = ("place refused", 0x1127_0007, 20_000);
-    let tally = draws(site, half, pose, over, |p, at| Some(read(p, at)));
+    let tally = draws(site, Tol::witness(), half, pose, over, |p, at| {
+        Some(read(p, at))
+    });
     tally.holds_beside("place, refused", 300);
     assert_eq!(tally.answered, refused.get());
 }

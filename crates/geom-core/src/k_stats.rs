@@ -6946,6 +6946,7 @@ mod tests {
         let run = |lost| {
             draws(
                 ("a shared refusal", 0x1127_0009, 4_000),
+                tol,
                 |draw: &mut Draw| draw.half(tol),
                 |draw: &mut Draw| draw.beside(0.0, 0.3, tol),
                 |p, by| past(p, by, by.2 != 0.0 && p.hi() > 2.0 * tol.eps(), lost),

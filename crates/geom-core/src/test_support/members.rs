@@ -215,12 +215,12 @@ fn turns(n: usize, half: f64, tol: Tol) -> Vec<f64> {
 /// pose's half width, `over` reads it over the box and `point` at a member.
 pub fn draws<P: core::fmt::Debug, O: PartialEq + core::fmt::Debug>(
     (site, seed, count): (&str, u64, usize),
+    tol: Tol,
     half: impl Fn(&mut Draw) -> f64,
     mut pose: impl FnMut(&mut Draw) -> P,
     over: impl Fn(Interval, &P) -> Option<O>,
     point: impl Fn(f64, &P) -> Option<O>,
 ) -> Tally {
-    let tol = Tol::witness();
     let mut draw = Draw(seed);
     let mut said = std::collections::BTreeMap::new();
     let mut tally = Tally::default();

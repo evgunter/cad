@@ -54,6 +54,7 @@ fn a_paths_parity_records_what_every_member_records() {
     let tol = Tol::witness();
     let tally = draws(
         ("parity", 0x1127_0003, 4_000),
+        tol,
         |draw| draw.half(tol),
         |draw| -> (Pose, usize) {
             let mut beside = |at| draw.beside(at, 0.05, tol);

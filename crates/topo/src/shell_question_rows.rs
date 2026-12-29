@@ -88,6 +88,7 @@ fn a_groups_wrap_records_what_every_member_records() {
     ];
     let tally = draws(
         ("group wraps", 0x1127_0001, 600),
+        Tol::witness(),
         // A body's edges certify over a box no wider.
         |draw| draw.pick(&[0.01, 0.03]) * Tol::witness().eps(),
         |draw| -> Group {
@@ -180,6 +181,7 @@ fn crossing<T: Decide>(p: T, teeth: &Teeth) -> Option<bool> {
 fn two_moved_walls_crossing_records_what_every_member_records() {
     let tally = draws(
         ("walls cross", 0x1127_0002, 3_000),
+        Tol::witness(),
         |draw| draw.half(Tol::witness()),
         |draw| -> Teeth {
             // Each tooth stands in a gap of the first wall, an end of it by one

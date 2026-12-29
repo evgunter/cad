@@ -26,6 +26,7 @@ fn a_gap_past_eps_records_what_every_member_records() {
     let eps = Tol::witness().eps();
     let tally = draws(
         ("gap past", 0x1127_0005, 10_000),
+        Tol::witness(),
         |draw| draw.half(Tol::witness()),
         |draw| -> Vec<Off> {
             (0..draw.pick(&[1usize, 2, 3]))
@@ -81,6 +82,7 @@ fn carried<T: Decide>(p: T, moves: &Moves) -> Option<bool> {
 fn an_edges_one_image_records_what_every_member_records() {
     let tally = draws(
         ("carried alike", 0x1127_0006, 6_000),
+        Tol::witness(),
         |draw| draw.half(Tol::witness()),
         // Onto the axis, where a circle collapses, or to one place about.
         |draw| -> Moves {
