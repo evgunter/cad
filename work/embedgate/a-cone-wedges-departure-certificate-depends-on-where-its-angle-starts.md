@@ -22,4 +22,6 @@ Found by HONEONE's `honeone/one-nappe`, which turns a narrowing revolved wall's 
 
 Before the turn the wall with its tip up stood at `v < 0`, its angle starting at `u = π`; every other wall here stands at `v > 0` and starts at `u = 0`. So the certificate goes with the chart and not with the body. At `θ = 4` and `v > 0` it goes with the way round alone, so the angle's window matters and not only the side of the apex: a window that starts on the period's own seam is the first thing to look at. The refusing cell has not been traced.
 
-The test pins the refusal until this closes. **What would close it:** the four bodies at each `θ` read alike, embedded, and the test asks for that again.
+A second body reads the same way. `self_intersection_proves_injectivity`'s `a_cone_cut_a_millionth_and_a_hundred_thousandth_past_a_graze_is_embedded` cuts a cone, its tip up, `10⁻⁶` past a graze. Before the turn it is embedded in every pose. After it the mirrored pose alone spends the 65,536-pair budget between the wall and the plane, on the unit cone (33,518 cells discharged) and on the one off the grid (32,338), at 1e-9; the other poses and the `10⁻⁵` cut stay embedded.
+
+Both tests pin the refusal until this closes. **What would close it:** the four bodies at each `θ` read alike, embedded, the sliver is embedded in every pose, and both tests ask for that again.

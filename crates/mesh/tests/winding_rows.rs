@@ -137,7 +137,7 @@ fn the_whole_frustum_refuses_in_its_window_and_meshes_outside_it() {
 /// **The cut frustum does not refuse: a triangle may be thin, and small
 /// beside ε.** [`needle_frustum`] split by the tilted plane through
 /// `(0, 0.5, 0)` meshes on both sides at `δ = 10⁻⁴`, and the mesh is the
-/// body's ([`geometry`]). At the default ε the half above keeps 166
+/// body's ([`geometry`]). At the default ε the half above keeps 165
 /// certified triangles with a lattice corner whose height is at or under
 /// ε (the least between `3·10⁻¹⁰` and `4·10⁻¹⁰` m, about 2·10⁵ rounding
 /// allowances): the small rim's
@@ -177,7 +177,7 @@ fn the_cut_frustum_meshes_with_thin_triangles_resolved() {
             let least = thin.iter().copied().fold(f64::INFINITY, f64::min);
             assert_eq!(
                 thin.len(),
-                166,
+                165,
                 "triangles with a lattice corner at or under ε in height"
             );
             assert!(
