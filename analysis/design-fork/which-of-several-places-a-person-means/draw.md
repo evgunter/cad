@@ -10,3 +10,7 @@ Not for Ev, nor for anyone writing to Ev about this fork, before Ev decides.
 ## First reports, all in at 2026-12-29 21:02Z
 
 Tokens as the harness reports them: A 134,108; B 194,432; C 173,091. A and B: a side of a plane beside the name. C: a point and the values of the pick, followed.
+
+## Round 2, 2026-12-29 21:03Z to 21:07Z
+
+Tokens so far: A 162,968; B 214,043; C 191,139. A moved to the followed sight, C to the sides, B held. Round 3 asks about storing the sight and using planes only as the proof.
