@@ -963,3 +963,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **`Unanswered` at the witness, looked for on main**: none in some 540 drives. The cure for PR 12244 is `AttemptEnd::Decided`, which a site opts into: a refusal that every member shares leaves nothing.
 - The merge order of the `link.rs` PRs: 12205, then 12218 (its `first_over` is sound only with 12205's name), 12244 and the tie of unknown run.
 - A cut or united loft's open readings at f64 have one asker each: `spline_ends` (the carrier walk, in hand) and `spline_crossings` (`FootClear`, `FootPiece`; dispatched, argument first). Both must go before a leaf certifies.
+
+2026-12-29, 21:15Z
+
+- **PR 12166 merged** (481ed456e85): a box takes two edge ends for one meeting only where every member does. Its hosted runs found what `--all-features` hid (`step-import` not compiling without `test-support`) and a doc link; lanes run a check without features and the doc gate before they freeze.
+- **PR 11018 approved**, in its hosted run. The new door `Sealed::stepped` had to go on the flagged census's list. Behind it main's own red showed: `main-red-ledger-row-f105-states-a-picks-kind`.
+- The two P1 rows of a ray along a ruling go to 11018's lane, ahead of `FootClear`/`FootPiece`, whose argument is approved.
