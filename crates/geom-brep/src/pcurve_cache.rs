@@ -14254,7 +14254,7 @@ pub fn read_edge_incidence_held<T: Decide>(
 /// The conic's height along the plane's normal is a first-degree trigonometric
 /// function, whose sup over the span is a closed form ([`first_degree_sup`]),
 /// and the bound is its enclosure's upper end. Nothing is decided here. The
-/// jet's own rounding bounds ([`geom::Rounded`]) are not charged: they are of an
+/// jet's own rounding bounds ([`geom_core::Rounded`]) are not charged: they are of an
 /// evaluation at a point scalar, and at an enclosure, the one kind of scalar
 /// read here, every operation's rounding is in its ends.
 pub fn conic_off_plane<T: Decide>(
