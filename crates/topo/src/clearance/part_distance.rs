@@ -95,6 +95,8 @@
 //! zero shrunk by [`BELOW_ZERO_SHARE`], over [`STALL_CUTS`] cuts in a row)
 //! stops at the band ([`Read::AtBand`]).
 
+use std::collections::BTreeMap;
+
 use crate::clearance::ClearanceRead;
 use geom::cover::{Cover, least_magnitude};
 use geom_brep::curve_face::carrier_distance::{self, MedialDistance};
@@ -3969,8 +3971,41 @@ impl RestAsk {
     }
 }
 
+/// **What an embedding question has read of the parts of its faces'
+/// boundaries**: each part's distance to a face ([`distance_to_face`]), by
+/// the face's window and the part's key. An edge that two faces share is a
+/// part of both, so each of them asks it of a third face, and each vertex is
+/// asked by every face that has it.
+///
+/// **What the holder owes**: one list of one body's windows on both sides,
+/// read at one band. Then the reading is a function of the key: the part's
+/// geometry is the body's, one lift of it for every face
+/// ([`super::share_edges`]), and the other face is read whole, whichever face
+/// the part is asked for.
+#[derive(Debug, Default)]
+pub(super) struct PartReads(BTreeMap<(usize, PartKey), Read>);
+
+/// A part's key: an edge's, or a vertex's.
+type PartKey = (Option<crate::EdgeKey>, Option<crate::VertexKey>);
+
+impl PartReads {
+    /// What `read` reads of `part` against the window `of`, on its first ask
+    /// and from then on.
+    fn get_or(&mut self, of: usize, part: StrangerPart, read: impl FnOnce() -> Read) -> Read {
+        let key = match part {
+            StrangerPart::Edge(e) => (Some(e), None),
+            StrangerPart::Vertex(v) => (None, Some(v)),
+            StrangerPart::Rest(_) | StrangerPart::WholeEdge(_) | StrangerPart::Face(_) => {
+                return read();
+            }
+        };
+        *self.0.entry((of, key)).or_insert_with(read)
+    }
+}
+
 /// **The asks of the pair of windows `x` and `y`**, which share `sh`
-/// ([module docs](self)): `None` where every part and every rest of each
+/// ([module docs](self)), at `reads`' indices of the two where a store of
+/// their parts' readings is held ([`PartReads`]): `None` where every part and every rest of each
 /// clears and each face with neither has a point clear of the other; else
 /// the first finding, typed by what stopped it:
 /// - a part or a rest read inside the band: an [`EngineRefusal::Sliver`]
@@ -4002,6 +4037,7 @@ pub(super) fn ask(
     sh: &Shared,
     rest_ask: RestAsk,
     region: &mut Regions<'_>,
+    mut reads: Option<([usize; 2], &mut PartReads)>,
     band: Band,
 ) -> Option<EngineRefusal> {
     let pair = AskedPair {
@@ -4040,9 +4076,19 @@ pub(super) fn ask(
             parts
                 .into_iter()
                 .find_map(|(stranger, at)| {
-                    let read = ask_times::timed(ask_times::Kind::Part, || {
-                        distance_to_face(&at, face, theirs, region, band)
-                    });
+                    let mut read = || {
+                        ask_times::timed(ask_times::Kind::Part, || {
+                            distance_to_face(&at, face, theirs, region, band)
+                        })
+                    };
+                    let read = match &mut reads {
+                        Some((windows, reads)) => {
+                            let [x, y] = *windows;
+                            let of = if face.side_b { y } else { x };
+                            reads.get_or(of, stranger, read)
+                        }
+                        None => read(),
+                    };
                     pair.refused(read, of, stranger)
                 })
                 .or_else(|| {
@@ -6545,6 +6591,7 @@ pub(super) mod rows {
                 &Shared::default(),
                 super::RestAsk::at::<f64>(),
                 &mut Regions { read: &mut read },
+                None,
                 band,
             );
             let Some(EngineRefusal::Sliver {

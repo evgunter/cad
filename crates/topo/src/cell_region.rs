@@ -816,6 +816,19 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
     face: FaceKey,
     band: Band,
 ) -> Vec<BoundaryStop> {
+    lift_boundary_on(body, face, band, &|_| None)
+}
+
+/// [`lift_boundary`], an edge's lift taken from `held` where the caller holds
+/// it: the brackets of its carrier and of its span, as [`lift_arc`] makes them.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting through Interval::from_certified
+pub(crate) fn lift_boundary_on<T: Decide + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+    held: &dyn Fn(crate::EdgeKey) -> Option<RunEdge<Interval>>,
+) -> Vec<BoundaryStop> {
     let mut stops = Vec::new();
     let Some(f) = body.face(face) else {
         stops.push(BoundaryStop::Unreadable);
@@ -838,7 +851,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
             continue;
         };
         // Null scaffolding has no carrier: its locus is its vertex.
-        let arc = e.certified().map(lift_arc);
+        let arc = (e.certified()).map(|curve| held(e.key()).unwrap_or_else(|| lift_arc(curve)));
         let along = if let Some(surface) = charted {
             match e.certified() {
                 Some(curve) if !twice(e.record()) => {

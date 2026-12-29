@@ -211,8 +211,7 @@ use geom_core::{
 use crate::Body;
 use crate::FaceContainment;
 use crate::cell_region::{
-    Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, path_on_face,
-    station_in_chart,
+    Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, path_on_face, station_in_chart,
 };
 use crate::census::depth_gap;
 use crate::cover::TurnWindow;
@@ -581,6 +580,7 @@ macro_rules! asks_of_at {
                     &sh,
                     part_distance::RestAsk::at::<$t>(),
                     &mut Regions { read: &mut read },
+                    None,
                     band,
                 ))
             }
@@ -1195,8 +1195,10 @@ impl<'b, T: geom_core::Certifies + CertifiedBounds> Side<'b, T> {
             .faces
             .iter()
             .map(|&k| window_of(self.body, k, which, at))
-            .collect::<Result<_, _>>()?;
-        Ok(Windows { of })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Windows {
+            of: share_edges(of),
+        })
     }
 
     /// **[`Self::windows`] for the embedding question at `band`**: each window
@@ -1211,8 +1213,10 @@ impl<'b, T: geom_core::Certifies + CertifiedBounds> Side<'b, T> {
     /// window.
     fn windows_once(&self, which: Which, band: Band) -> Result<Windows<'b, T>, EngineRefusal> {
         let once = |&k: &FaceKey| window_once(self.body, k, which, band);
-        let of = self.faces.iter().map(once).collect::<Result<_, _>>()?;
-        Ok(Windows { of })
+        let of = self.faces.iter().map(once).collect::<Result<Vec<_>, _>>()?;
+        Ok(Windows {
+            of: share_edges(of),
+        })
     }
 
     /// **`faces` of a body read into windows that carry tier 3's facts
@@ -3480,6 +3484,7 @@ impl Sweep {
                 region: RegionMemo::at(self.band),
                 locals: LocalMemo::default(),
                 one_list: core::ptr::eq(wa, wb),
+                reads: part_distance::PartReads::default(),
                 across: BTreeMap::new(),
                 cornered: 0,
                 widths: DischargeWidths::empty(),
@@ -3592,6 +3597,7 @@ impl Sweep {
                         sh,
                         part_distance::RestAsk::at::<T>(),
                         &mut Regions { read: &mut read },
+                        q.one_list.then_some(([i, j], &mut q.reads)),
                         self.band,
                     );
                     #[cfg(test)]
@@ -4052,6 +4058,9 @@ struct Bound<'q, W, F> {
     /// Whether the two sides are one list of windows, and no copy of it, so
     /// a window's cells are kept once ([`LocalMemo::presented`]).
     one_list: bool,
+    /// The readings of the faces' parts, held for the asks of a question over
+    /// one list of windows.
+    reads: part_distance::PartReads,
     across: BTreeMap<(FaceKey, FaceKey), usize>,
     cornered: usize,
     widths: DischargeWidths,
@@ -6525,6 +6534,34 @@ fn mid_of(i: Interval) -> f64 {
     geom_core::SpanLocate::middle(i).unwrap_or(f64::NAN)
 }
 
+/// [`lift_boundary`] of the face of `w`, on the lifts its window holds of its
+/// edges.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
+fn lift_window<T: Decide + CertifiedBounds>(w: &Window<'_, T>, band: Band) -> Vec<BoundaryStop> {
+    let held = |key| {
+        let rim = w.boundary.edges.iter().find(|rim| rim.key == key)?;
+        rim.arc.clone()
+    };
+    crate::cell_region::lift_boundary_on(w.body, w.face, band, &held)
+}
+
+/// **`windows` of one body, each edge lifted once for all the faces it
+/// bounds**: the first face's lift of an edge
+/// ([`geom_brep::RunEdge`]) stands for the others', which are the same
+/// carrier's brackets over the same span. So what a question reads of an edge
+/// alone (its cover, the start and pieces of its runs, its restrictions) it
+/// reads and holds once.
+fn share_edges<T: Real>(mut windows: Vec<Window<'_, T>>) -> Vec<Window<'_, T>> {
+    let mut lifted: BTreeMap<EdgeKey, geom_brep::RunEdge<Interval>> = BTreeMap::new();
+    for rim in windows.iter_mut().flat_map(|w| &mut w.boundary.edges) {
+        if let Some(arc) = &mut rim.arc {
+            *arc = lifted.entry(rim.key).or_insert_with(|| arc.clone()).clone();
+        }
+    }
+    windows
+}
+
 // ------------------------------------------------- carrier windows
 
 /// A face's domain window: the carrier it sits on, lifted to the
@@ -6707,7 +6744,7 @@ impl RegionMemo {
                     let boundary = self
                         .lifted
                         .entry((side_b, index))
-                        .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
+                        .or_insert_with(|| lift_window(w, self.band));
                     cell_region_lifted(
                         &w.reader,
                         (
@@ -6748,7 +6785,7 @@ impl RegionMemo {
                 let boundary = self
                     .lifted
                     .entry((side_b, index))
-                    .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
+                    .or_insert_with(|| lift_window(w, self.band));
                 crate::cell_region::near_is_free((&w.surface, boundary), near, self.band)
             }
         }
@@ -6781,7 +6818,7 @@ impl RegionMemo {
                     let boundary = self
                         .lifted
                         .entry((side_b, index))
-                        .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
+                        .or_insert_with(|| lift_window(w, self.band));
                     crate::cell_region::witness(&w.reader, (stored, boundary), uv, self.band)
                 }
             },
@@ -6812,7 +6849,7 @@ impl RegionMemo {
                 let boundary = self
                     .lifted
                     .entry((side_b, index))
-                    .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
+                    .or_insert_with(|| lift_window(w, self.band));
                 path_on_face(&w.reader, (stored, &w.surface, boundary), path, self.band)
             }
             (Region::Trimmed, _) => false,
@@ -16899,6 +16936,7 @@ mod bracket_rows {
             faces: WindowFaces(vec![x.face], vec![y.face]),
             region: RegionMemo::at(band()),
             one_list: false,
+            reads: Default::default(),
             locals: LocalMemo::default(),
             across: BTreeMap::new(),
             cornered: 0,
@@ -17452,6 +17490,7 @@ mod first_finding_rows {
                 faces: WindowFaces::of(&w.of, &w.of),
                 region: RegionMemo::at(band()),
                 one_list: false,
+                reads: Default::default(),
                 locals: LocalMemo::default(),
                 across: BTreeMap::new(),
                 cornered: 0,
@@ -17522,6 +17561,7 @@ mod first_finding_rows {
             faces: WindowFaces::of(&w.of, &w.of),
             region: RegionMemo::at(band()),
             one_list: false,
+            reads: Default::default(),
             locals: LocalMemo::default(),
             across: BTreeMap::new(),
             cornered: 0,
@@ -19855,6 +19895,7 @@ mod pole_part_rows {
             faces: WindowFaces::of(&w.of, &w.of),
             region: RegionMemo::at(band()),
             one_list: false,
+            reads: Default::default(),
             locals: LocalMemo::default(),
             across: BTreeMap::new(),
             cornered: 0,
@@ -21494,6 +21535,7 @@ pub(crate) mod vertex_alone_rows {
                 faces: WindowFaces::of(&w.of, &w.of),
                 region: RegionMemo::at(sweep.band),
                 one_list: false,
+                reads: Default::default(),
                 locals: LocalMemo::default(),
                 across: BTreeMap::new(),
                 cornered: 0,

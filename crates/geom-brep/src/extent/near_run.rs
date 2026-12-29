@@ -5,7 +5,8 @@
 //! circle and off an ellipse ([`piece_below`]). Unlike the lever extent
 //! around it, the bracket orders its pairs by their enclosures' ends.
 
-use std::sync::{Arc, OnceLock};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use super::*;
 
@@ -295,7 +296,15 @@ struct EdgeRead<T: Real> {
     span: (T, T),
     cover: OnceLock<Option<Cover<T>>>,
     start: OnceLock<RunStart<T>>,
+    /// A spline's pieces by their span's ends ([`RunEdge::piece`]).
+    pieces: Mutex<HashMap<[u64; 2], RunPiece<T>>>,
 }
+
+/// **How many pieces a spline edge keeps** ([`RunEdge::piece`]), each three
+/// points and a chord. They come by halving, the long ones that every run
+/// starts from first.
+// work-bound: unspendable — a piece past these is read again at each run that cuts to it, and reads the same
+const KEPT_PIECES: usize = 1024;
 
 /// What a near run reads of an edge before it is read against anything.
 #[derive(Debug)]
@@ -324,6 +333,7 @@ impl<T: Real> RunEdge<T> {
             span,
             cover: OnceLock::new(),
             start: OnceLock::new(),
+            pieces: Mutex::default(),
         }))
     }
 
@@ -381,9 +391,28 @@ impl<T: SpanLocate> RunEdge<T> {
         start.pieces.clone()
     }
 
-    /// The piece of this edge over `span`.
+    /// **The piece of this edge over `span`.** It is read of the edge alone,
+    /// so a spline's, whose cover is dear, is kept for every run to or from the
+    /// edge, by its ends where both are plain numbers
+    /// ([`SpanLocate::plain_constant`]): an end that carries more is in no key.
+    /// Any other carrier's costs less than keeping it would.
     fn piece(&self, span: (T, T)) -> RunPiece<T> {
-        RunPiece::of(self.carrier(), self.start().round.as_ref(), span)
+        let read = || RunPiece::of(self.carrier(), self.start().round.as_ref(), span);
+        let ends = span.0.plain_constant().zip(span.1.plain_constant());
+        let Some((lo, hi)) = ends.filter(|_| matches!(self.carrier(), Curve3::Nurbs(_))) else {
+            return read();
+        };
+        let key = [lo, hi].map(f64::to_bits);
+        let held = || self.0.pieces.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(piece) = held().get(&key) {
+            return piece.clone();
+        }
+        let piece = read();
+        let mut held = held();
+        if held.len() < KEPT_PIECES {
+            held.insert(key, piece.clone());
+        }
+        piece
     }
 }
 
