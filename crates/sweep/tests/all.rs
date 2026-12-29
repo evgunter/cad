@@ -433,6 +433,8 @@ mod a_slender_cone_halved_through_its_axis;
 mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
 #[path = "a_sliver_is_halved_across_before_its_length.rs"]
 mod a_sliver_is_halved_across_before_its_length;
+#[path = "a_slots_air_is_no_wall.rs"]
+mod a_slots_air_is_no_wall;
 #[path = "a_sphere_moved_across_a_sphere_and_its_bore.rs"]
 mod a_sphere_moved_across_a_sphere_and_its_bore;
 #[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]

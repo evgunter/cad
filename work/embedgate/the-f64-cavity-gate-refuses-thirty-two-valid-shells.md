@@ -33,6 +33,13 @@ switch is this unit. When it lands:
   rows. The door's own f64 mutant already dies on
   `clearance::wiring_rows::the_verdict_door_answers_at_every_certifying_scalar`.
 
+**What asks already.** A solid with a curved face and two flat faces nearer
+than two walls across air (a slot) is asked at every scalar: the wall gate
+refused every such solid, falsely, so asking loses none. `cavity_embedded`'s
+`across_air` goes with `CavityGate`. One coin says what is left: a rod of
+radius 1 with a flat round void of radius 0.9, by a wall of 0.15, refuses where
+the void is 0.1 or 0.29 high, and at 0.35 it still shells silently wrong.
+
 **What it will catch.** Two rows that pin main's behaviour turn into
 refusals, and their pins move with the switch:
 - `shell5_r2_probes::r2_a_thin_curved_wall_shells_silently_into_crossing_walls`

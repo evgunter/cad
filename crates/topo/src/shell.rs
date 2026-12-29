@@ -139,11 +139,12 @@
 //! because an inward offset reaches past every concave edge by `t`: a
 //! pair whose operand footprints are disjoint by less than `2t` across
 //! a gap under `2t` (an S-bend's risers, two voids offset diagonally)
-//! refuses too. **What the gate decides** is that no two antiparallel
-//! PLANAR faces — to within a drift of `t` across the pair, or a
+//! refuses too. Two walls with air between them part instead, and clear
+//! however narrow the air ([`lies_outside`]). **What the gate decides** is
+//! that no two antiparallel PLANAR faces — to within a drift of `t` across the pair, or a
 //! cosine antiparallel to the band — have offsets whose projected boxes
-//! meet across less than `2t`. A designated face is no wall and does not
-//! move, so a wall opposite one needs `t` alone: a tray's floor may be
+//! meet across less than `2t` of material. A designated face is no wall
+//! and does not move, so a wall opposite one needs `t` alone: a tray's floor may be
 //! nearly as thick as the tray is deep. **A planar pair tilted further** has no
 //! single gap, and is read after the offset doors run, on the cavity
 //! they built ([`moved_walls_cross`]): two planar faces of one solid in
@@ -171,8 +172,9 @@
 //! planar gates above run first, as the closed-form refusal.
 //!
 //! The shell asks it at `Interval` and `Sym` over it. At `f64`, `Probe`
-//! and `Sym<f64>` it does not yet ([`CavityGate`]), and there **a curved
-//! crossing shells silently wrong**.
+//! and `Sym<f64>` it does not yet ([`CavityGate`]), but of a curved solid
+//! with a slot narrower than two walls ([`cavity_embedded`]), and there **a
+//! curved crossing shells silently wrong** in any other.
 //!
 //! **Where the loud cases actually refuse.** A wall past a curved
 //! face's own reach refuses at the offset door's realized-radius floor,
@@ -408,6 +410,8 @@ geom_core::decisions! {
         OutlinePlaced,
         /// Two walls' footprints are apart.
         FootprintSeparation,
+        /// One wall is outside the other's plane.
+        WallOutside,
         /// Two splits of a moved wall's arc are in order.
         WallArcSplit,
         /// A piece's ball reaches the line.
@@ -2067,7 +2071,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     };
 
     // ---- Decide: the walls are thick enough to hold two offsets. ----
-    wall_clearance(body, &partition, &depth_of, thickness, band)?;
+    let across_air = wall_clearance(body, &partition, &depth_of, thickness, band)?;
 
     // ---- Decide: the designation. ----
     let parted = check_designation(body, &solid_charts, open_faces)?;
@@ -2204,7 +2208,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     moved_walls_cross(&cavity, &partition, thickness, band)?;
 
     // ---- Decide: the cavity is embedded. ----
-    cavity_embedded(&cavity, &mut scope, &solids, tol, band)?;
+    cavity_embedded(&cavity, &mut scope, &solids, &across_air, tol, band)?;
 
     // ---- The evidence: the construction's own decides, carried. ----
     //
@@ -4990,6 +4994,16 @@ fn loop_rekeyed<T: Decide>(
 /// offsets cross. `depth_of` is how far each goes in: `thickness`, or zero
 /// for a designated face, which is no wall.
 ///
+/// **Two walls with air between them part**, however narrow the air: a
+/// slot's two sides, or the two sides of a void. One is wholly outside the
+/// other's plane, on the side its outward normal points to
+/// ([`lies_outside`]). Each goes in, away from the other, so it stays
+/// outside. The solids that have such a pair nearer than two walls are the
+/// answer, since [`cavity_embedded`] asks after them. Coincident planes are
+/// read as material: to the band, two faces of one plane that look apart
+/// are also the two sides of a sheet thinner than it, which would pass
+/// through each other.
+///
 /// **Why planar only.** A plane's reach is unbounded, so the per-face
 /// collapse margins are vacuous on exactly the faces that can collide;
 /// the closed form here is what replaces them. A box-based test is
@@ -5018,7 +5032,8 @@ fn wall_clearance<T: Decide>(
     depth_of: &impl Fn(FaceKey) -> T,
     thickness: T,
     band: Band,
-) -> Result<(), ShellError<T>> {
+) -> Result<std::collections::BTreeSet<SolidKey>, ShellError<T>> {
+    let mut across_air = std::collections::BTreeSet::new();
     let planes = planar_faces(body, partition);
     for (i, a) in planes.iter().enumerate() {
         for b in &planes[i + 1..] {
@@ -5083,27 +5098,30 @@ fn wall_clearance<T: Decide>(
             // admits is not measured as parallel.
             let gap = geom::plane_offset(a.origin, a.normal, b.origin).abs();
             let needed = depth_of(a.face) + depth_of(b.face);
-            match decide(
+            let holds_two = decide(
                 ShellRead::WallClearance,
                 Margin::of(gap - drift - needed),
                 band,
-            )
-            .map_err(|source| ShellError::Escalated {
-                source: source.erased(),
-            })? {
-                Sign::Positive => {}
-                Sign::Zero | Sign::Negative => {
-                    return Err(ShellError::WallClearance {
-                        face: a.face,
-                        other: b.face,
-                        gap,
-                        needed,
-                    });
-                }
+            );
+            if matches!(holds_two, Ok(Sign::Positive)) {
+                continue;
             }
+            if lies_outside(a, b, band) || lies_outside(b, a, band) {
+                across_air.insert(a.solid);
+                continue;
+            }
+            holds_two.map_err(|source| ShellError::Escalated {
+                source: source.erased(),
+            })?;
+            return Err(ShellError::WallClearance {
+                face: a.face,
+                other: b.face,
+                gap,
+                needed,
+            });
         }
     }
-    Ok(())
+    Ok(across_air)
 }
 
 /// **The cell-pair budget of ONE solid's cavity self-intersection
@@ -5122,6 +5140,15 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// of the question [`ShellError::CavityUncertified`]; the gate never
 /// passes a cavity it did not certify. It asks where [`CavityGate::at`]
 /// says it does.
+///
+/// **A curved solid with a narrow slot is asked at every scalar**
+/// (`across_air`, [`wall_clearance`]'s answer). Where the gate does not
+/// ask, a curved wall that crosses another is read by nothing. The two
+/// sides of a slot are clear of each other, and they say nothing of the
+/// curved walls beside them: a flat round void's ends part, while its rim
+/// may run through the wall round it. So such a solid shells where its
+/// cavity is certified. One with flat faces alone is read whole by
+/// [`wall_clearance`] and [`moved_walls_cross`].
 ///
 /// **A cavity that passes leaves nothing on the record.** A pass builds
 /// nothing and chooses nothing, and it says more of every member than a
@@ -5148,14 +5175,25 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     cavity: &Body<T>,
     scope: &mut crate::offset_together::Scope,
     solids: &[SolidKey],
+    across_air: &std::collections::BTreeSet<SolidKey>,
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
+    let mut asked = solids.to_vec();
     match CavityGate::at::<T>() {
         CavityGate::Asks => {}
-        CavityGate::WaitsOnTheEngineRows => return Ok(()),
+        CavityGate::WaitsOnTheEngineRows => asked.retain(|&solid| {
+            across_air.contains(&solid) && {
+                scope.re_scope(cavity, &[solid]);
+                let flat = |f| matches!(cavity.face_surface(f), Ok(geom::Surface::Plane { .. }));
+                !scope.faces_in_scope().into_iter().all(flat)
+            }
+        }),
     }
-    passing_leaves_nothing(|| cavity_read(cavity, scope, solids, tol, band))
+    if asked.is_empty() {
+        return Ok(());
+    }
+    passing_leaves_nothing(|| cavity_read(cavity, scope, &asked, tol, band))
 }
 
 /// `ask`'s answer, whose record goes where it passes with nothing undecided,
@@ -5269,8 +5307,9 @@ mod passing_rows {
 enum CavityGate {
     /// The cavity is asked.
     Asks,
-    /// The cavity is not asked, and a curved crossing shells silently
-    /// wrong (module docs).
+    /// The cavity is asked only of a curved solid with a narrow slot
+    /// ([`cavity_embedded`]), and in any other a curved crossing shells
+    /// silently wrong (module docs).
     WaitsOnTheEngineRows,
 }
 
@@ -5302,6 +5341,15 @@ struct PlanarFace<T: Real> {
     /// when a boundary term was, so the gate escalates on it rather
     /// than folding it away.
     reach: T,
+}
+
+impl<T: Real> PlanarFace<T> {
+    /// The four corners of its box, in space.
+    fn corners(&self) -> [geom_core::Point3<T>; 4] {
+        let (u, v) = (self.box_u, self.box_v);
+        [(u.0, v.0), (u.0, v.1), (u.1, v.0), (u.1, v.1)]
+            .map(|(u, v)| self.origin + self.u_ref * u + self.v_ref * v)
+    }
 }
 
 /// Every planar face of `body`, with its outward normal and projected
@@ -5443,6 +5491,26 @@ fn cover_box_in<T: Decide>(cover: &geom::cover::Cover<T>, frame: &InPlane<T>) ->
     [(ulo, vlo), (uhi, vhi)]
 }
 
+/// **Is the face `b` certainly outside `a`'s plane**, the whole of its box
+/// on the side that `a`'s outward normal points to?
+///
+/// Of a pair that [`wall_clearance`] reads as facing, it says that their
+/// inward offsets do not meet: `a`'s plane goes in away from `b`, and `b`
+/// goes in away from `a`'s plane, so the moved plane still parts them. The
+/// box is the operand's, and a moved face runs past it at a concave edge.
+/// Between parallel planes that takes nothing from the distance. A pair
+/// that is tilted is read again where it has moved ([`moved_walls_cross`]).
+fn lies_outside<T: Decide>(b: &PlanarFace<T>, a: &PlanarFace<T>, band: Band) -> bool {
+    let [first, rest @ ..] = b
+        .corners()
+        .map(|p| geom::plane_offset(a.origin, a.normal, p));
+    let nearest = rest.into_iter().fold(first, |least, h| least.min(h));
+    matches!(
+        decide(ShellRead::WallOutside, Margin::of(nearest), band),
+        Ok(Sign::Positive)
+    )
+}
+
 /// Do the two footprints overlap when both are projected into `a`'s
 /// in-plane frame, once each has been GROWN by `grow` on every side?
 /// `true` on any ambiguity — the conservative answer.
@@ -5472,13 +5540,7 @@ fn footprints_may_overlap<T: Decide>(
     // change of basis and the box is re-hulled from the four corners.
     let mut re_u: Option<(T, T)> = None;
     let mut re_v: Option<(T, T)> = None;
-    for (u, v) in [
-        (b.box_u.0, b.box_v.0),
-        (b.box_u.0, b.box_v.1),
-        (b.box_u.1, b.box_v.0),
-        (b.box_u.1, b.box_v.1),
-    ] {
-        let p = b.origin + b.u_ref * u + b.v_ref * v;
+    for p in b.corners() {
         let w = p - a.origin;
         let (pu, pv) = (w.dot(a.u_ref), w.dot(a.v_ref));
         re_u = Some(match re_u {
