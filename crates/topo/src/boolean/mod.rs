@@ -9932,10 +9932,9 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         let mut records = sectors::pair_search(
             ([&a, &b], [c.a, c.b]),
             [&a_sectors, &b_sectors],
-            &contacts,
+            (&contacts, Some(&declared)),
             |fa, fb| declared.glued_use((Operand::A, &a, fa), (Operand::B, &b, fb)),
             |fa, fb| declared.touch(Operand::A, fa, Operand::B, fb),
-            Some(&declared),
             &pair_stars.1,
             band,
         )?;

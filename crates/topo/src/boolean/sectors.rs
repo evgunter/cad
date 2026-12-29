@@ -4873,10 +4873,9 @@ pub(super) type PairSites<'a, T> = ([&'a Body<T>; 2], [VertexKey; 2]);
 pub(super) fn pair_search<T: crate::props::AtRestPolicy>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
-    contacts: &super::ReductionContacts,
+    (contacts, declared): (&super::ReductionContacts, Option<&super::GluedPairs<T>>),
     glued: impl Fn(FaceKey, FaceKey) -> Option<super::CarrierUse>,
     touch: impl Fn(FaceKey, FaceKey) -> Option<TangentTouch<T>>,
-    declared: Option<&super::GluedPairs<T>>,
     pinches: &super::pinch::Pinches<T>,
     band: Band,
 ) -> Result<Vec<PairRecord>, BooleanError> {
@@ -5479,10 +5478,9 @@ mod tests {
         pair_search(
             ([&body, &body], [vertex, vertex]),
             [a, b],
-            &contacts,
+            (&contacts, None),
             glued,
             |_, _| None,
-            None,
             &super::super::pinch::Pinches::default(),
             band,
         )
@@ -5518,10 +5516,9 @@ mod tests {
             pair_search(
                 ([&body, &body], [vertex, vertex]),
                 [&a, b],
-                &contacts,
+                (&contacts, None),
                 |_, _| None,
                 |_, _| None,
-                None,
                 &super::super::pinch::Pinches::default(),
                 band(),
             )
@@ -9810,10 +9807,9 @@ mod edge_on_carrier_rows {
             pair_search(
                 ([&body, &body], [vertex, vertex]),
                 [&[own], core::slice::from_ref(&floor)],
-                &super::super::ReductionContacts::default(),
+                (&super::super::ReductionContacts::default(), None),
                 |_, _| None,
                 |_, _| None,
-                None,
                 &super::super::pinch::Pinches::default(),
                 b,
             )

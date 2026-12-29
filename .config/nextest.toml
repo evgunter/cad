@@ -160,10 +160,16 @@ failure-output = "immediate-final"
 # A ball with dimples cut by planes, each piece against its closed form (hosted
 # gate, alone):
 #   1.22 s  sweep::all a_ball_cut_by_planes_keeps_and_loses_its_own_holes::a_dimpled_ball_cut_by_planes_keeps_the_dimples_on_its_side
-# A torus cut in two by a plane and united again, both orders (same box, five
-# of its seven cuts, the other two a fifth more; 141 s at the least ε, 14 s at
-# 1e-6), and a pipe cut through its bend (another box, opt 0):
-#   31 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_in_two_unites_again
+# A torus cut in two by a plane and united again, both orders (dev, opt 0, four
+# at a time, 1e-9; about five times that at the least ε), and a pipe cut through
+# its bend (another box, opt 0):
+#    1.2 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_through_its_hole
+#     61 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_just_outside_its_hole
+#     44 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_between_its_hole_and_its_spine
+#     56 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_just_inside_its_spine
+#     43 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_on_its_spine
+#     43 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_just_outside_its_spine
+#     45 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_far_outside_its_spine
 #   1.3 s  sweep::all a_torus_cut_in_two_unites_again::a_pipe_cut_through_its_bend_unites_again
 # and what its two copies of an edge read as (the same box, busy): spirics
 # boxed about the zero, whose walk refuses, and copies parting mid-edge:
