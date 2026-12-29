@@ -177,7 +177,7 @@ fn a_box_by_a_spline_tops_trim_is_open_though_every_member_passes() {
     // At a far finer tolerance no cell's way to the trim lies by the band's
     // edge, and the box certifies.
     if eps >= 1e-9 {
-        assert!(open > 0, "closed: the work row's first change has landed");
+        assert!(open > 0, "closed: the work row's second point has landed");
     }
 }
 

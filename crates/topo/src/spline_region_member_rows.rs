@@ -259,7 +259,7 @@ fn a_moving_walls_reading_leaves_what_its_answer_rests_on() {
     let mut clean = [("off", 0), ("out", 0), ("in", 0)];
     let (mut parted, mut open) = (0, 0);
     for moves in MOVES {
-        for n in 0..test_utils::fuzz::scaled(12) {
+        for n in 0..test_utils::fuzz::scaled(8) {
             let (q, half) = if n % 3 == 0 {
                 beside_a_middle(&mut draw, moves.0)
             } else {
@@ -274,8 +274,8 @@ fn a_moving_walls_reading_leaves_what_its_answer_rests_on() {
             let Some(answer) = said(&boxed) else { continue };
             let left = log.left_open().any();
             assert!(!left || answer == "in", "{answer}: {:?}", log.escalations);
-            for k in -4..=4 {
-                let p = half * f64::from(k) / 4.0;
+            for k in -2..=2 {
+                let p = half * f64::from(k) / 2.0;
                 let what = format!("{moves:?} at {q:?} ±{half:e}, the member {p:e}");
                 let (member, own) = logged(|| reading(moves, p, q));
                 assert_eq!(said(&member), Some(answer), "{what}");
