@@ -84,13 +84,13 @@ fn wrong_with(
 
 /// **A segment along a cone's axis or beside it reads its distance whole,
 /// in no cut**: half-angles from thin to flat, on the axis and half an ε,
-/// an ε and a thousandth off it, on either nappe's side of the apex, its
+/// an ε and a thousandth off it, its
 /// near end where it stands 9, 11 and 1000 ε from the cone. At offset
-/// `x` and height `h` that is `h sin α − x cos α`, least at the near end.
-/// Red while such a stretch is read by its box or its distance's gradient
-/// alone; where the reading takes one of the cone's two lines (the far
-/// nappe's segments off the axis then read too far); and where the
-/// offset or the height is not read.
+/// `x` and height `h` over the apex that is `h sin α − x cos α`, and as far
+/// under the apex it is the way to the apex, `√(x² + h²)`, each least at the
+/// near end. Red while such a stretch is read by its box or its distance's
+/// gradient alone; where one under the apex is read off the ruling's line;
+/// and where the offset or the height is not read.
 #[test]
 fn a_segment_beside_a_cones_axis_reads_its_distance_whole() {
     let eps = band().zero();
@@ -105,11 +105,11 @@ fn a_segment_beside_a_cones_axis_reads_its_distance_whole() {
             for bands in [9.0, 11.0, 1000.0] {
                 let truth = bands * eps;
                 let h = (truth + x * cos) / sin;
-                for nappe in [1.0, -1.0] {
+                for (side, up, truth) in [("over", 1.0, truth), ("under", -1.0, x.hypot(h))] {
                     wrong.extend(wrong_with(
-                        &format!("half-angle {alpha}, {x:e} off, {bands} ε, nappe {nappe}"),
+                        &format!("half-angle {alpha}, {x:e} off, {bands} ε, {side} the apex"),
                         &cone,
-                        ([x, 0.0, nappe * h], [x, 0.0, nappe * (h + 1.0)]),
+                        ([x, 0.0, up * h], [x, 0.0, up * (h + 1.0)]),
                         truth,
                     ));
                 }
