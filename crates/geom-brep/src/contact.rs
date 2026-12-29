@@ -99,7 +99,7 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 use geom_core::decision::Escalation;
-use geom_core::k_stats::Magnitude;
+use geom_core::k_stats::{AttemptEnd, Magnitude};
 use geom_core::spline::pieces::binomial_at;
 use geom_core::{Band, Decide, Held, Indeterminate, Lever, Margin, NonzeroSign, Real, Sign, Vec3};
 
@@ -3093,15 +3093,18 @@ pub(crate) fn conic_first_cut<T: Decide>(
 /// outward by its sense, a Bernstein form over each piece of the carrier
 /// as the sine is, over the fields' own norms. It is an open condition, so
 /// a spline carrier's fit proves it as a line does. `None` where the
-/// identity means does not reach the pair ([`conic_reaches`]). `Some(false)`
-/// says nothing: the normals oppose somewhere, or are not read to agree.
+/// identity means does not reach the pair ([`conic_reaches`]). An error says
+/// nothing of the faces: the normals oppose somewhere, or are not read to
+/// agree. A piece and its two halves are two attempts at one question
+/// ([`crate::edge_wedge::runs_on_in_turn`]), so a piece that its halves carry
+/// leaves nothing on the record.
 pub(crate) fn normals_agree<T: Decide>(
     [plus, minus]: [crate::SideFace<'_, T>; 2],
     carrier: &Curve3<T>,
     span: (T, T),
     arm: Lever<T>,
     band: Band,
-) -> Option<bool> {
+) -> Option<Result<(), AttemptEnd>> {
     if !conic_reaches([plus.surface, minus.surface], carrier) {
         return None;
     }
@@ -3110,50 +3113,69 @@ pub(crate) fn normals_agree<T: Decide>(
     } else {
         -T::one()
     };
-    let first = || -> Option<Vec<[Bern<T>; 3]>> {
-        let [f1, f2] = [plus, minus].map(|face| field(face.surface, carrier, band).ok());
-        let (f1, f2) = (f1?, f2?);
-        carrier_pieces(carrier, span, band)
-            .ok()??
+    let pieces = || -> Result<Vec<[Bern<T>; 3]>, AttemptEnd> {
+        let f1 = field(plus.surface, carrier, band)?;
+        let f2 = field(minus.surface, carrier, band)?;
+        let gradient = |surface, of, h: &_| -> Result<_, AttemptEnd> {
+            Ok(along(surface, of, h, band)?
+                .ok_or(AttemptEnd::Unsettled)?
+                .gradient)
+        };
+        carrier_pieces(carrier, span, band)?
+            .ok_or(AttemptEnd::Unsettled)?
             .into_iter()
             .map(|(h, _)| {
-                let g1 = along(plus.surface, f1, &h, band).ok()??.gradient;
-                let g2 = along(minus.surface, f2, &h, band).ok()??.gradient;
-                Some([
-                    bvec_dot(&g1, &g2)?.scaled(turn),
-                    bvec_dot(&g1, &g1)?,
-                    bvec_dot(&g2, &g2)?,
-                ])
+                let g1 = gradient(plus.surface, f1, &h)?;
+                let g2 = gradient(minus.surface, f2, &h)?;
+                let dot = |a, b| bvec_dot(a, b).ok_or(AttemptEnd::Unsettled);
+                Ok([dot(&g1, &g2)?.scaled(turn), dot(&g1, &g1)?, dot(&g2, &g2)?])
             })
             .collect()
     };
-    let agrees = |[product, n1, n2]: &[Bern<T>; 3]| {
-        let least = product.hull().0 / (n1.hull().1 * n2.hull().1).sqrt();
-        crate::dihedral::decide_positive(
-            crate::WedgeRead::RunsOn,
-            Margin::levered(least, arm).hull_bound(),
-            band,
-        )
-        .is_ok()
-    };
-    let Some(first) = first() else {
-        return Some(false);
-    };
-    let mut queue: Vec<_> = first.into_iter().map(|piece| (piece, 0)).collect();
     let mut spent = 0;
-    while let Some((piece, depth)) = queue.pop() {
-        spent += 1;
-        if agrees(&piece) {
-            continue;
-        }
-        if depth == DEPTH || spent == READS {
-            return Some(false);
-        }
-        let [a, b, c] = piece.map(|form| form.halves());
-        let ((a0, a1), (b0, b1), (c0, c1)) = (a, b, c);
-        queue.extend([([a0, b0, c0], depth + 1), ([a1, b1, c1], depth + 1)]);
+    Some(pieces().and_then(|pieces| {
+        pieces
+            .iter()
+            .try_for_each(|piece| piece_agrees(piece, 0, &mut spent, (arm, band)))
+    }))
+}
+
+/// [`normals_agree`] over one piece, its `[G₊·G₋, G₊·G₊, G₋·G₋]`, whole or
+/// halved at most `DEPTH − depth` times more, `spent` counting the pieces
+/// read.
+fn piece_agrees<T: Decide>(
+    piece: &[Bern<T>; 3],
+    depth: u8,
+    spent: &mut usize,
+    (arm, band): (Lever<T>, Band),
+) -> Result<(), AttemptEnd> {
+    #[derive(Clone, Copy)]
+    enum Read {
+        Whole,
+        Halves,
     }
-    Some(true)
+    crate::edge_wedge::runs_on_in_turn([Read::Whole, Read::Halves], |read| match read {
+        Read::Whole => {
+            *spent += 1;
+            let [product, n1, n2] = piece;
+            let least = product.hull().0 / (n1.hull().1 * n2.hull().1).sqrt();
+            let least = Margin::levered(least, arm).hull_bound();
+            Ok(crate::dihedral::decide_positive(
+                crate::WedgeRead::RunsOn,
+                least,
+                band,
+            )?)
+        }
+        Read::Halves => {
+            if depth == DEPTH || *spent >= READS {
+                return Err(AttemptEnd::Unsettled);
+            }
+            let [(a0, a1), (b0, b1), (c0, c1)] = piece.each_ref().map(Bern::halves);
+            [[a0, b0, c0], [a1, b1, c1]]
+                .iter()
+                .try_for_each(|half| piece_agrees(half, depth + 1, spent, (arm, band)))
+        }
+    })
 }
 
 /// **How two analytic faces' outward normals stand to each other over
@@ -3171,13 +3193,13 @@ pub(crate) struct NormalsOver<T> {
 }
 
 /// [`NormalsOver`] of two faces; `None` where the identity means does not
-/// reach the pair ([`conic_reaches`]), or a form is not made.
+/// reach the pair ([`conic_reaches`]).
 pub(crate) fn normals_over<T: Decide>(
     [plus, minus]: [crate::SideFace<'_, T>; 2],
     carrier: &Curve3<T>,
     span: (T, T),
     band: Band,
-) -> Option<NormalsOver<T>> {
+) -> Option<Result<NormalsOver<T>, AttemptEnd>> {
     if !conic_reaches([plus.surface, minus.surface], carrier) {
         return None;
     }
@@ -3186,8 +3208,6 @@ pub(crate) fn normals_over<T: Decide>(
     } else {
         -T::one()
     };
-    let [f1, f2] = [plus, minus].map(|face| field(face.surface, carrier, band).ok());
-    let (f1, f2) = (f1?, f2?);
     // A form over a product of norms, bounded by their hulls.
     let over = |form: &Bern<T>, squared: &[&Bern<T>]| {
         let scaled = |end: fn((T, T)) -> T| {
@@ -3203,32 +3223,33 @@ pub(crate) fn normals_over<T: Decide>(
             (hi / least).max(hi / greatest),
         )
     };
-    carrier_pieces(carrier, span, band)
-        .ok()??
-        .into_iter()
-        .map(|(h, _)| {
-            let g1 = along(plus.surface, f1, &h, band).ok()??.gradient;
-            let g2 = along(minus.surface, f2, &h, band).ok()??.gradient;
-            let (n1, n2, run) = (
-                bvec_dot(&g1, &g1)?,
-                bvec_dot(&g2, &g2)?,
-                bvec_dot(&h.d, &h.d)?,
-            );
-            let product = bvec_dot(&g1, &g2)?.scaled(turn);
-            let opening = bvec_dot(&bvec_cross(&g1, &g2)?, &h.d)?.scaled(turn);
-            Some(NormalsOver {
-                cosine: over(&product, &[&n1, &n2]),
-                opening: over(&opening, &[&n1, &n2, &run]),
-            })
-        })
-        .reduce(|a, b| {
-            let hull = |a: (T, T), b: (T, T)| (a.0.min(b.0), a.1.max(b.1));
-            a.zip(b).map(|(a, b)| NormalsOver {
-                cosine: hull(a.cosine, b.cosine),
-                opening: hull(a.opening, b.opening),
-            })
-        })
-        .flatten()
+    let hull = |a: (T, T), b: (T, T)| (a.0.min(b.0), a.1.max(b.1));
+    let read = || -> Result<NormalsOver<T>, AttemptEnd> {
+        let f1 = field(plus.surface, carrier, band)?;
+        let f2 = field(minus.surface, carrier, band)?;
+        let mut whole: Option<NormalsOver<T>> = None;
+        for (h, _) in carrier_pieces(carrier, span, band)?.ok_or(AttemptEnd::Unsettled)? {
+            let g1 = along(plus.surface, f1, &h, band)?.ok_or(AttemptEnd::Unsettled)?;
+            let g2 = along(minus.surface, f2, &h, band)?.ok_or(AttemptEnd::Unsettled)?;
+            let formed = |g1: &BVec<T>, g2: &BVec<T>| {
+                let (n1, n2) = (bvec_dot(g1, g1)?, bvec_dot(g2, g2)?);
+                let run = bvec_dot(&h.d, &h.d)?;
+                let product = bvec_dot(g1, g2)?.scaled(turn);
+                let opening = bvec_dot(&bvec_cross(g1, g2)?, &h.d)?.scaled(turn);
+                Some(NormalsOver {
+                    cosine: over(&product, &[&n1, &n2]),
+                    opening: over(&opening, &[&n1, &n2, &run]),
+                })
+            };
+            let piece = formed(&g1.gradient, &g2.gradient).ok_or(AttemptEnd::Unsettled)?;
+            whole = Some(whole.map_or(piece, |whole| NormalsOver {
+                cosine: hull(whole.cosine, piece.cosine),
+                opening: hull(whole.opening, piece.opening),
+            }));
+        }
+        whole.ok_or(AttemptEnd::Unsettled)
+    };
+    Some(read())
 }
 
 /// **Whether the identity means reaches two analytic faces along

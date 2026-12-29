@@ -83,6 +83,8 @@ mod a_line_beside_a_straight_spline_joins;
 mod a_line_two_planes_meet_in_is_stored_in_the_box;
 #[path = "a_lofts_cap_rim_is_its_walls_row.rs"]
 mod a_lofts_cap_rim_is_its_walls_row;
+#[path = "a_moved_spline_edge_that_crosses_itself_refuses.rs"]
+mod a_moved_spline_edge_that_crosses_itself_refuses;
 #[path = "a_pipe_is_cut_across_its_joint.rs"]
 mod a_pipe_is_cut_across_its_joint;
 #[path = "a_printed_curve_that_bulges_between_samples_is_measured.rs"]

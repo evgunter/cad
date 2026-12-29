@@ -35,7 +35,7 @@ use crate::dihedral_side::WedgeChartRead;
 use core::ops::ControlFlow;
 
 use geom_core::NonzeroSign;
-use geom_core::k_stats::{Role, recorded_as};
+use geom_core::k_stats::{AttemptEnd, Role, recorded_as};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Arithmetic, Band, Decide, Held, Margin, Real};
 
@@ -1056,6 +1056,14 @@ enum StationStop {
 }
 
 impl StationStop {
+    /// How an attempt that met it ends.
+    fn ending(self) -> AttemptEnd {
+        match self {
+            Self::Normal(diag) => diag.into(),
+            Self::Image => AttemptEnd::Unsettled,
+        }
+    }
+
     fn escalation(self, band: Band) -> WedgeEscalation {
         match self {
             Self::Normal(diag) => WedgeEscalation::at(WedgeRung::Normal, diag),
@@ -1533,54 +1541,103 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// **How the two faces part along the whole edge**, whether or not anyone
     /// can say that they meet at a crease or a tangency; `None` where they are
     /// not read to (`crates/topo/README.md`, "How the wedge at an edge is
-    /// read"). At every point of the edge one of these holds:
+    /// read").
     ///
-    /// - **the outward normals agree**, `n₊·n₋ > 0`. Each face leaves the edge
-    ///   square to its normal, the two on opposite hands of the walk, so the
-    ///   directions they leave it in have the product `−n₊·n₋`: the faces run
-    ///   on to opposite sides, and part at first order whatever their angle,
-    ///   their bend and their width;
+    /// Where their normals agree along all of it they run on
+    /// ([`Self::run_on_read`]). Otherwise at every point of the edge one
+    /// of three holds, read at the stations and carried across each span
+    /// ([`Self::spans`]):
+    ///
     /// - **the edge is a crease there**, past the band over the shorter face's
     ///   run ([`crate::parting`]);
     /// - **one face stands over the other, and what is between them is thick**
-    ///   ([`FoldRead::thick`]).
+    ///   ([`FoldRead::thick`]);
+    /// - **the outward normals agree**.
     ///
-    /// Between two analytic faces the first is an identity along the whole
-    /// carrier (`crate::contact`'s `normals_agree`). Otherwise the three are
-    /// read at the stations, and carried across each span ([`Self::spans`]) by
-    /// how far the two normals turn over it ([`Self::span_turn`]), and the
-    /// third by how far the relative curvature drifts too. A span that is not
-    /// carried is halved, as [`Self::covers`]' is.
+    /// Between two analytic faces the normals are read over a span whole
+    /// ([`crate::contact::normals_over`]); beside a spline face they are
+    /// carried from an end by how far the two turn ([`Self::span_turn`]). A
+    /// span that is not carried is halved, as [`Self::covers`]' is.
     ///
-    /// The last two are asked over the run that both faces have, so a reach
-    /// that holds none ([`crate::ReachBounds::with_run`]) answers by the first
-    /// alone.
+    /// The first two are asked over the run that both faces have, so a reach
+    /// that holds none ([`crate::ReachBounds::with_run`]) answers by the
+    /// normals alone.
+    ///
+    /// It is one question ([`parts_in_turn`]).
     #[must_use]
     pub fn parts(&self, reach: crate::ReachBounds<'_, T>, band: Band) -> Option<Parts> {
-        if crate::contact::normals_agree(
-            [self.plus, self.minus],
-            self.carrier,
-            self.span,
-            reach.below(),
-            band,
-        ) == Some(true)
-        {
-            return Some(Parts::RunOn);
+        #[derive(Clone, Copy)]
+        enum Read {
+            RunOn,
+            Mixed,
         }
-        let mut found = Found::default();
-        let mut budget = Counter::new(Allowed::fixed(SPAN_STATIONS));
-        for span in self.spans() {
-            let mut reads = [None, None];
-            for (read, (station, sampled)) in reads.iter_mut().zip(span.ends.iter().zip(span.read))
-            {
-                if sampled.is_some() {
+        parts_in_turn([Read::RunOn, Read::Mixed], |read| match read {
+            Read::RunOn => self.run_on_read(reach.below(), band).map(|()| Parts::RunOn),
+            Read::Mixed => {
+                reach.run().ok_or(AttemptEnd::Unsettled)?;
+                let mut budget = Counter::new(Allowed::fixed(SPAN_STATIONS));
+                let mut found: Option<Parts> = None;
+                for span in self.spans() {
                     // A station that does not read is no span's to carry.
-                    *read = Some(self.fold_at(station, reach, band)?);
+                    let read = |k: usize| {
+                        span.read[k]
+                            .map(|_| self.fold_at(&span.ends[k], reach, band))
+                            .transpose()
+                    };
+                    let reads = [read(0)?, read(1)?];
+                    let part = self.parts_over(span.ends, reads, 0, &mut budget, (reach, band))?;
+                    found = Some(found.map_or(part, |found| found.and(part)));
                 }
+                found.ok_or(AttemptEnd::Unsettled)
             }
-            self.parts_over(span.ends, reads, 0, &mut budget, &mut found, (reach, band))?;
+        })
+        .ok()
+    }
+
+    /// **Whether the faces run on to opposite sides of the edge along all
+    /// of it**: their outward normals agree, `n₊·n₋ > 0`, at every point.
+    /// Each face leaves the edge square to its normal, the two on opposite
+    /// hands of the walk, so the directions they leave it in have the
+    /// product `−n₊·n₋`: where the normals agree the faces part at first
+    /// order, whatever their angle, their bend and their width, and the
+    /// wedge is legal with its class undecided (`crates/topo/README.md`,
+    /// "How the wedge at an edge is read").
+    ///
+    /// The angle is read over the reach alone: how the faces bend is no part
+    /// of it.
+    ///
+    /// Between two analytic faces it is an identity along the whole carrier
+    /// (`crate::contact`'s `normals_agree`). Beside a spline face it is read at
+    /// the stations, and carried across each span ([`Self::spans`]) by how
+    /// far the two normals turn over it ([`Self::span_turn`]): the product of
+    /// unit normals moves by no more than they do together. A span that is
+    /// not carried is halved, as [`Self::covers`]' is.
+    ///
+    /// An error says nothing of the faces: the normals oppose, or are not read
+    /// to agree.
+    ///
+    /// It is one question, and every reading of it, a span whole and in its
+    /// halves, goes through the reader door ([`runs_on_in_turn`]): the record
+    /// holds the answer once, or one escalation where a margin that was not
+    /// decided positive kept it from answering.
+    fn run_on_read(&self, arm: geom_core::Lever<T>, band: Band) -> Result<(), AttemptEnd> {
+        let faces = [self.plus, self.minus];
+        if let Some(agree) =
+            crate::contact::normals_agree(faces, self.carrier, self.span, arm, band)
+        {
+            return agree;
         }
-        found.parts()
+        let mut budget = Counter::new(Allowed::fixed(SPAN_STATIONS));
+        self.spans().iter().try_for_each(|span| {
+            // A station that does not read is no span's to carry.
+            let read = |k: usize| {
+                span.read[k]
+                    .map(|_| self.agreement_at(&span.ends[k], arm, band))
+                    .transpose()
+            };
+            let reads = [read(0)?, read(1)?];
+            self.agrees_over(span.ends, reads, 0, &mut budget, (arm, band))
+        })
     }
 
     /// **Whether what is between two faces that close to a cusp or a slit is
@@ -1644,88 +1701,239 @@ impl<T: Decide> WedgeWalk<'_, T> {
         (tangent && corner) || signs.windows(2).any(|pair| pair[0] != pair[1])
     }
 
-    /// The faces at `station`, over each pair read there; `None` where one
-    /// does not read.
+    /// The least product of the faces' unit outward normals at `station`
+    /// over the pairs read there, each pair's decided positive.
+    fn agreement_at(
+        &self,
+        station: &Station<T>,
+        arm: geom_core::Lever<T>,
+        band: Band,
+    ) -> Result<T, AttemptEnd> {
+        let p = station.point();
+        let pairs = self
+            .faces_at(station, arm.length(), band)
+            .map_err(StationStop::ending)?;
+        let mut least = None;
+        for [f1, f2] in pairs {
+            let outward = |jet: &FaceJet<'_, T>, sense| {
+                crate::OutwardNormal::from_chart(jet.normal(p).normalize(), sense).vec()
+            };
+            let cosine = outward(&f1, self.plus.sense).dot(outward(&f2, self.minus.sense));
+            agreed(Held::read(cosine), arm, band)?;
+            least = Some(least.map_or(cosine, |least: T| least.min(cosine)));
+        }
+        least.ok_or(AttemptEnd::Unsettled)
+    }
+
+    /// [`Self::run_on_read`] over one span `ends`, its ends read `reads` (an
+    /// edge's own end unread): carried whole from an end, or halved, at most
+    /// `SPAN_HALVINGS − depth` times more.
+    fn agrees_over(
+        &self,
+        ends: [Station<T>; 2],
+        reads: [Option<T>; 2],
+        depth: usize,
+        budget: &mut Counter,
+        (arm, band): (geom_core::Lever<T>, Band),
+    ) -> Result<(), AttemptEnd> {
+        #[derive(Clone, Copy)]
+        enum Read<T> {
+            /// Whole, from an end's product, the turn read at a resolution.
+            Whole(T, crate::CellResolution),
+            Halves,
+        }
+        let [a, b] = ends;
+        let (ta, tb) = (a.param(), b.param());
+        let length = geom::carrier_speed::length_hi(self.carrier, ta, tb);
+        let span = WalkSpanEnds {
+            ends,
+            read: [None, None],
+        };
+        let whole = reads.into_iter().flatten().flat_map(|cosine| {
+            crate::CellResolution::LADDER
+                .into_iter()
+                .map(move |resolution| Read::Whole(cosine, resolution))
+        });
+        runs_on_in_turn(whole.chain([Read::Halves]), |read| match read {
+            Read::Whole(cosine, resolution) => {
+                let turn = self
+                    .span_turn(&span, (resolution, length), band)
+                    .ok_or(AttemptEnd::Unsettled)?;
+                agreed(Held::read(cosine) - turn, arm, band)
+            }
+            Read::Halves => {
+                if depth >= Allowed::fixed(SPAN_HALVINGS).limit() || !budget.admits(1) {
+                    return Err(AttemptEnd::Unsettled);
+                }
+                budget.spend(1);
+                let middle = Station::on(self.carrier, geom::mid_param(ta, tb));
+                let read = self.agreement_at(&middle, arm, band)?;
+                [
+                    ([a, middle], [reads[0], Some(read)]),
+                    ([middle, b], [Some(read), reads[1]]),
+                ]
+                .into_iter()
+                .try_for_each(|(ends, reads)| {
+                    self.agrees_over(ends, reads, depth + 1, budget, (arm, band))
+                })
+            }
+        })
+    }
+
+    /// The faces at `station`, over each pair read there.
     fn fold_at(
         &self,
         station: &Station<T>,
         reach: crate::ReachBounds<'_, T>,
         band: Band,
-    ) -> Option<Vec<FoldRead<T>>> {
-        Some(
-            self.faces_at(station, reach.below().length(), band)
-                .ok()?
-                .into_iter()
-                .map(|faces| FoldRead::at(self, station, faces, (reach, band)))
-                .collect(),
-        )
+    ) -> Result<Vec<FoldRead<T>>, AttemptEnd> {
+        let pairs = self
+            .faces_at(station, reach.below().length(), band)
+            .map_err(StationStop::ending)?;
+        Ok(pairs
+            .into_iter()
+            .map(|faces| FoldRead::at(self, station, faces, (reach, band)))
+            .collect())
     }
 
     /// [`Self::parts`] over one span `ends`, its ends read `reads` (an edge's
-    /// own end unread), halved at most `SPAN_HALVINGS − depth` times more, and
-    /// what it rests on kept in `found`.
+    /// own end unread): carried whole from an end, or halved, at most
+    /// `SPAN_HALVINGS − depth` times more.
     fn parts_over(
         &self,
         ends: [Station<T>; 2],
         reads: [Option<Vec<FoldRead<T>>>; 2],
         depth: usize,
         budget: &mut Counter,
-        found: &mut Found,
         (reach, band): (crate::ReachBounds<'_, T>, Band),
-    ) -> Option<()> {
+    ) -> Result<Parts, AttemptEnd> {
+        #[derive(Clone, Copy)]
+        enum Read<'r, T: Real> {
+            /// Whole, off one end's reading, the turn read at a resolution.
+            Whole(&'r [FoldRead<T>], crate::CellResolution, Part),
+            Halves,
+        }
         let [a, b] = ends;
         let (ta, tb) = (a.param(), b.param());
+        let faces = [self.plus, self.minus];
         let length = geom::carrier_speed::length_hi(self.carrier, ta, tb);
-        let along =
-            geom::carrier_speed::curvature_hi_over(self.carrier, (ta.min(tb), ta.max(tb))) * length;
-        let bend = crate::tangent::tangent_step_bounds(
-            self.plus.surface,
-            self.minus.surface,
-            self.carrier,
-            (tb - ta).abs(),
-        )
-        .and_then(|bounds| bounds.argued_drift(band).ok());
         let span = WalkSpanEnds {
             ends,
             read: [None, None],
         };
-        // Between two analytic faces the normals are read over the span whole,
-        // and once; beside a spline face how far they turn is bounded, on the
-        // ladder of its cells.
-        let faces = [self.plus, self.minus];
-        let mut over = Vec::new();
-        if let Some(read) = crate::contact::normals_over(faces, self.carrier, (ta, tb), band) {
-            over.push(Normals::Over(read));
-        } else {
-            over.extend(crate::CellResolution::LADDER.into_iter().filter_map(|cut| {
-                let by = self.span_turn(&span, (cut, length), band)?;
-                Some(Normals::Turned { by, along })
-            }));
-        }
-        for normals in over {
-            let drift = Drift { normals, bend };
-            for read in reads.iter().flatten() {
-                if let Some(part) = FoldRead::carried(read, &drift, (reach, band)) {
-                    found.keep(part);
-                    return Some(());
+        let drift = |cut, part| -> Result<Drift<T>, AttemptEnd> {
+            // Between two analytic faces every cut reads the forms whole.
+            let over = crate::contact::normals_over(faces, self.carrier, (ta, tb), band);
+            let normals = match over {
+                Some(read) => Normals::Over(read?),
+                None => Normals::Turned {
+                    by: self
+                        .span_turn(&span, (cut, length), band)
+                        .ok_or(AttemptEnd::Unsettled)?,
+                    along: length
+                        * geom::carrier_speed::curvature_hi_over(
+                            self.carrier,
+                            (ta.min(tb), ta.max(tb)),
+                        ),
+                },
+            };
+            let bend = match part {
+                Part::Thick(_) => {
+                    let (s1, s2) = (self.plus.surface, self.minus.surface);
+                    let step = (tb - ta).abs();
+                    crate::tangent::tangent_step_bounds(s1, s2, self.carrier, step)
+                        .ok_or(AttemptEnd::Unsettled)?
+                        .argued_drift(band)
+                        .map_err(|_| AttemptEnd::Unsettled)?
                 }
+                Part::Crease(_) | Part::Flat => T::zero(),
+            };
+            Ok(Drift { normals, bend })
+        };
+        // The forms take no cut, so between two analytic faces one is asked.
+        let cuts = if crate::contact::conic_reaches(faces.map(|f| f.surface), self.carrier) {
+            1
+        } else {
+            crate::CellResolution::LADDER.len()
+        };
+        let whole = Part::ALL.into_iter().flat_map(|part| {
+            reads.iter().flatten().flat_map(move |read| {
+                crate::CellResolution::LADDER
+                    .into_iter()
+                    .take(cuts)
+                    .map(move |cut| Read::Whole(read, cut, part))
+            })
+        });
+        parts_in_turn(whole.chain([Read::Halves]), |read| match read {
+            Read::Whole(pairs, cut, part) => {
+                let drift = drift(cut, part)?;
+                pairs
+                    .iter()
+                    .try_for_each(|pair| pair.is(part, &drift, (reach, band)))?;
+                Ok(part.parts())
             }
-        }
-        if depth >= Allowed::fixed(SPAN_HALVINGS).limit() || !budget.admits(1) {
-            return None;
-        }
-        budget.spend(1);
-        let middle = Station::on(self.carrier, geom::mid_param(ta, tb));
-        let read = self.fold_at(&middle, reach, band)?;
-        let [first, last] = reads;
-        for (ends, reads) in [
-            ([a, middle], [first, Some(read.clone())]),
-            ([middle, b], [Some(read), last]),
-        ] {
-            self.parts_over(ends, reads, depth + 1, budget, found, (reach, band))?;
-        }
-        Some(())
+            Read::Halves => {
+                if depth >= Allowed::fixed(SPAN_HALVINGS).limit() || !budget.admits(1) {
+                    return Err(AttemptEnd::Unsettled);
+                }
+                budget.spend(1);
+                let middle = Station::on(self.carrier, geom::mid_param(ta, tb));
+                let read = self.fold_at(&middle, reach, band)?;
+                let mut half =
+                    |ends, reads| self.parts_over(ends, reads, depth + 1, budget, (reach, band));
+                let first = half([a, middle], [reads[0].clone(), Some(read.clone())])?;
+                Ok(first.and(half([middle, b], [Some(read), reads[1].clone()])?))
+            }
+        })
     }
+}
+
+/// What a piece of an edge is read to part by ([`WedgeWalk::parts`]).
+#[derive(Clone, Copy)]
+enum Part {
+    /// It is a crease of this turn.
+    Crease(Convexity),
+    /// One face stands over the other, on this side, and is apart from it.
+    Thick(Convexity),
+    /// The outward normals agree.
+    Flat,
+}
+
+impl Part {
+    /// In the order asked: a piece that tells its turn is asked for it first.
+    const ALL: [Self; 5] = [
+        Self::Crease(Convexity::Convex),
+        Self::Crease(Convexity::Concave),
+        Self::Thick(Convexity::Convex),
+        Self::Thick(Convexity::Concave),
+        Self::Flat,
+    ];
+
+    const fn parts(self) -> Parts {
+        match self {
+            Self::Crease(side) | Self::Thick(side) => Parts::Over(Some(side)),
+            Self::Flat => Parts::Over(None),
+        }
+    }
+}
+
+/// **[`WedgeWalk::parts`]' question, or its part over one piece of the edge,
+/// asked of `attempts` in turn** ([`geom_core::k_stats::read_in_turn_with`]),
+/// as [`runs_on_in_turn`] asks its own.
+fn parts_in_turn<I>(
+    attempts: impl IntoIterator<Item = I>,
+    mut read: impl FnMut(I) -> Result<Parts, AttemptEnd>,
+) -> Result<Parts, AttemptEnd> {
+    use geom_core::k_stats::{Answered, Ended, read_in_turn_with};
+    let Ok(answer) = read_in_turn_with(WedgeRead::FacesPart, attempts, |attempt, _| {
+        Ok::<_, core::convert::Infallible>(match read(attempt) {
+            Ok(parts) => Ok(Answered::<Parts, ()>::bare(parts)),
+            Err(ending) => Err(Ended { ending, report: () }),
+        })
+    });
+    answer
+        .map(|answered| answered.answer)
+        .map_err(|_| AttemptEnd::Unread)
 }
 
 /// **How an edge's two faces part along all of it** ([`WedgeWalk::parts`]).
@@ -1741,34 +1949,36 @@ pub enum Parts {
     Over(Option<Convexity>),
 }
 
-/// What the pieces of an edge were read to part by ([`WedgeWalk::parts`]).
-#[derive(Default)]
-struct Found {
-    /// Some piece parts by its agreeing normals alone.
-    flat: bool,
-    /// Some piece turns convex, and some concave.
-    turned: [bool; 2],
-}
-
-impl Found {
-    fn keep(&mut self, part: Option<Convexity>) {
-        match part {
-            None => self.flat = true,
-            Some(Convexity::Convex) => self.turned[0] = true,
-            Some(Convexity::Concave) => self.turned[1] = true,
+impl Parts {
+    /// Two pieces of one edge together: where they do not tell one turn, none
+    /// is told.
+    fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::RunOn, Self::RunOn) => Self::RunOn,
+            (Self::Over(a), Self::Over(b)) if a == b => self,
+            _ => Self::Over(None),
         }
     }
+}
 
-    /// `None` where the edge turns both ways: its class changes along it, and
-    /// is no one edge's.
-    fn parts(&self) -> Option<Parts> {
-        let turn = match self.turned {
-            [false, false] => return Some(Parts::RunOn),
-            [true, false] => Convexity::Convex,
-            [false, true] => Convexity::Concave,
-            [true, true] => return None,
+/// That the faces part, whether one stands over the other, and the turn.
+impl geom_core::k_stats::Answer for Parts {
+    fn says(self) -> geom_core::k_stats::Says {
+        use geom_core::Sign;
+        use geom_core::decision::Names;
+        let (over, turn) = match self {
+            Self::RunOn => (Sign::Negative, Sign::Zero),
+            Self::Over(None) => (Sign::Positive, Sign::Zero),
+            Self::Over(Some(Convexity::Convex)) => (Sign::Positive, Sign::Positive),
+            Self::Over(Some(Convexity::Concave)) => (Sign::Positive, Sign::Negative),
         };
-        Some(Parts::Over((!self.flat).then_some(turn)))
+        geom_core::k_stats::Says {
+            sign: Sign::Positive,
+            beside: [
+                Some((WedgeRead::StandsOver.predicate(), over)),
+                Some((WedgeRead::TurnsAt.predicate(), turn)),
+            ],
+        }
     }
 }
 
@@ -1785,8 +1995,8 @@ enum Normals<T: Real> {
 /// How far a station's reading may move over a span ([`FoldRead`]).
 struct Drift<T: Real> {
     normals: Normals<T>,
-    /// How far the relative curvature drifts; `None` where nothing bounds it.
-    bend: Option<T>,
+    /// How far the relative curvature drifts, read where a thickness is asked.
+    bend: T,
 }
 
 impl<T: Real> Drift<T> {
@@ -1797,7 +2007,7 @@ impl<T: Real> Drift<T> {
                 by: Held::read(T::zero()),
                 along: T::zero(),
             },
-            bend: Some(T::zero()),
+            bend: T::zero(),
         }
     }
 }
@@ -1912,36 +2122,33 @@ impl<T: Decide> FoldRead<T> {
     /// # Errors
     ///
     /// The thickness, or the depth by which the sheets pass, as read; nothing
-    /// read where they are decided to pass, or no bound carries their bend.
+    /// read where they are decided to pass.
     fn thick(
         &self,
         side: Convexity,
         drift: &Drift<T>,
         (run, band): (geom_core::Lever<T>, Band),
     ) -> Result<(), geom_core::Indeterminate> {
-        let Some(drifted) = drift.bend else {
-            return Err(crate::dihedral_side::unread(WedgeChartRead::Span, band));
-        };
         let k = match side {
             Convexity::Convex => self.k,
             Convexity::Concave => -self.k,
         };
         let two = Held::read(T::integer(2));
-        let k = Held::read(k - self.spread - drifted);
+        let k = Held::read(k - self.spread - drift.bend);
         let a = self.opening(side, drift);
         let run = Held::read(run.length());
         crate::dihedral::decide_positive(
             WedgeRead::Thickness,
-            Margin::held(a * run + k * run * run / two).lower_bound(),
+            Margin::held(a * run + k * Arithmetic::powi(run, 2) / two).lower_bound(),
             band,
         )
         .map_err(|thin| thin.erased())?;
         // The sheets pass by `a²/2k` where they lean into each other first.
         // The thickness then has `½k·R²` past the band, so `k` is no less
         // than the floor it is divided at.
-        let floor = two * Held::read(band.escalate_width().at::<T>()) / (run * run);
+        let floor = two * Held::read(band.escalate_width().at::<T>()) / Arithmetic::powi(run, 2);
         let lean = Arithmetic::min(a, Held::read(T::zero()));
-        let depth = lean * lean / (two * Arithmetic::max(k, floor));
+        let depth = Arithmetic::powi(lean, 2) / (two * Arithmetic::max(k, floor));
         match crate::dihedral::decide_reported(
             WedgeRead::SheetsPass,
             Margin::held(depth).upper_bound(),
@@ -1953,63 +2160,68 @@ impl<T: Decide> FoldRead<T> {
         }
     }
 
-    /// Whether every pair read at a station parts over the span, and the way
-    /// they turn, `None` where they part by their normals alone; the outer
-    /// `None` where one does not part.
-    fn carried(
-        reads: &[Self],
+    /// Whether this pair is `part` all over the span.
+    fn is(
+        &self,
+        part: Part,
         drift: &Drift<T>,
         (reach, band): (crate::ReachBounds<'_, T>, Band),
-    ) -> Option<Option<Convexity>> {
-        let turned = |side: Convexity| {
-            reads.iter().all(|read| {
-                let crease = read.crease.is_some_and(|arm| {
-                    crate::dihedral::decide_positive(
-                        WedgeRead::Parting,
-                        Margin::held_levered(read.opening(side, drift), arm).lower_bound(),
-                        band,
-                    )
-                    .is_ok()
-                });
-                let folded = || {
-                    crate::dihedral::decide_positive(
-                        WedgeRead::Folded,
-                        Margin::held_levered(read.agreement(drift).1, reach.below().held_read())
-                            .lower_bound(),
-                        band,
-                    )
-                    .is_ok()
-                };
-                crease
-                    || folded()
-                        && reach
-                            .run()
-                            .is_some_and(|run| read.thick(side, drift, (run, band)).is_ok())
-            })
+    ) -> Result<(), AttemptEnd> {
+        let past = |name, sine, arm| {
+            let least = Margin::held_levered(sine, arm).lower_bound();
+            crate::dihedral::decide_positive(name, least, band)
         };
-        [Convexity::Convex, Convexity::Concave]
-            .into_iter()
-            .find(|&side| turned(side))
-            .map(Some)
-            .or_else(|| {
-                reads
-                    .iter()
-                    .all(|read| agreed(read.agreement(drift).0, reach.below(), band))
-                    .then_some(None)
-            })
+        let (agree, oppose) = self.agreement(drift);
+        match part {
+            Part::Crease(side) => {
+                let arm = self.crease.ok_or(AttemptEnd::Unsettled)?;
+                Ok(past(WedgeRead::Parting, self.opening(side, drift), arm)?)
+            }
+            Part::Thick(side) => {
+                past(WedgeRead::Folded, oppose, reach.below().held_read())?;
+                let run = reach.run().ok_or(AttemptEnd::Unsettled)?;
+                Ok(self.thick(side, drift, (run, band))?)
+            }
+            Part::Flat => agreed(agree, reach.below(), band),
+        }
     }
 }
 
-/// Whether a product of two outward normals ([`WedgeWalk::parts`]) is
+/// **[`WedgeWalk::run_on_read`]'s question, or its part over one piece of the
+/// edge, asked of `attempts` in turn** ([`geom_core::k_stats::read_in_turn`]):
+/// the first that shows the normals to agree answers, and none that ended
+/// before it stays on the record. An error is the part's ending in the
+/// attempt around it. It claims nothing read, and that hides nothing: the
+/// escalation that the door records for a part on a margin, and that one did
+/// not settle, stand in the frame of the attempt around it, which ends on
+/// them.
+pub(crate) fn runs_on_in_turn<I>(
+    attempts: impl IntoIterator<Item = I>,
+    mut read: impl FnMut(I) -> Result<(), AttemptEnd>,
+) -> Result<(), AttemptEnd> {
+    let Ok(answer) = geom_core::k_stats::read_in_turn(WedgeRead::RunsOn, attempts, |attempt| {
+        Ok::<_, core::convert::Infallible>(match read(attempt) {
+            Ok(()) => Ok(geom_core::Sign::Positive),
+            Err(ending) => Err(geom_core::k_stats::Ended { ending, report: () }),
+        })
+    });
+    answer.map(|_| ()).map_err(|_| AttemptEnd::Unread)
+}
+
+/// Whether a product of two outward normals ([`WedgeWalk::run_on_read`]) is
 /// decided positive over `arm`. Less a turn, it is what the product keeps
 /// at least.
-fn agreed<T: Decide>(cosine: Held<T>, arm: geom_core::Lever<T>, band: Band) -> bool {
-    crate::dihedral::decide_positive(
+fn agreed<T: Decide>(
+    cosine: Held<T>,
+    arm: geom_core::Lever<T>,
+    band: Band,
+) -> Result<(), AttemptEnd> {
+    let least = Margin::held_levered(cosine, arm.held_read()).lower_bound();
+    Ok(crate::dihedral::decide_positive(
         WedgeRead::RunsOn,
-        Margin::held_levered(cosine, arm.held_read()).lower_bound(),
+        least,
         band,
-    )
-    .is_ok()
+    )?)
 }
 
 #[cfg(test)]
