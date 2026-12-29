@@ -373,9 +373,11 @@ pub fn ball_in_box(r: f64, c: (f64, f64, f64), b: [(f64, f64); 3]) -> f64 {
 /// expression above in `γ` since `π − γ' = γ` and `cot γ' = −cot γ`.
 /// Stacked over `[t, h − t]`.
 ///
-/// **A whole cone's wedge** (`r1 = 0`, no top disc, a turn under a half)
-/// ends where the section does, at `R = a`: the crossing line's meeting
-/// with the moved cone.
+/// **A whole cone's wedge** (`r1 = 0`, no top disc) ends where the section
+/// does. Under a half turn that is at `R = a`, the crossing line's meeting
+/// with the moved cone. A reflex one goes on past it, in the two segments
+/// that the caps cut from the disc apart, each of area
+/// `R²·acos(t/R) − t·√(R² − t²)`, to `R = t`.
 pub fn frustum_wedge_cavity(r0: f64, r1: f64, h: f64, turn: f64, t: f64) -> f64 {
     let k = (r1 - r0) / h;
     let gamma = 0.5 * turn;
@@ -388,11 +390,16 @@ pub fn frustum_wedge_cavity(r0: f64, r1: f64, h: f64, turn: f64, t: f64) -> f64 
     if r1 > 0.0 {
         return simpson(&area, t, h - t);
     }
-    assert!(
-        gamma < 0.5 * PI,
-        "a reflex wedge's cavity goes on past R = a"
-    );
-    simpson(&area, t, height(t / gamma.sin()))
+    let parted = height(t / gamma.sin());
+    let whole = simpson(&area, t, parted);
+    if gamma < 0.5 * PI {
+        return whole;
+    }
+    let segments = |z: f64| {
+        let r = radius(z).max(t);
+        2.0 * (r * r * (t / r).acos() - t * (r * r - t * t).sqrt())
+    };
+    whole + simpson(&segments, parted, height(t))
 }
 
 /// **The boundary area of [`frustum_wedge_cavity`]'s cavity** (at `t = 0`,
@@ -436,6 +443,23 @@ pub fn ball_volume(r: f64) -> f64 {
 /// rounding of the sums.
 pub fn volume_slack(m: &topo::MassProperties<f64>, want: f64) -> f64 {
     m.volume_pad + m.surface_area * geom_core::Tol::witness().eps() + 1e-12 * want.abs().max(1.0)
+}
+
+/// **`body` weighs `want`**: its volume read at the pinned resolution, met
+/// there, so the pad has a ceiling ([`widest_met_pad`]), and within
+/// [`volume_slack`] of the closed form.
+pub fn weighs(what: &str, body: &topo::AtRestBody<f64>, want: f64) {
+    let m = topo::test_support::pinned_volume(what, body, geom_core::Tol::witness());
+    println!(
+        "[measured] {what}: {} ± {:e} against {want}",
+        m.volume, m.volume_pad
+    );
+    assert!(
+        (m.volume - want).abs() <= volume_slack(&m, want),
+        "{what}: {} ± {:e} against {want}",
+        m.volume,
+        m.volume_pad
+    );
 }
 
 /// **The widest half-width a volume read to `len` may have** (m³), where the

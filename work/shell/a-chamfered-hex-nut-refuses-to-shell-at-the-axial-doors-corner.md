@@ -4,9 +4,9 @@ kind: issue
 title: A chamfered hex nut refuses to shell: the axial door has no corner for a cone and two planes along the axis
 status: closed
 opened: 2026-12-24
-priority: P2
+priority: P0
 cost: M
-closed: 2026-12-26
+closed: 2026-12-29
 ---
 
 Found by `shell/open-conic` (2026-12-24). Run, not only read.
@@ -38,3 +38,14 @@ the axis share with a round wall, off the line the planes meet in
 (`offset_axial::cap_pair_corner`), and asked it of a circle profile alone.
 A cone's straight profile is solved the same way
 (`cone_join_lane::a_chamfered_hex_nut_shells`).
+
+**A nut turned against its blank's seam** (2026-12-29, from both reviews of
+PR 12078) has one more corner, of the chamfer and one flat, where the seam
+ends in the middle of that flat's hyperbola. The door refused it
+(`TogetherAxialCorner`) at any turn from 0.001°, and with it nuts of 4, 5 and
+8 sides, a countersunk hole cut by a flat that clears the bore, and a whole
+cone cut once along its axis. The corner now keeps its azimuth, so the seam
+stays a generator, and the moved flat says how far out it stands
+(`offset_axial::flat_on_the_old_azimuth`;
+`cone_join_lane::a_chamfered_nut_shells_however_it_is_turned`,
+`cone_join_lane::a_countersunk_hole_cut_by_a_flat_shells`).

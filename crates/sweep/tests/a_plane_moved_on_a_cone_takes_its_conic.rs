@@ -18,13 +18,13 @@ use topo::splitting::{SplitPlane, split};
 use topo::{Body, FaceKey, ReplaceFaceError};
 
 /// The normal of a cut tilted by `phi` off the axis.
-fn tilted(phi: f64) -> Vec3<f64> {
+pub(crate) fn tilted(phi: f64) -> Vec3<f64> {
     Vec3::new(phi.sin(), phi.cos(), 0.0)
 }
 
 /// `body`, carried by `pose`, cut by the plane through `at` of tilt `phi`:
 /// the half past the plane and the one before it.
-fn cut(
+pub(crate) fn cut(
     what: &str,
     body: &Body<f64>,
     (at, phi): (Point3<f64>, f64),
@@ -64,7 +64,7 @@ fn face_across(body: &Body<f64>, at: Point3<f64>, n: Vec3<f64>) -> (FaceKey, f64
 }
 
 /// `body`'s face across `n` through `at` moved by `d` along `n`.
-fn moved(
+pub(crate) fn moved(
     body: &Body<f64>,
     (at, n): (Point3<f64>, Vec3<f64>),
     d: f64,

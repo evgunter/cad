@@ -709,3 +709,36 @@ fn a_near_parabola_escalates_and_is_never_snapped_to_an_ellipse() {
         }
     }
 }
+
+/// **An arc that does not mint refuses with its own cause.** Over a region
+/// so large that the closed form's ends round off the hyperbola by more
+/// than the band, each branch is listed with the arc's refusal, and the
+/// carry gives that refusal and the conic. Red where the carry answers that
+/// the kernel mints no such carrier.
+#[test]
+fn an_arc_that_does_not_mint_refuses_the_carry_with_its_cause() {
+    let at = Placed::oblique();
+    let r = 1e20 * band().zero();
+    let section = built(
+        &plane(at, [0.3, 0.0, 0.0], Vec3::unit_x()),
+        &cone(at),
+        ball(at, [0.0, 0.0, 0.0], r),
+        "a huge region",
+    );
+    let causes: Vec<_> = section
+        .counted()
+        .unwrap()
+        .iter()
+        .map(|c| match &c.carrier {
+            ClassCarrier::ArcRefused { conic, source } => (*conic, source.clone()),
+            other => panic!("no arc mints over {r:e}, got {other:?}"),
+        })
+        .collect();
+    let first = causes.first().expect("the region holds both branches");
+    match section.carry(None::<NoLane>, band()) {
+        Err(CarryError::Refused(CarryRefusal::OpenArc { conic, source })) => {
+            assert_eq!((conic, source), *first, "the first branch's own cause");
+        }
+        other => panic!("the arc's refusal, got {other:?}"),
+    }
+}

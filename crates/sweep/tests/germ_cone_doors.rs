@@ -350,21 +350,10 @@ fn quarter_frustum() -> Body<f64> {
     .into_body()
 }
 
-/// The body's volume and its pad, through tier 3 and the mass door.
-fn volume_of(what: &str, body: &Body<f64>) -> (f64, f64) {
-    let tol = Tol::witness();
-    let props = topo::mass_properties(
-        &topo::test_support::finished(what, body.clone(), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .unwrap_or_else(|e| {
-        panic!(
-            "{what} weighs: {}",
-            e.render(geom_brep::recourse::Reading::AtRest)
-        )
-    });
-    (props.enclosure.volume, props.enclosure.volume_pad)
+/// `body` finished, tier 3 with it, and its volume against `want`.
+fn weighs(what: &str, body: &Body<f64>, want: f64) {
+    let body = topo::test_support::finished(what, body.clone(), Tol::witness());
+    crate::common::oracles::weighs(what, &body, want);
 }
 
 /// The hyperbola's arcs among `body`'s edges: NURBS carriers.
@@ -418,12 +407,7 @@ fn a_wedge_cap_moved_into_its_cone_builds_on_the_hyperbola() {
             )
         });
         assert_eq!(spline_edges(&work), 1, "cap {cap:?}: one hyperbola");
-        let (volume, pad) = volume_of("the thinned wedge", &work);
-        println!("[measured] cap {cap:?}: {volume} ± {pad:e} against {want}");
-        assert!(
-            (volume - want).abs() <= pad + 1e-9 + 10.0 * eps(),
-            "cap {cap:?}: {volume} ± {pad:e} against {want}"
-        );
+        weighs(&format!("the wedge thinned at {cap:?}"), &work, want);
     }
 }
 
@@ -447,11 +431,18 @@ fn a_cap_through_the_apex_moved_off_it_refuses_at_the_corner() {
             geom_core::WorkAllowance::ONE,
         )
         .expect_err("the corner at the apex has two places to go");
+        let topo::ReplaceFaceError::VertexDisagreement { vertex, .. } = err else {
+            panic!("cap {cap:?}: the edges plan, and the corner refuses: {err:?}");
+        };
+        let at = work.get_vertex(vertex).unwrap().point;
+        let at = *work.get_point(at).unwrap();
         assert!(
-            !matches!(err, topo::ReplaceFaceError::EdgeSection { .. }),
-            "cap {cap:?}: the edges plan, and the corner refuses: {err:?}"
+            at.distance(Point3::new(0.0, 1.0, 0.0)) <= eps(),
+            "cap {cap:?}: the corner that refuses is the apex, got {at:?}"
         );
-        assert_eq!(spline_edges(&work), 0, "cap {cap:?}: the body is untouched");
+        use crate::a_moved_cones_tip_stays_out_of_its_face::stands;
+        assert_eq!(stands(&work), stands(&body), "cap {cap:?}: untouched");
+        assert_eq!(spline_edges(&work), 0, "cap {cap:?}: untouched");
     }
 }
 
@@ -486,7 +477,6 @@ fn a_wedges_charts_moved_in_together_build_on_two_hyperbolas() {
         )
     });
     assert_eq!(spline_edges(&body), 2, "a hyperbola on each cap");
-    let (volume, pad) = volume_of("the inset wedge", &body);
     // The corner past `(t, t)` of the quarter disc of radius `r`: its
     // sector between the caps' ends, less the two triangles.
     let want = crate::common::oracles::simpson(
@@ -498,11 +488,7 @@ fn a_wedges_charts_moved_in_together_build_on_two_hyperbolas() {
         t,
         1.0 - t,
     );
-    println!("[measured] the inset wedge: {volume} ± {pad:e} against {want}");
-    assert!(
-        (volume - want).abs() <= pad + 1e-9 + 10.0 * eps(),
-        "the inset wedge: {volume} ± {pad:e} against {want}"
-    );
+    weighs("the inset wedge", &body, want);
 }
 
 /// **A pose the arm serves still passes, and the door then derives

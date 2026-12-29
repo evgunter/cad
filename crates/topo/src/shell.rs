@@ -1177,6 +1177,11 @@ impl<T: Real> AsShelled<'_, T> {
                 "the wall is thick enough to carry part of the cone face to or past the cone's \
                  apex. Recourse: {THINNER_WALL}"
             ),
+            R::ApexInsideFace { .. } => write!(
+                f,
+                "a wall this thick puts the tip of a cone inside the cone's own face, where no \
+                 corner stands, and the shell adds none. Recourse: {THINNER_WALL}"
+            ),
             R::Offset {
                 error: O::RadiusFloor { kind, realized },
                 ..
@@ -5043,6 +5048,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::ApexWindow { face, .. }
         | ReplaceFaceError::CutNotLaid { face, .. }
         | ReplaceFaceError::ApexWindowUnknown { face }
+        | ReplaceFaceError::ApexInsideFace { face }
         | ReplaceFaceError::MovedCornersPass {
             cause: crate::replace_face::PassCause::UsedUp(crate::replace_face::UsedUp { face, .. }),
             ..
@@ -5920,6 +5926,9 @@ struct ArcPiece<T: Real> {
     /// not read as wide as a fast stretch elsewhere on the arc would make
     /// it.
     speed: geom_core::SupSpeed<T>,
+    /// For a spline, its speed bounds by knot span, which every halving
+    /// reads its own from.
+    spans: Option<std::sync::Arc<geom::SpeedsBySpan<T>>>,
     /// For a spline, the ball holding its whole control net.
     hull: Option<(geom_core::Point3<T>, T)>,
     /// From the start vertex's parameter to the end vertex's.
@@ -5940,6 +5949,10 @@ impl<T: Decide> ArcPiece<T> {
         Self {
             carrier: carrier.clone(),
             speed,
+            spans: match carrier {
+                geom::Curve3::Nurbs(net) => Some(std::sync::Arc::new(net.speeds_by_span())),
+                _ => None,
+            },
             hull,
             window: if plus { (t0, t1) } else { (t1, t0) },
         }
@@ -5968,12 +5981,18 @@ impl<T: Decide> ArcPiece<T> {
         )
     }
 
-    /// The two halves of this piece and the carrier point between them.
+    /// The two halves of this piece and the carrier point between them, each
+    /// half at the speed bound over its own window.
     fn split(&self) -> (Self, geom_core::Point3<T>, Self) {
         let (t0, t1) = self.window;
         let mid = geom::mid_param(t0, t1);
         let half = |window: (T, T)| Self {
-            speed: geom::carrier_speed::speed_sup_between(&self.carrier, window.0, window.1),
+            speed: match &self.spans {
+                Some(spans) => spans
+                    .over(window)
+                    .map_or(self.speed, geom_core::SupSpeed::new),
+                None => geom::carrier_speed::speed_sup_between(&self.carrier, window.0, window.1),
+            },
             window,
             ..self.clone()
         };

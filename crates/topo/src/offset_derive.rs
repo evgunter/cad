@@ -1913,7 +1913,8 @@ pub(crate) fn section_of<'w, 's, T: geom_brep::ScalarLanes, E, L: SectionLaneOf<
 /// from the surfaces alone, the seed choosing only which branch and
 /// which way. `region` and `extent` are the seed's region and its
 /// extent from below ([`geom_brep::edge_extent_inf`]), which the pose
-/// readings lever. `lane` is the scalar's spline lane
+/// readings lever. A plane and a cone's parabola or hyperbola is its exact
+/// arc over `region`, on the seed's branch. `lane` is the scalar's spline lane
 /// ([`crate::AtRestPolicy::section_lane`]); a spline pair at a scalar
 /// that holds none refuses [`SectionVerdict::Unsupported`]. A section the
 /// general rung marches is [`ValueAnswer::GeneralRung`]: a caller that

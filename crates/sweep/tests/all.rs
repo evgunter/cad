@@ -279,6 +279,8 @@ mod a_motion_changes_no_parameter;
 mod a_move_through_a_neighbour_inverts_the_body;
 #[path = "a_moved_cap_beside_a_tapered_wall_is_the_walls_iso.rs"]
 mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
+#[path = "a_moved_cones_tip_stays_out_of_its_face.rs"]
+mod a_moved_cones_tip_stays_out_of_its_face;
 #[path = "a_moved_cylinders_axis_is_decided_along_its_caps_normal.rs"]
 mod a_moved_cylinders_axis_is_decided_along_its_caps_normal;
 #[path = "a_one_band_face_covers_its_face.rs"]

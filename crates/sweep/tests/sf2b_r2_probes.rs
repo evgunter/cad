@@ -316,7 +316,12 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
 /// A wedge of the whole cone, `turn` about its axis, its apex in the
 /// body at the top or at the bottom, its base `r0` wide and `h` from the
 /// apex.
-fn whole_cone_wedge((r0, h): (f64, f64), turn: f64, up: bool, tol: Tol) -> topo::AtRestBody<f64> {
+pub(crate) fn whole_cone_wedge(
+    (r0, h): (f64, f64),
+    turn: f64,
+    up: bool,
+    tol: Tol,
+) -> topo::AtRestBody<f64> {
     let at = |x: f64, z: f64| (Point2::new(x, if up { z } else { h - z }), 0.0);
     let mut meridian = vec![at(0.0, 0.0), at(r0, 0.0), at(0.0, h)];
     if !up {
@@ -338,25 +343,53 @@ fn whole_cone_wedge((r0, h): (f64, f64), turn: f64, up: bool, tol: Tol) -> topo:
 /// default would answer.
 #[test]
 fn a_whole_cones_wedge_hollows_at_its_apex_corner() {
-    let tol = Tol::witness();
     let (r0, h) = (4.0 / 64.0, 8.0 / 64.0);
     for turn in [PI / 2.0, 2.0 * PI / 3.0] {
         for up in [true, false] {
-            let what = format!("turn {turn}, apex {}", if up { "up" } else { "down" });
-            let body = whole_cone_wedge((r0, h), turn, up, tol);
-            let topo::Shelled { body: hollow, .. } =
-                topo::shell(&body, T, tol, geom_core::WorkAllowance::ONE).unwrap_or_else(|e| {
-                    panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build))
-                });
-            assert_eq!(topo::validate_geometric(&hollow, tol), Ok(()), "{what}");
-            let measured = topo::test_support::pinned_volume("props", &hollow, tol);
-            let want = turn / (2.0 * PI) * frustum_volume(r0, 0.0, h)
-                - frustum_wedge_cavity(r0, 0.0, h, turn, T);
-            assert!(
-                (measured.volume - want).abs() <= volume_slack(&measured, want),
-                "{what}: the wall's closed form is {want}, got {}",
-                measured.volume
-            );
+            hollows((r0, h), turn, up, T);
+        }
+    }
+}
+
+/// The wedge's shell at `t`, its volume against the closed form.
+fn hollows((r0, h): (f64, f64), turn: f64, up: bool, t: f64) {
+    let tol = Tol::witness();
+    let what = format!(
+        "r {r0}, h {h}, turn {turn}, wall {t}, apex {}",
+        if up { "up" } else { "down" }
+    );
+    let body = whole_cone_wedge((r0, h), turn, up, tol);
+    let topo::Shelled { body: hollow, .. } =
+        topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE).unwrap_or_else(|e| {
+            panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build))
+        });
+    let want =
+        turn / (2.0 * PI) * frustum_volume(r0, 0.0, h) - frustum_wedge_cavity(r0, 0.0, h, turn, t);
+    crate::common::oracles::weighs(&what, &hollow, want);
+}
+
+/// **An arc's pieces are read at the speed of their own stretch.** A
+/// needle's wedge: each hyperbolic arc runs `h` long about a vertex it turns
+/// round within the wall's thickness of the axis, so its speed at the base
+/// is many times its speed at the corner. Read at the whole arc's, the
+/// pieces beside the corner reach past it by more than the crossing gate
+/// allows a shared corner, and the gate calls the caps crossed.
+#[test]
+fn a_needles_wedge_hollows_on_its_arcs_own_speeds() {
+    for up in [true, false] {
+        hollows((0.2, 1.0), PI / 2.0, up, 0.02);
+    }
+}
+
+/// **An arc is halved until its pieces' balls are decided zero.** Reflex
+/// wedges of a wide cone, whose arcs come down on the corner slantwise: a
+/// ball left as wide as the band's undecided stretch reaches past the corner
+/// by more than the crossing gate allows a shared corner.
+#[test]
+fn a_wide_reflex_wedge_hollows_once_its_arcs_are_halved_to_zero() {
+    for turn in [1.5 * PI, 11.0 / 6.0 * PI] {
+        for up in [true, false] {
+            hollows((1.0, 1.0), turn, up, 0.05);
         }
     }
 }

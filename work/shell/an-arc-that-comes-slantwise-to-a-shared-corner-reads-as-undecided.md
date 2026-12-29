@@ -1,10 +1,10 @@
 ---
 id: an-arc-that-comes-slantwise-to-a-shared-corner-reads-as-undecided
 kind: issue
-title: A three-quarter wedge of a whole cone cannot be hollowed, because an arc that comes slantwise to a corner reads as undecided there
+title: A slim cone's reflex wedge refuses to shell, told that its walls cross or left undecided, because an arc comes slantwise to a shared corner
 status: open
 opened: 2026-12-29
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -27,7 +27,22 @@ line stays that near for `10 ε·cot θ` along it. Here that is 14 ε, so the
 points at its far end stand between 6 and 14 ε inside the widened joint. What is
 left of them beyond it reads in band.
 
-A quarter and a third of a turn build at the same three ε.
+**A slimmer cone is told that its cavity crosses itself, which is false.**
+There the arc runs on past the band, and the gate reads a decided crossing,
+`ShellError::OffsetsCross`. Measured by a review of PR 12078, at the same
+three ε unless one is named:
+
+- base radius 0.2, height 1, wall 0.012, turned 270° or 330°, either way up;
+- base radius 1/16, height 1/8, turned 330°;
+- base radius 0.2, height 1, with a quarter bitten out past its axis, at
+  every wall from 0.0002 to 0.016 (1e-9).
+
+With the gate switched off, all 88 bodies of that review's family build, to
+the volumes of an integral that is not the kernel's.
+
+A quarter and a third of a turn build at the same three ε, and so does a
+wider cone's reflex wedge (radius 1, height 1, 270° and 330°, 1e-9).
+P1: the refusal tells the user something untrue about their part.
 
 Pinned by
 `sf2b_r2_probes::a_reflex_wedge_of_the_whole_cone_is_undecided_at_its_apex_corner`.

@@ -949,14 +949,24 @@ fn c3() -> Pose {
 /// under a 45° chamfer cone (radius `0.95` at `y = 1`, `1.35` at
 /// `y = 0.6`), and the hexagonal prism of apothem 1 past both its ends.
 fn nut_operands() -> (AtRestBody<f64>, AtRestBody<f64>) {
-    use std::f64::consts::{FRAC_PI_3, FRAC_PI_6};
+    nut_operands_of(6, 0.0)
+}
+
+/// [`nut_operands`] with a prism of `sides` flats, its first corner `turned`
+/// radians from the blank's seam. At zero they meet, and the nut has no
+/// vertex between two corners of a flat. Turned, the seam ends inside a
+/// flat's hyperbola, at a corner of the chamfer and that one flat.
+fn nut_operands_of(sides: u32, turned: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
+    let half = std::f64::consts::PI / f64::from(sides);
     let tol = Tol::witness();
+    // Past the prism's corners.
+    let wide = f64::max(1.35, 1.0 / half.cos() + 0.03);
     let blank = {
         let lp = ProfileLoop::polygon(
             [
                 (0.0, 0.0),
-                (1.35, 0.0),
-                (1.35, 0.6),
+                (wide, 0.0),
+                (wide, 1.95 - wide),
                 (0.95, 1.0),
                 (0.0, 1.0),
             ]
@@ -969,9 +979,9 @@ fn nut_operands() -> (AtRestBody<f64>, AtRestBody<f64>) {
     };
     let hex = {
         // Extruded along `z`, then turned onto `y` over `[−1, 2]`.
-        let corner = 1.0 / FRAC_PI_6.cos();
-        let lp = ProfileLoop::polygon((0..6).map(|k| {
-            let (s, c) = (FRAC_PI_3 * f64::from(k)).sin_cos();
+        let corner = 1.0 / half.cos();
+        let lp = ProfileLoop::polygon((0..sides).map(|k| {
+            let (s, c) = (2.0 * half * f64::from(k) + turned).sin_cos();
             Point2::new(corner * c, corner * s)
         }));
         let raw = sweep::test_support::extruded(profile::SketchPlane::xy(), vec![lp], 3.0, tol);
@@ -993,13 +1003,18 @@ fn nut_operands() -> (AtRestBody<f64>, AtRestBody<f64>) {
 /// chamfer meets its top at radius `top`: the hexagon's prism less, over
 /// each of the hexagon's points past `top`, the cone's drop `r − top`.
 fn nut_volume(a: f64, h: f64, top: f64) -> f64 {
-    use std::f64::consts::FRAC_PI_6;
-    let hexagon = 6.0 * a * a * FRAC_PI_6.tan();
+    nut_volume_of(6, a, h, top)
+}
+
+/// [`nut_volume`] of a nut with `sides` flats.
+fn nut_volume_of(sides: u32, a: f64, h: f64, top: f64) -> f64 {
+    let half = std::f64::consts::PI / f64::from(sides);
+    let polygon = f64::from(sides) * a * a * half.tan();
     let past = |t: f64| {
         let f = |r: f64| r.powi(3) / 3.0 - top * r * r / 2.0;
         f(a / t.cos()) - f(top)
     };
-    hexagon * h - 12.0 * simpson(&past, 0.0, FRAC_PI_6)
+    polygon * h - 2.0 * f64::from(sides) * simpson(&past, 0.0, half)
 }
 
 /// **A hex nut's chamfer.** [`nut_operands`]' intersection:
@@ -1220,33 +1235,24 @@ fn a_chamfered_hex_nut_moves_in_to_a_smaller_nut() {
                 e.render(geom_brep::recourse::Reading::Build)
             )
         });
-    let got = topo::test_support::pinned_volume(
-        "the smaller nut",
-        &finished("the smaller nut", nut, tol),
-        tol,
-    );
     let want = nut_volume(
         1.0 - t,
         1.0 - 2.0 * t,
         0.95 + t - t * std::f64::consts::SQRT_2,
     );
-    println!(
-        "[measured] the smaller nut: {} ± {:e} against {want}",
-        got.volume, got.volume_pad
-    );
-    assert!(
-        (got.volume - want).abs() <= got.volume_pad + 1e-9 + 10.0 * tol.eps(),
-        "the smaller nut: {} ± {:e} against {want}",
-        got.volume,
-        got.volume_pad
+    crate::common::oracles::weighs(
+        "the smaller nut",
+        &finished("the smaller nut", nut, tol),
+        want,
     );
 }
 
-/// **A chamfered hex nut shells**, a wall `t` thick inside every face: the
-/// nut less the nut [`a_chamfered_hex_nut_moves_in_to_a_smaller_nut`]
+/// **A chamfered hex nut shells**, a wall `t` thick inside every face: the nut less the nut [`a_chamfered_hex_nut_moves_in_to_a_smaller_nut`]
 /// builds. A shell of faces square to, along or about one axis moves them
 /// through the axial door, whose corner between two flats and the chamfer
-/// is where the flats' own line meets the cone.
+/// is where the flats' own line meets the cone. Here a corner of the hexagon
+/// stands on the blank's seam; [`a_chamfered_nut_shells_however_it_is_turned`]
+/// has the seam end on a flat.
 #[test]
 fn a_chamfered_hex_nut_shells() {
     let tol = Tol::witness();
@@ -1264,23 +1270,13 @@ fn a_chamfered_hex_nut_shells() {
                 e.render(geom_brep::recourse::Reading::Build)
             )
         });
-        let got = topo::test_support::pinned_volume("the hollow nut", &hollow.body, tol);
         let inside = nut_volume(
             1.0 - t,
             1.0 - 2.0 * t,
             0.95 + t - t * std::f64::consts::SQRT_2,
         );
         let want = nut_volume(1.0, 1.0, 0.95) - inside;
-        println!(
-            "[measured] the hollow nut, {t}: {} ± {:e} against {want}",
-            got.volume, got.volume_pad
-        );
-        assert!(
-            (got.volume - want).abs() <= got.volume_pad + 1e-9 + 10.0 * tol.eps(),
-            "the hollow nut, {t}: {} ± {:e} against {want}",
-            got.volume,
-            got.volume_pad
-        );
+        crate::common::oracles::weighs(&format!("the hollow nut, {t}"), &hollow.body, want);
     }
     // The cavity's top rim, of radius `0.95 + t − t·√2`, passes its flats
     // at `t = 0.05/(2 − √2)`, and its chamfer is six pieces from there on.
@@ -1293,4 +1289,84 @@ fn a_chamfered_hex_nut_shells() {
         matches!(refusal, topo::ReplaceFaceError::MovedEdgesMeet { .. }),
         "past the flats: got {refusal:?}"
     );
+}
+
+/// **A chamfered nut shells however its flats stand against the blank's
+/// seam**: hexagons turned from it by a hair, by 5° and to the middle of a
+/// flat, and nuts of 4, 5 and 8 sides. Each has a corner of the chamfer and
+/// one flat, where the seam ends, which keeps its azimuth.
+#[test]
+fn a_chamfered_nut_shells_however_it_is_turned() {
+    let tol = Tol::witness();
+    let t = 0.05;
+    let top = 0.95 + t - t * std::f64::consts::SQRT_2;
+    for (sides, turned) in [(6, 0.1), (6, 5.0), (6, 30.0), (4, 20.0), (5, 5.0), (8, 5.0)] {
+        let what = format!("{sides} sides turned {turned} degrees");
+        let (blank, prism) = nut_operands_of(sides, f64::to_radians(turned));
+        let nut = topo::intersect(&blank, &prism, tol)
+            .unwrap_or_else(|e| panic!("{what}: {e}"))
+            .body()
+            .expect("the nut is a body")
+            .body
+            .clone();
+        let hollow = topo::shell(&nut, t, tol, geom_core::WorkAllowance::ONE).unwrap_or_else(|e| {
+            panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build))
+        });
+        let want = nut_volume_of(sides, 1.0, 1.0, 0.95)
+            - nut_volume_of(sides, 1.0 - t, 1.0 - 2.0 * t, top);
+        crate::common::oracles::weighs(&what, &hollow.body, want);
+    }
+}
+
+/// **A countersunk hole cut by a flat shells**: a bore of radius 0.3 under a
+/// 45° countersink that opens to 0.7 at the block's top, in a block whose
+/// side `x = 0.5` crosses the countersink and clears the bore. The
+/// countersink's seam ends at the hyperbola's vertex, straight across the
+/// flat.
+#[test]
+fn a_countersunk_hole_cut_by_a_flat_shells() {
+    let tol = Tol::witness();
+    let block = sweep::test_support::brick::<f64>((-1.0, 0.5), (0.0, 1.0), (-1.0, 1.0), tol);
+    let block = finished("the block", block, tol);
+    let lp = ProfileLoop::polygon(
+        [(0.0, -0.5), (0.3, -0.5), (0.3, 0.6), (1.2, 1.5), (0.0, 1.5)]
+            .map(|(x, y)| Point2::new(x, y)),
+    );
+    let tool = revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol)
+        .unwrap()
+        .body;
+    let tool = finished("the countersink's tool", tool, tol);
+    let part = topo::subtract(&block, &tool, tol)
+        .unwrap_or_else(|e| panic!("the hole builds: {e}"))
+        .body()
+        .expect("the part is a body")
+        .body
+        .clone();
+    // The block of `x ∈ (−1 + t, 0.5 − t)` over `(t, 1 − t)`, less the hole
+    // grown by `t`, slice by slice.
+    let volume = |t: f64| {
+        let side = 0.5 - t;
+        let hole = |r: f64| {
+            let disc = std::f64::consts::PI * r * r;
+            if r <= side {
+                return disc;
+            }
+            disc - r * r * (side / r).acos() + side * (r * r - side * side).sqrt()
+        };
+        // The countersink's radius is `y + sink`: it leaves the bore, and
+        // reaches the flat, at these heights.
+        let sink = t * std::f64::consts::SQRT_2 - 0.3;
+        let (leaves, reaches) = (0.3 + t - sink, side - sink);
+        (1.5 - 2.0 * t) * (2.0 - 2.0 * t) * (1.0 - 2.0 * t)
+            - hole(0.3 + t) * (leaves - t)
+            - simpson(&|y| hole(y + sink), leaves, reaches)
+            - simpson(&|y| hole(y + sink), reaches, 1.0 - t)
+    };
+    crate::common::oracles::weighs("the part", &part, volume(0.0));
+    for t in [0.02, 0.05] {
+        let hollow = topo::shell(&part, t, tol, geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| panic!("{t}: {}", e.render(geom_brep::recourse::Reading::Build)));
+        let what = format!("the part shelled {t}");
+        crate::common::oracles::weighs(&what, &hollow.body, volume(0.0) - volume(t));
+    }
 }

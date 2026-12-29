@@ -34,6 +34,7 @@
 //! bored box          8 corners  3 [plane ∩ plane ∩ plane]
 //!                    4 corners  2 [cylinder ∩ plane]
 //! chamfered hex nut  6 corners  3 [cone ∩ flat ∩ flat]
+//!                    1 corner   2 [cone ∩ flat], where the seam ends on a flat
 //! whole cone's wedge 1 corner   3 [cone ∩ cap ∩ cap], at its apex
 //! ```
 //!
@@ -100,7 +101,10 @@
 //!    same line∩circle solve; ONE moved cap leaves the profile angle
 //!    free, and it is CARRIED — the old corner's point moved
 //!    concentrically with its circle, the same conventional datum the
-//!    sphere-seam mint below trusts. A corner ALL of whose faces lie
+//!    sphere-seam mint below trusts. A sloped LINE beside one plane that
+//!    stands off the axis carries its AZIMUTH instead: a cone's seam that
+//!    ends on a flat is a generator, and stays one only at the azimuth it
+//!    has; the moved plane fixes `ρ` there and the line `h`. A corner ALL of whose faces lie
 //!    on ONE surface of revolution — a full torus's seam vertex, where
 //!    the tube's two half-circle walls meet along their meridian seams
 //!    and share their two equators — is a point OF that surface, and
@@ -387,6 +391,8 @@ geom_core::decisions! {
         AzimuthResidual,
         /// A touching plane still holds the corner's old azimuth.
         AzimuthCarried,
+        /// A plane stands off the axis at the corner's old azimuth.
+        PlaneOffAxis,
         /// Two caps meet at an angle.
         CapPair,
         /// That angle's two readings disagree.
@@ -433,8 +439,6 @@ geom_core::decisions! {
         EdgeTurn,
         /// Which side of the axis a point is on.
         Side,
-        /// A corner is its cone's own apex.
-        ConeApex,
     }
 }
 
@@ -1101,7 +1105,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     // carry the account of what stays linear in the body).
     work.close_gated("offset_charts_together")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
-    crate::replace_face::moved_edges_apart(&staged, specs.iter().map(|&(e, _)| e), band)?;
+    crate::replace_face::moved_boundary_holds(&staged, specs.iter().map(|&(e, _)| e), band)?;
     let joins =
         crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
     body.adopt(staged);
@@ -1898,31 +1902,64 @@ fn asked_to_move<T: Decide>(
     }
 }
 
-/// **The side of its apex that a cone chart's faces stand on**, up the
-/// frame's axis or down it, where the corner at `here` is that apex
-/// before the move; `None` at any other corner, and on any other chart.
-fn at_its_apex<T: Decide>(
-    c: &MovedChart<T>,
-    here: Point3<T>,
+/// **The side of the moved apex that a cone chart's corners stand on**, up
+/// the frame's axis (`1`) or down it (`−1`): the nappe its faces are on,
+/// turned over where the chart's axis runs against the frame's. An offset
+/// keeps a face on its nappe, so the side is the face's and never the
+/// corner's own height against the moved apex: a corner at the old apex
+/// stands on neither side of it, and an offset that slides the moved apex
+/// past an old corner leaves that corner on the wrong one.
+fn cone_side<T: Decide>(c: &MovedChart<T>, frame: &Frame<T>) -> T {
+    let (Some(nappe), Surface::Cone(cone)) = (c.nappe, &c.old) else {
+        unreachable!("a generator is a cone chart's constraint, and each has its nappe")
+    };
+    // The chart's axis is certified along the frame's, so their cosine is
+    // one or minus one.
+    let up = cone.axis().dot(frame.axis.dir.get());
+    nappe.turn(up.select_le_zero(-T::one(), T::one()))
+}
+
+/// **The corner of a sloped wall and one plane parallel to the axis, at the
+/// azimuth `e` it had**: `ρ` where the moved `plane` (`m·p = c`) stands on
+/// that half-plane, and `h` where the wall's profile line `n·(ρ, h) = c`
+/// reaches that `ρ`. A cone's seam ends so on a flat that it meets between
+/// the flat's own corners, and the seam stays a generator. `None` where the
+/// plane holds the axis at that azimuth, or the wall runs along the axis:
+/// neither says how far along the other the corner stands.
+///
+/// # Errors
+///
+/// [`ReplaceFaceError::Escalated`] where either is read in band, or the
+/// distance from the axis is.
+fn flat_on_the_old_azimuth<T: Decide>(
+    (rho_old, e): (T, Vec3<T>),
+    (n, c): ((T, T), T),
+    (m, plane): (Vec3<T>, T),
     frame: &Frame<T>,
     band: Band,
-) -> Result<Option<T>, ReplaceFaceError<T>> {
-    let (Some(nappe), Surface::Cone(cone)) = (c.nappe, &c.old) else {
-        return Ok(None);
+) -> Result<Option<Point3<T>>, ReplaceFaceError<T>> {
+    let read = |read: OffsetAxialRead, off: T| {
+        decide(read, Margin::of(off), band).map_err(|source: Escalation<OffsetAxialRead>| {
+            ReplaceFaceError::Escalated {
+                source: source.erased(),
+            }
+        })
     };
-    let off = here.distance(cone.apex());
-    match decide(OffsetAxialRead::ConeApex, Margin::of(off), band) {
-        // The chart's axis is certified along the frame's, so their
-        // cosine is one or minus one.
-        Ok(Sign::Zero) => {
-            let up = cone.axis().dot(frame.axis.dir.get());
-            Ok(Some(nappe.turn(up.select_le_zero(-T::one(), T::one()))))
-        }
-        Ok(_) => Ok(None),
-        Err(source) => Err(ReplaceFaceError::Escalated {
-            source: source.erased(),
-        }),
+    let toward = m.dot(e);
+    if read(OffsetAxialRead::PlaneOffAxis, (rho_old * toward).abs())? != Sign::Positive {
+        return Ok(None);
     }
+    match pole_station(n.1, frame, band) {
+        Ok(Sign::Positive) => {}
+        Ok(_) => return Ok(None),
+        Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+    }
+    let rho = (plane - m.dot(vec_of(frame.axis.origin))) / toward;
+    // A plane carried to the axis or over it meets this half-plane nowhere.
+    if read(OffsetAxialRead::Radius, rho)? != Sign::Positive {
+        return Ok(None);
+    }
+    Ok(Some(frame.place(rho, (c - n.0 * rho) / n.1, e)))
 }
 
 /// The corner: the profile solve, then the azimuth (module docs).
@@ -1991,35 +2028,8 @@ fn solve_corner<T: Decide>(
                 cos_a,
             } => {
                 // The generator LINE has two branches, one on each side
-                // of the apex station. A cone FACE lives on one of them,
-                // and which one is read from this corner's own side of
-                // the apex rather than guessed.
-                //
-                // This is NOT the face's nappe read a second time, and
-                // the two cannot be unified. The nappe is the face's
-                // corners against the BASE cone's apex; this is one
-                // corner against the MOVED one, and the two differ by
-                // the slide `d/sin α` — which is the whole content of
-                // the apex-window question, here at corner granularity.
-                // A corner is also shared with its neighbouring faces,
-                // so it has no one face's nappe to inherit; and the
-                // same predicate answers the sphere's equator below,
-                // where there is no nappe at all.
-                //
-                // A corner AT the base apex stands on neither nappe, and
-                // the moved apex slides to either side of it, so its
-                // station tells nothing: it is a corner of the chart's
-                // faces, and stands where they do.
-                let side = match at_its_apex(c, here, frame, band)? {
-                    Some(side) => side,
-                    None => side_of(
-                        h_old - h_apex,
-                        vertex,
-                        "stands at its cone's moved apex station, where the generator has no \
-                         side to offset toward",
-                        band,
-                    )?,
-                };
+                // of the apex station, and the corner is on its face's.
+                let side = cone_side(c, frame);
                 profiles.push(Profile::Line {
                     n: (cos_a, -side * sin_a),
                     c: -side * h_apex * sin_a,
@@ -2046,7 +2056,10 @@ fn solve_corner<T: Decide>(
     // NO plane parallel to the axis, the corner is a point of its one
     // surface — a full tube's seam vertex — and moves as that surface's
     // offset moves every point of it: the same carried arm, for a
-    // LINE profile as for a circle, with the azimuth carried too. ----
+    // LINE profile as for a circle, with the azimuth carried too. A
+    // sloped LINE beside ONE plane off the axis carries the azimuth
+    // alone, and the plane says how far out
+    // ([`flat_on_the_old_azimuth`]). ----
     let mut carried: Option<(T, T)> = None;
     if profiles.len() < 2 {
         // The Zero that puts the corner on the axis, where one does.
@@ -2083,6 +2096,12 @@ fn solve_corner<T: Decide>(
                 CapsMeet::OnAxis(zero) => pole = Some(zero),
             }
         }
+        if let (None, &Profile::Line { n, c }, &[plane]) = (&pole, &only, &meridians[..])
+            && let Some(point) =
+                flat_on_the_old_azimuth((rho_old, e_old), (n, c), plane, frame, band)?
+        {
+            return Ok(point);
+        }
         if pole.is_none() {
             // The carried arm: the corner's `(ρ, h)` is the OLD corner's
             // profile point under the one profile's OWN offset —
@@ -2096,7 +2115,10 @@ fn solve_corner<T: Decide>(
             // a moved cap, and NOT carrying a line corner's station
             // beside one, is a convention this door chooses rather
             // than a geometric necessity — both are datums the operand
-            // fixed — and the line case refuses rather than guesses.
+            // fixed — and the line case refuses rather than guesses. The
+            // line cases left are a plane through the axis, whose azimuth
+            // the corner has already, and a wall along the axis, which
+            // the plane meets in a ruling.
             match (only, &meridians[..]) {
                 (_, []) | (Profile::Circle { .. }, [_]) => {}
                 (Profile::Line { .. }, [_, ..]) => {
@@ -3132,7 +3154,7 @@ fn mint_carrier<T: Decide>(
         let (l1, l2) = match section {
             ConeCapSection::Generators(l1, l2) => (l1, l2),
             ConeCapSection::Conic(section) => {
-                let conic = |error: geom_brep::ConicArcError| match error {
+                let refused = |error: geom_brep::ConicArcError| match error {
                     geom_brep::ConicArcError::Escalated(source) => {
                         ReplaceFaceError::Escalated { source }
                     }
@@ -3141,10 +3163,11 @@ fn mint_carrier<T: Decide>(
                          corners do not bound an arc of the moved pair's hyperbola",
                     ),
                 };
-                let branch = section
-                    .branch_at(old.mid_point(old_span.0, old_span.1), band)
-                    .map_err(conic)?;
-                return branch.arc(p_start, p_end, band).map_err(conic);
+                let beside = old.mid_point(old_span.0, old_span.1);
+                return section
+                    .arc_beside(beside, (p_start, p_end), band)
+                    .map(|(arc, _)| arc)
+                    .map_err(refused);
             }
             ConeCapSection::Neither => {
                 return Err(refuse(

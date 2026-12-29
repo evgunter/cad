@@ -2806,11 +2806,12 @@ impl<T: Decide> PairSection<T> {
                 ));
             }
             Components::Counted(listed) => {
-                // An open conic's refused arc says why itself (`matched`).
-                let silent = |c: &&SectionComponent<T>| {
-                    !matches!(c.carrier, ClassCarrier::ArcRefused { .. })
-                };
-                for c in listed.iter().filter(silent) {
+                for c in listed {
+                    // A refused arc carries its own cause, which `matched`
+                    // answers.
+                    if matches!(c.carrier, ClassCarrier::ArcRefused { .. }) {
+                        continue;
+                    }
                     if let Some(why) = c.carrier.unminted() {
                         return Err(CarryError::Refused(CarryRefusal::Unminted(why)));
                     }
