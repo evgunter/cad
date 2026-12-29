@@ -260,8 +260,8 @@ fn a_parts_return_to_its_cut_is_recorded_once() {
 }
 
 /// **Where a part comes back to a cut that is boxed holds where it comes back to
-/// each member's**: the self-crossing cubic again, cut within `10⁻¹²` of its
-/// crossing's first parameter. The foot of the cut's point is one number over the
+/// each member's**: the self-crossing cubic again, cut within `10⁻³ ε` of
+/// its crossing's first parameter. The foot of the cut's point is one number over the
 /// box. Red where its search's reach is dropped.
 #[test]
 fn a_parts_return_over_a_box_holds_each_members() {
@@ -274,7 +274,8 @@ fn a_parts_return_over_a_box_holds_each_members() {
         super::every_members_place(&Span::new(&c, (cut, stop)), m.on_a)
     }
     let e = 0.5 - 0.1875_f64.sqrt();
-    let wide = 1e-12;
+    // Inside the band: past it the walk has no piece to clear, and spends its budget.
+    let wide = 1e-3 * geom_core::Tol::witness().eps();
     let held = back(Interval::from_bounds(e - wide, e + wide));
     for by in [-1.0, -0.5, 0.5, 1.0] {
         let own = back(e + by * wide);

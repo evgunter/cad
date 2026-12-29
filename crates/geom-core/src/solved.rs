@@ -271,7 +271,7 @@ impl Reach {
     ///
     /// It is an enclosure, and the reach is not to be read off it as a length: a
     /// scalar that holds one number has no enclosure of two, and its caller asks
-    /// only where it has ([`Decide::enclosure_hull`]).
+    /// only where it has ([`SpanLocate::enclosure_hull`](crate::spline::SpanLocate::enclosure_hull)).
     #[must_use]
     pub fn along<T: Decide>(self, t: T, speed: impl Fn(T) -> T) -> T {
         // One of nothing has no window that its own rounding stays in.

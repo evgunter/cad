@@ -402,6 +402,42 @@ pub fn frustum_wedge_cavity(r0: f64, r1: f64, h: f64, turn: f64, t: f64) -> f64 
     whole + simpson(&segments, parted, height(t))
 }
 
+/// **A cone with a quarter bitten out past its axis, eroded by `t`** (at
+/// `t = 0`, the body itself): the cone of base radius `r0` and height `h`
+/// less every point past both `x = −a` and `z = −b`, `a, b > 0`. Its section
+/// at a height is the moved cone's disc, of radius `R`, less the moved
+/// quarter plane past `−p` and `−q`, `p = a + t`, `q = b + t`.
+///
+/// While the quarter's corner is in the disc, with
+/// `F(x) = ½(x·√(R² − x²) + R²·asin(x/R))` and `X = √(R² − q²)` the quarter
+/// takes `F(X) − F(−p) + q·(X + p) + 2(F(R) − F(X))`. Above that the disc
+/// keeps the two segments past `p` and past `q`, which do not meet, each
+/// `R²·acos(d/R) − d·√(R² − d²)` until `R = d`.
+pub fn bitten_cone(r0: f64, h: f64, (a, b): (f64, f64), t: f64) -> f64 {
+    let k = r0 / h;
+    let radius = |y: f64| r0 - k * y - t * k.hypot(1.0);
+    let height = |r: f64| (r0 - t * k.hypot(1.0) - r) / k;
+    let (p, q) = (a + t, b + t);
+    let whole = |y: f64| {
+        let r = radius(y);
+        let f = |x: f64| {
+            0.5 * (x * (r * r - x * x).max(0.0).sqrt() + r * r * (x / r).clamp(-1.0, 1.0).asin())
+        };
+        let x = (r * r - q * q).sqrt();
+        PI * r * r - (f(x) - f(-p) + q * (x + p) + 2.0 * (f(r) - f(x)))
+    };
+    let segment = |d: f64| {
+        move |y: f64| {
+            let r = radius(y).max(d);
+            r * r * (d / r).acos() - d * (r * r - d * d).sqrt()
+        }
+    };
+    let parted = height(p.hypot(q));
+    simpson(&whole, t, parted)
+        + simpson(&segment(p), parted, height(p))
+        + simpson(&segment(q), parted, height(q))
+}
+
 /// **The boundary area of [`frustum_wedge_cavity`]'s cavity** (at `t = 0`,
 /// the operand's own): with `A(z)` that oracle's section area,
 ///

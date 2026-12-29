@@ -784,7 +784,7 @@ fn landings(
                     continue;
                 }
             };
-            if at != curve_pair::Hit::End(ray.start()) {
+            if !matches!(at, curve_pair::Hit::End(end) if end == ray.start()) {
                 out.push((ray.walked(span, at), Hit::Vertex(v), p));
             }
         }
@@ -793,7 +793,7 @@ fn landings(
         return (out, undecided);
     }
     for m in &met.points {
-        if m.on_a == curve_pair::Hit::End(ray.start()) {
+        if matches!(m.on_a, curve_pair::Hit::End(end) if end == ray.start()) {
             continue;
         }
         let (hit, p) = match m.on_b {
