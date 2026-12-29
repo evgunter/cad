@@ -1,5 +1,6 @@
-//! **Which curves get clear of the line they leave** ([`stands_clear`]), on a
-//! plane: the line `v = 0`, its edge running up `u` from the origin.
+//! **Which curves get clear of the line they leave** ([`stands_clear`]): on a
+//! plane, off the line `v = 0`, its edge running up `u` from the origin; and on a
+//! flat spline chart, along each end of its knot domain and up to each.
 
 use core::f64::consts::FRAC_PI_2;
 
@@ -306,6 +307,40 @@ fn a_rim_back_over_the_line_within_the_band_is_refused_at_any_end() {
                     refused(),
                     "{axis:?}, the upper end {upper}, the face down it {down}"
                 );
+            }
+        }
+    }
+}
+
+/// **A curve past a spline chart's domain by more than a rounding is not read as
+/// on its end**: along a line eight ulps outside either end of either axis it is
+/// clear, and nine outside it is not, however far it runs.
+///
+/// *Breaks if* every place past the domain is read at its end: a curve that
+/// leaves the domain would be measured by a metric it is not on.
+#[test]
+fn a_curve_past_a_spline_charts_domain_is_read_within_a_few_ulps_of_it_alone() {
+    let net = sheet();
+    let reach = Presented::corner_rect(&net, Map::Chart, ((0.0, 1.0), (0.0, 1.0)));
+    for (end, out) in [(0.0, -1.0), (1.0, 1.0)] {
+        for (ulps, reads) in [(8.0, true), (9.0, false), (1e6, false)] {
+            for held in [0, 1] {
+                let on = |aside, along| {
+                    if held == 0 {
+                        [aside, along]
+                    } else {
+                        [along, aside]
+                    }
+                };
+                let h = ChartCurve::harmonic_for_tests(Harmonic {
+                    p0: on(iv0(end + out * ulps * f64::EPSILON), iv0(0.5)),
+                    pa: [iv0(0.0); 2],
+                    pb: [iv0(0.0); 2],
+                    pl: on(iv0(0.0), iv0(0.4)),
+                });
+                let line = on(iv0(-out), iv0(0.0));
+                let got = stands_clear(&reach, line, &h, (0.0, 1.0), End::Start, band());
+                assert_eq!(got, reads, "axis {held}, {ulps} ulps past {end}");
             }
         }
     }

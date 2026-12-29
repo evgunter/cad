@@ -112,6 +112,10 @@
 //! - within the rounding of `τ`, in the curve's parameter, of a closed
 //!   edge's vertex.
 //!
+//! One reader drops no point and concedes a place: whether a curve gets clear of
+//! the line it leaves is asked at the chart's metric up to a few ulps from the
+//! curve, where its enclosure passes a spline's domain by them ([`in_its_chart`]).
+//!
 //! Any other reader claims what is true of every value in an enclosure,
 //! and drops nothing by its width. Where a chart value is moved
 //! by whole turns it is moved by their enclosure ([`wrap_by`],
@@ -23980,18 +23984,27 @@ fn grows_off_line(
 
 /// **The box `at` of a curve's points in the frame of `reach`, as its metric is
 /// read over it**: given extent on each flat axis ([`hair`]), and on a spline's
-/// own chart inside the net's knot domain, past which its jet bounds nothing
-/// ([`rect_jet`]). A face may end on the domain's end, as a wall's rim does: its
-/// curve there has no extent across it, and a hair to the far side of it, or the
-/// rounding of a bracket about it, holds no point of the chart.
+/// own chart inside the net's knot domain ([`crate::cell_region::spline_domain`]),
+/// past which its jet bounds nothing ([`rect_jet`]). A face may end on the
+/// domain's end, as a wall's rim does: its curve there has no extent across it,
+/// and a hair to the far side of it holds no point of the chart.
+///
+/// **An end past the domain by no more than [`few_ulps`] is read at the domain's
+/// end**, which is an ε concession: the box may then hold no value the curve was
+/// read at, and the metric is read up to that far from it, where the curve's
+/// height off the line is taken as it was read. It drops no point of the face.
+/// The curve is the face's, so it is in the domain, and an enclosure past it is
+/// past by its own rounding. The metric so read is off by the net's bend over a
+/// few ulps, in proportion to itself, and it is asked only whether the height it
+/// scales is decided past the band. An end farther out is left where it is, and
+/// the jet there bounds nothing: a curve that leaves the domain is not clear.
 fn in_its_chart(reach: &Presented<'_>, at: [(f64, f64); 2]) -> [(f64, f64); 2] {
-    let (Surface::Nurbs(net), Map::Chart) = (reach.surface, reach.map) else {
+    let chart = matches!(reach.map, Map::Chart);
+    let Some(domain) = crate::cell_region::spline_domain(reach.surface).filter(|_| chart) else {
         return at.map(|(lo, hi)| hair((lo, hi), (lo - 1.0, hi + 1.0)));
     };
-    let domain = [net.knot_values_u().domain(), net.knot_values_v().domain()];
     [0, 1].map(|k| {
-        let (lo, hi) = at[k];
-        let (first, last) = (certified_hi(domain[k].0), certified_lo(domain[k].1));
+        let ((lo, hi), (first, last)) = (at[k], domain[k]);
         let held = |x: f64| {
             let near = x.clamp(first, last);
             if (x - near).abs() <= few_ulps(near) {

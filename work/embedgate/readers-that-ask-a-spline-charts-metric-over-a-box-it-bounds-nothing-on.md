@@ -11,12 +11,16 @@ priority: P2
 
 A spline chart's jet over a box (`injective::rect_jet`, off
 `geom::NurbsSurface::rect_jet`) bounds nothing where the box has no extent on an
-axis, or stands past the knot domain. `Presented::jet_on` and `corner_depth`
-give a flat box a few ulps of extent inside a range the domain holds (`hair`),
-and `stands_clear` does inside the domain itself (`in_its_chart`). Three readers
-in `crates/topo/src/injective.rs` and its modules do neither. Each then reads
-less than it could; none reads more. Read off the code, with no body found that
-meets one:
+axis, or stands past the knot domain. So each caller has to guard its box, and
+nothing in the types says so. Three pads do it, each its own:
+
+- `injective::hair`, a few ulps into a range the caller names: `Presented::jet_on`,
+  `corner_depth`, and `stands_clear` through `in_its_chart`;
+- `cell_region::open_range`, the next float inside the domain.
+
+Three readers in `crates/topo/src/injective.rs` and its modules do neither. Each
+then reads less than it could; none reads more. Read off the code, with no body
+found that meets one:
 
 - **`over_segment`**, a separator's value along a straight path in the chart,
   read by its box and by its rate along the path. On a path that runs along one
@@ -34,6 +38,13 @@ meets one:
   not bounded keeps no fact for the corner. It is asked today only for a section
   of two analytic surfaces, whose jets need no extent, so nothing is lost until
   a spline face's edge keeps the fact.
+
+**Two limits of the guarded ones**, both of which only refuse:
+
+- a domain a few ulps wide has no room for the pad, and is refused everywhere;
+- `in_its_chart` reads an end up to one `few_ulps` past the domain. A rational
+  row's enclosure can pass its value by 1.16 of that, as PR 12123's review
+  measured, so a curve on the domain's end may still be refused.
 
 ## Done when
 
