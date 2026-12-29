@@ -1,7 +1,7 @@
 ---
 id: a-block-a-loft-was-cut-from-refuses-the-loft-back
 kind: issue
-title: A block cut by a tool that reaches its face along an edge inside it refuses the union with that tool
+title: A cavity whose ridge lies in a face of the block, both its ends inside that face, refuses to be filled again
 status: open
 opened: 2026-12-28
 priority: P0
@@ -28,13 +28,29 @@ that one owes nothing to an edge in a face. The other four refuse at
 The same at ε 1e-9, 1.37e-12 and 1e-6, on the head of PR 11663, whose change
 lets the first four be cut out at all. On main before it that cut refuses.
 
-**A planar prism refuses the same way, on main as well, so it takes no spline
-wall: trace that one first.** The block `x` −3 to 1.4, `y` ±3, `z` −1 to
-4, less the triangular prism (0, 0), (1.4, 1), (0, 2) in `x`–`z` over `y` ±1,
-united with that prism again: `SectionLoopUndecided` in either order, at the
-three ε. A round-sided prism does too. The same prism across the whole width
-of a narrower block refills. What the refusals share is a slit that ends
-inside the face.
+**It takes no spline wall, and refuses only where both ends of the ridge stand
+inside the block's face.** The cube 0 to 4 on each axis, less a prism whose
+section in `x`–`z` is given, united with that prism again, in either order and
+at ε 1e-9, 1e-6 and 1.37e-12 alike, on main as well:
+
+| section | over `y` | the union |
+|---|---|---|
+| (3, 1), (4, 2), (3, 3) | 1 to 3 | `SectionLoopUndecided` |
+| (1, 3), (2, 3), (1.5, 4) | 1 to 3 | `SectionLoopUndecided` |
+| (3, 1), (4, 2), (3, 3), (2, 2) | 1 to 3 | `SectionLoopUndecided` |
+| the first | 0 to 4, −1 to 5, 0 to 2, −1 to 2 | builds |
+| the first, its tip at `x` 3.5 or 4.5 | 1 to 3 | builds |
+| the first, half of it put back (`y` 1 to 2) | | builds, and the other half then refuses |
+
+A pocket, a clear cavity, a larger brick over the slit and a slab laid on the
+face build too.
+
+Why: the cavity touches the face along the ridge, which the face carries as a
+slit, two edges on one line. On the tool, the section is that ridge opened into
+two loops. One loop's regions are the tool's two walls, which lie flush on the
+cavity's and read no side. The other has no region, only the opened edge, and
+reads none either. `sliver_along_a_slit` answers there for a face of no area,
+and here is no face. Traced on the planar poses; the lofts above are not.
 
 **The parts of a loft cut in two along its ring's face refuse as well.** The
 degree-1 waist (1.4, 1, 1.4) and the block `x` 1 to 3, `y` ±3, `z` −1 to 3:
