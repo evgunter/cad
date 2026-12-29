@@ -400,6 +400,7 @@ macro_rules! each_cited {
                     | RefusedRow::RingTie(_)
                     | RefusedRow::Found
                     | RefusedRow::PartingReread
+                    | RefusedRow::CycleReread
                     | RefusedRow::PartingMerge,
                     _,
                 ) => {}
@@ -529,7 +530,7 @@ macro_rules! each_cited {
             | BooleanError::CurvedFaceClosesAcrossSlit { .. }
             | BooleanError::CutOutlineUndecided { .. }
             | BooleanError::SlitFaceClosesMidSlit { .. }
-            | BooleanError::LineWedges { .. } => {}
+            | BooleanError::CoincidentWedges { .. } => {}
         }
     };
 }
