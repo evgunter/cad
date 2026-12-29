@@ -85,7 +85,7 @@ One part less the other, and the two's common part, still refuse
 along a meridian is not listed (PR 11498).
 
 **The bricks with that mend beside this one** (2026-12-29: `splice/torus-halves` at
-`763dae30dda` and PR 12142 in one tree, elbow 0.25 on 1, both orders, ε 1e-9 alone):
+`763dae30dda` and PR 12142 in one tree, elbow 0.25 on 1, both orders, the same at the three ε):
 
 | the brick takes | the union |
 |---|---|
