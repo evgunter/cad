@@ -5,3 +5,7 @@
   reads it, and it changes what tier 3 passes).
 - Date: 2026-12-29T18:40Z. Byte: 69, so arm **OF**.
 - Frozen head: 9262d48e00d433ee136f12da76e9a2d27459d0d1, merge base f398916ed7ecf42f96ccf3dfe59d253de5720c35.
+
+## Phases
+
+- R1 and R2 dispatched together 2026-12-29T18:41Z, identical briefs.
