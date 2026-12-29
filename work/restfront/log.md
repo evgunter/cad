@@ -974,3 +974,7 @@ has not run on it: tonight's nightly is its first, so read that nightly for
 reds in `topo`, `sweep`, `step-import` and `editor-core`.
 
 PR 10099 is closed once `restfront/shorter-run` has a PR; its thread says so.
+- 2026-12-29 05:45Z — **PR 11603's fix pass is done** (head 3cf38e98227) and with its reviewer. A side is now read across the edge within the face, in parts, so bodies with a cusp in a curved wall finish. Main has since taken SECTARMS' PR 11567, which conflicts with it in eight files: its lane merges on `restfront/curved-loops-merged`, where the full slow sets run, and the reviewer reads that merge too.
+- 2026-12-29 05:45Z — **PR 12084**: an analytic edge that no reading decides is asked whether its faces part, and refused where nothing answers. Beside a spline face it stays unmarked, by Ev's parked answer. A disc's run is read by the line that its loop winds about (`EdgeReach::wound_run`); PERF is told on the PR. Its review has not started.
+- 2026-12-29 05:45Z — **SECTARMS closed the P0** `a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3` with PR 11567.
+- 2026-12-29 05:45Z — **For lanes here:** without `CARGO_INCREMENTAL=0` one target directory grew to 37 GB, 33 of them the incremental cache, and left the disk 5 GB.
