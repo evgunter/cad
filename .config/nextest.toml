@@ -6155,11 +6155,11 @@ failure-output = "immediate-final"
 #   6.6   s  sweep::all a_cut_that_goes_on_past_another_leaves_whole_edges::ridges_that_cross_at_a_point_have_whole_edges (opt 0)
 #   3.5   s  sweep::all a_cut_that_goes_on_past_another_leaves_whole_edges::a_pocket_along_the_walls_cut_in_parts_is_one_pocket (opt 0)
 #   0.4   s  sweep::all a_cut_that_goes_on_past_another_leaves_whole_edges::a_vertex_beside_a_corner_that_stays_is_not_joined (opt 0)
-#   0.4   s  sweep::all a_corner_resting_on_an_edge_is_on_its_chords::a_box_over_two_pockets_corner_lines_meshes_in_every_order
-#   0.4   s  sweep::all a_corner_resting_on_an_edge_is_on_its_chords::a_box_over_a_pockets_corner_lines_meshes_in_every_order
-#   0.4   s  sweep::all a_corner_resting_on_an_edge_is_on_its_chords::a_corner_near_an_end_or_at_the_middle_of_its_edge_meshes
-#   0.4   s  sweep::all a_corner_resting_on_an_edge_is_on_its_chords::a_corner_on_an_edge_of_a_cylinder_meshes
-#   0.4   s  sweep::all a_corner_resting_on_an_edge_is_on_its_chords::the_edges_chord_point_is_the_corners_own_position
+#  13.5   s  sweep::all a_corner_resting_on_an_edge_is_on_its_chords::a_box_over_two_pockets_corner_lines_meshes_in_every_order (opt 0)
+#   6.0   s  sweep::all a_corner_resting_on_an_edge_is_on_its_chords::a_box_over_a_pockets_corner_lines_meshes_in_every_order (opt 0)
+#   2.5   s  sweep::all a_corner_resting_on_an_edge_is_on_its_chords::a_corner_near_an_end_or_at_the_middle_of_its_edge_meshes (opt 0)
+#   1.5   s  sweep::all a_corner_resting_on_an_edge_is_on_its_chords::a_corner_on_an_edge_of_a_cylinder_meshes (opt 0)
+#   0.6   s  sweep::all a_corner_resting_on_an_edge_is_on_its_chords::the_edges_chord_point_is_the_corners_own_position (opt 0)
 #    0.48 s  sweep::all a_thin_plug_in_a_pipes_wall_is_read::a_thin_plug_met_with_its_pipe_is_the_plug (hosted gate, alone)
 # Edges parted in one face in every turn of each step's list (local, opt 1, alone):
 #    0.95 s  sweep::all an_edges_record_follows_a_parted_face::two_holes_on_a_plates_side_are_cut_in_every_order
