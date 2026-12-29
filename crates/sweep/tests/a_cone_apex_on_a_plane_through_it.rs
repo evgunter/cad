@@ -362,9 +362,9 @@ fn a_cut_along_two_rulings_through_the_apex_measures_the_pinched_face() {
 /// pinched at one vertex, and props refuses it by name
 /// (`geom_brep::ConeFaceRead::ApexVertices`) at the gate. The union fills the gap
 /// and builds at its closed form, its region, tier 3′ and a watertight
-/// mesh, and is embedded: a cell in the gap between the cone face's two
-/// sectors, along the ruling that ends one of them, is read empty though
-/// that sector's other ruling has it on its face side.
+/// mesh. It is embedded, and *not yet* certified so: the departure arm
+/// spends its levels at the apex
+/// (`work/embedgate/a-cone-wedges-departure-certificate-depends-on-where-its-angle-starts.md`).
 #[test]
 fn a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices() {
     let theta = 5.5f64;
@@ -425,7 +425,15 @@ fn a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices() {
             )
             .verdict;
             assert!(
-                matches!(verdict, topo::clearance::Embedding::Embedded),
+                matches!(
+                    verdict,
+                    topo::clearance::Embedding::Refused(
+                        topo::clearance::EngineRefusal::Uncertified {
+                            arm: topo::clearance::CertificateArm::Departure,
+                            ..
+                        }
+                    )
+                ),
                 "w ∪ b, its cone face two sectors at the apex: {verdict:?}"
             );
             membership::holds_short_of_tier_3_prime(
