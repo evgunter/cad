@@ -32,37 +32,31 @@ loft's own mesh, are right.
 
 ## What spends it (traced 2026-12-29)
 
-**The pair** is a plane wall of one half and the twisted wall that stood
-beside it in the other half, which touch at one vertex of the cut. In both
-rows `s` changes sign between the sections, so the twisted wall turns through
-the front wall's plane: with `u` along the wall from the seam and `v` up it,
-its height over that plane is `u·s(v)`.
+**The pair** is a plane wall of one half and the net beside it, of the other
+half. A cut half keeps its whole net under a smaller face, so that net still
+lies on the plane along the whole of the old seam, past its own face.
 
-**The search** is the boundary pass over the twisted wall's four sides. Its
-side at the seam lies on the plane from end to end
-(`BoundarySection::On`, decided Zero). The pass then asks for a strip beside
-the side where the slope across is of one sign
-(`crates/geom-brep/src/ssi/boundary.rs`, `side_region`), and there is none,
-since the slope is `s(v)`. So it asks for the side's roots
-(`call(true)`, `implicit_roots`), of a height that is zero along the whole
-side. No cell is ever excluded: all 200 000 are examined, none cleared, on
-the way to a floor of 6e-10 m over a metre and a half (seed 3005) and 6e-8
-of a parameter over 1.6 cm (seed 3002).
+**The stage that should clear it declines.** The two faces are asked first
+(`crates/topo/src/boolean/faces_first.rs`), and that clears every other pair of
+seed 3002's union. The stage reads where the plane's face ends and not where
+the net's does (`spline_implicit/faces.rs`), so it meets the old seam outside
+the net's face, on a point 0.00092 under the plane's origin where the cut is
+0.00017 over it, and answers `Undecided`.
 
-**Why the plane costs more than the net**: a net partner ends where its wall
-ends, so the two walls' charts meet at the one vertex and the search is over
-at once. A plane has no ends. Read against it, the twisted wall's section is
-the whole seam and the ruling where `s` is zero, which cross at a node on the
-wall's side, and both lie outside the plane's own face.
+**Then the surfaces are read, and that spends the budget.** The net's side lies
+on the plane from end to end (`BoundarySection::On`), no strip beside it has a
+slope across of one sign, and the pass asks for the side's roots
+(`ssi/boundary.rs`, `call(true)`): of a height that is zero all along it. 200 000
+cells are examined and none excluded. More cells would not settle it.
 
-A larger budget does not mend it: past the cells the side's roots are a
-graze, and refuse as one. Two readings would:
+It is met where the two walls turn through flat (3002, 3005), and where they
+run smoothly into each other: a rounded loft that is cut across and joined
+again (rounded seeds 40, 41, 42).
 
-- the section read over what the plane's face can reach, so that the seam and
-  the node are never met; or
-- a node on a side of the wall's chart listed as one, as a node inside is.
-
-Neither is a small change to the pass.
+**The mend looked at**: hand the stage the net's face's window in its chart, the
+hull of its boundary's images, cut the sweep there, and set aside the cells
+outside. A critical point *at* an end of the plane's face has to be left to the
+cells about it as well, as one past the end is.
 
 **Done when** both unite at the loft's volume, or the row says what the
 section spends its budget on and why no smaller search does.
