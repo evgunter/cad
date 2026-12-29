@@ -258,13 +258,15 @@ accounting of the whole domain shows that none was missed.
   apex of a frustum's cone, is not read. *Today's means*: the region is
   the hull of where the covers of each of the pair's face pairs meet,
   padded by the band, and it is held as a cover. A cone reads it as a
-  window along its axis from its apex, and a pose levered over a ball
-  reads the cover's ball. *Not yet*: plane × cone is the one pair read
-  over its own region; every other pair is still read over one ball for
-  the whole operation
-  (`work/sectcone/the-other-region-arms-read-the-operations-region-not-the-pairs-own.md`),
-  and the cone pairs decide their apex where no face holds it
-  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`);
+  window along its axis from its apex, two cylinders read it by its
+  window along each axis, and a pose levered over a ball reads the
+  cover's ball. *Not yet*: two kinds are still read over one ball for
+  the whole operation: the cone pairs (a cone against a cylinder of
+  either kind or another cone), which decide their apex where no face
+  holds it
+  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`),
+  and a plane against a cylinder of either kind
+  (`work/sectcone/a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot.md`);
   inside the Boolean a held plane × cone pair is still read again at
   other reaches: the plane wall lane's chord, the vertex fan at a cone's
   apex and the pierce germ there, each through `chord_join` at the cone
@@ -946,12 +948,15 @@ reader.
   on across the edge or lie folded back is therefore read over the whole
   edge, as the class is, and the stations' reading of it is taken only where
   that agrees. Today's means, beside a row of a spline chart: each chart's
-  normal about the edge is bounded off zero on every piece and then the two
+  normal about the edge is bounded off zero on every piece, halving where it is
+  not, and then the two
   compared (`contact::sides_along`), and an edge where they turn refuses
   (`MixedStations::Fold`). At an end where a chart comes to a point, the
-  order that its normal vanishes to is divided out. *Not yet*: a chart whose
-  degree along the edge is past the reader's is unread, and check 4 lets the
-  edge stand
+  order that its normal vanishes to is divided out. *Not yet*: some edges end
+  unread, and check 4 lets those stand, folded or not. They are the ones whose
+  chart is past the reader's degree along the edge (14 where the edge is a
+  line, 7 where it is a spline), those beside a curved analytic face, and
+  those whose folds are too narrow or too many for the reader's work
   (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`).
 - **A crease changes sign at a vertex, and only where the faces lie
   flat.** The sine of the dihedral is also zero where they fold back on

@@ -1892,6 +1892,8 @@ mod a_boxed_motion_moves_a_finished_body;
 mod a_closed_conic_in_the_partners_face;
 #[path = "a_cone_with_a_tilted_seam.rs"]
 mod a_cone_with_a_tilted_seam;
+#[path = "a_corner_of_two_section_splines_is_embedded.rs"]
+mod a_corner_of_two_section_splines_is_embedded;
 #[path = "a_cut_body_answers_its_own_tool_again.rs"]
 mod a_cut_body_answers_its_own_tool_again;
 #[path = "a_cut_loft_unites_again.rs"]
@@ -2089,6 +2091,8 @@ mod walls_of_one_solid_that_cross;
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
 
+#[path = "a_loft_whose_wall_folds_over_its_cap_is_refused.rs"]
+mod a_loft_whose_wall_folds_over_its_cap_is_refused;
 #[path = "a_round_result_meets_its_own_operand_again.rs"]
 mod a_round_result_meets_its_own_operand_again;
 #[path = "bodies_flush_at_the_size_of_the_box.rs"]

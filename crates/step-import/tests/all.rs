@@ -282,6 +282,8 @@ mod tier_gate;
 #[path = "two_records_of_one_round_surface_become_one.rs"]
 mod two_records_of_one_round_surface_become_one;
 
+#[path = "a_file_whose_wall_folds_over_its_cap_does_not_import.rs"]
+mod a_file_whose_wall_folds_over_its_cap_does_not_import;
 #[path = "verbs_chamfer_roundtrip.rs"]
 mod verbs_chamfer_roundtrip;
 #[path = "wall_column_structure.rs"]

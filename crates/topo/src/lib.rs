@@ -258,6 +258,8 @@ pub(crate) mod region;
 mod rest_rows;
 mod rim_wedge;
 pub(crate) mod ruled_region;
+#[cfg(test)]
+mod slipped_plane_rows;
 pub mod solid_contain;
 #[cfg(test)]
 pub(crate) mod source_walk;

@@ -191,10 +191,17 @@ const DEPTH: u8 = 10;
 // work-bound: construction — the edge is left whole there, with no turn read beside its end
 const END_DEPTH: u8 = 52;
 
-/// How many pieces the cover reads in all: a round of halving that would
-/// take it past this is not begun ([`decide_cover`]).
+/// How many pieces a cover reads: a round of halving that would take it past
+/// this is not begun ([`in_rounds`]). The contact's cover counts its first cuts
+/// ([`explore`]), and the reading of which way the faces leave the edge counts
+/// halves alone ([`decide_side`]).
 // work-bound: unsettled — as `DEPTH`: the piece is undecided, and a body at rest stands on it (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 const READS: usize = 513;
+
+/// How many orders of a zero are divided out of a chart's normal at an end of
+/// the edge ([`Sides::first`]).
+// work-bound: unsettled — as `DEPTH`: an end that vanishes to a higher order is undecided, and a body at rest stands on it (work/sectarms/an-honest-flush-edge-ends-unread-where-its-wall-all-but-touches-zero)
+const END_ORDERS: usize = 2;
 
 /// How many pieces a conic's span is cut into first: a whole turn's
 /// eighths, so each piece's half-angle stays within `tan(π/16)`.
@@ -214,6 +221,26 @@ pub struct CoverPoint {
     pub num: u64,
     /// The fraction's power of two.
     pub depth: u8,
+}
+
+impl CoverPoint {
+    /// Its place in the edge's order. The end of a first cut is not the start
+    /// of the next.
+    fn key(self) -> (u32, u64) {
+        (
+            self.piece,
+            self.num << (u32::from(END_DEPTH) - u32::from(self.depth)),
+        )
+    }
+
+    /// Where the halves of the piece that starts here start.
+    fn halves(self) -> [Self; 2] {
+        [0, 1].map(|half| Self {
+            num: 2 * self.num + half,
+            depth: self.depth + 1,
+            ..self
+        })
+    }
 }
 
 impl core::fmt::Display for CoverPoint {
@@ -987,10 +1014,10 @@ impl<T: Real> Piece<T> {
                 (Parallel { num: a, den: c }, Parallel { num: b, den: d })
             })
             .unzip();
-        let half = |num, sine, (up, down), rulings, parallels| Self {
-            origin: self.origin,
-            num,
-            depth: self.depth + 1,
+        let half = |at: CoverPoint, sine, (up, down), rulings, parallels| Self {
+            origin: at.piece,
+            num: at.num,
+            depth: at.depth,
             map: self.map,
             sine,
             up,
@@ -1002,9 +1029,10 @@ impl<T: Real> Piece<T> {
             open: self.open,
             directions: self.directions.clone(),
         };
+        let [first, second] = self.start().halves();
         [
-            half(2 * self.num, s0, (u0, d0), r0, p0),
-            half(2 * self.num + 1, s1, (u1, d1), r1, p1),
+            half(first, s0, (u0, d0), r0, p0),
+            half(second, s1, (u1, d1), r1, p1),
         ]
     }
 
@@ -1081,20 +1109,17 @@ impl<T: Real> Piece<T> {
     /// Where it ends in the edge's order: the next piece's [`Self::key`]
     /// where the two abut.
     fn end_key(&self) -> (u32, u64) {
-        let end = (self.num + 1) << (u32::from(END_DEPTH) - u32::from(self.depth));
+        let (origin, end) = self.end().key();
         if end == 1_u64 << END_DEPTH {
-            (self.origin + 1, 0)
+            (origin + 1, 0)
         } else {
-            (self.origin, end)
+            (origin, end)
         }
     }
 
     /// Its place in the edge's order.
     fn key(&self) -> (u32, u64) {
-        (
-            self.origin,
-            self.num << (u32::from(END_DEPTH) - u32::from(self.depth)),
-        )
+        self.start().key()
     }
 }
 
@@ -2067,6 +2092,43 @@ fn settle_open<T: Decide>(read: &mut Vec<(Piece<T>, PieceRead)>) {
     }
 }
 
+/// **Pieces read in rounds**: `read` says what a piece reads and whether it is to
+/// be halved. A round halves every such piece or, where that would read more
+/// than `allowed` halves in all, only those that `goes_on` holds of, so which end
+/// of the edge is read first decides nothing. Every piece read comes back with
+/// what it read, in the edge's order (`from`, where it starts).
+fn in_rounds<P, R>(
+    first: Vec<P>,
+    allowed: usize,
+    mut read: impl FnMut(&P) -> (R, bool),
+    goes_on: impl Fn(&P) -> bool,
+    halves: impl Fn(&P, &R) -> [P; 2],
+    from: impl Fn(&P) -> CoverPoint,
+) -> Vec<(P, R)> {
+    let mut done = Vec::new();
+    let (mut round, mut halved) = (first, 0);
+    while !round.is_empty() {
+        let mut open = Vec::new();
+        for piece in round {
+            let (got, again) = read(&piece);
+            if again { &mut open } else { &mut done }.push((piece, got));
+        }
+        if halved + 2 * open.len() > allowed {
+            let (on, left): (Vec<_>, Vec<_>) =
+                open.into_iter().partition(|(piece, _)| goes_on(piece));
+            open = on;
+            done.extend(left);
+        }
+        halved += 2 * open.len();
+        round = open
+            .iter()
+            .flat_map(|(piece, got)| halves(piece, got))
+            .collect();
+    }
+    done.sort_by_key(|(piece, _)| from(piece).key());
+    done
+}
+
 /// **A cover's pieces, each read** ([`decide_cover`]), in the edge's order;
 /// none where the cover is empty. Every decision is taken aside. The piece
 /// at an end of the edge is halved up to `at_ends` times, and past
@@ -2104,61 +2166,48 @@ fn explore<T: Decide>(
             DEPTH
         }
     };
-    let mut read: Vec<(Piece<T>, PieceRead)> = Vec::new();
-    let (mut round, mut spent) = (first, 0);
-    while !round.is_empty() {
-        spent += round.len();
-        let mut open = Vec::new();
-        for piece in round {
-            let mut got = geom_core::k_stats::sealed(|| classify(&piece, arms, faces, band))
-                .dropped_under("F86");
-            if matches!(got, PieceRead::Undecided(_)) {
-                let closing = ends(&piece).into_iter().flatten().find_map(|end| {
-                    geom_core::k_stats::sealed(|| end_read(&piece, end, arms, faces, band))
-                        .dropped_under("F86")
-                        .map(|read| PieceRead::Closing(end, read))
-                });
-                got = closing.unwrap_or(got);
-            }
-            match got {
-                // Halving finds no direction where the cut has none. An
-                // invalid number is a norm not bounded off zero, which a
-                // half's may be: nothing was proved over it yet.
-                PieceRead::Undecided(cause)
-                    if piece.depth < deepest(&piece)
-                        && norm_bounds(&piece).is_ok()
-                        && (cause.margin.is_invalid()
-                            || !unread_throughout(&piece, ends(&piece), arms, faces, band)) =>
-                {
-                    open.push((piece, cause));
-                }
-                got => read.push((piece, got)),
-            }
-        }
-        if spent + 2 * open.len() > READS {
-            let (on, left): (Vec<_>, Vec<_>) = open
-                .into_iter()
-                .partition(|(piece, _)| DEPTH < deepest(piece));
-            open = on;
-            read.extend(
-                left.into_iter()
-                    .map(|(p, cause)| (p, PieceRead::Undecided(cause))),
-            );
-        }
-        let halves = |(piece, cause): (Piece<T>, Indeterminate)| {
-            piece.halves(piece.asks && cause.margin.is_invalid())
+    let reading = |piece: &Piece<T>| {
+        let got =
+            geom_core::k_stats::sealed(|| classify(piece, arms, faces, band)).dropped_under("F86");
+        let PieceRead::Undecided(cause) = got else {
+            return (got, false);
         };
-        round = open.into_iter().flat_map(halves).collect();
-    }
-    read.sort_by_key(|(p, _)| p.key());
+        let closing = ends(piece).into_iter().flatten().find_map(|end| {
+            geom_core::k_stats::sealed(|| end_read(piece, end, arms, faces, band))
+                .dropped_under("F86")
+                .map(|read| PieceRead::Closing(end, read))
+        });
+        if let Some(closing) = closing {
+            return (closing, false);
+        }
+        // Halving finds no direction where the cut has none. An
+        // invalid number is a norm not bounded off zero, which a
+        // half's may be: nothing was proved over it yet.
+        let again = piece.depth < deepest(piece)
+            && norm_bounds(piece).is_ok()
+            && (cause.margin.is_invalid()
+                || !unread_throughout(piece, ends(piece), arms, faces, band));
+        (got, again)
+    };
+    let allowed = READS.saturating_sub(first.len());
+    let mut read = in_rounds(
+        first,
+        allowed,
+        reading,
+        |piece| DEPTH < deepest(piece),
+        |piece, got| {
+            let invalid = matches!(got, PieceRead::Undecided(cause) if cause.margin.is_invalid());
+            piece.halves(piece.asks && invalid)
+        },
+        Piece::start,
+    );
     settle_open(&mut read);
     read
 }
 
 /// **The contact over a cover** (module docs): every first cut read,
-/// each piece that decides nothing halved up to [`DEPTH`] times, in rounds
-/// that halve every such piece or, past [`READS`] reads in all, none, so
-/// which end of the edge is read first decides nothing; but for one that
+/// each piece that decides nothing halved up to [`DEPTH`] times
+/// ([`in_rounds`], within [`READS`] reads in all); but for one that
 /// halving adds nothing to ([`unread_throughout`], which reads its two ends
 /// alike), left as it is; a piece that touches an end of the edge read one
 /// order down there first ([`end_read`]), each piece at the arms over its
@@ -4598,8 +4647,9 @@ pub(crate) enum Leaving {
 /// **At an end of the edge an `N` may vanish**, as at a pole or an apex, where a
 /// chart comes to a point. There it is `x` or `x²` times a form that does not
 /// ([`Sides::first`]), and that form is read in its place: it has `N`'s
-/// direction everywhere but at the vertex. What it leaves out is a chart that
-/// goes from the edge by less than the band at that end.
+/// direction everywhere but at the vertex. What it leaves out takes the chart
+/// from the edge by less than the band. An end where an `N` vanishes to a higher
+/// order is undecided.
 ///
 /// `None` where neither face is a spline chart whose row the edge is
 /// ([`row_pieces`]). An analytic face's normal vanishes nowhere along an edge
@@ -4652,14 +4702,23 @@ struct Sides<T> {
 
 impl<T: Decide> Sides<T> {
     /// A first cut's, each chart's normal divided at an end of the edge
-    /// (`at`) by the order it vanishes to there, two at most: in Bernstein form
+    /// (`at`) by the order it vanishes to there, [`END_ORDERS`] at most: in Bernstein form
     /// `x·Bᵢⁿ⁻¹(x) = (i + 1)/n · Bᵢ₊₁ⁿ(x)`, so the quotient's coefficients are
     /// the form's own, but the one at the end, each over that factor.
     ///
+    /// **What a division leaves out is the coefficient at the end**, and it is
+    /// taken for zero where the most that it takes the chart from the edge,
+    /// anywhere on the piece, is less than the band: over the least weight and
+    /// the least speed. That holds its distance at the end itself, and also where
+    /// the edge runs slower or the weight is less than there. Over the greatest
+    /// of them it would be less than the distance, and a chart that leaves the
+    /// edge the wrong way beside the end could be taken to vanish there.
+    ///
     /// # Errors
     ///
-    /// Whether a normal vanishes at the end is in the band, or a direction the
-    /// piece's sine is read between is not decided ([`Regular`]).
+    /// Whether a normal vanishes at the end is in the band or has no value,
+    /// as where the edge has no speed there, or a direction the piece's sine is
+    /// read between is not decided ([`Regular`]).
     fn first(piece: &Piece<T>, at: [bool; 2], band: Band) -> Result<Self, Indeterminate> {
         if let Regular::Undecided(cause) = piece.regular {
             return Err(cause);
@@ -4667,7 +4726,7 @@ impl<T: Decide> Sides<T> {
         let unread = || crate::dihedral_side::unread(ContactRead::RowSide, band);
         let directions = piece.directions.as_deref().ok_or_else(unread)?;
         let run = bvec_dot(&directions.tangent, &directions.tangent).ok_or_else(unread)?;
-        let along = run.hull().1;
+        let slowest = run.hull().0.max(T::zero());
         let divided = |normal: &Along<T>| {
             let (normal, weight) = match normal {
                 Along::Plane(n) => return Ok((n.map(Bern::constant), None)),
@@ -4679,7 +4738,10 @@ impl<T: Decide> Sides<T> {
                     End::Start => at[0],
                     End::Finish => at[1],
                 };
-                for _ in 0..if held { 2 } else { 0 } {
+                if !held {
+                    continue;
+                }
+                for _ in 0..END_ORDERS {
                     let n = normal[0]
                         .degree()
                         .min(normal[1].degree())
@@ -4688,9 +4750,9 @@ impl<T: Decide> Sides<T> {
                         End::Start => c.0[0],
                         End::Finish => c.0[c.degree()],
                     });
-                    let far = (Vec3::new(there[0], there[1], there[2]).norm_squared() / along)
+                    let far = (Vec3::new(there[0], there[1], there[2]).norm_squared() / slowest)
                         .sqrt()
-                        / weight.hull().1.powi(2);
+                        / weight.hull().0.powi(2);
                     let vanishes = crate::dihedral::decide_magnitude(
                         ContactRead::RowLeaves,
                         Margin::of(far),
@@ -4722,24 +4784,16 @@ impl<T: Decide> Sides<T> {
             (([x0, y0, z0], w0), ([x1, y1, z1], w1))
         };
         let [(p0, p1), (m0, m1)] = self.normals.each_ref().map(split);
-        let depth = self.from.depth + 1;
+        let [first, second] = self.from.halves();
         [
             Self {
-                from: CoverPoint {
-                    num: 2 * self.from.num,
-                    depth,
-                    ..self.from
-                },
+                from: first,
                 held: self.held,
                 run: r0,
                 normals: [p0, m0],
             },
             Self {
-                from: CoverPoint {
-                    num: 2 * self.from.num + 1,
-                    depth,
-                    ..self.from
-                },
+                from: second,
                 held: self.held,
                 run: r1,
                 normals: [p1, m1],
@@ -4770,9 +4824,10 @@ impl<T: Decide> Sides<T> {
 }
 
 /// [`sides_along`] over the first cuts `pieces`, each that decides nothing
-/// halved up to [`DEPTH`] times, within [`READS`] reads of halves: the first
-/// cut is the walls' own knots, and however many they are, a piece that decides
-/// nothing is halved.
+/// halved up to [`DEPTH`] times ([`in_rounds`]), within [`READS`] reads of halves.
+/// The first cut is the walls' own knots, and there may be more of them than
+/// `READS`, so they are not counted. A wall with a fold in each of many
+/// spans may spend it, and is undecided.
 ///
 /// # Errors
 ///
@@ -4788,34 +4843,28 @@ fn decide_side<T: Decide>(
     band: Band,
 ) -> Result<Leaving, Indeterminate> {
     let unread = || crate::dihedral_side::unread(ContactRead::RowSide, band);
-    let mut read = Vec::new();
-    let (mut round, mut spent) = (pieces, 0);
-    while !round.is_empty() {
-        let mut open = Vec::new();
-        for piece in round {
-            let bounds = piece.bounds().ok_or_else(unread)?;
-            let got = geom_core::k_stats::sealed(|| side_of(bounds, arm, band))
-                .dropped_under("F86")
-                .ok();
-            if got.is_none() && piece.from.depth < DEPTH {
-                open.push((piece, bounds));
-            } else {
-                read.push((piece.from, piece.held, bounds, got));
-            }
-        }
-        spent += 2 * open.len();
-        if spent > READS {
-            read.extend(
-                open.drain(..)
-                    .map(|(p, bounds)| (p.from, p.held, bounds, None)),
-            );
-        }
-        round = open.iter().flat_map(|(piece, _)| piece.halves()).collect();
-    }
-    read.sort_by_key(|(from, ..)| {
-        let deep = u32::from(DEPTH - from.depth);
-        (from.piece, from.num << deep)
-    });
+    let reading = |piece: &Sides<T>| {
+        let Some(bounds) = piece.bounds() else {
+            return (None, false);
+        };
+        let got = geom_core::k_stats::sealed(|| side_of(bounds, arm, band))
+            .dropped_under("F86")
+            .ok();
+        let again = got.is_none() && piece.from.depth < DEPTH;
+        (Some((bounds, got)), again)
+    };
+    let read = in_rounds(
+        pieces,
+        READS,
+        reading,
+        |_| false,
+        |piece, _| piece.halves(),
+        |piece| piece.from,
+    )
+    .into_iter()
+    .map(|(piece, got)| got.map(|(bounds, got)| (piece.from, piece.held, bounds, got)))
+    .collect::<Option<Vec<_>>>()
+    .ok_or_else(unread)?;
     let decided: Vec<_> = read
         .iter()
         .filter(|(_, held, ..)| *held)
@@ -4933,6 +4982,8 @@ mod tests {
     // Marked here too: the gates read a file as test code by its own `mod`.
     #[cfg(test)]
     mod arc_rim_rows;
+    #[cfg(test)]
+    mod sides_rows;
     #[cfg(test)]
     mod two_copies_rows;
 
