@@ -400,13 +400,23 @@ fn past_the_band(d: f64, band: Band) -> bool {
         )
 }
 
-/// **A point of `cell` near `p`**, in its chart: a guess, three steps
+/// The steps [`settle`] takes toward a near place of a cell.
+// work-bound: construction — another place of the cell is taken, and any of them serves
+pub(super) const NEAR_STEPS: u32 = 3;
+
+/// **A point of `cell` near `p`**, in its chart: a guess, [`NEAR_STEPS`] steps
 /// toward the foot of `p` from the cell's centre ([`settle`]). Every
 /// point of a cell decided inside is a point of the face, so the distance
 /// to whatever this returns is a distance to the face; nothing rests on
 /// its being the nearest.
 fn nearest_in(surface: &geom::Surface<Interval>, cell: Cell, p: &Point3<Interval>) -> (f64, f64) {
-    settle(surface, (cell.u, cell.v), centre(cell.u, cell.v), p, 3)
+    settle(
+        surface,
+        (cell.u, cell.v),
+        centre(cell.u, cell.v),
+        p,
+        NEAR_STEPS,
+    )
 }
 
 /// **Where a search toward the foot of `p` comes to** from `from`: at

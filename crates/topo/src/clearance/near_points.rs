@@ -35,13 +35,18 @@
 //!     the other's.
 //!
 //!   Where a meet is not read the reading is wider, and holds them all.
-//! - A net, a segment and a box take no witness here. None of these is a cell
-//!   the search has been seen to spend on.
+//! - A net takes none for now. Spline cells are searched in vain too, 14,000
+//!   times over the fast sets of topo, mesh and sweep on the at-rest gate
+//!   against 317,000 answered here, and a point of the restricted patch would
+//!   do; it is not built
+//!   (`work/embedwalk/some-pairs-no-direction-parts-are-still-searched-to-the-end.md`).
+//! - A segment and a box take none. A segment is no cell's hull, and a box is
+//!   one whose cell is capped or whose carrier refused it.
 
-use geom_core::{Bounds as _, Interval, Point3, Real as _, Vec3};
+use geom_core::{Bounds as _, Interval, Point3, Real as _};
 
-use super::part_distance::settle;
-use super::{Hull, Rect, centre, injective, mid_of, separation};
+use super::part_distance::{NEAR_STEPS, settle};
+use super::{Hull, Rect, centre, injective, mid_of, nearest_of_simplex, separation};
 
 /// **How many times the points are taken to and fro**, each to its side's
 /// place nearest the other's. A cost, and no answer turns on it: a pair with
@@ -52,7 +57,8 @@ const ROUNDS: usize = 8;
 /// **Whether two near points show that no direction puts the hulls apart**
 /// (the module docs): `false` says nothing.
 ///
-/// `apart` reads a gap, and has to be monotone in it: where it holds of one
+/// `may_be` says whether a gap that long would part the hulls, and has to be
+/// monotone in it: where it holds of one
 /// gap it holds of every gap whose low end is no lower. Without that a longer
 /// gap refused says nothing of a shorter.
 ///
@@ -63,9 +69,9 @@ const ROUNDS: usize = 8;
 pub(super) fn show_no_gap(
     a: (&geom::Surface<Interval>, &Hull),
     b: (&geom::Surface<Interval>, &Hull),
-    apart: impl Fn(Interval) -> bool,
+    may_be: impl Fn(Interval) -> bool,
 ) -> bool {
-    let (Some(mut a), Some(mut b)) = (Held::of(a), Held::of(b)) else {
+    let (Some(mut a), Some(mut b)) = (OneSide::of(a), OneSide::of(b)) else {
         return false;
     };
     let Some(mut toward) = b.start() else {
@@ -85,7 +91,7 @@ pub(super) fn show_no_gap(
             .reduce(|x, y| Some(x?.max(y?)))
             .flatten();
         // from_f64: concrete — a distance's outer end, an exact f64 endpoint
-        if far.is_some_and(|far| far.is_finite() && !apart(Interval::from_f64(far))) {
+        if far.is_some_and(|far| far.is_finite() && !may_be(Interval::from_f64(far))) {
             return true;
         }
         let Some(&next) = q.first() else {
@@ -96,19 +102,15 @@ pub(super) fn show_no_gap(
     false
 }
 
-/// The steps [`settle`] takes toward a side's place at a time.
-// work-bound: construction — another place of the side is taken, and any of them is the support's
-const STEPS: u32 = 3;
-
 /// One side's points a support holds (the module docs).
-enum Held<'h> {
+enum OneSide<'h> {
     /// A carrier over a chart rectangle, and the place of it last taken.
     Chart(&'h geom::Surface<Interval>, Rect, (f64, f64)),
     /// A plane face's part.
     Part(&'h injective::PlanePart),
 }
 
-impl<'h> Held<'h> {
+impl<'h> OneSide<'h> {
     /// The side's, its hull made of `surface`.
     fn of((surface, hull): (&'h geom::Surface<Interval>, &'h Hull)) -> Option<Self> {
         match *hull {
@@ -134,7 +136,7 @@ impl<'h> Held<'h> {
     fn near(&mut self, toward: Point3<Interval>) -> Option<Vec<Point3<Interval>>> {
         match *self {
             Self::Chart(surface, over, ref mut at) => {
-                *at = settle(surface, over, *at, &toward, STEPS);
+                *at = settle(surface, over, *at, &toward, NEAR_STEPS);
                 Some(vec![surface.eval_at(at.0, at.1)])
             }
             Self::Part(pieces) => pieces
@@ -161,57 +163,25 @@ fn in_each(
     Some((off, points))
 }
 
-/// The point of a quadrilateral's hull nearest `toward`, with its distance:
-/// the nearest of the four triangles on three of its corners, which cover the
-/// hull in whatever order the corners stand. It is a point of a segment from a
-/// corner to a point of the segment between two others, so it lies in the
-/// hull whichever two shares place it.
+/// The point of a quadrilateral's hull nearest `toward`, with its distance
+/// ([`nearest_of_simplex`], whose triangles cover the hull in whatever order the
+/// corners stand). It is built corner by corner, each time a share of the way
+/// from the point so far to the next, so it lies in the hull whatever the shares.
 fn in_quadrilateral(
     corners: &[Point3<Interval>; 4],
     toward: Point3<Interval>,
 ) -> Option<(f64, Point3<Interval>)> {
-    let at = corners.map(|c| c.map(mid_of));
     let toward = toward.map(mid_of);
-    [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]
-        .into_iter()
-        .map(|abc| (abc, shares_nearest(abc.map(|k| at[k] - toward))))
-        .filter(|(_, (off, ..))| off.is_finite())
-        .min_by(|(_, x), (_, y)| x.0.total_cmp(&y.0))
-        .map(|([a, b, c], (off, out, along))| {
-            let share = |p: Point3<Interval>, q: Point3<Interval>, t: f64| {
-                // from_f64: concrete — a share of a segment, in [0, 1], as the f64 it is
-                p + (q - p) * Interval::from_f64(t)
-            };
-            let across = share(corners[b], corners[c], along);
-            (off, share(corners[a], across, out))
-        })
-}
-
-/// Where the triangle `[a, b, c]` comes nearest the origin, in plain `f64`:
-/// its distance there, and the shares `out` of the way from `a` to the point
-/// `along` of the way from `b` to `c`, each in `[0, 1]`.
-fn shares_nearest([a, b, c]: [Vec3<f64>; 3]) -> (f64, f64, f64) {
-    let on = |p: Vec3<f64>, q: Vec3<f64>| {
-        let d = q - p;
-        let t = -p.dot(d) / d.dot(d);
-        if t.is_nan() { 0.0 } else { t.clamp(0.0, 1.0) }
-    };
-    let off = |out: f64, along: f64| {
-        let across = b + (c - b) * along;
-        (a + (across - a) * out).norm()
-    };
-    let (d, e) = (b - a, c - a);
-    let n = d.cross(e);
-    let (s, t) = (-a.cross(e).dot(n) / n.dot(n), -d.cross(a).dot(n) / n.dot(n));
-    let inside = s >= 0.0 && t >= 0.0 && s + t > 0.0 && s + t <= 1.0;
-    let sides = [(on(a, b), 0.0), (on(a, c), 1.0), (1.0, on(b, c))];
-    let foot = inside.then(|| (s + t, (t / (s + t)).min(1.0)));
-    sides
-        .into_iter()
-        .chain(foot)
-        .map(|(out, along)| (off(out, along), out, along))
-        .min_by(|x, y| x.0.total_cmp(&y.0))
-        .unwrap_or_else(|| unreachable!("a triangle has three sides"))
+    let (to, shares) = nearest_of_simplex(&corners.map(|c| c.map(mid_of) - toward))?;
+    let mut shares = shares.into_iter();
+    let (first, mut sum) = shares.next()?;
+    let point = shares.fold(corners[first], |p, (k, share)| {
+        sum += share;
+        // from_f64: concrete — a share of a segment, in [0, 1], as the f64 it is
+        p + (corners[k] - p) * Interval::from_f64((share / sum).clamp(0.0, 1.0))
+    });
+    let off = to.norm();
+    off.is_finite().then_some((off, point))
 }
 
 #[cfg(test)]
@@ -402,12 +372,14 @@ mod rows {
     }
 
     /// **A part's low end is the search's own, parted or not**
-    /// ([`part_gap`]): it hands on the number, so no witness answers there. A
-    /// straight piece in the plane of a brick's face, two bands off its edge
-    /// beside a small cell of it: neither the face's normal nor the line
+    /// ([`part_gap`]): it hands on the number, so nothing may end its search
+    /// early. A straight piece in the plane of a brick's face, two bands off its
+    /// edge beside a small cell of it: neither the face's normal nor the line
     /// between the middles reads a gap, no direction reads one past the band,
-    /// and the search still reads most of the two bands. Red if the search is
-    /// not made there.
+    /// and the search still reads most of the two bands. Red if `part_gap` ends
+    /// with the better of its first two directions. (A witness could not end it
+    /// today: the piece is a segment or a box, which take none. This is what
+    /// would go wrong if they did.)
     #[test]
     fn an_unparted_parts_low_end_is_the_searchs() {
         let tol = Tol::witness();
@@ -452,5 +424,121 @@ mod rows {
             low > 0.5 * off && low <= off * (1.0 + 1e-6),
             "{low:e} of {off:e}"
         );
+    }
+
+    /// Every kind of carrier with a cover, off the axes, each with a chart
+    /// rectangle a fraction of it wide.
+    fn carriers() -> Vec<(Surface<f64>, super::Rect)> {
+        let tol = Tol::witness();
+        let frame = geom::Frame::new(
+            Point3::new(0.2, -0.1, 0.3),
+            Vec3::new(0.0, 0.6, 0.8),
+            Vec3::unit_x(),
+        );
+        let radius = geom::Radius::fixture(0.7, tol);
+        let cone = geom::Cone::at_apex(
+            frame,
+            geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
+        );
+        let ring = geom::RingTorus::fixture(1.6, 0.8, tol);
+        let sheet = geom::SpindleSheet::fixture(3.0, 5.0, tol);
+        let radii = geom::SpheroidRadii::fixture(1.3, 0.5, tol);
+        let section = geom::SectionAxes::fixture(1.3, 0.5, tol);
+        let angles = ((0.3, 0.9), (0.4, 0.8));
+        vec![
+            (Surface::Plane { frame }, ((-0.2, 0.5), (0.1, 0.4))),
+            (Surface::Cylinder { frame, radius }, angles),
+            (Surface::EllipticCylinder { frame, section }, angles),
+            (Surface::Cone(cone), ((0.3, 0.9), (-0.5, 1.0))),
+            (Surface::Sphere { frame, radius }, angles),
+            (Surface::Spheroid { frame, radii }, angles),
+            (Surface::Torus { frame, ring }, angles),
+            (Surface::Spindle { frame, sheet }, angles),
+        ]
+    }
+
+    /// Directions all round, of several lengths.
+    fn directions() -> impl Iterator<Item = Vec3<f64>> {
+        (0..200_u32).map(|k| {
+            let (k, turn) = (f64::from(k), 2.399_963);
+            let z = 1.0 - (2.0 * k + 1.0) / 200.0;
+            let r = (1.0 - z * z).sqrt();
+            Vec3::new(r * (turn * k).cos(), r * (turn * k).sin(), z) * (0.1 + 0.03 * k)
+        })
+    }
+
+    /// **The points a witness is made of are ones the hulls' supports hold**,
+    /// which is all the lemma asks: for a hull of each kind that takes one, the
+    /// point nearest each of a ring of places about it, along 200 directions. A
+    /// carrier's is one point; a part's, per piece, has its least reading under
+    /// the support's high end and its greatest over the low one. Read on
+    /// carriers stated by points, and by boxes `1e-6` wide, whose support holds
+    /// the middle carrier's own point there. Red if a support is
+    /// made tighter than its points, or a point is taken off its rectangle.
+    #[test]
+    fn a_witness_point_is_one_the_support_holds() {
+        let held = |what: &str,
+                    hull: &Hull,
+                    points: &[Point3<Interval>],
+                    member: Option<Point3<Interval>>| {
+            for n in directions() {
+                let n = n.map(Interval::from_f64);
+                let support = hull.support(n);
+                let at = |p: &Point3<Interval>| p.x * n.x + p.y * n.y + p.z * n.z;
+                let least = points
+                    .iter()
+                    .map(|p| at(p).lo())
+                    .fold(f64::INFINITY, f64::min);
+                let most = points
+                    .iter()
+                    .map(|p| at(p).hi())
+                    .fold(f64::NEG_INFINITY, f64::max);
+                // Each reading rounds by itself.
+                let slack = 1e-13;
+                assert!(
+                    support.lo() <= most + slack && least <= support.hi() + slack,
+                    "{what} along {n:?}: {support:?} and {least}..{most}"
+                );
+                if let Some(member) = member {
+                    let p = at(&member);
+                    assert!(
+                        support.lo() <= p.lo() + slack && p.hi() <= support.hi() + slack,
+                        "{what} along {n:?}: {support:?} holds {p:?}"
+                    );
+                }
+            }
+        };
+        let about = |p: Point3<Interval>| {
+            let far = Vec3::new(0.7, -0.4, 0.5).map(Interval::from_f64);
+            [p, p + far, p - far]
+        };
+        for (carrier, over) in carriers() {
+            let point = carrier.fixture_at(geom_core::lift::Embed);
+            let wide = carrier.fixture_at(geom_core::lift::Stated(|x: f64| {
+                Interval::from_bounds(x - 5e-7, x + 5e-7)
+            }));
+            for (width, s) in [("points", &point), ("boxes", &wide)] {
+                let hull = Hull::over(s, over).unwrap();
+                let mut side = super::OneSide::of((s, &hull)).unwrap();
+                for toward in about(side.start().unwrap()) {
+                    let points = side.near(toward).unwrap();
+                    let super::OneSide::Chart(_, _, (u, v)) = side else {
+                        unreachable!("a carrier's side")
+                    };
+                    let what = format!("{:?}, {width}", carrier.kind());
+                    held(&what, &hull, &points, Some(point.eval_at(u, v)));
+                }
+            }
+        }
+        let y = (0.0, 1.0);
+        let quads = vec![square((0.0, 1.0), y, 0.0), square((0.2, 3.0), y, 0.0)];
+        let pieces = vec![quads, vec![square((4.0, 5.0), y, 0.0)]];
+        let hull = Hull::part(Rc::new(pieces)).unwrap();
+        let s = plane(0.0);
+        let mut side = super::OneSide::of((&s, &hull)).unwrap();
+        for toward in [(-3.0, 0.5, 1.0), (0.6, 0.5, 0.0), (9.0, -2.0, 0.3)] {
+            let toward = Point3::new(toward.0, toward.1, toward.2).map(Interval::from_f64);
+            held("a part", &hull, &side.near(toward).unwrap(), None);
+        }
     }
 }
