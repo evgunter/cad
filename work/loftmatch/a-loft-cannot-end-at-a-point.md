@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-29
 priority: P1
 cost: H
-design: true
 ---
 
 ## What Ev asked
@@ -90,4 +89,4 @@ Two scratch builds that make the last section one point (`f64`, the default ε,
 loft to one, on the axis and off it, and each is a finished body that meshes
 watertight with the volume of a third of base times height.
 
-**Band.** P1: Ev met it while using the viewer. If it was only a question, P2.
+**Band.** P1: Ev asked for it, and approved the design on 2026-12-29 (PR 12194).
