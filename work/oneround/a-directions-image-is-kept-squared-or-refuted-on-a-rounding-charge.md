@@ -2,13 +2,14 @@
 id: a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge
 kind: issue
 title: a direction's image is kept, squared or refuted on a rounding charge, and a line's parameter is rescaled by the length the squaring divided by
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 refs: [8299, 9965, a-square-at-f64-is-an-uninlined-call-to-the-general-power-loop]
 branch: oneround/stored-direction
+closed: 2026-12-26
 ---
 
 
@@ -70,3 +71,29 @@ What the build owes:
   return and take a direction.
 - `UnitVec2::turned_by` and `reflected_across` form products and never
   normalize: the same rule in the plane, weighed in this unit.
+
+## Built (2026-12-26)
+
+The type divides when a direction is made and, at `f64`, when it is
+moved; a move at `Interval` and in symbols stores its image as it stands.
+With a read that divides, two kinds of verdict were lost at `Sym`: a
+placed line's end no longer met its placed vertex as a form, and an
+extrude on a derived frame refused at `Interval`
+(`m10_the_derived_frames_refusal_is_not_a_freeze`). A frame's axes are
+atoms to the symbolic tier, which does not know them orthonormal, so the
+root of a turned direction's length never folds to one. The rule stands.
+
+**What it costs.** With the factor gone, one motion repeated many times
+carries a long line's end off its vertex, and near the least ε the body
+is then refused. PR 9965 gave the distance (7.7e-12 m after 100 moves of
+a 1 km line; 6.3e-12 m measured on the build) and not the refusals. The measured table
+is in `a-long-chain-of-baked-moves-decides-true-parallels-apart`: at the
+least ε a 1 km brick keeps 20 of 30 poses after 30 moves, where it kept
+all, and at 1e-9 and 1e-6 no verdict moves.
+
+The factor and all its readers are gone, `half_turned` with them, and
+`Frame::radial`, `Frame::tangential` and `slope_along` take or return a
+direction. `Reflection` acts on a direction itself
+(`Reflection::turn`), beside `RigidMotion` in `linalg/`. The plane's type
+is a unit of its own:
+`a-direction-in-the-plane-is-multiplied-on-and-never-read-back-to-unit`.

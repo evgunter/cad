@@ -40,3 +40,22 @@ The join records each chord it mints along an operand's own edge
 op dropped. `is_copy` now reads it too, before any curve. A pair it says
 nothing of is measured as before, and refuses as before where that does not
 settle.
+
+## Two crossing lofts met it too (2026-12-26)
+
+`two-crossing-lofts-refuse-every-boolean` has intersections of lofts on one
+plane that refused `CarryRefused { DivisionUnread }`, on a build from before
+this cure. With 6a3334e939f merged into that build, which also steps past
+their earlier stop by a scratch patch, all three intersect at ε 1e-9:
+
+| pose | without the join's record | with it |
+|---|---|---|
+| two cylinders, radii 1 and 0.7, height 2 | `DivisionUnread { record: 4 }` | 1.69997057 (closed form 1.69997057) |
+| the second 1.5 high | `DivisionUnread { record: 2 }` | 1.27497792 (closed form 1.27497792) |
+| two barrels | `DivisionUnread { record: 4 }` | 3.56491671, not checked against a closed form |
+
+The left column is the same build with `is_copy` told not to read
+`Connected::along`. On main these poses still stop earlier, so no test holds
+them until that stop is cured. The barrels' union gets past the carry and ends
+in `ResultInvalid` (`RowInterval` and `MapResidual` on four half-edges), which
+is not traced.

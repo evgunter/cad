@@ -40,9 +40,29 @@ test reads `O(1)` angles. The margins are mis-stated, not yet wrong.
 
 ## Fix
 
+(For `back` this was tried and is wrong: see the last section.)
+
 Read `back`, and the pop's distance, as the carrier's
 `(point(a) − point(b)).norm()` against a length in metres, and the angle
 between the carrier's tangents (`carrier_jet`'s `C′`, the chart-A
 velocity `tangent_speed` measures). On the ℝ³ lane the state is the
 point and the scales are 1, so both are the same numbers there. Pin a
 loop whose closure distance falls between `h/√2` and `h`.
+
+## Tried and taken out (PR 11476, 2026-12-26)
+
+Reading `back` on the carrier alone, as **Fix** says, is wrong. An open
+branch across a closed wall's seam ends at the point of space where it
+began, one lap on in the chart. The last sample before the seam is then
+within a step of the seed, the march reads `Closed` before it leaves the
+rectangle, and `Ends::march_from` refuses `CrossingUnmatched`. Of 32
+sections of closed tubes by planes, spheres and a sheet, the state's
+reading answers 32 and that one answered 4.
+
+- **A return needs the chart state to return as well as the carrier.**
+  Metres on the carrier cannot tell a closure from a lap.
+- `a_plane_across_a_closed_walls_seam_is_one_lap` and
+  `a_sheet_across_a_closed_walls_seam_is_one_lap` (`ssi/pair.rs`, slow set)
+  hold it. The march alone is held in the fast set on each lane
+  (`…_march_round_a_closed_wall_reaches_the_seam`).
+- The angle between the carrier's tangents had no test of its own.

@@ -31,13 +31,17 @@ with the brick `x 0.3..1.3, y 0.5..2, z 0.5..1.5`, whose edge at
 | 3e4 ε (3e-5 m) | refuses `Spent` |
 | 1e-3 m and more | builds, at its volume |
 
-An edge that only crosses the wall there builds from 3e4 ε. The row
+An edge that only crosses the wall there refuses `Floor` at 30 and 300 ε as
+well (`an_edge_beside_the_trim_has_its_outcome` holds both), and builds from
+3e4 ε. Between those it was not run: by the walk's floor it should build from
+about 1e-5 m, so a cure for the edge along the wall has to be tried on the
+one that crosses it too. The row
 `a_brick_through_what_a_cut_took_from_a_loft::an_edge_along_a_trim_close_by_spends_the_budget`
 pins the refusal.
 
 ## Who meets it
 
-Both have to hold, at ε 1e-9:
+For the edge along the wall both have to hold, at ε 1e-9:
 
 - an edge of the other part lies in the wall's own surface along a
   stretch, as a brick's does when it is made to the loft's width at a

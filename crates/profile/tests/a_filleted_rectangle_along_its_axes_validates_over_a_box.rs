@@ -14,8 +14,8 @@
 use geom_core::sym::with_session_rules;
 use geom_core::{Interval, ParamSymbol, Point2, Sym, SymBudget, SymRules, Tol};
 use profile::{
-    ArcCarrierScalar, ConstructedLoop, ConstructedProfile, Open, PathError, SegmentKind,
-    SketchPlane, Start,
+    ArcCarrierScalar, ConstructedLoop, ConstructedProfile, PathError, SegmentKind, SketchPlane,
+    Start, start,
 };
 
 type Lane = Sym<Interval>;
@@ -34,8 +34,7 @@ fn param(name: &str, c: f64, h: f64) -> Lane {
 /// exact axis, each corner filleted at `r`.
 fn rect<T: ArcCarrierScalar>(w: T, r: T, t: Tol) -> Result<ConstructedLoop<T>, PathError<T>> {
     let k = T::from_f64;
-    let p = Open
-        .at(Point2::new(k(1.0), k(0.0)))
+    let p = start(Point2::new(k(1.0), k(0.0)))
         .toward(k(1.0), k(0.0), t)?
         .fillet(r, t)?
         .at(Point2::new(w, k(0.5)), t)?

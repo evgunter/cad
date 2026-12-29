@@ -2,8 +2,9 @@
 id: main-red-the-flagged-census-reads-a-local-proved-in-profiles-seg-rs-as-a-door
 kind: issue
 title: main-red: the flagged census panics on a local closure named proved in profile's seg.rs
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: E
 ---
@@ -46,3 +47,13 @@ in the list. So the next step is likely to add `shown` there: neither owed
 fix above is then needed for this panic. Left as it is, the call sites of
 `shown` would likely be reported next, their words read as ledger rows.
 Whether another door brings `proved` back some other way needs the run.
+
+## Closed
+
+The cause was not the closure's name. `k_stats::proved` hands its `why` to
+`k_stats::shown`, a door added on 2026-12-25 (e54f770533) that takes a reason
+and cites no ledger row. The census did not name `shown` among such doors
+(`NON_ROW_DOORS`), so it took it for a door that cites a row, `proved` for a
+wrapper that forwards one, and every call of the name in the tree for a site.
+`NON_ROW_DOORS` names `shown` now, and all 14 `flagged_census` rows pass.
+(LEVER, PR 11210)

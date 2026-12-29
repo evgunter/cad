@@ -1,8 +1,8 @@
 //! **Two torus walls that stand apart, on two tori near a tangency**:
 //! the Klein bottle's inner neck→flare blend and its loop's outer wall
-//! over the top (`demos/tour`, `klein::bottle`), each on a small solid of
-//! its own. The solids are disjoint, and the loop's half torus reaches
-//! round the blend, so the two faces' boxes overlap. Past both
+//! over the top (`demos/tour`, `klein::bulb` and `klein::top_loop`),
+//! each on a small solid of its own. The solids are disjoint, and the
+//! loop's half torus reaches round the blend, so the two faces' boxes overlap. Past both
 //! faces the whole tori cross, and their section comes within 0.40 mm of
 //! touching itself, where its march runs out of cells.
 

@@ -14,6 +14,9 @@ the splice by hand:
 - `demos/tour/src/heatsink.rs` and `demos/tour/src/impeller.rs`: a
   `pncad::pattern::yields_edit` after the pattern insert, and
   `Spell::All` in the union.
+- `demos/tour/src/soapdish.rs`: a `yields_edit` after the grid's insert,
+  and `Spell::all` in the union. Its two indices are declared by hand
+  too, where Python's `Doc.grid` takes the counts;
 - `demos/tour/src/assembly.rs`: a `yields_edit` before the world reads
   the row's members.
 
