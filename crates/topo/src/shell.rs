@@ -5950,6 +5950,7 @@ impl<T: Decide> ArcPiece<T> {
         let (t0, t1) = self.window;
         let centre = self.carrier.mid_point(t0, t1);
         let radius = geom_core::bisect::reach(self.speed, (t0, t1));
+        let radius = if crate::rmut() == 65 { radius * T::from_f64(0.25) } else { radius };
         let Some((hull_centre, hull_radius)) = self.hull else {
             return (centre, radius);
         };
@@ -6135,10 +6136,12 @@ impl<T: Decide> MovedWall<T> {
                     // ball sits close.
                     let (along, perp) = line.height_and_distance(c);
                     // Undecided reaches: the read only grows the set.
-                    if !matches!(
-                        decide(ShellRead::WallBallReach, Margin::of(rho - perp), band),
-                        Ok(Sign::Negative)
-                    ) {
+                    let reach = decide(ShellRead::WallBallReach, Margin::of(rho - perp), band);
+                    if if crate::rmut() == 66 {
+                        matches!(reach, Ok(Sign::Positive))
+                    } else {
+                        !matches!(reach, Ok(Sign::Negative))
+                    } {
                         let half = ((rho - perp) * (rho + perp)).max(T::zero()).sqrt();
                         // Split until the radius is decided Zero, an in-band
                         // one still split: beside the arc's end on `L` the
@@ -7504,7 +7507,9 @@ mod tests {
     /// The reviewer's runner: each cut row under each deliberate break.
     #[test]
     fn rmut_gate_rows() {
-        let rows: [(&str, fn()); 9] = [
+        let rows: [(&str, fn()); 11] = [
+            ("a_tangent_contacts_cavity_sentence_says_which_reading_failed", a_tangent_contacts_cavity_sentence_says_which_reading_failed),
+            ("a_touching_pairs_cavity_sentence_says_a_spent_budget", a_touching_pairs_cavity_sentence_says_a_spent_budget),
             ("the_tilted_cut_reads_a_conic_at_its_roots", the_tilted_cut_reads_a_conic_at_its_roots),
             ("a_piece_crossing_answers_past_a_piece_in_band", a_piece_crossing_answers_past_a_piece_in_band),
             ("the_tilted_read_takes_an_adjacent_pair_less_its_common_edge", the_tilted_read_takes_an_adjacent_pair_less_its_common_edge),
@@ -7516,7 +7521,7 @@ mod tests {
             ("the_tilted_cut_reads_a_spiric_on_its_carrier", the_tilted_cut_reads_a_spiric_on_its_carrier),
         ];
         let mut out = String::new();
-        for m in [0u32, 61, 62, 63, 64] {
+        for m in [0u32, 61, 62, 63, 64, 65, 66] {
             crate::RMUT_SET.store(m, std::sync::atomic::Ordering::Relaxed);
             for (name, row) in rows {
                 let red = std::panic::catch_unwind(row).is_err();

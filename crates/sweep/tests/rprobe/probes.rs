@@ -92,7 +92,9 @@ fn tri(p: (f64, f64), q: (f64, f64), r: f64) -> f64 {
         let v = (p.0 + w[1] * d.0, p.1 + w[1] * d.1);
         let m = (0.5 * (u.0 + v.0), 0.5 * (u.1 + v.1));
         let cross = u.0 * v.1 - u.1 * v.0;
-        if m.0 * m.0 + m.1 * m.1 <= r * r {
+        // Strictly inside: a line that only touches the disc has its
+        // midpoint on the circle, and is outside.
+        if m.0 * m.0 + m.1 * m.1 < r * r * (1.0 - 1e-12) {
             area += 0.5 * cross;
         } else {
             let dot = u.0 * v.0 + u.1 * v.1;
@@ -851,5 +853,58 @@ fn f9_moved_flats_that_cross() {
             }
         }
     }
+    done();
+}
+
+/// The countersink's cut face moved, its spline edges read against the
+/// plane and the cone they should lie on.
+#[test]
+fn dbg_f8_edges() {
+    if !selected("dbg8") {
+        return;
+    }
+    let block = fin(&sweep::test_support::brick::<f64>((-2.0, 2.0), (0.0, 1.0), (-2.0, 2.0), tol()));
+    let tool = fin(&revolved(
+        &[(0.0, -0.2), (0.3, -0.2), (0.3, 0.5), (0.9, 1.1), (0.0, 1.1)],
+        Revolution::Full,
+    ));
+    let got = topo::subtract(&block, &tool, tol()).unwrap();
+    let drilled = Body::clone(&got.body().unwrap().body);
+    let cut = keep(&drilled, Point3::new(0.5, 0.0, 0.0), x_hat(), true).unwrap();
+    let mut out = String::new();
+    for d in [0.0, 0.05, -0.05, 0.2] {
+        let body = if d == 0.0 {
+            fin(&cut)
+        } else {
+            move_face(&cut, Point3::new(0.5, 0.0, 0.0), x_hat(), d).unwrap()
+        };
+        let c = 0.5 + d;
+        out.push_str(&format!("DBG8|moved {d:+}: {} faces, {} edges, {} vertices\n", body.faces().count(), body.edges().count(), body.vertex_points().count()));
+        for (k, p) in body.vertex_points() {
+            out.push_str(&format!("DBG8|  vertex {k:?} ({:.6}, {:.6}, {:.6})\n", p.x, p.y, p.z));
+        }
+        for (key, _) in body.faces() {
+            out.push_str(&format!("DBG8|  face {key:?} {:?}\n", body.face_surface(key).map(|s| s.kind())));
+        }
+        for view in body.edge_views() {
+            let Some(curve) = view.certified() else { continue };
+            let (t0, t1) = curve.params();
+            let at = |i: usize| curve.carrier().eval(t0 + (t1 - t0) * i as f64 / 16.0);
+            let (mut off_plane, mut off_cone, mut low): (f64, f64, f64) = (0.0, 0.0, 9.0);
+            for i in 0..=16 {
+                let q = at(i);
+                off_plane = off_plane.max((q.x - c).abs());
+                off_cone = off_cone.max(((q.x.hypot(q.z) - (q.y - 0.2)) / 2f64.sqrt()).abs());
+                low = low.min(q.y);
+            }
+            let kind = format!("{:?}", curve.carrier()).chars().take(8).collect::<String>();
+            let (a, b) = (at(0), at(16));
+            out.push_str(&format!(
+                "DBG8|  edge {:?} {kind} ({:.5},{:.5},{:.5})->({:.5},{:.5},{:.5}) off plane {off_plane:.2e} off cone {off_cone:.2e} lowest y {low:.5}\n",
+                view.key(), a.x, a.y, a.z, b.x, b.y, b.z
+            ));
+        }
+    }
+    eprintln!("{out}");
     done();
 }
