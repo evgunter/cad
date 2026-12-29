@@ -34,5 +34,6 @@ rows are `sweep::all shell_keyed_shaft`, the last two of
 `step-import::all a_read_back_body_whose_seam_slides_shells`, and
 `editor-core::all a_shell_names_the_parts_of_a_recut_seam::a_keyed_shafts_cavity_names_the_seam_that_its_keyway_cuts`.
 
-A keyway no wider than two walls still refuses, by another gate:
-`a-slot-narrower-than-two-walls-refuses-as-a-thin-wall`.
+A keyway no wider than two walls still refuses, by another gate: this shaft with a
+keyway 1.6 mm wide, its seams clear of it, refuses `ShellError::WallClearance`
+(`a-slot-narrower-than-two-walls-refuses-a-shell`).
