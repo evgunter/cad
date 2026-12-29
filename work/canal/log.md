@@ -670,3 +670,8 @@ them, are artefacts of its steps, and 48,470 ring and cylinder shapes like a
 handle on a cup show no true touch. The reading accepts the plain mug at 1 to
 8 mm. It gives up on a few leaning handles near the stop, after about 20 s: filed
 as `the-far-parts-reading-gives-up-on-some-sound-handles`.
+
+03:27Z. PR 12072's fix pass is in at 5fd09d7a628: the 366 lawful chamfers of
+the review that pass the room check now fit, a refusal says which of three things it means, and
+a fold is named as one. I read the new bound of a chamfer's foot, and it is right; the reviewer
+confirms the pass on that head. Then its row and the gate.
