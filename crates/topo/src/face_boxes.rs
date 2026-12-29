@@ -341,6 +341,14 @@ impl<T: Real> BodyBoxes<T> {
         })
     }
 
+    /// **The hull of every face's cover**, a refusal absorbing it
+    /// ([`crate::cover::hull_of_covers`]), as a cover: the region whose
+    /// extent [`Self::region`] reads. `None` for a body with no face.
+    pub(crate) fn covers_hull(&self) -> Option<FaceCovered<T>> {
+        // cover-reader: two-sided — the hull of a body's covers is an operand's half of the operation's region (`BodyBoxes::region`, which states what the region levers): a longer one decides sooner, a shorter one misses section points
+        crate::cover::hull_of_covers(self.covers.iter().cloned())
+    }
+
     /// A cover holding every face.
     ///
     /// # Errors
@@ -482,6 +490,21 @@ impl<T: Real> Default for HeldBoxes<T> {
     }
 }
 
+/// Boxes as [`HeldBoxes`] takes them, whose text leaves out the rings' boxes:
+/// those are made as they are asked for, so one reading may hold more of them.
+struct Read<T: Real>(Arc<BodyBoxes<T>>);
+
+impl<T: Real> core::fmt::Debug for Read<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let b = &self.0;
+        write!(
+            f,
+            "{:?} {:?} {:?} {:?} {:?}",
+            b.faces.faces, b.faces.boxes, b.covers, b.extent, b.reach
+        )
+    }
+}
+
 impl<T: Real> HeldBoxes<T> {
     /// `body`'s boxes at `band`. A reading at another band is not kept.
     fn get(&self, body: &Body<T>, band: Band, reads: BoxReads<T>) -> Arc<BodyBoxes<T>> {
@@ -490,19 +513,10 @@ impl<T: Real> HeldBoxes<T> {
             .0
             .get()
             .filter(|(boxes, _)| boxes.faces.band == band)
-            .map(|(boxes, record)| (Arc::clone(boxes), record));
-        // By text, since a poison box equals nothing; the rings' boxes are
-        // made as they are asked for, so one reading may hold more of them.
-        let text = |b: &BodyBoxes<T>| {
-            format!(
-                "{:?} {:?} {:?} {:?} {:?}",
-                b.faces.faces, b.faces.boxes, b.covers, b.extent, b.reach
-            )
-        };
-        let same = |a: &Arc<BodyBoxes<T>>, b: &Arc<BodyBoxes<T>>| text(a) == text(b);
-        match replay_or_derive(held, || Arc::new((reads.faces)(body, band)), same) {
-            Got::Held(boxes) => boxes,
-            Got::Derived(boxes, record) => {
+            .map(|(boxes, record)| (Read(Arc::clone(boxes)), record));
+        match replay_or_derive(held, || Read(Arc::new((reads.faces)(body, band)))) {
+            Got::Held(Read(boxes)) => boxes,
+            Got::Derived(Read(boxes), record) => {
                 let _ = self.0.set((Arc::clone(&boxes), record));
                 boxes
             }
@@ -535,7 +549,13 @@ pub(crate) struct Finishing<'f, T: Real> {
 
 impl<T: Real> core::fmt::Debug for Finishing<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_tuple("Finishing").field(self.held).finish()
+        let Self {
+            held,
+            reads: _,
+            caller: _,
+            made: _,
+        } = self;
+        f.debug_tuple("Finishing").field(held).finish()
     }
 }
 

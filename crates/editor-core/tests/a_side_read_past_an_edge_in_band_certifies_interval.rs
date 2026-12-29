@@ -81,13 +81,16 @@ fn cut_prism(off: f64, spread: Spread) -> ProfileDoc {
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr([
-                [len(0.0), len(0.0)],
-                [moved(v[0], sin), moved(v[1], cos)],
-                [len(4.0), len(1.0)],
-                [len(4.0), len(2.0)],
-                [len(0.0), len(2.0)],
-            ])],
+            loops: vec![
+                LoopProgram::polygon_expr([
+                    [len(0.0), len(0.0)],
+                    [moved(v[0], sin), moved(v[1], cos)],
+                    [len(4.0), len(1.0)],
+                    [len(4.0), len(2.0)],
+                    [len(0.0), len(2.0)],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

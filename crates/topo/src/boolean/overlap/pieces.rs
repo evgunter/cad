@@ -34,7 +34,7 @@ use geom_core::{Band, Point3, Real, Sign, UnitVec3};
 use super::{
     FaceContainment, HeldPart, HeldStretch, OverlapRead, RegionCell, Span, cut_order, place,
 };
-use crate::boolean::zip::Roots;
+use crate::union_find::Roots;
 
 /// A straight way, and the places where it meets an outline, in order: how far
 /// along it each is, and the loop that it meets there.
@@ -107,7 +107,7 @@ fn pair([a, b]: [usize; 2]) -> [usize; 2] {
 /// Joins two loops' pieces, and names what is apart from either by the piece
 /// that they make.
 fn join(pieces: &mut Roots<usize>, apart: &mut BTreeSet<[usize; 2]>, [a, b]: [usize; 2]) {
-    if pieces.union(a, b) {
+    if pieces.join(a, b) {
         *apart = apart
             .iter()
             .map(|of| pair(of.map(|l| pieces.find(l))))
@@ -176,7 +176,7 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
                 if touching.find(a) != touching.find(b)
                     && !matches!(first.touches(&second, band), Ok(false))
                 {
-                    touching.union(a, b);
+                    touching.join(a, b);
                 }
             }
         }

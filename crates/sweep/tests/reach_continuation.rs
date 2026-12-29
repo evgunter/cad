@@ -17,7 +17,7 @@
 use geom_core::{Point2, Tol};
 use geom_core::{RigidMotion, Turns, UnitVec3};
 use profile::SketchPlane;
-use profile::{Open, ProfileLoop, RawLoop, Start};
+use profile::{ProfileLoop, RawLoop, Start, start};
 use sweep::test_support::{extruded, finished, sketch_at};
 use topo::{AtRestBody, Body, BooleanBody, BooleanError, BooleanOp, BooleanResult};
 
@@ -33,7 +33,7 @@ fn tol() -> Tol {
 /// fillet door.
 fn rounded(r: f64) -> ProfileLoop<f64> {
     let t = tol();
-    Open.at(Point2::new(W / 2.0, 0.0))
+    start(Point2::new(W / 2.0, 0.0))
         .toward(1.0, 0.0, t)
         .expect("south runs east")
         .fillet(r, t)
@@ -66,7 +66,7 @@ fn rounded(r: f64) -> ProfileLoop<f64> {
 /// the tangent points of the full outline's east fillets.
 fn rounded_west(r: f64) -> ProfileLoop<f64> {
     let t = tol();
-    Open.at(Point2::new(W / 2.0, 0.0))
+    start(Point2::new(W / 2.0, 0.0))
         .line_to(Point2::new(W - r, 0.0), t)
         .expect("south runs east")
         .line_to(Point2::new(W - r, H), t)
@@ -209,8 +209,7 @@ fn the_tangent_edge_cover_holds_with_the_fillet_on_either_operand() {
 /// corner — the concave one included — rounded by `r`.
 fn ell_rounded(r: f64) -> ProfileLoop<f64> {
     let t = tol();
-    let mut path = Open
-        .at(Point2::new(3.0, 0.0))
+    let mut path = start(Point2::new(3.0, 0.0))
         .toward(1.0, 0.0, t)
         .expect("south runs east");
     for (corner, (dx, dy)) in [
@@ -451,8 +450,7 @@ fn comb() -> AtRestBody<f64> {
     // The tip corner sits r(√2 − 1) below y = 0, so the fillet's lowest
     // point (azimuth −90°, mid-arc) is on it; each side rises 1.5 − tip.
     let side = 1.5 - r * (1.0 - core::f64::consts::SQRT_2);
-    let outline: ProfileLoop<f64> = Open
-        .at(Point2::new(0.0, 0.0))
+    let outline: ProfileLoop<f64> = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), t)
         .expect("the west block's foot")
         .line_to(Point2::new(2.0, 1.5), t)
@@ -1006,16 +1004,15 @@ fn corner_rod(rho: f64, z0: f64, len: f64) -> AtRestBody<f64> {
     )
 }
 
-/// The face pairs across `b`'s edges described `TangentIntersection`,
-/// both ways round.
+/// The face pairs across `b`'s tangent edges, both ways round: the edges
+/// whose two faces read tangent, whatever each stores.
 fn tangent_edge_faces(b: &Body<f64>) -> Vec<(topo::FaceKey, topo::FaceKey)> {
+    let band = geom_core::Band::linear(tol()).expect("the run's band");
     b.edges()
-        .filter(|(_, e)| {
+        .filter(|&(k, _)| {
             matches!(
-                b.get_curve_geom(e.curve)
-                    .and_then(|g| g.certified())
-                    .map(|c| c.description()),
-                Some(geom_brep::EdgeDescription::TangentIntersection { .. })
+                topo::edge_wedge(b, k, band),
+                Some(geom_brep::WedgeVerdict::Seam { .. })
             )
         })
         .flat_map(|(_, e)| {
@@ -1060,7 +1057,12 @@ fn a_rod_continuing_a_fillet_is_covered_by_the_glued_line_touch() {
         ),
     ];
     let mut covered = 0;
-    for (name, p, plate_area) in &plates {
+    for ((name, p, plate_area), fillets) in plates.iter().zip([4, 2]) {
+        assert_eq!(
+            tangent_edge_faces(p).len(),
+            2 * 2 * fillets,
+            "{name}: each fillet has a tangent edge at either end, read both ways round"
+        );
         for rho in [R, 0.3] {
             for (z0, len) in ranges {
                 let rod = corner_rod(rho, z0, len);

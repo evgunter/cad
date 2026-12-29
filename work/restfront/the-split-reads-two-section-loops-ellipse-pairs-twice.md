@@ -14,7 +14,7 @@ closed: 2026-12-26
 check 9's contact reading whether two loops of a section meet. Where that
 reads disjoint, it reads every pair with an ellipse edge again
 (`edges_clear`). It had to while the contact reading skipped ellipses.
-That reading now covers them (`validate::spans_meet`, arm 6), through the
+That reading now covers them (`validate::spans_meet`), through the
 same `geom_brep::curve_pair::meet`. The answer is the same; the cost is
 paid twice.
 
@@ -22,13 +22,7 @@ paid twice.
 that stand apart as clear, and `edges_clear` did not, so a bore with a web across it
 could not be split by a plane that leans
 (`work/cleavetail/a-bore-with-a-web-across-it-is-not-split-by-a-plane-that-leans.md`).
-The split no longer reads an ellipse pair again: what check 9 reads
-(`validate::reads_carrier`) it takes at its word. `edges_clear` stays for a pair with a
-spiric or a spline, which check 9 does not read, and its rows with it.
 
-**What was asked:** drop `edges_clear`, and move its own rows
-(`edge_pair_rows`, `far_clear_rows`), which test the reader, to
-`spans_meet`. An edge on a carrier that
-`validate::reads_carrier` leaves out stays undecided here
-(`OutlineEdge::Undecided`), and that list should then be the one function
-too.
+Check 9 reads every carrier now, so the split takes its word on every pair.
+`edges_clear` is gone, and its rows ask `spans_meet` (`validate::spans_apart`). An edge
+with no certified curve still leaves two loops undecided.

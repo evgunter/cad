@@ -28,3 +28,29 @@ on `bypiece/review-11151-295fb1c4`
 The draft reads its self-interference within a piece, reads the cells it made
 once against the other pieces, and states the material it adds
 (`topo::AddedMaterial`) as the blend does.
+
+## Read 2026-12-26 (nothing run)
+
+Where the refusal comes from, and what the draft lacks (`crates/topo/src/draft.rs`):
+
+- `faces_stand_apart` takes its faces from `Scope::whole(staged)` and returns
+  `Interfere` for any pair with a changed face that crosses. It has two lanes,
+  planar pairs (`shell::walls_cross`) and a changed wall against a curved face
+  (`clearance::embedded`), and neither compares solids. Both need the
+  within-a-piece restriction, and the second can also refuse
+  `InterferenceUncertified` against another piece.
+- `draft_faces_at` ends in `T::finish`, not `finish_made`, so today it hands
+  the gate no `Made` and `Drafted` has no `MadeRead` to return.
+- The blend's model is `added_material` in
+  `crates/sweep/src/blend/surgery.rs`. It starts from a list of neighbours its
+  band's reach already found (`super::reach::Neighbour`), and then looks for a
+  corner or edge middle of the other piece in the added material. The draft
+  has no such list; the pairs `faces_stand_apart` meets across two solids are
+  likely the nearest thing to one. They would not show a piece that the
+  added material swallows whole, whose skin crosses no wall.
+- `shells_nest`, which runs next, is a third reading over the whole body. It
+  asks one vertex of each shell against every other shell, before and after,
+  and refuses `Passes` or `PassEachOther` where the answer changed. It
+  compares no solids either, and its doc rests on the faces being apart, so
+  it needs the same restriction. Its change of side is what would show a
+  swallowed piece.

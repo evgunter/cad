@@ -12,7 +12,7 @@
 
 use geom_core::Tol;
 use sweep::test_support::finished;
-use topo::{Body, ReplaceFaceError};
+use topo::{Body, FaceKey, ReplaceFaceError};
 
 use crate::common::approx::box_with_bumped_cap;
 
@@ -253,6 +253,72 @@ fn a_spline_capped_box_shells_sealed_and_open() {
         (volume - want).abs() <= pad + 10.0 * eps,
         "eps {eps:e}: the opened shell weighs {volume} against its closed form {want}"
     );
+}
+
+/// **Two sides move together under a cap cut to its face.** The cap holds, its
+/// chart ending at the box's own sides, so the old corner is a corner of the
+/// chart and the curve that the two moves share is read from its other end.
+/// Flat, bumped and hollowed, and the sides by unequal steps: the cap's
+/// corners stand on the cap, over the moved sides' corner.
+#[test]
+fn two_sides_move_together_under_a_cap_cut_to_its_face() {
+    let eps = Tol::witness().eps();
+    for (bump, (dx, dy)) in [(0.0, (0.1, 0.1)), (0.2, (0.05, 0.3)), (-0.3, (0.25, 0.02))] {
+        let pose = format!("eps {eps:e}, bump {bump}, sides in by {dx} and {dy}");
+        let (mut body, cap) = box_with_bumped_cap(bump);
+        let Ok(geom::Surface::Nurbs(chart)) = body.face_surface(cap) else {
+            panic!("the cap is a spline");
+        };
+        let chart = std::sync::Arc::clone(chart);
+        let side = |x: bool| {
+            let is = |k: FaceKey| match body.face_surface(k) {
+                Ok(geom::Surface::Plane { frame }) => {
+                    let (n, o) = (frame.axis(), frame.origin());
+                    if x {
+                        n.x.abs() > 0.9 && o.x < 1.0
+                    } else {
+                        n.y.abs() > 0.9 && o.y < 1.0
+                    }
+                }
+                _ => false,
+            };
+            body.faces()
+                .map(|(k, _)| k)
+                .find(|&k| is(k))
+                .expect("a side")
+        };
+        let steps = [(side(true), dx), (side(false), dy)];
+        let moves: Vec<_> = body
+            .faces()
+            .map(|(k, f)| {
+                let by = steps.iter().find(|s| s.0 == k).map_or(0.0, |s| s.1);
+                topo::ChartMove {
+                    faces: vec![k],
+                    distance: f.sense.signed(-by),
+                }
+            })
+            .collect();
+        topo::offset_surfaces_together(
+            &mut body,
+            &moves,
+            crate::common::approx::band(),
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("{pose}: {e}"));
+        let moved = finished(&pose, body, Tol::witness());
+        // The cap's chart is `(2u, 2v)` over the box.
+        let want = chart.eval(0.5 * dx, 0.5 * dy);
+        let near = moved
+            .vertices()
+            .map(|(_, v)| *moved.get_point(v.point).expect("a live vertex's point"))
+            .map(|p| p.distance(want))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            near <= 10.0 * eps.max(1e-12),
+            "{pose}: the corner is {near:e} off"
+        );
+    }
 }
 
 /// **Bodies whose charts meet tangentially shell onto their closed

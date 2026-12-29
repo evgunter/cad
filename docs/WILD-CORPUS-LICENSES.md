@@ -183,7 +183,7 @@ question above asked of it first.
 | file | upstream | license | notes |
 |---|---|---|---|
 | `openbot/Name_Back.step` | `isl-org/OpenBot` | MIT | imports; Siemens NX |
-| `openbot/glue_connector_bottom.step` | ↑ | MIT | refuses (a cone tangent to a plane) |
+| `openbot/glue_connector_bottom.step` | ↑ | MIT | imports |
 | `openbot/glue_connector_top_A.step` | ↑ | MIT | refuses (`DEGENERATE_TOROIDAL_SURFACE`) |
 | `low_cost_robot/gripper_trigger.step` | `AlexanderKoch-Koch/low_cost_robot` | MIT | refuses (an edge between two planes nearer than its declared uncertainty); Autodesk |
 | `zoo/cube.step` | `KittyCAD/modeling-app` | MIT | refuses (an untyped uncertainty) |

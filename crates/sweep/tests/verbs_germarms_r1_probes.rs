@@ -230,7 +230,7 @@ fn r1_the_grazing_red_refuses_on_a_line_carrier() {
     };
     assert!(
         text.starts_with(&format!(
-            "an edge of the {which} operand touches or crosses a curved face"
+            "an edge of the {which} operand touches or crosses a face"
         )) && text.ends_with(&format!("Recourse: {}", geom_core::COINCIDENCE_RECOURSE)),
         "{text}"
     );

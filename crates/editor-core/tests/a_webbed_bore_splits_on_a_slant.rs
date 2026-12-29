@@ -36,7 +36,7 @@ fn a_bore_with_a_web_across_it_splits_level_and_on_a_slant() {
     };
     let block = |x: f64, y: f64| desc(vec![vec![(-x, -y), (x, -y), (x, y), (-x, y)]]);
     let bore = ProfileProgram {
-        loops: vec![LoopProgram::circle(0.0, 0.0, 1.0).unwrap()],
+        loops: vec![LoopProgram::circle(0.0, 0.0, 1.0).unwrap().into()],
         ids: Vec::new(),
         on: None,
     };
@@ -59,7 +59,7 @@ fn a_bore_with_a_web_across_it_splits_level_and_on_a_slant() {
     let own = editor_core::test_support::frame_on(
         &doc,
         &Operand::from(webbed),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let pose = |def| Operand::Pose(Box::new(def));

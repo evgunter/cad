@@ -2,10 +2,12 @@
 id: the-seg-differential-agrees-with-the-plane-instance
 kind: unit
 title: a differential of profile::seg against the plane instance agrees over profile's rejection rows, pair-contact rows and reach fuzz
-status: dispatched
+status: closed
 opened: 2026-11-22
+closed: 2026-12-26
 priority: P0
 cost: H
+pr: 10651
 ---
 
 

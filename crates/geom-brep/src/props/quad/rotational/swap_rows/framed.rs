@@ -445,7 +445,7 @@ fn projected_integrals_hold_high_precision_truths() {
                 &e,
                 |_| pieces,
                 |at| {
-                    let [f, g] = cylinder_projected_forms(radius, &e, at, 0.25);
+                    let [f, g] = WallQ::Round(radius).projected_forms(&e, at, 0.25);
                     let minus = -Interval::one();
                     [f.mul(at.du).scale(minus), g.mul(at.du).scale(minus), at.du]
                 },
@@ -680,7 +680,7 @@ fn round_zero_read_for_one_anchor_refuses_another() {
         &EdgeTermQ::Projected(p.clone()),
         chart,
         Some(RoundZero::Cylinder {
-            radius,
+            wall: WallQ::Round(radius),
             anchor: 0.3,
         }),
     )
@@ -690,7 +690,7 @@ fn round_zero_read_for_one_anchor_refuses_another() {
         &read,
         0,
         RoundZero::Cylinder {
-            radius,
+            wall: WallQ::Round(radius),
             anchor: 0.4,
         },
     );
@@ -711,7 +711,7 @@ fn round_zero_read_with_the_turn_is_the_round_read_alone() {
             (
                 RotationalChartQ::Cylinder { radius },
                 RoundZero::Cylinder {
-                    radius,
+                    wall: WallQ::Round(radius),
                     anchor: 0.3,
                 },
             ),

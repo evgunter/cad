@@ -679,7 +679,7 @@ fn half_disc_loft() -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
     use editor_core::{ProgramArcData, ProgramStep, ProgramTarget};
     let half_disc = |r: f64| {
         LoopProgram::Chain(vec![
-            ProgramStep::At(fixture::len2([r, 0.0])),
+            ProgramStep::Start(fixture::len2([r, 0.0])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: ProgramTarget::Point(fixture::len2([-r, 0.0])),
                 b: fixture::scl(1.0),
@@ -693,7 +693,7 @@ fn half_disc_loft() -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
         let (d, p) = insert(
             doc,
             Node::Profile(editor_core::ProfileProgram {
-                loops: vec![half_disc(r)],
+                loops: vec![half_disc(r).into()],
                 ids: Vec::new(),
                 on: None,
             }),
