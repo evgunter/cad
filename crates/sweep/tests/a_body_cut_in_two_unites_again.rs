@@ -272,6 +272,56 @@ fn halves_with_the_rim_alone_share_nothing() {
     }
 }
 
+/// Every operation of `whole`, of volume `volume`, with a part of itself of
+/// volume `held`, in either order: they unite to the whole and meet in the
+/// part, the whole less the part is the rest of it, and the part less the
+/// whole is nothing.
+fn assert_holds(
+    pose: &str,
+    (whole, volume): (&AtRestBody<f64>, f64),
+    (part, held): (&AtRestBody<f64>, f64),
+) {
+    for (order, a, b) in [("whole, part", whole, part), ("part, whole", part, whole)] {
+        let united = topo::union(a, b, tol());
+        assert_body(&format!("{pose}: ∪ {order}"), united, volume);
+        let met = topo::intersect(a, b, tol());
+        assert_body(&format!("{pose}: ∩ {order}"), met, held);
+    }
+    let left = topo::subtract(whole, part, tol());
+    assert_body(&format!("{pose}: whole ∖ part"), left, volume - held);
+    let none = topo::subtract(part, whole, tol());
+    assert!(
+        matches!(none, Ok(BooleanResult::Empty)),
+        "{pose}: part ∖ whole: {none:?}"
+    );
+}
+
+/// **The ball and a half of itself**, poled along the cut and beside it. The
+/// half's round face lies on the ball's, and its flat one in it. At the
+/// negative cuts the rim is one closed edge inside the ball's one face, and
+/// its lone vertex stands there with the section leaving and arriving along
+/// that edge: the strut minted at it faces as the orbit says, which the
+/// halves' closed volumes check.
+///
+/// Red where that strut is refused, and where it is minted facing the other
+/// way.
+#[test]
+fn a_ball_holds_each_half_of_itself() {
+    for pole in [Y, Z] {
+        let whole = rest("the whole", ball(pole).0);
+        for c in [-0.999, -0.4, 0.0, 0.3] {
+            let pose = format!("the ball poled {pole:?}, cut at x = {c}");
+            for (i, (half, held)) in halves(&pose, ball(pole), beyond_x(c), cap(c))
+                .iter()
+                .enumerate()
+            {
+                let pose = format!("{pose}, half {i}");
+                assert_holds(&pose, (&whole, ball_volume(1.0)), (half, *held));
+            }
+        }
+    }
+}
+
 /// What a tool holds of a whole, read off the operands' own difference:
 /// a rim of several arcs has no short closed form, and the union is held
 /// to the whole's.
@@ -324,6 +374,28 @@ fn a_bite_out_of_a_torus_unites_again() {
         let pose = format!("a quarter of the torus's top, {side}");
         let tool = brick::<f64>(x, (0.2, 6.0), (0.0, 6.0), tol());
         halves_by_difference(&pose, torus(), tool);
+    }
+}
+
+/// A torus and a quarter of itself, or what is left of it, in every
+/// operation and either order: the quarter's rim lies in the torus's face on
+/// one side of its wrap edges, and meets them on the other.
+#[test]
+fn a_torus_holds_a_bite_of_itself() {
+    let whole = rest("the whole", torus().0);
+    for (side, x) in [("on the wrap edge", (0.0, 6.0)), ("off it", (-6.0, 0.0))] {
+        let tool = rest("the tool", brick::<f64>(x, (0.2, 6.0), (0.0, 6.0), tol()));
+        for (what, out) in [
+            ("the rest", topo::subtract(&whole, &tool, tol())),
+            ("the bite", topo::intersect(&whole, &tool, tol())),
+        ] {
+            let pose = format!("the torus and {what} of a quarter, {side}");
+            let Ok(BooleanResult::Body(part)) = out else {
+                panic!("{pose}: {out:?}")
+            };
+            let held = volume_of(&part.body).0;
+            assert_holds(&pose, (&whole, torus().1), (&part.body, held));
+        }
     }
 }
 

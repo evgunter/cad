@@ -2,9 +2,10 @@
 id: a-ball-with-its-own-half-refuses-at-the-rims-one-vertex
 kind: issue
 title: A ball with a half of itself refuses at the one vertex of a closed rim
-status: open
+status: closed
 opened: 2026-12-25
 priority: P0
+closed: 2026-12-29
 ---
 
 
@@ -53,3 +54,21 @@ without that PR:
 A quarter of a torus with the rest of that torus (the bite of
 `a_bite_out_of_a_torus_unites_again`) refuses its difference and its meet
 as `CoincidentShell` too.
+
+## Closed 2026-12-29
+
+The pierce no longer refuses there: it mints the strut by the star's tip, as at
+every other vertex. On main at 17b15543f9c six of the twelve operations
+refused at c = −0.4, on either pole and at each of the three ε; the three that
+had refused `CoincidentShell` were answered already. All twelve now build at
+the ball's and the caps' closed volumes, at c = −0.999, −0.4, 0 and 0.3
+(`a_body_cut_in_two_unites_again::a_ball_holds_each_half_of_itself`).
+
+**Why the order decided it.** The half's round face lies on the ball's, and
+where two faces share a region the table keeps the first operand's copy
+(`boolean::tables::posture_lump`). So at the rim's vertex the half's round
+face reads as kept, and its flat one as dropped or the other way about, in the
+half ∪ ball, the ball ∩ half and the ball ∖ half: the section leaves and
+arrives along the rim and a strut is owed. In the ball ∪ half, the half ∩ ball
+and the half ∖ ball both read one way, nothing is cut at that vertex, and the
+pose is not reached.

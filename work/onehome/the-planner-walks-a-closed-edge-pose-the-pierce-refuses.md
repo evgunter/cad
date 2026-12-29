@@ -66,3 +66,16 @@ reaches the pose. It also says that the pierce mints by the orbit's tip alone
 (`site.tip()`), so lifting its refusal would answer from the tip, and the
 planner answers from the sector walk: one policy needs a choice between those
 two sources, not only the removal of one branch.
+
+## The pierce's half is taken (2026-12-29)
+
+The pierce mints the strut there by the orbit's tip
+(`crate::star::Site::tip`), and `insert::strut_at_closed_edge`, which only it
+asked, is gone. The row that checks it is
+`a_body_cut_in_two_unites_again::a_ball_holds_each_half_of_itself` (sweep),
+against the caps' closed volumes.
+
+What is left is the planner's: at the same pose it still walks the germs
+(`strut_faces_first` answers `None`, and `walk_faces_first` orders them), it is
+still not reached by any row, and the wrap-tip facing doubted above has none
+either.
