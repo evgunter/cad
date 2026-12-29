@@ -65,7 +65,13 @@ fn edge_of(walls: [Wall; 2]) -> (Body<f64>, EdgeKey) {
     let tangent = Vec3::new(tangent.x, tangent.y, 0.0).normalize();
     let up = Vec3::new(0.0, 0.0, 1.0);
     let out = tangent.cross(up);
-    for (side, wall) in [(sides.plus, walls[0]), (sides.minus, walls[1])] {
+    // A wall's chart turns its normal over with the way it leaves the edge, and
+    // a face lies to the left of its half-edge. So the sense that puts a wall
+    // on its own side of the edge is its half-edge's, whichever way it leaves.
+    for (side, wall, sense) in [
+        (sides.plus, walls[0], FaceSense::AGAINST),
+        (sides.minus, walls[1], FaceSense::ALONG),
+    ] {
         let net = |off: f64| {
             let column = |k: f64| {
                 tangent * (wall.run * k)
@@ -73,16 +79,16 @@ fn edge_of(walls: [Wall; 2]) -> (Body<f64>, EdgeKey) {
             };
             NurbsSurface::new(
                 KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
-                KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
                 if wall.past {
                     [-2.0, 0.0, 2.0]
                 } else {
                     [0.0, 1.0, 2.0]
                 }
                 .iter()
-                .flat_map(|&k| [p0 + column(k), p1 + column(k)])
+                .flat_map(|&k| [p0, p0 + (p1 - p0) * 0.5, p1].map(|p| p + column(k)))
                 .collect(),
-                vec![1.0; 6],
+                vec![1.0; 9],
             )
             .unwrap()
         };
@@ -98,11 +104,6 @@ fn edge_of(walls: [Wall; 2]) -> (Body<f64>, EdgeKey) {
             <f64 as crate::props::AtRestPolicy>::fitted_lane(),
         )
         .unwrap();
-        let sense = if wall.run > 0.0 {
-            FaceSense::ALONG
-        } else {
-            FaceSense::AGAINST
-        };
         body.set_face_surface_unvouched_for_tests(
             side.face,
             crate::euler::FaceSurface::New {
@@ -173,19 +174,32 @@ fn a_row_off_a_smooth_edge_refuses_at_its_certificate() {
     }
 }
 
-/// **Two walls that leave the edge on one side make a cusp, not a smooth
-/// seam.** The row they share says where the edge is and nothing of how its
-/// faces meet there, which the edge's wedge reads: tier 3's reading of the
-/// described edge is no smooth one.
+/// What the wedge of the described `edge` reads as.
+fn wedge(body: &Body<f64>, edge: EdgeKey) -> Option<geom_brep::WedgeClass> {
+    let points = crate::wedge_reach::FacePoints::of(body);
+    crate::edge_wedge::edge_wedge_read(&points, edge, band()).map(|(class, _)| class)
+}
+
+/// **Two walls that leave the edge on one side make a cusp, and none reads it
+/// as a smooth seam.** The row they share says where the edge is and nothing
+/// of how its faces meet there. That is the edge's wedge, which reads a seam
+/// of two walls that run on into one another and no seam of these.
 #[test]
 fn two_walls_on_one_side_of_the_edge_are_no_smooth_seam() {
     let deep = Wall { bend: 0.03, ..ON };
-    for walls in [[ON, deep], [deep, ON]] {
+    for (walls, runs_on) in [
+        ([ON, BACK], true),
+        ([BACK, ON], true),
+        ([ON, deep], false),
+        ([deep, ON], false),
+    ] {
         let (mut body, edge) = edge_of(walls);
         let got = describe(&mut body, edge);
-        let points = crate::wedge_reach::FacePoints::of(&body);
-        let read = crate::edge_wedge::edge_wedge_read(&points, edge, band());
-        println!("CUSP {got:?} row {} wedge {read:?}", is_row(&body, edge));
+        assert!(got.is_ok() && is_row(&body, edge), "{got:?}");
+        let read = wedge(&body, edge);
+        println!("WEDGE {runs_on} {read:?}");
+        let seam = matches!(read, Some(geom_brep::WedgeClass::Seam { .. }));
+        assert_eq!(seam, runs_on, "{read:?}");
     }
 }
 
@@ -203,6 +217,14 @@ fn a_smooth_edge_inside_one_walls_chart_refuses() {
     for walls in [[ON, on_past], [on_past, ON]] {
         let (mut body, edge) = edge_of(walls);
         let got = describe(&mut body, edge);
-        println!("PAST {got:?}");
+        assert!(
+            matches!(
+                &got,
+                Err(DescribeRefusal::Undecided { escalation, .. })
+                    if escalation.rung() == geom_brep::MustCarryRung::Arm
+                        && escalation.diag().margin.is_invalid()
+            ),
+            "{got:?}"
+        );
     }
 }
