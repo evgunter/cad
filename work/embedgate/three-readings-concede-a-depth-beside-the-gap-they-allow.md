@@ -35,6 +35,19 @@ It is so for tips 0.3, 0.6 and 1.0 half wide where they reach the slab's side, w
 
 The second and third drop a strip of the face that is presented, where the first certifies a pair: the strip goes unread and a crossing in it is not found. Found by the review of PR 12028. **No body is known that has both at once, for those two.**
 
+**Fixed for that body** by the PR that closes this section: `one_spread` reads each face's image at a shared vertex over where all of its edges end there (`EdgeEnds` in `crates/topo/src/injective.rs`), so the gap is in the pair's one spread. Every slab above is refused at 0.95 ε each and embedded at 0.45, and a vertex stored 0.95 ε off the point where all the edges end is embedded (`corner_gap_rows`). Over the fast sets of topo and sweep at the three ε, no body changed verdict, and no corner of a body that the reading asked has a gap past 0.06 ε.
+
+**Still conceded beside it:**
+
+- The three readings of the table at the top.
+- The gap where the pair has no value read, as under a curved edge's graph (`a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face`).
+- The gap where one face is signed off the other's own surface, which asks no spread. PR 10438 sums it there for a shared row.
+- The gap at a tied vertex, whose arm (`tied_apart`) sums each side's place and not where the corner's other edge ends.
+
 ## Next
 
-Hand each reading the gap it allows, and decide the sum, as `beside_contact_and` does; for the gap at a presented corner, as PR 10438 does (`edges_on_its_surface`), where the zero is read. The quadric's row then turns over: 0.95 ε of each refuses.
+- **`lens_bends`** needs the gap that `lens_leaves` allows, handed on with each end it reads, and `beside_contact_and` in place of `beside_contact`.
+- **`bends_onto_face`** has five callers, each with a gap of its own from `on_vertex`. It needs that gap as an argument, in metres, added to the depth before it is decided.
+- **The quadric** needs its heights and its depths decided as one sum. Its row then turns over: 0.95 ε of each refuses.
+
+No body is known for the first two. A lens's needs edges of about 1.4e-4 m at ε 1e-9, read off the code; a corner's depth is a rounding on point data, so only a wide family could have one.

@@ -852,15 +852,47 @@ fn a_lift_within_eps_may_leave_a_common_run_far_along_a_shallow_angle() {
 }
 
 /// **The strip between two arms' ends is in the pieces**, across its whole
-/// width: a reflex corner about `+x` whose arms end 0.4ε either side of the
+/// width: a reflex corner about `+x` whose arms end 0.32ε either side of the
 /// vertex, and a face on a plane 0.3 rad off its own whose straight rim
-/// slants 0.3 rad across the strip, slid 0.8ε onto it. Its common line runs
-/// along the strip at five places across it, for 1.6ε or more. Red if either
+/// slants 0.3 rad across the strip, slid 0.64ε onto it, so that the two reach less
+/// than ε past each other. Its common line runs
+/// along the strip at five places across it, for 1.2ε or more. Red if either
 /// piece keeps its own edge's end for its corner, or a corner moves part of
 /// the way: the run's far end is then in neither piece, past the triangle at
 /// the vertex, and no separator reads it.
 #[test]
 fn the_strip_between_two_arms_ends_is_held_by_the_pieces() {
+    let eps = Tol::witness().eps();
+    let f = about_x(4.0, 0.5).0.apart_by(0.32 * eps);
+    let (s, c) = 0.3_f64.sin_cos();
+    let g = Face {
+        u: [c, s * c, s * s],
+        w: [-s, c * c, c * s],
+        ..Face::beside(X, 1.0, (0.2, 0.2))
+    };
+    for y in [-0.28, -0.16, 0.0, 0.16, 0.28] {
+        let onto = g.normal()[1] * y * eps;
+        let g = g.posed([0.0, -0.64 * eps], onto);
+        let pair = Pair {
+            f: &f,
+            g: &g,
+            half: 0.01,
+        };
+        let far = |r: &Run| dot(r.to, r.to).max(dot(r.from, r.from)).sqrt();
+        assert!(
+            pair.common().iter().any(|r| far(r) > 1.2 * eps),
+            "{y}: {pair:?}"
+        );
+        assert!(certified_in(&f, &g, 0.01), "{y}ε across");
+    }
+}
+
+/// [`the_strip_between_two_arms_ends_is_held_by_the_pieces`] with its slips a
+/// quarter greater, its rim crossing the strip by one arm's end: 1.17ε past the
+/// other face, each slip within ε, and refused. Red if a corner's image is where one
+/// of its arms ends alone.
+#[test]
+fn a_strip_between_two_arms_ends_that_reaches_past_eps_is_not_parted() {
     let eps = Tol::witness().eps();
     let f = about_x(4.0, 0.5).0.apart_by(0.4 * eps);
     let (s, c) = 0.3_f64.sin_cos();
@@ -869,21 +901,8 @@ fn the_strip_between_two_arms_ends_is_held_by_the_pieces() {
         w: [-s, c * c, c * s],
         ..Face::beside(X, 1.0, (0.2, 0.2))
     };
-    for y in [-0.35, -0.2, 0.0, 0.2, 0.35] {
-        let onto = g.normal()[1] * y * eps;
-        let g = g.posed([0.0, -0.8 * eps], onto);
-        let pair = Pair {
-            f: &f,
-            g: &g,
-            half: 0.01,
-        };
-        let far = |r: &Run| dot(r.to, r.to).max(dot(r.from, r.from)).sqrt();
-        assert!(
-            pair.common().iter().any(|r| far(r) > 1.5 * eps),
-            "{y}: {pair:?}"
-        );
-        assert!(certified_in(&f, &g, 0.01), "{y}ε across");
-    }
+    let g = g.posed([0.0, -0.8 * eps], g.normal()[1] * -0.35 * eps);
+    assert!(!certified_in(&f, &g, 0.01));
 }
 
 /// **A corner is read alike whichever of its arms is stored first**, a line

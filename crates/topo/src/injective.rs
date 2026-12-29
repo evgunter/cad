@@ -17617,7 +17617,9 @@ fn one_vertex(gap: Interval, band: Band) -> bool {
 /// positive. Every face point the presentation drops there lies between
 /// the two edges, within that gap of the other edge — within the band,
 /// in metres, of the face's own boundary. A coincidence farther from the
-/// boundary than the band cannot pass through it.
+/// boundary than the band cannot pass through it. Where the pair is then read off a
+/// separator by value, how far the one face's ends reach past the other's is held
+/// to the pair's one ε ([`EdgeEnds`]).
 ///
 /// **The chart gap is metred by the first fundamental form.** Along the
 /// chart segment from `b` to `a`, `d = a − b`, the image moves at
@@ -29092,7 +29094,8 @@ enum OneSpread {
     /// Not shown to be: the pair is not parted by this separator.
     Past,
     /// A zero has no value read, for a reason ([`Unread`]) under which each is
-    /// still conceded ε for itself.
+    /// still conceded ε for itself; or an edge's end at a shared vertex has none
+    /// ([`EdgeEnds`]), and is conceded as [`on_vertex`] holds it.
     Unread,
 }
 
@@ -29137,13 +29140,11 @@ fn one_spread(
             };
         }
     };
-    let Some([x, y]) = ends.held_by(psi, [x, y]) else {
-        return OneSpread::Past;
-    };
-    if is_zero(spread(x, y, side), band) {
-        OneSpread::Within
-    } else {
-        OneSpread::Past
+    let ([x, y], all) = ends.held_by(psi, [x, y]);
+    match (is_zero(spread(x, y, side), band), all) {
+        (true, true) => OneSpread::Within,
+        (true, false) => OneSpread::Unread,
+        (false, _) => OneSpread::Past,
     }
 }
 
@@ -29158,7 +29159,7 @@ fn one_spread(
 /// Read once for a pair of cells, when first asked ([`one_spread`]).
 struct EdgeEnds<'p> {
     of: Option<([&'p Piece<'p>; 2], &'p [VertexKey], Band)>,
-    read: core::cell::OnceCell<[Vec<Point3<Interval>>; 2]>,
+    read: core::cell::OnceCell<[Vec<Option<Point3<Interval>>>; 2]>,
 }
 
 impl<'p> EdgeEnds<'p> {
@@ -29178,9 +29179,9 @@ impl<'p> EdgeEnds<'p> {
         }
     }
 
-    /// How far each face lies off the separator, `off` over its zero, over its
-    /// edges' ends too. `None` where one of those has no value.
-    fn held_by(&self, psi: &Psi, off: [Interval; 2]) -> Option<[Interval; 2]> {
+    /// How far each face lies off the separator: `off`, over its zero, and over its
+    /// edges' ends too; and whether every one of those was read.
+    fn held_by(&self, psi: &Psi, off: [Interval; 2]) -> ([Interval; 2], bool) {
         let ends = self.read.get_or_init(|| match self.of {
             Some((faces, vertices, band)) => faces.map(|p| {
                 let at = |v: &VertexKey| edge_ends(p, *v, band);
@@ -29188,18 +29189,32 @@ impl<'p> EdgeEnds<'p> {
             }),
             None => Default::default(),
         });
-        let over = |off, ends: &[Point3<Interval>]| {
-            ends.iter().try_fold(off, |off, &q| {
-                Some(hull(off, psi.corner_value(q)? / psi.gradient_norm()))
+        let mut all = true;
+        let mut over = |off: Interval, ends: &[Option<Point3<Interval>>]| {
+            ends.iter().fold(off, |held, end| {
+                match end.and_then(|q| psi.corner_value(q)) {
+                    Some(x) => hull(held, x / psi.gradient_norm()),
+                    None => {
+                        all = false;
+                        held
+                    }
+                }
             })
         };
-        Some([over(off[0], &ends[0])?, over(off[1], &ends[1])?])
+        let held = [over(off[0], &ends[0]), over(off[1], &ends[1])];
+        (held, all)
     }
 }
 
 /// **Where each edge of a face ends at the vertex `v`**, on the face's surface:
-/// the edge's own image there, or its carrier where no image is read.
-fn edge_ends(piece: &Piece<'_>, v: VertexKey, band: Band) -> Vec<Point3<Interval>> {
+/// the edge's own image there, or its carrier's end where that image is not read,
+/// as a spline's row at a collapsed side may not be; `None` where neither is.
+fn edge_ends(piece: &Piece<'_>, v: VertexKey, band: Band) -> Vec<Option<Point3<Interval>>> {
+    let read = |p: &Point3<Interval>| {
+        [p.x, p.y, p.z]
+            .iter()
+            .all(|c| c.is_certified() && Real::is_bounded(*c))
+    };
     let surface = piece.surface;
     let mut points = Vec::new();
     for r in &piece.boundary.edges {
@@ -29214,14 +29229,13 @@ fn edge_ends(piece: &Piece<'_>, v: VertexKey, band: Band) -> Vec<Point3<Interval
             let curve = chart_curve(surface, r, u, band);
             for (i, t) in [t0, t1].into_iter().enumerate() {
                 if r.ends[i] == v {
-                    points.push(match (&curve, &line) {
-                        (Some(c), _) => {
-                            let [a, b] = c.at(*t);
-                            surface.eval(a, b)
-                        }
-                        (None, Some(l)) => surface.eval(l[i].x, l[i].y),
-                        (None, None) => carrier.eval(*t),
-                    });
+                    let end = match (&curve, &line) {
+                        (Some(c), _) => Some(c.at(*t)),
+                        (None, Some(l)) => Some([l[i].x, l[i].y]),
+                        (None, None) => None,
+                    };
+                    let on_face = end.map(|[a, b]| surface.eval(a, b)).filter(read);
+                    points.push(on_face.or_else(|| Some(carrier.eval(*t)).filter(read)));
                 }
             }
         }

@@ -216,6 +216,8 @@ mod over_base_review_rows;
 pub use over_base::OverBase;
 #[cfg(test)]
 mod convex_wall_rows;
+#[cfg(test)]
+mod corner_gap_rows;
 pub mod cover;
 pub(crate) mod describe;
 mod draft;
