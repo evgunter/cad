@@ -571,7 +571,7 @@ fn no_pocket_drawn_at_random_is_read_the_wrong_way() {
     let eps = tol().eps();
     let least: f64 = if eps < 1e-10 { 1e-3 } else { 1e-6 };
     let (mut wrong, mut open, mut asked) = (Vec::new(), 0, 0);
-    for case in 0..fuzz::scaled(12) {
+    for case in 0..fuzz::scaled(500) {
         let depth = eps * rng.log_uniform(2.0, 1e5);
         // The keel sags `HALF·angle/2` under its ends.
         let angle = (2.0 * depth / HALF).clamp(least, 0.3);
@@ -608,6 +608,7 @@ fn no_pocket_drawn_at_random_is_read_the_wrong_way() {
         }
     }
     println!("{open} of {asked} undecided");
+    assert!(false, "{open} of {asked} undecided, {} wrong", wrong.len());
     assert!(wrong.is_empty(), "{}\n{}", fuzz::replay(), wrong.join("\n"));
 }
 
