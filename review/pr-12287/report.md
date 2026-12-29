@@ -20,7 +20,7 @@ No MAJOR.
    Repair: the row asserts whether the two points' names differ, or pins the tie.
 2. **One cut by the pocket and the groove names by the order of its tools**
    (demonstrated, sure), in the same scene: `[pocket, groove]` ties the two points
-   (`Inside`), `[groove, pocket]` tells them apart (`Enters`, `Leaves`). 5 of the
+   (`Inside`), `[groove, pocket]` tells them apart (`Enters`, `Leaves`). 6 of the
    random scenes did this too, one of them with a square pocket and a round
    groove. With the tip at 0.7 or 1.4 both orders agree. All refused before.
 3. **A third member through the tip gives two tables among the six orders**
@@ -31,8 +31,9 @@ No MAJOR.
    `[2,0,1]`. **This is main's**: a block or a rod whose *top* the tip touches
    differs in the same orders with the switch off. The PR lets more scenes reach
    it. The body's "with a third block beside it in all six orders" holds of a
-   block that leaves the tip whole, so it wants that word, and the fault a
-   tracker row (I found none).
+   block that leaves the tip whole, so it wants that word. The fault is filed
+   for a top (`a-third-member-that-cuts-a-notchs-tip-names-it-by-the-order`);
+   that row gains the pocket's floor, and the block that ends beside the tip.
 
 ## NOTE
 
