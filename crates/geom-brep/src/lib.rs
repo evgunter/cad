@@ -205,8 +205,8 @@ pub use certify::{
     DraftedIntersection, EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept,
     NurbsLane, NurbsLaneOf, RowRefusal, SideCurve, SpanTurn, SplineFoot, SplineFootAt,
     SplineFootOf, StatedImage, StatedSpan, StraightEdge, WindingReading, WindowReader,
-    certify_side_row, chart_side_curve, is_side_row, line_through, sample_param, schedule_param,
-    side_row,
+    certify_side_row, chart_side_curve, is_side_row, line_through, reading_of, sample_param,
+    schedule_param, side_row,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
