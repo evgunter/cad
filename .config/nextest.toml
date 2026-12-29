@@ -185,6 +185,12 @@ failure-output = "immediate-final"
 #     7 s    sweep::all a_loft_cut_twice_unites_again::two_ends_a_few_tolerances_apart_refuse
 #    23 s    sweep::all a_loft_cut_twice_unites_again::two_ends_clear_of_each_other_are_two_solids
 #    78 s    sweep::all a_loft_cut_twice_unites_again::a_thin_middle_unites_with_its_ends_where_it_is_read
+#    53 s    sweep::all a_loft_cut_twice_unites_again::a_barrels_ends_unite_with_a_post_and_then_the_middle
+#    31 s    sweep::all a_loft_cut_twice_unites_again::a_flat_lofts_ends_are_joined_by_a_ball
+#    55 s    sweep::all a_loft_cut_twice_unites_again::a_flat_middle_joins_its_low_end_and_a_block_round_it
+#    55 s    sweep::all a_loft_cut_twice_unites_again::a_leaning_middle_joins_its_low_end_and_a_block_round_it
+#     0.2 s  sweep::all two_solids_apart_on_one_carrier_are_joined::a_balls_cap_and_a_cup_of_it
+#     0.1 s  sweep::all two_solids_apart_on_one_carrier_are_joined::a_rods_end_and_a_sleeve_of_it
 # A brick whose edges meet the part of a loft's wall that a cut took away, both
 # orders, each volume read and each body's points placed (this box, opt 0, four
 # at a time):
