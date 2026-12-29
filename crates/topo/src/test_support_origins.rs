@@ -25,12 +25,16 @@ impl SaidOrigins {
         let edges = naming.inner_edges.iter();
         Self {
             // A face opened alone has no counterpart in the cavity, and the
-            // rim it became stands where it stood.
+            // rim it became stands where it stood, in one piece or several.
             faces: (naming.inner.iter().cloned())
                 .chain(naming.rims.iter().flat_map(|rim| {
-                    let alone = (rim.sources.len() == 1).then(|| rim.sources[0]);
+                    let of = match (&rim.sources[..], &rim.parts[..]) {
+                        (&[alone], [_]) => Some(FaceOrigin::Face(alone)),
+                        (&[alone], _) => Some(FaceOrigin::PartOf(vec![alone])),
+                        _ => None,
+                    };
                     let parts = rim.parts.iter().map(|part| part.face);
-                    parts.filter_map(move |part| Some((part, FaceOrigin::Face(alone?))))
+                    parts.filter_map(move |part| Some((part, of.clone()?)))
                 }))
                 .collect(),
             edges: edges.filter(|e| !joined.contains(&e.0)).cloned().collect(),
