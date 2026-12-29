@@ -964,9 +964,10 @@ pub type Chamfered<T> = Blended<T>;
 /// and [`BlendError::Escalated`] when the band cannot sign it
 /// ([`BlendDecision::Size`]); [`BlendError::Repeated`] when the request names one
 /// edge twice; [`BlendError::ChamferArmUnsupported`] when a requested
-/// edge's supports are neither both planes nor a cylinder meeting a
-/// plane in a circle about its axis, or the latter's arc lies in a
-/// chain with links over other supports; any predicate refusal the
+/// edge's supports are neither both planes nor two surfaces of
+/// revolution about the axis of the circle they meet in, and
+/// [`BlendError::Ungrown`] when such an edge grows into no flat of that
+/// setback; any predicate refusal the
 /// battery raises, or [`BlendError::Escalated`] carrying the margin;
 /// [`BlendError::UnsupportedChain`],
 /// [`BlendError::UnbuiltEnd`],

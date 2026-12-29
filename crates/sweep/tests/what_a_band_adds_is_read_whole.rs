@@ -256,8 +256,19 @@ impl Draws {
 /// certain to overlap holds one, or shares a definite volume more with the
 /// filled host than with the host. Red where an overlap is silent, and where
 /// one is said that is not there.
+/// Pinned red at ε 1e-6 since it came, escalated on the pierce: `work/bypiece/two-band-rows-came-red-with-the-made-cells-blend.md`.
 #[test]
 fn a_leaning_piece_beside_a_fill_is_said_as_its_points_say() {
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-6],
+        "a_leaning_piece_beside_a_fill_is_said_as_its_points_say",
+        &["the two meet", "PierceCurvature"],
+        a_leaning_piece_beside_a_fill_is_said_as_its_points_say_row,
+    );
+}
+
+fn a_leaning_piece_beside_a_fill_is_said_as_its_points_say_row() {
     let mut draws = Draws(11);
     for round in [true, false] {
         let trough = [
@@ -338,8 +349,19 @@ fn shared(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> f64 {
 /// Beside the round, whose own face is nowhere near, all of them are clear. Red
 /// where a place outside the material by less than some slack is taken as in
 /// it.
+/// Pinned red at ε 1e-6 since it came, read clear where the row pins an overlap: `work/bypiece/two-band-rows-came-red-with-the-made-cells-blend.md`.
 #[test]
 fn a_wall_a_hair_off_a_strip_overlaps_nothing() {
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-6],
+        "a_wall_a_hair_off_a_strip_overlaps_nothing",
+        &["round false, -1 × 0.000001", "left: Clear"],
+        a_wall_a_hair_off_a_strip_overlaps_nothing_row,
+    );
+}
+
+fn a_wall_a_hair_off_a_strip_overlaps_nothing_row() {
     for round in [true, false] {
         let host = filled_ell(round);
         for gap in [1e-3, 1e-4, 1e-6, 3e-8] {

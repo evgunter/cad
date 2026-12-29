@@ -2,10 +2,12 @@
 id: a-blend-whose-closed-form-is-coaxial-and-unbuilt-refuses
 kind: issue
 title: A blend that has an exact band is refused where its arm is not written: a fillet between a torus and a coaxial support, and a chamfer of any coaxial pair but cylinder and plane
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-24
+pr: 10369
 branch: canal/coaxial-arms
 ---
 

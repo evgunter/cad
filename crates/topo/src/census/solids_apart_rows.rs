@@ -166,6 +166,72 @@ fn a_part_that_slides_through_flush_leaves_the_pair_nothing() {
     }
 }
 
+/// An angle whose arm ends in a point, and a block that rests on its top and
+/// stands out over its notch, the block's end `slid` past the level of that
+/// point.
+fn block_over_the_notch<T: crate::props::AtRestPolicy>(slid: T) -> Body<T> {
+    let (tol, at) = (Tol::witness(), T::from_f64);
+    let mut body = Body::<T>::new();
+    let pointed = [
+        (0.0, 0.0),
+        (0.9, 0.0),
+        (1.0, 0.2),
+        (0.9, 0.4),
+        (0.4, 0.4),
+        (0.4, 1.0),
+        (0.0, 1.0),
+    ];
+    prism(&mut body, &pointed, (0.0, at(1.0)));
+    prism_ops(
+        &mut body,
+        &[(0.2, 0.6), (1.0, 0.6), (1.0, 0.9), (0.2, 0.9)],
+        (1.0, 1.5),
+        |x, y, z| {
+            let end = if x == 1.0 { slid } else { T::zero() };
+            Point3::new(at(x) + end, at(y), at(z))
+        },
+        FaceGeometry::Certified,
+        tol,
+    );
+    describe_as_intersections(&mut body, tol);
+    body
+}
+
+/// **Two solids that touch leave nothing of the gate**, over a box and at
+/// drawn members of it: they are named for the touch, and the probe is asked of
+/// them whatever the gate says. The block's end slides past the level of the
+/// angle's point, so the gate's margin between the two is open over the box, and
+/// neither touches the other there. The whole record is each member's. Red
+/// where the gate is asked of a pair on record.
+#[test]
+fn two_solids_that_touch_leave_nothing_of_the_gate() {
+    let shape = |left: &Recorded| {
+        left.verdicts
+            .iter()
+            .map(|v| (v.predicate, v.sign))
+            .collect()
+    };
+    for h in [1e-3, 60.0 * band().zero()] {
+        let (found, left) = over_box((-h, h), |slid| {
+            let (found, left) = census(&block_over_the_notch(slid));
+            (found.len(), left)
+        });
+        assert_eq!(left_of_the_pair(&left), (vec![CandidateRead::Stands], 0));
+        assert!(left.escalations.is_empty(), "{h}: {:?}", left.escalations);
+        let over: Vec<_> = shape(&left);
+        for part in [-1.0, -0.4, 0.0, 0.3, 1.0] {
+            let (at, left) = census(&block_over_the_notch(h * part));
+            let said = format!("{h} at {part}");
+            assert_eq!(
+                left_of_the_pair(&left),
+                (vec![CandidateRead::Stands], 0),
+                "{said}"
+            );
+            assert_eq!((at.len(), shape(&left)), (found, over.clone()), "{said}");
+        }
+    }
+}
+
 /// A round post in an angle's notch, sunk in it, its wall `off` the notch's
 /// along a ruling. Its corners are on the side away from that ruling, and the
 /// notch's corners are far from the post.

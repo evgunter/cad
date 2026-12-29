@@ -2,7 +2,9 @@
 id: main-red-the-rod-by-a-cones-base-rim-refuses-at-a-minted-edges-start
 kind: issue
 title: Main red: the rod by a cone's base rim refuses at a minted edge's start endpoint at the default ε, where the row asks for its end, since PR 10890
-status: open
+status: closed
+closed: 2026-12-27
+pr: 11224
 opened: 2026-12-25
 priority: P4
 cost: E
@@ -37,3 +39,7 @@ edge may have moved by rounding alone, and that was not looked at. If so, the ro
 follows, and so do the margins that
 `work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`
 states, whose gap this pose is.
+
+**Closed by PR 11224.** The pose builds at the default ε in all six runs, and the
+row (now `a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band`) asks
+for that. Main at `b11d9e6b81` passes the row as it was.

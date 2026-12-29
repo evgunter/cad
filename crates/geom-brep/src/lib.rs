@@ -76,9 +76,11 @@ pub mod contact;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
+pub mod described_contact;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
+mod distance_form;
 mod door_margin;
 pub mod edge_crossing;
 pub mod edge_nurbs;
@@ -121,9 +123,11 @@ mod lane_seal {
     impl<T: geom_core::Certifies> Sealed for crate::OffsetFitLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SsiLane<T> {}
 }
+pub mod blend_fit;
 pub mod face_sense;
 #[cfg(test)]
 mod grid_offsets;
+pub mod growth;
 pub mod half_angle;
 pub(crate) mod harmonic;
 pub mod implicit;
@@ -137,6 +141,7 @@ pub(crate) mod memo;
 #[cfg(any(test, feature = "test-support"))]
 pub mod newell;
 pub mod nurbs_iso;
+pub mod off_by;
 pub mod offset;
 pub mod offset_fit;
 pub mod offset_fit_lane;
@@ -180,6 +185,9 @@ pub mod wall_touch;
 mod wide_weight_rows;
 pub mod within_band;
 
+pub use blend_fit::{
+    BlendCertError, BlendDescriptionError, BlendFitError, BlendLimb, SpineStretch, StretchEnd,
+};
 pub use carrier_eq::CarrierEqRead;
 pub use carrier_eq::{
     CarrierDesc, CarrierEqError, CarrierRelation, CarrierVerdict, CoincidenceMeasure,
@@ -193,15 +201,18 @@ pub use carrier_pose::{
     carrier_pose, directions_parallel,
 };
 pub use certify::{
-    ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
-    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
-    RowRefusal, SideCurve, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage,
-    StatedSpan, StraightEdge, WindingReading, WindowReader, certify_side_row, chart_side_curve,
-    is_side_row, line_through, sample_param, schedule_param, side_row,
+    ArmCells, ArmReader, BendReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError,
+    DraftedIntersection, EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept,
+    NurbsLane, NurbsLaneOf, RowRefusal, SideCurve, SpanTurn, SplineFoot, SplineFootAt,
+    SplineFootOf, StatedImage, StatedSpan, StraightEdge, WindingReading, WindowReader,
+    certify_side_row, chart_side_curve, is_side_row, line_through, sample_param, schedule_param,
+    side_row,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
-pub use chart_cover::{MEASURED_PARTS, by_lap, eval_in_cover, placed_on_net};
+pub use chart_cover::{
+    MEASURED_PARTS, by_lap, copy_beside, eval_at_in_cover, eval_in_cover, lap_of, placed_on_net,
+};
 pub use chart_singularity::ChartSingularityRead;
 pub use coaxial_cones::CoaxialConesRead;
 pub use conic_bend::ConicBendRead;
@@ -220,10 +231,11 @@ pub use curve_face::{
 pub use curve_pair::{
     EdgePairPose, MeetRead, OnSurfaceRead, PairWalkRead, PairWindowRead, PolishRead, SpanRead,
 };
+pub use described_contact::DescribedContact;
 pub use description::RowChannel;
 pub use description::{
-    ChartCurve, CurveSelector, EdgeAuthority, EdgeDescription, EdgeDescriptionSpec, SharedRow,
-    Structural, authority_of,
+    BandRow, BlendFoot, ChartCurve, CurveSelector, EdgeAuthority, EdgeDescription,
+    EdgeDescriptionSpec, SharedRow, Structural, authority_of,
 };
 pub use dihedral::WedgeRead;
 pub use dihedral::{
@@ -240,17 +252,17 @@ pub use dihedral::{
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
     SideRole, chart_normal_at, chart_normal_beside, chart_point_normal, chart_point_normal_at,
-    dihedral_side, interior_crease_at, regular_jet,
+    dihedral_side, interior_crease_at, one_smooth_line, regular_jet,
 };
 pub use dihedral_side::{SideRead, WedgeChartRead};
 pub use edge_nurbs::NurbsTransversality;
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, BoundStop, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
-    CarrierDomainRefusal, MeasuredLine, NoFartherThan, PlaneNurbsIncidence, PlaneNurbsLimbs,
-    PlaneNurbsRefusal, Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3,
-    analytic_tube_radius, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within,
-    is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs,
-    probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
+    CarrierDomainRefusal, CarrierOff, MeasuredLine, NoFartherThan, PlaneNurbsIncidence,
+    PlaneNurbsLimbs, PlaneNurbsRefusal, Rung3Limb, TouchMargin, analytic_edge_limbs,
+    analytic_rung3, analytic_tube_radius, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs,
+    first_within, is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence,
+    plane_nurbs_limbs, probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
     sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter, unprojected,
 };
 pub use edge_wedge::{
@@ -326,6 +338,7 @@ pub use nurbs_iso::IsoRow;
 pub use nurbs_iso::{
     IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row,
 };
+pub use off_by::{ImageOff, OffBy, SpanBound, image_off};
 pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, no_offset_of, offset_distance,
     offset_surface,
@@ -341,7 +354,7 @@ pub use offset_fit::{CertifiedOffset, approx_offset_surface, approx_offset_surfa
 pub use offset_fit_lane::{
     HeldOffsetCertificate, OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList,
 };
-pub use offset_meters::{CellResolution, ChartArmCells, ChartArmRefusal};
+pub use offset_meters::{BesideLine, CellResolution, ChartArmCells, ChartArmRefusal, LineSides};
 pub use outline_apart::OutlineRead;
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryMargin,
@@ -360,7 +373,8 @@ pub use pair_section::{
     TorusDisplacement, TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose, TouchSite,
     TtStance, TubeBox, Turn, Winding, WindsRefusal, ZeroKind, ZeroVerdict, axis_pose,
     coaxial_tangent, coaxial_tangent_kinds, coaxial_touch_sites, line_tilt, pair_section,
-    plane_torus_closed_form, spline_pair_section, square_part, tangent_curve, tori_coincide,
+    pair_section_over, plane_torus_closed_form, reads_its_own_region, spline_pair_section,
+    square_part, tangent_curve, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
@@ -389,7 +403,7 @@ pub use pcurve_cache::{
     chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of,
     harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal,
     read_edge_incidence, read_edge_incidence_held, read_incidence, read_point_incidence,
-    read_point_incidence_held, reads_singular_ends, ruling_miss, span_piece, spline_net_closes,
+    read_point_incidence_held, reads_singular_ends, ruling_miss, spline_net_closes,
     spline_net_opens, stretch_ends,
 };
 pub use pcurve_cache::{
@@ -416,7 +430,7 @@ pub use reach::{
 };
 pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{
-    RowContact, analytic_row_contact, analytic_shared_row, row_reaches_a_singularity,
+    RowContact, analytic_row_contact, analytic_row_images, analytic_shared_row, row_on_its_walls,
 };
 pub use section_circle::SectionCircleRead;
 pub use sector_shape::SectorRead;
