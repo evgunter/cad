@@ -2311,6 +2311,16 @@ impl<T: Decide> FaceSector<T> {
     }
 }
 
+/// PROBE.
+pub(crate) static RULE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(9);
+pub(crate) fn rule() -> usize {
+    let at = RULE.load(std::sync::atomic::Ordering::Relaxed);
+    if at != 9 {
+        return at;
+    }
+    std::env::var("RULE").map_or(0, |v| v.parse().unwrap())
+}
+
 impl<T: Decide, R: Picture<T>> Sector<T, R> {
     /// Whether the sector is its whole plane about the apex: closed, with
     /// no wedge ([`Sector::wedges`]).
@@ -2360,7 +2370,15 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
                     Sign::Negative => Ok(Place::Outside),
                     Sign::Zero => Err(r.ahead_zero(p, x, rd)),
                 };
-                let got = match (a.turn(p, m, x, rd), b.turn(p, m, x, rd)) {
+                let (turns, run) =
+                    geom_core::k_stats::detached(|| (a.turn(p, m, x, rd), b.turn(p, m, x, rd)));
+                if rule() > 0 && matches!(turns, (Ok(Sign::Negative), _) | (_, Ok(Sign::Positive)))
+                {
+                    geom_core::k_stats::splice_superseded(run);
+                } else {
+                    geom_core::k_stats::splice(run);
+                }
+                let got = match turns {
                     (Ok(Sign::Negative), _) | (_, Ok(Sign::Positive)) => return Rung::Passes,
                     (Ok(Sign::Positive), Ok(Sign::Negative)) => Ok(Place::Inside),
                     (Ok(Sign::Zero), Ok(Sign::Negative)) => on(k == 0 && !self.closed, a),
@@ -2406,9 +2424,17 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
                 .iter()
                 .all(|&x| r.turn(p, m, x, rd).ok() == Some(sign))
         };
-        self.wedges
-            .iter()
-            .all(|&(a, b)| beyond(a, Sign::Negative) || beyond(b, Sign::Positive))
+        let (missed, run) = geom_core::k_stats::detached(|| {
+            self.wedges
+                .iter()
+                .all(|&(a, b)| beyond(a, Sign::Negative) || beyond(b, Sign::Positive))
+        });
+        if rule() > 0 && missed {
+            geom_core::k_stats::splice_superseded(run);
+        } else {
+            geom_core::k_stats::splice(run);
+        }
+        missed
     }
 }
 
@@ -2511,7 +2537,27 @@ impl<T: Decide> Cone<T, Dir<T>> {
             Some(false),
             "a gathered cone closes by construction"
         );
-        self.reads_with(q, given, (departed, unreferenced), rd, Self::end_on_sheets)
+        let (got, run) = geom_core::k_stats::detached(|| {
+            self.reads_with(q, given, (departed, unreferenced), rd, Self::end_on_sheets)
+        });
+        if !run.recorded().escalations.is_empty() && std::env::var("SAY").is_ok() {
+            println!(
+                "SAY tied point {} got {:?}: left {:?}",
+                matches!(T::WITNESS, geom_core::Witness::Inexact),
+                got.as_ref().ok(),
+                run.recorded()
+                    .escalations
+                    .iter()
+                    .map(|e| (
+                        e.source.predicate,
+                        e.source.margin,
+                        e.source.terminal_sliver
+                    ))
+                    .collect::<Vec<_>>()
+            );
+        }
+        geom_core::k_stats::splice(run);
+        got
     }
 }
 
@@ -2901,33 +2947,85 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         let mut in_band =
             (0..against.len()).any(|t| !own[t] || matches!(against[t], Against::Off(_)));
         let climbed = climb(Answering::First, references, |(arc, t, base, w)| {
-            let mut refused = |why: Unread<T>| match arc {
-                ArcReach::Near => Rung::refused(why, Unread::refusal, Err),
-                ArcReach::Out => {
-                    in_band = true;
-                    Rung::Passes
-                }
-            };
-            if let Err(why) = q.clears(p, w, arc, rd) {
-                return refused(Unread::Arc { sector: None, why });
-            }
-            let mut held = base == Sign::Negative;
-            for (k, s) in self.sectors.iter().enumerate() {
-                if k == t {
-                    continue;
-                }
-                let end = end(w, &self.sectors[t], s);
-                match self.crossing(s, sides[k], q, end, reach[k], rd) {
-                    Ok(crossed) => held ^= crossed != 0,
-                    Err(why) => {
-                        return refused(Unread::Arc {
-                            sector: Some(k),
-                            why,
+            // PROBE: rule A.
+            let (rung, run) = geom_core::k_stats::detached(|| {
+                let mut refused = |why: Unread<T>| {
+                    #[cfg(test)]
+                    reference_draw::REFUSED.with(|r| {
+                        r.borrow_mut().push(match why {
+                            Unread::Arc {
+                                why: Unsettled::InBand(diag),
+                                ..
+                            } => Some(diag.terminal_sliver),
+                            _ => None,
                         });
+                    });
+                    match arc {
+                        ArcReach::Near => Rung::refused(why, Unread::refusal, Err),
+                        ArcReach::Out => {
+                            in_band = true;
+                            Rung::Passes
+                        }
+                    }
+                };
+                if let Err(why) = q.clears(p, w, arc, rd) {
+                    return refused(Unread::Arc { sector: None, why });
+                }
+                let mut held = base == Sign::Negative;
+                for (k, s) in self.sectors.iter().enumerate() {
+                    if k == t {
+                        continue;
+                    }
+                    let end = end(w, &self.sectors[t], s);
+                    match self.crossing(s, sides[k], q, end, reach[k], rd) {
+                        Ok(crossed) => held ^= crossed != 0,
+                        Err(why) => {
+                            return refused(Unread::Arc {
+                                sector: Some(k),
+                                why,
+                            });
+                        }
                     }
                 }
+                Rung::Answers(Ok(if held { Material::In } else { Material::Out }))
+            });
+            if !run.recorded().escalations.is_empty() && std::env::var("SAY").is_ok() {
+                let kind = match &rung {
+                    Rung::InBand(_) => "InBand",
+                    Rung::Blocked(_) => "Blocked",
+                    Rung::Unsettled(_) => "Unsettled",
+                    Rung::Capped(_) => "Capped",
+                    Rung::Passes => "Passes",
+                    Rung::Answers(_) => "Answers",
+                    Rung::Aborts(_) => "Aborts",
+                };
+                println!(
+                    "SAY rung {kind} out {} point {} {:?}",
+                    matches!(arc, ArcReach::Out),
+                    matches!(T::WITNESS, geom_core::Witness::Inexact),
+                    run.recorded()
+                        .escalations
+                        .iter()
+                        .map(|e| (
+                            e.source.predicate,
+                            e.source.margin,
+                            e.source.terminal_sliver
+                        ))
+                        .collect::<Vec<_>>()
+                );
             }
-            Rung::Answers(Ok(if held { Material::In } else { Material::Out }))
+            let sliver = run
+                .recorded()
+                .escalations
+                .iter()
+                .all(|e| e.source.terminal_sliver)
+                || matches!(T::WITNESS, geom_core::Witness::Inexact);
+            if matches!(rung, Rung::InBand(_)) && ((sliver && rule() == 1) || rule() == 2) {
+                geom_core::k_stats::splice_superseded(run);
+            } else {
+                geom_core::k_stats::splice(run);
+            }
+            rung
         });
         match climbed {
             Climb::Answered { answer, .. } => answer,
@@ -6790,6 +6888,8 @@ mod cone_oracle;
 mod dir_fuzz;
 #[cfg(test)]
 mod oracle_rows;
+#[cfg(test)]
+mod reference_draw;
 #[cfg(test)]
 mod round_rows;
 
