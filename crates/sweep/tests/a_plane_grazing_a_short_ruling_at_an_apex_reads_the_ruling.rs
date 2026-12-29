@@ -25,7 +25,7 @@
 
 use geom_core::{Band, Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use topo::splitting::{SplitPart, split};
+use topo::splitting::{SplitError, SplitPart, split};
 
 const R2: f64 = std::f64::consts::SQRT_2;
 
@@ -128,7 +128,7 @@ fn tabled(body: &str, how: &str, c: f64, s: f64, eps: f64) -> &'static str {
             }
         }
         ("cone", "along") => "Join(SectionInvariant",
-        ("cone", _) => "Join(UnpairedLooseEnds",
+        ("cone", _) => "Join(UnpairedCrossings",
         ("pit", "about") if in_band => "Reduce(SliverSector",
         _ => "Reduce(KnifeEdge(KnifeEdge",
     }
@@ -143,14 +143,14 @@ fn reads_its_table(
 ) {
     let tol = Tol::witness();
     let eps = Band::linear(tol).unwrap().zero();
-    if eps != 1e-9 && eps != 1e-12 {
+    if eps != 1e-9 && eps != test_utils::least_eps() {
         println!("SKIPPED at ε {eps:e}: the table holds the poses' arms at 1e-9 and 1e-12");
         return;
     }
     let body = match body {
         Ok(body) => body,
         // The pit's own oblique cut does not finish at 1e-12.
-        Err(why) if name == "pit" && eps == 1e-12 => {
+        Err(why) if name == "pit" && eps == test_utils::least_eps() => {
             println!("SKIPPED at ε {eps:e}: the pit's oblique cut refuses: {why:.200}");
             return;
         }
@@ -170,6 +170,14 @@ fn reads_its_table(
                     "{name}, turned {c}·ε {how} the ruling, normal {s}, at ε {eps:e}: {:.300}",
                     format!("{got:?}")
                 );
+                // A hyperbola so flat that its closed form overflows.
+                if let Err(SplitError::Join(topo::JoinError::OpenConicChord { source, .. })) = &got
+                {
+                    assert!(
+                        matches!(source, geom_brep::ConicArcError::NotFinite),
+                        "{name}, turned {c}·ε {how} the ruling: {source:?}"
+                    );
+                }
                 read += 1;
             }
         }

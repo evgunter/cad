@@ -8,14 +8,14 @@ use geom_core::{Decide, Indeterminate, Margin, Real, Sign};
 
 use super::{
     ChartPeriods, DescribedChart, JointHalf, JointSides, PcurveMintError, PinMiss, SingularMiss,
-    SiteImage, StoredRows, WalkEdge, WalkItem, Walked, certify_walked, decide_joint, edge_reach,
-    edge_vertex_points, entry_exit, entry_vertex, half_edge_carrier, half_edge_face,
-    half_edge_record, half_edge_surface, held_open, is_plus, loop_rows, misses_a_row, row_interval,
-    stored_edge, stored_reach, stored_rows, walk_cycle,
+    SiteImage, StoredRows, WalkEdge, WalkItem, Walked, admit_general_image, certify_walked,
+    decide_joint, edge_reach, edge_vertex_points, entry_exit, entry_vertex, half_edge_carrier,
+    half_edge_curve, half_edge_face, half_edge_record, half_edge_surface, held_open, is_plus,
+    loop_rows, misses_a_row, row_interval, stored_edge, stored_reach, stored_rows, walk_cycle,
 };
 use crate::SurfaceSlot;
 use crate::body::{Body, CYCLES_ARE_CLAIMANTS};
-use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 use crate::joint::{JointElement, Winding};
 use crate::props::AtRestPolicy;
 
@@ -94,10 +94,12 @@ pub(crate) enum SplitRefusal {
 ///
 /// A row is its image placed over its own edge's span in the chart's
 /// principal window (C4), so a child of a split at `t` is stated over
-/// `[t₀, t]` or `[t, t₁]` as the mint would state it: a closed-form or
-/// projected image is derived there ([`geom_brep::chart_pcurve_over`]),
+/// `[t₀, t]` or `[t, t₁]` as the mint would state it, on the carrier a
+/// reader of the child reads (on a loop, its own clamped view, C11): a
+/// closed-form or projected image is derived there ([`geom_brep::chart_pcurve_over`]),
 /// and a fitted or general image, which has no angular placement, is
-/// the parent's restricted to the sub-interval. Each is certified
+/// the parent's restricted to the sub-interval, but a fit of an edge on a
+/// loop is made again on the child's view. Each is certified
 /// through the image's own door ([`PcurveCache::certify_stated_image`], with the scalar's
 /// [`crate::AtRestPolicy::fitted_lane`] for a projected row's hull
 /// terms and a fitted-grade row's check 4). Children placed again can
@@ -106,8 +108,8 @@ pub(crate) enum SplitRefusal {
 /// decided here, as every joint is ([`CarriedRows`]).
 ///
 /// **A fitted-grade row's check 4 reads the WHOLE carrier**, not the
-/// child's span: its hull bounds the image's whole domain against the
-/// chart. Its inputs (carrier, image, surface, band) are the parent's,
+/// child's span, on a carrier that is no loop: its hull bounds the
+/// image's whole domain against the chart. Its inputs (carrier, image, surface, band) are the parent's,
 /// so at the band the parent's
 /// row was certified at, each child's certificate IS the parent's. The
 /// statement is conservative for a child, and such a split never
@@ -118,7 +120,8 @@ pub(crate) enum SplitRefusal {
 ///
 /// **The joint between the children** is decided at `t`, where both
 /// children's images hold one chart point, so its gap is zero and no
-/// period is crossed. Off the chart's singular set it decides the
+/// period is crossed. Two fits made again on a loop's views each hold it
+/// to their own fit, and their gap is read as any joint of fits is. Off the chart's singular set it decides the
 /// identity shift; at a split point on that set it decides the face's
 /// turn there ([`decide_joint`]).
 ///
@@ -205,11 +208,27 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
             half_edge,
             refusal: SplitRefusal::Certify(error),
         };
+        // What a reader of the child over `[a, b]` reads its row against:
+        // the edge's carrier, and for an edge on a loop the clamped view of
+        // the child's own span (C11). An image drawn on a spline spans that
+        // spline's net, so a child's on a loop is made on the child's view:
+        // the parent's spans the parent's.
+        let loop_ = half_edge_curve(body, half_edge)
+            .ok()
+            .map(geom_brep::EdgeCurve::stored_carrier)
+            .filter(|stored| matches!(stored.curve(), geom::Curve3::Periodic(_)));
+        let read_on = |a: T, b: T| match loop_.map(|l| l.clamped_net((a, b))) {
+            None => carrier.clone(),
+            Some(Some(Ok(view))) => geom::Curve3::Nurbs(view),
+            Some(Some(Err(_)) | None) => {
+                unreachable!("split_edge certified each child on its loop's view before its rows")
+            }
+        };
         let certify = |a: T, b: T, image: Pcurve<T>| {
             PcurveCache::certify_stated_image(
                 &image,
                 (a, b),
-                &carrier,
+                &read_on(a, b),
                 &surface,
                 band,
                 T::fitted_lane(),
@@ -241,7 +260,7 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         let missed = |miss: PinMiss| SplitRowError {
             half_edge,
             refusal: SplitRefusal::Joint(match miss {
-                PinMiss::Escalated(cause) | PinMiss::NetStretchUndecided(cause) => Some(cause),
+                PinMiss::Escalated(cause, _) | PinMiss::NetStretchUndecided(cause) => Some(cause),
                 PinMiss::Discontinuity | PinMiss::FitGap | PinMiss::Singular(_) => None,
             }),
         };
@@ -292,14 +311,27 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         // past its seam.
         // A derivation that refuses over a child's span refuses the split
         // (fail-loud): the parent's image is not the child's row there.
-        let (first, second, placed_again) = if image.is_placed() {
+        // A fit is mapped by nothing (`Pcurve::Fitted`), so a loop's is made
+        // again on the child's view, as the mint makes it.
+        let refitted = match (&image, loop_) {
+            (Pcurve::Fitted(_), Some(_)) => {
+                let child = |a: T, b: T| {
+                    admit_general_image(&read_on(a, b), (a, b), &surface, band).map_err(refused)
+                };
+                Some([child(t0, t)?, child(t, t1)?])
+            }
+            _ => None,
+        };
+        let (first, second, placed_again) = if let Some([first, second]) = &refitted {
+            (first.pcurve().clone(), second.pcurve().clone(), true)
+        } else if image.is_placed() {
             // A child keeps the parent's ends, and its end at the split's
             // new vertex is read at the carrier's point there, where the
             // split puts that vertex.
             let parent = super::decision::singular_ends(body, half_edge, &carrier, &surface, band);
             let at_split = super::decision::on_a_pole(&carrier, &surface, carrier.eval(t), band);
             let child = |a: T, b: T, ends| {
-                geom_brep::chart_pcurve_over_ends(&carrier, a, b, ends, &surface, band)
+                geom_brep::chart_pcurve_over_ends(&read_on(a, b), a, b, ends, &surface, band)
                     .map_err(refused)
             };
             let first_ends = geom_brep::SingularEnds {
@@ -501,9 +533,14 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         } else {
             None
         };
+        // A fit's door certified it as it was admitted.
+        let [parent_half, new_half] = match refitted {
+            Some(admitted) => admitted,
+            None => [certify(t0, t, first)?, certify(t, t1, second)?],
+        };
         rows[slot] = Some(CarriedRows {
-            parent_half: certify(t0, t, first)?,
-            new_half: certify(t, t1, second)?,
+            parent_half,
+            new_half,
             joint,
             entering,
             leaving,
@@ -542,9 +579,25 @@ pub(crate) enum SiteCarriers<'a, T: Real> {
     /// An Euler operator's new edge, for [`SiteHalf::NewPlus`] and
     /// [`SiteHalf::NewMinus`].
     New(&'a geom_brep::EdgeCurve<T>),
-    /// The curves a description installs, by edge, for every
-    /// [`SiteHalf::Described`] half of those edges.
-    Described(&'a [(EdgeKey, &'a geom_brep::EdgeCurve<T>)]),
+    /// A description's.
+    Described {
+        /// The curves it installs, by edge, for every
+        /// [`SiteHalf::Described`] half of those edges.
+        curves: &'a [(EdgeKey, &'a geom_brep::EdgeCurve<T>)],
+        /// The vertex its door kills, if it kills one: a described edge
+        /// can end far from where the body still has it end, on a
+        /// chart's singular point or off one.
+        merged: Option<MergedVertex>,
+    },
+}
+
+/// A vertex a kill merges into another.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MergedVertex {
+    /// The vertex the kill takes.
+    pub(crate) gone: VertexKey,
+    /// The one that every half that starts at `gone` starts at after it.
+    pub(crate) kept: VertexKey,
 }
 
 impl<T: Real> Clone for SiteCarriers<'_, T> {
@@ -968,18 +1021,28 @@ pub(crate) fn site_rows<T: Decide>(
             .copied()
             .map(SiteHalf::Existing)
     };
-    let every_half = || -> Vec<SiteHalf> {
-        face.loops
-            .iter()
-            .flat_map(|lp| -> Vec<SiteHalf> {
-                match lp {
-                    SiteLoop::Rewired(halves) => halves.clone(),
-                    SiteLoop::Kept(key) => kept_halves(*key).collect(),
-                }
-            })
-            .collect()
+    let every_loop = || {
+        face.loops.iter().map(|lp| -> Vec<SiteHalf> {
+            match lp {
+                SiteLoop::Rewired(halves) => halves.clone(),
+                SiteLoop::Kept(key) => kept_halves(*key).collect(),
+            }
+        })
     };
-    // A half the body holds enters at its start vertex. A new half's
+    let every_half = || -> Vec<SiteHalf> { every_loop().flatten().collect() };
+    // The vertex a half the body holds starts at, once the door is done.
+    let start_of = |he: HalfEdgeKey| {
+        let start = half_edge_record(body, he).start;
+        let start = match curves {
+            SiteCarriers::Described {
+                merged: Some(MergedVertex { gone, kept }),
+                ..
+            } if start == gone => kept,
+            _ => start,
+        };
+        body.linked_vertex_point(start, EntityId::HalfEdge(he), "start")
+    };
+    // A half the body holds enters at that vertex. A new half's
     // vertex may not exist before the surgery, so it enters at its
     // carrier's end, which the edge certificate pins to the vertex the
     // surgery makes (`geom_brep::CertifyRead::EndpointStart` / `_end`).
@@ -988,10 +1051,12 @@ pub(crate) fn site_rows<T: Decide>(
             SiteHalf::Existing(he) => {
                 let (carrier, t0, t1) = half_edge_carrier(body, he).unwrap_or_else(|e| {
                     unreachable!(
-                        "site_walks walks only a loop no null edge holds open (held_open): {e}"
+                        "site_rows reads the carriers of the loops it walks, which no null edge \
+                         holds open (site_walks), and of the edges it reads a reach over, less \
+                         the null ones: {e}"
                     )
                 });
-                (carrier, t0, t1, is_plus(body, he), entry_vertex(body, he))
+                (carrier, t0, t1, is_plus(body, he), start_of(he))
             }
             SiteHalf::NewPlus | SiteHalf::NewMinus => {
                 let SiteCarriers::New(edge) = curves else {
@@ -1007,7 +1072,10 @@ pub(crate) fn site_rows<T: Decide>(
             }
             SiteHalf::Described(he) => {
                 let of = half_edge_record(body, he).edge;
-                let SiteCarriers::Described(described) = curves else {
+                let SiteCarriers::Described {
+                    curves: described, ..
+                } = curves
+                else {
                     unreachable!(
                         "site_rows: a Described half under non-Described carriers; \
                          `Body::description_rows` is the one constructor of \
@@ -1025,7 +1093,7 @@ pub(crate) fn site_rows<T: Decide>(
                 };
                 let (t0, t1) = edge.params();
                 let plus = is_plus(body, he);
-                (edge.carrier().clone(), t0, t1, plus, entry_vertex(body, he))
+                (edge.carrier().clone(), t0, t1, plus, start_of(he))
             }
         }
     };
@@ -1067,11 +1135,11 @@ pub(crate) fn site_rows<T: Decide>(
                 (Some(cache), SiteHalf::Existing(he)) => {
                     debug_assert!(
                         !matches!(
-                            geom_core::scope::detached(|| {
+                            geom_core::k_stats::sealed(|| {
                                 let (carrier, ..) = traversal(SiteHalf::Existing(he));
                                 row_interval(body, he, cache, &carrier, band)
                             })
-                            .0,
+                            .dropped_under("F83"),
                             Err(PcurveMintError::RowInterval { .. })
                         ),
                         "site_rows: the image kept for {he:?} spans an interval its edge does not"
@@ -1083,7 +1151,7 @@ pub(crate) fn site_rows<T: Decide>(
                         t0,
                         t1,
                         plus: is_plus(body, he),
-                        vertex: entry_vertex(body, he),
+                        vertex: start_of(he),
                         edge: stored_edge(body, he),
                     })
                 }
@@ -1092,7 +1160,13 @@ pub(crate) fn site_rows<T: Decide>(
                     let surface = chart.surface();
                     let ends = match at {
                         SiteHalf::Existing(he) | SiteHalf::Described(he) => {
-                            super::decision::singular_ends(body, he, &carrier, surface, band)
+                            let of = super::edge_record(body, he).record();
+                            super::decision::singular_ends_at(
+                                || (start_of(of.he_plus), start_of(of.he_minus)),
+                                &carrier,
+                                surface,
+                                band,
+                            )
                         }
                         // The new edge is not in the body yet: its ends are
                         // read at the carrier's, the points this walk decides
@@ -1133,23 +1207,29 @@ pub(crate) fn site_rows<T: Decide>(
         // The closed-form derivation refusing, a branch meeting no
         // neighbour, or a loop that does not close: the face is cleared.
         // Each half's reach is read over the face the door mints, as the
-        // door leaves it and alone ([`edge_reach`]).
+        // door leaves it and alone ([`edge_reach`]): the arcs of every loop,
+        // and the vertices of each that no null edge holds open. An open
+        // loop's section is still to be closed by a chord, which lies on the
+        // face and so within the reach from above, but may part the loop's
+        // vertices from this edge, so none of them is read for the reach from
+        // below. A null edge has no carrier and no length, and adds no arc.
         let reach = |i: usize| {
-            let boundary: Vec<_> = every_half()
-                .into_iter()
-                .map(|at| {
-                    let (carrier, t0, t1, ..) = traversal(at);
-                    (carrier, t0, t1)
-                })
-                .collect();
+            let (mut boundary, mut points) = (Vec::new(), Vec::new());
+            for halves in every_loop() {
+                let null =
+                    |at: &SiteHalf| matches!(*at, SiteHalf::Existing(he) if held_open(body, [he]));
+                let open = halves.iter().any(null);
+                for at in halves.into_iter().filter(|at| !null(at)) {
+                    let (carrier, t0, t1, _, vertex) = traversal(at);
+                    boundary.push((carrier, t0, t1));
+                    if !open {
+                        points.push(vertex);
+                    }
+                }
+            }
             let (carrier, t0, t1, ..) = traversal(halves[i]);
-            Some(edge_reach(
-                &carrier,
-                (t0, t1),
-                (chart.surface(), &boundary),
-                every_half().into_iter().map(|at| traversal(at).4),
-                band,
-            ))
+            let face = (chart.surface(), &boundary[..]);
+            Some(edge_reach(&carrier, (t0, t1), face, points, band))
         };
         let Ok(pinned) = walk_cycle(chart, face.sense, n, item, |i| keep[i], &reach, band, true)
         else {
@@ -1294,7 +1374,7 @@ pub(crate) fn turn_element<T: geom_brep::ScalarLanes>(
         JointSides::of_halves(half_edge_face(body, half_edge).sense(), own, own, None),
     ) {
         Ok(element) => Ok(Some(element)),
-        Err(PinMiss::Escalated(cause) | PinMiss::NetStretchUndecided(cause)) => Err(Some(cause)),
+        Err(PinMiss::Escalated(cause, _) | PinMiss::NetStretchUndecided(cause)) => Err(Some(cause)),
         Err(PinMiss::Discontinuity | PinMiss::FitGap | PinMiss::Singular(_)) => Err(None),
     }
 }

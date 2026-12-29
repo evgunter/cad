@@ -2,8 +2,9 @@
 id: does-tier-3-prime-refuse-a-ties-edge-lying-in-a-face-across-two-vertices
 kind: issue
 title: Whether tier 3′ refuses an edge that lies in a face at a record's two tied vertices is not known
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-28
 priority: P1
 cost: M
 ---
@@ -41,7 +42,7 @@ axes, at three ε, and finished with the two vertices' record and no record of
 the edge on the face.
 
 - If the finish names the edge on the face, that refusal is what the question
-  can lean on, and merge 6's ruling 3 can be lifted.
+  can lean on, and merge 6's ruling 2 can be lifted.
 - If it finishes, that is a coincidence no gate reads.
 
 ## Answer (2026-12-28)
@@ -61,10 +62,10 @@ Tier 3′ refuses it, at the sides of the tied point (`census::ties::tied_point_
 
 So where tier 3′ reads the sides at a tied vertex, an edge that lies in the face there does not finish, and the question can lean on that. This is argued from the code for any body and measured on the bodies above.
 
-The limits:
+Merge 6 lifted its refusal on that. Run on its branch at 1e-9, 1e-6 and 1.37e-12:
 
-- A vertex tied inside an edge (`tied_vertex::ties_at_feet`) was not asked.
-- What was read is `census::self_ties`, whose sides the gate takes, and not a whole finish: the block is refused for its imprinted circle first.
-- Nothing was run on merge 6's branch.
+- the two tied vertices: `tied_vertex::across_rows::an_edge_in_a_face_at_two_tied_vertices_is_refused_at_its_sides`;
+- a vertex tied inside an edge (`tied_vertex::ties_at_feet`), over the same slopes: `tied_vertex::across_rows::an_edge_in_a_face_at_a_vertex_tied_inside_an_edge_is_refused_at_its_sides`;
+- the drum on a drum, rims touching at both rims' own vertices, is embedded again (`a_tie_at_a_cut_rims_own_vertex_is_found`; run at 1e-9).
 
-The row is `tied_vertex::across_rows::an_edge_in_a_face_at_two_tied_vertices_is_refused_at_its_sides`. This closes when merge 6 lifts its refusal with that row beside it.
+What was read is `census::self_ties`, whose sides the gate takes, and not a whole finish: the block is refused for its imprinted circle first.

@@ -32,3 +32,9 @@ ceiling are already there. The turn-keeping reading `keep_turn` would
 then apply to it as well, which is the part to check.
 
 - 2026-11-02 — moved from OFFSET to SHELL by `git mv` when OFFSET merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and OFFSET had fallen far under it).
+- 2026-12-26 — the window's half is gone: whether a moved edge runs forward is
+  one reading for every offset door (`replace_face::corners_in_order`), metered
+  at an ellipse's smaller semi-axis. What is left is the carried-read anchor
+  (`offset_axial_edge_carried` in `param_on`) and the turn-keeping of
+  `on_the_old_turn`, both of which `param_speeds` still leaves out for an
+  ellipse.

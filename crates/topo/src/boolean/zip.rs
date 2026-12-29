@@ -51,8 +51,10 @@ use super::{BooleanError, Operand};
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::euler::{FaceSurface, MevSite};
+use crate::fuse::fusion_order;
 use crate::geometry::PointKey;
 use crate::live::proven;
+use crate::union_find::Roots;
 use geom_core::Tol;
 
 /// The seam vertex correspondence: each A-side vertex → its B-side
@@ -73,6 +75,16 @@ geom_core::decisions! {
         Sense,
         /// The two leave along one ray.
         Rays,
+    }
+}
+
+impl super::refusal_routes::OneQuestion for ZipRead {
+    fn question(self) -> super::BooleanDecision {
+        match self {
+            Self::Sense | Self::Rays => {
+                super::BooleanDecision::SelfCheck(super::SelfCheck::SeamSense)
+            }
+        }
     }
 }
 
@@ -135,39 +147,6 @@ impl Default for ZipReport {
     }
 }
 
-/// The order the loopglue zip fuses a seam's `n` vertex pairs in:
-/// pair 0 first (its `mekr` joins the two loops), then `n − 1` down to
-/// 1 (each a `mef` and the `kef` of the strip behind it).
-pub(crate) fn fusion_order(n: usize) -> impl Iterator<Item = usize> {
-    core::iter::once(0).chain((1..n).rev())
-}
-
-/// A union-find over keys, as a parent map: a key with no entry is its
-/// own root, and a class is rooted at its smallest key.
-pub(crate) struct Roots<K>(BTreeMap<K, K>);
-
-impl<K: Ord + Copy> Roots<K> {
-    pub(crate) fn new() -> Self {
-        Self(BTreeMap::new())
-    }
-
-    pub(crate) fn find(&self, mut k: K) -> K {
-        while let Some(&up) = self.0.get(&k) {
-            k = up;
-        }
-        k
-    }
-
-    /// Joins the classes of `a` and `b`; `false` where they were one.
-    pub(crate) fn union(&mut self, a: K, b: K) -> bool {
-        let (ra, rb) = (self.find(a), self.find(b));
-        if ra != rb {
-            self.0.insert(ra.max(rb), ra.min(rb));
-        }
-        ra != rb
-    }
-}
-
 /// **The point keys the seams tie are one point**: a pinch is several
 /// vertices on one point key (Ev, PR 4057).
 ///
@@ -198,10 +177,10 @@ pub(super) fn point_classes<T: geom_core::Real>(
     for (&a, bs) in vmap {
         let ka = key(a)?;
         for &b in bs {
-            roots.union(ka, key(b)?);
+            roots.join(ka, key(b)?);
         }
     }
-    Ok(roots.classes().into_values().collect())
+    Ok(classes(&roots).into_values().collect())
 }
 
 /// **The vertices of each class sit on one point key**: where a
@@ -282,24 +261,22 @@ pub(super) struct PointClass {
     pub(super) margins: Vec<geom_core::MarginDiag>,
 }
 
-impl Roots<PointKey> {
-    /// Each class of two or more keys, by its root.
-    pub(super) fn classes(&self) -> BTreeMap<PointKey, PointClass> {
-        let mut classes: BTreeMap<PointKey, PointClass> = BTreeMap::new();
-        for &k in self.0.keys() {
-            let r = self.find(k);
-            classes
-                .entry(r)
-                .or_insert_with(|| PointClass {
-                    keys: BTreeSet::from([r]),
-                    #[cfg(feature = "sweep-testing")]
-                    margins: Vec::new(),
-                })
-                .keys
-                .insert(k);
-        }
+/// Each class of two or more keys, by its root.
+pub(super) fn classes(roots: &Roots<PointKey>) -> BTreeMap<PointKey, PointClass> {
+    let mut classes: BTreeMap<PointKey, PointClass> = BTreeMap::new();
+    for k in roots.joined() {
+        let r = roots.find(k);
         classes
+            .entry(r)
+            .or_insert_with(|| PointClass {
+                keys: BTreeSet::from([r]),
+                #[cfg(feature = "sweep-testing")]
+                margins: Vec::new(),
+            })
+            .keys
+            .insert(k);
     }
+    classes
 }
 
 #[cfg(feature = "sweep-testing")]
@@ -455,7 +432,7 @@ pub(super) fn split_cones<T: Decide + crate::props::AtRestPolicy>(
         .collect::<Result<_, BooleanError>>()?;
     let mut roots = Roots::new();
     for &(a, b) in &fused {
-        if !roots.union(a, b) {
+        if !roots.join(a, b) {
             return Err(corr("a cone the seams meet twice fuses a vertex to itself"));
         }
     }
@@ -697,7 +674,7 @@ fn repair<T: Decide>(
                 "a split section edge pairs with one off the section faces",
             ));
         }
-        roots.union(fa, fb);
+        roots.join(fa, fb);
         a_face_of.push(fa);
     }
     let mut seams = Vec::new();
@@ -1188,20 +1165,12 @@ fn one_vertex_sense<T: Decide>(
         leaving((outer_curve.0, !outer_curve.1)),
     );
     let margin = geom_core::Margin::levered(leaving(ring_curve).dot(e - a), arm);
-    let escalated = |diag| BooleanError::Escalated {
-        decision: super::BooleanDecision::SelfCheck(super::SelfCheck::SeamSense),
-        diag,
-    };
-    match crate::validate::decide(ZipRead::Sense, margin, band)
-        .map_err(|e| escalated(e.erased()))?
-    {
+    match crate::validate::decide(ZipRead::Sense, margin, band)? {
         geom_core::Sign::Positive => Ok(()),
         geom_core::Sign::Negative => Err(BooleanError::SeamOrientation { a_face, b_face }),
         geom_core::Sign::Zero => {
             let parted = geom_core::Margin::levered(<T as geom_core::Real>::one() - a.dot(e), arm);
-            match crate::validate::decide(ZipRead::Rays, parted, band)
-                .map_err(|e| escalated(e.erased()))?
-            {
+            match crate::validate::decide(ZipRead::Rays, parted, band)? {
                 geom_core::Sign::Zero => Err(BooleanError::NodeUnbuilt {
                     a_face,
                     b_face,

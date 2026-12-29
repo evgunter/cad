@@ -55,7 +55,7 @@ from pncad import (
     FreeVar,
     Node,
     NodePick,
-    Open,
+    start,
     PncadError,
     Pose2Def,
     SelectRefusal,
@@ -245,7 +245,7 @@ class TestInOneRead(unittest.TestCase):
         the split alone is a `ValueError` saying to name a half."""
         doc = Doc()
         chain = (
-            Open.at((2 * m, 0 * m))
+            start((2 * m, 0 * m))
             .line_to((3 * m, 0 * m))
             .line_to((3 * m, 1 * m))
             .line_to((2 * m, 1 * m))
@@ -350,7 +350,7 @@ class TestAFailedVerdict(unittest.TestCase):
         profile, extrude = plate(doc, SQUARE)
         before = evaluate(doc)
         (s,) = doc.step_ids(profile)
-        triangle = Open.at((0 * m, 0 * m))
+        triangle = start((0 * m, 0 * m))
         steps = [triangle.step]
         for x, y in TRIANGLE[1:]:
             triangle = triangle.line_to((x * m, y * m))

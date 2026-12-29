@@ -47,8 +47,8 @@ fn the_m7_8_cube_turns_about_a_skew_axis_and_back_at_f64() {
     }
 }
 
-/// A mirror is refused by the decided rigidity door, so no motion
-/// reaches the body door: the lane opens no reflection.
+/// A mirror is no rigid motion: the suites' door refuses it, and no
+/// construction spells one.
 #[test]
 fn a_mirror_of_the_m7_8_cube_refuses_not_rigid() {
     let mirror = geom_core::linalg::frame::mirror_across_plane::<f64>(
@@ -57,8 +57,8 @@ fn a_mirror_of_the_m7_8_cube_refuses_not_rigid() {
         Tol::witness(),
     )
     .unwrap();
-    match geom_core::RigidMotion::check_rigid(&mirror) {
-        Err(geom_core::RigidMotionError::NotRigid { .. }) => {}
+    match geom_core::test_support::try_rigid(&mirror, Tol::witness()) {
+        Err(geom_core::test_support::NotAdmitted::NotRigid(_)) => {}
         other => panic!("expected NotRigid, got {other:?}"),
     }
 }
@@ -126,7 +126,7 @@ where
     let mut dst = common::brick::<T>((-1.0, 2.0), (-1.0, 2.0), (-1.0, 2.0), Tol::witness());
     let (solid, _) = dst.solids().next().unwrap();
     let evidence = carried(&cavity);
-    let bracket = geom_core::scope::Bracket::open();
+    let bracket = geom_core::k_stats::Bracket::open();
     topo::insert_void(&mut dst, solid, cavity, &evidence).expect("an M7-8 cavity inserts");
     let verdicts = bracket.finish().verdicts;
     assert!(
@@ -167,7 +167,7 @@ fn a_plain_cavity_through_the_void_door_decides_nothing() {
     let mut dst = common::brick::<f64>((-1.0, 2.0), (-1.0, 2.0), (-1.0, 2.0), Tol::witness());
     let (solid, _) = dst.solids().next().unwrap();
     let evidence = carried(&cavity);
-    let bracket = geom_core::scope::Bracket::open();
+    let bracket = geom_core::k_stats::Bracket::open();
     topo::insert_void(&mut dst, solid, cavity, &evidence).expect("inserts");
     let verdicts = bracket.finish().verdicts;
     assert!(verdicts.is_empty(), "{} verdicts", verdicts.len());

@@ -87,7 +87,7 @@ fn distance_sup_on(patch: &NurbsSurface<f64>, surface: &Surface<f64>, locus: Loc
     let Ok(data) = SurfaceCertData::new(
         patch.knots_u_f64_interim(),
         patch.knots_v_f64_interim(),
-        patch.weights_f64_interim(),
+        patch.weights(),
         &coords,
     ) else {
         return f64::NAN;
@@ -225,12 +225,10 @@ mod tests {
                 let center = frame.origin();
                 ((p - center).norm() - radius.get()).abs()
             }
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
-                let (apex, axis) = (frame.origin(), frame.axis());
+            Surface::Cone(cone) => {
+                let (apex, axis) = (cone.apex(), cone.axis());
                 let (rho, h) = rho_h(p, apex, axis);
-                let (s, c) = half_angle.sin_cos();
+                let (s, c) = cone.slope().sin_cos();
                 // The two generator rays of the meridian half-plane.
                 let ray = |dir: (f64, f64)| {
                     let t = rho * dir.0 + h * dir.1;
@@ -286,10 +284,10 @@ mod tests {
 
     fn cone(half_angle: f64, apex: Point3<f64>) -> Surface<f64> {
         let (axis, u_ref) = y_axis();
-        Surface::Cone {
-            frame: geom::Frame::new(apex, axis, u_ref),
-            half_angle: geom::HalfAngle::fixture(half_angle),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, u_ref),
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ))
     }
 
     fn cylinder_z(radius: f64) -> Surface<f64> {
@@ -448,14 +446,16 @@ mod tests {
         assert!(exact < 1e-14, "the exact twin: {exact:e}");
     }
 
-    /// **The double cone's reading beats the nappe's where the lever is
-    /// small**: a flat patch just above the apex of a cone of half-angle
-    /// 80°, so its cells' generator lever `ρ cos α + z sin α` is small
-    /// against `|f|`, and the apex root `√|f|` is the tighter bound. Both
-    /// hold against the true distance; the door's is strictly the lesser.
+    /// **The double cone's reading beats the nappe's behind the apex**: a
+    /// flat patch just below the apex of a cone of half-angle 80°, so its
+    /// cells' generator lever `ρ cos α + z sin α` is small against `|f|`,
+    /// and `√|f|` is the tighter bound on the double cone's distance,
+    /// where the nappe's adds the patch's depth behind the apex's plane.
+    /// The door's holds against the true distance and is strictly the
+    /// lesser.
     #[test]
-    fn the_double_cones_reading_beats_the_nappes_near_the_apex() {
-        let patch = flat((0.1, 0.2), (0.0, 0.1), -0.999);
+    fn the_double_cones_reading_beats_the_nappes_behind_the_apex() {
+        let patch = flat((0.1, 0.2), (0.0, 0.1), -1.001);
         let surface = cone(80.0_f64.to_radians(), Point3::new(0.0, -1.0, 0.0));
         let double = distance_sup_on(&patch, &surface, Locus::Carrier);
         let nappe = distance_sup_on(

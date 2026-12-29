@@ -128,7 +128,7 @@ fn role_read_is_the_aimed_ray() {
     // reads alone.
     let body = voided();
     let watch = geom_core::k_stats::door_watch::watch();
-    let bracket = geom_core::scope::Bracket::open();
+    let bracket = geom_core::k_stats::Bracket::open();
     let classes = classify_shells(&body, Tol::witness()).unwrap();
     let read: Vec<geom_core::Predicate> = bracket
         .finish()
@@ -136,7 +136,9 @@ fn role_read_is_the_aimed_ray() {
         .iter()
         .map(|v| v.predicate)
         .collect();
-    let answered = watch.finish();
+    // The side's own questions, and not those a ray asks inside an aim.
+    let mut answered = watch.finish();
+    answered.retain(|a| a.name == topo::SideAtInfinityRead::Side.erased());
     assert_eq!(classes.len(), 2);
     assert_eq!(
         read,

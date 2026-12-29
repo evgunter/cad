@@ -6,7 +6,8 @@ name: probe
 # can run at once:
 #
 #   gh workflow run probe.yml --ref <branch> -f package=topo \
-#     -f filter='test(=some::test)' -f eps=1e-12 [-f slow=true] [-f features=..]
+#     -f filter='test(=some::test)' -f eps=least [-f slow=true] [-f features=..]
+#   (`least` is the least ε the rows run at, `.config/least-eps`)
 #
 # `filter` is a nextest filter expression; `slow` adds the slow set (the `ci`
 # profile's default filter leaves it out). A re-dispatch on the same ref
@@ -36,7 +37,7 @@ on:
         required: false
         type: choice
         default: default
-        options: [default, 1e-6, 1e-9, 1e-12]
+        options: [default, 1e-6, 1e-9, least]
       slow:
         description: "include the slow set (--ignore-default-filter)"
         required: false
@@ -105,7 +106,7 @@ jobs:
           save-if: false
       # After rust-cache, as in ci.yml's test job: the variable is RUST*-
       # prefixed and would otherwise change the key.
-      - name: integration tests and three unit-test harnesses build at opt-level 0
+      - name: integration tests and four unit-test harnesses build at opt-level 0
         run: |
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
@@ -138,20 +139,24 @@ jobs:
           # `--no-run` refuses these, so the build step leaves them out.
           printf '%s\n' "${run[@]}" > "$RUNNER_TEMP/probe-run-args"
           echo "cargo nextest run ${args[*]} ${run[*]}"
+      # Its memory is capped (scripts/capped-build.sh): bare, a probe of topo,
+      # sweep and editor-core together lost its runner in this step three times
+      # on 2026-12-26 (runs 52012388247, 52017179554, 52018091738). The swap
+      # stays on for the tests.
       - name: build
         run: |
           mapfile -t args < "$RUNNER_TEMP/probe-args"
-          cargo nextest run --no-run "${args[@]}"
+          scripts/capped-build.sh 20G 12G cargo nextest run --no-run "${args[@]}"
       - name: every opt-0 test binary built went through the opt-level-0 wrapper
         run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' -o -name 'mesh-*' \) -perm -u+x \
             -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")
           cat "$CAD_OPT0_LOG"
-          bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
+          bad=$(grep -Ev '^rewrote \S+$' "$CAD_OPT0_LOG" || true)
           if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper met a test binary cargo built at neither opt 1 nor above it: $bad"
+            echo "::error::the opt-level-0 wrapper left a test binary at the level cargo chose: $bad"
             exit 1
           fi
           if [ "$seen" -ne "$built" ]; then
@@ -165,6 +170,7 @@ jobs:
         run: |
           mapfile -t args < "$RUNNER_TEMP/probe-args"
           mapfile -t run < "$RUNNER_TEMP/probe-run-args"
+          if [ "$EPS" = least ]; then EPS="$(cat .config/least-eps)"; fi
           if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
           echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
           rc=0

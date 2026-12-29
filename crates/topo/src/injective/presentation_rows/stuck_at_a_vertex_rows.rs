@@ -51,7 +51,7 @@ fn wall_face() -> Boundary {
         (12, start(&rims[0])),
         (13, start(&rims[1])),
     ];
-    walled(rims, &points, geom_brep::FaceSense::ALONG).with_vertex_runs(&[vertex(1)])
+    walled(rims, &points, geom_brep::FaceSense::ALONG).with_tier_3_read()
 }
 
 /// The ellipse about `c` with half-axes `major` and `minor`, square to one
@@ -143,7 +143,7 @@ fn disc(
         (15, carrier.eval(iv0(span))),
         (16, carrier.eval(iv0(-span))),
     ];
-    let mut b = walled(rims, &points, geom_brep::FaceSense::ALONG).with_vertex_runs(&[vertex(1)]);
+    let mut b = walled(rims, &points, geom_brep::FaceSense::ALONG).with_tier_3_read();
     let along = [(5, End::Start), (6, End::Finish)]
         .into_iter()
         .zip(sides)
@@ -463,10 +463,10 @@ fn a_collapsed_vertex_has_no_one_chart_point() {
         Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
         Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
     );
-    let cone = Surface::Cone {
+    let cone = Surface::Cone(geom::Cone::at_apex(
         frame,
-        half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
-    };
+        geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+    ));
     let sphere = Surface::Sphere {
         frame,
         radius: geom::Radius::fixture(iv0(1.0), Tol::witness()),

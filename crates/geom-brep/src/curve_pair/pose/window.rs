@@ -108,7 +108,7 @@ mod oracle;
 
 use crate::curve_pair::pose::EdgePairPose;
 use geom::PieceStep;
-use geom_core::bisect::Step;
+use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Margin, Point3, Rounded, Sign};
 
@@ -131,11 +131,24 @@ geom_core::decisions! {
         Width,
         /// A window's gap leaves it an arc.
         Ring,
+        /// The window holds no meeting but the found ones.
+        HoldsOnly,
     }
 }
 
 /// The most turns of a window or a ring a span is read over.
+///
+/// A window that spends it is not certified, and its root is polished as
+/// one with no meeting found.
+// work-bound: construction — the window is not certified, and its root is polished as one with no meeting found
 const MAX_TURNS: usize = 64;
+
+/// The most pieces one walk of a window reads: an arc's ([`Window::pieces`]),
+/// a piece's against `b`'s span, and a point's against it.
+///
+/// Spent, it picks the route that [`MAX_TURNS`] does.
+// work-bound: construction — as `MAX_TURNS`: the root is polished as one with no meeting found
+const WINDOW_PIECES: usize = 4096;
 
 /// What one window reads: the two conics, `a`'s span, `b`'s span,
 /// and `a`'s height along `b`'s axis ([`Conic::height_along`], read for
@@ -199,10 +212,15 @@ fn bent<T: Decide>(a: T, b: T, k: T, w: T) -> T {
     (a + k.powi(2) * b) * w.powi(2) * T::from_f64(0.5)
 }
 
-/// Whether `x` is definitely positive, read exactly
-/// ([`super::super::compare`]).
+/// Whether `x` is definitely positive, read exactly. Each `x` is one side of a
+/// sufficient condition, and one not shown positive says nothing: its piece
+/// is halved, or the window does not answer and the polish does. So at `Sym`
+/// no proof of a zero that the number reads is asked
+/// ([`Margin::zero_as_read`]). One that rounding leaves undecided, as at a
+/// touch, is asked in full, and stays on the record where the window does not
+/// hold ([`Window::answers`]): a drive splits the box for it.
 fn positive<N: geom_core::decision::Names, T: Decide>(row: N, x: T) -> bool {
-    super::super::compare(row, x, T::zero()) == Some(Sign::Positive)
+    super::super::told(row, Margin::of(x).zero_as_read()) == Some(Sign::Positive)
 }
 
 /// Whether the width `x` is not decided empty: positive, or an
@@ -396,20 +414,22 @@ impl<T: Decide> Window<'_, T> {
     fn off_span(&self, q: Point3<T>, reach: T, z: T, band: Band) -> SpanRead {
         let row = PairWindowRead::OffSpan;
         let span = self.span_b;
-        let walked = span.carrier().point_walk(q, span.params(), |p| {
-            if positive(row, p.gap - p.reach - reach - z) {
-                return PieceStep::Settled;
-            }
-            if !positive(row, p.reach - band.zero_width().at::<T>()) {
-                let near = !positive(row, p.gap - p.reach - z);
-                return PieceStep::Stop(if near {
-                    SpanRead::Near
-                } else {
-                    SpanRead::Unread
-                });
-            }
-            PieceStep::Halve
-        });
+        let walked = span
+            .carrier()
+            .point_walk_within(q, span.params(), WINDOW_PIECES, |p| {
+                if positive(row, p.gap - p.reach - reach - z) {
+                    return PieceStep::Settled;
+                }
+                if !positive(row, p.reach - band.zero_width().at::<T>()) {
+                    let near = !positive(row, p.gap - p.reach - z);
+                    return PieceStep::Stop(if near {
+                        SpanRead::Near
+                    } else {
+                        SpanRead::Unread
+                    });
+                }
+                PieceStep::Halve
+            });
         match walked {
             Ok(None) => SpanRead::Off,
             Ok(Some(read)) => read,
@@ -420,24 +440,31 @@ impl<T: Decide> Window<'_, T> {
     /// **An upper bound on `d` over the piece of half-width `w` about `m`,
     /// carried along `b` from the middle's foot** (module docs, "On,
     /// along `b`"). The anchor `|g(0)|` is the foot's gap, read as the
-    /// first-order on reading reads it. The half-width is carried past
-    /// the rounding of `m`, a parameter that may stand turns from zero,
-    /// and the skew past each velocity's evaluation at its semi-axes'
-    /// scale; the sums and products of these non-negative terms are read
-    /// as they are.
+    /// first-order on reading reads it.
     fn along_b(&self, m: T, w: T, foot: &geom::Foot<'_, T>) -> T {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: the bound along `b` reads the speed there, anchored on the foot's gap"
+        )]
+        let seed = foot.seed();
+        foot.gap() + self.carried(m, w, seed)
+    }
+
+    /// **What the piece's points stand past the middle's foot's gap, at
+    /// most**, `seed` the foot's parameter on `b`: `|δ|·|g′(0)| +
+    /// δ²/2·sup|g″|` (module docs). The half-width is carried past the
+    /// rounding of `m`, a parameter that may stand turns from zero; the
+    /// rest is read as it is.
+    fn carried(&self, m: T, w: T, seed: T) -> T {
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let eps = T::from_f64(f64::EPSILON);
         let (_, va) = self.a.jet_at(m);
-        let (_, vb) = self.span_b.carrier().ders1(foot.seed());
+        let (_, vb) = self.span_b.carrier().ders1(seed);
         let k = va.dot(vb) / vb.dot(vb);
         let (sa, sb) = (self.a.speed_hi(), self.b.speed_hi());
         // `m` is within two roundings of `(l + r)/2`, at `m`'s own scale.
         let reach = w + T::from_f64(2.0) * eps * m.abs();
-        // Each velocity's coordinates are a handful of roundings of
-        // products at most its larger semi-axis.
-        let skew = (va - vb * k).norm() + T::from_f64(16.0) * eps * (sa + k.abs() * sb);
-        foot.gap() + skew * reach + bent(sa, sb, k, reach)
+        (va - vb * k).norm() * reach + bent(sa, sb, k, reach)
     }
 
     /// A seed for `q`'s foot on `b`: its direction in `b`'s unit
@@ -489,7 +516,7 @@ impl<T: Decide> Window<'_, T> {
     fn piece_off_span(&self, (l, r): (T, T), z: T, band: Band) -> bool {
         let two = T::from_f64(2.0);
         let speed = self.a.speed_hi();
-        let walked = geom_core::bisect::bisect([(l, r)], |(pl, pr)| {
+        let walked = bisect_within([(l, r)], &mut Budget::new(WINDOW_PIECES), |(pl, pr)| {
             let mid = (pl + pr) / two;
             match self.off_span(self.a.point_at(mid), speed * (pr - pl) / two, z, band) {
                 SpanRead::Off => return Step::Settled,
@@ -519,7 +546,7 @@ impl<T: Decide> Window<'_, T> {
     {
         let speed = self.a.speed_hi();
         let mut out = Vec::new();
-        let walked = geom_core::bisect::bisect([(l, r)], |(pl, pr)| {
+        let walked = bisect_within([(l, r)], &mut Budget::new(WINDOW_PIECES), |(pl, pr)| {
             if let Some(read) = self.read((pl, pr), away, level, band) {
                 out.push(((pl, pr), read));
                 return Step::Settled;
@@ -548,6 +575,26 @@ impl<T: Decide> Window<'_, T> {
         positive(PairWindowRead::Ring, radius).then_some(radius)
     }
 
+    /// **[`Self::holds_only`], one answer on the record**
+    /// (`PairWindowRead::HoldsOnly`). It holds by what its pieces are shown to
+    /// be, so a piece that a longer reading settled, and how the arcs were
+    /// halved, are its route and leave nothing. Where it does not hold, the
+    /// root is polished instead, which a member it holds of does without: what
+    /// was left open stays.
+    pub(super) fn answers(&self, window: (T, T), joints: &[Joint<T>], band: Band) -> bool
+    where
+        T: geom::StoresFoot,
+    {
+        let holds = geom_core::k_stats::step(
+            "every piece of the window is shown clear or leaving a found meeting",
+            || self.holds_only(window, joints, band),
+            |holds| *holds,
+        );
+        let sign = if holds { Sign::Positive } else { Sign::Zero };
+        geom_core::k_stats::answered(PairWindowRead::HoldsOnly, sign);
+        holds
+    }
+
     /// **Whether the window `(lo, hi)` holds no meeting but the found
     /// `joints`**, none among them included (module docs). `false` where a
     /// reading cannot certify it: the root is then polished as with no
@@ -561,7 +608,7 @@ impl<T: Decide> Window<'_, T> {
     /// window's centre reduced there, up to the span's end: one or two on a
     /// span of at most a turn, wherever its parameters lie. A span longer
     /// than `MAX_TURNS` turns is not read (`false`).
-    pub(super) fn holds_only(&self, (lo, hi): (T, T), joints: &[Joint<T>], band: Band) -> bool
+    fn holds_only(&self, (lo, hi): (T, T), joints: &[Joint<T>], band: Band) -> bool
     where
         T: geom::StoresFoot,
     {
@@ -574,14 +621,16 @@ impl<T: Decide> Window<'_, T> {
         // A conic's period (`geom::conic_period`).
         let turn = geom::conic_period();
         // The turns of `t` from the one nearest the span's start up to
-        // the span's end, at most `MAX_TURNS`; `None` past that. A copy
+        // the span's end, at most `MAX_TURNS`; `None` past that. One that
+        // may reach the span is among them: a turn passed over is one
+        // nothing on it is read of. A copy
         // half a turn or more below the start meets the span only through
         // a reach past half a turn, so under that the tie side
         // `Period::near` takes is moot.
         let copies = |t: T, reach: T| -> Option<Vec<T>> {
             let mut at = turn.near(t, t0);
             let mut out = Vec::new();
-            while positive(PairWindowRead::Width, t1 - (at - reach)) {
+            while reaches(PairWindowRead::Width, t1 - (at - reach)) {
                 if out.len() == MAX_TURNS {
                     return None;
                 }
@@ -1286,6 +1335,83 @@ mod rows {
             w.read((0.0, 1e-5), Some(true), &level, fine()),
             Some(super::Read::On),
             "the piece reads on"
+        );
+    }
+
+    /// **What a touch's piece is carried by holds the floor at the
+    /// diagonal** ([`Window::carried`], by the admission floor's family
+    /// harness): `b` an ellipse or circle about `p`, of semi-axes `l0` and
+    /// `l1`, and `a` a circle of radius `l2` tangent to it where the draw's
+    /// angle meets `b`, tilted about the tangent. The piece is one the on
+    /// reading may accept: its bend term is up to twenty floors. *Breaks
+    /// if* the skew's rounding there passes the floor.
+    #[test]
+    fn a_touching_piece_is_carried_within_the_floor_at_the_diagonal() {
+        use geom_core::{Interval, Real, test_support::RawEnds};
+        use test_utils::admission::{Draw, Reading, one};
+
+        fn carried<T: geom_core::Decide>(
+            (a, b): (&Curve3<T>, &Curve3<T>),
+            [m, w, seed]: [f64; 3],
+        ) -> T {
+            let (ka, kb) = (a.conic().unwrap(), b.conic().unwrap());
+            let turn = T::from_f64(core::f64::consts::PI);
+            Window {
+                a: ka,
+                span_a: (T::zero() - turn, turn),
+                b: kb,
+                span_b: &crate::curve_pair::Span::new(b, (T::zero() - turn, turn)),
+                height: ka.height_along(ka.point_at(T::zero()), kb.axis()),
+            }
+            .carried(T::from_f64(m), T::from_f64(w), T::from_f64(seed))
+        }
+        let far = 20.0 * crate::admission_family_rows::floor().floor;
+        let touching = move |d: &Draw| {
+            let v = |x: [f64; 3]| Vec3::new(x[0], x[1], x[2]);
+            let [big, small, radius] = d.lengths;
+            let axis = v(d.a);
+            let b = Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(
+                    Point3::new(d.p[0], d.p[1], d.p[2]),
+                    axis,
+                    axis.orthonormal_basis().0,
+                ),
+                geom_core::Size::fixture(big),
+                geom_core::Size::fixture(small),
+            ));
+            let at = d.cs.1.atan2(d.cs.0);
+            let (touch, vb) = b.ders1(at);
+            let along = vb.normalize();
+            let out = along.cross(v(d.b)).normalize();
+            let a = Curve3::circle(
+                touch + out * radius,
+                (out * -1.0).cross(along).normalize(),
+                geom_core::Size::fixture(radius),
+                out * -1.0,
+            );
+            let k = radius / vb.norm();
+            let w = (2.0 * far / (radius + k * k * big)).sqrt();
+            let m = w * d.cs.0;
+            let seed = b.foot(a.eval(m), at, band()).seed();
+            let iv = |x: f64| <Interval as Real>::from_f64(x);
+            let lift = |c: &Curve3<f64>| c.fixture_at(geom_core::lift::Stated(iv));
+            let read = [m, w * d.cs.1.abs(), seed];
+            let e = carried((&lift(&a), &lift(&b)), read);
+            vec![Reading {
+                value: carried((&a, &b), read),
+                lo: e.lo(),
+                hi: e.hi(),
+            }]
+        };
+        let size = one(1e-3, 2e2);
+        crate::admission_family_rows::read(
+            "carried_along_a_touch",
+            |rng| {
+                let big = size(rng);
+                [big, big * rng.log_uniform(1e-3, 1.0), size(rng)]
+            },
+            |[big, _, radius]| [big + 2.0 * radius, 0.0],
+            touching,
         );
     }
 

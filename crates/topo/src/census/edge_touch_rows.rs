@@ -67,7 +67,12 @@ fn stand_from(low: f64, r: f64, theta: f64, gap: f64, half: f64, deep: f64) -> S
         body.solids[keep].shells.push(sh);
     }
     body.solid_provenance.remove(gone);
-    let is_wall = |&f: &FaceKey| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. }));
+    let is_wall = |&f: &FaceKey| {
+        matches!(
+            body.proven_face(f).surface(),
+            Ok(geom::Surface::Cylinder { .. })
+        )
+    };
     let wall = post.iter().copied().find(is_wall).unwrap();
     let (near, rest): (Vec<FaceKey>, _) = (body.faces.keys())
         .filter(|f| !post.contains(f))
@@ -104,7 +109,7 @@ fn read(body: &Body<f64>, pairs: &[(crate::Cell, crate::Cell)]) -> SelfTies<f64>
 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 fn recorded(body: &Body<f64>, pairs: &[(crate::Cell, crate::Cell)]) -> crate::ContactRecords {
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    use crate::boolean::Contact;
+    use crate::Contact;
     use crate::coincidence::{Backing, Cited, Cites};
     pairs
         .iter()
@@ -134,10 +139,14 @@ fn kept_from_rest(body: &Body<f64>, pairs: &[(crate::Cell, crate::Cell)]) -> Opt
         return Some(format!("no tie: {:?}", read.unread));
     }
     let mut facts = crate::Geometric::fixture(body).facts().clone();
-    facts.keep_record_ties(body, read.ties, band());
+    facts.keep_record_ties(read.ties);
     let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
     let faces = body.faces.keys().collect();
-    match crate::clearance::embedded(&of, faces, band(), crate::clearance::GATE_BUDGETS).verdict {
+    let (every, budgets) = (
+        crate::clearance::Asked::Every,
+        crate::clearance::GATE_BUDGETS,
+    );
+    match crate::clearance::embedded_at_rest(&of, faces, every, band(), budgets).verdict {
         crate::clearance::Embedding::Embedded => None,
         answer => Some(format!("question: {answer:?}")),
     }
@@ -260,7 +269,7 @@ fn a_touch_moves_with_its_body() {
     let line = (crate::Cell::Face(s.wall), crate::Cell::Face(s.near));
     let records = [line, on(s.arcs[0], s.near), on(s.arcs[1], s.near)];
     let mut facts = crate::Tier3Facts::default();
-    facts.keep_record_ties(&s.body, read(&s.body, &records).ties, band());
+    facts.keep_record_ties(read(&s.body, &records).ties);
     let (body, turn) = turned(&s.body);
     let (through, axis) = (Point3::new(0.1, -0.2, 0.3), Vec3::new(0.3, -0.5, 0.8));
     let mirror = crate::Reflection::across(through, axis, tol).unwrap();
@@ -373,7 +382,7 @@ fn tilted_disc(r: f64) -> (Body<f64>, EdgeKey, FaceKey) {
         .expect("the disc's arc through the point");
     let wall = (body.faces.keys())
         .find(|&f| {
-            matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { radius, .. })
+            matches!(body.proven_face(f).surface(), Ok(geom::Surface::Cylinder { radius, .. })
                     if (radius.get() - R).abs() < 1e-12)
         })
         .unwrap();
@@ -571,8 +580,12 @@ fn two_rims_touching_a_face_a_few_eps_apart_are_not_certified() {
             s.body.solids[keep].shells.push(sh);
         }
         s.body.solid_provenance.remove(gone);
-        let is_wall =
-            |&f: &FaceKey| matches!(s.body.face_surface(f), Ok(geom::Surface::Cylinder { .. }));
+        let is_wall = |&f: &FaceKey| {
+            matches!(
+                s.body.proven_face(f).surface(),
+                Ok(geom::Surface::Cylinder { .. })
+            )
+        };
         let wall = (s.body.faces.keys().filter(|f| !faces.contains(f)))
             .find(is_wall)
             .unwrap();

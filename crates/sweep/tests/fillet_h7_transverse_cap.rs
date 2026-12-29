@@ -27,7 +27,7 @@
 
 use geom::Curve3;
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, SurfacePair};
-use geom_core::scope::Bracket;
+use geom_core::k_stats::Bracket;
 use geom_core::{Band, Point2, Point3, Sign, Tol, Vec3};
 use sweep::blend::{
     BlendDecision, BlendError, BlendRequest, Blended, EndSection, UnbuiltEnd, cap_transverse,
@@ -568,7 +568,7 @@ fn cap_transverse_picks_the_circle_the_ellipse_or_escalates() {
     };
     assert_eq!(
         source.predicate,
-        Some(sweep::blend::BlendDecision::CapTransverse.erased())
+        sweep::blend::BlendDecision::CapTransverse.erased()
     );
     let n = Vec3::new(t, 0.0, 1.0);
     let sliver = cap_transverse(v, n, tau, R, arm(1e3), band)
@@ -649,7 +649,7 @@ fn a_cut_off_arc_at_the_wrong_radius_or_centre_is_refused_at_the_attachment_gate
                     pair,
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             },
@@ -767,7 +767,7 @@ fn the_cap_lever_is_the_links_extent() {
                     assert_eq!(decision, BlendDecision::CapTransverse, "L = {len}");
                     assert_eq!(
                         source.predicate,
-                        Some(sweep::blend::BlendDecision::CapTransverse.erased()),
+                        sweep::blend::BlendDecision::CapTransverse.erased(),
                         "L = {len}"
                     );
                 }

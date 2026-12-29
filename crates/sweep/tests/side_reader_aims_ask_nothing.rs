@@ -15,7 +15,7 @@
 
 #![allow(clippy::expect_used)]
 
-use geom_core::scope::Bracket;
+use geom_core::k_stats::Bracket;
 use geom_core::{Band, Decision, Point2, Tol, Vec3};
 use sweep::test_support::{ball_poled_y, brick, finished, prism_at};
 use topo::{AtRestBody, ContactRecords};
@@ -43,7 +43,7 @@ fn aims(body: &AtRestBody<f64>, band: Band) -> (Vec<String>, Vec<geom_core::Pred
         .verdicts
         .iter()
         .map(|v| v.predicate)
-        .chain(log.escalations.iter().filter_map(|e| e.source.predicate))
+        .chain(log.escalations.iter().map(|e| e.source.predicate))
         .collect();
     (read, predicates)
 }

@@ -3,12 +3,12 @@
 //! box a hundredth of the tolerance wide, so every touch is decided alike
 //! at every member. Red where the census's backstop asks the touching
 //! faces for a gap: the search leaves the direction from an axis undecided
-//! over the box (`DepthGapRead::Toward`).
+//! over the box, and so its answer (`SeparatingRead::Apart`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
 
-use geom_core::scope::{Bracket, Recorded};
+use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::{
     Arc2, Decide, Interval, ParamSymbol, Point2, RigidMotion, Sym, SymBudget, Tol, Vec3,
 };
@@ -27,10 +27,7 @@ fn block_on_a_quarter_round<T: Decide + AtRestPolicy>(x: T) -> (Recorded, usize)
         let profile = Profile::new(SketchPlane::<T>::xy(), vec![outline])
             .validate(tol)
             .expect("the profile validates");
-        let along = Extrusion::Distance {
-            depth: f(0.5),
-            side: ExtrudeSide::Along,
-        };
+        let along = Extrusion::straight(f(0.5), ExtrudeSide::Along);
         let leaf = extrude(&profile, along, tol).expect("it extrudes").body;
         let body = topo::take::<T>(&Arc::new(leaf), tol).expect("it finishes");
         let by = RigidMotion::translation(Vec3::new(x, f(0.0), f(z))).unwrap();

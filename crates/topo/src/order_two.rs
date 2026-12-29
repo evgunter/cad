@@ -89,24 +89,10 @@ pub(crate) fn bends_past<N: geom_core::decision::Names>(
     bend: Interval,
     metres_per_unit: f64,
     band: Band,
-) -> bool {
-    bends_past_by(sites, first, bend, metres_per_unit, band).is_some()
-}
-
-/// [`bends_past`], and the depth conceded, for a caller that concedes more
-/// at the same points and decides the sum.
-pub(crate) fn bends_past_by<N: geom_core::decision::Names>(
-    sites: (N, N),
-    first: Interval,
-    bend: Interval,
-    metres_per_unit: f64,
-    band: Band,
 ) -> Option<Interval> {
     let up = decide(sites.0, Margin::sign_of(bend), Band::enclosure_sign());
-    if !matches!(up, Ok(Sign::Positive)) {
-        return None;
-    }
-    depth_within(sites.1, first, certified_lo(bend), metres_per_unit, band)
+    matches!(up, Ok(Sign::Positive))
+        .then(|| depth_within(sites.1, first, certified_lo(bend), metres_per_unit, band))?
 }
 
 #[cfg(test)]

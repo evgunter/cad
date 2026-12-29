@@ -8,17 +8,19 @@ use geom_core::interval::{Interval, certified_hi};
 use geom_core::spline::ParamRange;
 
 use super::cells::{block_aligned_cuts, cell_locator, cell_spread, knot_aligned_cuts};
-use super::net::{PatchRect, RVec3, widen};
+use super::net::{PatchNet, PatchRect, RVec3, norm, widen};
 use crate::props::bracket::{lo_or_refuse, pt};
 
 /// Cells per knot span, per axis, of BOTH rectangle lanes' area pass
 /// ([`knot_aligned_cuts`]). The shared [`area_midpoint_taylor`] rule is
 /// O(h), so the resolution sets the area's honest width directly.
+// work-bound: unspendable — every cell is read, and how wide the area is turns on how many
 pub(super) const AREA_CELLS_PER_SPAN: usize = 32;
 /// Chords per knot span of a rectangle side in the area gauge's
 /// certified perimeter lower bound ([`boundary_chord_perimeter_lo`]).
 /// Sixteen is enough that a wrapped patch's collapsed corner chords
 /// stop dominating the bound.
+// work-bound: unspendable — every chord is summed, and how near the perimeter the bound comes turns on how many
 pub(super) const PERIMETER_CHORDS_PER_SPAN: usize = 16;
 /// The A2 area gauge's ceiling: the mean edge displacement that
 /// explains the certified area bracket, as a multiple of the face's
@@ -127,7 +129,7 @@ pub fn boundary_chord_perimeter_lo(
     for i in 0..pts.len() {
         let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
         let d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-        p = p + (d[0].sqr() + d[1].sqr() + d[2].sqr()).sqrt();
+        p = p + norm(d);
     }
     lo_or_refuse(p).max(0.0)
 }
@@ -239,7 +241,7 @@ pub fn boundary_chord_perimeter_lo(
 ///   perimeter is what backstops that, and where a caller supplies a
 ///   number that is neither (issue 1368) the gauge is running on the
 ///   chord bound alone.
-fn area_gauge_ok(area: Interval, perimeter_lo: f64) -> bool {
+pub(super) fn area_gauge_ok(area: Interval, perimeter_lo: f64) -> bool {
     let width = area.width();
     // A certified return whose width is not a number is the clearest
     // form of the bug this tripwire is for — and so is a NaN
@@ -366,13 +368,19 @@ fn area_gauge_failure_message(area: Interval, denominator: f64) -> String {
 /// that costs anything — out of a build that compiles the assertion
 /// away, and the perimeter arrives as a thunk for the same reason.
 /// The message is built only on failure.
+///
+/// **Asked over a net of numbers alone.** Over a net that holds an interval
+/// a wide area is no sign of a defect: a pole or a weight over a box moves
+/// the area itself, so the members' areas may lie as far apart. The
+/// enclosure is the answer there, however wide.
 #[inline]
 pub(super) fn debug_assert_area_gauge(
+    net: &PatchNet<'_>,
     area: Interval,
     perimeter_caller: f64,
     perimeter_lo: &dyn Fn() -> f64,
 ) {
-    if cfg!(debug_assertions) {
+    if cfg!(debug_assertions) && net.is_of_numbers() {
         let denominator = area_gauge_denominator(perimeter_lo(), perimeter_caller);
         debug_assert!(
             area_gauge_ok(area, denominator),

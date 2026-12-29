@@ -40,7 +40,7 @@ T1 ops re-pinned to `OK SOUND` against `216 + π·1.2²·H/3 − 0.057152625`
 and `π·1.2²·H/3 − 0.057152625`, `H = 1.2/tan(π/6)`.
 
 **2026-10-10, closed by GERM's U-S5 (PR 4484).** The cone's closed form
-(`geom_brep::props::cone_face_closed_form`) sums every loop's vector
+(`geom_brep::props::cone_face_contribution`) sums every loop's vector
 area, with each ring certified as a hole: it closes, it is contractible
 on the nappe, and it is wound against the face. `face_flux` routes a
 ringed cone face there. T1's ∪ in both orders and cone ∖ box are now

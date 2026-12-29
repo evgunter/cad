@@ -272,11 +272,13 @@ fn rows(side: Side) {
                 let r = match door(a, b, t()) {
                     Ok(BooleanResult::Body(r)) => r,
                     Ok(BooleanResult::Empty) => panic!("{what}: empty"),
-                    Err(BooleanError::Escalated { decision, .. }) if !must_build => {
+                    Err(e) => {
+                        let Some((decision, _)) = e.escalated().filter(|_| !must_build) else {
+                            panic!("{what}: refused {e:?}");
+                        };
                         refused.push(format!("{what}: {decision:?}"));
                         continue;
                     }
-                    Err(e) => panic!("{what}: refused {e:?}"),
                 };
                 let body = &r.body;
                 let (volume, solids, cones) = truth(lean, side, delta, op);

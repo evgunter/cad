@@ -67,7 +67,7 @@ use topo::{
 };
 
 use crate::common::differential::{
-    VOLUME_PAD_BUDGET, every_op_both_orders, judged_within, outcome,
+    VOLUME_PAD_BUDGET, every_op_both_orders, every_op_both_orders_by, judged_within, outcome,
 };
 use crate::common::oracles::{ball_volume, cap_volume};
 use crate::common::poses::torax_pose;
@@ -100,10 +100,7 @@ fn extruded<T: Decide + AtRestPolicy<Finished = topo::AtRestBody<T>>>(
     let profile = Profile::new(SketchPlane::<T>::xy(), loops)
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: f(h),
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(f(h), ExtrudeSide::Along);
     let body = extrude(&profile, depth, tol()).unwrap().body;
     let up = Affine3::translation(Vec3::new(f(0.0), f(0.0), f(z0)));
     moved(&body, &up)
@@ -286,7 +283,7 @@ fn a_boss_on_a_plate_at_interval() {
                     .expect("the measured body")
                     .met()
                     .expect("the measured body")
-                    .volume;
+                    .volume_bracket();
             assert!(
                 v.lo() <= want && want <= v.hi() && v.hi() - v.lo() < 1e-9,
                 "{what}: [{}, {}] against {want}",
@@ -479,7 +476,7 @@ enum Reads {
     /// Two shells at the closed form, the boss and the plate touching at
     /// a point, whose tier 3′ fails only on curved pairs it cannot
     /// decide
-    /// (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+    /// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
     Undecided,
     /// `Join(SectionLoopUndecided)`.
     LoopsUndecided,
@@ -785,8 +782,11 @@ fn by_pose((pose, hx, hr, hole_az, boss_az, cells): Pose, turn: Option<&Affine3<
 /// nested internal kiss: each wall's own π seam on the ruling and an
 /// edge–edge record of the two, `SOUND`, and the mesher keeps the two
 /// seams apart, each on its own chord ids. Its crescents are material,
-/// so D1 tier 3 owes two coincident cusp edges there; the cells are
-/// pinned as they stand and turn when that row's typed refusal lands
+/// so D1 tier 3 owes two coincident cusp edges there. The at-rest gate
+/// refuses it: across the ruling the two walls (4v1 and 9v3, of A ∩ B) are
+/// tangent, a seam of its own each, and no reading parts them, so the question
+/// spends its budget ([`spends_its_budget`]). The cells are pinned on the body
+/// with that question unasked, and turn when tier 3's typed refusal lands
 /// (`work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material.md`).
 #[test]
 fn a_boss_over_a_hole_by_pose() {
@@ -819,7 +819,17 @@ fn a_boss_over_a_hole_by_pose() {
         } else {
             [1, 6, 0, 12, 6]
         };
-        for (op, r, want) in every_op_both_orders(&boss, &beside, v, tol()) {
+        let ran = every_op_both_orders_by(&boss, &beside, v, tol(), |op, run| {
+            if !op.contains('∩') {
+                return run();
+            }
+            // One of the four, each of which spends its budget the same.
+            if form && op == "A ∩ B" {
+                spends_its_budget(&format!("{what}: {op}"), &run());
+            }
+            topo::test_support::answered_unasked(run)
+        });
+        for (op, r, want) in ran {
             let row = format!("{what}: {op}");
             if !op.contains('∩') {
                 holds(&row, r, want, VOLUME_PAD_BUDGET);
@@ -832,10 +842,31 @@ fn a_boss_over_a_hole_by_pose() {
             let m =
                 mesh::tessellate(&b.body, 5e-3, tol()).unwrap_or_else(|e| panic!("{row}: {e:?}"));
             assert_eq!(mesh::validate::check_mesh(&m), Ok(()), "{row}: the mesh");
-            let j = judged_within(r, Some(want), tol(), VOLUME_PAD_BUDGET);
+            let j = topo::test_support::answered_unasked(|| {
+                judged_within(r, Some(want), tol(), VOLUME_PAD_BUDGET)
+            });
             assert!(j.line.starts_with("OK SOUND"), "{row}: {}", j.line);
         }
     }
+}
+
+/// `r` is refused by the at-rest gate's embedding question alone, out of its
+/// budget of cell pairs.
+fn spends_its_budget(what: &str, r: &Result<BooleanResult<f64>, BooleanError>) {
+    use topo::clearance::EngineRefusal;
+    let Err(BooleanError::ResultInvalid { findings }) = r else {
+        panic!("{what}: the at-rest gate refuses, got {r:?}");
+    };
+    assert!(
+        matches!(
+            findings.as_slice(),
+            [ValidationError::EmbeddingUncertified {
+                refusal: EngineRefusal::Budget { .. },
+                ..
+            }]
+        ),
+        "{what}: {findings:?}"
+    );
 }
 
 /// **The tangent poses turned**: each tangent pose of
@@ -1215,7 +1246,7 @@ fn a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends() {
 /// budget itself.
 fn ellipse_pad_ceiling() -> f64 {
     match tol().eps() {
-        eps if eps <= 1e-12 => VOLUME_PAD_BUDGET,
+        eps if eps <= test_utils::least_eps() => VOLUME_PAD_BUDGET,
         eps if eps <= 1e-9 => 1e-6,
         _ => 5e-5,
     }
@@ -1517,9 +1548,9 @@ enum Tip {
     Unprofiled,
     /// `Escalated { decision: Crossing(OnEdge) }`.
     OnEdge,
-    /// `CurvedPierceEscalated { decision: BoundaryMeeting }`: the rim's
-    /// meeting with the other rim, read in band, off the other's wall.
-    Meeting,
+    /// `ResultInvalid` on `TiedVertexUnread` alone: the result's two rims stay
+    /// within the zero of each other from the short arcs' far ends.
+    Tied,
     /// `Escalated { decision: Coincidence(Sectors, _) }`.
     Sectors,
     /// `CurvedPierceUnsupported`.
@@ -1529,19 +1560,23 @@ enum Tip {
 /// What `r` reads as a [`Tip`] other than [`Tip::Built`].
 fn refused_as(r: &Result<BooleanResult<f64>, BooleanError>) -> Option<Tip> {
     use topo::BooleanDecision::{Coincidence, Crossing};
-    Some(match r.as_ref().err()? {
-        BooleanError::Escalated {
-            decision: Crossing(topo::CrossingDecision::OnEdge),
-            ..
-        } => Tip::OnEdge,
-        BooleanError::CurvedPierceEscalated {
-            decision: topo::BooleanDecision::BoundaryMeeting,
-            ..
-        } => Tip::Meeting,
-        BooleanError::Escalated {
-            decision: Coincidence(topo::Coincide::Sectors, _),
-            ..
-        } => Tip::Sectors,
+    let refused = r.as_ref().err()?;
+    if let Some((decision, _)) = refused.escalated() {
+        return match decision {
+            Crossing(topo::CrossingDecision::OnEdge) => Some(Tip::OnEdge),
+            Coincidence(topo::Coincide::Sectors, _) => Some(Tip::Sectors),
+            _ => None,
+        };
+    }
+    Some(match refused {
+        BooleanError::ResultInvalid { findings }
+            if findings
+                .as_slice()
+                .iter()
+                .all(|e| matches!(e, ValidationError::TiedVertexUnread { .. })) =>
+        {
+            Tip::Tied
+        }
         BooleanError::CurvedPierceUnsupported { .. } => Tip::Pierce,
         _ => return None,
     })
@@ -1581,20 +1616,21 @@ fn united_at_the_run(row: &str, r: Result<BooleanResult<f64>, BooleanError>, wan
 /// can. The union is one shell (`boolean::sectors` `coincident_run`).
 /// Where only one side of the tip is cut, the other side is a true
 /// crescent at the tip, which the union glues over, one shell; where
-/// only one rim is cut, the cut rim
-/// meets the other rim in band, off that rim's wall, and the crossing
-/// layer escalates that meeting at the cut rim and the wall
-/// (`BoundaryMeeting`, [`Tip::Meeting`]).
+/// only one rim is cut, the union refuses, in either order, at the result's
+/// tied vertices, where the two rims leave each other too thinly to tell
+/// ([`Tip::Tied`]), and `∩` and both differences build. Red there, `∩` and the
+/// plate less the boss among them, where a short arc of the cut rim, wholly in
+/// the other rim's zero, meets it at two ends that are not one meeting.
 ///
 /// Each rim cut at `±s` alone has a reflex long arc between its two
 /// cuts; its profile escalates at every ε, so a reflex arc never reaches
 /// the reading as a run here (`coincident_run` admits arcs of at most a
 /// half-turn).
 ///
-/// The unions by ε (default, 1e-6, 1e-12), `A ∪ B` then `B ∪ A`.
+/// The unions by ε (default, 1e-6, the least), `A ∪ B` then `B ∪ A`.
 #[test]
 fn short_arcs_at_a_crescents_tip() {
-    use Tip::{Built, Meeting, Pierce, Sectors, Unprofiled};
+    use Tip::{Built, Pierce, Sectors, Tied, Unprofiled};
     let p = PI;
     type Row = (&'static str, [f64; 4], [f64; 4], [[Tip; 2]; 3]);
     let tip = |s: f64| [-s, 0.0, s, PI];
@@ -1616,7 +1652,7 @@ fn short_arcs_at_a_crescents_tip() {
             "both, s = 1e-4",
             tip(1e-4),
             tip(3e-4),
-            [[Unprofiled; 2], [Built; 2], [Pierce; 2]],
+            [[Unprofiled; 2], [Built; 2], [Built; 2]],
         ),
         (
             "no vertex at the tip",
@@ -1628,13 +1664,13 @@ fn short_arcs_at_a_crescents_tip() {
             "no vertex at the tip, s = 1e-4",
             span(1e-4),
             span(3e-4),
-            [[Unprofiled; 2], [Built; 2], [Pierce; 2]],
+            [[Unprofiled; 2], [Built; 2], [Built; 2]],
         ),
         (
             "the boss's spans the tip",
             span(1e-5),
             tip(3e-5),
-            [[Built; 2], [Unprofiled; 2], [Pierce; 2]],
+            [[Built; 2], [Unprofiled; 2], [Unprofiled; 2]],
         ),
         (
             "the hole's spans the tip",
@@ -1658,18 +1694,18 @@ fn short_arcs_at_a_crescents_tip() {
             "the boss's only",
             tip(1e-5),
             [0.0, p, f64::NAN, f64::NAN],
-            [[Meeting; 2], [Unprofiled; 2], [Unprofiled; 2]],
+            [[Tied; 2], [Unprofiled; 2], [Unprofiled; 2]],
         ),
         (
             "the hole's only",
             [0.0, p, f64::NAN, f64::NAN],
             tip(3e-5),
-            [[Meeting; 2], [Unprofiled; 2], [Pierce; 2]],
+            [[Tied; 2], [Unprofiled; 2], [Unprofiled; 2]],
         ),
     ];
-    let row_at = match tol().eps() {
-        1e-6 => 1,
-        1e-12 => 2,
+    let row_at = match test_utils::eps_row(tol().eps()).as_str() {
+        "1e-6" => 1,
+        "least" => 2,
         _ => 0,
     };
     let (vb, vh) = (0.09 * PI, 2.0 - 0.005 * PI);
@@ -1704,7 +1740,7 @@ fn short_arcs_at_a_crescents_tip() {
             let reads = match op {
                 "A ∪ B" => want_ab,
                 "B ∪ A" => want_ba,
-                _ if [want_ab, want_ba].contains(&Built) => Built,
+                _ if [Built, Tied].iter().any(|t| [want_ab, want_ba].contains(t)) => Built,
                 _ => continue,
             };
             if reads != Built {
@@ -1986,10 +2022,7 @@ fn a_boss_rim_tangent_to_a_beads_wrap_edge_escalates_before_the_join() {
         assert!(
             matches!(
                 got,
-                Err(BooleanError::CurvedPierceEscalated {
-                    decision: topo::BooleanDecision::ArcCylinderRoots,
-                    ..
-                })
+                Err(BooleanError::CurvedPierceEscalated { asked, .. }) if matches!(asked.decision(), topo::BooleanDecision::ArcCylinderRoots)
             ),
             "{op}: {:?}",
             got.map(|_| "a body")
@@ -2417,15 +2450,14 @@ fn a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip() {
     }
 }
 
-/// **Review 3 (PR 5993): the meeting's text does not put the edge on
-/// the face's carrier when it is not.** [`short_arcs_at_a_crescents_tip`]'s
-/// "the boss's only" pose at the default ε escalates
-/// `CurvedPierceEscalated { CurveMeeting }` at the boss's `r = 0.3` rim
-/// against the hole's `r = 0.1` wall about `(0.2, 0)`: the rim touches
-/// that cylinder at one point and does not lie on it, yet the text's
-/// subject reads "where an edge on a curved face's carrier meets a
-/// curve of that face's boundary", and its first lever, "make the two
-/// cuts of the curved face one construction", names no cut this pose has.
+/// **Review 3 (PR 5993): no refusal of this pose puts the boss's rim on the
+/// hole's wall.** [`short_arcs_at_a_crescents_tip`]'s "the boss's only" pose at
+/// the default ε: the boss's `r = 0.3` rim touches the hole's `r = 0.1` wall
+/// about `(0.2, 0)` at one point and does not lie on it, so no text of the
+/// union's, in either order, may say that an edge is on a curved face's
+/// carrier. The same is asked of a meeting that is left in band at
+/// `boolean::carrier_cross`'s
+/// `a_meeting_in_band_says_whether_the_edge_is_on_the_wall`.
 #[test]
 fn review3_a_meeting_off_the_carrier_says_so() {
     // The pose's profile validates at the default ε only.
@@ -2439,18 +2471,17 @@ fn review3_a_meeting_off_the_carrier_says_so() {
         "the holed plate",
         extruded(vec![square(), hole_rim], -0.5, 0.5),
     );
-    let got = topo::union(&boss, &holed, tol());
-    let Err(e @ BooleanError::CurvedPierceEscalated { .. }) = &got else {
-        panic!(
-            "the meeting escalates, located: {:?}",
-            got.map(|_| "a body")
+    for (first, second) in [(&holed, &boss), (&boss, &holed)] {
+        let got = topo::union(first, second, tol());
+        assert_eq!(refused_as(&got), Some(Tip::Tied));
+        let text = got
+            .expect_err("a refusal")
+            .render(geom_brep::recourse::Reading::Build);
+        assert!(
+            !text.contains("an edge on a curved face's carrier"),
+            "the rim is not on the hole's wall: {text}"
         );
-    };
-    let text = e.render(geom_brep::recourse::Reading::Build);
-    assert!(
-        !text.contains("an edge on a curved face's carrier"),
-        "the rim is not on the hole's wall: {text}"
-    );
+    }
 }
 
 /// **A peg hanging into a pocket, tangent inside its rim**: the mirror
@@ -2464,7 +2495,7 @@ fn review3_a_meeting_off_the_carrier_says_so() {
 /// `SOUND`, and the intersections at their closed form in two shells,
 /// the pocket's floor ring and the peg touching at the point, whose tier
 /// 3′ reads curved pairs it cannot decide
-/// (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+/// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 /// The differences build with two-arc rims and refuse at the join with
 /// one-segment rims, `UnpairedLooseEnds`: the join's one-site rim lane
 /// closes a one-vertex rim only where its two germs share a null edge,

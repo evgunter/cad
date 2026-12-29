@@ -60,10 +60,7 @@ fn inflected(pose: &Affine3<f64>) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(chain)])
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: 1.0,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(1.0, ExtrudeSide::Along);
     posed(
         "the inflected prism",
         extrude(&profile, depth, tol()).unwrap().body.into_body(),
@@ -316,10 +313,7 @@ fn a_tool_whose_top_falls_along_an_arc_is_refused_at_the_arcs_half() {
     let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(chain)])
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: 0.5,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(0.5, ExtrudeSide::Along);
     let tool = extrude(&profile, depth, tol()).unwrap().body.into_body();
     let up = Affine3::translation(Vec3::new(0.0, 0.0, 0.25));
     let tool = posed("the tool", tool, &up);

@@ -83,10 +83,10 @@ fn surface<T: Real>(kind: Kind) -> Surface<T> {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             radius: geom::Radius::fixture_at(R, geom_core::Tol::witness()),
         },
-        Kind::Cone => Surface::Cone {
-            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(f(HALF)),
-        },
+        Kind::Cone => Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(f(HALF)),
+        )),
         Kind::Sphere => Surface::Sphere {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             radius: geom::Radius::fixture_at(R, geom_core::Tol::witness()),
@@ -122,7 +122,7 @@ fn meridian_carrier<T: Real>(kind: Kind, u: f64) -> Curve3<T> {
         Kind::Cylinder => Curve3::line(p(R * c, R * s, 0.0), geom_core::UnitVec3::exact_z()),
         Kind::Cone => Curve3::line(
             p(0.0, 0.0, 0.0),
-            geom_core::UnitVec3::checked(Vec3::new(HALF.sin() * c, HALF.sin() * s, HALF.cos()))
+            geom_core::UnitVec3::along(Vec3::new(HALF.sin() * c, HALF.sin() * s, HALF.cos()))
                 .fixture_at(T::from_f64),
         ),
         // `axis × u_ref = ẑ`, so the parameter is the latitude (sphere)
@@ -226,22 +226,24 @@ fn rim_refusal<V: core::fmt::Debug>(
 }
 
 /// The consumers that read a curved face's rim spans, on one loop: the
-/// flux lane, the material sign, the shape door.
-fn consumers(kind: Kind, edges: &[LoopEdge<f64>]) -> [(&'static str, Result<(), PropsError>); 3] {
+/// flux lane, the shape door, and the material sign but on a torus, whose
+/// loops encode none.
+fn consumers(kind: Kind, edges: &[LoopEdge<f64>]) -> Vec<(&'static str, Result<(), PropsError>)> {
     let s = surface::<f64>(kind);
     let bd = band();
-    [
+    let mut all = vec![
         (
             "flux lane",
             curved_face(&s, edges, geom_brep::FaceSense::ALONG, bd)
                 .map(|_: FaceContribution<f64>| ()),
         ),
-        (
-            "material sign",
-            boundary_material_sign(&s, edges, bd).map(|_| ()),
-        ),
         ("shape door", require_iso_rectangle(&s, edges, bd)),
-    ]
+    ];
+    if !matches!(kind, Kind::Torus) {
+        let side = boundary_material_sign(&s, edges, bd).map(|_| ());
+        all.push(("material sign", side));
+    }
+    all
 }
 
 // ---------------------------------------------------------------------
@@ -333,7 +335,7 @@ fn the_rim_decide_escalates_in_certifications_ambiguity_band() {
     for (consumer, r) in consumers(Kind::Cylinder, &rim_rect::<f64>(Kind::Cylinder, mid)) {
         assert!(
             matches!(&r, Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(RIM_WINDING.erased())),
+                if cause.predicate == RIM_WINDING.erased()),
             "{consumer}: {r:?}"
         );
     }
@@ -465,7 +467,7 @@ fn section_arc<T: Real>() -> LoopEdge<T> {
 /// **The cone's vector-area reader decides the circle spans it
 /// integrates, whatever else the loop holds.** Before the decide the
 /// `3π` rectangle plus an ellipse edge answered the `3π` area
-/// (`1.4685e-4` m²) — the ellipse steered `cone_face_closed_form` onto
+/// (`1.4685e-4` m²) — the ellipse steered `cone_face_contribution` onto
 /// a branch that never reached the rim parse, and `loop_vector_area`
 /// reads `R²·(Δt − sin Δt)` — at `f64` and at the interval scalar alike. Every cone
 /// face is now read by the one reader, which decides every span before
@@ -579,7 +581,7 @@ fn the_torus_meridian_band_is_metered_at_the_minor_radius() {
     let (lo, _) = levels(Kind::Torus, DV);
     let escalates = |r: &Result<FaceContribution<f64>, PropsError>| {
         matches!(r, Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(MERIDIAN_WINDING.erased()))
+            if cause.predicate == MERIDIAN_WINDING.erased())
     };
     let mid = TAU + 0.5 * (bd.zero() + bd.escalate()) / MINOR;
     let r = curved_face(
@@ -621,7 +623,7 @@ fn the_torus_rim_band_is_metered_at_the_rim_radius() {
     );
     assert!(
         matches!(&r, Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(RIM_WINDING.erased())),
+            if cause.predicate == RIM_WINDING.erased()),
         "mid-band rim: {r:?}"
     );
 }

@@ -34,10 +34,7 @@ fn prism(outline: Vertices, (z0, z1): (f64, f64)) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::<f64>::xy(), vec![RawLoop::new(outline)])
         .validate(tol())
         .unwrap();
-    let extent = Extrusion::Distance {
-        depth: z1 - z0,
-        side: ExtrudeSide::Along,
-    };
+    let extent = Extrusion::straight(z1 - z0, ExtrudeSide::Along);
     let body = extrude(&profile, extent, tol()).unwrap().body.into_body();
     let body = finished("a prism", body, tol());
     moved(&body, &Affine3::translation(Vec3::new(0.0, 0.0, z0)))

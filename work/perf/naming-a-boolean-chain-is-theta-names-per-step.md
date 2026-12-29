@@ -70,3 +70,23 @@ release with debug assertions off, under the build slot). The numbers
 above are medians of 5; `die` full rebuild is 19.2 ms and
 `wire.boolean.run_pair` 12.7 ms of it, so the emitter is no longer the
 document's largest term and the next reading should say what is.
+
+## On a chain of 99 cuts, it is not flat per name (2026-12-24)
+
+Counted in instructions (callgrind, one thread, assertions off) through
+the document door at `b33baf073e`, one more hole on a chain of 24 and of
+99:
+
+| | 24 | 99 | exponent |
+|---|---:|---:|---:|
+| names on the result | 327 | 1,227 | 0.93 |
+| the evaluation | 549M | 2,177M | 0.97 |
+| `name_boolean` | 10.7M | 101.5M | 1.59 |
+| of it, `check_total` | 2.5M | 33.0M | 1.83 |
+
+So the depth term is back, or was not all gone: a name grows by one
+wrapper a cut, and the step costs more for each name as the chain grows.
+It is 2% of the evaluation at 24 cuts and 4.7% at 99. Nearly all of
+`check_total` is `conventional_vertex_edge`, which walks each name through
+`names::words::walk` and so builds its words, wrappers and all. Most of
+the rest compares names, wrapper by wrapper.

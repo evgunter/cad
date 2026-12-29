@@ -46,4 +46,4 @@ Moved from PREDTAIL to HONEONE on 2026-11-02, by `git mv`, when PREDTAIL merged 
 
 ## Closed (2026-12-24, tracker clean-up): fixed
 
-Every listed site now crosses through the rate. `OffsetAxialRead::EdgeWindow`, `TorusFaceRead::PiecesMeet` and its meridian sibling, and both `BooleanOpsRead::SphereCutSpan` reads (`crates/topo/src/boolean/ops.rs`) use `Margin::metered`, and `bool_cone_arc_span` is retired. What stays is the row's own aside that a gap between two rim pieces is metered at the minor radius; it is read at `exact_band()`, where the row already says no verdict moves.
+Every listed site now crosses through the rate. `ReplaceFaceRead::MovedEdgeRun` (the axial door's window, now one reading for the three offset doors), `TorusFaceRead::PiecesMeet` and its meridian sibling, and both `BooleanOpsRead::SphereCutSpan` reads (`crates/topo/src/boolean/ops.rs`) use `Margin::metered`, and `bool_cone_arc_span` is retired. What stays is the row's own aside that a gap between two rim pieces is metered at the minor radius; it is read at `exact_band()`, where the row already says no verdict moves.

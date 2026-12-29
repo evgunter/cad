@@ -8,25 +8,14 @@ use crate::fixture;
 
 use std::fmt::Write as _;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
-    BooleanValue, CancelToken, DocEdit, EvalOptions, EvalOutcome, Evaluation, Formula, Node,
-    ProfileDoc, RecipeNodeId, SlotId, ValuePayload, evaluate,
+    BooleanValue, CancelToken, DocEdit, EvalOptions, Evaluation, Formula, Node, ProfileDoc,
+    RecipeNodeId, SlotId, ValuePayload,
 };
-use editor_core::{NodeStanding, Stand};
+use editor_core::{Halted, NodeStanding, Stand};
 use fixture::{ang, die, insert, len, on_frame, revolve_about, scl, square, step};
 use geom_core::Tol;
-
-fn run(
-    doc: &editor_core::ProfileDoc,
-    prior: Option<&Evaluation<f64>>,
-    parallel: bool,
-) -> Evaluation<f64> {
-    let opts = EvalOptions {
-        parallel,
-        ..EvalOptions::default()
-    };
-    evaluate::<f64>(doc, prior, &CancelToken::new(), &opts, Tol::witness())
-}
 
 fn fingerprint(b: &topo::AtRestBody<f64>) -> String {
     let mut s = String::new();
@@ -86,6 +75,7 @@ fn subtract_doc(swap: bool) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: pa.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, pb) = on_frame(
@@ -100,6 +90,7 @@ fn subtract_doc(swap: bool) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: pb.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (x, y) = if swap { (b, a) } else { (a, b) };
@@ -126,9 +117,9 @@ fn subtract_doc(swap: bool) -> (ProfileDoc, RecipeNodeId) {
 fn operand_swap_never_reuses_the_prior_subtract() {
     let (d1, s1) = subtract_doc(false);
     let (d2, s2) = subtract_doc(true);
-    let e1 = run(&d1, None, false);
-    let e2_scratch = run(&d2, None, false);
-    let e2 = run(&d2, Some(&e1), false);
+    let e1 = fixture::run_after(&d1, None, &fixture::parallel(false));
+    let e2_scratch = fixture::run_after(&d2, None, &fixture::parallel(false));
+    let e2 = fixture::run_after(&d2, Some(&e1), &fixture::parallel(false));
     assert_ne!(
         e1.value(s1).expect("A-B evaluates").content_key,
         e2_scratch.value(s2).expect("B-A evaluates").content_key,
@@ -164,9 +155,10 @@ fn delete_and_reinsert_identical_node_recomputes() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
-    let e0 = run(&doc, None, false);
+    let e0 = fixture::run_after(&doc, None, &fixture::parallel(false));
     let fp_old = fingerprint(match &e0.value(e_old).unwrap().payload {
         ValuePayload::Body(b) => b.holding().at_f64(),
         other => panic!("expected body, got {}", other.kind_name()),
@@ -177,10 +169,11 @@ fn delete_and_reinsert_identical_node_recomputes() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     assert_ne!(e_old, e_new, "ids are never reused");
-    let e1 = run(&doc, Some(&e0), false);
+    let e1 = fixture::run_after(&doc, Some(&e0), &fixture::parallel(false));
     // The new node has no prior entry at its id: it must RECOMPUTE
     // (reuse would require an id-collision) — and the result must be
     // bit-identical anyway (D9 determinism).
@@ -214,6 +207,7 @@ fn diamond_with_two_failed_ancestors_has_deterministic_through() {
         Node::Extrude {
             profile: p.into(),
             distance: bad(),
+            slide: editor_core::straight(),
         },
     );
     let (doc, fb) = insert(
@@ -221,6 +215,7 @@ fn diamond_with_two_failed_ancestors_has_deterministic_through() {
         Node::Extrude {
             profile: p.into(),
             distance: bad(),
+            slide: editor_core::straight(),
         },
     );
     // The second joins the first's space, as an operator's operands
@@ -240,7 +235,7 @@ fn diamond_with_two_failed_ancestors_has_deterministic_through() {
         ))),
     );
     for parallel in [false, true] {
-        let ev = run(&doc, None, parallel);
+        let ev = fixture::run_after(&doc, None, &fixture::parallel(parallel));
         for id in [fa, fb] {
             assert!(
                 matches!(ev.usable(id), Err(NodeStanding::Failed { .. })),
@@ -279,17 +274,20 @@ fn diamond_with_two_failed_ancestors_has_deterministic_through() {
 #[test]
 fn canceled_partials_are_typed_and_never_pollute_the_memo() {
     let d = die();
-    let scratch = run(&d.doc, None, false);
+    let scratch = fixture::run_after(&d.doc, None, &fixture::parallel(false));
     let fp = fingerprint(boolean_body(&scratch, d.final_node));
     let total = scratch.order.len();
 
     // Boundary: pre-canceled → empty completed prefix, typed.
     let pre = CancelToken::new();
     pre.cancel();
-    let ev = evaluate::<f64>(&d.doc, None, &pre, &EvalOptions::default(), Tol::witness());
-    assert_eq!(ev.outcome, EvalOutcome::Canceled);
-    assert_eq!(ev.stands().count(), 0);
-    assert_eq!(ev.order.len(), total, "order is data, not schedule");
+    let run_of = |tok: &CancelToken| {
+        editor_core::evaluate::<f64>(&d.doc, None, tok, &EvalOptions::default(), Tol::witness())
+    };
+    let empty = run_of(&pre).expect_err("it is canceled");
+    assert_eq!(empty.halted(), Some(Halted::Canceled));
+    assert_eq!(empty.stands().count(), 0);
+    assert_eq!(empty.order().len(), total, "order is data, not schedule");
 
     // Race: cancel from another thread; retry until we catch a strict
     // mid-run partial (0 < n < total). Every catch must be internally
@@ -304,27 +302,31 @@ fn canceled_partials_are_typed_and_never_pollute_the_memo() {
             std::thread::sleep(std::time::Duration::from_micros(delay_us));
             t2.cancel();
         });
-        let part = evaluate::<f64>(&d.doc, None, &tok, &EvalOptions::default(), Tol::witness());
+        let ran = run_of(&tok);
         h.join().unwrap();
+        let Err(part) = ran else { continue };
         let held = part.stands().count();
-        if part.outcome != EvalOutcome::Canceled || held == 0 {
+        if held == 0 {
             continue;
         }
         caught += 1;
         assert!(held < total, "canceled run reported full completion");
         // The completed prefix must be exactly a prefix of `order`
         // (sequential path evaluates in order).
-        for (i, id) in part.order.iter().enumerate() {
-            let present = !matches!(
-                part.usable(*id),
-                Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. })
-            );
+        for (i, id) in part.order().iter().enumerate() {
+            let present = part.owed(*id).is_none();
             assert_eq!(present, i < held, "non-prefix completion at {i}");
         }
         // Memo safety: resuming from the partial must reproduce the
         // scratch bits exactly, reusing only completed nodes.
-        let resumed = run(&d.doc, Some(&part), false);
-        assert_eq!(resumed.outcome, EvalOutcome::Completed);
+        let resumed = editor_core::evaluate::<f64>(
+            &d.doc,
+            Some(&part),
+            &CancelToken::new(),
+            &EvalOptions::default(),
+            Tol::witness(),
+        )
+        .expect("nothing stops the run");
         assert_eq!(fingerprint(boolean_body(&resumed, d.final_node)), fp);
         assert_eq!(resumed.reused + resumed.recomputed, total);
         if caught >= 3 {
@@ -353,6 +355,7 @@ fn rich_doc() -> (ProfileDoc, Vec<RecipeNodeId>) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // Diamond: two placed copies of base, unioned. The stressor shears
@@ -400,6 +403,7 @@ fn rich_doc() -> (ProfileDoc, Vec<RecipeNodeId>) {
         Node::Extrude {
             profile: p.into(),
             distance: Formula::div(len(1.0), scl(0.0)).unwrap(),
+            slide: editor_core::straight(),
         },
     );
     // The tool joins the union's space, as an operator's operands
@@ -494,7 +498,7 @@ fn eval_digest(ev: &Evaluation<f64>) -> String {
 #[test]
 fn four_way_schedule_memo_identity_on_rich_doc() {
     let (doc, _ids) = rich_doc();
-    let seq = run(&doc, None, false);
+    let seq = fixture::run_after(&doc, None, &fixture::parallel(false));
     // The rich doc must actually be rich: union, split, family, and
     // revolve all Ok; exactly the bad extrude Failed and its subtract
     // Poisoned.
@@ -514,9 +518,9 @@ fn four_way_schedule_memo_identity_on_rich_doc() {
         seq.usable(_ids[10]),
         Err(NodeStanding::Poisoned { .. })
     ));
-    let par = run(&doc, None, true);
-    let seq_memo = run(&doc, Some(&seq), false);
-    let par_memo = run(&doc, Some(&seq), true);
+    let par = fixture::run_after(&doc, None, &fixture::parallel(true));
+    let seq_memo = fixture::run_after(&doc, Some(&seq), &fixture::parallel(false));
+    let par_memo = fixture::run_after(&doc, Some(&seq), &fixture::parallel(true));
     let d0 = eval_digest(&seq);
     assert_eq!(d0, eval_digest(&par), "seq vs par scratch");
     assert_eq!(d0, eval_digest(&seq_memo), "seq scratch vs seq memo");
@@ -546,7 +550,7 @@ fn revolve_doc(angle: f64) -> (ProfileDoc, RecipeNodeId) {
 
 fn revolve_volume(angle: f64) -> Result<f64, String> {
     let (doc, rev) = revolve_doc(angle);
-    let ev = run(&doc, None, false);
+    let ev = fixture::run_after(&doc, None, &fixture::parallel(false));
     if let Some(e) = crate::fixture::own_failure(&ev, rev) {
         return Err(format!("{:?}", e.kind));
     }
@@ -570,7 +574,7 @@ fn revolve_volume(angle: f64) -> Result<f64, String> {
 /// The class the revolve at `angle` refuses with, when it refuses.
 fn revolve_refusal(angle: f64) -> Option<editor_core::NodeErrorClass> {
     let (doc, rev) = revolve_doc(angle);
-    run(&doc, None, false)
+    fixture::run_after(&doc, None, &fixture::parallel(false))
         .node_error(rev)
         .map(|e| e.kind.class())
 }
@@ -653,6 +657,7 @@ fn rotational_pip_matches_translated_pip_to_rounding() {
             Node::Extrude {
                 profile: cp.into(),
                 distance: len(2.0),
+                slide: editor_core::straight(),
             },
         );
         let (doc, pp) = on_frame(
@@ -667,6 +672,7 @@ fn rotational_pip_matches_translated_pip_to_rounding() {
             Node::Extrude {
                 profile: pp.into(),
                 distance: len(0.125),
+                slide: editor_core::straight(),
             },
         );
         // The pip is CENTERED on its own origin, so a π/2 turn about its
@@ -679,7 +685,7 @@ fn rotational_pip_matches_translated_pip_to_rounding() {
         } else {
             0.0
         };
-        let at = editor_core::Frame::rotate_then_translate(
+        let at = editor_core::rotate_then_translate(
             [0.0, 0.0, 1.0],
             turn,
             [1.0, 1.0, 2.0 - 0.125],
@@ -700,7 +706,10 @@ fn rotational_pip_matches_translated_pip_to_rounding() {
     let (d_exact, s_exact) = build(false);
     let (d_rot, s_rot) = build(true);
     let v_exact = topo::mass_properties(
-        boolean_body(&run(&d_exact, None, false), s_exact),
+        boolean_body(
+            &fixture::run_after(&d_exact, None, &fixture::parallel(false)),
+            s_exact,
+        ),
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -709,7 +718,10 @@ fn rotational_pip_matches_translated_pip_to_rounding() {
     .expect("the pinned resolution is met")
     .volume;
     let v_rot = topo::mass_properties(
-        boolean_body(&run(&d_rot, None, false), s_rot),
+        boolean_body(
+            &fixture::run_after(&d_rot, None, &fixture::parallel(false)),
+            s_rot,
+        ),
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -814,7 +826,10 @@ fn interval_memo_reuses_and_invalidates_like_f64() {
     // The reused body is the SAME value (Merkle key match), and its
     // volume enclosure brackets the f64 volume.
     let vf = topo::mass_properties(
-        boolean_body(&run(&doc, None, false), s),
+        boolean_body(
+            &fixture::run_after(&doc, None, &fixture::parallel(false)),
+            s,
+        ),
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -823,21 +838,19 @@ fn interval_memo_reuses_and_invalidates_like_f64() {
     .expect("the pinned resolution is met")
     .volume;
     let vi = match &e2.value(s).unwrap().payload {
-        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => {
-            topo::mass_properties(
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(body.body()),
-                    Tol::witness(),
-                ),
+        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => topo::mass_properties(
+            &topo::test_support::finished(
+                "the measured body",
+                topo::Body::clone(body.body()),
                 Tol::witness(),
-                topo::test_support::pinned_resolution(Tol::witness()),
-            )
-            .expect("the measured body")
-            .met()
-            .expect("the measured body")
-            .volume
-        }
+            ),
+            Tol::witness(),
+            topo::test_support::pinned_resolution(Tol::witness()),
+        )
+        .expect("the measured body")
+        .met()
+        .expect("the measured body")
+        .volume_bracket(),
         other => panic!("expected boolean body, got {}", other.kind_name()),
     };
     assert!(
@@ -876,7 +889,7 @@ fn interval_memo_reuses_and_invalidates_like_f64() {
 #[test]
 fn edit_back_restores_bit_identical_bodies() {
     let d = die();
-    let e0 = run(&d.doc, None, false);
+    let e0 = fixture::run_after(&d.doc, None, &fixture::parallel(false));
     let fp0 = fingerprint(boolean_body(&e0, d.final_node));
 
     // Deepen the +z pip's master.
@@ -887,7 +900,7 @@ fn edit_back_restores_bit_identical_bodies() {
         fresh: Vec::new(),
     };
     let (moved, _) = step(d.doc.clone(), depth(0.1875));
-    let e1 = run(&moved, Some(&e0), false);
+    let e1 = fixture::run_after(&moved, Some(&e0), &fixture::parallel(false));
     assert_ne!(
         fingerprint(boolean_body(&e1, d.final_node)),
         fp0,
@@ -896,7 +909,7 @@ fn edit_back_restores_bit_identical_bodies() {
 
     // Edit BACK to the original value.
     let (back, _) = step(moved, depth(crate::fixture::DEPTH));
-    let e2 = run(&back, Some(&e1), false);
+    let e2 = fixture::run_after(&back, Some(&e1), &fixture::parallel(false));
     assert_eq!(
         fingerprint(boolean_body(&e2, d.final_node)),
         fp0,

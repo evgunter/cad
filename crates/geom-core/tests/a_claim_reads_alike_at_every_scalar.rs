@@ -12,9 +12,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::interval::Interval;
-use geom_core::k_stats::{Kept, decide, decide_bound};
+use geom_core::k_stats::{Bracket, Kept, decide, decide_bound};
 use geom_core::predicate::{Band, Margin, Sign};
-use geom_core::scope::Bracket;
 use geom_core::sym::with_session;
 use geom_core::test_support::claim_on_a_bound;
 use geom_core::{Dual, ParamSymbol, Sym, Tol};
@@ -86,8 +85,8 @@ fn the_rule_holds_at_every_end_at_interval_and_its_dual() {
     );
 }
 
-/// **One record for one claim**, whatever decided it: `Zero` where it
-/// holds with no sign of its own.
+/// **One record for one claim**, its answer: `Zero` where it holds, on
+/// whichever side of the bound, and `Negative` where it fails.
 #[test]
 fn a_claim_over_a_box_logs_one_record() {
     let band = band();
@@ -96,7 +95,7 @@ fn a_claim_over_a_box_logs_one_record() {
         (-0.5 * z, 40.0 * z, Some(Sign::Zero)),
         (3.0 * z, 5.0 * z, Some(Sign::Zero)),
         (-0.5 * z, 0.5 * z, Some(Sign::Zero)),
-        (40.0 * z, 50.0 * z, Some(Sign::Positive)),
+        (40.0 * z, 50.0 * z, Some(Sign::Zero)),
         (-50.0 * z, -40.0 * z, Some(Sign::Negative)),
         (-3.0 * z, 40.0 * z, None),
         (-5.0 * z, -3.0 * z, None),
@@ -306,7 +305,7 @@ fn one_sided_before(
     band: Band,
 ) -> Result<Sign, geom_core::Escalation<Asked>> {
     let (whole, whole_run) =
-        geom_core::scope::detached(|| decide(Asked::Claim, Margin::of(margin), band));
+        geom_core::k_stats::detached(|| decide(Asked::Claim, Margin::of(margin), band));
     if whole.is_err() {
         let zero = Interval::from_f64(0.0);
         let past = match fails {
@@ -314,15 +313,15 @@ fn one_sided_before(
             NonzeroSign::Positive => margin.max(zero),
         };
         let (part, part_run) =
-            geom_core::scope::detached(|| decide(Asked::Claim, Margin::of(past), band));
+            geom_core::k_stats::detached(|| decide(Asked::Claim, Margin::of(past), band));
         if let Ok(Sign::Zero) = part {
             drop(whole_run);
-            geom_core::scope::splice(part_run);
+            geom_core::k_stats::splice(part_run);
             return Ok(Sign::Zero);
         }
         drop(part_run);
     }
-    geom_core::scope::splice(whole_run);
+    geom_core::k_stats::splice(whole_run);
     whole
 }
 
@@ -341,16 +340,24 @@ fn logged<R>(read: impl FnOnce() -> R) -> (R, Vec<Sign>, usize) {
 
 /// **The door answers as the reading it replaced did**, for a lower
 /// bound, an upper bound and a lower bound on a gap, over every pair of
-/// ends, and each leaves one record. For an upper bound the door reads
-/// the margin mirrored, so its record's sign is the mirror.
+/// ends, and each leaves one record. The door's is the claim's answer, where
+/// the old reading left the margin's sign: `Negative` where the claim fails
+/// and `Zero` where it holds. For an upper bound the door reads the margin
+/// mirrored.
 #[test]
 fn the_door_answers_as_the_reading_it_replaced() {
     let band = band();
     let ends = ends(band);
-    let mirror = |s: &Sign| match s {
-        Sign::Positive => Sign::Negative,
-        Sign::Negative => Sign::Positive,
-        Sign::Zero => Sign::Zero,
+    // The answer that an old sign gave, where `fails` is the one it broke on.
+    let answers = |signs: &[Sign], fails: Sign| -> Vec<Sign> {
+        let answer = |s: &Sign| {
+            if *s == fails {
+                Sign::Negative
+            } else {
+                Sign::Zero
+            }
+        };
+        signs.iter().map(answer).collect()
     };
     let mut compared = 0;
     for &lo in &ends {
@@ -371,8 +378,8 @@ fn the_door_answers_as_the_reading_it_replaced() {
                 "a lower bound at [{lo:e}, {hi:e}]"
             );
             assert_eq!(
-                (&old_signs, old_esc),
-                (&new_signs, new_esc),
+                (answers(&old_signs, Sign::Negative), old_esc),
+                (new_signs, new_esc),
                 "[{lo:e}, {hi:e}]"
             );
             assert_eq!(old_signs.len() + old_esc, 1, "[{lo:e}, {hi:e}]");
@@ -395,10 +402,9 @@ fn the_door_answers_as_the_reading_it_replaced() {
                 new.as_ref().ok().map(|k| *k == Kept::Holds),
                 "an upper bound at [{lo:e}, {hi:e}]"
             );
-            let mirrored: Vec<Sign> = new_signs.iter().map(mirror).collect();
             assert_eq!(
-                (&old_signs, old_esc),
-                (&mirrored, new_esc),
+                (answers(&old_signs, Sign::Positive), old_esc),
+                (new_signs, new_esc),
                 "[{lo:e}, {hi:e}]"
             );
             if let (Err(old), Err(new)) = (&old, &new) {

@@ -79,7 +79,9 @@ fn every_door_refuses_a_callers_interval_typed() {
         param_end: line.param_start,
         ..line.clone()
     };
-    let arc = |r: f64, t1: f64| EdgeCurveSpec::arc_of_circle(circle(r), 0.0, t1).unwrap();
+    let arc = |r: f64, t1: f64| {
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle(r)), 0.0, t1).unwrap()
+    };
     let not_forward = SpanDecision::Forward;
     let rows = [
         (

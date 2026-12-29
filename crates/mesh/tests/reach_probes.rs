@@ -25,7 +25,7 @@ use std::collections::HashSet;
 
 use geom::{CurveKind, SurfaceKind};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
-use profile::path::{Open, Start};
+use profile::path::{Start, start};
 use profile::test_support::bulge_loop;
 use profile::{ArcSweep, Center, Profile, ProfileLoop, RawLoop as _, SketchPlane};
 use sweep::test_support::{ball_poled_z, brick, finished, stacked_at};
@@ -314,17 +314,16 @@ fn outward(
             let (origin, axis) = (frame.origin(), frame.axis());
             radial(p - origin, axis)
         }
-        S::Cone {
-            frame, half_angle, ..
-        } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        S::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             let w = p - apex;
             let r = radial(w, axis);
             // Off the axis on either nappe: the chart's `−(radial(u)·cos α
             // − axis·sin α)` at `v < 0`, whose point lies along
             // `−radial(u)`.
             let tilt = if w.dot(axis) < 0.0 { -1.0 } else { 1.0 };
-            r * (half_angle.cos() / r.norm()) - axis * (tilt * half_angle.sin())
+            r * (slope.cos() / r.norm()) - axis * (tilt * slope.sin())
         }
         S::Sphere { frame, .. } => {
             let center = frame.origin();
@@ -359,12 +358,11 @@ fn distance(surface: &geom::Surface<f64>, p: Point3<f64>) -> Option<f64> {
             let (origin, axis) = (frame.origin(), frame.axis());
             (split(p - origin, axis).1 - radius.get()).abs()
         }
-        S::Cone {
-            frame, half_angle, ..
-        } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        S::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             let (h, rho) = split(p - apex, axis);
-            let (s, c) = (half_angle.sin(), half_angle.cos());
+            let (s, c) = (slope.sin(), slope.cos());
             // The meridian section is two rays from the apex,
             // `t·(s, ±c)`, `t ≥ 0` in `(ρ, h)`.
             [1.0, -1.0]
@@ -457,7 +455,7 @@ pub(super) fn rod(r: f64, z0: f64, depth: f64) -> topo::AtRestBody<f64> {
         .validate(tol())
         .unwrap();
     let side = ExtrudeSide::Along;
-    extrude(&profile, Extrusion::Distance { depth, side }, tol())
+    extrude(&profile, Extrusion::straight(depth, side), tol())
         .unwrap()
         .body
 }
@@ -488,8 +486,7 @@ pub(super) fn vessel_quarter() -> topo::AtRestBody<f64> {
     let (r_foot, r_band, r_neck) = (5.0 / 64.0, 9.0 / 64.0, 7.0 / 64.0);
     let (y_foot, y_shoulder, y_mouth) = (4.0 / 64.0, 12.0 / 64.0, 24.0 / 64.0);
     let (h_tube, r_bellied) = (8.0 / 64.0, 6.0 / 64.0);
-    let lp: ProfileLoop<f64> = Open
-        .at(Point2::new(0.0, 0.0))
+    let lp: ProfileLoop<f64> = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(r_foot, 0.0), tol)
         .unwrap()
         .line_to(Point2::new(r_foot, y_foot), tol)
@@ -559,9 +556,14 @@ fn a_spiric_bounded_torus_wall_meshes_on_the_torus_row() {
         ("the sectioned vessel", vessel_quarter(), 1.0 / 128.0),
         ("the klein elbow", klein_elbow(0.275), 0.02),
     ] {
-        let hollow = topo::shell(&finished("the operand", operand, tol()), t, tol())
-            .unwrap_or_else(|e| panic!("{what} hollows, got {e:?}"))
-            .body;
+        let hollow = topo::shell(
+            &finished("the operand", operand, tol()),
+            t,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("{what} hollows, got {e:?}"))
+        .body;
         let spiric_faces: Vec<(SurfaceKind, Vec<Option<&str>>)> = hollow
             .faces()
             .filter_map(|(fk, face)| {
@@ -734,10 +736,10 @@ fn nappes(body: &topo::AtRestBody<f64>) -> Vec<f64> {
     let points: std::collections::HashMap<_, _> = body.vertex_points().collect();
     body.faces()
         .filter_map(|(fk, face)| {
-            let geom::Surface::Cone { frame, .. } = *body.face_surface(fk).ok()? else {
+            let geom::Surface::Cone(cone) = *body.face_surface(fk).ok()? else {
                 return None;
             };
-            let (apex, axis) = (frame.origin(), frame.axis());
+            let (apex, axis) = (cone.apex(), cone.axis());
             let topo::LoopBoundary::Cycle { first } = body.get_loop(face.outer)?.boundary else {
                 return None;
             };
@@ -1689,14 +1691,20 @@ fn a_line_rim_on_a_loft_wall_cut_at_its_joints_meshes_at_every_delta() {
         let sections: Vec<Section> = bulges.iter().map(|&b| section(b)).collect();
         #[allow(clippy::cast_precision_loss)]
         let zs: Vec<f64> = (0..bulges.len()).map(|i| i as f64).collect();
-        let lofted = loft_body::<f64>(&sections, &stacked_at(&zs), 1, tol())
-            .unwrap_or_else(|e| {
-                panic!(
-                    "{bulges:?} lofts: {}",
-                    e.render(geom_brep::recourse::Reading::Build)
-                )
-            })
-            .body;
+        let lofted = loft_body::<f64>(
+            &sections,
+            &stacked_at(&zs),
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .unwrap_or_else(|e| {
+            panic!(
+                "{bulges:?} lofts: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        })
+        .body;
         for (delta, want) in deltas.into_iter().zip(want) {
             assert_eq!(&got(&lofted, delta), want, "{bulges:?}, δ = {delta:e}");
         }
@@ -1724,14 +1732,20 @@ pub(super) fn blade(scale: f64, turn: f64) -> Section {
 /// A loft of [`blade`] sections at `zs`, each turned `rate·z`.
 pub(super) fn lofted_blade(zs: &[f64], rate: f64, degree: usize) -> topo::AtRestBody<f64> {
     let sections: Vec<Section> = zs.iter().map(|&z| blade(1.0, rate * z)).collect();
-    loft_body::<f64>(&sections, &stacked_at(zs), degree, tol())
-        .unwrap_or_else(|e| {
-            panic!(
-                "the blade lofts: {}",
-                e.render(geom_brep::recourse::Reading::Build)
-            )
-        })
-        .body
+    loft_body::<f64>(
+        &sections,
+        &stacked_at(zs),
+        &sweep::LoftMatch::InOrder,
+        degree,
+        tol(),
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "the blade lofts: {}",
+            e.render(geom_brep::recourse::Reading::Build)
+        )
+    })
+    .body
 }
 
 /// Per spline face of a meshed blade: `(the width of its bottom rim,
@@ -1951,18 +1965,26 @@ fn assert_ops(
     }
 }
 
-/// The ε rows the suite runs a pose at: the default, `10⁻⁶`, `10⁻¹²`.
-const EPS_ROWS: [f64; 3] = [geom_core::tolerance::DEFAULT_EPS, 1e-6, 1e-12];
+/// The ε rows the suite runs a pose at: the default, `10⁻⁶` and the
+/// least ε ([`test_utils::least_eps`]).
+fn eps_rows() -> [f64; 3] {
+    [
+        geom_core::tolerance::DEFAULT_EPS,
+        1e-6,
+        test_utils::least_eps(),
+    ]
+}
 
 /// The boolean's refusal of a pose at this run's ε, by variant name,
 /// from `refuses`' `(ε, variant)` rows; `None` where it builds, at every
-/// other row of [`EPS_ROWS`]. A run at an ε that is not one of those rows
+/// other row of [`eps_rows`]. A run at an ε that is not one of those rows
 /// fails loud: the pose has not been read there.
 fn refused_at(refuses: &[(f64, &'static str)]) -> Option<&'static str> {
     let eps = tol().eps();
     assert!(
-        EPS_ROWS.contains(&eps),
-        "ε {eps:e} is not one of the rows this pose is stated at, {EPS_ROWS:?}"
+        eps_rows().contains(&eps),
+        "ε {eps:e} is not one of the rows this pose is stated at, {:?}",
+        eps_rows()
     );
     refuses.iter().find(|(e, _)| *e == eps).map(|&(_, v)| v)
 }
@@ -2174,8 +2196,8 @@ fn ringed_curved_faces_that_still_refuse_answer_by_cause() {
 }
 
 /// **A ringless cone face near its apex meshes sound**
-/// (`work/tesslie/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`,
-/// one step up from `work/tesslie/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge.md`).
+/// (`work/tesslane/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`,
+/// one step up from `work/tesslane/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge.md`).
 /// T1's cone and its box at `s = 0.03` ([`t1_toward_the_apex`]): A ∩ B
 /// and B ∩ A keep no ring, and at `δ = 5·10⁻³` the mesh passes
 /// `check_mesh` and is the body's. With the cone arm reading the ear

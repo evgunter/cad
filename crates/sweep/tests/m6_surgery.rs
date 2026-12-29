@@ -324,7 +324,7 @@ fn the_pipped_cube_fillets_in_place_with_rings_carried() {
 /// battery measures.
 #[test]
 fn the_composed_die_certifies_and_tessellates_watertight() {
-    use geom_core::scope::Bracket;
+    use geom_core::k_stats::Bracket;
     // The log must be installed BEFORE the build (it records through
     // `decide` as the surgery runs) and taken straight after, so the
     // certification battery below runs unlogged exactly as it did.
@@ -464,7 +464,7 @@ fn ring_clearance_trio_definite_pass_definite_refuse_in_band_escalate() {
         sweep::blend::BlendError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(sweep::blend::BlendDecision::RingClearance.erased())
+                sweep::blend::BlendDecision::RingClearance.erased()
             );
         }
         other => panic!(

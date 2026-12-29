@@ -9,6 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_4, TAU};
+use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::{Affine3, Arc2, Point2, Point3, Tol, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
@@ -47,10 +48,7 @@ fn prism(
     let profile = Profile::new(SketchPlane::<f64>::xy(), loops)
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(h, ExtrudeSide::Along);
     let body = extrude(&profile, depth, tol()).unwrap().body;
     let mut map = Affine3::translation(Vec3::new(0.0, 0.0, z0));
     if let Some(t) = turn {
@@ -113,23 +111,19 @@ fn run(
 ) -> Vec<String> {
     let mut bad = Vec::new();
     let ops = every_op_both_orders(a, b, (v.0, v.1, v.2.unwrap_or(f64::NAN)), tol());
-    let mut vols = std::collections::BTreeMap::new();
+    let mut vols = BTreeMap::new();
     for (op, r, want) in ops {
         let inv = matches!(&r, Err(e) if format!("{e:?}").contains("Invariant"));
-        // The predicate a result's tier 3′ census refuses on, for a known
-        // failure to be pinned by it and not by its line alone.
+        // What a result's tier 3′ census says, each finding once, for a
+        // known failure to be pinned by it and not by its line alone.
         let census = r
             .as_ref()
             .ok()
             .and_then(|built| built.body())
             .and_then(|bb| topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol()).err())
-            .map(|e| {
-                let e = format!("{e:?}");
-                let name = e.split("predicate: Some(\"").nth(1);
-                format!(
-                    " census={}",
-                    name.and_then(|n| n.split('"').next()).unwrap_or("none")
-                )
+            .map(|found| {
+                let said: BTreeSet<String> = found.iter().map(finding).collect();
+                format!(" census={}", Vec::from_iter(said).join("+"))
             })
             .unwrap_or_default();
         let j = judged(r, v.2.map(|_| want), tol());
@@ -166,6 +160,21 @@ fn run(
         }
     }
     bad
+}
+
+/// What a tier 3′ finding says: the predicate it refuses on where it holds
+/// one, else its kind and its `why` or `reason`.
+fn finding(e: &topo::ValidationError) -> String {
+    let e = format!("{e:?}");
+    let after = |mark: &str, end: char| {
+        let said = e.split(mark).nth(1)?;
+        said.split(end).next().map(str::to_owned)
+    };
+    after("predicate: \"", '"').unwrap_or_else(|| {
+        let kind = e.split(' ').next().unwrap_or(&e);
+        let why = after("why: ", ' ').or_else(|| after("reason: ", ' '));
+        format!("{kind}({})", why.unwrap_or_default())
+    })
 }
 
 /// Fails on what `known` does not name; prints both.
@@ -262,53 +271,15 @@ fn review_curved() {
     // On main too: the two-lump union touching along a line fails tier
     // 3′ on `CensusUndecidable { MayOverlap }` (curved faces of two lumps
     // in reach), as it does at θ = −0.1.
-    // Not on main: the small disc above, its arc crossing the boss's edge
-    // at the shared vertex at θ = ±1e-4 (the boss's long edge run within
-    // the band of the arc from the vertex at −1e-4, its crossing the
-    // vertex's), and below at θ = −1e-4 (there beside main's
-    // `MayOverlap`), fails tier 3′ on the census's
-    // `geom_brep::SpanRead::PastReachStraddle`, its second root past the
-    // edge on one stretch with the vertex
-    // (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
-    let straddle = " census=geom_brep::SpanRead::PastReachStraddle";
     report(bad, |b| {
         let main = b.contains(" c=-")
             && b.contains("∪")
             && b.contains("t3p=false")
-            && b.ends_with(" census=none")
+            && (b.ends_with(" census=CensusUndecidable(MayOverlap)")
+                || b.ends_with(" census=CensusUndecidable(MayOverlap)+CensusUnsupported()"))
             && at_volume(b);
         let srec = b.contains("surviving record with an On code after srecledges");
-        let vertex = (b.starts_with("r=0.05 c=0.05 ")
-            && (b.contains(" θ=0.0001: ") || b.contains(" θ=-0.0001: ")))
-            || (b.starts_with("r=0.05 c=-0.05 ") && b.contains(" θ=-0.0001: "));
-        let shared = vertex
-            && (b.contains("∪") || b.contains("B ∖ A"))
-            && b.contains("t3p=false")
-            && b.ends_with(straddle)
-            && at_volume(b);
-        // At 1e-6 the same straddle reaches both discs' crossings within
-        // 1e-3 rad of the edge, where the boss bends into the disc: these
-        // 28 runs, each a body at its volume.
-        let up: &[&str] = &["A ∪ B", "B ∪ A", "B ∖ A"];
-        let down: &[&str] = &["A ∪ B", "B ∪ A"];
-        let coarse = straddles_at_coarse_band(
-            b,
-            &[
-                ("r=0.5 c=0.5 lb=0.4 θ=0.0001", up),
-                ("r=0.5 c=0.5 lb=0.4 θ=0.001", up),
-                ("r=0.5 c=0.5 lb=0.4 θ=-0.0001", down),
-                ("r=0.5 c=0.5 lb=0.4 θ=-0.001", down),
-                ("r=0.5 c=-0.5 lb=0.4 θ=-0.0001", down),
-                ("r=0.5 c=-0.5 lb=0.4 θ=-0.001", down),
-                ("r=0.05 c=0.05 lb=0.04 θ=0.001", up),
-                ("r=0.05 c=0.05 lb=0.04 θ=-0.001", down),
-                ("r=0.05 c=-0.05 lb=0.04 θ=-0.001", down),
-                ("r=0.05 c=0.05 lb=0.4 θ=0.001", up),
-                ("r=0.05 c=0.05 lb=0.4 θ=-0.001", down),
-                ("r=0.05 c=-0.05 lb=0.4 θ=-0.001", down),
-            ],
-        );
-        main || srec || shared || coarse
+        main || srec
     });
 }
 
@@ -379,52 +350,7 @@ fn review_curved_plate() {
             ));
         }
     }
-    // The small disc's hole, its arc crossing the boss's edge at the
-    // shared vertex at θ = 1e-4: the union fails tier 3′ on the census's
-    // `geom_brep::SpanRead::PastReachStraddle`, as `review_curved` does
-    // (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
-    let straddle = " census=geom_brep::SpanRead::PastReachStraddle";
-    report(bad, |b| {
-        let vertex = (b.starts_with("plate r=0.05 lb=0.04 θ=0.0001: ")
-            || b.starts_with("plate r=0.05 lb=0.04 θ=-0.0001: "))
-            && b.contains("∪")
-            && b.contains("t3p=false")
-            && b.ends_with(straddle)
-            && at_volume(b);
-        // At 1e-6, as in `review_curved`: these 12 runs.
-        let union: &[&str] = &["A ∪ B", "B ∪ A"];
-        let coarse = straddles_at_coarse_band(
-            b,
-            &[
-                ("plate r=0.5 lb=0.4 θ=0.0001", union),
-                ("plate r=0.5 lb=0.4 θ=0.001", union),
-                ("plate r=0.05 lb=0.04 θ=0.001", union),
-                ("plate r=0.5 lb=0.4 θ=-0.0001", union),
-                ("plate r=0.5 lb=0.4 θ=-0.001", union),
-                ("plate r=0.05 lb=0.04 θ=-0.001", union),
-            ],
-        );
-        vertex || coarse
-    });
-}
-
-/// Whether a failure line is one of `runs` (a pose's row and its ops) at
-/// the 1e-6 row, where the census's straddle on the disc's arc and the
-/// boss's edge reaches more poses than at the default: a body passing
-/// every check but tier 3′, at its volume, its census escalating on the
-/// straddle
-/// (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
-fn straddles_at_coarse_band(b: &str, runs: &[(&str, &[&str])]) -> bool {
-    test_utils::kernel_limit::at_row(tol().eps(), &[1e-6])
-        && runs.iter().any(|(row, ops)| {
-            ops.iter().any(|op| {
-                b.starts_with(&format!(
-                    "{row}: {op}: OK BAD t2=true t3p=false cert=true operand=true "
-                ))
-            })
-        })
-        && b.ends_with(" census=geom_brep::SpanRead::PastReachStraddle")
-        && at_volume(b)
+    report(bad, |_| false);
 }
 
 /// Whether a failure line's body holds its closed form: its `v=` within
@@ -457,15 +383,24 @@ fn review_tilted() {
             }
         }
     }
-    // On main too (at θ = ±1e-3; main refuses the larger θ): turned by
-    // −0.05 about `y`, the boss's top holds the slab's short edge, and
-    // the union and `B ∖ A` are no legal operand (`geom_brep::PlaneEqRead::Parallel`
-    // in band, margin 1.7e-9, against a far brick though each operand
-    // alone unites with it), and `A ∖ B` at θ = −1e-3 fails tier 3′.
+    // Every volume is the exact clip's to 3e-17. Tier 3′ cannot decide a few
+    // of the bodies, and decides none of them wrong: a piece in band of
+    // `A ∖ B`'s own boundary at any θ, turned by 0.05 about `x`, and at θ < 0
+    // turned by −0.05 about `y`; and whether `B ∖ A`'s two solids overlap
+    // where they touch, at θ > 0 turned by 0.05 about `x`.
+    // (work/restfront/a-finished-body-is-gated-at-tier-3-alone-so-a-body-the-census-refuses-finishes.md)
     report(bad, |b| {
-        b.contains("y: 1.0")
-            && b.contains("φ=-0.05")
-            && (b.contains("operand=false") || b.contains("t3p=false"))
+        let about = |axis: &str, phi: &str| b.contains(axis) && b.contains(phi);
+        let (x, y) = (about("x: 1.0", "φ=0.05"), about("y: 1.0", "φ=-0.05"));
+        let negative = b.contains("θ=-");
+        let undecided = |op: &str, said: &str| {
+            b.contains(&format!("{op}: OK BAD t2=true t3p=false"))
+                && b.contains("operand=true")
+                && b.ends_with(&format!(" census={said}"))
+        };
+        let crosses = undecided("A ∖ B", "BoundaryCrossesItselfUndecided(PieceInBand)");
+        let overlap = undecided("B ∖ A", "CensusUndecidable(MayOverlap)");
+        ((x || (y && negative)) && crosses) || (x && !negative && overlap)
     });
 }
 

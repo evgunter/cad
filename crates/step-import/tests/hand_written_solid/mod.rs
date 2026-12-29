@@ -343,7 +343,7 @@ impl Solid<'_> {
 
 /// What the import of `solid` refuses at rest; empty where it certifies.
 pub(crate) fn at_rest(solid: &Solid<'_>, tol: Tol) -> Vec<topo::ValidationError> {
-    match import_step(&solid.step(tol.eps()), &ImportOptions::default(), tol) {
+    match import_step(solid.step(tol.eps()), &ImportOptions::default(), tol) {
         Ok(_) => Vec::new(),
         Err(StepImportError::TierInvalid { errors, .. }) => errors,
         Err(other) => panic!("a body, or refused at rest: {other:?}"),

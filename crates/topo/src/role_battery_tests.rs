@@ -9,7 +9,7 @@
 //! thin drums, each also inside out.
 //!
 //! At a dual, whose lane holds no values, the role is its base's read on
-//! the body copied out (`AtRestPolicy::roles_at_base`): the rows below pin
+//! the body copied out (`props::roles_at_base`): the rows below pin
 //! that too.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -164,7 +164,6 @@ fn word(read: &Result<ShellRole, ShellClassifyError>) -> String {
         }
         Err(ShellClassifyError::Props { .. }) => "Props".into(),
         Err(ShellClassifyError::ZeroVolume { .. }) => "ZeroVolume".into(),
-        Err(ShellClassifyError::Straddles { .. }) => "Straddles".into(),
         Err(ShellClassifyError::Escalated { .. }) => "Escalated".into(),
         Err(other) => format!("{other}"),
     }
@@ -440,7 +439,7 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
 
 /// **A dual's structural door reads a needle as its base does**: no
 /// aimed ray reads the needle, so its role is read at the base on the
-/// body copied out ([`crate::props::AtRestPolicy::roles_at_base`]), and
+/// body copied out ([`crate::props::roles_at_base`]), and
 /// the needle validates at both scalars.
 #[test]
 fn a_duals_structural_door_reads_a_needle_as_its_base() {
@@ -522,8 +521,8 @@ fn a_duals_poisoned_sign_refuses_on_its_copy() {
 #[test]
 fn the_certificate_is_open_where_the_sum_decides() {
     let tol = Tol::witness();
-    if (tol.eps() - 1e-12).abs() > 1e-18 {
-        test_utils::vacuity::stood_down("eps is not 1e-12", "the tilted needle drum");
+    if tol.eps() != test_utils::least_eps() {
+        test_utils::vacuity::stood_down("eps is not the least", "the tilted needle drum");
         return;
     }
     let band = Band::linear(tol).unwrap();

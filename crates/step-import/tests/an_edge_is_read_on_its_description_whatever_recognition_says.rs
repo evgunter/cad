@@ -49,7 +49,7 @@ fn built(normalizations: &[step_import::StructureNormalization], id: u64) -> boo
 #[test]
 fn a_rim_recognition_declines_imports_on_its_analytic_walls() {
     let tol = Tol::witness();
-    let import = import_step(&fixture("cyl_declined"), &ImportOptions::default(), tol)
+    let import = import_step(fixture("cyl_declined"), &ImportOptions::default(), tol)
         .unwrap_or_else(|e| panic!("the cylinder imports: {e}"));
     let promoted = import.curve_promotions().iter().any(|p| p.curve == 24);
     let StepImport::Solid { normalizations, .. } = import else {
@@ -85,7 +85,7 @@ fn a_rim_recognition_declines_imports_on_its_analytic_walls() {
 #[test]
 fn a_straight_rim_recognition_declines_is_carried_on_its_column() {
     let normalizations = match import_step(
-        &fixture("side_column_declined"),
+        fixture("side_column_declined"),
         &ImportOptions::default(),
         Tol::witness(),
     ) {
@@ -129,13 +129,13 @@ fn a_printed_curve_off_its_description_between_its_samples_refuses() {
     let tol = Tol::witness();
     assert!(
         matches!(
-            import_step(&bulged(0.0), &ImportOptions::default(), tol),
+            import_step(bulged(0.0), &ImportOptions::default(), tol),
             Ok(StepImport::Solid { .. })
         ),
         "the cubic stated straight imports"
     );
     // A bulge of about 8.7e-5 m: past the band at every run tolerance.
-    let Err(err) = import_step(&bulged(3e-4), &ImportOptions::default(), tol) else {
+    let Err(err) = import_step(bulged(3e-4), &ImportOptions::default(), tol) else {
         panic!("a printed edge 8.7e-5 m off its description must refuse");
     };
     let message = err.to_string();
@@ -145,36 +145,17 @@ fn a_printed_curve_off_its_description_between_its_samples_refuses() {
     );
 }
 
-/// **A declined rim the certificate reads too loosely refuses at the
-/// fine band** (`declined/cyl_declined_loose`: the rim of
-/// `cyl_declined` nudged 8e-11 m instead of 3e-11 m). At a run tolerance
-/// of 1e-12 the file is read at its own ε_in of 1e-10 m, and the circle
-/// composite reads the nudged span's stand-off (about 4e-11 m) as
-/// 1.07e-10 m, in band, where three samples read it Zero. This pins
-/// today's over-refusal, filed as
-/// `work/exch/the-printed-on-built-certificate-reads-curved-pairs-loosely.md`;
-/// its fix turns this row.
+/// **A declined rim standing off within the fine band imports at it**
+/// (`declined/cyl_declined_loose`: the rim of `cyl_declined` nudged 8e-11 m
+/// instead of 3e-11 m). Its true stand-off, about 4e-11 m, is inside the
+/// file's own ε_in of 1e-10 m, which a run tolerance of 1e-12 reads it at.
+/// The circle's closed form alone reads it as 1.07e-10 m, in band.
 #[test]
-fn a_declined_rim_read_loosely_refuses_at_the_fine_band() {
-    let tol = Tol::witness();
+fn a_declined_rim_within_the_fine_band_imports_at_it() {
     let result = import_step(
-        &fixture("cyl_declined_loose"),
+        fixture("cyl_declined_loose"),
         &ImportOptions::default(),
-        tol,
+        Tol::witness(),
     );
-    if tol.eps() > 1e-10 {
-        assert!(
-            matches!(result, Ok(StepImport::Solid { .. })),
-            "at a band of 1e-9 or coarser the rim reads Zero and imports"
-        );
-        return;
-    }
-    let Err(err) = result else {
-        panic!("at the fine band the loose bound refuses today");
-    };
-    let message = err.to_string();
-    assert!(
-        message.contains("(step_import::Reading::EdgeOnDescription), in the band it is read at"),
-        "refused in band at the edge's description: {message}"
-    );
+    assert!(matches!(result, Ok(StepImport::Solid { .. })), "{result:?}");
 }

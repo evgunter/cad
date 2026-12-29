@@ -31,7 +31,7 @@ use crate::common::{
     anchor_fit_at, anchor_fit_entries, arc_arc, close, grid_a, line_arc_grid, past_the_corner,
     past_the_corner_pin,
 };
-use geom_core::{Sign, scope};
+use geom_core::{Sign, k_stats};
 use profile::{FilletLeg, PathError, ProfileLoop};
 
 /// The corner's anchor fit is satisfied at this radius: the loop builds,
@@ -50,7 +50,7 @@ fn anchor_fit_satisfied(res: &Result<ProfileLoop<f64>, PathError<f64>>, what: &s
 
 /// Whether `e` is the leg fit escalating in band.
 fn fit_in_band(e: &PathError<f64>) -> bool {
-    matches!(e, PathError::Escalated { source, .. } if source.predicate == Some(profile::Gate::FilletLegFit.erased()))
+    matches!(e, PathError::Escalated { source, .. } if source.predicate == profile::Gate::FilletLegFit.erased())
 }
 
 // ------------------------------------------------------------ fixtures
@@ -130,7 +130,7 @@ fn an_off_lattice_pair_both_worse_on_the_outgoing_leg_reports_the_least() {
 /// nothing, and its fit is not read. Nothing escalates.
 #[test]
 fn reach_classifies_every_candidate_and_fit_the_corner_side_ones() {
-    let ((), rec) = scope::detached(|| {
+    let ((), rec) = k_stats::detached(|| {
         let _ = arc_arc(OFF_LATTICE_PICK_CHANGES, OFF_LATTICE_PICK_CHANGES_R);
     });
     let r = rec.recorded();
@@ -228,13 +228,13 @@ fn the_recourse_census_on_grid_a() {
     if let Some(pin) = past_the_corner_pin() {
         assert_eq!(past.len(), pin, "past the corner: {past:?}");
     }
-    // At 1e-12 the half-turn class takes 58 entries, and ten followed
+    // At the least ε the half-turn class takes 162 entries, and 27 followed
     // radii refuse in it (`grid_a_half_turn`); the census there is pinned
     // whole.
     let want = if crate::common::grid_a_half_turn() == (0, 0, 0) {
         (605, 2_111 - inside, 469)
     } else {
-        (575, 2_118, 434)
+        (545, 2_130, 348)
     };
     assert_eq!(
         (builds + past.len(), refuses, not_a_request),

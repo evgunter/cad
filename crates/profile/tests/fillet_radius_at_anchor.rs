@@ -45,7 +45,7 @@ use crate::common::{arc_arc, corners, grid_a, line_arc, on_circle, tol};
 use geom_core::{Point2, Tol};
 use profile::{
     ArcSweep, Center, CornerReason, CornerRefusal, FilletLeg, Gate, Open, PathError, ProfileLoop,
-    Start,
+    Start, start,
 };
 use std::collections::BTreeMap;
 
@@ -713,10 +713,10 @@ fn arc_arc_at(case: [f64; 8], head: V, next: V, r: f64) -> Built {
     .map(|c| c.loop_.into_loop())
 }
 
-/// The line×arc loop with its legs anchored at `start` and `anchor`.
-fn line_arc_at(winding: ArcSweep, start: V, anchor: V, r: f64) -> Built {
+/// The line×arc loop with its legs anchored at `from` and `anchor`.
+fn line_arc_at(winding: ArcSweep, from: V, anchor: V, r: f64) -> Built {
     let t = Tol::witness();
-    Open.at(Point2::new(start.0, start.1))
+    start(Point2::new(from.0, from.1))
         .toward(1.0, 0.0, t)?
         .fillet_arc(
             r,
@@ -731,11 +731,11 @@ fn line_arc_at(winding: ArcSweep, start: V, anchor: V, r: f64) -> Built {
         .map(|c| c.loop_.into_loop())
 }
 
-/// The straight×straight loop: the ray from `start` east, filleted,
+/// The straight×straight loop: the ray from `from` east, filleted,
 /// arriving along heading `phi` at `b`, closed.
-fn line_line_at(phi: f64, start: V, b: V, r: f64) -> Built {
+fn line_line_at(phi: f64, from: V, b: V, r: f64) -> Built {
     let t = Tol::witness();
-    Open.at(Point2::new(start.0, start.1))
+    start(Point2::new(from.0, from.1))
         .toward(1.0, 0.0, t)?
         .fillet(r, t)?
         .toward(phi.cos(), phi.sin(), t)?
@@ -759,7 +759,7 @@ fn anchor_fits(res: &Built) -> Vec<CornerRefusal<f64>> {
 
 /// This run's ε row, by name.
 fn row() -> String {
-    format!("{:e}", tol().eps())
+    test_utils::eps_row(tol().eps())
 }
 
 /// Pins a grid's typed-back levers that another gate refuses, at the
@@ -911,18 +911,19 @@ fn a_pairs_radius_lever_is_its_largest_corner_bound() {
     );
 }
 
-/// Grid A's counts per ε row.
 /// Grid A's typed-back `(X, S)` that another gate refuses, per ε row.
+/// At the least ε the other gate is the half-turn class
+/// (`profile::Gate::FilletHalfTurn`), whose chord threshold is `2000 / reach`.
 const GRID_A_TYPED: &[(&str, (usize, usize))] =
-    &[("1e-9", (0, 0)), ("1e-6", (4, 3)), ("1e-12", (32, 0))];
+    &[("1e-9", (0, 0)), ("1e-6", (4, 3)), ("least", (92, 0))];
 
-/// Counts per ε row.
+/// Grid A's counts per ε row.
 const GRID_A_ROWS: &[(&str, (usize, usize, usize))] = &[
     ("1e-9", (3_185, 2_923, 262)),
     ("1e-6", (3_179, 2_917, 262)),
-    // The half-turn class (`profile::Gate::FilletHalfTurn`) takes 58 corners within
-    // about 23° of a half turn, and their typed-back radii refuse in it.
-    ("1e-12", (3_127, 2_897, 230)),
+    // The half-turn class (`profile::Gate::FilletHalfTurn`) takes the corners nearest a
+    // half turn, and their typed-back radii refuse in it.
+    ("least", (3_023, 2_801, 222)),
 ];
 
 #[test]
@@ -964,19 +965,19 @@ fn line_arc_bounds_are_the_anchor_fit_boundary() {
     pin_typed("line×arc", &cen, LINE_ARC_TYPED);
 }
 
-/// The line×arc grid's counts per ε row.
-/// The line×arc grid's typed-back `(X, S)` another gate refuses.
+/// The line×arc grid's typed-back `(X, S)` another gate refuses: at the
+/// least ε, the half-turn class (`profile::Gate::FilletHalfTurn`).
 const LINE_ARC_TYPED: &[(&str, (usize, usize))] =
-    &[("1e-9", (0, 0)), ("1e-6", (0, 0)), ("1e-12", (6, 0))];
+    &[("1e-9", (0, 0)), ("1e-6", (0, 0)), ("least", (9, 0))];
 
-/// Counts per ε row.
+/// The line×arc grid's counts per ε row.
 const LINE_ARC_ROWS: &[(&str, (usize, usize, usize))] = &[
     ("1e-9", (246, 246, 0)),
     ("1e-6", (246, 246, 0)),
-    // Every bound is its flip but six, whose fillets below the bound turn
-    // within the half-turn class (`profile::Gate::FilletHalfTurn`), as their typed-back
-    // radii do.
-    ("1e-12", (246, 240, 6)),
+    // Every bound is its flip but eighteen, whose fillets below the bound
+    // turn within the half-turn class (`profile::Gate::FilletHalfTurn`), as nine of
+    // their typed-back radii do.
+    ("least", (246, 228, 18)),
 ];
 
 #[test]
@@ -1018,13 +1019,13 @@ fn line_line_bounds_are_the_anchor_fit_boundary() {
 /// The straight×straight grid's typed-back `(X, S)` another gate
 /// refuses.
 const LINE_LINE_TYPED: &[(&str, (usize, usize))] =
-    &[("1e-9", (0, 0)), ("1e-6", (0, 0)), ("1e-12", (0, 0))];
+    &[("1e-9", (0, 0)), ("1e-6", (0, 0)), ("least", (0, 0))];
 
 /// Counts per ε row.
 const LINE_LINE_ROWS: &[(&str, (usize, usize, usize))] = &[
     ("1e-9", (642, 642, 0)),
     ("1e-6", (642, 642, 0)),
-    ("1e-12", (642, 642, 0)),
+    ("least", (642, 642, 0)),
 ];
 
 /// **Authoring 3608**, the census's widest miss: r = 0.4 refuses at

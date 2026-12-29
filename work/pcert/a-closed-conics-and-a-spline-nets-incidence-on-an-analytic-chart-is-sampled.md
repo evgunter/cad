@@ -69,7 +69,9 @@ read a spline carrier's own breakpoints and Greville abscissae
 bound nothing between samples where this row's read does not:
 
 - `certify.rs` `run_checks`, the `Resolved::Chart` arm on an analytic
-  chart, a derived image or a stated one: `pcurve_map_residual` at the
+  chart, a derived image or a stated one, for every carrier but a spline
+  (whose image, stated or derived, is bounded since PR 10440):
+  `pcurve_map_residual` at the
   nine `CERT_SAMPLES`, after the read (`stated_analytic_read`). A stated image
   there is not routed through `PcurveCache::certify_stated_image` as on a spline
   chart: the stated images producers hand an analytic chart (an iso line
@@ -88,7 +90,8 @@ bound nothing between samples where this row's read does not:
   at P1: `a-net-carrier-stated-on-an-analytic-chart-is-certified-by-a-sampled-meter`.
 - `run_checks`, the `Resolved::OnPair` arm on two analytic surfaces:
   `carrier_on_surface_1`/`_2` implicit residuals at the nine samples and
-  nothing over the span (a spline carrier is refused there). A `Line`
+  nothing over the span (a spline carrier is bounded there since PR
+  10440, by `read_net_bound`, as on a chart). A `Line`
   carrier on a plane is linear and the ends bound it; the conic rows of
   the table apply to the rest. (A spline net on a plane is not linear in
   this sense: it is the P1 row above, on the `Chart` arm.)
@@ -113,4 +116,27 @@ certificate, on all five charts and the spindle. It does not touch:
   the product that was not measured here;
 - the mint's and the lane choices' net read (`net_sampled_incidence`),
   a lower bound, whose images the pcurve doors bound;
-- the `OnPair` arm, which refuses a spline carrier.
+- the `OnPair` arm's lines and conics (its spline carriers are bounded
+  since PR 10440).
+
+**How far such a conic can pass** (2026-12-26, computed, no body built). On the
+`OnPair` arm the nine samples of a full turn are 45° apart. A deviation of ε at
+the worst sample can then reach `1/cos(π/8)`, 1.08ε, between them where it goes
+once round the turn, and `√2`, 1.41ε, where it goes twice. A shorter arc is
+sampled closer. Tier 3 reads it again, on a plane by check 5 and on a curved face
+by its row's envelope, so this is a body before its finish.
+`topo::SolidSeparation::of` states tier 3 as its precondition for this reason
+(PR 11734).
+
+## Read 2026-12-26 (nothing run)
+
+Can the net's bounded read serve a conic or a spiric as it stands? Half of it.
+`limb2_offset_sup` (`pcurve_cache.rs`) takes every carrier kind, a closed form
+through its certified enclosing net, and `within_band::stages` already calls it
+for the edge certificate's analytic operands (`edge_nurbs.rs`). `read_net_bound`
+does not: it asserts `CurveKind::Nurbs`, and its caller
+`certify::analytic_chart_bound` answers `None` for any other class.
+`within_band::stages` also reads the cheap closed forms first
+(`closed_form_lies`: a coaxial or meridian circle on a torus, a conic on a
+quadric or a parallel plane) and takes the enclosure only past them. So the cost
+left unmeasured above falls likely on the poses outside those shapes alone.

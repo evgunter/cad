@@ -30,8 +30,8 @@ use pncad::sweep::ExtrudeSide;
 use pncad::authoring::{p2, validated};
 use pncad::geom::{Curve3, Surface};
 use pncad::geom_core::{Point2, Point3, Tol, Vec2, Vec3};
-use pncad::prelude::{Open, Start};
-use pncad::profile::{ConstructedLoop, SketchPlane};
+use pncad::prelude::{Start, start};
+use pncad::profile::{ConstructedLoop, End, SketchPlane};
 
 use pncad::sweep::{
     Extrusion, Revolution, RevolveAxis, TubeWindow, extrude, revolve, tube_along_arc,
@@ -50,7 +50,7 @@ fn finished(what: &str, body: Body<f64>, tol: Tol) -> AtRestBody<f64> {
 /// surface, so the chain is unrolled here).
 macro_rules! poly {
     ($tol:expr, $first:expr, $($rest:expr),+ $(,)?) => {{
-        let b = Open.at($first);
+        let b = start($first);
         $( let b = b.line_to($rest, $tol).expect("side"); )+
         let lp: ConstructedLoop<f64> = b.line_to(Start, $tol).expect("close").into();
         lp
@@ -90,10 +90,7 @@ fn revolved_partial(lp: ConstructedLoop<f64>, theta: f64, tol: Tol) -> Body<f64>
 fn extruded(lp: ConstructedLoop<f64>, h: f64, tol: Tol) -> Body<f64> {
     extrude(
         &validated(SketchPlane::xy(), vec![lp], tol).expect("footprint validates"),
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         tol,
     )
     .expect("footprint extrudes")
@@ -150,8 +147,7 @@ fn offset_refusal(e: &ShellError<f64>) -> String {
 fn r2_my_own_revolve_opens_at_a_chart_they_never_touch() {
     let tol = Tol::witness();
     let top = 0.37;
-    let lp: ConstructedLoop<f64> = Open
-        .at(Point2::new(0.0, 0.0))
+    let lp: ConstructedLoop<f64> = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(0.11, 0.0), tol)
         .expect("base")
         .line_to(Point2::new(0.11, 0.09), tol)
@@ -178,6 +174,7 @@ fn r2_my_own_revolve_opens_at_a_chart_they_never_touch() {
         0.021,
         &chart,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("shell_open returns a body")
     .body;
@@ -215,8 +212,7 @@ fn r2_my_own_revolve_opens_at_a_chart_they_never_touch() {
 fn r2_revolved_tube_separates_seam_from_axis() {
     let tol = Tol::witness();
     let (ri, ro, h) = (0.30, 0.50, 0.40);
-    let lp: ConstructedLoop<f64> = Open
-        .at(Point2::new(ri, 0.0))
+    let lp: ConstructedLoop<f64> = start(Point2::new(ri, 0.0))
         .line_to(Point2::new(ro, 0.0), tol)
         .expect("base annulus")
         .line_to(Point2::new(ro, h), tol)
@@ -239,6 +235,7 @@ fn r2_revolved_tube_separates_seam_from_axis() {
         0.05,
         &chart,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     ) {
         Err(e) => println!(
             "[r2-2] REFUSED: {e_at}",
@@ -276,8 +273,7 @@ fn r2_revolved_tube_separates_seam_from_axis() {
 fn r2_partial_revolve_one_cap_face() {
     let tol = Tol::witness();
     let (r, h) = (0.5, 0.4);
-    let lp: ConstructedLoop<f64> = Open
-        .at(Point2::new(0.0, 0.0))
+    let lp: ConstructedLoop<f64> = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(r, 0.0), tol)
         .expect("base")
         .line_to(Point2::new(r, h), tol)
@@ -302,6 +298,7 @@ fn r2_partial_revolve_one_cap_face() {
             .expect("a finished operand"),
         0.05,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     ) {
         Err(e) => println!("[r2-3] SEALED refuses: {}", offset_refusal(&e)),
         Ok(pncad::topo::Shelled { body: b, .. }) => println!(
@@ -317,6 +314,7 @@ fn r2_partial_revolve_one_cap_face() {
             0.05,
             &chart,
             tol,
+            pncad::geom_core::WorkAllowance::ONE,
         ) {
             Err(e) => println!(
                 "[r2-3] OPEN refuses: {e_at}",
@@ -345,8 +343,7 @@ fn r2_partial_revolve_one_cap_face() {
 fn r2_ring_anatomy_on_a_drum() {
     let tol = Tol::witness();
     let (r, h, t) = (0.5, 0.4, 0.05);
-    let lp: ConstructedLoop<f64> = Open
-        .at(Point2::new(0.0, 0.0))
+    let lp: ConstructedLoop<f64> = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(r, 0.0), tol)
         .expect("base")
         .line_to(Point2::new(r, h), tol)
@@ -364,6 +361,7 @@ fn r2_ring_anatomy_on_a_drum() {
         t,
         &chart,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("the drum opens")
     .body;
@@ -456,8 +454,7 @@ fn r2_ring_anatomy_on_a_drum() {
 fn r2_box_control_is_right() {
     let tol = Tol::witness();
     let (w, d, h, t) = (1.3, 0.7, 0.9, 0.11);
-    let lp: ConstructedLoop<f64> = Open
-        .at(Point2::new(0.0, 0.0))
+    let lp: ConstructedLoop<f64> = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(w, 0.0), tol)
         .expect("a")
         .line_to(Point2::new(w, d), tol)
@@ -485,6 +482,7 @@ fn r2_box_control_is_right() {
         t,
         &top,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("a box opens at its top")
     .body;
@@ -584,6 +582,7 @@ fn r2_oblique_plane_prisms_outside_their_table() {
                 .expect("a finished operand"),
             0.02,
             tol,
+            pncad::geom_core::WorkAllowance::ONE,
         ) {
             Err(e) => println!("[r2-6] {what}: REFUSES {}", offset_refusal(&e)),
             Ok(pncad::topo::Shelled { body: h, .. }) => println!(
@@ -597,7 +596,7 @@ fn r2_oblique_plane_prisms_outside_their_table() {
 
 /// **R2-7: the tangent bullet's second door, and WHICH of its two
 /// `what` strings fires.** The PR attributes the row to the mapped-arc
-/// description authored by `.tangent().tangent_arc_to(..)`. That is one
+/// description authored by `.tangent().arc_to(End { .. })`. That is one
 /// of several `CarrierLaneUnsupported` sites in `replace_face.rs`. The payload
 /// carries the string, so this is measurable and the PR did not
 /// measure it (its table records only the variant).
@@ -606,14 +605,18 @@ fn r2_tangent_bullet_which_door() {
     let tol = Tol::witness();
     let r = 3.0 / 64.0;
     let top = 8.0 / 64.0;
-    let lp: ConstructedLoop<f64> = Open
-        .at(Point2::new(0.0, 0.0))
+    let lp: ConstructedLoop<f64> = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(r, 0.0), tol)
         .expect("base")
         .line_to(Point2::new(r, top), tol)
         .expect("wall")
         .tangent()
-        .tangent_arc_to(Point2::new(0.0, top + r), tol)
+        .arc_to(
+            End {
+                p: Point2::new(0.0, top + r),
+            },
+            tol,
+        )
         .expect("dome")
         .line_to(Start, tol)
         .expect("axis")
@@ -624,6 +627,7 @@ fn r2_tangent_bullet_which_door() {
             .expect("a finished operand"),
         1.0 / 128.0,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     ) {
         Err(e) => println!("[r2-7] bullet: {}", offset_refusal(&e)),
         Ok(pncad::topo::Shelled { body: h, .. }) => {
@@ -638,8 +642,7 @@ fn r2_tangent_bullet_which_door() {
     // different door tracks the AUTHORING ROUTE rather than the pair.
     let d = 0.02;
     let rr = (r * r + d * d).sqrt();
-    let lp2: ConstructedLoop<f64> = Open
-        .at(Point2::new(0.0, 0.0))
+    let lp2: ConstructedLoop<f64> = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(r, 0.0), tol)
         .expect("base")
         .line_to(Point2::new(r, top), tol)
@@ -661,6 +664,7 @@ fn r2_tangent_bullet_which_door() {
         &pncad::topo::finish(pncad::topo::Built::of(b2.clone()), tol).expect("a finished operand"),
         1.0 / 128.0,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     ) {
         Err(e) => println!(
             "[r2-7] NON-tangent dome (Center arc): {}",
@@ -720,6 +724,7 @@ fn r2_acceptance_corpus_sits_inside_the_class() {
                 .expect("a finished operand"),
             t,
             tol,
+            pncad::geom_core::WorkAllowance::ONE,
         ) {
             Ok(pncad::topo::Shelled { body: h, .. }) => println!(
                 "[r2-8] {what} hollows (shells {}, genus {})",
@@ -843,6 +848,7 @@ fn r2_annular_mouth_anatomy() {
             .expect("a finished operand"),
         t,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("the tube hollows")
     .body;
@@ -864,6 +870,7 @@ fn r2_annular_mouth_anatomy() {
         t,
         &chart,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("the tube opens")
     .body;
@@ -928,6 +935,7 @@ fn r2_a_sealed_hollow_pot_round_trips_through_step() {
         &pncad::topo::finish(pncad::topo::Built::of(pot.clone()), tol).expect("a finished operand"),
         0.1,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("hollows")
     .body;
@@ -1006,6 +1014,7 @@ fn r2_the_scene_numbers() {
             .expect("a finished operand"),
         wall,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("the pot hollows")
     .body;
@@ -1069,15 +1078,14 @@ fn r2_the_scene_numbers() {
     );
     let spout = pncad::topo::transform_rigid(
         &spout,
-        &pncad::geom_core::RigidMotion::check_rigid(&pncad::geom_core::Affine3::from_parts(
-            pncad::geom_core::Mat3::from_cols(
-                Vec3::new(0.6, 0.8, 0.0),
-                Vec3::new(-0.8, 0.6, 0.0),
-                Vec3::unit_z(),
-            ),
-            Vec3::new(-1.0 / 32.0, 3.0 / 64.0, 0.0),
-        ))
-        .expect("a 3-4-5 turn is rigid"),
+        &pncad::geom_core::RigidMotion::from_axis_and_reference(
+            Point3::new(-1.0 / 32.0, 3.0 / 64.0, 0.0),
+            Vec3::unit_z(),
+            Vec3::new(0.6, 0.8, 0.0),
+            demo_tour::scalar::TourRead::FrameAxis,
+            pncad::geom_core::Band::least(),
+        )
+        .expect("an axis and a reference across it"),
     )
     .expect("spout placed");
     let spout = finished("the spout", spout, tol);

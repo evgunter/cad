@@ -35,17 +35,10 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> ProfileLoop<f64> {
 
 fn ext(what: &str, loops: Vec<ProfileLoop<f64>>, z0: f64, h: f64) -> AtRestBody<f64> {
     let profile = Profile::new(sketch_at(z0), loops).validate(tol()).unwrap();
-    let body: Body<f64> = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body
-    .into_body();
+    let body: Body<f64> = extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body
+        .into_body();
     finished(what, body, tol())
 }
 
@@ -554,10 +547,9 @@ fn p9_a_rod_seated_in_a_plates_bore() {
 /// the fat disc's ruling edge is too short for its height off the
 /// tangent plane to show. Every op answers at its closed form, tier 3
 /// clean, or refuses typed where [`sliver_refusal`] pins it, both
-/// operand orders; never `ClassificationInvariant`. `A ∖ B` refuses at
-/// its gate at the `h` of [`seams_unrecorded_at`], the two seam lines at
-/// the tangent ruling unrecorded (the heldrecords row cited at that
-/// arm), and finishes at tier 3′ wherever it builds.
+/// operand orders; never `ClassificationInvariant`. `A ∖ B` leaves two
+/// seam edges on the tangent ruling, and finishes at tier 3′, the pair
+/// recorded, wherever it builds.
 #[test]
 fn p10_the_sliver_family() {
     let pi = std::f64::consts::PI;
@@ -604,10 +596,6 @@ fn p10_the_sliver_family() {
                         "{row}: answered where {pinned:?} is pinned"
                     );
                     if name == "A ∖ B" {
-                        assert!(
-                            !seams_unrecorded_at(h),
-                            "{row}: built where its seams are pinned unrecorded"
-                        );
                         assert_eq!(
                             r.body.bar(),
                             topo::Bar::Tier3Prime,
@@ -628,46 +616,14 @@ fn p10_the_sliver_family() {
                         "{row}: {e_at}",
                         e_at = e.render(geom_brep::recourse::Reading::Build)
                     );
-                    // The difference leaves the fat disc's seam and the
-                    // bore's on one line through (2, 0) with no record,
-                    // so its gate refuses them at the `h` of
-                    // [`seams_unrecorded_at`]
-                    // (`work/heldrecords/a-sliver-disc-less-a-tangent-bore-leaves-its-two-seam-lines-unrecorded.md`).
-                    let seams_unrecorded = name == "A ∖ B"
-                        && seams_unrecorded_at(h)
-                        && matches!(&e, topo::BooleanError::ResultInvalid { findings }
-                        if !findings.as_slice().is_empty()
-                            && findings.as_slice().iter().all(|f| matches!(
-                                f,
-                                topo::ValidationError::UnrecordedContact {
-                                    contact: topo::CensusContact::EdgeEdgeOverlap { .. },
-                                    witness,
-                                    ..
-                                } if witness.starts_with("(2.0, 0.0, ")
-                            )));
                     assert!(
-                        seams_unrecorded || matches!(pinned, Some(Sliver::Refuses(k)) if k == kind),
+                        matches!(pinned, Some(Sliver::Refuses(k)) if k == kind),
                         "{row}: refused {kind:?} where {pinned:?} is pinned"
                     );
                 }
             }
         }
     }
-}
-
-/// **The `h` at which `A ∖ B` leaves its seam pair unrecorded** and
-/// refuses at its gate, per ε row as measured: elsewhere it records the
-/// pair and finishes at tier 3′, or refuses as [`sliver_refusal`] pins.
-fn seams_unrecorded_at(h: f64) -> bool {
-    let eps = tol().eps();
-    let at: &[f64] = if eps == 1e-6 {
-        &[1e-3, 1e-4, 3e-5]
-    } else if eps == 1e-12 {
-        &[1e-6]
-    } else {
-        &[3e-5, 1e-5, 3e-6, 1e-6]
-    };
-    at.contains(&h)
 }
 
 /// What a sliver-family row does other than answering.
@@ -679,22 +635,15 @@ enum Sliver {
     Refuses(topo::BooleanErrorKind),
 }
 
-/// The pinned non-answers of [`p10_the_sliver_family`], each a window
-/// of `h` read against the running band:
-///
-/// - `h` short of the escalation width: the extrusion refuses; at it,
-///   to rounding, every op reads a vertex `h` from a face in band.
-/// - the bisector's sagitta `½·κ_rel·h²` (κ_rel = ½) in band, either
-///   order: a bisector
-///   bound levered at its sector's arm `h` reads its second-order
-///   departure in band:
-///   `work/germ/a-glued-tangencys-bisector-reads-its-curving-at-its-sectors-short-arm.md`.
+/// The pinned non-answers of [`p10_the_sliver_family`], read against the
+/// running band: at `h` short of the escalation width the extrusion
+/// refuses, and at it, to rounding, every op reads a vertex `h` from a
+/// face in band.
 fn sliver_refusal(h: f64) -> Option<Sliver> {
     let b = Band::linear(tol()).unwrap();
-    let in_band = |m: f64| (b.zero()..=b.escalate()).contains(&m);
     if h < b.escalate() {
         Some(Sliver::Unbuilt)
-    } else if h <= b.escalate() * (1.0 + 1e-9) || in_band(0.25 * h * h) {
+    } else if h <= b.escalate() * (1.0 + 1e-9) {
         Some(Sliver::Refuses(topo::BooleanErrorKind::Escalated))
     } else {
         None
@@ -708,16 +657,9 @@ fn try_ext(
     h: f64,
 ) -> Result<AtRestBody<f64>, sweep::ExtrudeError> {
     let profile = Profile::new(sketch_at(z0), loops).validate(tol()).unwrap();
-    let body: Body<f64> = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )?
-    .body
-    .into_body();
+    let body: Body<f64> = extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())?
+        .body
+        .into_body();
     Ok(finished("sliver", body, tol()))
 }
 

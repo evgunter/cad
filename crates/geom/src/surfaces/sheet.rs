@@ -238,41 +238,19 @@ impl<T: Decide> SpindleSheet<T> {
     /// run's tolerance has no band.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: a fixture states its surface, so the mint's run is no kernel decision"
+    )]
     #[allow(clippy::panic)]
     pub fn fixture(major: T, minor: T, tol: geom_core::Tol) -> Self {
-        use Sign::{Negative, Positive, Zero};
         let band = match Band::linear(tol) {
             Ok(band) => band,
             Err(e) => panic!("the run's tolerance has no linear band: {e:?}"),
         };
-        let read = |end: SpindleEnd, passes: &[Sign]| {
-            // NO-DECISION: a fixture states its surface; no reader decides on this reading.
-            match end.margin(major, minor).sign_within(band) {
-                Ok(d) if passes.contains(&d.sign) => d.sign,
-                verdict => panic!(
-                    "a fixture sheet's datums ({major:?}, {minor:?}) miss {}: {verdict:?}",
-                    end.subject()
-                ),
-            }
-        };
-        read(SpindleEnd::Tube, &[Positive]);
-        read(SpindleEnd::Far, &[Positive]);
-        let side = match read(SpindleEnd::Sphere, &[Positive, Negative]) {
-            Positive => SheetSide::Apple,
-            _ => SheetSide::Lemon,
-        };
-        read(SpindleEnd::Horn, &[Negative, Zero]);
-        let size = |x: T| match Size::given(x) {
-            Ok(size) => size,
-            Err(e) => panic!("a fixture sheet's datum is no size: {e}"),
-        };
-        Self {
-            major: size(match side {
-                SheetSide::Apple => major,
-                SheetSide::Lemon => T::zero() - major,
-            }),
-            minor: size(minor),
-            side,
+        match geom_core::k_stats::sealed(|| Self::given(major, minor, band)).dropped_under("F83") {
+            Ok(minted) => minted,
+            Err(e) => panic!("a fixture's sheet: {e}"),
         }
     }
 }
@@ -361,8 +339,8 @@ impl<T: Real> SpindleSheet<T> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{NotASheet, SheetSide, SpindleEnd, SpindleMiss, SpindleSheet};
+    use geom_core::k_stats::Bracket;
     use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated};
-    use geom_core::scope::Bracket;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Dual64, Interval, Real, Sign, SizeRefusal, Tol};
 

@@ -52,3 +52,11 @@ own reach, as the first-order side code does; the kernel-bug kind is gone
 from the family at every sampled ε, and this window is what remains.
 
 Moved from `work/contacthold/` to `work/germ/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## 2026-12-24: no window of `h` escalates in the sliver family
+
+On main `e9cd8c59b6` every op builds, at its closed form and tier 3 clean,
+at `h = 1e-4` for ε 1e-9 and at `h = 3e-6` for ε 1e-12 and 1.37e-12, the
+two windows above. `p10_the_sliver_family` no longer pins them. Whether
+the bisector's reach was mended or another reading now answers first was
+not traced, so whether this row closes is its program's to say.

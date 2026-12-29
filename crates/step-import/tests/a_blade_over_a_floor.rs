@@ -566,7 +566,7 @@ fn apart() -> Solid<'static> {
 /// What the import of `solid` refuses at rest.
 fn findings(solid: &Solid<'_>) -> Vec<topo::ValidationError> {
     let tol = Tol::witness();
-    match import_step(&solid.step(tol.eps()), &ImportOptions::default(), tol) {
+    match import_step(solid.step(tol.eps()), &ImportOptions::default(), tol) {
         Err(StepImportError::TierInvalid { errors, .. }) => errors,
         other => panic!("refuses at rest: {other:?}"),
     }
@@ -635,7 +635,7 @@ fn a_blade_whose_edge_hugs_the_floor_is_refused_by_tier_3() {
 fn a_blade_whose_edge_bends_clear_of_the_floor_builds() {
     let tol = Tol::witness();
     let read = import_step(
-        &blade(quartic(0.2)).step(tol.eps()),
+        blade(quartic(0.2)).step(tol.eps()),
         &ImportOptions::default(),
         tol,
     );

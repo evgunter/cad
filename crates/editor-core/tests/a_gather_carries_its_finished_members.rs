@@ -17,23 +17,28 @@
 
 use crate::fixture::{self, Recorder, len, square};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar, Held,
     LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, TargetAxis, UnitSym, VarName,
-    evaluate,
 };
 use geom_core::{Interval, Sym, Tol};
 
 /// A block: a square of half-side 5 mm about `(cx, 0)`, extruded 1 cm.
 fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(square(cx, 0.0, 0.005)).expect("finite corners")],
+        loops: vec![
+            LoopProgram::polygon(square(cx, 0.0, 0.005))
+                .expect("finite corners")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(0.01),
+        slide: editor_core::straight(),
     })
 }
 
@@ -63,7 +68,7 @@ fn recorded(finished: bool, at_rest: f64) -> (Recorder, RecipeNodeId) {
     let a = block(&mut r, 0.0);
     let member = if finished {
         let b = block(&mut r, 0.004);
-        let b = r.against(a, b, &editor_core::Frame::IDENTITY);
+        let b = r.against(a, b, &geom_core::RigidMotion::identity());
         r.insert(Node::Union {
             members: Bodies::spelled(vec![a.into(), b.into()]),
         })
@@ -109,7 +114,7 @@ fn cut_product() -> (ProfileDoc, RecipeNodeId) {
     });
     let a = block(&mut r, 0.0);
     let b = block(&mut r, 0.004);
-    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
+    let b = r.against(a, b, &geom_core::RigidMotion::identity());
     let member = r.insert(Node::Union {
         members: Bodies::spelled(vec![a.into(), b.into()]),
     });
@@ -245,14 +250,16 @@ fn a_gather_of_finished_members_logs_one_vector_at_every_lane() {
                 .value(gather)
                 .map(|v| v.verdicts.to_vec())
                 .expect("the gather builds");
-            let bracket = geom_core::scope::Bracket::open();
+            let bracket = geom_core::k_stats::Bracket::open();
             held(&ev, gather).finished(tol).expect("its body is taken");
             log.extend(bracket.finish().verdicts);
             log
         }};
     }
+    let witness = logged!(f64);
+    assert!(!witness.is_empty(), "the gather and its taker log nothing");
     assert_eq!(
-        logged!(f64),
+        witness,
         logged!(Interval),
         "the gather's and its taker's verdict log at f64 and at Interval"
     );
@@ -350,20 +357,18 @@ fn two_copies_in_one_place_are_found_overlapping_at_f64() {
 /// **What the census reads between carried members at `Sym<Interval>`
 /// over the joint's box: the overlap in one place, and nothing apart.**
 /// The gather carries both copies finished; the census between them
-/// reads its residuals over the turned copy's box. With the read door
-/// open (the shipped session) a margin definite at every member of the
-/// box is read on its expression, where the box's parameter cancels as
-/// in every member: with the copies in one place the census names their
-/// faces' interference (`SameSideInterference`), as it does at `f64`,
-/// beside findings it leaves undecided, and with them 6 cm apart it
-/// finds nothing. With the door shut each margin is read on its value,
-/// which can read the turned copy's box twice: in one place the census
-/// holds only undecided findings, and names no overlap
-/// (`work/boxfinish/the-census-between-carried-members-at-plain-interval-reads-undecided-for-copies-apart.md`);
-/// apart it finds nothing, as with the door open. Red with the door shut
-/// in the shipped session, in one place; and with a span's length read
-/// between its two placed ends and not off its own line (`topo`'s
-/// `Span::extent`), apart with the door shut.
+/// reads its residuals over the turned copy's box. With the copies in one
+/// place it names their faces' interference (`SameSideInterference`), as
+/// it does at `f64`: the turn is about the caps' own normal, so the caps
+/// lie on one plane and overlap at every member. It leaves other findings
+/// undecided beside it. With the copies 6 cm apart it finds nothing. Both
+/// hold with the read door open (the shipped session), which reads a
+/// margin on its expression, and with it shut, which reads each margin on
+/// its value. Red where a direction is stored with a length beside it and
+/// a line rescaled by that (before PR 11713), in one place with the door
+/// shut; and with a span's length read between its two placed ends and
+/// not off its own line (`topo`'s `Span::extent`), apart with the door
+/// shut.
 #[test]
 fn at_the_pair_the_census_between_carried_members_finds_the_overlap_in_one_place_and_none_apart() {
     let tol = Tol::witness();
@@ -389,22 +394,18 @@ fn at_the_pair_the_census_between_carried_members_finds_the_overlap_in_one_place
                 .0
                 .unwrap_or_else(|e| panic!("door {door}, {what}: the product gathers: {e:?}"));
             let definite: Vec<_> = census.iter().filter(|f| !undecided(f)).collect();
-            match (door, what) {
-                ("open", "in one place") => assert!(
+            match what {
+                "in one place" => assert!(
                     !definite.is_empty()
                         && definite.iter().all(|f| matches!(
                             f,
                             topo::ValidationError::SameSideInterference { .. }
                         )),
-                    "door open, {what}: the census names the copies' interference: {census:?}"
-                ),
-                (_, "apart") => assert!(
-                    census.is_empty(),
-                    "door {door}, {what}: the census finds nothing: {census:?}"
+                    "door {door}, {what}: the census names the copies' interference: {census:?}"
                 ),
                 _ => assert!(
-                    !census.is_empty() && definite.is_empty(),
-                    "door shut, {what}: the census escalates and finds nothing definite: {census:?}"
+                    census.is_empty(),
+                    "door {door}, {what}: the census finds nothing: {census:?}"
                 ),
             }
         }

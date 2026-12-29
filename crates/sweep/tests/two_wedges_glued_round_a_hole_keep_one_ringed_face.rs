@@ -55,7 +55,7 @@ macro_rules! row {
                 cut.body().expect("a body").body.clone()
             });
             for (order, p, q) in [("a ∪ b", &a, &b), ("b ∪ a", &b, &a)] {
-                let bracket = geom_core::scope::Bracket::open();
+                let bracket = geom_core::k_stats::Bracket::open();
                 let out = topo::union(p, q, tol)
                     .unwrap_or_else(|e| panic!("{what}, {order}: builds: {e:?}"));
                 let log = bracket.finish();
@@ -71,14 +71,13 @@ macro_rules! row {
                     "{what}, {order}: faces, rings, skipped merges ({:?})",
                     made.naming.merge_skipped
                 );
-                let asked = |name: Option<geom_core::Predicate>| {
-                    name.and_then(<topo::RingPlaceRead as geom_core::decision::Decision>::of)
-                        .is_some()
+                let asked = |name: geom_core::Predicate| {
+                    <topo::RingPlaceRead as geom_core::decision::Decision>::of(name).is_some()
                 };
                 let mut held: Vec<_> = log
                     .verdicts
                     .iter()
-                    .filter(|v| asked(Some(v.predicate)))
+                    .filter(|v| asked(v.predicate))
                     .map(|v| (v.predicate, v.sign == geom_core::Sign::Positive))
                     .collect();
                 held.sort_unstable();
@@ -117,10 +116,13 @@ fn two_wedges_round_a_hole_merge_to_one_ringed_face_at_interval() {
 }
 
 /// The brick's height over a box: `10⁻¹²` wide, since past `10⁻¹⁰` the
-/// cut of the wedge refuses its section at a box scalar.
+/// cut of the wedge refuses its section at a box scalar, or a thousandth
+/// of ε where that is less, since the wedges' cuts and unions enclose their
+/// edges' residuals many widths across.
 #[test]
 fn two_wedges_round_a_boxed_hole_merge_to_one_ringed_face_at_interval() {
-    at_interval("Interval, a box", Interval::from_bounds(0.25, 0.25 + 1e-12));
+    let wide = (geom_core::Tol::witness().eps() / 1000.0).min(1e-12);
+    at_interval("Interval, a box", Interval::from_bounds(0.25, 0.25 + wide));
 }
 
 /// Its time is the four booleans' (two cuts, two unions) in this

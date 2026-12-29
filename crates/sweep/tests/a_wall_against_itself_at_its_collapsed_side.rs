@@ -14,9 +14,7 @@
 //! The last body puts such a wall beside another face: a lune over a slab,
 //! whose curved wall meets the slab's flat one at the lune's two tips alone.
 //!
-//! Each body in the program's five poses, at `f64` and `Interval`; the
-//! lune at `Interval` is refused at the loft door, its arc's rational
-//! weight an enclosure wider than a point (`CarrierWeightNotAPoint`).
+//! Each body in the program's five poses, at `f64` and `Interval`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::test_support::RawEnds as _;
@@ -89,7 +87,8 @@ fn loft<T: Scalar>(
 ) -> Result<Body<T>, sweep::LoftError> {
     let sections = sweep::test_support::lift_sections::<T>(&vec![section.clone(); ms.len()]);
     let places = sweep::test_support::lift_places::<T>(&rigid_places(ms, tol()), tol());
-    sweep::loft_body::<T>(&sections, &places, 1, tol()).map(|l| l.body.into_body())
+    sweep::loft_body::<T>(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol())
+        .map(|l| l.body.into_body())
 }
 
 /// `b` moved rigidly by `m`, stated at `f64`.
@@ -225,7 +224,7 @@ fn a_pinned_corners_wall_is_embedded_at_interval_as_built_and_far_out() {
 #[test]
 fn a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval() {
     let refused = "Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), \
-                   shared: Vertex(VertexKey(1v1)), arm: Departure })";
+                   shared: Vertex(VertexKey(1v1)), arm: Departure, spent: None })";
     let says: Vec<String> = [
         "turned about a generic axis",
         "on non-dyadic coordinates",
@@ -237,7 +236,7 @@ fn a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval() {
     let says: Vec<&str> = says.iter().map(String::as_str).collect();
     test_utils::pinned_red::row(
         tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "a pinned corner's wall at Interval",
         &says,
         || {
@@ -295,23 +294,44 @@ fn a_lune_over_a_slab_is_embedded_beside_the_slabs_flat_wall_at_f64() {
     );
 }
 
+/// The two poses where the lune at `Interval` is embedded.
 #[test]
-fn a_lune_is_refused_at_the_loft_door_at_interval() {
-    use sweep::{LoftError, ProfileRefusal, SegmentError, SkinError};
-    match lune::<Interval>() {
-        Err(LoftError::Skin(SkinError::Section {
-            source: ProfileRefusal::Segment(SegmentError::Structure(built)),
-            ..
-        })) => assert!(
-            matches!(
-                built.refusal(),
-                geom_core::SplineError::CarrierWeightNotAPoint { .. }
-            ),
-            "the lune's arc refuses its weight wider than a point: {built:?}"
-        ),
-        Err(e) => panic!("the lune refuses at its arc's weight, not: {e:?}"),
-        Ok(_) => panic!("the lune lofts at Interval: ask it in its five poses"),
-    }
+fn a_lunes_wall_is_embedded_at_interval_as_built_and_far_out() {
+    embedded_at_its_side(
+        "a lune",
+        &lune::<Interval>().unwrap_or_else(|e| panic!("the loft builds: {e}")),
+        &[Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
+        &["as built", "a hundred units out"],
+    );
+}
+
+/// Pinned red at every ε, in each of the other three poses: the lune's
+/// curved wall refuses `CollapsedChart` at a tip
+/// (`work/embedsmooth/a-lunes-wall-refuses-at-its-tips-at-interval-where-its-pose-rounds.md`).
+#[test]
+fn a_lunes_wall_is_embedded_at_its_collapsed_sides_at_interval() {
+    let poses = [
+        "turned about a generic axis",
+        "on non-dyadic coordinates",
+        "mirrored across a generic plane",
+    ];
+    let refused = "Refused(CollapsedChart { face: FaceKey(3v1), side: First, \
+                   vertex: VertexKey(2v1) })";
+    let says = poses.map(|pose| format!("a lune, {pose}: {refused}"));
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a lune's wall at Interval",
+        &says.each_ref().map(String::as_str),
+        || {
+            embedded_at_its_side(
+                "a lune",
+                &lune::<Interval>().unwrap_or_else(|e| panic!("the loft builds: {e}")),
+                &[Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
+                &poses,
+            );
+        },
+    );
 }
 
 /// `section` lofted through its images turned `angles` about the axis
@@ -364,4 +384,66 @@ fn a_loft_turning_past_a_full_turn_crosses_itself() {
             "{shape} turned past a full turn crosses itself: {got:?}"
         );
     }
+}
+
+/// **A loft turned by less than a full turn is embedded**: the two shapes of
+/// [`a_loft_turning_past_a_full_turn_crosses_itself`], through sections placed
+/// evenly over the turn. Between two sections more than a radian apart a wall
+/// sags toward the hinge, so a cap's edge that leaves the hinge's corner is
+/// nearest the wall halfway round, and not at the cap's own side of it.
+///
+/// Red where an edge's head beside the wall ends by the cap's side alone: its
+/// rest then starts inside the band, and the lunes refuse. Red in time where
+/// the head asks a point door which side of the trim that foot is on: the
+/// pinned square at 6.0 takes over 400 s.
+fn turned_short_of_a_full_turn(total: f64, sections: u32, square: bool) {
+    let turns: Vec<f64> = (0..sections)
+        .map(|k| total * f64::from(k) / f64::from(sections - 1))
+        .collect();
+    let (shape, body) = if square {
+        let hinge = ([-1.0, -1.0, 0.0], [1.0, -1.0, 0.0]);
+        let body = wrapped(&pinned_square(), hinge.0, hinge.1, &turns);
+        ("a pinned square", body)
+    } else {
+        let lune = vec![profile::test_support::bulge_loop(vec![
+            (Point2::new(-1.0, 0.0), 0.0),
+            (Point2::new(1.0, 0.0), core::f64::consts::FRAC_PI_8.tan()),
+        ])];
+        ("a lune", wrapped(&lune, [0.0; 3], [1.0, 0.0, 0.0], &turns))
+    };
+    let got = verdict(shape, &body);
+    assert!(
+        matches!(got, Embedding::Embedded),
+        "{shape} turned {total} through {sections} sections: {got:?}"
+    );
+}
+
+#[test]
+fn a_lune_turned_3_5_is_embedded() {
+    turned_short_of_a_full_turn(3.5, 4, false);
+}
+
+#[test]
+fn a_lune_turned_4_5_is_embedded() {
+    turned_short_of_a_full_turn(4.5, 4, false);
+}
+
+#[test]
+fn a_lune_turned_6_2_is_embedded() {
+    turned_short_of_a_full_turn(6.2, 4, false);
+}
+
+#[test]
+fn a_lune_turned_6_0_through_six_sections_is_embedded() {
+    turned_short_of_a_full_turn(6.0, 6, false);
+}
+
+#[test]
+fn a_pinned_square_turned_6_0_is_embedded() {
+    turned_short_of_a_full_turn(6.0, 4, true);
+}
+
+#[test]
+fn a_pinned_square_turned_6_2_is_embedded() {
+    turned_short_of_a_full_turn(6.2, 4, true);
 }

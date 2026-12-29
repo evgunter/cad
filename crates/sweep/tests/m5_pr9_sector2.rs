@@ -37,10 +37,7 @@ fn cylinder_body() -> Body<f64> {
         .unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -55,7 +52,7 @@ fn the_tangent_graze_resolves_past_first_order() {
     // no ConsecutiveOnSectors (the arcs' in-plane departures resolve
     // at second order — conic_bend_side), no SliverSector on
     // those predicates.
-    use geom_core::scope::Bracket;
+    use geom_core::k_stats::Bracket;
     let body = cylinder_body();
     let body = sweep::test_support::finished("the body", body, Tol::witness());
     let plane = topo::test_support::split_plane(
@@ -144,10 +141,7 @@ fn filleted_block() -> Body<f64> {
         .unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -224,7 +218,7 @@ fn the_must_carry_fires_when_the_description_is_conventional() {
                 vec: dir.get() * (t1 - t0),
             },
         )),
-        carrier: geom::Curve3::Line(geom::Line { origin, dir }),
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Line(geom::Line { origin, dir })),
         param_start: t0,
         param_end: t1,
     }

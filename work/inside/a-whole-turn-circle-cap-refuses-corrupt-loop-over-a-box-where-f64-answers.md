@@ -62,3 +62,35 @@ refuses `RingPairNestingUndecided` at `validate`:
 pins it. A disc nested in the triangle is still refused definitely,
 from the disc's own vertex. Lifting the refusal for such a loop turns
 that row's second half from an undecided refusal into a pass.
+
+## Read 2026-12-26 (nothing run)
+
+- The refusal is no longer where the row points. `containment.rs` has no
+  `loop_points` and no "whole-turn scaffold circle" text. A loop is built by
+  `containment::carrier_loop`, where a circle goes through `ConicArc::of`, and
+  the refusals left for a conic are `WoundPastPeriod` (as `CorruptLoop`) and
+  an escalated span.
+- The planar case of 2026-12-17 has moved.
+  `check_9_reads_a_whole_turn_disc_ring_against_another_ring` now asserts that
+  the disc beside the triangle "is read as its circle and passes".
+- For the box, `solid_contain.rs` has a row that asks boxed points of
+  `seamless_drum`, whose caps are each one whole-turn circle:
+  `a_boxed_query_of_a_drum_answers_as_its_points`. The drum's radius and height
+  go in as fixed values there; a boxed radius was not looked for.
+- So the row is likely answered. Next step: a cap with a boxed radius asked
+  through `point_in_solid`; close the row if it answers.
+
+## Second read 2026-12-26 (nothing run)
+
+- Left open: it needs a run. `containment::carrier_loop` has no refusal for a
+  whole-turn circle as such; `ConicArc::read` refuses `WoundPastPeriod` only
+  on a turn read definitely over, and takes `Turn::Whole` as an arc.
+- `a_boxed_query_of_a_drum_answers_as_its_points` does not cover the claim: its
+  radius and height are fixed, and its `row` helper skips every query the box
+  leaves unread and asks only that one of 60 is certified.
+- The bodies this row names (boxed radius, height, apex) are built in
+  `boxed_revolved_bodies_read_what_their_members_read.rs` and
+  `an_aimed_ray_beside_a_boxed_cylinders_moving_rim.rs` (`crates/topo/tests`).
+  Both still say that the caps refuse `CorruptLoop` and that their rows are
+  tripwires for the day they read. To close: count the answers there that need
+  a cap's crossing, and correct those two comments if there are any.

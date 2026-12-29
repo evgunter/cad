@@ -53,6 +53,13 @@
 //! is a fact wherever the ray runs, and one not decided refuses. A corner
 //! whose two sides are one line is a slit's end, the face all round it.
 //!
+//! **An edge that is neither refused nor handed on leaves nothing on the
+//! record.** A box that does not decide the place reads on where its nominal
+//! value stops, so the two take different readings to one answer. What they
+//! keep differs by a fact at most, and only the embedding question reads it,
+//! whose own readings are on no record. An edge refused or handed on keeps its
+//! whole record: the answer rests on it.
+//!
 //! **What is not read.** A face with no normal at the vertex (a cone at
 //! its apex, or a normal in band); a spline face, which has no certified
 //! bend; a corner or a rim whose tie tier 3 refused, whose refusal stands;
@@ -188,7 +195,12 @@ pub(crate) fn edge_in_corner_errors<T: geom_brep::ScalarLanes>(
     for (vertex, (sides, corners)) in &fans {
         for &corner in corners {
             for side in sides {
-                let read = along(body, &ties, handed, (vertex, corner), side, band);
+                let read = geom_core::k_stats::step(
+                    "an edge neither refused nor handed on leaves at most a fact, which the \
+                     embedding question alone reads, on no record",
+                    || along(body, &ties, handed, (vertex, corner), side, band),
+                    |read| matches!(read, None | Some(Along::Bends(_))),
+                );
                 found.extend(read.map(|read| (vertex, corner.0, side.edge, read)));
             }
         }
@@ -331,7 +343,7 @@ fn holds<T: Decide>(
     band: Band,
 ) -> Option<bool> {
     let (a, b) = (leaving(body, out)?, leaving(body, back)?);
-    let one_line = |x: EdgeKey, y: EdgeKey| handed.holds(x, y);
+    let one_line = |x: EdgeKey, y: EdgeKey| handed.overlap(x, y);
     Some(
         match ties.corner_holds_side(normal, [&a, &b], side, one_line, band) {
             InCorner::Inside | InCorner::Undecided => true,
@@ -384,7 +396,7 @@ fn bends<T: Decide>(
             outward: sign == Sign::Positive,
         }),
         Ok(Sign::Zero) => Err(AlongRefused::Flat),
-        Err(diag) => Err(AlongRefused::InBand(diag)),
+        Err(diag) => Err(AlongRefused::InBand(diag.erased())),
     }
 }
 

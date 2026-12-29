@@ -62,10 +62,7 @@ fn bulged_box() -> Body<f64> {
         .expect("the bulged profile validates");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: DEPTH,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(DEPTH, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the bulged box extrudes")
@@ -129,6 +126,7 @@ fn r1p1_a_bulged_box_is_axial_and_hollows_to_its_closed_form() {
         &finished("the operand", topo::Body::clone(&body.clone()), tol),
         T,
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| panic!("the bulged box hollows: {e:?}"))
     .body;
@@ -183,6 +181,7 @@ fn r1p2_a_sliver_wedge_with_no_cavity_must_refuse() {
             &finished("the operand", topo::Body::clone(&body.clone()), tol),
             T,
             tol,
+            geom_core::WorkAllowance::ONE,
         ) {
             Ok(topo::Shelled { body: hollow, .. }) => {
                 let props =
@@ -239,23 +238,19 @@ fn r1p3_the_cone_mint_is_nappe_blind_and_the_door_corrects_it() {
     let tan_a = (r0 - r1) / h;
     let alpha = tan_a.atan();
     let apex_y = r0 / tan_a;
-    let cone: Surface<f64> = Surface::Cone {
-        frame: geom::Frame::new(
+    let cone: Surface<f64> = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             geom_core::Point3::new(0.0, apex_y, 0.0),
             geom_core::Vec3::new(0.0, 1.0, 0.0),
             geom_core::Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(alpha),
-    };
+        geom::ConeSlope::fixture(tan_a),
+    ));
     let moved = geom_brep::offset_surface(&cone, -T, band).expect("the cone offsets");
-    let Surface::Cone {
-        frame: carrier_frame,
-        ..
-    } = moved
-    else {
+    let Surface::Cone(held_cone) = moved else {
         panic!("a cone's offset is a cone");
     };
-    let apex = carrier_frame.origin();
+    let apex = held_cone.apex();
     // The raw mint slides the apex UP for d = −t, so the radius at any
     // station below it GROWS: the mint answered the OPPOSITE nappe.
     let grown = (apex.y - 0.0) * tan_a;
@@ -277,14 +272,10 @@ fn r1p3_the_cone_mint_is_nappe_blind_and_the_door_corrects_it() {
         "the mirror nappe's turn is a negation"
     );
     let corrected = geom_brep::offset_surface(&cone, turned, band).expect("the cone offsets");
-    let Surface::Cone {
-        frame: carrier_frame,
-        ..
-    } = corrected
-    else {
+    let Surface::Cone(cone) = corrected else {
         panic!("a cone's offset is a cone");
     };
-    let apex_c = carrier_frame.origin();
+    let apex_c = cone.apex();
     let shrunk = apex_c.y * tan_a;
     println!("[r1p3] corrected sign: base radius {r0} -> {shrunk}");
     assert!(

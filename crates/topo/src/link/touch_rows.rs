@@ -99,7 +99,7 @@ fn half<T: Decide>(
     on: SurfaceKey,
 ) -> TangentPiece<T> {
     let fan = TangentFan::Edge {
-        along: UnitVec3::squared(along),
+        along: UnitVec3::along(along),
         reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one())),
         edge,
         ends: None,
@@ -108,7 +108,7 @@ fn half<T: Decide>(
     let sense = geom_brep::FaceSense::ALONG;
     FaceSector::tangent(surface, sense, m, p, fan, band())
         .expect("a half plane")
-        .on_surface(on)
+        .on_carrier(on)
 }
 
 /// The corner at `p` from `d0` round to `d1` about `d0 × d1`, both square
@@ -129,7 +129,7 @@ fn corner<T: Decide>(
     let sense = geom_brep::FaceSense::ALONG;
     FaceSector::tangent(surface, sense, d0.cross(d1).normalize(), p, fan, band())
         .expect("a corner")
-        .on_surface(on)
+        .on_carrier(on)
 }
 
 /// The four faces about `p`, in turn the plate's side, its underside, the
@@ -195,7 +195,7 @@ fn hang<T: Decide>(p: Point3<T>, wall: geom::Surface<T>) -> Vec<TangentPiece<T>>
         band(),
     )
     .expect("a whole plane")
-    .on_surface(side);
+    .on_carrier(side);
     vec![
         whole,
         half(p, wall, (-y, x), edge(a, 1.0), own),
@@ -237,7 +237,7 @@ fn read_parted<T: Decide>(
     };
     let (sin, cos) = degrees.to_radians().sin_cos();
     let count = pieces.len();
-    let behind = |r: Dir<T>| Dir::on_face(UnitVec3::squared(v(sin, 0.0, -cos)), r.arm());
+    let behind = |r: Dir<T>| Dir::at(UnitVec3::along(v(sin, 0.0, -cos)), r.arm());
     Link::of_tangent(p, pieces)
         .and_then(|link| link.cut_behind(faces[..count].to_vec(), &[touch], behind, band()))
         .map_or_else(TouchVerdict::from, |link| {
@@ -394,7 +394,7 @@ fn a_sheet_through_the_line_refuses<T: Decide>() {
         let surface = plane(p, x, v(0.0, 1.0, 0.0));
         let sheet = FaceSector::tangent(surface, geom_brep::FaceSense::ALONG, x, p, fan, band())
             .expect("a whole plane")
-            .on_surface(on);
+            .on_carrier(on);
         let mut pieces = stand(p, 0.0, true);
         pieces.push(sheet);
         assert_not_cut(p, pieces);
@@ -468,7 +468,7 @@ fn a_blade_with_no_thickness_on_the_line_refuses<T: Decide>() {
             radius: geom::Radius::fixture_at(1.0, Tol::witness()),
         };
         let fan = TangentFan::Edge {
-            along: UnitVec3::squared(x),
+            along: UnitVec3::along(x),
             reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one())),
             edge: edge(a, -1.0),
             ends: None,
@@ -479,7 +479,7 @@ fn a_blade_with_no_thickness_on_the_line_refuses<T: Decide>() {
             half(p, plane(p, z, x), (z, x), edge(e, 0.0), floor),
             FaceSector::tangent(wall, inward, -y, p, fan, band())
                 .expect("a half plane")
-                .on_surface(bore),
+                .on_carrier(bore),
             half(p, plane(p, z, x), (z, -x), edge(a, -1.0), floor),
         ];
         let got = read(p, pieces, TOUCH);

@@ -77,10 +77,10 @@ fn explicit_init_commits_once_and_ignores_env() {
 
 /// **A document reloaded into a run committed at another K is asked at
 /// that K** (PR 6380's delta review): a run committed at
-/// `(1.5e-13, K = 100)` admits ε = 1.5e-13 (`eps_min(100)` is the
-/// coordinate floor, 1.1e-13), so a document recording it reloads as the
+/// `(1.5e-13, K = 100)` admits ε = 1.5e-13 (`eps_min(100)` ≈ 1.24e-13,
+/// the rounding budget over 99), so a document recording it reloads as the
 /// benign `AlreadyInitialized` with a bit-equal ε, not as `BelowFloor`
-/// at the env or default K = 10 (`eps_min(10)` ≈ 1.97e-13), which the
+/// at the env or default K = 10 (`eps_min(10)` ≈ 1.37e-12), which the
 /// persist layer's reconcile reads as unreachable.
 #[test]
 #[ignore]

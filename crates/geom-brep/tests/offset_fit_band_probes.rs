@@ -33,7 +33,7 @@ fn commit(eps: f64, k: f64) -> Tol {
 /// refuses with exactly `want`, rendered with the one recourse.
 fn every_door_refuses(tol: Tol, want: BandError) {
     let base = quarter_cylinder(1.0, 1.0);
-    let fit = fit_offset(&base, 0.1, tol).map(|_| ());
+    let fit = fit_offset(&base, 0.1, tol, geom_core::WorkAllowance::ONE).map(|_| ());
     let certify = certify_offset(&base, &base, 0.1, tol).map(|_| ());
     let mint = approx_offset_surface(Arc::new(base.clone()), 0.1, tol).map(|_| ());
     for (door, got) in [

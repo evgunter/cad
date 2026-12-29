@@ -45,7 +45,7 @@
 use pncad::authoring::{p2, validated};
 use pncad::geom::Surface;
 use pncad::geom_core::{Point3, Tol, Vec2};
-use pncad::prelude::{Open, Start};
+use pncad::prelude::{Start, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane};
 use pncad::sweep::{Revolution, RevolveAxis, revolve};
 use pncad::topo::Body;
@@ -88,7 +88,7 @@ fn revolved(lp: ConstructedLoop<f64>, tol: Tol) -> Body<f64> {
 fn vessel(centre_rho: f64, winding: ArcSweep, scale: f64, tol: Tol) -> Body<f64> {
     let k = |v: f64| v * scale;
     revolved(
-        Open.at(p2(0.0, 0.0))
+        start(p2(0.0, 0.0))
             .line_to(p2(k(FOOT), 0.0), tol)
             .expect("the base disc")
             .line_to(p2(k(FOOT), k(Y_FOOT)), tol)
@@ -125,7 +125,7 @@ fn vessel(centre_rho: f64, winding: ArcSweep, scale: f64, tol: Tol) -> Body<f64>
 /// other: they share the shoulder annulus at `Y_SHOULDER`.
 fn hourglass(tol: Tol) -> Body<f64> {
     revolved(
-        Open.at(p2(0.0, 0.0))
+        start(p2(0.0, 0.0))
             .line_to(p2(FOOT, 0.0), tol)
             .expect("the base disc")
             .line_to(p2(FOOT, Y_FOOT), tol)
@@ -225,6 +225,7 @@ fn sense_row(centre_rho: f64, winding: ArcSweep, scale: f64, what: &str) {
                 .expect("a finished operand"),
             t,
             tol,
+            pncad::geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -325,6 +326,7 @@ fn one_body_carrying_both_senses_moves_each_chart_its_own_way() {
             .expect("a finished operand"),
         t,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("a body carrying both senses hollows in one call")
     .body;

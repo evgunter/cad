@@ -111,7 +111,7 @@ fn a_moved_spline_dome_parts_at_its_pole() {
 /// alone and the four that share a meridian.
 fn quarters_part(path: &str, motion: Option<Isometry<f64>>) {
     let tol = Tol::witness();
-    let imported = import_step(&fixture(path), &ImportOptions::default(), tol)
+    let imported = import_step(fixture(path), &ImportOptions::default(), tol)
         .unwrap_or_else(|e| panic!("{path} imports: {e_at}", e_at = e.render()));
     let StepImport::Solid { body, .. } = imported else {
         panic!("{path} is a solid");
@@ -186,7 +186,7 @@ fn quarters_part(path: &str, motion: Option<Isometry<f64>>) {
 fn a_spline_dome_is_embedded_whole() {
     let tol = Tol::witness();
     for path in ["spline-pole/dome.step", "spline-pole/dome30.step"] {
-        let imported = import_step(&fixture(path), &ImportOptions::default(), tol)
+        let imported = import_step(fixture(path), &ImportOptions::default(), tol)
             .unwrap_or_else(|e| panic!("{path} imports: {}", e.render()));
         let StepImport::Solid { body, .. } = imported else {
             panic!("{path} is a solid");
@@ -208,4 +208,38 @@ fn a_spline_dome_is_embedded_whole() {
             "{path}: the dome is embedded whole: {got:?}"
         );
     }
+}
+
+/// **A dome less its top is held**, though check 6 does not place the pole
+/// its quarters lost: their level rims are rational splines, and a spline
+/// wall's collapsed side off such a boundary is on the not-yet-checked list
+/// (`topo::validate_geometric`). Red if it is refused as undecided there.
+#[test]
+fn a_dome_less_its_top_is_held() {
+    let tol = Tol::witness();
+    let read = import_step(
+        fixture("spline-pole/dome.step"),
+        &ImportOptions::default(),
+        tol,
+    );
+    let Ok(StepImport::Solid { body, .. }) = read else {
+        panic!("the dome is a solid");
+    };
+    let far = (-9.0, 9.0);
+    let top = sweep::test_support::brick(far, far, (0.5, 9.0), tol);
+    let top = crate::common::at_rest(&top);
+    let topo::BooleanResult::Body(cut) = topo::subtract(&body, &top, tol).unwrap() else {
+        panic!("a body");
+    };
+    let rims = cut
+        .body
+        .edges()
+        .filter(|(_, e)| {
+            let curve = cut.body.get_curve_geom(e.curve).unwrap();
+            matches!(curve.certified().unwrap().carrier(), geom::Curve3::Nurbs(n)
+                if geom_brep::props::is_rational(n.as_ref()))
+        })
+        .count();
+    assert_eq!(rims, 4, "the quarters' level rims are rational splines");
+    crate::common::at_rest(&cut.body);
 }

@@ -30,10 +30,7 @@ pub fn cyl(r: f64, h: f64) -> Body<f64> {
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 2.0 * h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(2.0 * h, ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -125,6 +122,16 @@ pub fn same_door(a: &topo::BooleanError, b: &topo::BooleanError) -> bool {
     };
     // The gate's tag: the sign it rejected and the signs it passes.
     let rejection = |m: MarginDiag| (m.rejected_sign(), m.rejected_passing());
+    if let (Some((da, x)), Some((db, y))) = (a.escalated(), b.escalated())
+        && x.margin.rejected_sign().is_some()
+    {
+        return da == db
+            && x.predicate == y.predicate
+            && x.band == y.band
+            && x.terminal_sliver == y.terminal_sliver
+            && rejection(x.margin) == rejection(y.margin)
+            && near(x.margin, y.margin);
+    }
     match (a, b) {
         (
             topo::BooleanError::CurvedSectorSideUnsupported { verdict: va },
@@ -134,23 +141,6 @@ pub fn same_door(a: &topo::BooleanError, b: &topo::BooleanError) -> bool {
             (Refused::Negative { margin: x }, Refused::Negative { margin: y }) => near(*x, *y),
             _ => false,
         },
-        (
-            topo::BooleanError::Escalated {
-                decision: da,
-                diag: x,
-            },
-            topo::BooleanError::Escalated {
-                decision: db,
-                diag: y,
-            },
-        ) if x.margin.rejected_sign().is_some() => {
-            da == db
-                && x.predicate == y.predicate
-                && x.band == y.band
-                && x.terminal_sliver == y.terminal_sliver
-                && rejection(x.margin) == rejection(y.margin)
-                && near(x.margin, y.margin)
-        }
         _ => format!("{a:?}") == format!("{b:?}"),
     }
 }

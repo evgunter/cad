@@ -186,10 +186,10 @@ fn marched_windings_agree_with_a_projected_oracle() {
                 continue;
             };
             for (i, c) in carried.components().iter().enumerate() {
-                let (lo, hi) = c.span;
+                let (lo, hi) = c.span();
                 let pts: Option<Vec<_>> = (0..2048)
                     .map(|j| {
-                        let q = c.carrier.eval(lo + (hi - lo) * f64::from(j) / 2048.0);
+                        let q = c.carrier().eval(lo + (hi - lo) * f64::from(j) / 2048.0);
                         onto_section(a, b, q).filter(|p| (*p - q).norm() <= c.pad)
                     })
                     .collect();

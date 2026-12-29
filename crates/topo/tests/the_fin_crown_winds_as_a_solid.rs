@@ -16,8 +16,8 @@
 //! crown on the single-apex bottom `(0, 0.2, −0.6)` is no solid: the fan's
 //! face on the fin's long edge `c0 c1` leans across the slit and cuts
 //! through the faces beyond it, and the boundary winds −1 near the slit's
-//! mouth. The census refuses it, and the at-rest gate, which runs no
-//! census, passes it.
+//! mouth. The census refuses it, and so does the at-rest gate, whose
+//! embedding question reads two of the crossing faces.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
@@ -28,7 +28,10 @@ use common::meeting::{
 use geom_core::{Band, Tol};
 use num_bigint::BigInt;
 use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
-use topo::{Body, BooleanResult, ContactRecords, LoopBoundary, union, validate_pseudomanifold};
+use topo::{
+    Body, BooleanResult, ContactRecords, LoopBoundary, ValidationError, union,
+    validate_pseudomanifold,
+};
 
 fn t() -> Tol {
     Tol::witness()
@@ -296,8 +299,10 @@ fn crossings(body: &Body<f64>) -> usize {
 
 /// **The fin crown is a solid at every pose, by the census, the exact
 /// crossing test and the windings; the crown on the bottom
-/// `(0, 0.2, −0.6)` is refused by the census, crosses itself and winds
-/// −1, though the at-rest gate passes it.**
+/// `(0, 0.2, −0.6)` crosses itself and winds −1, and both the census and
+/// the at-rest gate refuse it.** The gate runs no census: its embedding
+/// question finds two of the crossing faces within a few ε of each other off
+/// the vertex they share, beside where they cross.
 #[test]
 fn the_fin_crown_is_a_solid_where_the_old_crown_crossed_itself() {
     if !fin_builds() {
@@ -340,9 +345,14 @@ fn the_fin_crown_is_a_solid_where_the_old_crown_crossed_itself() {
             "{}: the old crown winds −1 somewhere",
             pose.label
         );
+        let kept = posed_crown_kept(&fin(), [0.0, 0.2, -0.6], &pose, t());
         assert!(
-            posed_crown_kept(&fin(), [0.0, 0.2, -0.6], &pose, t()).is_ok(),
-            "{}: the at-rest gate passes the old crown, which runs no census",
+            matches!(
+                kept.as_ref().map_err(|e| e.as_slice()),
+                Err([ValidationError::EmbeddingUncertified { .. }
+                    | ValidationError::BoundaryMeetsItself { .. }])
+            ),
+            "{}: the at-rest gate refuses the old crown, whose faces cross: {kept:?}",
             pose.label
         );
     }

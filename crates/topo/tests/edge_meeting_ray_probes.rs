@@ -150,15 +150,12 @@ fn probe_needles_point_in_solid() {
             ("beyond", Point3::new(1.5, 0.5 * w, 0.5 * w)),
         ] {
             let watch = geom_core::k_stats::door_watch::watch();
-            let bracket = geom_core::scope::Bracket::open();
+            let bracket = geom_core::k_stats::Bracket::open();
             let got = topo::point_in_solid(&body, q, band, tol);
             let log = bracket.finish();
             let answered = watch.finish();
-            let mut in_band: Vec<geom_core::Predicate> = log
-                .escalations
-                .iter()
-                .filter_map(|x| x.source.predicate)
-                .collect();
+            let mut in_band: Vec<geom_core::Predicate> =
+                log.escalations.iter().map(|x| x.source.predicate).collect();
             in_band.sort_unstable();
             in_band.dedup();
             // The readers' rays leave nothing on the log: which attempt

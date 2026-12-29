@@ -28,7 +28,7 @@ use common::tol;
 use geom_core::{Point2, Tol};
 use profile::{
     ArcSweep, Center, ConstructedLoop, ConstructedProfile, EscalationSite, Gate, Open, PathError,
-    ProfileError, SketchPlane, Start,
+    ProfileError, SketchPlane, Start, start,
 };
 
 /// The fillet radius every corner here is rounded with.
@@ -58,7 +58,7 @@ const CLEAR: f64 = 32.0;
 /// `theta`, anchored three units along.
 fn line_line(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(anchor, tol())?
@@ -78,8 +78,8 @@ fn line_arc_centre(theta: f64) -> Point2<f64> {
 /// origin meets that circle at `(4, 0)`, and the fillet closes along it.
 fn line_arc(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let c = line_arc_centre(theta);
-    let start = c + (Point2::new(2.0 * theta.cos(), 2.0 * theta.sin()) - Point2::new(0.0, 0.0));
-    Open.at(start)
+    let from = c + (Point2::new(2.0 * theta.cos(), 2.0 * theta.sin()) - Point2::new(0.0, 0.0));
+    start(from)
         .line_to(Point2::new(0.0, 0.0), tol())?
         .toward(1.0, 0.0, tol())?
         .fillet_arc(
@@ -397,8 +397,7 @@ fn the_recourse_the_refusal_names_builds_and_validates() {
 
     // Lever 3: drop the fillet. The corner stays sharp and validates.
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
-    let sharp = Open
-        .at(Point2::new(0.0, 0.0))
+    let sharp = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(4.0, 0.0), tol())
         .and_then(|p| p.line_to(anchor, tol()))
         .and_then(|p| p.line_to(Start, tol()))
@@ -472,10 +471,10 @@ fn corpus() -> Vec<(String, ConstructedLoop<f64>)> {
     // still satisfy "more than none". The three ε rows CI gates give
     // three counts because the window they read moves with ε; a row
     // outside them says so rather than guessing.
-    let expected = match format!("{:e}", tol().eps()).as_str() {
+    let expected = match test_utils::eps_row(tol().eps()).as_str() {
         "1e-9" => Some(47),
         "1e-6" => Some(45),
-        "1e-12" => Some(47),
+        "least" => Some(46),
         _ => None,
     };
     if let Some(expected) = expected {
@@ -518,7 +517,7 @@ fn corpus() -> Vec<(String, ConstructedLoop<f64>)> {
             ];
             let north = std::f64::consts::FRAC_PI_2;
             let th = [0.0, north, std::f64::consts::PI, -north];
-            Open.at(m[0])
+            start(m[0])
                 .angle(th[0], tol())
                 .and_then(|p| p.fillet(radius, tol()))
                 .and_then(|p| p.at(m[1], tol()))
@@ -534,7 +533,7 @@ fn corpus() -> Vec<(String, ConstructedLoop<f64>)> {
                 .map(|c| c.loop_)
         });
         must(format!("line x arc internal r={radius}"), {
-            Open.at(Point2::new(0.0, 2.0))
+            start(Point2::new(0.0, 2.0))
                 .line_to(Point2::new(0.0, 0.0), tol())
                 .and_then(|p| p.toward(2.0, 0.0, tol()))
                 .and_then(|p| {
@@ -647,6 +646,7 @@ fn the_corpus_stored_loops_dump_to_the_bit() {
                             a.radius.to_bits(),
                             a.sweep.to_bits()
                         ),
+                        &profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
                     };
                     format!("{:016x},{:016x}{arc}", v.x.to_bits(), v.y.to_bits())
                 })
@@ -676,10 +676,10 @@ fn the_corpus_stored_loops_dump_to_the_bit() {
     for byte in dump.join("\n").bytes() {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
     }
-    let expected = match format!("{:e}", tol().eps()).as_str() {
+    let expected = match test_utils::eps_row(tol().eps()).as_str() {
         "1e-9" => Some(GOLDEN_DEFAULT),
         "1e-6" => Some(GOLDEN_1E6),
-        "1e-12" => Some(GOLDEN_1E12),
+        "least" => Some(GOLDEN_LEAST),
         _ => None,
     };
     if let Some(expected) = expected {
@@ -698,13 +698,14 @@ fn the_corpus_stored_loops_dump_to_the_bit() {
 /// verdict, its constructed joints, and each vertex and stored arc field
 /// as the bits they are stored as. What moved at a re-derivation is said
 /// in the PR that moved it, never here.
-const GOLDEN_DEFAULT: u64 = 0x7155_177e_8c0d_e3e3;
+const GOLDEN_DEFAULT: u64 = 0x1fd9_a72b_640f_ac33;
 /// The same at `CAD_TOLERANCE_EPS=1e-6`, where `arc x arc c=0.3
 /// r=0.05` validates: its legs stand ≈ 1.5Kε apart across the carriers'
 /// shallow crossing, which their ends settle.
-const GOLDEN_1E6: u64 = 0xf115_70df_c209_1fd3;
-/// The same at `CAD_TOLERANCE_EPS=1e-12`.
-const GOLDEN_1E12: u64 = 0x5940_b204_3705_8e15;
+const GOLDEN_1E6: u64 = 0xc1e7_1716_1d94_8723;
+/// The same at the least ε (`.config/least-eps`), over its 46 loops (main
+/// built 47 at 1e-12, on a reach about 1.5 times this run's).
+const GOLDEN_LEAST: u64 = 0x6b0b_62bb_063a_1f88;
 
 /// **The transition, bracketed.** Every other row here reads a turn a
 /// long way from the crossing; this one reads both sides of it at the
@@ -751,8 +752,7 @@ fn the_transition_is_bracketed_on_both_sides_at_this_eps() {
 #[test]
 fn an_exact_outgoing_fit_leaves_its_joint_unconstructed_and_still_validates() {
     // r = 1 consumes the line × arc corner's outgoing side exactly.
-    let lp = Open
-        .at(Point2::new(0.0, 2.0))
+    let lp = start(Point2::new(0.0, 2.0))
         .line_to(Point2::new(0.0, 0.0), tol())
         .and_then(|p| p.toward(2.0, 0.0, tol()))
         .and_then(|p| {

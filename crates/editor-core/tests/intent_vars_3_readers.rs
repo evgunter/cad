@@ -23,11 +23,12 @@ use crate::fixture::round_trip::{composed, identity, same_up_to_ids};
 use crate::fixture::{desc, insert, len, on_frame, prism_edges, square};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box, seed_env};
 use editor_core::persist::SnapshotError;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, DocumentId, EditError, EvalError, EvalOptions,
     Evaluation, Formula, FreeVar, InlineError, Maintenance, Node, NodeErrorKind, NodeStanding,
     PersistError, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SplitError, VarDecl, VarId,
-    VarName, apply, evaluate, inline, load, save, split,
+    VarName, apply, inline, load, save, split,
 };
 use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::{ParamSymbol, Real, Sym, SymBudget, SymRules, Tol};
@@ -84,6 +85,7 @@ fn filleted(doc: ProfileDoc, cx: f64, radius: Formula) -> (ProfileDoc, RecipeNod
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let edges = prism_edges(&doc, cube, 4);
@@ -344,9 +346,10 @@ fn the_symbol_survives_a_rename() {
     .doc;
     let leaf = editor_core::ParamBox::from_axes(std::collections::BTreeMap::new());
     let bound =
-        |doc: &ProfileDoc| match editor_core::analysis::var_env_over::<Sym<f64>, _>(doc, &leaf)
+        |doc: &ProfileDoc| match *editor_core::analysis::var_env_over::<Sym<f64>, _>(doc, &leaf)
             .expect("binds")
-            .bindings[&w]
+            .binding(w)
+            .expect("bound")
         {
             editor_core::expr::ParamValue::Continuous { value, .. } => value,
             ref other => panic!("{other:?}"),
@@ -486,6 +489,7 @@ fn the_door_lowers_names_before_it_mints() {
     let extrude = Node::Extrude {
         profile: profile.into(),
         distance: named("w"),
+        slide: editor_core::straight(),
     };
     let recorded = step(
         &next,
@@ -697,6 +701,7 @@ fn block(doc: ProfileDoc, cx: f64, depth: Formula) -> (ProfileDoc, [RecipeNodeId
         Node::Extrude {
             profile: profile.into(),
             distance: depth,
+            slide: editor_core::straight(),
         },
     );
     let (doc, placed) = crate::fixture::place(doc, extrude);
@@ -1619,6 +1624,7 @@ fn recording_insert_lowers_as_apply_does() {
     let node = Node::Extrude {
         profile: profile.into(),
         distance: named("w"),
+        slide: editor_core::straight(),
     };
     let by_apply = step(
         &doc,

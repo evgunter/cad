@@ -265,7 +265,8 @@ pub fn corner_frame_in(
 ///
 /// # Errors
 ///
-/// As [`corner_frame_in`]'s.
+/// As [`corner_frame_in`]'s; a body the run stopped before is
+/// [`PinRefusal::Unevaluated`].
 #[allow(clippy::too_many_arguments)] // the gesture's picks, then the run it reads
 pub fn corner_frame(
     doc: &crate::ProfileDoc,
@@ -277,6 +278,7 @@ pub fn corner_frame(
     cancel: &CancelToken,
     tol: Tol,
 ) -> Result<Operand, PinRefusal> {
-    let ev: Evaluation<f64> = crate::eval::evaluate(doc, None, cancel, opts, tol);
+    let ev: Evaluation<f64> = crate::eval::evaluate(doc, None, cancel, opts, tol)
+        .unwrap_or_else(|stopped| stopped.settled_alone());
     corner_frame_in(doc, &ev, body, corner, up, toward)
 }

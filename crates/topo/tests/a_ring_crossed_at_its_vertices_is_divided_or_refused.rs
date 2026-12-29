@@ -135,11 +135,8 @@ fn a_ring_crossed_at_its_vertices_is_divided_or_refused() {
             for (op, r) in [("subtract", sub), ("intersect", int)] {
                 assert!(
                     matches!(
-                        r,
-                        Err(BooleanError::Escalated {
-                            decision: BooleanDecision::Coincidence(..),
-                            ..
-                        })
+                        r.as_ref().err().and_then(BooleanError::escalated),
+                        Some((BooleanDecision::Coincidence(..), _))
                     ),
                     "{what}: {op} refuses on the corners' coincidence: {:?}",
                     r.map(|_| ())

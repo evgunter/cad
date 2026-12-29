@@ -21,11 +21,11 @@
 use crate::common;
 
 use common::tol;
-use geom_core::scope::Bracket;
-use geom_core::{Point2, Tol};
+use geom_core::k_stats::Bracket;
+use geom_core::{Band, Point2, Tol};
 use profile::{
     ArcSweep, Center, ConstructedLoop, ConstructedProfile, Open, PathError, ProfileError,
-    SketchPlane, Start,
+    SketchPlane, Start, start,
 };
 
 /// The fillet radius every corner here is rounded with.
@@ -53,7 +53,7 @@ fn sagitta(radius: f64, theta: f64) -> f64 {
 
 fn line_line(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(anchor, tol())?
@@ -69,8 +69,8 @@ fn line_arc_centre(theta: f64) -> Point2<f64> {
 
 fn line_arc(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let c = line_arc_centre(theta);
-    let start = c + (Point2::new(2.0 * theta.cos(), 2.0 * theta.sin()) - Point2::new(0.0, 0.0));
-    Open.at(start)
+    let from = c + (Point2::new(2.0 * theta.cos(), 2.0 * theta.sin()) - Point2::new(0.0, 0.0));
+    start(from)
         .line_to(Point2::new(0.0, 0.0), tol())?
         .toward(1.0, 0.0, tol())?
         .fillet_arc(
@@ -137,7 +137,7 @@ fn two_fillets_with_a_leg_of(
     // trims leave, so both fit margins are gap / 2.
     let mid = rot(4.0, radius + gap * 0.5);
     let far = rot(3.0, height);
-    Open.at(rot(0.0, 0.0))
+    start(rot(0.0, 0.0))
         .angle(phi, tol())?
         .fillet(radius, tol())?
         .at(mid, tol())?
@@ -157,7 +157,7 @@ fn two_fillets_with_a_leg_of(
 /// the entry vertex.
 fn seam_fillet(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let (s, c) = theta.sin_cos();
-    Open.at(Point2::new(1.0, 0.0))
+    start(Point2::new(1.0, 0.0))
         .angle(0.0, tol())?
         .line(3.0, tol())?
         .line_to(Point2::new(4.0, 3.0), tol())?
@@ -227,12 +227,9 @@ fn outcome(built: Result<ConstructedLoop<f64>, PathError<f64>>) -> Outcome {
         Err(PathError::FilletCarrierBelowSceneResolution { gate, margin, .. }) => {
             Outcome::DoorSceneResolution(gate.erased(), crate::common::told(&margin))
         }
-        Err(PathError::Escalated { source, .. }) => Outcome::DoorEscalated(
-            source
-                .predicate
-                .unwrap_or(geom_core::UNNAMED_PREDICATE)
-                .to_string(),
-        ),
+        Err(PathError::Escalated { source, .. }) => {
+            Outcome::DoorEscalated(source.predicate.to_string())
+        }
         Err(e) => Outcome::DoorOther(e.to_string().chars().take(90).collect()),
         Ok(lp) => match ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol()) {
             Ok(_) => Outcome::Validates,
@@ -334,7 +331,8 @@ fn a_fixed_turn_builds_on_every_eps_row() {
 /// length — about four sagittas — so a bend whose sagitta is inside
 /// the band still reads as the tangent joint it is, and builds and
 /// validates. The two levers the old refusal named — the larger turn
-/// and the larger radius — build and validate too, and so does the
+/// and the larger radius — build and validate too (a radius past what the
+/// tolerance reads is refused for that), and so does the
 /// smaller radius; none of them is contradicted.
 #[test]
 fn the_window_turn_builds_at_every_decade_and_so_do_its_levers() {
@@ -342,6 +340,7 @@ fn the_window_turn_builds_at_every_decade_and_so_do_its_levers() {
         let theta = c * scale();
         let o = outcome(line_line(theta, R));
         let bigger = 4.0 * band_top() / (1.0 - (theta * 0.5).cos());
+        let bound = Band::linear(tol()).unwrap().stored_extent_width().get();
         let widened = outcome(line_line(theta, bigger));
         let shrunk = outcome(line_line(theta, R * 0.25));
         let turned = outcome(line_line(32.0 * scale(), R));
@@ -354,11 +353,15 @@ fn the_window_turn_builds_at_every_decade_and_so_do_its_levers() {
         // The smaller radius's arc, `r·θ/4`, can itself fall inside the
         // band (5ε at 1e-6, c = 0.1): there its endpoints escalate
         // `profile::Gate::VertexSeparation`, which is the arc's length and not its turn.
-        let mut read = vec![
-            ("the window turn", &o),
-            ("the larger radius", &widened),
-            ("the larger turn", &turned),
-        ];
+        let mut read = vec![("the window turn", &o), ("the larger turn", &turned)];
+        if bigger <= bound {
+            read.push(("the larger radius", &widened));
+        } else {
+            assert!(
+                matches!(&widened, Outcome::RefusedElsewhere(w) if w.contains("a radius reaching")),
+                "c = {c}: a radius past what ε reads is refused for it: {widened:?}"
+            );
+        }
         if R * 0.25 * theta >= 4.0 * band_top() {
             read.push(("the smaller radius", &shrunk));
         }
@@ -431,7 +434,7 @@ fn scaled_line_line(
     scale: f64,
 ) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(scale * (4.0 + 3.0 * theta.cos()), scale * 3.0 * theta.sin());
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(anchor, tol())?

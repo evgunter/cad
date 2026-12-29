@@ -272,10 +272,7 @@ fn tilted_halves_of(r: f64) -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
     .expect("the disc validates");
     let cylinder = extrude(
         &disc,
-        Extrusion::Distance {
-            depth: H,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(H, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the disc extrudes")
@@ -319,6 +316,7 @@ pub(crate) mod nurbs_bodies {
         sweep::loft_body::<f64>(
             &vec![pinned_square(); ms.len()],
             &rigid_places(ms, tol),
+            &sweep::LoftMatch::InOrder,
             v_degree,
             tol,
         )
@@ -348,13 +346,19 @@ pub(crate) mod nurbs_bodies {
 /// corpus order. Taken on the tree that introduced this row; see the
 /// module docs for what moving one means.
 const GOLDEN: &[(&str, [u64; 2])] = &[
+    // Re-taken after PR 10790 (every frame a rotation): positions identical (the swept elbow's within one rounding, 1.1e-16 m), triangles re-chosen or re-ordered.
+    // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
     ("l_prism", [0x56fe_6d85_7e52_407c, 0x56fe_6d85_7e52_407c]),
+    // Re-taken after PR 10790: positions identical (the swept elbow's within one rounding, 1.1e-16 m), triangles re-chosen or re-ordered.
+    // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
     (
         "holed_prism",
         [0x7f08_3826_6bd7_5197, 0x7f08_3826_6bd7_5197],
     ),
     ("wedge", [0x3d31_c39a_f88e_3bae, 0xbde9_6566_1f25_d0c2]),
     ("axis_wedge", [0x0b4c_58cc_6443_8202, 0xa01f_7aad_28e5_55fe]),
+    // Re-taken after PR 10790: positions identical (the swept elbow's within one rounding, 1.1e-16 m), triangles re-chosen or re-ordered.
+    // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
     (
         "rounded_prism",
         [0xa239_2176_ce3b_d2a9, 0xa239_2176_ce3b_d2a9],
@@ -367,48 +371,72 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     ("cone", [0x02da_2b2a_7dcc_89d2, 0x1309_6cd8_f2fa_66cc]),
     ("cone_wedge", [0x71ec_6787_8f4c_ac2d, 0x71ec_6787_8f4c_ac2d]),
     ("donut", [0x646e_6ee7_efb7_df63, 0x7549_10a4_dc07_d306]),
+    // Re-taken after δ 0.05 re-taken after PR 10790: positions identical, triangles re-ordered.
+    // δ 0.05 re-taken after PR 11713 (a stored direction is a unit vector): positions and triangles identical, re-ordered.
     ("washer", [0x4c2c_5629_bad0_2b45, 0x2965_b1fc_027c_1db5]),
+    // Re-taken after PR 10682 (a split pairs its crossings face by face): the same positions and triangles, renumbered, its faces keyed otherwise.
     (
         "tilted_above",
-        [0x469c_91a0_1a6f_ea5a, 0x36fe_d5b3_683a_54f8],
+        [0x892f_8bc0_19d1_32d2, 0x2082_326e_e73f_1280],
     ),
+    // Re-taken after PR 10682: the same positions and triangles, renumbered, its faces keyed otherwise.
     (
         "tilted_below",
-        [0x8c4a_b323_baac_74d0, 0x6772_71a2_b452_0588],
+        [0x9727_1c5f_af14_55c0, 0xbe83_fb6c_d789_1a98],
     ),
+    // Re-taken after PR 10790 (triangles re-chosen), then PR 10682: two rim points within an ulp at radius 100 (7.1e-15 m), 10 and 2 triangles re-chosen, faces keyed otherwise.
+    // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
     (
         "wide_tilted_above",
-        [0x9202_4bf5_79cf_0cd2, 0xf7bf_3ffc_3d09_9d94],
+        [0x8017_d2bb_b8db_1689, 0xc4f1_462d_51a5_fb30],
     ),
+    // Re-taken after PR 11156 (a join compares no pairs whose order moves nothing): positions identical, its faces and edges
+    // keyed otherwise, one quad's diagonal re-chosen.
     (
         "notched_wall",
-        [0xd072_1413_02ec_f309, 0x5fb7_9330_1cc4_0a68],
+        [0x974d_6718_eb5f_c806, 0x9cc1_4d91_b888_a327],
     ),
-    ("holed_wall", [0xce37_b122_3a17_51ca, 0x410c_aee0_12bd_c6b6]),
+    // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
+    ("holed_wall", [0x85ff_a576_c5f5_794a, 0xd2de_2931_1b87_5a36]),
     (
         "wide_barred_wall",
         [0x1db3_e932_f2c5_847b, 0xe7b0_9df8_c210_8a33],
     ),
+    // Re-taken after PR 10790: positions identical, triangles re-chosen or re-ordered.
+    // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
     ("loft_prism", [0xd3ce_dece_149d_e356, 0x6d45_152a_ef26_f951]),
     // δ 0.01 re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
+    // Re-taken after PR 10790: positions identical, triangles re-chosen.
+    // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
     (
         "pinned_wedge",
-        [0xfba5_609f_dc2b_9c4a, 0x8c4e_63f5_1bb8_b49a],
+        [0x8515_0ebc_dedf_cb80, 0x8c4e_63f5_1bb8_b49a],
     ),
     // δ 0.01 re-taken after PR 9073 decided the planar chart frame, δ 0.03 after PR 9006's
     // cross form: positions identical, triangles re-chosen or re-ordered.
+    // Re-taken after PR 10790: positions identical, triangles re-chosen or re-ordered.
+    // Re-taken after PR 11642 (no door takes twelve numbers as a rigid motion) and PR 11713 (a stored direction
+    // is a unit vector); at PR 11713 positions identical, triangles re-chosen or re-ordered.
     (
         "corner_pinned_through_three",
-        [0xaaf6_85ab_7476_fc55, 0xac62_5795_58e1_3fb5],
+        [0x74d3_71da_5842_4f1f, 0x2f3e_1da8_6cb3_9265],
     ),
+    // Re-taken after PR 9031 tightened the mint invariant: positions within
+    // one rounding (1.1e-16 m), counts and triangles the same, check_mesh passes.
+    // Re-taken after PR 10790: 666 and 259 positions within one rounding (1.1e-16 m), two triangles re-chosen.
+    // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
     (
         "swept_elbow",
         [0xca97_2f70_8e56_d5a9, 0xe8f8_263b_c340_6dd9],
     ),
+    // Re-taken after PR 10790: positions identical, triangles re-chosen.
+    // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
     (
         "filleted_hole_three_arcs",
         [0x6634_e156_aefe_5160, 0xf5f7_08c8_e0f1_be85],
     ),
+    // Re-taken after PR 10790: positions identical, triangles re-chosen.
+    // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
     (
         "filleted_hole_five_arcs",
         [0xf78f_e8df_8bc6_ae3d, 0xdbe6_3804_1cab_b6d8],

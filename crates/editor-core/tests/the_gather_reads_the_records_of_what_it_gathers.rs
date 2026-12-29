@@ -15,9 +15,10 @@ use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     BodyRead, CancelToken, DocEdit, EvalOptions, Evaluation, Operand, Product, ProfileDoc,
-    RecipeNodeId, evaluate,
+    RecipeNodeId,
 };
 use geom_core::sym::{DriveMemo, with_session_memo_retry};
 use geom_core::{Interval, Sym, SymBudget, SymRetry, SymRules, Tol};
@@ -31,10 +32,13 @@ pub(crate) fn cylinder(doc: ProfileDoc, centre: [f64; 2]) -> (ProfileDoc, Recipe
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: centre.map(fixture::len),
-                radius: fixture::len(1.0),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: centre.map(fixture::len),
+                    radius: fixture::len(1.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -44,6 +48,7 @@ pub(crate) fn cylinder(doc: ProfileDoc, centre: [f64; 2]) -> (ProfileDoc, Recipe
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -240,10 +245,13 @@ fn a_family_read_whole_reads_every_members_registrations() {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [fixture::len(0.0), fixture::len(0.0)],
-                radius: fixture::len(1.0),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [fixture::len(0.0), fixture::len(0.0)],
+                    radius: fixture::len(1.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -255,6 +263,7 @@ fn a_family_read_whole_reads_every_members_registrations() {
         Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::yielded(doc, extrude);

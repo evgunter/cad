@@ -233,7 +233,7 @@ fn a_rod_that_leans_by_part_of_the_band_keeps_its_lean() {
 fn a_move_is_kept_whole_on_a_carrier_it_changes() {
     let pose = Pose::Turned;
     let (c, d) = (pose.point(0.0, 0.0, 0.0), pose.vector(0.0, 1.0, 0.0));
-    let axis = UnitVec3::squared(d);
+    let axis = UnitVec3::along(d);
     let one = at(1.0);
     let small = |m: Vec3<Interval>| certified_hi(m.norm()) < 1e-14;
     let square = Implicit::Plane {

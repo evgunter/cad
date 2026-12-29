@@ -16,7 +16,7 @@ const SHARED: [(usize, usize); 2] = [(1, 0), (0, 1)];
 fn filled(turn: f64, over: f64) -> [Sector; 2] {
     let sector = |d1, d2, keys| {
         let (s, b) = sector_at_vertex_1(PZ, d1, d2, keys);
-        (s, b.with_vertex_runs(&[vertex(1)]))
+        (s, b)
     };
     [
         sector(heading(turn), PX, (1, 2)),
@@ -110,7 +110,7 @@ fn a_filled_corner_is_parted_at_every_turn_but_the_straight_and_an_overlap_at_no
             laid.0,
             Boundary {
                 sense: geom_brep::FaceSense::of_same_sense(false),
-                ..laid.1.with_vertex_runs(&[vertex(1)])
+                ..laid.1
             },
         );
         assert!(!certified(&[f, laid]), "laid on the face at {turn}°");
@@ -162,9 +162,8 @@ fn edge_by_edge(pair: &[Sector; 2], as_asked: &[Sector; 2], against: &[usize]) -
         let (Ok(qx), Ok(qy)) = (qx, qy) else {
             panic!("each sector is presented");
         };
-        let extent = extent_of(px, py, near);
         asked(as_asked, |x, y, near| {
-            parted_edge_by_edge(x, y, near, (&qx.pieces(), &qy.pieces()), extent, band())
+            parted_edge_by_edge(x, y, near, (&qx.pieces(), &qy.pieces()), band())
         })
     })
 }

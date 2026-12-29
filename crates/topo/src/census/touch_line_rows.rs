@@ -55,7 +55,12 @@ fn stand_at(from: f64, up: f64) -> (Body<f64>, [FaceKey; 2], [[EdgeKey; 2]; 2]) 
     let wall = post
         .iter()
         .copied()
-        .find(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+        .find(|&f| {
+            matches!(
+                body.proven_face(f).surface(),
+                Ok(geom::Surface::Cylinder { .. })
+            )
+        })
         .unwrap();
     let near = body
         .faces
@@ -98,16 +103,13 @@ fn records(
     body: &Body<f64>,
     [a, b]: [FaceKey; 2],
     ends: &[(crate::Cell, crate::Cell)],
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-) -> crate::boolean::ContactRecords {
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    use crate::boolean::Contact;
+) -> crate::ContactRecords {
+    use crate::Contact;
     use crate::coincidence::{Backing, Cited, Cites};
     [(crate::Cell::Face(a), crate::Cell::Face(b))]
         .into_iter()
         .chain(ends.iter().copied())
         .map(|(x, y)| {
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             let record = Contact::new(body, x, y).unwrap();
             Cited::new(record, Cites::one(Backing::Decided(0)))
         })
@@ -313,7 +315,7 @@ fn a_line_read_in_band_is_undecided() {
 }
 
 /// **Each pair that touches along no straight line refuses by what it is**
-/// ([`crate::boolean::touch_line_at_rest`]): a ball on a cube's top and two
+/// ([`crate::touch_at_rest::touch_line_at_rest`]): a ball on a cube's top and two
 /// rods crossed, at a point; a ball seated in a cone, and one in a sleeve of its
 /// own radius, along a curve; and the
 /// cube a tenth off the post, which is no touch. Red where one takes
@@ -324,7 +326,7 @@ fn each_other_touch_refuses_by_its_own_name() {
     let tol = Tol::witness();
     let of = |body: &Body<f64>, kind: geom::SurfaceKind| {
         (body.faces.keys())
-            .find(|&f| body.face_surface(f).unwrap().kind() == kind)
+            .find(|&f| body.proven_face(f).surface().unwrap().kind() == kind)
             .unwrap()
     };
     let moved = |body: &Body<f64>, by: Vec3<f64>| {
@@ -372,7 +374,8 @@ fn each_other_touch_refuses_by_its_own_name() {
     put_in(&mut crossed, &other);
     let theirs = (crossed.faces.keys())
         .find(|&f| {
-            f != own && crossed.face_surface(f).unwrap().kind() == geom::SurfaceKind::Cylinder
+            f != own
+                && crossed.proven_face(f).surface().unwrap().kind() == geom::SurfaceKind::Cylinder
         })
         .unwrap();
     assert_eq!(names(&crossed, [own, theirs]), [UnreadTie::FaceFacePoint]);
@@ -404,7 +407,7 @@ fn a_touch_line_ties_a_cylinder_to_a_plane_or_a_cylinder_alone() {
     let rod = geom::Surface::Cylinder { frame, radius };
     let ball = geom::Surface::Sphere { frame, radius };
     let (cone, face) = crate::test_support_fixtures::cone_cap(0.6, 3.0, tol);
-    let cone = cone.face_surface(face).unwrap().clone();
+    let cone = cone.proven_face(face).surface().unwrap().clone();
     let all = [&plane, &rod, &ball, &cone];
     for (i, a) in all.iter().enumerate() {
         for (j, b) in all.iter().enumerate() {
@@ -428,7 +431,7 @@ fn a_touch_lines_two_faces_are_read_within_a_small_budget() {
     for body in [&body, &turned(&body)] {
         let ties = read(body, faces, &ends).ties;
         let mut facts = crate::Geometric::fixture(body).facts().clone();
-        facts.keep_record_ties(body, ties, band());
+        facts.keep_record_ties(ties);
         let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
         let budgets = Budgets {
             max_cell_pairs: 2048,
@@ -459,7 +462,10 @@ fn a_rod_nested_in_a_solid_rod_does_not_finish() {
         (body.faces.keys())
             .find(|f| {
                 post.contains(f) == own
-                    && matches!(body.face_surface(*f), Ok(geom::Surface::Cylinder { .. }))
+                    && matches!(
+                        body.proven_face(*f).surface(),
+                        Ok(geom::Surface::Cylinder { .. })
+                    )
             })
             .unwrap()
     };
@@ -478,7 +484,10 @@ fn a_rod_nested_in_a_solid_rod_does_not_finish() {
         (crate::Cell::Edge(a), crate::Cell::Edge(b))
     });
     let held = records(&body, walls, &ends);
-    let mut found = Vec::new();
+    let mut found = crate::census::pair_findings::PairFindings::of(
+        crate::EntityId::Face(walls[0]),
+        crate::EntityId::Face(walls[1]),
+    );
     super::confirm_face_pair(
         &body,
         &snapshot(&body),
@@ -487,6 +496,7 @@ fn a_rod_nested_in_a_solid_rod_does_not_finish() {
         Reading::Sides,
         &mut found,
     );
+    let found: Vec<_> = found.into_iter().collect();
     assert!(
         matches!(found[..], [ValidationError::MaterialOnBothSides { .. }]),
         "the confirm: {found:?}"

@@ -57,7 +57,7 @@ fn ruling_spec(k1: SurfaceKey, k2: SurfaceKey) -> EdgeCurveSpec<f64> {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     }
@@ -113,7 +113,7 @@ fn the_authored_tangent_pair_certifies_with_the_full_jet_schedule() {
 fn the_tangent_predicates_reach_the_k_funnel() {
     // Telemetry from birth (C7/C12.2): the family the PR 14
     // K-snapshot will read, visible by name in the verdict log.
-    use geom_core::scope::Bracket;
+    use geom_core::k_stats::Bracket;
     let (k1, k2, map) = keys2();
     let spec = ruling_spec(k1, k2);
     let (p0, p1) = (spec.carrier.eval(0.0), spec.carrier.eval(1.0));
@@ -183,7 +183,7 @@ fn a_g2_flat_pair_refuses_second_order_definitely() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -255,7 +255,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -274,10 +274,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
         panic!("in-band second order escalates (F6): {err}");
     };
     assert_eq!(check, geom_brep::CertCheck::TangentSecondOrder);
-    assert_eq!(
-        cause.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.erased())
-    );
+    assert_eq!(cause.predicate, geom_brep::WedgeRead::SecondOrder.erased());
 }
 
 #[test]
@@ -291,14 +288,14 @@ fn a_skewed_carrier_fails_normal_parallelism() {
     let (k1, k2, map) = keys2();
     let carrier = Curve3::line(
         Point3::new(1.0, 0.0, 0.0),
-        geom_core::UnitVec3::squared(Vec3::new(0.0, 0.05, 1.0)),
+        geom_core::UnitVec3::along(Vec3::new(0.0, 0.05, 1.0)),
     );
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::TangentIntersection {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -340,7 +337,7 @@ fn an_off_surface_carrier_fails_the_residual_schedule_at_band_scale() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -388,7 +385,7 @@ fn the_certificate_reads_the_pairs_gap_beside_the_carriers_residuals() {
                 pair: SurfacePair::new(k1, k2),
                 witness: carrier.eval(0.5),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -470,7 +467,7 @@ fn the_coaxial_circle_class_was_retired_into_the_lane_at_pr_12() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.75),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.5,
     };
@@ -496,14 +493,14 @@ fn a_coaxial_cone_sphere_contact_circle_certifies() {
     // row. Every one of that row's bounds is exactly zero on a coaxial
     // carrier.
     let (k1, k2, map) = arena2(
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 1.0),
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
-        },
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        )),
         Surface::Sphere {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -527,7 +524,7 @@ fn a_coaxial_cone_sphere_contact_circle_certifies() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.75),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.5,
     };
@@ -553,14 +550,14 @@ fn outside_the_span_bound_lane_refuses_typed() {
     // typed, named, no fallback.
     let s2 = core::f64::consts::FRAC_1_SQRT_2;
     let (k1, k2, map) = arena2(
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
-        },
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        )),
         // The tangent plane along the generator through (1, 0, 1): it
         // contains the apex and that whole ruling, so the contact locus
         // is the ruling itself.
@@ -581,7 +578,7 @@ fn outside_the_span_bound_lane_refuses_typed() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(1.0),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.5,
         param_end: 1.5,
     };
@@ -681,14 +678,14 @@ fn a_curved_surface_against_itself_reads_kappa_rel_exactly_zero() {
         surf::cylinder(0.7),
         surf::sphere(1.3),
         surf::torus(2.0, 0.6),
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.1, -0.2, 0.3),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.4),
-        },
+            geom::ConeSlope::fixture_half_angle(0.4),
+        )),
     ];
     let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
     let mut next = || {
@@ -783,7 +780,7 @@ fn certify_line_at(
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -870,7 +867,7 @@ fn certify_line_at_interval(
     s2: Surface<f64>,
 ) -> (
     Result<EdgeCurve<Interval>, CertifyError>,
-    geom_core::scope::Recorded,
+    geom_core::k_stats::Recorded,
 ) {
     let lift = Interval::from_f64;
     let (k1, k2, map) = arena2(
@@ -889,11 +886,11 @@ fn certify_line_at_interval(
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(lift(0.5)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
-    let bracket = geom_core::scope::Bracket::open();
+    let bracket = geom_core::k_stats::Bracket::open();
     let out = EdgeCurve::certify(
         spec,
         p0,
@@ -928,11 +925,11 @@ fn sliver_radius() -> f64 {
 }
 
 /// The predicate names a frame recorded as escalations.
-fn escalated(recorded: &geom_core::scope::Recorded) -> Vec<geom_core::Predicate> {
+fn escalated(recorded: &geom_core::k_stats::Recorded) -> Vec<geom_core::Predicate> {
     recorded
         .escalations
         .iter()
-        .map(geom_core::scope::Escalation::predicate)
+        .map(geom_core::k_stats::Escalation::predicate)
         .collect()
 }
 
@@ -1021,6 +1018,7 @@ fn a_definite_second_order_refusal_leaves_the_naming_escalation_off_the_log() {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::enclosure(0.0, 0.0),
                 band: band(),
+                predicate: geom_brep::WedgeRead::SecondOrder.erased()
             }),
         })
     );
@@ -1059,7 +1057,7 @@ fn an_escalated_refusal_logs_exactly_the_escalation_it_carries() {
     };
     assert_eq!(
         recorded.escalations,
-        [geom_core::scope::Escalation { source: cause }],
+        [geom_core::k_stats::Escalation { source: cause }],
         "the log is not the error's escalation"
     );
 }

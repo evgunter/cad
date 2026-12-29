@@ -10,7 +10,7 @@ is not for main. It applies to `embedgate/gate` `cb999c93395` and, with
   taken in (0 outside one) and keeps the stack of a period mark read
   within 1e-12 of zero. It adds the ignored test
   `revalue_corpus::probe_parting`. `PROBE_CHECKING=1` runs the whole of
-  `AtRestBody::validate` under `scope::checking`, for a trial of that
+  `AtRestBody::validate` under `k_stats::checking`, for a trial of that
   change.
 - `compare.py <dump dir>` aligns the two builds' decisions by stream: the
   build's, each ask's, and each without the F31 predicates.

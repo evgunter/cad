@@ -1,19 +1,16 @@
 //! **The curve-promotion REPORTING surface, exercised end to end**
 //! (#327; both PR-#391 reviews measured that deleting the reporting
-//! insert in `Resolver::nurbs` broke nothing, because no test anywhere
+//! insert in `Within::nurbs` broke nothing, because no test anywhere
 //! read `curve_promotions`).
 //!
 //! Why a `GEOMETRIC_CURVE_SET` fixture and not a solid: promotion is a
 //! property of the CARRIER, decided at the sole `NurbsCurve3`
 //! construction site, and the wireframe lane reaches that site with
 //! nothing else in the way — no adoption ladder, no pcurve mint, no
-//! at-rest gate. dm1, the corpus's only file with a certifying
-//! carrier, refuses at the at-rest gate for an unrelated reason
-//! (#390), so it cannot witness the report. This fixture states dm1's
+//! at-rest gate. This fixture states dm1's
 //! carrier VERBATIM in form — degree 2, 7 control points, weights
 //! `1, ½, …`, knots at multiples of √3, the 3×120° construction,
-//! r = 5 mm — as a curve set, so the report has an executable witness
-//! that does not wait on #390.
+//! r = 5 mm — as a curve set.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -41,7 +38,7 @@ fn fixture() -> String {
 /// metres and inside the file's own ε_in.
 #[test]
 fn a_certifying_carrier_is_reported_as_data() {
-    let import = import_step(&fixture(), &ImportOptions::default(), Tol::witness())
+    let import = import_step(fixture(), &ImportOptions::default(), Tol::witness())
         .expect("the curve set imports");
     let eps_in = import.eps_in();
     let promotions = import.curve_promotions();
@@ -71,7 +68,7 @@ fn a_certifying_carrier_is_reported_as_data() {
 /// wireframe lane promoted silently — it had no report field at all.)
 #[test]
 fn the_reported_promotion_is_the_carrier_that_ships() {
-    let import = import_step(&fixture(), &ImportOptions::default(), Tol::witness())
+    let import = import_step(fixture(), &ImportOptions::default(), Tol::witness())
         .expect("the curve set imports");
     let StepImport::Wireframe { ref curves, .. } = import else {
         panic!("a GEOMETRIC_CURVE_SET file is a wireframe");

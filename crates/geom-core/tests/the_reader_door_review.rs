@@ -7,8 +7,10 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::k_stats::{AttemptEnd, Ended, Unanswered, check_unlogged, decide, read_in_turn};
-use geom_core::scope::{Bracket, Recorded, map_detached, splice};
+use geom_core::k_stats::{
+    AttemptEnd, Bracket, Ended, Recorded, Unanswered, check_unlogged, decide, map_detached,
+    read_in_turn, splice,
+};
 use geom_core::{Band, Interval, Margin, Sign, Tol};
 
 geom_core::decisions! {

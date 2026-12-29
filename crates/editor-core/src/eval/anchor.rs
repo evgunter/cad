@@ -34,6 +34,7 @@
 //! (`profile::ReplayStructure::pieces`), and the written address map
 //! ([`crate::WrittenAt`]) names the written step that drew it.
 
+use crate::mate::reach::Reached;
 use profile::ValidatedProfile;
 
 use crate::names::{PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef, SectionCircle, to_u32};
@@ -137,6 +138,14 @@ pub struct ProfilePieces {
     pub reversed: Vec<bool>,
 }
 
+/// Where `of` is in `loops`, by loop and place along it.
+fn place_of<R: PartialEq>(loops: &[Vec<R>], of: &R) -> Option<(usize, usize)> {
+    loops
+        .iter()
+        .enumerate()
+        .find_map(|(l, lp)| Some((l, lp.iter().position(|r| r == of)?)))
+}
+
 impl ProfilePieces {
     /// **An authored profile's pieces**: each canonical segment read
     /// back through its loop's anchor to the kernel segment it is,
@@ -211,6 +220,34 @@ impl ProfilePieces {
             edges,
             vertices,
             reversed,
+        }
+    }
+
+    /// **A path's pieces**, as [`Self::publish`] pairs a profile's: its
+    /// one chain, each leg by the piece the replay recorded for it and
+    /// each corner by the leg that starts there.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::publish`].
+    #[track_caller]
+    pub(crate) fn of_path(
+        record: &profile::ReplayStructure,
+        written: &crate::LoopWrittenAt,
+        ids: &[Vec<StepId>],
+    ) -> Self {
+        let [steps] = ids else {
+            unreachable!("a path has {} id lists, one for its one chain", ids.len())
+        };
+        let legs: Vec<ProfileEdgeRef> = record
+            .pieces
+            .iter()
+            .map(|piece| written.piece(steps, piece).into())
+            .collect();
+        Self {
+            vertices: vec![legs.iter().map(ProfileEdgeRef::start).collect()],
+            edges: vec![legs],
+            reversed: vec![false],
         }
     }
 
@@ -325,6 +362,21 @@ impl ProfilePieces {
         )
     }
 
+    /// The canonical loop and vertex where `piece` starts; `None` where
+    /// the profile draws no such piece.
+    #[must_use]
+    pub fn vertex_at(&self, piece: &crate::DrawnPiece) -> Option<(usize, usize)> {
+        let at = ProfileEdgeRef::from(piece.clone()).start();
+        place_of(&self.vertices, &at)
+    }
+
+    /// The canonical loop and segment `piece` is; `None` where the
+    /// profile draws no such piece.
+    #[must_use]
+    pub fn edge_at(&self, piece: &crate::DrawnPiece) -> Option<(usize, usize)> {
+        place_of(&self.edges, &piece.clone().into())
+    }
+
     /// The locator of canonical vertex `v` of canonical loop `l`.
     #[must_use]
     pub fn vertex(&self, l: usize, v: usize) -> Option<ProfileVertexRef> {
@@ -349,6 +401,17 @@ impl ProfilePieces {
     }
 }
 
+/// **The path node's evaluated value**: the chain its program draws, and
+/// the piece every leg and corner of it is, which a sweep that reads the
+/// path as its section names its walls by.
+#[derive(Debug, Clone)]
+pub struct PathValue<T: geom_core::Real> {
+    /// The chain.
+    pub chain: profile::PlanarChain<T>,
+    /// Its legs' pieces, as loop 0.
+    pub pieces: ProfilePieces,
+}
+
 /// The profile node's evaluated value: the validated (canonical)
 /// profile, the naming anchor that maps its kernel's segments onto the
 /// canonical ones, the map from those to its written steps, the piece
@@ -368,10 +431,6 @@ pub struct ProfileValue<T: geom_core::Real> {
     /// The line along each straight piece: what a revolve about one
     /// turns about.
     pub(crate) lines: PieceLines<T>,
-    /// Per CANONICAL loop, how it is written and the number the
-    /// profile's pane gives it, `None` where the profile is one written
-    /// loop: what a refusal tells the author to change.
-    pub forms: Vec<(sweep::LoopForm, Option<usize>)>,
     /// **Which radius expression each profile edge is drawn at**, per
     /// CANONICAL loop and then per CANONICAL segment — the indexing a
     /// sweep's own wall record uses, so a consumer pairs the two by
@@ -427,7 +486,7 @@ pub(crate) use super::wire::trace::DrawnFrame;
 pub(crate) fn loops_reach<T: crate::mate::SolveScalar>(
     validated: &profile::ValidatedProfile<T>,
     profile: crate::RecipeNodeId,
-) -> Result<f64, crate::mate::LeverRefusal> {
+) -> Result<Reached, crate::mate::LeverRefusal> {
     crate::mate::reach::lever_reach(
         crate::mate::reach::loops_reach_from(validated, geom_core::Point3::origin())
             .map(|r| r.unwrap_or_else(T::zero)),
@@ -487,9 +546,9 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> ProfileValue<T> {
         }
     }
 
-    /// **A body swept from this profile, lifted `by` along its `z`**:
-    /// built in the profile's own coordinates, and standing `by` along
-    /// the profile's `z` in the frame it is drawn on, carrying the lifted
+    /// **A body swept from this profile, lifted by `by`**: built in the
+    /// profile's own coordinates, and standing `by` from there, in the
+    /// profile's axes, in the frame it is drawn on, carrying the lifted
     /// body over its reach, or its own. `sweep` is the sweep's node.
     ///
     /// # Errors
@@ -499,19 +558,17 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> ProfileValue<T> {
     pub(crate) fn lifted(
         &self,
         body: std::sync::Arc<T::Leaf>,
-        by: T,
+        by: geom_core::Vec3<T>,
         sweep: crate::RecipeNodeId,
         tol: geom_core::Tol,
     ) -> Result<super::Framed<T>, super::NodeErrorKind> {
         let motion = super::NodeErrorKind::Motion;
-        let lift =
-            geom_core::RigidMotion::translation(geom_core::Vec3::new(T::zero(), T::zero(), by))
-                .map_err(motion)?;
+        let lift = geom_core::RigidMotion::translation(by).map_err(motion)?;
         let map = match &self.frame {
             Some(drawn) => {
                 // The lifted body's reach from the frame's origin: the
                 // body's from the point the lift carries there.
-                let about = geom_core::Point3::new(T::zero(), T::zero(), -by);
+                let about = geom_core::Point3::origin() - by;
                 let reach = swept_reach(&body, about, sweep, tol)?;
                 match drawn.carry(reach, tol)?.map() {
                     Some(on) => on.compose(lift).map_err(motion)?,
@@ -534,7 +591,7 @@ fn swept_reach<T: crate::mate::SolveScalar + geom_brep::ScalarLanes>(
     about: geom_core::Point3<T>,
     sweep: crate::RecipeNodeId,
     tol: geom_core::Tol,
-) -> Result<Result<f64, crate::mate::LeverRefusal>, super::NodeErrorKind> {
+) -> Result<Result<Reached, crate::mate::LeverRefusal>, super::NodeErrorKind> {
     let band = super::wire::band(tol)?;
     Ok(
         crate::mate::reach::lever_reach(crate::mate::part_reach_from(body, about, band)).map_err(
@@ -619,7 +676,7 @@ pub(crate) struct ProfilePre {
     /// the replay's and validation's decisions less those guidance pins
     /// ([`profile::validate::PINNED_UNDER_GUIDANCE`]). The `f64` lane that skips
     /// the pass logs this in its place ([`super::ProfileLane`]).
-    pub decided: geom_core::scope::Recorded,
+    pub decided: geom_core::k_stats::Recorded,
 }
 
 /// **The anchor validation applied**, read off its own record: the

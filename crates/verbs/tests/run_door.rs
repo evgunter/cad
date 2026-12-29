@@ -192,6 +192,7 @@ fn the_boolean_dispatch_is_the_boolean_door() {
         naming,
         verdicts: _,
         holdings: _,
+        lost,
     } = via.record;
     assert_eq!(door.kind, kind, "the result classification is carried");
     assert_eq!(
@@ -199,6 +200,15 @@ fn the_boolean_dispatch_is_the_boolean_door() {
         format!("{naming:?}"),
         "the birth record is carried across, not rebuilt"
     );
+    assert!(!naming.discards.is_empty(), "the premise: it lost a face");
+    for row in &naming.discards {
+        let region = lost.of(row);
+        assert_eq!(
+            region.region().cell(),
+            topo::RegionCell::Face(row.face),
+            "the region of each discard is carried"
+        );
+    }
 }
 
 /// **The typed empty success crosses as itself** (F8: ∅ is a value,
@@ -373,6 +383,28 @@ fn the_split_dispatch_is_the_split_door() {
     );
 }
 
+/// **A loft whose spline walls the plane cuts splits through the verb**,
+/// both sides bodies and the door's own.
+#[test]
+fn the_split_dispatch_cuts_a_lofts_spline_walls() {
+    let loft = sweep::test_support::finished(
+        "the loft prism",
+        sweep::test_support::loft_prism(tol()),
+        tol(),
+    );
+    let plane = z_plane(0.5);
+
+    let door = split(&loft, &plane, tol()).unwrap();
+    let via = Split { plane }.run_split(&loft, tol()).unwrap();
+    let (SplitPart::Body(_), SplitPart::Body(_)) = (&via.above, &via.below) else {
+        panic!("both sides of the cut loft are bodies: {via:?}");
+    };
+    assert_eq!(
+        dump_sides(&door.above, &door.below),
+        dump_sides(&via.above, &via.below)
+    );
+}
+
 /// Bitwise vertex lookup: how many vertices of `body` sit exactly at
 /// `(x, y, z)`.
 fn vertices_at(body: &Body<f64>, x: f64, y: f64, z: f64) -> usize {
@@ -482,16 +514,13 @@ fn the_extrude_dispatch_is_the_extrude_door() {
     let profile = disc(0.5);
     let door = sweep::extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap();
     let via = Extrude {
         distance: 1.0,
-        side: ExtrudeSide::Along,
+        slide: None,
     }
     .run_profile(&profile, tol())
     .unwrap();
@@ -551,16 +580,13 @@ fn a_sweep_refusal_crosses_the_dispatch_unaltered() {
     let profile = disc(0.5);
     let door = sweep::extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 0.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap_err();
     let via = Extrude {
         distance: 0.0,
-        side: ExtrudeSide::Along,
+        slide: None,
     }
     .run_profile(&profile, tol())
     .unwrap_err();
@@ -604,9 +630,9 @@ fn the_shell_dispatch_is_the_shell_door() {
 
     for open in [Vec::new(), designated] {
         let door = if open.is_empty() {
-            topo::shell(&cube, 0.1, tol())
+            topo::shell(&cube, 0.1, tol(), geom_core::WorkAllowance::ONE)
         } else {
-            topo::shell_open(&cube, 0.1, &open, tol())
+            topo::shell_open(&cube, 0.1, &open, tol(), geom_core::WorkAllowance::ONE)
         }
         .unwrap_or_else(|e| {
             panic!(
@@ -618,7 +644,7 @@ fn the_shell_dispatch_is_the_shell_door() {
             thickness: 0.1,
             open: open.clone(),
         }
-        .run_shell(&cube, tol(), shell_door())
+        .run_shell(&cube, tol(), geom_core::WorkAllowance::ONE, shell_door())
         .unwrap_or_else(|e| {
             panic!(
                 "the dispatch refused what the door accepted: {e_at}",
@@ -657,12 +683,12 @@ fn the_shell_dispatch_is_the_shell_door() {
 #[test]
 fn a_shell_refusal_crosses_the_dispatch_unaltered() {
     let cube = unit_cube();
-    let door = topo::shell(&cube, 0.0_f64, tol()).unwrap_err();
+    let door = topo::shell(&cube, 0.0_f64, tol(), geom_core::WorkAllowance::ONE).unwrap_err();
     let via = Shell {
         thickness: 0.0,
         open: Vec::new(),
     }
-    .run_shell(&cube, tol(), shell_door())
+    .run_shell(&cube, tol(), geom_core::WorkAllowance::ONE, shell_door())
     .unwrap_err();
 
     let VerbError::Shell(carried) = via else {
@@ -673,6 +699,28 @@ fn a_shell_refusal_crosses_the_dispatch_unaltered() {
         door.render(geom_brep::recourse::Reading::Build),
         carried.render(geom_brep::recourse::Reading::Build)
     );
+}
+
+/// **The draft dispatch is the draft door**: one body and one lineage,
+/// and a refusal unaltered, its angle at the operand's scalar.
+#[test]
+fn the_draft_dispatch_is_the_draft_door() {
+    let cube = unit_cube();
+    let door = || <f64 as topo::AtRestPolicy>::draft_door().expect("f64 certifies");
+    let verb = crate::fixture::side_draft(&cube, 0.1);
+    let direct = topo::draft_faces(&cube, &verb.walls, verb.draft, tol()).expect("it drafts");
+    let via = verb.run_draft(&cube, tol(), door()).expect("it drafts");
+    assert_eq!(dump(&direct.body), dump(&via.body));
+    assert_eq!(direct.lineage(), via.record);
+    assert_ne!(dump(&cube), dump(&via.body), "the walls turned");
+
+    let verb = crate::fixture::side_draft(&cube, 2.0);
+    let direct = topo::draft_faces(&cube, &verb.walls, verb.draft, tol()).unwrap_err();
+    let via = verb.run_draft(&cube, tol(), door()).unwrap_err();
+    let VerbError::Draft(carried) = via else {
+        panic!("a draft refusal crossed as another family's: {via:?}");
+    };
+    assert_eq!(format!("{direct:?}"), format!("{carried:?}"));
 }
 
 /// **A placed operand past the session box refuses at the dispatch,

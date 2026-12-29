@@ -87,7 +87,10 @@ pyo3::create_exception!(
      caller splitting words by prefix.\n\n\
      `inner_kind` is `None` where the refusal has no arms, and where \
      `kind` is already the payload's own word (a mate, part or \
-     placement-rule fault reads its discriminant straight through)."
+     placement-rule fault reads its discriminant straight through).\n\n\
+     `capped` is a `ReachedCap` where the node ran out of the work its \
+     run allowed, and `None` where more work is not what it lacks: what \
+     a retry at a larger `work_factor=` reads."
 );
 pyo3::create_exception!(
     pncad,
@@ -241,7 +244,7 @@ pyo3::create_exception!(
      CALL: the writers' door, which reads whether each solid's mesh \
      bounds a region (`unbalanced_edge`, `winding`, `triangle_side`, \
      `index_out_of_range`, `not_finite`); the writers' own `StlError` \
-     (`degenerate_triangle`, `too_many_triangles`, `io`); and the two \
+     (`no_triangles`, `degenerate_triangle`, `too_many_triangles`, `io`); and the two \
      validated option newtypes, which are keyword arguments here — \
      `solid_name_unrepresentable`, `binary_header_too_long`, \
      `binary_header_sniffs_ascii`. The tags share one namespace, so \
@@ -408,10 +411,12 @@ pyo3::create_exception!(
      Two refusals share this class because they refuse the same \
      CALL — \"where is the entity this name denotes\". The name \
      half resolves the name against the evaluation \
-     (`no_such_name`, `ambiguous`, `wrong_kind`, `whole_body`, the \
-     node ladder); the GEOMETRY half reads the carrier and arrives \
+     (`no_such_name`, `ambiguous`, `wrong_kind`, `whole_body`, \
+     `no_bodies`, `no_such_body`, `several_outputs`, the node \
+     ladder); the GEOMETRY half reads the carrier and arrives \
      under its own tags, not a wrapper tag (`dangling_entity`, \
-     `no_canonical_frame`, `no_carrier`). `dangling_entity` is a \
+     `no_canonical_frame`, `no_carrier`, `pending_surface`). \
+     `dangling_entity` is a \
      stale or foreign handle.\n\n\
      `ambiguous` is the one to read twice: a tie is a naming success \
      and a referencing failure, and the door refuses rather than \
@@ -444,6 +449,8 @@ pyo3::create_exception!(
      is the list of `PickHit`, one per tied face, each of them TRUE \
      and complete. Several triangles of ONE face are not this: they \
      are one answer, at the least `t` among them.\n\n\
+     `across_spaces` is a pick whose targets live in different \
+     spaces: no ray meets both, so nothing orders their hits.\n\n\
      `NodePick.patch_names` answers with instances of this class IN A \
      SLOT rather than raising: one naming-emission bug must not cost a \
      consumer the names of every other patch it is drawing. It and \
@@ -484,8 +491,9 @@ pyo3::create_exception!(
     ChecksError,
     PncadError,
     "The advisory-check registry could not RUN. Carries `variant`, the \
-     stable tag of the refusing arm (`placement_without_value`, `band`, \
-     `product_unavailable`), and `node` — the placement without a value, \
+     stable tag of the refusing arm (`placement_without_value`, \
+     `evaluation_of_another_document`, `product_unavailable`, \
+     `canceled`), and `node` — the placement without a value, \
      `None` on the other arms. Its message names each node as the \
      evaluation's own document holds it, the gather's included.\n\n\
      NOT a finding. A check that ran and disagreed is a value in the \
@@ -554,6 +562,16 @@ pyo3::create_exception!(
 );
 pyo3::create_exception!(
     pncad,
+    NoFinerMate,
+    PncadError,
+    "No one mate says what two say together (`Doc.finer_mate`). Carries \
+     `variant` (the stable tag), `which` of the two is at fault (`held` or \
+     `by`), the `side` that did not read or evaluate, and `error`, the tag \
+     an `EvaluationError` gives that side's own refusal: each `None` where \
+     the reason has none."
+);
+pyo3::create_exception!(
+    pncad,
     McRefusal,
     PncadError,
     "A Monte-Carlo run produced nothing (ERROR-DESIGN E11.1). Carries \
@@ -594,9 +612,10 @@ pyo3::create_exception!(
      interval of its own (`slot_is_defined`). A `built` evaluation of \
      another document is `evaluation_of_another_document` at the \
      kernel's door; this door raises ValueError for it first.\n\n\
-     From the nominal build: a node does not build, so there is no \
-     build to prove an interval the same as (`witness_does_not_build`, \
-     `node` and `cause`), or the build was stopped (`stopped`).\n\n\
+     From the nominal build: a node does not build, or builds past a \
+     question that no reading answers, so there is no build to prove an \
+     interval the same as (`witness_does_not_build`, `node` and \
+     `cause`), or the build was stopped (`stopped`).\n\n\
      `derivation` (`cause`), `seed_is_not_the_analyzed_axis` (`lo`, \
      `hi` and `analyzed`) and `more_than_one_axis_varies` (`varying`) \
      are the kernel's guards on its own derived document, and \
@@ -756,6 +775,7 @@ fn raise_typed(
         ErrorClass::Identity => IdentityError::new_err(message),
         ErrorClass::Workspace => WorkspaceError::new_err(message),
         ErrorClass::Mate => MateError::new_err(message),
+        ErrorClass::FinerMate => NoFinerMate::new_err(message),
         ErrorClass::Product => ProductError::new_err(message),
         ErrorClass::Split => SplitError::new_err(message),
         ErrorClass::Inline => InlineError::new_err(message),
@@ -863,6 +883,7 @@ fn class_discriminant(class: ErrorClass) -> Option<ClassDiscriminant> {
         | ErrorClass::Identity
         | ErrorClass::Workspace
         | ErrorClass::Mate
+        | ErrorClass::FinerMate
         | ErrorClass::Product
         | ErrorClass::Split
         | ErrorClass::Inline
@@ -929,6 +950,7 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("IdentityError", py.get_type::<IdentityError>())?;
     m.add("WorkspaceError", py.get_type::<WorkspaceError>())?;
     m.add("MateError", py.get_type::<MateError>())?;
+    m.add("NoFinerMate", py.get_type::<NoFinerMate>())?;
     m.add("ProductError", py.get_type::<ProductError>())?;
     m.add("SplitError", py.get_type::<SplitError>())?;
     m.add("InlineError", py.get_type::<InlineError>())?;

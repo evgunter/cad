@@ -19,8 +19,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::arc_spine_places;
+use geom_core::k_stats::Bracket;
 use geom_core::predicate::{Band, Margin, Sign};
-use geom_core::scope::Bracket;
 use geom_core::{Point2, Tol};
 use profile::RawLoop;
 use profile::SketchPlane;
@@ -48,6 +48,7 @@ fn arc_spine_lofted(curl: f64, stations: usize) -> Result<sweep::Lofted<f64>, Lo
     loft_body::<f64>(
         &sections,
         &arc_spine_places(curl, stations),
+        &sweep::LoftMatch::InOrder,
         v_degree,
         Tol::witness(),
     )
@@ -86,7 +87,13 @@ fn the_fold_mints_two_loft_stacking_verdicts_per_slab() {
         let (sections, places) = forward_stack(k);
         let v_degree = k.min(4) - 1;
         let signs = stacking_verdicts(|| {
-            let out = loft_body::<f64>(&sections, &places, v_degree, Tol::witness());
+            let out = loft_body::<f64>(
+                &sections,
+                &places,
+                &sweep::LoftMatch::InOrder,
+                v_degree,
+                Tol::witness(),
+            );
             assert!(out.is_ok(), "the forward stack of {k} sections builds");
         });
         assert_eq!(
@@ -125,7 +132,13 @@ fn the_two_section_slab_margin_is_the_step_itself() {
         1.0,
     ] {
         let sections = vec![sq(), sq()];
-        let got = loft_body::<f64>(&sections, &stacked_at(&[0.0, step]), 1, tol).map(|_| ());
+        let stack = stacked_at(&[0.0, step]);
+        // The loft's own verdict: a slab no thicker than `(K + 1)ε` has an
+        // edge that is nowhere past the band of a face it leaves, and the
+        // question of its finish refuses it for that.
+        let got = topo::test_support::answered_unasked(|| {
+            loft_body::<f64>(&sections, &stack, &sweep::LoftMatch::InOrder, 1, tol).map(|_| ())
+        });
         let want = geom_core::k_stats::decide(sweep::LoftRead::Stacking, Margin::of(step), band);
         match (want, &got) {
             (Ok(Sign::Positive), Ok(())) => {}
@@ -141,7 +154,13 @@ fn the_two_section_slab_margin_is_the_step_itself() {
 #[test]
 fn a_reversed_two_section_loft_names_slab_zero() {
     let sections = vec![sq(), sq()];
-    match loft_body::<f64>(&sections, &stacked_at(&[0.0, -1.0]), 1, Tol::witness()) {
+    match loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, -1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    ) {
         Err(LoftError::ReversedStacking { slab: 0 }) => {}
         other => panic!("expected ReversedStacking naming slab 0, got {other:?}"),
     }
@@ -161,7 +180,8 @@ fn an_interior_slab_at_the_band_edges_tracks_the_run_band() {
     for step in [0.5 * eps, 0.5 * (1.0 + k) * eps, 2.0 * k * eps] {
         let sections = vec![sq(), sq(), sq(), sq()];
         let places = stacked_at(&[0.0, 1.0, 1.0 + step, 2.0]);
-        let got = loft_body::<f64>(&sections, &places, 2, tol).map(|_| ());
+        let got =
+            loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 2, tol).map(|_| ());
         let want = geom_core::k_stats::decide(sweep::LoftRead::Stacking, Margin::of(step), band);
         match (want, &got) {
             (Ok(Sign::Positive), Ok(())) => {}
@@ -188,14 +208,29 @@ fn a_rotated_top_traversal_decides_identically() {
     let tol = Tol::witness();
     for (zs, tag) in [(vec![0.0, 1.0], "forward"), (vec![0.0, -1.0], "reversed")] {
         let places = stacked_at(&zs);
-        let straight = loft_body::<f64>(&[sq(), sq()], &places, 1, tol).map(|_| ());
-        let rotated = loft_body::<f64>(&[sq(), sq_rotated()], &places, 1, tol).map(|_| ());
+        let straight = loft_body::<f64>(&[sq(), sq()], &places, &sweep::LoftMatch::InOrder, 1, tol)
+            .map(|_| ());
+        let rotated = loft_body::<f64>(
+            &[sq(), sq_rotated()],
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol,
+        )
+        .map(|_| ());
         let (a, b) = (
             stacking_verdicts(|| {
-                let _ = loft_body::<f64>(&[sq(), sq()], &places, 1, tol);
+                let _ =
+                    loft_body::<f64>(&[sq(), sq()], &places, &sweep::LoftMatch::InOrder, 1, tol);
             }),
             stacking_verdicts(|| {
-                let _ = loft_body::<f64>(&[sq(), sq_rotated()], &places, 1, tol);
+                let _ = loft_body::<f64>(
+                    &[sq(), sq_rotated()],
+                    &places,
+                    &sweep::LoftMatch::InOrder,
+                    1,
+                    tol,
+                );
             }),
         );
         assert_eq!(
@@ -206,11 +241,8 @@ fn a_rotated_top_traversal_decides_identically() {
     }
 }
 
-/// **Sections with different vertex counts never reach the fold.** The
-/// fold's own guard is `next.len() != base.len()` →
-/// `SectionStructure`; this row records which door actually answers a
-/// triangle stacked under a square, so a reader knows whether that
-/// guard is reachable through the public surface at all.
+/// **Sections with different vertex counts refuse.** The loft's match
+/// does not join them, so no wall is made of the two.
 #[test]
 fn a_triangle_under_a_square_is_refused_before_the_fold() {
     let tri = vec![sweep::ProfileLoop::polygon(
@@ -221,7 +253,13 @@ fn a_triangle_under_a_square_is_refused_before_the_fold() {
         ]
         .into_iter(),
     )];
-    let out = loft_body::<f64>(&[tri, sq()], &stacked_at(&[0.0, 1.0]), 1, Tol::witness());
+    let out = loft_body::<f64>(
+        &[tri, sq()],
+        &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    );
     assert!(
         out.is_err(),
         "a 3-vertex section under a 4-vertex one must refuse, got {out:?}"
@@ -273,10 +311,22 @@ fn the_verdict_sequence_up_to_a_refusal_is_slab_local() {
         loft_prism_sections()[0].clone(),
     ];
     let a = stacking_verdicts(|| {
-        let _ = loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 0.5, 2.0]), 2, tol);
+        let _ = loft_body::<f64>(
+            &sections,
+            &stacked_at(&[0.0, 1.0, 0.5, 2.0]),
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol,
+        );
     });
     let b = stacking_verdicts(|| {
-        let _ = loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 0.5, 40.0]), 2, tol);
+        let _ = loft_body::<f64>(
+            &sections,
+            &stacked_at(&[0.0, 1.0, 0.5, 40.0]),
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol,
+        );
     });
     assert_eq!(
         a,

@@ -29,11 +29,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
+use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, FRAC_PI_4, PI};
 
 use geom_core::{Point2, Point3, Tol, Vec2};
 use profile::test_support::bulge_loop;
-use profile::{Open, ProfileLoop, SketchPlane, Start};
+use profile::{End, ProfileLoop, SketchPlane, Start, start};
 use sweep::blend::{BlendError, KnifeRefusal, chamfer_edges, fillet_edges};
 use sweep::test_support::{corners, extruded, finished};
 use sweep::{Revolution, RevolveAxis, revolve};
@@ -332,7 +332,7 @@ fn a_knifes_end_is_recorded_as_the_blends_choice() {
             meets: sweep::blend::Meet::edges(vec![edge]),
             size: geom_core::Size::fixture(0.3),
         };
-        let bracket = geom_core::scope::Bracket::open();
+        let bracket = geom_core::k_stats::Bracket::open();
         let verdict = run_battery(&req, band).unwrap_or_else(|e| panic!("{what}: {e}"));
         let recorded = bracket.finish();
         let link = verdict.chains[0].first();
@@ -352,11 +352,11 @@ fn a_knifes_end_is_recorded_as_the_blends_choice() {
                 .count()
         };
         assert!(
-            named(geom_core::scope::Role::Choice) > 0,
+            named(geom_core::k_stats::Role::Choice) > 0,
             "{what}: the end is on the log as a choice"
         );
         assert_eq!(
-            named(geom_core::scope::Role::Check),
+            named(geom_core::k_stats::Role::Check),
             0,
             "{what}: and not as a check"
         );
@@ -691,7 +691,7 @@ fn the_valley_fills_at_interval() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .volume;
+        .volume_bracket();
     let want = valley_area() + valley_fill(r).area;
     assert!(
         vol.lo() <= want && want <= vol.hi(),
@@ -714,10 +714,15 @@ fn the_valley_fills_at_interval() {
 fn crescent(phi: f64, mirror: bool) -> ProfileLoop<f64> {
     let turn = if mirror { -1.0 } else { 1.0 };
     let at = |a: f64| Point2::new(a.cos(), a.sin());
-    Open.at(at(phi))
+    start(at(phi))
         .angle(phi + turn * FRAC_PI_2, tol())
         .unwrap()
-        .tangent_arc_to(at(phi + turn * PI / 4.0), tol())
+        .arc_to(
+            End {
+                p: at(phi + turn * PI / 4.0),
+            },
+            tol(),
+        )
         .unwrap()
         .cusp()
         .line(1.0, tol())
@@ -862,8 +867,10 @@ fn a_crescent_hole_is_a_slit_that_gains_its_horn() {
 /// `r = 1/4`. So the crescent builds at `0.17`, and from `0.172` the
 /// face-clearance screen refuses on the ARC's face (a cylinder), at
 /// `0.2` too. At `0.3` both feet are past their faces, and the screen
-/// reports the line's, the worse: one unit less the foot's `2√r`. The
-/// ball exists throughout, so none of these is the knife's refusal.
+/// reports the arc's still, the worse: the chord of the arc's eighth of
+/// a turn less the chord to the ball's foot, near `−0.195`, where the
+/// line's one unit less `2√r` is near `−0.095`. The ball exists
+/// throughout, so none of these is the knife's refusal.
 #[test]
 fn a_crescent_whose_arc_is_shorter_than_its_foot_refuses() {
     let body = prism(vec![crescent(0.0, false)]);
@@ -871,7 +878,7 @@ fn a_crescent_whose_arc_is_shorter_than_its_foot_refuses() {
     let operand = finished("the crescent prism", body.clone(), tol());
     let dv = filleted_dv("the crescent prism", &operand, edge, 0.17);
     assert_close("the crescent prism at r = 0.17", dv, -crescent_horn(0.17));
-    for (r, arc) in [(0.172, true), (0.2, true), (0.3, false)] {
+    for r in [0.172_f64, 0.2, 0.3] {
         let refusal =
             fillet_edges(&operand, &[edge], r, tol()).expect_err("the arc's foot leaves the arc");
         let BlendError::FaceClearanceUncertified { face, margin, .. } = refusal.error else {
@@ -886,23 +893,18 @@ fn a_crescent_whose_arc_is_shorter_than_its_foot_refuses() {
         );
         assert_eq!(margin.sign, geom_core::Sign::Negative, "r = {r}");
         let surface = body.face_surface(face).unwrap();
-        if arc {
-            assert!(
-                matches!(surface, geom::Surface::Cylinder { .. }),
-                "r = {r}: the arc's face refuses first, got {surface:?}"
-            );
-        } else {
-            assert!(
-                matches!(surface, geom::Surface::Plane { .. }),
-                "r = {r}: the line's face is the worse, got {surface:?}"
-            );
-            let got = margin
-                .reading
-                .diagnostic_f64_for_error_text()
-                .value()
-                .expect("a value reading");
-            assert!((got - (1.0 - 2.0 * r.sqrt())).abs() < 1e-9, "margin {got}");
-        }
+        assert!(
+            matches!(surface, geom::Surface::Cylinder { .. }),
+            "r = {r}: the arc's face binds, got {surface:?}"
+        );
+        let got = margin
+            .reading
+            .diagnostic_f64_for_error_text()
+            .value()
+            .expect("a value reading");
+        let chord = |turn: f64| 2.0 * (turn / 2.0).sin();
+        let want = chord(FRAC_PI_4) - chord((2.0 * r.sqrt() / (1.0 - r)).atan());
+        assert!((got - want).abs() < 1e-9, "r = {r}: margin {got}, {want}");
     }
 }
 

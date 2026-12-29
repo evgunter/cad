@@ -284,8 +284,10 @@ fn a_shells_outer_faces_carry() {
                 if frame.origin().z == 2.0 && frame.axis().z.abs() == 1.0)
         })
         .expect("a top face");
-    let (shelled, asked) =
-        asking(|| topo::shell_open(&brick, 0.25, &[top], tol).expect("the brick shells"));
+    let (shelled, asked) = asking(|| {
+        topo::shell_open(&brick, 0.25, &[top], tol, geom_core::WorkAllowance::ONE)
+            .expect("the brick shells")
+    });
     let n = shelled.body.faces().count();
     assert_eq!(n, 11, "five outer faces, five inner and the rim");
     assert_eq!(

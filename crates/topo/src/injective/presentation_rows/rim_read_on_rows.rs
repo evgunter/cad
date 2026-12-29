@@ -109,7 +109,7 @@ fn cornered_at_v(rims: Vec<Rim>) -> Boundary {
         .collect();
     let mut b = walled(rims, &[(1, pmid_at(V))], geom_brep::FaceSense::ALONG);
     b.vertices.extend(points);
-    b.with_runs().with_vertex_runs(&[vertex(1)])
+    b
 }
 
 fn pmid_at([x, y, z]: [f64; 3]) -> Point3<Interval> {
@@ -209,7 +209,7 @@ impl Cap {
             ..Rim::bare()
         };
         let d = up * self.line.cos() + inward * self.line.sin();
-        let d = geom_core::UnitVec3::checked(d.map(at));
+        let d = geom_core::UnitVec3::along(d.map(at));
         let line = Rim {
             key: edge(6),
             arc: Some(geom_brep::RunEdge::new(
@@ -465,11 +465,10 @@ fn a_cap_that_crosses_the_wall_is_not_parted_from_it() {
 }
 
 /// **A cap tangent to the wall over its whole corner is not parted from it**
-/// ([`rim_read_on`]): it leaves the wall's tangent plane by a tenth of the
-/// band, outside a rod that both its edges bend clear of, tier 3 keeping both
+/// ([`rim_read_on`]): it lies in the wall's tangent plane, outside a rod that both its edges bend clear of, tier 3 keeping both
 /// on that side. The two part at order two over the corner, which a reading
 /// of its rim alone does not show. Beside the same cap 5° off, which is
-/// parted. Red if the sine across the rim is not asked.
+/// parted. Red if the side across the rim is not read.
 #[test]
 fn a_cap_tangent_to_a_wall_over_its_corner_is_not_parted_from_it() {
     let off = |omega: f64| Cap {
@@ -480,7 +479,7 @@ fn a_cap_tangent_to_a_wall_over_its_corner_is_not_parted_from_it() {
         ..HALF
     };
     assert!(off(5.0_f64.to_radians()).certified(across(0.0, 0.0), 0.01, true));
-    assert!(!off(0.1 * band().escalate()).certified(across(0.0, 0.0), 0.01, true));
+    assert!(!off(0.0).certified(across(0.0, 0.0), 0.01, true));
 }
 
 /// **A cap is parted from no wall its vertex is off** ([`curve_bends_to`]): the

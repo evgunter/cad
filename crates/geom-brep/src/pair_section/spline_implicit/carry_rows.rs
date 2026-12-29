@@ -1,7 +1,7 @@
 //! **The carry rows**: a spline wall's section against a plane and a
-//! sphere, read whole and carried. A branch between two rim ends is
-//! carried as the reading fitted it, its pad in metres; a loop on the
-//! chart carries none, and a classification that reaches is not the
+//! sphere, read whole and carried. A branch between two rim ends, and a
+//! loop on the chart, is carried as the reading fitted it, its pad in
+//! metres, and a classification that reaches is not the
 //! listing the carry takes. Each row names the mutant that turns it red,
 //! and runs at the run's ε.
 
@@ -17,11 +17,11 @@ use crate::pair_section::{
     SectionRead, SsiLane, pair_section,
 };
 
-pub(super) fn band() -> Band {
+pub(in crate::pair_section) fn band() -> Band {
     Band::linear(Tol::witness()).expect("the run's tolerance forms a band")
 }
 
-pub(super) fn pt(x: f64, y: f64, z: f64) -> Point3<f64> {
+pub(in crate::pair_section) fn pt(x: f64, y: f64, z: f64) -> Point3<f64> {
     Point3::new(x, y, z)
 }
 
@@ -31,7 +31,7 @@ pub(super) fn pt(x: f64, y: f64, z: f64) -> Point3<f64> {
 /// coordinate times `s`. Its height is `z = 2v` exactly, so the plane
 /// `z = s` cuts it along the iso-line `v = ½`, from the side `u = 0` to
 /// the side `u = 1`.
-pub(super) fn wall(s: f64) -> Surface<f64> {
+pub(in crate::pair_section) fn wall(s: f64) -> Surface<f64> {
     let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
     let control = [-1.0, 1.0]
@@ -96,7 +96,7 @@ fn one(section: &PairSection<f64>) -> CarriedComponent<f64> {
 }
 
 /// The wall's point at `(u, v)`.
-fn on_wall(w: &Surface<f64>, u: f64, v: f64) -> Point3<f64> {
+pub(in crate::pair_section) fn on_wall(w: &Surface<f64>, u: f64, v: f64) -> Point3<f64> {
     let Surface::Nurbs(net) = w else {
         unreachable!("the fixture's wall is a spline")
     };
@@ -105,7 +105,11 @@ fn on_wall(w: &Surface<f64>, u: f64, v: f64) -> Point3<f64> {
 
 /// **The root in `v` of `f` on `[lo, hi]`**, bisected: `f(lo)` and
 /// `f(hi)` hold opposite signs.
-fn root(f: impl Fn(f64) -> f64, (mut lo, mut hi): (f64, f64), what: &str) -> f64 {
+pub(in crate::pair_section) fn root(
+    f: impl Fn(f64) -> f64,
+    (mut lo, mut hi): (f64, f64),
+    what: &str,
+) -> f64 {
     let below = f(lo) < 0.0;
     assert!(
         below != (f(hi) < 0.0),
@@ -125,7 +129,7 @@ fn root(f: impl Fn(f64) -> f64, (mut lo, mut hi): (f64, f64), what: &str) -> f64
 /// **How far `p` stands from the component's carrier**, read
 /// independently of the carry: the nearest of 4001 carrier points over
 /// its span, then a golden-section search about it.
-fn from_carrier(c: &CarriedComponent<f64>, p: Point3<f64>) -> f64 {
+pub(in crate::pair_section) fn from_carrier(c: &CarriedComponent<f64>, p: Point3<f64>) -> f64 {
     let (a, b) = c.span;
     let d = |t: f64| (c.carrier.eval(t) - p).norm();
     let n: u32 = 4000;
@@ -233,12 +237,14 @@ fn a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres() {
                 .as_ref()
                 .expect("the reading's certificate is carried");
             assert!(
-                comp.pad.is_finite() && comp.pad > 0.0 && comp.pad >= cert.hull_sup,
+                comp.pad.is_finite()
+                    && comp.pad > 0.0
+                    && comp.pad >= cert.limbs().unwrap().hull_sup,
                 "s = {s}, {what}: the pad {} holds the limb-2 bound {}",
                 comp.pad,
-                cert.hull_sup
+                cert.limbs().unwrap().hull_sup
             );
-            let crate::ssi::SsiTube::Chart { rung, .. } = cert.tube else {
+            let crate::ssi::SsiTube::Chart { rung, .. } = cert.limbs().unwrap().tube else {
                 panic!("s = {s}, {what}: a chart tube certifies the arc");
             };
             assert!(
@@ -305,7 +311,7 @@ fn a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres() {
 /// The cylinder along `x` about the wall's middle line
 /// `(y, z) = (1.15·s, s)`, of radius `r·s`: it cuts the wall in two arcs
 /// from side to side, about `2·r·s` apart.
-pub(super) fn rod(s: f64, r: f64) -> Surface<f64> {
+pub(in crate::pair_section) fn rod(s: f64, r: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(pt(0.0, 1.15 * s, s), Vec3::unit_x(), Vec3::unit_z()),
         radius: geom::Radius::fixture(r * s, geom_core::Tol::witness()),
@@ -314,7 +320,7 @@ pub(super) fn rod(s: f64, r: f64) -> Surface<f64> {
 
 /// The two arcs [`rod`] cuts on the wall, below the middle line then
 /// above it: each the wall's point on 21 iso-lines `u`, bisected.
-pub(super) fn rod_arcs(w: &Surface<f64>, s: f64, r: f64) -> [Vec<Point3<f64>>; 2] {
+pub(in crate::pair_section) fn rod_arcs(w: &Surface<f64>, s: f64, r: f64) -> [Vec<Point3<f64>>; 2] {
     let f = |u: f64| {
         move |v: f64| {
             let p = on_wall(w, u, v);
@@ -361,7 +367,7 @@ fn each_point_of_two_close_rim_arcs_reads_on_its_own_arc_alone() {
                 Ok(section) => section,
                 Err(unread) => {
                     assert!(
-                        s == 100.0 && Tol::witness().eps() == 1e-12,
+                        s == 100.0 && Tol::witness().eps() == test_utils::least_eps(),
                         "s = {s}, r = {r}: the pair reads whole: {unread:?}"
                     );
                     println!("s = {s}, r = {r}: not read at this ε, before any carry: {unread:?}");
@@ -468,7 +474,7 @@ fn two_arcs_a_ninth_of_a_rung_apart_on_a_quickening_wall_are_carried() {
             Err(unread) => {
                 let eps = Tol::witness().eps();
                 assert!(
-                    (s == 1e-2 && eps == 1e-6) || (s == 100.0 && eps == 1e-12),
+                    (s == 1e-2 && eps == 1e-6) || (s == 100.0 && eps == test_utils::least_eps()),
                     "s = {s}: the pair reads whole: {unread:?}"
                 );
                 println!("s = {s}: not read at this ε, before any carry: {unread:?}");
@@ -488,8 +494,10 @@ fn two_arcs_a_ninth_of_a_rung_apart_on_a_quickening_wall_are_carried() {
         };
         let gap = (a.witness - b.witness).norm();
         for c in [a, b] {
-            let Some(crate::ssi::SsiTube::Chart { rung, .. }) =
-                c.certificate.as_ref().map(|cert| cert.tube)
+            let Some(crate::ssi::SsiTube::Chart { rung, .. }) = c
+                .certificate
+                .as_ref()
+                .map(|cert| cert.limbs().unwrap().tube)
             else {
                 panic!("s = {s}: a chart tube certifies the arc");
             };
@@ -580,27 +588,67 @@ fn two_arcs_the_carry_cannot_part_are_listed_refusing_and_carry_none() {
     );
 }
 
-/// **A loop on the wall's chart carries none, by name**: the reading
-/// lists it and fits its carrier, and no seat opens a loop certified on a
-/// chart, so the carry refuses it as [`NoCarrier::ChartLoop`] rather than
-/// hand the join a component it cannot open.
+/// **A loop on the wall's chart is carried whole**: a partner through the
+/// wall's middle, clear of every side, meets it in one closed branch, and
+/// the section carries it as a [`ComponentShape::Loop`] on a periodic
+/// carrier (C11), which holds every point of the carrier's own. It winds
+/// about a rod driven through the wall and not about a ball, nor about a
+/// rod that grazes the wall's bulge, whose loop stands on one side of it, in
+/// either operand order, and never about the wall it closes on. The listing
+/// claims what the carried loop does.
 ///
-/// Red against: a loop carried as a rim arc is.
+/// Red against: a loop with no carrier; one fitted clamped, whose carrier
+/// has a start; a loop that claims no winding, the partner's on the
+/// wall's side, or one about every partner that has an axis; a listing that
+/// claims none.
 #[test]
-fn a_loop_on_the_wall_carries_none_by_name() {
+fn a_loop_on_the_wall_is_carried_on_a_periodic_carrier() {
     let w = wall(1.0);
-    // A ball through the wall's middle, clear of every side: a loop.
-    let section = listed(&w, &ball(1.0, (0.0, 1.3, 1.0), 0.3));
-    let refused = section.carry(Some(SsiLane::marched()), band());
-    assert!(
-        matches!(
-            refused,
-            Err(CarryError::Refused(CarryRefusal::Unminted(
-                NoCarrier::ChartLoop
-            )))
-        ),
-        "{refused:?}"
-    );
+    let rod = Surface::Cylinder {
+        frame: geom::Frame::new(pt(0.03, 0.0, 1.0), Vec3::unit_y(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(0.2, Tol::witness()),
+    };
+    // The wall's bulge stands at `y = 1.15`, and the rod reaches 0.01 past it.
+    let grazing = Surface::Cylinder {
+        frame: geom::Frame::new(pt(0.03, 1.34, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(0.2, Tol::witness()),
+    };
+    for (what, partner, about) in [
+        ("a ball", ball(1.0, (0.0, 1.3, 1.0), 0.3), false),
+        ("a rod", rod, true),
+        ("a grazing rod", grazing, false),
+    ] {
+        for (a, b, winds) in [
+            (&w, &partner, [false, about]),
+            (&partner, &w, [about, false]),
+        ] {
+            let section = listed(a, b);
+            let c = one(&section);
+            assert_eq!(c.shape, ComponentShape::Loop, "{what}");
+            assert!(
+                matches!(*c.carrier, geom::Curve3::Periodic(_)),
+                "{what}: {:?}",
+                c.carrier
+            );
+            assert_eq!(c.winds, winds, "{what}: how the loop winds");
+            let claimed: Vec<_> = section
+                .counted()
+                .expect("a counted section")
+                .iter()
+                .map(|c| c.winds)
+                .collect();
+            assert_eq!(claimed, [winds], "{what}: as the listing claims");
+            let (t0, t1) = c.span;
+            for k in 0..=16 {
+                let t = t0 + (t1 - t0) * f64::from(k) / 16.0;
+                let p = c.carrier.eval(t);
+                assert!(
+                    c.holds(p, band()).expect("the reading decides"),
+                    "{what}: the loop holds its carrier's point at {t}"
+                );
+            }
+        }
+    }
 }
 
 /// **A classification that reaches is not the listing the carry takes**:

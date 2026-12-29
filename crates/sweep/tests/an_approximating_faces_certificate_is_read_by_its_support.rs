@@ -2,7 +2,7 @@
 //! reads it by its support** (DESIGN `[surfaces]`, OFFSET-DESIGN O5):
 //! one row per door that puts an approximating surface on a slot or
 //! copies one into a new body, each reading how the finish had the
-//! certificate ([`topo::test_support::offset_reads`]: reads, then
+//! certificate ([`topo::test_support::approx_reads`]: reads, then
 //! derivations).
 //!
 //! The subject is the unit box whose cap is a planar NURBS patch,
@@ -36,7 +36,14 @@ fn minted() -> (Body<f64>, FaceKey) {
         },
     )
     .expect("the cap takes a NURBS surface");
-    topo::replace_faces_offset(&mut body, &[cap], 0.05, tol()).expect("the offset mints");
+    topo::replace_faces_offset(
+        &mut body,
+        &[cap],
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the offset mints");
     topo::mint_pcurves(&mut body, tol()).expect("the cap's rows derive on its chart");
     (body, cap)
 }
@@ -48,9 +55,9 @@ fn slot(body: &Body<f64>, face: FaceKey) -> &topo::SurfaceSlot<f64> {
 
 /// The finish on `body`, and how it had each approximating certificate.
 fn finished(body: &Body<f64>, what: &str) -> (usize, usize) {
-    let _ = topo::test_support::offset_reads();
+    let _ = topo::test_support::approx_reads();
     topo::validate_geometric(body, tol()).unwrap_or_else(|e| panic!("{what} finishes: {e:?}"));
-    topo::test_support::offset_reads()
+    topo::test_support::approx_reads()
 }
 
 /// **The mint certifies, and the finish reads.** The offset door puts

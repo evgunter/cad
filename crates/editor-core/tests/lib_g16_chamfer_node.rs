@@ -37,7 +37,7 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use corpus::{body_of, die_chamfer, eval, failures};
-use editor_core::{EvalOutcome, Node, ProfileDoc, RecipeNodeId, SlotId};
+use editor_core::{Node, ProfileDoc, RecipeNodeId, SlotId};
 use geom_core::Tol;
 
 /// The chamfered cube's closed forms (module docs).
@@ -58,7 +58,6 @@ fn die_chamfer_evaluates_green_and_meters_the_closed_form() {
     let ev = eval::<f64>(&d.doc);
     let bad = failures(&ev);
     assert!(bad.is_empty(), "die_chamfer:\n{}", bad.join("\n"));
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
     assert_eq!(ev.order.len(), d.len());
 
     let body = topo::test_support::finished(
@@ -171,7 +170,10 @@ fn the_distance_slot_is_named_and_dimensioned_for_the_setback() {
         Some(editor_core::Dimension::Length)
     );
     assert!(!SlotId::ChamferDistance.is_structural());
-    assert_eq!(SlotId::ChamferDistance.label(), "chamfer distance");
+    assert_eq!(
+        SlotId::ChamferDistance.label(profile::ReadAs::Loops),
+        "chamfer distance"
+    );
     assert!(node.expr(SlotId::Radius).is_none(), "not the fillet's slot");
     assert!(node.expr(SlotId::ChamferDistance).is_some());
 }
@@ -187,7 +189,12 @@ fn the_selection_names_are_no_payload() {
     );
     let node: AuthoredNode =
         Node::chamfer(RecipeNodeId::new(0, 1), fixture::len(0.1), vec![a.clone()]);
-    assert_eq!(node.selected_names(), vec![&a]);
+    let names: Vec<_> = node
+        .selected_names()
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect();
+    assert_eq!(names, vec![&a]);
     assert!(node.payload_names().is_empty());
 }
 
@@ -209,6 +216,7 @@ fn an_empty_selection_refuses_as_a_chamfer() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let err = fixture::insert_refused(&doc, Node::chamfer(cube, fixture::len(0.1), Vec::new()));

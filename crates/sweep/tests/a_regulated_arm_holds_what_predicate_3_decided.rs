@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
-use geom_core::scope::Bracket;
+use geom_core::k_stats::Bracket;
 use geom_core::{Band, Point3, Size, Tol, UnitVec3, Vec3};
 use sweep::blend::arms::{
     ArmRecord, BandRecord, Unregulated, chamfer_strip, plane_plane_blend, plane_sphere_blend,
@@ -222,7 +222,7 @@ fn a_straight_spine_is_asked_once_of_the_records_own_radius() {
     assert!(
         matches!(
             straight(in_band).regulated(band()),
-            Err(Unregulated::Escalated(source)) if source.predicate == Some(CYLINDER)
+            Err(Unregulated::Escalated(source)) if source.predicate == CYLINDER
         ),
         "a radius in the band escalates predicate 3: the record's own radius was read"
     );

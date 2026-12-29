@@ -8,7 +8,7 @@
 //! witness's over a box.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::scope::Bracket;
+use geom_core::k_stats::Bracket;
 use geom_core::{Interval, ParamSymbol, Point2, Point3, Real as _, Sym, SymBudget, Tol};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
@@ -48,8 +48,13 @@ fn left_undecided(half: f64, shear: f64, tall: bool) -> Vec<geom_core::Predicate
             .expect("the section validates")
         };
         let sections = [section(zero, 0.0), section(h, shear)];
-        let lofted = sweep::test_support::loft_profiles_construction(&sections, 1, tol)
-            .expect("the loft builds");
+        let lofted = sweep::test_support::loft_profiles_construction(
+            &sections,
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol,
+        )
+        .expect("the loft builds");
         let bracket = Bracket::open();
         topo::finish(topo::Built::of(lofted.body), tol).expect("the loft finishes");
         let left = bracket.finish().escalations;

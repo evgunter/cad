@@ -24,8 +24,9 @@ from pncad import (
     Frame,
     GeomPred,
     NamePat,
+    LoftMatch,
     Node,
-    Open,
+    start,
     Pose2Def,
     StationMove,
     VarName,
@@ -857,7 +858,48 @@ class TestStepExport(unittest.TestCase):
         # is `None` rather than absent — a read never raises.
         for absent in ("occurrence", "relationship", "transform", "placement"):
             self.assertIsNone(getattr(instance, absent))
+        self.assertEqual(instance.within, [], "and nothing holds it")
+        self.assertIn("relationship=None, within=[])", repr(instance))
         self.assertEqual(instance.eps_in, report.eps_in, "one part, one ε_in")
+        self.assertEqual(report.passed_over, [], "the kernel's own export is all read")
+        self.assertEqual(report.findings, [], "one solid has no other to meet")
+
+    def test_what_lies_between_a_files_solids_is_on_the_report(self):
+        """Two boxes that overlap come back as the two that they were, and
+        the report says that they overlap."""
+        doc = Doc()
+        low = unit_box(doc, 1 * m, 1 * m, 1 * m)
+        half = (0.5 * m, 2 * m)
+        high = slab(doc, half, half, half, on=low)
+        both = doc.insert(Node.assemble([low, high]))
+        report = import_step(evaluate(doc).step_string(both))
+        self.assertEqual(len(report.instances), 2)
+        self.assertEqual([row.index for row in report.instances], [0, 1])
+        self.assertNotEqual(report.findings, [])
+        for finding in report.findings:
+            self.assertIsInstance(finding, pncad.ValidationFinding)
+            self.assertEqual(finding.solids, (0, 1))
+            self.assertIn("solids=(0, 1))", repr(finding))
+
+    def test_what_the_import_did_not_read_is_on_the_report(self):
+        """A plane of construction geometry beside the box changes
+        nothing in the body, and the report names it."""
+        doc = Doc()
+        box = unit_box(doc, 1 * m, 1 * m, 1 * m)
+        step = evaluate(doc).step_string(box)
+        end = step.rindex("ENDSEC;")
+        beside = (
+            "#900001 = CONSTRUCTIVE_GEOMETRY_REPRESENTATION('',(#900002),#900003);\n"
+            "#900002 = PLANE('',#900004);\n"
+            "#900003 = GEOMETRIC_REPRESENTATION_CONTEXT('','',3);\n"
+            "#900004 = AXIS2_PLACEMENT_3D('',#900005,$,$);\n"
+            "#900005 = CARTESIAN_POINT('',(0.,0.,5.));\n"
+        )
+        (row,) = import_step(step[:end] + beside + step[end:]).passed_over
+        self.assertEqual(
+            (row.id, row.keyword, row.representation, row.why),
+            (900002, "PLANE", 900001, "not_the_parts_shape"),
+        )
 
     def test_the_report_is_frozen(self):
         """A report is a VALUE: it is restated by importing again,
@@ -970,6 +1012,32 @@ class TestStepExport(unittest.TestCase):
         with self.assertRaises(pncad.StepImportError) as caught:
             import_step("not a step file")
         self.assertEqual(caught.exception.variant, "syntax")
+
+    def test_a_file_that_is_not_utf_8_imports_from_its_bytes(self):
+        step = (
+            "ISO-10303-21;\n"
+            "HEADER;\n"
+            "FILE_NAME('W\u00fcrfel','',(''),(''),'','','');\n"
+            "FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\n"
+            "ENDSEC;\n"
+            "DATA;\n"
+            "ENDSEC;\n"
+            "END-ISO-10303-21;\n"
+        )
+        # The file holds no body, so what is asked is that its bytes and
+        # its text both get past the parser, to the same refusal.
+        variants = []
+        for file in (step.encode("latin-1"), step):
+            with self.assertRaises(pncad.StepImportError) as caught:
+                import_step(file)
+            variants.append(caught.exception.variant)
+        self.assertNotIn("syntax", variants)
+        self.assertEqual(variants[0], variants[1])
+        # What is neither says so in Python's words.
+        with self.assertRaises(UnicodeEncodeError):
+            import_step("\udce9")
+        with self.assertRaisesRegex(TypeError, "as bytes"):
+            import_step(3)
 
     def test_a_parsed_file_with_no_body_refuses_under_its_own_tag(self):
         """The second tag, so the row above is pinning a MAP and not a
@@ -1125,7 +1193,7 @@ class TestTheInnerArmBesideTheOpWord(unittest.TestCase):
     @staticmethod
     def square(doc, x0=0.0, side=1.0):
         chain = (
-            Open.at((x0 * m, 0 * m))
+            start((x0 * m, 0 * m))
             .line_to(((x0 + side) * m, 0 * m))
             .line_to(((x0 + side) * m, side * m))
             .line_to((x0 * m, side * m))
@@ -1170,7 +1238,7 @@ class TestTheInnerArmBesideTheOpWord(unittest.TestCase):
         # `unbuilt_end`.
         doc = Doc()
         chain = (
-            Open.at((0 * m, 0 * m))
+            start((0 * m, 0 * m))
             .line_to((2 * m, 0 * m))
             .line_to((2 * m, 1 * m))
             .line_to((1 * m, 1 * m))
@@ -1282,7 +1350,7 @@ class TestTheInnerArmBesideTheOpWord(unittest.TestCase):
         # so `profile_program_refused` cannot be inserted.
         with self.assertRaises(pncad.PathError):
             (
-                Open.at((0 * m, 0 * m))
+                start((0 * m, 0 * m))
                 .line_to((1 * m, 0 * m))
                 .toward(0.0, 1.0)
                 .fillet(50 * m)
@@ -1343,7 +1411,7 @@ class TestTheWholeProgramEdit(unittest.TestCase):
     def chain(points):
         """A closed polygon through `points`, and the handle of each of
         its steps as its verb returned it."""
-        path = Open.at((points[0][0] * m, points[0][1] * m))
+        path = start((points[0][0] * m, points[0][1] * m))
         steps = [path.step]
         for x, y in points[1:]:
             path = path.line_to((x * m, y * m))
@@ -1464,9 +1532,9 @@ class TestAuthoredStepHandles(unittest.TestCase):
     list."""
 
     def setUp(self):
-        start = Open.at((0 * m, 0 * m)).toward(1, 0)
-        self.bind = start.step
-        opened = start.fillet(0.5 * m)
+        entry = start((0 * m, 0 * m)).toward(1, 0)
+        self.bind = entry.step
+        opened = entry.fillet(0.5 * m)
         self.fillet = opened.step
         far = opened.toward(0, 1).to((2 * m, 2 * m))
         self.far = far.step
@@ -1615,7 +1683,7 @@ class TestTheEditDoorsPayload(unittest.TestCase):
             for _ in range(2)
         )
         return doc.insert(
-            Node.loft(a, [(b, [StationMove.slide("z", Formula.length_in(1, m))])], Formula.count(1))
+            Node.loft(a, [(b, [StationMove.slide("z", Formula.length_in(1, m))])], LoftMatch.in_order(), Formula.count(1))
         )
 
     def test_a_parameter_binding_names_the_node_the_slot_and_the_param(self):

@@ -25,10 +25,11 @@ use crate::common;
 use common::{pinned, pinned_constructed};
 use geom_core::Tol;
 use geom_core::{Arc2, Point2, Vec2};
-use profile::RawLoop;
 use profile::{
     ArcSweep, Bulge, Center, ConstructedLoop, Open, Profile, ProfileLoop, SketchPlane, Start, Via,
+    start,
 };
+use profile::{End, RawLoop};
 
 // ---------------------------------------------------------------
 // The recorded fixtures (LIB-RETTAIL): what this suite compares against
@@ -76,6 +77,7 @@ fn recorded(name: &str, algebra: &ConstructedLoop<f64>) -> ConstructedLoop<f64> 
             let [cx, cy, r, sweep] = match *s {
                 profile::Segment::Line => [0.0; 4],
                 profile::Segment::Arc(arc) => [arc.centre.x, arc.centre.y, arc.radius, arc.sweep],
+                profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
             };
             println!(
                 "            [{:?}, {:?}, {:?}, {:?}, {:?}, {:?}],",
@@ -354,6 +356,7 @@ fn segment_bits(s: profile::Segment<f64>) -> Option<[u64; 4]> {
             radius.to_bits(),
             sweep.to_bits(),
         ]),
+        profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
     }
 }
 
@@ -425,8 +428,7 @@ fn sharp_triangle_matches_loopbuilder() {
         Point2::new(4.0, 0.5),
         Point2::new(1.5, 3.0),
     );
-    let algebra = Open
-        .at(a)
+    let algebra = start(a)
         .line_to(b, Tol::witness())
         .unwrap()
         .line_to(c, Tol::witness())
@@ -449,8 +451,7 @@ fn sharp_arc_chain_matches_loopbuilder() {
         Point2::new(2.0, 2.0),
     );
     let (b1, b2) = (0.5, 0.2);
-    let algebra = Open
-        .at(a)
+    let algebra = start(a)
         .line_to(b, Tol::witness())
         .unwrap()
         .arc_to(Bulge { p: c, b: b1 }, Tol::witness())
@@ -463,7 +464,7 @@ fn sharp_arc_chain_matches_loopbuilder() {
     assert_validate_identically(&algebra, &hand);
 }
 
-/// D3 — constructed tangent leg: `.tangent().tangent_arc_to(p)` lowers to
+/// D3 — constructed tangent leg: `.tangent().arc_to(End { p })` lowers to
 /// a joint constructed tangent plus the arc whose sweep is 4·atan(X), X =
 /// tan(Δ/2) of the tangent-chord angle Δ spelled algebraically — with
 /// `along ≥ 0`, the home's arm `across / (|d| + along)`
@@ -479,12 +480,11 @@ fn tangent_arc_leg_matches_loopbuilder() {
     // The unique tangent arc departing east from b to c: d = (1, 1),
     // along = across = 1, X = 1 / (√2 + 1) (the documented form).
     let expected_bulge = 1.0 / (2.0_f64.sqrt() + 1.0);
-    let algebra = Open
-        .at(a)
+    let algebra = start(a)
         .line_to(b, Tol::witness())
         .unwrap()
         .tangent()
-        .tangent_arc_to(c, Tol::witness())
+        .arc_to(End { p: c }, Tol::witness())
         .unwrap()
         .line_to(Start, Tol::witness())
         .unwrap();
@@ -570,8 +570,7 @@ fn fillets_off_a_right_angle_match_the_closed_form() {
         let r = 8.0 / (turn * 0.5).tan().abs();
         let (s, c) = turn.sin_cos();
         let anchor = Point2::new(corner.x + 20.0 * c, 20.0 * s);
-        let lp = Open
-            .at(head)
+        let lp = start(head)
             .angle(0.0, Tol::witness())
             .unwrap()
             .fillet(r, Tol::witness())
@@ -633,8 +632,7 @@ fn single_fillet_after_leg_matches_loopbuilder_fillet() {
     // documented closed form and pinned to its intended location.
     let corner = expected_corner(a, 0.0, anchor, north);
     assert!((corner.x - 6.0).abs() < 1e-12 && corner.y.abs() < 1e-12);
-    let algebra = Open
-        .at(a)
+    let algebra = start(a)
         .angle(0.0, Tol::witness())
         .unwrap()
         .fillet(r, Tol::witness())
@@ -682,8 +680,7 @@ fn rounded_square_with_seam_fillet_matches_explicit_hand_chain() {
     let th = [0.0, north, std::f64::consts::PI, -north];
     let r = 0.25;
 
-    let algebra = Open
-        .at(m[0])
+    let algebra = start(m[0])
         .angle(th[0], Tol::witness())
         .unwrap()
         .fillet(r, Tol::witness())
@@ -771,8 +768,7 @@ fn arrival_bound_by_line_to_matches_loopbuilder() {
     let r = 0.5;
     let corner = expected_corner(a, 0.0, anchor, std::f64::consts::FRAC_PI_2);
     assert!((corner.x - 6.0).abs() < 1e-12 && corner.y.abs() < 1e-12);
-    let algebra = Open
-        .at(a)
+    let algebra = start(a)
         .angle(0.0, Tol::witness())
         .unwrap()
         .fillet(r, Tol::witness())
@@ -833,8 +829,7 @@ fn arc_via_matches_loopbuilder_arc_to_via() {
         Point2::new(1.0, 1.0),
         Point2::new(2.0, 0.0),
     );
-    let algebra = Open
-        .at(a)
+    let algebra = start(a)
         .arc_to(Via { q: via, p: b }, Tol::witness())
         .unwrap()
         .line_to(Start, Tol::witness())
@@ -852,8 +847,7 @@ fn arc_via_matches_loopbuilder_arc_to_via() {
 fn arc_via_closing_matches_loopbuilder_close_arc_via() {
     let (a, b) = (Point2::new(0.0, 0.0), Point2::new(2.0, 0.0));
     let (out, back) = (Point2::new(1.0, 0.5), Point2::new(1.0, 0.1));
-    let algebra = Open
-        .at(a)
+    let algebra = start(a)
         .arc_to(Via { q: out, p: b }, Tol::witness())
         .unwrap()
         .arc_to(Via { q: back, p: Start }, Tol::witness())
@@ -878,8 +872,7 @@ fn arc_center_matches_loopbuilder_in_both_windings() {
         Point2::new(0.0, 1.0),
     );
     for winding in [profile::ArcSweep::Ccw, profile::ArcSweep::Cw] {
-        let algebra = Open
-            .at(a)
+        let algebra = start(a)
             .arc_to(Center { c, winding, p: b }, Tol::witness())
             .unwrap()
             .line_to(c, Tol::witness())
@@ -899,8 +892,7 @@ fn arc_center_matches_loopbuilder_in_both_windings() {
     // The minor-arc (Ccw) pie slice is a simple loop, so it also
     // validates identically; the Cw major arc sweeps past its own
     // chord and is a shape question, not an authoring one.
-    let algebra = Open
-        .at(a)
+    let algebra = start(a)
         .arc_to(
             Center {
                 c,
@@ -936,8 +928,7 @@ fn bracket_matches_loopbuilder_via_toward_and_far_end_anchor() {
     let corner = Point2::new(1.0, 1.0);
     let far = Point2::new(1.0, 3.0);
     let r = 0.5;
-    let algebra = Open
-        .at(Point2::new(0.0, 0.0))
+    let algebra = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(3.0, 0.0), Tol::witness())
         .unwrap()
         .line_to(Point2::new(3.0, 1.0), Tol::witness())
@@ -981,8 +972,7 @@ fn angle_directors_drift_where_toward_is_exact() {
     let far = Point2::new(1.0, 3.0);
     let r = 0.5;
     let build = |exact: bool| {
-        let tip = Open
-            .at(Point2::new(0.0, 0.0))
+        let tip = start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(3.0, 0.0), Tol::witness())
             .unwrap()
             .line_to(Point2::new(3.0, 1.0), Tol::witness())
@@ -1050,8 +1040,7 @@ fn toward_axis_rays_are_exact() {
         // A third vertex perpendicular to the leg keeps the loop
         // non-degenerate; only vertex 1 is under test.
         let third = Point2::new(expected.x - dy, expected.y + dx);
-        let lowered = Open
-            .at(Point2::new(0.0, 0.0))
+        let lowered = start(Point2::new(0.0, 0.0))
             .toward(dx, dy, Tol::witness())
             .unwrap()
             .line(2.0, Tol::witness())
@@ -1185,8 +1174,7 @@ fn line_by_arc_carrier_fillet_matches_loopbuilder_fillet_corner() {
     // r ≤ 0.414 here: the turn onto the arc is sharp (≈135°) and the
     // offset carriers separate above that — measured, not guessed.
     let r = 0.3;
-    let algebra = Open
-        .at(Point2::new(0.0, 0.0))
+    let algebra = start(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -1197,9 +1185,14 @@ fn line_by_arc_carrier_fillet_matches_loopbuilder_fillet_corner() {
                 p: Start,
             },
             Tol::witness(),
-        )
-        .unwrap();
-    let algebra = pinned_constructed(algebra);
+        );
+    if refuses_near_a_half_turn_at_the_least_eps(
+        "line_by_arc_carrier_fillet_matches_loopbuilder_fillet_corner",
+        &algebra,
+    ) {
+        return;
+    }
+    let algebra = pinned_constructed(algebra.unwrap());
     let hand = recorded(
         "line_by_arc_carrier_fillet_matches_loopbuilder_fillet_corner",
         &algebra,
@@ -1213,8 +1206,7 @@ fn line_by_arc_carrier_fillet_matches_loopbuilder_fillet_corner() {
 /// a value comparison — and the surviving root is the far one.
 #[test]
 fn the_advance_gate_discards_the_root_at_the_incoming_anchor() {
-    let lowered = Open
-        .at(Point2::new(0.0, 0.0))
+    let lowered = start(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -1225,9 +1217,14 @@ fn the_advance_gate_discards_the_root_at_the_incoming_anchor() {
                 p: Start,
             },
             Tol::witness(),
-        )
-        .unwrap();
-    let lowered = pinned(lowered);
+        );
+    if refuses_near_a_half_turn_at_the_least_eps(
+        "the_advance_gate_discards_the_root_at_the_incoming_anchor",
+        &lowered,
+    ) {
+        return;
+    }
+    let lowered = pinned(lowered.unwrap());
     // Vertex 1 is the trim point on the straight side: it must sit
     // short of the FAR corner (4, 0), not of the discarded one at the
     // origin (which would have put it behind the entry).
@@ -1346,4 +1343,25 @@ fn an_arc_carrier_arrival_refuses_carriers_that_never_meet() {
         ),
         "a ray clear of the circle names no corner: {err:?}"
     );
+}
+
+/// **At the least ε, a corner near a half turn refuses** where the other
+/// rows build: `profile::Gate::FilletHalfTurn` reads the run's rounding reach, which
+/// the admission floor puts at half main's, so at 1.37e-12 the turn onto
+/// the far arc of these two rows (chord ≈ 0.425) is past it. `true` where
+/// the row stands down on that typed refusal.
+fn refuses_near_a_half_turn_at_the_least_eps<L: core::fmt::Debug, E: core::fmt::Debug>(
+    row: &str,
+    got: &Result<L, E>,
+) -> bool {
+    if test_utils::eps_row(Tol::witness().eps()) != "least" {
+        return false;
+    }
+    let said = format!("{got:?}");
+    assert!(
+        said.contains("NearHalfTurn"),
+        "{row}: at the least ε the corner refuses near a half turn: {said}"
+    );
+    test_utils::vacuity::stood_down(row, "the fillet refuses near a half turn at the least ε");
+    true
 }

@@ -1,5 +1,7 @@
 //! **The at-rest gates pay tier 3′ once per aggregate: each member's
-//! tier 3 where the member finished, the census at the gather.**
+//! tier 3 where the member finished, the census at the gather.** The member's
+//! finish asks the embedding question too, which tier 3′ does not and no
+//! gather repeats; what is counted here is tier 3.
 //!
 //! The gather carries its finished members' tier-3 verdicts
 //! (`topo::Assembled::carries_its_arrivals`), runs tier 3′'s census over
@@ -21,7 +23,8 @@
 
 use crate::fixture::{place, two_blocks_and_their_union};
 
-use editor_core::{CancelToken, EvalOptions, evaluate, product_recorded};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, product_recorded};
 use geom_core::Tol;
 use geom_core::k_stats::{self, MarginSample, Probe};
 
@@ -92,8 +95,8 @@ fn the_census_at_the_gather_and_the_members_own_tier_3_pay_tier_3_prime_once() {
         .holding()
         .finished(tol)
         .expect("the union is finished");
-    let (again, member_pass) =
-        recorded(|| topo::finish(topo::Built::of(topo::Body::clone(&member)), tol));
+    let finish = || topo::finish(topo::Built::of(topo::Body::clone(&member)), tol);
+    let (again, member_pass) = recorded(|| topo::test_support::answered_unasked(finish));
     again.expect("the member's body finishes from values");
     assert!(
         !member_pass.is_empty() && !gather.is_empty(),

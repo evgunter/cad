@@ -410,7 +410,7 @@ fn facts(body: &Body<f64>, pairs: &[[VertexKey; 2]], read: bool) -> crate::Tier3
         across,
         ..Default::default()
     };
-    facts.keep_record_ties(body, ties, band());
+    facts.keep_record_ties(ties);
     facts
 }
 
@@ -544,7 +544,6 @@ fn a_tie_across_a_record_moves_with_the_body() {
 #[test]
 fn a_record_dropped_drops_its_ties() {
     let (body, [v, w]) = drums::<f64>(0.5, false, HERE);
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let read = |records: crate::ContactRecords, held| {
         crate::census::self_ties(&body, &records, held, band())
             .ties
@@ -1099,7 +1098,7 @@ fn asked_on(
     (a, b): (FaceKey, FaceKey),
 ) -> crate::clearance::Embedding {
     let mut facts = crate::Geometric::fixture(body).facts().clone();
-    facts.keep_record_ties(body, ties, band());
+    facts.keep_record_ties(ties);
     let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
     let solid = body.solids().map(|(s, _)| s).next().unwrap();
     let budgets = if whole {
@@ -1125,7 +1124,7 @@ fn a_tie_at_a_foot_moves_with_the_body() {
     let (body, v, rim) = resting::<f64>(0.5, false, HERE, 2.0);
     let on = [(v, rim)];
     let mut held = crate::Geometric::fixture(&body).facts().clone();
-    held.keep_record_ties(&body, at_rest_on(&body, &on, true), band());
+    held.keep_record_ties(at_rest_on(&body, &on, true));
     let turn = Affine3::rotation_about_axis(
         Point3::new(0.3, -0.2, 0.5),
         Vec3::new(1.0, 2.0, 3.0).normalize(),
@@ -1186,7 +1185,7 @@ fn tied_pieces(
     ties: &crate::rest_facts::RecordTies<f64>,
 ) -> Result<usize, String> {
     let mut facts = crate::Geometric::fixture(body).facts().clone();
-    facts.keep_record_ties(body, ties.clone(), band());
+    facts.keep_record_ties(ties.clone());
     let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
     let faces = crate::clearance::gate_boundaries(&of).map_err(|e| format!("{e:?}"))?;
     crate::injective::ties_on_their_pieces(&faces)
@@ -1620,7 +1619,7 @@ fn faces_lying_on_one_another_at_one_point_key_are_not_embedded() {
             assert_eq!(kept, ties_each, "{what}: ties");
         }
         let mut facts = crate::Geometric::fixture(&body).facts().clone();
-        facts.keep_record_ties(&body, ties, band());
+        facts.keep_record_ties(ties);
         let [a, b] = at.map(|v| beside(&body, v)[0]);
         let gate = crate::clearance::GATE_BUDGETS;
         let got = walked_over(&body, facts, (a, b), gate).verdict;
@@ -1637,7 +1636,7 @@ fn block_with_a_circle() -> (Body<f64>, FaceKey) {
     let mut block =
         crate::test_support_fixtures::brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-1.0, 0.0), tol());
     // The block's top, by its plane's height, and a half-edge of its loop.
-    let flat = |f| match block.face_surface(f) {
+    let flat = |f| match block.proven_face(f).surface() {
         Ok(geom::Surface::Plane { frame }) => {
             frame.axis().z.abs() == 1.0 && frame.origin().z == 0.0
         }
@@ -1670,7 +1669,12 @@ fn block_with_a_circle() -> (Body<f64>, FaceKey) {
     block
         .mef(
             crate::euler::MefSite::Lone { r#loop: kill.ring },
-            crate::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::TAU).unwrap(),
+            crate::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(circle),
+                0.0,
+                core::f64::consts::TAU,
+            )
+            .unwrap(),
             crate::euler::FaceSurface::New {
                 surface,
                 sense: host.sense,
@@ -1831,7 +1835,7 @@ fn a_pinch_on_one_point_key_is_told_by_its_tie() {
             None => ties.across = Default::default(),
         }
         let mut facts = crate::Geometric::fixture(&body).facts().clone();
-        facts.keep_record_ties(&body, ties, band());
+        facts.keep_record_ties(ties);
         let of = crate::Geometric::new(&body, std::sync::Arc::new(facts));
         let solid = body.solids().map(|(s, _)| s).next().unwrap();
         let faces = body.faces_of_solid(solid).unwrap();
@@ -1871,10 +1875,8 @@ fn a_pinch_on_one_point_key_is_told_by_its_tie() {
 }
 
 /// The confirmed record of `v` and `w`, alone.
-// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 fn record([v, w]: [VertexKey; 2]) -> crate::ContactRecords {
     [crate::Cited::new(
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         crate::Contact::of(crate::Cell::Vertex(v), crate::Cell::Vertex(w)).unwrap(),
         crate::Cites::decided(0),
     )]
@@ -1921,7 +1923,6 @@ fn a_tie_on_a_point_key_does_not_excuse_its_sides() {
     let also = joined(within.clone(), &placed(&hung, &half_turn));
     let below = at_touch(&also, [1.0, 0.0, 0.0]);
 
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let sides = |body: &Body<f64>, records: &crate::ContactRecords, v: VertexKey| {
         let read = crate::census::self_ties(body, records, false, band());
         assert!(read.ties.across.contains_key(v), "a tie at the point");
@@ -1963,6 +1964,63 @@ fn a_tie_on_a_point_key_does_not_excuse_its_sides() {
     );
 }
 
+/// A unit brick standing on one edge at `(1, 0, 0)`, neither of its faces there
+/// along `z = 0`, that edge leaving along `y` and rising by `slope`, turned
+/// about the vertical through its end by `half`.
+fn blade(slope: f64, half: f64) -> Body<f64> {
+    let about = |axis, by| Affine3::rotation_about_axis(Point3::origin(), axis, by);
+    let part =
+        crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let part = placed(&part, &about(Vec3::unit_y(), -core::f64::consts::FRAC_PI_4));
+    let part = placed(&part, &about(Vec3::unit_x(), slope));
+    let part = placed(&part, &about(Vec3::unit_z(), half));
+    placed(&part, &Affine3::translation(Vec3::new(1.0, 0.0, 0.0)))
+}
+
+/// The slopes a [`blade`]'s edge leaves the top at, and what the sides at its
+/// tied end say: whether a tie is kept, and the one finding there. Off the top by
+/// half the band is at the far end of the metre's edge. From the band's upper
+/// level, ten times its zero, the angle is past what a tie admits, and the sides
+/// still do not decide it.
+fn slopes() -> [(f64, (bool, &'static str)); 15] {
+    let zero = band().zero();
+    let half_band = 0.5 * zero;
+    [
+        (0.0, (true, "undecided")),
+        (1e-16, (true, "undecided")),
+        (-1e-16, (true, "undecided")),
+        (half_band, (true, "undecided")),
+        (-half_band, (true, "undecided")),
+        (1.1 * zero, (true, "undecided")),
+        (-1.1 * zero, (true, "undecided")),
+        (2.0 * zero, (true, "undecided")),
+        (-2.0 * zero, (true, "undecided")),
+        (9.9 * zero, (true, "undecided")),
+        (-9.9 * zero, (true, "undecided")),
+        (11.0 * zero, (false, "undecided")),
+        (-11.0 * zero, (false, "undecided")),
+        (0.3, (false, "rests")),
+        (-0.3, (false, "crosses")),
+    ]
+}
+
+/// What tier 3′'s reading of the sides says, by a word.
+fn said(sides: &[crate::ValidationError]) -> &'static str {
+    use crate::ValidationError as E;
+    match sides {
+        [E::BoundaryCrossesItselfUndecided { .. }] => "undecided",
+        [E::BoundaryCrossesItself { .. }] => "crosses",
+        [] => "rests",
+        _ => "more than one finding",
+    }
+}
+
+/// The turn the rows of a [`blade`] stand a body off the axes by.
+fn off_axes() -> Affine3<f64> {
+    let axis = Vec3::new(1.0, 2.0, 3.0).normalize();
+    Affine3::rotation_about_axis(Point3::origin(), axis, 0.7)
+}
+
 /// **An edge that lies in a face at two tied vertices is refused at its sides**:
 /// a brick standing on one edge on a block's top, neither of its faces along
 /// the top, the edge leaving the vertex of a circle imprinted there along the
@@ -1975,49 +2033,62 @@ fn a_tie_on_a_point_key_does_not_excuse_its_sides() {
 /// if a tie is kept of an edge in a face and the sides let the point through.
 #[test]
 fn an_edge_in_a_face_at_two_tied_vertices_is_refused_at_its_sides() {
-    use crate::ValidationError as E;
-    let about_axis = |axis, by| Affine3::rotation_about_axis(Point3::origin(), axis, by);
-    let turn = about_axis(Vec3::new(1.0, 2.0, 3.0).normalize(), 0.7);
-    // On its edge along `y`, that edge rising by `slope` from the origin.
-    let blade = |slope: f64, half: f64| {
-        let part =
-            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
-        let part = placed(
-            &part,
-            &about_axis(Vec3::unit_y(), -core::f64::consts::FRAC_PI_4),
-        );
-        let part = placed(&part, &about_axis(Vec3::unit_x(), slope));
-        let part = placed(&part, &about_axis(Vec3::unit_z(), half));
-        placed(&part, &Affine3::translation(Vec3::new(1.0, 0.0, 0.0)))
-    };
-    // Off the top by half the band's zero at the far end of the metre's edge.
-    let half_band = 0.5 * band().zero();
-    for (slope, want) in [
-        (0.0, (true, "undecided")),
-        (1e-16, (true, "undecided")),
-        (-1e-16, (true, "undecided")),
-        (half_band, (true, "undecided")),
-        (-half_band, (true, "undecided")),
-        (0.3, (false, "rests")),
-        (-0.3, (false, "crosses")),
-    ] {
+    for (slope, want) in slopes() {
         for half in [0.0, core::f64::consts::PI] {
             let body = joined(block_with_a_circle().0, &blade(slope, half));
             let at = at_touch(&body, [1.0, 0.0, 0.0]);
-            for body in [placed(&body, &turn), body] {
+            for body in [placed(&body, &off_axes()), body] {
                 let on_key = on_one_key(body.clone(), at[0], at[1]);
                 for (body, records) in [(body, record(at)), (on_key, Default::default())] {
                     let read = crate::census::self_ties(&body, &records, false, band());
                     assert!(read.unread.is_empty(), "every record reads");
                     let tied = read.ties.across.contains_key(at[0]);
-                    let sides = match &read.sides[..] {
-                        [E::BoundaryCrossesItselfUndecided { .. }] => "undecided",
-                        [E::BoundaryCrossesItself { .. }] => "crosses",
-                        [] => "rests",
-                        _ => "more than one finding",
-                    };
+                    let sides = said(&read.sides);
                     assert_eq!((tied, sides), want, "{slope}, {half}: {:?}", read.sides);
                 }
+            }
+        }
+    }
+}
+
+/// **So is one whose end rests inside the face's rim**
+/// ([`ties_at_feet`]): the brick of the row above a quarter of the way round
+/// the circle, its corner recorded inside the circle's one edge, over the same
+/// slopes. Red if a tie is kept of an edge in a face at a foot and the sides let
+/// the point through.
+#[test]
+fn an_edge_in_a_face_at_a_vertex_tied_inside_an_edge_is_refused_at_its_sides() {
+    let quarter = Affine3::rotation_about_axis(
+        Point3::origin(),
+        Vec3::unit_z(),
+        core::f64::consts::FRAC_PI_2,
+    );
+    let block = block_with_a_circle().0;
+    let circle = |body: &Body<f64>| {
+        let round = |&e: &EdgeKey| {
+            let edge = body.edge(e).and_then(|e| e.certified());
+            edge.is_some_and(|e| e.carrier().as_circle().is_some())
+        };
+        body.edges.keys().find(round).unwrap()
+    };
+    for (slope, want) in slopes() {
+        for half in [0.0, core::f64::consts::PI] {
+            let body = joined(block.clone(), &placed(&blade(slope, half), &quarter));
+            let near = |p: Point3<f64>| about(p.x, 0.0) && about(p.y, 1.0) && about(p.z, 0.0);
+            let foot = body.vertex_points().find(|&(_, p)| near(p)).unwrap().0;
+            let records: crate::ContactRecords = [crate::Cited::new(
+                crate::Contact::of(crate::Cell::Vertex(foot), crate::Cell::Edge(circle(&body)))
+                    .unwrap(),
+                crate::Cites::decided(0),
+            )]
+            .into_iter()
+            .collect();
+            for body in [placed(&body, &off_axes()), body] {
+                let read = crate::census::self_ties(&body, &records, false, band());
+                assert!(read.unread.is_empty(), "every record reads");
+                let tied = !read.ties.feet.is_empty();
+                let sides = said(&read.sides);
+                assert_eq!((tied, sides), want, "{slope}, {half}: {:?}", read.sides);
             }
         }
     }

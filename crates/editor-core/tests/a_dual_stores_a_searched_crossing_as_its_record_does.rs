@@ -34,11 +34,12 @@
 
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 
+use editor_core::test_support::evaluate;
+use editor_core::test_support::evaluate_recorded;
 use editor_core::{
     CancelToken, Dimension, DocEdit, DrawnOn, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, TraceCrossing, TracePassage, ValuePayload, VarName, evaluate,
-    evaluate_recorded,
+    ProgramTarget, RecipeNodeId, TraceCrossing, TracePassage, ValuePayload, VarName,
 };
 use geom_core::{ArcSweep, Dual64, Tol};
 
@@ -97,7 +98,7 @@ fn document(radius: f64) -> (ProfileDoc, RecipeNodeId) {
     let frame =
         editor_core::test_support::frame_on(&doc, &Operand::output(ring, 0), &at, Tol::witness());
     let steps = vec![
-        ProgramStep::At(len2([-2.0, 0.0])),
+        ProgramStep::Start(len2([-2.0, 0.0])),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: [len(-2.3), len(0.0)],
             winding: ArcSweep::Ccw,
@@ -111,7 +112,7 @@ fn document(radius: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame,
@@ -124,6 +125,7 @@ fn document(radius: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.125),
+            slide: editor_core::straight(),
         },
     )
 }

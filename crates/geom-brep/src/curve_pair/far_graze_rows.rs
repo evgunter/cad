@@ -11,10 +11,11 @@
 use core::f64::consts::TAU;
 
 use geom::Curve3;
+use geom_core::k_stats::Bracket;
 use geom_core::test_support::stored_belly;
-use geom_core::{Band, Point3, StoredHarmonic, Vec3};
+use geom_core::{Band, Point3, Sign, StoredHarmonic, Vec3};
 
-use super::{Pose, Span, pose};
+use super::{EdgePairPose, Pose, Span, pose};
 
 /// The band the rows read at: ε 1e-12.
 pub(crate) fn band() -> Band {
@@ -142,7 +143,10 @@ pub(crate) fn judge(
 /// origin along the pose's own in-plane normal `m`, the question's
 /// direction: the belly's change with `m` is levered by the graze's
 /// distance from the line's origin, metres, not `far`. A meeting counts
-/// as definite only where it is decided with no window.
+/// as definite only where it is decided with no window. An `Apart` counts,
+/// but for one the router answers (`EdgePairPose::StandsApart`): that is the
+/// line's stand off the conic's plane, or past its extent, and says nothing
+/// of the belly.
 ///
 /// `placed` counts apart, out of `wrong`, the poses answered `Apart`
 /// whose exact belly lies within the band's zero. There the belly reads
@@ -150,7 +154,7 @@ pub(crate) fn judge(
 /// `clear_by` on points evaluated about the far centre. That walk reads
 /// the conic clear of its own point at `u·far`, so the candidate is
 /// dropped. It is not the belly's reading
-/// (`work/conic/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`).
+/// (`work/curve/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`).
 fn far_line_grazes(far: f64, arc_held: bool) -> (usize, usize, usize, usize) {
     let band = band();
     let mut rng = test_utils::fuzz::start("curve_pair::far_line_grazes");
@@ -165,11 +169,18 @@ fn far_line_grazes(far: f64, arc_held: bool) -> (usize, usize, usize, usize) {
         };
         let axis = Vec3::from_array(g.stored.axis);
         let m = axis.cross(stored.dir.get()).normalize();
-        let read = match pose(
+        let bracket = Bracket::open();
+        let got = pose(
             &Span::new(&line, (-10.0, 10.0)),
             &Span::new(&g.conic, (0.0, TAU)),
             band,
-        ) {
+        );
+        let off_the_plane =
+            bracket.finish().verdicts.iter().any(|v| {
+                v.predicate == EdgePairPose::StandsApart.erased() && v.sign == Sign::Positive
+            });
+        let read = match got {
+            Ok(Pose::Apart) if off_the_plane => None,
             Ok(Pose::Apart) => Some(false),
             Ok(Pose::Generic(found)) if found.iter().any(|c| c.bound.is_none()) => Some(true),
             _ => None,

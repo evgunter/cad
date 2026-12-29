@@ -17,7 +17,7 @@
 //! cell asserts what its captions claim inside its own narration — the
 //! tour's usual posture: a cell panics when the kernel stops doing
 //! what it narrates — so the exit-0 contract here carries those
-//! findings, and no unit row drives the same 512-leaf study again.
+//! findings, and no unit row drives the same study again.
 //!
 //! The tour has no clean-refusal exit. Every typed refusal it can meet
 //! on the scene path is a panic by construction (`run_body` panics on
@@ -48,7 +48,9 @@
 //! escalation band at CAD_TOLERANCE_EPS=1e-6, so profile validation
 //! (correctly) refused the near-tangency and the demo's `.expect`
 //! panicked. The data now encodes exact tangency; these tests keep the
-//! whole tour honest at 1e-6 and 1e-12 alongside the default.
+//! whole tour honest at 1e-6 and at the least ε a run admits
+//! (`.config/least-eps`, read through `test_utils::least_eps`) alongside the
+//! default.
 
 use std::process::{Command, Output};
 
@@ -121,6 +123,6 @@ fn tour_runs_green_at_eps_1e_6() {
 }
 
 #[test]
-fn tour_runs_green_at_eps_1e_12() {
-    run_walk(Some("1e-12"));
+fn tour_runs_green_at_the_least_eps() {
+    run_walk(Some(&test_utils::least_eps().to_string()));
 }

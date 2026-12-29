@@ -12,7 +12,7 @@
 //! does not say where; no refusal carries one today, so each answers
 //! `None`.
 //!
-//! A subtract whose tool's solids rest on each other cuts against the
+//! A subtract whose tool's solids rest on each other or overlap cuts against the
 //! tool's fused material (`nary::cut_by_material`); a refusal it raises
 //! has its `B` side read back to the tool's keys
 //! ([`BooleanError::read_back_b`]), so the operand is still the one the
@@ -23,23 +23,15 @@
 //! the null key, which names nothing in any body: the site says it
 //! cannot name it rather than naming one of the cells it holds.
 
-use super::{BooleanError, CarryRefusal, Cell, NaryRefusal, Operand, RefusedRow, SectorRead};
+use super::{AskedReading, BooleanError, EndAtFace, NaryRefusal, Operand, RefusedRow, SectorRead};
 use super::{CarveStep, EdgeInBand, SharedStarts};
+use crate::CarryRefusal;
 use crate::carve::CarveError;
-use crate::entity::{
-    EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, ShellKey, SolidKey, VertexKey,
-};
+use crate::entity::EntityId;
+use crate::keys_back::KeysBack;
 use crate::lineage::LineageRows;
 use crate::validate::ValidationError;
 use geom_core::Point3;
-
-fn of_cell(cell: Cell) -> EntityId {
-    match cell {
-        Cell::Vertex(v) => EntityId::Vertex(v),
-        Cell::Edge(e) => EntityId::Edge(e),
-        Cell::Face(f) => EntityId::Face(f),
-    }
-}
 
 /// A cited entity, the side whose body its key indexes, and a point on
 /// it in the operands' computing frame where the entity alone does not
@@ -96,6 +88,29 @@ impl<S: PartialEq> Site<S> {
     }
 }
 
+/// The end of an edge a question is asked of, shared or to read back: the
+/// one entity an [`AskedReading`] cites.
+trait CitedEnd {
+    /// The end, as borrowed.
+    type End;
+    /// It, where the question names one.
+    fn end(self) -> Option<Self::End>;
+}
+
+impl<'a> CitedEnd for &'a AskedReading {
+    type End = &'a EndAtFace;
+    fn end(self) -> Option<&'a EndAtFace> {
+        self.edge_end()
+    }
+}
+
+impl<'a> CitedEnd for &'a mut AskedReading {
+    type End = &'a mut EndAtFace;
+    fn end(self) -> Option<&'a mut EndAtFace> {
+        self.edge_end_mut()
+    }
+}
+
 /// **Every key a [`BooleanError`] cites, with its side**: one table, read
 /// by [`BooleanError::site`] over `&BooleanError` and by
 /// [`BooleanError::read_back_b`] over `&mut BooleanError`, so the two
@@ -118,6 +133,14 @@ macro_rules! each_cited {
             | BooleanError::SpheresMeet { operand, face, .. }
             | BooleanError::SlitFaceGlued { operand, face, .. }
             | BooleanError::CrossingNotStored { operand, face, .. } => $c!(*operand, Face, *face),
+            BooleanError::RecordedEdgeUngluedFace {
+                operand,
+                face,
+                other,
+            } => {
+                $c!(*operand, Face, *face);
+                $c!(operand.other(), Face, *other);
+            }
             BooleanError::JunctionEndUnread {
                 operand,
                 face,
@@ -125,12 +148,6 @@ macro_rules! each_cited {
                 ..
             }
             | BooleanError::CurvedPierceUnsupported {
-                operand,
-                face,
-                edge,
-                ..
-            }
-            | BooleanError::CurvedPierceEscalated {
                 operand,
                 face,
                 edge,
@@ -144,6 +161,27 @@ macro_rules! each_cited {
             } => {
                 $c!(*operand, Edge, *edge);
                 $c!(operand.other(), Face, *face);
+            }
+            BooleanError::CurvedPierceEscalated {
+                operand,
+                face,
+                edge,
+                asked,
+            } => {
+                $c!(*operand, Edge, *edge);
+                $c!(operand.other(), Face, *face);
+                if let Some(end) = CitedEnd::end(asked) {
+                    $c!(end.operand, Vertex, end.vertex);
+                    $c!(end.operand.other(), Face, end.face);
+                }
+            }
+            // Of the decisions, an edge's end alone names what it is about
+            // in an operand.
+            BooleanError::Escalated(asked) => {
+                if let Some(end) = CitedEnd::end(asked) {
+                    $c!(end.operand, Vertex, end.vertex);
+                    $c!(end.operand.other(), Face, end.face);
+                }
             }
             BooleanError::EdgeCarrierUnsupported {
                 operand,
@@ -191,6 +229,11 @@ macro_rules! each_cited {
                 ..
             }
             | BooleanError::TouchesItself {
+                operand,
+                faces: [f, g],
+                ..
+            }
+            | BooleanError::JoinedRestUnread {
                 operand,
                 faces: [f, g],
                 ..
@@ -248,6 +291,21 @@ macro_rules! each_cited {
                 $c!(Operand::A, Vertex, *a_vertex);
                 $c!(Operand::B, Vertex, *b_vertex);
             }
+            BooleanError::RunBetweenVertices {
+                operand,
+                face,
+                vertices: [v, w],
+            }
+            | BooleanError::SelfTouchUnread {
+                operand,
+                face,
+                vertices: [v, w],
+                ..
+            } => {
+                $c!(*operand, Face, *face);
+                $c!(*operand, Vertex, *v);
+                $c!(*operand, Vertex, *w);
+            }
             BooleanError::NonManifoldResult {
                 a_vertex,
                 b_vertices: [b, c],
@@ -304,6 +362,27 @@ macro_rules! each_cited {
                 $c!(operand.other(), Face, *face);
                 $c!(operand.other(), Vertex, *partner);
             }
+            // Its finding's own keys are read back beside this table
+            // (`read_back_b`), and cited nowhere: they are on the two solids. What
+            // the finish found is in the result's keys, which no operand has.
+            BooleanError::JoinedTouchUnsettled {
+                operand,
+                solids: [s, t],
+                faces: [f, g],
+                ..
+            } => {
+                $c!(*operand, Face, *f);
+                $c!(*operand, Face, *g);
+                $c!(*operand, Solid, *s);
+                $c!(*operand, Solid, *t);
+            }
+            BooleanError::SolidsOverlap {
+                operand, solids, ..
+            } => {
+                for solid in solids {
+                    $c!(*operand, Solid, *solid);
+                }
+            }
             BooleanError::ToolSeatUnread { cells: [c, d], .. } => {
                 $c!(Operand::B, Cell, *c);
                 $c!(Operand::B, Cell, *d);
@@ -311,7 +390,8 @@ macro_rules! each_cited {
             BooleanError::CarryRefused { row, refusal } => match (row, refusal) {
                 (
                     RefusedRow::Carried(operand) | RefusedRow::RingTie(operand),
-                    CarryRefusal::Unmapped { cell, .. },
+                    CarryRefusal::Unmapped { cell, .. }
+                    | CarryRefusal::DivisionUnread { cell, .. },
                 ) => $c!(*operand, Cell, *cell),
                 // A found row indexes the run's working set, a parted one
                 // the result's records, and the other refusals' cells are
@@ -334,9 +414,24 @@ macro_rules! each_cited {
                 $c!(Operand::A, HalfEdge, *half_edge);
             }
             BooleanError::TornComponent { operand, shell }
-            | BooleanError::ShellWitnessExhausted { operand, shell, .. }
             | BooleanError::CoincidentShell { operand, shell, .. } => {
                 $c!(*operand, Shell, *shell)
+            }
+            BooleanError::ShellWitnessExhausted {
+                operand,
+                shell,
+                open,
+                ..
+            } => {
+                $c!(*operand, Shell, *shell);
+                if let crate::boolean::ShellOpen::Parted([(x, e), (y, f)]) = open {
+                    $c!(*x, Edge, *e);
+                    $c!(*y, Edge, *f);
+                }
+                if let crate::boolean::ShellOpen::Pair { face, other, .. } = open {
+                    $c!(*operand, Face, *face);
+                    $c!(operand.other(), Face, *other);
+                }
             }
             BooleanError::Revert { operand, source } => match source {
                 crate::revert::RevertError::CoincidentEdges { edges: [e, f], .. }
@@ -399,7 +494,6 @@ macro_rules! each_cited {
             // whole, and no entity.
             BooleanError::Band(_)
             | BooleanError::CurvedSectorSideUnsupported { .. }
-            | BooleanError::Escalated { .. }
             | BooleanError::SeamUnspanned { .. }
             | BooleanError::TangencyUnsupported
             | BooleanError::InvalidInput { .. }
@@ -441,26 +535,6 @@ macro_rules! each_cited {
     };
 }
 
-/// A read-back of one body's keys to another's, per kind of cell: the key
-/// of the one cell of the second a cell of the first is, or the null key
-/// where it is several or none.
-pub(super) trait ReadBack {
-    /// A face's key.
-    fn back_face(&self, f: FaceKey) -> FaceKey;
-    /// An edge's key.
-    fn back_edge(&self, e: EdgeKey) -> EdgeKey;
-    /// A vertex's key.
-    fn back_vertex(&self, v: VertexKey) -> VertexKey;
-    /// A solid's key.
-    fn back_solid(&self, s: SolidKey) -> SolidKey;
-    /// A shell's key.
-    fn back_shell(&self, s: ShellKey) -> ShellKey;
-    /// A loop's key.
-    fn back_loop(&self, l: LoopKey) -> LoopKey;
-    /// A half-edge's key.
-    fn back_half_edge(&self, h: HalfEdgeKey) -> HalfEdgeKey;
-}
-
 impl BooleanError {
     /// **The operand entities this refusal cites**, each with the
     /// operand whose working copy its key indexes, in the payload's
@@ -474,7 +548,7 @@ impl BooleanError {
         let mut s = Site(Vec::new());
         macro_rules! cite {
             ($side:expr, Cell, $p:expr) => {
-                s = s.cite($side, of_cell($p))
+                s = s.cite($side, $p.entity())
             };
             ($side:expr, $kind:ident, $p:expr) => {
                 s = s.cite($side, EntityId::$kind($p))
@@ -487,7 +561,7 @@ impl BooleanError {
     /// Every key this refusal cites on operand B, read back through
     /// `back`. One arm per kind the table cites, and no other, so a kind
     /// it comes to cite fails to compile here until it is read back.
-    pub(super) fn read_back_b(&mut self, back: &impl ReadBack) {
+    pub(super) fn read_back_b(&mut self, back: &impl KeysBack) {
         macro_rules! back {
             ($side:expr, Face, $p:expr) => {
                 if $side == Operand::B {
@@ -526,15 +600,19 @@ impl BooleanError {
             };
             ($side:expr, Cell, $p:expr) => {
                 if $side == Operand::B {
-                    $p = match $p {
-                        Cell::Face(f) => Cell::Face(back.back_face(f)),
-                        Cell::Edge(e) => Cell::Edge(back.back_edge(e)),
-                        Cell::Vertex(v) => Cell::Vertex(back.back_vertex(v)),
-                    }
+                    $p = back.back_cell($p)
                 }
             };
         }
         each_cited!(self, back);
+        if let BooleanError::JoinedTouchUnsettled {
+            operand: Operand::B,
+            finding,
+            ..
+        } = self
+        {
+            crate::census::finding_solids::read_back(finding, back);
+        }
     }
 }
 

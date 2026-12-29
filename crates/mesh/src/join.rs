@@ -34,12 +34,12 @@
 //!   its fold, typed as the lane's own refusal; and to the winding read
 //!   where the face joins the mesh (`[mesh.winding]`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use geom_core::Point3;
 use topo::{Body, FaceKey};
 
-use crate::boundary::edge_key;
+use crate::boundary::{by_side, edge_key};
 use crate::cert;
 use crate::chart_table::ChartRow;
 use crate::nurbs_cert::FaceBounds;
@@ -114,14 +114,22 @@ impl Book {
     /// triangle has is a chord of the face's own boundary), so only those
     /// are kept.
     pub(crate) fn splits(mut self, ids: &[[PatchVertex; 3]]) -> Splits {
-        let sides = |tri: u32| shared_sides(ids[tri as usize].map(PatchVertex::shared));
-        let mut uses: HashMap<Side, usize> = HashMap::new();
-        for n in &self.noted {
-            for s in sides(n.tri) {
-                *uses.entry(s).or_default() += 1;
+        let mut uses: Vec<(Side, usize)> = Vec::with_capacity(2 * self.noted.len());
+        for (i, n) in self.noted.iter().enumerate() {
+            let t = ids[n.tri as usize].map(PatchVertex::shared);
+            uses.extend(shared_sides(t).map(|s| (s, i)));
+        }
+        uses.sort_unstable_by_key(|&(side, _)| side);
+        let mut inside = vec![false; self.noted.len()];
+        for of_side in uses.chunk_by(|a, b| a.0 == b.0) {
+            if of_side.len() >= 2 {
+                for &(_, i) in of_side {
+                    inside[i] = true;
+                }
             }
         }
-        self.noted.retain(|n| sides(n.tri).any(|s| uses[&s] >= 2));
+        let mut inside = inside.into_iter();
+        self.noted.retain(|_| inside.next() == Some(true));
         self.noted.shrink_to_fit();
         Splits { noted: self.noted }
     }
@@ -150,122 +158,136 @@ impl Book {
 ///
 /// # Errors
 ///
-/// [`TessellateError::Triangulation`] for a face that uses a side between
-/// two shared ids more than twice. One chart edge is used at most twice:
-/// inside, one triangle on each side of it; on its boundary, once per
-/// traversal of the edge whose chord carries it, and a face traverses an
-/// edge at most twice (a seam). But the census counts id pairs, and one id
-/// pair can be two chart edges where both ends have two chart copies, a
-/// seam's: a triangulation that lays a side between two seam points' far
-/// copies uses that pair past twice with no fold of its own. Nothing here
-/// shows a valid body cannot reach that, so the face refuses, typed, as
-/// one whose triangulation cannot be joined, rather than reaching
-/// `tessellate::joined`'s check, which reports a lane's own bug.
+/// [`TessellateError::Triangulation`] for the first face in `faces` that
+/// uses a side between two shared ids more than twice. One chart edge is
+/// used at most twice: inside, one triangle on each side of it; on its
+/// boundary, once per traversal of the edge whose chord carries it, and a
+/// face traverses an edge at most twice (a seam). But the census counts id
+/// pairs, and one id pair can be two chart edges where both ends have two
+/// chart copies, a seam's: a triangulation that lays a side between two
+/// seam points' far copies uses that pair past twice with no fold of its
+/// own. Nothing here shows a valid body cannot reach that, so the face
+/// refuses, typed, as one whose triangulation cannot be joined, rather
+/// than reaching `tessellate::joined`'s check, which reports a lane's own
+/// bug.
 pub(crate) fn census(
     faces: &[(FaceKey, Vec<[Option<u32>; 3]>)],
     chords: &[(Side, [FaceKey; 2])],
 ) -> Result<HashMap<FaceKey, Vec<Side>>, TessellateError> {
-    let mut carried: HashMap<Side, Vec<FaceKey>> = HashMap::new();
-    // Each shared id's faces across: the pairs (F, G), F ≠ G, of every
-    // chord segment it is an end of.
-    let mut across: HashMap<u32, Vec<(FaceKey, FaceKey)>> = HashMap::new();
-    for &(s, [f, g]) in chords {
-        carried.entry(s).or_default().extend([f, g]);
-        if f != g {
-            for id in [s.0, s.1] {
-                let pairs = across.entry(id).or_default();
-                for pair in [(f, g), (g, f)] {
-                    if !pairs.contains(&pair) {
-                        pairs.push(pair);
-                    }
-                }
-            }
-        }
-    }
-    let held = |s: &Side, fk: FaceKey| carried.get(s).is_some_and(|c| c.contains(&fk));
-    // Each face's uses of each side, and the pair trigger's triangles: per
-    // (F, G), F's triangles whose corners are all F–G chord points.
-    let mut own: HashMap<FaceKey, HashMap<Side, usize>> = HashMap::new();
-    let mut paired: HashMap<(FaceKey, FaceKey), Vec<[u32; 3]>> = HashMap::new();
-    for (fk, triangles) in faces {
-        let uses = own.entry(*fk).or_default();
+    // Every use of a side between two shared ids, by its face's place in
+    // `faces`: in side order, a side's uses together and a face's within
+    // them.
+    let mut uses: Vec<(Side, usize)> = Vec::new();
+    for (i, (_, triangles)) in faces.iter().enumerate() {
         for &t in triangles {
-            for s in shared_sides(t) {
-                *uses.entry(s).or_default() += 1;
-            }
-            let [Some(a), Some(b), Some(c)] = t else {
-                continue;
-            };
-            for &(f, g) in across.get(&a).map_or(&[][..], Vec::as_slice) {
-                let toward = |id: u32| across.get(&id).is_some_and(|p| p.contains(&(f, g)));
-                if f == *fk && toward(b) && toward(c) {
-                    paired.entry((f, g)).or_default().push([a, b, c]);
-                }
-            }
+            uses.extend(shared_sides(t).map(|s| (s, i)));
         }
     }
-    for (fk, uses) in &own {
-        if uses.values().any(|&n| n > 2) {
-            return Err(TessellateError::Triangulation { face: *fk });
+    let uses = by_side(uses);
+    let past = uses
+        .chunk_by(|a, b| a == b)
+        .filter(|of_one_face| of_one_face.len() > 2)
+        .map(|of_one_face| of_one_face[0].1)
+        .min();
+    if let Some(i) = past {
+        return Err(TessellateError::Triangulation { face: faces[i].0 });
+    }
+    // The sides to split, each beside its face: every side a face uses
+    // twice that a rule below names, a side its own chord carries among
+    // them until the end.
+    let mut wanted: Vec<(usize, Side)> = Vec::new();
+    // Wants each side of a stretch of `uses` that a face uses exactly twice.
+    let mut want_used_twice = |stretch: &[(Side, usize)]| {
+        for of_one_face in stretch.chunk_by(|a, b| a == b) {
+            if let [(s, i), _] = *of_one_face {
+                wanted.push((i, s));
+            }
+        }
+    };
+    for of_side in uses.chunk_by(|a, b| a.0 == b.0) {
+        if crate::validate::EdgeUses::past(of_side.len()) {
+            want_used_twice(of_side);
+        }
+    }
+    for (i, t) in paired(faces, chords) {
+        for s in shared_sides(t.map(Some)) {
+            let from = uses.partition_point(|&u| u < (s, i));
+            let to = from + uses[from..].partition_point(|&u| u == (s, i));
+            want_used_twice(&uses[from..to]);
         }
     }
     #[cfg(test)]
     if tests::FORCED.with(core::cell::Cell::get) {
         // Rows through `split` on every lane: every side every face has
         // inside is split, as if every face across made it.
-        let mut split: HashMap<FaceKey, Vec<Side>> = HashMap::new();
-        for (fk, uses) in &own {
-            for (s, &n) in uses {
-                if n == 2 && !held(s, *fk) {
-                    split.entry(*fk).or_default().push(*s);
-                }
-            }
-        }
-        for sides in split.values_mut() {
-            sides.sort_unstable();
-        }
-        return Ok(split);
+        want_used_twice(&uses);
     }
-    let inside =
-        |fk: FaceKey, s: &Side| own.get(&fk).and_then(|u| u.get(s)) == Some(&2) && !held(s, fk);
     let mut split: HashMap<FaceKey, Vec<Side>> = HashMap::new();
-    let mut users: HashMap<Side, (usize, Vec<FaceKey>)> = HashMap::new();
-    for (fk, uses) in &own {
-        for (s, &n) in uses {
-            let u = users.entry(*s).or_default();
-            u.0 += n;
-            u.1.push(*fk);
-        }
-    }
-    for (s, (total, faces_on)) in &users {
-        if crate::validate::EdgeUses::past(*total) {
-            for &fk in faces_on {
-                if inside(fk, s) {
-                    split.entry(fk).or_default().push(*s);
-                }
-            }
-        }
-    }
-    for ((f, g), triangles) in &paired {
-        if !paired.contains_key(&(*g, *f)) {
-            continue;
-        }
-        for &t in triangles {
-            for s in shared_sides(t.map(Some)) {
-                if inside(*f, &s) {
-                    split.entry(*f).or_default().push(s);
-                }
-            }
-        }
+    if wanted.is_empty() {
+        return Ok(split);
     }
     // In mesh-id order, which the ids' minting order makes a function of
     // the body and δ (D9), not of storage: a triangle with two sides split
     // takes its diagonal from this order.
-    for sides in split.values_mut() {
-        sides.sort_unstable();
-        sides.dedup();
+    wanted.sort_unstable();
+    wanted.dedup();
+    let carried: HashSet<(Side, FaceKey)> = chords
+        .iter()
+        .flat_map(|&(s, holders)| holders.map(|f| (s, f)))
+        .collect();
+    for (i, s) in wanted {
+        let face = faces[i].0;
+        if !carried.contains(&(s, face)) {
+            split.entry(face).or_default().push(s);
+        }
     }
     Ok(split)
+}
+
+/// **The pair trigger's triangles** ([`census`]), each beside its face's
+/// place in `faces`: face F's triangles all of whose corners are chord
+/// points F shares with one face G, where G has such a triangle toward F.
+/// A pair of faces' triangles stand together, in no order past that.
+fn paired(
+    faces: &[(FaceKey, Vec<[Option<u32>; 3]>)],
+    chords: &[(Side, [FaceKey; 2])],
+) -> Vec<(usize, [u32; 3])> {
+    // Each shared id's faces across: the two faces, the lesser key first,
+    // of every edge of two faces with a chord segment it is an end of.
+    let ids = chords.iter().map(|&((_, b), _)| b as usize + 1).max();
+    let mut across: Vec<Vec<[FaceKey; 2]>> = vec![Vec::new(); ids.unwrap_or(0)];
+    for &((a, b), [f, g]) in chords {
+        if f != g {
+            let pair = [f.min(g), f.max(g)];
+            for id in [a, b] {
+                let pairs = &mut across[id as usize];
+                if !pairs.contains(&pair) {
+                    pairs.push(pair);
+                }
+            }
+        }
+    }
+    let at = |id: u32| across.get(id as usize).map_or(&[][..], Vec::as_slice);
+    let mut toward = Vec::new();
+    for (i, (face, triangles)) in faces.iter().enumerate() {
+        for &t in triangles {
+            let [Some(a), Some(b), Some(c)] = t else {
+                continue;
+            };
+            for pair in at(a) {
+                if pair.contains(face) && at(b).contains(pair) && at(c).contains(pair) {
+                    toward.push((*pair, i, [a, b, c]));
+                }
+            }
+        }
+    }
+    toward.sort_unstable_by_key(|&(pair, ..)| pair);
+    toward
+        .chunk_by(|x, y| x.0 == y.0)
+        .filter(|of_pair| of_pair.iter().any(|&(_, i, _)| i != of_pair[0].1))
+        .flatten()
+        .map(|&(_, i, t)| (i, t))
+        .collect()
 }
 
 /// One corner of a triangle the split reads: its mesh id, its chart point
@@ -555,6 +577,13 @@ fn held(
 ///   `FoldedTriangle`, one off the surface past δ the certificate's
 ///   refusal; a piece that does neither is meshed, over the trim, and no
 ///   check of the join reads that.
+/// - **On a spheroid, the ray's point and not the foot**: the chart reads
+///   the surface point on the midpoint's ray from the centre, which is
+///   the sphere's foot under the stretch the spheroid is of it. It is not
+///   the nearest point, and a stretch keeps no angle, so a piece can wind
+///   against a spheroid where the sphere's does not, and its face then
+///   refuses `FoldedTriangle`
+///   (`work/tesslane/a-forced-split-on-a-long-spheroid-can-refuse-as-folded.md`).
 /// - **By surface kind, the chart midpoint**: a spindle sheet and a spline
 ///   or fitted face have no foot in closed form, and keep it. So does a
 ///   side whose midpoint has no single foot, on a cylinder's, cone's or
@@ -586,9 +615,11 @@ fn point_at(
     let mid = straight_midpoint(pa, pb);
     let foot = match surface {
         Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => surface.foot(mid),
+        // The point its ray from the centre reads, which has none there.
+        Surface::Spheroid { frame, .. } => ((mid - frame.origin()).norm() > 0.0).then_some(mid),
         _ => None,
     };
     let (Some(foot), Some(frame)) = (foot, surface.frame()) else {
@@ -612,17 +643,21 @@ fn point_at(
     match *surface {
         // atan2: chart — the chart's own closed form
         Surface::Cylinder { .. } => [copy(Real::atan2(y, x), chart[0]), h],
-        Surface::Cone { .. } => {
-            // The mirror nappe (`v < 0`) runs along −radial(u).
-            let nappe = if h < 0.0 { -1.0 } else { 1.0 };
+        Surface::Cone(cone) => {
+            // The mirror nappe runs along −radial(u).
+            let nappe = if cone.radius_at(h) < 0.0 { -1.0 } else { 1.0 };
+            let (sin, cos) = cone.slope().sin_cos();
+            let v = h * cos + (nappe * rho - cone.radius()) * sin;
             // atan2: chart — the chart's own closed form
-            [
-                copy(Real::atan2(nappe * y, nappe * x), chart[0]),
-                nappe * Real::sqrt(rho.powi(2) + h.powi(2)),
-            ]
+            [copy(Real::atan2(nappe * y, nappe * x), chart[0]), v]
         }
         // atan2: chart — the chart's own closed form
         Surface::Sphere { .. } => [copy(Real::atan2(y, x), chart[0]), Real::atan2(h, rho)],
+        // atan2: chart — the chart's own closed form
+        Surface::Spheroid { radii, .. } => [
+            copy(Real::atan2(y, x), chart[0]),
+            Real::atan2(h / radii.polar_radius(), rho / radii.equatorial_radius()),
+        ],
         Surface::Torus { ring, .. } => {
             // atan2: chart — the chart's own closed form
             let v = copy(Real::atan2(h, rho - ring.major_radius()), chart[1]);
@@ -836,7 +871,8 @@ mod tests {
 
     /// **A side splits at the foot of its straight midpoint, read back to
     /// the chart on the copy nearest its chart midpoint.** On a cylinder,
-    /// cones of half-angle 0.1 to 1.2 on either nappe, a sphere and a ring
+    /// cones of half-angle 0.1 to 1.2 on either nappe and held at the apex
+    /// or at a circle, a sphere and a ring
     /// torus, sides up to a third of a turn wide and across the seam
     /// (`u` past a turn): the split point is on the surface, nearer the
     /// straight midpoint than the chart midpoint's point is (or as near),
@@ -860,13 +896,13 @@ mod tests {
             },
         ];
         for half_angle in [0.1, 0.5, 1.2] {
-            surfaces.push(Surface::Cone {
-                frame: frame(),
-                half_angle: geom::HalfAngle::fixture(half_angle),
-            });
+            let slope = geom::ConeSlope::fixture_half_angle(half_angle);
+            let radius = geom::Radius::fixture(2.0, Tol::witness());
+            surfaces.push(Surface::Cone(geom::Cone::at_apex(frame(), slope)));
+            surfaces.push(Surface::Cone(geom::Cone::at_circle(frame(), radius, slope)));
         }
         for surface in &surfaces {
-            let nappes: &[f64] = if matches!(surface, Surface::Cone { .. }) {
+            let nappes: &[f64] = if matches!(surface, Surface::Cone(_)) {
                 &[1.0, -1.0]
             } else {
                 &[1.0]
@@ -911,7 +947,7 @@ mod tests {
                 }
             }
             let (apex, end) = match surface {
-                Surface::Cone { .. } => ([7.0, 0.0], [0.5, 2.0]),
+                Surface::Cone(cone) => ([7.0, cone.apex_v()], [0.5, 2.0]),
                 Surface::Sphere { .. } => ([7.0, core::f64::consts::FRAC_PI_2], [0.5, 0.3]),
                 _ => continue,
             };
@@ -933,6 +969,72 @@ mod tests {
             [0.5, 0.7],
             "a spindle sheet keeps its chart midpoint"
         );
+    }
+
+    /// **A spheroid's side splits where the sphere's does** that it is a
+    /// stretch of: between the same two chart points, a pole among them,
+    /// prolate and oblate to 10:1.
+    #[test]
+    fn a_spheroids_side_splits_where_its_spheres_does() {
+        let tol = Tol::witness();
+        let sphere = Surface::Sphere {
+            frame: frame(),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let pole = [7.0, core::f64::consts::FRAC_PI_2];
+        for (a, c) in [(1.0, 10.0), (10.0, 1.0), (0.3, 0.3)] {
+            let spheroid = Surface::Spheroid {
+                frame: frame(),
+                radii: geom::SpheroidRadii::fixture(a, c, tol),
+            };
+            for (from, to, at_pole) in [
+                ([0.1, 0.4], [0.9, 1.0], false),
+                ([5.9, -0.4], [6.6, 0.5], false),
+                ([1.0, 1.1], [3.0, 0.3], false),
+                (pole, [0.5, 0.3], true),
+            ] {
+                let split = |s: &Surface<f64>| {
+                    let ends = (s.eval(from[0], from[1]), s.eval(to[0], to[1]));
+                    point_at(s, ends, (from, at_pole), (to, false))
+                };
+                let (got, want) = (split(&spheroid), split(&sphere));
+                assert!(
+                    (got[0] - want[0]).abs() < 1e-12 && (got[1] - want[1]).abs() < 1e-12,
+                    "a {a} c {c}, {from:?} to {to:?}: {got:?} against {want:?}"
+                );
+            }
+        }
+    }
+
+    /// **A forced split of a long spheroid's zone refuses as folded**, where
+    /// its sphere's meshes: latitudes −0.5 to 0.9 over 2 rad, with every
+    /// inside side split ([`FORCED`]), at radii 1:1 and 1:10. No body has
+    /// been found that does so unforced
+    /// (`work/tesslane/a-forced-split-on-a-long-spheroid-can-refuse-as-folded.md`).
+    #[test]
+    fn a_forced_split_of_a_long_spheroids_zone_refuses_as_folded() {
+        let turn = sweep::Revolution::Partial(2.0);
+        let tol = Tol::witness();
+        for part in [0.3, 0.1, 0.03] {
+            for (ratio, folds) in [(1.0, false), (10.0, true)] {
+                let radii = (1.0, ratio);
+                let zone = sweep::test_support::spheroid_zone::<f64>(radii, (-0.5, 0.9), turn, tol);
+                let body = topo::test_support::finished("the zone", zone, tol);
+                FORCED.with(|f| f.set(true));
+                let got = crate::tessellate(&body, part, tol);
+                FORCED.with(|f| f.set(false));
+                match got {
+                    Ok(mesh) => {
+                        assert!(!folds, "ratio {ratio}, δ {part}: meshes");
+                        assert_eq!(crate::validate::check_mesh(&mesh), Ok(()));
+                    }
+                    Err(e) => assert!(
+                        folds && matches!(e, TessellateError::FoldedTriangle { .. }),
+                        "ratio {ratio}, δ {part}: {e:?}"
+                    ),
+                }
+            }
+        }
     }
 
     /// **`held` alone, the unit row it is**: a piece handed straight to it
@@ -1097,14 +1199,15 @@ mod tests {
     /// lays three triangles on side `(1, 2)` (no chord carries it, so its
     /// uses are all inside); `f` uses it twice, as an inside side should
     /// be. The census answers the typed refusal naming `g`, not a panic
-    /// and not a split list.
+    /// and not a split list. Where `h` lays three on a lesser side too, the
+    /// one named is whichever comes first in the faces' order.
     #[test]
     fn the_census_refuses_a_face_using_a_side_three_times() {
         let body = sweep::test_support::cube::<f64>(1.0, Tol::witness());
         let keys: Vec<_> = body.faces().map(|(k, _)| k).collect();
-        let (f, g) = (keys[0], keys[1]);
+        let (f, g, h) = (keys[0], keys[1], keys[2]);
         let on = |a: u32, b: u32| [Some(a), Some(b), None];
-        let faces = vec![
+        let mut faces = vec![
             (f, vec![on(1, 2), on(2, 1)]),
             (g, vec![on(1, 2), on(2, 1), on(1, 2)]),
         ];
@@ -1115,6 +1218,17 @@ mod tests {
             ),
             "g's third use of (1, 2) is refused, naming g"
         );
+        faces.push((h, vec![on(0, 1), on(1, 0), on(0, 1)]));
+        for first in [g, h] {
+            assert!(
+                matches!(
+                    census(&faces, &[]),
+                    Err(TessellateError::Triangulation { face }) if face == first
+                ),
+                "of two such faces the first in order is named, {first:?}"
+            );
+            faces.reverse();
+        }
     }
 
     /// The pieces `held` reads while `body` meshes at δ with every side

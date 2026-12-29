@@ -270,13 +270,9 @@ fn drawn(rng: &mut fuzz::Rng) -> Approach {
     }
 }
 
-/// Whether the reading stopped on the shared recursion's cell budget
-/// ([`crate::ssi::SsiError::CellBudget`]).
+/// Whether the reading stopped on a cap of the kernel's.
 fn budget_spent(got: &Result<Components<f64>, SectionError>) -> bool {
-    let spent = super::super::whole_reading_refused(crate::ssi::SsiError::CellBudget {
-        budget: crate::ssi::exhaust::SSI_MAX_CELLS,
-    });
-    matches!(got, Err(e) if format!("{e:?}") == format!("{spent:?}"))
+    matches!(got, Err(SectionError::Spent(_)))
 }
 
 /// **An approach at a side or corner within the band escalates**, over
@@ -332,7 +328,7 @@ fn the_sides_are_decided_on_the_log_and_cut_off_it() {
         };
         let boxes = crate::ssi::enclose::NurbsBoxes::new(&net);
         let (got, log) =
-            geom_core::scope::detached(|| super::sides::past_the_band(&boxes, &form, b));
+            geom_core::k_stats::detached(|| super::sides::past_the_band(&boxes, &form, b));
         let log = log.recorded();
         (got, log.verdicts.len(), log.escalations.len())
     };

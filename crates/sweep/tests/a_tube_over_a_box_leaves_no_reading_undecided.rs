@@ -24,12 +24,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use geom_core::k_stats;
 use geom_core::sym::with_session_rules;
 use geom_core::{
     Decide, Interval, ParamSymbol, Point2, Real, RigidMotion, Sym, SymBudget, SymRules, Tol,
     UnitVec3,
 };
-use geom_core::{k_stats, scope};
 use profile::{Profile, RawLoop, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, TubeWindow, extrude, tube_along_arc, tube_along_arc_hollow};
 
@@ -37,7 +37,7 @@ type Boxed = Sym<Interval>;
 
 /// The undecided readings of `work`, by predicate.
 fn undecided<R>(work: impl FnOnce() -> R) -> (R, BTreeMap<geom_core::Predicate, usize>) {
-    let (out, record) = scope::detached(work);
+    let (out, record) = k_stats::detached(work);
     let mut by_name = BTreeMap::new();
     for escalation in &record.recorded().escalations {
         *by_name.entry(escalation.predicate()).or_default() += 1;
@@ -222,10 +222,7 @@ fn a_turned_pins_rim_runs_decide_over_its_radius() {
         let profile = Profile::new(SketchPlane::from_frame(turn), vec![rim])
             .validate(tol)
             .expect("the disc validates");
-        let along = Extrusion::Distance {
-            depth: c(2.0),
-            side: ExtrudeSide::Along,
-        };
+        let along = Extrusion::straight(c(2.0), ExtrudeSide::Along);
         let pin = extrude(&profile, along, tol).expect("the pin builds").body;
         let pin = topo::take::<Boxed>(&Arc::new(pin), tol).expect("the pin finishes");
         // The pin's axis runs `(0, −sin, cos)`; the cube's edge along z
@@ -252,5 +249,42 @@ fn a_turned_pins_rim_runs_decide_over_its_radius() {
             })
             .collect();
         assert!(runs.is_empty(), "gate {:?}: {left:?}", gate.is_ok());
+    });
+}
+
+/// **A bend's torus faces turned are counted over a box too**: the two claim
+/// the torus twice, their claims read by the closed form that measures them.
+/// The sound bend at `± 1e-6` on its major radius is
+/// [`a_bend_decides_at_sym_at_a_micron`]'s.
+#[test]
+fn a_bend_whose_torus_faces_are_turned_is_counted_over_a_box() {
+    if !the_door_builds_over_microns() {
+        return;
+    }
+    let tol = Tol::witness();
+    in_session(|| {
+        let window = TubeWindow::Arc {
+            t0: Boxed::from_f64(0.0),
+            t1: Boxed::from_f64(1.0),
+        };
+        let major = boxed("major", 2.0, 1e-6);
+        let minor = Boxed::from_f64(0.5);
+        let bend = tube_along_arc(RigidMotion::identity(), major, window, minor, tol).unwrap();
+        let faces: Vec<_> = bend
+            .body
+            .faces()
+            .map(|(f, _)| f)
+            .filter(|&f| matches!(bend.body.face_surface(f), Ok(geom::Surface::Torus { .. })))
+            .collect();
+        assert_eq!(faces.len(), 2);
+        let turned = faces.iter().fold(bend.body.into_body(), |b, &f| {
+            b.flipped_face_sense_for_tests(f, tol).unwrap()
+        });
+        let found = topo::validate_geometric(&turned, tol).unwrap_err();
+        let twice = topo::ValidationError::SeamRegionOvercovered {
+            face: faces[0],
+            times: 2,
+        };
+        assert!(found.contains(&twice), "{found:?}");
     });
 }

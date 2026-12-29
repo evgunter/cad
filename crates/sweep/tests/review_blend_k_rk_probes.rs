@@ -2,11 +2,11 @@
 //! by the tilt's direction against the short chord, and by the sketch
 //! plane's pose; each row re-execs this binary at a chosen
 //! `CAD_AMBIGUITY_K` (the `fillet_h6_cap_rim` pattern) and reads the
-//! outcome back off `RKPROBE` lines. At ε = 1e-12 the children at
+//! outcome back off `RKPROBE` lines. At the least ε the children at
 //! K = 2.001 and 2.1 lack the headroom and run at the default ε, so only
 //! K = 3 is read there.
 //!
-//! The algebra the rows pin: the worst admitted vector `(ε, 0, K·ε)`
+//! The algebra the rows pin: the vector `(ε, 0, K·ε)`, a tilt of `1/K`,
 //! tilts a line wall whose chord is PERPENDICULAR to the in-plane
 //! component by `sin θ = K/√(K² + 1)`. Levered at a rim of chord
 //! `f·K·ε` the wedge would be `f·K·sin θ` (in ε), in band for `f` near
@@ -24,17 +24,12 @@
 //! `f·K·ε·sin θ` apart, inside the band, so there the rectangle is
 //! `f·K·ε/sin θ` across ([`short_side`]).
 //!
-//! The in-plane component is built at [`IN_PLANE`]·ε rather than at ε
-//! exactly: `sweep::ExtrusionRead::Obliquity`'s band is OPEN at ε, so a vector one
-//! ulp over the threshold escalates rather than being admitted, and on
-//! a tilted sketch plane — whose frame axes are irrational — building
-//! `u·ε + n·K·ε` and reading its in-plane part back rounds. It came
-//! back one ulp high at ε = 1e-12, and the gate refused it, correctly.
 //! The normal component, `K·ε`, is the extrusion's height gate's
-//! escalation itself, and read back off a tilted frame it rounds to
-//! either side of it. These rows want a vector both gates ADMIT, so each
-//! component sits a billionth on the admitted side of its threshold
-//! (the normal one at `K·ε/`[`IN_PLANE`]) instead of exactly on it;
+//! escalation itself, and on a tilted sketch plane, whose frame axes are
+//! irrational, building `u·ε + n·K·ε` and reading it back rounds to
+//! either side of it. These rows want a vector the gate ADMITS, so it
+//! sits a billionth on the admitted side, at `K·ε/`[`IN_PLANE`]. The
+//! in-plane component sits as far under ε, at [`IN_PLANE`]`·ε`;
 //! every margin above is unchanged to twelve digits. On the tilted
 //! plane the slab stands a further [`TILTED_ROUNDING`] thick, a length
 //! and not a fraction of ε, which moves those margins by about a part
@@ -49,9 +44,7 @@ use sweep::test_support::sketch_from_axes;
 use sweep::{Extrusion, extrude};
 use topo::validate_geometric;
 
-/// The in-plane component's size as a fraction of ε (module docs): as
-/// close to the obliquity threshold as a rotated frame can be read
-/// back from, and below it on every frame and every ε row.
+/// The in-plane component's size as a fraction of ε (module docs).
 const IN_PLANE: f64 = 1.0 - 1e-9;
 
 /// What the tilted slab's height adds over `K·ε/`[`IN_PLANE`], in
@@ -129,7 +122,11 @@ fn print_rk_probe() {
     };
     let w = in_plane * (IN_PLANE * eps) + n * (k * eps / IN_PLANE + rounding);
     let short = short_side(f, &tilt, tol);
-    match extrude(&rect(plane, 2.0, short), Extrusion::Vector(w), tol) {
+    // The question of the finish refuses so thin a slab for its short edges.
+    let built = topo::test_support::answered_unasked(|| {
+        extrude(&rect(plane, 2.0, short), Extrusion::Vector(w), tol)
+    });
+    match built {
         Ok(built) => {
             println!("RKPROBE extrude=Ok");
             let (conventional, pair, chart) = chart_counts(&built);

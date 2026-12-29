@@ -70,7 +70,7 @@ fn a_box_across_a_near_full_arcs_gap_is_not_read_outside() {
 /// parameter is named on the turn from the start.
 #[test]
 fn a_parameter_in_an_arcs_gap_is_recorded_alike_in_every_lane() {
-    use geom_core::scope::Bracket;
+    use geom_core::k_stats::Bracket;
     fn read<T: Decide>(t: f64, (t0, t1): (f64, f64)) -> (Result<Sign, ()>, Vec<String>) {
         let k = T::from_f64;
         let v = |x, y, z| Vec3::new(k(x), k(y), k(z));
@@ -82,7 +82,7 @@ fn a_parameter_in_an_arcs_gap_is_recorded_alike_in_every_lane() {
         let span = (k(t0), k(t1));
         let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
         // Named as every reader of an arc names it.
-        let t = carrier.branch_near(k(t), geom::mid_param(span.0, span.1));
+        let t = carrier.turn_near(k(t), geom::mid_param(span.0, span.1));
         let bracket = Bracket::open();
         let got = span_reading(&carrier, t, span, k(1.0), k(0.0), band).map_err(|_| ());
         let log = bracket.finish();

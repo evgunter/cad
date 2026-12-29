@@ -7,7 +7,11 @@
 //! built: the record is confirmed where the pose is a nondegenerate
 //! touch (`Tangent`, its relative curvature definitely positive) strictly
 //! inside the edge's span, and the touch point strictly inside both
-//! cells. A face pair is found on the closed-form lane of the two
+//! cells. A touch that an end of the span owns by the end rule (C5) is not
+//! inside it, however far along the span it lies. An edge that ends a
+//! line touch is read off that line instead ([`edge_on_tangent_line`]):
+//! its point is where it meets the line, and its relative curvature
+//! against the face is read there. A face pair is found on the closed-form lane of the two
 //! carriers, and confirmed there when three readings hold: the relative
 //! curvature `κ_rel` of the two carriers across the point is definitely
 //! positive (their second-order separation, levered by the curved
@@ -18,24 +22,32 @@
 //! point is the touch analysis's reading of the faces around it, not
 //! this record's.
 //!
+//! A spline wall on a plane has no closed form: its point is the
+//! certificate's ([`WallOnPlane`]), whose reading of the bend stands for
+//! `κ_rel`'s, and which says how far about the point the two stay near one
+//! another; the record is confirmed where both cells hold all of that.
+//!
 //! The closed forms here are touch points, not the crossing sections
 //! `boolean::section_cert` derives for the same carrier pairs (a
 //! sample of the section circle, its touch a band fallback) nor the
 //! ray roots `solid_contain` reads: neither answers the point
 //! where the carriers come nearest.
 
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
 use super::curved::{self, decided_as};
-use super::{CensusSubject, CensusUnsupportedCause, FaceContainment, ValidationError};
+use super::{CensusUnsupportedCause, FaceContainment, PairFindings, TakesUndecided};
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId, FaceKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 
 geom_core::decisions! {
     /// Whether two curved faces touch at a point.
     pub enum PointTouchRead {
         /// The two part at second order.
         Kappa,
+        /// An edge parts from the face at second order, where it meets
+        /// the line its own face and that one are tangent along.
+        KappaOnLine,
         /// The two are at one point.
         Gap,
         /// The point stands off the sphere's centre.
@@ -196,27 +208,102 @@ pub(crate) fn plane_foot<T: Real>(
     center - normal * geom::plane_offset(origin, normal, center)
 }
 
+/// **A convex spline wall and a plane it stands outside of**, touching at
+/// one point: the certificate's touch
+/// ([`geom_brep::wall_touch::wall_touch`]) read at `T`, by the confirm lane here
+/// and by the boolean's point-touch door. That the wall comes near the
+/// plane once, on the plane's outward side, and bends away from it there
+/// is the certificate's; whether the two meet there is
+/// [`Self::gap`]'s sign, the reader's to decide.
+#[derive(Clone, Copy)]
+pub(crate) struct WallOnPlane<T: Real> {
+    at: Point3<T>,
+    gap: T,
+    arc: f64,
+}
+
+impl<T: geom_brep::ScalarLanes> WallOnPlane<T> {
+    /// The touch of two faces' carriers with their senses, in either
+    /// order; none for any other pair, and none where the certificate
+    /// reads none.
+    pub(crate) fn of(
+        x: (&geom::Surface<T>, bool),
+        y: (&geom::Surface<T>, bool),
+        band: Band,
+    ) -> Option<Self> {
+        let ((wall, wall_sense), (plane, plane_sense)) = match (x.0, y.0) {
+            (geom::Surface::Nurbs(_), geom::Surface::Plane { .. }) => (x, y),
+            (geom::Surface::Plane { .. }, geom::Surface::Nurbs(_)) => (y, x),
+            _ => return None,
+        };
+        let (geom::Surface::Nurbs(net), geom::Surface::Plane { frame, .. }) = (wall, plane) else {
+            unreachable!("a wall and a plane were matched above")
+        };
+        // A plane face of sense false has its material on the stored
+        // normal's side.
+        let (origin, axis) = (frame.origin(), frame.axis());
+        let outward = if plane_sense { axis } else { -axis };
+        let (values, on) = (wall.value_view(), plane.value_view());
+        let (chart, geom::Surface::Plane { frame: seen, .. }) = (values.spline_chart()?, &*on)
+        else {
+            unreachable!("a plane's value view is a plane")
+        };
+        let facing = if plane_sense {
+            seen.axis()
+        } else {
+            -seen.axis()
+        };
+        let touch = T::wall_touch((chart, wall_sense), seen.origin(), facing, band)?;
+        let at = geom_brep::wall_touch::wall_point(net, touch.at);
+        Some(Self {
+            at,
+            gap: geom::plane_offset(origin, outward, at),
+            arc: touch.arc,
+        })
+    }
+
+    /// The wall's height over the plane where it stands lowest: zero
+    /// where they touch.
+    pub(crate) fn gap(&self) -> T {
+        self.gap
+    }
+
+    /// The wall's lowest point.
+    pub(crate) fn at(&self) -> Point3<T> {
+        self.at
+    }
+
+    /// How far from the point the two stand near one another
+    /// ([`geom_brep::wall_touch::WallTouch::arc`]).
+    pub(crate) fn arc(&self) -> f64 {
+        self.arc
+    }
+}
+
+/// **The band a touch's point is placed on**, whose definite `In` stands
+/// the point at least `near` from the face's boundary, `near` being how
+/// far from it the two carriers stay near one another; none for a length
+/// the band cannot hold.
+pub(crate) fn clearance(near: f64, band: Band) -> Option<Band> {
+    Band::new(near * (band.zero() / band.escalate()), near).ok()
+}
+
 /// `κ_rel` at a candidate touch: definitely positive, `Some(true)`, the
 /// carriers part to second order about it; definitely negative,
 /// `Some(false)`, they cross there. In the band, `None`, pushed: the
 /// degenerate residue, which escalates (`[topology.tiers]`'s classes),
 /// since a touch the sagitta cannot tell from a crossing is neither.
 fn separates<T: Decide>(
+    read: PointTouchRead,
     kappa: T,
     arm: geom_core::Lever<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<bool> {
-    match geom_core::k_stats::decide_nonzero(
-        PointTouchRead::Kappa,
-        Margin::sagitta(kappa, arm),
-        band,
-    ) {
+    match geom_core::k_stats::decide_nonzero(read, Margin::sagitta(kappa, arm), band) {
         Ok(sign) => Some(sign == geom_core::NonzeroSign::Positive),
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated {
-                cause: cause.erased(),
-            });
+            errors.undecided(cause.erased());
             None
         }
     }
@@ -229,10 +316,12 @@ fn nondegenerate<T: Decide>(
     kappa: T,
     arm: geom_core::Lever<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Touch<T>> {
     match touch {
-        Touch::At(_) if !separates(kappa, arm, band, errors)? => Some(Touch::Apart),
+        Touch::At(_) if !separates(PointTouchRead::Kappa, kappa, arm, band, errors)? => {
+            Some(Touch::Apart)
+        }
         touch => Some(touch),
     }
 }
@@ -245,7 +334,7 @@ fn coincident<T: Decide>(
     reach: T,
     at: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Touch<T>> {
     Some(
         match decided_as(PointTouchRead::Gap, Margin::of(gap - reach), band, errors)? {
@@ -261,7 +350,7 @@ fn on_sphere<T: Decide>(
     (c, r, arm): (Point3<T>, T, geom_core::Lever<T>),
     foot: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Touch<T>> {
     let toward = Toward::of(c, r, foot);
     // The touch point is on the sphere along `c → foot`, so a foot at
@@ -280,7 +369,7 @@ fn sphere_sphere<T: Decide>(
     (c1, r1, arm1): (Point3<T>, T, geom_core::Lever<T>),
     (c2, r2, arm2): (Point3<T>, T, geom_core::Lever<T>),
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Touch<T>> {
     let outside = Outside::of((c1, r1), (c2, r2));
     let (u, dist) = (outside.u, outside.dist);
@@ -346,7 +435,8 @@ fn unread_point_touch(
                 | PoseRefusal::InBand { .. }
                 | PoseRefusal::KernelLimit(_),
             )
-            | CrossWhy::Method { .. },
+            | CrossWhy::Method { .. }
+            | CrossWhy::End { .. },
         )
         | None => (
             "an edge–face point touch the curve × face reading ran on and did not read: a \
@@ -357,17 +447,11 @@ fn unread_point_touch(
     }
 }
 
-fn refused(
-    subject: CensusSubject,
-    what: &'static str,
-    reach: crate::contact::ContactReach,
-) -> ValidationError {
-    ValidationError::CensusUnsupported {
-        subject,
-        cause: CensusUnsupportedCause::ContactLane(
-            crate::contact::ContactRefusal::NotCertifiable { what, reach },
-        ),
-    }
+fn refused(what: &'static str, reach: crate::contact::ContactReach) -> CensusUnsupportedCause {
+    CensusUnsupportedCause::ContactLane(crate::contact::ContactRefusal::NotCertifiable {
+        what,
+        reach,
+    })
 }
 
 /// Whether `face` holds `p`, a touch point on its carrier, strictly
@@ -380,16 +464,18 @@ fn in_face<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     p: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<bool> {
     match super::placed(body, face, p, band, errors)? {
         Some(at) => Some(at == FaceContainment::In),
         None => {
-            errors.push(refused(
-                CensusSubject::Entity(EntityId::Face(face)),
-                "a point-touch record on a face whose trim the containment door does not read",
-                super::TRIM_OUTSIDE_THE_CONTAINMENT_DOOR,
-            ));
+            errors.unread(
+                EntityId::Face(face),
+                refused(
+                    "a point-touch record on a face whose trim the containment door does not read",
+                    super::TRIM_OUTSIDE_THE_CONTAINMENT_DOOR,
+                ),
+            );
             None
         }
     }
@@ -397,8 +483,8 @@ fn in_face<T: geom_brep::ScalarLanes>(
 
 fn read<T: Real>(
     touch: Option<Touch<T>>,
-    inside: impl FnOnce(Point3<T>, &mut Vec<ValidationError>) -> Option<bool>,
-    errors: &mut Vec<ValidationError>,
+    inside: impl FnOnce(Point3<T>, &mut PairFindings) -> Option<bool>,
+    errors: &mut PairFindings,
 ) -> Read {
     match touch {
         None => Read::Pushed,
@@ -415,15 +501,15 @@ fn read<T: Real>(
 /// face crossing reading of the edge's span against the face's carrier
 /// (module docs): a nondegenerate touch strictly inside the span is the
 /// candidate, checked inside both cells; apart, crossings only, or a
-/// touch at an end of the span is stale; a span lying on the carrier is
-/// the caller's to read along it ([`Read::Lies`]); one through a cone's
+/// touch that an end of the span owns is stale; a span lying on the
+/// carrier is the caller's to read along it ([`Read::Lies`]); one through a cone's
 /// apex, and a window, refuse typed.
 pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     face: FaceKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Read {
     edge_touch(body, edge, face, band, errors).0
 }
@@ -436,30 +522,36 @@ pub(super) fn edge_touch<T: geom_brep::ScalarLanes>(
     edge: EdgeKey,
     face: FaceKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> (Read, Option<(Point3<T>, T)>) {
     use geom_brep::curve_face::{CrossWhy, OnSpan, Pose, PoseRefusal, cross};
     use geom_brep::curve_pair::MeetKind;
-    let subject = CensusSubject::Entity(EntityId::Edge(edge));
-    let Some(span) = curved::span_of(body, edge, band, errors) else {
-        return (Read::Pushed, None);
+    let cell = EntityId::Edge(edge);
+    let span = match curved::span_of(body, edge, band) {
+        Ok(span) => span,
+        Err(why) => {
+            why.report(errors);
+            return (Read::Pushed, None);
+        }
     };
     let Some(surface) = body.face(face).and_then(|f| f.surface().ok().cloned()) else {
-        errors.push(refused(
-            CensusSubject::Entity(EntityId::Face(face)),
-            "a point-touch record on a face with no surface",
-            crate::contact::ContactReach::Unread,
-        ));
+        errors.unread(
+            EntityId::Face(face),
+            refused(
+                "a point-touch record on a face with no surface",
+                crate::contact::ContactReach::Unread,
+            ),
+        );
         return (Read::Pushed, None);
     };
     let mut found_at = None;
     let touch = match cross(&span.span(), &surface, band) {
         Ok(found) => match found.pose {
-            Pose::Tangent(touch) => match found.meetings.first() {
+            Pose::Tangent(_) => match found.meetings.first().map(|m| (m.on_span, &m.place)) {
                 // The pose's touch is a closed form: solved. A proposal
                 // here is a kernel fault, never a miss.
-                Some(m) if matches!(m.on_span, OnSpan::Inside) => {
-                    let Some((t, point)) = m.place.solved() else {
+                Some((OnSpan::Inside, place)) => {
+                    let Some((t, point)) = place.solved() else {
                         unreachable!(
                             "the census was handed a Tangent pose's touch as a searched \
                              crossing: the pose places its touch in closed form"
@@ -468,37 +560,22 @@ pub(super) fn edge_touch<T: geom_brep::ScalarLanes>(
                     found_at = Some((point, t));
                     Touch::At(point)
                 }
-                // A touch the end rule gives an end by its run: its
-                // in-band arc reaches the end, and the meeting is the
-                // end's with the surface. The record is of the edge's
-                // interior, which holds the touch's own point wherever
-                // that point is decided inside the span, clear of both
-                // ends by its chord; at an end or past it the touch is
-                // the vertex's, and a chord in the band's gap escalates.
-                Some(m) if matches!(m.on_span, OnSpan::Joined { .. }) => {
-                    match span.span().place_param(touch.at, band) {
-                        Ok(geom_brep::curve_pair::Place::Inside) => {
-                            found_at = Some((touch.point, touch.at));
-                            Touch::At(touch.point)
-                        }
-                        Ok(_) => Touch::Apart,
-                        Err(cause) => {
-                            errors.push(ValidationError::CensusEscalated { cause });
-                            return (Read::Pushed, None);
-                        }
-                    }
-                }
-                _ => Touch::Apart,
+                // An end's, by its chord or by a run on the surface (C5's
+                // end rule): the vertex's, or, where the run passes over
+                // the face's boundary, that boundary's.
+                Some((OnSpan::End(_) | OnSpan::Joined { .. }, _)) | None => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
             Pose::Lies(_) => return (Read::Lies, None),
             Pose::Through(_) => {
-                errors.push(refused(
-                    subject,
-                    "an edge through a cone face's apex: a point the cone has no tangent \
-                     plane at, read by the apex vertex's records",
-                    crate::contact::ContactReach::Unread,
-                ));
+                errors.unread(
+                    cell,
+                    refused(
+                        "an edge through a cone face's apex: a point the cone has no tangent \
+                         plane at, read by the apex vertex's records",
+                        crate::contact::ContactReach::Unread,
+                    ),
+                );
                 return (Read::Pushed, None);
             }
         },
@@ -508,21 +585,21 @@ pub(super) fn edge_touch<T: geom_brep::ScalarLanes>(
                 unreachable!("the curve × face reading faulted: {what}")
             }
             let cause = match leading.why {
-                CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => Some(diag),
+                CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => Some(diag.reading()),
                 CrossWhy::Method { fault, .. } => match fault.kind() {
                     MeetKind::Escalated(diag) | MeetKind::Touch(diag) => Some(diag),
                     MeetKind::Unread(_) | MeetKind::Fault { .. } => None,
                 },
+                CrossWhy::End { diag, .. } => Some(diag),
                 CrossWhy::Pose(_) => None,
             };
-            let why = Some(leading.why);
-            errors.push(cause.map_or_else(
-                || {
-                    let (what, reach) = unread_point_touch(why);
-                    refused(subject, what, reach)
-                },
-                |cause| ValidationError::CensusEscalated { cause },
-            ));
+            match cause {
+                Some(cause) => errors.undecided(cause),
+                None => {
+                    let (what, reach) = unread_point_touch(Some(leading.why));
+                    errors.unread(cell, refused(what, reach));
+                }
+            }
             return (Read::Pushed, None);
         }
     };
@@ -530,7 +607,11 @@ pub(super) fn edge_touch<T: geom_brep::ScalarLanes>(
         Some(touch),
         |p, errors| {
             super::in_both(
-                |errors| curved::on_curved_interior(body, edge, p, band, errors),
+                |errors| {
+                    curved::on_curved_interior(body, edge, p, band)
+                        .map_err(|why| why.report(errors))
+                        .ok()
+                },
                 |errors| in_face(body, face, p, band, errors),
                 errors,
             )
@@ -538,6 +619,128 @@ pub(super) fn edge_touch<T: geom_brep::ScalarLanes>(
         errors,
     );
     (answer, found_at)
+}
+
+/// **The end vertex that owns the touch of `edge` and `face`'s carrier**
+/// (C5's end rule): the end the crossing reading puts the pose's one touch
+/// at, by its chord or by a run on the surface. `None` where the touch is
+/// strictly inside the edge, or the two do not touch, or the reading
+/// refuses. The run is read on the carrier, with no reading of the face's
+/// trim: which cell of `face` holds the end is the caller's to ask.
+pub(super) fn touch_end<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    face: FaceKey,
+    band: Band,
+) -> Option<VertexKey> {
+    use geom_brep::curve_face::{Pose, cross};
+    use geom_brep::curve_pair::SpanEnd;
+    let span = curved::edge_span(body, edge, band)?;
+    let surface = body.face(face)?.surface().ok()?;
+    let found = cross(&span.span(), surface, band).ok()?;
+    let Pose::Tangent(_) = found.pose else {
+        return None;
+    };
+    let (start, stop) = crate::query::edge_ends(body, edge);
+    found.meetings.first()?.on_span.end().map(|end| match end {
+        SpanEnd::Start => start,
+        SpanEnd::Stop => stop,
+    })
+}
+
+/// **One edge–face record read off a tangency decision** (C7): `wall`, a
+/// face `edge` bounds, and `face` are tangent along a line, so their
+/// carriers meet on that line alone, each in one closed side of the other,
+/// and `edge` meets `face`'s carrier exactly where it meets the line. The
+/// line is the one the two carriers derive on this body
+/// ([`crate::tangent_line::at_rest`]), and the edge's meetings with
+/// it are the crossing layer's reading
+/// ([`crate::tangent_line::span_on_locus`]).
+///
+/// Met where a meeting strictly inside the edge is strictly inside `face`,
+/// and the edge leaves `face`'s carrier there with a relative curvature
+/// clear of zero ([`leaves`]), in band otherwise. Stale where `face`'s
+/// trim leaves out every such meeting, and where the edge meets the line
+/// at its ends alone: the touch there is its end vertex's. The line is
+/// read where the two faces share no stretch of it too: two pieces of a
+/// cut touch may not, and the trim answers for them.
+///
+/// **Over a box the face is asked of every place a member's own meeting can
+/// be** ([`crate::tangent_line::LocusPoints::asked`]). Nothing else here
+/// decides `face`'s boundary clear of the line, and where it runs among those
+/// places the reading is in band. No other pass says so: the edge meets that
+/// boundary, and the two faces' record answers for it.
+///
+/// `None` where this reading says nothing: the two derive no tangent
+/// line, or the edge does not meet it, runs along it, or does not read
+/// against it. An edge that passes the line within the
+/// band's strip about it is among these, and is not met here.
+pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    (wall, face): (FaceKey, FaceKey),
+    band: Band,
+    errors: &mut PairFindings,
+) -> Option<Read> {
+    use crate::tangent_line::{LocusMeetings, span_on_locus, window};
+    let line = crate::tangent_line::at_rest(body, [wall, face], band)?;
+    let surface = body.face(face)?.surface().ok()?;
+    let span = curved::edge_span(body, edge, band)?;
+    let reach = window(&line, body, body.proven_edge(edge));
+    let on = span.span();
+    let met = span_on_locus(&on, (&line, reach), band).unwrap_or_else(|fault| {
+        super::census_fault(
+            format_args!("{edge:?} against the line {wall:?} and {face:?} are tangent along"),
+            fault.what,
+        )
+    });
+    let LocusMeetings::Points(met) = met else {
+        return None;
+    };
+    let mut unread = errors.again();
+    let asked = met.asked(band, |own| {
+        let at = own.map_err(|open| unread.undecided(open)).ok()?;
+        match in_face(body, face, at.1, band, &mut unread) {
+            Some(true) => leaves(&span, at, surface, band, &mut unread),
+            read => read,
+        }
+    });
+    let reads: Vec<_> = asked.collect();
+    if reads.is_empty() {
+        return (!met.ends.is_empty()).then_some(Read::Stale);
+    }
+    if reads.contains(&Some(true)) {
+        return Some(Read::Met);
+    }
+    if reads.contains(&None) {
+        errors.extend(unread);
+        return Some(Read::Pushed);
+    }
+    Some(Read::Stale)
+}
+
+/// Whether the edge of `span` leaves `surface` about its meeting at `t`,
+/// `p`: its `κ_rel` against it ([`geom_brep::curve_touch_kappa`]) clear of
+/// zero, levered by the edge's own extent from below, no longer than
+/// either's radius of curvature there. The edge lies in the closed side
+/// of `surface` that its own face's carrier does, so only the size is
+/// read. In the band, `None`, pushed: an edge that runs along the line at
+/// the meeting, or crosses it so nearly along it that it never leaves the
+/// band.
+fn leaves<T: geom_brep::ScalarLanes>(
+    span: &curved::EdgeSpan<T>,
+    (t, p): (T, Point3<T>),
+    surface: &geom::Surface<T>,
+    band: Band,
+    errors: &mut impl TakesUndecided,
+) -> Option<bool> {
+    let carrier = span.carrier();
+    let (t0, t1) = span.span().params();
+    let extent = geom_brep::edge_extent_inf(carrier, t0, t1);
+    let arm = geom_brep::within_carrier_bend(extent, carrier, t)
+        .min(geom_brep::curvature_lever_arm(surface, p));
+    let kappa = geom_brep::curve_touch_kappa(surface, carrier, t).abs();
+    separates(PointTouchRead::KappaOnLine, kappa, arm, band, errors)
 }
 
 /// **A curved edge lying on a face's carrier, read in the carrier for a
@@ -555,7 +758,7 @@ pub(super) fn lies_in_face<T: geom_brep::ScalarLanes>(
     edge: EdgeKey,
     face: FaceKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Read {
     use crate::separating::{Item, apart, face_axes, world_axes};
     let mut axes = face_axes([(body, face)], band);
@@ -588,12 +791,14 @@ pub(super) fn lies_in_face<T: geom_brep::ScalarLanes>(
             Some(_) => {}
         }
     }
-    errors.push(refused(
-        CensusSubject::Entity(EntityId::Edge(edge)),
-        "a curved edge lying on a face's carrier, not read outside the face: the census builds \
-         no curve-touch lane along a curved edge's carrier",
-        crate::contact::ContactReach::NoLane,
-    ));
+    errors.unread(
+        EntityId::Edge(edge),
+        refused(
+            "a curved edge lying on a face's carrier, not read outside the face: the census \
+             builds no curve-touch lane along a curved edge's carrier",
+            crate::contact::ContactReach::NoLane,
+        ),
+    );
     Read::Pushed
 }
 
@@ -606,25 +811,85 @@ pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>(
     edge: EdgeKey,
     face: FaceKey,
     band: Band,
-) -> (bool, Vec<ValidationError>) {
-    let mut errors = Vec::new();
+) -> (bool, Vec<crate::validate::ValidationError>) {
+    let mut errors = PairFindings::of(EntityId::Edge(edge), EntityId::Face(face));
     let read = match edge_face(body, edge, face, band, &mut errors) {
         Read::Lies => lies_in_face(body, edge, face, band, &mut errors),
         read => read,
     };
-    (read == Read::Stale, errors)
+    (read == Read::Stale, errors.into_iter().collect())
+}
+
+/// The faces' [`WallOnPlane`]; none for any other pair.
+pub(super) fn wall_on_plane<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    a: FaceKey,
+    b: FaceKey,
+    band: Band,
+) -> Option<WallOnPlane<T>> {
+    let (x, y) = (body.face(a)?, body.face(b)?);
+    WallOnPlane::of(
+        (x.surface().ok()?, x.sense().same_sense()),
+        (y.surface().ok()?, y.sense().same_sense()),
+        band,
+    )
+}
+
+/// Whether `face` holds `p`, a touch point, and the arc about it, `arc`
+/// long, that the two carriers stay near one another over. A face that
+/// holds the point and ends inside the arc is refused: there the touch is
+/// not one point of the face to this record.
+fn holds_arc<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    (p, arc): (Point3<T>, f64),
+    band: Band,
+    errors: &mut PairFindings,
+) -> Option<bool> {
+    if !in_face(body, face, p, band, errors)? {
+        return Some(false);
+    }
+    let wide = clearance(arc, band);
+    let whole = wide.and_then(|wide| super::placed(body, face, p, wide, &mut errors.again()));
+    if whole == Some(Some(FaceContainment::In)) {
+        return Some(true);
+    }
+    errors.unread(
+        EntityId::Face(face),
+        refused(
+            "a point-touch record whose face ends inside the arc the two carriers stay near one \
+             another over",
+            crate::contact::ContactReach::Unread,
+        ),
+    );
+    None
 }
 
 /// One face–face record read as a point touch, where its two carriers
-/// are a sphere and a plane or two spheres; `None` for other carriers.
+/// are a sphere and a plane, two spheres, or a spline wall and a plane it
+/// stands on at one point ([`WallOnPlane`]); `None` for other carriers.
 pub(super) fn face_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     a: FaceKey,
     b: FaceKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<Read> {
     use Surface::{Plane, Sphere};
+    if let Some(wall) = wall_on_plane(body, a, b, band) {
+        let touch = coincident(wall.gap(), T::zero(), wall.at(), band, errors);
+        return Some(read(
+            touch,
+            |p, errors| {
+                super::in_both(
+                    |errors| holds_arc(body, a, (p, wall.arc()), band, errors),
+                    |errors| holds_arc(body, b, (p, wall.arc()), band, errors),
+                    errors,
+                )
+            },
+            errors,
+        ));
+    }
     let touch = match surface(body, a).zip(surface(body, b))? {
         (
             Plane { origin, normal },
@@ -684,10 +949,10 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
 #[derive(Clone, Copy)]
 pub(crate) struct Skew<T: Real> {
     o1: Point3<T>,
-    a1: Vec3<T>,
+    a1: UnitVec3<T>,
     r: (T, T),
-    /// `sin²φ`.
-    sin2: T,
+    /// `sin φ`.
+    sin: T,
     /// The unit common perpendicular, either way.
     n: Vec3<T>,
     /// The second axis's offset from the first along `n`.
@@ -695,29 +960,27 @@ pub(crate) struct Skew<T: Real> {
     /// The axes' distance.
     pub(crate) dist: T,
     w: Vec3<T>,
-    c: T,
-    a2: Vec3<T>,
+    a2: UnitVec3<T>,
 }
 
 impl<T: Real> Skew<T> {
     /// Axes `oᵢ + s·aᵢ`, `aᵢ` unit, radii `rᵢ`.
     pub(crate) fn of(
-        (o1, a1, r1): (Point3<T>, Vec3<T>, T),
-        (o2, a2, r2): (Point3<T>, Vec3<T>, T),
+        (o1, a1, r1): (Point3<T>, UnitVec3<T>, T),
+        (o2, a2, r2): (Point3<T>, UnitVec3<T>, T),
     ) -> Self {
-        let (c, w) = (a1.dot(a2), o2 - o1);
-        let (n, _) = a1.cross(a2).direction_and_length();
+        let w = o2 - o1;
+        let (n, sin) = a1.cross(a2).direction_and_length();
         let along = w.dot(n);
         Self {
             o1,
             a1,
             r: (r1, r2),
-            sin2: T::one() - c.powi(2),
+            sin,
             n,
             along,
             dist: along.abs(),
             w,
-            c,
             a2,
         }
     }
@@ -732,14 +995,13 @@ impl<T: Real> Skew<T> {
     /// read once `sin²φ` is decided positive and the gap Zero, which puts
     /// the axes' distance within the band of `r₁ + r₂`, positive.
     pub(crate) fn at(&self) -> Point3<T> {
-        let (d1, e) = (-self.a1.dot(self.w), -self.a2.dot(self.w));
-        let s = (self.c * e - d1) / self.sin2;
-        self.o1 + self.a1 * s + self.n * (self.r.0 * self.along / self.dist)
+        let s = self.w.dot(self.a2.get().cross(self.n)) / self.sin;
+        self.o1 + self.a1.get() * s + self.n * (self.r.0 * self.along / self.dist)
     }
 
     /// The least `κ_rel` across the touch.
     pub(crate) fn kappa(&self) -> T {
-        self.sin2 / (self.r.0 + self.r.1)
+        self.sin.powi(2) / (self.r.0 + self.r.1)
     }
 }
 
@@ -764,11 +1026,11 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
     a: FaceKey,
     b: FaceKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> SkewRead {
     let cylinder = |f: FaceKey| match body.face(f).and_then(|face| face.surface().ok()) {
         Some(carrier @ &geom::Surface::Cylinder { frame, radius, .. }) => Some((
-            (frame.origin(), frame.axis_unit().get(), radius.get()),
+            (frame.origin(), frame.axis_unit(), radius.get()),
             geom_brep::uniform_curvature_arm(carrier),
         )),
         _ => None,
@@ -777,7 +1039,13 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
         unreachable!("census: a skew pair is read only on two cylinders")
     };
     let skew = Skew::of(first, second);
-    match separates(skew.kappa(), arm1.min(arm2), band, errors) {
+    match separates(
+        PointTouchRead::Kappa,
+        skew.kappa(),
+        arm1.min(arm2),
+        band,
+        errors,
+    ) {
         Some(true) => {}
         None => return SkewRead::Point(Read::Pushed),
         Some(false) => unreachable!("census: sin²φ is never definitely negative"),
@@ -789,9 +1057,7 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
     ) {
         Ok(gap) => gap,
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated {
-                cause: cause.erased(),
-            });
+            errors.undecided(cause.erased());
             return SkewRead::Point(Read::Pushed);
         }
     };
@@ -913,5 +1179,78 @@ mod reach_tests {
             super::super::TRIM_OUTSIDE_THE_CONTAINMENT_DOOR,
             ContactReach::NoLane
         );
+    }
+}
+
+/// **An edge that crosses a tangent line beside the end of the face it
+/// touches** ([`edge_on_tangent_line`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod line_rows {
+    use geom_core::{Interval, Tol};
+
+    use super::*;
+    use crate::props::AtRestPolicy;
+    use crate::test_support_fixtures::{Left, left, steep_rim_beside_a_walls_end};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// What the reading says of the steep rim of a unit wall, `slope` metres
+    /// of height a radian, against a wall of radius 2 round it that ends at
+    /// the height `top`, and what it leaves on the record. The two are
+    /// tangent along the ruling at azimuth `0.4 + p`, which the rim crosses
+    /// at the height `slope·p`.
+    fn read<T: AtRestPolicy>(p: T, slope: f64, top: f64) -> Left<Option<Read>> {
+        let walls = steep_rim_beside_a_walls_end(p, slope, top, false, Tol::witness());
+        let (mut body, edge, inner) = (walls.inner, walls.rim, walls.wall);
+        let keys = crate::graft_disjoint_all_keyed(&mut body, &walls.outer).unwrap();
+        let outer = keys.face(walls.face).unwrap();
+        let mut errors = PairFindings::of(EntityId::Edge(edge), EntityId::Face(outer));
+        left(|| edge_on_tangent_line(&body, edge, (inner, outer), band(), &mut errors))
+    }
+
+    /// **A box that places the crossing in the face, or out of it, holds no
+    /// member that places it otherwise.** As the ruling turns the crossing
+    /// slides along it, by up to twelve escalations, and the face ends at a
+    /// height among those places, beside them, or well past them, where the
+    /// box answers. Red where the face is asked of the one point the reader
+    /// found: a member then answers otherwise in sixteen of these boxes.
+    ///
+    /// At 1e-9 alone. At the least tolerance the steep rim is past what the
+    /// band can store, and at 1e-6 the box well past the places is left open.
+    #[test]
+    fn a_box_answers_for_every_place_an_edge_crosses_the_line() {
+        if Tol::witness().eps() != 1e-9 {
+            test_utils::vacuity::stood_down(
+                "eps is not 1e-9",
+                "that a box answers for every place an edge crosses a tangent line at",
+            );
+            return;
+        }
+        let e = band().escalate();
+        for (half, reach) in [(1e-10, 3.0), (3e-11, 6.0), (1e-10, 12.0)] {
+            let slope = reach * e / half;
+            for at in [
+                -20.0, -1.5, -1.0, -0.5, -0.25, 0.0, 0.25, 0.5, 1.0, 1.5, 20.0,
+            ] {
+                let top = at * reach * e;
+                let over = read(Interval::from_bounds(-half, half), slope, top);
+                let closed = !over.open && over.read != Some(Read::Pushed);
+                let pose = format!("±{half:e}, ±{reach} escalations, the end at {at}");
+                if at.abs() > 1.5 {
+                    let inside = if at > 0.0 { Read::Met } else { Read::Stale };
+                    assert!(closed && over.read == Some(inside), "{pose}: {over:?}");
+                }
+                if !closed {
+                    continue;
+                }
+                for m in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+                    let member = read::<f64>(m * half, slope, top);
+                    assert_eq!(member, over, "{pose}, the member at {m}");
+                }
+            }
+        }
     }
 }

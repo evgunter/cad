@@ -506,7 +506,7 @@ fn lune<T: Decide>(
             // A height is no less than zero, so a definite Negative is a
             // poisoned reading, which reads nothing.
             Ok(Sign::Negative) => Err(TieRefused::Unread),
-            Err(diag) => Err(TieRefused::Narrow(TieGap::InBand(diag))),
+            Err(raised) => Err(TieRefused::Narrow(TieGap::InBand(raised.erased()))),
         },
     )
 }
@@ -579,7 +579,7 @@ fn read_tie_off<T: Decide>(
         // A size is no less than zero, so a definite Negative is a
         // poisoned reading, which reads nothing.
         Ok(Sign::Negative) => return Err(TieRefused::Unread),
-        Err(diag) => return Err(TieRefused::InBand(diag)),
+        Err(raised) => return Err(TieRefused::InBand(raised.erased())),
     }
     let Some((face, normal)) = horn else {
         return Ok(TiedVertex {

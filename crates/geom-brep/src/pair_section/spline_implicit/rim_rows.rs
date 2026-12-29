@@ -94,10 +94,10 @@ fn rims() -> [Rim; 4] {
         },
         Rim {
             what: "the cone",
-            partner: Surface::Cone {
-                frame: upright(R * cos / sin),
-                half_angle: geom::HalfAngle::fixture(rise),
-            },
+            partner: Surface::Cone(geom::Cone::at_apex(
+                upright(R * cos / sin),
+                geom::ConeSlope::fixture_half_angle(rise),
+            )),
             rise,
         },
     ]
@@ -110,8 +110,8 @@ fn moved(partner: &Surface<f64>, by: &RigidMotion<f64>) -> Surface<f64> {
         Surface::Plane { frame, .. }
         | Surface::Cylinder { frame, .. }
         | Surface::Sphere { frame, .. }
-        | Surface::Cone { frame, .. }
         | Surface::Torus { frame, .. } => *frame = frame.moved(by),
+        Surface::Cone(cone) => *cone = cone.placed(cone.held_frame().moved(by)),
         _ => unreachable!("no other partner here"),
     }
     partner
@@ -272,7 +272,7 @@ fn a_rim_nearly_tangent_at_an_end_is_read_by_its_distance_from_the_node() {
 
 /// **The same at the rim's far end beside a sphere**, the node 0.9 ε past
 /// it, 0.9 ε inside it, and 0.9 ε inside it with the rim tangent at its
-/// start too. Red at ε 1e-12 against a reading at a point taken in the
+/// start too. Red at the least ε against a reading at a point taken in the
 /// partner's seat
 /// ([`ImplicitForm::seated_over`](crate::ssi::residual::ImplicitForm::seated_over)),
 /// whose rounding takes the step past ε.
@@ -578,6 +578,8 @@ fn a_rim_within_eps_of_its_partner_certifies_on_either_side() {
         }
         for k in [1.5, -1.5] {
             let got = read_wall(&c, &off(lean, [k * eps; 3]), &at_rest);
+            // Since CURVE's PR 11579 a read that shows the rim in the band
+            // of its wall outranks limb 2's escalation, which proves nothing.
             assert!(
                 matches!(
                     got,
@@ -585,7 +587,7 @@ fn a_rim_within_eps_of_its_partner_certifies_on_either_side() {
                         check: CertCheck::PlaneNurbsOnLocus,
                         ..
                     })
-                ),
+                ) || matches!(&got, Err(CertifyError::Incidence(r)) if r.shown_in_band()),
                 "lean {far}, {k} ε off: {got:?}"
             );
         }

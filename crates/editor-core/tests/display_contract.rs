@@ -296,7 +296,7 @@ fn an_unnamed_entity_names_the_lookup_and_no_hit_test() {
 
 test_utils::f6_variants! {
     /// `NodeStanding`'s census — see [`NODE_PICK_ERROR`].
-    const NODE_STANDING: NodeStanding = [NotEvaluated, NotInDocument, Members, Failed, Poisoned];
+    const NODE_STANDING: NodeStanding = [NotInDocument, NotAsked, Members, Failed, Poisoned];
 }
 
 /// The standing names itself — the node, its state, where the repair
@@ -307,12 +307,16 @@ fn node_standing_display_names_its_content_and_no_door() {
     let node = RecipeNodeId::new(0, tagged(6));
     let cases = [
         (
-            NodeStanding::NotEvaluated { node },
-            vec!["node 000000000006", "no result", "canceled", "re-evaluate"],
-        ),
-        (
             NodeStanding::NotInDocument { node },
             vec!["node 000000000006", "not a node of the document"],
+        ),
+        (
+            NodeStanding::NotAsked { node },
+            vec![
+                "node 000000000006",
+                "not asked for",
+                "evaluate the whole document",
+            ],
         ),
         (
             NodeStanding::Members { node },
@@ -469,6 +473,9 @@ fn select_refusal_is_exhaustive(e: &SelectRefusal) {
         SelectRefusal::InBand { .. }
         | SelectRefusal::TiedDisagrees { .. }
         | SelectRefusal::Unreadable { .. }
+        | SelectRefusal::LeanUnread { .. }
+        | SelectRefusal::TurnUnread { .. }
+        | SelectRefusal::NoTurnAsked
         | SelectRefusal::NotAPlane { .. }
         | SelectRefusal::FaceUnresolved { .. }
         | SelectRefusal::NotALength { .. }
@@ -493,6 +500,9 @@ const SELECT_REFUSAL: test_utils::f6::VariantCensus<SelectRefusal> =
             "InBand",
             "TiedDisagrees",
             "Unreadable",
+            "LeanUnread",
+            "TurnUnread",
+            "NoTurnAsked",
             "NotAPlane",
             "FaceUnresolved",
             "NotALength",
@@ -507,7 +517,7 @@ fn in_band(predicate: geom_core::Predicate) -> geom_core::Indeterminate {
     geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(3e-11),
         band: geom_core::Band::new(1e-12, 1e-9).expect("zero < escalate"),
-        predicate: Some(predicate),
+        predicate,
         terminal_sliver: false,
     }
 }
@@ -553,6 +563,32 @@ fn select_refusal_display_names_its_content_not_its_struct() {
                 error: InterrogateError::WholeBody,
             },
             vec!["the end cap", "node 000000000007", "whole body"],
+        ),
+        (
+            SelectRefusal::LeanUnread {
+                name: Box::new(face_name()),
+                error: editor_core::LeanUnread::Kind(geom::SurfaceKind::Nurbs),
+            },
+            vec!["the end cap", "node 000000000007", "leans is not bounded"],
+        ),
+        (
+            SelectRefusal::TurnUnread {
+                name: Box::new(face_name()),
+                others: 2,
+                error: editor_core::TurnUnread::Unclassed,
+            },
+            vec![
+                "the end cap",
+                "node 000000000007",
+                "turns is not known",
+                "along the whole edge",
+                "2 others of the edges asked about are the same",
+                "earlier in the query, where there is one",
+            ],
+        ),
+        (
+            SelectRefusal::NoTurnAsked,
+            vec!["turn no way at all", "convex, smooth and concave"],
         ),
         (
             SelectRefusal::NotAPlane {
@@ -821,6 +857,7 @@ fn a_dimension_reaches_refusal_prose_as_a_word_not_as_its_variant() {
             slot: SlotId::Radius,
             expected: editor_core::SlotKind::Is(editor_core::VarKind::Length),
             found: Dimension::Angle,
+            read: profile::ReadAs::Loops,
         },
         &["needs a length expression", "got an angle"],
         &dumps,
@@ -1043,6 +1080,7 @@ test_utils::f6_variants! {
         MetadataUnversioned,
         StepIds,
         SectionIds,
+        StrutIds,
         MintLogOrder,
         NameReadNotMinted,
         AppearanceReadNotABody,
@@ -1205,7 +1243,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             },
             vec![
                 "Revolve 000000000005 cannot turn about its line",
-                "not in the coordinates of the profile being turned",
+                "which is drawn in other coordinates",
             ],
         ),
         (
@@ -1477,7 +1515,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 value: 0.0,
                 k: geom_core::tolerance::DEFAULT_K,
             },
-            vec!["recorded ε", "is not admissible", "at least 1.97e-13 m"],
+            vec!["recorded ε", "is not admissible", "at least 1.37e-12 m"],
         ),
         (
             SnapshotError::ConstraintNotMinted {
@@ -1589,6 +1627,18 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             vec![
                 "Loft 000000000005 holds the loft section 000000000003",
                 "as a second section in the document",
+            ],
+        ),
+        (
+            SnapshotError::StrutIds {
+                node: held(5, "Loft"),
+                fault: editor_core::StrutIdBreak::Repeated {
+                    strut: editor_core::StrutId::new(0, tagged(3)),
+                },
+            },
+            vec![
+                "Loft 000000000005 holds the loft strut 000000000003",
+                "as a second strut in the document",
             ],
         ),
         (
@@ -2039,7 +2089,7 @@ fn a_resized_group_states_the_group_fact_and_claims_no_flip() {
 /// does.
 #[test]
 fn a_parting_says_where_and_claims_no_cause() {
-    use geom_core::scope::{QuerySite, TestSite};
+    use geom_core::k_stats::{QuerySite, TestSite};
     let node = RecipeNodeId::new(0, tagged(8));
     let rows = [
         (
@@ -2085,7 +2135,7 @@ fn a_parting_says_where_and_claims_no_cause() {
 fn the_path_and_upstream_scopes_state_which_one_answered() {
     use editor_core::{resolve::RecipeEditRef, resolve::UpstreamCause};
     use geom_core::predicate::Sign;
-    let count = SlotId::VDegree.label();
+    let count = SlotId::VDegree.label(profile::ReadAs::Loops);
     let path = [
         (
             Diagnosis::PredicateFlip {
@@ -2129,7 +2179,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
         cause,
     };
     let tail =
-        ", upstream of node 00000000000b, the name's minting node, but not on its derivation path";
+        ", upstream of node 00000000000b, which decided the name, but not on its derivation path";
     let up = [
         (
             upstream(UpstreamCause::PredicateFlip {
@@ -2233,6 +2283,7 @@ fn an_overconstraint_names_each_constraint_and_what_the_bundle_leaves() {
     let one = MateFault::Overconstrained {
         placement,
         constraints: vec![id(3)],
+        finer: None,
         free: 0,
     };
     assert_f6(
@@ -2247,6 +2298,7 @@ fn an_overconstraint_names_each_constraint_and_what_the_bundle_leaves() {
     let two = MateFault::Overconstrained {
         placement,
         constraints: vec![id(3), id(5)],
+        finer: None,
         free: 1,
     };
     let shown = two.to_string();
@@ -2259,10 +2311,49 @@ fn an_overconstraint_names_each_constraint_and_what_the_bundle_leaves() {
     let shown = MateFault::Overconstrained {
         placement,
         constraints: vec![id(3), id(5)],
+        finer: None,
         free: 3,
     }
     .to_string();
     assert!(shown.contains("leaves its copy 3 freedoms"), "{shown:?}");
+
+    // The one mate that says both is named first, by what each side reads.
+    use editor_core::VarKind as K;
+    for (kind, order, wants) in [
+        (
+            K::Pivot,
+            [(id(5), K::Axis), (id(3), K::Plane)],
+            [
+                "write one pivot mate in their place",
+                "'s axis cut by constraint",
+                "'s sense",
+            ],
+        ),
+        (
+            K::Frame,
+            [(id(3), K::Axis), (id(5), K::Point)],
+            [
+                "where the point is off the axis",
+                "the frame through constraint",
+                "flipped where",
+            ],
+        ),
+    ] {
+        let shown = MateFault::Overconstrained {
+            placement,
+            constraints: vec![id(3), id(5)],
+            finer: Some(editor_core::mate::FinerOrder {
+                kind,
+                order: order.to_vec(),
+            }),
+            free: 0,
+        }
+        .to_string();
+        let ends = format!("; or {}", editor_core::OVERCONSTRAINED_RECOURSE);
+        for want in wants.into_iter().chain([ends.as_str()]) {
+            assert!(shown.contains(want), "{shown:?} is missing {want:?}");
+        }
+    }
 }
 
 /// **A lever refusal names the instance and says why its part's reach
@@ -2393,7 +2484,6 @@ test_utils::f6_variants! {
         SharedRim,
         ChordOffRim,
         MemberEdgeTied,
-        ClosedCarrierUnread,
         CarrierUnplaced,
         PartnerUnread,
         UnsupportedCrossingSenses,
@@ -2401,8 +2491,8 @@ test_utils::f6_variants! {
         UnsupportedJoin,
         UnsupportedUnionName,
         HoldingsUnread,
+        LostRegionsUnread,
         WayInZeroBand,
-        JoinedPieceOffRoot,
         BandVerdictsDisagree,
         Band,
         Escalated,
@@ -2605,9 +2695,9 @@ fn naming_error_display_names_its_content_not_its_struct() {
         (
             NamingError::UnsupportedJoin {
                 edge,
-                shape: editor_core::JoinShape::ChordWithPiece,
+                shape: editor_core::JoinShape::Outright,
             },
-            vec!["joined edge", "a piece of an operand edge"],
+            vec!["joined edge", "minted outright"],
         ),
         (
             NamingError::UnsupportedUnionName {
@@ -2626,14 +2716,6 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 shape: editor_core::WayShape::Line,
             },
             vec!["on another segment's line", "ambiguity factor K"],
-        ),
-        (
-            NamingError::JoinedPieceOffRoot { edge },
-            vec![
-                "joined piece",
-                "lies off an operand edge",
-                "move the geometry",
-            ],
         ),
         (
             NamingError::BandVerdictsDisagree {
@@ -2683,13 +2765,6 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 face: topo::FaceKey::default(),
             },
             vec!["two pieces of face", "operand node 00000000001d"],
-        ),
-        (
-            NamingError::ClosedCarrierUnread {
-                edge: topo::EdgeKey::default(),
-                carrier: geom::CurveKind::Nurbs,
-            },
-            vec!["closed on its", "no period"],
         ),
         (
             NamingError::CarrierUnplaced {
@@ -2760,6 +2835,14 @@ fn naming_error_display_names_its_content_not_its_struct() {
             ],
         ),
         (
+            NamingError::LostRegionsUnread(topo::OverlapRefusal::OppositeSenses),
+            vec![
+                "whether two regions the boolean discarded from one face touch",
+                "could not be read",
+                "the two faces face opposite ways",
+            ],
+        ),
+        (
             NamingError::Band(BandError::Empty {
                 zero: 5e-324,
                 escalate: 5e-324,
@@ -2771,7 +2854,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 source: geom_core::Indeterminate {
                     margin: geom_core::predicate::MarginDiag::INVALID,
                     band: geom_core::Band::new(1e-9, 1e-6).expect("a valid band"),
-                    predicate: Some(editor_core::names::NameRead::OnMemberEdge.erased()),
+                    predicate: editor_core::names::NameRead::OnMemberEdge.erased(),
                     terminal_sliver: false,
                 },
             },
@@ -2842,6 +2925,7 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
                 slot,
                 expected: editor_core::SlotKind::Is(editor_core::VarKind::Length),
                 found,
+                read: profile::ReadAs::Loops,
             },
             words,
             &also_banned,
@@ -2861,7 +2945,7 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
 /// verb's: `profile`'s `ReplayError` does, for its own reader.
 #[test]
 fn a_program_fault_states_where_its_step_order_fails() {
-    let order = profile::OrderFault::FarEndAnchorWithoutFillet;
+    let order = profile::OrderFault::NoFirstLeg;
     let cases = [
         (
             ProgramRefusal::Transition {
@@ -2879,7 +2963,7 @@ fn a_program_fault_states_where_its_step_order_fails() {
                 kind: order.kind(),
                 rendered: order.to_string(),
             },
-            vec!["loop 1 step 3", "no fillet is open here"],
+            vec!["loop 1 step 3", "nothing is drawn yet"],
         ),
         (
             ProgramRefusal::Trace(editor_core::TraceRefusal {
@@ -2904,6 +2988,7 @@ test_utils::f6_variants! {
         StrandedAppearance,
         StrandedRead,
         StrandedAxis,
+        StrandedStrut,
         StrandedSpace,
         ProductOutsideWorld,
         ValueDropped,
@@ -3013,9 +3098,27 @@ fn maintenance_display_says_what_the_edit_did() {
                 },
             },
             vec![
-                "Revolve 000000000005's axis runs along a leg that this edit took from \
+                "Revolve 000000000005's axis runs along the leg, which this edit took from \
                  Profile 000000000007",
                 "refuses until its axis is another line",
+            ],
+        ),
+        (
+            Maintenance::StrandedStrut {
+                node: held(5, "Loft"),
+                strut: 1,
+                section: 0,
+                of: held(7, "Profile"),
+                piece: editor_core::DrawnPiece {
+                    step: editor_core::StepId::new(0, 8),
+                    role: profile::PieceRole::Leg,
+                    member: Vec::new(),
+                },
+            },
+            vec![
+                "Loft 000000000005's strut 2 ends on section 1 at the leg, which this edit took from \
+                 Profile 000000000007",
+                "refuses until its match is written again",
             ],
         ),
         (

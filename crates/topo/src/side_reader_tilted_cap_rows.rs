@@ -103,19 +103,19 @@ fn tilted<T: Decide + crate::props::AtRestPolicy>(
                 };
                 let d = lift(p1) - lift(p0);
                 let len = d.norm();
-                spec.carrier = geom::Curve3::line(
+                spec.carrier = geom_brep::StatedCurve::new(geom::Curve3::line(
                     ends[0],
                     // A chord over its length, each an `f64` constant of the row.
-                    geom_core::UnitVec3::checked((d / len).map(iv)),
-                );
+                    geom_core::UnitVec3::along((d / len).map(iv)),
+                ));
                 spec.param_end = iv(len);
             } else {
                 // Upright: up `z`, as long as its top end stands.
                 let (base, sgn) = if p0.z == 0.0 { (p0, 1.0) } else { (p1, -1.0) };
-                spec.carrier = geom::Curve3::line(
+                spec.carrier = geom_brep::StatedCurve::new(geom::Curve3::line(
                     ends[0],
-                    geom_core::UnitVec3::checked(Vec3::new(0.0, 0.0, sgn).map(iv)),
-                );
+                    geom_core::UnitVec3::along(Vec3::new(0.0, 0.0, sgn).map(iv)),
+                ));
                 spec.param_end = top + iv(s * base.x + r * base.y);
             }
             // Where the stated line does not certify over the box, the
@@ -351,7 +351,7 @@ fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
         over_tilted(half, tilt, false, |body, band| {
             let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
                 .expect("the solid's faces select");
-            let scope = geom_core::scope::Bracket::open();
+            let scope = geom_core::k_stats::Bracket::open();
             let read = side_at_infinity(&sel, band, || Err::<Strict, _>(VolumeUnasked));
             (format!("{read:?}"), scope.finish())
         })
@@ -384,7 +384,7 @@ fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
     assert_eq!(
         log.escalations
             .iter()
-            .map(geom_core::scope::Escalation::predicate)
+            .map(geom_core::k_stats::Escalation::predicate)
             .collect::<Vec<_>>(),
         [crate::side_reader::SideAtInfinityRead::Side.erased()],
         "one escalation, the reader's: {log:?}"
@@ -401,6 +401,13 @@ fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
     }
 }
 
+/// Which aim answered the side: its question's, and not one asked inside
+/// an aim (a line edge's distance).
+fn side_aim(answered: &[geom_core::k_stats::door_watch::Answered]) -> Option<usize> {
+    let side = crate::side_reader::SideAtInfinityRead::Side.erased();
+    answered.iter().find(|a| a.name == side).map(|a| a.at)
+}
+
 /// The side the reader reads off `body`'s first solid, its volume
 /// refusing, and which attempt answered ([`geom_core::k_stats::door_watch`]).
 fn side_and_route<T: geom_brep::ScalarLanes>(
@@ -411,7 +418,7 @@ fn side_and_route<T: geom_brep::ScalarLanes>(
     let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
         .expect("the solid's faces select");
     let read = side_at_infinity(&sel, band, || Err::<Strict, _>(VolumeUnasked));
-    let at = watch.finish().first().map(|a| a.at);
+    let at = side_aim(&watch.finish());
     (read.ok().and_then(Result::ok), at)
 }
 
@@ -471,14 +478,14 @@ fn a_side_read_on_another_aim_is_every_members_side() {
 fn side_route_and_record<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
-) -> (Option<Strict>, Option<usize>, geom_core::scope::Recorded) {
+) -> (Option<Strict>, Option<usize>, geom_core::k_stats::Recorded) {
     let watch = geom_core::k_stats::door_watch::watch();
     let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
         .expect("the solid's faces select");
-    let scope = geom_core::scope::Bracket::open();
+    let scope = geom_core::k_stats::Bracket::open();
     let read = side_at_infinity(&sel, band, || Err::<Strict, _>(VolumeUnasked));
     let log = scope.finish();
-    let at = watch.finish().first().map(|a| a.at);
+    let at = side_aim(&watch.finish());
     (read.ok().and_then(Result::ok), at, log)
 }
 

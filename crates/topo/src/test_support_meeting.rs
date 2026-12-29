@@ -808,27 +808,23 @@ pub fn posed_pyramid_at<T: geom_core::Decide + crate::AtRestPolicy>(
 /// # Panics
 ///
 /// Where an Euler operator refuses.
-#[allow(clippy::unwrap_used)]
 pub(crate) fn posed_pyramid_kept<T: geom_core::Decide + crate::AtRestPolicy>(
     base: &[[f64; 3]],
     apex: [f64; 3],
     pose: &Pose,
     tol: Tol,
 ) -> Result<T::Finished, crate::NotFinished> {
-    T::finish(
-        crate::Built::of(posed_pyramid_unfinished::<T>(base, apex, pose, tol)),
-        tol,
-    )
+    let body = posed_pyramid_ungated(base, apex, pose, tol);
+    T::finish(crate::Built::of(body), tol)
 }
 
-/// [`posed_pyramid`]'s body before the at-rest gate, for a row that reads
-/// one the gate refuses.
+/// The body of [`posed_pyramid`] before the at-rest gate reads it.
 ///
 /// # Panics
 ///
 /// Where an Euler operator refuses.
 #[allow(clippy::unwrap_used)]
-fn posed_pyramid_unfinished<T: geom_core::Decide + crate::AtRestPolicy>(
+pub(crate) fn posed_pyramid_ungated<T: geom_core::Decide + crate::AtRestPolicy>(
     base: &[[f64; 3]],
     apex: [f64; 3],
     pose: &Pose,
@@ -1094,17 +1090,12 @@ pub fn apex_pyramid_kept(
     pose: &Pose,
     tol: Tol,
 ) -> Result<AtRestBody<f64>, crate::NotFinished> {
-    posed_pyramid_kept::<f64>(&wound_about_the_apex(base), MEET, pose, tol)
+    posed_pyramid_kept::<f64>(&about_the_apex(base), MEET, pose, tol)
 }
 
-/// [`apex_pyramid`]'s body before the at-rest gate.
-#[cfg(test)]
-pub(crate) fn apex_pyramid_unfinished(base: &[[f64; 3]], pose: &Pose, tol: Tol) -> Body<f64> {
-    posed_pyramid_unfinished::<f64>(&wound_about_the_apex(base), MEET, pose, tol)
-}
-
-/// `base` placed about [`MEET`], wound outward for an apex there.
-fn wound_about_the_apex(base: &[[f64; 3]]) -> Vec<[f64; 3]> {
+/// The corners `base` places about [`MEET`], in the order that winds the
+/// pyramid on them outward.
+pub(crate) fn about_the_apex(base: &[[f64; 3]]) -> Vec<[f64; 3]> {
     let n = base.len();
     let (mut normal, mut centre) = ([0.0; 3], [0.0; 3]);
     for i in 0..n {

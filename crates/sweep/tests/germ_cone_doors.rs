@@ -100,7 +100,7 @@ fn faces_where(body: &Body<f64>, pred: impl Fn(&geom::Surface<f64>) -> bool) -> 
 }
 
 fn cone_faces(body: &Body<f64>) -> Vec<FaceKey> {
-    faces_where(body, |s| matches!(s, geom::Surface::Cone { .. }))
+    faces_where(body, |s| matches!(s, geom::Surface::Cone(_)))
 }
 
 /// A point at azimuth `phi` about `y` (`x = ρ cos φ`, `z = ρ sin φ`).
@@ -348,8 +348,14 @@ fn an_offset_wedge_cap_refuses_naming_the_hyperbola() {
         for d in [0.05, -0.05] {
             let mut work = body.clone();
             let before = format!("{work:?}");
-            let e = topo::replace_face_offset(&mut work, cap, d, Tol::witness())
-                .expect_err("the moved cap cuts a hyperbola");
+            let e = topo::replace_face_offset(
+                &mut work,
+                cap,
+                d,
+                Tol::witness(),
+                geom_core::WorkAllowance::ONE,
+            )
+            .expect_err("the moved cap cuts a hyperbola");
             let ReplaceFaceError::EdgeSection {
                 kind,
                 other_kind,
@@ -402,7 +408,14 @@ fn an_offset_axis_normal_cap_passes_the_pose_gate() {
     let (origin, normal) = (frame.origin(), frame.axis());
     for d in [0.05, -0.05] {
         let mut work = body.clone();
-        topo::replace_face_offset(&mut work, disc, d, Tol::witness()).unwrap_or_else(|e| {
+        topo::replace_face_offset(
+            &mut work,
+            disc,
+            d,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| {
             panic!(
                 "d {d}: the disc moves along the cone, got {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -410,7 +423,7 @@ fn an_offset_axis_normal_cap_passes_the_pose_gate() {
         });
         // Every corner of the moved disc lies on the moved plane and on
         // the untouched cone.
-        let cone = faces_where(&work, |s| matches!(s, geom::Surface::Cone { .. }))[0];
+        let cone = faces_where(&work, |s| matches!(s, geom::Surface::Cone(_)))[0];
         let cone = work.face_surface(cone).cloned().expect("the cone");
         let mut corners = 0;
         for he in work

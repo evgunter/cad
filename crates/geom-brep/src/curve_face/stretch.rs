@@ -65,6 +65,7 @@ pub struct Stretch<T> {
 
 /// The most doublings a probe takes from its first step toward an end:
 /// past any span the kernel holds at any band (`2⁶⁴` steps).
+// work-bound: unspendable — the doublings pass the span's end first
 const MAX_DOUBLINGS: u32 = 64;
 
 /// **The probe step, in escalations**, under a quarter of one. A probe
@@ -147,11 +148,9 @@ fn reach_toward<T: Decide>(
     let carrier = span.carrier();
     let delta = to - from;
     // The run in metres at the carrier's greatest speed over the run itself
-    // (`geom::carrier_speed::speed_between`), not over the whole carrier,
+    // (`geom::carrier_speed::speed_sup_between`), not over the whole carrier,
     // and how far along it the next doubling stands.
-    let speed = geom::carrier_speed::speed_between(carrier, from, to)
-        .1
-        .get();
+    let speed = geom::carrier_speed::speed_sup_between(carrier, from, to).get();
     let run = speed * delta.abs();
     let mut reach = band.escalate_width().at::<T>() * T::from_f64(STEP);
     let at = |f: T| from + delta * f;
@@ -196,7 +195,7 @@ fn reach_toward<T: Decide>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
     use geom::Curve3;
-    use geom_core::scope::{Bracket, Verdict};
+    use geom_core::k_stats::{Bracket, Verdict};
     use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
 
     use super::super::{OnBoundary, located_stretched};
@@ -326,7 +325,7 @@ mod rows {
     fn asked<T: geom::StoresFoot>(
         (sin, cos): (f64, f64),
         to: f64,
-    ) -> (Vec<Verdict>, Vec<Option<geom_core::Predicate>>) {
+    ) -> (Vec<Verdict>, Vec<geom_core::Predicate>) {
         let line = |dir| {
             Curve3::line(Point3::origin(), geom::stated_direction(dir))
                 .fixture_at::<T>(geom_core::lift::Embed)
@@ -403,7 +402,7 @@ mod rows {
         assert!(
             undecided
                 .iter()
-                .any(|e| e.source.predicate == Some(StretchRead::Chord.erased())),
+                .any(|e| e.source.predicate == StretchRead::Chord.erased()),
             "a probe the members part over is left undecided on the record: {undecided:?}"
         );
     }

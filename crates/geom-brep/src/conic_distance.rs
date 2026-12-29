@@ -1,4 +1,5 @@
-//! **A conic's distance from a torus, a sphere or a wall**, read at the
+//! **A conic's distance from a torus, a sphere or a wall, round or
+//! elliptic**, read at the
 //! conic's point, with the rates that bound its fourth derivative over a
 //! cell of the conic's parameter: what the certified subdivision walks
 //! along a circle or an ellipse against those surfaces
@@ -56,6 +57,21 @@
 //! and a root's bisection read the surface's residual at the conic's
 //! point, which shares `δ`'s sign and zero set and is what the store
 //! reads a bisected bracket's ends with again ([`walk`]).
+//!
+//! # The step on an elliptic wall
+//!
+//! An elliptic wall's distance has no closed form, and its form along the
+//! conic has: with `X = (q·û/a, q·v̂/b)` the offset in the section's unit
+//! coordinates, `F = X·X − 1` is a trigonometric polynomial of degree two,
+//! zero on the wall alone. The walk steps `F`, whose jet is `P`'s of the
+//! round wall in those coordinates and whose fourth derivative is at most
+//! `P₄` everywhere, so it has no spine. **A piece is read clear in metres**
+//! through a ceiling on `|F|/|δ|`: with `|g|` the slope of `F/2` there and
+//! `m` the shorter semi-axis, `|F| ≤ 2|g||δ| + |δ|²/m²`
+//! ([`crate::implicit::elliptic_reach`]), so `|δ|` is at least
+//! `|F|/(|g| + √(|g|² + |F|/m²))`, each of the two at its most over the
+//! piece. The cuts' signs and a root's bisection read the wall's residual,
+//! in metres, as they do on every other surface.
 //!
 //! # A root's admission
 //!
@@ -194,6 +210,18 @@ pub(crate) enum Surface<T: geom_core::Real> {
     Wall(geom::Line<T>, T),
     /// A torus: its axis (through its centre), major and minor radius.
     Torus(geom::Line<T>, T, T),
+    /// An elliptic cylinder's wall: its frame and semi-axes.
+    Oval(geom::Frame<T>, geom::SectionAxes<T>),
+}
+
+/// **What the walk steps in place of the distance** (module docs): a form
+/// that is a polynomial along the conic.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Step<T> {
+    /// A torus's quartic, of these major and minor radii.
+    Quartic(T, T),
+    /// An elliptic wall's form, of this shorter semi-axis.
+    Oval(T),
 }
 
 impl<T: geom_core::Real> Surface<T> {
@@ -202,23 +230,38 @@ impl<T: geom_core::Real> Surface<T> {
         match *self {
             Self::Sphere(o, _) => o,
             Self::Wall(l, _) | Self::Torus(l, _, _) => l.origin,
+            Self::Oval(frame, _) => frame.origin(),
         }
     }
 
-    /// **Whether the walk steps the surface's quartic** in place of the
-    /// distance (module docs, "The step on a torus"): a torus's major and
-    /// minor radius, `None` on a sphere or a wall, whose walk steps `δ`.
-    pub(crate) fn steps_the_quartic(&self) -> Option<(T, T)> {
+    /// **What the walk steps in place of the distance** ([`Step`]): `None`
+    /// on a sphere or a round wall, whose walk steps `δ`.
+    pub(crate) fn step(&self) -> Option<Step<T>> {
         match *self {
-            Self::Torus(_, big, r) => Some((big, r)),
+            Self::Torus(_, big, r) => Some(Step::Quartic(big, r)),
+            Self::Oval(_, section) => Some(Step::Oval(section.least())),
             Self::Sphere(..) | Self::Wall(..) => None,
+        }
+    }
+
+    /// The part of a vector off the axis: itself on a sphere, and on an
+    /// elliptic wall its section's unit coordinates (module docs, "The step
+    /// on an elliptic wall").
+    fn off_axis(&self, x: Vec3<T>) -> Vec3<T> {
+        match *self {
+            Self::Sphere(..) => x,
+            Self::Wall(l, _) | Self::Torus(l, _, _) => x - l.dir.get() * x.dot(l.dir.get()),
+            Self::Oval(frame, section) => {
+                let (s, t) = section.unit_of(&frame, x);
+                Vec3::new(s, t, T::zero())
+            }
         }
     }
 
     /// The axis, where the surface has one.
     fn axis(&self) -> Option<UnitVec3<T>> {
         match *self {
-            Self::Sphere(..) => None,
+            Self::Sphere(..) | Self::Oval(..) => None,
             Self::Wall(l, _) | Self::Torus(l, _, _) => Some(l.dir),
         }
     }
@@ -243,8 +286,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     /// `conic`'s distance from `surface`, with its amplitudes.
     #[must_use]
     pub(crate) fn new(conic: &'a dyn Conic<T>, surface: Surface<T>) -> Self {
-        let axis = surface.axis();
-        let perp = |x: Vec3<T>| axis.map_or(x, |a| x - a.get() * x.dot(a.get()));
+        let perp = |x: Vec3<T>| surface.off_axis(x);
         // The conjugate semi-diameters at the parameter's zero and a quarter
         // turn on: the conic is `C₀ + cos θ·first + sin θ·second`.
         let (big_a, big_b) = conic.semi_diameters();
@@ -292,10 +334,12 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
 
     /// The point's offset split off the axis: `(X, z)`.
     fn split(&self, q: Vec3<T>) -> (Vec3<T>, T) {
-        self.surface.axis().map_or((q, T::zero()), |a| {
-            let z = q.dot(a.get());
-            (q - a.get() * z, z)
-        })
+        self.surface
+            .axis()
+            .map_or((self.surface.off_axis(q), T::zero()), |a| {
+                let z = q.dot(a.get());
+                (q - a.get() * z, z)
+            })
     }
 
     /// `δ` at `theta`.
@@ -307,11 +351,14 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
 
     /// `δ` at a distance `rho` from the axis (from the centre, on a
     /// sphere) and a height `z` along it: the one spelling of the
-    /// distance (module docs, "The function").
+    /// distance (module docs, "The function"). On an elliptic wall it is a
+    /// distance in the section's unit coordinates, which no reading in
+    /// metres takes.
     fn delta_of(&self, rho: T, z: T) -> T {
         match self.surface {
             Surface::Sphere(_, r) | Surface::Wall(_, r) => rho - r,
             Surface::Torus(_, big, r) => hypot(rho - big, z) - r,
+            Surface::Oval(..) => rho - T::one(),
         }
     }
 
@@ -327,7 +374,9 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let (rho, z) = self.rho_z(theta);
         let d0 = self.delta_of(rho[0], z[0]);
         match self.surface {
-            Surface::Sphere(..) | Surface::Wall(..) => [d0, rho[1], rho[2], rho[3]],
+            Surface::Sphere(..) | Surface::Wall(..) | Surface::Oval(..) => {
+                [d0, rho[1], rho[2], rho[3]]
+            }
             Surface::Torus(_, big, r) => {
                 let (y, g) = (rho[0] - big, d0 + r);
                 let g1 = (y * rho[1] + z[0] * z[1]) / g;
@@ -424,12 +473,14 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     /// jet** at `theta` (module docs, "The step on a torus"): `F` from the
     /// distance ([`Self::step_factors`]), its derivatives from
     /// `F = (P + z² + R² − r²)² − 4R²P` by the product rule on the jets of
-    /// `P = X·X` and `z`, which divide by nothing. Zero off a torus.
+    /// `P = X·X` and `z`, which divide by nothing. An elliptic wall's is
+    /// `P − 1` (module docs, "The step on an elliptic wall"), and a sphere's
+    /// or a round wall's, which nothing steps, zero. The torus's is
+    /// not `geom_core::canonical_form`'s form: the value is the product of
+    /// two factors read off the distance, which does not cancel near the
+    /// tube as the expanded form does.
     #[must_use]
     pub(crate) fn step_jet(&self, theta: T) -> [T; 4] {
-        let Surface::Torus(_, big, _) = self.surface else {
-            return [T::zero(); 4];
-        };
         let (two, three) = (T::from_f64(2.0), T::from_f64(3.0));
         // The jet of `u·v` from theirs (Leibniz, to the third order).
         let product = |u: [T; 4], v: [T; 4]| {
@@ -454,6 +505,11 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             ]
         };
         let p = dot_jet([x0, x1, x2, x3]);
+        let big = match self.surface {
+            Surface::Torus(_, big, _) => big,
+            Surface::Oval(..) => return [p[0] - T::one(), p[1], p[2], p[3]],
+            Surface::Sphere(..) | Surface::Wall(..) => return [T::zero(); 4],
+        };
         let zz = product([z0, z1, z2, z3], [z0, z1, z2, z3]);
         // `A = P + z² + R² − r²`; the constant drops from `A`'s derivatives,
         // and `A`'s value is read through `F`'s own, below.
@@ -518,9 +574,13 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     }
 
     /// **A bound on `|F⁗|` everywhere**, `Σ k⁴·|Aₖ|` over `F`'s harmonics
-    /// up to `degree` ([`Self::step_amplitudes`]).
+    /// up to `degree`: `P`'s two on an elliptic wall, and on a torus
+    /// [`Self::step_amplitudes`].
     #[must_use]
     pub(crate) fn step_fourth(&self, degree: u8) -> T {
+        if let Surface::Oval(..) = self.surface {
+            return self.a1 + T::integer(16) * self.a2;
+        }
         self.step_amplitudes(degree)
             .into_iter()
             .zip(1u32..)
@@ -529,12 +589,35 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             })
     }
 
-    /// **A ceiling on `|F| / |δ|` over the cell `[m − w, m + w]`**,
-    /// `|δ + 2r|·Q` with `Q = (ρ + R)² + z² − r²` each at its most there
-    /// (module docs, "The step on a torus"), on the torus of major and
-    /// minor radius `(big, r)` ([`Surface::steps_the_quartic`]).
+    /// **A ceiling on `|F| / |δ|` over the cell `[m − w, m + w]`** of the
+    /// form `step` steps ([`Surface::step`]).
     #[must_use]
-    pub(crate) fn step_per_metre(&self, (big, r): (T, T), m: T, w: T) -> T {
+    pub(crate) fn step_per_metre(&self, step: Step<T>, m: T, w: T) -> T {
+        match step {
+            Step::Quartic(big, r) => self.quartic_per_metre((big, r), m, w),
+            Step::Oval(least) => self.oval_per_metre(least, m, w),
+        }
+    }
+
+    /// The elliptic wall's ceiling, `|g| + √(|g|² + |F|/m²)` (module docs,
+    /// "The step on an elliptic wall"), `least` the shorter semi-axis `m`.
+    /// `|g|` is the length of `X` over the semi-axes, so it moves by at most
+    /// `σ/m` a radian and `F` by `P₁`.
+    fn oval_per_metre(&self, least: T, m: T, w: T) -> T {
+        let Surface::Oval(_, section) = self.surface else {
+            return T::zero();
+        };
+        let (x, _) = self.split(self.offset(m).0);
+        let slope = hypot(x.x / section.semi_u(), x.y / section.semi_v()) + self.sigma / least * w;
+        let two = T::from_f64(2.0);
+        let form = (x.norm_squared() - T::one()).abs() + (self.a1 + two * self.a2) * w;
+        slope + (slope.powi(2) + form / least.powi(2)).sqrt()
+    }
+
+    /// The torus's ceiling, `|δ + 2r|·Q` with `Q = (ρ + R)² + z² − r²` each
+    /// at its most there (module docs, "The step on a torus"), of major and
+    /// minor radius `(big, r)`.
+    fn quartic_per_metre(&self, (big, r): (T, T), m: T, w: T) -> T {
         let (x, z) = self.split(self.offset(m).0);
         let rho_hi = x.norm() + self.sigma * w;
         let z_hi = z.abs() + self.z1 * w;
@@ -546,7 +629,8 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
 
 impl<T: geom_core::Real> Surface<T> {
     /// **The distance's surface of a face's**: a sphere's centre and
-    /// radius, a cylinder's axis and radius, a torus's axis and radii;
+    /// radius, a cylinder's axis and radius, a torus's axis and radii, an
+    /// elliptic cylinder's frame and semi-axes;
     /// `None` for another kind.
     #[must_use]
     pub(crate) fn of(surface: &geom::Surface<T>) -> Option<Self> {
@@ -561,6 +645,7 @@ impl<T: geom_core::Real> Surface<T> {
             geom::Surface::Cylinder { frame, radius, .. } => {
                 Some(Self::Wall(line(&frame), radius.get()))
             }
+            geom::Surface::EllipticCylinder { frame, section } => Some(Self::Oval(frame, section)),
             geom::Surface::Torus { frame, ring, .. } => Some(Self::Torus(
                 line(&frame),
                 ring.major_radius(),
@@ -576,7 +661,8 @@ impl<T: geom_core::Real> Surface<T> {
 /// ([`crate::half_angle::certified_subdivision_past`]): on a torus the
 /// step `F` (module docs, "The step on a torus"), its fourth derivative
 /// bounded everywhere by its harmonics and its ceiling per metre per
-/// piece; on a sphere or a wall `δ` itself, its fourth derivative
+/// piece, and on an elliptic wall its own `F` alike; on a sphere or a round
+/// wall `δ` itself, its fourth derivative
 /// bounded per piece; its zero set of `degree`, under `rows`. The cuts'
 /// signs and a root's bisection read `residual`, the surface's residual
 /// at the conic's point (`crate::implicit_residual`), which shares `δ`'s
@@ -603,12 +689,11 @@ pub(crate) fn walk<N: geom_core::decision::Names, T: Decide>(
     let jet = |theta: T| distance.jet(theta);
     let over = |m: T, w: T| distance.fourth(m, w);
     let step_jet = |theta: T| distance.step_jet(theta);
-    let radii = surface.steps_the_quartic();
-    let per_metre =
-        |m: T, w: T| radii.map_or(T::one(), |radii| distance.step_per_metre(radii, m, w));
-    // On a torus `F` and its jet divide by nothing (module docs, "The
-    // spine"): its bound holds everywhere.
-    let local = match radii {
+    let step = surface.step();
+    let per_metre = |m: T, w: T| step.map_or(T::one(), |step| distance.step_per_metre(step, m, w));
+    // `F` and its jet divide by nothing (module docs, "The spine"): its
+    // bound holds everywhere.
+    let local = match step {
         Some(_) => Local {
             at: LocalJet::Read(&step_jet),
             fourth: Fourth::Everywhere {
@@ -733,6 +818,9 @@ mod tests {
                 let y = rho.sub(S::c(big));
                 y.mul(y).add(z.mul(z)).sqrt().sub(S::c(r))
             }
+            Surface::Oval(..) => panic!(
+                "an elliptic wall has no closed distance; its step's rows are the conic's own"
+            ),
         }
     }
 
@@ -1095,9 +1183,9 @@ mod tests {
                 error <= 1e-3 * exact,
                 "{label}: the f64 sum {read:e} against the true {exact:e}"
             );
-            let radii = d.surface.steps_the_quartic().unwrap();
+            let step = d.surface.step().unwrap();
             let ceiling = (0..16)
-                .map(|j| d.step_per_metre(radii, w * f64::from(2 * j + 1), w))
+                .map(|j| d.step_per_metre(step, w * f64::from(2 * j + 1), w))
                 .fold(f64::INFINITY, f64::min);
             let shift = error * w.powi(4) / 24.0 / ceiling;
             assert!(

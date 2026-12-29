@@ -12,8 +12,8 @@
 
 use geom::{Curve3, Surface};
 use geom_core::{Band, Point3, Tol, Vec3};
-use topo::boolean::contact_verify::tangent_locus_relation;
 use topo::contact::{TangentRow, TangentRuling, TangentVerdict, Uncertified};
+use topo::contact_verify::tangent_locus_relation;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -98,7 +98,7 @@ fn a_meridian_lifted_beyond_the_band_is_ruled_out_at_its_sample() {
 /// undecided. The readings stay on the verdict log.
 #[test]
 fn the_drift_gate_refusal_is_not_on_the_escalation_log() {
-    let bracket = geom_core::scope::Bracket::open();
+    let bracket = geom_core::k_stats::Bracket::open();
     let out = read(0.0);
     let log = bracket.finish();
     assert_eq!(out, GATED);

@@ -30,7 +30,7 @@ fn rod() -> AtRestBody<f64> {
         .validate(tol())
         .unwrap();
     let side = ExtrudeSide::Along;
-    let body = extrude(&profile, Extrusion::Distance { depth: 0.5, side }, tol()).unwrap();
+    let body = extrude(&profile, Extrusion::straight(0.5, side), tol()).unwrap();
     finished("the rod", body.body.into_body(), tol())
 }
 

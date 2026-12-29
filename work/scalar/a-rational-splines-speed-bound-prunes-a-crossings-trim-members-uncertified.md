@@ -26,7 +26,7 @@ trim with no refusal.
 `curve_face::carrier_distance::between`
 (`crates/geom-brep/src/curve_face/carrier_distance.rs`) says whether the
 span stays on the surface between a crossing and a trim meeting. It bounds
-each piece by `carrier_speed::speed_between` and
+each piece by `carrier_speed::speed_sup_between` and
 `carrier_speed::curvature_hi_over`, both computed the same way. Where either
 falls short, `Between::Stays` is no certificate, and a meeting the span
 leaves the band on the way to can be read as the crossing's.
@@ -36,3 +36,9 @@ Every other bisection that steps by the same bound has the same gap
 the first that drops a member by it. No body is known to reach it. What would close it is
 an outward-rounded bound at `f64`, or a prune that reads the member against
 the run's own points.
+
+- 2026-12-26 — from `importgate/conic-cut-cones` (IMPORTGATE): the bound this
+  asks for exists, `geom::carrier_speed::ProvedSpeed`: proved at every
+  scalar, one number a knot span, held with the curve. The chart-singularity
+  reading takes it. `boundary_near`, `carrier_touch::Walk` and
+  `carrier_distance` do not yet.

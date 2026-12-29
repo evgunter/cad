@@ -7,15 +7,14 @@
 
 use geom_core::{Band, Indeterminate, Margin, Sign};
 
-use super::{edge_geo, edge_is_line};
+use super::{PairFindings, edge_geo, edge_is_line};
 use crate::body::Body;
-// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-use crate::boolean::{ContactKind, ContactRecords};
-use crate::entity::{EdgeKey, VertexKey};
+use crate::entity::{EdgeKey, EntityId, VertexKey};
 use crate::rest_facts::{
     MeetingPart, MeetingTie, RecordTies, SlitTie, SpanTie, TiePoint, TouchTie,
 };
 use crate::validate::{UnreadTie, ValidationError};
+use crate::{ContactKind, ContactRecords};
 
 /// **What the gate read of a body's ties inside its solids**: the ties
 /// the question reads, each record it cannot read with its solid, cells
@@ -23,7 +22,6 @@ use crate::validate::{UnreadTie, ValidationError};
 #[derive(Debug)]
 pub(crate) struct SelfTies<T: geom_core::Real> {
     pub(crate) ties: RecordTies<T>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     pub(crate) unread: Vec<(crate::SolidKey, [crate::Cell; 2], UnreadTie)>,
     /// The sides reading's findings at the tied points
     /// ([`ValidationError::BoundaryCrossesItself`] and its undecided
@@ -122,7 +120,7 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   edge tied end to end to another does. Where the two ties' order along
 ///   the edge is in band, the decision's own escalation refuses the body.
 /// - **Two faces** a record ties along one straight stretch inside both
-///   ([`crate::boolean::touch_line_at_rest`]) are read as parting beside
+///   ([`crate::touch_at_rest::touch_line_at_rest`]) are read as parting beside
 ///   that line, where each end of it is a point another tie of the solid
 ///   names on both faces ([`touch_of`]): the question holds the two to it
 ///   (`injective::touch_apart`), and the census reads the link at each end
@@ -140,7 +138,6 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 /// - Every other kind refuses, named ([`UnreadTie`]).
 pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: &ContactRecords,
     held: bool,
     band: Band,
@@ -158,7 +155,6 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     let pairs: Vec<[VertexKey; 2]> = own
         .iter()
         .filter_map(|(_, row)| match row.record.kind() {
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             ContactKind::VertexVertex(a, b) => Some([a, b]),
             _ => None,
         })
@@ -167,7 +163,6 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     let resting: Vec<(VertexKey, EdgeKey)> = own
         .iter()
         .filter_map(|(_, row)| match row.record.kind() {
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             ContactKind::VertexEdge(v, e) => Some((v, e)),
             _ => None,
         })
@@ -176,7 +171,6 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     let on_faces_of: Vec<(VertexKey, crate::FaceKey)> = own
         .iter()
         .filter_map(|(_, row)| match row.record.kind() {
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             ContactKind::VertexFace(v, f) => Some((v, f)),
             _ => None,
         })
@@ -205,13 +199,11 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
             unread(UnreadTie::Held)
         } else {
             match record.kind() {
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::VertexVertex(a, b) => {
                     out.ties.vertices.push([a, b]);
                     pointwise.push(row.clone());
                     None
                 }
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::EdgeEdge(a, b) => match end_to_end(body, (a, b), &pairs, band) {
                     Ok(Lie::EndToEnd(reversed)) => {
                         links.push(Link {
@@ -253,7 +245,6 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                     },
                     Err(kind) => unread(kind),
                 },
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::VertexEdge(v, e) => {
                     if cuttable(body, e) {
                         on_edges.push((solid, record.cells(), v, e));
@@ -263,7 +254,6 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                         unread(UnreadTie::VertexEdgeOffPlanes)
                     }
                 }
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::VertexFace(v, f) => {
                     if reads_inside(body, f) {
                         out.ties.on_faces.push((v, f));
@@ -273,7 +263,6 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                         unread(UnreadTie::VertexCurvedFace)
                     }
                 }
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::EdgeFace(e, f) => {
                     // The record states a slit or a point: a line edge along
                     // a face, or the point tier 3′'s confirm read it at.
@@ -293,7 +282,6 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                         }
                     }
                 }
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::FaceFace(a, b) => {
                     touching.push((solid, record.cells(), [a, b]));
                     None
@@ -332,7 +320,6 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         match unrecorded_pair(&class, &links) {
             Some([a, b]) => out.unread.push((
                 solid,
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 [crate::Cell::Edge(a), crate::Cell::Edge(b)],
                 UnreadTie::EdgeUnrecordedPair,
             )),
@@ -365,7 +352,6 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     let in_face: Vec<(EdgeKey, crate::FaceKey)> = own
         .iter()
         .filter_map(|(_, row)| match row.record.kind() {
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             ContactKind::EdgeFace(e, f) => Some((e, f)),
             _ => None,
         })
@@ -378,7 +364,11 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         let over = match tied_over(body, &slit, (&out.ties, &met), &pairs, band) {
             Ok(over) => over,
             Err(cause) => {
-                undecided.push(ValidationError::CensusEscalated { cause });
+                undecided.push(ValidationError::CensusEscalated {
+                    a: EntityId::Edge(slit.edge),
+                    b: EntityId::Face(slit.face),
+                    cause,
+                });
                 continue;
             }
         };
@@ -394,7 +384,6 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         out.unread.push(match over.iter().find(unrecorded) {
             Some(&(t, _)) => (
                 solid,
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 [crate::Cell::Edge(t), crate::Cell::Face(slit.face)],
                 UnreadTie::EdgeFaceUnrecordedPair,
             ),
@@ -422,7 +411,8 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         let slit = match meeting.edges.iter().map(cut).collect::<Result<Vec<_>, _>>() {
             Ok(cut) => cut.contains(&false),
             Err(cause) => {
-                undecided.push(ValidationError::CensusEscalated { cause });
+                let [a, b] = meeting.edges.map(EntityId::Edge);
+                undecided.push(ValidationError::CensusEscalated { a, b, cause });
                 places.push(None);
                 continue;
             }
@@ -545,16 +535,14 @@ fn edge_touch_of<T: crate::props::AtRestPolicy>(
     if !curved(edge) {
         return None;
     }
-    let mut findings = Vec::new();
+    let mut findings = PairFindings::of(EntityId::Edge(edge), EntityId::Face(face));
     let read = super::point::edge_touch(body, edge, face, band, &mut findings);
     let (super::point::Read::Met, Some((at, t))) = read else {
         // Findings with no escalation among them are a lane the confirm has
         // not, and no decision of this touch.
         let escalated = |f: &ValidationError| matches!(f, ValidationError::CensusEscalated { .. });
-        return findings
-            .iter()
-            .any(escalated)
-            .then_some(Err(RecordUnread::Undecided(findings)));
+        let findings: Vec<_> = findings.into_iter().collect();
+        return (findings.iter().any(escalated)).then_some(Err(RecordUnread::Undecided(findings)));
     };
     if !cuttable(body, edge) || !reads_inside(body, face) {
         return Some(Err(RecordUnread::Kind(UnreadTie::EdgeFaceOffPlanes)));
@@ -598,7 +586,9 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
     (a, b): (EdgeKey, EdgeKey),
     band: Band,
 ) -> Result<MeetingTie<T>, UnreadTie> {
-    let read = super::edges_meet(body, geo, (a, b), band).map_err(|why| match why {
+    // A run ties nothing here, so what lies beside one is not asked.
+    let asked = super::MeetingAsked::Whether;
+    let read = super::edges_meet(body, geo, (a, b), asked, band).map_err(|why| match why {
         super::EdgesUnread::NotOne => UnreadTie::EdgeMeetingNotOne,
         super::EdgesUnread::Finding(_) => UnreadTie::EdgeMeetingUnread,
     })?;
@@ -728,7 +718,7 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
     pairs: &[[VertexKey; 2]],
     band: Band,
 ) -> Result<([TiePoint; 2], Vec<ValidationError>), RecordUnread> {
-    let Some(line) = super::line_edge(geo, e) else {
+    let Some(line) = geo.line_edge(e) else {
         return Err(RecordUnread::Kind(UnreadTie::EdgeFaceOffPlanes));
     };
     let cells = cells_in(body, geo, line, f, band)?;
@@ -743,7 +733,8 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
         .chain(met.iter().map(|&(i, m)| (TiePoint::Meeting(i), m.at)))
         .collect();
     let end_at = |&(s, ref at): &Bound<T>| {
-        let end = named_at(body, pairs, &named, |p, cause| {
+        let findings = || PairFindings::of(EntityId::Edge(e), EntityId::Face(f));
+        let end = named_at(body, pairs, &named, findings, |p, cause| {
             let gap = Margin::of((p - line.p0).dot(line.dir.get()) - s);
             super::signed_is_zero_as(super::CensusRead::SpanGap, gap, band, cause)
         })
@@ -802,18 +793,22 @@ fn cells_in<T: crate::props::AtRestPolicy>(
     f: crate::FaceKey,
     band: Band,
 ) -> Result<Vec<[Bound<T>; 2]>, RecordUnread> {
-    let mut undecided = Vec::new();
+    use super::LineOnCarrier;
+    let mut undecided = PairFindings::of(EntityId::Edge(e.key), EntityId::Face(f));
     let cells = if let Some(plane) = super::planar_face(geo, f) {
-        super::ef_overlap_cells(body, e, plane, geo, band, &mut undecided)
-            .into_iter()
+        let read = super::ef_overlap_cells(body, e, plane, geo, band, &mut undecided);
+        if undecided.is_empty() && read.unread {
+            return Err(RecordUnread::Kind(UnreadTie::EdgeFace));
+        }
+        (read.cells.into_iter())
             .map(|cell| [cell.lo, cell.hi].map(|cut| (cut.s, Ok(cut.at))))
             .collect()
     } else if cylindrical(body, f) {
-        let on = body.face(f).and_then(|f| f.surface().ok()).and_then(|on| {
+        let on = body.face(f).and_then(|f| f.surface().ok()).map(|on| {
             super::line_on_quadric_carrier(on, e.p0, e.p1, super::CensusRead::CurvedResidual, band)
         });
         match on {
-            Some(Ok(true)) => {
+            Some(LineOnCarrier::Read(Ok(true))) => {
                 let whole = (T::zero(), e.len);
                 super::runs_in_curved_face(body, e, f, whole, (band, true), &mut undecided)
                     .into_iter()
@@ -822,11 +817,12 @@ fn cells_in<T: crate::props::AtRestPolicy>(
                     })
                     .collect()
             }
-            Some(Err(cause)) => {
-                undecided.push(ValidationError::CensusEscalated { cause });
+            Some(LineOnCarrier::Read(Err(cause))) => {
+                super::TakesUndecided::undecided(&mut undecided, cause.erased());
                 Vec::new()
             }
-            Some(Ok(false)) | None => Vec::new(),
+            // The cylinder's own reading answers no other way.
+            _ => Vec::new(),
         }
     } else {
         return Err(RecordUnread::Kind(UnreadTie::EdgeFaceOffPlanes));
@@ -834,7 +830,7 @@ fn cells_in<T: crate::props::AtRestPolicy>(
     if undecided.is_empty() {
         Ok(cells)
     } else {
-        Err(RecordUnread::Undecided(undecided))
+        Err(RecordUnread::Undecided(undecided.into_iter().collect()))
     }
 }
 
@@ -862,13 +858,14 @@ fn named_at<T: geom_core::Real>(
     body: &Body<T>,
     pairs: &[[VertexKey; 2]],
     named: &[(TiePoint, geom_core::Point3<T>)],
-    at: impl Fn(geom_core::Point3<T>, &mut Vec<ValidationError>) -> Option<bool>,
+    findings: impl Fn() -> PairFindings,
+    at: impl Fn(geom_core::Point3<T>, &mut PairFindings) -> Option<bool>,
 ) -> Result<Named, Vec<ValidationError>> {
     let one = |x: TiePoint, y: TiePoint| one_tie_point(body, pairs, x, y);
     // The names there, and those not decided to be there or not.
     let (mut here, mut open) = (Vec::new(), Vec::new());
     for &(name, p) in named {
-        let mut cause = Vec::new();
+        let mut cause = findings();
         match at(p, &mut cause) {
             Some(true) => here.push(name),
             Some(false) => {}
@@ -878,7 +875,7 @@ fn named_at<T: geom_core::Real>(
     let end = (here.iter().copied()).find(|&x| here.iter().all(|&y| one(x, y)));
     let changes = |&(y, _): &(TiePoint, _)| !end.is_some_and(|x| one(x, y));
     if let Some((_, cause)) = open.into_iter().find(changes) {
-        return Err(cause);
+        return Err(cause.into_iter().collect());
     }
     Ok(match end {
         Some(end) => Named::One(end),
@@ -907,7 +904,6 @@ pub(crate) enum RecordUnread {
 /// is taken, where no point is tied.
 fn tied_point_sides<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: &ContactRecords,
     touches: &[(VertexKey, crate::link::TouchRay<T>)],
     band: Band,
@@ -916,7 +912,6 @@ fn tied_point_sides<T: crate::props::AtRestPolicy>(
         return Vec::new();
     }
     let geo = super::snapshot(body);
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let declared = super::Declared::index(&geo, records);
     let mut errors = Vec::new();
     super::sweep_self_touch_points(body, &geo, &declared, touches, band, &mut errors);
@@ -1381,7 +1376,7 @@ fn one_point<T: geom_core::Real>(
 /// [`RecordUnread::Undecided`] where a reading it rests on is in band, or
 /// is not made. [`RecordUnread::Kind`] with:
 ///
-/// - what [`crate::boolean::touch_line_at_rest`] reads the two faces as,
+/// - what [`crate::touch_at_rest::touch_line_at_rest`] reads the two faces as,
 ///   where that is no one stretch of a line inside both;
 /// - [`UnreadTie::FaceFaceEndUnrecorded`] where no named point is at an end
 ///   of it, and [`UnreadTie::FaceFaceEndNotOne`] where two are that nothing
@@ -1394,17 +1389,20 @@ fn touch_of<T: crate::props::AtRestPolicy>(
     ties: &RecordTies<T>,
     band: Band,
 ) -> Result<(TouchTie<T>, [crate::link::TouchRay<T>; 2]), RecordUnread> {
-    let (carrier, (t0, t1)) = crate::boolean::touch_line_at_rest(body, faces, band)
+    let (carrier, (t0, t1)) = crate::touch_at_rest::touch_line_at_rest(body, faces, band)
         .map_err(RecordUnread::Undecided)?
         .map_err(RecordUnread::Kind)?;
     let named = points_on_both(body, faces, pairs, ties);
     let end = |t| {
         let at = carrier.eval(t);
-        let there = |q, cause: &mut Vec<_>| {
+        let findings = || PairFindings::of(EntityId::Face(faces[0]), EntityId::Face(faces[1]));
+        let there = |q, cause: &mut PairFindings| {
             let gap = geom_core::Margin::norm3(q - at);
             super::gap_is_zero_as(super::CensusRead::TouchLineEnd, gap, band, cause)
         };
-        let kind = match named_at(body, pairs, &named, there).map_err(RecordUnread::Undecided)? {
+        let kind = match named_at(body, pairs, &named, findings, there)
+            .map_err(RecordUnread::Undecided)?
+        {
             Named::One(name) => match named.iter().find(|&&(x, _)| x == name) {
                 Some(&found) => return Ok(found),
                 None => UnreadTie::FaceFaceEndUnrecorded,
@@ -1522,7 +1520,7 @@ fn end_to_end<T: crate::props::AtRestPolicy>(
         // A curved pair, read by the census's own curved meeting: along one
         // carrier, meeting at a point inside both edges (a crossing, or a
         // touch), or not read.
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::of(EntityId::Edge(a), EntityId::Edge(b));
         return match super::curved::interiors_meeting(body, a, b, band, &mut errors) {
             Some(Some(super::curved::Interior {
                 overlap: true,
@@ -1541,7 +1539,7 @@ fn end_to_end<T: crate::props::AtRestPolicy>(
     } else {
         let mut errors = Vec::new();
         match super::ee_meeting(&ga, &gb, band, &mut errors) {
-            Some(Some(super::Meeting::Cross(_))) => Ok(Lie::AtAPoint),
+            Some(Some(super::Meeting::Cross(..))) => Ok(Lie::AtAPoint),
             Some(Some(super::Meeting::Overlap(..))) => Err(UnreadTie::EdgeSpan),
             Some(None) | None => Err(UnreadTie::EdgeMeetingUnread),
         }
@@ -1662,12 +1660,9 @@ mod kind_rows {
     #![allow(clippy::expect_used, clippy::panic)]
 
     use super::self_ties;
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    use crate::boolean::{Contact, ContactRecords};
     use crate::coincidence::{Backing, Cited, Cites};
     use crate::validate::UnreadTie;
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    use crate::{Body, Cell};
+    use crate::{Body, Cell, Contact, ContactRecords};
     use geom_core::{Band, Point3, Tol};
 
     /// **Each kind a record inside one solid names is read or refused,
@@ -1718,20 +1713,14 @@ mod kind_rows {
         let face_off = |v| {
             body.faces()
                 .map(|(k, _)| k)
-                .find(|&f| {
-                    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-                    !crate::boolean::records::incident(&body, [Cell::Vertex(v), Cell::Face(f)])
-                })
+                .find(|&f| !crate::cell::incident(&body, [Cell::Vertex(v), Cell::Face(f)]))
                 .expect("a face off the corner")
         };
         let (ox, top) = (edge(o, x), edge(xy, xyz));
         let far = face_off(o);
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let records_on = |body: &Body<f64>, pairs: &[(Cell, Cell)]| {
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             let mut out = ContactRecords::default();
             for &(a, b) in pairs {
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 let contact = Contact::new(body, a, b).expect("two cells apart");
                 out.push(Cited::new(contact, Cites::one(Backing::Decided(0))));
             }
@@ -1741,19 +1730,14 @@ mod kind_rows {
         // Each row: the record's cells, the refusal, and the ties it reads
         // (two vertices, a vertex inside an edge, a vertex inside a face).
         let rows = [
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (Cell::Vertex(o), Cell::Vertex(xyz), None, (1, 0, 0)),
             (
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 Cell::Edge(ox),
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 Cell::Edge(top),
                 Some(UnreadTie::EdgeMeetingUnread),
                 (0, 0, 0),
             ),
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (Cell::Vertex(xyz), Cell::Edge(ox), None, (0, 1, 0)),
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (Cell::Vertex(o), Cell::Face(far), None, (0, 0, 1)),
         ];
         for (a, b, want, ties) in rows {
@@ -1770,7 +1754,6 @@ mod kind_rows {
                 "{a:?} against {b:?}: the ties it reads: {read:?}"
             );
         }
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let read = self_ties(
             &body,
             &records(&[(Cell::Edge(ox), Cell::Face(far))]),
@@ -1798,7 +1781,6 @@ mod kind_rows {
                 (!ends(f).contains(&s)).then_some((s, f))
             })
             .expect("a vertex of one rim off the other");
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let curved = records_on(&drum, &[(Cell::Vertex(on_rim), Cell::Edge(high))]);
         // Two lines bounding a curved face: a cylinder sheet's two rulings.
         let mut sheet = Body::<f64>::new();
@@ -1949,12 +1931,10 @@ mod kind_rows {
         let opposite = faces
             .iter()
             .flat_map(|&f| faces.iter().map(move |&g| (f, g)))
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             .find(|&(f, g)| f != g && Contact::new(&body, Cell::Face(f), Cell::Face(g)).is_ok())
             .expect("two faces apart");
         let read = self_ties(
             &body,
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             &records(&[(Cell::Face(opposite.0), Cell::Face(opposite.1))]),
             false,
             band,
@@ -1994,10 +1974,8 @@ mod kind_rows {
             bottom([0.0, 0.0, 0.0], [2.0, 2.0, 0.0]),
             bottom([2.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
         );
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let mut crossing = ContactRecords::default();
         crossing.push(Cited::new(
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             Contact::new(&twisted, Cell::Edge(diagonal), Cell::Edge(anti))
                 .expect("two edges apart"),
             Cites::one(Backing::Decided(0)),
@@ -2027,10 +2005,8 @@ mod kind_rows {
         // The same crossing carried in from an earlier body, citing no
         // decision of its own: the carried record backs it (D1), and it is
         // the same meeting tie.
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let mut carried = ContactRecords::default();
         carried.push(Cited::new(
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             Contact::new(&twisted, Cell::Edge(diagonal), Cell::Edge(anti))
                 .expect("two edges apart"),
             Cites::one(Backing::Carried {
@@ -2045,7 +2021,6 @@ mod kind_rows {
         );
         let held = self_ties(
             &body,
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             &records(&[(Cell::Vertex(o), Cell::Vertex(xyz))]),
             true,
             band,
@@ -2208,10 +2183,10 @@ mod kind_rows {
 
     /// **A line and a spline that runs straight along it are not one edge.**
     /// The unit cube twice, one copy's edge restated as a spline of degree
-    /// one. As lines the two are one edge. Restated, the census reads a
-    /// meeting at a point and no shared run, and a spline is no edge the
-    /// question cuts at one ([`super::cuttable`]), so the record refuses
-    /// (`EdgePointOffPlanes`). Red if the two are read as one edge.
+    /// one. As lines the two are one edge. Restated, the census decides
+    /// no meeting of the two, so the record refuses
+    /// ([`UnreadTie::EdgeMeetingUnread`]); and a spline is no edge the
+    /// question cuts at a point ([`super::cuttable`]). Red if the two are read as one edge.
     #[test]
     fn a_line_and_a_straight_spline_along_it_are_not_one_edge() {
         let tol = Tol::witness();
@@ -2260,18 +2235,19 @@ mod kind_rows {
             .clone();
         let (t0, t1) = curve.params();
         let mut spec = curve.restated_spec();
-        spec.carrier = geom::Curve3::Nurbs(std::sync::Arc::new(
-            geom::NurbsCurve3::new(
-                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots"),
-                vec![curve.carrier().eval(t0), curve.carrier().eval(t1)],
-                vec![1.0; 2],
-            )
-            .expect("a straight spline"),
-        ));
+        let straight = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots"),
+            vec![curve.carrier().eval(t0), curve.carrier().eval(t1)],
+            vec![1.0; 2],
+        )
+        .expect("a straight spline");
+        spec.carrier =
+            geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(straight)));
         (spec.param_start, spec.param_end) = (0.0, 1.0);
         body.set_edge_curve(b, spec, tol)
             .expect("the spline is on both walls");
-        assert_eq!(read(&body), Ok(super::Lie::AtAPoint), "a line and a spline");
+        let unread = Err(super::UnreadTie::EdgeMeetingUnread);
+        assert_eq!(read(&body), unread, "a line and a spline");
         assert!(super::cuttable(&body, a), "a line between planes is cut");
         assert!(!super::cuttable(&body, b), "and a spline is not");
     }
@@ -2589,8 +2565,8 @@ mod overlap_rows {
                     assert!(
                         matches!(
                             found[..],
-                            [ValidationError::CensusEscalated { cause }]
-                                if cause.predicate == Some(super::super::CensusRead::SpanGap.erased())
+                            [ValidationError::CensusEscalated { cause, .. }]
+                                if cause.predicate == super::super::CensusRead::SpanGap.erased()
                         ),
                         "the pick's own decision: {found:?}"
                     );
@@ -2746,7 +2722,13 @@ mod name_rows {
             let named: Vec<_> = (names.iter())
                 .map(|&(name, off)| (name, Point3::origin() + Vec3::unit_x() * (off * eps)))
                 .collect();
-            let end = named_at(&body, pairs, &named, |p, cause| {
+            let findings = || {
+                crate::census::PairFindings::of(
+                    crate::EntityId::Vertex(v),
+                    crate::EntityId::Vertex(w),
+                )
+            };
+            let end = named_at(&body, pairs, &named, findings, |p, cause| {
                 let gap = Margin::norm3(p - Point3::origin());
                 gap_is_zero_as(CensusRead::TouchLineEnd, gap, band, cause)
             });

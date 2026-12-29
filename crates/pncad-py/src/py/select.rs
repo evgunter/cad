@@ -17,8 +17,9 @@
 //! # The exact/decided split survives the crossing
 //!
 //! `GeomPred`'s Rust docs split the atoms into EXACT (tag reads —
-//! total, no funnel, cannot refuse) and DECIDED (`plane_distance`, a
-//! funnel site whose in-band candidates REFUSE). The split crosses as
+//! total, no funnel, cannot refuse), DECIDED (`plane_distance`, a
+//! funnel site whose in-band candidates REFUSE) and KEPT (`edge_turn`,
+//! `pncad::topo::query`'s module docs). The split crosses as
 //! TYPED structure, not as a boolean: a decided in-band margin raises
 //! `SelectRefusal` with `reason="in_band"`, a tied name whose
 //! candidates disagree raises `reason="tied_disagrees"` — exactly the
@@ -117,8 +118,12 @@ pub(crate) enum SegTag {
     LoftSeam,
     LoftSectionEdge,
     LoftSectionVertex,
+    AtStrut,
+    Between,
+    AtFacing,
     SubArc,
     SubArcJoint,
+    Turn,
     // Path sweep
     Leg,
     LegJoint,
@@ -168,6 +173,7 @@ pub(crate) enum SegTag {
     HostFoot,
     // Any op, appended
     ConventionalVertex,
+    Copy,
 }
 
 impl SegTag {
@@ -184,8 +190,12 @@ impl SegTag {
             Self::LoftSeam => s::SegTag::LoftSeam,
             Self::LoftSectionEdge => s::SegTag::LoftSectionEdge,
             Self::LoftSectionVertex => s::SegTag::LoftSectionVertex,
+            Self::AtStrut => s::SegTag::AtStrut,
+            Self::Between => s::SegTag::Between,
+            Self::AtFacing => s::SegTag::AtFacing,
             Self::SubArc => s::SegTag::SubArc,
             Self::SubArcJoint => s::SegTag::SubArcJoint,
+            Self::Turn => s::SegTag::Turn,
             Self::Leg => s::SegTag::Leg,
             Self::LegJoint => s::SegTag::LegJoint,
             Self::Band => s::SegTag::Band,
@@ -226,6 +236,7 @@ impl SegTag {
             Self::HoleRim => s::SegTag::HoleRim,
             Self::Member => s::SegTag::Member,
             Self::ConventionalVertex => s::SegTag::ConventionalVertex,
+            Self::Copy => s::SegTag::Copy,
         }
     }
 }
@@ -382,8 +393,10 @@ impl CurveKind {
 pub(crate) enum SurfaceKind {
     Plane,
     Cylinder,
+    EllipticCylinder,
     Cone,
     Sphere,
+    Spheroid,
     Torus,
     Spindle,
     Nurbs,
@@ -403,6 +416,8 @@ pub(crate) fn surface_kind(kind: KSurfaceKind) -> SurfaceKind {
         KSurfaceKind::Cylinder => SurfaceKind::Cylinder,
         KSurfaceKind::Cone => SurfaceKind::Cone,
         KSurfaceKind::Sphere => SurfaceKind::Sphere,
+        KSurfaceKind::EllipticCylinder => SurfaceKind::EllipticCylinder,
+        KSurfaceKind::Spheroid => SurfaceKind::Spheroid,
         KSurfaceKind::Torus => SurfaceKind::Torus,
         KSurfaceKind::Spindle => SurfaceKind::Spindle,
         KSurfaceKind::Nurbs => SurfaceKind::Nurbs,
@@ -417,6 +432,8 @@ impl SurfaceKind {
             Self::Cylinder => KSurfaceKind::Cylinder,
             Self::Cone => KSurfaceKind::Cone,
             Self::Sphere => KSurfaceKind::Sphere,
+            Self::EllipticCylinder => KSurfaceKind::EllipticCylinder,
+            Self::Spheroid => KSurfaceKind::Spheroid,
             Self::Torus => KSurfaceKind::Torus,
             Self::Spindle => KSurfaceKind::Spindle,
             Self::Nurbs => KSurfaceKind::Nurbs,
@@ -448,6 +465,57 @@ impl Cmp {
             Self::Approx => s::Cmp::Approx,
             Self::Greater => s::Cmp::Greater,
             Self::Less => s::Cmp::Less,
+        }
+    }
+}
+
+/// How a face leans against `GeomPred.face_lean`'s pull, by the normal
+/// pointing out of the material: every face it reads is exactly one of
+/// these.
+#[pyclass(eq, eq_int, frozen, hash, module = "pncad", from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[allow(
+    missing_docs,
+    reason = "each variant mirrors the documented `editor_core::Lean` variant of the same name"
+)]
+pub(crate) enum Lean {
+    With,
+    Against,
+    Parallel,
+    Both,
+}
+
+impl Lean {
+    fn to_kernel(self) -> s::Lean {
+        match self {
+            Self::With => s::Lean::With,
+            Self::Against => s::Lean::Against,
+            Self::Parallel => s::Lean::Parallel,
+            Self::Both => s::Lean::Both,
+        }
+    }
+}
+
+/// Which way an edge turns, by the angle its material fills there:
+/// `GeomPred.edge_turn` matches on it.
+#[pyclass(eq, eq_int, frozen, hash, module = "pncad", from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[allow(
+    missing_docs,
+    reason = "each variant mirrors the documented `topo::EdgeTurn` variant of the same name"
+)]
+pub(crate) enum EdgeTurn {
+    Convex,
+    Smooth,
+    Concave,
+}
+
+impl EdgeTurn {
+    fn to_kernel(self) -> s::EdgeTurn {
+        match self {
+            Self::Convex => s::EdgeTurn::Convex,
+            Self::Smooth => s::EdgeTurn::Smooth,
+            Self::Concave => s::EdgeTurn::Concave,
         }
     }
 }
@@ -486,6 +554,44 @@ impl SurfaceKinds {
         match self {
             Self::One(k) => s::SurfaceKindSet::just(k.to_kernel()),
             Self::Many(ks) => s::SurfaceKindSet::of(ks.iter().map(|k| k.to_kernel())),
+        }
+    }
+}
+
+/// A set-of-leans argument: one lean, or a list of them, as
+/// [`CurveKinds`] takes kinds.
+#[derive(FromPyObject)]
+pub(crate) enum Leans {
+    /// The set of one lean.
+    One(Lean),
+    /// The set of exactly these leans.
+    Many(Vec<Lean>),
+}
+
+impl Leans {
+    fn to_kernel(&self) -> s::LeanSet {
+        match self {
+            Self::One(k) => s::LeanSet::just(k.to_kernel()),
+            Self::Many(ks) => s::LeanSet::of(ks.iter().map(|k| k.to_kernel())),
+        }
+    }
+}
+
+/// A set-of-turns argument: one turn, or a list of them, as
+/// [`CurveKinds`] takes kinds.
+#[derive(FromPyObject)]
+pub(crate) enum EdgeTurns {
+    /// The set of one turn.
+    One(EdgeTurn),
+    /// The set of exactly these turns.
+    Many(Vec<EdgeTurn>),
+}
+
+impl EdgeTurns {
+    fn to_kernel(&self) -> s::EdgeTurnSet {
+        match self {
+            Self::One(k) => s::EdgeTurnSet::just(k.to_kernel()),
+            Self::Many(ks) => s::EdgeTurnSet::of(ks.iter().map(|k| k.to_kernel())),
         }
     }
 }
@@ -546,7 +652,7 @@ impl SegPat {
 }
 
 /// A pattern over a whole stable name: entity kind, minting node, and
-/// the exact shape of the role path.
+/// the shape of the role path.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct NamePat(pub(crate) s::NamePat);
@@ -570,13 +676,19 @@ impl NamePat {
         Self(self.0.clone().node(node.0))
     }
 
-    /// Constrains the role path (exact length, segment-for-segment; a
-    /// seam junction's lines, a set, in any order).
+    /// Constrains the role path, segment for segment. Which piece of a
+    /// thing a name is may be left out: `[LoftWall]` matches every piece
+    /// of a loft's wall, and `[LoftWall, SubArc]` the pieces of the cut
+    /// arcs alone. A rim or a seam cut where its crease turns is not
+    /// covered yet
+    /// (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+    /// A seam junction's lines, a set, come in any order.
     fn path(&self, path: Vec<SegPat>) -> Self {
         Self(self.0.clone().path(path.into_iter().map(|p| p.0)))
     }
 
-    /// Constrains the role path to ONE segment — the common case.
+    /// Constrains the role path to ONE segment, or to the pieces of what
+    /// that segment names.
     fn seg(&self, seg: &SegPat) -> Self {
         Self(self.0.clone().seg(seg.0.clone()))
     }
@@ -643,8 +755,9 @@ impl Selector {
 /// The atoms split EXACT/DECIDED, and the split is the whole design
 /// (module docs above): `curve_kind` / `surface_kind` /
 /// `adjacent_kinds` read the carrier's enum tag — total, no funnel,
-/// cannot refuse. `plane_distance` is a real length comparison — a
-/// `k_stats` funnel site whose in-band candidates refuse typed.
+/// cannot refuse. `plane_distance` and `face_lean` are real length
+/// comparisons — `k_stats` funnel sites whose in-band candidates refuse
+/// typed. `edge_turn` is neither (KEPT).
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct GeomPred(pub(crate) s::GeomPred);
@@ -705,6 +818,31 @@ impl GeomPred {
             cmp: cmp.to_kernel(),
             value: value.0.clone(),
         }))
+    }
+
+    /// DECIDED: how the face leans against a pull direction is one of
+    /// these leans. The pull is the way `pull` faces: the outward normal
+    /// of one of the selected body's own planar faces, named as
+    /// `plane_distance`'s `face` is and refusing as it does. Non-face
+    /// names never match.
+    ///
+    /// A face leans one way where one of its steepest lines moves more
+    /// than ε sideways as it leans that way. It refuses wherever the
+    /// answer could change whether the face is in the set: `in_band`
+    /// between ε and K·ε, and on a face whose run is bounded too
+    /// loosely to say, and `lean_unread` on a spline or a spindle face.
+    #[staticmethod]
+    fn face_lean(pull: &str, leans: Leans) -> PyResult<Self> {
+        Ok(Self(s::GeomPred::FaceLean {
+            pull: super::doc::name_from_text(pull)?,
+            leans: leans.to_kernel(),
+        }))
+    }
+
+    /// KEPT: the edge turns one of these ways (`GeomPred::EdgeTurn`).
+    #[staticmethod]
+    fn edge_turn(turns: EdgeTurns) -> Self {
+        Self(s::GeomPred::EdgeTurn(turns.to_kernel()))
     }
 
     fn __repr__(&self) -> String {
@@ -834,7 +972,7 @@ pub(crate) fn select_refusal(
                 error.spoken(doc)
             )
         }
-        R::Frame { name, .. } => {
+        R::Frame { name, .. } | R::LeanUnread { name, .. } | R::TurnUnread { name, .. } => {
             let name = match crate::py::doc::name_text(py, name) {
                 Ok(t) => t,
                 Err(failed) => return failed,
@@ -848,7 +986,7 @@ pub(crate) fn select_refusal(
                 Err(failed) => return failed,
             };
             fill(&mut fields, "face", text(&face));
-            "the face a distance query measures from is not planar; point it at a \
+            "the face the query measures from is not planar; point it at a \
              planar face"
                 .to_string()
         }
@@ -858,10 +996,11 @@ pub(crate) fn select_refusal(
                 Err(failed) => return failed,
             };
             fill(&mut fields, "face", text(&face));
-            "the face a distance query measures from names no readable face of the body \
+            "the face the query measures from names no readable face of the body \
              selected from"
                 .to_string()
         }
+        R::NoTurnAsked => err.spoken(doc, evaluation).to_string(),
         R::NotALength { dim } => {
             fill(&mut fields, "dim", text(dimension_tag(*dim)));
             "the comparand of a distance must be a length".to_string()
@@ -924,7 +1063,10 @@ pub(crate) fn resolve_refusal(
     reason = "compile-time exhaustiveness tripwires; the match is the check, no caller needed"
 )]
 mod growth_tripwire {
-    use super::{CapEnd, Cmp, CurveKind, MeridianEnd, OpGroup, RimSupport, SegTag, SideArg, s};
+    use super::{
+        CapEnd, Cmp, CurveKind, EdgeTurn, Lean, MeridianEnd, OpGroup, RimSupport, SegTag, SideArg,
+        s,
+    };
 
     // `EntityKind`'s and `SurfaceKind`'s tripwires are
     // `super::entity_kind` and `super::surface_kind`, which are the
@@ -944,8 +1086,12 @@ mod growth_tripwire {
             s::SegTag::LoftSeam => SegTag::LoftSeam,
             s::SegTag::LoftSectionEdge => SegTag::LoftSectionEdge,
             s::SegTag::LoftSectionVertex => SegTag::LoftSectionVertex,
+            s::SegTag::AtStrut => SegTag::AtStrut,
+            s::SegTag::Between => SegTag::Between,
+            s::SegTag::AtFacing => SegTag::AtFacing,
             s::SegTag::SubArc => SegTag::SubArc,
             s::SegTag::SubArcJoint => SegTag::SubArcJoint,
+            s::SegTag::Turn => SegTag::Turn,
             s::SegTag::Leg => SegTag::Leg,
             s::SegTag::LegJoint => SegTag::LegJoint,
             s::SegTag::Band => SegTag::Band,
@@ -986,6 +1132,7 @@ mod growth_tripwire {
             s::SegTag::HoleRim => SegTag::HoleRim,
             s::SegTag::Member => SegTag::Member,
             s::SegTag::ConventionalVertex => SegTag::ConventionalVertex,
+            s::SegTag::Copy => SegTag::Copy,
         }
     }
 
@@ -1023,6 +1170,23 @@ mod growth_tripwire {
             // An edge on a periodic cubic reads as its clamped view, a
             // spline: the kind a selection sees.
             s::CurveKind::Nurbs | s::CurveKind::Periodic => CurveKind::Nurbs,
+        }
+    }
+
+    fn lean(k: s::Lean) -> Lean {
+        match k {
+            s::Lean::With => Lean::With,
+            s::Lean::Against => Lean::Against,
+            s::Lean::Parallel => Lean::Parallel,
+            s::Lean::Both => Lean::Both,
+        }
+    }
+
+    fn edge_turn(k: s::EdgeTurn) -> EdgeTurn {
+        match k {
+            s::EdgeTurn::Convex => EdgeTurn::Convex,
+            s::EdgeTurn::Smooth => EdgeTurn::Smooth,
+            s::EdgeTurn::Concave => EdgeTurn::Concave,
         }
     }
 
@@ -1093,17 +1257,16 @@ pub(crate) fn meridian_vertex(
     )
 }
 
-/// **The name a survivor of `node` takes**: the name `inner` it had
-/// in the table of `read` — the target read `node` takes its body in
-/// through, `Doc.output(target, 0)` — wrapped: the single-operand
-/// pass-through a blend's shrunk support or a shell's outer wall wears
-/// one op later.
+/// **The name an entity takes at `node`, an operation that gathers
+/// bodies** (a union, an intersection, an assemble, or a cut for its
+/// tools): the name `inner` it had in the table of `read`, the read that
+/// `node` takes its body in through, wrapped. What a cut, a blend or a
+/// shell keeps of the body it changes keeps its name, unwrapped.
 ///
-/// `inner` is a name TEXT like any other, and the kind is its own: a
-/// survivor is the same entity carried through one op, so the wrapper
-/// renames it without re-kinding it. Text that is not a name at all
-/// refuses here, the boundary `ValueError` every door reading a name
-/// raises.
+/// `inner` is a name TEXT like any other, and the kind is its own: it is
+/// the same entity, so the wrapper renames it without re-kinding it. Text
+/// that is not a name at all refuses here, the boundary `ValueError` every
+/// door reading a name raises.
 #[pyfunction]
 pub(crate) fn carried(py: Python<'_>, node: &NodeId, read: &Var, inner: &str) -> PyResult<String> {
     name_text(py, &s::carried(node.0, read.0, name_from_text(inner)?))
@@ -1120,6 +1283,8 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<CurveKind>()?;
     m.add_class::<SurfaceKind>()?;
     m.add_class::<Cmp>()?;
+    m.add_class::<Lean>()?;
+    m.add_class::<EdgeTurn>()?;
     m.add_class::<SegPat>()?;
     m.add_class::<NamePat>()?;
     m.add_class::<Selector>()?;

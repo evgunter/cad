@@ -297,7 +297,7 @@ fn facts_of<'a, T: Real>(s: &Side<'a, T>) -> FaceFacts<'a, T> {
 /// field left out here, or walks to another face, makes a carried answer
 /// stale with nothing red
 /// (`work/embedgate/the-embedding-question-reads-a-body-where-it-should-read-one-face.md`).
-fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
+fn same_face<T: geom_core::CertifiedBounds>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
     let same = T::same_value;
     // Each side's face is one its body listed and [`boundary_of`] resolved.
     let (Ok(sx), Ok(sy)) = (
@@ -387,7 +387,7 @@ pub(crate) struct Carry<'a, T: Real> {
     operands: Vec<Read<'a, T>>,
 }
 
-impl<'a, T: geom_core::CertifiedEnclosure> Carry<'a, T> {
+impl<'a, T: geom_core::CertifiedBounds> Carry<'a, T> {
     /// `body`'s carry from `operands`.
     pub(crate) fn new(
         body: &'a Body<T>,
@@ -698,7 +698,7 @@ mod tests {
             let (param_start, param_end) = curve.params();
             let spec = geom_brep::EdgeCurveSpec {
                 description,
-                carrier: curve.carrier().clone(),
+                carrier: geom_brep::StatedCurve::new(curve.carrier().clone()),
                 param_start,
                 param_end,
             };
@@ -751,7 +751,7 @@ mod tests {
             let mut spec = (body.proven_edge(e).certified())
                 .expect("certified")
                 .restated_spec();
-            let geom::Curve3::Line(line) = &mut spec.carrier else {
+            let geom::Curve3::Line(mut line) = *spec.carrier else {
                 panic!("a line edge");
             };
             let geom_brep::EdgeDescriptionSpec::Intersection {
@@ -770,6 +770,7 @@ mod tests {
             }
             // The carrier's mid-parameter point.
             *witness = line.origin + line.dir.get() * (0.5 * (spec.param_start + spec.param_end));
+            spec.carrier = geom_brep::StatedCurve::new(geom::Curve3::Line(line));
             body.set_edge_curve(e, spec, tol())
                 .expect("the moved edge certifies");
         }
@@ -780,10 +781,10 @@ mod tests {
     /// itself, logs the gate's one logged reading of the crossing
     /// ([`crate::clearance::ClearanceRead::SelfGap`]) as a check: the log a
     /// refused node keeps, which a verdict diff walks. Red where the
-    /// question runs outside `scope::checking`, whose log would name a
+    /// question runs outside `k_stats::checking`, whose log would name a
     /// turn that built something.
     fn assert_a_crossing_is_logged_as_a_check(body: &Body<f64>) {
-        use geom_core::scope::{Bracket, Role};
+        use geom_core::k_stats::{Bracket, Role};
         let bracket = Bracket::open();
         let leaf = <f64 as crate::AtRestPolicy>::leaf(crate::Built::of(body.clone()), tol());
         assert!(leaf.is_err(), "a body that crosses itself is no leaf");
@@ -850,14 +851,11 @@ mod tests {
         first: crate::AtRestBody<f64>,
         rest: [crate::AtRestBody<f64>; N],
     ) -> crate::AtRestBody<f64> {
-        rest.into_iter().fold(first, |a, b| {
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-            match crate::union(&a, &b, tol()) {
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        rest.into_iter()
+            .fold(first, |a, b| match crate::union(&a, &b, tol()) {
                 Ok(crate::BooleanResult::Body(r)) => r.body,
                 other => panic!("the union builds: {other:?}"),
-            }
-        })
+            })
     }
 
     /// The one plane face of `body` across `axis` at `at` on it.

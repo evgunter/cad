@@ -23,7 +23,7 @@
 //! A boundary past a seam by no more than the band's zero is no lap: it is
 //! read on the boundary cell and its run is charged to its chord.
 
-use geom::{NurbsCurve3, NurbsSurface};
+use geom::{ConstantAlong, NurbsCurve3, NurbsSurface};
 use geom_core::interval::certification::Certification as _;
 use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::spline::{KnotVector, Knots};
@@ -41,6 +41,35 @@ fn refuse(what: &'static str) -> PropsError {
 
 const DEFECT: &str = "a closed chart whose net does not repeat past its seam";
 
+/// The surface over a net, whose weights do not change along `u` or
+/// along `v` where the caller says so: each is then written once and copied,
+/// and the surface says so too.
+fn over(
+    (ku, kv): (Knots<Interval>, Knots<Interval>),
+    control: Vec<Point3<Interval>>,
+    weights: Vec<Interval>,
+    constant: ConstantAlong,
+) -> Result<NurbsSurface<Interval>, PropsError> {
+    let (nu, nv) = (
+        ku.structure().control_count(),
+        kv.structure().control_count(),
+    );
+    if constant.v && nv > 0 {
+        let column: Vec<Interval> = weights.into_iter().step_by(nv).collect();
+        NurbsSurface::over_one_column(ku, kv, control, &column)
+    } else if constant.u && nu * nv == control.len() {
+        let turned = (0..nv)
+            .flat_map(|j| (0..nu).map(move |i| i * nv + j))
+            .map(|k| control[k])
+            .collect();
+        let row = weights.get(..nv).unwrap_or(&[]);
+        NurbsSurface::over_one_column(kv, ku, turned, row).map(|s| s.transposed())
+    } else {
+        NurbsSurface::new(ku, kv, control, weights)
+    }
+    .map_err(|_| refuse(DEFECT))
+}
+
 /// `chart`'s own net.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: a chart's stored net crossed
 // into certification arithmetic
@@ -52,9 +81,9 @@ fn bracketed<T: Decide + Bounds + CertifiedEnclosure>(
     let control = (chart.control().iter())
         .map(|p| Point3::new(ring(p.x), ring(p.y), ring(p.z)))
         .collect();
-    let weights = chart.weights().iter().map(|&w| ring(w)).collect();
+    let weights = chart.held_weights().iter().map(|&w| ring(w)).collect();
     let (ku, kv) = (knots(chart.knot_values_u())?, knots(chart.knot_values_v())?);
-    NurbsSurface::new(ku, kv, control, weights).map_err(|_| refuse(DEFECT))
+    over((ku, kv), control, weights, chart.weights_constant())
 }
 
 /// A polynomial net cut into its Bézier cells in `u`, its weights ones: the
@@ -132,10 +161,14 @@ fn repeated_u(
         )
     };
     let own = runs(net.knot_values_u()).ok_or(refuse(DEFECT))?;
+    // Equal ends show no one weight, and need not: the row that is kept
+    // encloses the end weights of the lap on each side of it. The seam's
+    // knot is held at the degree, so no span crosses it: a span reads the
+    // kept row and rows of its own lap, and encloses its own lap's member.
     let same = |a: Interval, b: Interval| a.ends().is_some() && a.ends() == b.ends();
     let (ku, control, weights) = repeat_rows(
         (net.knot_values_u().degree(), &own, nv),
-        (net.control(), net.weights()),
+        (net.control(), net.held_weights()),
         (laps, from, to),
         (hull, same),
     )
@@ -148,8 +181,13 @@ fn repeated_u(
     let ku = Knots::from(ku)
         .map(Interval::point)
         .map_err(|_| refuse(DEFECT))?;
-    let repeated = NurbsSurface::new(ku, net.knot_values_v().clone(), control, weights);
-    Ok((repeated.map_err(|_| refuse(DEFECT))?, moved))
+    // Whole rows are repeated, so weights that do not change along a
+    // direction still do not.
+    let knots = (ku, net.knot_values_v().clone());
+    Ok((
+        over(knots, control, weights, net.weights_constant())?,
+        moved,
+    ))
 }
 
 /// The chart coordinates a chord touches along `axis`, at most: `NaN` where
@@ -267,15 +305,22 @@ fn past_the_seams<T: Decide + Bounds + CertifiedEnclosure>(
         ]
     };
     let segment = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+    let points = |weights: &[f64]| -> Vec<Interval> {
+        weights.iter().map(|&w| Interval::point(w)).collect()
+    };
     let past = match &chord.piece {
         Some(piece) => crate::ssi::certify::past_the_seams(
-            (piece.knots(), piece.weights(), &channels(piece.control())),
+            (
+                piece.knots(),
+                &points(piece.weights()),
+                &channels(piece.control()),
+            ),
             chart,
             band,
         ),
         // An iso image is its chord.
         None => crate::ssi::certify::past_the_seams(
-            (&segment, &[1.0; 2], &channels(&[chord.a, chord.b])),
+            (&segment, &points(&[1.0; 2]), &channels(&[chord.a, chord.b])),
             chart,
             band,
         ),
@@ -333,6 +378,106 @@ mod tests {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **The row kept at a seam encloses each lap's own member, where the
+    /// two laps' weights there are one bracket and two numbers.** A wall
+    /// closed in `u` whose end rows' weights are the bracket `[1, 1.2]`,
+    /// repeated past its seam: a member with 1 on its first row and 1.2 on
+    /// its last lies in the net on both sides of the seam. *Breaks if* the
+    /// row kept is a narrower one than either side's.
+    #[test]
+    fn the_row_kept_at_a_seam_encloses_both_laps_members() {
+        let shape = wall(1.0, 0.0, 1.0);
+        let (nu, nv) = shape.control_counts();
+        let end = Interval::from_bounds(1.0, 1.2);
+        let at = |i: usize, ends: [Interval; 2]| match i {
+            0 => ends[0],
+            i if i + 1 == nu => ends[1],
+            _ => Interval::point(1.0),
+        };
+        let held = |ends: [Interval; 2]| {
+            let point = |k: &Knots<f64>| k.map(Interval::point).unwrap();
+            NurbsSurface::new(
+                point(shape.knot_values_u()),
+                point(shape.knot_values_v()),
+                shape
+                    .control()
+                    .iter()
+                    .map(|p| p.map(Interval::point))
+                    .collect(),
+                (0..nu * nv).map(|k| at(k / nv, ends)).collect(),
+            )
+            .unwrap()
+        };
+        // The laps are the wall's of numbers: one this wide is not decided
+        // closed, and what is asked is the row that the repeat keeps.
+        let closed = laps(&shape, ChartAxis::U, band()).unwrap();
+        let (net, _) = repeated_u(&held([end, end]), closed, (0, 1)).unwrap();
+        assert_eq!(laid(&net), (0.0, 2.0));
+        let member = NurbsSurface::<f64>::new(
+            shape.knot_values_u().clone(),
+            shape.knot_values_v().clone(),
+            shape.control().to_vec(),
+            (0..nu * nv)
+                .map(|k| at(k / nv, [Interval::point(1.0), Interval::point(1.2)]).lo())
+                .collect(),
+        )
+        .unwrap();
+        for u in [0.76, 0.9, 0.99, 1.01, 1.1, 1.24] {
+            let got = net.eval(Interval::point(u), Interval::point(0.3));
+            let want = member.eval(if u > 1.0 { u - 1.0 } else { u }, 0.3);
+            for (g, w) in [(got.x, want.x), (got.y, want.y), (got.z, want.z)] {
+                assert!(
+                    g.lo() - 1e-14 <= w && w <= g.hi() + 1e-14,
+                    "u = {u}: the member's {w} is outside {g:?}"
+                );
+            }
+        }
+        // Ends that differ are two weights, and the net is not repeated.
+        let apart = [end, Interval::from_bounds(1.0, 1.3)];
+        assert!(repeated_u(&held(apart), closed, (0, 1)).is_err());
+    }
+
+    /// **A net repeated past its seam still says that its weights do not
+    /// change along a direction**, whichever way it closes: the volume's
+    /// exact rule is chosen by it. *Breaks if* the bracketed or the
+    /// repeated net is built without the mark.
+    #[test]
+    fn a_repeated_net_keeps_what_it_says_of_its_weights() {
+        let shape = wall(1.0, 0.0, 1.0);
+        let (nu, _) = shape.control_counts();
+        let w = Interval::from_bounds(0.7, 0.71);
+        let column: Vec<Interval> = (0..nu)
+            .map(|i| match i {
+                1 | 3 => w,
+                _ => Interval::point(1.0),
+            })
+            .collect();
+        let point = |k: &Knots<f64>| k.map(Interval::point).unwrap();
+        let closing = NurbsSurface::over_one_column(
+            point(shape.knot_values_u()),
+            point(shape.knot_values_v()),
+            shape
+                .control()
+                .iter()
+                .map(|p| p.map(Interval::point))
+                .collect(),
+            &column,
+        )
+        .unwrap();
+        let (_, net) = trim_in_cover(vec![chord(0.6, 1.4)], &closing, band()).unwrap();
+        assert_eq!(laid(&net), (0.0, 2.0));
+        assert_eq!(net.weights_constant(), ConstantAlong { u: false, v: true });
+        let turned = |c: TrimChord| TrimChord {
+            a: (c.a.1, c.a.0),
+            b: (c.b.1, c.b.0),
+            ..c
+        };
+        let across = closing.transposed();
+        let (_, net) = trim_in_cover(vec![turned(chord(0.6, 1.4))], &across, band()).unwrap();
+        assert_eq!(laid(&net.transposed()), (0.0, 2.0));
+        assert_eq!(net.weights_constant(), ConstantAlong { u: true, v: false });
     }
 
     /// The knot domain of `net` in `u`.
@@ -419,6 +564,32 @@ mod tests {
         }
     }
 
+    /// **A wall closed along `v` is read as its transpose is along `u`**:
+    /// the same net and the same charge on the chord, over a period whose
+    /// knots move exactly and over ones where they round. *Breaks if* a
+    /// channel's drift is charged in one of the two alone.
+    #[test]
+    fn a_wall_closed_along_v_reads_as_its_transpose() {
+        for (period, rounds) in [(1.0, false), (1.1, true), (0.3, true)] {
+            let wall = wall(period, 0.0, 1.0);
+            let run = chord(0.9 * period, 1.4 * period);
+            let mut turned = run.clone();
+            (turned.a, turned.b) = ((run.a.1, run.a.0), (run.b.1, run.b.0));
+            let (along_u, net) = trim_in_cover(vec![run], &wall, band()).unwrap();
+            let (along_v, over) = trim_in_cover(vec![turned], &wall.transposed(), band()).unwrap();
+            let (u, v) = (along_u[0].env.hi(), along_v[0].env.hi());
+            assert_eq!(v > 0.0, rounds, "period {period}: {v:e} charged");
+            assert_eq!(u, v, "period {period}");
+            assert_eq!(laid(&net), laid(&over.transposed()), "period {period}");
+            let at = (1.2 * period, 0.3);
+            assert_eq!(
+                format!("{:?}", point(&net, at)),
+                format!("{:?}", point(&over.transposed(), at)),
+                "period {period}"
+            );
+        }
+    }
+
     /// **A bent image lays the laps its curve runs over**, its two ends in
     /// the knot domain. *Breaks if* an image's reach is its ends'.
     #[test]
@@ -489,9 +660,10 @@ mod tests {
     }
 
     /// **A wall with unequal weights is repeated where its knots move
-    /// exactly, and refuses where they round, or where its seam's two rows
-    /// differ in weight.** *Breaks if* its weights are dropped by the cut
-    /// into cells, or one side's weights are taken for the other's.
+    /// exactly.** It refuses where they round, and where its last row's
+    /// weights are its first's times a factor: the wall closes there, and no
+    /// one net holds both laps. *Breaks if* its weights are dropped by the
+    /// cut into cells, or one side's weights are taken for the other's.
     #[test]
     fn a_weighted_wall_whose_knots_round_refuses() {
         let read = |period: f64| {
@@ -512,7 +684,10 @@ mod tests {
         assert!(refused(read(1.1)));
         let even = wall(1.0, 0.0, 1.0);
         let mut weights = even.weights().to_vec();
-        weights[16] = 2.0;
+        for weight in &mut weights[15..] {
+            *weight *= 2.0;
+        }
+        // In one proportion, so the wall closes.
         let parted = NurbsSurface::new(
             even.knot_values_u().clone(),
             even.knot_values_v().clone(),
@@ -520,10 +695,75 @@ mod tests {
             weights,
         )
         .unwrap();
+        assert!(crate::spline_net_closes(&parted, ChartAxis::U, band()));
         assert!(refused(trim_in_cover(
             vec![chord(0.9, 1.4)],
             &parted,
             band()
         )));
+    }
+
+    /// **A ringed face across a seam reads its area whichever channel its
+    /// wall is closed in**, the ring over the seam or past it, and about as
+    /// wide either way: a column runs up the region, not up the laps laid
+    /// under it.
+    ///
+    /// Red against columns that start at the net's own lowest `v`, which
+    /// refuse both rings on the wall closed in `v`.
+    #[test]
+    fn a_ringed_faces_area_reads_alike_on_either_closed_channel() {
+        use crate::props::quad::{PatchNet, RoundWindow, trimmed_patch_face_rounds};
+        let given = wall(1.0, 0.0, 1.0);
+        let rectangle = |(a, b): (f64, f64), (c, d): (f64, f64), closed: ChartAxis| {
+            let at = |u: f64, v: f64| match closed {
+                ChartAxis::U => (Interval::point(u), Interval::point(v)),
+                ChartAxis::V => (Interval::point(v), Interval::point(u)),
+            };
+            let corners = [at(a, c), at(b, c), at(b, d), at(a, d)];
+            [0, 1, 2, 3].map(|i| TrimChord {
+                a: corners[i],
+                b: corners[(i + 1) % 4],
+                ..chord(a, b)
+            })
+        };
+        let area = |ring: (f64, f64), closed: ChartAxis| {
+            let chart = match closed {
+                ChartAxis::U => given.clone(),
+                ChartAxis::V => given.transposed(),
+            };
+            let outer = rectangle((0.6, 1.3), (0.1, 0.9), closed);
+            // Its corners walked the other way round.
+            let hole = rectangle((ring.1, ring.0), (0.3, 0.7), closed);
+            let chords = outer.into_iter().chain(hole).collect();
+            let (chords, net) = trim_in_cover(chords, &chart, band()).unwrap();
+            let control: Vec<_> = net.control().iter().map(|p| [p.x, p.y, p.z]).collect();
+            let held = |knots: &Knots<Interval>| {
+                let runs = runs(knots).unwrap().into_iter();
+                let knots = runs.flat_map(|(k, m)| core::iter::repeat_n(k, m));
+                spline::KnotVector::clamped(knots.collect(), 2).unwrap()
+            };
+            let (ku, kv) = (held(net.knot_values_u()), held(net.knot_values_v()));
+            let ones = vec![1.0; control.len()];
+            let patch = PatchNet::new(&ku, &kv, &control, &ones).unwrap();
+            trimmed_patch_face_rounds::<f64>(
+                &patch,
+                &[&chords[..4], &chords[4..]],
+                band(),
+                RoundWindow::at(0),
+                None,
+                &mut |_, _| Ok(true),
+            )
+            .unwrap_or_else(|e| panic!("ring {ring:?}, closed in {closed:?}: {e:?}"))
+            .bounds
+            .area
+        };
+        for ring in [(0.95, 1.05), (1.1, 1.2)] {
+            let (u, v) = (area(ring, ChartAxis::U), area(ring, ChartAxis::V));
+            assert!(
+                u.lo() <= v.hi() && v.lo() <= u.hi(),
+                "{ring:?}: {u:?}, {v:?}"
+            );
+            assert!(v.width() <= 1.5 * u.width(), "{ring:?}: {u:?}, {v:?}");
+        }
     }
 }

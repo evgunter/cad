@@ -4,7 +4,7 @@ kind: issue
 title: A path reading offers no detour round run vertices on a sphere, a torus or a spline wall, nor from an outer-loop point to an island's closing chord
 status: open
 opened: 2026-11-20
-priority: P2
+priority: P0
 cost: E
 refs: [a-union-of-two-axis-placed-revolves-refuses-ring-homing-ambiguous-since-rehome-by-path]
 ---
@@ -38,7 +38,7 @@ have no detour:
   nothing refuses `SectionInvariant` ("no outer-loop point ... reads
   which side of a ring-lane island it is on").
 
-No body has been seen to reach either case.
+No body had been seen to reach either case until 2026-12-27 (below).
 
 ## Candidate
 
@@ -68,3 +68,55 @@ reference of a re-homing on a pip ball lies on one great circle, and
 the reading is `Undecided`. Its cause is upstream (ORBIT's
 `a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune`);
 a sphere detour alone moves that row on to `SectionLoopMixed`.
+
+## The island's winding is reached too, on a cone and a rod (2026-12-23, SECTARMS)
+
+The rod and cone of `sectarms/a-boolean-of-a-thin-rod-30-eps-off-a-cone-panics-in-a-debug-build`
+(θ 0.6, r 0.05, 30 ε inside the cone's side) at ε **1e-6**: union,
+intersection and difference all refuse `Join(BooleanJoin(SectionInvariant
+{ what: "no outer-loop point ... reads which side of a ring-lane island it
+is on (every path to the closing chord meets the island's boundary in the
+zero band)" }))`. Typed, no body. Run by 10120's reviewer with geom-brep's
+debug assertions off. That the missing detour is the cause is read off
+the message, not traced: two arcs stand within a few ε of each other
+there, so a detour may meet the band as well.
+
+## The island's winding is reached by plain bodies (2026-12-26, SECTARMS)
+
+Raised to P0, since these are plain bodies. On main at 0eb957ea38, with the ball poled on `z` and the
+other body turned about `y`, these refuse the same `SectionInvariant` at
+ε 1e-9:
+
+- the unit ball about the origin and the cone of base radius `√0.91` at
+  `y` = 0.3 with its apex at 1.1: union, difference and meet;
+- the drum of radius 0.8 from 0.2 to 0.7 and the ball of radius
+  0.806225774829855 about `(0, 0.1, 0)`: difference and meet;
+- the same drum bored along its axis (radius 0.3) and the ball of that
+  radius about `y` = 0.6 or 0.8: all three.
+
+Poled on `x`, on `y` or aslant, the ball and the cone unite and meet. That
+the missing detour is the cause is read off the message, not traced.
+
+A ball cut in three re-homes a ring on the sphere past a chord, and builds
+at every pole (`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`).
+
+## 2026-12-27: a body reaches it (from BOXFINISH, PR 11920)
+
+A ball bored at right angles to its poles. `f64`, default ε, on main at 3b289eb4f8c: the ball of
+radius `√2` poled along z (`sweep::test_support::ball_poled_z`), less a round bar of radius 0.1 along
+y through its centre, the bar a full revolve about its own axis. It refuses
+
+`Join(BooleanJoin(SectionInvariant { what: "no outer-loop point of a cylinder, sphere, cone, torus or
+spline face reads which side of a ring-lane island it is on (every path to the closing chord meets the
+island's boundary in the zero band)" }))`
+
+| the bar | answer |
+|---|---|
+| along y, or turned 0.05 or 0.3 about z, so still square to the poles | refuses |
+| along y turned 0.05, 0.3 or 1.1 about x, or 0.3 about y | builds |
+| along z, through the poles | builds |
+| the same bar extruded from a circle of two arcs, in each of these poses | builds |
+
+A ball revolved about y refuses the same with the bar along z, square to its own poles, and
+builds in the other seven poses. Every body that builds has the volume of the ball less the bore. So one lone
+revolve's seam decides, and the size of the turn that cures it was read at 0.05 alone. Not traced.

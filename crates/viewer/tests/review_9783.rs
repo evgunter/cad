@@ -86,7 +86,10 @@ fn placing(session: &DocSession, node: RecipeNodeId) -> String {
 }
 
 /// Why `copy` has no space of its own to go to, once tried.
-fn leave_of(session: &mut DocSession, copy: RecipeNodeId) -> Option<&'static str> {
+fn leave_of(
+    session: &mut DocSession,
+    copy: RecipeNodeId,
+) -> Option<std::borrow::Cow<'static, str>> {
     let held = session.tried_out(|session| session.own_space_held(copy));
     assert_eq!(held.waits, None);
     held.answer
@@ -99,14 +102,7 @@ fn lists(doc: &Doc<ProfileProgram>) -> Vec<(RecipeNodeId, Vec<RecipeNodeId>)> {
         .into_iter()
         .filter(|&id| Some(id) != own)
         .filter_map(|id| match doc.node(id)? {
-            Node::Assemble { members } => Some((
-                id,
-                members
-                    .rows()
-                    .into_iter()
-                    .filter_map(|(_, read)| doc.operation_of(read.read))
-                    .collect(),
-            )),
+            Node::Assemble { .. } => Some((id, common::nodes_listed(doc, id))),
             _ => None,
         })
         .collect()

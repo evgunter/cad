@@ -1,6 +1,6 @@
 //! **A refused blend's record is what its own size took, at every
 //! channel and every scalar** (PR 9168, delta review 3). The door's
-//! tries run in a detached `scope` frame; these rows hold the verdict,
+//! tries run in a detached `k_stats` frame; these rows hold the verdict,
 //! escalation and mark logs of a point-stating refusal, and the
 //! symbolic session's record at `Sym<Interval>`, to the node's own run.
 
@@ -11,10 +11,11 @@ use std::sync::Arc;
 
 use editor_core::analysis::ParamBox;
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, FailureLever, Formula,
     LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, Speaker, StableName,
-    apply, evaluate,
+    apply,
 };
 use geom_core::sym::{Sym, SymBudget, SymRules, with_session_rules};
 use geom_core::{Interval, Tol};
@@ -67,16 +68,22 @@ fn plate(
     hole: Option<[f64; 3]>,
     height: f64,
 ) -> (ProfileDoc, RecipeNodeId, Vec<StableName>) {
-    let mut loops = vec![LoopProgram::Rectangle {
-        centre: [mm(40.0), mm(25.0)],
-        width: mm(80.0),
-        height: mm(50.0),
-    }];
+    let mut loops = vec![
+        LoopProgram::Rectangle {
+            centre: [mm(40.0), mm(25.0)],
+            width: mm(80.0),
+            height: mm(50.0),
+        }
+        .into(),
+    ];
     if let Some([x, y, r]) = hole {
-        loops.push(LoopProgram::Circle {
-            centre: [mm(x), mm(y)],
-            radius: mm(r),
-        });
+        loops.push(
+            LoopProgram::Circle {
+                centre: [mm(x), mm(y)],
+                radius: mm(r),
+            }
+            .into(),
+        );
     }
     let (doc, profile) = mint(
         &ProfileDoc::empty(DocumentId::derive(tag), Tol::witness()),
@@ -91,6 +98,7 @@ fn plate(
         Node::Extrude {
             profile: profile.into(),
             distance: mm(height),
+            slide: editor_core::straight(),
         },
     );
     let edges = editor_core::all_edges(&eval(&doc), extrude);
@@ -113,7 +121,7 @@ fn blend(
 }
 
 /// How often each predicate decided, by name.
-fn census(record: &[geom_core::scope::Verdict]) -> BTreeMap<geom_core::Predicate, usize> {
+fn census(record: &[geom_core::k_stats::Verdict]) -> BTreeMap<geom_core::Predicate, usize> {
     let mut out = BTreeMap::new();
     for v in record {
         *out.entry(v.predicate).or_insert(0) += 1;
@@ -179,7 +187,7 @@ fn a_point_stating_refusals_verdicts_are_the_ones_its_own_size_took() {
                     e.escalations.len(),
                     e.escalations
                         .iter()
-                        .map(geom_core::scope::Escalation::predicate)
+                        .map(geom_core::k_stats::Escalation::predicate)
                         .collect::<Vec<_>>()
                 ));
             }
@@ -196,7 +204,7 @@ fn a_point_stating_refusals_verdicts_are_the_ones_its_own_size_took() {
 }
 
 /// The symbolic session's record rides a failure too (`NodeError::sym`),
-/// and `scope::detached` does not frame it. At `Sym<Interval>` a
+/// and `k_stats::detached` does not frame it. At `Sym<Interval>` a
 /// refused fillet's session record is its own request's: what its
 /// decisions came to is no more than a build of the same edge's, as its
 /// verdict log is.

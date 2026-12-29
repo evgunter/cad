@@ -156,6 +156,7 @@ pub(crate) fn plane_ladder<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => margin,
         Ok(
             norm @ Decided {
@@ -206,6 +207,7 @@ pub(crate) fn plane_ladder<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => Ok(CarrierVerdict::One {
             relation,
             margin: margin.jointly(parallel),
@@ -881,6 +883,7 @@ mod tests {
             Ok(CarrierVerdict::Apart(Decided {
                 sign: Sign::Positive,
                 margin: MarginDiag::value(1.0),
+                predicate: PlaneEqRead::Parallel.erased()
             })),
             "the tilt parts them"
         );
@@ -890,6 +893,7 @@ mod tests {
             Ok(CarrierVerdict::Apart(Decided {
                 sign: Sign::Positive,
                 margin: MarginDiag::value(4.0),
+                predicate: PlaneEqRead::Offset.erased()
             })),
             "the offset parts them"
         );
@@ -929,7 +933,7 @@ mod tests {
             panic!("a NaN offset decides nothing: {err:?}");
         };
         assert!(diag.margin.is_invalid(), "poisoned: {diag:?}");
-        assert_eq!(diag.predicate, Some(PlaneEqRead::Offset.erased()));
+        assert_eq!(diag.predicate, PlaneEqRead::Offset.erased());
     }
 
     /// A near-miss in the sliver band escalates typed.
@@ -957,7 +961,7 @@ mod tests {
     /// and is the one escalation on the frame's log.
     #[test]
     fn an_orientation_decided_zero_is_the_gates_rejection_on_the_log() {
-        use geom_core::scope::Bracket;
+        use geom_core::k_stats::Bracket;
         let band = band();
         for OrientationPose {
             what,
@@ -977,7 +981,7 @@ mod tests {
             else {
                 panic!("{what}: the orientation reads zero: {got:?}");
             };
-            assert_eq!(diag.predicate, Some(PlaneEqRead::Orient.erased()), "{what}");
+            assert_eq!(diag.predicate, PlaneEqRead::Orient.erased(), "{what}");
             assert_eq!(diag.margin.rejected_sign(), Some(Sign::Zero), "{what}");
             assert_eq!(
                 diag.margin.diagnostic_f64_for_error_text().value(),
@@ -1000,7 +1004,7 @@ mod tests {
     /// `PlaneEqRead::Parallel`, the one escalation on the frame's log.
     #[test]
     fn a_parallelism_over_a_negative_arm_is_the_norm_gates_rejection_on_the_log() {
-        use geom_core::scope::Bracket;
+        use geom_core::k_stats::Bracket;
         let band = band();
         let flat = plane([0.0; 3], [0.0, 0.0, 1.0]);
         let wall = plane([0.0; 3], [1.0, 0.0, 0.0]);
@@ -1015,7 +1019,7 @@ mod tests {
             else {
                 panic!("the norm's own rung: {got:?}");
             };
-            assert_eq!(diag.predicate, Some(PlaneEqRead::Parallel.erased()));
+            assert_eq!(diag.predicate, PlaneEqRead::Parallel.erased());
             assert_eq!(diag.margin.rejected_sign(), Some(Sign::Negative));
             assert_eq!(
                 diag.margin.diagnostic_f64_for_error_text().value(),
