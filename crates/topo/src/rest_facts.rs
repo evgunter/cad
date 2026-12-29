@@ -47,8 +47,9 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 
 /// **An edge's wedge as check 4 passed it**: the three verdicts a body
-/// at rest can hold. A lamina, a mixed edge and an in-band reading
-/// refuse at tier 3, so no kept class names them.
+/// at rest can hold, and the edge whose faces run on with no verdict. A
+/// lamina, a mixed edge and any other in-band reading refuse at tier 3, so
+/// no kept class names them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeClass {
     /// A corner along the whole edge, of this turn.
@@ -59,6 +60,12 @@ pub enum EdgeClass {
     /// The wedge is 0 or 2π: the faces leave the edge in one tangent
     /// plane to one side, separating at second order.
     End(geom_brep::WedgeEnd),
+    /// **The turn is not told**: the faces' outward normals agree along
+    /// the whole edge, so the faces run on to opposite sides of it, and
+    /// whether they meet there at a crease or a tangency is undecided
+    /// (DESIGN `[edges]`). It is no [`Self::Seam`]: the faces' rate across
+    /// the edge is not zero to the band, and a reader concedes none.
+    Open,
 }
 
 impl EdgeClass {
@@ -73,18 +80,20 @@ impl EdgeClass {
         }
     }
 
-    /// **Which way an edge of this class turns.**
+    /// **Which way an edge of this class turns**; `None` where the class
+    /// does not tell ([`Self::Open`]).
     #[must_use]
-    pub const fn turn(self) -> EdgeTurn {
+    pub const fn turn(self) -> Option<EdgeTurn> {
         let side = match self {
             Self::Crease(side) => side,
-            Self::Seam => return EdgeTurn::Smooth,
+            Self::Seam => return Some(EdgeTurn::Smooth),
             Self::End(end) => end.side(),
+            Self::Open => return None,
         };
-        match side {
+        Some(match side {
             geom_brep::Convexity::Convex => EdgeTurn::Convex,
             geom_brep::Convexity::Concave => EdgeTurn::Concave,
-        }
+        })
     }
 }
 
@@ -424,6 +433,31 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// its span, at every member at the body's scalar, with the residual
     /// the check decided where the scalar certifies ([`HeldResidual`]).
     on_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, HeldResidual<T>>>,
+    /// **Each face's edges whose image on the other face check 2 decided on
+    /// this one's surface**: within ε of it over the whole span, as one
+    /// distance. That is the image's from the edge's carrier (its row
+    /// certified at `Interval`, or the projection onto a plane) and the
+    /// carrier's from this surface (limb 2 of the edge's certificate,
+    /// `geom_brep`'s README, C2), each a bound over the span, summed and decided
+    /// once ([`geom_brep::Certificate::image_within`]), and kept as that sum: a
+    /// reader that concedes another distance beside it adds the two
+    /// (`crate::injective`'s `edges_on_its_surface`). Each is within ε alone,
+    /// so an edge whose sum is not is a sound edge and keeps no fact here, nor
+    /// does one where either was passed with no bound handed on
+    /// ([`geom_brep::OffBy`]).
+    ///
+    /// Held where the scalar certifies, and only of an edge described as its
+    /// two surfaces' [`geom_brep::EdgeDescription::Intersection`], whose limbs
+    /// bound both surfaces between the samples whatever their kinds. Any other
+    /// description gives none: a chart's image is read against its own
+    /// surface alone, and an [`geom_brep::EdgeDescription::OnPair`] of two
+    /// analytic surfaces at its samples alone.
+    /// A spline face keeps none either, as nothing reads its carrier as a
+    /// separator.
+    ///
+    /// Carried as every fact of a key is ([`Self::moved`],
+    /// [`Self::graft_in`]): never decided again on the image.
+    on_surface: SecondaryMap<FaceKey, BTreeMap<EdgeKey, T::Carries<geom_brep::SpanBound>>>,
     /// **Each plane face's vertices check 3 read on its plane**
     /// (`crate::validate::vertex_on_plane`): each within ε of the plane, at
     /// every member at the body's scalar, with the residual the check
@@ -505,6 +539,7 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             tied_faces: SecondaryMap::new(),
             into_corners: SecondaryMap::new(),
             on_plane: SecondaryMap::new(),
+            on_surface: SecondaryMap::new(),
             vertices_on_plane: SecondaryMap::new(),
             end_pins: SecondaryMap::new(),
             closes: SecondaryMap::new(),
@@ -529,12 +564,26 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         }
     }
 
+    /// Keeps `edge` as [`EdgeClass::Open`].
+    pub(crate) fn keep_open(&mut self, edge: EdgeKey) {
+        self.classes.insert(edge, EdgeClass::Open);
+    }
+
     pub(crate) fn keep_singular(&mut self, face: FaceKey, vertex: VertexKey) {
         keep_once(&mut self.singular, face, vertex);
     }
 
     pub(crate) fn keep_on_plane(&mut self, face: FaceKey, edge: EdgeKey, held: HeldResidual<T>) {
         keep_first(&mut self.on_plane, face, edge, held);
+    }
+
+    pub(crate) fn keep_on_surface(
+        &mut self,
+        face: FaceKey,
+        edge: EdgeKey,
+        held: T::Carries<geom_brep::SpanBound>,
+    ) {
+        keep_first(&mut self.on_surface, face, edge, held);
     }
 
     pub(crate) fn keep_vertex_on_plane(
@@ -637,6 +686,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             tied_faces,
             into_corners,
             on_plane,
+            on_surface,
             vertices_on_plane,
             end_pins,
             closes,
@@ -654,6 +704,16 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         for (f, edges) in on_plane {
             keep_fresh(
                 &mut self.on_plane,
+                face(f),
+                edges
+                    .iter()
+                    .map(|(&e, held)| (edge(e), held.clone()))
+                    .collect(),
+            );
+        }
+        for (f, edges) in on_surface {
+            keep_fresh(
+                &mut self.on_surface,
                 face(f),
                 edges
                     .iter()
@@ -860,6 +920,18 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held)))
     }
 
+    /// The edges check 2 decided within ε of `face`'s surface over their
+    /// whole spans, each with the distance's bound as the scalar holds it.
+    pub fn on_surface(
+        &self,
+        face: FaceKey,
+    ) -> impl Iterator<Item = (EdgeKey, &T::Carries<geom_brep::SpanBound>)> {
+        self.on_surface
+            .get(face)
+            .into_iter()
+            .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held)))
+    }
+
     /// The vertices check 3 read within ε of `face`'s plane, each with its
     /// held residual; empty for a face that is no plane.
     pub fn vertices_on_plane(
@@ -1018,18 +1090,23 @@ mod rows {
         }
     }
 
-    /// **Every class turns one of the three ways, by its angle alone**: a
-    /// cusp with the convex creases, a slit with the concave ones.
+    /// **Every class that tells its angle turns one of the three ways, by
+    /// that alone**: a cusp with the convex creases, a slit with the concave
+    /// ones. An undecided class turns none of them.
     #[test]
     fn a_class_turns_by_its_angle_and_not_by_its_contact() {
         use crate::{EdgeClass, EdgeTurn};
         use geom_brep::{Convexity, WedgeEnd};
         for (class, turn) in [
-            (EdgeClass::Crease(Convexity::Convex), EdgeTurn::Convex),
-            (EdgeClass::Crease(Convexity::Concave), EdgeTurn::Concave),
-            (EdgeClass::Seam, EdgeTurn::Smooth),
-            (EdgeClass::End(WedgeEnd::Cusp), EdgeTurn::Convex),
-            (EdgeClass::End(WedgeEnd::Slit), EdgeTurn::Concave),
+            (EdgeClass::Crease(Convexity::Convex), Some(EdgeTurn::Convex)),
+            (
+                EdgeClass::Crease(Convexity::Concave),
+                Some(EdgeTurn::Concave),
+            ),
+            (EdgeClass::Seam, Some(EdgeTurn::Smooth)),
+            (EdgeClass::End(WedgeEnd::Cusp), Some(EdgeTurn::Convex)),
+            (EdgeClass::End(WedgeEnd::Slit), Some(EdgeTurn::Concave)),
+            (EdgeClass::Open, None),
         ] {
             assert_eq!(class.turn(), turn, "{class:?}");
         }

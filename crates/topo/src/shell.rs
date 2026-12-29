@@ -1119,6 +1119,19 @@ impl<T: Real> AsShelled<'_, T> {
                  {THINNER_WALL}, or, where one of them is a round wall's seam, turn that wall \
                  so that the seam stands clear of the other"
             ),
+            R::MovedEdgeMeetsItself { .. } => write!(
+                f,
+                "a wall this thick carries an edge of the face into itself: the face turns too \
+                 tightly, or passes too near itself, for it. Recourse: {THINNER_WALL}"
+            ),
+            R::MovedEdgeItselfUnread { why, .. } => write!(
+                f,
+                "whether a wall this thick carries an edge of the face into itself{}{}",
+                crate::validate::self_meeting_words(why),
+                ended(at.map(|at| {
+                    crate::validate::moved_onto_itself_end(why, THINNER_WALL).render(at)
+                }))
+            ),
             R::MovedCornersPass {
                 cause: crate::replace_face::PassCause::UsedUp(face),
                 ..
@@ -4997,6 +5010,8 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
             cause: crate::replace_face::PassCause::UsedUp(crate::replace_face::UsedUp { face, .. }),
             ..
         }
+        | ReplaceFaceError::MovedEdgeMeetsItself { wall: face, .. }
+        | ReplaceFaceError::MovedEdgeItselfUnread { wall: face, .. }
         | ReplaceFaceError::MovedEdgesMeet { face, .. }
         | ReplaceFaceError::MovedEdgesUnread { face, .. } => Some(*face),
         ReplaceFaceError::TogetherCorner { vertex, .. }
@@ -5635,9 +5650,8 @@ fn footprints_may_overlap<T: Decide>(
 /// two sets of `L` they cover are compared. Two planar regions in
 /// transversal planes meet only on `L`, and a face whose boundary does not
 /// cross itself covers just its cut of `L`. Every offset door has read that
-/// no two edges of a face it moved cross ([`crate::edges_apart`]), and no
-/// door reads an edge that crosses itself, as a spline edge can: a face
-/// with one may cover more than its cut. With none, the pair is
+/// no two edges of a flat face it moved cross, and none of them itself
+/// ([`crate::edges_apart`]). So the pair is
 /// clear exactly when those sets meet only where the two faces are joined:
 /// along a moved common edge, which lies on `L` and which both faces hold,
 /// or at a shared vertex. So the overlap of the two sets, less every moved

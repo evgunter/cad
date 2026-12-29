@@ -170,8 +170,9 @@
 //! intensional description and endpoints), planar-face plane-equation
 //! residuals, description-adjacency coherence, the dihedral
 //! classification pass (the material wedge-angle predicate's first
-//! arrival: every edge classifies definitely — corner or smooth seam,
-//! never sliver) with its prefer-intrinsic enforcement
+//! arrival: every edge whose faces are not read to run on to opposite
+//! sides of it classifies definitely — corner or smooth seam, never
+//! sliver) with its prefer-intrinsic enforcement
 //! (definitely-transverse edges must carry `Intersection` — D2,
 //! ratified 2026-07-19), and planar-boundary containment (edge carrier
 //! samples against adjacent planar faces' planes — M2 PR 3 fix
@@ -421,6 +422,7 @@ use crate::body::{Body, Walk};
 use crate::chart_region::ChartRegionError;
 use crate::contact::{ContactPair, ContactRefusal};
 use crate::contain::ContainError;
+use crate::edge_wedge::EdgeAtRest;
 use crate::face_normal::plane_outward_normal;
 use crate::geometry::CurveKey;
 use crate::null::CurveGeom;
@@ -1142,8 +1144,10 @@ pub enum ContactMark {
     /// seams have been `Seam` since M2 — so neither is renamed; the
     /// hazard is called out instead, here and there.
     Seam,
-    /// No definite whole-edge verdict: mixed samples, or an
-    /// escalation already reported as its own error.
+    /// No definite whole-edge verdict: an edge whose faces run on to
+    /// opposite sides of it with its class undecided, which is legal and
+    /// reports nothing; or mixed samples, or an escalation, each
+    /// reported as its own error.
     Unmarked,
 }
 
@@ -1490,7 +1494,8 @@ pub enum ValidationError {
     /// faces' material pairing is in band, or decided zero over an arm
     /// too short to read a side; or the material sides the faces are
     /// on, or which end of the wedge they make, do not read consistently
-    /// along the edge. Every edge must classify definitely, never sliver.
+    /// along the edge. An edge whose faces run on to opposite sides of it
+    /// needs no class, and any other must classify definitely, never sliver.
     SliverDihedral {
         /// The edge whose wedge cannot be classified definitely.
         edge: EdgeKey,
@@ -1511,8 +1516,9 @@ pub enum ValidationError {
     /// among them, keep their conventional descriptions (the D2
     /// conventional split). A wrap edge (one surface), an edge beside a
     /// `Nurbs` or `Approx` face (its wedge read, no selector demanded)
-    /// and an escalated dihedral (which reports
-    /// [`ValidationError::SliverDihedral`]) fall outside the rule. A
+    /// and an escalated dihedral (which reports nothing where the faces run
+    /// on, and [`ValidationError::SliverDihedral`] where they do not) fall
+    /// outside the rule. A
     /// sample set that is neither is [`ValidationError::MixedDihedral`].
     TransverseNotIntrinsic {
         /// The definitely-transverse edge.
@@ -3475,12 +3481,13 @@ pub enum WedgeCheck {
     /// kernel holds no chart point to read its normal at
     /// ([`geom_brep::WedgeRung::Image`]): a kernel gap, not a defect.
     Image,
-    /// What every station beside a spline face agrees on, carried across
-    /// the spans between them, where the faces' normal bound does not
-    /// carry a crease over some span, or a tangency, which no span carries
-    /// unless a blend's band states it ([`geom_brep::DescribedContact`])
-    /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
-    /// a turn between stations. Check 4 reads it
+    /// What every station agrees on, carried across the spans between them
+    /// ([`geom_brep::WedgeRung::Span`]): beside a spline face, where the
+    /// faces' normal bound does not carry a crease over some span, or a
+    /// tangency, which no span carries unless a blend's band states it
+    /// ([`geom_brep::DescribedContact`]); on any faces, a tangency that the
+    /// contact reader does not decide over the whole edge. A kernel gap, a
+    /// bound's slack or a turn between stations. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that
     /// needs the class refuses with it.
     Span,
@@ -4098,6 +4105,24 @@ fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<
             Ok(Refusal::Limit),
         ),
     }
+}
+
+/// [`self_meeting_end`] at a door that moved the edge: the door's own
+/// `lever`, and, of a decision in the band, the tolerance its margin sizes,
+/// as the door ends one of two edges
+/// ([`crate::ReplaceFaceError::Escalated`]).
+pub(crate) fn moved_onto_itself_end(
+    why: &crate::SelfMeetingUnread,
+    lever: &str,
+) -> geom_brep::recourse::End<'static> {
+    use crate::SelfMeetingUnread as Why;
+    let (words, standing) = match why {
+        Why::Escalated(source) => (source.ending(lever), Refusal::Margin(*source)),
+        Why::Unread(_) | Why::NoParts(_) | Why::Tied(_) | Why::Unsided => {
+            (format!("Recourse: {lever}"), Refusal::InBand)
+        }
+    };
+    geom_brep::recourse::End::Text(words.into(), Ok(standing))
 }
 
 /// The ending of a reading of two edges' meetings that did not finish.
@@ -5761,6 +5786,25 @@ fn classify_contact_lane(
     }
 }
 
+/// Why whether a boundary meets itself is left open, in words that follow
+/// "whether …".
+pub(crate) fn self_meeting_words(why: &crate::SelfMeetingUnread) -> Cow<'static, str> {
+    use crate::SelfMeetingUnread as Why;
+    match why {
+        Why::Escalated(_) => geom_core::undecided!().into(),
+        Why::Unread(why) => format!(" could not be decided: {}", meeting_words(*why)).into(),
+        Why::NoParts(why) => format!(
+            " could not be decided along one of its edges: {}",
+            why.sentence()
+        )
+        .into(),
+        Why::Tied(_) => " is not decided where two of its parts leave a point along one \
+                         direction, by how they curve apart there"
+            .into(),
+        Why::Unsided => " could not be read where two of its parts meet".into(),
+    }
+}
+
 /// [`CensusUnsupportedCause::Meeting`]'s words: the meeting reading,
 /// and the reason's own sentence: a pose it has no closed form for, or
 /// what kept it from settling.
@@ -6523,23 +6567,7 @@ impl ValidationError {
             Self::LoopSelfMeetingUndecided { why, .. } => write!(
                 f,
                 "whether a face's boundary crosses itself{}{}",
-                match why {
-                    crate::SelfMeetingUnread::Escalated(_) => {
-                        Cow::Borrowed(geom_core::undecided!())
-                    }
-                    crate::SelfMeetingUnread::Unread(why) =>
-                        Cow::Owned(format!(" could not be decided: {}", meeting_words(*why))),
-                    crate::SelfMeetingUnread::NoParts(why) => Cow::Owned(format!(
-                        " could not be decided along one of its edges: {}",
-                        why.sentence()
-                    )),
-                    crate::SelfMeetingUnread::Tied(_) => Cow::Borrowed(
-                        " is not decided where two of its parts leave a point along one \
-                         direction, by how they curve apart there"
-                    ),
-                    crate::SelfMeetingUnread::Unsided =>
-                        Cow::Borrowed(" could not be read where two of its parts meet"),
-                },
+                self_meeting_words(why),
                 tail(&self_meeting_end(why).render(door))
             ),
             Self::TiedVertexUnread { cause, .. } => match cause {
@@ -7830,7 +7858,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    two faces' surfaces classifies **definitely** — transverse corner
 ///    or smooth seam, never sliver
 ///    ([`ValidationError::SliverDihedral`]; first failing sample
-///    reported, one error per edge). Implicit-form gradients only —
+///    reported, one error per edge) — unless the outward normals agree all
+///    along it: the faces then run on to opposite sides of the edge, and an
+///    undecided class reports nothing. Implicit-form gradients only —
 ///    chart normals are never sampled. The extent lever arm is the
 ///    faces' extent (`crate::wedge_reach`: how far the farther face
 ///    runs from the edge's middle, never the edge's own length). The
@@ -7841,9 +7871,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    `Intersection` description
 ///    ([`ValidationError::TransverseNotIntrinsic`]); definitely-smooth
 ///    edges keep conventional descriptions, `Seam` edges are exempt by
-///    kind, and escalated edges report only their `SliverDihedral`. An
-///    edge transverse at one station and smooth at its neighbour is
-///    refused ([`ValidationError::MixedDihedral`]).
+///    kind, and an escalated edge whose faces do not run on reports only
+///    its `SliverDihedral`. An edge transverse at one station and smooth at
+///    its neighbour is refused ([`ValidationError::MixedDihedral`]).
 ///    **The material arm** (D1's ratified wedge table, the #131
 ///    second-order ruling) signs that classification with the faces'
 ///    material sides on the same samples: outward normals aligned is
@@ -9381,10 +9411,9 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
 /// stations, not certified along the edge
 /// (`work/select/a-wedge-end-is-legal-by-its-stations-not-certified-along-the-edge.md`). A mixed edge refuses rather than falls
 /// silent: silence would validate a wedge end on an edge whose own
-/// stations disagreed. A reading every station beside a spline face
-/// agrees on, a crease the faces' normal bound does not carry across
-/// some span between them or a tangency, which no span carries unless a
-/// blend's band states it ([`geom_brep::WedgeRung::Span`]), is unmarked
+/// stations disagreed. A reading that every station agrees on and nothing
+/// carries across the spans between them
+/// ([`geom_brep::WedgeRung::Span`], [`WedgeCheck::Span`]) is unmarked
 /// and raises nothing: the stations prove no defect, and the edge earns
 /// no class.
 pub(crate) fn wedge_reading(
@@ -9823,6 +9852,88 @@ fn end_pins<T: geom_core::Real>(
     Ok(pins)
 }
 
+/// **The image [`image_on_surface`] is asked of on the surface `of`**: the
+/// stored `row` and the `chart` it is on, or `Some(None)` for a plane that
+/// stores none, whose image is the projection.
+///
+/// `None` where nothing is asked. A spline `of`, or an approximated one, is
+/// metered against its chart or its fit, and nothing reads its carrier as a
+/// separator. A curved chart that stores no row is missing one, which is no
+/// projection.
+fn image_asked<'a, T: geom_core::Real>(
+    of: &Surface<T>,
+    (row, chart): (Option<&'a geom_brep::Pcurve<T>>, &'a Surface<T>),
+) -> Option<Option<(&'a geom_brep::Pcurve<T>, &'a Surface<T>)>> {
+    let owed = row.is_none() && !matches!(chart, Surface::Plane { .. });
+    (of.spline_chart().is_none() && !owed).then(|| row.map(|row| (row, chart)))
+}
+
+/// **How far an edge's image on one face lies off the other's surface**, where
+/// that is within ε ([`crate::Tier3Facts::on_surface`]), held as the body's scalar holds a
+/// certificate: the image's distance from the edge's carrier and the
+/// carrier's from the surface `on`, one of its pair, summed and decided once
+/// ([`geom_brep::Certificate::image_within`]). `row` is the image, and the
+/// surface of the face it is on; `None` for a plane's, which stores none.
+/// Nothing at a dual, which holds no certificate.
+///
+/// # Errors
+///
+/// [`PastTheBand`] where the sum is not within ε, or where either distance is
+/// a pass that hands no bound on. It is no finding: each alone is within ε.
+fn image_on_surface<T: geom_core::Real>(
+    curve: &geom_brep::EdgeCurve<T>,
+    certificate: &T::Carries<geom_brep::Certificate<T>>,
+    on: geom_brep::SurfaceKey,
+    row: Option<(&geom_brep::Pcurve<T>, &Surface<T>)>,
+    band: Band,
+) -> Result<T::Carries<geom_brep::SpanBound>, PastTheBand> {
+    struct Image<'a, T: geom_core::Real> {
+        curve: &'a geom_brep::EdgeCurve<T>,
+        certificate: &'a T::Carries<geom_brep::Certificate<T>>,
+        on: geom_brep::SurfaceKey,
+        row: Option<(&'a geom_brep::Pcurve<T>, &'a Surface<T>)>,
+        band: Band,
+    }
+    impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Image<'_, T> {
+        type Record = geom_brep::SpanBound;
+        type Finding = PastTheBand;
+        // bounds: certify-half — 2026-12-23, the certify half (geom-core README DL5.3): the clause on
+        // CertifyHalf::run, which makes a half no function at a dual; reads no bracket
+        fn run(self) -> Result<Self::Record, Self::Finding>
+        where
+            T: geom_core::Certifies + geom_core::CertifiedBounds,
+        {
+            let certificate = <T as geom_core::CertifiedEnclosure>::held(self.certificate);
+            // A carrier's pass leaves the image nothing, so its is not read.
+            let Some(geom_brep::OffBy::Bound(_)) = certificate.carrier_off(self.on) else {
+                return Err(PastTheBand);
+            };
+            let (span, carrier) = (self.curve.params(), self.curve.carrier());
+            let image = match self.row {
+                Some((row, chart)) => geom_brep::ImageOff::Row(geom_brep::image_off(
+                    row, span, carrier, chart, self.band,
+                )),
+                None => geom_brep::ImageOff::Projection,
+            };
+            certificate
+                .image_within(self.on, image, self.band)
+                .ok_or(PastTheBand)
+        }
+    }
+    let on_it = T::certified(Image {
+        curve,
+        certificate,
+        on,
+        row,
+        band,
+    })?;
+    Ok(on_it)
+}
+
+/// An image [`image_on_surface`] does not hold on the surface.
+#[derive(Debug)]
+struct PastTheBand;
+
 /// **Tier 3's check 3 on one face**: the vertex's point read on the face's
 /// plane by the mint's own incidence decider
 /// ([`geom_brep::read_point_incidence_held`]), a finding where it is not
@@ -10113,6 +10224,24 @@ pub(crate) fn tier3_local_checks_marked<
             Ok(certificate) => {
                 let Ok(pins) = end_pins::<T>(&certificate);
                 facts.keep_end_pins(edge_key, pins);
+                if let geom_brep::EdgeDescription::Intersection { .. } = curve.description() {
+                    // The face whose surface it is, and the one whose image
+                    // is asked on it.
+                    for (of, by) in [(sides.plus, sides.minus), (sides.minus, sides.plus)] {
+                        let kind = |f: FaceKey| body.face(f).and_then(|f| f.surface().ok());
+                        let row = body.pcurve(by.half_edge).map(|row| row.pcurve());
+                        let faces = kind(of.face).zip(kind(by.face));
+                        let Some(row) = faces.and_then(|(of, chart)| image_asked(of, (row, chart)))
+                        else {
+                            continue;
+                        };
+                        let on = of.surface;
+                        if let Ok(held) = image_on_surface::<T>(curve, &certificate, on, row, band)
+                        {
+                            facts.keep_on_surface(of.face, edge_key, held);
+                        }
+                    }
+                }
             }
             Err(error) => errors.push(ValidationError::EdgeCertification {
                 edge: edge_key,
@@ -10262,12 +10391,21 @@ pub(crate) fn tier3_local_checks_marked<
         // a conventional form claims the pair under-determines the
         // locus, which the rule decides whoever stated it.
         let conventional = curve.description().is_conventional() && !spline_beside;
-        let Some(verdict) = crate::edge_wedge::edge_wedge_at(body, edge_key, reach, band) else {
+        let Some(at_rest) = crate::edge_wedge::edge_at_rest(body, edge_key, reach, band) else {
             continue; // unreachable on tier-1 input
         };
         let wrap = curve.description().is_wrap();
-        facts.keep_wedge(edge_key, verdict);
-        let (mark, finding) = wedge_reading(verdict, edge_key, wrap, conventional);
+        let (mark, finding) = match at_rest {
+            EdgeAtRest::Read(verdict) => {
+                facts.keep_wedge(edge_key, verdict);
+                wedge_reading(verdict, edge_key, wrap, conventional)
+            }
+            // The faces part, and nothing more is asked of the edge.
+            EdgeAtRest::Open => {
+                facts.keep_open(edge_key);
+                (ContactMark::Unmarked, None)
+            }
+        };
         errors.extend(finding);
         if mark == ContactMark::Tangent
             && conventional
@@ -15881,6 +16019,42 @@ mod tests {
     use crate::seqgen;
     use crate::test_support_fixtures::{declined_cube, plane_every_face, plant_ring_face};
 
+    /// **An image is asked on an analytic surface, of a stored row or of a
+    /// plane's projection** ([`image_asked`]): a circle's row on a cylinder is
+    /// asked as stored, a plane without a row as its projection, and a cylinder
+    /// without one, which is missing it, not at all; nor is anything asked on
+    /// a spline. Red if a missing row is read as a projection, or if a
+    /// spline's surface is asked.
+    #[test]
+    fn an_image_is_asked_of_an_analytic_surface_and_of_no_missing_row() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (o, z, x) = (
+            Point3::origin(),
+            geom_core::Vec3::unit_z(),
+            geom_core::Vec3::unit_x(),
+        );
+        let frame = geom::Frame::new(o, z, x);
+        let plane = Surface::Plane { frame };
+        let cylinder = Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let spline = Surface::Nurbs(std::sync::Arc::new(crate::test_support_fixtures::dome()));
+        let circle = geom::Curve3::circle(o, z, geom_core::Size::fixture(1.0), x);
+        let row = geom_brep::chart_pcurve_over(&circle, 0.0, 1.0, &cylinder, band).unwrap();
+        for (of, stored, chart, asked) in [
+            (&plane, Some(&row), &cylinder, Some(true)),
+            (&plane, None, &cylinder, None),
+            (&cylinder, None, &plane, Some(false)),
+            (&spline, Some(&row), &cylinder, None),
+            (&spline, None, &plane, None),
+        ] {
+            let got = image_asked(of, (stored, chart)).map(|row| row.is_some());
+            assert_eq!(got, asked, "{of:?} against {chart:?}");
+        }
+    }
+
     /// The straight edge from `a` to `b`, along its chord.
     fn segment(a: Point3<f64>, b: Point3<f64>) -> Side<f64> {
         (a, b, UnitVec3::along(b - a))
@@ -20991,7 +21165,7 @@ mod tests {
         for moved in [&[0][..], &[3], &[0, 3]] {
             let read = own_contact(&outline, None, moved);
             assert!(
-                matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet)),
+                matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet(_))),
                 "{moved:?}: {read:?}"
             );
         }
@@ -21006,7 +21180,7 @@ mod tests {
         let outline = [(0.0, 0.0), (4.0, 0.0), (2.0, 0.0), (2.0, 3.0), (0.0, 3.0)];
         let read = own_contact(&outline, None, &[1]);
         assert!(
-            matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet)),
+            matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet(_))),
             "{read:?}"
         );
     }
@@ -21018,7 +21192,7 @@ mod tests {
         let outline = [(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)];
         let dips = own_contact(&outline, Some((2, (2.0, 1.2))), &[2]);
         assert!(
-            matches!(dips, Some(crate::edges_apart::HowEdgesMeet::Meet)),
+            matches!(dips, Some(crate::edges_apart::HowEdgesMeet::Meet(_))),
             "{dips:?}"
         );
         let bulges = own_contact(&outline, Some((2, (2.0, 0.8))), &[2]);

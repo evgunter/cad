@@ -61,5 +61,5 @@ What still refuses:
 - A plane through the seam of a wall closed on itself:
   `every-driven-boolean-on-a-closed-spline-wall-refuses`.
 - A round loft's halves do not unite again, at the smooth seam of their
-  walls: `splice/a-smooth-seam-between-spline-walls-has-no-second-order-reading`.
+  walls: `sectarms/a-smooth-seam-between-spline-walls-has-no-second-order-reading`.
   The square loft's do.
