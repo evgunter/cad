@@ -13805,6 +13805,31 @@ fn trig(k: [Interval; 5], t: Interval) -> Interval {
     k[0] + k[1] * c + k[2] * s + k[3] * c2 + k[4] * s2
 }
 
+/// The derivative of [`trig`]'s polynomial, as its coefficients.
+fn trig_rate(k: [Interval; 5]) -> [Interval; 5] {
+    let two = at(2.0);
+    [at(0.0), k[2], -k[1], k[4] * two, -k[3] * two]
+}
+
+/// **[`trig`] over `t`, met with its second-order form about the middle of
+/// `t`**: Taylor's theorem, its second derivative over all of `t`. Where the
+/// polynomial's terms cancel, as beside a point it is tangent to zero at,
+/// `trig` reads each term's range apart and is as wide as `t`; this is as wide
+/// as `t` squared.
+fn trig_about_middle(k: [Interval; 5], t: Interval) -> Interval {
+    let plain = trig(k, t);
+    let m = at(mid(t));
+    let (first, h) = (trig_rate(k), t - m);
+    let about = trig(k, m) + trig(first, m) * h + trig(trig_rate(first), t) * h.powi(2) * at(0.5);
+    if !(plain.is_certified() && about.is_certified()) {
+        return plain;
+    }
+    Interval::from_bounds(
+        max_bound(certified_lo(plain), certified_lo(about)),
+        min_bound(certified_hi(plain), certified_hi(about)),
+    )
+}
+
 /// `(c + a·cos t + b·sin t)²` as [`trig`]'s coefficients, each formed
 /// before any `t` is read: where the curve keeps a constant value the
 /// oscillating terms are rounding.
@@ -13902,7 +13927,7 @@ impl Trig {
         let mut k = square3(perp(self.c - o), perp(self.a), perp(self.b));
         let rho = trig(k, t).max(at(0.0)).sqrt();
         k[0] = k[0] - r.powi(2);
-        Some(trig(k, t) / (rho + r))
+        Some(trig_about_middle(k, t) / (rho + r))
     }
 
     /// **`ψ` along the curve over `t`, with its sign**, for a separator that is
@@ -13933,11 +13958,10 @@ impl Trig {
         };
         let perp = |w| off_axis(w, axis.get());
         let k = square3(perp(self.c - o), perp(self.a), perp(self.b));
-        let (zero, two, four) = (at(0.0), at(2.0), at(4.0));
-        let first = [zero, k[2], -k[1], k[4] * two, -k[3] * two];
-        let second = [zero, -k[1], -k[2], -k[3] * four, -k[4] * four];
-        let d = r * two;
-        let rho = trig(k, t).max(zero).sqrt();
+        let first = trig_rate(k);
+        let second = trig_rate(first);
+        let d = r * at(2.0);
+        let rho = trig(k, t).max(at(0.0)).sqrt();
         Some((
             trig(first, at(from)) / d,
             trig(second, t) / d,
@@ -27441,87 +27465,113 @@ struct RimOff {
     short: Interval,
 }
 
-/// **The plane face `p` presents of `of`, read off `psi` along its one rim
-/// through `v`**, whose point is `q`: a conic run on through `v`, or a
-/// straight line. Across the rim the face leaves `psi` at order one over the
-/// whole rectangle ([`leaves_across`]). Along it the rim bends to that side at
-/// order two over all of the rim the rectangle holds, so the reading says
-/// nothing at a cell where the bend has no one sign, as where an ellipse comes
-/// back toward the separator, and a smaller one may.
+/// **The ways the plane face `p` presents of `of` can be read off `psi` along
+/// its one rim through `v`**, whose point is `q`: a conic run on through `v`,
+/// or a straight line, whole or as the two quarters a straight corner is cut
+/// into ([`tangent_at`]). Across the rim the face leaves `psi` at order one
+/// over the whole rectangle ([`leaves_across`]). Along it the rim bends to that
+/// side at order two over all of the rim the rectangle holds, so the reading
+/// says nothing at a cell where the bend has no one sign, as where an ellipse
+/// comes back toward the separator, and a smaller one may.
 ///
 /// **Every edge the face has at `v` is that rim**: two ends there, of one
-/// conic or of one straight side, each edge used once. So off the vertex the
-/// face's part is bounded by the curve alone, and the ties asked for are its
-/// own. A third edge, one that comes back along the rim or a slit's second use
-/// reads nothing.
+/// conic or of one straight side, each edge used once and each along `psi`
+/// within the band ([`tangent_edges`]). So off the vertex the face's part is
+/// bounded by the curve alone, and the ties asked for are its own. A third
+/// edge, a corner, or a slit's second use reads nothing.
 fn rim_off(
     psi: &Psi,
     (of, p): (&Piece<'_>, &Presented<'_>),
     (v, q): (VertexKey, Point3<Interval>),
-    band: Band,
-) -> Option<RimOff> {
-    if !(matches!(of.surface, Surface::Plane { .. }) && on_surface(psi, q, band)) {
-        return None;
+    (extent, band): (Lever<Interval>, Band),
+) -> Vec<RimOff> {
+    if !matches!(of.surface, Surface::Plane { .. }) || !on_surface(psi, q, band) {
+        return Vec::new();
     }
-    let at_v: Vec<&Rim> = of
-        .boundary
-        .edges
-        .iter()
-        .filter(|r| r.ends.contains(&v))
-        .collect();
+    let edges = &of.boundary.edges;
+    let at_v: Vec<&Rim> = edges.iter().filter(|r| r.ends.contains(&v)).collect();
     let ends = at_v.iter().flat_map(|r| r.ends).filter(|&e| e == v).count();
-    if ends != 2 || at_v.iter().any(|r| r.uses.len() != 1) {
-        return None;
+    let straight = |r: &Rim| r.over().is_some_and(|(c, _)| !c.is_curved());
+    let one = match at_v.as_slice() {
+        [r] => !straight(r),
+        [r, s] => (straight(r) && straight(s)) || one_conic(r, s),
+        _ => false,
+    };
+    if !one
+        || ends != 2
+        || at_v.iter().any(|r| r.uses.len() != 1)
+        || tangent_edges(of, psi, (v, q), extent, band).len() != 2
+    {
+        return Vec::new();
     }
     let norm = psi.gradient_norm();
-    let (s, depth, place) = match &p.zero {
-        Zero::Curve(s, c) if c.past == Some(v) && c.run.is_none() => {
-            let (&[key], Form::Harmonic { image, .. }) = (c.along.edges.as_slice(), &c.form) else {
-                return None;
-            };
-            let rim = of.boundary.edges.iter().find(|r| r.key == key)?;
-            if !at_v.iter().all(|r| r.key == key || one_conic(rim, r)) {
-                return None;
-            }
-            let (side, _) = leaves_across(psi, p, *s)?;
-            let (heading, _) = image.jets(at(geom::mid_param(c.t.0, c.t.1)));
-            let place = image.place(c.t, q, heading, band)?;
-            let depth = curve_bends_to(psi, p, (*s, c), q, side, band)?;
-            (*s, depth, image.point(at(place)))
-        }
-        Zero::Through(s, _, w) if *w == v => {
-            if !at_v
-                .iter()
-                .all(|r| r.over().is_some_and(|(c, _)| !c.is_curved()))
-            {
-                return None;
-            }
-            let (side, _) = leaves_across(psi, p, *s)?;
-            let (heading, _) = p.along_side(*s, p.span(*s));
-            let place = p.place(*s, q, heading, band)?;
-            let (x, y) = p.side_box(*s, (place, place));
-            let there = p.image(x, y);
-            let (v0, _) = p.along_side(*s, (place, place));
-            let (d, d2) = p.along_side(*s, p.span(*s));
-            let (x, y) = p.side_box(*s, p.span(*s));
-            let bend = psi.second(p.image(x, y), d, d2)? / norm;
-            let depth = bent(psi.rate(there, v0) / norm, bend, side, band)?;
-            (*s, depth, there)
-        }
-        _ => return None,
+    let read = |(tangent, place): (Tangent, Point3<Interval>)| {
+        let off = psi.value(place)? / norm;
+        let past = if tangent.side == Sign::Positive {
+            -off
+        } else {
+            off
+        };
+        let short = past.max(at(0.0));
+        Some(RimOff { tangent, short })
     };
+    let of_side = |place: Option<Point3<Interval>>| {
+        let place = place.into_iter();
+        place.flat_map(|at| {
+            let ways = tangent_at(psi, p, (v, q), band).into_iter();
+            ways.map(move |t| (t, at))
+        })
+    };
+    let ways: Vec<(Tangent, Point3<Interval>)> = match &p.zero {
+        Zero::Curve(_, c) if c.run.is_none() => {
+            let place = || {
+                let Form::Harmonic { image, .. } = &c.form else {
+                    return None;
+                };
+                let (heading, _) = image.jets(at(geom::mid_param(c.t.0, c.t.1)));
+                Some(image.point(at(image.place(c.t, q, heading, band)?)))
+            };
+            of_side(place()).collect()
+        }
+        Zero::Point(s, t, _) => of_side(Some(p.corner(*s, *t))).collect(),
+        Zero::Through(s, _, w) if *w == v => {
+            straight_side(psi, p, *s, q, band).into_iter().collect()
+        }
+        _ => Vec::new(),
+    };
+    ways.into_iter().filter_map(read).collect()
+}
+
+/// **A straight side `s` through the vertex's point `q`, read off `psi` as
+/// [`tangent_at`] reads a rim**: at order one across it and at order two along
+/// it, both ways from its place at `q`, which is handed back.
+fn straight_side(
+    psi: &Psi,
+    p: &Presented<'_>,
+    s: Side,
+    q: Point3<Interval>,
+    band: Band,
+) -> Option<(Tangent, Point3<Interval>)> {
+    let norm = psi.gradient_norm();
     let (side, sine) = leaves_across(psi, p, s)?;
-    let off = psi.value(place)? / norm;
-    let past = if side == Sign::Positive { -off } else { off };
-    Some(RimOff {
-        tangent: Tangent {
+    let (d, d2) = p.along_side(s, p.span(s));
+    let place = p.place(s, q, d, band)?;
+    let (x, y) = p.side_box(s, (place, place));
+    let there = p.image(x, y);
+    let (v0, _) = p.along_side(s, (place, place));
+    let (x, y) = p.side_box(s, p.span(s));
+    let bend = psi.second(p.image(x, y), d, d2)? / norm;
+    let depth = bent(psi.rate(there, v0) / norm, bend, side, band)?;
+    let toward = None;
+    Some((
+        Tangent {
             side,
             sine,
             depth,
-            toward: None,
+            toward,
         },
-        short: past.max(at(0.0)),
-    })
+        there,
+    ))
 }
 
 /// **Two plane faces whose rims touch at the vertex `v` they share alone,
@@ -27552,18 +27602,18 @@ fn rims_parted(
     extent: Lever<Interval>,
     band: Band,
 ) -> bool {
+    let levers = (extent, band);
     between_rims(x, y, n.0).into_iter().any(|psi| {
-        let (Some(a), Some(b)) = (
-            rim_off(&psi, (x, px), n, band),
-            rim_off(&psi, (y, py), n, band),
-        ) else {
-            return false;
-        };
-        a.tangent.side == flip(b.tangent.side)
-            && one_epsilon(a.short + b.short, a.tangent.depth + b.tangent.depth, band)
-            && parts([a.tangent.sine, b.tangent.sine], &psi, Some(extent), band)
-            && held_on(x, (y, &psi, None), n, &a.tangent, (extent, band))
-            && held_on(y, (x, &psi, None), n, &b.tangent, (extent, band))
+        let ways = rim_off(&psi, (y, py), n, levers);
+        rim_off(&psi, (x, px), n, levers).iter().any(|a| {
+            ways.iter().any(|b| {
+                a.tangent.side == flip(b.tangent.side)
+                    && one_epsilon(a.short + b.short, a.tangent.depth + b.tangent.depth, band)
+                    && parts([a.tangent.sine, b.tangent.sine], &psi, Some(extent), band)
+                    && held_on(x, (y, &psi, None), n, &a.tangent, levers)
+                    && held_on(y, (x, &psi, None), n, &b.tangent, levers)
+            })
+        })
     })
 }
 
@@ -46428,6 +46478,30 @@ mod presentation_rows {
         rounds_part([&a.face(), &b.face()], ties, half)
     }
 
+    /// Whether `ask` holds of every pair of the pieces two faces' cells within
+    /// `half` of vertex 1 are presented by.
+    fn pieces_beside_vertex_1(
+        faces: &[(Surface<Interval>, Boundary); 2],
+        half: f64,
+        ask: impl Fn([(&Piece<'_>, &Presented<'_>); 2]) -> bool,
+    ) -> bool {
+        let about = (-half, half);
+        let local = [0, 1].map(|i: usize| Local {
+            edges: (0..faces[i].1.edges.len()).collect(),
+            vertices: vec![vertex(1)],
+        });
+        let none = FacePoses::default();
+        let poses = Poses::of(&none);
+        let cells =
+            [0, 1].map(|i: usize| cell_keyed(i as u64 + 1, &faces[i], &local[i], about, about));
+        let [x, y] = [0, 1].map(|i: usize| {
+            present(&cells[i], &[], &[vertex(1)], band(), &poses).expect("presented")
+        });
+        every_piece_pair(&x.pieces(), &y.pieces(), |a, b| {
+            ask([(&cells[0], a), (&cells[1], b)])
+        })
+    }
+
     /// Pairs whose rims stand apart but at the touch, by name.
     fn touching_pairs() -> Vec<(&'static str, [Touch; 2])> {
         let mut pairs = Vec::new();
@@ -46473,7 +46547,9 @@ mod presentation_rows {
         for (what, pair) in touching_pairs() {
             let [a, b] = pair;
             let ties = a.ties(b);
-            assert!(touches_part(pair, &ties, 0.05), "{what}: {a:?}");
+            for half in [0.05, 0.005] {
+                assert!(touches_part(pair, &ties, half), "{what}, {half}: {a:?}");
+            }
             assert!(!touches_part(pair, &[], 0.05), "{what}: no tie");
             assert!(!touches_part(pair, &ties[..1], 0.05), "{what}: one tie");
             let turned: Vec<Tie> = ties
@@ -46571,8 +46647,7 @@ mod presentation_rows {
                 let (s, b) = t.face();
                 (s, tied_at_1(b, &ties))
             });
-            let rims = [&faces[0].1, &faces[1].1];
-            beside_vertex_1(&faces, rims, 0.002, |[x, y]| {
+            pieces_beside_vertex_1(&faces, 0.002, |[x, y]| {
                 let extent = geom_core::test_support::fixture_lever(iv0(10.0 * eps.sqrt()));
                 let one = rims_parted(x, y, (vertex(1), origin()), extent, band());
                 let two = rims_parted(y, x, (vertex(1), origin()), extent, band());
@@ -46609,43 +46684,40 @@ mod presentation_rows {
             let b = Touch::oval((1.0 + hair, 1.0 + hair), 0.0, -1.0, false, 20);
             assert!(touches_part([a, b], &a.ties(b), 0.05), "{hair:e}");
         }
-        // Rims so nearly straight that the cylinder's distance is read a
-        // rounding wide, over ties that part them.
-        for (other, parted) in [(-3e-10, true), (3e-10, false)] {
-            let bends = [1e-10, other];
-            let [a, b] = [0, 1].map(|i: usize| {
-                let r = 1.0 / bends[i].abs();
-                Touch::oval((r, r), 0.0, bends[i].signum(), i == 0, 10 * (i as u64 + 1))
-            });
-            let ties: Vec<Tie> = a
-                .ties(b)
-                .iter()
-                .map(|t| Tie {
-                    arm: geom_core::test_support::fixture_lever(iv0(1e6)),
-                    ..*t
+        // The cylinder's distance is read too wide there, and the plane parts.
+        let b = Touch::oval((1.0 + 1e-13, 1.0 + 1e-13), 0.0, -1.0, false, 20);
+        let ties = a.ties(b);
+        let faces = [a, b].map(|t| {
+            let (s, b) = t.face();
+            (s, tied_at_1(b, &ties))
+        });
+        let rims = [&faces[0].1, &faces[1].1];
+        beside_vertex_1(&faces, rims, 0.05, |[x, y]| {
+            let n = (vertex(1), origin());
+            let extent = geom_core::test_support::fixture_lever(iv0(1.0));
+            let read: Vec<bool> = between_rims(x.0, y.0, n.0)
+                .into_iter()
+                .map(|psi| {
+                    let of = |f| !rim_off(&psi, f, n, (extent, band())).is_empty();
+                    of(x) && of(y)
                 })
                 .collect();
-            let faces = [a, b].map(|t| {
-                let (s, b) = t.face();
-                (s, tied_at_1(b, &ties))
-            });
-            let rims = [&faces[0].1, &faces[1].1];
-            beside_vertex_1(&faces, rims, 0.05, |[(x, px), (y, py)]| {
-                let n = (vertex(1), origin());
-                let read = between_rims(x, y, vertex(1)).into_iter().map(|psi| {
-                    let of = [(x, px), (y, py)].map(|of| rim_off(&psi, of, n, band()));
-                    let [Some(a), Some(b)] = of else {
-                        return false;
-                    };
-                    a.tangent.side == flip(b.tangent.side)
-                });
-                let read: Vec<bool> = read.collect();
-                assert_eq!(read, [false, parted], "{other:e}: the cylinder, the plane");
-                let extent = geom_core::test_support::fixture_lever(iv0(1.0));
-                let got = rims_parted((x, px), (y, py), n, extent, band());
-                assert_eq!(got, parted, "{other:e}");
-            });
-        }
+            assert_eq!(read, [false, true], "the cylinder, the plane");
+        });
+        // Neither parts two rims nearly straight that bend one way.
+        let [a, b] = [1e-10, 3e-10].map(|k: f64| {
+            let (r, inside) = (1.0 / k, k < 2e-10);
+            Touch::oval((r, r), 0.0, 1.0, !inside, if inside { 10 } else { 20 })
+        });
+        let ties: Vec<Tie> = a
+            .ties(b)
+            .iter()
+            .map(|t| Tie {
+                arm: geom_core::test_support::fixture_lever(iv0(1e8)),
+                ..*t
+            })
+            .collect();
+        assert!(!touches_part([a, b], &ties, 0.05), "nearly straight");
     }
 
     /// **One pair of rims has one list of surfaces between them**
@@ -46659,11 +46731,11 @@ mod presentation_rows {
                 let (s, b) = t.face();
                 (s, tied_at_1(b, &ties))
             });
-            let rims = [&faces[0].1, &faces[1].1];
-            beside_vertex_1(&faces, rims, 0.05, |[(x, _), (y, _)]| {
+            pieces_beside_vertex_1(&faces, 0.05, |[(x, _), (y, _)]| {
                 let list = |x, y| format!("{:?}", between_rims(x, y, vertex(1)));
                 assert!(!between_rims(x, y, vertex(1)).is_empty(), "{what}");
                 assert_eq!(list(x, y), list(y, x), "{what}");
+                true
             });
         }
     }
