@@ -27865,7 +27865,8 @@ impl On {
 ///   none of this: `ψ` is read off neither.
 ///
 /// So this face concedes no strip at all, and all that the pair concedes is the
-/// strip of the other face's side, for the one distance it stands off the edge.
+/// strip of the other face's side, for the one distance it stands off the edge:
+/// also on a curved edge, where [`one_spread`] reads neither.
 ///
 /// **Where `ψ` is zero.** A separator the engine builds carries the
 /// cells it vanishes on (`on`). A corner point ([`Zero::Point`]) is

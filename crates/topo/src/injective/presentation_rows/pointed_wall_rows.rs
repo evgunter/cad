@@ -312,3 +312,50 @@ fn a_corner_at_a_point_is_read_only_where_its_side_is_the_struts_own() {
         assert!(!parted(c, [&wall(open), &other], r), "no one point");
     }
 }
+
+/// **A wall's side is an edge's own curve only where its chart's boundary there is
+/// the edge's stored spline** ([`own_boundary`]): on each of the four sides, that
+/// side's and no other's, and not on a line inside the chart.
+///
+/// Red if either axis or either end is taken for the other.
+#[test]
+fn a_walls_side_is_an_edges_own_curve_on_that_side_alone() {
+    let c = strut(0.3);
+    let ways = [
+        way(1.0, 0.4, 0.0),
+        way(1.0, 0.2, 0.1),
+        way(0.9, 0.3, 0.0),
+        way(1.0, 0.5, 0.0),
+    ];
+    let surface = wall(net(c, ways, even(way(0.0, 0.1, 0.0))));
+    let Surface::Nurbs(of) = &surface else {
+        panic!("a spline wall");
+    };
+    let sides = [Side::XLo, Side::XHi, Side::YLo, Side::YHi];
+    let curves = [
+        boundary_iso_u(of, false),
+        boundary_iso_u(of, true),
+        boundary_iso_v(of, false),
+        boundary_iso_v(of, true),
+    ];
+    for (i, curve) in curves.into_iter().enumerate() {
+        let curve = Curve3::Nurbs(std::sync::Arc::new(curve.expect("a side")));
+        let rim = Rim {
+            arc: Some(RunEdge::new(curve, (iv0(0.0), iv0(1.0)))),
+            ..Rim::bare()
+        };
+        for (j, &side) in sides.iter().enumerate() {
+            let end = if side.low() { 0.0 } else { 1.0 };
+            assert_eq!(
+                own_boundary(&surface, (side, end), &rim),
+                i == j,
+                "{side:?} against the curve of {:?}",
+                sides[i]
+            );
+            assert!(
+                !own_boundary(&surface, (side, 0.5), &rim),
+                "inside, {side:?}"
+            );
+        }
+    }
+}

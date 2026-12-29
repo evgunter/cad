@@ -2,8 +2,9 @@
 id: two-walls-of-a-loft-beside-a-walls-point-refuse-departure
 kind: issue
 title: Where a loft's wall comes to a point, the two walls either side of a strut to that point refuse Departure beside it, so valid lofts are refused
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-29
 priority: P1
 cost: M
 refs: [the-at-rest-gate-certifies-embedding]
@@ -53,9 +54,19 @@ the first 1,636 pairs asked of 3v1/6v1. Each cell is asked as it is:
 `injective::strip`, which grows a cell to a shared edge, is asked of routed pairs
 alone, and never of these.
 
-The reading that is missing is the one a plane has: `Φ_x` is zero on the collapsed
-side, so the rate off the strut has the sign of the graph's gradient against `Φ_xy`.
-Tried on a scratch branch, it embeds all three.
+## Closed 2026-12-29
+
+`sign_on` reads that corner under the graph too, where the wall's side is the strut's
+own stored curve, number for number: `Φ_x` is zero on the collapsed side, so the rate
+off the strut has the sign of the graph's gradient against `Φ_xy`. The three embed, in
+126, 155 and 493 splits at 1e-9.
+
+**One body is left**: a wall 4 mm wide at its foot (`a_turn_that_is_not_told…`'s) at
+ε 1e-6. The walls either side of it share the point alone, and that pair spends the
+pair budget, as it did before. Of the 19,985 pairs asked of it 19,878 have a cell
+beside the point and none that holds it, which is
+`a-cell-beside-a-shared-vertex-is-grown-to-it-between-two-planes-that-share-no-edge-alone`'s
+gap: two spline walls are not grown to a vertex.
 
 ## Not this row
 
