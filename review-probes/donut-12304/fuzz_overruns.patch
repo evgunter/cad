@@ -1,0 +1,202 @@
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index 607170735ee..e292cb178e5 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -8317,6 +8317,15 @@ fn box_of(row: &Pcurve<Interval>, (t0, t1): (Interval, Interval)) -> Option<[Int
+     }))
+ }
+ 
++#[cfg(feature = "test-support")]
++fn box_of_point(row: &Pcurve<Interval>, t: f64) -> (f64, f64, f64) {
++    use geom_core::test_support::RawEnds as _;
++    let w = window_axes(row.chart_box(Interval::from_f64(t), Interval::from_f64(t))).unwrap();
++    // The narrowest that surely holds a point of the row: both ends of its enclosure, at one height.
++    let m = 0.5 * (w[0].lo() + w[0].hi());
++    (m, m, 0.5 * (w[1].lo() + w[1].hi()))
++}
++
+ /// A chart window's two axes, each from its low end to its high; `None` where
+ /// either does not certify.
+ fn window_axes(w: geom_brep::ChartWindow<Interval>) -> Option<[Interval; 2]> {
+@@ -8616,6 +8625,63 @@ fn hulls_of(
+     })
+ }
+ 
++#[cfg(feature = "test-support")]
++fn past_line_main(
++    row: &Pcurve<Interval>,
++    carrier: &geom::Curve3<Interval>,
++    ((t0, t1), high): ((f64, f64), bool),
++    (axis, line): (Axis, Interval),
++    v: Point3<Interval>,
++) -> Option<(Interval, Interval)> {
++    let over = |a: f64, b: f64| {
++        let w = row.chart_box(Interval::from_bounds(a, a), Interval::from_bounds(b, b));
++        match axis {
++            Axis::U => injective::bounds(w.u_min, w.u_max),
++            Axis::V => injective::bounds(w.v_min, w.v_max),
++        }
++    };
++    let end = if high { t1 } else { t0 };
++    let l = line.ends()?;
++    // Whether `x` is wholly below the line, or wholly above it.
++    let below = |x: Interval| x.ends().is_some_and(|x| x.hi() < l.lo());
++    let above = |x: Interval| x.ends().is_some_and(|x| l.hi() < x.lo());
++    let stored = over(end, end)?;
++    let ends_below = below(stored);
++    if !ends_below && !above(stored) {
++        return None;
++    }
++    // On the end's side of the line, and on the other.
++    let beyond = |x| if ends_below { below(x) } else { above(x) };
++    let clear = |x| if ends_below { above(x) } else { below(x) };
++    // The row less its last `d` of parameter, where that is clear. One cut
++    // at a point still past the line holds that point, so it is not: that is
++    // read first, off the one piece there, and spares the box of every piece.
++    let rest = |d: f64| {
++        let cut = if high { t1 - d } else { t0 + d };
++        if over(cut, cut).is_some_and(beyond) {
++            return None;
++        }
++        let rest = if high { over(t0, cut) } else { over(cut, t1) }?;
++        clear(rest).then_some(rest)
++    };
++    // From the shortest up: a row's box is loose by where it is cut, so one
++    // clear of the line at a length need not be at every longer one.
++    let (d, kept) = (1..=HALVINGS)
++        .rev()
++        .map(|n| (t1 - t0) * 0.5_f64.powi(n))
++        .find_map(|d| Some((d, rest(d)?)))?;
++    let (a, b) = if high { (end - d, end) } else { (end, end + d) };
++    // cover-reader: refuses — the piece's cover holds it, so its far distance is at least the piece's: a bigger cover keeps the row's own end and the wider extent
++    let piece = crate::cover::arc_cover(
++        carrier,
++        (Interval::from_bounds(a, a), Interval::from_bounds(b, b)),
++    )
++    .ok()?;
++    let far = piece.farthest_from(&geom::cover::Site::Point(v));
++    far.ends()?;
++    Some((kept, far))
++}
++
+ /// **What a row past a line leaves of itself** ([`past_line`]).
+ struct Past {
+     /// The row on the axis over the half of its span that the end is in, the
+@@ -21828,3 +21894,117 @@ pub(crate) mod vertex_alone_rows {
+         }
+     }
+ }
++
++#[cfg(feature = "test-support")]
++#[allow(missing_docs, clippy::all, unused)]
++pub mod zz {
++    use super::*;
++    use geom_core::test_support::RawEnds as _;
++    use geom_brep::Pcurve;
++    fn overrun(
++        degree: usize,
++        inner: &[f64],
++        points: &[[f64; 2]],
++        radius: f64,
++    ) -> (Pcurve<Interval>, geom::Curve3<Interval>) {
++        let knots = || {
++            let ends = |x: f64| core::iter::repeat_n(x, degree + 1);
++            let all = ends(0.0).chain(inner.iter().copied()).chain(ends(1.0));
++            geom_core::spline::KnotVector::clamped(all.collect(), degree).expect("knots")
++        };
++        let weights = || vec![1.0; points.len()];
++        let chart = points.iter().map(|p| geom_core::Point2::new(p[0], p[1]));
++        let net = geom::NurbsCurve2::new(knots(), chart.collect(), weights()).expect("a net");
++        let space = points
++            .iter()
++            .map(|p| Point3::new(radius, radius * p[0], p[1]));
++        let curve = geom::NurbsCurve3::new(knots(), space.collect(), weights()).expect("a net");
++        let row = Pcurve::General(std::sync::Arc::new(net));
++        (
++            super::certified_lift(|lift| super::bracketed(&row, lift))
++                .flatten()
++                .expect("a row"),
++            geom::Curve3::Nurbs(std::sync::Arc::new(curve)).fixture_at(geom_core::lift::Embed),
++        )
++    }
++    fn on_seam(radius: f64, v: f64) -> Point3<Interval> {
++        Point3::new(
++            Interval::from_f64(radius),
++            Interval::from_f64(0.0),
++            Interval::from_f64(v),
++        )
++    }
++    fn read_past(
++        (row, curve): &(Pcurve<Interval>, geom::Curve3<Interval>),
++        high: bool,
++        v: Point3<Interval>,
++    ) -> Option<super::Past> {
++        let line = Interval::from_f64(0.0);
++        super::past_line(row, curve, ((0.0, 1.0), high), (Axis::U, line), v)
++    }
++    pub fn zz_fuzz_overruns() {
++        let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("a band");
++        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
++        let mut r = || { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 11) as f64 / (1u64 << 53) as f64 };
++        let mut tally = std::collections::BTreeMap::<String, usize>::new();
++        let mut worst = 0usize;
++        for case in 0..6000 {
++            let n_in = (r() * 5.0) as usize;
++            let mut inner: Vec<f64> = (0..n_in).map(|_| 0.05 + 0.9 * r()).collect();
++            inner.sort_by(f64::total_cmp);
++            let deg = if r() < 0.5 { 3 } else { 2 };
++            let n = n_in + deg + 1;
++            let over = |r: &mut dyn FnMut() -> f64| { let e = 10f64.powf(-16.0 + 14.0 * r()); if r() < 0.2 { -e } else { e } };
++            let mut points: Vec<[f64; 2]> = (0..n).map(|k| [r() * 0.4 - if r() < 0.15 { 0.1 } else { 0.0 }, 0.5 * k as f64 / (n - 1) as f64]).collect();
++            let kinds = (r() * 3.0) as usize;
++            if kinds != 1 { points[0][0] = -over(&mut r); }
++            if kinds != 0 { points[n - 1][0] = -over(&mut r); }
++            if r() < 0.5 { for q in &mut points { q[0] = -q[0]; } }
++            let radius = [1.0, 0.01, 50.0][(r() * 3.0) as usize];
++            let posed = overrun(deg, &inner, &points, radius);
++            let whole = super::box_of(&posed.0, (Interval::from_f64(0.0), Interval::from_f64(1.0))).unwrap();
++            let v = (whole[1].lo(), whole[1].hi());
++            let row = [(whole[0].lo(), whole[0].hi()), v];
++            let mut pieces = Vec::new(); let mut mains = Vec::new();
++            for end in 0..2usize {
++                let vertex = on_seam(radius, points[if end == 1 { n - 1 } else { 0 }][1]);
++                let before = 0;
++                let _ = before;
++                if let Some(p) = read_past(&posed, end == 1, vertex) {
++                    pieces.push(crate::injective::Overrun { row: 0, end, axis: Axis::U, rest: (p.rest.lo(), p.rest.hi()), other: (p.other.lo(), p.other.hi()), far: p.far, vertex });
++                }
++                if let Some((rest, far)) = super::past_line_main(&posed.0, &posed.1, ((0.0, 1.0), end == 1), (Axis::U, Interval::from_f64(0.0)), vertex) {
++                    mains.push((rest, far));
++                }
++            }
++            let line = [(0.0, 0.0), v];
++            let main_cut: Vec<_> = mains.iter().filter(|(_, far)| far.hi() <= band.zero()).collect();
++            let mut m = row[0];
++            for (rest, _) in &main_cut { m = (m.0.max(rest.lo()), m.1.min(rest.hi())); }
++            let m = (m.0.min(0.0), m.1.max(0.0));
++            let cut: Vec<_> = pieces.iter().filter(|p| p.far.hi() <= band.zero()).copied().collect();
++            let got = crate::injective::Boundary {
++                extent: Some([(row[0].0.min(0.0), row[0].1.max(0.0)), v]),
++                unmet: Some(crate::injective::Hulls { own: row, trimmed: (!pieces.is_empty()).then(|| crate::injective::Trimmed { rows: vec![row, line], pieces: pieces.clone() }) }),
++                ..crate::injective::Boundary::default()
++            }
++            .chart_extent(&geom::Surface::Cylinder { frame: geom::Frame::new(Point3::origin(), geom_core::Vec3::unit_z(), geom_core::Vec3::unit_x()), radius: geom::Radius::fixture(Interval::from_f64(radius), geom_core::Tol::witness()) }, band)
++            .expect("an extent")[0];
++            // Sound: each point of the row is in the extent, or no farther from the vertex of a cut end than that piece's far point.
++            for k in 0..=2000u32 {
++                let mut t = f64::from(k) / 2000.0;
++                if k % 3 == 0 { t = 0.5_f64.powi((k / 40) as i32 + 1); if k % 2 == 0 { t = 1.0 - t; } }
++                let q = super::box_of_point(&posed.0, t);
++                if q.0 >= got.0 && q.1 <= got.1 { continue; }
++                let near = (q.0 - q.1.clamp(got.0, got.1)).abs() < 1e-17 || cut.iter().any(|p| { let y = p.vertex.z.lo(); (radius * q.0.abs().max(q.1.abs())).hypot(q.2 - y) <= p.far.hi() * (1.0 + 1e-9) + 1e-300 });
++                assert!(near, "case {case}: t {t} at {q:?} is out of {got:?}: {points:?} {inner:?} r {radius} pieces {pieces:?}");
++            }
++            let key = |b: bool, s: &str| if b { s.to_owned() } else { String::new() };
++            let ends = |c: usize| format!("cut {c}");
++            *tally.entry(format!("head {} main {} {}{}", ends(cut.len()), ends(main_cut.len()), key(got.0 > m.0 || got.1 < m.1, "tighter "), key(got.0 < m.0 || got.1 > m.1, "WIDER"))).or_default() += 1;
++            if got.0 < m.0 || got.1 > m.1 { let d = (m.0 - got.0).max(got.1 - m.1); if d > 1e-12 { println!("WIDER case {case}: {got:?} main {m:?} by {d:e} n_in {n_in}"); worst += 1; } }
++        }
++        println!("TALLY {tally:#?} wider by more than 1e-12: {worst}");
++    }
++
++}
