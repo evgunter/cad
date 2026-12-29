@@ -423,8 +423,10 @@ geom_core::decisions! {
         WallArcSplit,
         /// An arc leaves its corner on the line for good.
         WallArcLeaves,
-        /// A piece's ball reaches the line.
-        WallBallReach,
+        /// A piece's ball misses the line.
+        WallBallMisses,
+        /// A piece meets the line at its corner at most.
+        WallPieceClear,
         /// A piece's ball is wide.
         WallBallRadius,
         /// Two moved walls' boxes are apart.
@@ -6063,6 +6065,16 @@ impl<T: Decide> ArcPiece<T> {
     }
 }
 
+/// How a piece of an arc is read clear of the line that cuts its wall.
+#[derive(Clone, Copy)]
+enum PieceWay {
+    /// It leaves its corner on the line for good, the corner at its start or
+    /// at its end ([`ArcPiece::sure_height`]).
+    Leaves(bool),
+    /// Its ball misses the line.
+    Misses,
+}
+
 /// Where a point of a wall's boundary stands against the line that cuts it.
 #[derive(Clone, Copy)]
 struct Stand {
@@ -6238,19 +6250,17 @@ impl<T: Decide> MovedWall<T> {
                 continue;
             }
             if let EdgeArc::Arc(ref arc) = edge.curve {
-                // A piece that leaves a corner on `L` for good meets `L` at
-                // that corner alone, whatever its angle, so it crosses there
-                // or not at all and adds no set: halving towards the corner
-                // would never end. It is read so where its other end is
-                // decided off `L`, whose side is then the piece's.
-                //
                 // Refined breadth first, so a budget spent near one
                 // crossing leaves no other coarser than its neighbours.
-                // A piece whose ball misses `L` is on one side with its
-                // chord; one that reaches it splits until its ball is
-                // zero to the band, or the budget or the parameter runs
-                // out, and then adds the ball's cut to the set. Either
-                // way the piece's chord crosses at its ends' sides.
+                // A piece is clear of `L` where its ball misses it, and is
+                // then on one side with its chord. It is clear too where it
+                // leaves a corner on `L` for good and its other end is
+                // decided off `L`: it meets `L` at that corner alone,
+                // whatever its angle, where halving towards the corner would
+                // never end. Any other splits until its ball is zero to the
+                // band, or the budget or the parameter runs out, and then
+                // adds the ball's cut to the set. Either way the piece's
+                // chord crosses at its ends' sides.
                 let mut work = std::collections::VecDeque::from([(
                     arc.clone(),
                     key(edge.start),
@@ -6264,35 +6274,40 @@ impl<T: Decide> MovedWall<T> {
                         (Stand { clear: true, .. }, Stand { on_line: true, .. }) => Some(false),
                         _ => None,
                     };
-                    let leaves = corner.is_some_and(|at_start| {
-                        matches!(
-                            decide(
-                                ShellRead::WallArcLeaves,
-                                Margin::of(piece.sure_height(m, at_start)),
-                                band
-                            ),
-                            Ok(Sign::Positive)
-                        )
-                    });
-                    if leaves {
-                        crossings.extend(crossing((s_a, a.1), (s_b, b.1), &|| chord(a.1, b.1)));
-                        continue;
-                    }
                     let (c, rho) = piece.ball();
                     // The offset off `L` as its own distance, not
                     // `|w|² − along²`, which cancels to noise when a small
                     // ball sits close.
                     let (along, perp) = line.height_and_distance(c);
-                    // Undecided reaches: the read only grows the set.
-                    if !matches!(
-                        decide(ShellRead::WallBallReach, Margin::of(rho - perp), band),
-                        Ok(Sign::Negative)
-                    ) {
+                    let ways = corner.map(PieceWay::Leaves).into_iter();
+                    let clear = geom_core::k_stats::read_in_turn(
+                        ShellRead::WallPieceClear,
+                        ways.chain([PieceWay::Misses]),
+                        |way| {
+                            let (read, margin) = match way {
+                                PieceWay::Leaves(at_start) => {
+                                    (ShellRead::WallArcLeaves, piece.sure_height(m, at_start))
+                                }
+                                PieceWay::Misses => (ShellRead::WallBallMisses, perp - rho),
+                            };
+                            let ending = match decide(read, Margin::of(margin), band) {
+                                Ok(Sign::Positive) => return Ok(Ok(Sign::Positive)),
+                                Ok(_) => geom_core::k_stats::AttemptEnd::Unread,
+                                Err(undecided) => undecided.into(),
+                            };
+                            Ok::<_, core::convert::Infallible>(Err(geom_core::k_stats::Ended {
+                                ending,
+                                report: (),
+                            }))
+                        },
+                    );
+                    // One left undecided only grows the set.
+                    if !matches!(clear, Ok(Ok(_))) {
                         let half = ((rho - perp) * (rho + perp)).max(T::zero()).sqrt();
                         // Split until the radius is decided Zero, an in-band
-                        // one still split: beside the arc's end on `L` the
-                        // pieces left reach past that end by up to twice
-                        // their radius, and what is left of that beyond the
+                        // one still split: the pieces left where the arc
+                        // meets `L` reach past that place by up to twice
+                        // their radius, and what is left of that beyond a
                         // joint's widening, twice the escalation width
                         // ([`walls_cross`]), must be decided negative.
                         let wide = !matches!(
@@ -7412,6 +7427,84 @@ mod tests {
         }
     }
 
+    /// **What a corner's place may hide is no deeper than the band's zero.** A
+    /// corner nine tenths of it under the line, and an arc that rises from
+    /// there at the shallow slope: the face, above the arc, does hold the line
+    /// for nine hundred times that width, nowhere deeper than the corner is
+    /// under it. That is the touch at the corner, and the other wall, which
+    /// holds the line from two hundred on, is clear of it.
+    ///
+    /// An arc that goes down from its corner at the same slope, to a hundred
+    /// times the band's zero, and comes back up, holds the line to a depth that
+    /// is no touch. It is refused, by the stretch that both walls hold.
+    #[test]
+    fn only_a_band_deep_overlap_is_a_touch_at_the_corner() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let zero = band.zero();
+        let other = |from: f64, to: f64| {
+            [
+                (11, (from, -1.0), None),
+                (12, (to, -1.0), None),
+                (13, (to, 1.0), None),
+                (14, (from, 1.0), None),
+            ]
+        };
+        let read = |ring: &[Corner], from: f64, to: f64| {
+            let (a, b) = corner_walls(ring, &other(from, to));
+            walls_cross(&a, &b, band).unwrap()
+        };
+        let under = -0.9 * zero;
+        let shallow = [
+            (1, (0.0, under), Some((0.5, under + 0.5 * SHALLOW))),
+            (2, (1.0, 2.0 * SHALLOW), None),
+            (3, (0.0, 1.0), None),
+        ];
+        assert_eq!(read(&shallow, 200.0 * zero, 1.0), None, "a band deep");
+
+        // `y = −s·x·(1 − x/back)`, deepest at `s·back/4`.
+        let back = 400.0 * zero / SHALLOW;
+        let top = 12.0 * SHALLOW * back;
+        let deep = [
+            (1, (0.0, 0.0), Some((2.0 * back, -2.0 * SHALLOW * back))),
+            (2, (4.0 * back, top), None),
+            (3, (0.0, top), None),
+        ];
+        let got = read(&deep, 0.5 * back, 4.0 * back);
+        assert!(
+            got.is_some_and(|o| o > band.escalate()),
+            "a hundred deep, back at {back:e}: {got:?}"
+        );
+    }
+
+    /// **An arc is halved until its pieces' balls are decided zero.** A piece
+    /// is kept until it is decided clear, so to the escalation width off the
+    /// line, and the cut of an arc that crosses at slope `m` starts within
+    /// that width and one ball, over `m`, of the crossing. Balls left as wide
+    /// as the band's undecided stretch start it near twice as early.
+    #[test]
+    fn an_arc_that_crosses_the_line_is_cut_beside_its_crossing() {
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let line = geom::Line {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        };
+        for by in [-0.2, -0.13, -0.07, 0.03, 0.08, 0.11, 0.17, 0.21] {
+            // `y = −0.3 + (0.6 + 2·by)·x − 2·by·x²`, by its root in `[0, 1]`.
+            let slope: f64 = 0.6 + 2.0 * by;
+            let at = 0.6 / (slope + (slope * slope - 2.4 * by).sqrt());
+            let ring = [
+                (1, (0.0, -0.3), Some((0.5, by))),
+                (2, (1.0, 0.3), None),
+                (3, (1.0, -1.0), None),
+            ];
+            let cut = corner_walls(&ring, &ring).0.cut(line, band).unwrap();
+            let steep = slope - 4.0 * by * at;
+            let reach = (band.escalate() + band.zero()) / steep + band.zero();
+            covers_exactly(&cut, (at, 1.0), reach, &format!("by {by}"));
+        }
+    }
+
     /// **An arc that comes back to the line is still read there**, and one
     /// that runs along the line at its corner is not cleared. The arc leaves
     /// the corner at a slope of one and comes down on the line again near
@@ -7439,6 +7532,18 @@ mod tests {
         assert!(
             got.is_some_and(|o| (o - 0.025).abs() < 1e-6),
             "the arc comes back over the line: {got:?}"
+        );
+        let under_the_arc = [
+            (11, (0.5, -1.0), None),
+            (12, (0.6, -1.0), None),
+            (13, (0.6, 1.0), None),
+            (14, (0.5, 1.0), None),
+        ];
+        let (a, b) = corner_walls(&back, &under_the_arc);
+        assert_eq!(
+            walls_cross(&a, &b, band).unwrap(),
+            None,
+            "the face is above the arc, and the line under it"
         );
         let along = [
             (1, (0.0, 0.0), Some((0.5, 0.0))),
