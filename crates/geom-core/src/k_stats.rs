@@ -1119,6 +1119,14 @@ fn record_verdict(verdict: Verdict) {
 /// returned — the same posture every other decision has outside a
 /// bracket (module docs).
 fn record_escalation(source: Indeterminate) -> Indeterminate {
+    if std::env::var_os("ZBT").is_some() {
+        let key = format!("{source:?}");
+        let mut at = ZSITES.lock().unwrap();
+        if !at.contains_key(&key) {
+            let bt = std::backtrace::Backtrace::force_capture().to_string();
+            at.insert(key, bt);
+        }
+    }
     FRAMES.with(|f| {
         if let Some(top) = f.borrow_mut().last_mut() {
             top.recorded.escalations.push(Escalation { source });
@@ -7850,3 +7858,6 @@ mod ending_rows {
         assert_eq!(last(Some(1.0), false, sliver), [false]);
     }
 }
+
+/// Probe: where each escalation was first minted.
+pub static ZSITES: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());

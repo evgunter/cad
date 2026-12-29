@@ -435,9 +435,25 @@ fn read_capped<T: Decide>(
             }
         }
     }
-    carrier_walk(&on_chart, &cells, q, band, caps, |rect| {
+    #[allow(clippy::disallowed_methods)]
+    let walked = geom_core::k_stats::sealed(|| carrier_walk(&on_chart, &cells, q, band, caps, |rect| {
         trim.place(trimming, rect, band)
-    })
+    }));
+    if std::env::var_os("ZBT").is_some() {
+        let sites = geom_core::k_stats::ZSITES.lock().unwrap();
+        let mut at: std::collections::BTreeMap<String, usize> = Default::default();
+        for e in &walked.recorded().escalations {
+            let bt = sites.get(&format!("{:?}", e.source)).cloned().unwrap_or_default();
+            let line = bt.lines().find(|l| l.contains("spline_region.rs:")).and_then(|l| l.split("spline_region.rs:").nth(1)).and_then(|l| l.split(':').next()).unwrap_or("?").to_string();
+            let q = format!("{:?}", e.source).split("predicate: \"").nth(1).and_then(|r| r.split('"').next().map(str::to_string)).unwrap_or_default();
+            *at.entry(format!("{q}@{line}")).or_insert(0) += 1;
+        }
+        let answer = match walked.look() { Reading::In(_) => "In", Reading::Out => "Out", Reading::OffCarrier => "OffCarrier", Reading::Unsettled(_) => "Unsettled" };
+        let who = std::backtrace::Backtrace::force_capture().to_string();
+        let asker = ["spline_ends", "bool_point_in_solid", "side_at_infinity"].into_iter().find(|k| who.contains(k)).unwrap_or("other");
+        eprintln!("ZW {answer} by {asker} {at:?}");
+    }
+    walked.splice()
 }
 
 /// **A guess at the point of the chart's row `v` nearest `q`**: the
