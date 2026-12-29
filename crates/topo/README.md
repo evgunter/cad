@@ -1094,9 +1094,12 @@ only be told apart by distance. Close beside a small angle that distance is
 within the band, however small the cell. So both cells are grown until they
 hold an edge the faces share, or where they share none, a vertex, and read
 again: a proof about the larger pieces is one about the cells in them.
-Whatever growing takes in is read too. *Not yet*: a straight edge on a curved
-face is not grown to, nor is a vertex of one, nor one of two faces that share
-an edge elsewhere
+Whatever growing takes in is read too. A cell can also be within the band of
+a shared edge and still further off it than its own width, as on a ball a few
+ε in radius. It is grown to that edge's line on the face's chart, where the
+cells as they are do not tell the faces apart. *Not yet*: a straight edge on a
+curved face is not grown to from a cell past the band of it, nor is a vertex of
+a curved face, nor one of two faces that share an edge elsewhere
 (`work/embedgate/a-cell-beside-a-shared-vertex-is-grown-to-it-between-two-planes-that-share-no-edge-alone.md`).
 
 **A place that has two names is one place.** A spline chart that closes

@@ -45,6 +45,5 @@ smaller `FINE_CELL` (16 ε down to 0.5 ε) does not either.
 
 By PR 12119: a pair near an edge that one of its cells stands off by more than that cell's own width is asked
 once more where it would split, each face presented toward the edge
-(`injective::parted_past_a_width`): the rectangle is widened to the edge's line, unless another edge
-of the face stands on the way (`way_is_clear`). Only a certificate is taken, so a pair that its own
-rectangles certify stays certified.
+(`injective::parted_past_a_width`): the rectangle is widened to the edge's line. Only a certificate
+is taken, so a pair that its own rectangles certify stays certified.

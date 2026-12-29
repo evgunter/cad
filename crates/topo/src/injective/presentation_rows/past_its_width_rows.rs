@@ -25,24 +25,12 @@ fn circle() -> RunEdge<Interval> {
     RunEdge::new(carrier, (iv0(0.0), iv0(1.0)))
 }
 
-/// [`wall`] with the hole `u × v` in it.
-fn holed(u: (f64, f64), v: (f64, f64)) -> Boundary {
-    let mut b = wall();
-    let hole = staircase(&[(u.0, v.0), (u.0, v.1), (u.1, v.1), (u.1, v.0)]);
-    b.edges.extend((100..).zip(hole.edges).map(|(n, e)| Rim {
-        key: edge(n),
-        ends: [vertex(100), vertex(101)],
-        ..e
-    }));
-    b
-}
-
 /// A cell three times its width above the circle.
 const CELL: ChartRect = ((0.4, 0.5), (0.3, 0.4));
 
 /// `b`'s face on the cylinder in [`CELL`], the edges `local` in reach and edge 0
 /// shared, presented toward `toward`.
-fn presented(b: &Boundary, local: &[usize], toward: Option<usize>) -> (Read, bool) {
+fn presented(b: &Boundary, local: &[usize], toward: Option<Toward>) -> (Read, bool) {
     presented_from(b, (local, &[]), toward)
 }
 
@@ -50,7 +38,7 @@ fn presented(b: &Boundary, local: &[usize], toward: Option<usize>) -> (Read, boo
 fn presented_from(
     b: &Boundary,
     (local, vertices): (&[usize], &[VertexKey]),
-    toward: Option<usize>,
+    toward: Option<Toward>,
 ) -> (Read, bool) {
     let s = cylinder();
     let local = Local {
@@ -75,60 +63,23 @@ fn presented_from(
 }
 
 /// **The rectangle is widened past the cell's width only to the edge that it is
-/// presented toward and the cell holds**, which is then its zero. *Breaks if* it
-/// is not; if a cell is widened to an edge it is not presented toward, whose
-/// reading the pair may be certified by; or if one is widened to an edge out of
-/// its reach, as a strip's is.
+/// to be widened to and the cell holds**, which is then its zero. *Breaks if* it
+/// is not; if a cell is widened to an edge unasked; if a strip, which asks for
+/// the edge as a wall alone, widens a cell that holds it; or if a cell is widened
+/// to an edge out of its reach.
 #[test]
 fn a_cell_past_its_width_is_widened_to_the_edge_it_holds_and_is_presented_toward() {
     let b = wall();
     let as_it_is = (Read::Of(CELL.0, CELL.1), false);
     assert_eq!(
-        presented(&b, &[0], Some(0)),
+        presented(&b, &[0], Some(Toward::Widened(0))),
         (Read::Of(CELL.0, (0.0, CELL.1.1)), true)
     );
     assert_eq!(presented(&b, &[0], None), as_it_is, "not toward it");
-    assert_eq!(presented(&b, &[], Some(0)), as_it_is, "not held");
-}
-
-/// **And past no other edge of the face**: with a hole on the way, or one side of
-/// it across the way, or an edge on no chart line, the cell is not presented
-/// toward the edge. A hole beside the way, or past the cell, does not stand on
-/// it. *Breaks if* the way is not read, or is read over more than the cell's own
-/// span.
-#[test]
-fn a_cell_past_its_width_is_widened_past_no_other_edge() {
-    let widened = |b: &Boundary| match presented(b, &[0], Some(0)) {
-        (Read::Of(u, v), true) => u == CELL.0 && v == (0.0, CELL.1.1),
-        (Read::Local, _) => false,
-        other => panic!("widened, or a smaller cell: {other:?}"),
-    };
-    for (u, v, clear, what) in [
-        ((0.42, 0.48), (0.1, 0.2), false, "on the way"),
-        ((0.45, 0.8), (0.1, 0.2), false, "in from beside it"),
-        ((0.2, 0.8), (0.1, 0.2), false, "across it"),
-        ((0.6, 0.8), (0.1, 0.2), true, "beside it"),
-        ((0.42, 0.48), (0.6, 0.7), true, "past the cell"),
-    ] {
-        assert_eq!(widened(&holed(u, v)), clear, "a hole {what}");
-    }
-    for (u, clear) in [(0.45, false), (0.9, true)] {
-        let mut b = wall();
-        let ruling = Curve3::line(on_cyl(u, 0.1), geom_core::UnitVec3::exact_z());
-        b.edges.push(Rim {
-            key: edge(100),
-            arc: Some(RunEdge::new(ruling, (iv0(0.0), iv0(0.05)))),
-            ends: [vertex(100), vertex(101)],
-            uses: vec![Use {
-                plus: true,
-                image: None,
-                iso: None,
-                curve: None,
-            }],
-            ..Rim::bare()
-        });
-        assert_eq!(widened(&b), clear, "an edge of no chart line at u = {u}");
-    }
+    let strip = Some(Toward::Wall(0));
+    assert_eq!(presented(&b, &[0], strip), as_it_is, "a strip's");
+    let far = Some(Toward::Widened(0));
+    assert_eq!(presented(&b, &[], far), as_it_is, "not held");
 }
 
 /// The ball about `(0, 0, c)` whose level at `v = 0` has the radius `1 + off`,
@@ -209,19 +160,19 @@ fn parted_from(
     (got[0] && got[1], got[0] || got[1])
 }
 
-/// **The wall and a ball leaving it at the circle are told apart from cells past
-/// their widths**, and a ball that comes back across the wall in the cell is not,
-/// whichever face is asked first. The ball about `(0, 0, c)` crosses the wall
-/// again at the height `2c`.
+/// **Widening a cell to the circle hides no crossing and loses no certificate.**
+/// The ball about `(0, 0, c)` crosses the wall again at the height `2c`. Crossing
+/// in the cell, it is not told apart, whichever face is asked first. Crossing in
+/// the gap, the two cells do not meet, and their own rectangles say so by the
+/// separator's value: the widened ones, which the crossing is in, take nothing
+/// from that.
 ///
-/// Where it crosses back in the gap, the two cells do not meet, and their own
-/// rectangles say so by the separator's value: the widened ones, which the
-/// crossing is in, take nothing from that.
-///
-/// *Breaks if* the widened cell is read by less than the whole of what it holds,
-/// or in place of the cell's own rectangle.
+/// Green too where no cell is widened: what widening gives is
+/// [`a_gap_and_a_depth_beside_it_are_not_conceded_together`]'s to hold. *Breaks
+/// if* the widened cell is read by less than the whole of what it holds, or in
+/// place of the cell's own rectangle.
 #[test]
-fn a_ball_back_across_the_wall_past_the_circle_is_not_told_apart() {
+fn widening_a_cell_hides_no_crossing_and_loses_no_certificate() {
     assert!(
         parted((2.0, 0.0), [CELL.1; 2]).0,
         "a ball that does not come back"
@@ -334,12 +285,17 @@ fn closed_at_a_vertex(m: f64) -> Boundary {
 /// through the cell itself, leaves the cell unread.
 ///
 /// *Breaks if* a wall that meets neither refuses the cell, or one that meets
-/// either does not. The strip is held twice, by the walk and by
-/// [`way_is_clear`]: only without both is a wall through it read past.
+/// either does not.
 #[test]
 fn a_cell_past_its_width_is_read_toward_a_circle_closed_at_a_vertex_beside_it() {
     let edges = [0, 1, 2];
-    let read = |m| presented_from(&closed_at_a_vertex(m), (&edges, &[vertex(1)]), Some(0));
+    let read = |m| {
+        presented_from(
+            &closed_at_a_vertex(m),
+            (&edges, &[vertex(1)]),
+            Some(Toward::Widened(0)),
+        )
+    };
     let e = band().zero();
     let thin = (0.6 * e, 0.9 * e);
     let clear = closed_at_a_vertex(3.0);
