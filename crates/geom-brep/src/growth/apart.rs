@@ -25,7 +25,7 @@
 //! and the like with `u` at `c₂`. **Where no pair of centres of one size
 //! stands so, the band meets itself at no size.**
 //!
-//! **Pairs of supports that have none** ([`never`]):
+//! **Pairs of supports that have none** ([`never()`]):
 //!
 //! - *Both distances convex*: the ball outside a sphere, a cylinder or a
 //!   cone, or on a plane. At a point `x` of the edge both are nought, and
@@ -146,7 +146,7 @@ fn halves(x: Interval) -> Option<[Interval; 2]> {
 }
 
 /// **That the band asked for runs into no far part of itself**, by the parts
-/// the growth went through, `known` where [`never`] says so of the supports.
+/// the growth went through, `known` where [`never()`] says so of the supports.
 /// The error is a size up to which it is shown, and a centre beside which it
 /// is not past that.
 pub(super) fn of_itself(
@@ -421,6 +421,36 @@ mod rows {
         let (shown, _) = of_itself(&pair, &layer, false, &mut Work(FEW)).unwrap_err();
         assert!((shown - 0.98).abs() < 1e-9, "{shown}");
         assert!(of_itself(&pair, &layer, true, &mut Work(FEW)).is_ok());
+    }
+
+    /// **Two stretches are taken for one run of the path only where they
+    /// are**: in one cell where they share a station, in two where the one
+    /// cell follows the other, round the end too, and both reach the end
+    /// between them.
+    #[test]
+    fn two_stretches_are_one_run_only_where_the_path_joins_them() {
+        let pair = bars(0.4);
+        let mut layer = ends(&pair, 0.02);
+        layer.extend(ends(&pair, 0.02));
+        let of = |place: usize, (from, to): (f64, f64)| {
+            let stations = Interval::from_bounds(from, to);
+            Bit::new(
+                &pair,
+                (place, &layer[place].cell),
+                stations,
+                Interval::one(),
+            )
+        };
+        let one = |a, b| {
+            let (a, b) = (of(a, (0.0, 0.02)), of(b, (-0.02, 0.0)));
+            joined(&layer, &a, &b) && joined(&layer, &b, &a)
+        };
+        assert!(one(0, 1) && one(3, 0) && one(1, 1));
+        assert!(!one(0, 2) && !one(1, 0));
+        let apart = |a, b| !joined(&layer, &a, &b) && !joined(&layer, &b, &a);
+        assert!(apart(of(0, (0.0, 0.01)), of(1, (-0.02, 0.0))));
+        assert!(apart(of(0, (0.0, 0.02)), of(1, (-0.01, 0.0))));
+        assert!(apart(of(0, (0.01, 0.02)), of(0, (-0.02, 0.0))));
     }
 
     /// **The kinds settle no pair that the argument leaves**: a cylinder or a
