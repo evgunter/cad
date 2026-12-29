@@ -628,3 +628,11 @@ In a trial merge with the carve the mug's handle fillets on both rims, once the
 carve's list of walls takes the kind and a ring's second seam, a parallel, is cut
 in its own plane. Those two are the mug's unit, after PR 10424 and not in it: the
 tee needs neither.
+
+00:41Z. `canal/far-parts`, interim: no fillet is known that runs into a
+far part of itself, and for most pairs of supports it is proved impossible. The
+pair that PR 10424 carves and no proof covers (a ball inside one cylinder and
+outside the other) gets a reading, so 10424 does not wait. **A grown chamfer
+can**: two rods of radius 10 mm, axes square and 4 mm apart, its feet meet on the
+second rod at a setback of 8 mm, long before it folds. None is carved today. It
+gets its own P1 row, and carving a grown chamfer waits for it.
