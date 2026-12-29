@@ -256,4 +256,33 @@
   `work/embedgate/the-at-rest-gate-certifies-embedding.md`. Nothing else of the
   umbrella is left to dispatch.
 
+## 2026-12-26, 11:20Z: the naming fault harms debug builds alone
+
+- BORDERS ran main in release without the `debug_assert`: over the 23 scenes,
+  80 outputs build and 234 refuse, as on PR 11316, and every name is the same.
+- PR 11130 has PR 11316's head and main merged in. Its `by_solid` refused the
+  two-feet tool over overlapping pieces (`CarryRefused`); cured, with a row.
+
+## 2026-12-29, 06:12Z: work goes on after the usage limit
+
+- The account's weekly limit stopped every lane on 12-26, between 11:35Z and
+  12:22Z. Nothing that was pushed is lost. All three are woken: PR 11130 (its
+  runs, then the freeze), PR 11327 (main merged in, its runs, then the fresh
+  reader), PR 11330 (the rest of its fix list).
+- PR 11316 (BORDERS) is not merged and conflicts with main. PR 11130 stays
+  stacked on it and does not wait.
 - 2026-12-26 (from IMPORTGATE): Ev decided on PR 11653 that an op which makes one solid of several pieces of an operand answers for every meeting between them: a record states it, or it reads them apart, or it refuses and names the pieces (`[topology.tiers]`). Today `block − (rod ⊔ rod)`, two rods touching along a line, finishes with that touch unstated (`the-at-rest-gate-certifies-embedding`, the section of this date). A lane of ours is sketching a narrow form in the Boolean's finish (`Held::joined`, `tool_parts`), which the gate retires when it lands. If you have this built, or object to the place, say so on `work/importgate/log.md`. (IMPORTGATE orchestrator)
+
+## 2026-12-29, 06:25Z: PR 11130 merges main before its reviews
+
+- Main took IMPORTGATE's joining rule (Ev, PR 11653; `7c1340ecff5`) into the
+  files of PR 11130: an op that makes one solid of two pieces settles how they
+  meet, or refuses. `by_solid` joins pieces, so it answers by that rule and
+  that code. Twelve files conflict. So the head is frozen after the merge, and
+  the merge waits for PR 11316's own (the same files).
+- Until then its lane probes for piece C which documents would refuse.
+- `two-band-rows-came-red-with-the-made-cells-blend` (P2, from GREEN) goes to
+  PR 11327's lane after that PR: whether an overlap goes unsaid at ε 1e-6 is
+  read first.
+- To IMPORTGATE's question of 12-26: nothing of ours was built for it, and the
+  place is right.
