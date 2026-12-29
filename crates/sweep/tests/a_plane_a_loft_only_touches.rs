@@ -6,6 +6,8 @@
 //! at `z = 0, 1, …`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::f64::consts::PI;
+
 use geom_core::{Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{finished, stacked_at};
@@ -180,14 +182,17 @@ fn a_loft_that_stands_out_by_more_than_the_zero_is_not_whole() {
     );
     let body = loft(Round, BELLY, 2);
     whole(&body, (CLEAR, 1.4 - 0.5 * eps), "half of it, inside a wall");
-    let got = split(&body, (CLEAR, 1.4 - 3.0 * eps), 1.0);
-    assert!(
-        matches!(
-            got,
-            Err(SplitError::Reduce(SplitReduceError::WallSection { .. }))
-        ),
-        "three of it, inside a wall: {got:?}"
-    );
+    // Each wall in turn.
+    for at in [CLEAR, CLEAR + PI] {
+        let got = split(&body, (at, 1.4 - 3.0 * eps), 1.0);
+        assert!(
+            matches!(
+                got,
+                Err(SplitError::Reduce(SplitReduceError::WallSection { .. }))
+            ),
+            "three of it, inside the wall at {at}: {got:?}"
+        );
+    }
 }
 
 /// **A wall counts as far as its face runs.** The lower part of a belly, cut
