@@ -7865,12 +7865,9 @@ impl<'a> Presented<'a> {
                 let (x, y) = self.side_box(side, (m, m));
                 self.chart(iv(x), iv(y))
             }
-            // In the chart the curve was read in, which a turned one's map takes
-            // to the stored ([`turned`]).
-            Zero::Curve(_, c) => {
-                let (x, y) = c.middle();
-                self.chart(x, y)
-            }
+            // The stored chart's point, or a turned one's of a plane ([`turned`]),
+            // whose normal is one everywhere.
+            Zero::Curve(_, c) => c.middle(),
             // No one side or curve on a shared edge.
             Zero::None | Zero::Corner(..) | Zero::Point(..) | Zero::Through(..) => return None,
         };
@@ -68095,6 +68092,27 @@ mod presentation_rows {
                     }
                 }
             }
+        }
+    }
+
+    /// **A curved face's normal at the shared edge is read on that edge**
+    /// ([`Presented::shared_normal`]), where the corner is read along its next
+    /// edge: [`steep`]'s corner of the unit cylinder, whose normal there is
+    /// radial. That reading keeps the edge in the stored chart, and only its
+    /// rectangle is in the edges' frame. Red if the edge's point is put through
+    /// the frame.
+    #[test]
+    fn a_normal_at_an_edge_read_along_the_next_one_is_the_edges() {
+        for (phi, leaves) in [(0.3, true), (0.3, false)] {
+            let (s, b) = steep((phi, leaves), 0.2);
+            let (v, h, local) = (phi.sin(), 1e-4, at_the_corner());
+            let x = lean_piece(1, &s, &b, &local, ((phi - h, phi + h), (v - h, v + h)));
+            let Ok(Presentation::Of(q)) = along_the_next_edge(&x, 0, 1, vertex(1), band()) else {
+                panic!("{leaves}: read along the next edge");
+            };
+            let n = vmid(q.shared_normal(b.sense).expect("a normal"));
+            let radial = n.x * phi.cos() + n.y * phi.sin();
+            assert!(radial.abs() > 1.0 - 1e-6, "{leaves}: {n:?}");
         }
     }
 
