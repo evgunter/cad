@@ -31,7 +31,7 @@ So a face's corner may stand 2 ε past the separator. The review of PR 10438 sho
 | 0.45 ε | 0.9 ε | Embedded | Embedded |
 | 0.95 ε | 1.9 ε | Embedded, the whole body | Embedded, the whole body |
 
-It is so for tips 0.3, 0.6 and 1.0 half wide where they reach the slab's side, with arcs bent either way. With the ridge's walls cylinders too, so that each corner is two arcs, main says the same and PR 12028 refuses the pair at 0.7 ε each and more. The difference is where a corner is taken to stand: a corner of two curves at the first curve's own end (`present_curves_corner`), whose value carries the slip, and a corner of a line and a curve at the line's end (`present_vertex_corner`), whose value does not. The curve's end is then asked only whether it is within ε of that point (`leaves_line`, by `on_vertex`). `one_spread` sums the two faces' images and not this gap.
+It is so for tips 0.3, 0.6 and 1.0 half wide where they reach the slab's side, with arcs bent either way. With the ridge's walls cylinders too, so that each corner is two arcs, main says the same and PR 12028 refuses the pair at 0.7 ε each and more. The difference is where a corner is taken to stand: a corner of two curves at the first curve's own end (`present_curves_corner`), whose value carries the slip, and a corner of a line and a curve at the line's end (`present_vertex_corner`), whose value does not. The curve's end is then asked only whether it is within ε of that point (`leaves_line`, by `on_vertex`). So the gap was in no sum.
 
 The second and third drop a strip of the face that is presented, where the first certifies a pair: the strip goes unread and a crossing in it is not found. Found by the review of PR 12028. **No body is known that has both at once, for those two.**
 
