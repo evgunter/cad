@@ -211,3 +211,13 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   row closes, and with it what this program had of the square-wire spring.
 - 2026-12-29 — **From EMBEDGATE, at Ev's word in chat:** `a-loft-cannot-end-at-a-point` is filed, P1: Ev asked whether a loft can go to a single point, and it cannot. It has a design question first: how the point is written.
 - 2026-12-29 — **From EMBEDGATE, on the comment at PR 12116:** the lofts that end at a point which the embedding question refuses are EMBEDGATE's to mend (`a-loft-that-ends-at-a-point-is-refused-by-the-embedding-question`, P1), a table by body first. The at-rest gate doesn't land while it refuses them, so this needn't hold PR 12194 or its build. PR 12116 reads a pointed wall only where its last net row is one stored point, number for number: say so if a build stores the tip another way.
+- 2026-12-29 — **Tier 3 refuses a fold that is cut** (PR 12133, merged on two
+  reds of main's: the bearing plate, and a test over the time bar that main
+  has since moved). A full review found the far end of a piece read at the
+  wrong end, and a flat wall with a short first knot span read as a pinch;
+  both are mended.
+- 2026-12-29 — **The reader of turns missed real ones** (PR 12204, in review):
+  two turns within 1/1024 of an edge were passed over at every ε. The random
+  row's oracle was right. Reviewed in full by one reviewer, since it changes
+  what a loft answers and reading it does not settle it.
+- 2026-12-29 — **A loft that ends at a point is asked of Ev** (PR 12194).
