@@ -5,7 +5,7 @@ fn against(mutant: &str) {
     unsafe { std::env::set_var("R3_MUT", mutant) };
     let all: [(&str, fn()); 3] = [("cut in two", rows::a_rim_that_an_edit_cuts_in_two_loses_its_name), ("pocket out", rows::a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim), ("risen wall", rows::an_opening_beside_a_risen_wall_names_each_of_its_rims_faces)];
     let red: Vec<&str> = all.iter().filter(|(_, f)| std::panic::catch_unwind(*f).is_err()).map(|r| r.0).collect();
-    println!("R3MUT {mutant}: red {red:?}");
+    println!("R3MUT {mutant}: red {} {red:?}", red.len());
     assert!((mutant == "none") == red.is_empty(), "R3MUT {mutant}: red {red:?}");
 }
 #[test]
