@@ -51,7 +51,8 @@ cells are examined and none excluded. More cells would not settle it.
 
 It is met where the two walls turn through flat (3002, 3005), and where they
 run smoothly into each other: a rounded loft that is cut across and joined
-again (rounded seeds 40, 41, 42).
+again (rounded seeds 40, 41, 42). Those three refuse as nets too, on other
+readings, so there the budget is one more refusal and not a loss.
 
 **The mend looked at**: hand the stage the net's face's window in its chart, the
 hull of its boundary's images, cut the sweep there, and set aside the cells
