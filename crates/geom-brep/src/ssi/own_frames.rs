@@ -13,12 +13,18 @@
 //! tangent, and then along the second's, each taken at a station of its
 //! chart near the window that is read ([`NurbsBoxes::own_seat`]). A
 //! wall that bends stands clear along its partner's normal where its own
-//! shows nothing, so each wall's frame is asked. The world's axes are read
-//! as well, and first: they are one direction more, and what they clear
-//! costs no frame. So a pair costs more or less by how it is placed only
-//! where they clear a cell that the walls' own frames do not. No
-//! direction is read that both walls make together, such as the line that
-//! their two normals share, which vanishes where the walls are nearly
+//! shows nothing, so each wall's frame is asked.
+//!
+//! The world's axes are read too, and first. Two walls can stand apart
+//! along one of them and along no axis of either's own frame, as two long
+//! strips do side by side in one plane, off their charts' directions. Such
+//! a pair is cleared at once by boxes on the world's axes, and in the
+//! frames alone it would be cut to the size of its gap. So a pair costs
+//! more or less by how it is placed where those axes clear a cell that the
+//! frames do not, and is read all the same.
+//!
+//! No direction is read that both walls make together, such as the line
+//! that their two normals share, which vanishes where the walls are nearly
 //! parallel.
 
 use std::cell::RefCell;
