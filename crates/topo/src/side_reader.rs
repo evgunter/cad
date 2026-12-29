@@ -959,7 +959,10 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
     let read = query
         .along(&geom::Ray::starting(aim, dir, start))
         .and_then(|faces| ray_crossings(body, &faces, (ball, dir, start), band, AIMED_ROWS));
-    eprintln!("DBG ray from face {face:?} at {at:?}: {:?}", read.as_ref().map(|_| ()).map_err(|_| "fault"));
+    eprintln!(
+        "DBG ray from face {face:?} at {at:?}: {:?}",
+        read.as_ref().map(|_| ()).map_err(|_| "fault")
+    );
     let crossings = match read {
         Ok(crossings) => crossings,
         Err(RayFault::Blocked(e) | RayFault::Fatal(e)) => {
@@ -1012,7 +1015,13 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
                 })
             },
         ) {
-            Ok(Some(outward)) => { eprintln!("DBG aimed face {face:?} kind {:?} outward {outward:?} at {at:?}", crate::query::face_surface_kind(body, face)); Aimed::Side(side_before(outward)) },
+            Ok(Some(outward)) => {
+                eprintln!(
+                    "DBG aimed face {face:?} kind {:?} outward {outward:?} at {at:?}",
+                    crate::query::face_surface_kind(body, face)
+                );
+                Aimed::Side(side_before(outward))
+            }
             // reader_door: door — an aimed ray ends on the pair it kept
             Err(RayFault::InBand(Unread::Pair(pair))) => Aimed::Pair(pair),
             // reader_door: door — an aimed ray ends set aside at a corner or a wedge
