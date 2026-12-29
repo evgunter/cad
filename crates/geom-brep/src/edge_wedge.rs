@@ -27,7 +27,7 @@
 
 mod change;
 
-pub use change::{Change, ChangeKind, EdgeEnd};
+pub use change::{Change, ChangeKind, EachChange, EdgeEnd};
 
 use crate::contact::ContactRead;
 use crate::dihedral::WedgeRead;
@@ -3759,6 +3759,193 @@ mod tests {
             station_fold(&walk, &stations, reach, band(), check, bend),
             edge_wedge_over(&walk, reach, band()),
         )
+    }
+
+    /// **How a crease's faces stand where its edge ends**
+    /// ([`WedgeWalk::stands_at`]). A wall over the floor's x axis leans up
+    /// from it at `x = 0` and leaves the edge by `step` at its far end: level
+    /// on its own side it lies flat there, level on the other side it is
+    /// folded, and at no step it pinches. At a step in the band none of the
+    /// three is told. So it is with the edge turned round, at its start. Two
+    /// analytic faces are read by their own normals, here a sphere and a
+    /// cylinder that touch inside it.
+    #[test]
+    fn a_creases_faces_lie_flat_fold_or_pinch_at_its_end() {
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        // The wall leaves the edge by `at[0]` at its start and `at[1]` at its
+        // finish.
+        let wall = |at: [[f64; 3]; 2]| {
+            let control = [0.0, 1.0]
+                .into_iter()
+                .zip(at)
+                .flat_map(|(x, [dx, dy, dz])| {
+                    [Point3::new(x, 0.0, 0.0), Point3::new(x + dx, dy, dz)]
+                });
+            let knots = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1);
+            let chart = geom::NurbsSurface::new(
+                knots().unwrap(),
+                knots().unwrap(),
+                control.collect(),
+                vec![1.0; 4],
+            );
+            Surface::Nurbs(std::sync::Arc::new(chart.unwrap()))
+        };
+        let (floor, axis) = (plane(Vec3::unit_z()), line(0.0, 1.0));
+        let beside = |wall: &Surface<f64>, ask: &dyn Fn(&WedgeWalk<'_, f64>)| {
+            let row = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+            let walk = WedgeWalk::along_edge(
+                face(wall, crate::FaceSense::ALONG),
+                face(&floor, crate::FaceSense::ALONG),
+                &axis,
+                0.0,
+                1.0,
+            );
+            ask(&walk.on_rows(Some(row), None));
+        };
+        let leans = [0.0, 1.0, 1.0];
+        let read = |step: [f64; 3]| {
+            let got = core::cell::RefCell::new(Vec::new());
+            for (at, end) in [
+                ([leans, step], EdgeEnd::Finish),
+                ([step, leans], EdgeEnd::Start),
+            ] {
+                beside(&wall(at), &|walk| {
+                    let stands = walk.stands_at(end, reach, band());
+                    got.borrow_mut().push(stands.expect("a row of the wall"));
+                });
+            }
+            let got = got.into_inner();
+            assert_eq!(got[0].is_ok(), got[1].is_ok(), "{step:?}: {got:?}");
+            got[0].inspect(|&kind| {
+                assert_eq!(got[1], Ok(kind), "{step:?}: the same at the start");
+            })
+        };
+        for (step, kind) in [
+            ([0.0, 1.0, 0.0], ChangeKind::Flat),
+            ([0.0, -1.0, 0.0], ChangeKind::Fold),
+            ([0.0; 3], ChangeKind::Pinch),
+        ] {
+            assert_eq!(read(step), Ok(kind), "{step:?}");
+        }
+        let near = read([0.0, 3.0 * band().zero(), 0.0]);
+        assert!(near.is_err(), "a step in the band: {near:?}");
+
+        // A plain crease turns one way beside both its ends, though one piece
+        // decides it from the one to the other.
+        beside(&wall([leans, leans]), &|walk| {
+            let turns =
+                [EdgeEnd::Start, EdgeEnd::Finish].map(|end| walk.turn_beside(end, reach, band()));
+            assert!(turns[0].is_some() && turns[0] == turns[1], "{turns:?}");
+        });
+
+        let frame =
+            |x: f64| geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+        let radius = |r: f64| geom::Radius::fixture(r, geom_core::Tol::witness());
+        let sphere = Surface::Sphere {
+            frame: frame(0.0),
+            radius: radius(2.0),
+        };
+        let cylinder = Surface::Cylinder {
+            frame: frame(1.0),
+            radius: radius(1.0),
+        };
+        let touch = geom::Curve3::line(
+            Point3::new(2.0, 0.0, 0.0),
+            geom::stated_direction(Vec3::new(0.0, 1.0, 1.0).normalize()),
+        );
+        for (sense, kind) in [
+            (crate::FaceSense::ALONG, ChangeKind::Flat),
+            (crate::FaceSense::AGAINST, ChangeKind::Fold),
+        ] {
+            let walk = WedgeWalk::along_edge(
+                face(&sphere, crate::FaceSense::ALONG),
+                face(&cylinder, sense),
+                &touch,
+                0.0,
+                1.0,
+            );
+            let got = walk.stands_at(EdgeEnd::Start, reach, band());
+            assert_eq!(got, Some(Ok(kind)), "{sense:?}");
+        }
+    }
+
+    /// **A flat wall lies flat however short its chart's first knot span
+    /// is**: a net row a third of ε from the edge, whose span is as short, is
+    /// a chart as steep there as any other, with a normal as sound. Red, a
+    /// pinch, where the row's own distance is read.
+    #[test]
+    fn a_wall_with_a_short_first_span_lies_flat() {
+        let floor = plane(Vec3::unit_z());
+        let axis = line(0.0, 1.0);
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        for degree in [1, 3] {
+            for spans in [0.3, 3.0, 30.0] {
+                let wall = wall_off_its_edge(degree, spans * band().zero(), &[0.0, 0.0], 0.0);
+                let row = crate::Pcurve::iso_row(0.0, (-1.0, 1.0), (-1.0, 1.0));
+                let walk = WedgeWalk::along_edge(
+                    face(&wall, crate::FaceSense::ALONG),
+                    face(&floor, crate::FaceSense::ALONG),
+                    &axis,
+                    -1.0,
+                    1.0,
+                )
+                .on_rows(Some(row), None);
+                for end in [EdgeEnd::Start, EdgeEnd::Finish] {
+                    let stands = walk.stands_at(end, reach, band());
+                    assert_eq!(
+                        stands,
+                        Some(Ok(ChangeKind::Flat)),
+                        "degree {degree}, a span of {spans} eps, {end:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **Each turn of an edge has its own answer**
+    /// ([`WedgeWalk::each_change`]). A wall leans up from the floor, down past
+    /// its middle and up again, and is level at a quarter and at three
+    /// quarters of the way: 3 ε wide at the first, which nothing decides, and
+    /// a metre wide on the floor's own side at the second, a fold. The one
+    /// answer of [`WedgeWalk::changes`] is the first one's.
+    #[test]
+    fn a_fold_is_told_beside_a_turn_that_is_not_decided() {
+        let near = 6.0 * band().zero();
+        let steps = [[near, 1.0], [0.0, -1.0], [-2.0, 1.0]];
+        let control = steps.into_iter().zip([0.0, 0.5, 1.0]);
+        let control = control
+            .flat_map(|([y, z], x)| [Point3::new(x, 0.0, 0.0), Point3::new(x, y, z)])
+            .collect();
+        let knots = |k: &[f64]| geom_core::spline::KnotVector::clamped(k.to_vec(), 1).unwrap();
+        let (along, across) = (
+            knots(&[0.0, 0.0, 0.5, 1.0, 1.0]),
+            knots(&[0.0, 0.0, 1.0, 1.0]),
+        );
+        let chart = geom::NurbsSurface::new(along, across, control, vec![1.0; 6]).unwrap();
+        let wall = Surface::Nurbs(std::sync::Arc::new(chart));
+        let (floor, axis) = (plane(Vec3::unit_z()), line(0.0, 1.0));
+        let row = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+        let walk = WedgeWalk::along_edge(
+            face(&wall, crate::FaceSense::ALONG),
+            face(&floor, crate::FaceSense::ALONG),
+            &axis,
+            0.0,
+            1.0,
+        )
+        .on_rows(Some(row), None);
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let each = walk.each_change(reach, band()).expect("a row of the wall");
+        let kinds: Vec<_> = each
+            .expect("it is read")
+            .into_iter()
+            .map(|change| change.map(|c| c.kind).map_err(|e| e.rung()))
+            .collect();
+        assert_eq!(kinds, [Err(WedgeRung::Normal), Ok(ChangeKind::Fold)]);
+        let one = walk.changes(reach, band()).expect("a row of the wall");
+        assert_eq!(
+            one.map(|_| ()).map_err(|e| e.rung()),
+            Err(WedgeRung::Normal)
+        );
     }
 
     /// **A wall whose first row alone strays by less than ε is no crease where
