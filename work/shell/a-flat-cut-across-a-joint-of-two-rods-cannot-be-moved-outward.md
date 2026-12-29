@@ -2,8 +2,9 @@
 id: a-flat-cut-across-a-joint-of-two-rods-cannot-be-moved-outward
 kind: issue
 title: A flat cut across a joint of two rods cannot be moved outward, since a face move reads a loop edge on its old interval and stores that
-status: review
+status: closed
 opened: 2026-12-25
+closed: 2026-12-28
 priority: P1
 refs: [replace-face-writes-a-loop-edges-reading-back-as-its-stored-carrier]
 branch: shell/reanchor-on-the-loop
@@ -77,3 +78,13 @@ a spline's foot on `Curve3::Nurbs`, and refuse `NurbsLaneUnsupported` on a
 readers read a view, and for an outward move that view has to be wider than the
 edge. It also names what storing the net costs besides: `edge_join::crease_at`
 reads its clamped ends as creases. A fix here closes that row.
+
+## Closed, 2026-12-28 (PR 12060)
+
+Every site above is stated on `EdgeCurve::stored_carrier()`, and
+`EdgeCurve::carrier_as_read`, by which a door could store what a reader reads,
+is gone. A corner on a loop is a root found round it from the end's old place,
+so an outward move is served, and one with no place on the loop refuses. PR
+12060 has the counts over a family of joints. What stays is a copy of the
+curve for each edge that a moved face carries with it, as on every other
+curve: `work/leafrecord/an-offset-and-a-blend-state-one-curve-once-for-each-edge.md`.

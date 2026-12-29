@@ -517,7 +517,11 @@ fn a_flat_on_a_ball_leaves_its_holes_alone() {
 /// the far face's circle crosses no edge, so the ball is cut through its middle
 /// first, and the wedge's sides then divide the pieces of that cut. The hole
 /// stands on either side of the cut, and the seam in the wedge or out of it.
-/// *Breaks if* the hole is left on the piece the cut took it from.
+/// Where the result keeps the ball's face inside the wedge, that face is bounded
+/// by the wedge's sides, which meet at the ball's poles, and by the far face's
+/// circle, and the sides keep the outline. *Breaks if* the hole is left on the
+/// piece the cut took it from, or if the closing asks only for a pole beyond one
+/// of the two.
 #[test]
 fn a_wedge_with_a_far_face_leaves_a_balls_hole_alone() {
     for hole in [[-100.0, -90.0], [170.0, 180.0]] {
@@ -525,9 +529,15 @@ fn a_wedge_with_a_far_face_leaves_a_balls_hole_alone() {
             let [a, b] = hole.map(|at| from + at);
             let drilled = less("a ball", &ball(), &sector([a, b], [0.1, 0.2], [0.5, 1.6]));
             let wedge = sector([from, from + 150.0], [-2.0, 2.0], [0.0, 3.0]);
-            [BooleanOp::Subtract, BooleanOp::Union].map(|op| {
+            [
+                (BooleanOp::Subtract, &drilled, &wedge),
+                (BooleanOp::Subtract, &wedge, &drilled),
+                (BooleanOp::Intersect, &drilled, &wedge),
+                (BooleanOp::Union, &drilled, &wedge),
+            ]
+            .map(|(op, a, b)| {
                 let what = format!("a hole at {hole:?}, {op:?}, turned {from}");
-                volume(&what, op, &drilled, &wedge)
+                volume(&what, op, a, b)
             })
         };
         let clear = ops(290.0);

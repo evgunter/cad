@@ -68,11 +68,11 @@ use crate::geometry::SurfaceKey;
 /// lump and the containment fallback cut only B's copies. A class of
 /// one-carrier pairs lists this side's records first
 /// (`ops::GluedClasses`).
-pub(crate) const FIRST_WRITTEN: Operand = Operand::A;
+pub(in crate::boolean) const FIRST_WRITTEN: Operand = Operand::A;
 
 /// A pair's two sides as `(first-written, other)` ([`FIRST_WRITTEN`]):
 /// given `side`'s `x` and the other operand's `y`.
-pub(crate) fn written_first<X: Copy>((side, x): (Operand, X), y: X) -> (X, X) {
+pub(in crate::boolean) fn written_first<X: Copy>((side, x): (Operand, X), y: X) -> (X, X) {
     if side == FIRST_WRITTEN {
         (x, y)
     } else {
@@ -231,7 +231,7 @@ impl GlueCensus {
 /// The tangent witness lane's own refusal of a pair ([`distinct`]).
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
 // amendment's funnel shape
-pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
+pub(in crate::boolean) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
     decls: &'d Glue<T>,
@@ -515,11 +515,11 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// (`Tangent`, [`geom_brep::coaxial_tangent_kinds`]), or two faces that
 /// both end on one circle. The second is a `Junction`
 /// where the routing reads the π seam with the faces leaving on opposite
-/// sides and each operand's own rim edge is convex: the rim's identity
+/// sides and the operands' rim edges pass C4's test: the rim's identity
 /// and its wedge, the smooth seam the zip builds, with no touch claimed
 /// along it. A rim that is not one is read as before: the table along
-/// its turn, and the routing after a touch, a π seam whose operands'
-/// edges are not both convex gluing as `Tangent`.
+/// its turn, and the routing after a touch, a π seam that fails C4's test
+/// gluing as `Tangent`.
 ///
 /// A verdict that the pair is not tangent, a pair outside the lane and a
 /// junction the routing places outside what the zip builds are no glue
@@ -644,7 +644,7 @@ const SECTION_PAIRS: SearchSite = SearchSite::new(
 /// it once for all the operation's searches.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
 // amendment's funnel shape
-pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
+pub(in crate::boolean) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
     decls: &Glue<T>,
@@ -877,7 +877,7 @@ fn coincidence_site(
 /// theirs (`honejoin/a-face-pair-row-only-where-its-decision-shaped-the-result`).
 /// Rows of any other shape are kept as they are. Returns the kept rows'
 /// indices in `rows`, ascending.
-pub(crate) fn touched<T: geom_core::Real>(
+pub(in crate::boolean) fn touched<T: geom_core::Real>(
     rows: &[crate::Coincidence],
     pending: &[super::reduce::PendingRow],
     splits: &super::Mints,
