@@ -18,7 +18,7 @@ use geom::Curve3;
 use geom_brep::EdgeCurve;
 use geom_core::{Affine3, Band, Point2, Point3, Real, RigidMotion, Tol, Vec3};
 use sweep::test_support::{finished, prism_at};
-use topo::{AtRestBody, BooleanResult};
+use topo::{AtRestBody, BooleanResult, FinishedBody};
 
 fn tol() -> Tol {
     Tol::witness()
