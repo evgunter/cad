@@ -756,7 +756,7 @@ fn a_crossing_beside_a_long_next_edge_is_not_certified() {
                             continue;
                         }
                         met += 1;
-                        assert_eq!(pose.asked(), ([false; 2], 2), "{pose:?}");
+                        assert_eq!(pose.asked(), ([[false; 2]; 2], true), "{pose:?}");
                     }
                 }
             }
