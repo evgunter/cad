@@ -236,8 +236,6 @@ fn each_half_of_a_carrier_split_at_its_touch_touches_at_the_split() {
 /// **A span cut past its turn where the carrier is in the band's gap does
 /// not touch at that end**: the turn reads on and the end does not, so which
 /// of the two the meeting is stays open, over a window that holds both.
-///
-/// Red where the end is taken to be on because the turn is.
 #[test]
 fn an_end_in_the_gap_beside_a_turn_read_on_is_a_window() {
     for zero in ZEROS {
