@@ -926,7 +926,7 @@ fn opened_side(outline: &[(f64, f64)], side: u32) -> (ProfileDoc, StableName, Re
 /// once a second wall rises across it the name has vanished: a reader is told
 /// so, with where it was, and is offered neither half.
 #[test]
-fn a_rim_that_an_edit_cuts_in_two_loses_its_name() {
+pub(crate) fn a_rim_that_an_edit_cuts_in_two_loses_its_name() {
     use editor_core::resolve::{Resolution, ResolveError, RunCtx, resolve, resolve_with_prior};
     // The wall at the floor's far end goes down to 1, and once edited up
     // to 4.
@@ -1071,7 +1071,7 @@ fn rim_names(
 /// its wall's end into the face's rim**: the end is a `WallEnd` before, when
 /// it stands all of the way round and the floor has no rim, and after.
 #[test]
-fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
+pub(crate) fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
     use editor_core::{LoopProgram, ProfileProgram};
     let rect = |x: (f64, f64), y: (f64, f64)| {
         let corners = [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
@@ -1135,7 +1135,7 @@ fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
 /// outlines cross; each answers to one entity, and so does each piece of an
 /// edge that a crossing divides.
 #[test]
-fn an_opening_beside_a_risen_wall_names_each_of_its_rims_faces() {
+pub(crate) fn an_opening_beside_a_risen_wall_names_each_of_its_rims_faces() {
     let ell = [
         (0.0, 0.0),
         (4.0, 0.0),

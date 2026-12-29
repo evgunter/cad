@@ -156,6 +156,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             .iter()
             .any(|part| part.of == rim_of && part.place == topo::RimPlace::Round)
             && rim.parts.iter().filter(between).count() == 1;
+        let alone = (alone && !std::env::var("R3_MUT").is_ok_and(|v| v == "n_never_alone")) || std::env::var("R3_MUT").is_ok_and(|v| v == "n_always_alone");
         for part in &rim.parts {
             let key = EntityKey::Face(part.face);
             if part.of == rim_of {
@@ -175,6 +176,9 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             let mut names = Vec::new();
             let mut tied = false;
             for (rows, twin) in [(&part.edges, false), (&part.hollow_edges, true)] {
+                if twin && std::env::var("R3_MUT").is_ok_and(|v| v == "n_no_hollow") || !twin && std::env::var("R3_MUT").is_ok_and(|v| v == "n_no_own") {
+                    continue;
+                }
                 for &(_, source) in rows {
                     let e = up_e(source)?;
                     tied |= e.tied;
@@ -185,7 +189,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
                     });
                 }
             }
-            let seg = if part.of == rim_of {
+            let seg = if (part.of == rim_of) != std::env::var("R3_MUT").is_ok_and(|v| v == "n_kinds") {
                 RoleSeg::RimStrip(names)
             } else {
                 RoleSeg::WallEnd(names)
@@ -197,7 +201,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             let seg = RoleSeg::RimCrossing {
                 edge: edge.name,
                 hollow: hollow.name,
-                enters: at.enters,
+                enters: at.enters && !std::env::var("R3_MUT").is_ok_and(|v| v == "n_enters"),
             };
             by_edges.push((EntityKey::Vertex(at.vertex), seg, edge.tied || hollow.tied));
         }
@@ -217,7 +221,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
         *held.entry(seg.clone()).or_default() += 1;
     }
     for (key, seg, tied) in by_edges {
-        let tied = tied || held.get(&seg).is_some_and(|&n| n > 1);
+        let tied = tied || held.get(&seg).is_some_and(|&n| n > 1) && !std::env::var("R3_MUT").is_ok_and(|v| v == "n_tie");
         put(key, seg, tied)?;
     }
     // The twins. A designated face's twin is listed here too and dies

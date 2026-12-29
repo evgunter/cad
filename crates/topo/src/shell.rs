@@ -6195,7 +6195,7 @@ fn joined<T: Decide>(
         let made = proven(&result.faces, rim.parts[0].face, EntityId::Face).shell;
         let faces = &proven(&result.shells, made, EntityId::Shell).faces;
         let components = count_components(result, &claims, made, faces, faces);
-        if components != 1 {
+        if components != 1 && !std::env::var("R3_MUT").is_ok_and(|v| v == "joined") {
             return Err(ShellError::OpenFacesDisconnect { shell, components });
         }
     }
