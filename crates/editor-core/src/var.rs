@@ -146,12 +146,12 @@ impl VarKind {
     #[must_use]
     pub fn selection(self) -> Option<(crate::names::EntityKind, SelectionCount)> {
         use crate::names::EntityKind;
-        use SelectionCount::{Any, AtLeastOne, One};
+        use SelectionCount::{AtLeastOne, One};
         match self {
             Self::Face => Some((EntityKind::Face, One)),
             Self::Edge => Some((EntityKind::Edge, One)),
             Self::Vertex => Some((EntityKind::Vertex, One)),
-            Self::Faces => Some((EntityKind::Face, Any)),
+            Self::Faces => Some((EntityKind::Face, AtLeastOne)),
             Self::Edges => Some((EntityKind::Edge, AtLeastOne)),
             Self::Length
             | Self::Angle
@@ -418,10 +418,9 @@ pub struct Pick {
 /// set sorted and deduplicated, so two selections of the same edges are
 /// equal; a `Faces` set in designation order, first occurrence kept
 /// (a shell's rim inherits its first designated face, so the order is
-/// authored data); a singleton holds exactly one. An `Edges` set holds
-/// at least one name, since no reader gives a blend of no edges a
-/// meaning; a `Faces` set holds any number, and empty is the sealed
-/// hollow.
+/// authored data); a singleton holds exactly one. A set holds at least
+/// one name, since no reader gives an empty one a meaning: a closed shell
+/// reads its body and no selection ([`crate::ShellOpen::Closed`]).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Select {
@@ -508,10 +507,8 @@ impl Select {
 pub enum SelectionCount {
     /// A singleton: exactly one.
     One,
-    /// An `Edges` set: at least one.
+    /// An `Edges` or a `Faces` set: at least one.
     AtLeastOne,
-    /// A `Faces` set: any number, none included.
-    Any,
 }
 
 impl SelectionCount {
@@ -521,7 +518,6 @@ impl SelectionCount {
         match self {
             Self::One => count == 1,
             Self::AtLeastOne => count >= 1,
-            Self::Any => true,
         }
     }
 }
@@ -532,7 +528,6 @@ impl core::fmt::Display for SelectionCount {
         f.write_str(match self {
             Self::One => "exactly one",
             Self::AtLeastOne => "at least one",
-            Self::Any => "any number",
         })
     }
 }

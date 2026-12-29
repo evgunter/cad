@@ -3,7 +3,7 @@ id: a-rest-pair-on-a-carrier-that-crosses-itself-is-taken-for-a-touch
 kind: issue
 title: A Rest pair on a spline carrier that crosses itself is taken for a touch
 status: dispatched
-priority: P1
+priority: P0
 opened: 2026-12-26
 branch: splice/rest-pair-crossing
 cost: M
@@ -42,3 +42,12 @@ not left out, so the pose has to be one whose walls are opposed.
 and would refuse: a spline `Rest` pair is left out only where its faces are
 shown apart, or the crossings of such a pair are read as any other spline
 pair's.
+
+## 2026-12-29: a wrong body on main
+
+Built at `15acb48ae`, ε 1e-9, so the row is P0. The bar above, its inner wall
+arched by 0.06, has legs that pass through each other in one closed patch. One
+leg's piece `A` lies in a block less the other leg, `B`, but for the lens that
+comes out through the patch. Both orders, each body passing tier 3: `A ∪ B` is
+`B`, `A ∩ B` is `A`, and `A ∖ B` is empty, so the lens is lost from all three.
+The pose and its red row are on `splice/rest-pair-crossing`.
