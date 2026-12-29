@@ -64,7 +64,7 @@ fn cut_held(
     } else {
         geom::Cone::at_circle(
             about(apex + axis * (held / alpha.tan())),
-            geom::Radius::fixture(iv0(held), geom_core::Tol::witness()),
+            geom::Radius::fixture(iv0(held), tol()),
             slope,
         )
     };

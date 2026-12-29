@@ -77461,8 +77461,12 @@ mod focal_rows {
     fn p2((u, v): (f64, f64)) -> Point2<Interval> {
         Point2::new(iv0(u), iv0(v))
     }
+    fn tol() -> geom_core::Tol {
+        geom_core::Tol::witness()
+    }
+
     fn band() -> Band {
-        Band::linear(geom_core::Tol::witness()).unwrap()
+        Band::linear(tol()).unwrap()
     }
     fn vertex(n: u64) -> VertexKey {
         slotmap::KeyData::from_ffi((1u64 << 32) | n).into()
