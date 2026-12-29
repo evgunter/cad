@@ -99,7 +99,6 @@ use crate::clearance::ClearanceRead;
 use geom::cover::{Cover, least_magnitude};
 use geom_brep::curve_face::carrier_distance::{self, MedialDistance};
 use geom_brep::{NearRun, RunEdge, RunFrom, RunPart};
-use geom_core::interval::certification::Certification;
 use geom_core::{CertifiedEnclosure as _, Real as _, Vec3};
 
 use super::{
@@ -2920,6 +2919,16 @@ fn about_middle(t: (f64, f64)) -> Interval {
     Interval::from_bounds(t.0, t.1) - middle(t)
 }
 
+/// **Two enclosures of one value, met**: both where both certify, and the one
+/// that does where one alone does, since each holds the value by itself.
+fn met(a: Interval, b: Interval) -> Interval {
+    match (a.is_certified(), b.is_certified()) {
+        (true, false) => a,
+        (false, true) => b,
+        _ => geom_core::Real::meet_readings(a, || b),
+    }
+}
+
 /// **A closed-form curve's middle over a parameter range, and its box there
 /// enclosed two ways that meet**: by its form over the range, and by its
 /// middle with its rate all over the range ([`about_middle`]).
@@ -2935,8 +2944,7 @@ fn about_middle(t: (f64, f64)) -> Interval {
 /// The theorem wants `f` smooth there: the curve is a circle, an ellipse or a
 /// spiric, each one formula, and a spline, which has knots, is not read here
 /// ([`Stretch::of`]). Where only one of the two certifies, as where a
-/// spiric's formula divides by zero, it is the one kept
-/// ([`Certification::meet_sound`]).
+/// spiric's formula divides by zero, it is the one kept ([`met`]).
 fn about_its_middle(
     carrier: &geom::Curve3<Interval>,
     t: (f64, f64),
@@ -2948,12 +2956,12 @@ fn about_its_middle(
         carrier.deriv(over),
     );
     let mean = mid + rate * about_middle(t);
-    let met = Point3::new(
-        form.x.meet_sound(mean.x),
-        form.y.meet_sound(mean.y),
-        form.z.meet_sound(mean.z),
+    let enc = Point3::new(
+        met(form.x, mean.x),
+        met(form.y, mean.y),
+        met(form.z, mean.z),
     );
-    (mid, met)
+    (mid, enc)
 }
 
 /// **A stretch of a curve, read for its distances**: the curve over a
@@ -3093,9 +3101,7 @@ fn forms_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> Option<Vec
             .enumerate()
             .map(|(k, ((g, _), (_, grad)))| {
                 let mean = s.mean(*g, grad.dot(rate));
-                by_angle
-                    .as_ref()
-                    .map_or(mean, |forms| mean.meet_sound(forms[k]))
+                by_angle.as_ref().map_or(mean, |forms| met(mean, forms[k]))
             })
             .collect(),
     )
