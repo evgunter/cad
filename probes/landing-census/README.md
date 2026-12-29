@@ -163,3 +163,26 @@ Two things break when it meets the gate, both met on a local merge:
 `raw/rerun-on-main.sh COMMIT` asks the 89 tests of `main-same-refusal-names.txt` again, on any main commit: those refused alike on merge 6 and on main 9d6cc2903a (60 red, 27 that pass over a refusal, 2 without a verdict).
 
 The rerun's list is `main-rerun-names.txt` since 29 December: those 89 and the 14 embedded on 9d6cc2903a. `over-a-box-files.txt` names the sweep, topo and mesh test files whose bodies hold a value over a box (`param_over`): where a loss like PR 12028's would show; not asked whole.
+
+`solids-before-12036-against-main-5dbd3b19450.tsv`: main's own question of every
+finished `f64` solid of 62 tests of mesh and sweep (the ball, rod, cone and donut
+sections, and the slowest sliver and germ rows), one line a solid, at ε 1e-9.
+`before` is main `8fcfe1457b7067140b38dcc58c63d4018f31ab59` of 28 December, which
+holds neither PR 12036 nor PR 11224 nor PR 10576; `after` is main
+`5dbd3b19450cdfa4fb4486b78838f805d7b05d57` of 29 December. **Of 1,151 solids asked
+on both none is lost and 63 are won**; splits go from 436,042 to 201,356 and the
+asks from 6,718 s to 1,085 s, four tests at a time on one box. All that landed
+between the two commits is in the difference, not PR 12036 alone. All 1,400
+solids asked at the second are `Embedded`. The 249 with no `before` are random
+rods past the 700 s cap of the first run. Two tests' `before` figures (the rod a
+millionth short of the pole, the donut turned a quarter) were taken with PR
+12036's cut already in, since without it they had no end. The set holds no
+closed spline wall and no fillet. `raw/ask-solids.py` asks the same tests again
+on any commit and prints what moved; `raw/ask-every-finished-solid.patch` is the
+probe it needs.
+
+`sweep-slow-reds-2a4ce41365e.tsv`: the reds of the 707 tests in the 69 sweep test
+files that ask the embedding question, slow set included, at ε 1e-9 (8) and
+1.37e-12 (21), on PR 12051's head `2a4ce41365e`: where each stops and its text. The
+last column is the same test on main `0ae19f465d`, the main that head was merged
+with. All are red there with the same text, so none is PR 12051's.
