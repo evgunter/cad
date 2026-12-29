@@ -38,3 +38,19 @@ P1: a valid body from everyday operands cannot be drawn.
 ## Done when
 
 The body meshes, watertight, and that row asks it to.
+
+## With a chord point at the corner (PR 12237, 2026-12-29)
+
+The edge's chords stop at the corner now, and the face still does not mesh. It is
+one face of two regions that meet at the point: the face lies on both sides of the
+corner, so no one pass of the boundary bounds a triangle there, and it refuses
+`PinchWedge`. No choice of chords cures that. PR 12180 has the boolean divide such a
+face, and with both every one of them meshes. Read in 12 poses, this scene and the
+post between a wall and a plate's edge, in the orders that leave the record:
+
+| | main | PR 12237 | with PR 12180 |
+|---|---|---|---|
+| 48 bodies | 46 refuse, 2 panic | 48 refuse, `PinchWedge` | 48 mesh |
+
+What is left once 12180 is in: such a face from an import, where its touch is on
+record.
