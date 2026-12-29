@@ -91,12 +91,17 @@ pub(crate) fn less_what_the_gate_reads_otherwise<
         })
     };
     // Beside a pair of the two that did not read, the record may be right: it
-    // goes only where the gate's confirm would refuse the body for it.
+    // goes only where the gate's confirm would refuse the body for it. What the
+    // confirm refuses without it is no word on it.
+    let confirm = |rows: crate::ContactRecords| super::confirm_only(body, &rows, band, region);
+    let without = std::cell::LazyCell::new(|| {
+        let rows = others().map(|(row, _)| row.clone());
+        confirm(rows.collect()).refused
+    });
     let refused = |row: &crate::Cited<crate::Contact>| {
         let beside = others().map(|(row, _)| row.clone());
-        let beside = beside.chain([row.clone()]).collect();
-        let read = super::confirm_only(body, &beside, band, region);
-        !read.refused.is_empty()
+        let read = confirm(beside.chain([row.clone()]).collect());
+        read.refused.iter().any(|of| !without.contains(of))
     };
     let let_go = |row: &crate::Cited<crate::Contact>| {
         let pair = row.record.cells();
