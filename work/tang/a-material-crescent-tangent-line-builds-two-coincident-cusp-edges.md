@@ -147,3 +147,8 @@ side of the touch line. Plate `(−2..2)² × 0..1`, rod of radius 0.5 about
   `CarryRefused { row: Found, refusal: Unread }` on the two walls.
 
 Two rods that touch, and a rod between two walls, refuse the same two ways.
+A box less the finished union (plate, rod and slab in one, folded in either
+order) refuses `CarryRefused` as well, where the box takes in the touch line
+beside the slab. The union less the box, their common part and their union
+build (`a_cut_after_reads_the_vertex`,
+`crates/sweep/tests/two_cycles_of_a_face_that_touch_are_one.rs`).

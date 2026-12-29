@@ -20,8 +20,8 @@ against each other is closed by the statement, wherever on the faces it is.
 **The gap.** Two curved faces recorded where they meet at one place, which also
 touch at a second place inside both, leave no edge or vertex at the second. The
 census says there only that it could not look, the statement of the first
-closes that, and the op builds the touch in, unsaid. This is by reading: no such
-body has been built, by the rule's author or its reviewer.
+closes that, and the op builds the touch in, unsaid. One such body is built
+("The pose", below).
 
 The statement is wider than the piece's own: any record of the result with a
 cell on each of the two faces counts, so where a face of the other operand has
@@ -34,6 +34,29 @@ one too, so it cannot say of a pair that has one that it has no other.
 **What retires it:** the embedding question at every finish
 (`work/embedgate/the-at-rest-gate-certifies-embedding.md`), or a reading of two
 curved faces that lists where they meet.
+
+## The pose
+
+Found by the review of SECTARMS' lane on touching cycles, 2026-12-28, and
+measured on its branch at ε 1e-9.
+
+A ring: a torus about z, R 1, tube 0.3, turned 0.4 about z, its walls the upper
+half and the lower. A rod: along x, radius 0.25, its axis at z 0.55, from
+x −1.6, its right end cut to a ridge that stands along z at x 1, y 0. The rod
+kisses the ring's upper wall at `(1, 0, 0.3)`, at a vertex of the rod, and at
+`(−1, 0, 0.3)`, inside both walls. The operand is the two as one body with one
+vertex–face record, at `(1, 0, 0.3)`. It has to be handed in: the kernel's own
+ring ∪ rod refuses.
+
+- **The block** `(−2..2, −0.6..6, −0.7..1.2)` **less the operand builds**, at
+  volume 48.414917611. The cavity's two walls hold both touches, and the
+  record of the one states the pair. It does so with the rule as it was before
+  that lane, and as it is after.
+- The block cut off at x −0.5, 0 or 0.9 refuses `JoinedTouchUnsettled`, and so
+  does the union with a slab or an arm across the ring's hollow. There the
+  second touch lies on pieces that hold no part of the record
+  (`a_ring_and_a_rod_with_one_of_their_two_touches_on_record_refuse`,
+  `crates/sweep/tests/an_op_settles_how_the_pieces_it_joins_meet.rs`).
 
 ## Done when
 

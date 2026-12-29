@@ -24,7 +24,8 @@ each valid at tier 3′:
 
 Touches that close a round do the same: three rods, each on the other two,
 through one slab give 24 faces where the parts are joined first and 26 where
-the slab goes on earlier; a rod between two walls, 28 and 30.
+the slab goes on earlier; a rod between two walls, 28 and 30; a rod in
+a square tube, 32 and 38.
 
 ## Why it matters
 

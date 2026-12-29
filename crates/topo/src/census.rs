@@ -10928,8 +10928,13 @@ pub(crate) fn joined_rest<T: Decide + crate::props::AtRestPolicy + Bounds>(
 /// Two faces that end in one solid and that no reading parts ([`unparted`]).
 pub(crate) struct UnpartedPair {
     pub(crate) faces: [FaceKey; 2],
-    /// Whether a tie states that they meet ([`tied`]).
+    /// Whether a tie of the body states that they meet
+    /// (`docs/DESIGN.md`, `[topology.tiers]`), wherever on them it is: they
+    /// share a point ([`share_a_point`]), or a record names a cell on each, a
+    /// record of an area among them, and a record that a placed copy brought.
     pub(crate) stated: bool,
+    /// Each record that names a cell on each, by its index.
+    pub(crate) by: Vec<usize>,
 }
 
 /// **The pairs of faces of `body` that `asked` names and nothing parts**
@@ -10958,23 +10963,26 @@ pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
     meeting_pairs(&keys, &faces, JOINED_FACE_PAIRS, asked)
         .map(|at| at.map(|k| *candidate(&keys, k)))
         .filter(|&[x, y]| faces_stand_apart((body, x), (body, y), &[], band) != Some(true))
-        .map(|faces| UnpartedPair {
-            faces,
-            stated: tied(body, records, faces),
+        .map(|faces| {
+            let rows = records.rows().iter().enumerate();
+            let by: Vec<usize> = rows
+                .filter(|(_, row)| cells_on_faces(body, row.record.cells(), faces))
+                .map(|(at, _)| at)
+                .collect();
+            UnpartedPair {
+                faces,
+                stated: !by.is_empty() || share_a_point(body, faces),
+                by,
+            }
         })
         .collect()
 }
 
-/// **Whether a tie of `body` states that the faces `x` and `y` meet**
-/// (`docs/DESIGN.md`, `[topology.tiers]`), wherever on them it is: they hold
-/// one point key, which a shared vertex or edge and the two vertices of a
-/// decided touch all do, and which is what the census reads as structure
-/// ([`Geo::same_point`]); or one of `records` names a cell on each, a record of
-/// an area among them, and a record that a placed copy brought.
-fn tied<T: Real>(body: &Body<T>, records: &ContactRecords, faces @ [x, y]: [FaceKey; 2]) -> bool {
-    let mut rows = records.rows().iter();
+/// Whether the faces `x` and `y` hold one point key, which a shared vertex or
+/// edge and the two vertices of a decided touch all do, and which is what the
+/// census reads as structure ([`Geo::same_point`]).
+fn share_a_point<T: Real>(body: &Body<T>, [x, y]: [FaceKey; 2]) -> bool {
     !point_keys(body, x).is_disjoint(&point_keys(body, y))
-        || rows.any(|row| cells_on_faces(body, row.record.cells(), faces))
 }
 
 /// The points that the vertices of `f` stand on.

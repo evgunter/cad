@@ -466,6 +466,82 @@ fn a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side() {
     }
 }
 
+/// **Every face, edge and vertex has one name in every order.** A level slab
+/// across the line, narrower than the plate and wider: the edge that gains a
+/// vertex where the rod's section touches the plate's is two pieces, and each
+/// is named as the orders name it that never divide it so.
+#[test]
+fn a_slab_across_the_line_names_alike_in_every_order() {
+    use crate::emit_union_borders::{names_modulo, one_table};
+    for (what, x) in [("narrow", (-1.0, 1.0)), ("wide", (-3.0, 3.0))] {
+        let (doc, plate) = plate();
+        let (doc, rod) = rod(doc, plate);
+        let (doc, slab) = block_on(doc, plate, x, (1.0, 3.5), 0.3, 0.3);
+        let orders = [
+            [plate, rod, slab],
+            [rod, plate, slab],
+            [plate, slab, rod],
+            [slab, plate, rod],
+            [rod, slab, plate],
+            [slab, rod, plate],
+        ];
+        let tables = orders.map(|members| {
+            let (doc, u) = union_over(doc.clone(), &members);
+            let ev = run(&doc);
+            assert!(
+                failure(&ev, u).is_none(),
+                "{what}, {members:?}: {:?}",
+                failure(&ev, u)
+            );
+            names_modulo(&ev, u)
+        });
+        one_table(what, &orders, &tables);
+    }
+}
+
+/// **A circle that gets its vertex at a touch keeps its name.** Two balls that
+/// touch at a point of a leaned slab's top: each ball's section is one circle,
+/// whose vertex the touch takes over from the one the step put there. The
+/// union names alike with the balls folded in either order.
+#[test]
+fn two_balls_that_touch_on_a_slab_name_alike_in_either_order() {
+    use crate::emit_union_borders::{names_modulo, one_table};
+    let doc = ProfileDoc::empty_derived("fold-ff-balls", Tol::witness());
+    let (doc, slab) = block(doc, (-1.6, 1.6), (-1.5, 1.7), 0.2);
+    let (sin, cos) = f64::sin_cos(0.3);
+    let (seam_sin, seam_cos) = f64::sin_cos(0.1);
+    // The ball about `y` along a line leaned from the slab's top, through the
+    // middle of it. Its poles lie along x and its seams near level, so that
+    // the top cuts it in a circle that crosses neither.
+    let placed = |doc, r: f64, y: f64| {
+        let (doc, ball) = crate::emit_sphere_cut_in_cap::ball(doc, r, 0.0);
+        against(
+            doc,
+            slab,
+            editor_core::Operand::output(ball, 0),
+            &axes_at(
+                [0.0, y * cos, 0.2 - y * sin],
+                [0.0, seam_cos, seam_sin],
+                [1.0, 0.0, 0.0],
+            ),
+        )
+    };
+    let (doc, near) = placed(doc, 0.4, -0.4);
+    let (doc, far) = placed(doc, 0.5, 0.5);
+    let orders = [[near, far, slab], [far, near, slab]];
+    let tables = orders.map(|members| {
+        let (doc, u) = union_over(doc.clone(), &members);
+        let ev = run(&doc);
+        assert!(
+            failure(&ev, u).is_none(),
+            "{members:?}: {:?}",
+            failure(&ev, u)
+        );
+        names_modulo(&ev, u)
+    });
+    one_table("two balls and a slab", &orders, &tables);
+}
+
 /// **The union of `members` holds the volume `closed`**, asked as the
 /// comparison (`[tolerance.measure]`): a [`topo::Settle::Contains`] of
 /// `closed` within `2·ε` over the body's area, twice what a move of its

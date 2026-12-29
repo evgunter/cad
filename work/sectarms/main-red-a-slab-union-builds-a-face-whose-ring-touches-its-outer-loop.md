@@ -76,8 +76,14 @@ Two more things kept the two rows red:
 - since PR 11770, the slab across the plate's whole face refused
   `JoinedTouchUnsettled`. It parts the recorded touch in two, and the check
   asked of the plate's piece above it and the rod's piece below it as if
-  nothing were recorded of their two faces.
+  nothing were recorded of their two faces. A record that the op parted now
+  states two pieces that each hold a part of it.
 
 Rows: `crates/sweep/tests/two_cycles_of_a_face_that_touch_are_one.rs`.
-What is left: `a-faces-count-hangs-on-the-order-its-union-is-folded-in` and
+Also `a_ring_and_a_rod_with_one_of_their_two_touches_on_record_refuse` in
+`an_op_settles_how_the_pieces_it_joins_meet.rs`, and the names in every order
+in `crates/editor-core/tests/union_fold_face_face_touch.rs`.
+What is left: `a-round-part-joined-to-its-host-first-refuses-the-slab-across-both`,
+`a-post-in-the-band-of-a-side-refuses-the-slab-in-three-of-four-orders`,
+`a-faces-count-hangs-on-the-order-its-union-is-folded-in` and
 `a-slab-over-two-rods-that-touch-at-their-seams-refuses-an-exact-zero-as-in-band`.

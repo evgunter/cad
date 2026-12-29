@@ -20,7 +20,18 @@
 //! along the second, and enters along the second and leaves along the
 //! first. The other pairing is the two cycles as they were. Where a cycle
 //! already passes the vertex more than once, the pass is the one whose
-//! corner holds the other cycle ([`super::slit::pass_into`]).
+//! corner holds the other cycle ([`super::slit::pass_into`]): a cycle with
+//! one pass lies in one corner. Two cycles that both pass more than once
+//! could lie in several corners of each other, where no one pass joins them
+//! without a crossing. An edge passes its own vertex once, so only two
+//! vertices could be such a pair, and it is refused
+//! ([`EdgeInFaceGap::Shared`]).
+//!
+//! **A closed edge has its vertex at the meeting.** A circle that crosses
+//! no other edge has one vertex, which the op put anywhere on it. Once the
+//! circle is divided where it meets another cycle, that vertex lies between
+//! two pieces of one curve, and the pieces are joined over it
+//! (`[topology.conventions]`, maximal edges).
 //!
 //! **A vertex already at the point is the one used.** One of the two cells
 //! is a vertex where the parts stand on the face and a corner of one is
@@ -37,6 +48,8 @@
 //! on the order of the records, which is the order the operand's own
 //! records were listed in.
 
+use std::collections::BTreeSet;
+
 use geom_brep::curve_pair::{Hit, Span, meet};
 use geom_core::{Band, Decide, Tol};
 
@@ -47,6 +60,7 @@ use super::slit::{
 use crate::body::Body;
 use crate::coincidence::Cited;
 use crate::contact_records::{Contact, ContactPairError, ContactRecords};
+use crate::edge_join::{EdgeJoin, joined_cell};
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 use crate::lineage::{Fusions, LineageRows};
 use crate::live::proven;
@@ -71,10 +85,21 @@ pub(super) struct Joined {
     divided: Vec<Divided>,
     /// Each vertex it fused into another, as `(dead, kept)`.
     pub(super) fused: Fusions,
+    /// Each join over the vertex of a closed edge it divided.
+    pub(super) joins: Vec<EdgeJoin>,
+}
+
+/// What one meeting did to the body: one row of [`Joined`].
+struct Meeting {
+    divided: Vec<Divided>,
+    /// The fusion, `(dead, kept)`.
+    fused: (VertexKey, VertexKey),
+    joins: Vec<EdgeJoin>,
 }
 
 impl Joined {
-    /// Each edge minted, with the edge it was divided off.
+    /// Each edge minted, with the edge it was divided off, whichever of the
+    /// two a join kept.
     pub(super) fn pieces(&self) -> impl Iterator<Item = (EdgeKey, EdgeKey)> + '_ {
         self.divided.iter().map(|d| (d.piece, d.of))
     }
@@ -97,7 +122,10 @@ impl Joined {
         naming: &mut super::BooleanNaming,
         body: &Body<T>,
     ) -> Result<(), BooleanError> {
-        for d in &self.divided {
+        let closed = |d: &&Divided| self.joins.iter().any(|j| j.vertex == d.ends[0]);
+        // A closed edge joined over its vertex is one edge still, which the
+        // whole stretch lies along.
+        for d in self.divided.iter().filter(|d| !closed(d)) {
             let settler = naming.settler(body);
             let unsettled = |_| {
                 joint_desync("an end of an edge two cycles met on does not settle on the result")
@@ -150,8 +178,11 @@ impl Joined {
 /// each. Returns what it did, and the records that hold after it: a
 /// record of a divided edge is read again on its pieces and its vertex.
 ///
-/// A pair that meets at more than one point, or along a run, is left to
-/// tier 3, which refuses two cycles that meet.
+/// A pair whose edges do not meet at one point inside both is passed over
+/// and stays two cycles. Tier 3 refuses two cycles that meet where it reads
+/// the meeting, which it does not on every edge (`[topology.tiers]`, *Not
+/// yet*, one region per face), so such a pair can stand in the result with
+/// its record.
 ///
 /// # Errors
 ///
@@ -171,28 +202,58 @@ pub(super) fn one_cycle<T: Decide + crate::props::AtRestPolicy>(
     let mut joined = Joined {
         divided: Vec::new(),
         fused: Fusions::new(LineageRows::Fusions),
+        joins: Vec::new(),
     };
-    // Each join leaves the body one cycle fewer, and a pair passed over
-    // stays passed over: the list is read from its start after each join,
-    // since one can make two cycles that a record names one.
-    let mut from = 0;
-    while let Some(row) = records.rows().get(from) {
+    // Each meeting leaves the body one cycle fewer.
+    while let Some((made, meeting)) = first_meeting(body, &records, band, tol)? {
+        records = reread(body, &records, made, &meeting, band)?;
+        joined.fused.push(meeting.fused)?;
+        joined.divided.extend(meeting.divided);
+        joined.joins.extend(meeting.joins);
+    }
+    Ok((joined, records))
+}
+
+/// The first of `records` whose two cycles meet at one point, made one
+/// there; `None` where none does.
+fn first_meeting<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    records: &ContactRecords,
+    band: Band,
+    tol: Tol,
+) -> Result<Option<(Contact, Meeting)>, BooleanError> {
+    for row in records.rows() {
         let contact = row.record;
         let Some((face, loops)) = apart(body, contact) else {
-            from += 1;
             continue;
         };
         let Some((ends, divided)) = vertices_at(body, contact, face, band, tol)? else {
-            from += 1;
             continue;
         };
-        let (dead, kept) = fuse_at(body, face, loops, ends, band, tol)?;
-        joined.fused.push((dead, kept))?;
-        joined.divided.extend(divided.iter().copied());
-        records = reread(body, &records, contact, (dead, kept), &divided, band)?;
-        from = 0;
+        let fused = fuse_at(body, face, loops, ends, band, tol)?;
+        let closed: Vec<VertexKey> = (divided.iter())
+            .filter(|d| d.ends[0] == d.ends[1])
+            .map(|d| d.ends[0])
+            .collect();
+        // Two pieces of one edge are one construction, so the join decides
+        // no coincidence and its Zeros are no rows.
+        let (joins, ..) = crate::edge_join::join_all(
+            body,
+            band,
+            tol,
+            &|v| closed.contains(&v),
+            &BTreeSet::new(),
+        )?;
+        return Ok(Some((
+            contact,
+            Meeting {
+                divided,
+                fused,
+                joins,
+            },
+        )));
     }
-    Ok((joined, records))
+    Ok(None)
 }
 
 /// A face that holds the two cells of `contact` on two of its cycles, and
@@ -343,6 +404,9 @@ fn fuse_at<T: Decide + crate::props::AtRestPolicy>(
         face,
         gap,
     };
+    if (0..2).all(|k| passes(k).len() > 1) {
+        return Err(refused(EdgeInFaceGap::Shared));
+    }
     let mut at = [HalfEdgeKey::default(); 2];
     for k in 0..2 {
         at[k] = match passes(k)[..] {
@@ -361,18 +425,24 @@ fn fuse_at<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// The records after `made`, the record two cycles were joined at, became
-/// structure: one naming the vertex `dead` names `kept`, and one naming an
-/// edge of `divided` lands on its pieces and `kept`, wherever it is met
-/// (`[topology.records]`'s carry).
+/// structure, in their order: one naming the vertex the fusion took names
+/// the one it kept, one naming a divided edge lands on its pieces and that
+/// vertex, wherever it is met (`[topology.records]`'s carry), and one naming
+/// a cell a join took names the edge that holds it.
 fn reread<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     records: &ContactRecords,
     made: Contact,
-    (dead, kept): (VertexKey, VertexKey),
-    divided: &[Divided],
+    meeting: &Meeting,
     band: Band,
 ) -> Result<ContactRecords, BooleanError> {
-    let mut out = ContactRecords::default();
+    let (dead, kept) = meeting.fused;
+    // A closed edge joined over its vertex is one edge still.
+    let divided: Vec<Divided> = (meeting.divided.iter())
+        .filter(|d| !meeting.joins.iter().any(|j| j.vertex == d.ends[0]))
+        .copied()
+        .collect();
+    let mut held: Vec<(usize, Contact)> = Vec::new();
     let mut on_divided: Vec<([Cell; 2], usize)> = Vec::new();
     for (index, row) in records.rows().iter().enumerate() {
         if row.record == made {
@@ -380,20 +450,17 @@ fn reread<T: Decide + crate::props::AtRestPolicy>(
         }
         let cells = row.record.cells().map(|c| match c {
             Cell::Vertex(v) if v == dead => Cell::Vertex(kept),
-            c => c,
+            c => joined_cell(&meeting.joins, c),
         });
         if divided.iter().any(|d| cells.contains(&Cell::Edge(d.of))) {
             on_divided.push((cells, index));
             continue;
         }
         match Contact::new(body, cells[0], cells[1]) {
-            Ok(record) => out.push(Cited::new(record, row.cites.clone())),
+            Ok(record) => held.push((index, record)),
             // The fusion made the two one, or one bound the other.
             Err(ContactPairError::OneCell(_) | ContactPairError::Incident(_)) => {}
         }
-    }
-    if on_divided.is_empty() {
-        return Ok(out);
     }
     let lineage = divided.iter().fold(Lineage::new(), |lineage, d| {
         let division = crate::lineage::Division {
@@ -430,10 +497,12 @@ fn reread<T: Decide + crate::props::AtRestPolicy>(
                 cells: landing.pair.cells(),
             }));
         }
-        out.push(Cited::new(
-            landing.pair,
-            records.rows()[index].cites.clone(),
-        ));
+        held.push((index, landing.pair));
+    }
+    held.sort_by_key(|&(index, _)| index);
+    let mut out = ContactRecords::default();
+    for (index, record) in held {
+        out.push(Cited::new(record, records.rows()[index].cites.clone()));
     }
     Ok(out)
 }

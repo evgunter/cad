@@ -23,6 +23,10 @@ they touch. The slab `x −2..2, y −1.5..1.5, z 0.3..0.6` goes across them.
 - **The other two fold orders build** the right volume, 18 faces.
 - **With both rods' seams turned off the line** all three orders build.
 
+A rod in a square tube refuses the same way with its seams at the touch
+(−1.8e-17, both operand orders of the slab last), and builds in every order
+with them turned by 0.3, 0.7 or 1.2.
+
 What the two bodies that build then meet at tier 3′
 (`BoundaryCrossesItselfUndecided`) is
 `work/censusread/two-walls-that-touch-along-a-line-from-their-corners-are-unread-at-a-self-touch.md`.

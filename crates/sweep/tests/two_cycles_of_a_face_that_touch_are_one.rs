@@ -24,7 +24,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{brick, finished, prism_at};
-use topo::{AtRestBody, BooleanBody, BooleanResult, VertexKey};
+use topo::{AtRestBody, BooleanBody, BooleanResult, Cell, FaceKey, VertexKey};
 
 type Solid = AtRestBody<f64>;
 
@@ -162,6 +162,53 @@ fn sound(what: &str, built: &BooleanBody<f64>, volume_wanted: f64) {
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: watertight: {e:?}"));
 }
 
+/// Every edge between a face of one operand's alone and a face of the other's
+/// is a seam the naming lists, the pieces of a divided one too.
+fn lists_its_seams(what: &str, built: &BooleanBody<f64>) {
+    let operand = |f: FaceKey| {
+        let held = built.holdings.of(f).unwrap().faces().unwrap();
+        let mut of = held.iter().map(|&(operand, _)| operand);
+        let first = of.next().unwrap();
+        of.all(|operand| operand == first).then_some(first)
+    };
+    for (e, edge) in built.body.edges() {
+        let sides = [edge.he_plus, edge.he_minus]
+            .map(|h| operand(built.body.face_of_half_edge(h).unwrap()));
+        if let [Some(x), Some(y)] = sides
+            && x != y
+        {
+            let listed = built.naming.seam_edges.contains(&e);
+            assert!(listed, "{what}: {e:?} is a seam of the two operands");
+        }
+    }
+}
+
+/// The naming tells of `joins` closed edges joined over the one vertex that each
+/// had, and follows each: what is gone reads back to the
+/// edge it was split from and forward to the one that holds it, and no seam is
+/// a dead edge.
+fn follows_its_joins(what: &str, built: &BooleanBody<f64>, joins: usize) {
+    let (body, naming) = (&built.body, &built.naming);
+    for &e in &naming.seam_edges {
+        assert!(body.get_edge(e).is_some(), "{what}: {e:?} is a dead seam");
+    }
+    // The output stage closed the circle at the vertex that the touch took over.
+    let closed_at = |v| (naming.edge_joins.iter()).any(|j| j.conventional == Some(v));
+    let over: Vec<_> = (naming.edge_joins.iter())
+        .filter(|j| closed_at(j.vertex))
+        .collect();
+    assert_eq!(over.len(), joins, "{what}: {:?}", naming.edge_joins);
+    for j in over {
+        assert!(body.get_edge(j.kept).is_some(), "{what}: {j:?}");
+        assert!(naming.killed_lineage.contains_key(&j.gone), "{what}: {j:?}");
+        for dead in [Cell::Vertex(j.vertex), Cell::Edge(j.gone)] {
+            let to = naming.substitutions.rows().iter();
+            let to: Vec<_> = to.filter(|(from, _)| *from == dead).collect();
+            assert_eq!(to, [&(dead, Cell::Edge(j.kept))], "{what}: {j:?}");
+        }
+    }
+}
+
 /// The volume of `parts` and `slab` in one, the parts sharing none.
 fn in_one(parts: &[Solid], slab: &Solid) -> f64 {
     volume(slab)
@@ -190,6 +237,7 @@ fn every_order_builds_one_body(
             let what = format!("{what}, {how}");
             let built = built.unwrap_or_else(|e| panic!("{what}: {e}"));
             sound(&what, &built, want);
+            lists_its_seams(&what, &built);
             assert_eq!(
                 *cells.get_or_insert(counts(&built.body)),
                 counts(&built.body),
@@ -290,6 +338,59 @@ fn two_balls_that_touch_on_the_slabs_face_leave_one_ring() {
         let on = vertices_at(&built.body, Point3::origin());
         assert_eq!(on.len(), 1, "{how}: one vertex at the touch");
         assert_eq!(most_passes(&built.body, on[0]), 2, "{how}");
+    }
+}
+
+/// A circle that crosses no seam has one vertex, wherever the op put it. The
+/// touch puts one on the circle too, and the op's own goes: a vertex between
+/// two pieces of one circle is no vertex at rest.
+#[test]
+fn a_circle_that_touches_has_its_one_vertex_at_the_touch() {
+    // Its poles on a line along x, which the slab's top does not cross, and
+    // its seams turned by `seams` about that line.
+    let ball = |r: f64, y: f64, seams: f64| {
+        let poled = sweep::test_support::ball_poled_z(r, Vec3::new(0.0, 0.0, 0.0), tol());
+        let laid = Affine3::rotation_about_axis(
+            Point3::origin(),
+            Vec3::unit_y(),
+            core::f64::consts::FRAC_PI_2,
+        );
+        let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), seams);
+        let there = Affine3::translation(Vec3::new(0.0, y, 0.0));
+        moved(&poled, &(there * turn * laid))
+    };
+    // Of a ball of radius `r`, what lies between two planes `t0` and `t1` from
+    // its middle.
+    let between = |r: f64, t0: f64, t1: f64| {
+        let below = |t: f64| {
+            let t = t.clamp(-r, r);
+            PI * (r * r * t - t.powi(3) / 3.0)
+        };
+        below(t1) - below(t0)
+    };
+    // Seams at 0.7 leave one of the two circles uncrossed, and at 1.9 both.
+    for (lean, seams, joins) in [(0.3, 0.7, 1), (0.3, 1.9, 2), (0.7, 1.9, 2), (1.0, 1.9, 2)] {
+        let slab = moved(
+            &brick::<f64>((-1.6, 1.6), (-1.5, 1.7), (-0.2, 0.0), tol()),
+            &Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), lean),
+        );
+        // A ball's middle stands `up` over the slab's top.
+        let alone = |r: f64, y: f64| {
+            let up = -y * f64::sin(lean);
+            between(r, -r, r) - between(r, -0.2 - up, -up)
+        };
+        let want = 3.2 * 3.2 * 0.2 + alone(0.4, -0.4) + alone(0.5, 0.5);
+        let parts = [ball(0.4, -0.4, seams), ball(0.5, 0.5, seams), slab];
+        for (how, built) in folds(&parts, &[0, 1, 2]) {
+            let what = format!("leaned {lean}, seams at {seams}, {how}");
+            let built = built.unwrap_or_else(|e| panic!("{what}: {e}"));
+            sound(&what, &built, want);
+            lists_its_seams(&what, &built);
+            let on = vertices_at(&built.body, Point3::origin());
+            assert_eq!(on.len(), 1, "{what}: one vertex at the touch");
+            follows_its_joins(&what, &built, joins);
+            assert_eq!(most_passes(&built.body, on[0]), 2, "{what}");
+        }
     }
 }
 
@@ -412,12 +513,12 @@ fn log_beside(y: f64, back: f64) -> (Solid, [Point3<f64>; 2]) {
     (log, [-up, up].map(|z| Point3::new(0.0, y - back, 0.5 + z)))
 }
 
-/// The face the cycles bound is curved, where the join meets the vertex:
-/// a cylinder lying across the edge two posts share, and across the line a post's corner touches a plate's
-/// side along. The plate only dips into it, so neither section reaches the
-/// cylinder's seams.
+/// On a curved face the join itself makes the one cycle, since it meets the
+/// vertex: a cylinder lies across the edge two posts share, and across the
+/// line a post's corner touches a plate's side along. The plate only dips into
+/// it, so neither section reaches the cylinder's seams.
 #[test]
-fn two_cycles_of_a_curved_face_are_one() {
+fn the_join_makes_one_cycle_on_a_curved_face() {
     let (log, touches) = log_beside(0.05, 0.05);
     let posts = [post((-0.5, 0.0)), post((0.5, 0.0))];
     every_order_builds_one_body("two posts", posts, log, &touches);
@@ -427,6 +528,31 @@ fn two_cycles_of_a_curved_face_are_one() {
         post((0.0, 2.5)),
     ];
     every_order_builds_one_body("a post on a side", parts, log, &touches[1..]);
+}
+
+/// A rod in a square tube touches all four walls, each touch on record: the
+/// slab leaves a piece of each wall and of the rod on either side of it, and
+/// what lies above it is joined with what lies below.
+#[test]
+fn a_rod_in_a_square_tube_builds_in_every_order() {
+    let around = upright(
+        [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .map(|(x, y)| (Point2::new(x, y), 0.0))
+            .to_vec(),
+    );
+    let bore = block((-0.5, 0.5), (-0.5, 0.5), (-1.0, 2.0));
+    let Ok(BooleanResult::Body(tube)) = topo::subtract(&around, &bore, tol()) else {
+        panic!("the tube")
+    };
+    let parts = [tube.body, rod((0.0, 0.0), 0.7), slab_about_the_axis()];
+    let want = in_one(&parts[..2], &parts[2]);
+    for order in [[0, 1, 2], [0, 2, 1], [1, 2, 0]] {
+        for (how, built) in folds(&parts, &order) {
+            let built = built.unwrap_or_else(|e| panic!("{how}: {e}"));
+            sound(&how, &built, want);
+            lists_its_seams(&how, &built);
+        }
+    }
 }
 
 /// A round closed at a vertex: a post between the arms of a U, a corner on
