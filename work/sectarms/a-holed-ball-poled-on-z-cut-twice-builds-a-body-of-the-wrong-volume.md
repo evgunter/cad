@@ -2,8 +2,9 @@
 id: a-holed-ball-poled-on-z-cut-twice-builds-a-body-of-the-wrong-volume
 kind: issue
 title: A holed ball poled on z and cut twice builds a body of the wrong volume, and every tier passes it
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P0
 ---
 
@@ -50,8 +51,20 @@ poles, give 15 wrong volumes among 755 results, all poled on `z`, and none
 with PR 11398's branch merged in. Each expression was held against itself at
 the other poles, which needs no closed form.
 
-## Done when
+**The pole `x` reaches it too** (seen on PR 10944's build): with the two dimples about
+`(−0.48, ±0.8, 0.36)` instead, one cut at 0.2 fills the lower one in at the
+poles `x` and `z`, and the slice from −0.2 to 0.2 of the ball with the upper one
+is wrong at `z`.
 
-The difference has volume 1.232102 and the meet its complement in the first
-cut, at every pole and the three ε; or both refuse typed. And a face on its
-wrong side, as here, does not pass tier 3.
+## Closed
+
+Each ring goes to its piece right after the cut-in's `mef`
+(`ChordJoiner::home_after_cut`, PR 11398's). `sweep`'s
+`a_ball_cut_by_planes_keeps_and_loses_its_own_holes` holds the dimpled, the
+drilled and the whole ball, cut by one, two and three planes, to their closed
+forms at four poles, and tier 3 and tier 3′ pass each.
+
+No tier is added for it. The wrong body is sound in itself, so what it lacks
+shows only beside its operands. The rule is that whoever divides a face homes
+its rings; `splitdoor/a-split-through-a-union-pinch-beside-a-hole-refuses-as-a-kernel-defect`
+is the one divider found that does not yet.

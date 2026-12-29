@@ -2816,7 +2816,8 @@ impl ValidationError {
             | Self::MixedDihedral { .. }
             | Self::NoDihedralArm { .. }
             | Self::LaminaWedge { .. }
-            | Self::TiedVertexUnread { .. } => F::Dihedral,
+            | Self::TiedVertexUnread { .. }
+            | Self::EdgeIntoCornerUnparted { .. } => F::Dihedral,
             Self::JoinableVertexAtRest { .. } | Self::JoinUndecidedAtRest { .. } => F::Join,
             Self::MergeableFacesAtRest { .. } | Self::MergeUndecidedAtRest { .. } => F::Merge,
             Self::LoopRoleInverted { .. }
@@ -3544,7 +3545,7 @@ pub(crate) mod standing_tests {
     const ROW_TWO_WITH_A_LEVER: &[(&str, &str)] = &[
         (
             "ApproxLaneUnsupported",
-            "no offset-fit door at the interval scalar; check at f64",
+            "no fitting door at the interval scalar; check at f64",
         ),
         (
             "CensusLaneUnsupported",

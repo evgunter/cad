@@ -485,12 +485,14 @@ fn tipped_poses() -> Vec<(f64, f64, Pose)> {
 /// measured there (`1.3e-6`, `2.5e-5`, `2.2e-3` at main `032c2f9f5`).
 /// These are the certified enclosures' widths at that band, of a
 /// section traced over a 100 m or 400 m wall, not a volume missed:
-/// every body holds the closed form inside its own. `None` where the
-/// pose refuses at that ε (the larger tip over the half-length 50,
-/// `Coincidence(SectorSide, Moot)`).
+/// every body holds the closed form inside its own. The larger tip over
+/// the half-length 50 refused there (`Coincidence(SectorSide, Moot)`)
+/// until PR 10478; since, its runs build with enclosures of half-width
+/// `1e-6`, each holding the closed form (GREEN, round 13), and take the
+/// smaller tip's ceiling. `None` where a pose refuses at that ε.
 fn built_at_coarse(half: f64, k: f64) -> Option<f64> {
     match (half, k) {
-        (50.0, 2.0) => Some(3e-6),
+        (50.0, 2.0 | 20.0) => Some(3e-6),
         (200.0, 2.0) => Some(5e-5),
         (200.0, 20.0) => Some(5e-3),
         _ => None,
@@ -510,8 +512,9 @@ fn built_at_coarse(half: f64, k: f64) -> Option<f64> {
 /// - at `1e-6` the skew pair's section is traced by the general march
 ///   (each section edge a `Nurbs` carrier, no ruling), and every op of
 ///   every pose past the band builds a SOUND body within the widths
-///   [`built_at_coarse`] admits, but for the larger tip over the
-///   half-length 50, which escalates;
+///   [`built_at_coarse`] admits; the larger tip over the half-length 50
+///   escalated until PR 10478 (a corner is cut clear of what it is read
+///   against), and builds sound since;
 /// - at `1e-12` every pose refuses at `CurvedPierceUnsupported`. The
 ///   half-length 200 rod finishes there, its rims read against the axis
 ///   origin as stored, 200 m off.
@@ -838,20 +841,30 @@ fn seams_on_the_walls(axis: Vec3<f64>, theta: f64) -> Pose {
 }
 
 /// **The join reads the axes of a pair no frame read on the section
-/// value, levered across the operation's region, and refuses an in-band
-/// reading as their angle.** [`seams_on_the_walls`] upright builds
-/// SOUND in every op and order. The region is the ball about the
-/// operands' boxes' overlap, `[0, 1]² × [−0.5, 0.5]`, of radius `√3/2`
-/// about `(0.5, 0.5, 0)`, so each axis's foot of its centre levers the
-/// tip by `√2/2 + √3/2 ≈ 1.57`. Tipped `2.15·zero / 3.2` about `x` or
-/// about `y`, the tip reads about `1.06·zero` there, in the band, and
-/// every op escalates `geom_brep::CcDecision::Parallel` as the axes' own decision, whose
-/// lever is a turn; the seams' corners move by the tip times `√2`,
-/// `0.95·zero`, inside the zero band, so their overlap decides first
-/// (at `3·zero / 3.2` it read `1.33·zero` and escalated ahead). Tipped `1.5·zero / 3.2`, it reads `0.74·zero` across the
-/// region (over the walls' span, about 3.7, it read `1.7·zero`, in the
-/// band, before the join read the value), parallel, and every op builds
-/// SOUND, as at `0.5·zero / 3.2`. Turned clearly apart, a fifth of a radian, every op
+/// value, levered across the region the pair's own faces can share (C3),
+/// and refuses an in-band reading as their angle.** [`seams_on_the_walls`]
+/// upright builds SOUND in every op and order. The walls' region is where
+/// their covers meet, widened by the band, held as a cover, and the tip is
+/// levered from the middle of the cover's window along each axis, at the
+/// cover's farthest point from it (`geom_brep::Reach::lever_between`):
+/// about `1.12`. Read so, a tip of `3·zero / 3.2` about `y` reads
+/// `1.05·zero`, in the band, and every op escalates
+/// `geom_brep::CcDecision::Parallel` as the axes' own decision, whose
+/// lever is a turn. Tipped `0.5`, `1.5` and `2.15·zero / 3.2` the walls
+/// read parallel and every op builds SOUND (`0.75·zero` at the last). The
+/// cover's own ball levers the tip as the operation's ball about the
+/// boxes' overlap (`[0, 1]² × [−0.5, 0.5]`) did, at about
+/// `√2/2 + √3/2 ≈ 1.57`: read across either ball, `2.15·zero / 3.2` reads
+/// `1.06·zero` and escalates. So what builds that pose is reading the cover
+/// by its window, not a narrower region.
+///
+/// **About `x` the row pins the seams' corners, not the axes**: the
+/// corners move by the tip times `√2`, past the walls' lever, so no tip
+/// about `x` reaches the axes' reading. At `3·zero / 3.2` (`1.33·zero` at
+/// the corners) their overlap escalates first, at the join's section end
+/// (`topo::JoinError::SectionEndEscalated`), in every op.
+///
+/// Turned clearly apart, a fifth of a radian, every op
 /// ends at a frontier at the witness band (elsewhere an escalation may
 /// come first, which the row admits): about `x` the join
 /// carries the skew walls' marched section and every op builds SOUND
@@ -869,6 +882,7 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
     let mut building = vec![seams_on_the_walls(axes[0], 0.0)];
     building.extend(axes.map(|axis| seams_on_the_walls(axis, 0.5 * zero / 3.2)));
     building.extend(axes.map(|axis| seams_on_the_walls(axis, 1.5 * zero / 3.2)));
+    building.extend(axes.map(|axis| seams_on_the_walls(axis, 2.15 * zero / 3.2)));
     let bad = unsound(&building);
     assert!(
         bad.is_empty(),
@@ -885,7 +899,7 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
         .into_iter()
         .zip([None, Some(BooleanErrorKind::CurvedPierceUnsupported)])
     {
-        let tipped = seams_on_the_walls(axis, 2.15 * zero / 3.2);
+        let tipped = seams_on_the_walls(axis, 3.0 * zero / 3.2);
         for (op, r, _) in tipped.runs() {
             let axes_angle = matches!(
                 r.as_ref().err().and_then(|e| Some((e, e.escalated()?))),
@@ -893,8 +907,20 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
                     if diag.predicate == geom_brep::CcDecision::Parallel.erased()
                         && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
             );
+            // About `x` the seams' corners escalate first, at the join's
+            // section end; about `y` the axes' angle.
+            let corners = matches!(
+                &r,
+                Err(BooleanError::Join(j))
+                    if matches!(j.error(), topo::JoinError::SectionEndEscalated { .. })
+            );
+            let pinned = if frontier.is_none() {
+                corners
+            } else {
+                axes_angle
+            };
             assert!(
-                axes_angle || !witness && matches!(&r, Err(BooleanError::Escalated(..))),
+                pinned || !witness && matches!(&r, Err(BooleanError::Escalated(..))),
                 "{} | {op}: {:?}",
                 tipped.label,
                 r.map(|_| "a body")
@@ -960,6 +986,60 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
     }
 }
 
+/// `b` moved by `m`, finished.
+fn moved(b: &AtRestBody<f64>, m: &Affine3<f64>) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    finished(
+        "the moved operand",
+        topo::transform_rigid(b, &geom_core::test_support::rigid(m, tol)).unwrap(),
+        tol,
+    )
+}
+
+/// The unit drum about `z` over `z ∈ [−1, 1]`, against the unit rod
+/// about `(1.6, 0)` over `z ∈ [−3, 3]` tipped `theta` about `y` through
+/// `(1.6, 0, 0)`, both turned 0.3 about `(1, 2, 3)` through the origin
+/// and moved by `(0.2, −0.1, 0.3)`, so no face, axis or box is aligned
+/// with the world's. They share the lens of their discs over the drum's
+/// height.
+fn a_drum_against_a_long_rod(theta: f64) -> Pose {
+    let tip = Affine3::rotation_about_axis(Point3::new(1.6, 0.0, 0.0), Vec3::unit_y(), theta);
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0), 0.3);
+    let shift = Affine3::translation(Vec3::new(0.2, -0.1, 0.3));
+    let placed = |b: &AtRestBody<f64>| moved(&moved(b, &turn), &shift);
+    Pose {
+        label: format!("a drum against a long rod, tipped {theta:e}"),
+        a: placed(&rod(1.0, (0.0, 0.0), (-1.0, 1.0))),
+        b: placed(&moved(&rod(1.0, (1.6, 0.0), (-3.0, 3.0)), &tip)),
+        va: 2.0 * PI,
+        vb: 6.0 * PI,
+        shared: 2.0 * lens((0.0, 0.0), 1.0, (1.6, 0.0), 1.0).0,
+    }
+}
+
+/// **Two near-parallel walls are levered by their cover's window along
+/// each axis, not by the cover's ball** (C3, `geom_brep::pair_section_over`,
+/// `geom_brep::Reach::foot_on` and `lever_between`).
+/// [`a_drum_against_a_long_rod`] tipped `0.5·zero` builds SOUND in every op
+/// and order, at every ε: the walls' cover runs along the drum's height,
+/// and its farthest point from the middle of its window on either axis
+/// levers the tip into the zero band. Across the cover's ball, and across
+/// the operation's region, the same tip escalates
+/// `topo::BooleanDecision::CylinderAxes`. Red where two cylinders read
+/// their cover by its ball (`geom_brep::Reach::Ball` of it).
+#[test]
+fn near_parallel_walls_read_their_cover_by_its_window() {
+    let tol = Tol::witness();
+    let zero = geom_core::Band::linear(tol).unwrap().zero();
+    let bad = unsound(&[a_drum_against_a_long_rod(0.5 * zero)]);
+    assert!(
+        bad.is_empty(),
+        "{} of the runs are not SOUND:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+}
+
 /// A one-face wall: the circle of radius `r` about `c` with its one
 /// vertex at azimuth `az`, extruded over `z ∈ [z0, z1]`, its seam the
 /// wall's wrap edge.
@@ -1013,18 +1093,28 @@ fn one_face_walls(az: f64, theta: f64) -> Pose {
 }
 
 /// **The join reads one-face walls' axes as an angle too.**
-/// [`one_face_walls`] tipped `0.2·zero` builds SOUND in every op and
-/// order; tipped `0.6·zero`, read across the operation's region (the
-/// ball about the boxes' overlap, `[0.2, 1] × [−1, 1] × [−0.3, 0.3]`,
-/// which levers it by `0.6 + √1.25 ≈ 1.72`), the tip reads `1.03·zero`,
-/// in the band, and every op escalates `geom_brep::CcDecision::Parallel` as the axes'
-/// own decision, its lever a turn.
+/// [`one_face_walls`] tipped `0.2·zero` and `0.6·zero` builds SOUND in
+/// every op and order; tipped `zero`, read across the region the walls'
+/// own faces can share (C3: where their covers meet, widened by the band,
+/// held as a cover and read by its window along each axis, which levers it
+/// by about `1.04`), the tip reads `1.04·zero`, in the band, and every op
+/// escalates `geom_brep::CcDecision::Parallel` as the axes' own decision,
+/// its lever a turn. At `0.6·zero` the operation's region (the ball about
+/// the boxes' overlap, `[0.2, 1] × [−1, 1] × [−0.3, 0.3]`, which levered
+/// it by `0.6 + √1.25 ≈ 1.72`) read the tip at `1.03·zero` and escalated.
+/// Read across the cover's ball instead of its window the four poses
+/// decide alike, so this row does not tell the two apart;
+/// [`near_parallel_walls_read_their_cover_by_its_window`] does.
 #[test]
 fn one_face_walls_read_their_axes_as_an_angle() {
     let tol = Tol::witness();
     let zero = geom_core::Band::linear(tol).unwrap().zero();
     let seams = [0.0, PI];
-    let bad = unsound(&seams.map(|az| one_face_walls(az, 0.2 * zero)));
+    let building: Vec<Pose> = [0.2, 0.6]
+        .into_iter()
+        .flat_map(|k| seams.map(|az| one_face_walls(az, k * zero)))
+        .collect();
+    let bad = unsound(&building);
     assert!(
         bad.is_empty(),
         "{} of the runs are not SOUND:\n{}",
@@ -1032,7 +1122,7 @@ fn one_face_walls_read_their_axes_as_an_angle() {
         bad.join("\n")
     );
     for az in seams {
-        let tipped = one_face_walls(az, 0.6 * zero);
+        let tipped = one_face_walls(az, zero);
         for (op, r, _) in tipped.runs() {
             assert!(
                 matches!(
