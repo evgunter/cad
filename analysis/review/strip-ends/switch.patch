@@ -1,0 +1,40 @@
+diff --git a/crates/sweep/src/blend/mod.rs b/crates/sweep/src/blend/mod.rs
+index 17b2ccb2649..dde5a877ccd 100644
+--- a/crates/sweep/src/blend/mod.rs
++++ b/crates/sweep/src/blend/mod.rs
+@@ -5148,3 +5148,14 @@ mod recourse_tests {
+         );
+     }
+ }
++
++/// Review switch.
++pub static ZZ: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(99);
++/// Rings the new reading cleared.
++pub static ZHIT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
++fn zz() -> u8 {
++    match ZZ.load(core::sync::atomic::Ordering::Relaxed) {
++        99 => std::env::var("FAULT").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
++        n => n,
++    }
++}
+diff --git a/crates/sweep/src/blend/surgery.rs b/crates/sweep/src/blend/surgery.rs
+index 10e3073bf18..e7a77c39ac2 100644
+--- a/crates/sweep/src/blend/surgery.rs
++++ b/crates/sweep/src/blend/surgery.rs
+@@ -3105,7 +3105,7 @@ fn ring_clearance_pass<T: Decide + Bounds>(
+                 // round no material of the face, so one whose every piece
+                 // stands definitely apart is clear. In band falls through, as
+                 // above.
+-                if let Some(strip) = strip_of(l.edge(), face)? {
++                if super::zz() != 8 && let Some(strip) = strip_of(l.edge(), face)? {
+                     let parted = pieces
+                         .iter()
+                         .map(|(_, carrier, window)| Some(strip.parted(carrier, *window)?.1))
+@@ -3118,6 +3118,7 @@ fn ring_clearance_pass<T: Decide + Bounds>(
+                             Ok(Sign::Positive)
+                         )
+                     {
++                        super::ZHIT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                         continue;
+                     }
+                 }
