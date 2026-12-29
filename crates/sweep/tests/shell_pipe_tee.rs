@@ -393,7 +393,7 @@ fn rims_are_drawn(label: &str, before: &Body<f64>, out: &topo::Shelled<f64>, t: 
                     .all(|at| at.iter().any(|of| said.contains(of))),
                 "{label}: {edge:?} is said to be {origin:?}, and runs beside {beside:?}"
             );
-            let met = |of: &EdgeKey| beside.iter().any(|at| at[..] == [*of]);
+            let met = |of: &topo::EdgeKey| beside.iter().any(|at| at[..] == [*of]);
             assert!(
                 said.iter().all(met),
                 "{label}: {edge:?} is said to be {origin:?}, and runs beside {beside:?}"
@@ -865,7 +865,7 @@ const OTHER_FACES: [OtherFaces; 4] = {
 /// map to the counts.
 fn shells_to_other_faces(kinds: &[OtherFaces], open: bool) {
     let (t, tol) = (0.001, Tol::witness());
-    for (label, arcs, seam, crosses, other) in kinds {
+    for &(label, arcs, seam, crosses, other) in kinds {
         let label = format!("{label}, open: {open}");
         let run = |half| Run {
             half,
