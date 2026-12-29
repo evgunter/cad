@@ -554,7 +554,8 @@ fn carrier_walk<T: Decide<Value = T>>(
         let extent = cell.extent();
         // A cell no wider than the band is not placed, a bound on the
         // work: its window's way out is no longer than the cell, so its
-        // placement could read nothing but near.
+        // placement could read nothing but near. Over a box, one no wider at
+        // some member is not either, as that member's walk does not place it.
         let placeable = extent > band.escalate();
         let inside = known.or_else(|| {
             if !placeable {
@@ -630,7 +631,9 @@ const BALL_VISITS: usize = 1 << 10;
 ///
 /// `true` is a proof and `false` is none. A cell neither shows is
 /// quartered to half the ball's radius and no further, so what the
-/// walk costs goes by the ball and not by the band; one left there, or
+/// walk costs goes by the ball and not by the band. Over a box it is
+/// quartered to where some member's walk may stop ([`Patch::extent`]), at
+/// the ball's largest radius. One left there, or
 /// the visits spent, is `false`. The carrier is not placed: whether `c`
 /// is on it is no question about the face. A caller refuses on `false`,
 /// so what the cells were quartered for want of is on the record then
@@ -641,7 +644,10 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
     (c, r): (Point3<T>, T),
     band: Band,
 ) -> bool {
-    let least = (r.value_channel() + band.escalate()) / 2.0;
+    // The ball's largest radius at any member, whose walk stops first: where
+    // the walk stops, and no part of a reading.
+    let most = r.structure_ends().map_or(f64::NAN, geom_core::Ends::hi);
+    let least = (most + band.escalate()) / 2.0;
     let mut open: Vec<Patch<T>> = cells.to_vec();
     let mut visits = 0;
     let mut wanting = Wanting::default();
@@ -679,3 +685,7 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
 #[cfg(test)]
 #[path = "spline_region_rows.rs"]
 pub(crate) mod rows;
+
+#[cfg(test)]
+#[path = "spline_region_member_rows.rs"]
+mod member_rows;
