@@ -760,3 +760,8 @@ argument has them meet. The fix pass has the union, ten items, the lost fillets 
 11:32Z. PR 12083's last list is pushed at 7b563316e63, and I have read it: all of it is there. It raises
 two caps of the wedge walk that every edge shares, so I asked what that does outside
 chamfers before it is ready.
+
+12:33Z. The gap I saw in the wrong foot of PR 10424 is a false refusal on main: a blind hole
+of radius 5 mm with a slanted floor, and a ball over half that. `canal/mug` cures it and holds
+it with a row. PR 12083 at d40589b524a gives a band's edge caps of its own, so
+no other edge reads otherwise; its author is verifying.
