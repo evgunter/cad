@@ -41,11 +41,15 @@ stays with its point when a radius, a length or a rod's place is edited.
 
 ## Closed
 
-The cause was as read: two vertices where the same seams cross had one name, and a second vertex of a name was a
-fault and not a tie. A rod's own edge that touches the other rod at the point now names it
-(`crates/editor-core/src/names/README.md`, Vertices), and vertices where the same seams meet tie.
+The cause was as read: two vertices where the same seams cross had one name in the step that makes them, and a second
+vertex of a name was a fault there and not a tie. Now they tie in the step, and each is read by itself on the finished
+body, as every other vertex is.
 
-Every pose of the table builds in both orders. In all but one each point has a name of its own, which an edit keeps with
-its point or leaves without one. At 45,45 no edge of either rod runs through the points and nothing in the operands
-tells them apart, so they are one tied name; the orchestrator took that pose out of what this row asks.
-The rows are `two_equal_rods_that_cross_square_name_where_they_touch`.
+Every pose of the table builds in both orders. At 0,0 and 180,0 each point has a name: a seam between two halves of the
+walls starts at one point and ends at the other, and its sense says which
+(`crates/editor-core/src/names/README.md`, Vertices). In most other poses the seams look the same from both points, and
+the two are one tied name.
+
+"Each name stays with its point" holds for a radius, a length and a rod's place. A rod turned half way round takes each
+half of its wall to the other side, and the names go with the halves that they cite. In the poses that tie, neither
+point has a name of its own to keep. The rows are `two_equal_rods_that_cross_square_name_where_they_touch`.

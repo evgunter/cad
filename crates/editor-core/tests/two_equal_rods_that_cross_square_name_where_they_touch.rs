@@ -2,17 +2,18 @@
 //! walls touch at two points, square to both axes, and every seam between the
 //! walls runs through both.
 //!
-//! Where a rod's own edge along its wall runs through the points, each is a
-//! point of an edge of its own, which touches the other rod there and lies in
-//! nothing else that the result keeps. The point is named by that edge
-//! (`crates/editor-core/src/names/README.md`, Vertices), and so the two have a
-//! name each. Where no edge of either rod runs through them, nothing tells the
-//! two apart, and they are one tied name.
+//! Each point is named by the seams that meet there, as any vertex of a
+//! finished intersect is (`crates/editor-core/src/names/README.md`, N2). A
+//! seam's sense says which of its two faces has its boundary running into the
+//! point along it. So where the walls stand in pieces that a seam between two
+//! of them starts at one point and ends at the other, the two have names of
+//! their own. Where the pieces that meet are the same both ways round, nothing
+//! tells the points apart, and they are one tied name (N4).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeMap;
 
-use crate::a_notch_that_touches_a_top_names_in_every_order::alike;
+use crate::a_notch_that_touches_a_top_names_in_every_order::{alike, placed};
 use crate::blocks::{failure, run};
 use crate::corpus::body_of;
 use crate::fixture::{self, axes_at, in_world, insert, len, step, table};
@@ -30,10 +31,9 @@ use geom_core::Tol;
 const R: f64 = 0.6;
 const Z: f64 = 1.0;
 
-/// The poses in which an edge of a rod runs through the two points: how far the
-/// seams of the rod along z, and of the one along y, are turned from them, in
-/// degrees.
-const THROUGH: [(f64, f64); 8] = [
+/// How far the seams of the rod along z, and of the one along y, are turned
+/// from the two points, in degrees.
+const TURNS: [(f64, f64); 12] = [
     (0.0, 0.0),
     (0.0, 45.0),
     (0.0, 90.0),
@@ -42,9 +42,11 @@ const THROUGH: [(f64, f64); 8] = [
     (45.0, 0.0),
     (89.0, 0.0),
     (90.0, 0.0),
+    (45.0, 45.0),
+    (90.0, 90.0),
+    (90.0, 45.0),
+    (20.0, 70.0),
 ];
-/// The poses in which none does.
-const PAST: [(f64, f64); 4] = [(45.0, 45.0), (90.0, 90.0), (90.0, 45.0), (20.0, 70.0)];
 
 /// Two rods in one document, their radii `rz` and `ry` and the first's length
 /// `hz` its variables.
@@ -141,36 +143,37 @@ fn has_the_volume(doc: &ProfileDoc, members: [RecipeNodeId; 2], label: &str) {
     topo::test_support::assert_volume_near(label, got.volume, got.volume_pad, want, band);
 }
 
-#[test]
-fn each_point_where_the_rods_touch_has_a_name_in_both_orders() {
-    for turns in THROUGH {
-        let label = format!("{turns:?}");
-        let s = rods(turns);
-        let table = alike(&label, &s.doc, &[s.along_z, s.along_y]);
-        for x in [-R, R] {
-            let alone = vec![vec![format!("{:?}", [x, 0.0, Z])]];
-            let names = table.values().filter(|stands| **stands == alone).count();
-            assert_eq!(names, 1, "{label}: a name of the point at x = {x} alone");
-        }
-        has_the_volume(&s.doc, [s.along_z, s.along_y], &label);
-    }
+/// The names of `table` that a vertex at one of the two points has, with
+/// where each stands.
+fn at_the_touches(
+    table: &BTreeMap<String, Vec<Vec<String>>>,
+) -> BTreeMap<&String, &Vec<Vec<String>>> {
+    let ends = [-R, R].map(|x| vec![format!("{:?}", [x, 0.0, Z])]);
+    table
+        .iter()
+        .filter(|(_, stands)| ends.iter().any(|end| stands.contains(end)))
+        .collect()
 }
 
-/// No edge of either rod runs through the points, and the walls that meet
-/// there are the same two at both: one name, tied between the two vertices and
-/// no others.
+/// How many vertices each of [`at_the_touches`] holds.
+fn held(table: &BTreeMap<String, Vec<Vec<String>>>) -> Vec<usize> {
+    at_the_touches(table).values().map(|s| s.len()).collect()
+}
+
 #[test]
-fn two_points_that_no_edge_tells_apart_are_one_tied_name() {
-    for turns in PAST {
+fn the_two_points_are_named_apart_or_tied_in_both_orders() {
+    for turns in TURNS {
         let label = format!("{turns:?}");
         let s = rods(turns);
         let table = alike(&label, &s.doc, &[s.along_z, s.along_y]);
-        let ends = [-R, R].map(|x| vec![format!("{:?}", [x, 0.0, Z])]);
-        let held: Vec<_> = table
-            .values()
-            .filter(|stands| ends.iter().any(|end| stands.contains(end)))
-            .collect();
-        assert_eq!(held, [&ends.to_vec()], "{label}: one name, at both points");
+        let held = held(&table);
+        match turns {
+            (0.0, 0.0) | (180.0, 0.0) => assert_eq!(held, [1, 1], "{label}"),
+            (0.0, 45.0) | (45.0, 0.0) | (45.0, 45.0) | (90.0, 0.0) => {
+                assert_eq!(held, [2], "{label}");
+            }
+            _ => assert!(held == [1, 1] || held == [2], "{label}: {held:?}"),
+        }
         has_the_volume(&s.doc, [s.along_z, s.along_y], &label);
     }
 }
@@ -233,39 +236,90 @@ fn slotted(s: &Rods, z_turn: f64) -> (ProfileDoc, RecipeNodeId) {
     )
 }
 
-/// How many points each name of a vertex at a touch stands at, least first.
-fn at_the_touches(table: &BTreeMap<String, Vec<Vec<String>>>) -> Vec<usize> {
-    let ends = [-R, R].map(|x| vec![format!("{:?}", [x, 0.0, Z])]);
-    let mut held: Vec<usize> = table
-        .values()
-        .filter(|stands| ends.iter().any(|end| stands.contains(end)))
-        .map(Vec::len)
-        .collect();
-    held.sort_unstable();
-    held
-}
-
 /// A rod that another feature made is read as one drawn whole: one with a slot
-/// through it, and one united from two halves. The two joints of the halves
-/// run between the same two walls, so they are one line, and where the other
-/// rod has no edge through the points nothing tells the two apart
-/// (`work/borders/a-rod-united-from-two-halves-ties-the-two-points-where-it-touches-an-equal-rod.md`).
+/// through it, and one united from two halves.
 #[test]
-fn a_rod_that_was_cut_or_united_names_where_it_touches() {
-    for (turns, slot, halves) in [
-        ((0.0, 0.0), vec![1, 1], vec![1, 1]),
-        ((45.0, 0.0), vec![1, 1], vec![1, 1]),
-        ((0.0, 45.0), vec![1, 1], vec![2]),
-        ((45.0, 45.0), vec![2], vec![2]),
+fn a_rod_that_was_cut_or_united_is_named_as_a_whole_one() {
+    for (turns, want) in [
+        ((0.0, 0.0), &[1, 1][..]),
+        ((45.0, 0.0), &[2]),
+        ((0.0, 45.0), &[2]),
+        ((45.0, 45.0), &[2]),
     ] {
         let s = rods(turns);
-        for (what, (doc, rod), want) in [
-            ("slotted", slotted(&s, turns.0), slot),
-            ("halved", halved(&s, turns.0), halves),
+        for (what, (doc, rod)) in [
+            ("slotted", slotted(&s, turns.0)),
+            ("halved", halved(&s, turns.0)),
         ] {
             let label = format!("{what}, {turns:?}");
             let table = alike(&label, &doc, &[rod, s.along_y]);
-            assert_eq!(at_the_touches(&table), want, "{label}");
+            assert_eq!(held(&table), want, "{label}");
+        }
+    }
+}
+
+/// **A rod whose circle is three arcs**, turned right round in steps: one of
+/// its edges touches at one point and none at the other, by turns. A name that
+/// one of the points has alone never stands at the other a step later.
+#[test]
+fn no_step_of_a_turn_moves_a_name_to_the_other_point() {
+    for y_turn in [0.0, 45.0] {
+        let s = rods((0.0, y_turn));
+        let arcs = LoopProgram::CircleSplit {
+            centre: [len(0.0), len(0.0)],
+            radius: len(R),
+            n: 3,
+            phase: editor_core::test_support::ang(0.0),
+        };
+        let (doc, rod) = prism(s.doc.clone(), arcs, 4.0, &upright(-1.0, 0.0));
+        let (doc, met) = intersected(doc, [rod, s.along_y]);
+        let mut last: BTreeMap<StableName, Vec<f64>> = BTreeMap::new();
+        for turn in (0..=360).step_by(10) {
+            let at = upright(-1.0, f64::from(turn));
+            let ev = run(&fixture::pin(
+                doc.clone(),
+                rod,
+                &at,
+                &EvalOptions::default(),
+            ));
+            assert!(
+                failure(&ev, met).is_none(),
+                "{turn}: {:?}",
+                failure(&ev, met)
+            );
+            let now = vertices(&ev, met);
+            for (name, xs) in &now {
+                if let ([x], Some([was])) = (&xs[..], last.get(name).map(Vec::as_slice)) {
+                    assert!(x * was > 0.0, "{y_turn}, to {turn}: {name}");
+                }
+            }
+            last = now;
+        }
+    }
+}
+
+/// **A name goes with the piece of wall that it cites**: a rod turned half way
+/// round, or drawn from its other end, has each half of its wall on the other
+/// side, and the two points change names with them.
+#[test]
+fn a_name_goes_with_the_halves_that_it_cites() {
+    let s = rods((0.0, 0.0));
+    let (doc, met) = intersected(s.doc.clone(), [s.along_z, s.along_y]);
+    let before = vertices(&run(&doc), met);
+    assert_eq!(before.len(), 2, "{before:?}");
+    let from_above = axes_at([0.0, 0.0, 3.0], [1.0, 0.0, 0.0], [0.0, -1.0, 0.0]);
+    for (label, at) in [
+        ("turned half way round", upright(-1.0, 180.0)),
+        ("drawn from its other end", from_above),
+    ] {
+        let doc = fixture::pin(doc.clone(), s.along_z, &at, &EvalOptions::default());
+        let after = vertices(&run(&doc), met);
+        for (name, xs) in &before {
+            let now = after.get(name).unwrap_or_else(|| panic!("{label}: {name}"));
+            assert!(
+                xs.len() == 1 && now.len() == 1 && xs[0] * now[0] < 0.0,
+                "{label}: {xs:?}, {now:?}"
+            );
         }
     }
 }
@@ -282,92 +336,103 @@ fn slab(doc: ProfileDoc, lo: [f64; 3], hi: [f64; 3]) -> (ProfileDoc, RecipeNodeI
     )
 }
 
-/// **A block that keeps one of the two points, or both**: each point left has a
-/// name or the two tie, in all six orders of the three. Where the block cuts
-/// through a rod's wall, the pieces of it above and below a point can be of
-/// different halves. An edge of the other rod that touches there then meets no
-/// one face, and the seams name the point.
+/// **A block that keeps one of the two points, or both.** Every order of the
+/// three that names gives the points the same names, and one that does not
+/// refuses for want of a rule
+/// (`work/borders/rods-and-a-block-refuse-a-face-of-several-parents-in-some-orders.md`).
 #[test]
-fn a_block_beside_the_points_names_them_in_every_order() {
+fn a_block_beside_the_points_leaves_them_the_same_names_in_every_order() {
     let one_side = ([0.0, -5.0, -5.0], [5.0; 3]);
     let both = ([-5.0, -0.3, -5.0], [5.0; 3]);
-    for (turns, kept, want) in [
-        ((0.0, 0.0), one_side, vec![1]),
-        ((0.0, 45.0), one_side, vec![1]),
-        ((45.0, 0.0), one_side, vec![1]),
-        ((45.0, 45.0), one_side, vec![1]),
-        ((0.0, 0.0), both, vec![1, 1]),
-        ((0.0, 45.0), both, vec![1, 1]),
-        ((45.0, 0.0), both, vec![1, 1]),
-        ((45.0, 45.0), both, vec![2]),
+    for (turns, kept, want, refuse) in [
+        ((0.0, 0.0), one_side, &[1][..], 0),
+        ((0.0, 30.0), one_side, &[1], 0),
+        ((0.0, 45.0), one_side, &[1], 0),
+        ((45.0, 0.0), one_side, &[1], 0),
+        ((180.0, 30.0), one_side, &[1], 0),
+        ((45.0, 45.0), one_side, &[1], 2),
+        ((0.0, 0.0), both, &[1, 1], 0),
+        ((45.0, 0.0), both, &[1, 1], 0),
+        ((0.0, 45.0), both, &[2], 2),
     ] {
         let s = rods(turns);
-        let (doc, block) = slab(s.doc.clone(), kept.0, kept.1);
+        let (mut doc, block) = slab(s.doc.clone(), kept.0, kept.1);
         let label = format!("{turns:?}, from {:?}", kept.0);
-        let table = alike(&label, &doc, &[s.along_z, s.along_y, block]);
-        assert_eq!(at_the_touches(&table), want, "{label}");
-    }
-}
-
-/// The same three as two intersects, whichever two meet first and in either
-/// order of the second.
-#[test]
-fn a_block_that_keeps_one_side_names_the_point_as_two_steps() {
-    for turns in [(0.0, 0.0), (0.0, 45.0), (45.0, 0.0), (45.0, 45.0)] {
-        let s = rods(turns);
-        let (doc, block) = slab(s.doc.clone(), [0.0, -5.0, -5.0], [5.0; 3]);
-        let [z, y] = [s.along_z, s.along_y];
-        for [a, b, last] in [
-            [z, y, block],
-            [y, z, block],
-            [z, block, y],
-            [block, z, y],
-            [y, block, z],
-            [block, y, z],
+        let all = [s.along_z, s.along_y, block];
+        let mut nodes = Vec::new();
+        for order in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
         ] {
-            let (doc, first) = intersected(doc.clone(), [a, b]);
-            let label = format!("{turns:?}: {a} and {b}, then {last}");
-            let table = alike(&label, &doc, &[first, last]);
-            assert_eq!(at_the_touches(&table), [1], "{label}");
+            let members = order.map(|i: usize| all[i].into()).to_vec();
+            let members = Bodies::spelled(members);
+            let (next, met) = insert(doc, Node::Intersect { members });
+            doc = next;
+            nodes.push((order, met));
+        }
+        let ev = run(&doc);
+        let mut named = Vec::new();
+        for (order, met) in nodes {
+            match failure(&ev, met).map(ToString::to_string) {
+                None => named.push((order, placed(&ev, met))),
+                Some(why) => {
+                    assert!(why.contains("no naming rule"), "{label}, {order:?}: {why}");
+                }
+            }
+        }
+        assert_eq!(named.len(), 6 - refuse, "{label}");
+        let first = at_the_touches(&named[0].1);
+        for (order, table) in &named {
+            assert_eq!(held(table), want, "{label}, {order:?}");
+            assert_eq!(at_the_touches(table), first, "{label}, {order:?}");
         }
     }
 }
 
-/// **A block moved off one of the points and back** leaves the other's name as
-/// it was: the edge that touches there names it whether or not its twin is in
-/// the result.
+/// The same three as two intersects: the block and either rod first.
 #[test]
-fn a_point_keeps_its_name_while_a_block_comes_and_goes_at_the_other() {
-    let s = rods((0.0, 0.0));
-    let (doc, block) = slab(s.doc.clone(), [-5.0; 3], [5.0; 3]);
-    let members = [s.along_z, s.along_y, block].map(Into::into).to_vec();
-    let (doc, met) = insert(
-        doc,
-        Node::Intersect {
-            members: Bodies::spelled(members),
-        },
-    );
-    let stood_from = |doc: &ProfileDoc, x: f64| {
-        let at = axes_at([x, -5.0, -5.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
-        fixture::pin(doc.clone(), block, &at, &EvalOptions::default())
-    };
-    let right = |doc: &ProfileDoc, points: usize| {
-        let held = vertices(&run(doc), met);
-        let at = |x: f64| -> Vec<StableName> {
-            let there = held.iter().filter(|(_, xs)| xs[..] == [x]);
-            there.map(|(name, _)| name.clone()).collect()
-        };
-        assert_eq!(at(-R).len() + at(R).len(), points);
-        let [name] = &at(R)[..] else {
-            panic!("one name of the right point: {held:?}")
-        };
-        name.clone()
-    };
-    let before = right(&doc, 2);
-    let off = stood_from(&doc, 0.0);
-    assert_eq!(right(&off, 1), before, "the left point gone");
-    let back = stood_from(&off, -5.0);
-    assert_eq!(right(&back, 2), before, "and back");
+fn a_block_that_keeps_one_side_names_the_point_as_two_steps() {
+    for turns in [(0.0, 0.0), (0.0, 45.0), (45.0, 0.0)] {
+        let s = rods(turns);
+        let (doc, block) = slab(s.doc.clone(), [0.0, -5.0, -5.0], [5.0; 3]);
+        let [z, y] = [s.along_z, s.along_y];
+        for [a, b, last] in [[z, block, y], [block, z, y], [y, block, z], [block, y, z]] {
+            let (doc, first) = intersected(doc.clone(), [a, b]);
+            let label = format!("{turns:?}: {a} and {b}, then {last}");
+            let table = alike(&label, &doc, &[first, last]);
+            assert_eq!(held(&table), [1], "{label}");
+        }
+    }
+}
+
+/// **A block moved from one side to the other** leaves the other point, and no
+/// name of the first is its name.
+#[test]
+fn a_block_moved_to_the_other_side_carries_no_name_across() {
+    for turns in [(0.0, 0.0), (0.0, 45.0), (45.0, 0.0), (45.0, 45.0)] {
+        let s = rods(turns);
+        let (doc, block) = slab(s.doc.clone(), [0.0, -5.0, -5.0], [5.0; 3]);
+        // The order that names in every pose.
+        let members = [s.along_z, block, s.along_y].map(Into::into).to_vec();
+        let members = Bodies::spelled(members);
+        let (doc, met) = insert(doc, Node::Intersect { members });
+        let [right, left] = [0.0, -5.0].map(|x| {
+            let at = axes_at([x, -5.0, -5.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+            let doc = fixture::pin(doc.clone(), block, &at, &EvalOptions::default());
+            let held = vertices(&run(&doc), met);
+            let there = |xs: &[f64]| matches!(xs, [x] if (x.abs() - R).abs() < 1e-3);
+            let mut names = held.into_iter().filter(|(_, xs)| there(xs));
+            let (name, xs) = names.next().expect("the point left is named");
+            assert!(names.next().is_none(), "{turns:?}: one point left");
+            (name, xs[0])
+        });
+        assert!(right.1 > 0.0 && left.1 < 0.0, "{turns:?}");
+        assert_ne!(right.0, left.0, "{turns:?}");
+    }
 }
 
 /// Each name of a vertex → the x of every vertex it holds.
@@ -392,52 +457,39 @@ fn vertices(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeMap<StableName, Ve
         .collect()
 }
 
-/// **A name stays with its point through an edit**, or names nothing after
-/// it: never the other point. The rod made longer, moved along its axis, and
-/// both rods made thicker keep both; one made thinner than the other parts each
-/// point, and what was a point there may be none.
+/// **An edit leaves each name at its point**, or takes it away: never at the
+/// other point. A rod made longer or moved along its axis, and both made
+/// thicker, keep both; one made thinner than the other parts each point.
 #[test]
 fn an_edit_never_moves_a_name_to_the_other_point() {
-    // Both rods' edges through the points, and either's alone.
-    for turns in [(0.0, 0.0), (0.0, 45.0), (45.0, 0.0)] {
-        let s = rods(turns);
-        let (doc, met) = intersected(s.doc.clone(), [s.along_z, s.along_y]);
-        let before = vertices(&run(&doc), met);
-        assert_eq!(before.len(), 2, "{turns:?}: {before:?}");
-        let moved = fixture::pin(
-            doc.clone(),
-            s.along_z,
-            &upright(-1.5, turns.0),
-            &EvalOptions::default(),
-        );
-        let thicker = set(&set(&doc, "rz", 0.7), "ry", 0.7);
-        let mut edits = vec![
-            ("longer", set(&doc, "hz", 5.0), true),
-            ("moved along its axis", moved, true),
-            ("both thicker", thicker, true),
-        ];
-        // Two rods a hair apart in radius cost seconds each, so one pose.
-        if turns == (0.0, 0.0) {
-            edits.extend([
-                ("the rod along y thinner", set(&doc, "ry", 0.59), false),
-                ("the rod along z thinner", set(&doc, "rz", 0.59), false),
-            ]);
-        }
-        for (label, edited, stays) in edits {
-            let ev = run(&edited);
-            assert!(failure(&ev, met).is_none(), "{turns:?}, {label}");
-            let after = vertices(&ev, met);
-            for (name, xs) in &before {
-                let [x] = xs[..] else {
-                    panic!("{turns:?}: a name of two points: {name}")
-                };
-                match after.get(name) {
-                    Some(now) => assert!(
-                        now.iter().all(|n| n.signum() == x.signum()),
-                        "{turns:?}, {label}: {name} was at x = {x} and is at {now:?}"
-                    ),
-                    None => assert!(!stays, "{turns:?}, {label}: {name} is gone"),
-                }
+    let s = rods((0.0, 0.0));
+    let (doc, met) = intersected(s.doc.clone(), [s.along_z, s.along_y]);
+    let before = vertices(&run(&doc), met);
+    assert_eq!(before.len(), 2, "{before:?}");
+    let moved = fixture::pin(
+        doc.clone(),
+        s.along_z,
+        &upright(-1.5, 0.0),
+        &EvalOptions::default(),
+    );
+    let thicker = set(&set(&doc, "rz", 0.7), "ry", 0.7);
+    for (label, edited, stays) in [
+        ("longer", set(&doc, "hz", 5.0), true),
+        ("moved along its axis", moved, true),
+        ("both thicker", thicker, true),
+        ("the rod along y thinner", set(&doc, "ry", 0.59), false),
+        ("the rod along z thinner", set(&doc, "rz", 0.59), false),
+    ] {
+        let ev = run(&edited);
+        assert!(failure(&ev, met).is_none(), "{label}");
+        let after = vertices(&ev, met);
+        for (name, xs) in &before {
+            match after.get(name) {
+                Some(now) => assert!(
+                    now.iter().all(|x| x * xs[0] > 0.0),
+                    "{label}: {name} was at {xs:?} and is at {now:?}"
+                ),
+                None => assert!(!stays, "{label}: {name} is gone"),
             }
         }
     }

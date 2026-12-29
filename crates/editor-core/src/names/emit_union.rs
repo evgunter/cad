@@ -1092,9 +1092,7 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
     /// **Finished vertex `v`, read from the finished body by the lines
     /// through it** (N2), where it is no member vertex.
     ///
-    /// Its lines are the member edges the finished edges at `v` lie on, or
-    /// where they lie on none and several seams of the same two surfaces cross
-    /// at `v`, those that touch there ([`Flush::touching`]),
+    /// Its lines are the member edges the finished edges at `v` lie on,
     /// those that run flush on one line once as the set of them
     /// ([`sets_per_line`], [`Flush::line_sense`]), and each seam
     /// at `v` whose two faces hold no face of those member edges,
@@ -1149,13 +1147,16 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
                 );
             }
         }
-        let bases: BTreeSet<_> = seam_edges.iter().map(|&(_, base)| base).collect();
-        if along.is_empty() && bases.len() >= 2 && self.inc.surfaces_at(self.body, v).len() == 2 {
-            along = self.touching(v, at, pair_senses)?;
-        }
         // Member edges that run flush on one line are that line once,
         // as the set of them.
-        let cited = self.lines_of(&along)?;
+        let cited = sets_per_line(
+            along.iter().cloned(),
+            |e| {
+                let (body, edge) = member_edge(self.members, e.0, e.1.name())?;
+                EdgeCarrier::of_edge(body, edge).map(Some)
+            },
+            self.bnd,
+        )?;
         let sides = self.sides(&along)?;
         let bounds = |f: &topo::FaceKey| {
             self.face_ents
@@ -1178,7 +1179,24 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
             return Ok(None);
         }
         if let ([line], true) = (cited.as_slice(), seams.is_empty()) {
-            let faces = self.across(at, &sides);
+            let mut faces = BTreeMap::new();
+            for k in at {
+                for f in self.inc.edge_faces.get(k).into_iter().flatten() {
+                    if bounds(f) {
+                        continue;
+                    }
+                    let name = self.face_names.get(f).unwrap_or_else(|| {
+                        unreachable!(
+                            "face {f:?} at union vertex {v:?} has no parent name: `Flush::of` \
+                             names every face of the finished body for its parent"
+                        )
+                    });
+                    faces
+                        .entry(name)
+                        .or_insert_with(BTreeSet::new)
+                        .extend(self.members_of(f));
+                }
+            }
             let mut faces = faces.into_iter();
             let (face, others) = match (faces.next(), faces.next()) {
                 (Some(one), None) => one,
@@ -1245,98 +1263,6 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
             node: self.union,
             path: vec![RoleSeg::EdgeCrossing(run)],
         }))
-    }
-
-    /// **The member edges that touch at finished vertex `v`, whose finished
-    /// edges are `at`, and run along none of them**: each edge that a pairwise
-    /// judgement classed on both sides of `v`, both of whose faces a face
-    /// around `v` holds. It is a line through the point as any other is (N2),
-    /// though the result keeps nothing of it but the point. Two equal rods
-    /// that cross square touch at two points, with the same seams through
-    /// both, and a rod's own edge through each says which it is.
-    ///
-    /// An edge that its member's table ties with another is not told from
-    /// it, and is none of these. Nor is a lone line of them where the faces of
-    /// the other member at `v` are of two parents: the edge touches one face
-    /// of that member, the result holds pieces of it in two faces that go by
-    /// different names, and so there is no one face that the line meets (N2).
-    /// The seams at `v` are no lines beside it, since it bounds a face of each,
-    /// and name the vertex by themselves.
-    ///
-    /// # Errors
-    ///
-    /// [`NamingError::Escalated`] where a classed piece's end is undecided
-    /// against `v`'s point.
-    fn touching(
-        &self,
-        v: topo::VertexKey,
-        at: &[topo::EdgeKey],
-        pair_senses: &PairSenses<T>,
-    ) -> Result<BTreeSet<MemberEntity>, NamingError> {
-        let held: BTreeSet<MemberFace> = at
-            .iter()
-            .flat_map(|k| self.inc.edge_faces.get(k).into_iter().flatten())
-            .flat_map(|f| self.face_ents.get(f).into_iter().flatten().copied())
-            .collect();
-        let p = vertex_point(self.body, v);
-        // Each edge → whether a piece of it before `v` was classed, and one
-        // after.
-        let mut classed: BTreeMap<(usize, topo::EdgeKey), [bool; 2]> = BTreeMap::new();
-        for c in &pair_senses.classes {
-            let (plus, minus) = topo::readback::edge_sides(
-                self.member_by_index(c.member).body,
-                c.edge,
-            )
-            .unwrap_or_else(|e| {
-                unreachable!(
-                    "member edge {:?} has no two sides ({e:?}): a member's body is one every \
-                         door keeps tier-1-valid",
-                    c.edge
-                )
-            })
-            .faces();
-            if ![plus, minus].iter().all(|&f| held.contains(&(c.member, f))) {
-                continue;
-            }
-            let gap = Margin::of((c.at - p).norm());
-            // question-mark: not-a-search — every edge that touches here joins the name.
-            let off =
-                decide(NameRead::OnMemberEdge, gap, self.bnd).map_err(NamingError::escalated)?;
-            if off == Sign::Zero {
-                classed.entry((c.member, c.edge)).or_default()[usize::from(c.starts)] = true;
-            }
-        }
-        let mut touching = BTreeSet::new();
-        for ((i, k), sides) in classed {
-            let m = self.member_by_index(i);
-            let name = m.table.name_ref_of(&ent(0, EntityKey::Edge(k)));
-            if let (Some(name), [true, true]) = (name, sides)
-                && !m.table.is_tied(name.name())
-            {
-                touching.insert((m.read, name.clone()));
-            }
-        }
-        let lines = self.lines_of(&touching)?;
-        if lines.len() == 1 && self.across(at, &self.sides(&touching)?).len() != 1 {
-            return Ok(BTreeSet::new());
-        }
-        Ok(touching)
-    }
-
-    /// `edges` by the lines they run on, each line once, as the set of its
-    /// edges.
-    fn lines_of(
-        &self,
-        edges: &BTreeSet<MemberEntity>,
-    ) -> Result<Vec<Vec<MemberEntity>>, NamingError> {
-        sets_per_line(
-            edges.iter().cloned(),
-            |e| {
-                let (body, edge) = member_edge(self.members, e.0, e.1.name())?;
-                EdgeCarrier::of_edge(body, edge).map(Some)
-            },
-            self.bnd,
-        )
     }
 
     /// **The sense at finished vertex `v` of union seam `base`, read by
@@ -1458,30 +1384,6 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
             read.push((e, stored, reading));
         }
         self.compose(v, read)
-    }
-
-    /// The faces round a vertex, whose finished edges are `at`, that hold none
-    /// of `sides`: each parent's name, with its members.
-    fn across(
-        &self,
-        at: &[topo::EdgeKey],
-        sides: &BTreeSet<MemberFace>,
-    ) -> BTreeMap<&StableName, BTreeSet<VarId>> {
-        let mut faces: BTreeMap<_, BTreeSet<VarId>> = BTreeMap::new();
-        for f in at.iter().flat_map(|k| self.inc.edge_faces.get(k)).flatten() {
-            let held = self.face_ents.get(f);
-            if held.is_some_and(|from| !from.is_disjoint(sides)) {
-                continue;
-            }
-            let name = self.face_names.get(f).unwrap_or_else(|| {
-                unreachable!(
-                    "face {f:?} at a union vertex has no parent name: `Flush::of` names every \
-                     face of the finished body for its parent"
-                )
-            });
-            faces.entry(name).or_default().extend(self.members_of(f));
-        }
-        faces
     }
 
     /// The faces of member edges `edges`, each in its member.
@@ -2181,6 +2083,17 @@ fn cite_member_edges<T: geom_core::Decide>(
         .iter()
         .map(|(name, entry)| (name.clone(), entry.clone()))
         .chain(vertex_rows);
+    // Vertices that a step tied, since the same seams run through each, are
+    // read one at a time, as they are where no step held two at once.
+    let rows = rows.flat_map(|(name, entry)| {
+        let held = match entry {
+            Entry::Tied(held) if is_junction(&name) => {
+                held.iter().copied().map(Entry::Unique).collect()
+            }
+            whole => vec![whole],
+        };
+        held.into_iter().map(move |entry| (name.clone(), entry))
+    });
     for (name, entry) in rows {
         // The vertex a row names, when it names one vertex, and its
         // row's entity.
