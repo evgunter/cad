@@ -77,3 +77,5 @@ island's rim winds round nothing. Measured on branch
 `parting/island-merge`, with a quadrangle cut in the wall of a full
 revolve. On a half-turn wall of either surface the same island goes back
 (`crates/sweep/tests/an_island_of_a_closed_sheet_merges_back.rs`).
+The island alone is `work/sectarms/a-pocket-filled-again-on-a-whole-turn-wall-keeps-its-rim.md`:
+a drum's pocket filled again shows it off a plain union.

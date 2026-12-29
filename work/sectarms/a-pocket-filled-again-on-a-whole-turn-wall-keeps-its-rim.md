@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-29
 priority: P1
 cost: M
+refs: [a-wall-on-a-carrier-that-is-not-simply-connected-keeps-the-period-skip]
 ---
 
 
@@ -31,6 +32,10 @@ edges gone the wall is the drum's own.
 
 ## Relation
 
+- `work/lathe/a-wall-on-a-carrier-that-is-not-simply-connected-keeps-the-period-skip.md`
+  asks for two whole bands across a shared rim, and holds a measurement of an
+  island cut by hand. This row is the island alone, off a union that an
+  everyday part asks for.
 - `work/topo/a-union-of-a-cylinders-two-halves-keeps-the-cut-rim.md` is the
   same skip over a run of whole wall pieces. There too the rim alone closes
   no turn.
