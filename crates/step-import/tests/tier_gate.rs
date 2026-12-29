@@ -839,6 +839,18 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/uneven-weights/rim_below_its_corner.step",
         Pass(1, 1, 6, 12, 8),
     ),
+    // -- tests/fixtures/folded-loft/ ---------------------------------
+    // A loft with one wall folded back over its cap along part of their
+    // edge, and its twin with none
+    // (`a_file_whose_wall_folds_over_its_cap_does_not_import`).
+    (
+        "tests/fixtures/folded-loft/folded.step",
+        Refused("a face turns over inside it"),
+    ),
+    (
+        "tests/fixtures/folded-loft/sound.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
     // -- tests/fixtures/flat-foot/ -----------------------------------
     // A prism whose rim touches a plate twice
     // (`a_rim_that_comes_back_to_the_plate_is_never_sound`).

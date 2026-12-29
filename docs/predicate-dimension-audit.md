@@ -3883,8 +3883,7 @@ Notes (verified honest, kept for the design conversation):
 - **F84** (added with `k_stats::Sealed`) a reading that is not taken, another
   taken in its place: a magnitude whose identity is proved
   (`geom-brep/src/contact.rs` `bound_or_identity`), a contact that the turn
-  bound reads instead (`contact_over`), a shorter road that does not answer
-  (`curve_pair/pose.rs` `first_road`), the one-curve reading of a pair of
+  bound reads instead (`contact_over`), the one-curve reading of a pair of
   conics that is parted or not in one plane (`conic_conic`), a refusal of two
   carriers whose spans are then read apart (`curve_pair/plane.rs`
   `closed_or_parted`), a gap that refutes nothing (`locus.rs`
@@ -3893,10 +3892,13 @@ Notes (verified honest, kept for the design conversation):
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
   record, or, where `bound_or_identity` runs inside a question (`contact.rs`
-  `touch`), by the question's. The one left was undecided, or does not bear on it. That rests on
-  another being taken, in each of these: every caller of `first_road` goes
-  on to a longer reading, whatever is read after a contact not taken is
-  recorded by itself, and the road that a place chooses reads its own: a
+  `touch`), by the question's. The one left was undecided, or does not bear on it. *Not yet*: of two
+  spans shown apart it bears on whether they are said to be one curve (`conic_conic`,
+  `closed_or_parted`), where a box drops it undecided and a member can say that they are
+  (`work/attempts/a-box-says-that-two-spans-apart-are-not-one-curve-where-a-member-says-they-are.md`).
+  For the rest it rests on
+  another being taken, in each of these: whatever is read after a contact not
+  taken is recorded by itself, and the road that a place chooses reads its own: a
   shared run's witness reads its two places again, two spans that share none
   are walked, and a part of one is read by whether it leaves its cut
   (`leaves`) or by where it comes back to it (`returns`).
@@ -3920,8 +3922,10 @@ Notes (verified honest, kept for the design conversation):
 - **F86** (added with `k_stats::Sealed`) how a contact's cover is cut, and what
   its pieces read, `geom-brep/src/contact.rs`: a piece's reading and its
   ends' (`classify`, `end_read`), whether halving it could settle it
-  (`unread_throughout`), which factor touches (`factor_touch`), and one
-  decision of all the pieces that does not decide (`take_all`).
+  (`unread_throughout`), which factor touches (`factor_touch`), one
+  decision of all the pieces that does not decide (`take_all`), and which way
+  the faces leave a piece, or one point of it that may show a turn
+  (`decide_side`).
 
   **Kind: search.** The pieces that are kept are decided again in the
   caller's frame, in their own order (`record`), and one left undecided is
@@ -4201,3 +4205,17 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::Sealed::dropped_under("F100")`**; the search's K
   samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
+
+- **F105** (added by SHELL's words for a flat wall with no place to end)
+  `topo/src/shell.rs` `ends_square`, under `ShellRead::SquareEndInside`:
+  whether a wall ended square to itself would end inside an opened body, on
+  how deep below the opened face that end lies, a length in metres. The
+  shell is refused before it is asked, and it says in that refusal whether
+  another end has a place; what it cannot decide offers none. So nothing that
+  a leaf certifies rests on it, and logged, it would leave an escalation
+  beside a refusal that is decided, as F75's would.
+
+  **Kind: search.** It words a refusal that is made either way.
+
+  **Carried as `k_stats::check_unlogged(.., "F105")`**, one a station. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.

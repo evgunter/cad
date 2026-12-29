@@ -2434,6 +2434,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::LoftShape { .. }
             | EditError::SetProgramOnNonProfile { .. }
             | EditError::SetDrawnOnNonProfile { .. }
+            | EditError::SetShellOpenOnNonShell { .. }
             | EditError::StepIdsRefused { .. }
             | EditError::SectionIdsRefused { .. }
             | EditError::StrutIdsRefused { .. }
@@ -3045,7 +3046,17 @@ fn remap_node(
         },
         Node::Shell { thickness, open } => Node::Shell {
             thickness: *thickness,
-            open: rd(crate::OperandSlot::Open, *open)?,
+            open: match open {
+                crate::ShellOpen::Closed { target } => crate::ShellOpen::Closed {
+                    target: br(crate::OperandSlot::Target, target)?,
+                },
+                crate::ShellOpen::Faces(topo::Opening { faces, mode }) => {
+                    crate::ShellOpen::Faces(topo::Opening {
+                        faces: rd(crate::OperandSlot::Open, *faces)?,
+                        mode: *mode,
+                    })
+                }
+            },
         },
         Node::Draft {
             walls,
