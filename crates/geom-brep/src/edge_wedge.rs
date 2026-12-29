@@ -1671,6 +1671,14 @@ impl<T: Decide> WedgeWalk<'_, T> {
         Ok(())
     }
 
+    /// Whether either face is a spline's.
+    #[must_use]
+    pub fn beside_a_spline(&self) -> bool {
+        [self.plus, self.minus]
+            .iter()
+            .any(|f| f.surface.spline_chart().is_some())
+    }
+
     /// **Whether two stations decide the faces meeting in two ways**: a
     /// corner and a tangency, or a convex corner and a concave one. Each
     /// station is read alone, so one in the band hides no difference between

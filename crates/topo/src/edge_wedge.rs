@@ -329,7 +329,13 @@ pub(crate) fn edge_at_rest<T: crate::props::AtRestPolicy>(
     use geom_core::k_stats::{Role, sealed};
     let read = walk_of(body, edge, band, is_arc_rim)?;
     let verdict = sealed(|| verdict_of(body, &read, reach, band, Role::Choice));
-    let open = if verdict.look().is_undecided() {
+    // Between two analytic faces a class that the stations read and the whole
+    // edge does not is as undecided as one in the band at a station.
+    let spans = |v: &geom_brep::WedgeVerdict| {
+        matches!(v, geom_brep::WedgeVerdict::InBand(e) if e.rung() == geom_brep::WedgeRung::Span)
+            && !read.walk.beside_a_spline()
+    };
+    let open = if verdict.look().is_undecided() || spans(verdict.look()) {
         sealed(|| {
             read.walk
                 .parts(reach, band)

@@ -10286,7 +10286,14 @@ pub(crate) fn tier3_local_checks_marked<
         let (mark, finding) = match at_rest {
             EdgeAtRest::Read(verdict) => {
                 facts.keep_wedge(edge_key, verdict);
-                wedge_reading(verdict, edge_key, wrap, conventional)
+                match verdict {
+                    geom_brep::WedgeVerdict::InBand(stop)
+                        if stop.rung() == geom_brep::WedgeRung::Span && !spline_beside =>
+                    {
+                        (ContactMark::Unmarked, Some(dihedral_finding(edge_key, stop)))
+                    }
+                    _ => wedge_reading(verdict, edge_key, wrap, conventional),
+                }
             }
             // The faces part, and nothing more is asked of the edge.
             EdgeAtRest::Open(parts) => {
