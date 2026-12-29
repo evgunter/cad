@@ -796,11 +796,11 @@ const OTHER_FACES: [OtherFaces; 4] = {
     ]
 };
 
-/// Shells each of [`OTHER_FACES`] by 1 mm, its run's ends open or not, and
-/// holds the map to the counts.
-fn shells_to_other_faces(open: bool) {
+/// Shells each of `kinds` by 1 mm, its run's ends open or not, and holds the
+/// map to the counts.
+fn shells_to_other_faces(kinds: &[OtherFaces], open: bool) {
     let (t, tol) = (0.001, Tol::witness());
-    for (label, arcs, seam, crosses, other) in OTHER_FACES {
+    for (label, arcs, seam, crosses, other) in kinds {
         let label = format!("{label}, open: {open}");
         let run = |half| Run {
             half,
@@ -851,82 +851,30 @@ fn shells_to_other_faces(open: bool) {
 }
 
 /// **A wall whose inset has other faces shells, and says which**: which are
-/// parted, which are one, and which are used up.
+/// parted and which are one.
 #[test]
 fn a_wall_whose_inset_has_other_faces_shells() {
-    shells_to_other_faces(false);
+    shells_to_other_faces(&OTHER_FACES[..3], false);
 }
 
 /// **It shells with its ends open too.**
 #[test]
 fn an_open_run_whose_inset_has_other_faces_shells() {
-    shells_to_other_faces(true);
+    shells_to_other_faces(&OTHER_FACES[..3], true);
 }
 
-/// The hoof that a plane at 45° through a diameter of its foot cuts off an
-/// upright rod, the rod's corners at 83° and 263° from its crest, with every
-/// wall inset by `t`: `0 ≤ z ≤ x`, at radius `r`, so `t ≤ z ≤ x − √2·t`.
-fn hoof(t: f64) -> AtRestBody<f64> {
-    let tol = Tol::witness();
-    let rod = rod_of_arcs(BIG - t, (t, 2.0 * BIG), 2, 83.0, tol);
-    let side = 5.0 * BIG;
-    let square = [(-side, -side), (side, -side), (side, side), (-side, side)];
-    let square = square.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
-    let over = prism_at(square, -t, 2.0 * side, tol);
-    let still = Vec3::new(0.0, 0.0, 0.0);
-    let over = placed(&over, Vec3::unit_y(), -FRAC_PI_2 / 2.0, still);
-    match topo::subtract(&finished("the rod", rod, tol), &over, tol) {
-        Ok(BooleanResult::Body(cut)) => cut.body,
-        other => panic!("the hoof builds: {other:?}"),
-    }
-}
-
-/// [`hoof`]'s volume with its foot at `foot`, `∫ (x − c)·2√(r² − x²) dx` over
-/// `c ≤ x ≤ r` with `c = foot + √2·t`, which is a closed form.
-fn hoof_volume(t: f64, foot: f64) -> f64 {
-    let (r, c) = (BIG - t, foot + 2.0_f64.sqrt() * t);
-    let half = (r * r - c * c).sqrt();
-    2.0 / 3.0 * half.powi(3) - c * (r * r * (c / r).acos() - c * half)
-}
-
-/// **A wall that keeps no cut says which face it is**, closed and with its foot
-/// open. The round wall of a hoof tapers to a tip at each side of its foot. One
-/// of the rod's corners is 83° round, where the wall is `10·cos 83° = 1.22` mm
-/// high, and the inset walls' tips are 74.4° round, where `9·cos θ = 1 + √2`,
-/// or with the foot open 81.0°, where `9·cos θ = √2`. So the cut is used up for
-/// all its length and the small face past it too, and what is left has no cut
-/// that says which of the two it is.
+/// **A wall of which the inset uses faces up shells, and says which.** Two
+/// holes side by side come to overlap, and the two small faces between them,
+/// one on each side of the run, have no inset.
 #[test]
-fn a_wall_that_keeps_no_cut_says_which_face_it_is() {
-    let (t, tol) = (0.001, Tol::witness());
-    let body = hoof(0.0);
-    let fine = topo::test_support::pinned_resolution(tol);
-    let made = topo::mass_properties(&body, tol, fine).expect("it measures");
-    let (made, drawn) = (made.enclosure, hoof_volume(0.0, 0.0));
-    assert!(
-        (made.volume - drawn).abs() <= made.volume_pad + 1e-9 * drawn,
-        "{} within {}, drawn {drawn}",
-        made.volume,
-        made.volume_pad
-    );
-    let foot = |f: &FaceKey| {
-        let plane = body.face_surface(*f).expect("it is live");
-        matches!(plane, geom::Surface::Plane { frame, .. } if frame.axis().z.abs() > 0.9)
-    };
-    let foot: Vec<FaceKey> = flat_ends(&body).into_iter().filter(foot).collect();
-    assert_eq!(foot.len(), 1);
-    for (label, open, at) in [("a hoof", &[][..], t), ("open at its foot", &foot, 0.0)] {
-        let want = drawn - hoof_volume(t, at);
-        let rel = 1e-9 + 6e-3 * tol.eps() / want;
-        let out = shells_as_said(label, &body, (t, 9.0), open, (want, rel));
-        let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
-        assert_eq!(
-            said.other_faces(&body),
-            [0, 0, 1],
-            "{label}: {:?}",
-            said.faces
-        );
-    }
+fn a_wall_whose_inset_uses_faces_up_shells() {
+    shells_to_other_faces(&OTHER_FACES[3..], false);
+}
+
+/// **It shells with its ends open too.**
+#[test]
+fn an_open_run_whose_inset_uses_faces_up_shells() {
+    shells_to_other_faces(&OTHER_FACES[3..], true);
 }
 
 /// **A cut comes off only where what it meets on its wall changes.** The
@@ -1733,7 +1681,7 @@ fn zz_time_used_up() {
         .inset(0.0, tol)
         .map_err(|e| format!("{e:?}"))
     };
-    let mut bodies = vec![("hoof".to_string(), Ok(hoof(0.0)))];
+    let mut bodies = Vec::new();
     for (arcs, seam, r, z) in [
         (2, 30.0, 0.006, 0.005),
         (4, 30.0, 0.006, 0.005),

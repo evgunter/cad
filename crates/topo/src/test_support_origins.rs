@@ -24,9 +24,12 @@ impl SaidOrigins {
         // An edge that others were joined into runs past what it was.
         let edges = naming.inner_edges.iter();
         Self {
-            // A face opened alone has no counterpart in the cavity, and the
-            // rim it became stands where it stood, in one piece or several.
-            faces: (naming.inner.iter().cloned())
+            // An opened face's counterpart is listed and has died in the rim. A
+            // face opened alone became that rim, which stands where the face
+            // stood, in one piece or several.
+            faces: (naming.inner.iter())
+                .filter(|(f, _)| !naming.dead.faces.contains(f))
+                .cloned()
                 .chain(naming.rims.iter().flat_map(|rim| {
                     let of = match (&rim.sources[..], &rim.parts[..]) {
                         (&[alone], [_]) => Some(FaceOrigin::Face(alone)),
