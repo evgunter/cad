@@ -4211,7 +4211,7 @@ mod fused_tests {
 
     use super::{BTreeMap, Fused, StandsFor, VertexKey, operand_vertex_keys};
     use topo::ConeCopies;
-    use topo::Operand::B;
+    use topo::Operand::{A, B};
 
     fn vk(i: u64) -> VertexKey {
         VertexKey::from(slotmap::KeyData::from_ffi((1 << 32) | i))
@@ -4292,6 +4292,22 @@ mod fused_tests {
                 k
             })
             .collect()
+    }
+
+    /// **A vertex put on a crossing again leads to the vertices that the
+    /// reduction had there**, one of each operand, and to a null copy of one.
+    #[test]
+    fn a_crossing_met_again_is_the_vertices_read_there() {
+        let (r, ka, kb, copy) = (vk(10), vk(1), vk(2), vk(3));
+        let naming = topo::BooleanNaming {
+            a_keys: topo::OperandKeys::Direct,
+            b_keys: topo::OperandKeys::Grafted,
+            recrossed: vec![(r, (A, ka)), (r, (B, kb))],
+            ..topo::BooleanNaming::default()
+        };
+        let fused = Fused::from_rows(&[], copies([]), &[(B, kb, copy)]);
+        let keys = operand_vertex_keys(&naming, &BTreeMap::new(), &fused, r).unwrap();
+        assert_eq!(keys, [(A, r), (A, ka), (B, kb), (B, copy)].into());
     }
 
     /// **A copy of a null copy of the vertex is the vertex too**: one
