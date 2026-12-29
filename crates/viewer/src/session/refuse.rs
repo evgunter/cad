@@ -617,6 +617,12 @@ pub enum Refusal {
         /// The read, as the session op held it.
         read: Box<Operand>,
     },
+    /// How a node's walls end beside the faces it opens, asked of one that
+    /// opens none.
+    NothingOpened {
+        /// The node, as the document held it at the refusal.
+        node: SpokenNode,
+    },
     /// Entities picked on a drawn family are read in no one member of
     /// it: a selection reads one body (REFERENCES DM3), and the picks lie
     /// in two members, or in none the landed evaluation finds.
@@ -1027,6 +1033,7 @@ impl Refusal {
                 each,
             },
             Self::PickedMember { node } => Self::PickedMember { node: again(node) },
+            Self::NothingOpened { node } => Self::NothingOpened { node: again(node) },
             Self::SeveralBodies { node } => Self::SeveralBodies { node: again(node) },
             Self::NoSteps { node } => Self::NoSteps { node: again(node) },
             Self::StepsEditStale { node } => Self::StepsEditStale { node: again(node) },
@@ -1243,6 +1250,7 @@ impl Refusal {
             | Self::WrongNodeKind { .. }
             | Self::NoSteps { .. }
             | Self::PickedMember { .. }
+            | Self::NothingOpened { .. }
             | Self::SeveralBodies { .. }
             | Self::NotABodyRead { .. }
             | Self::StepClear(_)
@@ -1322,6 +1330,7 @@ impl Refusal {
             | Self::WrongNodeKind { .. }
             | Self::NoSteps { .. }
             | Self::PickedMember { .. }
+            | Self::NothingOpened { .. }
             | Self::SeveralBodies { .. }
             | Self::NotABodyRead { .. }
             | Self::StepClear(_)
@@ -1785,6 +1794,11 @@ impl Refusal {
                 node(held),
                 " is a family, and a selection reads one body: pick on one drawn member \
                  of it, once the document has landed"
+            ),
+            Self::NothingOpened { node: held } => say!(
+                out,
+                node(held),
+                " opens no face, so none of its walls ends beside one: open a face first"
             ),
             Self::SeveralBodies { node: held } => say!(
                 out,

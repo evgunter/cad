@@ -541,14 +541,11 @@ fn added_as_one(doc: &Doc<ProfileProgram>, group: &Group) -> String {
     let swapped: Vec<String> = swapped
         .into_iter()
         .map(|(goes, now)| {
+            // What is there already is not what comes.
             let new = now.iter().filter_map(|&body| group::drawn_as(doc, body));
-            let new = new
-                .into_iter()
-                .any(|body| comes.iter().any(|&(var, _)| var == body));
-            format!(
-                "{goes} with {}",
-                group::said(doc, &now, if new { &comes } else { &shown })
-            )
+            let new = { new }.any(|body| comes.iter().any(|&(var, _)| var == body));
+            let of = if new { &comes } else { &shown };
+            format!("{goes} with {}", group::said(doc, &now, of))
         })
         .collect();
     let swapped = swapped.join(" and ");
@@ -809,7 +806,9 @@ impl Bench {
             Door::Place(body) => {
                 super::placed_in_world(run, BodyRead::plain(Operand::Var(body))).map_err(refused)?
             }
-            Door::Group(group) => self.write_group(run, (&group, read), press, (moved, seed))?,
+            Door::Group(group) => {
+                self.write_group(run, (&group, read, asked), press, (moved, seed))?
+            }
             Door::Member { .. } => unreachable!("a member is an entry, and no body of its own"),
         };
         // One entry of the copy, where the first replaced stood.
@@ -876,7 +875,7 @@ impl Bench {
     fn write_group(
         &self,
         run: &mut Recording<'_, ProfileProgram>,
-        (group, read): (&Group, VarId),
+        (group, read, asked): (&Group, VarId, Asked),
         press: Press<'_>,
         (moved, seed): (&mut Moved, &mut Option<pncad::document::Answered>),
     ) -> Result<VarId, Refusal> {
@@ -923,7 +922,13 @@ impl Bench {
         // The list as written holds each body once, as the latest it has
         // become, or the press is none.
         let body = group::drawn_as(run.doc(), read).unwrap_or(read);
-        if !group.is_listed_once(run.doc(), &self.standing, (list, body)) {
+        // A family on its own is asked for as it is, beside what features
+        // made of it.
+        let asked = match (group.list, &group.joining[..], asked) {
+            (None, [_], Asked::Whole) => Asked::AsItIs,
+            _ => asked,
+        };
+        if !group.is_listed(run.doc(), &self.standing, list, (body, asked)) {
             return Err(Refusal::NotBroughtIn { body: read });
         }
         let place = match &group.in_world {
@@ -1958,9 +1963,11 @@ impl Way {
         let shows = Shows::by_the_product(doc, standing, &product);
         let absent = listed.absent(&shows, asked);
         // Where the group shows what those were made of, that gives way.
-        if let Some(list) = listed.group()
+        // An add of the whole feature is of the list that has it.
+        let only = listed.group().filter(|_| asked == Asked::Whole);
+        if listed.group().is_some()
             && let Some(made) = group::drawn_as(doc, read)
-            && group::would_double(doc, standing, list, (made, &absent))
+            && group::takes_a_place(&shows, only, (made, &absent))
         {
             return Self::Door(asked);
         }
@@ -1968,7 +1975,9 @@ impl Way {
             return Self::Back(listed, asked, absent);
         }
         match (doc.operation_of(read), member) {
-            (_, Some(at)) => Self::Door(Asked::Shown(at)),
+            // One that is there by a body that it stands on is as it was asked.
+            (_, Some(at)) if listed.shows_member(at) => Self::Door(Asked::Shown(at)),
+            (_, Some(_)) => Self::Door(asked),
             (Some(node), None) if listed.group().is_some() && listed.shows_none() => {
                 Self::There(node)
             }

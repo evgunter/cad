@@ -2,10 +2,11 @@
 id: a-solids-material-about-an-edge-is-read-without-its-other-wall-there
 kind: issue
 title: A solid's material about its upright edge is read from that edge's two walls alone, so a wall of its own that the edge lies in is missed and two disjoint solids are named TouchInterference
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: censusread/solid-cells-at-an-edge
 ---
 
 ## Finding
