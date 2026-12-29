@@ -508,42 +508,137 @@ fn a_wedge_on_a_barrels_corner_edge() {
     }
 }
 
-/// **The corner edge of a loft that turns**, straight between two sections,
-/// in the slanted side of a block that stands inside the loft there: the
-/// walls that meet at the edge turn about it.
-#[test]
-fn a_block_on_a_turned_frustums_corner_edge() {
-    let (s, c) = 20.0_f64.to_radians().sin_cos();
-    let foot = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)];
-    let head = foot.map(|(x, y): Span| (1.5 * (x * c - y * s), 1.5 * (x * s + y * c)));
-    let ring = |of: [Span; 4]| RawLoop::polygon(of.map(|(x, y)| Point2::new(x, y)));
-    let turned = loft_of_degree(1, [foot, head].map(ring), &[0.0, 2.0]);
+/// A degree-1 loft that turns 20° as it rises, its foot turned `from`
+/// degrees, with a block that runs along x whose slanted side holds the loft's
+/// first corner edge between two heights, and the volume the two share.
+fn turned_loft_and_block(from: f64) -> (Solid, Solid, f64) {
+    let ring = |half: f64, degrees: f64| {
+        let (s, c) = degrees.to_radians().sin_cos();
+        [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]
+            .map(|(x, y): Span| (half * (x * c - y * s), half * (x * s + y * c)))
+    };
+    let (foot, head) = (ring(1.0, from), ring(1.5, from + 20.0));
+    let polygon = |of: [Span; 4]| RawLoop::polygon(of.map(|(x, y)| Point2::new(x, y)));
+    let loft = loft_of_degree(1, [foot, head].map(polygon), &[0.0, 2.0]);
     let corner_at = |k: usize, z: f64| {
         let ((x, y), (u, v)) = (foot[k], head[k]);
         (x + 0.5 * z * (u - x), y + 0.5 * z * (v - y))
     };
-    // The block runs along x from 0 to 3, its section over (y, z).
-    let at = |y: f64, z: f64| (Point2::new(y, z), 0.0);
     let (low, high) = (0.5, 1.5);
+    let at = |y: f64, z: f64| (Point2::new(y, z), 0.0);
     let section = vec![
         at(0.0, low),
         at(corner_at(0, low).1, low),
         at(corner_at(0, high).1, high),
         at(0.0, high),
     ];
-    let plane = SketchPlane::from_frame(RigidMotion::axes_yz(Point3::origin()));
-    let block = finished("the block", prism_on(plane, section, 3.0, tol()), tol());
+    let plane = SketchPlane::from_frame(RigidMotion::axes_yz(Point3::new(-1.0, 0.0, 0.0)));
+    let block = finished("the block", prism_on(plane, section, 4.0, tol()), tol());
     let shared = integral((low, high), |z| {
-        let mut ring: Vec<Span> = (0..4).map(|k| corner_at(k, z)).collect();
         let top = corner_at(0, z).1;
-        for inside in [&(|p: Span| p.0) as &dyn Fn(Span) -> f64, &|p| p.1, &|p| {
-            top - p.1
-        }] {
+        let mut ring: Vec<Span> = (0..4).map(|k| corner_at(k, z)).collect();
+        for inside in [
+            &(|p: Span| p.0 + 1.0) as &dyn Fn(Span) -> f64,
+            &|p| p.1,
+            &|p| top - p.1,
+        ] {
             ring = clipped(&ring, inside);
         }
         let next = ring.iter().cycle().skip(1);
         let twice = ring.iter().zip(next).map(|(p, q)| p.0 * q.1 - q.0 * p.1);
         0.5 * twice.sum::<f64>()
     });
-    pocket("a turned frustum", &turned, &block, shared);
+    (loft, block, shared)
+}
+
+/// **A block that holds a turned loft's corner edge in its side**, both walls
+/// at the edge clear of that side, is united with the loft where the block is
+/// given first, and the block less the loft and their common part build too.
+/// With the loft first the join refuses, a ring on a wall unread
+/// (`work/sectarms/a-block-on-a-turned-lofts-corner-edge-refuses-in-one-operand-order.md`).
+#[test]
+fn a_block_on_a_turned_lofts_corner_edge_builds_with_the_block_first() {
+    let (loft, block, shared) = turned_loft_and_block(35.0);
+    let (vl, vb) = (volume(&loft).0, volume(&block).0);
+    let told = "a turned loft";
+    for (op, answer, want) in [
+        (
+            "the common part",
+            topo::boolean::intersect(&block, &loft, tol()),
+            shared,
+        ),
+        (
+            "the union",
+            topo::boolean::union(&block, &loft, tol()),
+            vl + vb - shared,
+        ),
+        (
+            "the block less it",
+            topo::boolean::subtract(&block, &loft, tol()),
+            vb - shared,
+        ),
+    ] {
+        holds(told, op, (&loft, &block), built(told, answer), want);
+    }
+    for answer in [
+        topo::boolean::intersect(&loft, &block, tol()),
+        topo::boolean::union(&loft, &block, tol()),
+        topo::boolean::subtract(&loft, &block, tol()),
+    ] {
+        let refused = answer.err();
+        assert!(
+            matches!(refused, Some(BooleanError::Join(_))),
+            "{refused:?}"
+        );
+    }
+}
+
+/// **Where the block's side holds the turned loft's foot edge too**, one
+/// wall's control point stands on that side at the foot, and the block less
+/// the loft refuses: which side the wall leaves to is not read off such a row
+/// (`work/sectarms/a-wall-that-keeps-to-one-side-refuses-by-its-control-points.md`).
+/// The other answers build, but at ε 1e-6, where the wall bends too little for
+/// the band to tell it from flat and every one escalates.
+#[test]
+fn a_block_that_holds_a_turned_lofts_foot_and_corner_edges_is_united_with_it() {
+    let (loft, block, shared) = turned_loft_and_block(0.0);
+    let less = topo::boolean::subtract(&block, &loft, tol()).err();
+    if geom_core::Band::linear(tol()).unwrap().zero() > 1e-7 {
+        for refused in [less, topo::boolean::union(&loft, &block, tol()).err()] {
+            assert!(
+                matches!(refused, Some(BooleanError::Escalated(..))),
+                "{refused:?}"
+            );
+        }
+        return;
+    }
+    let told = "a turned loft and its foot";
+    all_but_the_block_less_the_loft_build(told, &loft, &block, shared);
+    the_block_first_unites(told, &loft, &block, shared);
+    assert!(
+        matches!(
+            less,
+            Some(BooleanError::EdgeInFace {
+                gap: topo::EdgeInFaceGap::SideTurns,
+                ..
+            })
+        ),
+        "{less:?}"
+    );
+}
+
+/// **With a wall of the turned loft on each side of the block's**, the
+/// section of the wall that the block's side cuts is not found
+/// (`work/sectarms/a-block-on-a-turned-lofts-corner-edge-refuses-in-one-operand-order.md`).
+#[test]
+fn a_block_whose_side_parts_a_turned_lofts_walls_refuses() {
+    let (loft, block, _) = turned_loft_and_block(-20.0);
+    let refused = topo::boolean::union(&loft, &block, tol()).err();
+    assert!(
+        matches!(
+            refused,
+            Some(BooleanError::GermSectionUnbuilt { .. } | BooleanError::Escalated(..))
+        ),
+        "{refused:?}"
+    );
 }
