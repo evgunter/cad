@@ -165,6 +165,8 @@ mod a_cut_beside_a_lofts_seam_splits;
 mod a_cut_by_a_curved_seat_refuses_its_material;
 #[path = "a_cut_by_a_seated_tool_cuts_its_ball_in.rs"]
 mod a_cut_by_a_seated_tool_cuts_its_ball_in;
+#[path = "a_cut_through_a_rest_is_each_pieces_cut.rs"]
+mod a_cut_through_a_rest_is_each_pieces_cut;
 #[path = "a_cylinder_split_just_off_its_rim_vertex.rs"]
 mod a_cylinder_split_just_off_its_rim_vertex;
 #[path = "a_described_edge_leaves_no_stale_row.rs"]
