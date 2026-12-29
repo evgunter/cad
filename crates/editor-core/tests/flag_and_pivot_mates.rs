@@ -472,7 +472,7 @@ fn a_cone_and_a_torus_each_give_a_pivot() {
         let axis = pose(PoseDef::Axis {
             of: cell(body, &face),
         });
-        let read = value(&doc, body, &axis, PoseRole::Axis);
+        let read = value(&doc, body, &axis, PoseRole::Direction);
         let Ok(PoseValue::Axis(line)) = read else {
             panic!("an axis, not {read:?}")
         };
