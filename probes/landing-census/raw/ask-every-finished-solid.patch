@@ -1,0 +1,198 @@
+diff --git a/crates/geom-core/src/k_stats.rs b/crates/geom-core/src/k_stats.rs
+index 6a832025375..317e50a52c8 100644
+--- a/crates/geom-core/src/k_stats.rs
++++ b/crates/geom-core/src/k_stats.rs
+@@ -720,6 +720,8 @@ fn classify_saying(
+             .map(|settled| settled.named(name))
+             .map_err(|open| open.named(name))
+     };
++    #[cfg(feature = "test-support")]
++    trace::take(name, || format!("{outcome:?}"));
+     // THE STAGED-CEILING DIAL, and it exists only under the test-only
+     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
+     // feature off there is no branch here at all, which is the whole
+@@ -7847,3 +7849,42 @@ mod ending_rows {
+         assert_eq!(last(Some(1.0), false, sliver), [false]);
+     }
+ }
++/// MEASUREMENT ONLY: one cell's decisions, by name, value and caller.
++#[cfg(feature = "test-support")]
++pub mod trace {
++    use std::cell::RefCell;
++    use std::collections::BTreeMap;
++    #[derive(Default)]
++    pub struct Tally {
++        pub every: u64,
++        pub taken: u64,
++        pub by: BTreeMap<String, (u64, BTreeMap<String, u64>)>,
++        pub stacks: BTreeMap<String, u64>,
++    }
++    thread_local! { static T: RefCell<Option<Tally>> = const { RefCell::new(None) }; static N: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
++    /// How many this thread has taken.
++    pub fn count() -> u64 { N.with(std::cell::Cell::get) }
++    pub fn start(every: u64) { T.with(|t| *t.borrow_mut() = Some(Tally { every, ..Tally::default() })); }
++    pub fn stop() -> Option<Tally> { T.with(|t| t.borrow_mut().take()) }
++    pub(super) fn take(name: super::Predicate, says: impl FnOnce() -> String) {
++        N.with(|n| n.set(n.get() + 1));
++        T.with(|t| {
++            let mut t = t.borrow_mut();
++            let Some(t) = t.as_mut() else { return };
++            let n = t.by.entry(format!("{name:?}")).or_default();
++            n.0 += 1;
++            *n.1.entry(says()).or_default() += 1;
++            t.taken += 1;
++            if t.taken % t.every == 0 {
++                let b = std::backtrace::Backtrace::force_capture().to_string();
++                let mut fns: Vec<&str> = b.lines().filter_map(|l| l.trim().split_once(": ").map(|x| x.1))
++                    .filter(|f| (f.contains("topo::") || f.contains("geom")) && !f.contains("k_stats") && !f.contains("closure"))
++                    .collect();
++                fns.dedup();
++                let end = fns.iter().position(|f| f.contains("pair_read")).unwrap_or(fns.len());
++                let s: Vec<String> = fns[..end].iter().map(|f| f.split('<').next().unwrap_or("").rsplit("::").next().unwrap_or("").to_owned() + if f.starts_with('<') { f } else { "" }).collect();
++                *t.stacks.entry(s.join(" < ")).or_default() += 1;
++            }
++        });
++    }
++}
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index b0b183f8d98..4792adacc47 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -4170,18 +4170,18 @@ impl Bucket {
+ 
+ // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+ // (its own ledger paragraph in real.rs); no bracket of T is branched on
+-impl<T, W, F> Question<T> for Bound<'_, W, F>
+-where
+-    T: geom_brep::ScalarLanes + CertifiedBounds,
+-    F: FnMut(Candidate<'_, '_, T>) -> Result<W, String>,
+-{
+-    fn pair(
++impl<W, F> Bound<'_, W, F> {
++    fn pair_read<T>(
+         &mut self,
+         walk: &mut Walk,
+         task: Task,
+         x: &Window<'_, T>,
+         y: &Window<'_, T>,
+-    ) -> ControlFlow<()> {
++    ) -> ControlFlow<()>
++    where
++        T: geom_brep::ScalarLanes + CertifiedBounds,
++        F: FnMut(Candidate<'_, '_, T>) -> Result<W, String>,
++    {
+         let Some(sh) = self.shared.get(task.k) else {
+             // Unreachable: the frontier was built from these very
+             // indices. Counted rather than skipped.
+@@ -4763,6 +4763,59 @@ where
+         }
+         ControlFlow::Continue(())
+     }
++}
++
++impl<T, W, F> Question<T> for Bound<'_, W, F>
++where
++    T: geom_brep::ScalarLanes + CertifiedBounds,
++    F: FnMut(Candidate<'_, '_, T>) -> Result<W, String>,
++{
++    fn pair(
++        &mut self,
++        walk: &mut Walk,
++        task: Task,
++        x: &Window<'_, T>,
++        y: &Window<'_, T>,
++    ) -> ControlFlow<()> {
++        if std::env::var_os("CAD_CELL_LOG").is_none() {
++            return self.pair_read(walk, task, x, y);
++        }
++        let c = |c: &Cell| format!("{:.6e},{:.6e},{:.6e},{:.6e}", c.u.0, c.u.1, c.v.0, c.v.1);
++        let is = format!("{:?}|{:?}|{}|{}", x.face, y.face, c(&task.pair.a), c(&task.pair.b));
++        let traced = std::env::var("CAD_TRACE").is_ok_and(|t| t.split(';').any(|t| t == is));
++        if traced {
++            geom_core::k_stats::trace::start(if std::env::var_os("CAD_EVERY").is_some() { 1 } else { 20 });
++        }
++        let before = walk.receipt.clone();
++        let asked = geom_core::k_stats::trace::count();
++        let flow = self.pair_read(walk, task, x, y);
++        let asked = geom_core::k_stats::trace::count().saturating_sub(asked);
++        if traced && let Some(t) = geom_core::k_stats::trace::stop() {
++            println!("TRACE {is} asked {asked} taken {}", t.taken);
++            for (name, (n, v)) in &t.by {
++                println!("TN {n} distinct {} most {} {name}", v.len(), v.values().max().unwrap_or(&0));
++                if name.contains("Injective") || name.contains("SelfGap") || name.contains("SupportGap") {
++                    for (said, k) in v.iter().take(12) {
++                        println!("TV {name} x{k} {said:.260}");
++                    }
++                }
++            }
++            for (s, n) in &t.stacks {
++                println!("TS {n} {s}");
++            }
++        }
++        let r = &walk.receipt;
++        let how = if r.splits > before.splits { "split" }
++            else if r.outside > before.outside { "outside" }
++            else if r.certified > before.certified { "certified" }
++            else if r.refused > before.refused { "refused" }
++            else { "apart" };
++        println!(
++            "CELL\t{:?}\t{:?}\t{:?}\t{:?}\t{}\t{}\t{}\t{how}\t{asked}",
++            x.face, x.surface.kind(), y.face, y.surface.kind(), task.pair.depth, c(&task.pair.a), c(&task.pair.b),
++        );
++        flow
++    }
+ 
+     fn fine(&self) -> Option<Fine> {
+         Fine::of(self.sweep, self.injective)
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index 1bd0f96610f..825329e09c9 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -14145,6 +14145,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+         if !read.refused.is_empty() {
+             return Err(read.refused);
+         }
++        probe_ask(&body, band, tol);
+         let bar = Bar::of_gate(records.is_empty(), &read);
+         Ok(Self {
+             body,
+@@ -25261,3 +25262,39 @@ pub(crate) mod approx_read_tally {
+         TALLY.with(|t| t.replace((0, 0)))
+     }
+ }
++
++/// MEASUREMENT ONLY: the embedding question of a finished `f64` body.
++fn probe_ask<T: geom_core::Real>(body: &Body<T>, band: Band, tol: Tol) {
++    if std::env::var_os("CAD_ASK").is_none() {
++        return;
++    }
++    let Some(body) = (body as &dyn core::any::Any).downcast_ref::<Body<f64>>() else { return };
++    let Ok(of) = geometric(body, tol) else { println!("ASK tier3"); return };
++    for (solid, _) in body.solids() {
++        let faces: Vec<FaceKey> = body.faces_of_solid(solid).unwrap_or_default();
++        let n = faces.len();
++        println!("SOLID\t{n}");
++        let start = std::time::Instant::now();
++        let r = crate::clearance::embedded(&of, faces, band, crate::clearance::Budgets { max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 65_536 });
++        println!("ASK\t{n}\t{:.200}\t{}\t{:.3}", format!("{:?}", r.verdict), r.receipt.splits, start.elapsed().as_secs_f64());
++        let crate::clearance::Embedding::Refused(refusal) = &r.verdict else { continue };
++        let said = format!("{refusal:?}");
++        let named: Vec<FaceKey> = body.faces().map(|(f, _)| f).filter(|f| said.contains(&format!("{f:?}"))).collect();
++        for f in &named {
++            println!("FACE\t{f:?}\t{:?}", body.face_surface(*f));
++        }
++        for (e, edge) in body.edges() {
++            let on: Vec<FaceKey> = [Some(edge.he_plus), Some(edge.he_minus)].into_iter().flatten()
++                .filter_map(|h| body.face_of_half_edge(h)).collect();
++            if !named.iter().all(|f| on.contains(f)) { continue }
++            let Some(c) = body.get_curve_geom(edge.curve).and_then(|g| g.certified()) else { continue };
++            let (t0, t1) = c.params();
++            for k in 0..=64 {
++                let t = t0 + (t1 - t0) * f64::from(k) / 64.0;
++                let p = c.carrier().eval(t);
++                let q = c.carrier().eval(t + 1e-6 * (t1 - t0));
++                println!("EDGE\t{e:?}\t{k}\t{:.9}\t{:.9}\t{:.9}\t{:.9}\t{:.9}\t{:.9}", p.x, p.y, p.z, q.x - p.x, q.y - p.y, q.z - p.z);
++            }
++        }
++    }
++}
