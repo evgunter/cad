@@ -1065,3 +1065,14 @@ At 1e-9 on c5f895a6594 (two merges of main before the frozen head): `topo` 12,
 for two pins that moved and are repaired. Two of main's had no row and have one
 now on GREEN's slate (the post leaned far, the round-rimmed corner's seed).
 The lane keeps its worktree for the reviews' findings.
+
+## 2026-12-29 20:10Z — PR 11603: round 2 is in, round 3 reads it
+
+Head 96bbb732b9d. The whole edges are asked first off a plane and on one; the
+trap that made a cusp with a cut beside it refuse is closed. SECTARMS' finding
+is confirmed by rows on a plane, a cylinder, a cone and a donut, red until PR
+12231's cure is merged. Fast sets: 23,588 of 23,588 at three ε. Accepted as P3,
+and filed: a 12-turn thread's check is 63% dearer; edges tens of bands apart over
+a metre stay undecided on a round wall at the finest ε, where main finishes one
+such slot. The same reviewer reads the fixes and three merges now, and the cure's
+merge last.
