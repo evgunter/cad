@@ -661,6 +661,35 @@ fn a_rod_that_ends_beside_a_slanted_side_unites() {
     }
 }
 
+/// **A rod that ends beside a side nearly along its rim unites with the
+/// plate**: the rim keeps in band of the side all the way to where the two
+/// meet, and stands clear of it only at the far end of what is flat of the rim.
+///
+/// Mutant: an edge's longer way read at its middle alone, red.
+#[test]
+fn a_rod_that_ends_beside_a_side_nearly_along_its_rim_unites() {
+    let (deep, slope) = (3.5 * flat(), 21.0 * tol().eps() / flat());
+    let notch = [
+        (-1.0, -0.6),
+        (1.0, -0.6),
+        (1.0, 0.5),
+        (0.9 - slope * (0.5 + deep), 0.5),
+        (0.9, -deep),
+        (0.77, 0.26),
+        (0.74, 0.5),
+        (-1.0, 0.5),
+    ];
+    let plate = slab(&notch, &[]);
+    for off in [2.9, -2.8] {
+        let what = format!("{off} eps inside the side");
+        united(
+            &what,
+            &plate,
+            &rod(0.9 - slope * deep + off * tol().eps(), 1.2),
+        );
+    }
+}
+
 /// **A plane at a slant close to a rod's end finishes**, on a plain plate: what
 /// is left of the touch on one side may be too short for its middle to stand
 /// clear of its ends, and the records state both.

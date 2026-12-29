@@ -157,7 +157,8 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
 /// crossings of the face's boundary is out of the face ([`run_in_face`]). The
 /// runs are read over `within`, which holds `span` and which the face's surface
 /// holds to the zero band: a run that goes on past `span` with no crossing is
-/// one run, and may stand clear of the boundary only there. What some of the
+/// one run, and may stand clear of the boundary only there, at its middle or
+/// at an end of it that is no crossing. What some of the
 /// boundary is undecided over may be crossed, so there only the part in `span`
 /// speaks for it.
 ///
@@ -191,11 +192,24 @@ pub(crate) fn keeps_to_face<T: geom_brep::ScalarLanes>(
             .iter()
             .any(|u| overlaps(&swept, u.window, run, band));
         let read = if doubted {
-            (run.0.max(span.0), run.1.min(span.1))
+            run_in_face(
+                (body, face),
+                curve,
+                (run.0.max(span.0), run.1.min(span.1)),
+                band,
+            )
         } else {
-            run
+            let clear =
+                |at: &FaceContainment| matches!(at, FaceContainment::In | FaceContainment::Out);
+            let end = |t| {
+                place_in_face((body, face), curve, t, band)
+                    .ok()
+                    .filter(clear)
+            };
+            run_in_face((body, face), curve, run, band)
+                .or_else(|why| [run.0, run.1].into_iter().find_map(end).ok_or(why))
         };
-        match run_in_face((body, face), curve, read, band) {
+        match read {
             Ok(FaceContainment::Out) => return Ok(false),
             Ok(_) => {}
             Err(why) => {
@@ -219,14 +233,29 @@ pub(crate) fn keeps_to_face<T: geom_brep::ScalarLanes>(
 ///
 /// # Errors
 ///
-/// Why the middle was left unread.
+/// As [`place_in_face`].
 fn run_in_face<T: geom_brep::ScalarLanes>(
     (body, face): (&Body<T>, FaceKey),
     curve: &geom::Curve3<T>,
     run: (T, T),
     band: Band,
 ) -> Result<FaceContainment, FaceUnread> {
-    let at = crate::held::Held::in_band(curve.eval(geom::mid_param(run.0, run.1)));
+    place_in_face((body, face), curve, geom::mid_param(run.0, run.1), band)
+}
+
+/// Where the point of `curve` at `t`, on `face`'s surface to the zero band,
+/// stands against the face.
+///
+/// # Errors
+///
+/// Why the point was left unread.
+fn place_in_face<T: geom_brep::ScalarLanes>(
+    (body, face): (&Body<T>, FaceKey),
+    curve: &geom::Curve3<T>,
+    t: T,
+    band: Band,
+) -> Result<FaceContainment, FaceUnread> {
+    let at = crate::held::Held::in_band(curve.eval(t));
     let at = crate::contain::placement_on_carrier(body, face, at, band);
     station_place(at.map(|(at, ..)| at))
 }

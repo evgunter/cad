@@ -382,7 +382,7 @@ impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
         match run_reading(surface, curve, Run { root, end }, self.band) {
             RunReading::On => {
                 // work-bound: cap — the way stays unread, for the reason that it was read alone
-                const WIDER: usize = 8;
+                const WIDER: usize = 16;
                 let way = (root.min(end), root.max(end));
                 let read = |within| {
                     let faced = (self.body, face);
@@ -392,7 +392,7 @@ impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
                 let mut past = way.1 - way.0;
                 read(way).or_else(|why| {
                     for _ in 0..WIDER {
-                        past = past * T::from_f64(4.0);
+                        past = past + past;
                         let (root, end) = ((way.0 - past).max(from), (way.1 + past).min(to));
                         let on = run_reading(surface, curve, Run { root, end }, self.band);
                         if on != RunReading::On {
