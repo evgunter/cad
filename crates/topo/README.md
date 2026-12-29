@@ -1082,9 +1082,17 @@ and a corner is read by its angle only in a cell that holds the corner
 and little else. So a cell still wider than a small multiple of ε, today
 16, is split on, and the question counts those splits: today 2,048. A
 question that runs out of them refuses as it does at the share, by the
-same name. A caller that sets a larger share is answered at its own. What this gives up: a corner beside an edge shorter than
-about that width refuses on a large face, as does one that needs more
-splits.
+same name. One pair of cells left open refuses the question, so to find
+that pair soon the splits go to one pair at a time: after the first few of
+each two faces, today 256, a pair is taken as fine as it goes before the next
+is begun. Those first few go to every pair alike, a level at a time, since a
+crossing is an answer too and may lie in another pair. The order never costs a
+certificate, which needs every pair read. A caller that sets a larger
+share is answered at its own. What this gives up: a corner beside an edge
+shorter than about that width refuses on a large face, as does one that
+needs more splits. A crossing found only after the first few, or two places
+shown to coincide, may be told as a refusal, and then which of the two is told
+may turn on the order of the faces.
 
 **A cell beside what is shared is read as one that holds it.** The proof
 starts from what the two faces share, so a cell that does not reach it can
