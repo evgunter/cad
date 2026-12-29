@@ -887,7 +887,8 @@ fn a_plate_opens_round_two_bosses_near_its_edges() {
 
 /// A pocket's floor round a pillar that an arm ties to the pocket's wall: the
 /// pillar's end stands inside the pocket's wall's, so its hole lies in two
-/// outer boundaries, and is in the nearer.
+/// outer boundaries, and is in the nearer. With a bore through the floor as
+/// well, the floor has two holes, and neither part is at its one hole.
 #[test]
 fn a_pocket_opens_round_a_pillar() {
     let pocket = less(
@@ -906,6 +907,16 @@ fn a_pocket_opens_round_a_pillar() {
         let want = whole - round - pillar - arm;
         let made = opens("a pillar", &body, &[floor], t, want);
         assert_eq!(kinds(&made), [WALL, (RimOutline::Hollow, RimPlace::Hole)]);
+        let bored = less(&body, &rod((18., 14.), 3., (-5., 15.)));
+        let floor = face(&bored, [12., 7., 10.], [0., 0., 1.]);
+        let want = want - PI * 90. + PI * (3. + t).powi(2) * (10. - t);
+        let made = opens("a pillar and a bore", &bored, &[floor], t, want);
+        let found = kinds(&made);
+        assert_eq!((found.len(), found[0]), (3, WALL), "at {t}: {found:?}");
+        for of in [RimOutline::Opened, RimOutline::Hollow] {
+            let part = (of, RimPlace::Between);
+            assert!(found.contains(&part), "at {t}: {found:?}");
+        }
     }
 }
 

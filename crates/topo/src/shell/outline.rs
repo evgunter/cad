@@ -673,6 +673,8 @@ impl<T: Real> Lie<T> {
             })
         };
         let stands: Vec<(RimOutline, bool)> = parts.iter().map(|p| (p.of, at_outer(p))).collect();
+        // A wall that goes down round a hole ends in one part, all the way
+        // round, however near the face's edge is: the two never meet.
         for (part, stand) in parts.iter_mut().zip(&stands) {
             let alone = stands.iter().filter(|&other| other == stand).count() == 1;
             part.place = match stand.1 {
