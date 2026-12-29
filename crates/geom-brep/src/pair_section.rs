@@ -2222,9 +2222,13 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 /// `stretch_reading::at_both_ends` and the face reading's touch at a seam).
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
-    if crate::REVIEW_12113_MUTANT.load(core::sync::atomic::Ordering::Relaxed) & 1 != 0
-        && matches!(arm(a, b), Arm::PlaneCylinder | Arm::PlaneElliptic)
-    {
+    let probe = crate::review_12113_mask();
+    let back = match arm(a, b) {
+        Arm::PlaneCylinder => probe & (1 | 16) != 0,
+        Arm::PlaneElliptic => probe & (1 | 8) != 0,
+        _ => false,
+    };
+    if back {
         return false;
     }
     traced_in_r3(a, b) && !matches!(arm(a, b), Arm::ConeRuled)

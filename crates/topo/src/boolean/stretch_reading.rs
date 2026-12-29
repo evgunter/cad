@@ -418,7 +418,7 @@ fn at_both_ends<T: geom_brep::ScalarLanes>(
     if span.is_whole_turn(band) != Ok(true) {
         return all;
     }
-    if geom_brep::REVIEW_12113_MUTANT.load(core::sync::atomic::Ordering::Relaxed) & 2 != 0 {
+    if geom_brep::review_12113_mask() & 2 != 0 {
         return all;
     }
     let named = |end: SpanEnd, m: &BoundaryMeeting<T>| {

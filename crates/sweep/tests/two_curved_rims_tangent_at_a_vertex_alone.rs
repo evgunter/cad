@@ -861,16 +861,68 @@ fn r12113_drive_planes() {
     r_drive("planes", &runs);
 }
 
+fn r_run_rows(filters: &[&str], kmask: u8, limit_s: u64) -> String {
+    let exe = std::env::current_exe().unwrap();
+    let path = std::env::temp_dir().join(format!("r12113_rows_{}_{kmask}.txt", std::process::id()));
+    let file = std::fs::File::create(&path).unwrap();
+    let mut c = std::process::Command::new(exe);
+    c.args(filters)
+        .args(["--skip", "r12113_", "--test-threads", "3"])
+        .env("R12113_KMASK", kmask.to_string())
+        .stdout(std::process::Stdio::from(file))
+        .stderr(std::process::Stdio::null());
+    let mut child = c.spawn().unwrap();
+    let start = std::time::Instant::now();
+    let finished = loop {
+        if child.try_wait().unwrap().is_some() {
+            break true;
+        }
+        if start.elapsed().as_secs() > limit_s {
+            let _ = child.kill();
+            let _ = child.wait();
+            break false;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    };
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut ok = 0;
+    let mut failed = Vec::new();
+    for l in text.lines() {
+        if let Some(rest) = l.strip_prefix("test ") {
+            if rest.ends_with("... ok") {
+                ok += 1;
+            } else if rest.ends_with("... FAILED") {
+                failed.push(rest.trim_end_matches(" ... FAILED").to_string());
+            }
+        }
+    }
+    format!(
+        "kmask {kmask}: finished {finished} in {} s, ok {ok}, failed {}: {failed:?}",
+        start.elapsed().as_secs(),
+        failed.len()
+    )
+}
+
+fn r_drive_existing(filters: &[&str]) {
+    let out: Vec<String> = std::thread::scope(|s| {
+        let handles: Vec<_> = [0_u8, 8, 1, 2, 4]
+            .into_iter()
+            .map(|m| s.spawn(move || r_run_rows(filters, m, 1500)))
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    panic!("R12113 existing rows\n{}", out.join("\n"));
+}
+
 #[test]
-fn r12113_drive_rows() {
-    r_drive(
-        "rows",
-        &[
-            ("default", 0),
-            ("default", 1),
-            ("default", 2),
-            ("default", 4),
-            ("default", 7),
-        ],
-    );
+fn r12113_drive_existing() {
+    r_drive_existing(&[
+        "two_curved_rims_tangent_at_a_vertex_alone::",
+        "section_end_poses::",
+        "a_plane_along_an_elliptic_cut::",
+        "an_arc_extrudes_along_any_lean::",
+        "section_ellipse_seam_poses::",
+        "a_keel_ring_in_an_elliptic_section::",
+        "band_apart_partners_on_a_steep_ellipse::",
+    ]);
 }

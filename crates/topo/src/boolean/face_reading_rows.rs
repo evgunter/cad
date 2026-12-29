@@ -2551,3 +2551,141 @@ fn a_crossing_at_the_trims_edge_is_split_with_the_models_tangent() {
         }
     }
 }
+
+// ===== Review probes for PR 12113 (probe branch only, never merged) =====
+
+fn r_run_rows(filters: &[&str], kmask: u8, limit_s: u64) -> String {
+    let exe = std::env::current_exe().unwrap();
+    let path = std::env::temp_dir().join(format!("r12113_rows_{}_{kmask}.txt", std::process::id()));
+    let file = std::fs::File::create(&path).unwrap();
+    let mut c = std::process::Command::new(exe);
+    c.args(filters)
+        .args(["--skip", "r12113_", "--test-threads", "3"])
+        .env("R12113_KMASK", kmask.to_string())
+        .stdout(std::process::Stdio::from(file))
+        .stderr(std::process::Stdio::null());
+    let mut child = c.spawn().unwrap();
+    let start = std::time::Instant::now();
+    let finished = loop {
+        if child.try_wait().unwrap().is_some() {
+            break true;
+        }
+        if start.elapsed().as_secs() > limit_s {
+            let _ = child.kill();
+            let _ = child.wait();
+            break false;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    };
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut ok = 0;
+    let mut failed = Vec::new();
+    for l in text.lines() {
+        if let Some(rest) = l.strip_prefix("test ") {
+            if rest.ends_with("... ok") {
+                ok += 1;
+            } else if rest.ends_with("... FAILED") {
+                failed.push(rest.trim_end_matches(" ... FAILED").to_string());
+            }
+        }
+    }
+    format!(
+        "kmask {kmask}: finished {finished} in {} s, ok {ok}, failed {}: {failed:?}",
+        start.elapsed().as_secs(),
+        failed.len()
+    )
+}
+
+fn r_drive_existing(filters: &[&str]) {
+    let out: Vec<String> = std::thread::scope(|s| {
+        let handles: Vec<_> = [0_u8, 8, 1, 2, 4]
+            .into_iter()
+            .map(|m| s.spawn(move || r_run_rows(filters, m, 1500)))
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    panic!("R12113 existing rows\n{}", out.join("\n"));
+}
+
+#[test]
+fn r12113_drive_existing() {
+    r_drive_existing(&[
+        "region_rows",
+        "stretch_reading",
+        "face_reading",
+        "carrier_touch",
+        "section_table",
+    ]);
+}
+
+/// A circle of radius 3 in the plane `z = ½`, dipping half the band's zero
+/// into the unit wall at azimuth `±(½ + k·√escalate)`, just past an edge of
+/// the wall face, read as a whole turn whose seam is the touch.
+#[test]
+fn r12113_a_whole_turns_seam_touch_against_the_face() {
+    let (y, face) = wall_face();
+    let tau = core::f64::consts::TAU;
+    let mut lines = Vec::new();
+    for mask in [0_u8, 4] {
+        geom_brep::REVIEW_12113_MUTANT.store(mask, core::sync::atomic::Ordering::Relaxed);
+        for sign in [1.0, -1.0] {
+            for k in [0.1, 0.5, 3.0] {
+                let u = sign * (0.5 + k * band().escalate().sqrt());
+                let normal = Vec3::new(u.cos(), u.sin(), 0.0);
+                let off = -band().zero() / 2.0;
+                let circle = Curve3::circle(
+                    Point3::origin() + normal * (4.0 + off) + Vec3::new(0.0, 0.0, 0.5),
+                    Vec3::unit_z(),
+                    geom_core::Size::fixture(3.0),
+                    Vec3::new(-u.cos(), -u.sin(), 0.0),
+                );
+                for params in [(0.0, tau), (-tau, 0.0), (-3.0, tau - 3.0), (-0.5, 0.5)] {
+                    let span = Span::new(&circle, params);
+                    let answer = geom_brep::curve_face::cross(&span, &unit_wall(), band());
+                    let asked = match &answer {
+                        Ok(c) => c
+                            .meetings
+                            .iter()
+                            .map(|m| format!("{:?} {:?}", m.on_span, m.kind))
+                            .collect::<Vec<_>>()
+                            .join("; "),
+                        Err(_) => "cross refused".to_string(),
+                    };
+                    let got = face_crossings(
+                        (&y, Operand::B),
+                        face,
+                        &unit_wall(),
+                        &span,
+                        answer,
+                        &solved,
+                        band(),
+                    );
+                    let read = match got {
+                        Ok(FaceCrossings::Met { meetings, .. }) => format!(
+                            "Met {:?}",
+                            meetings
+                                .iter()
+                                .map(|m| match m {
+                                    FaceMeeting::End => "End",
+                                    FaceMeeting::Inside { .. } => "Inside",
+                                    FaceMeeting::TouchOnFace(_) => "TouchOnFace",
+                                })
+                                .collect::<Vec<_>>()
+                        ),
+                        Ok(FaceCrossings::Refused(_)) => "Refused".to_string(),
+                        Ok(FaceCrossings::BesideTrim(_)) => "BesideTrim".to_string(),
+                        Ok(FaceCrossings::Lies) => "Lies".to_string(),
+                        Ok(FaceCrossings::Apart) => "Apart".to_string(),
+                        Ok(FaceCrossings::Unstored(_)) => "Unstored".to_string(),
+                        Err(e) => format!("Err {e:?}"),
+                    };
+                    lines.push(format!(
+                        "mask {mask} side {sign} k {k} span {params:?}: {read}   [pose: {asked}]"
+                    ));
+                }
+            }
+        }
+    }
+    geom_brep::REVIEW_12113_MUTANT.store(0, core::sync::atomic::Ordering::Relaxed);
+    panic!("R12113 seam touch\n{}", lines.join("\n"));
+}

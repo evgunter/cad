@@ -58,6 +58,20 @@
 /// cylinder the operation's region again, bit 2 lists no twin, bit 4 reads
 /// one copy of a touch's arc.
 pub static REVIEW_12113_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+/// The review probe switch as the kernel reads it: the static's bits, and
+/// those of the environment's `R12113_KMASK` (bit 8 hands plane × elliptic
+/// cylinder alone the operation's region, bit 16 plane × round cylinder alone).
+#[must_use]
+pub fn review_12113_mask() -> u8 {
+    static ENV: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    REVIEW_12113_MUTANT.load(core::sync::atomic::Ordering::Relaxed)
+        | *ENV.get_or_init(|| {
+            std::env::var("R12113_KMASK")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0)
+        })
+}
 #[cfg(test)]
 mod admission_family_rows;
 mod aperture;
