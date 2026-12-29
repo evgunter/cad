@@ -9917,6 +9917,8 @@ fn place_of_corner<T: Decide>(
     member: &crate::live::BoundaryMember<'_, T>,
 ) -> Option<geom_core::Point2<T>> {
     surface.spline_chart()?;
+    // loop-discard: audited — a lone vertex has no edge to hold its image; `vertex_on_surface`
+    // reads it all the same, over the whole surface
     let crate::live::BoundaryMember::Edge { he, edge, .. } = member else {
         return None;
     };
