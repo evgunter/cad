@@ -203,6 +203,8 @@ mod a_flat_frustum_revolves;
 mod a_flat_on_a_round_rimmed_disc_moves;
 #[path = "a_flat_ring_stands_from_its_axis_by_its_bores_radius.rs"]
 mod a_flat_ring_stands_from_its_axis_by_its_bores_radius;
+#[path = "a_flat_wall_has_no_end_there.rs"]
+mod a_flat_wall_has_no_end_there;
 #[path = "a_flipped_shallow_dimple.rs"]
 mod a_flipped_shallow_dimple;
 #[path = "a_fold_that_is_cut_is_refused_at_rest.rs"]
@@ -2135,6 +2137,8 @@ mod walls_of_one_solid_that_cross;
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
 
+#[path = "a_loft_whose_wall_folds_over_its_cap_is_refused.rs"]
+mod a_loft_whose_wall_folds_over_its_cap_is_refused;
 #[path = "a_round_result_meets_its_own_operand_again.rs"]
 mod a_round_result_meets_its_own_operand_again;
 #[path = "an_elbow_unites_with_what_is_cut_from_it.rs"]
