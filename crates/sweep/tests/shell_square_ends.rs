@@ -757,11 +757,12 @@ fn a_shallow_tray_with_a_round_edge_refuses() {
     }
 }
 
-/// **Where the band cannot tell the square end from the flat one, the wall
-/// ends flat**, and on either side of there the body is the same to within
-/// what the two ends stand apart, which is under a few of the band's zeros.
+/// **A square end within a zero of the flat one is the flat one, and one that
+/// the band cannot tell from it refuses.** Of the ends it builds, the body is
+/// the same to within what the two stand apart. A wall that leans away from
+/// the opening ends flat, however little. Flat opens them all.
 #[test]
-fn a_lean_that_the_band_cannot_read_ends_flat() {
+fn a_lean_that_the_band_cannot_read_refuses() {
     let tol = Tol::witness();
     let eps = tol.eps();
     let (w, h, l, t) = (6.0, 3.0, 4.0, 0.2);
@@ -775,15 +776,29 @@ fn a_lean_that_the_band_cannot_read_ends_flat() {
         let outline = outline.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
         let body = finished("the bar", prism(outline, l, tol), tol);
         let top = facing(&body, Vec3::unit_y());
+        let made = open(&body, &[top], t, OpeningMode::Square);
+        // Ten of the band's zeros are where it reads a length for certain.
+        if (1.0..10.0).contains(&units) {
+            open(&body, &[top], t, OpeningMode::Flat).expect("flat opens it");
+            let said = made.expect_err("undecided");
+            let ShellError::SquareEndUndecided { face, .. } = said else {
+                panic!("{units}: {said:?}")
+            };
+            assert_eq!(face, top);
+            let said = said.to_string();
+            assert!(
+                said.contains("Recourse: open it with the walls ending flat"),
+                "{said}"
+            );
+            continue;
+        }
+        let cup = made.unwrap_or_else(|e| panic!("{units}: {e} {e:?}"));
         let hollow = (w - lean * (h + t) / 2.0 - 2.0 * t) * (h - t) * (l - 2.0 * t);
-        let cup = open(&body, &[top], t, OpeningMode::Square)
-            .unwrap_or_else(|e| panic!("{units}: {e} {e:?}"));
         assert_eq!(topo::validate_geometric(&cup.body, tol), Ok(()), "{units}");
         let (got, pad) = volume(&cup.body, "the bar");
         let want = volume(&body, "the bar").0 - hollow;
         let apart = deep.abs() * t * l + 1e-9;
-        // Ten of the band's zeros are where it reads a length for certain.
-        assert_eq!(cup.naming.ends.faces.len(), usize::from(units > 10.0));
+        assert_eq!(cup.naming.ends.faces.len(), usize::from(units > 1.0));
         assert!((got - want).abs() <= apart + pad, "{units}: {got}, {want}");
         let mesh =
             mesh::tessellate(&cup.body, 1e-3, tol).unwrap_or_else(|e| panic!("{units}: {e:?}"));

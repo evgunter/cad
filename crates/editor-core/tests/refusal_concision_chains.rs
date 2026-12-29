@@ -1008,7 +1008,7 @@ mod kernel {
             CavityCrosses, CavityUncertified,
             ChartSenseMixed, Face, NoFlatEnd, OpenFaceStale, OpenFaceRepeated,
             OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial,
-            Insert, OpenFaceRimNotExpressible, NoSquareEnd, OpeningShallow,
+            Insert, OpenFaceRimNotExpressible, NoSquareEnd, SquareEndUndecided, OpeningShallow,
             OpeningTouched, OpeningFilled, Rim, Escalated, RimSeamMixed,
             Join, Carry, NotValid,
         ];
@@ -1296,6 +1296,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | S::Insert { .. }
                 | S::OpenFaceRimNotExpressible { .. }
                 | S::NoSquareEnd { .. }
+                | S::SquareEndUndecided { .. }
                 | S::OpeningShallow { .. }
                 | S::OpeningTouched { .. }
                 | S::OpeningFilled { .. }
@@ -7689,6 +7690,14 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     face,
                     wall: other,
                     why: topo::SquareEndBar::Edge,
+                },
+            ),
+            (
+                "SquareEndUndecided",
+                S::SquareEndUndecided {
+                    face,
+                    wall: other,
+                    source: diag(),
                 },
             ),
             (

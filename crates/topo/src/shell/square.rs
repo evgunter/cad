@@ -242,11 +242,12 @@ pub(super) fn clear<T: Real>(
 /// strip, and is refused by name where one does, unless the edge is straight
 /// and they have one normal.
 ///
-/// A reading in the band takes the flat end. Beside a flat opened face the two
-/// ends share the edge, and nowhere over the wall's thickness are they farther
-/// apart than the strip's foot is below the face, which is the length that was
-/// read: so which of them is built moves no point of the wall by more than the
-/// band.
+/// The two ends are one where the band reads no length between them, and that
+/// end is flat. The length is how far the strip's foot is below the opened
+/// face: beside a flat one the two ends share the edge, and nowhere over the
+/// wall's thickness are they farther apart. Where the band does not tell that
+/// length from none, which end the wall has is undecided, and the opening
+/// refuses.
 pub(super) fn read<T: Decide + crate::props::AtRestPolicy>(
     site: &Site<'_, T>,
     solid_charts: &[(SolidKey, ChartGroups)],
@@ -342,14 +343,18 @@ fn lowest_foot<T: Decide + crate::props::AtRestPolicy>(
         )
     };
     let middle = reads(mid_param(span.0, span.1));
-    // An answer in the band is the flat end's ([`read`]).
-    let stands = |(_, starts, foot): (Vec3<T>, T, T)| {
-        let below = decide(
-            ShellRead::StripStands,
-            Margin::of(starts.min(foot)),
-            site.band,
-        );
-        matches!(below, Ok(Sign::Positive))
+    // Level with the opened face or above it the end is flat, so which of the
+    // two it is is not asked.
+    let below = |(_, starts, foot): (Vec3<T>, T, T)| starts.min(foot);
+    let stands = |below: T| {
+        let below = Margin::of(below.max(T::zero()));
+        decide(ShellRead::StripStands, below, site.band)
+            .map(|sign| sign == Sign::Positive)
+            .map_err(|source| ShellError::SquareEndUndecided {
+                face,
+                wall,
+                source: source.erased(),
+            })
     };
     if turns_with(surface(face), carrier, site)? && turns_with(surface(wall), carrier, site)? {
         // A wall that runs smoothly into the opened face has its foot the
@@ -360,7 +365,7 @@ fn lowest_foot<T: Decide + crate::props::AtRestPolicy>(
             Ok(Sign::Zero)
         );
         let depth = if smooth { site.thickness } else { middle.2 };
-        return Ok(stands(middle).then_some(depth));
+        return Ok(stands(below(middle))?.then_some(depth));
     }
     let edge = || barred(face, wall, SquareEndBar::Edge);
     let step = (span.1 - span.0) / T::from_f64(f64::from(STATIONS));
@@ -369,20 +374,24 @@ fn lowest_foot<T: Decide + crate::props::AtRestPolicy>(
         .collect();
     if !geom_brep::edge_nurbs::is_analytic(surface(face)) {
         let leans = along.iter().map(|at| at.1).reduce(T::max);
-        let leans = leans.unwrap_or_else(T::zero);
-        return match site.sign(ShellRead::StripStands, leans)? {
-            Sign::Positive => Err(edge()),
-            Sign::Zero | Sign::Negative => Ok(None),
+        return if stands(leans.unwrap_or_else(T::zero))? {
+            Err(edge())
+        } else {
+            Ok(None)
         };
     }
-    if !along.iter().copied().any(stands) {
+    let depths = || along.iter().copied().map(below);
+    let (Some(least), Some(most)) = (depths().reduce(T::min), depths().reduce(T::max)) else {
+        unreachable!("an edge is read at its middle at least")
+    };
+    if !stands(most)? {
         return Ok(None);
     }
     let turns = along.iter().map(|at| (at.0 - middle.0).norm());
     let turns = turns.reduce(T::max).unwrap_or_else(T::zero);
     if carrier.as_line().is_none()
         || site.sign(ShellRead::CircleTurns, turns * site.thickness)? != Sign::Zero
-        || !along.iter().copied().all(stands)
+        || !stands(least)?
     {
         return Err(edge());
     }

@@ -177,6 +177,9 @@ pub(crate) fn fold_shell_error<T: Real>(
         E::Insert { error } => E::Insert { error },
         E::OpenFaceRimNotExpressible { face, what } => E::OpenFaceRimNotExpressible { face, what },
         E::NoSquareEnd { face, wall, why } => E::NoSquareEnd { face, wall, why },
+        E::SquareEndUndecided { face, wall, source } => {
+            E::SquareEndUndecided { face, wall, source }
+        }
         // As [`E::WallClearance`] is read.
         E::OpeningShallow {
             face,

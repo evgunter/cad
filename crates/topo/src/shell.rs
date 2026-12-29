@@ -730,6 +730,17 @@ pub enum ShellError<T: Real> {
         /// Which of the walls' ends it is that is not built.
         why: SquareEndBar,
     },
+    /// **Whether a wall's square end is the flat one is not decided**
+    /// ([`OpeningMode::Square`]): it stands below the opened face by a length
+    /// in the band.
+    SquareEndUndecided {
+        /// The designated face.
+        face: FaceKey,
+        /// The wall.
+        wall: FaceKey,
+        /// The length read.
+        source: Indeterminate,
+    },
     /// **The body is too shallow at an opening for its walls to end square**
     /// ([`OpeningMode::Square`]): a wall's end reaches in from the opened face
     /// as far as the inner side of the wall across from it, or farther.
@@ -851,6 +862,7 @@ impl<T: Real> ShellError<T> {
             | Self::Insert { .. }
             | Self::OpenFaceRimNotExpressible { .. }
             | Self::NoSquareEnd { .. }
+            | Self::SquareEndUndecided { .. }
             | Self::OpeningShallow { .. }
             | Self::OpeningFilled { .. }
             | Self::OpeningTouched { .. }
@@ -867,7 +879,7 @@ impl<T: Real> ShellError<T> {
     #[must_use]
     pub fn site(&self) -> Vec<EntityId> {
         match self {
-            Self::NoFlatEnd { face, wall, .. } => {
+            Self::NoFlatEnd { face, wall, .. } | Self::SquareEndUndecided { face, wall, .. } => {
                 vec![EntityId::Face(*wall), EntityId::Face(*face)]
             }
             _ => Vec::new(),
@@ -886,6 +898,17 @@ impl<T: Real> ShellError<T> {
         f: &mut impl crate::SayCell,
         at: Option<geom_brep::recourse::ReadAt>,
     ) -> core::fmt::Result {
+        if let Self::SquareEndUndecided { face, wall, source } = self {
+            f.write_str("whether the wall of ")?;
+            f.cell(EntityId::Face(*wall))?;
+            f.write_str(" ends flat in ")?;
+            f.cell(EntityId::Face(*face))?;
+            let ending = source.ending(
+                "open it with the walls ending flat, or lean the wall more, or stand it upright",
+            );
+            let subject = ", which is open, or square to itself just below it,";
+            return write!(f, "{}", source.undecided(subject, ending));
+        }
         let Self::NoFlatEnd {
             face,
             wall,
@@ -1080,7 +1103,9 @@ impl<T: Real> ShellError<T> {
                     core::fmt::from_fn(|f| AsShelled(error, at).write(f))
                 )
             }
-            Self::NoFlatEnd { .. } => self.say(&mut crate::draft::ByKey(f), at),
+            Self::NoFlatEnd { .. } | Self::SquareEndUndecided { .. } => {
+                self.say(&mut crate::draft::ByKey(f), at)
+            }
             Self::OpenFaceStale { .. } => {
                 write!(
                     f,

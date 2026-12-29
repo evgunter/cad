@@ -1728,9 +1728,9 @@ A square end refuses (`NoSquareEnd`), where the mouth narrows,
 It refuses too where the body is so shallow that an end would reach the wall
 across from it (`OpeningShallow`,
 `work/shell/a-shallow-tray-with-a-round-edge-does-not-open-square.md`).
-*Where the band cannot tell the two ends apart, the wall ends flat*: the two
-then stand no farther apart over the wall's thickness than that reading, which
-is under ten of the band's zeros.
+*A square end that the band reads no length away from the flat one is the flat
+one.* Where it does not tell the length between them from none, the opening
+refuses as undecided (`SquareEndUndecided`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, a moved face two of whose edges meet away from a corner
