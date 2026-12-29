@@ -20298,6 +20298,56 @@ fn leaves_curve(
     .map(|(l, _)| l)
 }
 
+/// **Whether the next edge leaves the vertex off the curve's face side**
+/// ([`Leaves::Reflex`]), decided: `false` is "not decided so", whatever else
+/// the edge does. For a corner of a curve that stops at the vertex, on a chart
+/// where no arm reads the two on past it, which is all [`graph_read`] can use
+/// of the next edge there.
+///
+/// It answers as [`leaves_curve`] would. That says reflex of the piece at the
+/// vertex alone ([`walk_from_vertex`]), halved until it is told, before any
+/// other piece of the edge through the vertex is read; the copies by whole turns
+/// scanned before it are the same here. There `leaves_curve` may halve on a
+/// piece told rising, for its advance, and this does not: each half holds the
+/// vertex, whose rate the longer piece already told, so none is told falling.
+/// What `leaves_curve` reads further only
+/// tells its other answers apart, and may be millions of pieces: an edge that
+/// all but keeps to one column has its advance told over no longer piece than
+/// its rate along the columns. A tie is asked under [`ColumnsRead::Advance`]
+/// alone, and only on a plane ([`horn_tied`]), whose chart reads every corner
+/// on ([`runs_through`]), so none comes here.
+///
+/// The pieces not read take nothing with them. The walk's bound is each
+/// piece's own depth ([`LEAVES`]), no count over the walk; the flag for a finer
+/// cut ([`Cuts::Span`]) is raised for the read curve and never for its next
+/// edge; and the walk refuses nothing itself.
+#[allow(clippy::too_many_arguments)]
+fn leaves_reflex(
+    piece: &Piece<'_>,
+    th: &Through,
+    next: &NextAt,
+    column: Axis,
+    tau: (Interval, Interval),
+    order_two: (Jet, Sign, &ChartCurve),
+    side: (bool, bool),
+    vertex: [Interval; 2],
+    r: ((f64, f64), (f64, f64)),
+    band: Band,
+) -> bool {
+    let columns = ColumnsRead::Vertex;
+    leaves_curve_as(
+        piece, th, next, column, tau, order_two, side, vertex, r, columns, band,
+    )
+    .is_some_and(|(leaves, _)| leaves == Leaves::Reflex)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many pieces of a corner's next edge this thread has read
+    /// ([`leaves_curve_as`]).
+    static NEXT_EDGE_PIECES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// **How [`leaves_curve_as`] reads a next edge along the columns.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ColumnsRead {
@@ -20311,6 +20361,9 @@ enum ColumnsRead {
         /// Whether onward is up the column axis.
         up: bool,
     },
+    /// No advance asked, and no piece read but the one at the vertex, which
+    /// tells [`Leaves::Reflex`] or nothing ([`leaves_reflex`], its one asker).
+    Vertex,
 }
 
 /// [`leaves_curve`], read along the columns as `columns` says, and how far
@@ -20397,7 +20450,9 @@ fn leaves_curve_as(
     let from = a.of((start[0], start[1]));
     let mut reach = match columns {
         ColumnsRead::Reach { up: false } => certified_lo(from),
-        ColumnsRead::Reach { up: true } | ColumnsRead::Advance => certified_hi(from),
+        ColumnsRead::Reach { up: true } | ColumnsRead::Advance | ColumnsRead::Vertex => {
+            certified_hi(from)
+        }
     };
     // The height's bend over `t`, against the curve's graph `g`.
     let bend_over = |g: &OverGraph, t: Interval| {
@@ -20405,6 +20460,8 @@ fn leaves_curve_as(
     };
     // η′ at the vertex, against `g`.
     let rate_at_v = |g: &OverGraph| g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
+    let at_vertex =
+        |t: Interval| end.pick((certified_lo(t), certified_hi(t))) == end.pick((t0, t1));
     // `R`'s near side, across from the face, and the metres a unit of height off
     // it is worth at the least: a row of the chart at a height `d` over another
     // is `d·|Φ_a × Φ_b| / |Φ_a|` off its tangent line, by the partials over `R`.
@@ -20412,6 +20469,13 @@ fn leaves_curve_as(
     let up_face = at(if above { 1.0 } else { -1.0 });
     let per_unit = jet.0.cross(jet.1).norm() / a.of((jet.0, jet.1)).norm();
     let read = |t: Interval, order| {
+        #[cfg(test)]
+        NEXT_EDGE_PIECES.set(NEXT_EDGE_PIECES.get() + 1);
+        if columns == ColumnsRead::Vertex && !at_vertex(t) {
+            // The edge leaves the vertex rising, so not reflex, and nothing
+            // else is asked: a fall off the vertex ends the walk unread.
+            return Some(Sign::Negative);
+        }
         let ha = h.rate(a, t);
         let side_read = match (order, &graph) {
             (AtOrder::First, _) => {
@@ -20469,6 +20533,9 @@ fn leaves_curve_as(
                     reach.min(certified_lo(x))
                 };
             }
+            return side_read;
+        }
+        if columns == ColumnsRead::Vertex {
             return side_read;
         }
         // A piece read onto the face's side holds the run's one advance.
@@ -25480,6 +25547,32 @@ fn graph_read(
                 // and off its apex a face has no point on the row to
                 // misread ([`chart_regular`]).
                 let next = next?.on_copy_at(surface, vertex);
+                let runs_on = runs_through(surface)
+                    || th.corner.on == OnShared::Alone
+                    || th.one_run.is_some()
+                    || piece
+                        .boundary
+                        .edges
+                        .get(ei)
+                        .is_some_and(|e| walls_run(surface, e, o));
+                if th.stops && !th.notch && !runs_on {
+                    // Read past the vertex by no arm below, whichever way the
+                    // next edge goes on: a reflex corner is read at no depth,
+                    // and any other by a smaller cell.
+                    return leaves_reflex(
+                        piece,
+                        th,
+                        &next,
+                        column,
+                        tau,
+                        (curve_jet, toward(onward), p.chart),
+                        (rising, above),
+                        vertex,
+                        (x, y),
+                        band,
+                    )
+                    .then(|| Err(Unpresented::Structural(Stuck::at(th.corner.vertex))));
+                }
                 let leaves = leaves_curve(
                     piece,
                     th,
@@ -25552,14 +25645,6 @@ fn graph_read(
                     }
                     fold_at(stop)
                 };
-                let runs_on = runs_through(surface)
-                    || th.corner.on == OnShared::Alone
-                    || th.one_run.is_some()
-                    || piece
-                        .boundary
-                        .edges
-                        .get(ei)
-                        .is_some_and(|e| walls_run(surface, e, o));
                 if leaves == Some(Leaves::Face) && !th.stops && th.corner.on != OnShared::Alone {
                     None
                 } else if leaves == Some(Leaves::Undecided) {
