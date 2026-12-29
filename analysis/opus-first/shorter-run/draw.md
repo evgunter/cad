@@ -12,3 +12,5 @@
 - Implementation (one lane, resumed several times, cut off by usage limits on the way): dispatched
   2026-12-28T22:30Z, report 2026-12-29T19:25Z. The harness gives 77,839,150 ms, 246,627 tokens and 791 tool
   calls. The transcript names the model of each stretch.
+- R2: report 2026-12-29T21:37Z, 10,539,912 ms, 243,035 tokens, 141 tool calls, Fable 5.2 (from its transcript), waits for
+  the build slot included. It glimpsed a process path of the other lane in `ps`, and no finding.
