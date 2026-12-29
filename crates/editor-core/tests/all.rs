@@ -804,6 +804,8 @@ mod parallel_node_map_interval;
 mod parallel_node_map_probe;
 #[path = "part_depth_bound.rs"]
 mod part_depth_bound;
+#[path = "parts_beside_a_plate_with_an_arc.rs"]
+mod parts_beside_a_plate_with_an_arc;
 #[path = "parts_entered_before_the_map.rs"]
 mod parts_entered_before_the_map;
 #[path = "perf12_census_bvh_diff.rs"]
@@ -1319,6 +1321,3 @@ mod two_bodies_on_tangent_carriers_that_never_touch_are_never_glued;
 mod two_solids_are_read_for_an_overlap_over_a_box_interval;
 #[path = "two_walls_of_one_tool_that_meet_are_named_as_a_seam.rs"]
 mod two_walls_of_one_tool_that_meet_are_named_as_a_seam;
-
-#[path = "parts_beside_a_plate_with_an_arc.rs"]
-mod parts_beside_a_plate_with_an_arc;

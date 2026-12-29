@@ -3257,22 +3257,24 @@ impl<T: Decide> FaceSector<T> {
     }
 
     /// **A planar face with an edge that is not a line, as its sectors
-    /// at `p`**, held inside the face or inside one of its line edges:
-    /// the disc about `p` that every other edge of the face clears
-    /// ([`clearance`]) — whole for a point inside the face, and inside an
-    /// edge, the half of it left of each pass of the face's loops along
-    /// the edge about the outward normal (the face's side, [`face_piece`]'s
-    /// orientation) — carried out past the face's reach.
+    /// at `p`**, held inside the face, inside one of its line edges, or at
+    /// a corner where two line edges meet: the disc about `p` that every
+    /// other edge of the face clears ([`clearance`]) — whole for a point
+    /// inside the face; inside an edge, the half of it left of each pass of
+    /// the face's loops along the edge about the outward normal (the face's
+    /// side, [`face_piece`]'s orientation); at a corner, about its vertex,
+    /// the part of it from the edge that leaves counterclockwise to the one
+    /// that comes in ([`cleared_corner`]) — carried out past the face's reach.
     ///
     /// Inside the disc the sector is the face's own: every edge but the
-    /// held one stands at least the radius off `p`, and so do the held
-    /// edge's ends, so inside the disc the face's boundary is the held
-    /// edge alone, a diameter, or nothing. The open disc, or its open
-    /// half on the face's side, is connected, meets no boundary, and
-    /// holds points of the face as near `p` as any, so it lies inside the
-    /// face, and the sector spans the face's whole sector at `p`. The
-    /// radius is the sector's [`LinkFace::clear`], which bounds the link's
-    /// ball.
+    /// held ones stands at least the radius off `p`, and so do the held
+    /// edges' far ends, so inside the disc the face's boundary is the held
+    /// edge alone, a diameter, or a corner's two, a radius each, or nothing.
+    /// The open part of the disc on the face's side is connected, meets no
+    /// boundary, and holds points of the face as near `p` as any, so it lies
+    /// inside the face, and the sector spans the face's whole sector at `p`.
+    /// The radius is the sector's [`LinkFace::clear`], which bounds the
+    /// link's ball.
     ///
     /// The fan itself runs further, past the face ([`fan`]): its every
     /// chord stands past the farthest the face stands from `p`
@@ -3280,7 +3282,8 @@ impl<T: Decide> FaceSector<T> {
     /// so every point of the rim lies past every point of the face, and a
     /// coincidence read there holds over the whole face.
     ///
-    /// A corner hold, a curved edge held, two edges held at once, a face
+    /// A corner of a curved edge, a corner that the loops pass more than
+    /// once, a curved edge held, two holds on the boundary at once, a face
     /// off a plane, or an edge no clearance reads is
     /// [`crate::CurvedUnread::Unreadable`]; a radius or a reach that is not a
     /// positive number, [`TouchUnread::ChordScale`].
@@ -3304,17 +3307,21 @@ impl<T: Decide> FaceSector<T> {
             return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
         };
         let u_ref = frame.u_ref();
-        if holds.iter().any(|h| matches!(h, Hold::Corner(_))) {
-            return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
-        }
-        let mut held = holds.iter().filter_map(|h| match *h {
-            Hold::Edge(a, b) => Some((a, b)),
-            Hold::Corner(_) | Hold::Inside => None,
-        });
-        let edge = held.next();
+        // A hold on the boundary beside an inside hold names the touch.
+        let mut held = holds.iter().filter(|h| !matches!(h, Hold::Inside));
+        let (corner, edge) = match held.next() {
+            None | Some(Hold::Inside) => (None, None),
+            Some(&Hold::Edge(a, b)) => (None, Some((a, b))),
+            Some(&Hold::Corner(v)) => (Some(v), None),
+        };
         if held.next().is_some() {
             return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
         }
+        // A corner is read about its own vertex.
+        let p = match corner {
+            Some(v) => position(body, v)?,
+            None => p,
+        };
         // The held edge's ends bound the radius too: a spur's tip is the
         // end of no other edge.
         let mut radius: Option<T> = match edge {
@@ -3325,12 +3332,17 @@ impl<T: Decide> FaceSector<T> {
             None => None,
         };
         let mut passes = Vec::new();
+        // The far ends of the edges that leave a held corner and come into it.
+        let (mut leaves, mut comes) = (Vec::new(), Vec::new());
         for read in body.unchecked_face_boundary(face.record()) {
             let cycle = match read.map_err(|_| TouchUnread::Corrupt)? {
                 UncheckedLoop::Cycle(cycle) => cycle,
                 // A lone vertex is a point of the boundary the disc meets
                 // none of.
                 UncheckedLoop::Lone(vertex) => {
+                    if corner == Some(vertex) {
+                        return Err(TouchUnread::LoneLoop);
+                    }
                     let c = (position(body, vertex)? - p).norm();
                     radius = Some(radius.map_or(c, |r| r.min(c)));
                     continue;
@@ -3346,7 +3358,24 @@ impl<T: Decide> FaceSector<T> {
                     passes.push((position(body, end)? - position(body, half.start)?).normalize());
                     continue;
                 }
-                let c = clearance(body, he, p)?;
+                // An edge of the held corner bounds the radius by its far
+                // end; one that runs from the corner to itself is curved.
+                let far_end = match corner {
+                    Some(v) if v == half.start => Some((&mut leaves, end)),
+                    Some(v) if v == end => Some((&mut comes, half.start)),
+                    _ => None,
+                };
+                let c = match far_end {
+                    Some((ends, far)) => {
+                        if !crate::census::edge_is_line(body, half.edge) {
+                            return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
+                        }
+                        let far = position(body, far)?;
+                        ends.push(far);
+                        (far - p).norm()
+                    }
+                    None => clearance(body, he, p)?,
+                };
                 radius = Some(radius.map_or(c, |r| r.min(c)));
             }
         }
@@ -3360,6 +3389,31 @@ impl<T: Decide> FaceSector<T> {
                 return Err(TouchUnread::ChordScale);
             }
         }
+        let sector = |wedges, closed| Self {
+            sector: Sector {
+                outward,
+                apex: p,
+                wedges,
+                closed,
+            },
+            face: LinkFace {
+                surface: surface.clone(),
+                sense: face.sense(),
+                clear: Some(radius),
+                tangent: None,
+            },
+        };
+        if corner.is_some() {
+            return match (&leaves[..], &comes[..]) {
+                (&[a], &[b]) => {
+                    let wedges = cleared_corner(p, outward, (a, b), far, band)?;
+                    Ok(vec![sector(wedges, false)])
+                }
+                ([], []) => Err(TouchUnread::Corrupt),
+                // The loops pass the corner more than once.
+                _ => Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
+            };
+        }
         let along: Vec<(Vec3<T>, bool)> = match edge {
             None => vec![((u_ref - outward * outward.dot(u_ref)).normalize(), false)],
             // No line edge between the held ends: a curved edge held.
@@ -3370,20 +3424,7 @@ impl<T: Decide> FaceSector<T> {
         };
         Ok(along
             .into_iter()
-            .map(|(a, half)| Self {
-                sector: Sector {
-                    outward,
-                    apex: p,
-                    wedges: fan(p, outward, a, far, half),
-                    closed: !half,
-                },
-                face: LinkFace {
-                    surface: surface.clone(),
-                    sense: face.sense(),
-                    clear: Some(radius),
-                    tangent: None,
-                },
-            })
+            .map(|(a, half)| sector(fan(p, outward, a, far, half), !half))
             .collect())
     }
 }
@@ -4182,6 +4223,45 @@ pub(crate) fn chords_clear<T: Decide>(
         }
     }
     Ok(chords.into_iter().map(|c| c.sector).collect())
+}
+
+/// **The fan of a corner at `p` between two straight edges**, whose every
+/// chord stands past `reach`: from the ray toward `a`, the far end of the
+/// edge that leaves, counterclockwise about `outward` to the ray toward `b`,
+/// the far end of the one that comes in. The face lies to the left of its
+/// loops, so that turn is the face's, less than half a turn or more.
+///
+/// The turn is halved twice, so each of the four wedges is under half a turn
+/// whatever the corner is, and its half-angle is under `π/4`. The halving ray
+/// of a turn from `u` to `w` is along `outward × (u − w)`: that is
+/// `2·sin(θ/2)` long, and stands half the turn `θ` from `u`, for every `θ`
+/// between nothing and a whole turn. It vanishes at the two ends, a spike and
+/// a slit, and there the rays are too near each other to read.
+///
+/// # Errors
+///
+/// [`TouchUnread::PieceInBand`] where a wedge's two rays do not stand
+/// decidedly apart, in turn.
+fn cleared_corner<T: Decide>(
+    p: Point3<T>,
+    outward: Vec3<T>,
+    (a, b): Segment<T>,
+    reach: T,
+    band: Band,
+) -> Result<Vec<Segment<T>>, TouchUnread> {
+    // As in [`fan`], for a half-angle under π/4.
+    let rim = reach * T::from_f64(1.01) * T::from_f64(core::f64::consts::SQRT_2);
+    let half = |u: Vec3<T>, w: Vec3<T>| outward.cross(u - w).normalize();
+    let (u, w) = ((a - p).normalize(), (b - p).normalize());
+    let mid = half(u, w);
+    let rays = [u, half(u, mid), mid, half(mid, w), w].map(|t| p + t * rim);
+    let rd = Reading::plain(band);
+    rays.windows(2)
+        .map(|pair| match wedge_side(p, outward, pair[0], pair[1], rd) {
+            Some(Sign::Positive) => Ok((pair[0], pair[1])),
+            _ => Err(TouchUnread::PieceInBand),
+        })
+        .collect()
 }
 
 /// The fan about `p` normal to `outward` whose every chord stands past

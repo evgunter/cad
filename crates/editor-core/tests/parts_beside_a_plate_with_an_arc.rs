@@ -16,6 +16,9 @@ use geom_core::{RigidMotion, Tol};
 /// A row of the check: how the two cells stand to each other.
 const TOUCH: &str = "OnCarrier";
 
+/// What an overlap's finding says.
+const OVERLAP: &str = " overlap, bounded by ";
+
 fn circle(at: [f64; 2], r: f64) -> LoopProgram<editor_core::Formula> {
     LoopProgram::Circle {
         centre: at.map(len),
@@ -134,109 +137,201 @@ fn placed(doc: ProfileDoc, block: &Block, turn: bool) -> ProfileDoc {
 /// The check's rows of `parts`, and its findings in words.
 fn read(parts: [&Block; 2], turn: bool) -> (Vec<String>, Vec<String>) {
     let doc = ProfileDoc::empty_derived("parts-beside-a-plate", Tol::witness());
-    let doc = parts.into_iter().fold(doc, |doc, b| placed(doc, b, turn));
-    let ev = fixture::run(&doc, &EvalOptions::default());
+    said(&parts.into_iter().fold(doc, |doc, b| placed(doc, b, turn)))
+}
+
+/// [`read`] of a document.
+fn said(doc: &ProfileDoc) -> (Vec<String>, Vec<String>) {
+    let ev = fixture::run(doc, &EvalOptions::default());
     assert_eq!(crate::corpus::failures(&ev), Vec::<String>::new());
-    let mut rows: Vec<String> = crate::coincidence_door::at_rest_rows(&doc, &ev)
+    let mut rows: Vec<String> = crate::coincidence_door::at_rest_rows(doc, &ev)
         .iter()
         .map(|(_, row)| format!("{:?}", row.relation))
         .collect();
     rows.sort();
-    let findings = fixture::at_rest(&doc, &ev).expect("the product gathers");
+    let findings = fixture::at_rest(doc, &ev).expect("the product gathers");
     (rows, findings.iter().map(ToString::to_string).collect())
 }
+
+/// The plate's outlines with an arc: a corner rounded, and a round hole.
+const ARCS: [Arc; 2] = [Arc::Corner([true, false], 0.25), Arc::Hole([3.2, 1.2], 0.3)];
+
+/// The two places of a scene.
+const TURNS: [bool; 2] = [false, true];
+
+/// A block over `x` and `y`, from `foot` up by `high`.
+const fn block(x: [f64; 2], y: [f64; 2], foot: f64, high: f64, arc: Arc) -> Block {
+    Block {
+        lo: [x[0], y[0]],
+        hi: [x[1], y[1]],
+        foot,
+        high,
+        arc,
+    }
+}
+
+/// The scene is quiet, with `rows` on record.
+fn quiet(parts: [&Block; 2], turn: bool, rows: &[&str]) {
+    let (said, findings) = read(parts, turn);
+    let what = format!("{parts:?}, turned {turn}");
+    assert_eq!(findings, Vec::<String>::new(), "{what}");
+    assert_eq!(said, rows, "{what}");
+}
+
+/// Each of `parts` with an arc somewhere in an outline, as they stand without
+/// one: the block above and beside the plate, the foot of its side on the edge
+/// of the plate's top.
+fn above_and_beside(plate_arc: Arc, block_arc: Arc) {
+    let b = block([1.0, 2.0], [3.0, 4.0], 1.0, 0.5, block_arc);
+    for turn in TURNS {
+        quiet([&plate(plate_arc), &b], turn, &[TOUCH; 3]);
+    }
+}
+
+/// **One scene, one place: an arc away from the edge that the two share
+/// leaves the contact on record and nothing to say.** Red where the two flat
+/// faces on one plane are not read as sharing no area, or where a pair of
+/// flat faces with an arc is refused though no arc is near the other.
 #[test]
-fn arcs_probe() {
+fn a_block_beside_a_plate_with_a_hole_is_on_record() {
+    let b = block([1.0, 2.0], [3.0, 4.0], 1.0, 0.5, Arc::None);
+    quiet([&plate(ARCS[1]), &b], false, &[TOUCH; 3]);
+}
+
+/// **An arc in the plate's outline changes nothing for a block above and
+/// beside it.**
+#[test]
+fn an_arc_in_the_plate_changes_nothing_for_a_block_beside_it() {
+    for arc in [Arc::None, ARCS[0], ARCS[1]] {
+        above_and_beside(arc, Arc::None);
+    }
+}
+
+/// **Nor does one in the block's foot**, whose corners stand on the plate's
+/// edge, in the one outline or in both. Red where a corner of a flat face
+/// with an arc elsewhere has no reading.
+#[test]
+fn an_arc_in_the_blocks_foot_changes_nothing() {
+    let of_foot = [Arc::Corner([true, true], 0.2), Arc::Hole([1.5, 3.6], 0.2)];
+    for (plate_arc, block_arc) in [
+        (Arc::None, of_foot[0]),
+        (Arc::None, of_foot[1]),
+        (ARCS[0], of_foot[1]),
+        (ARCS[1], of_foot[0]),
+    ] {
+        above_and_beside(plate_arc, block_arc);
+    }
+}
+
+/// **Nor where the two touch at a corner of the plate**: at that corner
+/// alone, and along an edge that runs on past it.
+#[test]
+fn a_touch_at_the_plates_corner_is_on_record_with_an_arc_elsewhere() {
+    let at_corner = block([4.0, 5.0], [3.0, 4.0], 1.0, 0.5, Arc::None);
+    let past_it = block([3.0, 5.0], [3.0, 4.0], 1.0, 0.5, Arc::None);
+    for arc in [Arc::None, ARCS[0], ARCS[1]] {
+        for turn in TURNS {
+            quiet([&plate(arc), &at_corner], turn, &[TOUCH]);
+            quiet([&plate(arc), &past_it], turn, &[TOUCH; 3]);
+        }
+    }
+}
+
+/// **A block level with the plate and beside it**: the walls rest on each
+/// other, and the tops and the bottoms run on in one plane, whatever arc one
+/// of them holds.
+#[test]
+fn a_block_level_with_the_plate_rests_on_its_side() {
+    let b = block([1.0, 2.0], [3.0, 4.0], 0.0, 1.0, Arc::None);
+    for arc in [Arc::None, ARCS[0], ARCS[1]] {
+        for turn in TURNS {
+            let rows = ["SameOpposite", "SameOriented", "SameOriented"];
+            quiet([&plate(arc), &b], turn, &rows);
+        }
+    }
+}
+
+/// **Near neighbours of the touch are read as they stand.** A block thirty ε
+/// into the plate, below its top and inside its side, overlaps it; one that
+/// stands three ε in, either way or both, is undecided or overlaps; and one
+/// thirty ε off, either way, touches nothing. No arc makes one of the first
+/// two quiet. Red where a flat pair is passed by that the sweeps did not read.
+#[test]
+fn a_hair_of_overlap_is_loud_and_a_gap_is_quiet() {
     let eps = Tol::witness().eps();
-    let h = 30.0 * eps;
-    let plates = [
-        Arc::None,
-        Arc::Corner([true, false], 0.25),
-        Arc::Hole([3.2, 1.2], 0.3),
-    ];
-    let show = |what: &str, p: [&Block; 2]| {
-        for turn in [false, true] {
-            let (rows, found) = read(p, turn);
-            println!("ARCS {what} turn {turn}: {rows:?} / {}", found.len());
-            let mut by = std::collections::BTreeMap::new();
-            for f in &found {
-                *by.entry(f.chars().take(230).collect::<String>())
-                    .or_insert(0) += 1;
+    let (far, near) = (30.0 * eps, 3.0 * eps);
+    for arc in [Arc::None, ARCS[0], ARCS[1]] {
+        let at = |dy: f64, dz: f64, turn: bool| {
+            let b = block([1.0, 2.0], [3.0 + dy, 4.0], 1.0 + dz, 0.5, Arc::None);
+            (
+                read([&plate(arc), &b], turn),
+                format!("{arc:?} {dy} {dz} {turn}"),
+            )
+        };
+        for turn in TURNS {
+            let ((rows, findings), what) = at(-far, -far, turn);
+            assert!(rows.is_empty() && !findings.is_empty(), "{what}");
+            let same = |f: &String| f.contains(OVERLAP);
+            assert!(findings.iter().all(same), "{what}: {findings:?}");
+            let in_band = [
+                (near, 0.0),
+                (-near, 0.0),
+                (-near, -near),
+                (-near, -far),
+                (-far, -near),
+            ];
+            for (dy, dz) in in_band {
+                let ((rows, findings), what) = at(dy, dz, turn);
+                assert!(rows.is_empty() && !findings.is_empty(), "{what}: {rows:?}");
             }
-            for (f, n) in by {
-                println!("      {n} x {f}");
+            for (dy, dz) in [(far, 0.0), (0.0, far)] {
+                let ((rows, findings), what) = at(dy, dz, turn);
+                assert_eq!(findings, Vec::<String>::new(), "{what}");
+                assert_eq!(rows, Vec::<String>::new(), "{what}");
             }
         }
-    };
-    for arc in plates {
-        for (dy, dz) in [
-            (0.0, 0.0),
-            (-h, -h),
-            (-h, 0.0),
-            (h, 0.0),
-            (0.0, -h),
-            (0.0, h),
-            (3.0 * eps, 0.0),
-            (-3.0 * eps, 0.0),
-            (-3.0 * eps, -3.0 * eps),
-            (-3.0 * eps, -h),
-            (-h, -3.0 * eps),
-        ] {
-            let b = Block {
-                lo: [1.0, 3.0 + dy],
-                hi: [2.0, 4.0],
-                foot: 1.0 + dz,
-                high: 0.5,
-                arc: Arc::None,
+        // Level with the plate, and into its side.
+        let b = block([1.0, 2.0], [3.0 - far, 4.0], 0.0, 1.0, Arc::None);
+        let (rows, findings) = read([&plate(arc), &b], false);
+        assert!(rows.is_empty() && !findings.is_empty(), "{arc:?}: {rows:?}");
+    }
+}
+
+/// **What stays loud: a touch that runs to where the arc starts.** The block
+/// stands beside the side that ends at the rounded corner, over the arc's
+/// end, so the arc meets the block's foot there and nothing parts the two
+/// (`work/atrest/a-touch-that-runs-to-where-an-arc-starts-is-undecided.md`).
+/// Without the arc the same block is on record.
+#[test]
+fn a_touch_that_runs_to_where_the_arc_starts_stays_loud() {
+    let b = block([4.0, 5.0], [-1.0, 1.0], 1.0, 0.5, Arc::None);
+    for turn in TURNS {
+        quiet([&plate(Arc::None), &b], turn, &[TOUCH; 3]);
+        let (rows, findings) = read([&plate(ARCS[0]), &b], turn);
+        assert_eq!(rows, Vec::<String>::new());
+        assert!(!findings.is_empty());
+    }
+}
+
+/// **Two discs side by side touch at a point of their rims**, their tops and
+/// their bottoms in one plane, and that is not passed by: the plates share no
+/// area, and the walls that meet along a line are the pair that says so. One
+/// disc above the other's top touches it in the same point.
+#[test]
+fn two_discs_that_touch_at_their_rims_stay_loud() {
+    for foot in [0.0, 1.0] {
+        for turn in TURNS {
+            let doc = ProfileDoc::empty_derived("discs-beside", Tol::witness());
+            let one = |doc, at: [f64; 2], foot: f64| {
+                let (doc, body) = extruded(doc, vec![circle(at, 0.5)], 1.0);
+                fixture::in_world(doc, body, &turned(turn, foot)).0
             };
-            show(
-                &format!("above-beside {arc:?} dy {} dz {}", dy / eps, dz / eps),
-                [&plate(arc), &b],
+            let doc = one(one(doc, [0.0, 0.0], 0.0), [1.0, 0.0], foot);
+            let (rows, findings) = said(&doc);
+            assert!(
+                !findings.is_empty() || !rows.is_empty(),
+                "a foot at {foot}, turned {turn}: the touch is told of nowhere"
             );
         }
-        for dy in [0.0, -h, h] {
-            let b = Block {
-                lo: [1.0, 3.0 + dy],
-                hi: [2.0, 4.0],
-                foot: 0.0,
-                high: 1.0,
-                arc: Arc::None,
-            };
-            show(&format!("level {arc:?} dy {}", dy / eps), [&plate(arc), &b]);
-        }
-        let corner = Block {
-            lo: [4.0, 3.0],
-            hi: [5.0, 4.0],
-            foot: 1.0,
-            high: 0.5,
-            arc: Arc::None,
-        };
-        show(&format!("at a corner {arc:?}"), [&plate(arc), &corner]);
-        for mine in [Arc::Corner([true, true], 0.2), Arc::Hole([1.5, 3.6], 0.2)] {
-            let b = Block {
-                lo: [1.0, 3.0],
-                hi: [2.0, 4.0],
-                foot: 1.0,
-                high: 0.5,
-                arc: mine,
-            };
-            show(&format!("both {arc:?} {mine:?}"), [&plate(arc), &b]);
-        }
-        let b = Block {
-            lo: [3.0, 3.0],
-            hi: [5.0, 4.0],
-            foot: 1.0,
-            high: 0.5,
-            arc: Arc::None,
-        };
-        show(&format!("past the end {arc:?}"), [&plate(arc), &b]);
-        let b = Block {
-            lo: [4.0, -1.0],
-            hi: [5.0, 1.0],
-            foot: 1.0,
-            high: 0.5,
-            arc: Arc::None,
-        };
-        show(&format!("beside the arc's side {arc:?}"), [&plate(arc), &b]);
     }
 }

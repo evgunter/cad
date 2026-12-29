@@ -13222,6 +13222,8 @@ mod depth_gap_fuzz;
 mod elliptic_gap;
 #[cfg(test)]
 mod elliptic_gap_fuzz;
+#[cfg(test)]
+mod holed_corner_rows;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;
@@ -15967,7 +15969,15 @@ pub(crate) fn answered_in_band(
 /// margin (`CensusRead::BackstopContainment`) and hands anything weaker to
 /// the material test.
 ///
-/// A planar × planar pair is skipped only when BOTH faces are bounded
+/// A planar × planar pair with a curved boundary on either side is refused
+/// for less. Two on one plane are the face-pair arms' first, and are skipped
+/// where those find a shared area or show that there is none
+/// ([`FacePairs::apart`]). Any other is passed by, though the two may touch,
+/// where no curved edge of either can meet the inside of the other
+/// ([`in_plane::arcs_in_sight`]): that is the one thing they could share that
+/// the exact sweeps read nowhere.
+///
+/// A planar × planar pair is skipped unread only when BOTH faces are bounded
 /// entirely by line edges. That — not the kind of solid the
 /// faces sit on — is what the skip's premise is about: [`snapshot`]
 /// admits line edges and drops every curved one, so a wholly
@@ -34358,17 +34368,36 @@ mod decided_meeting_rows {
         })
     }
 
+    /// Whether two faces are flat and on one plane. The face-pair arms decide
+    /// such a pair, that it shares an area or none, and no pose leaves one
+    /// unread; so arm 1 has nothing to refuse of it.
+    fn on_one_plane(body: &Body<f64>, (a, b): (FaceKey, FaceKey)) -> bool {
+        let frame = |f| match body.proven_face(f).surface() {
+            Ok(geom::Surface::Plane { frame, .. }) => Some(*frame),
+            _ => None,
+        };
+        let (Some(p), Some(q)) = (frame(a), frame(b)) else {
+            return false;
+        };
+        let n = p.axis();
+        n.cross(q.axis()).norm() < 1e-12 && (q.origin() - p.origin()).dot(n).abs() < 1e-12
+    }
+
     /// **The region door loses no refusal**: arm 1 leaves the same pairs
     /// undecided through it as without it, but for the seat, which the
-    /// door decides is a rest, and what [`stands`] on it.
+    /// door decides is a rest, what [`stands`] on it, and the tops that are
+    /// flush and share no area.
     #[test]
     fn the_region_door_leaves_the_same_pairs_undecided() {
         for (pose, at) in POSES {
             let body = block_and_post(at);
             let through = census(&body);
             let mut without = undecided(&census_through(&body, None));
-            without
-                .retain(|&pair| !rests(&through).contains(&pair) && !stands(&body, &through, pair));
+            without.retain(|&pair| {
+                !on_one_plane(&body, pair)
+                    && !rests(&through).contains(&pair)
+                    && !stands(&body, &through, pair)
+            });
             assert_eq!(undecided(&through), without, "{pose}");
         }
     }
@@ -34449,16 +34478,15 @@ mod decided_meeting_rows {
     }
 
     /// **No refusal is lost**: the pairs arm 1 leaves undecided at each
-    /// pose are the pairs, less a seat found at rest and what
-    /// [`stands`] on it, whose boxes meet and which the search does not part,
+    /// pose are the pairs, less a seat found at rest, what [`stands`] on it
+    /// and two faces on one plane that share no area, whose boxes meet and which the search does not part,
     /// whether or not an earlier arm decided that they meet. Red where a
     /// decided meeting drops its pair, or where the pairs arm 1 examines
     /// move.
     ///
     /// The pairs are chosen by a copy of arm 1's skips. It leaves out the
     /// three that no pose needs: a surface shared by two curved faces, a
-    /// recorded pair, and an aligned pair decided to overlap or to stand
-    /// apart.
+    /// recorded pair, and an aligned pair decided to overlap.
     #[test]
     fn every_pair_the_search_would_leave_is_refused() {
         let pad = crate::boxes::sweep_pad(band());
@@ -34485,6 +34513,7 @@ mod decided_meeting_rows {
                     if a.solid != b.solid
                         && !(a.line_bounded && b.line_bounded)
                         && !decided.contains(&(a.face, b.face))
+                        && !on_one_plane(&body, (a.face, b.face))
                         && !stands(&body, &findings, (a.face, b.face))
                         && boxes_meet(a.boxed, b.boxed)
                         && !super::faces_apart((&body, a.face), (&body, b.face), &[], pad, band())

@@ -361,3 +361,29 @@ fn the_rule_reads_each_way_two_outlines_with_arcs_stand() {
         }
     }
 }
+
+#[test]
+fn zz_probe() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let eps = band.zero();
+    for (r, s) in [(1.0, 1.0), (1.0, 0.2), (0.05, 3.0)] {
+        for k in 0..30 {
+            let d = 1.1 * eps * libm::pow(1.3, f64::from(k));
+            let a = disc([0.0; 2], r, 1.0);
+            let b = disc([r + s - d, 0.0], s, 1.0);
+            let said = interiors((&a, &b), |o, q| middle(o, q, band), |why| why, band);
+            let m = meet(&a.edge(0), &b.edge(0), band);
+            println!("{r} {s} {:.1}: {said:?} / {:?}", d / eps, m.map(|m| m.points.iter().map(|p| p.kind).collect::<Vec<_>>()));
+        }
+    }
+    for ratio in [1e-2, 1e-4, 1e-6] {
+        for w in [0.0, 1e-9, 1e-6, 1e-3, 1e-2, 0.1, 0.5] {
+            for (x, y) in [(0.0, 0.0), (0.5, 0.0), (0.99, 0.0), (0.7, 0.7 * ratio), (0.5, 0.5)] {
+                let e: OutlineArc<Interval> = arc([0.0; 2], (0.3, 1.0, ratio), (0.0, 3.0), true);
+                let q = Point2::new(Interval::from_bounds(x - w, x + w), Interval::from_bounds(y - w, y + w));
+                let r = on_arc(&e, q, band);
+                if !matches!(r, Ok(_) | Err(Unplaced::Margin(_))) { println!("{ratio} {w} {x} {y}: {r:?}"); }
+            }
+        }
+    }
+}

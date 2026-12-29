@@ -1305,7 +1305,9 @@ faces whose outlines hold arcs of circles or ellipses share an area, or
 none, by the same reading as two polygons. A pair of flat faces that no
 direction parts is refused only where an arc of one could meet the inside
 of the other, since the sweeps read everything else that the two could
-share (`census/in_plane.rs`).
+share (`census/in_plane.rs`). *Not yet*: a touch that runs over the end of
+such an arc is left undecided
+(`work/atrest/a-touch-that-runs-to-where-an-arc-starts-is-undecided.md`).
 
 **A pierce is never backed** (`EdgeFacePierce`). An edge that goes
 through a face is interpenetration, and no record makes it right.

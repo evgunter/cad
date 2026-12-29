@@ -2330,17 +2330,18 @@ failure-output = "immediate-final"
 # scalars (this box, dev, each alone; the f64 row is 0.1 s and stays fast):
 #    1.33 s  topo chart_region::arc_rows::faces_with_arcs_drawn_by_hand_are_read_as_they_stand_of_a_symbol
 #    0.31 s  topo chart_region::arc_rows::faces_with_arcs_drawn_by_hand_are_read_as_they_stand_over_an_enclosure
-# The at-rest check of a flat seat with an arc in either outline, each scene
-# built and read from its document, 0.16 s a scene (this box, dev, each alone;
-# `a_rounded_corner_away_from_the_part_changes_nothing` is one scene and stays
-# fast):
-#    1.33 s  editor-core::all flat_seats_with_arcs::an_arc_away_from_the_part_changes_nothing
-#    1.07 s  editor-core::all flat_seats_with_arcs::a_seat_over_a_rim_is_found_and_its_wall_is_left
-#    0.99 s  editor-core::all flat_seats_with_arcs::an_arc_away_from_a_shared_side_changes_nothing
-#    0.70 s  editor-core::all flat_seats_with_arcs::a_part_over_the_void_an_arc_leaves_touches_nothing
-#    0.54 s  editor-core::all flat_seats_with_arcs::a_post_level_in_a_wider_hole_touches_nothing
-#    0.23 s  editor-core::all flat_seats_with_arcs::two_faces_touching_at_an_arcs_edge_are_no_rest
-#    0.68 s  editor-core::all blend_carries_contacts::a_blend_clear_of_a_census_face_record_carries_it
+# Parts side by side read by the at-rest check, each scene built from its
+# document, 0.12 s a scene (this box, dev, each alone;
+# `a_block_beside_a_plate_with_a_hole_is_on_record` is one scene and stays
+# fast), and the reading of a corner beside a round face by whole censuses:
+#    6.8 s  editor-core::all parts_beside_a_plate_with_an_arc::a_hair_of_overlap_is_loud_and_a_gap_is_quiet
+#    2.3 s  editor-core::all parts_beside_a_plate_with_an_arc::a_touch_at_the_plates_corner_is_on_record_with_an_arc_elsewhere
+#    2.2 s  editor-core::all parts_beside_a_plate_with_an_arc::an_arc_in_the_blocks_foot_changes_nothing
+#    1.5 s  editor-core::all parts_beside_a_plate_with_an_arc::a_block_level_with_the_plate_rests_on_its_side
+#    1.2 s  editor-core::all parts_beside_a_plate_with_an_arc::an_arc_in_the_plate_changes_nothing_for_a_block_beside_it
+#   0.75 s  editor-core::all parts_beside_a_plate_with_an_arc::a_touch_that_runs_to_where_the_arc_starts_stays_loud
+#   0.72 s  editor-core::all parts_beside_a_plate_with_an_arc::two_discs_that_touch_at_their_rims_stay_loud
+#    2.7 s  topo census::holed_corner_rows::a_corner_of_a_face_with_a_round_edge_is_read_as_the_polygons
 # The region door over random flat faces with arcs, each read against a
 # scan-line reference that nearly all the time goes to (this box, dev, each
 # alone; `faces_with_arcs_drawn_by_hand_are_read_as_they_stand` stays fast):
@@ -6351,8 +6352,9 @@ not (
   (binary_id(topo) & test(=census::arc_interiors::arc_end_rows::an_end_in_an_arc_answers_as_the_touch_on_every_closed_kind)) |
   (binary_id(topo) & test(=census::touch_beside_its_carrier_rows::posed_bodies_never_panic_the_census)) |
   (binary_id(topo) & test(=cover::face_support_rows::every_support_is_its_faces_extreme_and_an_aimed_cover_holds_it)) |
-  (binary_id(editor-core::all) & (test(=flat_seats_with_arcs::an_arc_away_from_the_part_changes_nothing) | test(=flat_seats_with_arcs::a_seat_over_a_rim_is_found_and_its_wall_is_left) | test(=flat_seats_with_arcs::an_arc_away_from_a_shared_side_changes_nothing) | test(=flat_seats_with_arcs::a_part_over_the_void_an_arc_leaves_touches_nothing) | test(=flat_seats_with_arcs::a_post_level_in_a_wider_hole_touches_nothing) | test(=flat_seats_with_arcs::two_faces_touching_at_an_arcs_edge_are_no_rest) | test(=blend_carries_contacts::a_blend_clear_of_a_census_face_record_carries_it))) |
   (binary_id(topo) & (test(=chart_region::arc_rows::faces_with_arcs_drawn_by_hand_are_read_as_they_stand_over_an_enclosure) | test(=chart_region::arc_rows::faces_with_arcs_drawn_by_hand_are_read_as_they_stand_of_a_symbol))) |
+  (binary_id(editor-core::all) & (test(=parts_beside_a_plate_with_an_arc::a_hair_of_overlap_is_loud_and_a_gap_is_quiet) | test(=parts_beside_a_plate_with_an_arc::a_touch_at_the_plates_corner_is_on_record_with_an_arc_elsewhere) | test(=parts_beside_a_plate_with_an_arc::an_arc_in_the_blocks_foot_changes_nothing) | test(=parts_beside_a_plate_with_an_arc::a_block_level_with_the_plate_rests_on_its_side) | test(=parts_beside_a_plate_with_an_arc::an_arc_in_the_plate_changes_nothing_for_a_block_beside_it) | test(=parts_beside_a_plate_with_an_arc::a_touch_that_runs_to_where_the_arc_starts_stays_loud) | test(=parts_beside_a_plate_with_an_arc::two_discs_that_touch_at_their_rims_stay_loud))) |
+  (binary_id(topo) & test(=census::holed_corner_rows::a_corner_of_a_face_with_a_round_edge_is_read_as_the_polygons)) |
   (binary_id(topo) & (test(=chart_region::arc_rows::random_faces_with_arcs_are_read_right) | test(=chart_region::arc_rows::faces_at_the_edge_of_touching_are_read_right_or_refused))) |
   (binary_id(topo) & (test(=boxes::rect_extent_rows::the_torus_rect_extent_is_the_rectangles_support_along_every_direction) | test(=census::curved::tests::the_census_reaches_meet_only_through_its_wrapper) | test(=census::opposed_box_review_rows::a_box_whose_sinking_end_is_the_edge_may_overlap) | test(=census::opposed_box_review_rows::a_corner_sinking_past_the_band_under_walls_in_band_may_overlap) | test(=census::opposed_box_review_rows::tilted_walls_over_a_box_may_overlap) | test(=census::same_side_review_rows::opposed_walls_over_a_box_inside_the_band_stay_thin) | test(=census::same_side_review_rows::opposed_walls_over_a_box_wider_than_the_band_may_overlap) | test(=census::same_side_review_rows::opposed_walls_over_the_reviews_hundredth_box_answer_for_no_vertex_in_band) | test(=census::tests::an_obtuse_sector_never_clears_a_dip_where_the_gate_separates))) |
   (binary_id(sweep::all) & (test(=a_reversed_bodys_stated_images_are_its_own::a_projected_image_is_its_mirrored_bodys_own_at_the_interval_scalar) | test(=a_reversed_bodys_stated_images_are_its_own::a_shared_row_on_a_plane_is_its_reversed_bodys_own) | test(=a_reversed_bodys_stated_images_are_its_own::a_boolean_takes_a_shared_row_on_a_plane_reversed_or_mirrored) | test(=a_reversed_bodys_stated_images_are_its_own::a_shared_row_on_a_plane_is_its_reversed_bodys_own_at_the_interval_scalar))) |
