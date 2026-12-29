@@ -5,7 +5,7 @@ title: main red: three examples of docs/guide/selecting.md do not compile, since
 status: open
 opened: 2026-12-29
 priority: P1
-cost: S
+cost: E
 ---
 
 `pncad`'s doc tests of `docs/guide/selecting.md` (`crates/pncad/src/guide.rs - guide::selecting`, at lines 89, 212 and 395 of the
