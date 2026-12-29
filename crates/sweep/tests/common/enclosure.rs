@@ -74,7 +74,7 @@ fn wall_values<T: topo::AtRestPolicy + SpanLocate, R, B: LoftedBody<T>>(
                 for p in n.control() {
                     out.extend([f(p.x), f(p.y), f(p.z)]);
                 }
-                out.extend(n.weights().iter().map(|w| f(*w)));
+                out.extend(n.held_weights().iter().map(|w| f(*w)));
                 out.extend(n.knot_values_v().values().iter().map(|k| f(*k)));
             }
             other => panic!("a lofted wall is a NURBS surface, got {other:?}"),

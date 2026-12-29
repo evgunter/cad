@@ -24,7 +24,8 @@ struct Opened {
 }
 
 /// **The pick the tool holds as it opens, committed, leaves the slot
-/// reading what it read**, in the words it was written in, and the tool
+/// reading what it read**, in the words it was written in and through the
+/// role or at the indices it was read, and the tool
 /// itself withholds that commit; asked of every slot of `doc` that a
 /// re-pick writes.
 fn opened_over(opened: &mut Opened, name: &str, doc: &Doc<ProfileProgram>, tol: Tol) {
@@ -37,7 +38,11 @@ fn opened_over(opened: &mut Opened, name: &str, doc: &Doc<ProfileProgram>, tol: 
                 continue;
             };
             let tool = tool.reading(doc, session.evaluation());
-            let was = (doc.written_operand(var), indices(doc, node, slot));
+            let was = (
+                doc.written_operand(var),
+                at.seat_role(slot),
+                indices(doc, node, slot),
+            );
             let named = format!("{name} {node:?} {}", slot.label());
             let Some(pick) = tool.reads(doc, session.evaluation()) else {
                 opened.empty.push(format!("{named}: {:?}", was.0));
@@ -50,22 +55,16 @@ fn opened_over(opened: &mut Opened, name: &str, doc: &Doc<ProfileProgram>, tol: 
                 "{named}"
             );
             let outcome = session.perform(SessionOp::Repick { node, slot, pick });
-            // The slot door writes no read through a role
-            // (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`):
-            // it refuses, and the slot keeps what it read.
-            if at.seat_role(slot).is_some() {
-                assert!(outcome.refusal.is_some(), "{named}: the door writes it");
-                assert_eq!(session.committed_doc(), doc, "{named}");
-                continue;
-            }
             assert!(outcome.refusal.is_none(), "{named}: {:?}", outcome.refusal);
             let after = session.committed_doc().clone();
-            let now = after
-                .node(node)
-                .into_iter()
-                .flat_map(|at| at.operand_rows())
-                .find_map(|(at, var)| (at == slot).then_some(var))
-                .map(|var| (after.written_operand(var), indices(&after, node, slot)));
+            let now = after.node(node).and_then(|held| {
+                let (_, var) = (held.operand_rows().into_iter()).find(|(at, _)| *at == slot)?;
+                Some((
+                    after.written_operand(var),
+                    held.seat_role(slot),
+                    indices(&after, node, slot),
+                ))
+            });
             assert_eq!(now, Some(was), "{named}");
             if after != *doc {
                 session.perform(SessionOp::Undo);

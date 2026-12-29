@@ -39,7 +39,7 @@
 //!      `H ≤ 2ρ/κ` with `κ = ‖C″⊥‖/‖C′‖²` and the cubic rung on `‖C‴⊥‖`,
 //!      and on the state, whose bending on a chart lane holds the wall
 //!      pcurve's.
-//!    - The eventual cubic fit's between-sample error within
+//!    - The between-sample error of the cubic through the samples within
 //!      [`SSI_STEP_DEVIATION`]·ε on the carrier (`H ≤ (24δε/κ³)^¼`).
 //!    - The domain's diagonal.
 //!    - The restart: twice the last step kept.
@@ -153,9 +153,10 @@ use crate::dihedral::{decide, decide_nonzero, decide_positive};
 use crate::recourse::{Refused, RefusedArm};
 
 use super::exhaust::UvRect;
+use super::refine::FEWEST_SAMPLES;
 use super::section::{BandVerdict, band_verdict};
 use super::system::{LocalSystem, SectionSystem};
-use super::{SSI_FIT_DEGREE, SsiError, TraceDecision};
+use super::{SsiError, TraceDecision};
 
 /// The site `SSI_MARCH_MUTANT` names at compile time, which then takes
 /// the reading the march's rows hold it against ([`mutant`]).
@@ -170,9 +171,17 @@ const MUTANT: Option<&str> = option_env!("SSI_MARCH_MUTANT");
 /// `ssi::pose` and `ssi`'s endings, and the far-pose rows of
 /// geom-brep's `tests/m5_pr7_ssi.rs`, `tests/nurbs_nurbs_section.rs` and
 /// `tests/implicit_chart_section.rs` and topo's `tests/the_offset_door_reads_a_far_spline_pair_about_its_own_point.rs`.
-pub const MUTANT_SITES: [&str; 6] = [
+pub const MUTANT_SITES: [&str; 10] = [
+    // The settle reaches its target on its residual alone.
+    "settle-targets-its-residual",
     // The settle hands back its last state, not its lowest.
     "settle-keeps-last",
+    // The settle ends at a correction that finds no new lowest.
+    "settle-ends-at-a-rise",
+    // The settle spends 64 corrections and no more.
+    "settle-spends-64",
+    // A failed settle inside the domain reads its point as outside it.
+    "slab-miss-is-outside",
     // A state is kept on a residual within K·ε, not ε.
     "settle-keeps-in-band",
     // A state not kept is read sign-certain below K·ε.
@@ -251,20 +260,20 @@ pub(crate) struct MarchTol {
     band: Band,
 }
 
-/// **What ended a settle**: an iteration whose progress the spacing of
-/// floats can end stops on its own progress. Two settles stop on it:
+/// **What ended a settle.** Two settles stop on it:
 /// the march's Newton ([`newton_refine`], [`settle_with`]) and the
 /// boundary pass's bracketed Newton on a side's root
 /// ([`super::section::settle_implicit_root`]), each in its own terms
 /// below.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettleStop {
-    /// Its lowest residual reached its target ([`SSI_NEWTON_TOL`] of the
-    /// tolerance, on both settles).
+    /// It reached its target ([`SSI_NEWTON_TOL`] of the tolerance). For
+    /// the march's Newton that is its lowest residual and that state's
+    /// place, the length of its next correction in metres; for a
+    /// bracketed settle it is the lowest residual alone.
     Target,
-    /// It stopped lowering its residual: two Newton corrections in a row
-    /// did not lower the lowest, or a bracketed settle's bracket shrank
-    /// to adjacent floats.
+    /// A bracketed settle's bracket shrank to adjacent floats. Newton's has
+    /// no such end ([`SSI_NEWTON_ITERS`]).
     Stall,
     /// It spent its corrections: [`SSI_NEWTON_ITERS`] of Newton, or the
     /// bracketed settle's fixed count of rounds.
@@ -454,12 +463,23 @@ impl MarchTol {
 /// a settle that spends it hands back the lowest-residual state it had, and
 /// that state is kept where it is within ε. One that is not kept ends the
 /// branch, takes the step shorter or leaves the seed, by who asked.
+///
+/// **It is the only end of a settle that does not reach its target.** No
+/// reading of the residual on the way tells one that converges from one that
+/// does not: beside a touch of unlike curvatures the residual rises between
+/// one lowest and the next, and where the surfaces come near and do not meet
+/// it does too. The corrections go up with the ratio of the two curvatures (in
+/// the state's own units), and from about 60 some settles beside a touch spend
+/// the count, their residual long within ε. So do many at the least ε for
+/// another reason: the target lies near the rounding of the wall's own point,
+/// and a lowest state there need not reach it
+/// (`work/oneround/a-graze-at-the-least-epsilon-spends-the-settles-count-on-two-in-five.md`).
 // work-bound: construction — the state of least residual is the one handed back
-pub const SSI_NEWTON_ITERS: usize = 8;
+pub const SSI_NEWTON_ITERS: usize = 256;
 
-/// Newton's target residual, as a fraction of ε: a settle stops once
-/// its lowest residual is two orders inside the tolerance. A structure
-/// branch on `f64` (C6's lane), not a predicate.
+/// Newton's target, as a fraction of ε: a settle stops once its lowest
+/// residual and that state's place ([`settle`]) are two orders inside the
+/// tolerance. A structure branch on `f64` (C6's lane), not a predicate.
 pub const SSI_NEWTON_TOL: f64 = 1.0e-2;
 
 /// Hoffmann's "keep the higher contributions small" (p. 215) as a named
@@ -469,12 +489,13 @@ pub const SSI_NEWTON_TOL: f64 = 1.0e-2;
 /// about tolerance.
 pub const SSI_STEP_RELATIVE: f64 = 0.1;
 
-/// The share of ε the *between-sample* error of the eventual cubic fit
-/// may consume — the second, separately-named step cap.
+/// The share of ε the *between-sample* error of the cubic through the
+/// samples, which the fit reads the branch from (`super::fit`), may
+/// consume — the second, separately-named step cap.
 ///
 /// Hoffmann's relative heuristic alone is not enough here, and saying
 /// why matters: it keeps the *approximant* honest, but our samples are
-/// then handed to a cubic fitting stack whose product must be within ε
+/// then handed to a fitting stack whose product must be within ε
 /// of the locus **between** them (C2.2). The rung holds a step of `h`
 /// metres to `h⁴·‖C⁗‖/4! ≤ δ·ε`, with `‖C⁗‖ ≈ κ³` for a curve of
 /// slowly-varying curvature: `h ≤ (24·δ·ε/κ³)^¼`. That is the remainder
@@ -484,9 +505,10 @@ pub const SSI_STEP_RELATIVE: f64 = 0.1;
 /// binds on a small tight loop. Both caps are applied; the step is the
 /// smaller.
 ///
-/// Two caveats keep this a *design target* rather than a bound, and
-/// the certificate — never this constant — is what refuses when the
-/// target is missed. First, `‖C⁗‖ ≈ κ³` holds for slowly-varying
+/// Two caveats keep this a *design target* rather than a bound. Where it
+/// is missed the samples are halved to it before the fit
+/// (`super::refine`'s `sampled_between`), and the certificate — never this
+/// constant — is what refuses. First, `‖C⁗‖ ≈ κ³` holds for slowly-varying
 /// curvature and understates a curve whose curvature swings. Second,
 /// limb 2's control-hull enclosure is conservative over the true
 /// deviation by a factor measured at roughly 4–20× on the M5 fixtures.
@@ -1226,9 +1248,9 @@ pub(crate) fn node_cube_half(scale: f64, extent: f64) -> f64 {
 /// nearer (D9): the chart lane's [`NODE_SETTLE_FLOOR`] is the section's
 /// reach across a sample, `|∇φ|` times that distance, and this the
 /// distance itself, at the same count. It is the current means, not a
-/// principle: the fit's knots stand at the samples, so the arc's last
-/// span ends this near the node, and a span that short is the one the
-/// cube absorbs.
+/// principle: the carrier is graded down to the last sample
+/// (`Fitted::graded`), so the arc's last span ends this near the node, and
+/// a span that short is the one the cube absorbs.
 ///
 /// [`NODE_SETTLE_FLOOR`]: super::ends::NODE_SETTLE_FLOOR
 pub(crate) const NODE_SETTLE_FLOOR_R3: f64 = 64.0;
@@ -2000,13 +2022,27 @@ pub(crate) fn worst<const M: usize>(f: &[f64; M]) -> f64 {
 }
 
 /// **The settle**: minimum-norm Newton onto `F = 0` from `x`, keeping
-/// its lowest-residual state. It stops on its own progress
-/// ([`SettleStop`]): at [`SSI_NEWTON_TOL`] of the tolerance, when two
-/// corrections in a row do not lower the lowest residual, at its cap of
-/// [`SSI_NEWTON_ITERS`] corrections, or on a value that is not a
-/// number. It decides nothing: [`MarchTol::keep`] reads the state it
-/// hands back. A start whose residual is not a number is handed back
-/// with a NaN residual.
+/// its lowest-residual state. It stops ([`SettleStop`]) at its target, at its
+/// cap of [`SSI_NEWTON_ITERS`] corrections, or on a value that is not a
+/// number. The settle decides nothing: [`MarchTol::keep`] reads the state it hands back. A start whose
+/// residual is not a number is handed back with a NaN residual.
+///
+/// **The target is asked of the residual and of the state's place**, each
+/// within [`SSI_NEWTON_TOL`] of the tolerance. The residual is how far the
+/// state stands off the surfaces. Its place is how far it stands from the
+/// locus along them, which is the residual over the sine of the surfaces'
+/// angle, and at a shallow crossing many times it. The readers of a branch
+/// read its place: a branch's end has to be its vertex. The place is read
+/// as the length of the correction that the settle would take next, in
+/// metres through the system's coordinate scales. That is a first-order
+/// reading: beside a touch the distance left is a multiple of the next
+/// correction, twice it where the two curvatures are alike and more where
+/// they are not. Where the surfaces come near and do not meet there is no
+/// place to reach, and the settle ends on [`SettleStop::Cap`], kept or not
+/// by its residual as any other is.
+///
+/// A side's root is placed apart from its settle, by
+/// [`super::section::place_implicit_root`].
 pub(crate) fn settle<const M: usize, const N: usize, S>(
     sys: &S,
     x: [f64; N],
@@ -2018,17 +2054,20 @@ where
     settle_with(
         |x| sys.residual(x),
         |x, f| Svd::<M, N>::new(sys.jacobian(x)).solve_min_norm(&f.map(|v| -v)),
+        |x| sys.coordinate_scale(x),
         x,
         tol,
     )
 }
 
 /// [`settle`] over a residual and a correction of its own: `correct(x,
-/// f)` is the Newton step at `x` where the residual reads `f`. One stop
+/// f)` is the Newton step at `x` where the residual reads `f`, and
+/// `scale(x)` the metres per unit of each coordinate there. One stop
 /// rule for every lowest-residual settle, whatever system it solves.
 pub(crate) fn settle_with<const M: usize, const N: usize>(
     residual: impl Fn(&[f64; N]) -> [f64; M],
     correct: impl Fn(&[f64; N], &[f64; M]) -> [f64; N],
+    scale: impl Fn(&[f64; N]) -> [f64; N],
     mut x: [f64; N],
     tol: MarchTol,
 ) -> Settle<N> {
@@ -2041,20 +2080,30 @@ pub(crate) fn settle_with<const M: usize, const N: usize>(
     if best.residual.is_nan() {
         return best;
     }
-    let mut since_best = 0usize;
+    let mut lowest = true;
     let mut corrections = 0usize;
     let stop = loop {
-        if best.residual <= target {
-            break SettleStop::Target;
-        }
-        if since_best >= 2 {
+        if !lowest && mutant("settle-ends-at-a-rise") {
             break SettleStop::Stall;
         }
-        if corrections == SSI_NEWTON_ITERS {
+        // The place is asked of the lowest state, where `x` is that state.
+        let near = lowest && best.residual <= target;
+        if near && mutant("settle-targets-its-residual") {
+            break SettleStop::Target;
+        }
+        let spent =
+            corrections == SSI_NEWTON_ITERS || corrections == 64 && mutant("settle-spends-64");
+        if spent && !near {
             break SettleStop::Cap;
         }
         let f = residual(&x);
         let dx = correct(&x, &f);
+        if near && length_meters(&scale(&x), &dx) <= target {
+            break SettleStop::Target;
+        }
+        if spent {
+            break SettleStop::Cap;
+        }
         corrections += 1;
         for (v, d) in x.iter_mut().zip(dx) {
             *v += d;
@@ -2066,12 +2115,10 @@ pub(crate) fn settle_with<const M: usize, const N: usize>(
         if r.is_nan() {
             break SettleStop::NotFinite;
         }
-        if r < best.residual || mutant("settle-keeps-last") {
+        lowest = r < best.residual || mutant("settle-keeps-last");
+        if lowest {
             best.state = x;
             best.residual = r;
-            since_best = 0;
-        } else {
-            since_best += 1;
         }
     };
     best.stop = stop;
@@ -2145,11 +2192,19 @@ fn distance_meters<const M: usize, const N: usize, S>(sys: &S, a: &[f64; N], b: 
 where
     S: LocalSystem<M, N>,
 {
-    let scales = sys.coordinate_scale(a);
+    length_meters(
+        &sys.coordinate_scale(a),
+        &core::array::from_fn(|i| a[i] - b[i]),
+    )
+}
+
+/// The length in metres of the state-space displacement `d`, each of its
+/// coordinates measured by its own scale, in metres per unit.
+fn length_meters<const N: usize>(scales: &[f64; N], d: &[f64; N]) -> f64 {
     let mut acc = 0.0f64;
-    for (i, s) in scales.iter().enumerate() {
-        let d = (a[i] - b[i]) * s;
-        acc += d * d;
+    for (d, s) in d.iter().zip(scales) {
+        let m = d * s;
+        acc += m * m;
     }
     acc.sqrt()
 }
@@ -2225,16 +2280,18 @@ pub(crate) fn within<const N: usize>(x: &[f64; N], domain: &[[f64; 2]; N]) -> bo
 /// and duly failed limb 1. The endpoint this produces is on the locus
 /// **and** inside the domain, within one bisection of the boundary.
 ///
-/// A bisection point whose settle certainly lands off the locus, or
-/// settles outside the domain, is read as outside; one whose settle
-/// stopped short within K·ε is no fact either way, and refuses on that
-/// value ([`SsiError::StepRefinementFailed`]). A crossing that lands on
+/// A bisection point that settles outside the domain is read as outside, and
+/// so is one that lies outside it and whose settle certainly lands off the
+/// locus. A settle that failed inside the domain says nothing about where the
+/// domain ends, and one that stopped short within K·ε is no fact either way:
+/// each refuses on its value ([`SsiError::StepRefinementFailed`]). A crossing that lands on
 /// top of the previous state is dropped: the branch then ends at its
 /// last certified state, which is honest.
 ///
 /// # Errors
 ///
-/// [`SsiError::StepRefinementFailed`] on a settle left undecided.
+/// [`SsiError::StepRefinementFailed`] on a settle left undecided, or not kept
+/// at a point inside the domain.
 fn push_boundary<S>(
     sys: &S,
     states: &mut Vec<[f64; 3]>,
@@ -2261,7 +2318,11 @@ where
                 best = Some(r);
             }
             Ok(_) => hi = m,
-            Err(unsettled) if unsettled.certain() => hi = m,
+            Err(unsettled)
+                if unsettled.certain() && (!holds(&t) || mutant("slab-miss-is-outside")) =>
+            {
+                hi = m;
+            }
             Err(unsettled) => {
                 return Err(SsiError::StepRefinementFailed {
                     mode: StepperMode::Realized.name(),
@@ -2309,7 +2370,7 @@ where
 /// already covered the component.
 ///
 /// The steps are the curvature's against ε, no longer than the
-/// domain's diagonal. A trace with fewer samples than the cubic fit
+/// domain's diagonal. A trace with fewer samples than the fit
 /// needs is given them where it is fitted, by halving
 /// ([`super::refine::fit_minimum`]). Written for the ℝ³ state alone:
 /// the plane × NURBS lane knows its branches' ends before it marches and
@@ -2373,7 +2434,7 @@ where
     // without repeating the seed.
     states.extend_from_slice(&fwd.states[1..]);
     let longest_step = Real::max(fwd.longest_step, bwd.longest_step);
-    if states.len() <= SSI_FIT_DEGREE && arc_length(sys, &states) <= 0.0 {
+    if states.len() < FEWEST_SAMPLES && arc_length(sys, &states) <= 0.0 {
         return Err(SsiError::TraceUnresolved {
             samples: states.len(),
             step: longest_step,
@@ -2397,10 +2458,11 @@ where
 pub(crate) mod tests {
     use super::{
         LocalSystem, MarchContext, MarchTol, NormalPair, SSI_NEWTON_ITERS, SSI_SLAB_BISECTIONS,
-        SettleStop, SsiError, StepFault, StepperMode, TraceDecision, TransversalityData, march,
-        newton_refine, push_boundary,
+        Settle, SettleStop, SsiError, StepFault, StepperMode, TraceDecision, TransversalityData,
+        march, newton_refine, push_boundary, settle_with,
     };
     use crate::ssi::BandVerdict;
+    use geom_core::linalg::svd::Svd;
     use geom_core::{Band, Point3, Vec3};
 
     /// A two-plane system in ℝ³ whose locus is the `x` axis, with the
@@ -3038,7 +3100,7 @@ pub(crate) mod tests {
 
     /// **A scripted settle**: the locus is the `x` axis, the residual
     /// is `(y, z)`, and each correction moves `y` to the next value of
-    /// `ys` (the last repeating), by a Jacobian that says so. A settle
+    /// `ys` (the last two in turn past its end), by a Jacobian that says so. A settle
     /// over it is told what its iterates do, and nothing else.
     struct Scripted {
         ys: Vec<f64>,
@@ -3065,7 +3127,8 @@ pub(crate) mod tests {
         fn jacobian(&self, x: &[f64; 3]) -> [[f64; 3]; 2] {
             let k = self.at.get() + 1;
             self.at.set(k);
-            let next = self.ys[k.min(self.ys.len() - 1)];
+            let last = self.ys.len() - 1;
+            let next = self.ys[if k <= last { k } else { last - (k - last) % 2 }];
             [[0.0, x[1] / (x[1] - next), 0.0], [0.0, 0.0, 1.0]]
         }
         fn rhs2(&self, _x: &[f64; 3], _d1: &[f64; 3]) -> [f64; 2] {
@@ -3100,12 +3163,11 @@ pub(crate) mod tests {
         (got - want).abs() <= 1e-9 * want.abs()
     }
 
-    /// **The settle keeps its lowest state, and stops on a stall.**
-    /// Its iterates read 3ε, ½ε, 2ε, 3ε, … : the lowest, ½ε, is within ε
-    /// and kept, though the last is not, and two corrections without
-    /// improvement end it. Red under `SSI_MARCH_MUTANT=settle-keeps-last`.
+    /// **The settle keeps its lowest state.** Its iterates read 3ε, ½ε, and
+    /// from there 2ε and 3ε in turn: the lowest, ½ε, is within ε and kept,
+    /// though the last is not. Red under `SSI_MARCH_MUTANT=settle-keeps-last`.
     #[test]
-    fn the_settle_keeps_its_lowest_state_and_stops_on_a_stall() {
+    fn the_settle_keeps_its_lowest_state() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
         let e = band.zero();
         let sys = Scripted::new(&[3.0 * e, -0.5 * e, 2.0 * e, -3.0 * e]);
@@ -3116,17 +3178,12 @@ pub(crate) mod tests {
             "the lowest residual: {kept:?}"
         );
         assert!(near(kept.state[1], -0.5 * e), "the lowest state: {kept:?}");
-        assert_eq!(
-            kept.stop,
-            SettleStop::Stall,
-            "two rounds without improvement"
-        );
-        assert_eq!(sys.at.get(), 3, "the stall ends it after three corrections");
+        assert_eq!(kept.stop, SettleStop::Cap, "{kept:?}");
     }
 
     /// **A settle stops at its target, and at its cap.** Iterates falling
-    /// to a hundredth of ε stop there; iterates that fall by a little
-    /// each round run their eight corrections.
+    /// to a hundredth of ε, the next a hundredth away, stop there; iterates
+    /// that fall by a little each round run the whole count.
     #[test]
     fn the_settle_stops_at_its_target_and_at_its_cap() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
@@ -3135,7 +3192,7 @@ pub(crate) mod tests {
         let kept = newton_refine(&sys, sys.start(), MarchTol::of(band)).unwrap();
         assert_eq!(kept.stop, SettleStop::Target, "{kept:?}");
         assert!(near(kept.residual, 0.01 * e), "{kept:?}");
-        let falling: Vec<f64> = (0..20).map(|k| (5.0 - 0.1 * f64::from(k)) * e).collect();
+        let falling: Vec<f64> = (0..400).map(|k| (5.0 - 0.01 * f64::from(k)) * e).collect();
         let sys = Scripted::new(&falling);
         let stopped = newton_refine(&sys, sys.start(), MarchTol::of(band)).unwrap_err();
         assert_eq!(stopped.stop, SettleStop::Cap, "{stopped:?}");
@@ -3146,8 +3203,117 @@ pub(crate) mod tests {
         );
     }
 
+    /// **A settle at a slope.** The residual `(y² − h²)/2 + c`, which with
+    /// `c = 0` crosses at `y = h` at the slope `h`: settled from `y = 1`.
+    fn settle_at_slope(h: f64, c: f64, band: Band) -> Settle<1> {
+        settle_from(1.0, h, c, band)
+    }
+
+    /// [`settle_at_slope`]'s settle from `y = start`.
+    fn settle_from(start: f64, h: f64, c: f64, band: Band) -> Settle<1> {
+        settle_with(
+            |x: &[f64; 1]| [0.5 * (x[0] - h) * (x[0] + h) + c],
+            |x, f: &[f64; 1]| [-f[0] / x[0]],
+            |_| [1.0],
+            [start],
+            MarchTol::of(band),
+        )
+    }
+
+    /// **A settle reaches its target in its place, not in its residual
+    /// alone.** Two surfaces that cross at a slope of 3e-4: a residual of a
+    /// hundredth of ε stands up to 33 ε from the crossing. The settle stops
+    /// at its target within a hundredth of ε of the crossing itself. Red
+    /// under `settle-targets-its-residual` (it stops ε and more away).
+    #[test]
+    fn a_settle_is_placed_at_a_shallow_crossing() {
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let h = 3.0e-4;
+        let kept = settle_at_slope(h, 0.0, band);
+        assert_eq!(kept.stop, SettleStop::Target, "{kept:?}");
+        let off = (kept.state[0] - h).abs();
+        assert!(off <= 0.011 * band.zero(), "{off:e} m from the crossing");
+    }
+
+    /// **The place is asked in metres**, whatever a chart's unit: the
+    /// crossing at a slope of 1e-4, in a chart of `m` metres a unit. Red with
+    /// the place read in the chart's unit, and under
+    /// `settle-targets-its-residual`.
+    #[test]
+    fn a_settles_place_is_in_metres() {
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let h = 1.0e-4;
+        for m in [1.0, 1.0e3, 1.0e-3] {
+            let kept = settle_with(
+                |x: &[f64; 1]| [0.5 * (m * x[0] - h) * (m * x[0] + h)],
+                |x, f: &[f64; 1]| [-f[0] / (m * m * x[0])],
+                |_| [m],
+                [0.3 / m],
+                MarchTol::of(band),
+            );
+            let off = (m * kept.state[0] - h).abs();
+            assert!(off <= 0.011 * band.zero(), "{m} m a unit: {off:e} m off");
+        }
+    }
+
+    /// **A near miss has no place to reach.** Two surfaces that come within a
+    /// thousandth of ε of each other and do not meet: the residual falls
+    /// inside the target, no correction is short, and the settle spends its
+    /// corrections, kept. Red under
+    /// `settle-targets-its-residual` (it stops at its target).
+    #[test]
+    fn a_settle_at_a_near_miss_spends_its_corrections() {
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let settle = settle_at_slope(0.0, 1.0e-3 * band.zero(), band);
+        assert_eq!(settle.stop, SettleStop::Cap, "{settle:?}");
+        assert!(settle.residual <= 0.01 * band.zero(), "{settle:?}");
+        assert!(
+            MarchTol::of(band).keep(settle).is_ok(),
+            "kept by its residual"
+        );
+    }
+
+    /// **A settle at a touch**, `(a·x² + b·y²)/2`, from the angle `at` on the
+    /// unit circle.
+    fn settle_at_touch((a, b): (f64, f64), at: f64) -> Settle<2> {
+        settle_with(
+            |s: &[f64; 2]| [0.5 * (a * s[0] * s[0] + b * s[1] * s[1])],
+            |s, f: &[f64; 1]| Svd::<1, 2>::new([[a * s[0], b * s[1]]]).solve_min_norm(&[-f[0]]),
+            |_| [1.0; 2],
+            [at.cos(), at.sin()],
+            MarchTol::of(Band::new(1.0e-9, 1.0e-8).unwrap()),
+        )
+    }
+
+    /// **A settle that zigzags beside a touch reaches it.** One relative
+    /// curvature is forty times the other, and the residual rises for some
+    /// corrections on the way. Red under `settle-ends-at-a-rise` and
+    /// `settle-spends-64`.
+    #[test]
+    fn a_settle_that_zigzags_beside_a_touch_reaches_it() {
+        for k in 0..90 {
+            let at = core::f64::consts::TAU * (f64::from(k) + 0.3) / 90.0;
+            let settle = settle_at_touch((40.0, 1.0), at);
+            assert_eq!(settle.stop, SettleStop::Target, "from {at}: {settle:?}");
+        }
+    }
+
+    /// **A settle that starts between two branches reaches one.** They cross
+    /// at `±h`, and the start is a twentieth of the way to one: the first
+    /// correction overshoots it tenfold, and those after it fall back to it.
+    /// Red under `settle-ends-at-a-rise`.
+    #[test]
+    fn a_settle_from_between_two_branches_reaches_one() {
+        let band = Band::new(1.0e-6, 1.0e-5).unwrap();
+        let h = 1.0e-4;
+        let kept = settle_from(0.05 * h, h, 0.0, band);
+        assert_eq!(kept.stop, SettleStop::Target, "{kept:?}");
+        let off = (kept.state[0].abs() - h).abs();
+        assert!(off <= 0.011 * band.zero(), "{off:e} m from the crossing");
+    }
+
     /// **A state not kept is read on the band by the value it stopped
-    /// at.** Stalled at 3ε it is not kept, and undecided; stalled at 20ε,
+    /// at.** At 3ε it is not kept, and undecided; at 20ε,
     /// past K·ε, it is a sign-certain miss carrying its margin. Red under
     /// `settle-keeps-in-band` (3ε kept) and `settle-certain-in-band` (3ε
     /// read sign-certain).
@@ -3157,8 +3323,8 @@ pub(crate) mod tests {
         let e = band.zero();
         let sys = Scripted::new(&[3.0 * e, 4.0 * e, 5.0 * e]);
         let in_band = newton_refine(&sys, sys.start(), MarchTol::of(band))
-            .expect_err("a state stalled at 3 eps is not kept");
-        assert_eq!(in_band.stop, SettleStop::Stall, "{in_band:?}");
+            .expect_err("a state at 3 eps is not kept");
+        assert_eq!(in_band.stop, SettleStop::Cap, "{in_band:?}");
         assert!(near(in_band.residual, 3.0 * e), "{in_band:?}");
         assert!(
             matches!(*in_band.verdict, BandVerdict::Undecided(_)) && !in_band.certain(),
@@ -3174,7 +3340,7 @@ pub(crate) mod tests {
         }
         .to_string();
         assert!(
-            message.contains("its settle stalled at a residual of 3"),
+            message.contains("its settle spent its corrections at a residual of 3"),
             "the refusal names its stop and value: {message}"
         );
     }
@@ -3192,7 +3358,7 @@ pub(crate) mod tests {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
         let e = band.zero();
         let tol = MarchTol::decoupled(0.1 * e, band).unwrap();
-        let read = |r: f64| *tol.unsettled(r, SettleStop::Stall).verdict;
+        let read = |r: f64| *tol.unsettled(r, SettleStop::Cap).verdict;
         assert!(
             matches!(read(0.5 * e), BandVerdict::Refused(Refused::Zero(_))),
             "within eps: Zero, {:?}",
@@ -3242,7 +3408,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// **The arm turns at K·ε.** Stalled at 0.95·K·ε a state is
+    /// **The arm turns at K·ε.** Stopped at 0.95·K·ε a state is
     /// undecided; at 1.05·K·ε it is sign-certain, K the run's. Red under
     /// an arm that turns anywhere short of 0.95·K·ε (the reviews'
     /// `certain-past-5eps`, `r-arm-1.9`). At the run's band.
@@ -3252,7 +3418,7 @@ pub(crate) mod tests {
         let e = band.zero();
         let k = band.escalate() / e;
         for (r, certain) in [(0.95 * k, false), (1.05 * k, true)] {
-            let sys = Scripted::new(&[r * e, (r + 1.0) * e, (r + 2.0) * e]);
+            let sys = Scripted::new(&[r, r + 1.0, r + 2.0].map(|v| v * e));
             let stopped = newton_refine(&sys, sys.start(), MarchTol::of(band)).unwrap_err();
             assert_eq!(stopped.certain(), certain, "{r} eps: {stopped:?}");
         }
@@ -3262,7 +3428,7 @@ pub(crate) mod tests {
     /// `x ≤ at`. The residual is `(g(x), z)`
     /// with `g` zero up to `at` and `past` beyond it; a correction moves
     /// `y` and `z` and never `x`, so a state up to `at` settles at once
-    /// and one past it stalls at `past`.
+    /// and one past it stops at `past`.
     struct Cliff {
         at: f64,
         past: f64,
@@ -3301,24 +3467,27 @@ pub(crate) mod tests {
         }
     }
 
-    /// **The slab bisection reads only a sign-certain stall as outside.**
-    /// Bisecting from `x = 0` (settles) to `x = 1` over a cliff at
-    /// `x = 0.3`, off every midpoint: the first midpoint, ½, lies past
-    /// the cliff, and a stall there at 2K·ε (past K·ε) is read as outside,
-    /// so the bracket's high end comes down and narrows onto the cliff,
-    /// and the end pushed lies within a bisection below it; a stall halfway
-    /// from ε to K·ε is no fact either way, and the bisection refuses on
-    /// it, pushing nothing. At the run's band. Red under the reviews'
-    /// `slab-any-outside`, `r-slab-undecided-outside`,
-    /// `r-slab-certain-refuses` and `r-slab-certain-inside`.
+    /// **The slab bisection reads a failed settle as outside only where the
+    /// point it settled from is outside, and the failure is sign-certain.**
+    /// Bisecting from `x = 0` (settles) to `x = 1` over a cliff at `x = 0.3`,
+    /// off every midpoint, in a domain that ends there: the first midpoint, ½,
+    /// lies past the cliff, and a settle there that stops at 2K·ε (past K·ε)
+    /// is read as outside, so the bracket's high end comes down and narrows
+    /// onto the cliff, and the end pushed lies within a bisection below it. A
+    /// settle that stops halfway from ε to K·ε is no fact either way, and the
+    /// bisection refuses on it, pushing nothing. In a domain that goes on past
+    /// the cliff the 2K·ε is no fact about where the domain ends, and refuses
+    /// too. At the run's band. Red under the reviews' `slab-any-outside`,
+    /// `r-slab-undecided-outside`, `r-slab-certain-refuses` and
+    /// `r-slab-certain-inside`, and under `slab-miss-is-outside`.
     #[test]
-    fn the_slab_bisection_narrows_on_a_certain_stall_and_refuses_an_undecided_one() {
+    fn the_slab_bisection_reads_a_failed_settle_as_outside_only_past_the_domain() {
         const CLIFF: f64 = 0.3;
         let band = run_band();
         let e = band.zero();
         let k = band.escalate() / e;
         let ctx = unit_ctx(band);
-        let bisect = |past: f64| {
+        let bisect = |past: f64, ends: f64| {
             let mut states = vec![[0.0, 0.0, 0.0]];
             let sys = Cliff { at: CLIFF, past };
             let r = push_boundary(
@@ -3327,12 +3496,12 @@ pub(crate) mod tests {
                 [0.0, 0.0, 0.0],
                 [1.0, 0.0, 0.0],
                 &ctx,
-                |_| true,
+                |x| x[0] <= ends,
             );
             (r, states)
         };
-        let (r, states) = bisect(2.0 * k * e);
-        assert!(r.is_ok(), "a sign-certain stall is outside: {r:?}");
+        let (r, states) = bisect(2.0 * k * e, CLIFF);
+        assert!(r.is_ok(), "a sign-certain miss is outside: {r:?}");
         assert_eq!(states.len(), 2, "the end is pushed: {states:?}");
         let x = states[1][0];
         let step = 0.5_f64.powi(i32::try_from(SSI_SLAB_BISECTIONS).unwrap());
@@ -3340,13 +3509,24 @@ pub(crate) mod tests {
             x <= CLIFF && CLIFF - x <= step,
             "the bracket narrows onto the cliff: {x:e}"
         );
-        let (r, states) = bisect(0.5 * (1.0 + k) * e);
+        let (r, states) = bisect(0.5 * (1.0 + k) * e, CLIFF);
         assert!(
             matches!(
                 r,
                 Err(SsiError::StepRefinementFailed { ref unsettled, .. }) if !unsettled.certain()
             ),
-            "an undecided stall refuses: {r:?}"
+            "an undecided settle refuses: {r:?}"
+        );
+        assert_eq!(states.len(), 1, "and pushes no state: {states:?}");
+        // The bracket's far end lies past the domain, and the point that
+        // failed, at a half, does not.
+        let (r, states) = bisect(2.0 * k * e, 0.6);
+        assert!(
+            matches!(
+                r,
+                Err(SsiError::StepRefinementFailed { ref unsettled, .. }) if unsettled.certain()
+            ),
+            "a miss inside the domain refuses: {r:?}"
         );
         assert_eq!(states.len(), 1, "and pushes no state: {states:?}");
     }

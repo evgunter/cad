@@ -365,6 +365,17 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                 "BREP_WITH_VOIDS",
             ],
         ),
+        // The spheroids: the schema names no such surface, so each is its
+        // half meridian revolved, and that is an exact rational spline.
+        ("spheroid", &["SURFACE_OF_REVOLUTION", "ELLIPSE"]),
+        (
+            "spheroid_wedge",
+            &["PLANE", "SURFACE_OF_REVOLUTION", "ELLIPSE", "LINE"],
+        ),
+        (
+            "spheroid_zone",
+            &["PLANE", "SURFACE_OF_REVOLUTION", "ELLIPSE", "CIRCLE"],
+        ),
     ];
 
     // THE one corpus build. INVARIANT: everything below reads THIS
@@ -448,6 +459,15 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                 )
             })
             .count();
+        let spheroid_faces = body
+            .faces()
+            .filter(|(fk, _)| {
+                matches!(
+                    body.face_surface(*fk).expect("surface resolves"),
+                    Surface::Spheroid { .. }
+                )
+            })
+            .count();
         // The three NURBS-walled documents — loft_prism and the #210
         // fold's two — each: 4 skinned walls, 4 seam carriers (the
         // wall–wall edges; the 8 cap rims stay exact placed lines).
@@ -464,7 +484,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
         );
         assert_eq!(
             text.contains("B_SPLINE"),
-            want_faces + want_carriers > 0,
+            want_faces + want_carriers + spheroid_faces > 0,
             "CENSUS: {name}: B_SPLINE text tracks the kernel census exactly"
         );
 
@@ -497,8 +517,10 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
         // (a writer converting splines to fitted analytics would be the
         // dual smuggle).
         if nurbs_faces == 0 {
-            assert!(
-                !text.contains("B_SPLINE"),
+            // A spheroid's one spline is its exact half meridian.
+            assert_eq!(
+                text.lines().filter(|l| l.contains("B_SPLINE")).count(),
+                spheroid_faces,
                 "NO-B-SPLINE: {name} must not smuggle a spline approximation of analytic \
                  geometry"
             );
@@ -530,6 +552,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
             .map(|(&id, _)| id)
             .collect();
         faces.sort_unstable();
+        let body = &common::at_rest(body);
         let (kernel_faces, _) = common::walk_order(body);
         let void_faces: Vec<topo::FaceKey> = body
             .solids()
@@ -564,8 +587,8 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(x, u_ref.to_array(), "FRAME: {name} cylinder u_ref");
                     assert_eq!(real(&a[2]), radius.get(), "FRAME: {name} cylinder radius");
                 }
-                Surface::Cone { frame, slope } => {
-                    let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                Surface::Cone(cone) => {
+                    let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
                     assert_eq!(kw, "CONICAL_SURFACE", "FRAME: {name}");
                     let (l, z, x) = place(&recs);
                     assert_eq!(l, apex.to_array(), "FRAME: {name} cone apex");
@@ -574,7 +597,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(real(&a[2]), 0.0, "FRAME: {name} cone radius at the apex");
                     assert_eq!(
                         real(&a[3]),
-                        slope.half_angle(),
+                        cone.slope().half_angle(),
                         "FRAME: {name} cone semi-angle"
                     );
                 }
@@ -646,10 +669,13 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                 Surface::Approx(_) => {
                     panic!("FRAME: {name}: an approximating surface reached the writer")
                 }
+                Surface::EllipticCylinder { .. } => {
+                    panic!("FRAME: {name}: no corpus body has an elliptic cylinder face")
+                }
+                // Its radii, axis and centre are read back out of the
+                // swept curve by `a_spheroid_writes_as_a_surface_of_revolution`.
                 Surface::Spheroid { .. } => {
-                    panic!(
-                        "FRAME: {name}: a spheroid's record is `a_spheroid_writes_as_a_surface_of_revolution`'s"
-                    )
+                    assert_eq!(kw, "SURFACE_OF_REVOLUTION", "FRAME: {name}");
                 }
                 Surface::Spindle { .. } => panic!("FRAME: {name}: export refuses a spindle face"),
             }
@@ -674,9 +700,10 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
             let chart = match *surface {
                 Surface::Plane { frame, .. } => frame.axis(),
                 Surface::Cylinder { frame, .. }
-                | Surface::Cone { frame, .. }
+                | Surface::EllipticCylinder { frame, .. }
                 | Surface::Sphere { frame, .. }
                 | Surface::Torus { frame, .. } => frame.axis(),
+                Surface::Cone(cone) => cone.axis(),
                 // NURBS faces exist at rest since M6-3 (loft walls) but
                 // none reverses (pin A's derivation) — and a NURBS chart
                 // has no single axis to compare; if a reversed one ever
@@ -747,13 +774,14 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
     // box adds 6: its cavity's six faces are sense-true in the kernel
     // (each plane's chart faces into the cavity, which is the material's
     // outside) and written reversed, `.F.`, under the void's
-    // ORIENTED_CLOSED_SHELL.
-    assert_eq!(reversed_seen, 56, "BOUND: the corpus's reversed faces");
+    // ORIENTED_CLOSED_SHELL. The spheroid zone adds 1, its lower disc, as
+    // the lily's lantern does.
+    assert_eq!(reversed_seen, 57, "BOUND: the corpus's reversed faces");
     assert_eq!(
-        chart_axis_checked, 53,
-        "CHART-AXIS: all 53 faces written `.F.` checked (4 original + die_pips' 21 + \
+        chart_axis_checked, 54,
+        "CHART-AXIS: all 54 faces written `.F.` checked (4 original + die_pips' 21 + \
          the composed die's 21 + the lily lantern's 1 + the hollow box's 6 cavity \
-         planes; loft_prism contributes 0 — every face sense-true, see pin A's \
+         planes + the spheroid zone's lower disc; loft_prism contributes 0 — every face sense-true, see pin A's \
          derivation). The kiss assembly's 3 are planar, outside the curved rows."
     );
 
@@ -806,7 +834,7 @@ fn emitted_conic_carriers_equal_the_kernel_carriers_bitwise() {
         curves.sort_unstable();
         // First-encounter order along the writer's walk, not arena
         // order (`common::walk_order`).
-        let (_, kernel_edges) = common::walk_order(&body);
+        let (_, kernel_edges) = common::walk_order(&common::at_rest(&body));
         assert_eq!(curves.len(), kernel_edges.len(), "{name}: one per edge");
 
         let mut saw_ellipse = false;
@@ -1067,7 +1095,7 @@ fn hollow_ring_exports_its_cavity_as_a_void() {
 /// instead of by accident.
 #[test]
 fn walk_order_diverges_from_arena_order_on_boolean_results() {
-    let boolean = common::boss_union();
+    let boolean = common::at_rest(&common::boss_union());
     let (walk, _) = common::walk_order(&boolean);
     let arena: Vec<_> = boolean.faces().map(|(k, _)| k).collect();
     assert_eq!(walk.len(), arena.len(), "same faces, different order");
@@ -1083,7 +1111,7 @@ fn walk_order_diverges_from_arena_order_on_boolean_results() {
     assert_eq!(a, b);
 
     // And the agreement half — why the trap is easy to miss.
-    let swept = common::washer();
+    let swept = common::at_rest(&common::washer());
     let (walk, _) = common::walk_order(&swept);
     let arena: Vec<_> = swept.faces().map(|(k, _)| k).collect();
     assert_eq!(

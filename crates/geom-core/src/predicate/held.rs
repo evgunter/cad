@@ -79,7 +79,8 @@ impl<T: Real> Arithmetic for T {
 /// It is for a bound that meets **more than one** reading before the
 /// decision. One bound and one reading is a margin's
 /// [`Allowance`](super::Allowance) ([`Margin::less`],
-/// [`Margin::levered_at`]), which also knows when its refusal is final.
+/// [`Margin::levered_at`]), or, where the bound is a reach, a margin that
+/// also knows when its refusal is final ([`Margin::less_reach`]).
 ///
 /// **It computes on the value channel** (`T::Value`): a reading enters
 /// without its tangent, and a bound has none. There it rounds as that
@@ -233,17 +234,13 @@ impl<T: Real> Held<T> {
 }
 
 impl<T: crate::CertifiedEnclosure> Held<T> {
-    /// **The ends of what it certifies**, read through the read door
-    /// ([`CertifiedEnclosure::door_bracket`](crate::CertifiedEnclosure::door_bracket))
-    /// where the scalar has one and by its certified bracket elsewhere:
+    /// **The ends of what it certifies**
+    /// ([`CertifiedEnclosure::certified_bracket`](crate::CertifiedEnclosure::certified_bracket)):
     /// the `f64`s that a record keeps of a bound it computed. `None` where
     /// it certifies nothing.
     #[must_use]
     pub fn ends(self) -> Option<crate::Ends> {
-        match self.value.door_bracket() {
-            Some((lo, hi)) => crate::Ends::of(lo, hi),
-            None => self.value.certified_bracket(),
-        }
+        self.value.certified_bracket()
     }
 }
 

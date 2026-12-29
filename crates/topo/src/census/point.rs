@@ -33,7 +33,7 @@
 //! ray roots `solid_contain` reads: neither answers the point
 //! where the carriers come nearest.
 
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
 use super::curved::{self, decided_as};
 use super::{CensusUnsupportedCause, FaceContainment, PairFindings, TakesUndecided};
@@ -672,6 +672,12 @@ pub(super) fn touch_end<T: geom_brep::ScalarLanes>(
 /// read where the two faces share no stretch of it too: two pieces of a
 /// cut touch may not, and the trim answers for them.
 ///
+/// **Over a box the face is asked of every place a member's own meeting can
+/// be** ([`crate::tangent_line::LocusPoints::asked`]). Nothing else here
+/// decides `face`'s boundary clear of the line, and where it runs among those
+/// places the reading is in band. No other pass says so: the edge meets that
+/// boundary, and the two faces' record answers for it.
+///
 /// `None` where this reading says nothing: the two derive no tangent
 /// line, or the edge does not meet it, runs along it, or does not read
 /// against it. An edge that passes the line within the
@@ -687,26 +693,28 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     let line = crate::tangent_line::at_rest(body, [wall, face], band)?;
     let surface = body.face(face)?.surface().ok()?;
     let span = curved::edge_span(body, edge, band)?;
-    let on = (&line, window(&line, body, body.proven_edge(edge)));
-    let met = span_on_locus(&span.span(), on, band).unwrap_or_else(|fault| {
+    let reach = window(&line, body, body.proven_edge(edge));
+    let on = span.span();
+    let met = span_on_locus(&on, (&line, reach), band).unwrap_or_else(|fault| {
         super::census_fault(
             format_args!("{edge:?} against the line {wall:?} and {face:?} are tangent along"),
             fault.what,
         )
     });
-    let LocusMeetings::Points { inside, ends } = met else {
+    let LocusMeetings::Points(met) = met else {
         return None;
     };
     let mut unread = errors.again();
-    let reads: Vec<_> = inside
-        .into_iter()
-        .map(|(t, p)| match in_face(body, face, p, band, &mut unread) {
-            Some(true) => leaves(&span, (t, p), surface, band, &mut unread),
+    let asked = met.asked(band, |own| {
+        let at = own.map_err(|open| unread.undecided(open)).ok()?;
+        match in_face(body, face, at.1, band, &mut unread) {
+            Some(true) => leaves(&span, at, surface, band, &mut unread),
             read => read,
-        })
-        .collect();
+        }
+    });
+    let reads: Vec<_> = asked.collect();
     if reads.is_empty() {
-        return (!ends.is_empty()).then_some(Read::Stale);
+        return (!met.ends.is_empty()).then_some(Read::Stale);
     }
     if reads.contains(&Some(true)) {
         return Some(Read::Met);
@@ -948,10 +956,10 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
 #[derive(Clone, Copy)]
 pub(crate) struct Skew<T: Real> {
     o1: Point3<T>,
-    a1: Vec3<T>,
+    a1: UnitVec3<T>,
     r: (T, T),
-    /// `sin²φ`.
-    sin2: T,
+    /// `sin φ`.
+    sin: T,
     /// The unit common perpendicular, either way.
     n: Vec3<T>,
     /// The second axis's offset from the first along `n`.
@@ -959,29 +967,27 @@ pub(crate) struct Skew<T: Real> {
     /// The axes' distance.
     pub(crate) dist: T,
     w: Vec3<T>,
-    c: T,
-    a2: Vec3<T>,
+    a2: UnitVec3<T>,
 }
 
 impl<T: Real> Skew<T> {
     /// Axes `oᵢ + s·aᵢ`, `aᵢ` unit, radii `rᵢ`.
     pub(crate) fn of(
-        (o1, a1, r1): (Point3<T>, Vec3<T>, T),
-        (o2, a2, r2): (Point3<T>, Vec3<T>, T),
+        (o1, a1, r1): (Point3<T>, UnitVec3<T>, T),
+        (o2, a2, r2): (Point3<T>, UnitVec3<T>, T),
     ) -> Self {
-        let (c, w) = (a1.dot(a2), o2 - o1);
-        let (n, _) = a1.cross(a2).direction_and_length();
+        let w = o2 - o1;
+        let (n, sin) = a1.cross(a2).direction_and_length();
         let along = w.dot(n);
         Self {
             o1,
             a1,
             r: (r1, r2),
-            sin2: T::one() - c.powi(2),
+            sin,
             n,
             along,
             dist: along.abs(),
             w,
-            c,
             a2,
         }
     }
@@ -996,14 +1002,13 @@ impl<T: Real> Skew<T> {
     /// read once `sin²φ` is decided positive and the gap Zero, which puts
     /// the axes' distance within the band of `r₁ + r₂`, positive.
     pub(crate) fn at(&self) -> Point3<T> {
-        let (d1, e) = (-self.a1.dot(self.w), -self.a2.dot(self.w));
-        let s = (self.c * e - d1) / self.sin2;
-        self.o1 + self.a1 * s + self.n * (self.r.0 * self.along / self.dist)
+        let s = self.w.dot(self.a2.get().cross(self.n)) / self.sin;
+        self.o1 + self.a1.get() * s + self.n * (self.r.0 * self.along / self.dist)
     }
 
     /// The least `κ_rel` across the touch.
     pub(crate) fn kappa(&self) -> T {
-        self.sin2 / (self.r.0 + self.r.1)
+        self.sin.powi(2) / (self.r.0 + self.r.1)
     }
 }
 
@@ -1032,7 +1037,7 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
 ) -> SkewRead {
     let cylinder = |f: FaceKey| match body.face(f).and_then(|face| face.surface().ok()) {
         Some(carrier @ &geom::Surface::Cylinder { frame, radius, .. }) => Some((
-            (frame.origin(), frame.axis_unit().get(), radius.get()),
+            (frame.origin(), frame.axis_unit(), radius.get()),
             geom_brep::uniform_curvature_arm(carrier),
         )),
         _ => None,
@@ -1181,5 +1186,78 @@ mod reach_tests {
             super::super::TRIM_OUTSIDE_THE_CONTAINMENT_DOOR,
             ContactReach::NoLane
         );
+    }
+}
+
+/// **An edge that crosses a tangent line beside the end of the face it
+/// touches** ([`edge_on_tangent_line`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod line_rows {
+    use geom_core::{Interval, Tol};
+
+    use super::*;
+    use crate::props::AtRestPolicy;
+    use crate::test_support_fixtures::{Left, left, steep_rim_beside_a_walls_end};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// What the reading says of the steep rim of a unit wall, `slope` metres
+    /// of height a radian, against a wall of radius 2 round it that ends at
+    /// the height `top`, and what it leaves on the record. The two are
+    /// tangent along the ruling at azimuth `0.4 + p`, which the rim crosses
+    /// at the height `slope·p`.
+    fn read<T: AtRestPolicy>(p: T, slope: f64, top: f64) -> Left<Option<Read>> {
+        let walls = steep_rim_beside_a_walls_end(p, slope, top, false, Tol::witness());
+        let (mut body, edge, inner) = (walls.inner, walls.rim, walls.wall);
+        let keys = crate::graft_disjoint_all_keyed(&mut body, &walls.outer).unwrap();
+        let outer = keys.face(walls.face).unwrap();
+        let mut errors = PairFindings::of(EntityId::Edge(edge), EntityId::Face(outer));
+        left(|| edge_on_tangent_line(&body, edge, (inner, outer), band(), &mut errors))
+    }
+
+    /// **A box that places the crossing in the face, or out of it, holds no
+    /// member that places it otherwise.** As the ruling turns the crossing
+    /// slides along it, by up to twelve escalations, and the face ends at a
+    /// height among those places, beside them, or well past them, where the
+    /// box answers. Red where the face is asked of the one point the reader
+    /// found: a member then answers otherwise in sixteen of these boxes.
+    ///
+    /// At 1e-9 alone. At the least tolerance the steep rim is past what the
+    /// band can store, and at 1e-6 the box well past the places is left open.
+    #[test]
+    fn a_box_answers_for_every_place_an_edge_crosses_the_line() {
+        if Tol::witness().eps() != 1e-9 {
+            test_utils::vacuity::stood_down(
+                "eps is not 1e-9",
+                "that a box answers for every place an edge crosses a tangent line at",
+            );
+            return;
+        }
+        let e = band().escalate();
+        for (half, reach) in [(1e-10, 3.0), (3e-11, 6.0), (1e-10, 12.0)] {
+            let slope = reach * e / half;
+            for at in [
+                -20.0, -1.5, -1.0, -0.5, -0.25, 0.0, 0.25, 0.5, 1.0, 1.5, 20.0,
+            ] {
+                let top = at * reach * e;
+                let over = read(Interval::from_bounds(-half, half), slope, top);
+                let closed = !over.open && over.read != Some(Read::Pushed);
+                let pose = format!("±{half:e}, ±{reach} escalations, the end at {at}");
+                if at.abs() > 1.5 {
+                    let inside = if at > 0.0 { Read::Met } else { Read::Stale };
+                    assert!(closed && over.read == Some(inside), "{pose}: {over:?}");
+                }
+                if !closed {
+                    continue;
+                }
+                for m in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+                    let member = read::<f64>(m * half, slope, top);
+                    assert_eq!(member, over, "{pose}, the member at {m}");
+                }
+            }
+        }
     }
 }

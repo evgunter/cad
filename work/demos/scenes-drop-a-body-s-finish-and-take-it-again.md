@@ -13,4 +13,4 @@ Found by the DEMOS audits of 2026-12-26 (read-only: from the code and the tests'
 
 The tour half of `work/onecopy/a-fold-and-a-scene-keep-a-working-copy-of-records-beside-the-body.md`. The tour's wall time is a P2 of its own (`work/green/the-tours-wall-time-about-doubled-on-main-during-2026-12-06.md`).
 
-With it goes the volume helper, written again in `bracket`, `clevis`, `klein` and `lily` (review of PR 11468, which gives it a home in `booleans.rs`).
+With it goes the volume helper, written again in `bracket`, `klein` and `lily` (review of PR 11468, which gives it a home in `booleans.rs`).

@@ -238,10 +238,9 @@ pub use ::profile::{
 //   whose subject and ending the refusal states, and `EscalatedAt` the
 //   path door's site for one. `ArcRead` is which read of a constructed
 //   arc missed, in `PathError`'s two read-back arms.
-// - `SegmentRef` is the rung under that one, and under six arms
-//   besides: `DegenerateSegment`, `NearFullArc`, `InconsistentArc` and
-//   `ArcBelowSceneResolution` carry one, `NonSimple` and
-//   `TangentialContact` two apiece. It is where in
+// - `SegmentRef` is the rung under that one, and under every other arm
+//   that refuses a segment: one that is refused by itself carries one, and
+//   `NonSimple` and `TangentialContact` two apiece. It is where in
 //   the INPUT profile a refusal points — a loop index and a segment
 //   index, in the input's own ordering — so a caller that cannot name
 //   it cannot hold the site it was handed.
@@ -372,6 +371,9 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 //   whether the pair's kinds have no arm, or its arm's supports were
 //   decided off one axis, by how much.
 // - `KnifeRefusal` is `KnifeEdge`'s: why the knife is not built.
+// - `Ungrown`, its `UngrownWhy` and `GrowthEnd` are `Ungrown`'s: why no
+//   blend of the size grows from the edge, and where, and whether that is
+//   a fact of the edge or a limit of the reading.
 // - `Meet` is where a link's faces meet, an edge or a line contact:
 //   `BlendSite::Link`'s and the knife's, ball's, arms' and repeat's,
 //   and the key a blend request names its sites by.
@@ -394,8 +396,8 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 pub use geom_core::Sign;
 pub use sweep::blend::{
     BlendDecision, BlendLever, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, ClearanceFit,
-    ContactUnbuilt, Convexity, Crescent, KnifeRefusal, Meet, OddEdge, PairMiss, Room, UnbuiltEnd,
-    UnsettledWedge,
+    ContactUnbuilt, Convexity, Crescent, GrowthEnd, KnifeRefusal, Meet, OddEdge, PairMiss, Room,
+    UnbuiltEnd, Ungrown, UngrownWhy, UnsettledWedge,
 };
 // **`RevolvedKind` is `Revolved::kind`**, and it is the same claim one
 // value over: the payloads above are what a carried REFUSAL says, this
@@ -540,8 +542,8 @@ pub use topo::{
     AtRestBody, Backing, Body, BooleanBody, BooleanError, BooleanOp, BooleanResult,
     BooleanResultKind, Cited, Cites, ContactRecords, Curve3, CurveSelector, EdgeCarrierSite,
     EdgeDescription, EdgeKey, EntityId, FaceKey, GeomRef, LoopKey, Operand, PairRefusalSite,
-    ShellOrientation, Structural, Surface, TransformError, VertexKey, intersect, subtract,
-    transform_rigid, union,
+    ScrewMeets, ShellOrientation, Structural, Surface, TransformError, VertexKey, intersect,
+    subtract, transform_rigid, union,
 };
 
 // --- 5. The validation ladder ---------------------------------
@@ -697,6 +699,8 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // hold it. `CellOrigins`, what each cell of the body is of the file, is
 // read by arena key, so no Python door reads it, and its vocabulary is
 // reached at `pncad::step_import` as the `Wireframe` arm's is.
+// `PassedOver` is what the file states beside its shape that was not
+// read, and `PassedOverWhy` why the shape was returned without it.
 // `SnapRelation` is `NormalizationKind::Snapped`'s discriminant: which
 // catalogue construction moved a surface.
 // `PromotedKind` was already here as the refusal's discriminant and
@@ -712,7 +716,7 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // The Python half follows the carrier rule again, and lands on the
 // opposite side from `ImportOptions`. `StepImport::Solid` crosses as
 // a value — `ImportReport`, with `body`, `enclosure`, `eps_in` and
-// the three record lists as frozen rows — so the vocabulary it names
+// the five lists of its report as frozen rows — so the vocabulary it names
 // crosses as attributes on those rows: `NormalizationKind` and
 // `PromotedCurveKind` as `kind` words beside their payload fields,
 // `PlacedInstance::placement` as the `Frame` the surface already has.
@@ -723,9 +727,9 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // this ε, reading it raises the measurement refusal with the
 // bracket the measurement held (`ImportReport.enclosure`).
 pub use step_import::{
-    CurvePromotion, FaceCensus, HeldBy, ImportOptions, NormalizationKind, PlacedInstance,
-    PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation, StepImport, StepImportError,
-    StructureNormalization, import_step,
+    CurvePromotion, FaceCensus, HeldBy, ImportOptions, NormalizationKind, PassedOver,
+    PassedOverWhy, PlacedInstance, PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation,
+    StepImport, StepImportError, StructureNormalization, import_step,
 };
 // `StlError` is the writers' own refusal type — what `write_ascii` and
 // `write_binary` return. The option errors beside it
@@ -766,9 +770,10 @@ pub use stl::{
 pub use crate::document::{
     AuthoredNode, CancelToken, Dimension, Doc, DocEdit, EditError, EvalOptions, Evaluation, Expr,
     FaceName, Formula, FreeVar, LoopEntry, LoopProgram, Node, NodeError, NotAFaceName, ParseError,
-    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
-    RecordedProgramError, SitedFace, SlotId, StepArg, ValuePayload, VarDecl, VarDef, VarEnv,
-    VarName, VarNameFault, apply, evaluate, parse_formula, unparse,
+    ProfileProgram, ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramStep,
+    ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SitedFace, SlotId,
+    StepArg, ValuePayload, VarDecl, VarDef, VarEnv, VarName, VarNameFault, apply, evaluate,
+    parse_formula, unparse,
 };
 pub use editor_core::{NameTextError, StableName};
 

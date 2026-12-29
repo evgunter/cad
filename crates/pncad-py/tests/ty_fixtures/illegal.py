@@ -15,6 +15,8 @@ from pncad import (
     monte_carlo,
     sample_offset,
     ArcSide,
+    Pose2Def,
+    ScrewStance,
     ArcSweep,
     ChecksConfig,
     Severity,
@@ -61,6 +63,7 @@ from pncad import (
     SurfaceKind,
     TubeWindow,
     Sweep,
+    SweepMotion,
     Workspace,
     enforce_checks,
     import_step,
@@ -86,6 +89,7 @@ from pncad import (
     solve_document,
     split,
     start,
+    toward,
     update_references,
 )
 
@@ -107,11 +111,11 @@ start((0 * mm, 0 * mm)).line_to(Start).close()  # ty: error
 # A closed loop continues into nothing.
 start((0 * mm, 0 * mm)).line_to(Start).line_to(Start)  # ty: error
 
-# `arc_onto` leaves a point tip, and its pending state takes one
-# director and nothing else.
-start((0 * mm, 0 * mm)).angle(0 * deg).arc_onto((1 * mm, 1 * mm))  # ty: error
-start((0 * mm, 0 * mm)).arc_onto((1 * mm, 1 * mm)).tangent()  # ty: error
-start((0 * mm, 0 * mm)).arc_onto((1 * mm, 1 * mm)).line_to((2 * mm, 0 * mm))  # ty: error
+# `arc_onto`'s target names the direction it arrives along, and no other
+# leg takes one.
+start((0 * mm, 0 * mm)).arc_onto((1 * mm, 1 * mm))  # ty: error
+start((0 * mm, 0 * mm)).line_to((1 * mm, 1 * mm)).arc_onto(Start)  # ty: error
+start((0 * mm, 0 * mm)).line_to((1 * mm, 1 * mm)).line_to(Start(toward(1.0, 0.0)))  # ty: error
 
 # A bare number is not a Length, and radians are not a Length either.
 start((0.0, 0.0))  # ty: error
@@ -139,6 +143,13 @@ Node.loft(solid, [], LoftMatch.in_order(), 2.5)  # ty: error
 
 # A loft's match is written, and no call assumes one.
 Node.loft(solid, [], v_degree=2)  # ty: error
+# A screw's stance is its own class and never the bare axis, its climb
+# is a length and its turns a number.
+Node.sweep(solid, solid, 0 * deg)  # ty: error
+Node.sweep(solid, ScrewStance.beside(Pose2Def.moved("y")))  # ty: error
+Node.sweep(solid, SweepMotion.screw(Pose2Def.moved("y"), 1 * mm, 2))  # ty: error
+Node.sweep(solid, SweepMotion.screw(ScrewStance.beside(Pose2Def.moved("y")), 1.0, 2))  # ty: error
+Node.sweep(solid, SweepMotion.screw(ScrewStance.beside(Pose2Def.moved("y")), 1 * mm, 2 * mm))  # ty: error
 
 # A loft section's station is a chain of `StationMove`s, not a
 # coordinate triple, and a slide's axis is one of the first section's

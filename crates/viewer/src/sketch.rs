@@ -56,9 +56,9 @@
 use pncad::document::{
     DimensionError, Doc, Evaluation, Formula, LoopEntry, LoopProgram, Node, ProfileProgram,
     ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
-    RecordedProgramError, SlotId, StepArg, StepId, StepShape, TraceCrossing, TracePassage,
-    TraceSense, ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops, WrittenPlace,
-    resolve_written_loops,
+    RecordedProgramError, SlotId, StepArg, StepId, StepShape, SweepMotion, TraceCrossing,
+    TracePassage, TraceSense, ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops,
+    WrittenPlace, resolve_written_loops,
 };
 use pncad::geom_core::{Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::prefix::{Curved, Drawn, Short, leaving_arcs};
@@ -67,10 +67,10 @@ use pncad::profile::path::program::{
 };
 use pncad::profile::path::words::Order;
 use pncad::profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, CoordinateAxis, PathErrorKind,
-    PathNoCornerReason, ProfileError, ReplayError, ReplayErrorKind, ReplayStructure, SketchPlane,
-    SpecForms, Step, Target, TargetKind, TipState, Verb, arc_specs_at, replay, replay_open,
-    replay_recording,
+    ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, CoordinateAxis, DirectedTarget,
+    Direction, PathErrorKind, PathNoCornerReason, ProfileError, ReplayError, ReplayErrorKind,
+    ReplayStructure, SketchPlane, SpecForms, Step, Target, TargetKind, TipState, Verb,
+    arc_specs_at, replay, replay_open, replay_recording,
 };
 use pncad::quantity::UnitDef;
 
@@ -140,7 +140,7 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
             winding: ArcSweep::Ccw,
             target,
         },
-        Verb::ArcOnto => Step::ArcOnto(target),
+        Verb::ArcOnto => Step::ArcOnto(ending(target, fresh_direction())),
         Verb::Fillet => Step::Fillet { radius: 0.001 },
         Verb::FilletArc => Step::FilletArc {
             radius: 0.001,
@@ -251,6 +251,55 @@ pub fn fresh_target(kind: TargetKind) -> Target<f64> {
         TargetKind::Start => Target::Start,
         TargetKind::StartArriving => Target::StartArriving,
     }
+}
+
+/// **The direction a fresh `arc onto` arrives along**: across the leg to
+/// [`fresh_target`]'s point, so the arc bends.
+pub(crate) fn fresh_direction() -> Direction<f64> {
+    Direction::Angle(core::f64::consts::FRAC_PI_2)
+}
+
+/// **`dir` written in the other form**, the same direction. A component
+/// that is nothing but an angle's rounding is written as zero.
+pub(crate) fn in_the_other_form(dir: Direction<f64>) -> Direction<f64> {
+    match dir {
+        Direction::Angle(theta) => {
+            let (dy, dx) = pncad::geom_core::Real::sin_cos(theta);
+            let whole = |c: f64| if c.abs() < 1.0e-15 { 0.0 } else { c };
+            Direction::Toward {
+                dx: whole(dx),
+                dy: whole(dy),
+            }
+        }
+        Direction::Toward { dx, dy } => {
+            Direction::Angle(pncad::geom::Azimuth::of(dy, dx).near(0.0))
+        }
+    }
+}
+
+/// Where an `arc onto`'s target ends.
+fn end_of(target: &DirectedTarget<f64>) -> Target<f64> {
+    match *target {
+        DirectedTarget::Point { p, .. } => Target::Point(p),
+        DirectedTarget::Start { .. } => Target::Start,
+        DirectedTarget::StartArriving => Target::StartArriving,
+    }
+}
+
+/// An `arc onto`'s target ending at `end`, arrived at along `dir` where
+/// `end` leaves that open.
+fn ending(end: Target<f64>, dir: Direction<f64>) -> DirectedTarget<f64> {
+    match end {
+        Target::Point(p) => DirectedTarget::Point { p, dir },
+        Target::Start => DirectedTarget::Start { dir },
+        Target::StartArriving => DirectedTarget::StartArriving,
+    }
+}
+
+/// **`target` ending at `end`**, along the direction it has, else a fresh
+/// one.
+pub(crate) fn re_ended(target: &DirectedTarget<f64>, end: Target<f64>) -> DirectedTarget<f64> {
+    ending(end, target.dir().unwrap_or_else(fresh_direction))
 }
 
 /// **`notation` over every argument `program` holds** — each argument
@@ -829,9 +878,7 @@ fn step_targets(step: &ProgramStep<Formula>) -> Vec<&ProgramTarget<Formula>> {
         }
     }
     match step {
-        ProgramStep::LineTo(target)
-        | ProgramStep::EllipseTo { target, .. }
-        | ProgramStep::ArcOnto(target) => vec![target],
+        ProgramStep::LineTo(target) | ProgramStep::EllipseTo { target, .. } => vec![target],
         ProgramStep::ArcTo(spec)
         | ProgramStep::FilletArc { spec, .. }
         | ProgramStep::ArcFillet { spec, .. } => of_spec(spec).into_iter().collect(),
@@ -1102,13 +1149,18 @@ pub(crate) fn corner_arcs(
     notation: Notation,
     tol: Tol,
 ) -> Option<CornerArcs> {
-    let Node::Sweep { path, .. } = doc.node(sweep)? else {
+    let Node::Sweep {
+        motion: SweepMotion::Path { path, .. },
+        ..
+    } = doc.node(sweep)?
+    else {
         return None;
     };
     let (path, _) = doc.defined_by(*path)?;
-    let ValuePayload::Path(chain) = &evaluation.value(path)?.payload else {
+    let ValuePayload::Path(value) = &evaluation.value(path)?.payload else {
         return None;
     };
+    let chain = &value.chain;
     let base = written_steps_of(doc, path)?;
     let held = held_rows(&base).pop()?;
     let rows = crate::props::slot_rows(doc, path);
@@ -1185,13 +1237,17 @@ pub(crate) fn refused_at_corner(
     (sweep, after): (RecipeNodeId, usize),
 ) -> bool {
     let reaches = || {
-        let Node::Sweep { profile, path, .. } = doc.node(sweep)? else {
+        let Node::Sweep {
+            section: profile,
+            motion: SweepMotion::Path { path, .. },
+        } = doc.node(sweep)?
+        else {
             return None;
         };
-        let ValuePayload::Path(chain) = &evaluation.value(doc.defined_by(*path)?.0)?.payload else {
+        let ValuePayload::Path(path) = &evaluation.value(doc.defined_by(*path)?.0)?.payload else {
             return None;
         };
-        let kind = chain.joints().nth(after)?.kind;
+        let kind = path.chain.joints().nth(after)?.kind;
         let pncad::profile::JointKind::Corner { .. } = kind else {
             return None;
         };
@@ -2627,17 +2683,15 @@ pub fn edited_frame(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> crate::dis
 
 /// **`plane` carried by the display map `map`** — the plane a drawing
 /// on `plane` stands on once [`crate::display::DisplayView::outline_map`]
-/// moves it — or `plane` itself under none. A display map is a rigid
-/// motion ([`pncad::document::Frame::admission_fault`] refuses any
-/// other), so the image is a plane.
+/// moves it — or `plane` itself under none.
 pub fn carried_plane(
     plane: SketchPlane<f64>,
-    map: Option<pncad::geom_core::Affine3<f64>>,
+    map: Option<pncad::geom_core::RigidMotion<f64>>,
 ) -> SketchPlane<f64> {
     let Some(map) = map else {
         return plane;
     };
-    SketchPlane::from_frame(crate::display::rigid_of(&(map * plane.frame().to_affine())))
+    SketchPlane::from_frame(plane.frame().carried_by(map))
 }
 
 /// One place the picture shows a space ([`shown_placings`]).
@@ -2775,7 +2829,7 @@ pub fn shown_datum(
         .iter()
         .map(|lp| lp.drawn_on(&drawing.plane))
         .collect();
-    unit.push(vec![origin, origin + frame.w().get() * 2.0]);
+    unit.push(vec![origin, origin + frame.linear().c2 * 2.0]);
     let shown = |polylines: &[Vec<Point3<f64>>]| {
         display
             .outline(drawing.node, drawing.frame, drawing.copy, polylines)
@@ -3279,8 +3333,8 @@ fn drawing(
     };
     let profile = match &value.payload {
         ValuePayload::Profile(profile) => profile,
-        ValuePayload::Path(chain) => {
-            let path = Drawn::Path((**chain).clone());
+        ValuePayload::Path(value) => {
+            let path = Drawn::Path(value.chain.clone());
             let flat = flatten(&path.vertices(), path.arcs(), chord);
             return Some(match flat {
                 Ok((points, vertices)) => Ok(CommittedOutline {
@@ -3553,10 +3607,6 @@ pub fn tip_state_words(state: TipState) -> &'static str {
         TipState::ViaArrival => "after a fillet onto an arc through points, with no heading yet",
         TipState::ViaArrivalStart => {
             "after a fillet onto an arc that ends at the start, with no heading yet"
-        }
-        TipState::ArcOnto => "after an arc onto a point, with no heading to arrive along yet",
-        TipState::ArcOntoStart => {
-            "after an arc onto the start, with no heading to arrive along yet"
         }
         TipState::Closed => "after the step that ends on the start",
     }
@@ -3862,9 +3912,14 @@ fn leg_role(arg: StepArg) -> Option<(bool, StepArg)> {
 ///
 /// `None` where `was` has no such leg, and between a whole loop and a
 /// path's step: a circle's radius is not a corner's, nor its centre an
-/// arc's.
+/// arc's. The direction an `arc onto` arrives along is no other step's:
+/// a heading is how a leg leaves, and an ellipse's is how it stretches.
 fn shared_role(was: Verb, now: Verb, arg: StepArg) -> Option<StepArg> {
     if was.is_loop_form() != now.is_loop_form() {
+        return None;
+    }
+    let directs = matches!(arg, StepArg::AngleVal | StepArg::DirX | StepArg::DirY);
+    if directs && (was == Verb::ArcOnto) != (now == Verb::ArcOnto) {
         return None;
     }
     // No leg's.
@@ -3951,7 +4006,8 @@ fn winding_to(side: ArcSide) -> ArcSweep {
 /// The legs a step draws to an end or about a centre, in its own order.
 fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
     match *step {
-        Step::LineTo(at) | Step::ArcOnto(at) => [Some(Leg::To(at)), None],
+        Step::LineTo(at) => [Some(Leg::To(at)), None],
+        Step::ArcOnto(at) => [Some(Leg::To(end_of(&at))), None],
         Step::LineToCoordinate { axis, at } => [Some(Leg::Until(axis, at)), None],
         Step::EllipseTo {
             winding, target, ..
@@ -4242,7 +4298,12 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
         }
     };
     match &mut step {
-        Step::LineTo(at) | Step::EllipseTo { target: at, .. } | Step::ArcOnto(at) => to(at),
+        Step::LineTo(at) | Step::EllipseTo { target: at, .. } => to(at),
+        Step::ArcOnto(at) => {
+            let mut end = end_of(at);
+            to(&mut end);
+            *at = re_ended(at, end);
+        }
         Step::ArcTo(spec) | Step::FilletArc { spec, .. } | Step::ArcFillet { spec, .. } => {
             arc(0, spec);
         }
@@ -4379,8 +4440,8 @@ pub fn placed_step(
 /// - A direction (`angle`, `toward`, `turn`): along the leg the row
 ///   splits, so the step after it still runs along it; off an open
 ///   end, the way a placed leg would aim. An arc of any mode: turned
-///   left. An `arc_to` off a direction bound before it, in a mode that
-///   fixes its own departure: the one arc that leaves along that
+///   left, an `arc_onto` by a quarter turn. An `arc_onto` off a direction
+///   bound before it, or an `arc_to` there in a mode that fixes its own departure: the one arc that leaves along that
 ///   direction to its end ([`Site::determines`]).
 ///
 /// Each placing is previewed, and of those with which the step builds, the
@@ -4401,8 +4462,9 @@ pub fn placed_step(
 /// number); a joint declared where the joint is not one (`tangent` or
 /// `cusp` at a square corner); and the compound fillets (`fillet_arc`,
 /// `arc_fillet_arc`), whose arcs are placed at one mode's numbers and
-/// whose fillet the corner beside them may leave no room for. Where nothing is drawn at all, sizes are
-/// [`NOTHING_DRAWN`].
+/// whose fillet the corner beside them may leave no room for; and an
+/// `ellipse_to` before a turn, whose next line may run back through it.
+/// Where nothing is drawn at all, sizes are [`NOTHING_DRAWN`].
 ///
 /// **A path's leg that goes on along its heading is placed by lengths and
 /// angles alone** ([`Site::path_step`]), so an edit of an earlier leg
@@ -5069,8 +5131,18 @@ impl Site {
                 };
             }
             Step::Line(len) => *len = size,
-            Step::LineTo(at) | Step::ArcOnto(at) => {
+            Step::LineTo(at) => {
                 point(0, at);
+            }
+            Step::ArcOnto(at) => {
+                let mut end = end_of(at);
+                let near = point(0, &mut end);
+                let to = match end {
+                    Target::Point(p) => [p.x, p.y],
+                    Target::Start | Target::StartArriving => self.start.unwrap_or(near),
+                };
+                let dir = at.dir().unwrap_or_else(fresh_direction);
+                *at = ending(end, self.arriving(to, dir, side(0), grid));
             }
             Step::LineToCoordinate { axis, at } => {
                 let end = match kept[0].end {
@@ -5151,14 +5223,60 @@ impl Site {
         unit([at[0] - pen[0], at[1] - pen[1]]).unwrap_or([1.0, 0.0])
     }
 
+    /// **The direction an `arc onto` arrives at `to` along**, in `form`'s
+    /// form. Off a bound direction it is the one whose arc leaves along
+    /// that, the direction reflected across the chord, and stands off the
+    /// grid, whose nearest one would turn the departure; else a quarter
+    /// turn's, bending to `side`.
+    fn arriving(
+        &self,
+        to: [f64; 2],
+        form: Direction<f64>,
+        side: ArcSide,
+        grid: Grid,
+    ) -> Direction<f64> {
+        let pen = self.pen();
+        let [cx, cy] = unit([to[0] - pen[0], to[1] - pen[1]]).unwrap_or([1.0, 0.0]);
+        let bound = self.heading.filter(|_| self.bound);
+        let [dx, dy] = match bound {
+            Some([hx, hy]) => {
+                let twice = 2.0 * (hx * cx + hy * cy);
+                [twice * cx - hx, twice * cy - hy]
+            }
+            None => match side {
+                ArcSide::Left => [cx - cy, cy + cx],
+                ArcSide::Right => [cx + cy, cy - cx],
+            },
+        };
+        match form {
+            Direction::Angle(_) => {
+                let theta = pncad::geom::Azimuth::of(dy, dx).near(0.0);
+                Direction::Angle(match bound {
+                    Some(_) => theta,
+                    None => grid.angle(theta),
+                })
+            }
+            Direction::Toward { .. } => match bound {
+                Some(_) => Direction::Toward { dx, dy },
+                None => Direction::Toward {
+                    dx: grid.direction(dx),
+                    dy: grid.direction(dy),
+                },
+            },
+        }
+    }
+
     /// **Whether the direction bound here and `shape`'s end say all of
-    /// it**: an `arc_to` in a mode that fixes its own departure, which the
-    /// tip checks against that direction.
+    /// it**: an `arc_onto`, or an `arc_to` in a mode that fixes its own
+    /// departure, which the tip checks against that direction.
     fn determines(&self, shape: &Step<f64>) -> bool {
         self.bound
             && matches!(
                 shape,
-                Step::ArcTo(ArcData::Bulge { .. } | ArcData::Via { .. } | ArcData::Center { .. })
+                Step::ArcOnto(_)
+                    | Step::ArcTo(
+                        ArcData::Bulge { .. } | ArcData::Via { .. } | ArcData::Center { .. }
+                    )
             )
     }
 
@@ -5546,7 +5664,8 @@ mod tests {
     use pncad::document::{EvalError, SlotId};
     use pncad::geom_core::{Point2, Tol};
     use pncad::profile::{
-        ArcData, ArcSide, PathErrorKind, ProfileError, SketchPlane, Step, Target, TipState, Verb,
+        ArcData, ArcSide, DirectedTarget, Direction, PathErrorKind, ProfileError, SketchPlane,
+        Step, Target, TipState, Verb,
     };
 
     use super::{LoopEnd, PreviewError, PreviewHold, PreviewLoop, ProfilePreview, arc_points};
@@ -6546,11 +6665,13 @@ mod tests {
         // A joint declared at a square corner is not the joint there,
         // whatever the numbers; the compound fillets' arcs are placed
         // at one mode's numbers, which the corner beside them leaves
-        // no room for.
+        // no room for. A half ellipse before a turn is left across its
+        // own chord, so the line after the turn runs back through it.
         let known = |site: &str, verb: Verb| {
             matches!(
                 (site, verb),
                 ("between legs" | "before a turn", Verb::Tangent | Verb::Cusp)
+                    | ("before a turn", Verb::EllipseTo)
                     | (_, Verb::FilletArc | Verb::ArcFilletArc)
             )
         };
@@ -6582,21 +6703,6 @@ mod tests {
                     super::admits_at(left, next.verb()).is_ok()
                 });
                 let standing = Standing::of(&with, tol, 1.0e-4);
-                // No loop with an ellipse arc beside another leg validates
-                // yet (`work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`),
-                // and that is all that is refused of this one.
-                if verb == Verb::EllipseTo && !after.is_empty() {
-                    let lp = super::replay(&with, tol)
-                        .unwrap_or_else(|e| panic!("{name}: the leg draws: {e:?}"));
-                    let unbuilt =
-                        super::ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()])
-                            .validate(tol);
-                    assert!(
-                        matches!(unbuilt, Err(ProfileError::EllipsePairUnbuilt { .. })),
-                        "{name}: {unbuilt:?}"
-                    );
-                    continue;
-                }
                 if typed && standing != Standing::Clean && standing > without {
                     refused.push(format!("{name}: {verb} as {step:?} ({standing:?})"));
                 }
@@ -6697,6 +6803,44 @@ mod tests {
             switched(&before, home, retargeted(home, away));
         }
 
+        // An arc known by its arrival, in either form of a direction, its
+        // end switched home and back, and its direction's form switched.
+        let dirs = [
+            Direction::Angle(1.0),
+            Direction::Toward { dx: 0.3, dy: -0.4 },
+        ];
+        let onto = |target| Step::ArcOnto(target);
+        for (before, returns, dir) in [(&turned[..], true), (&tangent, false), (&before, true)]
+            .into_iter()
+            .flat_map(|(before, returns)| dirs.map(|dir| (before, returns, dir)))
+        {
+            let ended = Step::ArcTo(ArcData::End {
+                target: Target::Point(p(0.005, 0.012)),
+            });
+            let fresh = Target::Point(p(0.001, 0.001));
+            let now = switched(before, ended, onto(super::ending(fresh, dir)));
+            let Step::ArcOnto(at) = now else {
+                panic!("an arc onto: {now:?}");
+            };
+            let written = at.dir().expect("a point is arrived at along a direction");
+            assert_eq!(
+                matches!(written, Direction::Angle(_)),
+                matches!(dir, Direction::Angle(_)),
+                "the form asked for"
+            );
+            let other = super::in_the_other_form(written);
+            clean(before, onto(super::ending(super::end_of(&at), other)));
+            // No arc leaves along the line away from the start to it.
+            if !returns {
+                continue;
+            }
+            let home = switched(before, now, onto(super::re_ended(&at, Target::Start)));
+            let Step::ArcOnto(at) = home else {
+                panic!("an arc onto: {home:?}");
+            };
+            switched(before, home, onto(super::re_ended(&at, fresh)));
+        }
+
         // An end straight ahead is a bulge of nothing.
         for (before, end) in [
             (&tangent[..], p(0.02, 0.0)),
@@ -6714,6 +6858,42 @@ mod tests {
                 "{now:?}"
             );
         }
+    }
+
+    /// **An `arc onto`'s direction outlives a switch of its end or of its
+    /// form**: the end takes it along wherever both write one, and the
+    /// other form names the same direction.
+    #[test]
+    fn an_arrival_direction_outlives_a_switch_of_its_end_or_form() {
+        use super::{in_the_other_form, re_ended};
+        let end = Target::Point(Point2::new(0.004, 0.015));
+        // These hold no equality of their own.
+        let same = |a: &dyn core::fmt::Debug, b: &dyn core::fmt::Debug| {
+            assert_eq!(format!("{a:?}"), format!("{b:?}"));
+        };
+        for dir in [
+            Direction::Angle(-2.1),
+            Direction::Toward { dx: -3.0, dy: 4.0 },
+        ] {
+            let at = super::ending(end, dir);
+            let home = re_ended(&at, Target::Start);
+            same(&home, &DirectedTarget::Start { dir });
+            same(&re_ended(&home, end), &at);
+            let arriving = re_ended(&at, Target::StartArriving);
+            same(&arriving, &DirectedTarget::<f64>::StartArriving);
+        }
+        let Direction::Toward { dx, dy } = in_the_other_form(Direction::Angle(-2.1)) else {
+            panic!("an angle's other form is a ray");
+        };
+        assert!((dy.atan2(dx) + 2.1).abs() < 1.0e-15, "({dx}, {dy})");
+        same(
+            &in_the_other_form(Direction::Angle(core::f64::consts::FRAC_PI_2)),
+            &Direction::Toward { dx: 0.0, dy: 1.0 },
+        );
+        same(
+            &in_the_other_form(Direction::Toward { dx: -3.0, dy: 4.0 }),
+            &Direction::Angle(4.0_f64.atan2(-3.0)),
+        );
     }
 
     /// **A fresh leg to the start is shaped to the start**: an arc about a
@@ -8042,16 +8222,6 @@ mod tests {
             (
                 TipState::ViaArrivalStart,
                 arrival(via(Target::Start)),
-                heading,
-            ),
-            (
-                TipState::ArcOnto,
-                after(&leg, &[Step::ArcOnto(point)]),
-                either,
-            ),
-            (
-                TipState::ArcOntoStart,
-                after(&leg, &[Step::ArcOnto(Target::Start)]),
                 heading,
             ),
         ];

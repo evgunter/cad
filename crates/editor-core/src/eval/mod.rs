@@ -61,7 +61,9 @@ pub use wire::{loft_section_planes, loft_struts};
 pub(crate) use wire::unit as unit_direction;
 pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
 
-pub use anchor::{CanonicalSegment, LoopAnchor, ProfileNaming, ProfilePieces, ProfileValue};
+pub use anchor::{
+    CanonicalSegment, LoopAnchor, PathValue, ProfileNaming, ProfilePieces, ProfileValue,
+};
 pub(crate) use anchor::{PieceLines, derive_naming, validated_naming};
 pub use carry::{Carry, Citing};
 pub use class::NodeErrorClass;
@@ -1973,7 +1975,7 @@ pub enum ValuePayload<T: topo::AtRestPolicy + Decide> {
     /// A path (D10 `[variables.kinds]`, `Path`): the planar open chain
     /// its program replays to (`profile::replay_open`), in its own
     /// coordinates.
-    Path(Arc<profile::PlanarChain<T>>),
+    Path(Arc<PathValue<T>>),
     /// A single body: every one-body op (extrude, revolve, the tubes,
     /// loft, sweep, blends, shell, union, assemble, instantiate) and a
     /// `Place` of one body (a placement over a family is evaluated once per
@@ -2737,7 +2739,9 @@ fn say_match_site(
                 .step()
                 .and_then(|step| by.step(step));
             if pieces.edges.len() > 1 {
-                let number = written.map_or(loop_index, crate::spoken::StepAt::loop_);
+                let number = written
+                    .and_then(crate::spoken::StepAt::loop_)
+                    .unwrap_or(loop_index);
                 write!(f, "loop {number} of ")?;
             }
             f.node(by.node(*profile))?;
@@ -2770,6 +2774,50 @@ fn say_match_site(
 }
 
 geom_brep::ended_by_write!(PathSweepRefusal);
+
+/// **A screw sweep's refusal** ([`NodeErrorKind::ScrewSweep`]). The
+/// kernel counts the section's segments in its canonical order, which
+/// nobody wrote, so the refusal holds the piece each one it names is,
+/// and is said by the step that draws it.
+#[derive(Debug, Clone)]
+pub struct ScrewSweepRefusal {
+    /// The kernel's refusal.
+    pub source: sweep::ScrewSweepError,
+    /// The profile or path swept.
+    pub section: RecipeNodeId,
+    /// Each segment the refusal names, and the piece it is.
+    pub segments: Vec<(sweep::LoopSegment, crate::names::ProfileEdgeRef)>,
+}
+
+impl ScrewSweepRefusal {
+    /// The kernel's sentence, each segment it names written as the piece
+    /// it is.
+    ///
+    /// # Panics
+    ///
+    /// For a segment whose piece `segments` does not hold: the door that
+    /// built the refusal lists each one its sentence names.
+    fn say_source(
+        &self,
+        f: &mut crate::Sentence,
+        by: crate::spoken::Speaker<'_>,
+    ) -> core::fmt::Result {
+        // reads-at: build — a node's refusal is read at the build that ran it
+        let at = Some(geom_brep::recourse::Reading::Build.into());
+        for part in self.source.parts(at) {
+            match part {
+                sweep::RefusalPart::Words(words) => f.write_str(&words)?,
+                sweep::RefusalPart::Segment(named) => {
+                    let Some((_, piece)) = self.segments.iter().find(|(at, _)| *at == named) else {
+                        unreachable!("the refusal names {named} and holds no piece for it")
+                    };
+                    f.append(crate::names::words::piece(piece, self.section, by));
+                }
+            }
+        }
+        Ok(())
+    }
+}
 
 /// Its lengths in the reader's notation, read at the build that ran it.
 impl geom_core::Tell for PathSweepRefusal {
@@ -2970,6 +3018,8 @@ pub enum NodeErrorKind {
     Loft(sweep::LoftError),
     /// The path sweep refused ([`PathSweepRefusal`]).
     PathSweep(PathSweepRefusal),
+    /// The screw sweep refused ([`ScrewSweepRefusal`]).
+    ScrewSweep(Box<ScrewSweepRefusal>),
     /// An input id names no live node (a dangling reference —
     /// unreachable through `apply`, refused typed anyway).
     MissingInput {
@@ -3222,9 +3272,10 @@ pub enum NodeErrorKind {
     /// components large enough to overflow the norm, or a poisoned
     /// one. A separate fact from a zero length and a separate
     /// recourse — the model is outside the range its own arithmetic
-    /// can measure, and the fix is scale, not direction.
+    /// can measure, and the fix is scale, not direction. A frame's origin
+    /// that is not finite is told here too, under its own role.
     NonFiniteDirection {
-        /// Which vector, by role.
+        /// Which vector, or the frame's origin, by role.
         role: &'static str,
     },
     /// A direction-valued vector whose LENGTH underflowed to zero:
@@ -3899,6 +3950,10 @@ impl crate::spoken::Say for NodeErrorKind {
                 "the path sweep refused: ",
                 crate::spoken::ToldText::new(e.clone())
             ),
+            Self::ScrewSweep(refusal) => {
+                f.write_str("the screw sweep refused: ")?;
+                refusal.say_source(f, by)
+            }
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }
@@ -4203,6 +4258,12 @@ impl crate::spoken::Say for NodeErrorKind {
                  direction. {}",
                 geom_core::RANGE_ENDING
             ),
+            // A point has no length to speak of.
+            Self::NonFiniteDirection { role } if *role == wire::FRAME_ORIGIN_ROLE => write!(
+                f,
+                "the {role} is not a finite point. {}",
+                geom_core::RANGE_ENDING
+            ),
             Self::NonFiniteDirection { role } => write!(
                 f,
                 "the {role} has no finite length (a component overflows the norm or is \
@@ -4423,6 +4484,7 @@ impl NodeErrorKind {
             | Self::Loft(_)
             | Self::LoftStrut { .. }
             | Self::PathSweep(_)
+            | Self::ScrewSweep(_)
             | Self::MissingInput { .. }
             | Self::UnresolvedRead { .. }
             | Self::SelectResolve { .. }
@@ -4969,7 +5031,8 @@ pub(crate) mod leaf {
         /// carries a domain violation, `Err` when the node has no measured
         /// value at all (with the node and its reason).
         pub measure: Option<MeasureRead>,
-        /// The assertion node's verdict, projected onto the numeric channel.
+        /// The assertion node's verdict, its two numbers each read as its
+        /// ends over the leaf.
         pub assertion: Option<crate::measure::AssertionVerdict<geom_core::Interval>>,
     }
 
@@ -4987,10 +5050,6 @@ pub(crate) mod leaf {
     ///
     /// How the replay stopped short, where it did: there is nothing to
     /// read.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "handoff: a replayed leaf's results are handed to their consumers at the lane's interval; no margin is decided on them here, and the range a measure reports is `a-reported-measures-range-over-a-box-is-its-values-bracket`'s"
-    )]
     pub(crate) fn replay_leaf(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         opts: &EvalOptions,
@@ -5003,8 +5062,7 @@ pub(crate) mod leaf {
             geom_core::sym::with_session_retry(lane.budget, lane.rules, lane.retry, || {
                 let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
                     evaluate(doc, None, cancel, opts, tol)?;
-                let project = |v: geom_core::Sym<geom_core::Interval>| v.value();
-                Ok(read_leaf(doc, &ev, want, project))
+                Ok(read_leaf(doc, &ev, want))
             });
         out
     }
@@ -5050,15 +5108,15 @@ pub(crate) mod leaf {
         out
     }
 
-    /// The reads themselves, at whatever scalar the lane ran — `project`
-    /// takes the lane scalar down to the numeric channel, which is where
-    /// every number a consumer sees is quoted from.
+    /// The reads themselves, at whatever scalar the lane ran, inside the
+    /// session it ran in: every number a consumer sees is a value's ends,
+    /// read through its expression where it moves over the leaf
+    /// (ERROR-DESIGN E12).
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam
     fn read_leaf<T: EvalScalar + geom_core::CertifiedEnclosure>(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         ev: &Evaluation<T>,
         want: LeafRequest,
-        project: impl Fn(T) -> geom_core::Interval,
     ) -> LeafReadback {
         let mut out = LeafReadback::default();
         if want.keys {
@@ -5076,7 +5134,7 @@ pub(crate) mod leaf {
         }
         if let Some(id) = want.assertion {
             out.assertion = match ev.value(id).map(|v| &v.payload) {
-                Some(ValuePayload::Assertion(a)) => Some(a.clone().map(&project)),
+                Some(ValuePayload::Assertion(a)) => Some(a.clone().map(T::bracket_read)),
                 _ => None,
             };
         }
@@ -5444,19 +5502,15 @@ impl ComputingTwist {
     ///
     /// # Errors
     ///
-    /// An axis no unit direction decides (refused as the map not being
-    /// rigid, scaling its axis), or a part that is not finite.
+    /// An axis no unit direction decides (refused as the motion's linear
+    /// part, which it states no number for), or a part that is not finite.
     pub(crate) fn at<T: Decide>(
         &self,
         tol: Tol,
     ) -> Result<geom_core::RigidMotion<T>, geom_core::RigidMotionError> {
         let number = geom_core::test_support::fixture::<T>;
         let lift = |v: [f64; 3]| geom_core::Vec3::new(number(v[0]), number(v[1]), number(v[2]));
-        // An axis no unit direction decides would scale the motion's
-        // axis: the first column's rigidity margin is the one it fails.
-        let not_unit = geom_core::RigidMotionError::NotRigid {
-            check: geom_core::RigidCheck::Col0Unit,
-        };
+        let not_unit = geom_core::RigidMotionError::NonFinite(geom_core::MotionPart::Linear);
         let band = geom_core::Band::linear(tol).map_err(|_| not_unit)?;
         let axis = geom_core::UnitVec3::new(
             lift(self.axis),
@@ -6020,7 +6074,7 @@ impl<T: crate::mate::SolveScalar + EvalScalar> crate::mate::SolvedPoses<T> {
                     let Some(space) = doc.node_space(id) else {
                         unreachable!("a placement is in its target")
                     };
-                    placed.insert(id, Ok((space, value.motion.map(|m| m.to_affine()))));
+                    placed.insert(id, Ok((space, value.motion)));
                 }
                 // A family of placements placed its members, each by its
                 // own motion: the family is one placement in its target,
@@ -9167,7 +9221,7 @@ where
                         return failed(bracket, kind, path_written(refused));
                     }
                 };
-            let pre = match wire::prepare_path(&resolved, tol) {
+            let pre = match wire::prepare_path(&resolved, &program.ids, tol) {
                 Ok(pre) => pre,
                 Err(refused) => {
                     return failed(bracket, refused.kind.clone(), path_written(*refused));
@@ -9713,6 +9767,12 @@ mod tag {
             LEFT_OUT = 2,
             ROWS = 3,
         }
+        /// The word of an extrude that states a slide
+        /// ([`super::slots::states_no_slide`]), written only by one: its
+        /// walls are read for a lean, though the slide come to zero.
+        slide {
+            STATED = 1,
+        }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
         /// each index and value; a family's is `FAMILY`, then each
@@ -9909,6 +9969,13 @@ mod tag {
             START = 4,
             POINT = 5,
             START_ARRIVING = 44,
+        }
+        /// A written direction, where a target carries one: an angle, or
+        /// a ray by its components, each followed by its numbers; read
+        /// through [`super::direction_tag`].
+        direction {
+            ANGLE = 1,
+            TOWARD = 2,
         }
         /// An arc's winding, where an arc mode carries one; read
         /// through [`super::winding_tag`].
@@ -10499,6 +10566,7 @@ where
                 // Tag 4 was a retired primitive's: a content-key tag is
                 // an identity, so it retired with it and is not reused.
                 P::Solids { .. } => 5,
+                P::Diameter { .. } => 6,
             });
             for &r in primitive.refs() {
                 let names = selected(selections, r);
@@ -10630,6 +10698,25 @@ where
                 }
             }
         }
+        // The form of the motion, how a screw's section stands to its axis
+        // and what says how far it goes: which numbers the slots are.
+        Node::Sweep { section: _, motion } => {
+            use crate::node::{ScrewExtent, ScrewStance, SweepMotion};
+            h.write_tag(match motion {
+                SweepMotion::Path { .. } => 0,
+                SweepMotion::Screw { stance, .. } => match stance {
+                    ScrewStance::Beside { .. } => 1,
+                    ScrewStance::Around { .. } => 2,
+                    ScrewStance::Across { .. } => 3,
+                },
+            });
+            if let SweepMotion::Screw { extent, .. } = motion {
+                h.write_tag(match extent {
+                    ScrewExtent::Turns(_) => 0,
+                    ScrewExtent::Length(_) => 1,
+                });
+            }
+        }
         // Fully expressed by tag plus slots: their whole recipe payload
         // is either an input edge (excluded from the key by design — the
         // inputs' own keys carry it) or a slot expression, fed below. The
@@ -10637,17 +10724,18 @@ where
         Node::Extrude {
             profile: _,
             distance: _,
-            slide: _,
+            slide,
+        } => {
+            let nominal = [crate::SketchAxis::X, crate::SketchAxis::Y]
+                .map(|axis| slots::scalar(nominal_values, SlotId::Slide(axis)));
+            if !slots::states_no_slide(slide, defs, nominal) {
+                h.write_tag(tag::slide::STATED);
+            }
         }
-        | Node::Revolve {
+        Node::Revolve {
             profile: _,
             axis: _,
             angle: _,
-        }
-        | Node::Sweep {
-            profile: _,
-            path: _,
-            heading: _,
         }
         | Node::Split { target: _, tool: _ }
         | Node::Mirror { body: _, plane: _ } => {}
@@ -10950,17 +11038,27 @@ fn arc_mode_tag(mode: profile::ArcMode) -> u8 {
     }
 }
 
-/// The content-key tag of a step's target KIND — the payload-free
-/// projection of [`profile::Target`], the one place the choice is
-/// made so `target_tags_are_injective` can check it over
+/// The content-key tag of a step's target KIND, whether the target
+/// carries a direction or not — the one place the choice is made so
+/// `target_tags_are_injective` can check it over
 /// `profile::TargetKind::ALL`, the form list projected from the same
 /// declaration as the variants.
-fn target_tag(t: &profile::Target<f64>) -> u8 {
-    use profile::Target;
-    match t {
-        Target::Start => tag::target::START,
-        Target::StartArriving => tag::target::START_ARRIVING,
-        Target::Point(_) => tag::target::POINT,
+fn target_tag(kind: profile::TargetKind) -> u8 {
+    use profile::TargetKind as K;
+    match kind {
+        K::Start => tag::target::START,
+        K::StartArriving => tag::target::START_ARRIVING,
+        K::Point => tag::target::POINT,
+    }
+}
+
+/// The content-key tag of a direction's form, so that an angle and a ray
+/// are not one direction to the key.
+fn direction_tag<T: geom_core::Real>(d: &profile::Direction<T>) -> u8 {
+    use profile::Direction;
+    match d {
+        Direction::Angle(_) => tag::direction::ANGLE,
+        Direction::Toward { .. } => tag::direction::TOWARD,
     }
 }
 
@@ -10997,16 +11095,26 @@ fn side_tag(s: profile::ArcSide) -> u8 {
 /// gains also reaches the DOCUMENT vocabulary is not compile-checked
 /// and is a census: `tests/switch_program_vocabulary.rs`.
 fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
-    use profile::{ArcData, ArcSide, ArcSweep, Step, Target};
+    use profile::{ArcData, ArcSide, ArcSweep, DirectedTarget, Direction, Step, Target};
     fn f(h: &mut KeyHasher, v: f64) {
         h.write_tag(tag::step::FLOAT);
         h.write_u64(v.to_bits());
     }
     fn target(h: &mut KeyHasher, t: &Target<f64>) {
-        h.write_tag(target_tag(t));
+        h.write_tag(target_tag(t.kind()));
         if let Target::Point(p) = t {
             f(h, p.x);
             f(h, p.y);
+        }
+    }
+    fn direction(h: &mut KeyHasher, d: Direction<f64>) {
+        h.write_tag(direction_tag(&d));
+        match d {
+            Direction::Angle(theta) => f(h, theta),
+            Direction::Toward { dx, dy } => {
+                f(h, dx);
+                f(h, dy);
+            }
         }
     }
     fn winding(h: &mut KeyHasher, w: ArcSweep) {
@@ -11070,7 +11178,17 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
         Step::Turn(delta) => f(h, *delta),
         Step::Line(len) => f(h, *len),
-        Step::LineTo(t) | Step::ArcOnto(t) => target(h, t),
+        Step::LineTo(t) => target(h, t),
+        Step::ArcOnto(t) => {
+            h.write_tag(target_tag(t.kind()));
+            if let DirectedTarget::Point { p, .. } = t {
+                f(h, p.x);
+                f(h, p.y);
+            }
+            if let Some(d) = t.dir() {
+                direction(h, d);
+            }
+        }
         Step::LineToCoordinate { axis, at } => {
             h.write_tag(match axis {
                 profile::CoordinateAxis::X => tag::step::COORDINATE_X,
@@ -11174,7 +11292,7 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
 /// [`feed_step`] is: a verb the transition table gains must break this
 /// file at compile rather than fall silently out of the key.
 fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
-    use profile::{ArcData, Step, Target};
+    use profile::{ArcData, DirectedTarget, Direction, Step, Target};
     fn f<T: ContentBits>(h: &mut KeyHasher, v: &T) {
         h.write_tag(tag::program::LANE_SCALAR);
         v.feed(h);
@@ -11228,7 +11346,21 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
             f(h, dy);
         }
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
-        Step::LineTo(t) | Step::ArcOnto(t) => target(h, t),
+        Step::LineTo(t) => target(h, t),
+        // Which direction form is structural and rides the f64 stream.
+        Step::ArcOnto(t) => {
+            if let DirectedTarget::Point { p, .. } = t {
+                pt(h, p);
+            }
+            match t.dir() {
+                Some(Direction::Angle(theta)) => f(h, &theta),
+                Some(Direction::Toward { dx, dy }) => {
+                    f(h, &dx);
+                    f(h, &dy);
+                }
+                None => {}
+            }
+        }
         Step::ArcTo(s) => spec(h, s),
         Step::EllipseTo {
             c,
@@ -11987,6 +12119,84 @@ mod tag_vocabulary_tests {
     };
     use crate::names::SegTag;
 
+    /// **An `arc_onto`'s direction reaches both keys**: its form, each
+    /// of its numbers and its target, so no two of these steps share one.
+    #[test]
+    fn a_target_s_direction_is_keyed_by_its_form_and_its_numbers() {
+        use profile::{DirectedTarget, Direction, Step};
+        let p = geom_core::Point2 { x: 1.0, y: 2.0 };
+        let toward = |dx, dy| Direction::Toward { dx, dy };
+        let steps: Vec<Step<f64>> = [
+            DirectedTarget::Point {
+                p,
+                dir: Direction::Angle(1.0),
+            },
+            DirectedTarget::Point {
+                p,
+                dir: Direction::Angle(2.0),
+            },
+            DirectedTarget::Point {
+                p,
+                dir: toward(1.0, 2.0),
+            },
+            DirectedTarget::Point {
+                p,
+                dir: toward(1.0, 3.0),
+            },
+            DirectedTarget::Point {
+                p,
+                dir: toward(3.0, 2.0),
+            },
+            DirectedTarget::Start {
+                dir: Direction::Angle(1.0),
+            },
+            DirectedTarget::Start {
+                dir: toward(1.0, 2.0),
+            },
+            DirectedTarget::StartArriving,
+        ]
+        .into_iter()
+        .map(Step::ArcOnto)
+        .collect();
+        for (i, a) in steps.iter().enumerate() {
+            for b in &steps[i + 1..] {
+                let whole = |step| {
+                    let mut h = KeyHasher::new();
+                    feed_step(&mut h, step);
+                    h.finish()
+                };
+                assert_ne!(whole(a), whole(b), "{a:?} and {b:?}");
+                // The lane reads a target's numbers alone, and the point
+                // and the start differ there by the point's.
+                let lane = |step| {
+                    let mut h = KeyHasher::new();
+                    feed_lane_step(&mut h, step);
+                    h.finish()
+                };
+                assert_ne!(lane(a), lane(b), "{a:?} and {b:?}, by the lane");
+            }
+        }
+        // The form is written into the key, and not told by the count of
+        // numbers after it.
+        for (dir, form, numbers) in [
+            (Direction::Angle(1.0), 1, vec![1.0_f64]),
+            (toward(1.0, 2.0), 2, vec![1.0, 2.0]),
+        ] {
+            let step = Step::ArcOnto(DirectedTarget::Start { dir });
+            let mut fed = KeyHasher::new();
+            feed_step(&mut fed, &step);
+            let mut by_hand = KeyHasher::new();
+            by_hand.write_tag(verb_tag(step.verb()));
+            by_hand.write_tag(target_tag(profile::TargetKind::Start));
+            by_hand.write_tag(form);
+            for number in numbers {
+                by_hand.write_tag(tag::step::FLOAT);
+                by_hand.write_u64(number.to_bits());
+            }
+            assert_eq!(fed.finish(), by_hand.finish(), "{dir:?}");
+        }
+    }
+
     /// **The seam-arrival target tag is reachable and distinct.**
     /// `START_ARRIVING` is the third word of the target vocabulary
     /// (`tag::target`), beside `START` and `POINT`; `43`, the retired
@@ -12411,6 +12621,28 @@ mod tag_vocabulary_tests {
         );
     }
 
+    /// A direction's form: two words, injective and pinned, over the
+    /// forms the match forces.
+    #[test]
+    fn direction_tags_are_injective() {
+        use profile::Direction;
+        let (angle, toward) = (
+            Direction::Angle(1.0),
+            Direction::Toward { dx: 1.0, dy: 2.0 },
+        );
+        let form = |d: Direction<f64>| match d {
+            Direction::Angle(_) => 0,
+            Direction::Toward { .. } => 1,
+        };
+        injective_and_pinned(
+            "direction",
+            &[angle, toward],
+            |d| super::direction_tag(&d),
+            &[(angle, 1), (toward, 2)],
+            |a, b| form(a) == form(b),
+        );
+    }
+
     /// An arc's side: two words, injective and pinned, over the closed
     /// list the match forces.
     #[test]
@@ -12436,24 +12668,18 @@ mod tag_vocabulary_tests {
     ///
     /// `closed_list!` cannot build the list here — `Target` carries a
     /// payload, so its members are values rather than words — but
-    /// `TargetKind::ALL` is that list, and the witness below is a match
-    /// on the tag: a form the vocabulary gains has no arm, so it fails
-    /// to compile rather than quietly going untagged, and
+    /// `TargetKind::ALL` is that list, and [`target_tag`] a match on it:
+    /// a form the vocabulary gains has no arm, so it fails to compile
+    /// rather than quietly going untagged, and
     /// [`injective_and_pinned`]'s pin-count clause then refuses it a
     /// missing committed number.
     #[test]
     fn target_tags_are_injective() {
-        use profile::{Target, TargetKind};
-        let origin = geom_core::Point2 { x: 0.0, y: 0.0 };
-        let witness = |kind: TargetKind| match kind {
-            TargetKind::Start => Target::Start,
-            TargetKind::StartArriving => Target::StartArriving,
-            TargetKind::Point => Target::Point(origin),
-        };
+        use profile::TargetKind;
         injective_and_pinned(
             "target",
             TargetKind::ALL,
-            |kind| target_tag(&witness(kind)),
+            target_tag,
             &[
                 (TargetKind::Start, 4),
                 (TargetKind::StartArriving, 44),
@@ -12465,7 +12691,7 @@ mod tag_vocabulary_tests {
             assert!(
                 TargetKind::ALL
                     .iter()
-                    .all(|kind| target_tag(&witness(*kind)) != *retired)
+                    .all(|&kind| target_tag(kind) != *retired)
             );
         }
     }

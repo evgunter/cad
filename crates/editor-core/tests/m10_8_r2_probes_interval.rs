@@ -188,7 +188,7 @@ fn pad_built(
     });
 
     // The bore joins the body's space where it is drawn.
-    let bore = r.against(body, bore, &editor_core::Frame::IDENTITY);
+    let bore = r.against(body, bore, &geom_core::RigidMotion::identity());
     let refs = {
         let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,

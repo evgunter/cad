@@ -68,6 +68,7 @@ says how it is built and what its numbers are held to.
 | `teapot` | a pot and its lid from one document, hollowed by `shell`, with a tapering spout made by a loft |
 | `torusvessel` | a vessel with a torus wall, hollowed |
 | `torusvesselcup` | the same vessel, opened at its mouth |
+| `torusvesselquarter` | a quarter turn of the same vessel, hollowed, with a wall behind each flat side |
 | `s_duct` | a square swept along the two arcs of an S |
 | `twisted_duct` | a square swept along a twisted cubic, which no set of revolves can make |
 | `twisted_tube` | the same spine as a loft, whose sections also taper, roll and are hollow |
@@ -84,7 +85,7 @@ says how it is built and what its numbers are held to.
 | `klein` | a Klein bottle, as a thin wall round the surface |
 | `heatsink5/7/9` | one document whose fin count is edited, rebuilding only what reads the count. The fin is drafted once, and the document asserts how far its walls lean at least, and that the part is one piece |
 | `impeller6/8/12` | one document whose blade count sets both the number of copies and the angle between them |
-| `clevis` | half a part, mirrored and joined to itself, whose ears are drawn down to the foot and follow its height |
+| `clevis` | half a part, mirrored and joined to itself, whose ears are drawn down to the foot and follow its height; and its pin, which the document claims has play in the bore |
 | `bench` / `bench60` / `bench90` | an assembly placed by mates, turned by one parameter |
 | `bearingplate` | a motor bracket that somebody else drew, imported from its STEP file and drilled, and a bearing plate made to the measurements read off it |
 | `soapdish` | one document with two counts: slots repeated inside a profile, and pegs laid out as a grid of bodies |
