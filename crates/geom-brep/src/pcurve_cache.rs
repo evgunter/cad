@@ -14613,14 +14613,14 @@ pub fn chart_iso_family<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Option<IsoReading>, IsoFamilyRefusal> {
-    let on_no_family = match carrier {
-        Curve3::Spiric { .. } => true,
-        // Its image is the projected one, where the pair has that lane.
-        Curve3::Nurbs(_) | Curve3::Periodic(_) => projected::has_lane(carrier, surface),
-        Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) => false,
-    };
-    if on_no_family {
-        return Ok(None);
+    // A carrier shown none of the chart's classes where the pair has a general
+    // lane takes the general image, on no family. No chart has a class for a
+    // spline, so it is asked of the lane alone.
+    let general = || projected::has_lane(carrier, surface);
+    match carrier {
+        Curve3::Spiric { .. } => return Ok(None),
+        Curve3::Nurbs(_) if general() => return Ok(None),
+        _ => {}
     }
     let place = Placement::over((t0, t1), carrier, surface);
     let mut zero = None;
@@ -14638,13 +14638,11 @@ pub fn chart_iso_family<T: Decide>(
         {
             return Err(IsoFamilyRefusal::Undecided(cause));
         }
-        // A carrier shown none of the chart's classes where the pair has
-        // a general lane (a line off a cylinder's rulings, a circle off a
-        // cone's rims or a torus's circles): its image is the general
-        // one, on no family.
+        // A line off a cylinder's rulings, a circle off a cone's rims or a
+        // torus's circles.
         Err(Underived::General {
             undecided: None, ..
-        }) if projected::has_lane(carrier, surface) => return Ok(None),
+        }) if general() => return Ok(None),
         Err(underived) => return Err(IsoFamilyRefusal::Image(harmonic_refusal(underived))),
     };
     let family = match derivation {

@@ -2,8 +2,9 @@
 id: a-split-spline-seam-on-one-wall-never-joins-or-finishes
 kind: issue
 title: A spline seam on one round wall, split at a vertex that nothing else meets, refuses to join and to finish: the iso-family reading has no arm for a spline carrier
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-30
 priority: P3
 cost: E
 refs: [a-split-spline-edges-image-stands-a-turn-from-its-pieces]
@@ -33,11 +34,14 @@ With an answer of `None` the two pieces would finish as two edges and would not
 join, though they hold one statement of one carrier. Joining them on that
 statement is the other cure.
 
-## 2026-12-29: `None` for a spline, on `splice/junction-end-on-a-spiric`
+## Mended (2026-12-30, PR 12243): the pieces join on their one statement
 
-`chart_iso_family` answers `None` for a spline whose image is the projected one. An
-elbow notched on one side of its bend met this at its union: the fitted edge that the
-notch's plane leaves on the torus is split at a vertex of the result. The union builds
-now, at the right volume, with the two pieces as two edges, and so passes tier 3. **Left
-here:** the pieces hold one statement of one carrier and do not join. The pin above was
-not run.
+`chart_iso_family` answers `None` for a spline whose image is the projected one, and the
+edge join (`edge_join::joined_at`) then reads whether the two pieces are one carrier, as
+it does for a locus that a pair leaves open. A split seam joins back, and until it is
+joined the body refuses to finish, as with a straight seam
+(`a_split_seam_joins_back`, `crates/sweep/tests`). Two splines stated apart that meet at
+such a vertex refuse the join by name, as they did.
+
+An elbow notched on one side of its bend met this at its union: the fitted edge that the
+notch's plane leaves on the torus is split at a vertex of the result, and joins there.

@@ -34,6 +34,25 @@ fn about_x(angle: f64) -> Frame {
     Frame::rotation(UnitVec3::exact_x(), angle).unwrap()
 }
 
+/// The prism over `outline`, in `x` and `z`, between the two `y`.
+fn across(outline: Vec<(f64, f64)>, (y0, y1): (f64, f64)) -> Solid {
+    let outline = outline.into_iter().map(|(x, z)| (Point2::new(x, z), 0.0));
+    // Drawn on the far end, and extruded toward `-y`.
+    let at = shift(0.0, y1, 0.0).compose(about_x(FRAC_PI_2)).unwrap();
+    let drawn = Profile::new(
+        SketchPlane::from_frame(at),
+        vec![bulge_loop(outline.collect())],
+    );
+    let depth = Extrusion::Distance {
+        depth: y1 - y0,
+        side: ExtrudeSide::Along,
+        slide: None,
+    };
+    extrude(&drawn.validate(tol()).unwrap(), depth, tol())
+        .unwrap()
+        .body
+}
+
 fn moved(body: Solid, by: Frame) -> Solid {
     body.moved_by(&topo::Isometry::Proper(by), tol()).unwrap()
 }
@@ -104,24 +123,10 @@ impl Elbow {
                 vec![(x0, low), (x1, low), (x1, tip(x1)), (x0, tip(x0))]
             }
         };
-        let outline = outline.into_iter().map(|(x, z)| (Point2::new(x, z), 0.0));
-        // Drawn in `x` and `z`, and extruded toward `-y`.
-        let at = shift(0.0, 3.0 * self.r, 0.0)
-            .compose(about_x(FRAC_PI_2))
-            .unwrap();
-        let drawn = Profile::new(
-            SketchPlane::from_frame(at),
-            vec![bulge_loop(outline.collect())],
-        );
-        let depth = Extrusion::Distance {
-            depth: (3.0 - y0) * self.r,
-            side: ExtrudeSide::Along,
-            slide: None,
-        };
-        let body = extrude(&drawn.validate(tol()).unwrap(), depth, tol())
-            .unwrap()
-            .body;
-        moved(body, about_x(self.turned))
+        moved(
+            across(outline, (y0 * self.r, 3.0 * self.r)),
+            about_x(self.turned),
+        )
     }
 
     fn volume(self) -> f64 {
@@ -243,21 +248,10 @@ fn an_elbow_cut_on_one_side_of_its_bend_unites() {
         if side < 0.0 {
             outline.reverse();
         }
-        let outline = outline.into_iter().map(|(x, z)| (Point2::new(x, z), 0.0));
-        let at = shift(0.0, 1.0, 0.0).compose(about_x(FRAC_PI_2)).unwrap();
-        let drawn = Profile::new(
-            SketchPlane::from_frame(at),
-            vec![bulge_loop(outline.collect())],
-        );
-        let depth = Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-            slide: None,
-        };
-        let tool = extrude(&drawn.validate(tol()).unwrap(), depth, tol()).unwrap();
+        let tool = across(outline, (-1.0, 1.0));
         let what = format!("{side} x > {x0}");
-        let cut = built(&what, topo::subtract(&body, &tool.body, tol()));
-        let met = built(&what, topo::intersect(&body, &tool.body, tol()));
+        let cut = built(&what, topo::subtract(&body, &tool, tol()));
+        let met = built(&what, topo::intersect(&body, &tool, tol()));
         holds(&format!("{what}, cut"), &cut, elbow.volume() - held);
         holds(&format!("{what}, met"), &met, held);
         for (order, a, b) in [("cut first", &cut, &met), ("met first", &met, &cut)] {

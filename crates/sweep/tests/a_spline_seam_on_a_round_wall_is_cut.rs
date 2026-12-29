@@ -221,6 +221,37 @@ fn a_turning_seam_splits_at_every_place_in_turn() {
     }
 }
 
+/// **A split seam joins back into one edge**, whatever its carrier: a straight
+/// one by its ruling, a spline by the one curve its pieces state. Until it does,
+/// the body does not finish, since edges at rest are maximal.
+#[test]
+fn a_split_seam_joins_back() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    for (what, (whole, seam)) in [
+        ("straight", straight(0.3)),
+        ("turning", pin(0.3, true)),
+        ("left-handed", pin(2.0, false)),
+    ] {
+        let cells = |b: &Body<f64>| (b.edges().count(), b.vertices().count());
+        for at in [vec![0.5], vec![0.75, 0.5, 0.2]] {
+            let mut body = whole.clone();
+            let (a, b) = body.edge(seam).unwrap().certified().unwrap().params();
+            for t in &at {
+                body.split_edge(seam, a + t * (b - a), tol).unwrap();
+            }
+            let joinable = topo::joinable_vertices(&body, band).unwrap();
+            assert_eq!(joinable.len(), at.len(), "{what}, {at:?}");
+            let refused = topo::validate_geometric(&body, tol).unwrap_err();
+            let spare = |f: &&_| matches!(f, topo::ValidationError::JoinableVertexAtRest { .. });
+            assert_eq!(refused.iter().filter(spare).count(), at.len(), "{what}");
+            assert_eq!(body.join_edges(band, tol).unwrap().len(), at.len());
+            assert_eq!(cells(&body), cells(&whole), "{what}, {at:?}");
+            volume(what, &finished(what, body, tol), PI * R * R * H);
+        }
+    }
+}
+
 /// A pin whose wall is parted by one loop round it: a periodic cubic with no
 /// start, but for the vertex it is an edge at. A body in construction, since
 /// the gate at rest asks for the two parts as one face; a mirror takes it.
