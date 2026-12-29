@@ -300,11 +300,11 @@ fn assert_holds(
 /// half's round face lies on the ball's, and its flat one in it. At the
 /// negative cuts the rim is one closed edge inside the ball's one face, and
 /// its lone vertex stands there with the section leaving and arriving along
-/// that edge: the strut minted at it faces as the orbit says, which the
-/// halves' closed volumes check.
+/// that edge, so a strut is minted at it.
 ///
-/// Red where that strut is refused, and where it is minted facing the other
-/// way.
+/// Red where that strut is refused. Which way it faces changes no answer
+/// here: both of its germs run along the one closed edge, and the join reads
+/// the chord's sense off the loop (`closed_chord_runs_forward`).
 #[test]
 fn a_ball_holds_each_half_of_itself() {
     for pole in [Y, Z] {

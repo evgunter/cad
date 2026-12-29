@@ -1777,7 +1777,10 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // a germ along that edge, the edge's key names no half and the orbit
         // still does. A cap of a ball combined with the ball reaches that
         // pose where the cap's rim is one closed edge inside the ball's face
-        // (`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`).
+        // (`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`). No row
+        // holds the facing at that pose: turned, every answer is the same,
+        // the chord's sense being the loop's
+        // (`chord_join::closed_chord_runs_forward`).
         let strut = site.and_then(|site| strut_at(piercing_body, site));
         read_pierce.runs.push(ReadRun {
             run,

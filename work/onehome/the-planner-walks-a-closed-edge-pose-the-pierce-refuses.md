@@ -71,9 +71,12 @@ two sources, not only the removal of one branch.
 
 The pierce mints the strut there by the orbit's tip
 (`crate::star::Site::tip`), and `insert::strut_at_closed_edge`, which only it
-asked, is gone. The row that checks it is
+asked, is gone. The row that reaches it is
 `a_body_cut_in_two_unites_again::a_ball_holds_each_half_of_itself` (sweep),
-against the caps' closed volumes.
+against the caps' closed volumes. The facing itself is held by no row: with the
+strut turned at that pose, the ball's operations answer the same, since both
+germs run along the one closed edge and the join reads the chord's sense off
+the loop (`chord_join::closed_chord_runs_forward`).
 
 What is left is the planner's: at the same pose it still walks the germs
 (`strut_faces_first` answers `None`, and `walk_faces_first` orders them), it is
