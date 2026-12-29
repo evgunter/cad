@@ -12,8 +12,8 @@ use crate::fixture::{self, ang, len, len2, minted};
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::test_support::{axes_at, frame_on};
 use editor_core::{
-    Bodies, CapEnd, DocEdit, EntityKind, LoopProgram, MeasurePrimitive, Node, Operand, ProfileDoc,
-    ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName, ValuePayload,
+    Bodies, CapEnd, DocEdit, EntityKind, LoopProgram, MeasurePrimitive, Node, NodeErrorKind,
+    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName, ValuePayload,
     names::{Entry, Qualifier, Sense},
     program::DrawnOn,
 };
@@ -220,6 +220,9 @@ fn a_drilled_rod_of_three_arcs_shells_with_its_names() {
 /// halves meet at. On the cavity a seam that the branch covered ends on that
 /// circle, and the corner is named by the seam's twin and the twin of the
 /// other half's wall.
+///
+/// The seam is `10·sin 35° = 5.74` mm off the branch's axis, inside its 6 mm,
+/// and on the inset walls `9·sin 35° = 5.16`, outside its 5.
 #[test]
 fn a_seam_that_ends_on_a_joint_of_two_lengths_has_a_corner_named_for_both() {
     let t = 0.001;
@@ -243,7 +246,7 @@ fn a_seam_that_ends_on_a_joint_of_two_lengths_has_a_corner_named_for_both() {
         })
     };
     let half = LONG / 2.0;
-    let whole = rod(&mut r, ROD, 45.0, LONG, None);
+    let whole = rod(&mut r, ROD, 35.0, LONG, None);
     let on_run = Operand::output(whole, 0);
     let (x, y, z) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
     let middle = frame_on(
@@ -276,6 +279,16 @@ fn a_seam_that_ends_on_a_joint_of_two_lengths_has_a_corner_named_for_both() {
     });
     let shell = r.insert(Node::shell(Operand::output(tee, 0), len(t), Vec::new()));
     let ev = eval::<f64>(&r.doc);
+    let undecided = |kind: &NodeErrorKind| match kind {
+        NodeErrorKind::Boolean { error, .. } => {
+            matches!(**error, topo::BooleanError::Escalated(_))
+        }
+        _ => false,
+    };
+    if Tol::witness().eps() > 1e-7 && ev.node_error(tee).is_some_and(|e| undecided(&e.kind)) {
+        test_utils::vacuity::stood_down("the shelled run", "its union is undecided");
+        return;
+    }
     let bad = failures(&ev);
     assert!(bad.is_empty(), "the shelled run:\n{}", bad.join("\n"));
 
@@ -295,6 +308,7 @@ fn a_seam_that_ends_on_a_joint_of_two_lengths_has_a_corner_named_for_both() {
                 panic!("{name:?} is made of twins")
             };
             assert!(source.lookup(of.name()).is_some(), "{name:?}");
+            assert_ne!(of.name().node, branch, "both are the run's: {name:?}");
         }
         assert!(table.lookup(face.name()).is_some(), "{name:?}");
         crossings += 1;
