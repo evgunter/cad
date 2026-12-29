@@ -349,6 +349,13 @@ impl<T: Real> Memo<T> {
     }
 }
 
+/// **How many ranges' balls, and how many ranges' hulls, a memoised edge
+/// keeps** ([`SpanMemo`]): a hull is a few kilobytes, so an edge holds some
+/// ten megabytes at most. The ranges come by halving, the wide ones that every
+/// reader starts from first, so what is left out is read by few.
+// work-bound: unspendable — a range past these is read again at each ask, and answers the same
+const KEPT_RANGES: usize = 4096;
+
 /// What a memoised edge has read, range by range
 /// ([`NurbsCurve3::with_span_memo`]), keyed by `[lo, hi]`'s bits.
 pub(crate) struct SpanMemo<T: Real> {
@@ -2666,7 +2673,7 @@ impl<T: Real> NurbsCurve3<T> {
     /// keyed by the range's exact bits.
     ///
     /// **What the caller owes**, as [`crate::NurbsSurface::with_rect_memo`]:
-    /// the memo is never trimmed, so call this only on an edge owned by
+    /// nothing in the memo is dropped, so call this only on an edge owned by
     /// one question and dropped with it. Nothing here enforces that.
     #[must_use]
     pub fn with_span_memo(&self) -> Self {
@@ -2690,12 +2697,11 @@ impl<T: Real> NurbsCurve3<T> {
     /// function of this curve and the range alone, and one reading of them:
     /// the memo tells no two readings apart.
     pub fn kept_ball(&self, lo: f64, hi: f64, read: impl FnOnce() -> SpanBall<T>) -> SpanBall<T> {
-        kept(
-            self.spans.as_deref(),
-            |m| &m.balls,
-            [lo.to_bits(), hi.to_bits()],
-            read,
-        )
+        let key = [lo.to_bits(), hi.to_bits()];
+        match self.spans.as_deref() {
+            Some(m) => m.balls.get_or_within(KEPT_RANGES, key, read),
+            None => read(),
+        }
     }
 }
 
@@ -2710,14 +2716,13 @@ impl<T: SpanLocate> NurbsCurve3<T> {
         window: ParamWindow<T>,
         read: impl FnOnce() -> Option<Cover<T>>,
     ) -> Option<Cover<T>> {
-        match (window.lo.plain_constant(), window.hi.plain_constant()) {
-            (Some(lo), Some(hi)) => kept(
-                self.spans.as_deref(),
-                |m| &m.hulls,
-                [lo.to_bits(), hi.to_bits()],
-                read,
-            ),
-            _ => read(),
+        let ends = (window.lo.plain_constant()).zip(window.hi.plain_constant());
+        match self.spans.as_deref().zip(ends) {
+            Some((m, (lo, hi))) => {
+                let key = [lo.to_bits(), hi.to_bits()];
+                m.hulls.get_or_within(KEPT_RANGES, key, read)
+            }
+            None => read(),
         }
     }
 }
@@ -3412,7 +3417,7 @@ mod tests {
         let _ = (c.speed_lower_bound(), c.speed_upper_bound());
         let _ = (c.accel_upper_bound(), c.accel_spans());
         let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
-        let _ = c.proved_speeds();
+        let _ = (c.proved_speeds(), c.speeds_by_span());
     }
 
     /// A read inside a symbolic session leaves every cell of the memo
@@ -3450,6 +3455,7 @@ mod tests {
         let _ = (c.speed_upper_bound(), c.accel_spans());
         let _ = (c.held_projection(), early.held_scale(|| 2.0));
         let _ = (early.held_brackets(), early.proved_speeds());
+        let _ = c.speeds_by_span();
         for of in [&c, &early] {
             for (cell, filled) in of.memo.filled() {
                 assert!(filled, "{cell} is not shared");

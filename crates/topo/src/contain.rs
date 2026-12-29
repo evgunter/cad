@@ -1381,7 +1381,19 @@ pub(crate) fn curved_face_placement<T: geom_brep::ScalarLanes>(
 /// ([`SplineArc::keeping`](crate::spline_arc::SplineArc::keeping)). A point
 /// is placed as a door built for it alone places it ([`curved_face_placement`]).
 ///
-/// Nothing here is trimmed: a holder drops it with its question.
+/// **Nothing kept can be stale.** Each value is a function of the body, the
+/// face and the band: the body is borrowed for as long as the reader lives, so
+/// no operation changes it under one; the reader is of one face, and a band is
+/// told by its numbers. Nothing else is read: no tie or fact of another face,
+/// and the door reads on the value channel ([`crate::read_as::AsValue`]), whose
+/// scalars have no session. A spline edge's balls hang on the edge's own copy
+/// of its curve here, so no other curve's are served for them. A build decides
+/// once what each point's would have decided again, and no record misses it: the
+/// engine reads in [`geom_core::k_stats::unlogged`]'s scope. The question's
+/// windows hold the reader and drop it, and a copy of a window starts empty.
+///
+/// **What it holds** is the face's edges once at each of two bands, and at most
+/// [`geom::NurbsCurve3::with_span_memo`]'s share for each spline edge.
 pub(crate) struct FaceReader<'b, T: geom_core::Real> {
     body: &'b Body<T>,
     face: FaceKey,

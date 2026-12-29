@@ -334,6 +334,18 @@ mod tests {
             .fold(T::zero(), |acc, x| acc + x)
     }
 
+    /// **A curve and its clones hand out one list of speed bounds**, the one
+    /// that its table gives. Red where the list is collected at each ask.
+    #[test]
+    fn a_curves_list_of_speeds_is_collected_once() {
+        let c = long_net(12, true);
+        let list = c.speeds_by_span();
+        assert_eq!(list.0[..], c.span_speed_upper_bounds().unwrap());
+        for of in [&c, &c.clone()] {
+            assert!(std::sync::Arc::ptr_eq(&list.0, &of.speeds_by_span().0));
+        }
+    }
+
     /// **A span takes another curve's cell only where all it reads is the
     /// same**: against a rational cubic, a curve that moves one weight, one
     /// interior knot or one coordinate of one control point cuts for itself

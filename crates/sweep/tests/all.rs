@@ -175,6 +175,8 @@ mod a_dual_body_copies_out_to_its_plain_build;
 mod a_face_across_a_wavy_corner;
 #[path = "a_face_entered_for_its_side_measures_as_the_body_alone.rs"]
 mod a_face_entered_for_its_side_measures_as_the_body_alone;
+#[path = "a_face_is_read_once_for_many_points.rs"]
+mod a_face_is_read_once_for_many_points;
 #[path = "a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest.rs"]
 mod a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest;
 #[path = "a_face_off_the_tangent_ruling.rs"]
