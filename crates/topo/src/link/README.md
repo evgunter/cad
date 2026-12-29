@@ -177,8 +177,10 @@ nowhere, and is not read.
 point inside the edge and in the wedge of material at it alike, with no error.
 There are four such kinds: both sides lie on one surface; the two are tangent
 along the edge; one has no tangent plane at `p`, a cone's apex; and one is a
-spline face, which has no bound here on how its normal turns. *Not yet* the
-faces' own beside a spline face. Such a body gets a wrong answer both ways: a
+spline face, which has no bound here on how its normal turns. *Not yet* an
+error for the first three
+([row](../../../../work/censusread/three-kinds-of-edge-keep-a-splines-fitted-slope-with-no-error.md)),
+nor the faces' own direction beside a spline face. Such a body gets a wrong answer both ways: a
 pocket whose keel sags out through its block passes where the fit lifts the
 keel's slope, and one that arches inside is a crossing where the fit lowers it
 ([row](../../../../work/censusread/a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope.md)).

@@ -77,7 +77,8 @@ impl<'a, T: Decide> Sheet<'a, T> {
 /// tangent stands: a line's or a conic's is the edge's, and a spline's is
 /// taken beside faces of a kind that cannot say ([`beside_a_spline`],
 /// [`kind_is_silent`]), with no error (*not yet* bounded:
-/// `work/censusread/a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope.md`).
+/// `work/censusread/a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope.md`
+/// and `three-kinds-of-edge-keep-a-splines-fitted-slope-with-no-error.md`).
 /// The one place where that is decided.
 ///
 /// # Errors
