@@ -5,8 +5,9 @@
 //! The dihedral's sine is zero at such a place whether the faces lie flat
 //! there, fold back on each other, or one of them has no normal. Each
 //! stretch beside the place is by itself a crease that closes toward its
-//! end, so the three are told apart here, on the whole edge, or not at
-//! all ([`crate::WedgeWalk::changes`]).
+//! end, so the three are told apart by the faces' normals at the place: on
+//! the whole edge ([`crate::WedgeWalk::each_change`]), or at the end of a
+//! piece that was cut there ([`crate::WedgeWalk::stands_at`]).
 //!
 //! A change lies between two pieces of the cover ([`super::explore`])
 //! that are decided crossings of opposite sign, and nothing decided a
@@ -19,7 +20,7 @@
 //! **No piece that the cover leaves undecided is passed over**: a stretch
 //! that may hold more changes than the crossings beside it say is halved
 //! until they are found, or nothing in it is past the band or longer than
-//! it, and is refused where no halving tells ([`told`]).
+//! it, and is a turn that is not told where no halving tells ([`told`]).
 //!
 //! Where the changes are, and how the faces stand there, is a selection
 //! (`geom-core` README, DL5.3): it is read on the value channel, so a dual
@@ -51,11 +52,11 @@ const HALVINGS: u32 = 52;
 const SETTLED: f64 = 1.0 / (1_u64 << 32) as f64;
 
 /// How many pieces are read to find the changes that undecided ones hide
-/// ([`told`]). At a scalar that is a point a round reads a few at each place
+/// between two crossings ([`told`]). At a scalar that is a point a round reads a few at each place
 /// where the sine is zero or enters the band, and there are at most
 /// [`END_DEPTH`] rounds; at a wide box a piece may stay undecided at any
 /// depth.
-// work-bound: cap — the edge is refused, as `ContactRead::Crossing` unread
+// work-bound: cap — the turn is not told, as `ContactRead::Crossing` unread
 const HIDDEN_READS: usize = 1 << 12;
 
 /// One face's normal at a change.
@@ -63,9 +64,10 @@ const HIDDEN_READS: usize = 1 << 12;
 pub(crate) struct NormalThere<T: Real> {
     /// The face's own chart normal, unit, where `run` is off zero.
     pub(crate) normal: Vec3<T>,
-    /// How far a spline chart leaves the edge there, square to it, over
-    /// its first net row, in metres: zero where the chart has no normal.
-    /// `None` for a plane, which has one everywhere.
+    /// How far a spline chart would leave the edge from there, square to it,
+    /// at its rate there over its whole width, in metres: zero where the
+    /// chart has no normal. `None` for an analytic face, whose normal its own
+    /// form gives.
     pub(crate) run: Option<T>,
 }
 
@@ -92,27 +94,145 @@ pub(crate) struct ChangeThere<T: Real> {
     pub(crate) beside: Option<EdgeEnd>,
 }
 
+/// **Which way the faces cross beside an end of the edge**: the crossing of
+/// the piece nearest that end that decides one, in the faces' chart normals
+/// and the carrier's direction. What lies within the band of the end along
+/// the edge is the vertex's ([`near_end`]), so a piece no farther than that
+/// is passed over, and a change as near. `None` as [`changes_over`];
+/// `Some(None)` where no piece decides, and where the crease may turn between
+/// the end and the piece that does.
+pub(crate) fn crossing_beside<T: Decide>(
+    faces: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    arms: ContactArms<T>,
+    end: EdgeEnd,
+    band: Band,
+) -> Option<Option<NonzeroSign>> {
+    let Ok(turns) = turns_along(faces, carrier, span, arms, band)? else {
+        return Some(None);
+    };
+    // Whether what reaches `t` away from the end is the vertex's.
+    let passed = |t: T| near_end(carrier, span, t, end, band);
+    let decides = |(k, (piece, got)): (usize, &(Piece<T>, PieceRead))| {
+        let sign = got.crossing()?;
+        let far = piece.param(match end {
+            EdgeEnd::Start => piece.num + 1,
+            EdgeEnd::Finish => piece.num,
+        });
+        (!passed(far)).then_some((k, sign))
+    };
+    let mut pieces = turns.pieces.iter().enumerate();
+    let nearest = match end {
+        EdgeEnd::Start => pieces.find_map(decides),
+        EdgeEnd::Finish => pieces.rev().find_map(decides),
+    };
+    let turned = |k: usize| {
+        turns.found.iter().any(|turn| match end {
+            EdgeEnd::Start => turn.between.1 <= k && !passed(turn.stretch.1),
+            EdgeEnd::Finish => turn.between.0 >= k && !passed(turn.stretch.0),
+        })
+    };
+    Some(nearest.and_then(|(k, sign)| (!turned(k)).then_some(sign)))
+}
+
+/// **The two faces at an end of the edge**, the plus face first, read off
+/// the directions of the cut that reaches it; `None` as [`changes_over`],
+/// and where no cut reads there.
+///
+/// # Errors
+///
+/// The cover's own escalation.
+pub(crate) fn faces_at_end<T: Decide>(
+    faces: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    end: EdgeEnd,
+    band: Band,
+) -> Option<Result<[NormalThere<T>; 2], Indeterminate>> {
+    let cover = match row_pieces(faces, carrier, span, band)? {
+        Ok(cover) => cover,
+        Err(cause) => return Some(Err(cause)),
+    };
+    let read = cover.iter().filter(|cut| cut.open.is_none());
+    let (cut, x) = match end {
+        EdgeEnd::Start => (read.min_by_key(|cut| cut.origin)?, T::zero()),
+        EdgeEnd::Finish => (read.max_by_key(|cut| cut.origin)?, T::one()),
+    };
+    Some(Ok(cut.directions.as_deref()?.at(x)))
+}
+
 fn vec_at<T: Real>(v: &BVec<T>, x: T) -> Vec3<T> {
     Vec3::new(v[0].at(x), v[1].at(x), v[2].at(x))
 }
 
 /// **Every change of a crease's sign along an edge** beside a spline
-/// face, in the carrier's order; `None` where the edge is no row of the
-/// faces' charts ([`row_pieces`]), and between two analytic faces.
+/// face, in the carrier's order, each with its own answer; `None` where the
+/// edge is no row of the faces' charts ([`row_pieces`]), and between two
+/// analytic faces.
 ///
 /// # Errors
 ///
-/// The cover's own escalation, and one with no margin where a change has
-/// no single place: the sine jumps between two pieces, or passes through
-/// zero too flat for its slope to say where; or where a stretch may hide a
-/// change ([`told`]).
+/// The cover's own escalation; and of one change, one with no margin where
+/// it has no single place (the sine jumps between two pieces, or passes
+/// through zero too flat for its slope to say where), or where a stretch may
+/// hide it ([`told`]).
 pub(crate) fn changes_over<T: Decide>(
     faces: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
     carrier: &Curve3<T>,
     span: (T, T),
     arms: ContactArms<T>,
     band: Band,
-) -> Option<Result<Vec<ChangeThere<T>>, Indeterminate>> {
+) -> Option<crate::EachChange<ChangeThere<T>, Indeterminate>> {
+    let read = turns_along(faces, carrier, span, arms, band)?;
+    Some(read.map(|turns| turns.found.into_iter().map(|turn| turn.answer).collect()))
+}
+
+/// What is read of an edge in metres, between two of its parameters.
+#[derive(Clone, Copy)]
+struct Edge<'a, T: Real> {
+    /// The edge's own curve, for its length.
+    along: &'a EdgeSpans<'a, T>,
+    /// How far the narrower of its faces goes from it, at most, of those that
+    /// say ([`reach_over`]).
+    narrower: &'a dyn Fn((T, T)) -> Option<T>,
+}
+
+impl<T: Decide> Edge<'_, T> {
+    /// Whether the edge from `from` to `to` is decided to be within the band.
+    fn within(&self, (from, to): (T, T), band: Band) -> bool {
+        matches!(self.along.place(from, to, band), Ok(geom_core::Sign::Zero))
+    }
+}
+
+/// An edge's cover, each piece read, and its changes by them.
+struct Turns<T: Real> {
+    pieces: Vec<(Piece<T>, PieceRead)>,
+    found: Vec<Turn<T>>,
+}
+
+/// One change of a crease's sign, or a stretch that may hide some.
+struct Turn<T: Real> {
+    /// The last piece before it and the first after it that decide a side, by
+    /// place, or the edge's last piece on a side where none does.
+    between: (usize, usize),
+    /// Where it lies, in the carrier's parameter.
+    stretch: (T, T),
+    answer: Result<ChangeThere<T>, Indeterminate>,
+}
+
+/// What [`changes_over`] and [`crossing_beside`] read, `None` as the first.
+///
+/// # Errors
+///
+/// The cover's own escalation.
+fn turns_along<T: Decide>(
+    faces: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    arms: ContactArms<T>,
+    band: Band,
+) -> Option<Result<Turns<T>, Indeterminate>> {
     if super::conic_reaches([faces[0].0, faces[1].0], carrier) {
         return None;
     }
@@ -126,73 +246,113 @@ pub(crate) fn changes_over<T: Decide>(
         along: &along,
         narrower: &narrower,
     };
-    Some(cover.and_then(|cover| changes_of(cover, edge, arms, band)))
+    Some(cover.map(|cover| turns_of(cover, edge, arms, band)))
 }
 
-/// What is read of an edge in metres, between two of its parameters.
-#[derive(Clone, Copy)]
-struct Edge<'a, T: Real> {
-    /// The edge's own curve, for its length.
-    along: &'a EdgeSpans<'a, T>,
-    /// How far the narrower of its faces goes from it, at most, of those that
-    /// say ([`reach_over`]).
-    narrower: &'a dyn Fn((T, T)) -> Option<T>,
-}
-
-fn changes_of<T: Decide>(
+fn turns_of<T: Decide>(
     first: Vec<Piece<T>>,
     edge: Edge<'_, T>,
     arms: ContactArms<'_, T>,
     band: Band,
-) -> Result<Vec<ChangeThere<T>>, Indeterminate> {
+) -> Turns<T> {
+    let unread = || crate::dihedral_side::unread(ContactRead::Crossing, band);
     let first_cuts = first.clone();
     let read = explore(first, arms, None, END_DEPTH, band).into_iter();
     let read = read.map(|piece| parting(piece, edge, arms, band)).collect();
-    let read = told(read, edge, arms, band)?;
-    let crossings: Vec<(usize, NonzeroSign)> = read
-        .iter()
-        .enumerate()
-        .filter_map(|(k, (_, got))| got.crossing().map(|sign| (k, sign)))
-        .collect();
-    let mut changes: Vec<(T, ChangeThere<T>)> = Vec::new();
-    for w in crossings.windows(2).filter(|w| w[0].1 != w[1].1) {
+    let (pieces, untold) = told(read, edge, arms, band);
+    let mut turns = Turns {
+        pieces,
+        found: Vec::new(),
+    };
+    let crossings = turns.pieces.iter().enumerate();
+    let crossings = crossings.filter_map(|(k, (_, got))| got.crossing().map(|sign| (k, sign)));
+    let mut sides = vec![None];
+    sides.extend(crossings.map(Some));
+    sides.push(None);
+    let last = turns.pieces.len().saturating_sub(1);
+    for w in sides.windows(2) {
+        let between = (w[0].map_or(0, |(i, _)| i), w[1].map_or(last, |(j, _)| j));
+        let read = &turns.pieces;
+        let hidden = |h: &&Hiding| between.0 <= h.from && h.to <= between.1;
+        if let Some(hidden) = untold.iter().find(hidden) {
+            let stretch = hidden.stretch(read);
+            turns.push(edge, between, stretch, Err(unread()), band);
+            continue;
+        }
+        let (Some((i, before)), Some((j, past))) = (w[0], w[1]) else {
+            continue;
+        };
+        if before == past {
+            continue;
+        }
         let leans = |k: usize, sign: NonzeroSign| {
             signs_past(&read[k].0, edge, arms, band)
                 .is_some_and(|signs| signs.contains(&(sign == NonzeroSign::Positive)))
         };
         // From the last piece that leans the one way to the first after it
         // that leans the other: a flat stretch beside them is no change.
-        let [(i, before), (j, past)] = [w[0], w[1]];
         let from = (i..=j).rev().find(|&k| leans(k, before)).unwrap_or(i);
         let to = (from..=j).find(|&k| leans(k, past)).unwrap_or(j);
-        let start = if from == i {
-            read[i].0.end_key()
-        } else {
-            read[from].0.key()
+        let starts = |k: usize| (read[k].0.key(), read[k].0.param(read[k].0.num));
+        let ends = |k: usize| (read[k].0.end_key(), read[k].0.param(read[k].0.num + 1));
+        let start = if from == i { ends(i) } else { starts(from) };
+        let end = if to == j { starts(j) } else { ends(to) };
+        let (stretch, answer) = match place(&first_cuts, (start.0, end.0), before, past) {
+            None => ((start.1, end.1), Err(unread())),
+            Some(change) => {
+                let Some(cut) = (first_cuts.iter()).find(|cut| cut.origin == change.place.cut)
+                else {
+                    unreachable!("a place is in one of the first cuts")
+                };
+                let t = cut.map.at(share(change.place.num));
+                ((t, t), Ok(change))
+            }
         };
-        let end = if to == j {
-            read[j].0.key()
-        } else {
-            read[to].0.end_key()
+        turns.push(edge, between, stretch, answer, band);
+    }
+    turns
+}
+
+impl<T: Decide> Turns<T> {
+    /// The next turn along the edge.
+    ///
+    /// Two changes decided to be within the band of each other are none: the
+    /// crease is back on its side before it has run past the band. A change
+    /// within the band of a turn that is not told is no more told than that
+    /// one, which may be the change that takes it back, so the two are one
+    /// turn that is not told. One farther from it, or from another change with
+    /// such a turn between them, keeps its answer.
+    fn push(
+        &mut self,
+        edge: Edge<'_, T>,
+        between: (usize, usize),
+        stretch: (T, T),
+        answer: Result<ChangeThere<T>, Indeterminate>,
+        band: Band,
+    ) {
+        let near = |last: &mut Turn<T>| edge.within((last.stretch.1, stretch.0), band);
+        let Some(last) = self.found.pop_if(near) else {
+            self.found.push(Turn {
+                between,
+                stretch,
+                answer,
+            });
+            return;
         };
-        let change = place(&first_cuts, (start, end), before, past)
-            .ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))?;
-        let Some(cut) = (first_cuts.iter()).find(|cut| cut.origin == change.place.cut) else {
-            unreachable!("a place is in one of the first cuts")
-        };
-        let t = cut.map.at(share(change.place.num));
-        // Two within the band of each other are none: the crease is back on
-        // its side before it has run past the band.
-        let back = changes.last().is_some_and(|&(last, _)| {
-            matches!(edge.along.place(last, t, band), Ok(geom_core::Sign::Zero))
-        });
-        if back {
-            changes.pop();
-        } else {
-            changes.push((t, change));
+        // What is decided between the two is within the band as well.
+        for (_, got) in &mut self.pieces[last.between.1..=between.0] {
+            if got.crossing().is_some() {
+                *got = PieceRead::Touching;
+            }
+        }
+        if let Some(cause) = last.answer.err().or(answer.err()) {
+            self.found.push(Turn {
+                between: (last.between.0, between.1),
+                stretch: (last.stretch.0, stretch.1),
+                answer: Err(cause),
+            });
         }
     }
-    Ok(changes.into_iter().map(|(_, change)| change).collect())
 }
 
 /// **`read` with every change along it between two of its crossings**, but
@@ -215,45 +375,68 @@ fn changes_of<T: Decide>(
 /// The coefficients choose what is halved and what is refused: a change is
 /// still between two decided crossings.
 ///
-/// # Errors
-///
-/// A stretch longer than the band that may hide a change, where no halving
-/// tells: a face has no direction, or [`END_DEPTH`] or [`HIDDEN_READS`] ran
-/// out.
+/// Beside the pieces, in their order, each stretch longer than the band that
+/// may hide a change where no halving tells: a face has no direction, or
+/// [`END_DEPTH`] or [`HIDDEN_READS`] ran out. The pieces between two crossings
+/// are read apart from the others, so none takes another's reads.
+fn told<T: Decide>(
+    read: Vec<(Piece<T>, PieceRead)>,
+    edge: Edge<'_, T>,
+    arms: ContactArms<'_, T>,
+    band: Band,
+) -> (Vec<(Piece<T>, PieceRead)>, Vec<Hiding>) {
+    let (mut pieces, mut untold) = (Vec::with_capacity(read.len()), Vec::new());
+    let mut read = read.into_iter().peekable();
+    let mut before = None;
+    while read.peek().is_some() {
+        // To the next crossing, or the edge's end.
+        let mut run = Vec::new();
+        let mut past = None;
+        while past.is_none()
+            && let Some(piece) = read.next()
+        {
+            past = piece.1.crossing();
+            run.push(piece);
+        }
+        let (run, hidden) = told_between(before, run, edge, arms, band);
+        let start = pieces.len();
+        untold.extend(hidden.into_iter().map(|Hiding { from, to }| Hiding {
+            from: start + from,
+            to: start + to,
+        }));
+        pieces.extend(run);
+        before = past;
+    }
+    (pieces, untold)
+}
+
+/// [`told`] of the pieces past a crossing of the sign `before`, or from the
+/// edge's start, up to the next crossing or the edge's end.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped: a stretch's length is asked for whether it is read on"
 )]
-fn told<T: Decide>(
+fn told_between<T: Decide>(
+    before: Option<NonzeroSign>,
     mut read: Vec<(Piece<T>, PieceRead)>,
     edge: Edge<'_, T>,
     arms: ContactArms<'_, T>,
     band: Band,
-) -> Result<Vec<(Piece<T>, PieceRead)>, Indeterminate> {
-    let unread = || crate::dihedral_side::unread(ContactRead::Crossing, band);
+) -> (Vec<(Piece<T>, PieceRead)>, Vec<Hiding>) {
     let mut spent = 0;
     loop {
-        let mut halved = Vec::new();
-        for Hiding { from, to } in hiding(&read, edge, arms, band) {
-            let (first, last) = (&read[from].0, &read[to].0);
-            let ends = (first.param(first.num), last.param(last.num + 1));
-            let length = geom_core::k_stats::sealed(|| edge.along.place(ends.0, ends.1, band))
-                .dropped_under("F86");
-            if matches!(length, Ok(geom_core::Sign::Zero)) {
-                continue;
-            }
-            let before = halved.len();
-            halved.extend((from..=to).filter(|&k| halving_may_tell(&read[k])));
-            if halved.len() == before {
-                return Err(unread());
-            }
-        }
-        if halved.is_empty() {
-            return Ok(read);
-        }
+        let mut hidden = hiding(before, &read, edge, arms, band);
+        hidden.retain(|hidden| {
+            let stretch = hidden.stretch(&read);
+            !geom_core::k_stats::sealed(|| edge.within(stretch, band)).dropped_under("F86")
+        });
+        let halved: Vec<usize> = (hidden.iter())
+            .flat_map(|hidden| hidden.from..=hidden.to)
+            .filter(|&k| halving_may_tell(&read[k]))
+            .collect();
         spent += 2 * halved.len();
-        if spent > HIDDEN_READS {
-            return Err(unread());
+        if halved.is_empty() || spent > HIDDEN_READS {
+            return (read, hidden);
         }
         let mut finer = Vec::with_capacity(read.len() + halved.len());
         for (k, (piece, got)) in read.into_iter().enumerate() {
@@ -303,8 +486,18 @@ struct Hiding {
     to: usize,
 }
 
-/// Every such stretch of `read`, in the edge's order.
+impl Hiding {
+    /// The carrier's parameters it runs between, over the pieces `read`.
+    fn stretch<T: Decide>(&self, read: &[(Piece<T>, PieceRead)]) -> (T, T) {
+        let (first, last) = (&read[self.from].0, &read[self.to].0);
+        (first.param(first.num), last.param(last.num + 1))
+    }
+}
+
+/// Every such stretch of `read`, in the edge's order, past a crossing of the
+/// sign `side` or from the edge's start.
 fn hiding<T: Decide>(
+    side: Option<NonzeroSign>,
     read: &[(Piece<T>, PieceRead)],
     edge: Edge<'_, T>,
     arms: ContactArms<'_, T>,
@@ -313,8 +506,8 @@ fn hiding<T: Decide>(
     let mut found = Vec::new();
     // Of the run since the last crossing: its sign, the last sign met, and
     // how often that changed, first and last where.
-    let mut before: Option<bool> = None;
-    let mut last: Option<bool> = None;
+    let mut before = side.map(|side| side == NonzeroSign::Positive);
+    let mut last = before;
     let mut changed: Vec<usize> = Vec::new();
     let mut close = |changed: &mut Vec<usize>, before: Option<bool>, after: Option<bool>| {
         let said = match (before, after) {
@@ -335,8 +528,9 @@ fn hiding<T: Decide>(
         if let Some(sign) = got.crossing() {
             let positive = sign == NonzeroSign::Positive;
             if last.is_some_and(|last| last != positive) {
-                // The change is where the pieces before it end.
-                changed.push(k - 1);
+                // The change is where the pieces before it end; at the first
+                // piece it is between two crossings, and hides nothing.
+                changed.push(k.saturating_sub(1));
             }
             last = Some(positive);
             close(&mut changed, before, Some(positive));
@@ -520,16 +714,24 @@ pub(crate) fn place_at<T: Decide>(
     Some(Ok(cut.map.at(step(sine, share(place.num)))))
 }
 
-/// **Whether the edge from `t` to one of its ends is the vertex's**: decided
+/// **Whether the edge from `t` to its `end` is the vertex's there**: decided
 /// to be within the band, measured along the edge (C7, "An edge's ends are
 /// its vertices"), as a stretch between two breakpoints is
 /// ([`super::stretches`]).
+fn near_end<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, end: EdgeEnd, band: Band) -> bool {
+    let (from, to) = match end {
+        EdgeEnd::Start => (span.0, t),
+        EdgeEnd::Finish => (t, span.1),
+    };
+    super::EdgeSpans::of(carrier, span)
+        .is_some_and(|edge| matches!(edge.place(from, to, band), Ok(geom_core::Sign::Zero)))
+}
+
+/// Whether the edge's place `t` is at one of its two vertices ([`near_end`]).
 pub(crate) fn at_vertex<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, band: Band) -> bool {
-    super::EdgeSpans::of(carrier, span).is_some_and(|edge| {
-        [(span.0, t), (t, span.1)]
-            .into_iter()
-            .any(|(from, to)| matches!(edge.place(from, to, band), Ok(geom_core::Sign::Zero)))
-    })
+    [EdgeEnd::Start, EdgeEnd::Finish]
+        .into_iter()
+        .any(|end| near_end(carrier, span, t, end, band))
 }
 
 /// **How far a face goes from the edge between two of the carrier's
@@ -598,11 +800,15 @@ impl<T: Decide> Directions<T> {
                 normal: Vec3::new(x, y, z),
                 run: None,
             },
-            Along::Chart(normal, weight) => {
+            Along::Chart {
+                normal,
+                weight,
+                widths,
+            } => {
                 let normal = vec_at(normal, x);
                 NormalThere {
                     normal: normal.normalize(),
-                    run: Some(normal.norm() / along / weight.at(x).powi(2)),
+                    run: Some(*widths * normal.norm() / along / weight.at(x).powi(2)),
                 }
             }
         })
@@ -616,15 +822,20 @@ mod tests {
     use geom_core::{Interval, Point3, Tol};
     use std::sync::Arc;
 
-    /// Two walls over the row through the control points `row`, a line or a
-    /// chain of degree `degree` on `knots`, each stepping off it by its own
-    /// step at every point, and the changes along it.
-    fn read_over<T: Decide>(
+    /// Asks `ask` of two walls over the row through the control points `row`,
+    /// a line or a chain of degree `degree` on `knots`, each stepping off it
+    /// by its own step at every point.
+    fn between<T: Decide, R>(
         (degree, knots): (usize, &[(f64, usize)]),
         row: &[[f64; 3]],
         steps: [&[[f64; 3]]; 2],
-        band: Band,
-    ) -> Result<Vec<ChangeThere<T>>, Indeterminate> {
+        ask: impl FnOnce(
+            [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
+            &Curve3<T>,
+            (T, T),
+            ContactArms<'_, T>,
+        ) -> R,
+    ) -> R {
         let c = T::from_f64;
         let on = |runs: &[(f64, usize)], degree| {
             let run = |&(k, n): &(f64, usize)| (c(k), core::num::NonZeroUsize::new(n).unwrap());
@@ -662,7 +873,7 @@ mod tests {
             crate::PcurveCache::certify(image, span.0, span.1, &carrier, wall, certified).unwrap()
         });
         let arm = geom_core::test_support::fixture_lever(T::one());
-        changes_over(
+        ask(
             [
                 (&plus, Some(HeldImage::of(&held[0]))),
                 (&minus, Some(HeldImage::of(&held[1]))),
@@ -673,19 +884,21 @@ mod tests {
                 crossing: super::super::LazyArm::known(arm),
                 touching: crate::ReachBounds::exact(arm),
             },
-            band,
         )
-        .expect("one row of both walls")
     }
 
-    /// The changes along a unit edge between two walls that leave it square to
-    /// it: one by `x` to one side and the other by `x` to the other, and both
+    /// Asks `ask` of a unit edge between two walls that leave it square to it: one by `x` to one side and the other by `x` to the other, and both
     /// up, by `e` less and more `t`. Each is a cubic in the way from the
     /// edge's middle, by its coefficients. So the sine has the sign of `x·e`.
-    fn along_a_unit_edge<T: Decide>(
+    fn on_a_unit_edge<T: Decide, R>(
         [x, t, e]: [[f64; 4]; 3],
-        band: Band,
-    ) -> Result<Vec<f64>, Indeterminate> {
+        ask: impl FnOnce(
+            [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
+            &Curve3<T>,
+            (T, T),
+            ContactArms<'_, T>,
+        ) -> R,
+    ) -> R {
         // A cubic's control points: its blossom at `k` ends and the rest starts.
         let control = |[a, b, c, d]: [f64; 4], k: usize| {
             let h = [0, 1, 2].map(|i| if i < k { 0.5 } else { -0.5 });
@@ -703,8 +916,19 @@ mod tests {
             })
         });
         let knots = (3, &[(0.0, 4), (1.0, 4)][..]);
-        let read = read_over::<T>(knots, &row, [&steps[0], &steps[1]], band)?;
-        Ok(read.iter().map(|c| share::<f64>(c.place.num)).collect())
+        between(knots, &row, [&steps[0], &steps[1]], ask)
+    }
+
+    /// The changes along the edge of [`on_a_unit_edge`].
+    fn along_a_unit_edge<T: Decide>(
+        walls: [[f64; 4]; 3],
+        band: Band,
+    ) -> Result<Vec<f64>, Indeterminate> {
+        let read = on_a_unit_edge::<T, _>(walls, |faces, carrier, span, arms| {
+            changes_over(faces, carrier, span, arms, band).expect("one row of both walls")
+        });
+        let places = (read?.into_iter()).map(|c| c.map(|c| share::<f64>(c.place.num)));
+        places.collect()
     }
 
     /// Walls that turn right round about the place `m` from the middle, each
@@ -809,5 +1033,85 @@ mod tests {
             let read = along_a_unit_edge::<f64>(two(0.0, bands * band.zero()), band);
             assert_eq!(read.ok().map(|at| at.len()), want, "{bands} bands apart");
         }
+    }
+
+    /// **A change within the band of a turn that is not told is one turn with
+    /// it that is not**, on either side of it, and one farther off has its own
+    /// answer. The wall has no width over the middle of the edge, and turns
+    /// before it or after.
+    #[test]
+    fn a_change_within_the_band_of_an_untold_turn_is_not_told() {
+        let band = Band::linear_at(Tol::witness(), 1e-2).unwrap();
+        for (off, want) in [(0.004, &[false][..]), (0.2, &[true, false])] {
+            // Which way the wall leans at each place, level where it has no
+            // width.
+            let stands = [
+                (0.0, -1.0),
+                (0.4 - off - 0.002, -1.0),
+                (0.4 - off + 0.002, 1.0),
+                (0.399, 1.0),
+                (0.4, 0.0),
+                (0.6, 0.0),
+                (0.7, 1.0),
+                (1.0, 1.0),
+            ];
+            for turned in [false, true] {
+                let mut stands = stands;
+                let mut want = want.to_vec();
+                if turned {
+                    stands.reverse();
+                    stands = stands.map(|(x, lean)| (1.0 - x, lean));
+                    want.reverse();
+                }
+                let row = stands.map(|(x, _)| [x, 0.0, 0.0]);
+                let wall = stands.map(|(_, lean)| [0.0, f64::abs(lean), lean]);
+                let knots = stands.map(|(x, _)| (x, if x == 0.0 || x == 1.0 { 2 } else { 1 }));
+                let floor = [[0.0, -1.0, 0.0]; 8];
+                let read = between::<f64, _>(
+                    (1, &knots),
+                    &row,
+                    [&wall, &floor],
+                    |faces, carrier, span, arms| changes_over(faces, carrier, span, arms, band),
+                );
+                let read = read.expect("one row of both walls").expect("it is read");
+                let told: Vec<_> = read.iter().map(Result::is_ok).collect();
+                assert_eq!(told, want, "{off} off, {turned}: {read:?}");
+            }
+        }
+    }
+
+    /// **The side beside an end is the one before the first turn**, though
+    /// the pieces that lean to it are undecided as the cover first reads
+    /// them: the sine is zero at the end, passes the band in the middle of a
+    /// hump `2^-12` of the edge long, and is of the other sign past it. Red,
+    /// the other side, where an undecided piece is passed over.
+    #[test]
+    fn a_turn_between_an_end_and_the_first_decided_piece_is_read() {
+        fn case<T: Decide>() {
+            let band = Band::linear(Tol::witness()).unwrap();
+            let hump = 1.0 / 4096.0;
+            // Its sine is `2e` at most 1.2 of what the band decides.
+            let c = 2.4 * band.escalate() / (hump * hump);
+            for (end, way) in [(EdgeEnd::Start, 1.0), (EdgeEnd::Finish, -1.0)] {
+                // `c·x·(hump − x)`, `x` from that end.
+                let e = [0.5 * (hump - 0.5), way * (hump - 1.0), -1.0, 0.0].map(|k| c * k);
+                let walls = [[1.0, 0.0, 0.0, 0.0], [0.0; 4], e];
+                let read = |end| {
+                    on_a_unit_edge::<T, _>(walls, |faces, carrier, span, arms| {
+                        crossing_beside(faces, carrier, span, arms, end, band)
+                    })
+                    .expect("one row of both walls")
+                };
+                let other = match end {
+                    EdgeEnd::Start => EdgeEnd::Finish,
+                    EdgeEnd::Finish => EdgeEnd::Start,
+                };
+                let (near, far) = (read(end), read(other));
+                assert!(near.is_some() && far.is_some(), "{end:?}: {near:?} {far:?}");
+                assert_ne!(near, far, "{end:?}");
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
     }
 }
