@@ -410,3 +410,22 @@ fn a_read_of_a_half_reads_the_two_sided_value_by_role() {
         "the reader holds the split's own side"
     );
 }
+
+/// Scratch: prints the kitchen sink's whole feed, packed.
+#[test]
+fn zz_the_feed_is_printed() {
+    let doc = corpus::documents()
+        .into_iter()
+        .find(|d| d.name == "kitchen_sink")
+        .unwrap();
+    let got = digest(&eval::<f64>(&doc.doc));
+    let path = std::env::temp_dir().join("kitchen_sink.feed");
+    fixture::digest::FEED.with_borrow(|f| std::fs::write(&path, f).unwrap());
+    let out = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!("xz -9e -c {} | base64 -w 180 | sed 's/^/FEED:/'", path.display()))
+        .output()
+        .unwrap();
+    println!("{}", String::from_utf8(out.stdout).unwrap());
+    panic!("DIGEST {got:#018x}");
+}

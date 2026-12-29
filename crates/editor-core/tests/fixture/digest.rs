@@ -573,12 +573,22 @@ pub fn names_digest(ev: &Evaluation<f64>) -> u64 {
     h.finish()
 }
 
+thread_local! {
+    pub static FEED: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// FNV-1a 64 over a document's evaluated name tables and values — see
 /// the module docs for what is fed and why.
 pub fn digest(ev: &Evaluation<f64>) -> u64 {
     let ids = IdFree::of(ev);
     let mut h = Fnv::new();
-    let mut feed = |bytes: &[u8]| h.feed(bytes);
+    let mut feed = |bytes: &[u8]| {
+        h.feed(bytes);
+        FEED.with_borrow_mut(|f| {
+            f.extend_from_slice(bytes);
+            f.push(b'\n');
+        });
+    };
     for (place, id) in ev.order.iter().enumerate() {
         feed(format!("@node{place}").as_bytes());
         // A family is fed its family word, after the names of the bodies
