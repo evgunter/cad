@@ -33,6 +33,7 @@ use geom::{Curve3, Line};
 use geom_brep::curve_pair::{Hit, MeetingKind, Span, SpanEnd};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, MappedCurve};
 use geom_core::k_stats::decide;
+use geom_core::period::Period;
 use geom_core::{Band, Decide, Margin, Point3, Sign, Tol, Vec3};
 
 use crate::body::Body;
@@ -351,8 +352,9 @@ fn along<T: Decide>(
 /// **The cut that a move's refusal is about**, on the `body` it refused:
 /// one that runs into another edge of its face; one that ends at a corner with
 /// no one place on the moved walls; or one that ends at a corner of an edge that
-/// is not found between its corners there, as where they pass each other. `None` for a refusal that turning a wall would not change, a face
-/// with no width left among them.
+/// is not found between its corners there, as where they pass each other.
+/// `None` for a refusal that turning a wall would not change, a face with no
+/// width left among them.
 pub(crate) fn refused_on<T: Decide>(
     body: &Body<T>,
     refusal: &ReplaceFaceError<T>,
@@ -438,6 +440,8 @@ struct Place<T> {
     /// corner is, as a part of the edge.
     edge: EdgeKey,
     at: T,
+    /// Whether that edge is closed.
+    closed: bool,
 }
 
 /// The parts that each wall is in while the lines are laid, by the face
@@ -693,7 +697,14 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             };
             let point = body.linked_vertex_point(v, EntityId::Vertex(v), "point");
             let foot = crate::offset_derive::passes_nearest(curve, (*t0, *t1), point, band).0;
-            let foot = match curve.period() {
+            // A closed edge repeats over itself, whether its carrier says so
+            // or not.
+            let turn = if place.closed {
+                Some(Period::of_domain(*t0, *t1))
+            } else {
+                curve.period()
+            };
+            let foot = match turn {
                 Some(turn) => turn.near(foot, *t0 + (*t1 - *t0) * place.at),
                 None => foot,
             };
@@ -1107,15 +1118,15 @@ fn places<T: Decide + crate::props::AtRestPolicy>(
                 };
                 (foot - t0) / (t1 - t0)
             };
-            out.push(Place { vertex, edge, at });
+            let place = |vertex, at| Place {
+                vertex,
+                edge,
+                at,
+                closed: a == b,
+            };
+            out.push(place(vertex, at));
             if a == b && !freed.contains(&a) {
-                let at = T::zero();
-                let start = Place {
-                    vertex: a,
-                    edge,
-                    at,
-                };
-                out.push(start);
+                out.push(place(a, T::zero()));
             }
         }
     }
