@@ -3467,11 +3467,14 @@ pub(super) fn section_unbuilt(
         Uncarried::Section(e) => unbuilt(SectionUnbuilt::Refused(e.clone())),
         Uncarried::Carry(CarryError::Desync(what)) => BooleanError::JoinDesync { what },
         Uncarried::Carry(CarryError::Refused(refusal)) => {
-            // A plane×cone section's parabola or hyperbola branch whose
-            // arc over the region did not mint.
-            if let geom_brep::CarryRefusal::Unminted(why) = refusal
-                && let Some(conic) = why.open_conic()
-            {
+            // A plane×cone section's parabola or hyperbola, listed with no
+            // arc or with one that did not mint over the region.
+            let open = match refusal {
+                geom_brep::CarryRefusal::Unminted(why) => why.open_conic(),
+                geom_brep::CarryRefusal::OpenArc { conic, .. } => Some(*conic),
+                _ => None,
+            };
+            if let Some(conic) = open {
                 return BooleanError::GermSectionOpenConic {
                     a_face,
                     a_kind,
@@ -10755,6 +10758,33 @@ mod of_join_rows {
             assert!(
                 text.contains(&why.to_string()) && text.ends_with(&*why.recourse()),
                 "{why:?}: the walk's refusal and its recourse: {text}"
+            );
+        }
+    }
+
+    /// A carry that refuses an open conic names the conic, whether the
+    /// component was listed with no arc or its arc did not mint.
+    #[test]
+    fn an_open_conic_the_carry_refuses_is_named() {
+        let face = FaceKey::default();
+        let conic = geom_brep::OpenConic::Hyperbola;
+        for refusal in [
+            geom_brep::CarryRefusal::Unminted(geom_brep::NoCarrier::Hyperbola),
+            geom_brep::CarryRefusal::OpenArc {
+                conic,
+                source: geom_brep::ConicArcError::SpansUnsettled,
+            },
+        ] {
+            let got = section_unbuilt(
+                super::super::section_table::Uncarried::Carry(&geom_brep::CarryError::Refused(
+                    refusal.clone(),
+                )),
+                (face, geom::SurfaceKind::Plane),
+                (face, geom::SurfaceKind::Cone),
+            );
+            assert!(
+                matches!(&got, BooleanError::GermSectionOpenConic { conic: named, .. } if *named == conic),
+                "{refusal:?}: {got:?}"
             );
         }
     }
