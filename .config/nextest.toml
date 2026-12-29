@@ -5938,6 +5938,7 @@ failure-output = "immediate-final"
 #    0.42 s  sweep::all a_flat_ring_stands_from_its_axis_by_its_bores_radius::a_flat_rings_least_from_its_axis_is_its_bores_radius_over_a_box
 # A conic face bitten by a pocket, cut on a hyperbola and on a parabola (hosted runner, alone):
 #    0.90 s  sweep::all reach_cone_split::a_pocket_across_the_arc_leaves_two_chords
+#    1.04 s  sweep::all reach_cone_split::a_half_splits_again_beside_its_arc
 #    1.92 s  sweep::all a_booleans_searches_name_what_stands::a_pair_of_a_decided_pose_is_left_unread_by_no_search (hosted gate, alone)
 # Walls closed on their seams, main's own rows (hosted gate, alone):
 #    4.64 s  geom-brep pair_section::spline_implicit::seam_rows::a_wall_closed_both_ways_lists_either_seam_once
@@ -6106,6 +6107,7 @@ not (
   (binary_id(geom-brep::all) & (test(=a_line_meets_a_screws_wall_in_its_section::the_section_reads_what_the_walk_of_every_turn_does) | test(=a_line_meets_a_screws_wall_in_its_section::the_section_reads_what_the_walk_of_every_turn_does_on_a_found_seed) | test(=a_line_meets_a_screws_wall_in_its_section::a_part_that_a_line_comes_near_is_listed) | test(=a_line_meets_a_screws_wall_in_its_section::a_stretch_of_a_part_that_stands_off_the_line_is_not_the_sections) | test(=a_line_meets_a_spline_chart_where_newtons_method_does::a_line_meets_a_chart_where_newtons_method_does) | test(=a_line_meets_a_screws_wall_in_its_section::what_the_section_drops_stands_off_the_line) | test(=a_line_meets_a_screws_wall_in_its_section::a_line_out_through_a_thread_is_read_in_few_regions))) |
   (binary_id(sweep::all) & test(=a_booleans_searches_name_what_stands::a_pair_of_a_decided_pose_is_left_unread_by_no_search)) |
   (binary_id(sweep::all) & test(=reach_cone_split::a_pocket_across_the_arc_leaves_two_chords)) |
+  (binary_id(sweep::all) & test(=reach_cone_split::a_half_splits_again_beside_its_arc)) |
   (binary_id(sweep::all) & test(=a_held_section_at_sym_is_the_one_derived_again::two_crossing_rods_subtract_and_intersect_at_sym)) |
   (binary_id(sweep::all) & test(=a_flat_ring_stands_from_its_axis_by_its_bores_radius::a_flat_rings_least_from_its_axis_is_its_bores_radius_over_a_box)) |
   (binary_id(editor-core::all) & (test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_sliding_along_another_on_a_slabs_top_certifies_whole) | test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_past_a_gap_certifies_whole_as_it_leaves_the_line))) |

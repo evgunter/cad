@@ -912,3 +912,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - Measured on main by that lane: 399 of 9,600 line and circle boxes and 334 of 5,741 line and ellipse boxes leave two records of one answer; of line pairs, members differ in 1,588 readings, all by "one line or two" of segments end to end.
 - **Topo's F54 door**: with it taken away, 42 drives certify, refuse and split alike, so there is no second step now. Thin: no cut or united loft certifies either way. Counted again after the second PR.
 - **Ladder sites recounted** on main: 8 written (two PRs), 8 not begun, 8 agreeing ones and 27 hand-held runs. The last two groups first say what they cost under the open-question rule.
+
+2026-12-29, 06:56Z
+
+- **PR 11548 merged** (2398124ca17). Its one red was a time of sweep's, `reach_cone_split::a_half_splits_again_beside_its_arc` at 1.04 s; it goes on the slow list here.
+- **`attempts/held-names` is dropped**: PR 11700 covers it, and the two rows that main has no like of pass there.
+- **PR 11018 against today's main**: over 300,800 rays along edges it reads 19,861 that main refuses or marks, loses 12, and neither reads a wrong side. Main merged in at fde77e0e536; the figures are taken again before the freeze.
