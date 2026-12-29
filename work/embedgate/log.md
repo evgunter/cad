@@ -3360,3 +3360,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 02:51Z **PR 12067 is in the gate** (ddbf4c782fb): a circle's edge that ends a touch line by touching a planar face at a point is one shared vertex with it. I read the delta whole, the second gate merge's hunk included; the head stood on the gate's tip, so the merged tree is the tested one plus the row.
 
 2026-12-29 02:53Z **The ring's verdict turned on the order of its edges** through `seam_params`: two arcs of one circle have rows that differ by a rounding, and the check that they agree up to a whole turn was exact. The mend holds both rows' readings, bounded by the rows' own error: M, into main. PR 10438's slow refusal rows: 475 of 511 passed, 5 red, all main's.
+
+2026-12-29 02:56Z **PR 12091 reviewed** (single): approve with fixes, all of them text and markers; no verdict, refusal or receipt changed on any question asked both ways. List sent; my own read next. One review of PR 12100 (P0) has started here, the other is first on the host session.
