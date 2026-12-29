@@ -353,7 +353,7 @@ impl Edge {
     /// smooth sheet that is not certified, and shows nothing apart.
     fn along(&self, t: Interval, sheets: &[Sheeted; 2]) -> Vec3<Interval> {
         match self.carrier {
-            Curve3::Nurbs(_) if sheets.is_empty() => sheets[0].normal,
+            Curve3::Nurbs(_) => sheets[0].normal.cross(sheets[1].normal),
             _ => self.carrier.deriv(t),
         }
     }
@@ -438,15 +438,7 @@ impl Piece {
         };
         self.sheets.iter().all(|a| {
             other.sheets.iter().all(|b| {
-                let _ = axis;
-                let c = a
-                    .normal
-                    .cross(self.along)
-                    .cross(b.normal.cross(other.along));
-                let turn = [c.x, c.y, c.z]
-                    .into_iter()
-                    .find(|&x| clear_of_zero(x))
-                    .unwrap_or(c.x);
+                let turn = a.normal.cross(b.normal).dot(axis);
                 let facing = a.normal.dot(b.normal);
                 // Whether the two halves walk the run one way.
                 let together = (a.along == b.along) == (run == Run::Together);
