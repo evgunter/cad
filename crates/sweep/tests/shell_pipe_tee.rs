@@ -1032,13 +1032,15 @@ fn a_loop_whose_tip_stands_past_its_corners_shells() {
             .get_curve_geom(record.curve)
             .and_then(topo::CurveGeom::certified)
             .expect("a certified edge");
-        let geom::Curve3::Nurbs(marched) = curve.carrier() else {
-            continue;
+        let marched = match curve.carrier() {
+            geom::Curve3::Nurbs(open) => open.control(),
+            geom::Curve3::Periodic(closed) => closed.whole_loop().control(),
+            _ => continue,
         };
         assert_ne!(walls[0], walls[1], "a marched edge is between two walls");
         arcs += 1;
         // One curve, whichever way an arc runs it.
-        let mut points: Vec<_> = marched.control().iter().map(|p| [p.x, p.y, p.z]).collect();
+        let mut points: Vec<_> = marched.iter().map(|p| [p.x, p.y, p.z]).collect();
         points.sort_by(|p, q| p.partial_cmp(q).expect("finite"));
         if !curves.contains(&points) {
             curves.push(points);
