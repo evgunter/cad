@@ -10,8 +10,8 @@
 //! reads as replaced is on that support no more.
 //!
 //! The rows take the shapes whose regions close in different ways: a ruling
-//! between leaning ends, an edge shorter than its band, a slot across it, a corner patch, a
-//! turn, a mixed corner, a run over arcs, and a rim about an axis.
+//! between leaning ends, an edge shorter than its band, a slot across it, a corner patch of
+//! flat walls and of round ones, a turn, a mixed corner, a run over arcs, and a rim about an axis.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -576,6 +576,41 @@ fn a_corner_of_three_planes() {
         t.case(&what, (&body, &edges), (kind, size), (&mut rng, 600));
     }
     t.close("a corner of three planes");
+}
+
+/// The corner of a flat face over two upright walls, round or flat, filleted
+/// along all three of its edges, the patch, or along its two rims, the seam.
+#[test]
+fn a_corner_with_a_round_rim() {
+    let mut rng = fuzz::start("a corner with a round rim");
+    let mut t = Tally::default();
+    for _ in 0..fuzz::scaled(16) {
+        let shape = wedge(&mut rng);
+        let ends = [shape[1], shape[3]];
+        let Some(plate) = slab(shape.clone(), -2.0, 2.0) else {
+            continue;
+        };
+        let on = |p: Point3<f64>, (x, y): (f64, f64)| (p.x - x).hypot(p.y - y) < 1e-9;
+        let rims = edges_on(&plate, |p| {
+            p.z.abs() < 1e-9 && (on(p, (0.0, 0.0)) || ends.iter().any(|e| on(p, (e.0, e.1))))
+        });
+        let upright = edges_on(&plate, |p| on(p, (0.0, 0.0)));
+        assert_eq!((rims.len(), upright.len()), (2, 1), "the corner's edges");
+        let all = rng.below(4) != 0;
+        let edges = if all { [rims, upright].concat() } else { rims };
+        let size = rng.log_uniform(0.02, 0.4);
+        let what = format!("{} edges of {shape:?}", edges.len());
+        t.case(
+            &what,
+            (&plate, &edges),
+            (BlendKind::Fillet, size),
+            (&mut rng, 400),
+        );
+    }
+    let built = t.outcomes.get("built").copied().unwrap_or(0);
+    let outcomes = format!("{:?}", t.outcomes);
+    t.close("a corner with a round rim");
+    assert!(built > 0, "some build: {outcomes}");
 }
 
 /// A corner where convex and concave edges meet at the origin, `flush` or

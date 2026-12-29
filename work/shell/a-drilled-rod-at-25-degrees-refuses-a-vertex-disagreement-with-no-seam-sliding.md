@@ -7,7 +7,6 @@ opened: 2026-12-24
 priority: P1
 cost: M
 closed: 2026-12-26
-branch: shell/drilled-rod-vertex
 pr: 11538
 ---
 
@@ -39,7 +38,7 @@ at 35° and at 45° under 2.5 mm. Three readings were off, each its own cause.
 Rows: `shell_pipe_tee::{a_hole_whose_tips_outrun_the_edges_middle_shells,
 a_corner_nearer_the_holes_far_side_keeps_its_own,
 a_thin_hole_widened_at_a_slant_shells}`, and
-`two_seams_that_pass_on_a_slanted_loop_refuse` for the pass that is real.
+`two_seams_that_pass_on_a_slanted_loop_shell` for the pass that is real.
 
 The first and the third are mended in part. What still refuses with no seam
 passing is
