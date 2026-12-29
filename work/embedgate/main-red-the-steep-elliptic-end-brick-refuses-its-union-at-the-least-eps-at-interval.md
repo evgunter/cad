@@ -2,10 +2,11 @@
 id: main-red-the-steep-elliptic-end-brick-refuses-its-union-at-the-least-eps-at-interval
 kind: issue
 title: Main red at eps 1.37e-12: a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose refuses its union at Interval, mirrored, off the grid
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-29
 ---
 
 ## Finding
@@ -26,3 +27,9 @@ It is in the slow set, so a per-PR run doesn't show it.
 
 `work/embedcorner/main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-vertex-at-f64.md`
 (closed, PR 8433) was the same row at f64, on the grid, at ε 1e-9.
+
+## Closed
+
+The row passes at ε 1.37e-12 on main `0c02a06d144` (2026-12-29), asking what it
+asked when this was filed: only another row of its file has changed since
+`da474d7a6a`. Which merge cured it was not looked for.

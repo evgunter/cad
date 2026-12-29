@@ -104,10 +104,7 @@ fn ball_inside_the_prism(r: f64, (below, above): (f64, f64), inside: f64) -> f64
 
 /// The runs whose reading stops at the kernel's work at the least ε, short of
 /// the resolution asked. Every other run meets it at every ε.
-const WALLED: [&str; 5] = [
-    "the flared wall: ball ∖ prism",
-    "the flat wall: prism ∪ ball",
-    "the flat wall: prism ∖ ball",
+const WALLED: [&str; 2] = [
     "the close arcs: prism ∪ ball",
     "the close arcs: prism ∖ ball",
 ];
