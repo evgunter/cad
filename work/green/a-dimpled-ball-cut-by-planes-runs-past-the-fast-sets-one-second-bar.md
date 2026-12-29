@@ -2,8 +2,9 @@
 id: a-dimpled-ball-cut-by-planes-runs-past-the-fast-sets-one-second-bar
 kind: issue
 title: sweep's a_ball_cut_by_planes_keeps_and_loses_its_own_holes::a_dimpled_ball_cut_by_planes_keeps_the_dimples_on_its_side costs 1.25 s against the fast set's 1.0 s bar and reds a PR off its path
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P2
 cost: E
 ---
@@ -20,3 +21,7 @@ The row came to main with `4f748d4ef11` and `5873a9d0559` (CLEAVETAIL's holed ba
 ## Done when
 
 The row runs under the bar, or sits in the slow set with its time, as `.config/nextest.toml` asks.
+
+## Closed
+
+Main moved the row to the slow set in `f7abd0af153` ("it costs 1.22 s against the fast set's 1 s"), about twenty minutes after this was filed; PR 12050 merged that main.
