@@ -1053,22 +1053,21 @@ impl<'a, T: Decide> Span<'a, T> {
     /// interval of the edge's parameters outside which no point of the edge
     /// is both within the band's escalation of the span's line and beside the
     /// span. An edge as long as the span may come near it at one place only,
-    /// and is no reason to leave the rest of the span unread. Against a span
-    /// on any other carrier, the whole edge.
+    /// and is no reason to leave the rest of the span unread. `None` where no
+    /// point of the edge is, so that no part of it can. Against a span on any
+    /// other carrier, the whole edge.
     ///
     /// From each end of `edge`, pieces are cleared where they are proved
     /// past the escalation from the line, or past an end of the span (a proof's
     /// inequality, on the piece's own cover), and halved down to a fraction of
-    /// the zero band. A piece kept wider only widens the part. The whole edge
-    /// where every piece clears.
-    pub fn part_beside(&self, edge: &Span<'_, T>, band: Band) -> (T, T) {
+    /// the zero band. A piece kept wider only widens the part.
+    pub fn part_beside(&self, edge: &Span<'_, T>, band: Band) -> Option<(T, T)> {
         let Curve3::Line(line) = self.carrier else {
-            return edge.rising();
+            return Some(edge.rising());
         };
         let near = |from| edge.nearest_part((line, self.rising()), from, band);
-        near(SpanEnd::Start)
-            .zip(near(SpanEnd::Stop))
-            .map_or_else(|| edge.rising(), |(a, b)| (a.0, b.1))
+        let (first, last) = near(SpanEnd::Start).zip(near(SpanEnd::Stop))?;
+        Some((first.0, last.1))
     }
 
     /// The first piece of the span from its end `from` that is not proved past

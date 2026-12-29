@@ -586,6 +586,57 @@ fn a_split_that_an_ends_edge_meets_at_a_slant_finishes() {
     }
 }
 
+/// **A split that ends a touch where a side already lies along it records the
+/// end**: the plate's side leaves a corner on the line so slowly that the cut,
+/// a few eps from that corner, crosses the line on the side itself.
+///
+/// Mutant: a cut on the operand's own side given no record, red.
+#[test]
+fn a_split_where_a_side_lies_along_the_touch_records_the_end() {
+    let slow = [
+        (-1.0, -0.6),
+        (1.0, -0.6),
+        (1.0, 0.5),
+        (0.934, 0.5),
+        (0.9, 0.0),
+        (0.784, 5.0 * flat()),
+        (0.82, 0.5),
+        (-1.0, 0.5),
+    ];
+    let body = united("a slow side", &slab(&slow, &[]), &rod(-1.2, 1.2));
+    cut_in_two(
+        "beside the corner",
+        &body,
+        (0.9 - 38.7 * tol().eps(), 0.0),
+        (1.0, -0.8),
+    );
+}
+
+/// **A cut's own rim past a touch leaves its end read**, however near the line's
+/// reading stops to where the rim crosses the line: the rim is nowhere near the
+/// touch itself.
+///
+/// Mutant: an edge taken to leave in doubt all of its window, red.
+#[test]
+fn a_split_whose_rim_crosses_the_line_short_of_the_plate_finishes() {
+    let notch = [
+        (-1.0, -0.6),
+        (1.0, -0.6),
+        (1.0, 0.5),
+        (0.93, 0.5),
+        (0.9, -0.12),
+        (0.83, 0.0),
+        (0.81, 0.5),
+        (-1.0, 0.5),
+    ];
+    let body = united("a notch", &slab(&notch, &[]), &rod(-1.2, 1.2));
+    let end = 0.9 + 0.03 * 0.12 / 0.62;
+    for off in [30.0, 43.8, 60.0] {
+        let what = format!("{off} eps short of the plate");
+        cut_in_two(&what, &body, (end - off * tol().eps(), 0.0), (1.0, 3.0));
+    }
+}
+
 /// **A plane at a slant close to a rod's end finishes**, on a plain plate: what is left of the touch on one side may be too
 /// short for its middle to stand clear of its ends, and the records state both.
 ///

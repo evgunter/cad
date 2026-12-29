@@ -795,8 +795,9 @@ fn pass<T: geom::StoresFoot>(
                     pass.unsettled.push(i);
                     let part = match past {
                         Some(Windows::Near) => span.part_beside(edge, band),
-                        Some(Windows::Whole) | None => edge.params(),
+                        Some(Windows::Whole) | None => None,
                     };
+                    let part = part.unwrap_or_else(|| edge.params());
                     let cover = edge
                         .carrier()
                         .cover_over(geom::cover::ParamWindow::new(part.0, part.1));

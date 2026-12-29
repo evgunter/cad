@@ -135,7 +135,9 @@ impl<'b, T: crate::props::AtRestPolicy> EndsRead<'b, T> {
 ///   sides. The end and the corner were one meeting, and the piece that keeps
 ///   the end keeps that meeting there;
 /// - or ran on through that place, inside both its faces, so the cut made the
-///   end.
+///   end. A side of one of them may run along the touch there, so close that the
+///   place is on it or in band of it. `from`'s records then have to state the
+///   touch wherever that side may end it ([`Beside::wherever`]).
 ///
 /// An end that `from` left unstated is owed none, and neither is one that does
 /// not read, on either body: the gate that reads the piece's own body finds
@@ -167,6 +169,8 @@ pub(super) fn ends_owed<T: crate::props::AtRestPolicy>(
     };
     let declared = Declared::index(&from.geo, stated);
     let beside = whole.beside(&from.geo, &declared);
+    let settled =
+        (before.unread.iter()).all(|run| run.doubts.iter().all(|doubt| beside.wherever(doubt)));
     let owed = |end: &&RunEnd<T>| {
         let there = before.ends.iter().find(|was| {
             let apart = Margin::of((was.point - end.point).norm());
@@ -177,11 +181,13 @@ pub(super) fn ends_owed<T: crate::props::AtRestPolicy>(
             || {
                 let at = crate::held::Held::in_band(end.point);
                 [whole.faces.0, whole.faces.1].into_iter().all(|face| {
+                    use crate::contain::FaceContainment::{In, OnEdge, OnVertex, Out};
                     let read = crate::contain::placement_on_carrier(from.body, face, at, band);
-                    matches!(
-                        crate::line_runs::station_place(read.map(|(at, ..)| at)),
-                        Ok(crate::contain::FaceContainment::In)
-                    )
+                    match crate::line_runs::station_place(read.map(|(at, ..)| at)) {
+                        Ok(In) => true,
+                        Ok(Out) => false,
+                        Ok(OnEdge(_) | OnVertex(_)) | Err(_) => settled,
+                    }
                 })
             },
             |was| matches!(beside.state(&was.cells), Ok(true)),
@@ -528,6 +534,38 @@ mod rows {
             let found = found([&holed, &block(2.0)], 1.0, &kept);
             assert!(undecided(&found), "less {lost:e}: {found:?}");
         }
+    }
+
+    /// **An edge states an end by a corner past a notch in the other face only
+    /// where it stays in the face beside the notch**: well inside it, the corner
+    /// bounds the touch; over the notch, the end has no record; and in band of
+    /// the notch's side all along it, the end is undecided.
+    ///
+    /// Mutants, each red: the edge not read against the notch; a long way in
+    /// band taken as kept to.
+    #[test]
+    fn an_edge_past_a_notch_states_an_end_only_where_it_stays_in_the_face() {
+        let eps = Tol::witness().eps();
+        let ends = [(-1.0, -1.0), (0.0, -1.0), (0.0, 0.5), (-1.0, 0.5)];
+        let beside = |x| {
+            let notched = [
+                (-2.0, -2.0),
+                (2.0, -2.0),
+                (2.0, 0.1),
+                (x, 0.1),
+                (x, 0.4),
+                (2.0, 0.4),
+                (2.0, 2.0),
+                (-2.0, 2.0),
+            ];
+            found([&ends, &notched], 0.0, &[(-1.0, -0.25), (0.0, 0.5)])
+        };
+        assert_eq!(beside(1000.0 * eps), []);
+        assert!(undecided(&beside(5.0 * eps)));
+        let gap = beside(-1000.0 * eps);
+        let unrecorded =
+            |e: &ValidationError| matches!(e, ValidationError::UnrecordedContact { .. });
+        assert!(gap.len() == 1 && gap.iter().all(unrecorded), "{gap:?}");
     }
 
     /// **A side that may cross the touch anywhere along it asks a record that

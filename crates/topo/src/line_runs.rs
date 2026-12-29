@@ -625,24 +625,37 @@ fn run_between<T: geom_brep::ScalarLanes, E>(
     unread: &impl Fn(usize, FaceUnread, &mut Vec<E>),
     held: &mut Vec<UnreadRun<T, E>>,
 ) -> Run {
+    let beside = geom_brep::curve_pair::Span::new(locus, run);
     let (mut why, mut doubts) = (Vec::new(), Vec::new());
     for (i, (body, face)) in faces.into_iter().enumerate() {
-        let over = |u: &&Undecided<T>| overlaps(swept, u.window, run, band);
-        let mut over = boundaries[i].undecided.iter().filter(over).peekable();
+        // A window is as wide as what may be near the whole line; an edge no part
+        // of which is near this run is no doubt of it.
+        let over = |u: &Undecided<T>| {
+            let part = match u.edge {
+                Some(e) => Some(boundaries[i].boundary.edges[e].part_beside(&beside, band)?),
+                None => None,
+            };
+            let cell = u.cell;
+            let doubt = Doubt {
+                face: i,
+                cell,
+                part,
+            };
+            Some((u.why, doubt))
+        };
+        let mut over = (boundaries[i].undecided.iter())
+            .filter(|u| overlaps(swept, u.window, run, band))
+            .filter_map(over)
+            .peekable();
         let doubted = over.peek().is_some();
         let at = run_in_face((body, face), locus, run, doubted, band);
         match (at, over.peek()) {
             (Ok(FaceContainment::In), None) => {}
             (Ok(_), None) => return Run::Out,
-            (_, Some(first)) => unread(i, FaceUnread::Boundary(first.why), &mut why),
+            (_, Some(&(first, _))) => unread(i, FaceUnread::Boundary(first), &mut why),
             (Err(e), None) => unread(i, e, &mut why),
         }
-        let beside = geom_brep::curve_pair::Span::new(locus, run);
-        doubts.extend(over.map(|u| Doubt {
-            face: i,
-            cell: u.cell,
-            part: (u.edge).map(|e| boundaries[i].boundary.edges[e].part_beside(&beside, band)),
-        }));
+        doubts.extend(over.map(|(_, doubt)| doubt));
     }
     if why.is_empty() {
         return Run::Inside;

@@ -64,7 +64,7 @@ pub(crate) struct FaceBoundary<'a, T: geom_core::Real> {
 impl<T: geom::StoresFoot> BoundaryEdge<'_, T> {
     /// The part of the edge beside `swept` ([`Span::part_beside`]), by its
     /// course's parameters.
-    pub(crate) fn part_beside(&self, swept: &Span<'_, T>, band: Band) -> (T, T) {
+    pub(crate) fn part_beside(&self, swept: &Span<'_, T>, band: Band) -> Option<(T, T)> {
         swept.part_beside(&self.course.span(), band)
     }
 
