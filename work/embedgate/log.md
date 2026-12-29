@@ -3572,3 +3572,7 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 09:16Z **PR 12106 (merge 6) has its fix pass**, at 7677920b162, with the gate's tip in it. sweep's fast set at 1e-9: 35 red of 3,405, four of them main's and the rest named in the body; topo's fast set red on two known bodies. The refusal's code is read; its first reviewer reads the two changed pieces next, ahead of the new reviews. Its slow set still runs on an older commit.
 
 2026-12-29 09:29Z **PR 10175's open points come out clean**: the crowns' soundness row passes at 1e-9 (5,641 s), no crossing pair of 2,760 poses is certified with a node's arcs a hair off the cell, and the two random cone failures are main's. It waits for 12100 and 12123 alone.
+
+2026-12-29 09:31Z **PR 12123 is merged** (7cb36224c6b): main embeds the five solids that 10438 lost. Next on it: 10686 and the ring mend.
+**PR 12086's second review: APPROVE-WITH-FIXES**, no MAJOR in either; the two are coded blind and one list goes to the lane: what a joint at a pole and a joint two turns away concede, one untested case, a second list of concessions that still grants what the PR removed. **PR 12164's second review started** in its place, here.
+**PR 10175 conflicts with today's main** in `injective.rs`; its lane resolves it and stops if a verdict turns on it.
