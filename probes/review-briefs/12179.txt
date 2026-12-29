@@ -1,0 +1,24 @@
+You are the reviewer of evgunter/cad PR 12179 (a Rust B-rep CAD kernel), frozen head 761d00adf147d26e032f59076259a730193655ec (`git fetch origin refs/pull/12179/head`), merge base with `main` 57c503b1ea4b3cce59e6526e4f4bbf4283a23573. Check out that exact commit. Your unit is the whole diff between the two, and the style lane over it. Don't read the commit log, and ignore any other worktree or process you notice. Other agents share the machine: keep to its build lock and thread limits.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (`git show origin/main:docs/prompts/reviewer-style-lane.md`; the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/12179 --jq .body`); in `crates/topo/src/clearance/part_distance.rs`, `about_its_middle`, `rate_over`, `middle`, `Stretch` whole and every reader of its `enc` and `mid`; `meet_readings` in `geom-core`; the rows in `long_ellipse_rows.rs`, `axis_rows.rs` and `a_rigid_turn_keeps_a_slivers_volume.rs`; the two tracker rows.
+
+Background. The embedding question reads the distance of an edge's pieces from a face. A piece is held by a box, and the PR meets that box with a second one: the piece's middle plus its rate over the piece times the way from the middle. A point of the piece outside the met box would let a pair of faces that touch or cross be certified apart.
+
+**Every point of the piece must lie in its box, at `f64` data, at `Interval` and over a box of bodies. What was certified should not be lost.**
+
+Falsify:
+1. **The rate.** Does `rate_over` enclose the derivative with respect to the same parameter, of the same stored form, all over the range, for a circle, an ellipse held at a point of its arc (far centre, either sign), and a spiric on each branch? At the top and bottom of a spiric, where its form has a root or a quotient? With its rounding outward?
+2. **The step.** `over - middle(t)`: is the middle that `mid` was read at the same number? Ranges of a few ulps, of a whole turn, far from zero (1e6), with ends in the wrong order or equal.
+3. **"One smooth formula."** Is there a circle, ellipse or spiric whose stored range crosses a place where the formula changes, or whose evaluation picks a branch by the parameter?
+4. **The meet.** Two readings of one value: does `meet_readings` do what the doc says when they miss each other by a rounding, and when one coordinate alone certifies?
+5. **Your own oracle**, written before you read the PR's rows: random curves of the three kinds, pieces from an ulp to a turn, thin and boxed data, at 1e-9, 1e-6 and 1.37e-12: points of the curve by a higher precision or by exact arithmetic against the met box. Say how much the second box narrows, and where it is the wider one.
+6. **Readers of `Stretch`.** Does one take `enc` as the form's own value, or rest on its being no narrower than the form's? A nearest or farthest distance, a halving rule, a floor on the size.
+7. **The weakened row** in `axis_rows.rs`: does it still go red where the reading along the stretch is broken at rest? Is the statement that no stretch of the grid shows it alone true, and would another stretch?
+8. **Rows and mutants**: the second bound off; the rate read at the middle alone; the rate over half the range; the step from the range's start. Which go red?
+9. **The body's claims**: 305 pairs of 319, no verdict otherwise changed, the same splits, and what it says was not run.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the merge base before you count it.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r12179-*`. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is under 1,300 words, headed "Review report, PR 12179". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
