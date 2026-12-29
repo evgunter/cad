@@ -291,8 +291,8 @@ fn offsetting_the_mitred_wall_alone_parts_its_corner() {
     );
 }
 
-/// **The mitred rim lies on the crossing rod's wall from end to end** (C5): `A`'s rim is the ellipse `z = x`, which lies in
-/// a bisector plane of the two walls, so on `B`'s wall. The factored read
+/// **The mitred rim lies on the crossing rod's wall from end to end** (C5):
+/// `A`'s rim is the ellipse `z = x`, which lies in a bisector plane of the two walls, so on `B`'s wall. The factored read
 /// answers it as lying on that wall, as the curved lane answers an arc
 /// lying on a face's carrier, and `A ∪ B` at spins `(0, 0)` builds. The
 /// rim's pose there is that it lies on the wall, and the row reads the
