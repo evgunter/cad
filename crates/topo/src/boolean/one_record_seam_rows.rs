@@ -902,9 +902,7 @@ fn a_generator_on_a_bend_within_the_band_refuses_with_its_radius() {
     let least = least_radius(&wall, 0.25) / eps;
     assert!((2.0..4.0).contains(&least), "bends at {least} eps");
 
-    // Beside the bend and not on it, where the wall still has a normal.
-    let beside = 0.25 - 5.0 * eps / sharp.ders(0.25 - 1e-9, 0.5).du.norm();
-    let (mut body, edge, _) = cut_at(&sharp, beside);
+    let (mut body, edge, _) = cut_at(&sharp, 0.25);
     let sides = crate::readback::edge_sides_of(&body, edge, body.get_edge(edge).unwrap());
     let rows = [sides.plus, sides.minus].map(|side| (side, body.pcurves[side.half_edge].clone()));
     body.set_face_surface_unvouched_for_tests(
