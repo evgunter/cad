@@ -111,9 +111,9 @@ fn the_blend_composes_no_wedge_of_its_own() {
          that no arm covers"
     );
     assert_eq!(
-        normals, 5,
+        normals, 6,
         "the blend reads outward normals only at its arm's three sites, a chamfer band's at \
-         its rim and a contact's \
-         lowering, each its arm's supports at a point of its line"
+         its rim and a contact's lowering, each its arm's supports at a point of its line, and \
+         where a ball at a fitted band's start touches its wall"
     );
 }

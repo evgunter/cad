@@ -556,12 +556,13 @@ into, since a face is maximal and the band is smooth across them.
   crossing of that edge with the seam's plane, and never a sample. That
   plane holds the seam and the wall's normals along it, whatever kind of
   wall it is, since a seam is where the wall is its own mirror image: a
-  ruling, a meridian, or a ring's outer equator. The band's own slit starts
-  at one of these, where the ball's centre is solved in that plane and the
-  fit starts from it. Each
-  trim meets its own wall's seams in the order the edge does from there,
-  each clear of the next by a length that an edge can have, so the start is
-  a crossing for which that holds.
+  ruling, a meridian, or a ring's outer equator. The band's own slit
+  starts at one of these, where the ball's centre is solved in that
+  plane and the fit starts from it. Each trim meets its own wall's seams
+  in the order the edge does from there, each clear of the next by a
+  length that an edge can have, so the start is a crossing for which
+  that holds. A seam that leaves the edge and comes back to it, as a
+  ring's does round a hole in the ring, is cut beside each of its ends.
 - **The other wall's edge runs through** there, with no vertex. So two
   walls' seams may stand in one order on the edge and in the other across
   the band.
