@@ -368,11 +368,9 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     `face_nappe_reading` (its marker is a proof), `one_smooth_line` (`dihedral_side`),
     and `solid_contain::held_by` for `place` alone, its other reader being off the
     record (ledger row F101).
-  - **Agreeing ladders**: `unanimous_rim_side`, `seam_germ_side`, `tangent_lump`,
-    `read_paths_from`, `inside_at_every_vertex`, `side_every_vertex_agrees_on`,
-    `ask_rims`, `ladder_agreeing`. What each still costs under the driver's
-    open-question rule is said before any moves: a leaf that parts, a leaf split for
-    nothing, or neither. One that costs nothing leaves this row.
+  - **The eight agreeing ladders leave this row** for
+    `eight-agreeing-ladders-stand-outside-a-question` (P3), which says what each
+    costs: the ladder itself parts no leaf.
   - **Held by hand and citing this row**: 27, sorted the same way. Only those that can
     part a leaf stay with this row.
   - **Known and left**: `pieced_arc`'s `contact`, `stands::witness_insides`, and
