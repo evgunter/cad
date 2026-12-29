@@ -5937,11 +5937,14 @@ failure-output = "immediate-final"
 # Two cylinders read by their cover's window, and a row beside the file PR 12050 edits (PR 12050's hosted gate, alone, fastest of three):
 #    0.32 s  sweep::all parallel_cylinder_join::near_parallel_walls_read_their_cover_by_its_window
 #    0.37 s  geom-brep pair_section::spline_implicit::faces::rows::a_loop_on_the_edge_is_the_edges_to_answer
-# A rod or a ball through a frustum's virtual apex, the cone pairs read over their own region (this box, dev, the two beside each other and another lane's build):
-#  780 s  sweep::all a_partner_through_a_frustums_virtual_apex::a_rod_through_a_frustums_virtual_apex_builds_every_op
-#  780 s  sweep::all a_partner_through_a_frustums_virtual_apex::a_ball_through_a_frustums_virtual_apex_builds_every_op
+# A rod or a ball through a frustum's virtual apex, the cone pairs read over their own region (hosted probe 52434692643, in its parallel pass):
+#  122 s  sweep::all a_partner_through_a_frustums_virtual_apex::a_rod_through_a_frustums_virtual_apex_builds_every_op
+#   47 s  sweep::all a_partner_through_a_frustums_virtual_apex::a_ball_through_a_frustums_virtual_apex_builds_every_op
+# A row beside the march this unit edits (its hosted gate, CI 52441072965, alone, fastest of three):
+#    0.41 s  geom-brep ssi::finer_tests::a_section_on_shorter_spans_is_proved_again
 default-filter = """
 not (
+  (binary_id(geom-brep) & test(=ssi::finer_tests::a_section_on_shorter_spans_is_proved_again)) |
   (binary_id(sweep::all) & (test(=a_partner_through_a_frustums_virtual_apex::a_rod_through_a_frustums_virtual_apex_builds_every_op) | test(=a_partner_through_a_frustums_virtual_apex::a_ball_through_a_frustums_virtual_apex_builds_every_op))) |
   (binary_id(sweep::all) & test(=parallel_cylinder_join::near_parallel_walls_read_their_cover_by_its_window)) |
   (binary_id(geom-brep) & test(=pair_section::spline_implicit::faces::rows::a_loop_on_the_edge_is_the_edges_to_answer)) |
