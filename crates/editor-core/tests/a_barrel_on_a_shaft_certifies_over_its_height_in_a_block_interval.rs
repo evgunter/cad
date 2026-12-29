@@ -1,5 +1,5 @@
 //! **A barrel on a shaft whose end stands in a block's top certifies over a box
-//! on its height**, one leaf of ±1 mm: the block cut by it, it cut by the block,
+//! on its height**, one leaf of ±10 µm: the block cut by it, it cut by the block,
 //! and the two joined.
 //!
 //! The barrel is a spindle sheet, its arc short of the axis. The sheet runs on
@@ -119,7 +119,7 @@ fn shafted(op: Op, within: f64) -> ProfileDoc {
 #[test]
 fn a_barrel_on_a_shaft_in_a_block_certifies_over_its_height() {
     for op in [Op::CutBlock, Op::CutPart, Op::Union] {
-        let doc = shafted(op, 1e-3);
+        let doc = shafted(op, 1e-5);
         let config = DriveConfig {
             max_leaves: 1,
             max_depth: 0,
