@@ -96,4 +96,10 @@ line's or a conic's own, and beside a fitted spline the line that the edge's two
 faces share, `m₁ × m₂`. Two sheets that cross have no such turn.
 
 `census::overlap_row` is the body, asked of the proof with 16,384 pairs. It is
-refused there, and passes with the slope put back.
+refused there. It passes where two sheets, each a normal crossed with its edge's
+slope, are parted by any component of their product, as they were when this was
+filed. Main has read the component along the run since
+(`sheets_that_cross_are_not_apart_along_edges_a_little_off_parallel`), and that
+alone refuses this body too: at a crossing, a slope off by `δ` moves that
+component by `δ²`. What closes here is that the proof asks for no slope that
+nothing certifies.
