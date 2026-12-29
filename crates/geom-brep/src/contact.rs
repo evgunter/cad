@@ -6720,7 +6720,7 @@ mod tests {
     /// Red at the sum of what each bends, which is one.
     #[test]
     fn two_rods_bend_as_one_beside_where_they_touch() {
-        fn cases<T: Decide + geom_core::Bounds + Debug>() {
+        fn cases<T: Decide + Debug>(most: fn(T) -> f64) {
             let rods = [
                 &cylinder::<T>([0.0; 3], [0.0, 0.0, 1.0], 1.0),
                 &cylinder([0.0; 3], [1.0, 0.0, 0.0], 1.0),
@@ -6745,12 +6745,11 @@ mod tests {
             };
             for piece in &cover {
                 let bend = along.over(piece).unwrap().0.bend.unwrap();
-                let (_, most) = bend.ends().unwrap().pair();
-                assert!(most < 1e-4, "{}: {bend:?}", T::NAME);
+                assert!(most(bend) < 1e-4, "{}: {bend:?}", T::NAME);
             }
         }
-        cases::<f64>();
-        cases::<Interval>();
+        cases::<f64>(|bend| bend);
+        cases::<Interval>(geom_core::test_support::RawEnds::hi);
     }
 
     /// **A ruling's arm is held at its end farther from the apex, at a

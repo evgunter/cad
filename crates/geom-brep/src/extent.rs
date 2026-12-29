@@ -2920,6 +2920,7 @@ impl<T: SpanLocate> PointsOn<T> {
 
 /// A point is taken at every eighth span: eight of a carrier's `2^`
 /// [`LOCUS_HALVINGS`].
+// work-bound: unspendable — no loop: a stride through a list of spans
 const POINTS_STEP: usize = 8;
 
 /// One turn of a closed conic's or a spiric oval's parameter.

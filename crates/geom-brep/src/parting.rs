@@ -214,12 +214,12 @@ mod tests {
             frame: Frame::new(centre, axis, along),
         };
         let t = at(0.7);
-        let faces = [&wall, &plate].map(|s| FaceJet::Implicit(s));
+        let faces = [&wall, &plate].map(FaceJet::Implicit);
         let (p, tangent) = (rim.eval(t), rim.deriv(t));
         let bend = bend_across(faces, p, tangent, at(1.0)).unwrap();
         assert_eq!(bend.hi(), 0.0);
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let depth = Lever::of_consumed_extent(at(0.34));
+        let depth = geom_core::test_support::fixture_lever(at(0.34));
         assert!(parts(faces, p, tangent, at(1.0), (depth, band)).is_ok());
     }
 }
