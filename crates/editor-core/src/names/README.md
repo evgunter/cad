@@ -416,7 +416,10 @@ or not, and a seam states its ends only beside another of the same name
 A wall is cited only where it divides. An *obstacle* is a connected part
 of the parent that no piece holds, connected through its closure, and it
 divides when it borders two or more pieces. So a notch in one piece is
-not cited, and nothing in a name lies beyond its own boundary.
+not cited, and nothing in a name lies beyond its own boundary. A face of a
+cut's tool lost what uniting the tool's parts took of it
+(`[topo.cut-material]`) as much as what the cut left out, so the two are one
+obstacle where they touch.
 
 *Not yet:* where an earlier cut divides a piece, and its parts meet
 different walls of the cut that told it, the part that meets the walls of
@@ -522,6 +525,18 @@ length, the edge is a chord of the face it crosses. Drawn for part, it is
 named from its two faces, as a seam is. A blend's join that takes an end
 arc, a mitre or a slit refuses, since they are the image of no edge.
 
+**A cavity's edge that the shell parted anew** is named the same way. An
+inset can carry a round wall's seam, or a ruling between two of its faces,
+into a hole, or off one (`crates/geom-brep/README.md`, O4). The twin of the
+seam is then in pieces, each a piece of the seam's `Inner` name by its ends,
+or one edge that is several twins, their `Merged` set. A corner that only
+the cavity has is the `Crossing` of the seam's twin and the hole wall's, or,
+where the seam ends on an edge inside its own wall, as the circle that two
+lengths of one rod meet at is, the twin of the wall's next face. Its sense is
+the seam's against what lies beyond: it enters where it ends there, and leaves
+where it starts. A name of an opening's rim that is made of the cavity's edges
+is made of these names.
+
 **A boolean's face is named for the operand faces whose area it holds**,
 read off the finished body. A member face lying under another's coplanar
 one is held by the face over both. One is that face, several are their
@@ -542,10 +557,6 @@ and mostly in some member orders only. It happens
   fold's steps left in common, and not, as on a plane, by whether the
   regions themselves meet
   (`work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md`);
-- where a region was lost from several members' tops that had merged, and the
-  part of it that one of this face's members held is in two pieces. They are
-  taken for one obstacle, and a wall of the one that divides nothing is cited
-  (`work/borders/one-members-part-of-a-lost-region-in-two-pieces-is-read-as-one-divider.md`);
 - where a piece's edge lies along one operand's *curved* rim and the region
   lost across it was the other operand's, so that no step saw the two side by
   side. On straight edges the kernel says which edges share a line, and the

@@ -47,3 +47,10 @@ is likely a few such steps wide and holds the bound it is compared with. That
 points to a distance landing on the bound at 1.37e-12, rather than an early stop.
 Not traced: the bracket's two ends, and which bound it straddles. Printing both
 ends at that return decides between the two answers under "Fix".
+
+## 2026-12-29: red at its pin on other keys
+
+On main `aae50539f22` at 1.37e-12 the same pose refuses `Floor { at: Run { of:
+First, stranger: Rest(EdgeKey(20v5)) }, a: FaceKey(7v5), b: FaceKey(13v5) }`,
+where the pin has faces `3v9` and `5v5`. Whether it is the same pair of the body
+under new keys was not read. (EMBEDGATE)

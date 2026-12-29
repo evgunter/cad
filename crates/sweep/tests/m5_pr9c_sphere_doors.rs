@@ -336,49 +336,32 @@ fn die_slab_and_ball(h: f64) -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
     )
 }
 
-/// **The die pip's slab cut in a circle by its top builds where its
-/// closing reads a pole, and refuses at the interior-loop guard where it
-/// reads none.** The top face meets the ball in the circle `z = 0.7`,
-/// inside the ball's one face and clear of its seam: the interior-loop
-/// guard proves it, and the crossings path cuts the face in. The slab's
-/// bottom face cuts the same face in the circle `z = 0`, through both
-/// poles. Where the result keeps the band between the two circles,
-/// bounded by them alone (the slab less the ball, and their
-/// intersection), the closing reads no pole beyond either circle and
-/// answers `CutOutlineUndecided`, the op goes on uncut, and the guard's
-/// refusal stands
-/// (`work/lathe/a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read.md`).
-/// The ball less the slab and their union build at their closed forms,
-/// `4π/3 − π(0.7 − 0.7³/3)` and `11.2` more (the six ops in both orders:
+/// **The die pip's slab cut in a circle by its top builds in every op.** The
+/// top face meets the ball in the circle `z = 0.7`, inside the ball's one face
+/// and clear of its seam: the interior-loop guard proves it, and the crossings
+/// path cuts the face in. The slab's bottom face cuts the same face in the
+/// circle `z = 0`, through both poles. Where the result keeps the band between
+/// the two circles, bounded by them alone (the slab less the ball, and their
+/// intersection), the circle with the poles for vertices keeps the outline. The
+/// volumes are the closed forms of the ball, `4π/3`, the slab, `11.2`, and the
+/// band, `π(0.7 − 0.7³/3)` (the six ops in both orders:
 /// `a_crossings_path_cut_in_is_made_only_where_its_closing_is_total`).
 #[test]
-fn the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pole() {
+fn the_die_slab_cutting_the_ball_in_its_top_builds_at_its_closed_form() {
     let (a, b) = die_slab_and_ball(0.7);
     let band = std::f64::consts::PI * (0.7 - 0.7f64.powi(3) / 3.0);
     let ball = 4.0 / 3.0 * std::f64::consts::PI;
-    for (op, r) in [
+    for (op, r, want) in [
         (
             "slab ∖ ball",
             topo::boolean::subtract(&a, &b, Tol::witness()),
+            11.2 - band,
         ),
         (
             "slab ∩ ball",
             topo::boolean::intersect(&a, &b, Tol::witness()),
+            band,
         ),
-    ] {
-        assert!(
-            matches!(
-                r,
-                Err(topo::BooleanError::CurvedPairUnsupported {
-                    site: topo::PairRefusalSite::InteriorLoopGuard,
-                    ..
-                })
-            ),
-            "{op}: the interior-loop guard's refusal, got {:?}",
-            r.map(|_| ())
-        );
-    }
-    for (op, r, want) in [
         (
             "ball ∖ slab",
             topo::boolean::subtract(&b, &a, Tol::witness()),

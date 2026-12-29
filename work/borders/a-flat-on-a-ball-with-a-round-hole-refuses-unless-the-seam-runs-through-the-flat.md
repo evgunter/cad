@@ -4,7 +4,7 @@ kind: issue
 title: A flat milled on a ball that has a round hole off its centre refuses, unless the ball's seam runs through the flat
 status: dispatched
 opened: 2026-12-26
-priority: P0
+priority: P1
 cost: M
 branch: borders/ring-through-a-wall
 ---
@@ -22,8 +22,8 @@ milled anywhere clear of the hole. It refuses unless the ball's seam happens to 
 A square hole in the same place builds, and so does a round one aimed at the
 centre.
 
-P0 for being an everyday cut on an everyday part, and with no way round it that a
-user would know of.
+P1: a usual cut on a usual part, but it refuses loudly, and a hole aimed at the centre
+builds.
 
 ## Measured
 
