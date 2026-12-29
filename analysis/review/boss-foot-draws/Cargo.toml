@@ -1,0 +1,18 @@
+[package]
+name = "feet"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+sweep = { path = "../../../crates/sweep", features = ["test-support"] }
+topo = { path = "../../../crates/topo", features = ["sweep-testing","test-support"] }
+geom = { path = "../../../crates/geom", features = ["test-support"] }
+geom-core = { path = "../../../crates/geom-core", features = ["test-support"] }
+geom-brep = { path = "../../../crates/geom-brep" }
+test-utils = { path = "../../../crates/test-utils" }
+profile = { path = "../../../crates/profile", features = ["test-support"] }
+mesh = { path = "../../../crates/mesh" }
+[profile.dev]
+opt-level = 1
+lto = "off"
+debug = "none"
