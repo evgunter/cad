@@ -29,7 +29,7 @@ from pncad import (
     Frame,
     LoftMatch,
     Node,
-    Open,
+    start,
     ReachedCap,
     Start,
     StationMove,
@@ -43,7 +43,7 @@ from placing import against
 
 def polygon(corners):
     at = [(x * m, y * m) for x, y in corners]
-    path = Open.at(at[0])
+    path = start(at[0])
     for corner in at[1:]:
         path = path.line_to(corner)
     return path.line_to(Start)

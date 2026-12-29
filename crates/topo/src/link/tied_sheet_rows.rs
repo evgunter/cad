@@ -2,9 +2,9 @@
 //! ([`Cone::end_on_sheets`]): corners that lie within the band of each other,
 //! read by directions far longer than either.
 
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, clippy::panic)]
 
-use super::{Cone, Dir, Fan, Material, Sector};
+use super::{Cone, Dir, Fan, Material, Sector, Sign};
 use geom_brep::LeverBounds;
 use geom_core::k_stats::Bracket;
 use geom_core::test_support::{RawEnds as _, fixture};
@@ -160,6 +160,88 @@ fn a_thin_corner_with_a_short_edge_is_read() {
     }
 }
 
+/// **A sheet a few ε across reads by the ray that cuts it**, though every
+/// direction inside its wedges stands in band of the wall it leaves. A cap
+/// 12 ε deep, half as wide as its wall is long, and a direction in the wall's
+/// plane above it. Red where a reference is drawn inside a wedge alone: the
+/// farthest of those stands 8 ε off the wall.
+#[test]
+fn a_cap_a_few_eps_across_reads_by_the_ray_that_cuts_it() {
+    let zero = band().zero();
+    let ray = |v: Vec3<f64>| super::point_ray(Point3::origin(), Point3::origin() + v * zero);
+    let v = Vec3::new;
+    let face = |outward, rays: [Vec3<f64>; 3]| Fan {
+        outward,
+        apex: Point3::origin(),
+        rays: rays.map(ray).to_vec(),
+    };
+    let (on, back) = (v(0.0, 2400.0, 0.0), v(0.0, -2400.0, 0.0));
+    let wall = [back, v(0.0, 0.0, -1200.0), on];
+    let cap = [on, v(-12.0, -1200.0, 0.0), back];
+    let faces = vec![face(v(1.0, 0.0, 0.0), wall), face(v(0.0, 0.0, 1.0), cap)];
+    let cone = Cone::gathered(Point3::origin(), faces, Vec::new()).expect("a cone of faces");
+    for y in [-0.7, 0.0, 0.7] {
+        let above = super::point_ray(Point3::origin(), Point3::origin() + v(0.0, y, 0.7));
+        let got = cone.reads_tied(above, &[(0, Sign::Zero)], band());
+        assert_eq!(got.ok(), Some(Material::Out), "{y}");
+    }
+}
+
+/// **The ray that cuts a sheet is read no farther than the sheet runs**, as
+/// any reference is. Two corners either side of one plane, within the band of
+/// each other as far as they touch, the two faces that touch each cut in half,
+/// and the parity taken from those alone. Over its run each cut lies on the
+/// other corner's sheet, as every direction beside it does, so no arc is placed
+/// and nothing answers. Red where a cut is read out at the probe: it stands off
+/// that sheet there, and half its answers are wrong.
+#[test]
+fn the_ray_that_cuts_a_sheet_is_read_no_farther_than_it_runs() {
+    let o = Point3::origin();
+    let ray = |r: Vec3<f64>| super::point_ray(o, o + r);
+    let mut state = 0x1234_5678_9abc_u64;
+    let mut draw = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        f64::from(u32::try_from(state >> 33).expect("31 bits")) / f64::from(1_u32 << 30) - 1.0
+    };
+    let mut read = 0;
+    for (open, depth) in [(60.0, -0.95), (60.0, 0.95), (90.0, -0.95), (90.0, 0.95)] {
+        let corners = either_side(open, [1.0, 1.0], depth);
+        let faces = corners.iter().zip([1, 2]).flat_map(|(rays, touching)| {
+            (0..3).map(move |k| {
+                let (a, b) = (rays[k], rays[(k + 1) % 3]);
+                let mut rays = vec![ray(b), ray(a)];
+                if k == touching {
+                    rays.insert(1, ray((a + b) * 0.5));
+                }
+                Fan {
+                    outward: b.cross(a).normalize(),
+                    apex: o,
+                    rays,
+                }
+            })
+        });
+        let cone =
+            Cone::gathered(o, faces.collect::<Vec<_>>(), Vec::new()).expect("a cone of faces");
+        let whole: Vec<_> = (0..6)
+            .filter(|&k| cone.sectors[k].wedges.len() == 1)
+            .collect();
+        assert_eq!(whole.len(), 4, "two faces are cut");
+        for _ in 0..200 {
+            let q = Vec3::new(draw(), draw(), draw()).normalize();
+            let lies = corners.map(|corner| inside(corner, q));
+            if lies.iter().any(|&(_, off)| off < 0.01) {
+                continue;
+            }
+            let got = cone.reads_tied_departed(ray(q * 30.0), &[], (&[], &whole), band());
+            assert_eq!(got.ok(), None, "{open}°, {depth} ε: {q:?}");
+            read += 1;
+        }
+    }
+    assert!(read > 400, "{read}");
+}
+
 /// **A reference on a face cut across at a straight corner is drawn toward
 /// where the face runs.** The middle of a thin edge a fiftieth long: each
 /// long face leaves it both ways a hundredth, and runs 1 across it, where the
@@ -196,6 +278,80 @@ fn a_reference_beside_a_straight_corner_is_drawn_across_its_face() {
             faces.reverse();
         }
         let cone = Cone::gathered(Point3::origin(), faces, Vec::new()).expect("a cone of faces");
+        for (q, want) in [
+            (v(-1.0, 0.5, 0.5), Material::Out),
+            (v(1.0, 0.0, 0.0), Material::In),
+        ] {
+            let at = super::point_ray(Point3::origin(), Point3::origin() + q);
+            assert_eq!(cone.reads_tied(at, &[], band()).ok(), Some(want), "{q:?}");
+        }
+    }
+}
+
+/// **A corner cut again runs as far as its face does along its new cut.**
+/// The middle of a thin edge a fiftieth long, as above, its two long faces
+/// cut in from their far side to a fiftieth of the point. The walk divides
+/// each square to the edge, into that notch; a plane 5 ε off that cut puts it
+/// in doubt, and the new one leaves beside the notch, where the face runs
+/// `√2`. Red where the new cut keeps the walk's run: a reference then leans
+/// to the thin edge, and the two faces are one there within the band.
+#[test]
+fn a_corner_cut_again_runs_along_its_new_cut() {
+    use crate::star::{Around, Star, place};
+    let (v, tol) = (Vec3::new, Tol::witness());
+    let outline = [
+        (0.0, 0.0),
+        (0.0, -0.01),
+        (0.01, -1.2),
+        (1.0, -1.2),
+        (1.0, -0.1),
+        (0.02, -0.005),
+        (0.02, 0.005),
+        (1.0, 0.1),
+        (1.0, 1.2),
+        (0.01, 1.2),
+        (0.0, 0.01),
+    ];
+    let p = crate::test_support_fixtures::prism_z::<f64>(&outline, 0.0, 1.0, tol);
+    let tips = crate::sector_shape::SlitTips::of(&p.body);
+    let mut star = Star::walk(&p.body, p.top[0], &tips, band()).expect("a star");
+    // The cap's cut, and how far the cap runs along it.
+    let cut = |star: &Star<f64>| {
+        let cap = star.dividers().map(|(_, bound)| *bound);
+        let mut cap = cap.filter(|bound| bound.dir.get().z.abs() < 1e-9);
+        let bound = cap.next().expect("a straight corner is cut");
+        let crate::bound_side::BoundSupport::Bisector { run, .. } = bound.support() else {
+            panic!("a divider: {bound:?}");
+        };
+        (bound, run.expect("a planar face of lines").below().length())
+    };
+    assert!((cut(&star).1 - 0.02).abs() < 1e-9, "into the notch");
+    let beside = v(5.0 * band().zero() / 0.01, 1.0, 0.0).normalize();
+    place(&mut [(&p.body, &mut star)], Around::plane(beside), band());
+    let (placed, run) = cut(&star);
+    assert!(
+        placed.clear() && run > 1.0,
+        "beside the notch: {run}, {placed:?}"
+    );
+    let half = 500.0 * band().zero();
+    let face = |side: f64| {
+        // The cap stood up on the edge and leant by `half` to `side`.
+        let stood = |d: Vec3<f64>| v(d.x, side * half * d.x, d.y);
+        let ray = |y: f64| super::point_ray(Point3::origin(), Point3::origin() + v(0.0, 0.0, y));
+        let across = Dir::of_bound(stood(placed.dir.get()), placed.support());
+        Fan {
+            outward: v(-side * half, 1.0, 0.0).normalize() * side,
+            apex: Point3::origin(),
+            rays: vec![
+                ray(side * 0.01),
+                across.expect("a divider with a reach"),
+                ray(-side * 0.01),
+            ],
+        }
+    };
+    for sides in [[1.0, -1.0], [-1.0, 1.0]] {
+        let cone = Cone::gathered(Point3::origin(), Vec::from(sides.map(face)), Vec::new())
+            .expect("a cone of faces");
         for (q, want) in [
             (v(-1.0, 0.5, 0.5), Material::Out),
             (v(1.0, 0.0, 0.0), Material::In),

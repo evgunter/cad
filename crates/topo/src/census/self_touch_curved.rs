@@ -44,7 +44,7 @@ enum Seat {
 }
 
 /// `part`'s shell moved into `body`'s one solid.
-fn graft_in(body: &mut Body<f64>, part: &Body<f64>) {
+pub(super) fn graft_in(body: &mut Body<f64>, part: &Body<f64>) {
     let first = body.vertices.keys().next().unwrap();
     let keep = census_entity_solid(body, EntityId::Vertex(first)).unwrap();
     let gone = crate::instance::graft_disjoint(body, part).unwrap();
@@ -780,7 +780,7 @@ fn a_face_left_of_an_edge_ends_at_the_first_edge_back() {
     let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
     let way = |u: Vec3<f64>| {
         let reach = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0));
-        Dir::at(geom_core::UnitVec3::squared(u), reach)
+        Dir::at(geom_core::UnitVec3::along(u), reach)
     };
     let none = Vec3::zero();
     let read = |back: Vec3<f64>, bend| {

@@ -114,7 +114,7 @@ fixed:
   `pinned_red::row` at every ε holds main's
   `vacuous on ["race", "race (the second reviewer's)", "certifying"]`.
   Fix row:
-  `work/boxfinish/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`.
+  `work/boxwidth/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`.
 - **The witness-premises point-replay row**: `pinned_red::row` at
   every ε on `vectors part on ["cup"]`. Fix row:
   `work/embed/the-cups-witness-and-point-replay-vectors-part-since-7974.md`.

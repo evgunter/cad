@@ -186,10 +186,10 @@ fn the_azimuth_inf_arm_is_a_floor_per_kind() {
         1.0 + 3.0 * 1.0_f64.cos(),
         "a spindle sheet: R + r·cos at the widest latitude"
     );
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(o, z, x),
-        slope: geom::ConeSlope::fixture_half_angle(0.5),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(o, z, x),
+        geom::ConeSlope::fixture_half_angle(0.5),
+    ));
     assert_eq!(inf(&cone, 1.0, 2.0), 0.5_f64.sin(), "a cone off its apex");
     assert_eq!(
         inf(&cone, -2.0, -1.5),
@@ -231,10 +231,10 @@ fn the_inf_arm_is_a_floor_at_f64_and_interval() {
             (-4.0, 4.0),
         ),
         (
-            Surface::Cone {
-                frame: geom::Frame::new(o, z, x),
-                slope: geom::ConeSlope::fixture_half_angle(0.5),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(o, z, x),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            )),
             |v: f64| v.abs() * 0.5_f64.sin(),
             (-3.0, 3.0),
         ),
@@ -281,14 +281,14 @@ fn the_inf_arm_is_a_floor_at_f64_and_interval() {
                 ),
                 ring: geom::RingTorus::fixture(f(3.0), f(1.0), geom_core::Tol::witness()),
             },
-            _ => Surface::Cone {
-                frame: geom::Frame::new(
+            _ => Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(f(0.0), f(0.0), f(0.0)),
                     Vec3::new(f(0.0), f(0.0), f(1.0)),
                     Vec3::new(f(1.0), f(0.0), f(0.0)),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(f(0.5)),
-            },
+                geom::ConeSlope::fixture_half_angle(f(0.5)),
+            )),
         };
         for (v0, v1) in [
             (-0.2, half),

@@ -64,7 +64,9 @@ fn slab_by_a() -> (ProfileDoc, RecipeNodeId) {
     r.push(toleranced("b"));
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]).unwrap(),
+            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -279,11 +281,14 @@ fn holed_slab() -> ProfileDoc {
     r.push(toleranced("a"));
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]).unwrap(),
+            LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
+                .unwrap()
+                .into(),
             LoopProgram::Circle {
                 centre: [crate::fixture::len(1.0), crate::fixture::len(1.0)],
                 radius: crate::fixture::len(0.25),
-            },
+            }
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -319,7 +324,7 @@ fn a_nodes_values_with_no_expression_keep_their_names_whatever_was_minted_before
     // Pinned red at every ε since PR 10346 (a line lies on a plane where its
     // ends do): the hole's wall now certifies from its ends, so the replay
     // mints no value without an expression and the row fails at its premise
-    // (`work/boxfinish/main-red-the-holed-slabs-wall-mints-no-value-without-an-expression.md`).
+    // (`work/leafrecord/main-red-the-holed-slabs-wall-mints-no-value-without-an-expression.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &test_utils::pinned_red::every_row(),

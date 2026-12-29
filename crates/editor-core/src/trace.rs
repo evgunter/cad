@@ -13,8 +13,7 @@
 //!
 //! - a straight piece running to [`ProgramTarget::OnTrace`] lowers to
 //!   `line(len)`, its length the distance along its heading to the
-//!   crossing; [`ProgramTarget::AtX`] and [`ProgramTarget::AtY`] the same
-//!   to a written sketch coordinate;
+//!   crossing;
 //! - an arc about a centre running to [`ProgramTarget::OnTrace`] lowers
 //!   to `arc_to(Center)`, its endpoint the crossing;
 //! - [`ProgramStep::AlongTrace`] lowers to `toward(dx, dy)`, the trace's
@@ -25,13 +24,14 @@
 //! record on a lane's second pass. A prefix that refuses is left to the
 //! program's own replay, which refuses at the same step.
 //!
-//! A written coordinate reads no trace, so a free profile reaches one
-//! too; what every such step reads is an evaluation's replay of its
-//! prefix ([`Traces`]), and a resolution outside one refuses it
-//! ([`TraceStepFault::Unevaluated`]).
+//! What every such step reads is an evaluation's replay of its prefix
+//! ([`Traces`]), and a resolution outside one refuses it
+//! ([`TraceStepFault::Unevaluated`]). A straight piece running to a
+//! written coordinate ([`ProgramTarget::AtX`], [`ProgramTarget::AtY`])
+//! reads no trace and no prefix: it is a step of the profile's own
+//! ([`Step::LineToCoordinate`]).
 
-use geom_core::decision::Escalation;
-use geom_core::{Band, Decide, Margin, Point2, Point3, RigidMotion, Sign, Tol, Vec2, Vec3};
+use geom_core::{Band, Decide, Point2, Point3, RigidMotion, Tol, Vec2, Vec3};
 use profile::{ArcSweep, Step};
 use topo::boolean::trace::{self as kernel, Passage, TraceFault};
 
@@ -40,16 +40,6 @@ use crate::program::{
     ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, TraceCrossing, TracePassage,
     TraceSense, program_index,
 };
-
-geom_core::decisions! {
-    /// **What a trace step decides of its own.**
-    pub enum TraceRead {
-        /// Whether a piece reaches a written coordinate: its heading's
-        /// component across that coordinate's line, levered by the
-        /// distance to it, and then the distance along the heading.
-        Reaches,
-    }
-}
 
 /// **One traced face, as the evaluation read it** at its lane scalar:
 /// the carrier in its body's coordinates, the face's sense and the
@@ -114,24 +104,23 @@ pub struct TraceRefusal {
 pub enum TraceStepFault {
     /// The step reads a trace, and the profile is drawn on no frame.
     Undrawn,
-    /// The step lowers against the pen its prefix leaves (a trace, or a
-    /// written coordinate along a heading), and was resolved outside an
-    /// evaluation, which is the only resolution that replays the prefix
-    /// (a form's preview, the pieces an edit door reads).
+    /// The step lowers against the pen its prefix leaves, and was resolved
+    /// outside an evaluation, which is the only resolution that replays the
+    /// prefix (a form's preview, the pieces an edit door reads).
     Unevaluated,
     /// The step reads a face the profile does not trace.
     NoSuchFace {
         /// How many faces it traces.
         traced: usize,
     },
-    /// The pen has no position here: the entry, or a direction bound
-    /// first.
+    /// The pen has no position here: the entry, or a fillet's arrival
+    /// whose anchor is not bound.
     NoPen,
     /// The piece has no heading to run along: a straight piece to a
     /// crossing runs along the direction bound before it.
     NoHeading,
     /// The verb does not run along a heading or about a centre to a
-    /// point it finds: a trace target in a tangent arc, an arc onto, a
+    /// point it finds: a trace target in a tangent arc or a
     /// fillet's spec, or a coordinate target in an arc.
     NotARun,
     /// The step heads along a trace the previous piece did not run onto.
@@ -154,9 +143,6 @@ pub enum TraceStepFault {
     /// there, is a crossing the piece grazes:
     /// [`TraceFault::Grazing`].)
     NoTangent,
-    /// The heading never reaches the written coordinate, or reaches it
-    /// behind the pen.
-    Unreached,
     /// The carrier could not be read along the piece
     /// ([`TraceFault`]): no closed form, a grazing crossing, a sign in
     /// the sliver band.
@@ -199,7 +185,7 @@ impl core::fmt::Display for TraceStepFault {
             }
             TraceStepFault::NoPen => {
                 f.write_str("the pen has no position here")?;
-                "start the chain at a point before it runs to a trace"
+                "start the chain at a point, or anchor the fillet's side at one, before a piece runs to a trace"
             }
             TraceStepFault::NoHeading => {
                 f.write_str("the piece has no heading to run along")?;
@@ -231,10 +217,6 @@ impl core::fmt::Display for TraceStepFault {
             TraceStepFault::NoTangent => {
                 f.write_str("the trace has no tangent at the crossing")?;
                 "run onto the trace at another crossing, or move the frame"
-            }
-            TraceStepFault::Unreached => {
-                f.write_str("the heading never reaches the coordinate")?;
-                "turn the heading toward the coordinate"
             }
             TraceStepFault::Carrier(TraceFault::Unsupported { carrier }) => {
                 return write!(
@@ -276,6 +258,10 @@ impl core::fmt::Display for TraceStepFault {
                         f.write_str("the arc's sketch plane has no normal direction")?;
                         "rebuild the frame the sketch is drawn on"
                     }
+                    (OrthoAxis::Origin, _) => {
+                        f.write_str("the arc's centre is not a finite point")?;
+                        "draw the arc about a centre a finite distance off"
+                    }
                 }
             }
             TraceStepFault::Carrier(fault) => {
@@ -316,9 +302,9 @@ pub(crate) fn step_reads_a_trace<S>(step: &ProgramStep<S>) -> bool {
     matches!(step, ProgramStep::AlongTrace { .. }) || step_targets(step, on_trace)
 }
 
-/// **Whether `step` lowers against the pen its prefix leaves**: a trace,
-/// or a written coordinate along a heading. Only an evaluation's
-/// resolution replays the prefix ([`Traces`]).
+/// **Whether `step` lowers against the pen its prefix leaves**: it reads
+/// a trace, or writes a coordinate where the verb takes none. Only an
+/// evaluation's resolution replays the prefix ([`Traces`]).
 pub(crate) fn step_runs_from_the_pen<S>(step: &ProgramStep<S>) -> bool {
     crate::step_handle::pen_run(crate::step_handle::shape_of_program(step)).is_some()
 }
@@ -342,9 +328,7 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
         }
     }
     match step {
-        ProgramStep::LineTo(t)
-        | ProgramStep::EllipseTo { target: t, .. }
-        | ProgramStep::ArcOnto(t) => vec![t],
+        ProgramStep::LineTo(t) | ProgramStep::EllipseTo { target: t, .. } => vec![t],
         ProgramStep::ArcTo(spec)
         | ProgramStep::FilletArc { spec, .. }
         | ProgramStep::ArcFillet { spec, .. } => spec_target(spec).into_iter().collect(),
@@ -353,6 +337,7 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
             .chain(spec_target(spec2))
             .collect(),
         ProgramStep::AlongTrace { .. }
+        | ProgramStep::Start(_)
         | ProgramStep::At(_)
         | ProgramStep::Angle(_)
         | ProgramStep::Toward { .. }
@@ -362,6 +347,8 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
         | ProgramStep::Line(_)
         | ProgramStep::Fillet(_)
         | ProgramStep::FarEndTo(_)
+        // Its target is written, never found from the pen.
+        | ProgramStep::ArcOnto(_)
         | ProgramStep::CloseTo => Vec::new(),
     }
 }
@@ -388,9 +375,9 @@ pub(crate) fn pen_order(
     }
     match run {
         PenRun::Heading if !ran_onto => Err(TraceStepFault::OffTrace),
-        PenRun::Leg { .. } if at != profile::PenAt::Heading => Err(TraceStepFault::NoHeading),
+        PenRun::Leg if at != profile::PenAt::Heading => Err(TraceStepFault::NoHeading),
         PenRun::NotARun => Err(TraceStepFault::NotARun),
-        PenRun::Heading | PenRun::Leg { .. } | PenRun::Arc => Ok(()),
+        PenRun::Heading | PenRun::Leg | PenRun::Arc => Ok(()),
     }
 }
 
@@ -400,7 +387,7 @@ pub(crate) fn pen_order(
 /// ([`profile::chain_states`], [`profile::TipState::pen`]). The walk
 /// stops at the first step it refuses, so a pen step past it is not
 /// judged. Asked by the walk of a program's shape
-/// ([`crate::ProfileProgram::structure`]). `at` is the loop's written
+/// ([`crate::ProfileProgram::partition`]). `at` is the loop's written
 /// address: the answer is the kernel step that refuses, and the refusal,
 /// which names the written step it draws.
 pub(crate) fn pen_fault_at(
@@ -521,38 +508,16 @@ pub(crate) fn resolve_chain<
                     dy: tangent.y,
                 }
             }
-            ProgramStep::LineTo(target) => {
+            ProgramStep::LineTo(ProgramTarget::OnTrace { face: at, crossing }) => {
                 let Some(heading) = pen.heading else {
                     unreachable!("`pen_order` refuses a leg with no heading")
                 };
-                let len = match target {
-                    ProgramTarget::OnTrace { face: at, crossing } => {
-                        // question-mark: not-a-search — resolve_chain's steps are each read from
-                        // the pen the step before left.
-                        let hit = ray_to(face(*at)?, pen.at, heading, *crossing, band)
-                            .map_err(|fault| refuse(Some(*at), fault))?;
-                        reached = Some((*at, hit.outward));
-                        hit.along
-                    }
-                    ProgramTarget::AtX(x) => {
-                        let x = res(x, crate::StepArg::TargetX)?;
-                        // question-mark: not-a-search — resolve_chain's steps are each read from
-                        // the pen the step before left.
-                        reach(x - pen.at.x, heading.get().x, band).map_err(|f| refuse(None, f))?
-                    }
-                    ProgramTarget::AtY(y) => {
-                        let y = res(y, crate::StepArg::TargetY)?;
-                        // question-mark: not-a-search — resolve_chain's steps are each read from
-                        // the pen the step before left.
-                        reach(y - pen.at.y, heading.get().y, band).map_err(|f| refuse(None, f))?
-                    }
-                    ProgramTarget::Point(_)
-                    | ProgramTarget::Start
-                    | ProgramTarget::StartArriving => {
-                        unreachable!("a step reading a trace reads one of the three forms")
-                    }
-                };
-                Step::Line(len)
+                // question-mark: not-a-search — resolve_chain's steps are each read from the pen
+                // the step before left.
+                let hit = ray_to(face(*at)?, pen.at, heading, *crossing, band)
+                    .map_err(|fault| refuse(Some(*at), fault))?;
+                reached = Some((*at, hit.outward));
+                Step::Line(hit.along)
             }
             ProgramStep::ArcTo(ProgramArcData::Center {
                 c,
@@ -590,18 +555,15 @@ fn lift_vec<T: Decide>(v: Vec2<T>) -> Vec3<T> {
     Vec3::new(v.x, v.y, T::zero())
 }
 
-/// A pen's heading in the body's coordinates: the sketch heading,
-/// checked ([`geom_core::UnitVec3::checked`]), then carried by the face's
-/// rigid sketch frame ([`geom_core::UnitVec3::through_isometry`]). The
-/// heading is a [`geom_core::UnitVec2`] the replay minted, so in
-/// interval arithmetic it encloses a unit vector.
+/// A pen's heading in the body's coordinates: the sketch heading as a
+/// direction, turned by the face's rigid sketch frame
+/// ([`geom_core::RigidMotion::turn`]).
 fn heading_in_body<T: Decide>(
     face: &TracedFace<T>,
     heading: geom_core::UnitVec2<T>,
 ) -> geom_core::UnitVec3<T> {
-    geom_core::UnitVec3::checked(lift_vec(heading.get()))
-        .through_isometry(face.sketch_to_body.linear())
-        .0
+    face.sketch_to_body
+        .turn(geom_core::UnitVec3::along(lift_vec(heading.get())))
 }
 
 /// The frame plane's point and normal, in the body's coordinates.
@@ -670,7 +632,7 @@ fn about_the_meeting(fault: &TraceFault) -> bool {
         // The circle's own frame is read in the band before it is read
         // against anything.
         TraceFault::Escalated(diag) => {
-            diag.predicate != Some(topo::boolean::trace::TraceRead::CircleFrame.erased())
+            diag.predicate != topo::boolean::trace::TraceRead::CircleFrame.erased()
         }
         TraceFault::Unsupported { .. }
         | TraceFault::Unbounded { .. }
@@ -919,28 +881,4 @@ pub fn trace_marks(
         met_by_plane(face, surface, band)?;
     }
     Ok(out)
-}
-
-/// The length along a heading whose component across a coordinate's
-/// line is `rate` to the point `gap` along that coordinate.
-fn reach<T: Decide>(gap: T, rate: T, band: Band) -> Result<T, TraceStepFault> {
-    let escalated =
-        |e: Escalation<TraceRead>| TraceStepFault::Carrier(TraceFault::Escalated(e.erased()));
-    match geom_core::k_stats::decide(
-        TraceRead::Reaches,
-        // Unsourced lever: the coordinate gap the heading closes, a distance from a trace
-        // point to a coordinate line rather than an extent the verdict is used over.
-        Margin::levered(rate, geom_core::Lever::unsourced(gap.abs())),
-        band,
-    ) {
-        Ok(Sign::Positive | Sign::Negative) => {}
-        Ok(Sign::Zero) => return Err(TraceStepFault::Unreached),
-        Err(diag) => return Err(escalated(diag)),
-    }
-    let len = gap / rate;
-    match geom_core::k_stats::decide(TraceRead::Reaches, Margin::of(len), band) {
-        Ok(Sign::Positive) => Ok(len),
-        Ok(Sign::Zero | Sign::Negative) => Err(TraceStepFault::Unreached),
-        Err(diag) => Err(escalated(diag)),
-    }
 }

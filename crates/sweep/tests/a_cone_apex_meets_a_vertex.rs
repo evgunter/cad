@@ -659,7 +659,7 @@ fn a_foot_beside_a_rulings_end_is_placed_on_its_own_side_of_a_cones_face() {
         };
         let mut asked = 0;
         for &face in &faces {
-            let Ok(cone @ Surface::Cone { .. }) = body.face_surface(face) else {
+            let Ok(cone @ Surface::Cone(_)) = body.face_surface(face) else {
                 continue;
             };
             let place = |p, band| match curved_face_containment(body, face, p, band) {
@@ -770,6 +770,127 @@ fn the_body_two_tipped_cones_share_is_embedded() {
             Embedding::Embedded,
             "{pose}: {:?}",
             report.receipt
+        );
+    }
+}
+
+/// **Two parts of a cone glued along their half-planes refuse by name at
+/// the apex**, in both orders: the edges of the glued half-planes that the
+/// record puts on the other part bound the cone's fans, which have no
+/// tangent plane to read them in.
+#[test]
+fn two_parts_of_a_cone_refuse_their_union_by_name_at_the_apex() {
+    let quarter = |turn: f64| {
+        let profile = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)];
+        let part = revolved_about_y(
+            profile.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec(),
+            Revolution::Partial(turn),
+            tol(),
+        );
+        finished("a cone's quarter", part, tol())
+    };
+    let (a, b) = (quarter(PI / 2.0), quarter(-PI / 2.0));
+    for (a, b) in [(&a, &b), (&b, &a)] {
+        let refused = union(a, b, tol()).unwrap_err();
+        assert!(
+            matches!(refused.kind(), topo::BooleanErrorKind::VertexPairAtConeApex),
+            "{refused:?}"
+        );
+    }
+}
+
+/// The 45° cone twice as high as [`cone`]'s, its apex at the same place.
+fn tall_cone() -> topo::Body<f64> {
+    revolved_about_y(
+        vec![
+            (Point2::new(0.0, -1.0), 0.0),
+            (Point2::new(2.0, -1.0), 0.0),
+            (Point2::new(0.0, 1.0), 0.0),
+        ],
+        Revolution::Full,
+        tol(),
+    )
+}
+
+/// **A cone less a shorter one tipped at its apex is embedded**: two of half a
+/// right angle's aperture, 1 and 2 high, the taller turned 0.6 about the apex.
+/// The cut leaves a notch in the taller wall between two rulings that meet at the
+/// apex, so every cell at the apex between them is near both, at any size. Red,
+/// out of cell pairs, if no such cell is dropped or parted there.
+#[test]
+fn a_cone_less_a_shorter_one_tipped_at_its_apex_is_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tall = moved(
+        &one_wrap_edge(tall_cone(), true).0,
+        Affine3::rotation_about_axis(NORTH, Vec3::new(0.0, 0.0, 1.0), 0.6),
+    );
+    let short = finished("the shorter", one_wrap_edge(cone(45.0), true).0, tol());
+    let Ok(BooleanResult::Body(built)) = subtract(&tall, &short, tol()) else {
+        panic!("the difference builds")
+    };
+    let report = embedded(
+        &built.body.geometric(),
+        built.body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol()).expect("a band"),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    assert_eq!(report.verdict, Embedding::Embedded, "{:?}", report.receipt);
+    assert!(report.receipt.splits < 2_000, "{:?}", report.receipt);
+}
+
+/// **Two cones united at one apex are not refused beside it**: two of
+/// half-angles 20 and 50 about two turns of half their sum, and two of 45
+/// degrees and heights 1 and 2 turned 1.1. The turned cone's wrap seam leaves
+/// the other's face at the apex, and the other cone goes on under it where that
+/// face does not. Each is embedded, or refused at an edge of its
+/// section for the certificate there (`Uncertified` at `Departure`), and never on
+/// that seam's rest. Today all three are refused so, at `ε` 1e-9, 1e-6 and
+/// 1.37e-12 alike. Red where no cell within the band
+/// of a cone's apex is placed off its face.
+#[test]
+fn two_cones_united_at_one_apex_are_not_refused_beside_it() {
+    use topo::clearance::{
+        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
+    };
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let skew = Vec3::new(1.0, 0.3, 1.0).normalize();
+    let half = 35f64.to_radians();
+    for (what, still, turned, axis, turn) in [
+        ("20 and 50 about z", cone(20.0), cone(50.0), z, half),
+        ("20 and 50 aslant", cone(20.0), cone(50.0), skew, half),
+        ("45 and 45, twice as tall", cone(45.0), tall_cone(), z, 1.1),
+    ] {
+        let a = finished("a", one_wrap_edge(still, true).0, tol());
+        let b = moved(
+            &one_wrap_edge(turned, true).0,
+            Affine3::rotation_about_axis(NORTH, axis, turn),
+        );
+        let Ok(BooleanResult::Body(built)) = union(&a, &b, tol()) else {
+            panic!("{what}: the union builds")
+        };
+        let report = embedded(
+            &built.body.geometric(),
+            built.body.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol()).expect("a band"),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        assert!(
+            matches!(
+                report.verdict,
+                Embedding::Embedded
+                    | Embedding::Refused(EngineRefusal::Uncertified {
+                        arm: CertificateArm::Departure,
+                        ..
+                    })
+            ),
+            "{what}: {:?}",
+            report.verdict
         );
     }
 }

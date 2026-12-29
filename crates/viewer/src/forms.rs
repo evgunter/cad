@@ -33,7 +33,7 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::Dimension;
-use pncad::profile::{ArcMode, ArcSide, ArcSweep, ReadAs, TargetKind};
+use pncad::profile::{ArcMode, ArcSide, ArcSweep, CoordinateAxis, ReadAs, TargetKind};
 use pncad::quantity::UnitDef;
 
 use crate::props;
@@ -165,6 +165,14 @@ pub(crate) fn winding_label(winding: ArcSweep) -> &'static str {
     }
 }
 
+/// The words a leg's coordinate picker shows.
+pub(crate) fn axis_label(axis: CoordinateAxis) -> &'static str {
+    match axis {
+        CoordinateAxis::X => "until x",
+        CoordinateAxis::Y => "until y",
+    }
+}
+
 /// The fewest subdivisions the `circle_split` count field offers —
 /// the kernel's own floor (`profile::Step::CircleSplit`'s `n`, which
 /// refuses below two at replay).
@@ -272,7 +280,7 @@ mod tests {
     /// Which way the path turns that leaves the origin by `heading`, runs
     /// along `arc` and closes straight: over zero where it turns left.
     fn turned(heading: Option<f64>, arc: ArcData<f64>) -> f64 {
-        let start = [Step::At(Point2::origin())];
+        let start = [Step::Start(Point2::origin())];
         let steps = (start.into_iter())
             .chain(heading.map(Step::Angle))
             .chain([Step::ArcTo(arc), Step::LineTo(Target::Start)])

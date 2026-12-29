@@ -67,7 +67,7 @@ fn both_doors_agree_at_the_degenerate_arities() {
     assert_eq!(
         literal,
         LoopProgram::Chain(vec![
-            ProgramStep::At([len(1.0), len(2.0)]),
+            ProgramStep::Start([len(1.0), len(2.0)]),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])
     );
@@ -90,7 +90,7 @@ fn parametric_corners_expand_to_the_same_shape() {
     assert_eq!(
         program,
         LoopProgram::Chain(vec![
-            ProgramStep::At([zero.clone(), zero.clone()]),
+            ProgramStep::Start([zero.clone(), zero.clone()]),
             ProgramStep::LineTo(ProgramTarget::Point([w.clone(), zero.clone()])),
             ProgramStep::LineTo(ProgramTarget::Point([w, len(1.0)])),
             ProgramStep::LineTo(ProgramTarget::Point([zero, len(1.0)])),

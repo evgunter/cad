@@ -150,6 +150,7 @@ pub fn tori_coincide<T: Decide>(a: TorusData<T>, b: TorusData<T>, band: Band) ->
     if let Ok(Decided {
         sign: Sign::Zero,
         margin,
+        ..
     }) = upper
     {
         return TorusCoincidence::One(margin);

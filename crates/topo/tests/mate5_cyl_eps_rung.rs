@@ -96,10 +96,7 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
         Ok(ChartOverlap::PositiveArea) => "PositiveArea".into(),
         Ok(ChartOverlap::Empty) => "Empty".into(),
         Err(ChartRegionError::Escalated(d)) => {
-            format!(
-                "Escalated({})",
-                d.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-            )
+            format!("Escalated({})", d.predicate)
         }
         Err(other) => format!("{other:?}")
             .split([' ', '{', '('])
@@ -367,10 +364,7 @@ fn radius_disagreement_is_three_outcome_honest() {
         band(),
     ) {
         Err(ChartRegionError::Escalated(d)) => {
-            assert_eq!(
-                d.predicate,
-                Some(topo::ChartRegionRead::CylinderRadius.erased())
-            );
+            assert_eq!(d.predicate, topo::ChartRegionRead::CylinderRadius.erased());
         }
         other => panic!("an in-band radius disagreement escalates named: {other:?}"),
     }
@@ -405,32 +399,35 @@ fn the_fold_windows_a_seam_wrapping_pair_and_certifies() {
     );
 }
 
-/// INVARIANT (the decline posture, stated): a pair whose folded
-/// windows cannot co-inhabit one period-wide branch window declines
-/// typed (`SeamBranch`) even though the quotient geometry is
-/// decidable — the one-global-fold schedule's disclosed
-/// incompleteness (the issue-1435 pattern: a decline on decidable
-/// geometry, said out loud rather than sampled around). Issue 1435's
-/// own instance has since been closed on the PLANAR side, and this one
-/// is untouched by that: branch normalization is what this decline
-/// wants, and it is a fold question rather than a candidate one.
+/// INVARIANT (a pair no single window serves is read on its copies): a
+/// pair whose folded windows cannot co-inhabit one period-wide window is
+/// read against the copies of B a whole period over, and answers where the
+/// geometry is decidable: an area where it shares one, and none where it is
+/// apart along the axis however the copies fall. Red if the seam gate
+/// refuses such a pair, or reads it as drawn only.
 #[test]
-fn a_pair_no_single_window_serves_declines_typed() {
+fn a_pair_no_single_window_serves_is_read_on_its_copies() {
     // Spans 3.5 + 3.2 > τ: the two arcs overlap at BOTH seam sides of
     // the quotient ([3.3, 3.5] and [0, ~0.217]), so no single
-    // period-wide window holds both trims and the walk declines.
+    // period-wide window holds both trims.
     let (a, fa) = sheet_a(0.0, 3.5, 0.0, 1.0);
-    let (b, fb) = sheet_b(3.3, 6.5, 0.2, 0.8);
-    match glued_pair_overlap(
-        &a,
-        fa,
-        &b,
-        fb,
-        topo::CarrierPremise::Decided(topo::Facing::Opposite),
-        band(),
-    ) {
-        Err(ChartRegionError::SeamBranch { .. }) => {}
-        other => panic!("the un-windowable pair declines typed: {other:?}"),
+    for ((z0, z1), want) in [
+        ((0.2, 0.8), ChartOverlap::PositiveArea),
+        ((1.2, 1.5), ChartOverlap::Empty),
+    ] {
+        let (b, fb) = sheet_b(3.3, 6.5, z0, z1);
+        assert_eq!(
+            glued_pair_overlap(
+                &a,
+                fa,
+                &b,
+                fb,
+                topo::CarrierPremise::Decided(topo::Facing::Opposite),
+                band(),
+            ),
+            Ok(want),
+            "B over z ∈ [{z0}, {z1}]"
+        );
     }
 }
 
@@ -474,10 +471,7 @@ fn a_bridged_verdict_tightens_the_premise_budget() {
         band(),
     ) {
         Err(ChartRegionError::Escalated(d)) => {
-            assert_eq!(
-                d.predicate,
-                Some(topo::ChartRegionRead::CylinderRadius.erased())
-            );
+            assert_eq!(d.predicate, topo::ChartRegionRead::CylinderRadius.erased());
         }
         other => panic!("the bridged budget must escalate the same pair: {other:?}"),
     }
@@ -525,16 +519,8 @@ fn recharted(s: &Surface<f64>) -> Surface<f64> {
                 radius,
             }
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        } => {
-            let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-            Surface::Cone {
-                frame: geom::Frame::new(apex, axis, y),
-                slope,
-            }
+        Surface::Cone(cone) => {
+            Surface::Cone(cone.placed(geom::Frame::new(cone.held_point(), cone.axis(), y)))
         }
         Surface::Torus {
             frame: carrier_frame,
@@ -574,10 +560,10 @@ fn sphere_cone_and_torus_cross_instance_pairs_stay_refused() {
         ),
         (
             "cone",
-            Surface::Cone {
-                frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(0.5),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            )),
         ),
         (
             "torus",
