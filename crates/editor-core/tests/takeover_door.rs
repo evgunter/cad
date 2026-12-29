@@ -35,10 +35,11 @@ fn copy_with_held_top(doc: ProfileDoc, b: RecipeNodeId) -> (ProfileDoc, RecipeNo
     let copy_out = out(&doc, copy);
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(copy_out), vec![cap(b, CapEnd::End)]),
-        },
+        Node::shell(
+            Operand::Var(copy_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(b, CapEnd::End)]),
+        ),
     );
     (doc, copy)
 }
@@ -156,12 +157,11 @@ fn a_body_unioned_with_itself_rebinds_the_top_once() {
 }
 
 /// **An instance's copy taken over**: a world copy of an instance, a
-/// shell holding a lateral face of it (a name spelled in the part's ids,
-/// its `Lateral` step the part's), and a fillet of the instance as the
-/// result. The result's name for the face holds the instance's mark, a
-/// node of the host, around the part's name: the rebind is written,
-/// the shell's selection holds a name the copy answers as one face, and
-/// the document saves and loads.
+/// shell holding a lateral face of it (the instance's mark over a name in
+/// the part's ids, its `Lateral` step the part's), and a fillet of the
+/// instance as the result. The fillet passes the face's name on as it is,
+/// so nothing is rebound: the shell's selection holds a name the copy
+/// answers as one face, and the document saves and loads.
 #[test]
 fn an_instances_copy_taken_over_with_a_lateral_face_held() {
     use crate::fixture::resolver::{PartStore, with_resolver};
@@ -182,19 +182,30 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
     let ev = crate::fixture::run(&host, &o);
     let lateral_face = all_faces(&ev, copy)
         .into_iter()
-        .find(|n| n.path.iter().any(|s| matches!(s, RoleSeg::Lateral(_))))
+        .find(|n| {
+            matches!(
+                crate::fixture::unmarked(n).path.as_slice(),
+                [RoleSeg::Lateral(_)]
+            )
+        })
         .expect("the copy holds a lateral face");
     let lateral_edge = all_edges(&ev, inst)
         .into_iter()
-        .find(|n| n.path.iter().any(|s| matches!(s, RoleSeg::LateralEdge(_))))
+        .find(|n| {
+            matches!(
+                crate::fixture::unmarked(n).path.as_slice(),
+                [RoleSeg::LateralEdge(_)]
+            )
+        })
         .expect("the instance holds a lateral edge");
     let copy_out = out(&host, copy);
     let (host, _) = insert(
         host,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(copy_out), vec![lateral_face.clone()]),
-        },
+        Node::shell(
+            Operand::Var(copy_out),
+            len(0.01),
+            crate::fixture::flat(vec![lateral_face.clone()]),
+        ),
     );
     let inst_out = out(&host, inst);
     let (host, f) = insert(
@@ -212,23 +223,24 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
         &editor_core::CancelToken::new(),
         Tol::witness(),
     )
-    .expect("a part-spelled face is rebound, not refused");
+    .expect("a face of a part is taken over, not refused");
     let written: Vec<_> = done
         .edits
         .iter()
         .filter(|e| matches!(e, DocEdit::Rebind { .. }))
         .collect();
-    let [DocEdit::Rebind { from, to, .. }] = written.as_slice() else {
-        panic!("one rebind: {written:?}");
-    };
-    assert_eq!(*from, lateral_face, "the part's name, moved");
-    assert_eq!(to.node, inst, "onto the name that the fillet marks");
-    assert!(
-        matches!(to.path.as_slice(), [RoleSeg::Copy(of)] if *of.name() == lateral_face),
-        "{to:?}"
+    assert_eq!(
+        written,
+        Vec::<&DocEdit<_>>::new(),
+        "one name before and after"
     );
-    // The shell's selection holds the fillet's name, which the copy's
-    // table now answers as one face. (The shell itself then refuses the
+    assert_eq!(
+        lateral_face.node, inst,
+        "the instance's mark: {lateral_face:?}"
+    );
+    let to = &lateral_face;
+    // The shell's selection holds the name as it did, which the copy's
+    // table answers as one face. (The shell itself then refuses the
     // filleted block's corner, which is geometry's, not the name's.)
     let held = done
         .doc
@@ -240,7 +252,7 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
     assert_eq!(
         held.names,
         vec![to.clone()],
-        "the selection holds the new name"
+        "the selection holds the name it held"
     );
     let ev = crate::fixture::run(&done.doc, &o);
     assert!(
@@ -251,8 +263,7 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
         "the copy holds it as one face"
     );
     // The appearance door holds the same name to the same rule: the
-    // fillet's level is the host's, the part's name inside it the
-    // part's.
+    // mark is the host's, the part's name under it the part's.
     let doc = editor_core::apply(
         &done.doc,
         &DocEdit::SetAppearance {
@@ -267,7 +278,7 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
         },
         Tol::witness(),
     )
-    .expect("a colour on the new name is admitted")
+    .expect("a colour on the name is admitted")
     .doc;
     let text = editor_core::persist::save(&doc, Tol::witness()).expect("it saves");
     let loaded = editor_core::persist::load(&text, Tol::witness()).expect("and loads");
@@ -335,10 +346,11 @@ fn a_reader_of_a_copy_of_the_copy_is_rebound() {
     let copy2_out = out(&doc, copy2);
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(copy2_out), vec![cap(b, CapEnd::End)]),
-        },
+        Node::shell(
+            Operand::Var(copy2_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(b, CapEnd::End)]),
+        ),
     );
     let o = EvalOptions::default();
     let done = take_over(
@@ -427,10 +439,11 @@ fn a_reader_down_a_link(
     let l_out = out(&doc, l);
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(l_out), vec![cap(b, CapEnd::End)]),
-        },
+        Node::shell(
+            Operand::Var(l_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(b, CapEnd::End)]),
+        ),
     );
     let o = EvalOptions::default();
     let done = take_over(
@@ -590,10 +603,11 @@ fn past_a_mirror(
     };
     let (doc, shell) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(joined_out), vec![through_mirror.clone()]),
-        },
+        Node::shell(
+            Operand::Var(joined_out),
+            len(0.01),
+            crate::fixture::flat(vec![through_mirror.clone()]),
+        ),
     );
     (doc, mirror, joined, shell, through_mirror)
 }
@@ -741,10 +755,11 @@ fn the_door_evaluates_again_only_for_a_link_it_could_not_answer() {
     let mirror_out = out(&mirror_doc, mirror);
     let (mirror_doc, _) = insert(
         mirror_doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(mirror_out), vec![cap(b, CapEnd::End)]),
-        },
+        Node::shell(
+            Operand::Var(mirror_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(b, CapEnd::End)]),
+        ),
     );
     assert!(
         seed(&mirror_doc).evaluation().table(mirror_out).is_some(),
@@ -786,10 +801,11 @@ fn a_deep_chain_ends_and_rebinds_each_site_once() {
     let m2_out = out(&doc, m2);
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(m2_out), vec![cap(b, CapEnd::End)]),
-        },
+        Node::shell(
+            Operand::Var(m2_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(b, CapEnd::End)]),
+        ),
     );
     let o = EvalOptions::default();
     let before = crate::fixture::run(&doc, &o);
@@ -876,10 +892,11 @@ fn a_reader_downstream_of_a_feature_of_the_copy_is_rebound() {
         .expect("the top, which the fillet passes on");
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(fillet_out), vec![top_in_fillet]),
-        },
+        Node::shell(
+            Operand::Var(fillet_out),
+            len(0.01),
+            crate::fixture::flat(vec![top_in_fillet]),
+        ),
     );
     let done = take_over(
         &doc,

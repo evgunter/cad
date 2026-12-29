@@ -621,7 +621,7 @@ macro_rules! wrapped_edge_of {
             RoleSeg::From { of: n, .. }
             | RoleSeg::SplitFragment { parent: n, .. }
             | RoleSeg::Member { of: n, .. }
-            | RoleSeg::Copy(n) => Some(n),
+            | RoleSeg::OfPart(n) => Some(n),
             _ => None,
         }
     };
@@ -1779,18 +1779,40 @@ pub enum RoleSeg {
     /// as twins of the boundary edges — a ring is a cycle of twins, not
     /// a role of its own.
     Inner(NameRef),
-    /// **The annular rim a designated chart became**, named for the
+    /// **The rim at the opened face's outer boundary**, named for the
     /// FIRST face designated on that chart — the face the chart's
     /// members merged onto, whose own name vanishes with the merge.
     /// `Rim(mouth)` is what a selector says for "the mouth's rim".
+    ///
+    /// **The rule for a rim's faces**, written here alone. A name says which
+    /// outline the face stands at, read from the far side of its walls: the
+    /// one whose walls end in it (`topo::RimPlace`).
+    ///
+    /// - The face at the outer boundary, where that is one face, is the
+    ///   `Rim`, whole or cut short by a wall that rises beside it.
+    /// - The face at a hole and not at the outer boundary, where the opened
+    ///   face has one hole and that is one face, is the [`Self::HoleRim`],
+    ///   whole or cut short.
+    /// - Any other is a [`Self::RimStrip`], by its edges.
+    /// - The end of a wall that rises from the opened face's edge is no part
+    ///   of that face, and is a [`Self::WallEnd`] by its edges, always.
+    ///
+    /// So an edit that leaves no face at an outline, or several, takes the
+    /// name away, and what stands at another outline never gets it. The
+    /// count of an outline's faces decides whether it has a name, and never
+    /// which outline's a name is.
+    /// A name goes where its outline does: where walls rise from all of the
+    /// outer boundary but one side, the `Rim` is the face at that side, and
+    /// an edit that opens another side in its place takes it there.
     Rim(NameRef),
-    /// **The promoted rim of a designated face's HOLE**: the annulus
-    /// between a hole's boundary and its cavity twin, one per hole, in
-    /// the kernel's pairing order.
+    /// **The rim at the opened face's one hole** ([`Self::Rim`] has the
+    /// rule). On a chart that wraps between two boundaries it is the band at
+    /// the second.
     HoleRim {
         /// The first designated face of the chart the hole is in.
         of: NameRef,
-        /// The hole's index in the kernel's pairing order.
+        /// Always zero, as there is one hole: the field is in the hash of
+        /// every stored name.
         hole: u32,
     },
 
@@ -1826,14 +1848,36 @@ pub enum RoleSeg {
     /// (`names/README.md`, "A conventional vertex"), so its name cites
     /// no member, position or fold step, and it resolves to the edge.
     ConventionalVertex(NameRef),
-    /// **An entity of the copy that this node makes**, by its name in
-    /// what is copied ([`crate::names::PlacedPart`]). The mark says which
-    /// copy, and nothing of where the copy went since.
-    ///
-    /// *Not yet:* a cut, a blend or a shell writes it for the instance
-    /// whose copy it continues, as the instance's own table holds its
-    /// part's names bare; and a placement and a mirror write none.
-    Copy(NameRef),
+    /// **An entity of the part that this instance copies**, by its name in
+    /// the part, in the part's ids ([`crate::names::PlacedPart`]). The mark
+    /// says which copy, and nothing of where the copy went since.
+    OfPart(NameRef),
+
+    // ---- Shell (appended: a variant's index feeds a name's hash) ----
+    /// **Any other face of the rim** ([`Self::Rim`] has the rule), named for
+    /// the edges that bound it, a sorted set: an edge of the opened face by
+    /// its own name, and an edge of the hollow by its [`Self::Inner`].
+    RimStrip(Vec<StableName>),
+    /// **A vertex where the opened face's outline crosses the hollow's.**
+    RimCrossing {
+        /// The opened face's edge there.
+        edge: NameRef,
+        /// The source edge whose cavity twin crosses it. Where the inset made
+        /// one twin of several edges, their [`Self::Merged`] set, and where it
+        /// parted an edge's twin, that edge, whichever piece crosses.
+        hollow: NameRef,
+        /// Whether the opened face's outline, walked with the face on its
+        /// left, runs into the hollow's there: an arc can cross a line
+        /// twice.
+        enters: bool,
+    },
+    /// **The end of a wall that rises from the opened face's edge**, which
+    /// looks into the hollow: named as a [`Self::RimStrip`] is, for the
+    /// edges that bound it, whether the wall stands all the way round, a
+    /// pocket's, or along a part of the edge. On a void, whose hollow is round it,
+    /// the two change places: the rim is what the hollow covers past the
+    /// opened face, and this is what is left of the face itself.
+    WallEnd(Vec<StableName>),
 }
 
 /// **Where a member stands in its family** ([`RoleSeg::Member`]), or
@@ -1959,7 +2003,10 @@ pub(crate) fn read_edge(seg: &RoleSeg) -> Option<VarId> {
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
-        | RoleSeg::Copy(_) => None,
+        | RoleSeg::RimStrip(_)
+        | RoleSeg::RimCrossing { .. }
+        | RoleSeg::WallEnd(_)
+        | RoleSeg::OfPart(_) => None,
     }
 }
 
@@ -2015,34 +2062,31 @@ pub enum VerbatimEdge<'a> {
     },
     /// Every entity of the source, copied (D10 `[placement.placement]`):
     /// a [`Node::Place`](crate::node::Node::Place)'s copy of its
-    /// `source`, or an instance's copy of its part's product, whose
-    /// names are spelled in the part's ids and which no walk of this
-    /// document follows (`source` is `None`). The copy's own body row
-    /// is minted at the copying node.
+    /// `source`. The copy's own body row is minted at the copying node. An
+    /// instance's copy is none: it marks every name itself.
     Copied {
-        /// The source's read, `None` for an instance.
-        source: Option<crate::VarId>,
+        /// The source's read.
+        source: crate::VarId,
     },
 }
 
 impl VerbatimEdge<'_> {
     /// **The body read whose names the edge carries**: the split's
     /// target, the mirror's body, the body a draft's walls are selected
-    /// in, the body an operation continues, the copy's source. `None` for an instance, whose names are its
-    /// part's and are read in no body here, and for a draft whose walls
-    /// are no selection the document holds.
+    /// in, the body an operation continues, the copy's source. `None` for a
+    /// draft whose walls are no selection the document holds.
     #[must_use]
     pub fn carried_read(&self) -> Option<crate::VarId> {
         match *self {
             Self::Intact { target } => Some(target),
             Self::Reflected { body, .. } => Some(body),
             Self::Drafted { body, .. } | Self::Continued { body } => body,
-            Self::Copied { source } => source,
+            Self::Copied { source } => Some(source),
         }
     }
 }
 
-/// **The name-carrying edge `node` of `doc` is, if any**: a part's projection,
+/// **The name-carrying edge `node` of `doc` is, if any**: a placement's copy,
 /// a split's intact entities, a mirror's image, a drafted body's cells,
 /// what a cut, a blend or a shell keeps of its body
 /// (N1's pass-through ops). Every other node
@@ -2091,14 +2135,20 @@ pub fn verbatim_edge<'n, P>(
         Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => {
             Some(continued(doc, *selection))
         }
-        Node::Shell { open, .. } => Some(continued(doc, *open)),
+        Node::Shell { open, .. } => Some(match open {
+            crate::ShellOpen::Closed { target } => VerbatimEdge::Continued {
+                body: Some(target.read),
+            },
+            crate::ShellOpen::Faces(opening) => continued(doc, opening.faces),
+        }),
         Node::Subtract { from, .. } => Some(VerbatimEdge::Continued {
             body: Some(from.read),
         }),
         Node::Place { source, .. } => Some(VerbatimEdge::Copied {
-            source: Some(source.read),
+            source: source.read,
         }),
-        Node::InstantiatePart { .. } => Some(VerbatimEdge::Copied { source: None }),
+        // It marks every name of its copy with its own id.
+        Node::InstantiatePart { .. } => None,
         // A datum's frame has no cells to name.
         Node::Datum { .. } => None,
         Node::Profile(_)
@@ -2294,10 +2344,13 @@ impl RoleSeg {
             | Self::Inner(..)
             | Self::Rim(..)
             | Self::HoleRim { .. }
+            | Self::RimStrip(..)
+            | Self::RimCrossing { .. }
+            | Self::WallEnd(_)
             | Self::Member { .. }
             | Self::HostFoot { .. }
             | Self::ConventionalVertex(..)
-            | Self::Copy(..) => false,
+            | Self::OfPart(..) => false,
         }
     }
 }
@@ -2404,6 +2457,19 @@ pub(crate) trait SegRewrite {
         Ok(Carry::Keep)
     }
 
+    /// **What an instance marked** ([`RoleSeg::OfPart`]), at `instance`: a
+    /// name of its part, in the part's ids. It is kept, since no id of it
+    /// is this document's, whatever the ids say: a part and its host can
+    /// have minted one. A rewriter that takes a part's names over says so.
+    ///
+    /// # Errors
+    ///
+    /// The rewriter's own.
+    fn marked(&mut self, instance: RecipeNodeId, of: &StableName) -> Result<Carry, Self::Error> {
+        let _ = (instance, of);
+        Ok(Carry::Keep)
+    }
+
     /// A carried name this rewriter descends into, once its path has
     /// been rewritten through it (`walked`): `None` leaves `n` as it
     /// is, `Some` replaces it.
@@ -2463,9 +2529,6 @@ struct Deep<'d, 's, W: SegRewrite> {
     /// ([`Descent::first`]): a carried name not descended yet is listed
     /// and left as it is, and the walk goes on.
     listing: Option<&'d mut Vec<&'s StableName>>,
-    /// Whether the segment walked is a piece's qualifier
-    /// ([`Level::piece`]).
-    piece: bool,
 }
 
 impl<'s, W: SegRewrite> Deep<'_, 's, W> {
@@ -2524,13 +2587,27 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
         read: Option<VarId>,
         n: &'s StableName,
     ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
-        let level = Level {
-            at: self.at,
-            read,
-            piece: self.piece,
-            name: n,
-        };
-        match self.w.carried(level).map_err(Stopped::Refused)? {
+        let carry = self.w.carried(Level { read, name: n });
+        self.taken(n, carry)
+    }
+
+    /// The name an instance marked, through the rewriter
+    /// ([`SegRewrite::marked`]): `None` where it is kept.
+    fn through_mark(
+        &mut self,
+        n: &'s StableName,
+    ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
+        let carry = self.w.marked(self.at, n);
+        self.taken(n, carry)
+    }
+
+    /// `n` as `carry` leaves it.
+    fn taken(
+        &mut self,
+        n: &'s StableName,
+        carry: Result<Carry, W::Error>,
+    ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
+        match carry.map_err(Stopped::Refused)? {
             Carry::Keep => Ok(None),
             Carry::Replace(next) => Ok(Some(next)),
             Carry::Descend => match (self.kept.get(n), &mut self.listing) {
@@ -2593,7 +2670,6 @@ impl<'s, W: SegRewrite> Descent<'s> for Rewriting<'_, W> {
         let listed = name.walk(&mut Deep {
             w: self.0,
             at: name.node,
-            piece: false,
             kept,
             listing: Some(out),
         });
@@ -2608,7 +2684,6 @@ impl<'s, W: SegRewrite> Descent<'s> for Rewriting<'_, W> {
         name.walk(&mut Deep {
             w: self.0,
             at: name.node,
-            piece: false,
             kept,
             listing: None,
         })
@@ -2788,7 +2863,10 @@ impl RoleSeg {
             },
             R::BlendFace(n) => R::BlendFace(rewrite_ref(n, w)?),
             R::ConventionalVertex(n) => R::ConventionalVertex(rewrite_ref(n, w)?),
-            R::Copy(n) => R::Copy(rewrite_ref(n, w)?),
+            R::OfPart(n) => R::OfPart(match w.through_mark(n.name())? {
+                Some(next) => NameRef::new(next),
+                None => n.clone(),
+            }),
             R::CornerFace(n) => R::CornerFace(rewrite_ref(n, w)?),
             R::TrimEdge { edge, support } => R::TrimEdge {
                 edge: rewrite_ref(edge, w)?,
@@ -2836,6 +2914,17 @@ impl RoleSeg {
             R::HoleRim { of, hole } => R::HoleRim {
                 of: rewrite_ref(of, w)?,
                 hole: *hole,
+            },
+            R::RimStrip(v) => R::RimStrip(rewrite_set(v, w)?),
+            R::WallEnd(v) => R::WallEnd(rewrite_set(v, w)?),
+            R::RimCrossing {
+                edge,
+                hollow,
+                enters,
+            } => R::RimCrossing {
+                edge: rewrite_ref(edge, w)?,
+                hollow: rewrite_ref(hollow, w)?,
+                enters: *enters,
             },
             R::Member { at, of } => R::Member {
                 at: {
@@ -2887,10 +2976,7 @@ impl StableName {
         let path = self
             .path
             .iter()
-            .map(|seg| {
-                w.piece = matches!(seg, RoleSeg::Fragment(_));
-                seg.rewrite(w)
-            })
+            .map(|seg| seg.rewrite(w))
             .collect::<Result<_, _>>()?;
         let StableName { kind, node, .. } = self;
         let now = StableName {
@@ -2904,47 +2990,47 @@ impl StableName {
         Ok(canonical::form(now))
     }
 
-    /// **What this name spells in its own document**, where the levels
-    /// `part` marks are another document's: the walk records each
-    /// level's node, every read a level carries, and what its profile
-    /// locators denote, and stops at each carried name `part` holds for.
-    ///
-    /// What a door asks of a name read where an instance is: a level
-    /// spelled in its part's ids carries the part's nodes, reads and
-    /// steps, which the part answers for, while every level around it is
-    /// the host's ([`crate::doc::ReadIn::spells`], which asks `part` of
-    /// this name too). This name is always recorded here.
-    pub(crate) fn spelled_outside(&self, part: &dyn Fn(Level<'_>) -> bool) -> SpelledIds {
+    /// **What this name spells in its own document**: each level's node,
+    /// every read that a level carries, and what its profile locators
+    /// denote. What stands under an instance's mark is its part's, which
+    /// answers for it. `minted` says which nodes the document minted
+    /// ([`crate::Doc::spells`]): a level of any other is not walked.
+    pub(crate) fn spelled(&self, minted: &dyn Fn(RecipeNodeId) -> bool) -> SpelledIds {
         let mut walk = Locators {
-            spelled: SpelledIds {
-                nodes: std::collections::BTreeSet::from([self.node]),
-                ..SpelledIds::default()
-            },
-            part,
+            spelled: SpelledIds::default(),
+            minted,
         };
-        let Ok(_) = self.clone().rewrite_path(&mut walk);
+        if minted(self.node) {
+            walk.spelled.nodes.insert(self.node);
+            let Ok(_) = self.clone().rewrite_path(&mut walk);
+        }
         walk.spelled
+    }
+
+    /// **The instance whose copy this names an entity of**, and the name
+    /// that its part has for it, in the part's ids; `None` for a name that
+    /// holds no mark. A piece that an operation cut of it is of it too.
+    #[must_use]
+    pub fn copied(&self) -> Option<(RecipeNodeId, &NameRef)> {
+        match self.path.first() {
+            Some(RoleSeg::OfPart(of)) => Some((self.node, of)),
+            _ => None,
+        }
     }
 }
 
-/// **A name carried in another's path**, with what says where it is
-/// read.
+/// **A name carried in another's path**, as a rewriter is asked of it
+/// ([`SegRewrite::carried`]).
 #[derive(Clone, Copy, Debug)]
-pub struct Level<'n> {
-    /// The node that spelled the name carrying it.
-    pub at: RecipeNodeId,
+pub(crate) struct Level<'n> {
     /// The read it was carried in from, for a [`RoleSeg::From`]'s.
-    pub read: Option<VarId>,
-    /// Whether a piece's qualifier cites it ([`RoleSeg::Fragment`]). An
-    /// operation that continues a body puts one on a name from below it,
-    /// so [`Self::at`] need not have spelled it.
-    pub piece: bool,
+    pub(crate) read: Option<VarId>,
     /// The name.
-    pub name: &'n StableName,
+    pub(crate) name: &'n StableName,
 }
 
 /// **The ids a name spells in its own document**
-/// ([`StableName::spelled_outside`]).
+/// ([`StableName::spelled`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SpelledIds {
     /// The node of every level walked, the outer name's among them.
@@ -2969,13 +3055,13 @@ impl SpelledIds {
     }
 }
 
-/// The walk behind [`StableName::spelled_outside`]: every locator
+/// The walk behind [`StableName::spelled`]: every locator
 /// segment read whole for what it denotes ([`RoleSeg::referents`]),
-/// every carried name descended (its node and reads recorded) but
-/// those `part` marks, nothing rewritten.
+/// every carried name of a node that `minted` answers for descended (its
+/// node and reads recorded), nothing rewritten.
 struct Locators<'p> {
     spelled: SpelledIds,
-    part: &'p dyn Fn(Level<'_>) -> bool,
+    minted: &'p dyn Fn(RecipeNodeId) -> bool,
 }
 
 impl SegRewrite for Locators<'_> {
@@ -2995,11 +3081,11 @@ impl SegRewrite for Locators<'_> {
     }
 
     fn carried(&mut self, level: Level<'_>) -> Result<Carry, Self::Error> {
-        Ok(if (self.part)(level) {
-            Carry::Keep
-        } else {
+        Ok(if (self.minted)(level.name.node) {
             self.spelled.nodes.insert(level.name.node);
             Carry::Descend
+        } else {
+            Carry::Keep
         })
     }
 
@@ -3099,7 +3185,10 @@ impl RoleSeg {
             | R::HoleRim { .. }
             | R::Member { .. }
             | R::ConventionalVertex(_)
-            | R::Copy(_) => Vec::new(),
+            | R::RimStrip(_)
+            | R::RimCrossing { .. }
+            | R::WallEnd(_)
+            | R::OfPart(_) => Vec::new(),
         }
     }
 }
@@ -3184,7 +3273,10 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::Rim(_)
             | $crate::names::RoleSeg::HoleRim { .. }
             | $crate::names::RoleSeg::Member { .. }
-            | $crate::names::RoleSeg::Copy(_)
+            | $crate::names::RoleSeg::RimStrip(_)
+            | $crate::names::RoleSeg::RimCrossing { .. }
+            | $crate::names::RoleSeg::WallEnd(_)
+            | $crate::names::RoleSeg::OfPart(_)
     };
 }
 
@@ -3425,7 +3517,7 @@ mod tests {
         let carried_wall = carried(RecipeNodeId::new(0, 9), crate::VarId::new(1, 9), wall(1, 4));
         assert_eq!(
             carried_wall
-                .spelled_outside(&|_| false)
+                .spelled(&|_| true)
                 .steps()
                 .into_iter()
                 .collect::<Vec<_>>(),
@@ -3434,7 +3526,7 @@ mod tests {
         let [_, section] = edges();
         let section = band(N, section);
         assert!(
-            section.spelled_outside(&|_| false).steps().is_empty(),
+            section.spelled(&|_| true).steps().is_empty(),
             "a section has no step"
         );
     }
@@ -3511,13 +3603,67 @@ mod tests {
                 path: vec![seg.clone()],
             };
             let want: std::collections::BTreeSet<Referent> = want.into_iter().collect();
-            assert_eq!(name.spelled_outside(&|_| false).referents, want, "{seg:?}");
+            assert_eq!(name.spelled(&|_| true).referents, want, "{seg:?}");
             let outer = carried(RecipeNodeId::new(0, 9), crate::VarId::new(1, 9), name);
-            assert_eq!(
-                outer.spelled_outside(&|_| false).referents,
-                want,
-                "{seg:?}, carried"
-            );
+            assert_eq!(outer.spelled(&|_| true).referents, want, "{seg:?}, carried");
+        }
+    }
+
+    /// **What stands under an instance's mark is no name of this
+    /// document's**, though its ids be this document's: a rewriter does not
+    /// see it, and it spells nothing here. *Breaks if* a mark is descended
+    /// as any other carry is. The same name under a `Member` is seen.
+    #[test]
+    fn a_rewriter_keeps_what_stands_under_a_mark() {
+        struct Sees(Vec<RecipeNodeId>);
+        impl super::SegRewrite for Sees {
+            type Error = core::convert::Infallible;
+            fn carried(&mut self, level: super::Level<'_>) -> Result<super::Carry, Self::Error> {
+                self.0.push(level.name.node);
+                Ok(super::Carry::Descend)
+            }
+            fn section(
+                &mut self,
+                s: crate::node::SectionId,
+            ) -> Result<crate::node::SectionId, Self::Error> {
+                Ok(s)
+            }
+            fn strut(
+                &mut self,
+                s: crate::node::StrutId,
+            ) -> Result<crate::node::StrutId, Self::Error> {
+                Ok(s)
+            }
+            fn index(&mut self, index: crate::VarId) -> Result<crate::VarId, Self::Error> {
+                Ok(index)
+            }
+        }
+        let inner = band_rim(N, edges()[0].start());
+        let [copy, outer] = [8, 9].map(|n| RecipeNodeId::new(0, n));
+        let under = |node, seg: RoleSeg| StableName {
+            kind: inner.kind,
+            node,
+            path: vec![seg],
+        };
+        let of = || NameRef::new(inner.clone());
+        let member = RoleSeg::Member {
+            at: Vec::new(),
+            of: of(),
+        };
+        for (seg, want) in [(RoleSeg::OfPart(of()), vec![copy]), (member, vec![copy, N])] {
+            let name = carried(outer, crate::VarId::new(1, 7), under(copy, seg));
+            let mut sees = Sees(Vec::new());
+            let Ok(same) = name.clone().rewrite_path(&mut sees);
+            // A level is asked again once what it carries is descended.
+            sees.0.sort();
+            sees.0.dedup();
+            let mut want = want;
+            want.sort();
+            assert_eq!((same, &sees.0), (name.clone(), &want));
+            let nodes: Vec<_> = name.spelled(&|_| true).nodes.into_iter().collect();
+            let mut want: Vec<_> = want.into_iter().chain([outer]).collect();
+            want.sort();
+            assert_eq!(nodes, want);
         }
     }
 
