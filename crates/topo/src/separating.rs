@@ -1236,3 +1236,8 @@ mod tests {
         );
     }
 }
+
+/// R2 review: a planted fault, switched on by the environment.
+pub(crate) fn r2_fault(k: &str) -> bool {
+    std::env::var("R2_FAULT").is_ok_and(|v| v == k)
+}

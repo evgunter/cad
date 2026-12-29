@@ -10866,6 +10866,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                         return CandidateRead::Clear;
                     }
                     Some(OpposedArea::Unread(why)) => {
+                        if crate::separating::r2_fault("F4") { found.apart.extend([(fa.key, fb.key), (fb.key, fa.key)]); }
                         found.unread_rests.push((fa.key, fb.key, why));
                         return CandidateRead::Unread;
                     }
@@ -16554,6 +16555,7 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                             return match flat.then(|| in_plane::arcs_in_sight(x, y, band)) {
                                 Some(Some(true)) => (CandidateRead::Clear, true),
                                 Some(None) => (CandidateRead::Unread, false),
+                                Some(Some(false)) if crate::separating::r2_fault("F3") => (CandidateRead::Clear, true),
                                 Some(Some(false)) | None => (CandidateRead::Stands, false),
                             };
                         }

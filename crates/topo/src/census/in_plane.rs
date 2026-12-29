@@ -262,7 +262,7 @@ pub(super) fn arcs_in_sight<T: geom_brep::ScalarLanes>(
             );
             every([
                 clear((x, &la), (y, b), &axes),
-                clear((y, &lb), (x, a), &axes),
+                if crate::separating::r2_fault("F2") { Some(true) } else { clear((y, &lb), (x, a), &axes) },
             ])
         }
         SightProof::Stands { swapped } => {
@@ -271,7 +271,7 @@ pub(super) fn arcs_in_sight<T: geom_brep::ScalarLanes>(
             } else {
                 feet_on((x, a), (y, b, &lb), band)
             };
-            feet.map(|feet| feet.is_some())
+            feet.map(|feet| feet.is_some() || crate::separating::r2_fault("F1"))
         }
     })
 }
@@ -334,7 +334,7 @@ fn feet_on<T: geom_brep::ScalarLanes>(
             return Some(None);
         };
         for s in [s0, s1] {
-            if s != Sign::Zero && *sense.get_or_insert(s) != s {
+            if s != Sign::Zero && *sense.get_or_insert(s) != s && !crate::separating::r2_fault("F10") {
                 return Some(None);
             }
         }
@@ -362,6 +362,7 @@ fn feet_on<T: geom_brep::ScalarLanes>(
             Ok(Sign::Positive)
         ))
     };
+    if crate::separating::r2_fault("F7") { return Some(Some(touching)); }
     Some(every(arcs.into_iter().map(off))?.then_some(touching))
 }
 

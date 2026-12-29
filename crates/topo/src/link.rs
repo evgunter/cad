@@ -4252,6 +4252,7 @@ fn cleared_corner<T: Decide>(
     // As in [`fan`], for a half-angle under π/4.
     let rim = reach * T::from_f64(1.01) * T::from_f64(core::f64::consts::SQRT_2);
     let half = |u: Vec3<T>, w: Vec3<T>| outward.cross(u - w).normalize();
+    let (a, b) = if crate::separating::r2_fault("F5") { (b, a) } else { (a, b) };
     let (u, w) = ((a - p).normalize(), (b - p).normalize());
     let mid = half(u, w);
     let rays = [u, half(u, mid), mid, half(mid, w), w].map(|t| p + t * rim);
