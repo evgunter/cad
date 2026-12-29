@@ -59,6 +59,9 @@ stations, in three solids. The rows are in
 The two unions stop at the finish, and are
 `work/sectarms/a-face-holding-an-edge-of-a-spline-wall-is-not-read-at-rest.md`.
 
-So do the review's blocks: less the frustum with its wide end flush, and less
+The review's blocks build too: less the frustum with its wide end flush, and less
 a part of the degree-2 waist's rim
-(`a_block_holding_a_part_of_a_curved_walls_rim`, there).
+(`a_block_holding_a_part_of_a_curved_walls_rim`, there), and a block that stands
+inside the frustum with its side flush with the wide rim
+(`a_notch_in_the_wide_end_of_a_frustum`, in
+`crates/sweep/tests/a_block_whose_side_holds_part_of_a_lofts_rim.rs`).
