@@ -2,9 +2,10 @@
 id: a-ray-just-off-a-cylinders-ruling-counts-a-crossing-far-off-the-body
 kind: issue
 title: A ray 2e-7 off a cylinder's ruling counts a crossing 4.5e6 m away, and its net count is one too many
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
+closed: 2026-12-29
 ---
 
 On main and on PR 11018 alike, with the same three hits (its second review, NOTE
@@ -26,3 +27,18 @@ at 4541659.5012403885.
 
 **Done** when the face's trim leaves out a crossing that far off it, or the ray
 is set aside, with the ray as a row.
+
+## What it was, and what it reached (2026-12-29)
+
+**The trim read a point 4.5e6 m from the face by a path back to it.** Down the wall's ruling from there, the
+path crosses both rims, and one crossing more says outside. Over that distance the path's rounding is about
+1e-9 m, some 700 ε at the least ε. So it passed the near rim, met the far one alone, and read inside.
+
+**A whole point was read wrong by it**, at the least ε: 108 of 996 points about a cut cone were inside, where
+they are outside. One of the cone's rulings runs there at a sine of 1e-11 to 1e-5 to the first ray that a point
+is read by. That ray's first crossing is the far one, and it says inside. The side at infinity is read by one
+ray's whole count, so such a ray would give it wrong too. None was built.
+
+**The cure**: a root past the ray's reach is on no face, and no trim is asked of it
+(`solid_contain::root_past_reach`). It is the cure of
+`a-ray-beside-a-ruling-panics-where-a-circle-is-started-at-a-point-off-it` too.

@@ -929,6 +929,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::RayConeIncidence
             | R::RayTorusIncidence
+            | R::RootPastReach
             | R::Advance
             | R::Denom
             | R::Order

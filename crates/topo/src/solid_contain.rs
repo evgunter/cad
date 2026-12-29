@@ -199,6 +199,9 @@
 //!   its wall), less `π`, levered by the reach; Positive ⇒ the hit is
 //!   inside the face. Read through the unlogged door, as it is definite
 //!   by construction.
+//! - **`SolidPointRead::RootPastReach`**: how far a root of a curved face's
+//!   carrier lies along the ray past its reach (metres). Positive ⇒ the root is
+//!   on no face, and its trim is not read there ([`root_past_reach`]).
 //! - **`SideAtInfinityRead::Advance`**, **`_denom`**, **`_clearance`**,
 //!   **`_beside`**, **`_order`**, **`_vertex`**, **`_edge`**,
 //!   **`_edge_span`** and **`_winding`**: the planar rows above, as a ray aimed
@@ -289,6 +292,8 @@ geom_core::decisions! {
         WallTurnTrue,
         /// The point is within a partial cone's reach.
         ConePartialReach,
+        /// A ray's root on a face's carrier stands past the ray's reach.
+        RootPastReach,
         /// A ray's root is on the face's nappe.
         RayConeNappe,
         /// Which way a ray crosses a cone.
@@ -5339,6 +5344,26 @@ fn spline_root_held<T: Decide>(
     }
 }
 
+/// **Whether a root at advance `t` stands past a ray's `reach`**, which no
+/// point of any face of its selection does ([`ray_crossings`]). A face's trim
+/// is not asked there.
+///
+/// It may not be: a ray at a sine of `s` to a wall's ruling meets the wall again
+/// about `r/s` away, at 5e9 m for a sine of 1e-10. The trim reads a point by
+/// paths from it to the face, and at that distance the rounding of a path is
+/// many times the least ε, so one misses an edge that it crosses and reads the
+/// point inside.
+fn root_past_reach<T: Decide>(t: T, reach: T) -> bool {
+    geom_core::k_stats::prove_one_sided(
+        SolidPointRead::RootPastReach,
+        Margin::sign_of(t.abs() - reach),
+        "a proof: a root past the reach is on no face, and one not shown past it is asked of the \
+         faces' trims, which say no more of a member's root past it",
+    )
+    .prunes(SizedPass::Positive)
+    .is_some()
+}
+
 /// **Whether trimmed curved `face` holds `root`**, read off its own
 /// region at the root's solved point: `None` on its boundary, or where
 /// its region cannot place the point (a walk no ray of its own settled),
@@ -5428,7 +5453,8 @@ fn root_held<T: geom_brep::ScalarLanes>(
 /// curved face no edge stands for is tested against its face's trim,
 /// except a cylinder face's whose edges are all rulings and circles, each
 /// clear of the ray so, which is held where the turn of its loops on
-/// an image of its wall says ([`wall_crosses_by_turn`]). A ray within the band of a vertex,
+/// an image of its wall says ([`wall_crosses_by_turn`]). A root past the ray's
+/// reach is on no face ([`root_past_reach`]). A ray within the band of a vertex,
 /// or a wedge, is marked there and reads nothing where its count reaches
 /// the mark ([`RayHit::mark`]).
 pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
@@ -5776,6 +5802,12 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             read[j] = true;
         }
         if claims.iter().any(|(claimed, _)| *claimed == root_key) {
+            continue;
+        }
+        if roots[k]
+            .solved
+            .is_some_and(|(t, _)| root_past_reach(t, reach))
+        {
             continue;
         }
         let (mut held, mut open) = (Vec::new(), Vec::new());
