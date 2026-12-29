@@ -18,7 +18,7 @@ One build, with a switch that puts the old pass back (`switch.patch`), so both s
 
 The other 1,061 answers are the same in words, volume and names: 430 build, 595 refuse, 36 are empty.
 
-- **Volumes:** each was compared with a count of points in the solid. None is wrong.
+- **Volumes:** each was compared with a count of points in the solid. None is wrong. The count is good to about 0.04 in the first runs and to 0.006 in the last. My count had the three-sided prism upside down in the first runs, so of its scenes there I checked two again, and both are right.
 - **Shapes beyond the author's:** balls with a cone, a pipe, a ring, a three-sided hole, two crossed bores, a blind bore, a bore opened by a second cut, and a rod with a hole; tools a post, a wide post, a rod, a pipe, a cone, a three-sided prism and two posts at once. A post that crosses both rims is in most of them.
 - **Not reached:** the grid and the random runs were stopped part way.
 
@@ -26,7 +26,7 @@ The other 1,061 answers are the same in words, volume and names: 430 build, 595 
 
 | claim | result |
 |---|---|
-| what panicked builds and is right | holds: 252 of 253. The one refusal is a ring of names two unions make (`UnsupportedUnionName`, a drilled ball and a rod as one tool); the row's panic had hidden it |
+| what panicked builds and is right | holds: 252 of 253. The one refusal is `UnsupportedUnionName`, two posts less the drilled ball and a bar in one cut; the panic had hidden it |
 | nothing that built changes | holds, names included |
 | both orders | volumes and names agree, but for two older cases, below |
 | ε 1e-9, 1e-6, tight | holds |
