@@ -1671,25 +1671,48 @@ and a cavity that crosses itself (`CavityCrosses`).
 
 *Crossing curved walls.* The edge between two analytic walls whose section
 has no closed form follows the marched section of the moved pair, off the
-section value's one carry: the component that continues the old edge, read
-at three points of it, runs as it ran about the two surfaces. Points that
-name different components, or two equally near, refuse. A corner where
-another wall crosses an edge stays at a crossing of its own sense, into that
-wall or out of it. *Not yet*: on a long thin loop the edge's end at that
-corner is not always found, and the shell refuses. A loop's arc between two
-corners is the one that holds the old arc's middle and none of the loop's
-other arcs. *Not yet*: on a long thin loop that arc can be missed or leave its
-reading, at a wall of 0.1 mm too, and a shell that exists refuses, at some
-poses as if the corners had passed each other
-(both: `work/shell/a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed.md`).
+section value's one carry: the component shown nearest the old edge, read at
+three points of it, run as the edge ran about the two surfaces. Points that
+name different components, or two equally near, refuse. A corner where another
+wall crosses an edge stays at a crossing of its own sense, into that wall or
+out of it. A loop's arc between two corners is told by the order of the corners
+round the loop, and, where only two are known, by where the walls face as they
+did at the old arcs' middles. An arc is held inside the region its section was
+read over, and read again over a wider one where it leaves the first. *Not
+yet*: a region that cuts a long thin loop open is not always read again, nor is
+the second always wide enough. A drilled rod whose shell exists then refuses,
+in words that are not so, unless a cut that ends on the loop can come off
+(`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
 A corner on that pair alone lands on their moved section, and at its node
 where the walls are tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls
-(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`), and an
-offset that slides a wall's seam past another corner, off the loop, or into
-another edge of its face
-(`work/shell/a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses.md`).
-The last is read as every moved face is (`MovedEdgesMeet`, above).
+(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`).
+
+*Cuts of a round wall.* A seam, or a ruling that parts two faces of one
+wall, keeps its own angle on the moved wall: the author's cut is neither
+turned nor moved aside. The loops it runs between do not keep theirs, so an
+inset can carry a cut past another's corner on a loop, off a loop, or into a
+hole. The body is moved as it stands, and a cut comes off only where that
+move refuses on it: where a corner of it has no place on the moved walls, or
+passes another, or it runs into another edge of its face. The cuts on its
+line then come off, those of every line found before them too, the rest of
+the wall moves, and all of them are laid again between the loops the moved
+wall has. Where taking a cut off leaves a corner between two arcs that do not
+join, the cut that passes it comes off in its place. The face has the parts
+it had. An edge of the result can be a part of an edge of the operand, or
+several of them in one, and the door returns which (`MovedCells`); a move
+that took no cut off returns the identity, and every reader reads the map
+(`topo/src/cuts.rs`, `topo/src/moved_cells.rs`).
+Where the moved wall has other faces (one is used up, or in two, or two are
+one), the door returns what the move first refused on, and a cut that the band
+cannot tell from a touch refuses as undecided. *Not yet*: a cut that touches a
+moved loop and does not cross it, away from a corner, which refuses
+(`work/shell/a-cut-that-touches-a-moved-hole-away-from-a-corner-refuses.md`);
+a face that is used up, parted or joined to another beside a cut
+(`work/shell/a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses.md`);
+and two cuts that pass each other between arcs that a file states on splines
+of their own, where neither cut leaves arcs that join
+(`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).
 
 *Fitted walls.* The edge between a fit and a plane, a spline or another
 fit is their section, on the branch through the old edge's middle (C3).

@@ -7,7 +7,7 @@ opened: 2026-12-25
 priority: P1
 cost: H
 refs: [a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part, a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece, borders-and-keeps-spell-a-lone-piece-bare, a-union-seam-cut-to-one-piece-keeps-its-bare-name, two-pieces-one-curved-face-divides-tie-though-a-members-own-wall-tells-them-apart]
-branch: borders/part-in-pieces
+branch: borders/divided-names
 ---
 
 
