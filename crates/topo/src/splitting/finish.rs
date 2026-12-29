@@ -2727,7 +2727,8 @@ pub(in crate::splitting) fn describe_section_boundary<T: Decide + crate::props::
             body.proven_face(other_face).expect_described(),
         );
         let existing = body.proven_edge(edge).certified().cloned();
-        let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
+        let draft =
+            crate::pcurves::intersection_draft(body, [he, mate], existing.as_ref(), (p0, p1));
         let (carrier, interval) = draft.span();
         let reach_read = pass
             .points()

@@ -471,13 +471,19 @@ pub struct BooleanNaming {
     /// copies are one place on the operand, and an operand edge ending at
     /// one ends at all of them. A path that never classifies has none.
     pub null_copies: Vec<(super::Operand, VertexKey, VertexKey)>,
-    /// The zip's splits of a pinch per cone (`zip::split_cones`),
-    /// `(new, split)` in the order made, in result keys before the zip's
-    /// fusions: `new` is a copy of `split` on its point, holding one cone
+    /// The splits of a vertex per cone, `(new, split)` in the order made, in
+    /// result keys: `new` is a copy of `split` on its point, holding one cone
     /// of the result's boundary there, so it is the operand vertex
-    /// `split` is ([`Settler::settle_cones`]). Each copy was checked new
-    /// to the list as the split was made, so the copies of a vertex form
-    /// a tree. A path that never zips has none.
+    /// `split` is ([`Settler::settle_cones`]). The zip splits each pinch
+    /// before it fuses anything (`zip::split_cones`), and after the zips a
+    /// parting splits an end into one vertex per wedge
+    /// (`boolean::slit`). Each copy says how many rows of
+    /// [`Self::vertex_merges`] were made before it
+    /// ([`ConeCopies::copies`](crate::lineage::ConeCopies::copies)): those had
+    /// fused into the vertex it copies, so they are the copy's as much as that
+    /// vertex's, and a later one is of the one cone it was made in. Each copy
+    /// was checked new to the list as the split was made, so the copies of a
+    /// vertex form a tree. A path that neither zips nor parts has none.
     pub cone_splits: crate::lineage::ConeCopies,
     /// The output stage's joins in the order made, result keys: each
     /// row's vertex and `gone` edge are dead, and its `kept` edge holds
@@ -803,7 +809,7 @@ impl BooleanNaming {
 pub struct Settler<'a, T: Real> {
     body: &'a Body<T>,
     fusions: &'a Fusions,
-    /// The zip's splits per cone ([`BooleanNaming::cone_splits`]).
+    /// The splits per cone ([`BooleanNaming::cone_splits`]).
     splits: &'a crate::lineage::ConeCopies,
     /// The output stage's substitutions: the merge's, then the join's.
     rows: &'a crate::lineage::Substitutions,
@@ -2024,7 +2030,8 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
 
 /// **The naming rows of the partings [`super::slit::part_riders`]
 /// made.** An end the material parted is held as one copy per wedge, as
-/// the zip's per-cone splits are (`cone_splits`); an end joined to the
+/// the zip's per-cone splits are, with how many fusions came before it
+/// (`cone_splits`); an end joined to the
 /// vertex of the face's loop on its point is fused into it, as the zip
 /// fuses a seam pair (`vertex_merges`). The KEY of a face it divided along
 /// an edge lying in it descends from the face it was divided off, on that
@@ -2049,8 +2056,8 @@ fn name_parted(
     discards: &mut Vec<super::DiscardRow>,
 ) -> Result<(), BooleanError> {
     for p in parted {
-        for &row in &p.copies {
-            cone_splits.push(row)?;
+        for c in &p.copies {
+            cone_splits.push((c.copy, c.end), vertex_merges.rows().len() + c.after)?;
         }
         vertex_merges.extend(&p.fused)?;
         let grafted = graft_faces.iter().find(|&&(_, r)| r == p.face);
@@ -2486,16 +2493,8 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
         if let Some(cut_ins) = cut_ins {
             let (mut a2, mut b2) = (a.body().clone(), b.body().clone());
             if let Ok(cuts) = cut_in_made(apply_cut_ins(&mut a2, &mut b2, &cut_ins, band, tol))? {
-                // A closing that cannot decide which part of a face bounded
-                // by section curves alone keeps its outline leaves the op
-                // uncut: the first pass goes on, and the guard's refusal
-                // is raised as it would have been.
-                match reenter_cut_in(op, (&a2, &b2), decls, strategy, &cuts, tol) {
-                    Err(BooleanError::CutOutlineUndecided { .. }) => {}
-                    reentered => {
-                        return reentered.map(|result| Joined::Answered(Box::new(result)));
-                    }
-                }
+                let reentered = reenter_cut_in(op, (&a2, &b2), decls, strategy, &cuts, tol);
+                return reentered.map(|result| Joined::Answered(Box::new(result)));
             }
         }
     }

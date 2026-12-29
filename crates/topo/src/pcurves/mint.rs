@@ -767,6 +767,27 @@ pub(crate) fn seam_face_at<'s, T: Decide + AtRestPolicy>(
     }))
 }
 
+/// **The draft of edge `halves`' `Intersection`**, its ends at `p0` and
+/// `p1`: on the edge's own carrier and interval where one of its halves
+/// stores an image on a spline wall, which is stated over them; as
+/// [`geom_brep::IntersectionDraft::of`] draws it elsewhere, a line's
+/// chord afresh.
+pub(crate) fn intersection_draft<T: Decide>(
+    body: &Body<T>,
+    halves: [HalfEdgeKey; 2],
+    existing: Option<&geom_brep::EdgeCurve<T>>,
+    (p0, p1): (geom_core::Point3<T>, geom_core::Point3<T>),
+) -> geom_brep::IntersectionDraft<T> {
+    let imaged = halves.into_iter().any(|he| {
+        body.pcurve(he).is_some()
+            && half_edge_surface(body, he).is_ok_and(|s| s.spline_chart().is_some())
+    });
+    match existing {
+        Some(edge) if imaged => geom_brep::IntersectionDraft::keeping(edge),
+        _ => geom_brep::IntersectionDraft::of(existing, p0, p1),
+    }
+}
+
 /// **A seam's `Intersection` where its curve is known in advance** (D2's
 /// question): where both faces are spline walls and the edge's image on each
 /// ([`picked_pcurve_of`]) is a row on its chart's domain side, the curve is
