@@ -240,6 +240,8 @@ mod section_table;
 #[cfg(test)]
 mod section_unbuilt_rows;
 #[cfg(test)]
+mod shared_row_smooth_rows;
+#[cfg(test)]
 mod shared_run_rows;
 #[cfg(any(test, feature = "test-support"))]
 mod spline_join_fixtures;

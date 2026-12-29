@@ -2764,6 +2764,8 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
             // pairing tells them apart — tier 3's own reading (D1), its
             // fold over the edge's stations. The wedge end is a knife
             // edge no input declared: this op's refusal.
+            // No shared row is asked for: one side is always the section
+            // plane, and the row is of two spline walls.
             Ok(geom_brep::DihedralClass::Smooth) => {
                 let curve = existing.as_ref().unwrap_or_else(|| {
                     unreachable!(
