@@ -11581,7 +11581,8 @@ fn present_chart_in<'a>(
                 let Some((v, visits)) =
                     visited_alone(piece, &walls, near_edges, near_vertices, band)
                 else {
-                    return Err(unread);
+                    return read_shared_visits(piece, &walls, near_edges, near_vertices, band)
+                        .unwrap_or(Err(unread));
                 };
                 // Two coordinate lines are no visit read ([`visit_reads`]).
                 read_visits(piece, &walls, v, &visits, band, |_| {
@@ -16012,6 +16013,8 @@ fn unread_corners(
             let visited = || {
                 let (s, whole) = (piece.surface, piece.whole);
                 read_by_visits(s, b, whole, &at_v, near_edges, near_vertices, v, band).is_some()
+                    || read_by_shared_visits(s, b, whole, &at_v, near_edges, near_vertices, v, band)
+                        .is_some()
             };
             on_shared(&v)
                 && at_v.len() > 1
@@ -23244,6 +23247,50 @@ fn each_visit<'a>(
     })
 }
 
+/// **The cell and the visits' corners at `v`**: the rectangle [`read_visits`]
+/// and [`read_shared_visits`] read every visit over.
+fn with_corners(
+    piece: &Piece<'_>,
+    v: VertexKey,
+    visits: &[[Step; 2]],
+    band: Band,
+) -> Result<ChartRect, Unpresented> {
+    let (surface, b) = (piece.surface, piece.boundary);
+    let corner = |&[(arrive, _), _]: &[Step; 2]| {
+        let r = b.edges.get(arrive)?;
+        if !is_curved(surface, r) {
+            return straight(surface, r, v).map(|(_, [near, _])| [near.x, near.y]);
+        }
+        let [u] = r.uses.as_slice() else {
+            return None;
+        };
+        let (_, t, _) = end_param(r, v)?;
+        Some(chart_curve(surface, r, u, band)?.at(t))
+    };
+    let middle = [
+        at(geom::mid_param(piece.u.0, piece.u.1)),
+        at(geom::mid_param(piece.v.0, piece.v.1)),
+    ];
+    // `C`, each corner on its copy nearest the cell: two on different copies
+    // stretch it to a turn, which a quadrant refuses.
+    let hold = |(lo, hi): (f64, f64), w: Interval| {
+        (
+            min_bound(lo, certified_lo(w)),
+            max_bound(hi, certified_hi(w)),
+        )
+    };
+    let (mut cu, mut cv) = (piece.u, piece.v);
+    for visit in visits {
+        let c = corner(visit).ok_or(Unpresented::Local(None))?;
+        let c = shifted(c, turns_to(periodic_axes(surface), c, middle));
+        if !(c[0].is_certified() && c[1].is_certified()) {
+            return Err(Unpresented::Local(None));
+        }
+        (cu, cv) = (hold(cu, c[0]), hold(cv, c[1]));
+    }
+    Ok((cu, cv))
+}
+
 /// **Present a cell at a vertex `V` the pair shares alone and the face's
 /// loops pass more than once** ([`visited_alone`]), one corner a visit
 /// ([`Presentation::Sectors`]): two lines by `lines`, a line and a curve or
@@ -23301,52 +23348,155 @@ fn read_visits<'a>(
     lines: impl Fn([Step; 2]) -> Result<Presentation<'a>, Unpresented>,
 ) -> Result<Presentation<'a>, Unpresented> {
     let (surface, b) = (piece.surface, piece.boundary);
-    let corner = |&[(arrive, _), _]: &[Step; 2]| {
-        let r = b.edges.get(arrive)?;
-        if !is_curved(surface, r) {
-            return straight(surface, r, v).map(|(_, [near, _])| [near.x, near.y]);
-        }
-        let [u] = r.uses.as_slice() else {
-            return None;
-        };
-        let (_, t, _) = end_param(r, v)?;
-        Some(chart_curve(surface, r, u, band)?.at(t))
-    };
-    let middle = [
-        at(geom::mid_param(piece.u.0, piece.u.1)),
-        at(geom::mid_param(piece.v.0, piece.v.1)),
-    ];
-    // `C`, each corner on its copy nearest the cell: two on different copies
-    // stretch it to a turn, which a quadrant refuses.
-    let hold = |(lo, hi): (f64, f64), w: Interval| {
-        (
-            min_bound(lo, certified_lo(w)),
-            max_bound(hi, certified_hi(w)),
-        )
-    };
-    let (mut cu, mut cv) = (piece.u, piece.v);
-    for visit in visits {
-        let c = corner(visit).ok_or(Unpresented::Local(None))?;
-        let c = shifted(c, turns_to(periodic_axes(surface), c, middle));
-        if !(c[0].is_certified() && c[1].is_certified()) {
-            return Err(Unpresented::Local(None));
-        }
-        (cu, cv) = (hold(cu, c[0]), hold(cv, c[1]));
-    }
-    let over = piece.grown((cu, cv), piece.local, piece.ball);
+    let over = piece.grown(
+        with_corners(piece, v, visits, band)?,
+        piece.local,
+        piece.ball,
+    );
     each_visit(visits, |visit| {
         let pair = visit.map(|(i, _)| i);
         if !pair.iter().any(|&i| curved_wall(surface, b, i)) {
             return lines(visit);
         }
-        vertex_corner(&over, &pair, &[], &[v], band)
-            .map(|(v, l, o, h)| present_vertex_corner(&over, v, (l, o), h, walls, band))
-            .or_else(|| {
-                curves_corner(&over, &pair, &[], &[v], band)
-                    .map(|(corner, horn)| present_curves_corner(&over, corner, horn, walls, band))
-            })
-            .unwrap_or_else(|| Err(Unpresented::Structural(Stuck::at(v))))
+        visit_corner(&over, pair, v, walls, band)
     })
+}
+
+/// `b` as though the visit at `v` were all of its boundary there: every other
+/// edge that ends at `v` bounds nothing.
+fn of_one_visit(b: &Boundary, visit: Visit) -> Boundary {
+    let mut own = b.with_visit(visit);
+    for (i, e) in own.edges.iter_mut().enumerate() {
+        if e.ends.contains(&visit.at) && visit.steps.iter().all(|&(j, _)| j != i) {
+            e.arc = None;
+            e.uses.clear();
+            e.ends = [VertexKey::default(); 2];
+        }
+    }
+    own
+}
+
+/// The visits at `v` where one of them passes along a shared edge.
+#[allow(clippy::too_many_arguments)]
+fn read_by_shared_visits(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    whole: bool,
+    at_v: &[usize],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    v: VertexKey,
+    band: Band,
+) -> Option<Vec<[Step; 2]>> {
+    let (near_at_v, _) = near_at(b, near_edges, near_vertices, &v);
+    if !quadrant_chart(surface, whole) || near_at_v.is_empty() {
+        return None;
+    }
+    let visits = b.visits_by(at_v, v).filter(|visits| visits.len() > 1)?;
+    let read = |&steps: &[Step; 2]| {
+        let pair = steps.map(|(i, _)| i);
+        match pair.iter().filter(|i| near_edges.contains(i)).count() {
+            0 => visit_reads(surface, b, steps, v, band),
+            1 => {
+                let own = of_one_visit(b, Visit { at: v, steps });
+                corner_read(
+                    surface,
+                    &own,
+                    whole,
+                    &pair,
+                    near_edges,
+                    near_vertices,
+                    v,
+                    band,
+                )
+            }
+            _ => false,
+        }
+    };
+    visits.iter().all(read).then_some(visits)
+}
+
+/// Present a cell at a vertex the face passes more than once, one of the visits
+/// along a shared edge.
+fn read_shared_visits<'a>(
+    piece: &Piece<'a>,
+    walls: &[usize],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Option<Result<Presentation<'a>, Unpresented>> {
+    let (surface, b) = (piece.surface, piece.boundary);
+    let &[v] = piece.local.vertices.as_slice() else {
+        return None;
+    };
+    let visits = read_by_shared_visits(
+        surface,
+        b,
+        piece.whole,
+        walls,
+        near_edges,
+        near_vertices,
+        v,
+        band,
+    )?;
+    let unread = || Unpresented::Local(None);
+    let held = |rect: ChartRect| {
+        let ball = chart_ball(surface, rect.0, rect.1);
+        Local::of(b, ball, band)
+    };
+    let read = || {
+        let rect = with_corners(piece, v, &visits, band)?;
+        let all = held(rect);
+        if all.vertices != [v] || !all.edges.iter().all(|i| walls.contains(i)) {
+            return Err(unread());
+        }
+        each_visit(&visits, |steps| {
+            let own = of_one_visit(b, Visit { at: v, steps });
+            let pair = steps.map(|(i, _)| i);
+            let local = Local {
+                edges: pair.to_vec(),
+                vertices: vec![v],
+            };
+            let part = Piece {
+                boundary: &own,
+                ..piece.grown(rect, &local, chart_ball(surface, rect.0, rect.1))
+            };
+            if !pair.iter().any(|i| near_edges.contains(i)) {
+                let over = piece.grown(rect, piece.local, piece.ball);
+                return visit_corner(&over, pair, v, walls, band);
+            }
+            let read = rebind(
+                present_chart_in(&part, near_edges, near_vertices, band)?,
+                surface,
+            );
+            let out = |q: &Presented<'_>| {
+                matches!(q.map, Map::Chart) && held(hull_of((q.x, q.y), rect)).vertices == [v]
+            };
+            if !read.pieces().iter().all(|q| out(q)) {
+                return Err(unread());
+            }
+            Ok(read)
+        })
+    };
+    Some(read())
+}
+
+/// The corner of two walls `pair` at `v`, neither shared, over `piece`, `walls`
+/// admitted in reach.
+fn visit_corner<'a>(
+    piece: &Piece<'a>,
+    pair: [usize; 2],
+    v: VertexKey,
+    walls: &[usize],
+    band: Band,
+) -> Result<Presentation<'a>, Unpresented> {
+    vertex_corner(piece, &pair, &[], &[v], band)
+        .map(|(v, l, o, h)| present_vertex_corner(piece, v, (l, o), h, walls, band))
+        .or_else(|| {
+            curves_corner(piece, &pair, &[], &[v], band)
+                .map(|(corner, horn)| present_curves_corner(piece, corner, horn, walls, band))
+        })
+        .unwrap_or_else(|| Err(Unpresented::Structural(Stuck::at(v))))
 }
 
 /// One curve a quadrant reads leaving its corner ([`present_quadrant`]):
