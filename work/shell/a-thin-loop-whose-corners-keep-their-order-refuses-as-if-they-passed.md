@@ -78,12 +78,11 @@ hole of `r` 1.51695653956777 at 31.434° (0.5486326783046854 rad), its axis `off
 2.3643964491696146 in `y`, two seams from 4.233435355016305; `t`
 1.8137296696642462, closed and opened. Written to STEP and read back it shells.
 
-Where the seams do pass, the verdict of cause 4 is right to refuse and has the
-wrong words:
-`work/shell/a-shell-whose-moved-loop-is-lost-says-there-is-no-way-through.md`.
+Where the seams do pass, the offset takes the cuts that pass off and lays them
+again on the moved loop, and the body shells (`crates/topo/src/cuts.rs`).
 
 ## Done when
 
 Each pose above shells to its closed volume and passes tier 3, with one row a
-cause (for the third, a unit row that starts a loop beside the foot), and a
-loop whose seams do pass still refuses.
+cause (for the third, a unit row that starts a loop beside the foot). A loop
+whose seams do pass shells as it does now.

@@ -4,7 +4,7 @@ kind: issue
 title: a round wall refuses to shell where an inset parts one of its faces in two beside a straight cut, joins two into one, or uses one up
 status: open
 opened: 2026-12-26
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -27,6 +27,22 @@ the wall is 1 mm:
   one at each end of the branch, are one;
 - two holes that overlap along the run, a seam at their waist: a strip
   1.2 mm wide between them is used up.
+
+A review drew rods at random so that the inset changes what a seam meets, and
+shelled each closed, opened and read back from STEP. The more arcs the outline
+has, the more of them refuse so:
+
+| Arcs of the rod | shell | refuse so |
+|---|---|---|
+| 1, 2 | 43 | 0 |
+| 3 | 51 | 2 |
+| 4 | 41 | 10 |
+| 5 | 45 | 40 |
+| 6 | 42 | 48 |
+
+The first two bodies above are held to a refusal in words by
+`shell_pipe_tee::a_wall_whose_inset_has_other_faces_refuses_in_words`, which
+turns when this is built.
 
 A cavity whose wall has other faces needs `ShellNaming::inner` to say which
 face has no twin, which has two, or which two share one: `crates/topo/src/moved_cells.rs`

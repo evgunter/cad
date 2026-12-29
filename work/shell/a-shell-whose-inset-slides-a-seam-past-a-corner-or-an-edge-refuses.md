@@ -64,5 +64,5 @@ What still refuses is filed:
 body), and, for a body read back from STEP where each cut that could come off parts two arcs
 of one loop,
 `work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`.
-A name that a cavity keeps and that then stands elsewhere is
-`two-arcs-of-a-loop-whose-corners-pass-each-other-trade-places`.
+What laying the cuts again costs is
+`a-shell-that-lays-cuts-again-marches-every-section-once-for-each`.
